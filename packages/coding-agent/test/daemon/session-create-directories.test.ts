@@ -155,4 +155,15 @@ describe("session.create additionalDirectories", () => {
 		expect(result).toEqual({ sessionId: "s-created" });
 		expect(h.dirs()).toEqual([h.configured]);
 	});
+
+	test("passes a bot create's roots straight to the host and adds no project defaults", async () => {
+		const extraRoot = mkdtempSync(join(tmpdir(), "musepi-bot-extra-"));
+		const extra = join(extraRoot, "extra");
+		mkdirSync(extra);
+		const h = await harness();
+		await h.server.handle("session.create", { botId: "marvin", additionalDirectories: [extra] }, h.conn);
+
+		expect(h.created()).toEqual({ botId: "marvin", additionalDirectories: [extra] });
+		expect(h.dirs()).toEqual([h.configured]);
+	});
 });

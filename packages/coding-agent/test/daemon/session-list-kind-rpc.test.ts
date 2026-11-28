@@ -199,4 +199,23 @@ describe("session lane over RPC", () => {
 		};
 		expect(plainDirs.directories.map(d => path.resolve(d.path))).toEqual([path.resolve(tmp), path.resolve(extra)]);
 	}, 30000);
+
+	it("refuses additionalDirectories on a bot create instead of discarding them", async () => {
+		const { call, agentDir, tmp } = await daemonRpc();
+		writeBot({ id: "eddie", name: "Eddie" }, agentDir);
+		const extra = path.join(tmp, "extra");
+		await fs.promises.mkdir(extra, { recursive: true });
+
+		let rejected: string | null = null;
+		try {
+			await call("session.create", {
+				botId: "eddie",
+				modelPattern: "mock/mock-model",
+				additionalDirectories: [extra],
+			});
+		} catch (err) {
+			rejected = err instanceof Error ? err.message : String(err);
+		}
+		expect(rejected).toBe("Bot eddie owns its workspace; do not pass additionalDirectories");
+	}, 30000);
 });

@@ -1603,6 +1603,9 @@ export class DaemonSessionHost {
 		projectMetadata?: Record<string, unknown>;
 		/** bot 车道：带 id 时一个 bot 只有一条连续对话，重复创建返回既有会话。 */
 		botId?: string;
+		/** The RPC's extra roots, applied by the daemon after creation. Declared
+		 *  here so the bot lane can refuse them instead of discarding them. */
+		additionalDirectories?: unknown;
 	}): Promise<{ sessionId: string }> {
 		// A plain session has no identity to dedupe against.
 		if (!params.botId) return this.#createSessionNow(params, null);
@@ -1612,10 +1615,14 @@ export class DaemonSessionHost {
 		const bot = readBot(params.botId);
 		if (!bot) throw new Error(`Unknown bot: ${params.botId}`);
 		// The workspace and preset belong to the identity: a caller-supplied cwd
-		// could put the bot in its own identity directory, and a differing
-		// preset would otherwise be discarded without a word.
+		// could put the bot in its own identity directory, a caller-supplied root
+		// would add a directory to that workspace, and a differing preset would
+		// otherwise be discarded without a word.
 		if (params.cwd !== undefined) {
 			throw new Error(`Bot ${bot.id} works in its own workspace; do not pass cwd`);
+		}
+		if (params.additionalDirectories !== undefined) {
+			throw new Error(`Bot ${bot.id} owns its workspace; do not pass additionalDirectories`);
 		}
 		const botPreset = bot.preset?.trim();
 		if (botPreset && params.agentPreset && botPreset !== params.agentPreset) {
