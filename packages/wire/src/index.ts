@@ -264,6 +264,11 @@ export type WireMessage = UserMessage | DeveloperMessage | AssistantMessage | To
 // boundary and skip unknown `type`s in a tolerant `default:`)
 // ═══════════════════════════════════════════════════════════════════════════
 
+export type SessionKind = "coding" | "bot";
+
+/** 会话归属：项目会话按目录反查，bot 会话按 bot id 直达。 */
+export type SessionOwner = { kind: "project"; id: string } | { kind: "bot"; id: string };
+
 export interface SessionHeader {
 	type: "session";
 	id: string;
@@ -286,6 +291,10 @@ export interface SessionHeader {
 	/** Additional workspace directories beyond `cwd` (multi-root). Absolute,
 	 *  normalized, deduplicated. Absent on legacy single-cwd sessions. */
 	additionalDirectories?: string[];
+	/** 缺失 = `coding`：改名之前写下的会话头不必迁移。 */
+	kind?: SessionKind;
+	/** 缺失 = 按 `cwd` 反查的 `{ kind: "project" }`。 */
+	owner?: SessionOwner;
 }
 
 export interface EntryBase {
