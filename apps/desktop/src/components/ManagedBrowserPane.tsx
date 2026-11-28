@@ -1580,6 +1580,7 @@ export function ManagedBrowserPane({
 						<BrowserStartPage
 							history={history}
 							cwd={cwd}
+							rpc={rpc}
 							onNavigate={(url: string) => void navigateTo(url)}
 							onFocusAddress={() => {
 								setAddressEditing(true);
@@ -1701,11 +1702,13 @@ export function ManagedBrowserPane({
 function BrowserStartPage({
 	history,
 	cwd,
+	rpc,
 	onNavigate,
 	onFocusAddress,
 }: {
 	history: BrowserHistoryEntry[];
 	cwd: string;
+	rpc: RpcClient | null;
 	onNavigate: (url: string) => void;
 	onFocusAddress: () => void;
 }): ReactNode {
@@ -1717,7 +1720,7 @@ function BrowserStartPage({
 				<h2>{t("tools.browserStartTitle")}</h2>
 				<p className="gui-browser-start-sub">{t("tools.browserStartSubtitle")}</p>
 			</div>
-			<DevServersSection cwd={cwd} onOpen={onNavigate} />
+			<DevServersSection cwd={cwd} rpc={rpc} onOpen={onNavigate} />
 			<div className="gui-browser-start-section">
 				<div className="gui-browser-start-section-head">
 					<span>{t("tools.browserQuickLinks")}</span>
@@ -1793,7 +1796,15 @@ function BrowserStartPage({
  *  every known project folder stay folded behind one disclosure, and any row
  *  can be dismissed for that workspace.
  */
-function DevServersSection({ cwd, onOpen }: { cwd: string; onOpen: (url: string) => void }): ReactNode {
+function DevServersSection({
+	cwd,
+	rpc,
+	onOpen,
+}: {
+	cwd: string;
+	rpc: RpcClient | null;
+	onOpen: (url: string) => void;
+}): ReactNode {
 	const announced = useAnnouncedDevServers(cwd);
 	const [discovered, setDiscovered] = useState<DevServerListener[] | null>(null);
 	const [unavailable, setUnavailable] = useState(false);
@@ -1803,11 +1814,39 @@ function DevServersSection({ cwd, onOpen }: { cwd: string; onOpen: (url: string)
 	const [probing, setProbing] = useState<Record<number, number | null>>({});
 	/** A port is "serving" once it answered HTTP; see the probe effect. */
 	const [answered, setAnswered] = useState<number[]>([]);
+	/** Linked worktrees of the current project: a server started in one belongs
+	 *  to this project, so its row is not "outside the work". */
+	const [worktrees, setWorktrees] = useState<string[]>([]);
 
 	useEffect(() => {
 		setHidden(readHiddenDevServerPorts(cwd));
 		setShowOutside(false);
 	}, [cwd]);
+
+	useEffect(() => {
+		if (!rpc || !cwd) {
+			setWorktrees([]);
+			return;
+		}
+		let active = true;
+		void rpc
+			.request<{ worktrees?: { path?: unknown; prunable?: unknown }[] }>("git.worktrees", { cwd })
+			.then(result => {
+				if (!active) return;
+				const paths = (result?.worktrees ?? [])
+					.filter(entry => entry.prunable !== true && typeof entry.path === "string" && entry.path)
+					.map(entry => entry.path as string);
+				setWorktrees(paths);
+			})
+			.catch(() => {
+				// Not a git repository, or the daemon is mid-restart: the list is
+				// a naming nicety, so an empty answer is fine.
+				if (active) setWorktrees([]);
+			});
+		return () => {
+			active = false;
+		};
+	}, [rpc, cwd]);
 
 	useEffect(() => {
 		let active = true;
@@ -1835,15 +1874,19 @@ function DevServersSection({ cwd, onOpen }: { cwd: string; onOpen: (url: string)
 		};
 	}, []);
 
-	const candidates = useMemo(
-		() =>
-			placeDevServerCandidates({
-				candidates: mergeDevServerCandidates({ announced, discovered }),
-				folders: foldersForWorkspace(cwd),
-				directory: cwd,
-			}),
-		[announced, discovered, cwd],
-	);
+	const candidates = useMemo(() => {
+		const roots = projectRoots();
+		const folders: WorkFolder[] = [
+			...roots.map(root => ({ path: root, projectPath: root })),
+			// A worktree is its own path but belongs to the project that owns it.
+			...worktrees.map(tree => ({ path: tree, projectPath: cwd || tree })),
+		];
+		return placeDevServerCandidates({
+			candidates: mergeDevServerCandidates({ announced, discovered }),
+			folders,
+			directory: cwd,
+		});
+	}, [announced, discovered, cwd, worktrees]);
 
 	// Probe every candidate before deciding what to show. The OS listener table
 	// on Windows lists system services (135, 445, 5037…) as readily as a dev
@@ -1989,9 +2032,12 @@ function pathOf(url: string): string {
 }
 
 /** Known project roots, for naming the folder a discovered server belongs to.
- *  Read from the same local mirror the sidebar uses, so the start page needs no
- *  RPC round-trip; a directory outside every project simply has no name. */
-function foldersForWorkspace(cwd: string): WorkFolder[] {
+ *
+ *  The project list comes from the local mirror the sidebar also reads, so the
+ *  start page needs no RPC round-trip. Worktrees are added by the caller once
+ *  their list arrives: a server started in a worktree belongs to that project,
+ *  not to "outside the work". */
+function projectRoots(): string[] {
 	const roots = new Set<string>();
 	for (const key of ["musepi-gui-projects", "musepi-gui-project"]) {
 		try {
@@ -2012,6 +2058,5 @@ function foldersForWorkspace(cwd: string): WorkFolder[] {
 			// Malformed mirror: the folder name is cosmetic, so skip it.
 		}
 	}
-	if (cwd) roots.add(cwd);
-	return [...roots].map(root => ({ path: root, projectPath: root }));
+	return [...roots];
 }
