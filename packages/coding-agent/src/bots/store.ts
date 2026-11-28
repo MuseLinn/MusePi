@@ -7,7 +7,7 @@
  *
  * 目录名就是身份：读写都以调用方给的 id 为准，`bot.json` 里的 id 只是副本。
  */
-import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin } from "@musepi/pi-utils";
 
@@ -190,9 +190,10 @@ export function botWorkspaceDir(id: string, agentDir?: string): string {
  * 预设与工具权限。DS Bot 的 `guarded()` 拒绝把数据根当工作目录，KiroCrew 把
  * 每个成员放在 `<data home>/workspace-member-<slug>`——同一件事。
  *
- * 缺省落在 `<botWorkspaceRoot>/<id>`。显式值必须是绝对路径，相对路径是配置
- * 错误而不是回退理由；落在 `getAgentDir()` 内却不在 bot 根下的，同样拒绝并
- * 报出那个路径。其余一律放行——包括用户自己的项目目录。
+ * 缺省落在 `<botWorkspaceRoot>/<id>`，这里只解析、不创建 —— 缺省目录由创建
+ * 会话的一方建立。显式值必须是绝对路径，相对路径是配置错误而不是回退理由；
+ * 显式目录必须已经存在，否则同样拒绝。落在 `getAgentDir()` 内却不在 bot 根
+ * 下的，拒绝并报出那个路径。其余一律放行——包括用户自己的项目目录。
  *
  * 身份目录单独再拦一次：`MUSEPI_BOT_WORKSPACE` 指到 `bots/` 时，bot 根恰好
  * 包住身份目录，根例外会把它放行；id 校验也一样，`..` 之类的 id 能把缺省
@@ -206,6 +207,7 @@ export function resolveBotWorkspace(
 
 	const explicit = bot.workspace?.trim();
 	if (explicit && !isAbsolute(explicit)) return { error: `Give the full path of the folder, not ${explicit}` };
+	if (explicit && !existsSync(explicit)) return { error: `The bot workspace ${explicit} does not exist` };
 	const path = explicit || botWorkspaceDir(bot.id, agentDir);
 
 	// 身份目录永远不许：bot 根被指到 `bots/` 时，下面的根例外会把它放行。

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { botsDir, botWorkspaceRoot, listBots, readBot, readBotPersona, resolveBotWorkspace, writeBot } from "./store";
@@ -114,5 +114,21 @@ describe("bot workspace", () => {
 		expect(resolveBotWorkspace({ id: "marvin", workspace: "proj" }, tempAgentDir())).toEqual({
 			error: expect.any(String),
 		});
+	});
+
+	it("refuses an explicit workspace that does not exist", () => {
+		const agentDir = tempAgentDir();
+		const missing = join(mkdtempSync(join(tmpdir(), "proj-")), "notes");
+		expect(resolveBotWorkspace({ id: "marvin", workspace: missing }, agentDir)).toEqual({
+			error: `The bot workspace ${missing} does not exist`,
+		});
+	});
+
+	it("resolves the default workspace without creating it", () => {
+		const agentDir = tempAgentDir();
+		const resolved = resolveBotWorkspace({ id: "marvin" }, agentDir);
+		expect(resolved).toEqual({ path: join(botWorkspaceRoot(agentDir), "marvin") });
+		if (!("path" in resolved)) throw new Error("expected a path");
+		expect(existsSync(resolved.path)).toBe(false);
 	});
 });

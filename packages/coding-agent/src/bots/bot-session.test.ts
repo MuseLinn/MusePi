@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { isolateAgentDirForTest, restoreAgentDirForTest } from "../../test/helpers/isolate-agent-dir";
+import {
+	isolateAgentDirForTest,
+	isolateConfigRootForTest,
+	restoreAgentDirForTest,
+	restoreConfigRootForTest,
+} from "../../test/helpers/isolate-agent-dir";
 import { DaemonSessionHost, JOURNAL_DIR } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { botWorkspaceDir, writeBot } from "./store";
@@ -31,14 +36,24 @@ afterEach(async () => {
 });
 
 async function hostForTest(): Promise<{ host: DaemonSessionHost; agentDir: string }> {
+	// Config root first: the agent dir is set explicitly afterwards, and preset
+	// resolution must not write mode templates into the developer's real config.
+	const configRoot = await isolateConfigRootForTest("bot-config-");
 	const agentDir = await isolateAgentDirForTest("bot-session-");
 	await Bun.write(path.join(agentDir, "models.yml"), MODELS_YML);
 	const host = new DaemonSessionHost();
 	cleanups.push(async () => {
 		host.dispose();
 		await restoreAgentDirForTest(agentDir);
+		await restoreConfigRootForTest(configRoot);
 	});
 	return { host, agentDir };
+}
+
+function botRows(): ViewStore {
+	const store = new ViewStore(viewStorePath(JOURNAL_DIR));
+	cleanups.push(() => store.close());
+	return store;
 }
 
 describe("bot session create", () => {
@@ -58,8 +73,7 @@ describe("bot session create", () => {
 		// The create path's persistHeaderPatch must land the lane in the stored
 		// HEADER as well as the column; a later streaming persist replays a
 		// header without kind/owner and re-injects them from the column.
-		const store = new ViewStore(viewStorePath(JOURNAL_DIR));
-		cleanups.push(() => store.close());
+		const store = botRows();
 		const persisted = store.load(first.sessionId);
 		expect(persisted?.header.kind).toBe("bot");
 		expect(persisted?.header.owner).toEqual({ kind: "bot", id: "marvin" });
@@ -73,6 +87,26 @@ describe("bot session create", () => {
 		const afterStreaming = store.load(first.sessionId);
 		expect(afterStreaming?.header.kind).toBe("bot");
 		expect(afterStreaming?.header.owner).toEqual({ kind: "bot", id: "marvin" });
+	});
+
+	it("mints one session for two concurrent creates of the same bot", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "connie", name: "Connie" }, agentDir);
+
+		const [a, b] = await Promise.all([
+			host.createSession({ botId: "connie", modelPattern: "mock/mock-model" }),
+			host.createSession({ botId: "connie", modelPattern: "mock/mock-model" }),
+		]);
+		expect(b.sessionId).toBe(a.sessionId);
+		expect([...host.sessions()]).toHaveLength(1);
+
+		const store = botRows();
+		const rows = store.list().filter(r => r.owner?.kind === "bot" && r.owner.id === "connie");
+		expect(rows).toHaveLength(1);
+
+		// One journal per session id — a second session would have its own file.
+		const journals = fs.readdirSync(JOURNAL_DIR).filter(f => f.startsWith(a.sessionId));
+		expect(journals).toHaveLength(1);
 	});
 
 	it("reuses the persisted session in a fresh host", async () => {
@@ -92,8 +126,56 @@ describe("bot session create", () => {
 		await expect(host.createSession({ botId: "trillian", modelPattern: "mock/mock-model" })).rejects.toThrow(
 			"Unknown bot: trillian",
 		);
-		expect([...host.sessions()].length).toBe(0);
+		expect([...host.sessions()]).toHaveLength(0);
 		expect(fs.existsSync(botWorkspaceDir("trillian", agentDir))).toBe(false);
+	});
+
+	it("refuses a caller-supplied cwd instead of bypassing the bot workspace", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+
+		await expect(host.createSession({ botId: "marvin", cwd: path.join(agentDir, "bots", "marvin") })).rejects.toThrow(
+			"Bot marvin works in its own workspace; do not pass cwd",
+		);
+		expect([...host.sessions()]).toHaveLength(0);
+	});
+
+	it("refuses a caller preset that disagrees with the bot's", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "marvin", name: "Marvin", preset: "work" }, agentDir);
+
+		await expect(
+			host.createSession({ botId: "marvin", agentPreset: "chat", modelPattern: "mock/mock-model" }),
+		).rejects.toThrow('Bot marvin uses preset "work", not "chat"');
+		expect([...host.sessions()]).toHaveLength(0);
+	});
+
+	it("treats an empty bot preset as absent and keeps the caller's", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "eddie", name: "Eddie", preset: "" }, agentDir);
+
+		const { sessionId } = await host.createSession({
+			botId: "eddie",
+			agentPreset: "work",
+			modelPattern: "mock/mock-model",
+		});
+		expect(host.get(sessionId)?.agentPreset).toBe("work");
+	});
+
+	it("accepts an explicit workspace that already exists, creating nothing", async () => {
+		const { host, agentDir } = await hostForTest();
+		const parent = fs.mkdtempSync(path.join(os.tmpdir(), "bot-workspace-"));
+		cleanups.push(() => fs.rmSync(parent, { recursive: true, force: true }));
+		const workspace = path.join(parent, "notes");
+		fs.mkdirSync(workspace);
+		const before = fs.readdirSync(parent).sort();
+		writeBot({ id: "arwen", name: "Arwen", workspace }, agentDir);
+
+		const { sessionId } = await host.createSession({ botId: "arwen", modelPattern: "mock/mock-model" });
+		expect(host.get(sessionId)?.cwd).toBe(workspace);
+		// Nothing new beside it, and nothing materialized inside it.
+		expect(fs.readdirSync(parent).sort()).toEqual(before);
+		expect(fs.readdirSync(workspace)).toHaveLength(0);
 	});
 
 	it("refuses a workspace the user named but never created", async () => {
@@ -106,9 +188,9 @@ describe("bot session create", () => {
 		writeBot({ id: "zaphod", name: "Zaphod", workspace: missing }, agentDir);
 
 		await expect(host.createSession({ botId: "zaphod", modelPattern: "mock/mock-model" })).rejects.toThrow(
-			`Bot workspace does not exist: ${missing}`,
+			`The bot workspace ${missing} does not exist`,
 		);
 		expect(fs.existsSync(missing)).toBe(false);
-		expect([...host.sessions()].length).toBe(0);
+		expect([...host.sessions()]).toHaveLength(0);
 	});
 });

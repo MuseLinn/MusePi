@@ -41,7 +41,7 @@ import {
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { pickBotSession } from "../bots/session-lookup";
-import { readBot, resolveBotWorkspace } from "../bots/store";
+import { type BotIdentity, readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -1091,6 +1091,10 @@ export class DaemonSessionHost {
 	#onExtensionNotification: ((channel: string, message: ExtensionNotificationMessage) => void) | undefined;
 	/** In-flight history-session reactivations (dedupe concurrent subscribe/send). */
 	readonly #activating = new Map<string, Promise<LiveSession>>();
+	/** In-flight bot session creates, keyed by bot id. The discoverable row only
+	 *  lands after adopt + upsert + header patch, so concurrent creates for one
+	 *  bot must share the first promise or they mint two sessions. */
+	readonly #botCreates = new Map<string, Promise<{ sessionId: string }>>();
 	/** Serializes top-level session bootstraps. Two concurrent createAgentSession
 	 *  calls share the process-global AgentRegistry and its single-writer model
 	 *  registry / MCP caches, and the second one's pre-registration would race
@@ -1600,36 +1604,58 @@ export class DaemonSessionHost {
 		/** bot 车道：带 id 时一个 bot 只有一条连续对话，重复创建返回既有会话。 */
 		botId?: string;
 	}): Promise<{ sessionId: string }> {
+		// A plain session has no identity to dedupe against.
+		if (!params.botId) return this.#createSessionNow(params, null);
+		// The bot identity owns its session: resolve it before anything is
+		// created so an unknown id fails without minting one, and so a second
+		// create returns the first.
+		const bot = readBot(params.botId);
+		if (!bot) throw new Error(`Unknown bot: ${params.botId}`);
+		// The workspace and preset belong to the identity: a caller-supplied cwd
+		// could put the bot in its own identity directory, and a differing
+		// preset would otherwise be discarded without a word.
+		if (params.cwd !== undefined) {
+			throw new Error(`Bot ${bot.id} works in its own workspace; do not pass cwd`);
+		}
+		const botPreset = bot.preset?.trim();
+		if (botPreset && params.agentPreset && botPreset !== params.agentPreset) {
+			throw new Error(`Bot ${bot.id} uses preset "${botPreset}", not "${params.agentPreset}"`);
+		}
+		const existing = this.#findBotSession(bot.id);
+		if (existing) return { sessionId: existing };
+		// The discoverable row lands only after adopt, the store upsert, and the
+		// header patch, so two concurrent creates would both miss the lookup
+		// above and mint two sessions. Share the in-flight promise — the same
+		// shape as #activating dedupes reactivations.
+		const inFlight = this.#botCreates.get(bot.id);
+		if (inFlight) return inFlight;
+		const pending = this.#createSessionNow(params, bot).finally(() => this.#botCreates.delete(bot.id));
+		this.#botCreates.set(bot.id, pending);
+		return pending;
+	}
+
+	async #createSessionNow(
+		params: Parameters<DaemonSessionHost["createSession"]>[0],
+		bot: BotIdentity | null,
+	): Promise<{ sessionId: string }> {
 		// Reject invalid creation metadata BEFORE the (seconds-long) session
 		// bootstrap: the RPC must fail fast with the semantic message, not
 		// burn a full agent spin-up and then unwind.
 		const projectMetadata =
 			params.projectMetadata === undefined ? null : validateProjectMetadata(params.projectMetadata);
-		// The bot identity owns its session: resolve it before anything is
-		// created so an unknown id fails without minting one, and so a second
-		// create returns the first.
-		const bot = params.botId ? readBot(params.botId) : null;
-		if (params.botId && !bot) throw new Error(`Unknown bot: ${params.botId}`);
-		if (bot) {
-			const existing = this.#findBotSession(bot.id);
-			if (existing) return { sessionId: existing };
-		}
 		let cwd: string;
-		if (bot && params.cwd === undefined) {
+		if (bot) {
 			const workspace = resolveBotWorkspace(bot);
 			if ("error" in workspace) throw new Error(workspace.error);
-			// The default path is ours to create; a folder the user named must
-			// already exist — never silently materialize it.
-			if (!bot.workspace?.trim()) {
-				fs.mkdirSync(workspace.path, { recursive: true });
-			} else if (!fs.existsSync(workspace.path)) {
-				throw new Error(`Bot workspace does not exist: ${workspace.path}`);
-			}
+			// resolveBotWorkspace only resolves the default path; creating it is
+			// the create path's job (an explicit workspace must already exist).
+			if (!bot.workspace?.trim()) fs.mkdirSync(workspace.path, { recursive: true });
 			cwd = workspace.path;
 		} else {
 			cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
 		}
-		const agentPreset = bot?.preset ?? params.agentPreset;
+		// An empty bot preset is "no preset", so it must not shadow the caller's.
+		const agentPreset = bot ? bot.preset?.trim() || params.agentPreset : params.agentPreset;
 		const parentId = params.forkOf && this.#sessions.has(params.forkOf) ? params.forkOf : null;
 		// Lazy import keeps daemon startup cheap; createAgentSession owns the
 		// full agent runtime bootstrap (settings, extensions, storage).
