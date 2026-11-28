@@ -87,6 +87,7 @@ The desktop host re-exports the moved seat constants from `slot-host.tsx` during
 | --- | --- | --- |
 | `GuiSelect` | Frosted dropdown | Any enum choice; renders as the segmented control when there are two options |
 | `ContextMenu` | The unified floating menu | **Every** floating menu; never invent another menu style |
+| `DevServersSection` | Running dev servers, browser start page | `ManagedBrowserPane.tsx`; merges the port scan with terminal announcements |
 | `SplitterGrip` | The pill for a resizable seam | Any new splitter; **never hand-write `<span className="gui-split-grip">`** |
 | `WorkspacePageHeader` | Page-level title header (icon/title/description/actions) | Board, task center, capability center and similar pages |
 | `RightRail` | The 44px right-edge icon column | The entry point to the right panel; **must render even while the panel is collapsed** |

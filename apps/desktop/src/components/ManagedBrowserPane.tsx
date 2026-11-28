@@ -38,8 +38,23 @@ import {
 	viewportControlsVisible,
 	viewportOverflow,
 } from "../lib/browser-viewport";
-import type { ManagedBrowserPreferences } from "../lib/electron";
-import { copyToClipboard, openExternalUrl, setManagedBrowserPreferences } from "../lib/electron";
+import { clearAnnouncedDevServers, useAnnouncedDevServers } from "../lib/dev-server-announced";
+import {
+	clearHiddenDevServerPorts,
+	hideDevServerPort,
+	mergeDevServerCandidates,
+	placeDevServerCandidates,
+	readHiddenDevServerPorts,
+	type WorkFolder,
+} from "../lib/dev-servers";
+import type { DevServerListener, ManagedBrowserPreferences } from "../lib/electron";
+import {
+	copyToClipboard,
+	listDevServers,
+	openExternalUrl,
+	probeDevServer,
+	setManagedBrowserPreferences,
+} from "../lib/electron";
 import type { BrowserPageContextDetail } from "../lib/managed-browser-host";
 import {
 	allowAgentUpload,
@@ -256,6 +271,7 @@ export function ManagedBrowserPane({
 	onTakeover,
 	rpc = null,
 	sessionId = null,
+	cwd = "",
 }: {
 	/** External reveal (chat link click / agent browser open): navigate the
 	 *  active tab to this URL when the nonce advances (proma
@@ -271,6 +287,9 @@ export function ManagedBrowserPane({
 	rpc?: RpcClient | null;
 	/** Chat session owning this pane; its browser tabs are isolated per session. */
 	sessionId?: string | null;
+	/** Workspace directory the pane is showing — the key for dev-server
+	 *  announcements and per-folder grouping of discovered ports. */
+	cwd?: string;
 } = {}): ReactNode {
 	// 页面状态在宿主 store 里(`<webview>` 元素由常驻的 ManagedBrowserHost 持有);
 	// 本组件只渲染 chrome,并把内容槽位的 rect 报给宿主定位。
@@ -1560,6 +1579,7 @@ export function ManagedBrowserPane({
 					<div className="gui-browser-start-overlay">
 						<BrowserStartPage
 							history={history}
+							cwd={cwd}
 							onNavigate={(url: string) => void navigateTo(url)}
 							onFocusAddress={() => {
 								setAddressEditing(true);
@@ -1676,13 +1696,16 @@ export function ManagedBrowserPane({
 }
 
 /** Start page for blank tabs (open-design DesignBrowserStart 吸收):
- *  hero + quick links + recent visits. Clicking a link navigates. */
+ *  hero + running dev servers + quick links + recent visits. Clicking a link
+ *  navigates. */
 function BrowserStartPage({
 	history,
+	cwd,
 	onNavigate,
 	onFocusAddress,
 }: {
 	history: BrowserHistoryEntry[];
+	cwd: string;
 	onNavigate: (url: string) => void;
 	onFocusAddress: () => void;
 }): ReactNode {
@@ -1694,6 +1717,7 @@ function BrowserStartPage({
 				<h2>{t("tools.browserStartTitle")}</h2>
 				<p className="gui-browser-start-sub">{t("tools.browserStartSubtitle")}</p>
 			</div>
+			<DevServersSection cwd={cwd} onOpen={onNavigate} />
 			<div className="gui-browser-start-section">
 				<div className="gui-browser-start-section-head">
 					<span>{t("tools.browserQuickLinks")}</span>
@@ -1758,4 +1782,236 @@ function BrowserStartPage({
 			</div>
 		</div>
 	);
+}
+
+/** Servers already listening on this machine, offered before a blank tab asks
+ *  for a URL.
+ *
+ *  Two sources, merged by port: the project's own dev command prints its URL
+ *  (the terminal knows the exact path), and the OS listener table reports the
+ *  rest. A machine-wide port list is mostly other software, so rows outside
+ *  every known project folder stay folded behind one disclosure, and any row
+ *  can be dismissed for that workspace.
+ */
+function DevServersSection({ cwd, onOpen }: { cwd: string; onOpen: (url: string) => void }): ReactNode {
+	const announced = useAnnouncedDevServers(cwd);
+	const [discovered, setDiscovered] = useState<DevServerListener[] | null>(null);
+	const [unavailable, setUnavailable] = useState(false);
+	const [hidden, setHidden] = useState<number[]>(() => readHiddenDevServerPorts(cwd));
+	const [showOutside, setShowOutside] = useState(false);
+	/** Port → HTTP status, or null when nothing answered. */
+	const [probing, setProbing] = useState<Record<number, number | null>>({});
+	/** A port is "serving" once it answered HTTP; see the probe effect. */
+	const [answered, setAnswered] = useState<number[]>([]);
+
+	useEffect(() => {
+		setHidden(readHiddenDevServerPorts(cwd));
+		setShowOutside(false);
+	}, [cwd]);
+
+	useEffect(() => {
+		let active = true;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const poll = async (): Promise<void> => {
+			// A folded or backgrounded window does not need a scan every tick.
+			if (document.visibilityState === "visible") {
+				const result = await listDevServers();
+				if (!active) return;
+				if (result.ok) {
+					setDiscovered(result.servers);
+					setUnavailable(false);
+				} else {
+					setDiscovered(null);
+					setUnavailable(true);
+				}
+			}
+			if (!active) return;
+			timer = setTimeout(() => void poll(), 2500);
+		};
+		void poll();
+		return () => {
+			active = false;
+			if (timer) clearTimeout(timer);
+		};
+	}, []);
+
+	const candidates = useMemo(
+		() =>
+			placeDevServerCandidates({
+				candidates: mergeDevServerCandidates({ announced, discovered }),
+				folders: foldersForWorkspace(cwd),
+				directory: cwd,
+			}),
+		[announced, discovered, cwd],
+	);
+
+	// Probe every candidate before deciding what to show. The OS listener table
+	// on Windows lists system services (135, 445, 5037…) as readily as a dev
+	// server, so the list is what ANSWERED HTTP plus anything the terminal
+	// announced — not every listening socket. An announced URL is kept even if
+	// the probe fails: the terminal is direct evidence, and a server can be
+	// starting up on that port right now.
+	const ports = candidates.map(row => row.port).join(",");
+	useEffect(() => {
+		if (!ports) {
+			setAnswered([]);
+			return;
+		}
+		let active = true;
+		const rows = ports.split(",").map(Number);
+		void Promise.all(
+			rows.map(async port => {
+				const row = candidates.find(candidate => candidate.port === port);
+				return [port, row ? await probeDevServer(row.url) : null] as const;
+			}),
+		).then(results => {
+			if (!active) return;
+			setProbing(Object.fromEntries(results));
+			setAnswered(results.filter(([, status]) => status !== null).map(([port]) => port));
+		});
+		return () => {
+			active = false;
+		};
+		// `ports` is the identity of the row set; `candidates` is re-created on
+		// every scan poll and would re-probe on each one.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ports]);
+
+	const serving = candidates.filter(candidate => candidate.announced || answered.includes(candidate.port));
+	// A machine can run a dozen dev servers at once (another project, a preview,
+	// an agent's own tooling). Projects' own servers and what the terminal just
+	// announced stay visible; the rest is capped, and the remainder is one
+	// disclosure away.
+	const related = serving.filter(candidate => candidate.announced || !candidate.outsideWork);
+	const others = serving.filter(candidate => !candidate.announced && candidate.outsideWork);
+	const VISIBLE_OTHERS = 5;
+	const shownOthers = showOutside ? others : others.slice(0, VISIBLE_OTHERS);
+	const visibleRows = [...related, ...shownOthers].filter(
+		candidate => candidate.announced || !hidden.includes(candidate.port),
+	);
+	const hiddenCount = serving.length - visibleRows.length;
+	// Nothing to offer: no section at all unless the platform refused to report
+	// its ports, which is a different fact from "none are running".
+	if (serving.length === 0 && !unavailable) return null;
+	if (unavailable && serving.length === 0) {
+		return (
+			<div className="gui-browser-start-section">
+				<div className="gui-browser-start-section-head">
+					<span>{t("tools.browserDevServers")}</span>
+				</div>
+				<p className="gui-browser-dev-note">{t("tools.browserDevServersUnavailable")}</p>
+			</div>
+		);
+	}
+
+	return (
+		<div className="gui-browser-start-section">
+			<div className="gui-browser-start-section-head">
+				<span>{t("tools.browserDevServers")}</span>
+				<small>
+					{announced.length > 0 ? t("tools.browserDevServersJustStarted") : t("tools.browserDevServersHint")}
+				</small>
+			</div>
+			<div className="gui-browser-dev-list">
+				{visibleRows.map(candidate => (
+					<div key={candidate.port} className="gui-browser-dev-row">
+						<button
+							type="button"
+							className="gui-browser-dev-open"
+							data-dead={probing[candidate.port] === null ? "true" : undefined}
+							title={candidate.url}
+							onClick={() => {
+								clearAnnouncedDevServers(cwd);
+								onOpen(candidate.url);
+							}}
+						>
+							<Icon name="global" className="h-3.5 w-3.5" />
+							<span className="gui-browser-dev-label">
+								<span>{candidate.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
+								<small>{pathOf(candidate.url)}</small>
+								{candidate.command ? (
+									<small className="gui-browser-dev-command">{candidate.command}</small>
+								) : null}
+							</span>
+							{candidate.folderName ? (
+								<span className="gui-browser-dev-folder">
+									<Icon name="folder" className="h-3 w-3" />
+									{candidate.folderName}
+								</span>
+							) : null}
+						</button>
+						{candidate.announced ? null : (
+							<button
+								type="button"
+								className="gui-browser-dev-hide"
+								title={t("tools.browserDevServersHide", { port: String(candidate.port) })}
+								aria-label={t("tools.browserDevServersHide", { port: String(candidate.port) })}
+								onClick={() => {
+									hideDevServerPort(cwd, candidate.port);
+									setHidden(readHiddenDevServerPorts(cwd));
+								}}
+							>
+								<Icon name="eye-off" className="h-3.5 w-3.5" />
+							</button>
+						)}
+					</div>
+				))}
+				{hiddenCount > 0 ? (
+					<button
+						type="button"
+						className="gui-browser-dev-more"
+						onClick={() => {
+							// Two kinds of withheld row behind one control: a port the
+							// user dismissed, and the tail of a long machine-wide list.
+							// Showing once clears the dismissals and unfolds the rest,
+							// so a second press is not needed for the other half.
+							clearHiddenDevServerPorts(cwd);
+							setHidden([]);
+							setShowOutside(true);
+						}}
+					>
+						{t("tools.browserDevServersShowHidden", { count: String(hiddenCount) })}
+					</button>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+/** Path part of a candidate URL, shown after the host. `""` for a bare origin. */
+function pathOf(url: string): string {
+	try {
+		const path = new URL(url).pathname;
+		return path === "/" ? "" : path;
+	} catch {
+		return "";
+	}
+}
+
+/** Known project roots, for naming the folder a discovered server belongs to.
+ *  Read from the same local mirror the sidebar uses, so the start page needs no
+ *  RPC round-trip; a directory outside every project simply has no name. */
+function foldersForWorkspace(cwd: string): WorkFolder[] {
+	const roots = new Set<string>();
+	for (const key of ["musepi-gui-projects", "musepi-gui-project"]) {
+		try {
+			const raw = localStorage.getItem(key);
+			if (!raw) continue;
+			const parsed: unknown = JSON.parse(raw);
+			if (Array.isArray(parsed)) {
+				for (const entry of parsed) {
+					if (typeof entry === "string") roots.add(entry);
+					else if (entry && typeof entry === "object" && typeof (entry as { root?: unknown }).root === "string") {
+						roots.add((entry as { root: string }).root);
+					}
+				}
+			} else if (typeof parsed === "string") {
+				roots.add(parsed);
+			}
+		} catch {
+			// Malformed mirror: the folder name is cosmetic, so skip it.
+		}
+	}
+	if (cwd) roots.add(cwd);
+	return [...roots].map(root => ({ path: root, projectPath: root }));
 }

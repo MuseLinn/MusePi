@@ -27,8 +27,29 @@ interface Window {
 		 */
 		getDroppedFilePath(file: File): string;
 		/** App-menu actions main owns: reload the window, or quit (which tears the
-		 *  daemon down through the normal before-quit path). */
+	 *  daemon down through the normal before-quit path). */
 		appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
+		/** Listening ports on this machine (each with url / pid / command /
+		 *  directory) — the "a server is already running" half of dev-server
+		 *  discovery. `ok: false` means the platform scan itself was unavailable,
+		 *  which must not read as "no servers". */
+		listDevServers?(options?: { fresh?: boolean }): Promise<
+			| {
+					ok: true;
+					servers: {
+						port: number;
+						url: string;
+						pid: number | null;
+						command: string;
+						directory?: string;
+						likelyDev?: boolean;
+					}[];
+				}
+			| { ok: false; reason: string }
+		>;
+		/** Liveness of one candidate URL, resolved in main (the renderer's CSP
+		 *  blocks a page-level fetch). `status: null` = no answer at all. */
+		probeDevServer?(url: string): Promise<{ status: number | null }>;
 		probeDaemonPort(): Promise<number | null>;
 		startDaemon(port: number): Promise<number>;
 		restartDaemon(port: number): Promise<number>;

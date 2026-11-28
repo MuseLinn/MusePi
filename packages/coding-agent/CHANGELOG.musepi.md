@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **开发服务器发现补上「已经在跑的那些」**：此前顶栏的开发服务器按钮只会检测项目脚本并运行它，无法回答「我自己的终端里已经起了一个服务，帮我打开」。现在两件事都在：主进程读取系统监听表（Windows 用 `netstat`，macOS/Linux 用 `lsof` 与 `/proc/net/tcp`），渲染端把终端打印出的地址与扫描结果按端口合并，浏览器新标签页的起始页列出可直接点开的服务器，并显示进程名与所属项目文件夹；不响应 HTTP 的端口不列出，其余项目之外的端口收在一条展开入口后，还可以按工作区隐藏某个端口。仍保留原有的「运行项目脚本」按钮。
+  - EN: Dev-server discovery now covers the servers already running, not only the ones this app starts. The header button still detects and runs a project's dev script, and the browser start page now also lists what is listening: main reads the OS listener table (`netstat` on Windows, `lsof` plus `/proc/net/tcp` on macOS and Linux), the renderer merges the URLs the terminal announced with the scan by port, and each row opens directly with its process name and project folder. Ports that do not answer HTTP are not listed, servers outside the project fold behind one disclosure, and a row can be hidden per workspace.
+
 - **顶栏汉堡菜单变成真正的应用菜单**：此前它只放了「设置 / 新建对话」两个快捷入口，和侧栏里已有的重复。现在结构与桌面应用一致：一个应用组（设置、快捷键、重新加载、退出）加上 文件 / 编辑 / 视图 / 前往 / 帮助，每项向右展开子菜单，同一时间只展开一组。编辑组的撤销/剪切/复制走文档编辑命令，视图组直接切换侧栏、右侧面板、终端与专注模式，前往组打开命令面板与设置，帮助组打开文档与问题反馈。菜单仍是自绘的玻璃浮层：原生 Electron 菜单在 Windows 上是经典 Win32 外观，会与外壳材质脱节。
   - EN: The header hamburger is a real application menu now. It used to hold two shortcuts (settings, new session) that repeated entries the sidebar already had. Its structure follows the desktop convention: one app group (settings, shortcuts, reload, quit) plus File / Edit / View / Go / Help, each opening a flyout to the right, one flyout at a time. Edit routes undo/cut/copy to the document editing commands, View toggles the sidebar, right panel, terminal and focus mode, Go opens the command palette and settings, Help opens the docs and issue tracker. It stays a self-drawn glass popup: the native Electron menu draws a classic Win32 menu on Windows, which reads as a different material from the rest of the shell.
 

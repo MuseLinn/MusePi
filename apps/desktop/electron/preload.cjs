@@ -57,6 +57,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	getCloseToTray: () => ipcRenderer.invoke("window-behavior:get"),
 	/** App-menu actions: reload the window, or quit (main owns daemon teardown). */
 	appMenuAction: (action) => ipcRenderer.invoke("window-behavior:app-action", action),
+	/** Dev-server discovery: listening ports on this machine, and a liveness
+	 *  probe for one URL. Both read-only; main owns the OS commands and the
+	 *  request the renderer's CSP would otherwise block. */
+	listDevServers: (options) => ipcRenderer.invoke("dev-servers:list", options),
+	probeDevServer: (url) => ipcRenderer.invoke("dev-servers:probe", url),
 	/** Visual-audit only (main refuses unless MUSEPI_VISUAL_AUDIT=1). */
 	setWindowSize: (width, height) => ipcRenderer.invoke("window-behavior:set-size", { width, height }),
 	setCloseToTray: (value) => ipcRenderer.invoke("window-behavior:set-close-to-tray", value === true),

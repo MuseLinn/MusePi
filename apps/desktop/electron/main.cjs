@@ -3885,6 +3885,60 @@ ipcMain.handle("window-behavior:set-close-to-tray", (_event, value) => {
 	return next.closeToTray;
 });
 
+// ── IPC: dev-server discovery (ports already listening on this machine) ───
+// The renderer cannot read the OS listener table, and a page-level fetch to a
+// guessed port is blocked by CSP and CORS anyway. Main scans ports and probes
+// a candidate URL; both surfaces are read-only.
+const { createDevServerScanner } = require("./dev-servers.cjs");
+const devServerScanner = createDevServerScanner({
+	spawn: require("node:child_process").spawn,
+	platform: process.platform,
+	readFile: require("node:fs/promises").readFile,
+	log: message => console.log(`[dev-servers] ${message}`),
+});
+// This app's own listeners, so the shell never advertises itself as a project's
+// dev server: the renderer's debugging port, the daemon's renderer port (if the
+// web shell is enabled) and the managed-browser controller's port.
+function ownListeningPorts() {
+	const ports = [];
+	const cdp = Number.parseInt(process.env.MUSEPI_CDP_PORT ?? "", 10);
+	if (Number.isInteger(cdp) && cdp > 0) ports.push(cdp);
+	const web = probeWeb();
+	if (web) {
+		const parsed = Number.parseInt(new URL(web).port, 10);
+		if (Number.isInteger(parsed) && parsed > 0) ports.push(parsed);
+	}
+	try {
+		if (Number.isInteger(managedBrowser?.port) && managedBrowser.port > 0) ports.push(managedBrowser.port);
+	} catch {
+		// Controller not started yet — nothing to exclude.
+	}
+	return ports;
+}
+/** Shortest answer that tells the UI "something is serving here". A 4xx still
+ *  means a server (the page may need a path), so only a transport failure or a
+ *  gateway error counts as down — the same split the reference makes. */
+ipcMain.handle("dev-servers:probe", async (_event, url) => {
+	if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return { status: null };
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 2000);
+	try {
+		const response = await net.fetch(url, { method: "GET", signal: controller.signal, cache: "no-store" });
+		return { status: response.status };
+	} catch {
+		return { status: null };
+	} finally {
+		clearTimeout(timer);
+	}
+});
+ipcMain.handle("dev-servers:list", async (_event, options) => {
+	const result = await devServerScanner.discover({
+		ownPorts: ownListeningPorts(),
+		fresh: options?.fresh === true,
+	});
+	return result;
+});
+
 // ── IPC: window glass (window-transparency toggle in settings) ────────────
 // OFF restores an opaque base (theme-matched) so the desktop never shows
 // through; ON re-applies the native under-window material. NOTE: Electron

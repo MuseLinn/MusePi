@@ -7,6 +7,25 @@
 /** Release channel the desktop updater follows (mirrors `update.channel`). */
 export type UpdateChannel = "stable" | "beta";
 
+/** One listening port, as main reports it. `directory` is the process's working
+ *  directory when the platform can report it (lsof only); `command` is its
+ *  process name. */
+export interface DevServerListener {
+	port: number;
+	url: string;
+	pid: number | null;
+	command: string;
+	directory?: string;
+	/** Main's judgement that the process image is a dev runtime (node, bun,
+	 *  python, a static server…). Windows has no cwd signal, so this is what
+	 *  keeps a machine-wide port list behind the disclosure. */
+	likelyDev?: boolean;
+}
+
+/** `ok: false` means the platform scan itself was unavailable — distinct from
+ *  "scanned and found nothing", which must not be shown as a failure. */
+export type DevServerScanResult = { ok: true; servers: DevServerListener[] } | { ok: false; reason: string };
+
 export interface ElectronAPI {
 	/** Node platform of the desktop shell ("" outside Electron). */
 	platform?: string;
@@ -64,6 +83,10 @@ export interface ElectronAPI {
 	/** App-menu actions main owns: reload the window, or quit (which tears the
 	 *  daemon down through the normal before-quit path). */
 	appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
+	/** Listening ports on this machine — see {@link listDevServers}. */
+	listDevServers?(options?: { fresh?: boolean }): Promise<DevServerScanResult>;
+	/** Liveness of one candidate URL — see {@link probeDevServer}. */
+	probeDevServer?(url: string): Promise<{ status: number | null }>;
 	setCloseToTray?(value: boolean): Promise<boolean>;
 	/** Runtime managed-browser preferences: applied to open tabs and to tabs
 	 *  created later (default zoom, UA, search engine, download policy). */
@@ -239,6 +262,31 @@ export async function setCloseToTray(value: boolean): Promise<void> {
 		await electronAPI.setCloseToTray?.(value);
 	} catch {
 		// Best-effort — the toggle already shows the new state.
+	}
+}
+
+/** Listening ports on this machine. Outside Electron, or with a bridge that
+ *  predates the API, this reports `ok: false` so the caller can say port
+ *  discovery is unavailable instead of "no dev servers". */
+export async function listDevServers(options?: { fresh?: boolean }): Promise<DevServerScanResult> {
+	if (!isElectron()) return { ok: false, reason: "not-electron" };
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		return (await electronAPI.listDevServers?.(options)) ?? { ok: false, reason: "bridge-unavailable" };
+	} catch {
+		return { ok: false, reason: "scan-failed" };
+	}
+}
+
+/** Liveness of one candidate. A 4xx still means something is serving there, so
+ *  only `null` (no answer) counts as down. */
+export async function probeDevServer(url: string): Promise<number | null> {
+	if (!isElectron()) return null;
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		return (await electronAPI.probeDevServer?.(url))?.status ?? null;
+	} catch {
+		return null;
 	}
 }
 

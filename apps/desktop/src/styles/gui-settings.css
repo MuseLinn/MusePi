@@ -8301,12 +8301,21 @@ body.gui-resizing {
 	gap: 10px;
 	padding: 8px 2px 8px;
 }
+/* In the narrow right panel the head is a title plus its hint: the title keeps
+ * its own line (never wraps mid-word) and the hint is what gives way. */
 .gui-browser-start-section-head span {
+	flex-shrink: 0;
+	white-space: nowrap;
 	color: var(--color-text);
 	font-size: var(--ui-font-size-sm);
 	font-weight: 600;
 }
 .gui-browser-start-section-head small {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: end;
 	color: var(--color-text-faint);
 	font-size: var(--ui-font-size-xs);
 }
@@ -8397,6 +8406,140 @@ body.gui-resizing {
 }
 .gui-browser-recent-open {
 	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+}
+
+/* Running dev servers: one dense row per listener. The URL is the target; the
+ * hide control only appears on hover or keyboard focus, so a polled list does
+ * not read as a wall of buttons. */
+.gui-browser-dev-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-browser-dev-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+.gui-browser-dev-open {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	flex: 1;
+	padding: 7px 9px;
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background 120ms ease,
+		border-color 120ms ease;
+}
+.gui-browser-dev-open:hover,
+.gui-browser-dev-open:focus-visible {
+	background: var(--color-surface-raised);
+	border-color: var(--border);
+	outline: none;
+}
+/* A candidate that did not answer stays listed but reads as not-ready: a dev
+ * server restarting on the same port is common, so removal would be wrong. */
+.gui-browser-dev-open[data-dead="true"] {
+	opacity: 0.55;
+}
+.gui-browser-dev-label {
+	min-width: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	overflow: hidden;
+}
+.gui-browser-dev-label > span,
+.gui-browser-dev-label > small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-browser-dev-label > span {
+	min-width: 0;
+	flex-shrink: 1;
+}
+.gui-browser-dev-label > small {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+.gui-browser-dev-command,
+.gui-browser-dev-folder {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* The command rides beside the host inside the flexible column, so a narrow
+ * panel truncates it instead of stealing the host's width. */
+.gui-browser-dev-command {
+	max-width: 8em;
+	flex-shrink: 1;
+}
+.gui-browser-dev-folder {
+	max-width: 7em;
+	flex-shrink: 0;
+}
+.gui-browser-dev-hide {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition:
+		opacity 120ms ease,
+		color 120ms ease,
+		background 120ms ease;
+}
+.gui-browser-dev-row:hover .gui-browser-dev-hide,
+.gui-browser-dev-hide:focus-visible {
+	opacity: 1;
+}
+.gui-browser-dev-hide:hover {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+.gui-browser-dev-more {
+	align-self: flex-start;
+	margin: 2px 0 0;
+	padding: 2px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+.gui-browser-dev-more:hover {
+	color: var(--color-text);
+}
+.gui-browser-dev-note {
+	margin: 0;
+	padding: 2px;
+	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 }
 .gui-browser-start-empty {

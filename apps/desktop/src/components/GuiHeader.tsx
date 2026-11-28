@@ -11,6 +11,12 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import {
+	clearAnnouncedDevServers,
+	getAnnouncedDevServers,
+	setAnnouncedDevServers,
+	urlsInTerminalOutput,
+} from "../lib/dev-server-announced";
+import {
 	copyToClipboard,
 	listOpenInApps,
 	type OpenInApp,
@@ -397,24 +403,28 @@ export function GuiHeader({
 		setDevPreviewUrl(null);
 	}, [devCommand, devRunning, devStopping, terminalOpen, onToggleTerminal]);
 
-	// While the dev server runs, watch the dock terminal output for the
-	// first http(s) URL:
-	// auto-open it once and keep it available on the preview button.
+	// While the dev server runs, watch the dock terminal output for http(s)
+	// URLs: publish them as "announced" (the browser start page lists them and
+	// prefers them over a scanned origin) and auto-open the first one once.
 	const urlOpenedRef = useRef(false);
 	useEffect(() => {
+		const dir = store?.cwd ?? project ?? "";
 		if (!devRunning) {
 			urlOpenedRef.current = false;
+			if (dir) clearAnnouncedDevServers(dir);
 			return;
 		}
 		urlOpenedRef.current = false;
-		const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/g;
 		const onEvent = (event: { kind: string; payload?: unknown }): void => {
 			if (event.kind !== "terminal-output") return;
 			const data = (event.payload as { data?: string } | null)?.data;
 			if (!data) return;
-			const match = data.match(URL_RE);
-			if (!match) return;
-			const url = match[0]!;
+			const urls = urlsInTerminalOutput(data);
+			if (urls.length === 0) return;
+			if (dir) {
+				setAnnouncedDevServers(dir, [...getAnnouncedDevServers(dir), ...urls]);
+			}
+			const url = urls[0]!;
 			setDevPreviewUrl(url);
 			if (!urlOpenedRef.current) {
 				urlOpenedRef.current = true;
@@ -422,7 +432,7 @@ export function GuiHeader({
 			}
 		};
 		return rpc.addEventListener(onEvent);
-	}, [devRunning, rpc]);
+	}, [devRunning, rpc, store, project]);
 
 	// Per-project custom actions:
 	// listed above the auto-discover entry in the project-actions menu and
