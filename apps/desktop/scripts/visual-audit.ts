@@ -262,6 +262,13 @@ function measure() {
 			}
 			return { pet, under };
 		})(),
+		headerBits: {
+			menu: box(q(".gui-header-menu-btn")),
+			devCapsule: box(q(".gui-header .gui-openin-capsule")),
+			notif: box(q(".gui-header .gui-notif-center, .gui-header [aria-label*='通知']")),
+			header: box(q(".gui-header")),
+			spacer: box(q(".gui-header-spacer")),
+		},
 		// The panel's own width style, to tell "clamped" from "clamped then reset".
 		panelStyleWidth: q(".gui-pane-right--inner") ? (q(".gui-pane-right--inner") as HTMLElement).style.width : null,
 		panelResizeSeam: getComputedStyle(document.documentElement).getPropertyValue("--gui-pane-resize-seam").trim(),

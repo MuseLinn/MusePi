@@ -76,7 +76,13 @@ export function GettingStartedCard({ onAction }: { onAction(id: GettingStartedSt
 	const allDone = doneCount === total;
 
 	return (
-		<section className="gui-getting-started" aria-label={t("settings.gettingStarted")}>
+		<section
+			className="gui-getting-started gui-liquid-glass"
+			aria-label={t("settings.gettingStarted")}
+			// The progress bar is the card's own reading, not a control; keep it out
+			// of the surface's heading order but describe it for screen readers.
+			data-complete={allDone ? "true" : undefined}
+		>
 			<div className="gui-getting-started-head">
 				<button
 					type="button"
@@ -132,6 +138,7 @@ export function GettingStartedCard({ onAction }: { onAction(id: GettingStartedSt
 			<div
 				className="gui-getting-started-progress"
 				role="progressbar"
+				data-empty={doneCount === 0 ? "true" : undefined}
 				aria-valuenow={doneCount}
 				aria-valuemin={0}
 				aria-valuemax={total}
@@ -157,11 +164,14 @@ export function GettingStartedCard({ onAction }: { onAction(id: GettingStartedSt
 									if (!done) update({ done: [...state.done, step.id] });
 								}}
 							>
+								{/* The leading mark is the state; the trailing glyph is the
+								 * action. A done row keeps its check and loses the affordance
+								 * so finished work stops competing for attention. */}
 								<span className="gui-getting-started-check" aria-hidden="true">
 									{done ? <Icon name="check" className="h-3 w-3" /> : null}
 								</span>
 								<span className="gui-getting-started-row-label">{t(step.label)}</span>
-								<Icon name="add" className="gui-getting-started-row-glyph h-3 w-3" />
+								{done ? null : <Icon name="arrow-right-s" className="gui-getting-started-row-glyph h-3 w-3" />}
 							</button>
 						</li>
 					);

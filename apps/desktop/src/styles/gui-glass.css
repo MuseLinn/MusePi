@@ -110,18 +110,11 @@
 	background: var(--glass-hairline);
 }
 
-.gui-getting-started-progress {
-	box-shadow: inset 0 0 0 1px var(--glass-hairline-strong);
-}
-
-/* The getting-started card is nested INSIDE an L1 card: one step down in
- * elevation, so its fill is quieter and its rim thinner. */
-.gui-getting-started {
-	background-color: var(--glass-hover);
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi),
-		0 4px 14px oklch(0 0 0 / 22%);
-}
+/* The getting-started card is a `.gui-liquid-glass` pane now, so its fill,
+ * rim and lift come from the shared material and this sheet only keeps the
+ * focus ring above. It used to paint its own fill + 4px lift here, which
+ * stacked a second shadow under the pane's own and, at 0 % progress, drew the
+ * track as an inset hairline that read as a divider rather than a meter. */
 
 @media (prefers-contrast: more) {
 	.gui-float-card,

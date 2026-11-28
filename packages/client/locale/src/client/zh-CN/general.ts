@@ -1,5 +1,6 @@
 export const general = {
 	"general.sessions": "会话",
+	"general.appMenu": "应用菜单",
 	"general.newSession": "新建对话",
 	"general.memoryMode": "记忆模式",
 	"general.chooseMemoryMode": "选择记忆模式",

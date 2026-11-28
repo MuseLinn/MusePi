@@ -1778,28 +1778,62 @@ html.gui-vt-surface-only::view-transition-new(root),
 	flex-shrink: 0;
 }
 
-/* Overlay: FIXED to the window and a CHILD of the drag header, so
- * Electron's no-drag handling is guaranteed (drag regions only honor
- * no-drag on descendants). Horizontal, openchamber TitlebarLeftControls
- * parity (flex items-center gap-2). */
-.gui-float-controls--overlay {
+/* The header's leading control is now ONE in-flow hamburger, not a fixed
+ * overlay cluster: the dev/project capsule moved to the trailing group, where
+ * openchamber and kirocrew keep it. In flow, it cannot collide with the macOS
+ * traffic lights or with the collapsed-sidebar spacer, so neither platform
+ * override nor a measured width carve is needed here any more.
+ *
+ * The spacer below is kept: the session title still has to clear the leading
+ * button on every platform. */
+/* Anchored to the WINDOW, not to the header's flow: the header lives inside
+ * the chat column (x ≈ rail + sidebar), so an in-flow button landed beside the
+ * sidebar instead of at the top-left corner. `fixed` also keeps it clear of the
+ * macOS traffic lights. The flow spacer below reserves its width. */
+.gui-header-menu {
 	position: fixed;
 	left: 84px;
-	top: 11px;
+	top: 10px;
 	z-index: 50;
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
-	gap: 4px;
 }
 
-/* Windows/Linux have no macOS traffic lights — the cluster stays at the
- * window edge, level with the header row. The app rail does NOT move it:
- * its own top band is transparent and empty for the first 48px, so the
- * titlebar owns that strip and the control lands above the rail, exactly
- * as the right-hand rail avoids the header by living inside the surface. */
-:root[data-platform="win32"] .gui-float-controls--overlay,
-:root[data-platform="linux"] .gui-float-controls--overlay {
+/* Windows/Linux draw their own controls at the far right and have no traffic
+ * lights, so the menu sits at the window edge with the header's own padding. */
+:root[data-platform="win32"] .gui-header-menu,
+:root[data-platform="linux"] .gui-header-menu {
 	left: 16px;
+}
+
+.gui-header-menu-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-header-menu-btn:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+/* A menu that is open keeps its button lit, so the control and its popup read
+ * as one thing (same rule as the rail's active row). */
+.gui-header-menu-btn[aria-expanded="true"] {
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
 }
 
 /* §5t collapsed-sidebar carve spacer: the float cluster is position:fixed,

@@ -1,6 +1,7 @@
 import type { GeneralKey } from "../zh-CN/general.js";
 export const general = {
 	"general.sessions": "Sessions",
+	"general.appMenu": "App menu",
 	"general.newSession": "New chat",
 	"general.memoryMode": "Memory mode",
 	"general.chooseMemoryMode": "Choose memory mode",

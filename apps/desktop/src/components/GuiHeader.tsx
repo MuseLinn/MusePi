@@ -242,6 +242,8 @@ export function GuiHeader({
 		ro.observe(el);
 		return () => ro.disconnect();
 	}, []);
+	const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+	const [appMenuOpen, setAppMenuOpen] = useState(false);
 	const [openInOpen, setOpenInOpen] = useState(false);
 	const [projOpen, setProjOpen] = useState(false);
 	const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -704,133 +706,55 @@ export function GuiHeader({
 				...(hasOverlay ? { paddingRight: 150 } : {}),
 			}}
 		>
-			{/* TitlebarLeftControls: the project-actions capsule stays fixed to
-			 * the drag header; the sidebar toggle lives in the panel itself. */}
-			<div className="gui-float-controls gui-float-controls--overlay" ref={floatRef}>
-				<div className="gui-openin-capsule gui-liquid-glass">
+			{/* Left titlebar control: ONE hamburger menu. Openchamber and
+			 * kirocrew both put a menu here and the project/dev controls at the
+			 * trailing edge; this header used to carry the dev capsule as a
+			 * FIXED overlay at the top-left, which collided with the traffic
+			 * lights on narrow windows and read as a second, floating toolbar. */}
+			<div className="gui-header-menu" ref={floatRef}>
+				<button
+					type="button"
+					ref={menuBtnRef}
+					data-header-trigger="menu"
+					className="gui-header-menu-btn"
+					title={t("general.appMenu")}
+					aria-label={t("general.appMenu")}
+					aria-expanded={appMenuOpen}
+					onClick={() => setAppMenuOpen(open => !open)}
+				>
+					<Icon name="menu-2" className="h-4 w-4" />
+				</button>
+				<MenuPopup
+					open={appMenuOpen}
+					className="gui-openin-menu"
+					portal
+					anchor={menuBtnRef.current}
+					align="left"
+					onOpenChange={setAppMenuOpen}
+				>
 					<button
 						type="button"
-						data-header-trigger="proj-main"
-						className={`gui-openin-main${devRunning ? " gui-openin-main--running" : ""}`}
-						title={
-							devRunning || devStopping
-								? t("general.stopDevServer")
-								: devCommand
-									? t("general.runDevServer")
-									: t("general.autoDiscover")
-						}
-						aria-label={
-							devRunning || devStopping
-								? t("general.stopDevServer")
-								: devCommand
-									? t("general.runDevServer")
-									: t("general.autoDiscover")
-						}
-						onClick={runDevServer}
+						className="gui-view-opt"
+						onClick={() => {
+							setAppMenuOpen(false);
+							onOpenSettings?.();
+						}}
 					>
-						{devRunning || devStopping ? (
-							devStopping ? (
-								<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
-							) : (
-								<Icon name="stop" className="h-3.5 w-3.5" />
-							)
-						) : (
-							<Icon name="scan-2" className="h-3.5 w-3.5" />
-						)}
+						<Icon name="settings-3" className="h-3.5 w-3.5" />
+						<span>{t("settings.settings")}</span>
 					</button>
-					{/* Preview button: appears
-					 * once the dev server printed its URL; click re-opens it. */}
-					{devRunning && devPreviewUrl && (
-						<button
-							type="button"
-							data-header-trigger="proj-preview"
-							className="gui-openin-more"
-							title={t("general.openPreview")}
-							aria-label={t("general.openPreview")}
-							onClick={() => void openExternalUrl(devPreviewUrl)}
-						>
-							<Icon name="global" className="h-3.5 w-3.5" />
-						</button>
-					)}
 					<button
 						type="button"
-						ref={projBtnRef}
-						data-header-trigger="proj"
-						className="gui-openin-more"
-						title={t("general.projectActions")}
-						aria-label={t("general.projectActions")}
-						onClick={() => setProjOpen(v => !v)}
+						className="gui-view-opt"
+						onClick={() => {
+							setAppMenuOpen(false);
+							onNewSession?.();
+						}}
 					>
-						<Icon name="arrow-down-s" className="h-3 w-3" />
+						<Icon name="add" className="h-3.5 w-3.5" />
+						<span>{t("general.newSession")}</span>
 					</button>
-					{noDevFlash && (
-						<div className="gui-openin-menu gui-header-no-dev" role="status">
-							{t("general.noDevScript")}
-						</div>
-					)}
-					<MenuPopup
-						open={projOpen}
-						className="gui-openin-menu"
-						portal
-						anchor={projBtnRef.current}
-						align="right"
-						onOpenChange={setProjOpen}
-					>
-						{/* Custom actions: run
-						 * in the dock terminal like the dev server. */}
-						{projectActions.map(action => (
-							<button
-								key={action.id}
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setProjOpen(false);
-									runProjectAction(action);
-								}}
-							>
-								<Icon name={resolveProjectActionIcon(action.icon)} className="h-3.5 w-3.5" />
-								<span>{action.name}</span>
-							</button>
-						))}
-						{projectActions.length > 0 && <div className="my-1 border-t border-[var(--border)]" />}
-						<button
-							type="button"
-							className="gui-view-opt"
-							onClick={() => {
-								setProjOpen(false);
-								setActionsEditorOpen(true);
-							}}
-						>
-							<Icon name="add" className="h-3.5 w-3.5" />
-							<span>{t("general.addNewAction")}</span>
-						</button>
-						<div className="my-1 border-t border-[var(--border)]" />
-						<button
-							type="button"
-							className="gui-view-opt"
-							onClick={() => {
-								setProjOpen(false);
-								runDevServer();
-							}}
-						>
-							{devRunning || devStopping ? (
-								devStopping ? (
-									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
-								) : (
-									<Icon name="stop" className="h-3.5 w-3.5 text-[var(--color-warning)]" />
-								)
-							) : (
-								<Icon name="scan-2" className="h-3.5 w-3.5" />
-							)}
-							<span>{t("general.autoDiscover")}</span>
-							{!devCommand && (
-								<span className="ml-auto pl-3 text-[11px] text-[var(--color-text-faint)]">
-									{t("general.noDevScript")}
-								</span>
-							)}
-						</button>
-					</MenuPopup>
-				</div>
+				</MenuPopup>
 			</div>
 			{/* §5t collapsed-sidebar carve spacer: reserves the part of the
 			 * fixed float cluster that overlaps the chat column. A page
@@ -1117,6 +1041,136 @@ export function GuiHeader({
 				)}
 			</div>
 			<div className="ml-auto flex shrink-0 items-center gap-1">
+				{/* Project + dev-server capsule: trailing edge, beside the session
+				 * controls. It used to float at the window's top-left. */}
+				{/* TitlebarLeftControls: the project-actions capsule stays fixed to
+				 * the drag header; the sidebar toggle lives in the panel itself. */}
+				<div className="gui-float-controls gui-float-controls--overlay" ref={floatRef}>
+					<div className="gui-openin-capsule gui-liquid-glass">
+						<button
+							type="button"
+							data-header-trigger="proj-main"
+							className={`gui-openin-main${devRunning ? " gui-openin-main--running" : ""}`}
+							title={
+								devRunning || devStopping
+									? t("general.stopDevServer")
+									: devCommand
+										? t("general.runDevServer")
+										: t("general.autoDiscover")
+							}
+							aria-label={
+								devRunning || devStopping
+									? t("general.stopDevServer")
+									: devCommand
+										? t("general.runDevServer")
+										: t("general.autoDiscover")
+							}
+							onClick={runDevServer}
+						>
+							{devRunning || devStopping ? (
+								devStopping ? (
+									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
+								) : (
+									<Icon name="stop" className="h-3.5 w-3.5" />
+								)
+							) : (
+								<Icon name="scan-2" className="h-3.5 w-3.5" />
+							)}
+						</button>
+						{/* Preview button: appears
+						 * once the dev server printed its URL; click re-opens it. */}
+						{devRunning && devPreviewUrl && (
+							<button
+								type="button"
+								data-header-trigger="proj-preview"
+								className="gui-openin-more"
+								title={t("general.openPreview")}
+								aria-label={t("general.openPreview")}
+								onClick={() => void openExternalUrl(devPreviewUrl)}
+							>
+								<Icon name="global" className="h-3.5 w-3.5" />
+							</button>
+						)}
+						<button
+							type="button"
+							ref={projBtnRef}
+							data-header-trigger="proj"
+							className="gui-openin-more"
+							title={t("general.projectActions")}
+							aria-label={t("general.projectActions")}
+							onClick={() => setProjOpen(v => !v)}
+						>
+							<Icon name="arrow-down-s" className="h-3 w-3" />
+						</button>
+						{noDevFlash && (
+							<div className="gui-openin-menu gui-header-no-dev" role="status">
+								{t("general.noDevScript")}
+							</div>
+						)}
+						<MenuPopup
+							open={projOpen}
+							className="gui-openin-menu"
+							portal
+							anchor={projBtnRef.current}
+							align="right"
+							onOpenChange={setProjOpen}
+						>
+							{/* Custom actions: run
+							 * in the dock terminal like the dev server. */}
+							{projectActions.map(action => (
+								<button
+									key={action.id}
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setProjOpen(false);
+										runProjectAction(action);
+									}}
+								>
+									<Icon name={resolveProjectActionIcon(action.icon)} className="h-3.5 w-3.5" />
+									<span>{action.name}</span>
+								</button>
+							))}
+							{projectActions.length > 0 && <div className="my-1 border-t border-[var(--border)]" />}
+							<button
+								type="button"
+								className="gui-view-opt"
+								onClick={() => {
+									setProjOpen(false);
+									setActionsEditorOpen(true);
+								}}
+							>
+								<Icon name="add" className="h-3.5 w-3.5" />
+								<span>{t("general.addNewAction")}</span>
+							</button>
+							<div className="my-1 border-t border-[var(--border)]" />
+							<button
+								type="button"
+								className="gui-view-opt"
+								onClick={() => {
+									setProjOpen(false);
+									runDevServer();
+								}}
+							>
+								{devRunning || devStopping ? (
+									devStopping ? (
+										<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
+									) : (
+										<Icon name="stop" className="h-3.5 w-3.5 text-[var(--color-warning)]" />
+									)
+								) : (
+									<Icon name="scan-2" className="h-3.5 w-3.5" />
+								)}
+								<span>{t("general.autoDiscover")}</span>
+								{!devCommand && (
+									<span className="ml-auto pl-3 text-[11px] text-[var(--color-text-faint)]">
+										{t("general.noDevScript")}
+									</span>
+								)}
+							</button>
+						</MenuPopup>
+					</div>
+				</div>
 				<NotificationCenter />
 				{/* Pause controls (per-session then global), left of the
 				 * terminal toggle — kept out of the left titlebar overlay so

@@ -644,14 +644,24 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * INSIDE the sidebar card, so it repeats the card's gutter and radius language
  * at one step down rather than inventing a new surface. All state is
  * renderer-local; no daemon round-trip. */
+/* The card is a `gui-liquid-glass` pane now: it reads as a pane of the same
+ * material as the composer and the chips, one elevation BELOW the sidebar card
+ * that holds it. Before this it painted its own hairline + 6% wash, which in a
+ * stack of glass surfaces read as a second, unrelated material.
+ *
+ * Elevation here is the shared pane's own rim and spill; the card adds only
+ * what a nested surface needs — a slightly tighter radius and no outer lift, so
+ * it sits IN the card instead of floating over it. */
 .gui-getting-started {
 	position: relative;
 	flex-shrink: 0;
 	margin: 0 var(--gui-card-gutter) var(--gui-card-gutter);
-	padding: 10px;
-	border: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	padding: 10px 10px 8px;
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-text-muted) 6%, transparent);
+	/* Nested pane: no drop shadow of its own, and a shade more tint than the
+	 * card behind it so the two surfaces stay distinguishable in every theme. */
+	--gui-liquid-glass-blur: 12px;
+	box-shadow: none;
 }
 
 .gui-getting-started-head {
@@ -678,6 +688,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-getting-started-title {
 	font-size: 12px;
 	font-weight: 600;
+	letter-spacing: 0.01em;
 }
 
 .gui-getting-started-chevron {
@@ -694,10 +705,22 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	transform: rotate(-45deg);
 }
 
+/* The count is a reading, not a control: quiet, tabular, and it becomes the
+ * accent once the list is finished so completion is visible without a toast. */
 .gui-getting-started-count {
 	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
 	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.6;
 	color: var(--color-text-muted);
+}
+
+.gui-getting-started[data-complete="true"] .gui-getting-started-count {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
 }
 
 .gui-getting-started-overflow {
@@ -752,12 +775,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
 }
 
+/* A meter, not a rule. The track is a whisper until there IS progress: at 0 %
+ * a 16 % fill read as a divider under the header, which is the one thing a
+ * progress bar must not look like. */
 .gui-getting-started-progress {
 	height: 3px;
 	margin-top: 8px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-text-muted) 16%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
 	overflow: hidden;
+}
+
+.gui-getting-started-progress[data-empty="true"] {
+	background: color-mix(in oklab, var(--color-text-muted) 4%, transparent);
 }
 
 .gui-getting-started-progress > span {
@@ -797,7 +827,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 8px;
 	width: 100%;
 	height: 30px;
-	padding: 0 4px;
+	padding: 0 6px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -806,6 +836,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-size: 12px;
 	text-align: left;
 	cursor: pointer;
+	transition: background 120ms ease-out;
 }
 
 .gui-getting-started-row:hover {
@@ -840,13 +871,24 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	white-space: nowrap;
 }
 
+/* The trailing chevron is the row's affordance; it warms on hover so the row
+ * reads as "go here" rather than as a static checklist line. */
 .gui-getting-started-row-glyph {
 	flex-shrink: 0;
-	opacity: 0.35;
+	opacity: 0.3;
+	transition:
+		opacity 120ms ease-out,
+		transform 120ms ease-out;
 }
 
-.gui-getting-started-row--done .gui-getting-started-row-glyph {
-	opacity: 0.6;
+.gui-getting-started-row:hover .gui-getting-started-row-glyph {
+	opacity: 0.75;
+	transform: translateX(1px);
+}
+
+/* A finished row recedes: muted label, no affordance, and it keeps its check. */
+.gui-getting-started-row--done {
+	color: var(--color-text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
