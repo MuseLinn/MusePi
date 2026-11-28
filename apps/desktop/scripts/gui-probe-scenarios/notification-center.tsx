@@ -65,7 +65,7 @@ async function renderInbox(root: HTMLElement, count: number): Promise<void> {
 }
 
 function measurements(body: ParentNode): Record<string, unknown> {
-	const center = body.querySelector<HTMLElement>(".gui-notification-center");
+	const center = body.querySelector<HTMLElement>(".gui-notification-sheet");
 	const centerStyle = center ? getComputedStyle(center) : null;
 	const rect = center?.getBoundingClientRect();
 	const hit = rect ? document.elementFromPoint(rect.left + 24, rect.top + 24) : null;
@@ -75,7 +75,7 @@ function measurements(body: ParentNode): Record<string, unknown> {
 			trigger: readElement(body.querySelector(".gui-notification-trigger")),
 			badge: readElement(body.querySelector(".gui-notification-badge")),
 			center: readElement(center),
-			panelBody: readElement(body.querySelector("#gui-notification-center")),
+			panelBody: readElement(body.querySelector("#gui-notification-sheet")),
 			heading: readElement(body.querySelector(".gui-notification-head strong")),
 			empty: readElement(body.querySelector(".gui-notification-empty")),
 			firstRow: readElement(body.querySelector(".gui-notification-row-open")),
@@ -130,7 +130,7 @@ const scenarios = {
 		},
 	},
 	"notifications-empty-panel": {
-		capture: ".gui-notification-center",
+		capture: ".gui-notification-sheet",
 		async render(root: HTMLElement) {
 			await renderCount(root, 0);
 			await openPanel();
@@ -140,7 +140,7 @@ const scenarios = {
 		},
 	},
 	"notifications-populated-panel": {
-		capture: ".gui-notification-center",
+		capture: "body",
 		async render(root: HTMLElement) {
 			await renderCount(root, 4);
 			await openPanel();
@@ -150,8 +150,8 @@ const scenarios = {
 		},
 	},
 	"notifications-detail-panel": {
-		// The popover plus its detail, captured from the page: a portal element's
-		// own screenshot drops anything painted by a backdrop-filter ancestor.
+		// A fixed, full-height sheet cannot be captured by its own element:
+		// the screenshot clips at the panel's box. Capture the page instead.
 		capture: "body",
 		async render(root: HTMLElement) {
 			await renderCount(root, 4);

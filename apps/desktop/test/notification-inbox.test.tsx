@@ -20,9 +20,7 @@ const SETTLE_MS = 160;
 
 async function settle(): Promise<void> {
 	await act(async () => {
-		await new Promise<void>(resolve =>
-			requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-		);
+		await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 		await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
 	});
 }
@@ -58,9 +56,7 @@ function statValues(): string[] {
 async function typeSearch(value: string): Promise<void> {
 	const input = document.querySelector<HTMLInputElement>(".gui-notification-search input")!;
 	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
-	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[
-		propsKey!
-	];
+	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[propsKey!];
 	if (!props?.onChange) throw new Error("search input has no React onChange");
 	Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
 	await act(async () => props.onChange!({ target: input }));
@@ -116,9 +112,7 @@ describe("NotificationInbox", () => {
 		await act(async () => record(1, { message: "Something" }));
 		await render();
 		await typeSearch("nothing matches this");
-		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe(
-			"No matching notifications",
-		);
+		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe("No matching notifications");
 	});
 
 	test("groups rows by day", async () => {

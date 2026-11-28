@@ -160,6 +160,32 @@ describe("NotificationCenter", () => {
 		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe("No notifications");
 	});
 
+	test("the sheet parks off the right edge and lands at rest", async () => {
+		await act(async () => record(1));
+		await openPopover();
+		const sheet = document.querySelector<HTMLElement>(".gui-notification-sheet")!;
+		// The slide is a transition on `transform`, so the resting value is 0 and
+		// the parked value carries the panel off its own width.
+		expect(sheet.dataset.slid).toBe("true");
+		expect(sheet.style.transform).toContain("translate3d(0");
+	});
+
+	test("Escape and a press outside dismiss the sheet", async () => {
+		await act(async () => record(1));
+		await openPopover();
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await act(async () => {
+			const deadline = Date.now() + 1200;
+			while (document.querySelector("#gui-notification-sheet") !== null && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 40));
+			}
+		});
+		expect(document.querySelector("#gui-notification-sheet") === null).toBe(true);
+		expect(trigger().getAttribute("aria-expanded")).toBe("false");
+	});
+
 	test("the footer link asks the shell for the inbox and closes the popover", async () => {
 		await act(async () => record(1, { message: "Persisted notice" }));
 		await openPopover();
@@ -179,6 +205,14 @@ describe("NotificationCenter", () => {
 			window.removeEventListener(OPEN_NOTIFICATION_INBOX_EVENT, listener);
 		}
 		expect(requests).toBe(1);
-		expect(document.querySelector("#gui-notification-center") === null).toBe(true);
+		// The sheet plays its 240ms slide-out and stays mounted through it, so
+		// asserting the shape means waiting for the exit rather than one frame.
+		await act(async () => {
+			const deadline = Date.now() + 1200;
+			while (document.querySelector("#gui-notification-sheet") !== null && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 40));
+			}
+		});
+		expect(document.querySelector("#gui-notification-sheet") === null).toBe(true);
 	});
 });

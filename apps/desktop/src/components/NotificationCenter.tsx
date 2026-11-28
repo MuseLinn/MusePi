@@ -14,39 +14,45 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openNotificationInbox } from "../lib/notification-nav";
 import { Icon } from "../vendor/oc-icons";
-import { MenuPopup } from "./MenuPopup";
 import { NotificationDetailPanel } from "./notifications/NotificationDetailPanel";
 import { NotificationFeed } from "./notifications/NotificationFeed";
+import {
+	NotificationSheet,
+	NotificationSheetFoot,
+	NotificationSheetHead,
+	notificationSheetLabel,
+	useNotificationSheet,
+} from "./notifications/NotificationSheet";
 
 /**
- * The header bell: unread badge, the notification feed, and the detail of the
- * selected note beside it.
+ * The header bell: unread badge, and a right-edge sheet holding the feed and
+ * the detail of the selected note.
  *
- * Nothing is marked read when the popover opens — with a detail panel and a
+ * Nothing is marked read when the sheet opens — with a detail panel and a
  * per-row read state that would clear every unread dot on a glance at the bell.
  * Reading happens when a row is opened, the way a system notification centre
- * behaves, and the header carries its own "mark all read" for a bulk sweep.
+ * behaves, and the sheet carries its own "mark all read".
  *
- * The panel itself paints nothing (see `.gui-notification-center`): it is a
- * transparent column, and the title, the rows and the footer are each a glass
- * card, so the page shows through between them.
+ * The sheet paints nothing (see `.gui-notification-sheet`): the title, the rows
+ * and the footer are each a glass card, so the page shows through between them.
  */
 export function NotificationCenter(): ReactNode {
 	const locale = useLocale();
+	const sheet = useNotificationSheet();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
-	const [open, setOpen] = useState(false);
 	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [now, setNow] = useState(() => Date.now());
-	const anchorRef = useRef<HTMLButtonElement | null>(null);
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const label = unread > 0 ? t("shell.notificationsWithUnread", { count: unread }) : t("shell.notifications");
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 
 	useEffect(() => {
-		if (!open) return;
+		if (!sheet.open) return;
+		setNow(Date.now());
 		const timer = window.setInterval(() => setNow(Date.now()), 30_000);
 		return () => window.clearInterval(timer);
-	}, [open]);
+	}, [sheet.open]);
 
 	// A note removed while selected (dismissed from the list, cleared) closes the
 	// detail instead of leaving the panel pointed at nothing.
@@ -54,12 +60,19 @@ export function NotificationCenter(): ReactNode {
 		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
 	}, [entries, selectedId]);
 
-	// Publish where the bell sits, so the notice deck can align under it: the
-	// header has controls to the bell's right, so anchoring to the window edge
-	// would put the deck beneath those. Measured on mount, on window resize and
-	// on the trigger's own box changes (a narrow header hides neighbours).
+	// An open sheet is closed by Escape and by a press outside; both land here
+	// through the sheet's own dismissal.
 	useEffect(() => {
-		const trigger = anchorRef.current;
+		if (!sheet.closing) return;
+		setSelectedId(null);
+	}, [sheet.closing]);
+
+	// Publish the bell's own right inset. The bell is the header's last control,
+	// so this equals the header's padding — but reading it from the trigger keeps
+	// the notice deck in the bell's column even if a future control is added
+	// after it, instead of aligning the deck to the window edge and drifting.
+	useEffect(() => {
+		const trigger = triggerRef.current;
 		if (!trigger || typeof window === "undefined") return;
 		const publish = (): void => {
 			const rect = trigger.getBoundingClientRect();
@@ -76,11 +89,6 @@ export function NotificationCenter(): ReactNode {
 			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
 		};
 	}, []);
-
-	const toggleOpen = (): void => {
-		if (!open) setNow(Date.now());
-		setOpen(value => !value);
-	};
 
 	const select = (entry: NotificationHistoryEntry): void => {
 		setSelectedId(entry.id);
@@ -100,13 +108,13 @@ export function NotificationCenter(): ReactNode {
 		<>
 			<button
 				type="button"
-				ref={anchorRef}
+				ref={triggerRef}
 				className="gui-tool-btn gui-tool-btn--p2 gui-notification-trigger"
 				title={label}
 				aria-label={label}
-				aria-expanded={open}
-				aria-controls="gui-notification-center"
-				onClick={toggleOpen}
+				aria-expanded={sheet.open}
+				aria-controls="gui-notification-sheet"
+				onClick={sheet.toggle}
 			>
 				<Icon name="notification-3" className="h-4 w-4" />
 				{unread > 0 && (
@@ -115,34 +123,33 @@ export function NotificationCenter(): ReactNode {
 					</span>
 				)}
 			</button>
-			<MenuPopup
-				open={open}
-				className="gui-notification-center"
-				anchor={anchorRef.current}
-				align="right"
-				onOpenChange={setOpen}
+			<NotificationSheet
+				open={sheet.open}
+				closing={sheet.closing}
+				onClose={sheet.close}
+				label={notificationSheetLabel()}
 			>
-				<section id="gui-notification-center" aria-label={t("shell.notifications")}>
-					<header className="gui-notification-head gui-liquid-glass">
-						<strong>{t("shell.notifications")}</strong>
-						<div className="gui-notification-head-actions">
-							{entries.length > 0 && (
-								<button
-									type="button"
-									className="gui-notification-clear"
-									onClick={markAllNotificationHistoryRead}
-									disabled={unread === 0}
-								>
-									{t("shell.notificationMarkAllRead")}
-								</button>
-							)}
-							{entries.length > 0 && (
-								<button type="button" className="gui-notification-clear" onClick={clearNotificationHistory}>
-									{t("shell.clearAllNotifications")}
-								</button>
-							)}
-						</div>
-					</header>
+				<section id="gui-notification-sheet" className="gui-notification-sheet-body">
+					<NotificationSheetHead
+						title={t("shell.notifications")}
+						actions={
+							entries.length > 0 ? (
+								<>
+									<button
+										type="button"
+										className="gui-notification-clear"
+										onClick={markAllNotificationHistoryRead}
+										disabled={unread === 0}
+									>
+										{t("shell.notificationMarkAllRead")}
+									</button>
+									<button type="button" className="gui-notification-clear" onClick={clearNotificationHistory}>
+										{t("shell.clearAllNotifications")}
+									</button>
+								</>
+							) : null
+						}
+					/>
 					<div className="gui-notification-split" data-detail={selected ? "open" : undefined}>
 						<NotificationFeed
 							entries={entries}
@@ -163,20 +170,15 @@ export function NotificationCenter(): ReactNode {
 							/>
 						)}
 					</div>
-					<footer className="gui-notification-foot gui-liquid-glass">
-						<button
-							type="button"
-							className="gui-notification-inbox-link"
-							onClick={() => {
-								setOpen(false);
-								openNotificationInbox();
-							}}
-						>
-							{t("shell.openNotificationInbox")}
-						</button>
-					</footer>
+					<NotificationSheetFoot
+						label={t("shell.openNotificationInbox")}
+						onClick={() => {
+							sheet.close();
+							openNotificationInbox();
+						}}
+					/>
 				</section>
-			</MenuPopup>
+			</NotificationSheet>
 		</>
 	);
 }

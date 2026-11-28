@@ -1176,7 +1176,6 @@ export function GuiHeader({
 						</MenuPopup>
 					</div>
 				</div>
-				<NotificationCenter />
 				{/* Pause controls (per-session then global), left of the
 				 * terminal toggle — kept out of the left titlebar overlay so
 				 * they never collide with the session-title button. */}
@@ -1364,6 +1363,10 @@ export function GuiHeader({
 						</MenuPopup>
 					</div>
 				)}
+				{/* The bell is the LAST control: it anchors the notice deck, which
+				 * is right-aligned to the window, and a bell with neighbours to
+				 * its right would leave the deck under those instead. */}
+				<NotificationCenter />
 			</div>
 			{/* statusText mirrors the orb state for screen readers. */}
 			<span className="sr-only">{statusText}</span>

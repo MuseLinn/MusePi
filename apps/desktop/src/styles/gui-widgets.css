@@ -4940,28 +4940,70 @@
 	pointer-events: none;
 }
 
-/* KiroCrew's sheet: the panel paints NOTHING. A tinted or blurred popover would
- * draw a hard edge where the floating cards stop; instead the popover is a
- * transparent column and each card, the head and the controls are their own
- * glass panes, so the page shows through between them. */
-.gui-notification-center {
-	width: min(360px, calc(100vw - 16px));
-	padding: 0;
-	overflow: hidden;
-	overflow-x: clip;
-	background: transparent;
-	border: 0;
-	box-shadow: none;
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
+/* The notification sheet: a right-edge column that arranges NOTHING itself.
+ * A tinted or blurred panel would draw a hard edge where its cards stop, so the
+ * panel is fully transparent and every readable element is its own glass card,
+ * with the page showing through between them. */
+.gui-notification-sheet-layer {
+	position: fixed;
+	top: var(--gui-header-h, 48px);
+	right: 0;
+	bottom: 0;
+	z-index: 910;
+	width: min(400px, 100vw);
+	pointer-events: none;
 }
 
-/* With a note open the popover widens to hold the detail beside the list.
- * `:has` keeps the width on the popup, which is the element the positioning
- * hook measures — a width set on the inner section would be clamped against
- * the 360px estimate. */
-.gui-notification-center:has(.gui-notification-split[data-detail]) {
-	width: min(680px, calc(100vw - 16px));
+/* Column scrim: 2% dim + 2px blur, masked to nothing over its left 80px so the
+ * strip behind the cards separates from the page without a visible boundary. */
+.gui-notification-sheet-scrim {
+	position: absolute;
+	inset: 0 -0 -0 -80px;
+	pointer-events: none;
+	background: rgba(0, 0, 0, 0.02);
+	backdrop-filter: blur(2px);
+	-webkit-backdrop-filter: blur(2px);
+	mask-image: linear-gradient(to right, transparent, black 80px);
+	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
+}
+
+.gui-notification-sheet {
+	position: absolute;
+	inset: 0 0 0 0;
+	display: flex;
+	flex-direction: column;
+	pointer-events: auto;
+	transition-property: transform;
+	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	will-change: transform;
+}
+
+.gui-notification-sheet[data-slid="true"] {
+	/* The slide is a transition, so a reversal continues from the current
+	 * offset instead of restarting from an endpoint. */
+	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-sheet {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-notification-sheet {
+	transition: none;
+}
+
+.gui-notification-sheet-body {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	flex: 1;
+	padding: 8px 8px 8px 0;
+	/* A container query needs a container. Without this the 560px rule below
+	 * never matches, so the detail column squeezed to 112px beside a 280px list
+	 * instead of covering it. */
+	container-type: inline-size;
 }
 
 .gui-notification-head {
@@ -5008,13 +5050,16 @@
 
 /* List + detail. The list keeps a readable minimum; below it the detail
  * covers the list instead of squeezing it. */
+/* The sheet's scroll owner. Each pane keeps its own scrollbar, so a long list
+ * and a long body never share one offset. */
 .gui-notification-split {
 	display: grid;
+	flex: 1;
 	grid-template-columns: minmax(0, 1fr);
-	/* The row must be allowed to shrink below its content, or the max-height
-	 * above clamps the container and the children spill out of the popover. */
+	/* The row must be allowed to shrink below its content, or the panes spill
+	 * out of the sheet instead of scrolling inside it. */
 	grid-template-rows: minmax(0, 1fr);
-	max-height: min(52vh, 460px);
+	min-height: 0;
 	overflow: hidden;
 }
 
@@ -5026,6 +5071,8 @@
 	border-right: 1px solid var(--color-border);
 }
 
+/* At the sheet's 400px the detail covers the list rather than squeezing it,
+ * which is the same trade the page makes at 720px. */
 @container (max-width: 560px) {
 	.gui-notification-split[data-detail] {
 		grid-template-columns: minmax(0, 1fr);
@@ -5240,6 +5287,9 @@
 }
 
 .gui-notification-inbox-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	border: 0;
 	padding: 4px;
 	background: transparent;
@@ -5434,6 +5484,7 @@
 	min-height: 0;
 	flex: 1;
 	padding-bottom: 8px;
+	container-type: inline-size;
 }
 
 .gui-notification-summary {

@@ -1,5 +1,5 @@
 # Consistency record for gui-notification-spec.md / gui-notification-spec.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui-notification-spec
-gui-notification-spec.md: a882b9c2a9e4376f5bf93097063e90888dea692c
-gui-notification-spec.zh-CN.md: 60667f2de5b1e8bc110a9bedd3dcc8f56344f68f
+gui-notification-spec.md: 9e1ccb6b26745c21d7e6886744f72be4a352ac15
+gui-notification-spec.zh-CN.md: aafd78387c97faf4277b4cbff9fa5f83cd7ae22e
