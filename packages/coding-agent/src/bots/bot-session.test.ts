@@ -1,16 +1,38 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
 	restoreAgentDirForTest,
 	restoreConfigRootForTest,
 } from "../../test/helpers/isolate-agent-dir";
-import { DaemonSessionHost, JOURNAL_DIR } from "../daemon/session-host";
+import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { botWorkspaceDir, writeBot } from "./store";
+
+// session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
+// to be isolated before it loads. The package bunfig preload does this for
+// package-root runs; doing it here as well keeps a repo-root run from falling
+// back to the shared %TEMP%/musepi-daemon — the running daemon's own store,
+// where a leftover bot row would make createSession return a dead session.
+const inheritedDaemonDir = process.env.MUSEPI_DAEMON_DIR;
+const ownDaemonDir = inheritedDaemonDir ? undefined : fs.mkdtempSync(path.join(os.tmpdir(), "bot-session-daemon-"));
+const daemonDir = inheritedDaemonDir ?? ownDaemonDir!;
+process.env.MUSEPI_DAEMON_DIR = daemonDir;
+const { DaemonSessionHost, JOURNAL_DIR } = await import("../daemon/session-host");
+
+afterAll(() => {
+	if (!ownDaemonDir) return;
+	try {
+		fs.rmSync(ownDaemonDir, { recursive: true, force: true });
+	} catch {
+		// Windows may still hold SQLite/socket handles; the OS temp cleaner
+		// reclaims the rest.
+	}
+});
 
 /** Same shape as `test/daemon/session-write-paths.test.ts` — a create needs a resolvable model. */
 const MODELS_YML = `providers:
@@ -35,11 +57,22 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function hostForTest(): Promise<{ host: DaemonSessionHost; agentDir: string }> {
+async function hostForTest(): Promise<{ host: DaemonHost; agentDir: string }> {
+	if (!pathIsWithin(daemonDir, JOURNAL_DIR)) {
+		throw new Error(
+			`session-host froze JOURNAL_DIR at ${JOURNAL_DIR}, outside the isolated daemon dir ${daemonDir}. Run this suite from packages/coding-agent (its bunfig preload) or with MUSEPI_DAEMON_DIR set.`,
+		);
+	}
 	// Config root first: the agent dir is set explicitly afterwards, and preset
 	// resolution must not write mode templates into the developer's real config.
 	const configRoot = await isolateConfigRootForTest("bot-config-");
 	const agentDir = await isolateAgentDirForTest("bot-session-");
+	// createSession calls readBot/resolveBotWorkspace without an agent dir, so it
+	// must resolve to the isolated one — otherwise a create would materialize a
+	// workspace in the developer's real agent dir before any assertion could
+	// catch it.
+	expect(getAgentDir()).toBe(agentDir);
+	expect(pathIsWithin(os.tmpdir(), agentDir)).toBe(true);
 	await Bun.write(path.join(agentDir, "models.yml"), MODELS_YML);
 	const host = new DaemonSessionHost();
 	cleanups.push(async () => {
@@ -65,8 +98,9 @@ describe("bot session create", () => {
 		const second = await host.createSession({ botId: "marvin" });
 		expect(second.sessionId).toBe(first.sessionId);
 
-		// No cwd given: the bot works in its own folder, created for the default path.
-		const workspace = botWorkspaceDir("marvin", agentDir);
+		// No cwd given: the bot works in the folder its own resolver computes
+		// (the isolated agent dir), created for the default path.
+		const workspace = botWorkspaceDir("marvin", getAgentDir());
 		expect(fs.existsSync(workspace)).toBe(true);
 		expect(host.get(first.sessionId)?.cwd).toBe(workspace);
 
@@ -127,7 +161,7 @@ describe("bot session create", () => {
 			"Unknown bot: trillian",
 		);
 		expect([...host.sessions()]).toHaveLength(0);
-		expect(fs.existsSync(botWorkspaceDir("trillian", agentDir))).toBe(false);
+		expect(fs.existsSync(botWorkspaceDir("trillian", getAgentDir()))).toBe(false);
 	});
 
 	it("refuses a caller-supplied cwd instead of bypassing the bot workspace", async () => {
