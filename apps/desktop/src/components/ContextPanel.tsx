@@ -93,7 +93,15 @@ import {
 	panelTabId,
 	tabsInColumn,
 } from "../lib/panel-tabs";
-import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, maxPanelWidth, setPanelOccupancy } from "../lib/panel-width";
+import {
+	MAX_PANEL_WIDTH,
+	MIN_PANEL_WIDTH,
+	maxPanelWidth,
+	PANEL_WIDTH_COLLAPSE_PX,
+	PANEL_WIDTH_DEFAULT_PX,
+	panelFits,
+	setPanelOccupancy,
+} from "../lib/panel-width";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import type { RpcClient } from "../lib/rpc";
 import type { GuiSessionState } from "../lib/session-store";
@@ -379,10 +387,12 @@ function mergeSubagentRoster(
 	return [...merged, ...rest];
 }
 
-/** Width the panel opens at when nothing is stored: `panelWidth(0.5)` yields
- *  0.5 × 900. The double-click reset must not call `panelWidth()` itself — it
- *  reads the stored width, so the reset would be a no-op. */
-const DEFAULT_PANEL_WIDTH = 450;
+/** Width the panel opens at when nothing is stored. 340 is the first snap point
+ *  that reads as a tool column without taking a third of the row from the chat
+ *  column (450 measured as a near-1:1 split against a 550px chat column at
+ *  1440). The double-click reset must not call `panelWidth()` itself — it reads
+ *  the stored width, so the reset would be a no-op. */
+const DEFAULT_PANEL_WIDTH = PANEL_WIDTH_DEFAULT_PX;
 
 /**
  * Right pane — ZCode-style session tools: 上下文 / 文件 tabs plus a tool
@@ -847,7 +857,7 @@ export function ContextPanel({
 	// One resizable width for the whole panel: switching tabs never resizes the
 	// workspace. Width range 260–1200 (openchamber ContextPanel 380–1400,
 	// adapted to the desktop surface).
-	const [width, setWidth] = useState(() => Math.min(1200, Math.max(260, panelWidth(0.5))));
+	const [width, setWidth] = useState(() => panelWidth());
 	// Maximize (openchamber fullscreen-surface / proma quick-window parity):
 	// the panel floats over the session column at near-full width/height;
 	// toggling off returns to the persisted width. The toggle itself lives in
@@ -1045,9 +1055,12 @@ export function ContextPanel({
 		// the opposite because its seam is its right edge.
 		nudgePanelWidth(event.key === "ArrowLeft" ? 1 : -1, event.shiftKey);
 	};
-	// The window drives the budget: shrinking it squeezes the panel, never the
-	// chat column (and a persisted width from a wide window is clamped too).
-	useEffect(() => {
+	// The budget is enforced on EVERY layout, not only on a window resize: the
+	// chat column's minimum is what the panel may not take, and the room it has
+	// also changes when the sidebar folds or the panel is reopened from a wider
+	// window with a persisted width.
+	const [roomTooNarrow, setRoomTooNarrow] = useState(false);
+	useLayoutEffect(() => {
 		const clamp = (): void => {
 			maxWidthRef.current = measureCap();
 			setWidth(w => Math.min(w, maxWidthRef.current));
@@ -1056,6 +1069,25 @@ export function ContextPanel({
 		window.addEventListener("resize", clamp);
 		return () => window.removeEventListener("resize", clamp);
 	}, [measureCap]);
+	// No usable room: fold the panel instead of rendering a sliver. A folded
+	// panel costs the chat column nothing, which is the whole point of the
+	// chat-first budget.
+	useLayoutEffect(() => {
+		const check = (): void => setRoomTooNarrow(!panelFits(measureCap()));
+		check();
+		const observer = new ResizeObserver(check);
+		const row = panelRef.current?.parentElement;
+		if (row) observer.observe(row);
+		window.addEventListener("resize", check);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", check);
+		};
+	}, [measureCap]);
+	useEffect(() => {
+		if (!roomTooNarrow || !open) return;
+		onCollapsePanel?.();
+	}, [roomTooNarrow, open, onCollapsePanel]);
 	// Maximized geometry: the panel takes the chat surface's box — the rounded
 	// container the conversation occupies, same insets and radius — instead of
 	// a viewport-relative overlay. The surface is not a box the panel can anchor
@@ -2084,7 +2116,11 @@ export function ContextPanel({
 				/>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}
-			<aside ref={panelRef} className={panelClass} style={maximized ? undefined : { width }}>
+			<aside
+				ref={panelRef}
+				className={panelClass}
+				style={maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
+			>
 				{maximized ? null : widthSeam}
 				<div className="flex h-full min-h-0 w-full flex-col">
 					{panelTabs.split ? (

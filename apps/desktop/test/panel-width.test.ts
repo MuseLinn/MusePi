@@ -3,35 +3,53 @@ import {
 	getPanelOccupancy,
 	MAX_PANEL_WIDTH,
 	MIN_CHAT_WIDTH,
-	MIN_PANEL_WIDTH,
 	maxPanelWidth,
 	PANEL_CARD_GUTTER_PX,
+	PANEL_SEAM_GAP_PX,
+	PANEL_WIDTH_COLLAPSE_PX,
+	panelFits,
 	panelRowWidth,
 	setPanelOccupancy,
 	subscribePanelOccupancy,
 } from "../src/lib/panel-width";
 
 /**
- * The chat column must keep a minimum width: a panel that grows past the window
- * budget squeezes messages into one word per line and gives the composer's
- * action row nowhere to go (user: 主视图被无限调节压扁).
+ * The chat column's minimum is the width that is never traded away.
+ *
+ * An earlier version floored the answer at the PANEL's minimum, which only moved
+ * the violation: measured on the real shell at 980–1180px the chat column came
+ * out 280–304px against its 320px floor while the panel held 260. The panel is
+ * now the surface that gives way, and its own floor is the fold point
+ * (`panelFits`), not a clamp.
  */
 describe("maxPanelWidth", () => {
-	it("caps the panel so the chat column keeps its minimum", () => {
+	it("caps the panel so the chat column keeps its minimum, gutter included", () => {
 		// Wide window: panel right edge 1520, chat column starts at 232.
-		expect(maxPanelWidth(1520, 232)).toBe(1520 - 232 - MIN_CHAT_WIDTH);
+		expect(maxPanelWidth(1520, 232)).toBe(1520 - 232 - MIN_CHAT_WIDTH - PANEL_SEAM_GAP_PX);
 	});
 
 	it("keeps the absolute maximum on a very wide window", () => {
 		expect(maxPanelWidth(2400, 200)).toBe(MAX_PANEL_WIDTH);
 	});
 
-	it("never drops below the minimum panel width on a cramped window", () => {
-		expect(maxPanelWidth(600, 500)).toBe(MIN_PANEL_WIDTH);
+	it("gives the panel the room that is left, even below its own minimum", () => {
+		// 600 - 500 - 320 - 16 is negative: no room at all, so the answer is 0
+		// rather than a 260px panel eating the chat column.
+		expect(maxPanelWidth(600, 500)).toBe(0);
+		// 20px of room above the chat minimum: the panel is clamped to what fits.
+		expect(maxPanelWidth(856, 500)).toBe(20);
 	});
 
 	it("falls back to the absolute maximum when the layout cannot be measured", () => {
 		expect(maxPanelWidth(Number.NaN, 100)).toBe(MAX_PANEL_WIDTH);
+	});
+});
+
+describe("panelFits", () => {
+	it("folds below the width that still holds a usable surface", () => {
+		expect(panelFits(PANEL_WIDTH_COLLAPSE_PX - 1)).toBe(false);
+		expect(panelFits(PANEL_WIDTH_COLLAPSE_PX)).toBe(true);
+		expect(panelFits(0)).toBe(false);
 	});
 });
 

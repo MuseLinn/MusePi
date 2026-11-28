@@ -37,6 +37,13 @@ export const PANEL_WIDTH_PX = 288;
 export const PANEL_WIDTH_MIN_PX = 260;
 /** The widest the right panel may be dragged to. */
 export const PANEL_WIDTH_MAX_PX = 1200;
+/** Below this the panel has no usable content width — tabs, rows and the tool
+ *  rail all clip — so it folds instead of rendering a sliver. */
+export const PANEL_WIDTH_COLLAPSE_PX = 200;
+/** Width the panel opens at when nothing is stored. A tool column, not half the
+ *  row: at 450 the chat column measured 550 on a 1440 window, a near-1:1 split
+ *  for a panel that only holds a list. */
+export const PANEL_WIDTH_DEFAULT_PX = 340;
 /** The chat column never shrinks below this: a readable message column plus a
  *  usable composer. */
 export const MIN_CHAT_WIDTH_PX = 320;

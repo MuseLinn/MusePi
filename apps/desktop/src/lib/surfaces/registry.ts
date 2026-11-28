@@ -4,6 +4,11 @@
  * hides, and sizes the panel accordingly. Pure module data + persistence,
  * no React.
  */
+import {
+	PANEL_WIDTH_COLLAPSE_PX,
+	PANEL_WIDTH_DEFAULT_PX,
+	PANEL_WIDTH_MAX_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import type { PanelTabDescriptor } from "../panel-tabs";
 import type { RpcClient } from "../rpc";
@@ -295,7 +300,7 @@ export function readSurfaceWidths(): Record<string, number> {
 }
 
 function clampWidth(px: number): number {
-	return Math.min(1200, Math.max(200, Math.round(px)));
+	return Math.min(PANEL_WIDTH_MAX_PX, Math.max(PANEL_WIDTH_COLLAPSE_PX, Math.round(px)));
 }
 
 function readStoredPanelWidth(): number | null {
@@ -310,13 +315,17 @@ function readStoredPanelWidth(): number | null {
 }
 
 /** One remembered width for the whole panel: shared key → first valid legacy
- *  per-surface value → default fraction. */
-export function panelWidth(defaultWidthFraction: number): number {
+ *  per-surface value → the shared default.
+ *
+ * The default used to be `0.5 × 900` = 450 at the call site, which measured as a
+ * near-1:1 split against the chat column; it comes from `layout-metrics.ts` now
+ * so the open width, the reset width and the drag budget describe one panel. */
+export function panelWidth(): number {
 	const shared = readStoredPanelWidth();
 	if (shared !== null) return shared;
 	const legacy = Object.values(readSurfaceWidths())[0];
 	if (legacy !== undefined) return legacy;
-	return clampWidth(defaultWidthFraction * 900);
+	return clampWidth(PANEL_WIDTH_DEFAULT_PX);
 }
 
 export function writePanelWidth(px: number): void {

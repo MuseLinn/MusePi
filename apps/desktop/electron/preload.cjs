@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	 *  running; false/absent = close quits and the before-quit path stops the
 	 *  owned daemon. Default false. */
 	getCloseToTray: () => ipcRenderer.invoke("window-behavior:get"),
+	/** Visual-audit only (main refuses unless MUSEPI_VISUAL_AUDIT=1). */
+	setWindowSize: (width, height) => ipcRenderer.invoke("window-behavior:set-size", { width, height }),
 	setCloseToTray: (value) => ipcRenderer.invoke("window-behavior:set-close-to-tray", value === true),
 	/** Spawn `musepi serve --port` and resolve once the listener is up. */
 	startDaemon: (port) => ipcRenderer.invoke("daemon-start", port),

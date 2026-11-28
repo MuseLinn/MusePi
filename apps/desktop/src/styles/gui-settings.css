@@ -1858,7 +1858,21 @@
  * full height and the input morphs from its hero size into a full-height
  * pane (min-height interpolation drives the shape change; the textarea
  * transition rides along). */
+/* The chip row above the composer holds fixed-width chips (workspace, mode,
+ * memory, connectors). Without wrapping, a narrow column squeezes the last one
+ * into a one-character-per-line column that spills out of the card (measured at
+ * 800px: 「选择记忆模式」 rendered vertically beside the composer). */
+.gui-project-row {
+	flex-wrap: wrap;
+	row-gap: 6px;
+}
+
 .gui-welcome {
+	/* Size container for the empty-state's own narrow rules (the companion orb
+	 * gives way when the column is too narrow to hold it beside the chip row).
+	 * The composer frame carries its own context for its footer; this one is
+	 * for the surfaces that SIT AROUND the composer. */
+	container-type: inline-size;
 	/* Content taller than the viewport must NOT clip the top (brand /
 	 * greeting / composer): `safe center` falls back to flex-start when
 	 * the content overflows, so unread-growth in the reminders card never
@@ -1986,8 +2000,14 @@
  * 不抢首条消息的主角地位；按钮跳引导的服务商配置步。 */
 .gui-welcome-setup {
 	display: flex;
+	/* Wrap, do not squeeze: the copy column has a readable floor, so a card that
+	 * cannot hold the button beside it puts the button on its own line. Without
+	 * this the fixed-width button kept 95px and left the copy 79px, which
+	 * reflowed "先配置一个模型，才能开始对话" to one character per line
+	 * (measured on the real shell at 980px). */
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 12px;
+	gap: 8px 12px;
 	width: 100%;
 	padding: 10px 12px;
 	border-radius: var(--radius-xl);
@@ -1999,8 +2019,9 @@
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	min-width: 0;
-	flex: 1;
+	/* The floor that makes the row wrap instead of crushing the sentence. */
+	min-width: 12em;
+	flex: 1 1 12em;
 }
 
 .gui-welcome-setup-title {
@@ -2016,6 +2037,8 @@
 
 .gui-welcome-setup-btn {
 	flex-shrink: 0;
+	/* Pushed right when it shares the line; left when it wraps to its own. */
+	margin-left: auto;
 }
 
 /* Add-project menu (projects tab): floating card under the connect button. */

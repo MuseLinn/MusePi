@@ -69,33 +69,33 @@ describe("panel width", () => {
 
 	it("shares one width across every surface", () => {
 		writePanelWidth(700);
-		expect(panelWidth(0.5)).toBe(700);
-		expect(panelWidth(0.9)).toBe(700);
+		expect(panelWidth()).toBe(700);
 	});
 
 	it("clamps to the 200–1200 range", () => {
 		writePanelWidth(50);
-		expect(panelWidth(0.5)).toBe(200);
+		expect(panelWidth()).toBe(200);
 		writePanelWidth(5000);
-		expect(panelWidth(0.5)).toBe(1200);
+		expect(panelWidth()).toBe(1200);
 	});
 
-	it("falls back to the default fraction when unset", () => {
-		expect(panelWidth(0.5)).toBe(450);
+	it("opens at the shared default — a tool column, not half the row", () => {
+		// 450 measured as a near-1:1 split against the chat column at 1440.
+		expect(panelWidth()).toBe(340);
 	});
 
 	it("migrates the first valid per-surface width into the shared record", () => {
 		localStorage.setItem(SURFACE_WIDTHS_KEY, JSON.stringify({ git: 540, browser: 900 }));
-		expect(panelWidth(0.5)).toBe(540);
+		expect(panelWidth()).toBe(540);
 	});
 
 	it("drops corrupt legacy payloads instead of throwing", () => {
 		localStorage.setItem(SURFACE_WIDTHS_KEY, "{nope");
 		expect(readSurfaceWidths()).toEqual({});
-		expect(panelWidth(0.5)).toBe(450);
+		expect(panelWidth()).toBe(340);
 		localStorage.setItem(SURFACE_WIDTHS_KEY, JSON.stringify({ git: "wide", "": 10, ok: 400 }));
 		expect(readSurfaceWidths()).toEqual({ ok: 400 });
-		expect(panelWidth(0.5)).toBe(400);
+		expect(panelWidth()).toBe(400);
 	});
 });
 

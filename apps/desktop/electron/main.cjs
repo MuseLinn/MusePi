@@ -3847,6 +3847,17 @@ function readWindowBehavior() {
 	return windowBehaviorCache;
 }
 ipcMain.handle("window-behavior:get", () => readWindowBehavior().closeToTray);
+// Visual verification only: the audit drives the real window through several
+// widths, and an emulated viewport does not fire `resize`, which is what the
+// shell's narrow-window logic listens to. Gated on the audit's own switch so a
+// shipped build cannot be resized by a page.
+ipcMain.handle("window-behavior:set-size", (_event, { width, height }) => {
+	if (process.env.MUSEPI_VISUAL_AUDIT !== "1") return false;
+	if (!mainWindow || mainWindow.isDestroyed()) return false;
+	if (!Number.isFinite(width) || !Number.isFinite(height)) return false;
+	mainWindow.setSize(Math.round(width), Math.round(height));
+	return true;
+});
 ipcMain.handle("window-behavior:set-close-to-tray", (_event, value) => {
 	const next = { ...readWindowBehavior(), closeToTray: value === true };
 	windowBehaviorCache = next;

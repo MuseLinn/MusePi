@@ -1,14 +1,21 @@
 /**
- * Right-panel width budget.
+ * Right-panel width budget — the chat column wins.
  *
  * The drag used to clamp only to [260, 1200] regardless of the window, so the
- * chat column could be squeezed to nothing — messages reflow to one word per
- * line and the composer's action row has nowhere to go. The panel therefore
- * stops growing while the chat column still keeps `MIN_CHAT_WIDTH`.
+ * chat column could be squeezed to nothing. The next fix capped the panel while
+ * keeping its own 260px floor, which moved the violation instead of removing
+ * it: measured on the real shell at 980–1180px the chat column was 280–304px
+ * against its 320px minimum, and the welcome card's copy reflowed to one
+ * character per line.
+ *
+ * So the chat column's minimum is the one that is never traded away. The panel
+ * gives ground first — down to `PANEL_WIDTH_COLLAPSE_PX`, after which it has no
+ * usable content width and the caller folds it.
  */
 import {
 	CARD_GUTTER_PX,
 	MIN_CHAT_WIDTH_PX,
+	PANEL_WIDTH_COLLAPSE_PX,
 	PANEL_WIDTH_MAX_PX,
 	PANEL_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
@@ -22,7 +29,16 @@ export const MAX_PANEL_WIDTH = PANEL_WIDTH_MAX_PX;
 export const MIN_CHAT_WIDTH = MIN_CHAT_WIDTH_PX;
 
 /**
- * Largest panel width that still leaves `minChat` for the chat column.
+ * Widest the panel may be while the chat column keeps `minChat`.
+ *
+ * The result is NOT floored at the panel minimum: below that the panel is the
+ * surface that gives way, so a cramped window gets a narrow panel (or a folded
+ * one) instead of an unreadable chat column. Zero means "no room at all".
+ *
+ * The gap between the two cards is part of what the panel may not take: the
+ * earlier formula measured only the chat column and the panel's right edge, so
+ * a panel at its exact budget still left the chat column 16px short of its
+ * minimum — measured at 1180px as chat 304px with a 16px gutter beside it.
  *
  * @param panelRight the panel's right edge (window chrome minus the rail)
  * @param chatLeft   the chat column's left edge (sidebar + insets)
@@ -34,8 +50,22 @@ export function maxPanelWidth(
 	absoluteMax: number = MAX_PANEL_WIDTH,
 ): number {
 	if (!Number.isFinite(panelRight) || !Number.isFinite(chatLeft)) return absoluteMax;
-	const budget = panelRight - chatLeft - minChat;
-	return Math.max(MIN_PANEL_WIDTH, Math.min(absoluteMax, budget));
+	const budget = panelRight - chatLeft - minChat - PANEL_SEAM_GAP_PX;
+	return Math.max(0, Math.min(absoluteMax, budget));
+}
+
+/** The gap the two cards keep between them: one card gutter on each side
+ *  (`.gui-chat-column` and `.gui-pane-right--inner` both carry the gutter). */
+export const PANEL_SEAM_GAP_PX = CARD_GUTTER_PX * 2;
+
+export {
+	PANEL_WIDTH_COLLAPSE_PX,
+	PANEL_WIDTH_DEFAULT_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
+
+/** Does the room left for the panel still hold a usable surface? */
+export function panelFits(available: number): boolean {
+	return available >= PANEL_WIDTH_COLLAPSE_PX;
 }
 
 /** Card gutter each workspace card carries on both sides (gui-chat.css

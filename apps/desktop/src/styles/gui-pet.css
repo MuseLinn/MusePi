@@ -494,6 +494,22 @@
 	top:6px;
 	bottom:auto;
 }
+/* Narrow column: the chip row directly above the composer runs to the same
+ * right edge the orb is perched on, so a 46px orb lands ON the last chip
+ * (measured at 900px: the orb's box covered the memory chip's right end).
+ * The orb gives way sideways and upward instead of shrinking into an
+ * unreadable micro face: `.gui-composer` is the size container (it carries
+ * `container-type: inline-size` for the footer's own narrow rules). */
+@container (max-width: 520px)
+{
+	.gui-welcome .gui-composer-pet
+	{
+		/* Clear the chip row it would otherwise sit on, and step in from the
+		 * edge so it overlaps the input's corner rather than a control. */
+		margin-bottom: 6px;
+		right: 0;
+	}
+}
 .gui-composer-pet>*
 {
 	pointer-events:none;
