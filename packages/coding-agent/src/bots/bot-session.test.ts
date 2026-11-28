@@ -14,19 +14,22 @@ import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { botWorkspaceDir, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
-// to be isolated before it loads. The package bunfig preload does this for
-// package-root runs; doing it here as well keeps a repo-root run from falling
-// back to the shared %TEMP%/musepi-daemon — the running daemon's own store,
-// where a leftover bot row would make createSession return a dead session.
-const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR;
+// to be isolated before it loads. The package bunfig preload, dev-smoke
+// (<repo>/.tmp/musepi-smoke-*/daemon) and CI all provide one; a bare repo-root
+// `bun test` provides none, so create one here rather than falling back to the
+// shared %TEMP%/musepi-daemon — the running daemon's own store, where a
+// leftover bot row would make createSession return a dead session.
+// An inherited dir is accepted only when it is a throwaway (under os.tmpdir()
+// or the repo's .tmp/); the shared daemon dir is refused even though it sits
+// under os.tmpdir(). `||` matches session-host: an empty value means unset.
+const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR || undefined;
 if (previousDaemonDir !== undefined) {
-	const sharedDaemonDir = path.join(os.tmpdir(), "musepi-daemon");
-	if (
-		!pathIsWithin(os.tmpdir(), previousDaemonDir) ||
-		path.resolve(previousDaemonDir) === path.resolve(sharedDaemonDir)
-	) {
+	const throwawayRoots = [os.tmpdir(), path.resolve(import.meta.dir, "../../../..", ".tmp")];
+	const sharedDaemonDir = path.resolve(path.join(os.tmpdir(), "musepi-daemon"));
+	const isThrowaway = throwawayRoots.some(root => pathIsWithin(root, previousDaemonDir));
+	if (!isThrowaway || path.resolve(previousDaemonDir) === sharedDaemonDir) {
 		throw new Error(
-			`MUSEPI_DAEMON_DIR is ${previousDaemonDir}, not an isolated test dir; refusing to run bot session tests against it.`,
+			`MUSEPI_DAEMON_DIR is ${previousDaemonDir}, not a throwaway test dir; refusing to run bot session tests against it.`,
 		);
 	}
 }
