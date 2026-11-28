@@ -99,15 +99,29 @@ describe("CI runtime and delivery contracts", () => {
 		}
 	});
 
-	it("includes the desktop suite in the Linux CI workspace bucket", () => {
-		const result = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "workspace", "--dry-run"], {
+	it("keeps the desktop suite in the GUI client bucket and out of the workspace bucket", () => {
+		// Desktop suites moved out of the fast workspace bucket when the surfaces
+		// split: desktop work must verify through the client bucket, which runs it
+		// with the isolation it needs, and an engine-only change must not pay for
+		// the desktop suite.
+		const workspace = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "workspace", "--dry-run"], {
 			cwd: repoRoot,
 			stdout: "pipe",
 			stderr: "pipe",
 		});
-		expect(result.stderr.toString()).toBe("");
-		expect(result.exitCode).toBe(0);
-		expect(result.stdout.toString()).toContain("==> apps/desktop");
+		expect(workspace.stderr.toString()).toBe("");
+		expect(workspace.exitCode).toBe(0);
+		expect(workspace.stdout.toString()).not.toContain("==> apps/desktop");
+
+		const client = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "client", "--dry-run"], {
+			cwd: repoRoot,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(client.stderr.toString()).toBe("");
+		expect(client.exitCode).toBe(0);
+		expect(client.stdout.toString()).toContain("==> apps/desktop");
+		expect(client.stdout.toString()).toContain("--isolate");
 	});
 
 	it("verifies the GUI client suite without the native or mobile path", () => {
@@ -281,16 +295,21 @@ describe("CI merge gate", () => {
 		}
 	});
 
-	it("gates every heavy job on the changes path detector", () => {
+	it("gates every heavy job on a surface the changes detector reports", () => {
 		const alwaysRuns = new Set(["changes", "ci_required", "check", "docs_spec"]);
+		const surfaces = ["engine", "gui", "mobile", "tui", "native", "rust", "code"];
 		for (const [name, job] of Object.entries(jobs)) {
 			if (alwaysRuns.has(name) || name.startsWith("release_")) continue;
-			expect(job.if, `${name} must wait for changes`).toContain("needs.changes.outputs.code");
+			const condition = job.if ?? "";
+			expect(
+				surfaces.some(surface => condition.includes(`needs.changes.outputs.${surface}`)),
+				`${name} must wait for a change surface`,
+			).toBe(true);
 			expect(job.needs, `${name} must depend on changes`).toContain("changes");
 		}
 	});
 
-	it("accepts skipped heavy jobs only when the change gate found no code", () => {
+	it("accepts a skipped heavy job only when its own surface did not change", () => {
 		const python = requiredChecksInterpreter();
 		expect(python).toBeDefined();
 		const result = (value: string, outputs: Record<string, string> = {}) => ({ result: value, outputs });
@@ -302,34 +321,86 @@ describe("CI merge gate", () => {
 				stderr: "pipe",
 			}).exitCode;
 
+		// A docs-only run has no surface and every heavy job is legitimately out.
 		expect(
 			run({
-				changes: result("success", { code: "true" }),
+				changes: result("success", {
+					code: "false",
+					engine: "false",
+					gui: "false",
+					mobile: "false",
+					tui: "false",
+					native: "false",
+					rust: "false",
+				}),
+				check: result("success"),
+				rust_validate: result("skipped"),
+				test_workspace: result("skipped"),
+			}),
+		).toBe(0);
+
+		// Everything it needs succeeded.
+		expect(
+			run({
+				changes: result("success", {
+					code: "true",
+					engine: "true",
+					gui: "true",
+					mobile: "true",
+					tui: "true",
+					native: "true",
+					rust: "true",
+				}),
 				check: result("success"),
 				rust_validate: result("success"),
+				test_workspace: result("success"),
 			}),
 		).toBe(0);
+
+		// A mobile-only change leaves the engine suite legitimately skipped.
 		expect(
 			run({
-				changes: result("success", { code: "false" }),
+				changes: result("success", {
+					code: "true",
+					engine: "false",
+					gui: "false",
+					mobile: "true",
+					tui: "false",
+					native: "false",
+					rust: "false",
+				}),
 				check: result("success"),
-				rust_validate: result("skipped"),
+				test_workspace: result("skipped"),
+				test_client: result("skipped"),
 			}),
 		).toBe(0);
+
+		// The same skip is a failure once the engine surface changed: a test job
+		// that never ran cannot stand in for one that passed.
 		expect(
 			run({
-				changes: result("success", { code: "true" }),
+				changes: result("success", {
+					code: "true",
+					engine: "true",
+					gui: "false",
+					mobile: "false",
+					tui: "false",
+					native: "false",
+					rust: "false",
+				}),
 				check: result("success"),
-				rust_validate: result("skipped"),
+				test_workspace: result("skipped"),
 			}),
 		).toBe(1);
+
+		// `check` always runs, so skipping it is never acceptable.
 		expect(
 			run({
 				changes: result("success", { code: "false" }),
 				check: result("skipped"),
-				rust_validate: result("skipped"),
 			}),
 		).toBe(1);
+
 		expect(run({ changes: result("failure"), check: result("success") })).toBe(1);
 	});
 });
@@ -376,6 +447,12 @@ describe("changes classifier", () => {
 		gitIn(work, "config", "user.name", "CI contract");
 		fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 		fs.copyFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), path.join(work, ".github/workflows/ci.yml"));
+		// The step classifies paths through this script, so the fixture needs it.
+		fs.mkdirSync(path.join(work, "scripts"), { recursive: true });
+		fs.copyFileSync(
+			path.join(repoRoot, "scripts", "ci-change-surfaces.ts"),
+			path.join(work, "scripts", "ci-change-surfaces.ts"),
+		);
 		for (const [file, content] of Object.entries(files)) {
 			fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true });
 			fs.writeFileSync(path.join(work, file), content);

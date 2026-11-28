@@ -144,6 +144,12 @@ jobs:
       runs-on: ubuntu-22.04
       outputs:
          code: ${{ steps.diff.outputs.code }}
+         engine: ${{ steps.diff.outputs.engine }}
+         gui: ${{ steps.diff.outputs.gui }}
+         mobile: ${{ steps.diff.outputs.mobile }}
+         tui: ${{ steps.diff.outputs.tui }}
+         native: ${{ steps.diff.outputs.native }}
+         rust: ${{ steps.diff.outputs.rust }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
            with:
@@ -159,58 +165,42 @@ jobs:
               BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
            run: |
               set -euo pipefail
+              # One writer for the whole surface set, so a path that cannot be
+              # compared cannot half-fill it.
+              run_everything() {
+                 printf '%s\n' "code=true" "engine=true" "gui=true" "mobile=true" \
+                   "tui=true" "native=true" "rust=true" >> "$GITHUB_OUTPUT"
+              }
               if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
                 # A new branch, a force-push to an unfetched commit or a missing
                 # payload leaves no comparable range; run the matrix rather than
                 # guess that the push shipped nothing.
                 echo "base '$BASE_SHA' is not comparable; treating the run as a code change"
-                echo "code=true" >> "$GITHUB_OUTPUT"
+                run_everything
                 exit 0
               fi
-              # "Documentation only" is the single fact this job needs, so it
-              # reads the changed paths instead of re-parsing the workflow's
-              # trigger filter: a path family added to `on.push.paths` later is
-              # unknown here and therefore counts as code, which runs the matrix
-              # rather than skipping it. Documentation is `docs/` plus the root
-              # README pair the strict pairing gate reads; those three are
-              # listed explicitly because they live at the repository root,
-              # where a prefix rule would also swallow every other root file.
-              # `--no-renames` matters — git otherwise reports a file moved out
-              # of `packages/` into `docs/` under its new name alone, which
-              # would read as documentation-only. `-z` goes through a file
-              # because a shell variable cannot hold NUL, and it keeps
-              # non-ASCII names (this repo's Chinese docs) raw instead of
-              # quoted, so they still match the cases below.
+              # Which surfaces changed is decided by `ci-change-surfaces.ts`, not
+              # by a `case` here: the classification carries a dependency
+              # direction (a native change also requires the engine and both GUI
+              # suites), and a skipped job is indistinguishable from a passing one
+              # when the rule is wrong. The script is unit-tested against these
+              # same paths.
+              #
+              # `--no-renames` matters — git otherwise reports a file moved out of
+              # a surface into `docs/` under its new name alone, which would read
+              # as documentation-only.
               changed="$(mktemp)"
               if ! git diff --name-only -z --no-renames FETCH_HEAD HEAD > "$changed"; then
                 rm -f "$changed"
                 echo "::error::could not diff $BASE_SHA..HEAD"
                 exit 1
               fi
-              code=0
-              seen=0
-              while IFS= read -r -d '' path; do
-                seen=$((seen + 1))
-                case "$path" in
-                  docs/* | README.md | README.zh-CN.md | README.i18n.yaml) ;;
-                  *) code=1; break ;;
-                esac
-              done < "$changed"
+              if ! bun scripts/ci-change-surfaces.ts --null < "$changed" >> "$GITHUB_OUTPUT"; then
+                rm -f "$changed"
+                echo "::error::could not classify the changed paths"
+                exit 1
+              fi
               rm -f "$changed"
-              if [ "$seen" -eq 0 ]; then
-                # An empty range would satisfy "every path is docs" vacuously; a
-                # base that resolves to this very commit proves nothing shipped.
-                echo "no changed paths between $BASE_SHA and HEAD; treating the run as a code change"
-                echo "code=true" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-              if [ "$code" -eq 0 ]; then
-                echo "every changed path is under docs/"
-                echo "code=false" >> "$GITHUB_OUTPUT"
-              else
-                echo "code inputs changed"
-                echo "code=true" >> "$GITHUB_OUTPUT"
-              fi
 
    check:
       name: Lint, type check & web build
@@ -272,7 +262,7 @@ jobs:
    rust_validate:
       name: Validate Rust workspace (bazel)
       needs: [changes]
-      if: needs.changes.outputs.code == 'true'
+      if: needs.changes.outputs.rust == 'true'
       runs-on: ubuntu-22.04
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -334,7 +324,7 @@ jobs:
    rust_platform_check:
       name: Cargo check (macOS target) & desktop tests
       needs: [changes]
-      if: needs.changes.outputs.code == 'true'
+      if: needs.changes.outputs.rust == 'true'
       runs-on: ubuntu-22.04
       timeout-minutes: 45
       steps:
@@ -368,7 +358,9 @@ jobs:
    native_addons_x64:
       name: Build native addons (x64 gnu)
       needs: [changes]
-      if: needs.changes.outputs.code == 'true'
+      # Every test bucket links these addons, so the build runs whenever any
+      # surface that has a suite changed. A mobile-only change has none.
+      if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
       runs-on: ubuntu-22.04
       # Bound a wedged build so it cannot occupy the main concurrency group for
       # the 6h Actions default. The slowest observed addon leg took 22-27 min.
@@ -414,7 +406,7 @@ jobs:
    native_addons_arm:
       name: Build native addons (arm64)
       needs: [changes]
-      if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+      if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
       # Main pushes no longer cancel an in-flight run, so a wedged addon build
       # would hold the whole CI-refs/heads/main concurrency group for the 6h
@@ -458,7 +450,7 @@ jobs:
    native_addons_musl:
       name: Build native addons (musl-x64)
       needs: [changes]
-      if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+      if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
       # Main pushes no longer cancel an in-flight run, so a wedged addon build
       # would hold the whole CI-refs/heads/main concurrency group for the 6h
@@ -506,7 +498,7 @@ jobs:
    native_addons_win:
       name: Build native addons (win32)
       needs: [changes]
-      if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+      if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
       # Main pushes no longer cancel an in-flight run, so a wedged addon build
       # would hold the whole CI-refs/heads/main concurrency group for the 6h
@@ -551,7 +543,7 @@ jobs:
       name: Aggregate native addons
       runs-on: ubuntu-22.04
       needs: [changes, native_addons_x64, native_addons_arm, native_addons_musl, native_addons_win]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' && (github.event_name == 'pull_request'
+      if: ${{ needs.changes.outputs.native == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' && (github.event_name == 'pull_request'
          || (needs.native_addons_arm.result == 'success' && needs.native_addons_musl.result == 'success' && needs.native_addons_win.result == 'success')) }}
       steps:
          - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -581,7 +573,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 20
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -605,13 +597,35 @@ jobs:
               # the whole group here would red this job on an unrelated break.
               bun test scripts/release.test.ts
 
+   test_mobile:
+      name: Build the mobile shell's web assets
+      runs-on: ubuntu-22.04
+      # `bun check` now typechecks the shell (it declares a `check` script), but
+      # that proves one config file compiles. Nothing verified the asset pipeline
+      # — the Capacitor build copies client-core's `dist` and rewrites
+      # `mobile.html` to `index.html` — until this job existed, so a broken copy
+      # or a renamed entry page surfaced only at release time. No Android SDK:
+      # the APK build stays in mobile-release.yml, on its own tag.
+      needs: [changes]
+      if: ${{ needs.changes.outputs.mobile == 'true' && !cancelled() }}
+      timeout-minutes: 15
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/bun-install
+         - name: Build the mobile web assets
+           working-directory: apps/mobile
+           run: bun run build
+         - name: The built shell must carry the mobile entry page
+           working-directory: apps/mobile
+           run: test -f dist/index.html
+
    test_client:
       name: Test GUI client packages (TS)
       runs-on: ubuntu-22.04
       # x64 addons only, and only because the shared barrels can import
       # native-backed modules — the GUI's own suite loads no addon.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.gui == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 25
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -635,7 +649,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 20
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -655,7 +669,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ (needs.changes.outputs.native == 'true' || needs.changes.outputs.tui == 'true') && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 25
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -675,7 +689,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 25
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -695,7 +709,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 25
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -717,7 +731,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 25
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -743,7 +757,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 15
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -760,7 +774,7 @@ jobs:
       name: Test desktop pet smoke (Electron)
       runs-on: ubuntu-22.04
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.gui == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 15
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -791,7 +805,7 @@ jobs:
       runs-on: ubuntu-22.04
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/setup-system-deps
@@ -826,6 +840,7 @@ jobs:
             native_addons,
             test_workspace,
             test_client,
+            test_mobile,
             test_coding_agent_singleton,
             test_ts_native,
             test_coding_agent_ui,
@@ -853,6 +868,7 @@ jobs:
          needs.native_addons.result == 'success' &&
          needs.test_workspace.result == 'success' &&
          needs.test_client.result == 'success' &&
+         (needs.changes.outputs.mobile == 'false' || needs.test_mobile.result == 'success') &&
          needs.test_coding_agent_singleton.result == 'success' &&
          needs.test_ts_native.result == 'success' &&
          needs.test_coding_agent_ui.result == 'success' &&
@@ -860,7 +876,7 @@ jobs:
          needs.test_coding_agent_native.result == 'success' &&
          needs.test_smoke.result == 'success' && needs.test_desktop_smoke.result == 'success' &&
          needs.check.result == 'success' && needs.docs_spec.result == 'success' && needs.install_methods.result == 'success' }}
-      needs: [release_metadata, check, docs_spec, rust_validate, rust_platform_check, native_addons, test_workspace, test_client, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
+      needs: [release_metadata, check, docs_spec, rust_validate, rust_platform_check, native_addons, test_workspace, test_client, test_mobile, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
       runs-on: ubuntu-22.04
       steps:
          - run: echo "release validation green"

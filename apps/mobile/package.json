@@ -14,6 +14,7 @@
 		"android:install": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
 		"android:launch": "adb shell am start -n com.musepi.mobile/.MainActivity",
 		"android:run": "bun run build:android:debug && bun run android:install && bun run android:launch",
+		"check": "biome check . && bun run check:types",
 		"check:types": "tsgo -p tsconfig.json --noEmit"
 	},
 	"dependencies": {

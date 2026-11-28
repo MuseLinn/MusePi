@@ -98,7 +98,6 @@ const fastWorkspacePackages = [
 	"packages/ai",
 	"packages/snapcompact",
 	"packages/agent",
-	"apps/desktop",
 ];
 
 // These suites cover the native package, TUI/browser-ish behavior, local servers,
@@ -113,11 +112,12 @@ const fastWorkspacePackages = [
 // mobile surfaces can be worked on and verified independently.
 const nativeAndIntegrationPackages = ["packages/natives", "tools/typescript-edit-benchmark"];
 
-// The GUI's shared renderer and state layer. Split from the fast workspace bucket
-// because its suite is large and DOM-isolated, and split from the native bucket
-// because it needs no addon: keeping it separate is what lets desktop work and
-// mobile work be verified without dragging each other's build in.
-const clientPackages = ["packages/client-core"];
+// The GUI's shared renderer, its state layer and the desktop app's own suites.
+// Split from the fast workspace bucket because the desktop suite is large and
+// DOM-isolated, and split from the native bucket because it needs no addon of its
+// own: keeping it separate is what lets desktop work and mobile work be verified
+// without dragging each other's build in.
+const clientPackages = ["packages/client-core", "apps/desktop"];
 
 // Packages the CI buckets deliberately skip but a local full run should still
 // cover. mnemopi's embedding suites need a ~270MB fastembed model absent from CI
@@ -145,6 +145,7 @@ const ciScriptTests = [
 	"./scripts/check-peer-compat.test.ts",
 	"./scripts/check-rpc-method-names.test.ts",
 	"./scripts/check-version-coherence.test.ts",
+	"./scripts/ci-change-surfaces.test.ts",
 	"./scripts/build-site-changelog.test.ts",
 	"./scripts/check-overflow-axis.test.ts",
 	"./scripts/rpc-commands.test.ts",
