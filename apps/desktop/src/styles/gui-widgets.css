@@ -4416,14 +4416,16 @@
 /* Undo-action toasts (openchamber "every archive message offers Undo").
  * Bottom-center, below the update toast's z-index, so an OTA card and an
  * undo never land in the same corner. */
-/* The toast deck sits right under the bell, not in the bottom-right corner:
- * a notice and the bell that keeps its history are one column, so the card that
- * just arrived and the row it will live in are the same place. `top` clears the
- * header band; the deck grows downward. */
+/* The toast deck sits right under the BELL, not in the bottom-right corner and
+ * not under the window's right edge: MusePi's header keeps controls to the
+ * bell's right (pause, mini chat, open-in), so a deck aligned to the viewport
+ * would land beneath those instead. `--gui-notification-anchor-right` is
+ * published by the bell itself (NotificationCenter), and the fallback keeps
+ * the deck sane before the first measurement. */
 .gui-toast-deck {
 	position: fixed;
-	top: calc(50px + var(--gui-header-h, 48px));
-	right: 12px;
+	top: calc(var(--gui-header-h, 48px) + 8px);
+	right: var(--gui-notification-anchor-right, 12px);
 	z-index: 910;
 	display: flex;
 	flex-direction: column;

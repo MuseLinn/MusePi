@@ -54,6 +54,29 @@ export function NotificationCenter(): ReactNode {
 		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
 	}, [entries, selectedId]);
 
+	// Publish where the bell sits, so the notice deck can align under it: the
+	// header has controls to the bell's right, so anchoring to the window edge
+	// would put the deck beneath those. Measured on mount, on window resize and
+	// on the trigger's own box changes (a narrow header hides neighbours).
+	useEffect(() => {
+		const trigger = anchorRef.current;
+		if (!trigger || typeof window === "undefined") return;
+		const publish = (): void => {
+			const rect = trigger.getBoundingClientRect();
+			const inset = Math.max(0, window.innerWidth - rect.right);
+			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
+		};
+		publish();
+		window.addEventListener("resize", publish);
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+		observer?.observe(trigger);
+		return () => {
+			window.removeEventListener("resize", publish);
+			observer?.disconnect();
+			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
+		};
+	}, []);
+
 	const toggleOpen = (): void => {
 		if (!open) setNow(Date.now());
 		setOpen(value => !value);

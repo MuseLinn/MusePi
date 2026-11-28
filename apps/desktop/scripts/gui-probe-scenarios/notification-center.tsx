@@ -182,6 +182,56 @@ const scenarios = {
 			return measurements(body);
 		},
 	},
+	"notifications-anchor": {
+		// The deck must sit under the BELL, not under the window's right edge.
+		// A trailing control stands in for the header's pause/mini-chat/open-in
+		// cluster so a viewport-aligned deck would visibly miss the trigger.
+		capture: ".gui-header",
+		async render(root: HTMLElement) {
+			clearNotificationHistory();
+			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
+			await mount(
+				<div className="gui-chat-col" style={{ width: 900, height: 260 }}>
+					<header className="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<div className="gui-header-title">MusePi</div>
+						<div className="ml-auto flex shrink-0 items-center gap-1">
+							<NotificationCenter />
+							<button type="button" className="gui-tool-btn gui-tool-btn--p2" style={{ width: 28, height: 28 }}>
+								P
+							</button>
+							<button type="button" className="gui-tool-btn gui-tool-btn--p2" style={{ width: 28, height: 28 }}>
+								M
+							</button>
+						</div>
+					</header>
+					<div className="gui-toast-deck">
+						<ActionToastStack />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(320);
+		},
+		async measure(body: ParentNode) {
+			const trigger = body.querySelector<HTMLElement>(".gui-notification-trigger")?.getBoundingClientRect();
+			const toast = body.querySelector<HTMLElement>(".gui-action-toast")?.getBoundingClientRect();
+			return {
+				elements: {
+					// The deck's right edge against the bell's, in px. 0 means the
+					// card lands in the bell's own column.
+					alignment: {
+						delta: trigger && toast ? Math.round(toast.right - trigger.right) : null,
+						triggerRight: trigger ? Math.round(trigger.right) : null,
+						toastRight: toast ? Math.round(toast.right) : null,
+					},
+				},
+				rows: body.querySelectorAll(".gui-action-toast").length,
+			};
+		},
+		expect: {
+			alignment: { delta: 0 },
+		},
+	},
 	"notifications-toast-deck": {
 		capture: ".gui-toast-deck",
 		async render(root: HTMLElement) {
