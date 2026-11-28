@@ -21,6 +21,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import { botWorkspaceDir, writeBot } from "../../src/bots/store";
+import { isolateDaemonDirForTest } from "../helpers/daemon-dir";
+import { MODELS_YML } from "../helpers/daemon-models";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
@@ -30,45 +32,14 @@ import {
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads (same shape as src/bots/bot-session.test.ts).
-const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR || undefined;
-const ownDaemonDir =
-	previousDaemonDir === undefined ? fs.mkdtempSync(path.join(os.tmpdir(), "session-kind-daemon-")) : undefined;
-const daemonDir = ownDaemonDir ?? previousDaemonDir!;
-process.env.MUSEPI_DAEMON_DIR = daemonDir;
+// This file used to mint the dir without the throwaway check; going through the
+// shared helper makes it refuse a production store like its siblings do.
+const daemon = isolateDaemonDirForTest("session-kind-daemon-", import.meta.dir, "session lane RPC tests");
 const { startDaemon } = await import("../../src/daemon/server");
 const { JOURNAL_DIR } = await import("../../src/daemon/session-host");
+const { daemonDir } = daemon;
 
-if (ownDaemonDir) {
-	process.on("exit", () => {
-		try {
-			fs.rmSync(ownDaemonDir, { recursive: true, force: true });
-		} catch {
-			// Windows may still hold SQLite/socket handles.
-		}
-	});
-}
-
-afterAll(() => {
-	if (previousDaemonDir === undefined) delete process.env.MUSEPI_DAEMON_DIR;
-	else process.env.MUSEPI_DAEMON_DIR = previousDaemonDir;
-});
-
-/** Same shape as `test/daemon/session-write-paths.test.ts` — a create needs a resolvable model. */
-const MODELS_YML = `providers:
-  mock:
-    baseUrl: http://127.0.0.1
-    apiKey: test-key
-    api: openai-completions
-    models:
-      - id: mock-model
-        name: Mock Model
-        reasoning: false
-        input: [text]
-        supportsTools: true
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        contextWindow: 128000
-        maxTokens: 4096
-`;
+afterAll(daemon.restore);
 
 function makeRpc(ws: WebSocket): (method: string, params?: unknown) => Promise<any> {
 	let nextId = 1;

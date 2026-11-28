@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
+import { isolateDaemonDirForTest } from "../../test/helpers/daemon-dir";
+import { MODELS_YML } from "../../test/helpers/daemon-models";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
@@ -16,66 +18,14 @@ import { botWorkspaceDir, writeBot } from "./store";
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
 // (<repo>/.tmp/musepi-smoke-*/daemon) and CI all provide one; a bare repo-root
-// `bun test` provides none, so create one here rather than falling back to the
-// shared %TEMP%/musepi-daemon — the running daemon's own store, where a
+// `bun test` provides none, and this file creates one rather than falling back
+// to the shared %TEMP%/musepi-daemon — the running daemon's own store, where a
 // leftover bot row would make createSession return a dead session.
-// An inherited dir is accepted only when it is a throwaway (under os.tmpdir()
-// or the repo's .tmp/); the shared daemon dir is refused even though it sits
-// under os.tmpdir(). `||` matches session-host: an empty value means unset.
-const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR || undefined;
-if (previousDaemonDir !== undefined) {
-	const throwawayRoots = [os.tmpdir(), path.resolve(import.meta.dir, "../../../..", ".tmp")];
-	const sharedDaemonDir = path.resolve(path.join(os.tmpdir(), "musepi-daemon"));
-	const isThrowaway = throwawayRoots.some(root => pathIsWithin(root, previousDaemonDir));
-	if (!isThrowaway || path.resolve(previousDaemonDir) === sharedDaemonDir) {
-		throw new Error(
-			`MUSEPI_DAEMON_DIR is ${previousDaemonDir}, not a throwaway test dir; refusing to run bot session tests against it.`,
-		);
-	}
-}
-const ownDaemonDir =
-	previousDaemonDir === undefined ? fs.mkdtempSync(path.join(os.tmpdir(), "bot-session-daemon-")) : undefined;
-const daemonDir = ownDaemonDir ?? previousDaemonDir!;
-process.env.MUSEPI_DAEMON_DIR = daemonDir;
+const daemon = isolateDaemonDirForTest("bot-session-daemon-", import.meta.dir, "bot session tests");
 const { DaemonSessionHost, JOURNAL_DIR } = await import("../daemon/session-host");
+const { daemonDir } = daemon;
 
-if (ownDaemonDir) {
-	// session-host has frozen JOURNAL_DIR to this dir, so later suites in the
-	// same Bun process still need it to exist; reclaim it at exit rather than in
-	// afterAll, where deleting it would hand them a dead path.
-	process.on("exit", () => {
-		try {
-			fs.rmSync(ownDaemonDir, { recursive: true, force: true });
-		} catch {
-			// Windows may still hold SQLite/socket handles; the OS temp cleaner
-			// reclaims the rest.
-		}
-	});
-}
-
-afterAll(() => {
-	// Hand the process env back exactly as we found it: a later suite must not
-	// inherit a path this file owns.
-	if (previousDaemonDir === undefined) delete process.env.MUSEPI_DAEMON_DIR;
-	else process.env.MUSEPI_DAEMON_DIR = previousDaemonDir;
-});
-
-/** Same shape as `test/daemon/session-write-paths.test.ts` — a create needs a resolvable model. */
-const MODELS_YML = `providers:
-  mock:
-    baseUrl: http://127.0.0.1
-    apiKey: test-key
-    api: openai-completions
-    models:
-      - id: mock-model
-        name: Mock Model
-        reasoning: false
-        input: [text]
-        supportsTools: true
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        contextWindow: 128000
-        maxTokens: 4096
-`;
+afterAll(daemon.restore);
 
 const cleanups: Array<() => Promise<void> | void> = [];
 

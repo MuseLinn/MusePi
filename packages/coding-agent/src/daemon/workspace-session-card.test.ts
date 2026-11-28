@@ -14,6 +14,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
+import { isolateDaemonDirForTest } from "../../test/helpers/daemon-dir";
+import { MODELS_YML } from "../../test/helpers/daemon-models";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
@@ -23,56 +25,13 @@ import {
 import { writeBot } from "../bots/store";
 import type { DaemonSessionHost as DaemonHost } from "./session-host";
 
-// session-host freezes JOURNAL_DIR at import, so the daemon dir is isolated
-// before it loads (same shape as bots/bot-session.test.ts).
-const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR || undefined;
-if (previousDaemonDir !== undefined) {
-	const throwawayRoots = [os.tmpdir(), path.resolve(import.meta.dir, "../../../..", ".tmp")];
-	const sharedDaemonDir = path.resolve(path.join(os.tmpdir(), "musepi-daemon"));
-	const isThrowaway = throwawayRoots.some(root => pathIsWithin(root, previousDaemonDir));
-	if (!isThrowaway || path.resolve(previousDaemonDir) === sharedDaemonDir) {
-		throw new Error(
-			`MUSEPI_DAEMON_DIR is ${previousDaemonDir}, not a throwaway test dir; refusing to run workspace card tests against it.`,
-		);
-	}
-}
-const ownDaemonDir =
-	previousDaemonDir === undefined ? fs.mkdtempSync(path.join(os.tmpdir(), "workspace-kind-daemon-")) : undefined;
-const daemonDir = ownDaemonDir ?? previousDaemonDir!;
-process.env.MUSEPI_DAEMON_DIR = daemonDir;
+// session-host freezes JOURNAL_DIR at import, so the daemon dir is settled
+// before the dynamic import below.
+const daemon = isolateDaemonDirForTest("workspace-kind-daemon-", import.meta.dir, "workspace card tests");
 const { DaemonSessionHost, JOURNAL_DIR } = await import("./session-host");
+const { daemonDir } = daemon;
 
-if (ownDaemonDir) {
-	process.on("exit", () => {
-		try {
-			fs.rmSync(ownDaemonDir, { recursive: true, force: true });
-		} catch {
-			// Windows may still hold SQLite/socket handles.
-		}
-	});
-}
-
-afterAll(() => {
-	if (previousDaemonDir === undefined) delete process.env.MUSEPI_DAEMON_DIR;
-	else process.env.MUSEPI_DAEMON_DIR = previousDaemonDir;
-});
-
-/** Same shape as `test/daemon/session-write-paths.test.ts` — a create needs a resolvable model. */
-const MODELS_YML = `providers:
-  mock:
-    baseUrl: http://127.0.0.1
-    apiKey: test-key
-    api: openai-completions
-    models:
-      - id: mock-model
-        name: Mock Model
-        reasoning: false
-        input: [text]
-        supportsTools: true
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        contextWindow: 128000
-        maxTokens: 4096
-`;
+afterAll(daemon.restore);
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -106,14 +65,19 @@ async function hostForTest(): Promise<{ host: DaemonHost; agentDir: string; cwd:
 describe("workspace cards carry the lane", () => {
 	it("projects a bot session's kind and owner onto its card", async () => {
 		const { host, agentDir } = await hostForTest();
-		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
-		const bot = await host.createSession({ botId: "marvin", modelPattern: "mock/mock-model" });
+		// Bot ids are unique to this suite on purpose: every `it` here and every
+		// sibling daemon suite shares one view store, and `createSession` returns
+		// the bot's ONE continuous session. Reusing an id another file already
+		// persisted would adopt that row and hand back a session this test never
+		// created.
+		writeBot({ id: "sully", name: "Sully" }, agentDir);
+		const bot = await host.createSession({ botId: "sully", modelPattern: "mock/mock-model" });
 		const plain = await host.createSession({ modelPattern: "mock/mock-model" });
 
 		const cards = await host.listWorkspaceSessions();
 		expect(cards.find(c => c.id === bot.sessionId)).toMatchObject({
 			kind: "bot",
-			owner: { kind: "bot", id: "marvin" },
+			owner: { kind: "bot", id: "sully" },
 		});
 		// A plain session records no owner row, so the card must leave `owner`
 		// absent (not null) — the client's fallback is "missing → project by cwd".
@@ -127,9 +91,9 @@ describe("workspace cards carry the lane", () => {
 
 	it("survives JSON, the way the guest actually receives it", async () => {
 		const { host, agentDir } = await hostForTest();
-		writeBot({ id: "connie", name: "Connie" }, agentDir);
-		const bot = await host.createSession({ botId: "connie", modelPattern: "mock/mock-model" });
-		await host.createSession({ modelPattern: "mock/mock-model" });
+		writeBot({ id: "boo", name: "Boo" }, agentDir);
+		const bot = await host.createSession({ botId: "boo", modelPattern: "mock/mock-model" });
+		const plain = await host.createSession({ modelPattern: "mock/mock-model" });
 
 		const cards = JSON.parse(JSON.stringify(await host.listWorkspaceSessions())) as Array<{
 			id: string;
@@ -138,11 +102,13 @@ describe("workspace cards carry the lane", () => {
 		}>;
 		expect(cards.find(c => c.id === bot.sessionId)).toMatchObject({
 			kind: "bot",
-			owner: { kind: "bot", id: "connie" },
+			owner: { kind: "bot", id: "boo" },
 		});
 		// The legacy row keeps two absent keys rather than two nulls, so an older
-		// host and a newer one differ only by the fields' presence.
-		const legacy = cards.find(c => c.id !== bot.sessionId)!;
+		// host and a newer one differ only by the fields' presence. Assert on the
+		// id this test created: every `it` shares one view store, so selecting by
+		// exclusion could land on a row an earlier case left behind.
+		const legacy = cards.find(c => c.id === plain.sessionId)!;
 		expect(Object.hasOwn(legacy, "owner")).toBe(false);
 	}, 30000);
 });
