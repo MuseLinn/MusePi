@@ -33,6 +33,8 @@ import {
 	advisorNoteText,
 	isTurnStartEntry,
 	type SessionEntry,
+	type SessionKind,
+	type SessionOwner,
 	type SessionProjectionSnapshot,
 	type WireMessage,
 } from "@musepi/pi-wire";
@@ -2629,7 +2631,8 @@ export class DaemonSessionHost {
 	 * Persist a header patch for a HISTORY (non-live) session — live ones
 	 * carry their choices in the AgentSession, so these writes only land on
 	 * the materialized snapshot. Used by setModel / setThinkingLevel so a
-	 * resumed session picks up the user's choice next time it runs.
+	 * resumed session picks up the user's choice next time it runs, and by the
+	 * bot-lane create path for `kind` / `owner`.
 	 */
 	persistHeaderPatch(
 		sessionId: string,
@@ -2644,6 +2647,10 @@ export class DaemonSessionHost {
 			projectMetadata?: Record<string, unknown> | null;
 			/** M4 P1 连接器白名单。null = 清除回未配置;数组(可空)= 已配置。 */
 			mcpServers?: string[] | null;
+			/** 会话通道（bot lane 创建路径）。缺省 = 保持已持久化的值。 */
+			kind?: SessionKind;
+			/** 会话归属；与 `kind` 同属普通头键，随 `rest` 落盘。 */
+			owner?: SessionOwner;
 		},
 	): boolean {
 		const persisted = this.#store.load(sessionId);

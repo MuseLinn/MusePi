@@ -406,6 +406,10 @@ export class ViewStore {
 		if (!headerHasModeId && agentPreset != null) headerPatch.agentPreset = agentPreset;
 		if (!("projectMetadata" in headerObj) && projectMetadata) headerPatch.projectMetadata = projectMetadata;
 		if (!("mcpServers" in headerObj) && mcpServers !== null) headerPatch.mcpServers = mcpServers;
+		// `coding` is the read-time default for a missing key, so re-injecting it
+		// adds noise without changing meaning; leave legacy snapshots byte-identical.
+		if (!("kind" in headerObj) && kind !== "coding") headerPatch.kind = kind;
+		if (!("owner" in headerObj) && owner !== null) headerPatch.owner = owner;
 		const snapshotToStore: SessionSnapshot =
 			Object.keys(headerPatch).length > 0
 				? ({ ...snapshot, header: { ...headerObj, ...headerPatch } } as unknown as SessionSnapshot)
