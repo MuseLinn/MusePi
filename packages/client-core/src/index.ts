@@ -201,6 +201,19 @@ export {
 export * from "./lib/modal-focus";
 export { motionDisabled } from "./lib/motion-tokens";
 export {
+	clearNotificationHistory,
+	listNotificationHistory,
+	MAX_NOTIFICATION_HISTORY,
+	markAllNotificationHistoryRead,
+	markNotificationHistoryRead,
+	markNotificationHistoryUnread,
+	type NotificationHistoryEntry,
+	recordNotificationHistory,
+	removeNotificationHistoryEntry,
+	subscribeNotificationHistory,
+	unreadNotificationHistoryCount,
+} from "./lib/notification-history";
+export {
 	clearPromptSuggestion,
 	getPromptSuggestion,
 	type PromptSuggestionSlot,

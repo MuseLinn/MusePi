@@ -1076,7 +1076,7 @@ timestamp** 变化时跳转，而不是随 query 变化，因此打字时不会�
 re-export，因此扩展宿主模块与既有 import 保持同一个实例。它**刻意不是**快照字段：
 store 必须同步作答，而且桌面角落与 guest 条带读的是同一份列表。
 
-`notification-history.ts` 是独立的内存历史 store。`pushActionToast` 在更新可见栈之后记录每条 toast，因此所有调用方共用同一写入路径。条目只含 `{ id, kind, title?, message, createdAt, read }`，最新在前；id 不重复，超过 100 条淘汰最旧项，回调和 action 文案都不进入历史。对外接口为 `listNotificationHistory`、`unreadNotificationHistoryCount`、`markAllNotificationHistoryRead`、`clearNotificationHistory` 与 `subscribeNotificationHistory`。桌面 `NotificationCenter` 通过 `useSyncExternalStore` 订阅，在头部右侧动作组渲染铃铛与 `99+` 徽标，并复用 `MenuPopup` 的视口适配与关闭行为。打开面板即全部已读，相对时间使用当前 locale，「全部清除」后面板保留空状态。应用重启不保留历史。契约：`src/lib/notification-history.test.ts` 与 `apps/desktop/test/notification-center.test.tsx`。
+`notification-history.ts` 存放 toast 栈旁的历史。`pushActionToast` 在更新可见栈之后记录每条 toast，所有调用方共用同一写入路径。条目为 `{ id, kind, title?, message, details?, source?, createdAt, read }`，最新在前，上限 100 条。列表以 `{ version: 1, entries }` 持久化到 `localStorage`，读取时逐行校验、写入失败静默忽略。桌面 `NotificationCenter` 在 `MenuPopup` 里渲染铃铛；选中一行即标为已读并打开 `NotificationDetailPanel`，底部入口打开 `NotificationInbox`。契约与测试见 `docs/gui-notification-spec.md` §7。
 
 **归档是 localStorage 列表编辑**（`client-core/session-archive.ts`：`archiveSession` /
 `unarchiveSession` 是纯列表变换），所以反向操作零成本 —— 无需 RPC 回滚，无需确认对话框。

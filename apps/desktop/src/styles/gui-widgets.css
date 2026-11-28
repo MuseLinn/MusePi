@@ -4906,8 +4906,16 @@
 .gui-notification-center {
 	width: min(360px, calc(100vw - 16px));
 	padding: 0;
-	overflow-y: auto;
+	overflow: hidden;
 	overflow-x: clip;
+}
+
+/* With a note open the popover widens to hold the detail beside the list.
+ * `:has` keeps the width on the popup, which is the element the positioning
+ * hook measures — a width set on the inner section would be clamped against
+ * the 360px estimate. */
+.gui-notification-center:has(.gui-notification-split[data-detail]) {
+	width: min(680px, calc(100vw - 16px));
 }
 
 .gui-notification-head {
@@ -4924,6 +4932,12 @@
 	font-size: var(--ui-font-size-sm);
 }
 
+.gui-notification-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
 .gui-notification-clear {
 	border: 0;
 	padding: 4px;
@@ -4932,61 +4946,553 @@
 	font: inherit;
 	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
+	border-radius: var(--radius-sm);
 }
 
-.gui-notification-clear:hover {
+.gui-notification-clear:hover:not(:disabled) {
 	color: var(--color-accent);
 }
 
+.gui-notification-clear:disabled {
+	color: var(--color-text-faint);
+	cursor: default;
+}
+
+/* List + detail. The list keeps a readable minimum; below it the detail
+ * covers the list instead of squeezing it. */
+.gui-notification-split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	/* The row must be allowed to shrink below its content, or the max-height
+	 * above clamps the container and the children spill out of the popover. */
+	grid-template-rows: minmax(0, 1fr);
+	max-height: min(52vh, 460px);
+	overflow: hidden;
+}
+
+.gui-notification-split[data-detail] {
+	grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr);
+}
+
+.gui-notification-split[data-detail] > .gui-notification-feed:not(:only-child) {
+	border-right: 1px solid var(--color-border);
+}
+
+@container (max-width: 560px) {
+	.gui-notification-split[data-detail] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-notification-split[data-detail] > .gui-notification-feed {
+		display: none;
+	}
+}
+
+.gui-notification-feed {
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.gui-notification-feed--empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-notification-groups,
+.gui-notification-group-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-notification-groups {
+	padding: 4px;
+}
+
+.gui-notification-group + .gui-notification-group {
+	margin-top: 6px;
+}
+
+.gui-notification-group-label {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding: 6px 8px 4px;
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
+.gui-notification-item {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	border-radius: var(--radius-lg);
+}
+
+.gui-notification-item:hover {
+	background: var(--color-hover);
+}
+
+.gui-notification-row-open {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 8px;
+	padding: 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-notification-row-open[data-active="true"] {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 34%, transparent);
+}
+
+.gui-notification-row-open:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+/* Read rows recede through colour, never through opacity: a 50% row would fade
+ * the one line the reader came back for. */
+.gui-notification-row-open:not(.gui-notification-row-open--unread) .gui-notification-title {
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.gui-notification-row-dismiss {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.gui-notification-item:hover .gui-notification-row-dismiss,
+.gui-notification-row-dismiss:focus-visible {
+	opacity: 1;
+}
+
+.gui-notification-row-dismiss:hover {
+	color: var(--color-danger);
+	background: var(--color-hover);
+}
+
+@media (hover: none) {
+	.gui-notification-row-dismiss {
+		opacity: 1;
+	}
+}
+
+.gui-notification-trailing {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.gui-notification-unread-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+}
+
 .gui-notification-empty {
-	padding: 32px 12px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 40px 24px;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	text-align: center;
 }
 
-.gui-notification-list {
+.gui-notification-empty-icon {
+	width: 20px;
+	height: 20px;
+	color: var(--color-text-faint);
+}
+
+.gui-notification-empty-title {
+	color: var(--color-text);
+	font-weight: 600;
+}
+
+.gui-notification-empty-hint {
+	max-width: 34ch;
+	color: var(--color-text-muted);
+	line-height: 1.5;
+}
+
+.gui-notification-foot {
+	display: flex;
+	justify-content: flex-end;
+	padding: 6px 10px;
+	border-top: 1px solid var(--color-border);
+}
+
+.gui-notification-inbox-link {
+	border: 0;
+	padding: 4px;
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-inbox-link:hover {
+	text-decoration: underline;
+}
+
+/* ── Detail panel ─────────────────────────────────────────────────────── */
+
+.gui-notification-detail {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	margin: 0;
-	padding: 4px;
-	list-style: none;
+	min-width: 0;
+	min-height: 0;
 }
 
-.gui-notification-row {
-	display: grid;
-	grid-template-columns: 16px minmax(0, 1fr) auto;
-	align-items: start;
+.gui-notification-detail-head {
+	display: flex;
+	align-items: center;
 	gap: 8px;
-	padding: 8px;
-	border-radius: var(--radius-lg);
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--color-border);
 }
 
-.gui-notification-row:hover {
+.gui-notification-detail-title {
+	flex: 1;
+	min-width: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.gui-notification-detail-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.gui-notification-detail-close:hover {
+	background: var(--color-hover);
+	color: var(--color-text);
+}
+
+.gui-notification-detail-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--color-border);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-notification-detail-kind {
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+	font-weight: 600;
+}
+
+.gui-notification-detail-read {
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken);
+}
+
+.gui-notification-detail-read--unread {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+
+.gui-notification-detail-toggle {
+	margin-left: auto;
+	border: 0;
+	padding: 2px;
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-detail-toggle:hover {
+	text-decoration: underline;
+}
+
+.gui-notification-detail-body {
+	flex: 1;
+	min-height: 0;
+	padding: 12px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.gui-notification-detail-message {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+.gui-notification-detail-details {
+	margin-top: 12px;
+}
+
+.gui-notification-detail-details-label,
+.gui-notification-detail-source span {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+
+.gui-notification-detail-details pre {
+	margin: 6px 0 0;
+	padding: 10px;
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.gui-notification-detail-source {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-top: 12px;
+	flex-wrap: wrap;
+}
+
+.gui-notification-detail-source code {
+	color: var(--color-text-muted);
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+	font-size: var(--ui-font-size-xs);
+	overflow-wrap: anywhere;
+}
+
+.gui-notification-detail-foot {
+	display: flex;
+	justify-content: flex-start;
+	padding: 8px 12px;
+	border-top: 1px solid var(--color-border);
+}
+
+.gui-notification-detail-delete {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border: 0;
+	padding: 4px 6px;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-detail-delete:hover {
+	color: var(--color-danger);
 	background: var(--color-hover);
 }
 
-.gui-notification-kind {
-	width: 14px;
-	height: 14px;
-	margin-top: 2px;
+/* ── Inbox ────────────────────────────────────────────────────────────── */
+
+/* Full-window surface: the dialog's default 600×420 box is a form shape, and
+ * an inbox needs the room a page has. */
+.gui-dialog.gui-notification-inbox-dialog {
+	width: min(1080px, calc(100vw - 48px));
+	height: min(760px, calc(100vh - 64px));
+}
+
+.gui-notification-inbox {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	flex: 1;
+}
+
+.gui-notification-inbox-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 16px;
+}
+
+.gui-notification-inbox-head h2 {
+	margin: 0;
+	font-size: var(--ui-font-size-lg);
+	font-weight: 650;
+	color: var(--color-text);
+}
+
+.gui-notification-inbox-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
 	color: var(--color-text-muted);
+	cursor: pointer;
 }
 
-.gui-notification-row[data-kind="success"] .gui-notification-kind {
-	color: var(--color-success);
+.gui-notification-inbox-close:hover {
+	background: var(--color-hover);
+	color: var(--color-text);
 }
 
-.gui-notification-row[data-kind="warning"] .gui-notification-kind {
-	color: var(--color-warning);
+.gui-notification-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 0 16px 12px;
 }
 
-.gui-notification-row[data-kind="error"] .gui-notification-kind {
+.gui-notification-stat {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 84px;
+	padding: 8px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+}
+
+.gui-notification-stat-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-notification-stat-value {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-notification-stat[data-kind="error"] .gui-notification-stat-value {
 	color: var(--color-danger);
 }
 
+.gui-notification-stat[data-kind="warning"] .gui-notification-stat-value {
+	color: var(--color-warning, var(--color-accent));
+}
+
+.gui-notification-stat[data-kind="success"] .gui-notification-stat-value {
+	color: var(--color-success, var(--color-accent));
+}
+
+.gui-notification-inbox-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 16px 10px;
+}
+
+.gui-notification-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	padding: 0 10px;
+	height: 32px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+	color: var(--color-text-faint);
+}
+
+.gui-notification-search input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	outline: none;
+}
+
+.gui-notification-split--page {
+	flex: 1;
+	min-height: 0;
+	max-height: none;
+	margin: 0 8px 8px;
+	border-top: 1px solid var(--color-border);
+}
+.gui-notification-split--page .gui-notification-group-label {
+	position: static;
+	background: transparent;
+}
+
+@container (max-width: 720px) {
+	.gui-notification-split--page[data-detail] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-notification-split--page[data-detail] > .gui-notification-feed {
+		display: none;
+	}
+}
+
 .gui-notification-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
@@ -4998,8 +5504,14 @@
 	line-height: 1.4;
 }
 
+/* One line of body under the heading, so a long error still reads as a row
+ * rather than pushing every sibling off screen; the detail carries the rest. */
 .gui-notification-message {
-	color: var(--color-text);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.45;
 }

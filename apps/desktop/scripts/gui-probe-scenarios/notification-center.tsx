@@ -15,6 +15,8 @@ function seed(count: number): void {
 			kind: id % 4 === 0 ? "success" : id % 4 === 1 ? "warning" : id % 4 === 2 ? "error" : "info",
 			title: id === count - 1 ? "Session update" : undefined,
 			message: `Notification message ${id + 1}`,
+			details: id === count - 1 ? "TypeError: cannot read properties of undefined" : undefined,
+			source: id === count - 1 ? "session:notice:daemon" : undefined,
 			createdAt: Date.now() - id * 60_000,
 		});
 	}
@@ -41,24 +43,41 @@ async function openPanel(): Promise<void> {
 	await sleep(200);
 }
 
+async function openFirstDetail(): Promise<void> {
+	document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
+	await sleep(200);
+}
+
+async function openInbox(): Promise<void> {
+	document.querySelector<HTMLButtonElement>(".gui-notification-inbox-link")?.click();
+	await sleep(260);
+}
+
 function measurements(body: ParentNode): Record<string, unknown> {
 	const center = body.querySelector<HTMLElement>(".gui-notification-center");
 	const centerStyle = center ? getComputedStyle(center) : null;
 	const rect = center?.getBoundingClientRect();
 	const hit = rect ? document.elementFromPoint(rect.left + 24, rect.top + 24) : null;
+	const detail = body.querySelector<HTMLElement>(".gui-notification-detail");
 	return {
 		elements: {
 			trigger: readElement(body.querySelector(".gui-notification-trigger")),
 			badge: readElement(body.querySelector(".gui-notification-badge")),
-			center: readElement(body.querySelector(".gui-notification-center")),
+			center: readElement(center),
 			panelBody: readElement(body.querySelector("#gui-notification-center")),
 			heading: readElement(body.querySelector(".gui-notification-head strong")),
 			empty: readElement(body.querySelector(".gui-notification-empty")),
-			firstRow: readElement(body.querySelector(".gui-notification-row")),
+			firstRow: readElement(body.querySelector(".gui-notification-row-open")),
+			groupLabel: readElement(body.querySelector(".gui-notification-group-label")),
+			detail: readElement(detail),
+			inbox: readElement(body.querySelector(".gui-notification-inbox")),
 		},
-		rowCount: body.querySelectorAll(".gui-notification-row").length,
+		rowCount: body.querySelectorAll(".gui-notification-row-open").length,
+		groupLabels: Array.from(body.querySelectorAll(".gui-notification-group-label")).map(n => n.textContent),
+		statValues: Array.from(body.querySelectorAll(".gui-notification-stat-value")).map(n => n.textContent),
 		centerState: centerStyle
 			? {
+					width: centerStyle.width,
 					visibility: centerStyle.visibility,
 					transform: centerStyle.transform,
 					zIndex: centerStyle.zIndex,
@@ -66,6 +85,7 @@ function measurements(body: ParentNode): Record<string, unknown> {
 					hit: hit instanceof Element ? `${hit.tagName}.${hit.className}` : null,
 				}
 			: null,
+		detailColumns: detail ? getComputedStyle(detail.parentElement as Element).gridTemplateColumns : null,
 	};
 }
 
@@ -112,6 +132,30 @@ const scenarios = {
 		async render(root: HTMLElement) {
 			await renderCount(root, 4);
 			await openPanel();
+		},
+		async measure(body: ParentNode) {
+			return measurements(body);
+		},
+	},
+	"notifications-detail-panel": {
+		// The popover plus its detail, captured from the page: a portal element's
+		// own screenshot drops anything painted by a backdrop-filter ancestor.
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 4);
+			await openPanel();
+			await openFirstDetail();
+		},
+		async measure(body: ParentNode) {
+			return measurements(body);
+		},
+	},
+	"notifications-inbox": {
+		capture: ".gui-notification-inbox",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+			await openInbox();
 		},
 		async measure(body: ParentNode) {
 			return measurements(body);

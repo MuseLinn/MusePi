@@ -23,7 +23,7 @@ lang: zh-CN
 
 - OTA 更新卡（`UpdateToast` / `UpdateDialog`）——与桌面右下角共用锚点列，但状态独立；
 - 系统通知（`apps/desktop/src/lib/notify.ts`，设置 → 通知与音效）；
-- 常驻通知中心或历史记录。通知离开后即消失。
+- 通知历史与收件箱。通知离开可见栈后即消失，但同一份内容会写进历史并留在收件箱里（第 7 节）。
 
 ## 2. API
 
@@ -115,6 +115,30 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 
 ## 6. 边界
 
-- 不做滑动关闭、RTL 镜像、移动端横幅布局或通知历史。应用没有 RTL 语言，桌面指针也不是滑动表面。
+- 不做滑动关闭、RTL 镜像或移动端横幅布局。应用没有 RTL 语言，桌面指针也不是滑动表面。
 - OTA `UpdateToast` 不属于这个 store：它有自己的进度/重启状态与"复活"逻辑。
 - 系统通知及其模板仍留在 `notify.ts` 与设置 → 通知与音效。
+
+## 7. 历史与收件箱
+
+可见栈之外还有一份历史：同一条通知离开后仍能回看、点开看全文，并保留到重启之后。
+
+**store**（`packages/client-core/src/lib/notification-history.ts`）与 toast store 同源：`pushActionToast` 在更新可见栈之后写入历史，所以每个既有调用方都不用改。条目的字段是 `{ id, kind, title?, message, details?, source?, createdAt, read }` —— `details` 是 toast 放不下的技术上下文，`source` 是去重键（谁发出的）。
+
+| 导出 | 契约 |
+| --- | --- |
+| `recordNotificationHistory(input)` | 写入一条；同 id 不重复，超过 100 条丢最旧。 |
+| `listNotificationHistory()` / `subscribeNotificationHistory(fn)` | 读取不可变列表 / 订阅变化。 |
+| `unreadNotificationHistoryCount()` | 未读条数。 |
+| `markNotificationHistoryRead(id)` / `markNotificationHistoryUnread(id)` | 单条已读/未读；未知 id 是 no-op。 |
+| `markAllNotificationHistoryRead()` / `clearNotificationHistory()` | 全部已读 / 清空。 |
+| `removeNotificationHistoryEntry(id)` | 删除单条。 |
+
+持久化在渲染进程的 `localStorage`（键 `musepi-notification-history`），形态是 `{ version: 1, entries }`。读取逐字段校验：坏行丢弃、未知版本直接空启动，坏 payload 不会让应用起不来；写入失败（配额、被策略禁用）静默忽略，不会影响触发它的那条 toast。
+
+**两处视图共用一个列表**：`apps/desktop/src/components/notifications/NotificationFeed.tsx` 负责按日分组（今天 / 昨天 / 本周 / 更早，周一为周首）、未读点、行内删除与焦点移交；`NotificationDetailPanel.tsx` 负责正文、`details` 等宽块、来源、已读切换与删除。宿主持有选中项，所以铃铛和收件箱的选中行为完全一致。
+
+- **铃铛浮层**（`NotificationCenter`）：行被点开时浮层从 360px 展宽到 680px，列表在左、详情在右；容器窄于 560px 时只保留详情。打开浮层**不会**把全部标为已读——读发生在选中某一行时，头部另有"全部标为已读"。底部的"打开收件箱"关闭浮层并打开收件箱。
+- **收件箱**（`NotificationInbox`）：全窗 `DialogFrame`，顶部统计条（总计、未读、出现的每种类型计数）、搜索框（匹配标题/正文/`details`）、全部已读与清空；下方同样是这个列表 + 详情，窄于 720px 时详情覆盖列表。打开时把所有条目标为已读。
+
+两者都不做服务端持久化、跨设备同步、ack/unack RPC、按频道静音或 Web Push——这些都要求一个 MusePi 没有的通知服务。收件箱目前是覆盖层而非 rail 上的一级目的地；提升为一级目的地只改宿主，列表与详情不用重写。

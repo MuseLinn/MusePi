@@ -105,6 +105,8 @@ export function pushActionToast(toast: ActionToastInput): number {
 		kind,
 		title: next.title,
 		message: next.message,
+		details: next.details,
+		source: dedupeKey,
 		createdAt,
 	});
 	emit();

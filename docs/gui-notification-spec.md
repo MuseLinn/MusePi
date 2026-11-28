@@ -22,7 +22,7 @@ It is not:
 
 - the OTA update card (`UpdateToast` / `UpdateDialog`), which shares the desktop corner but keeps its own state;
 - an OS notification (`apps/desktop/src/lib/notify.ts`, Settings → 通知与音效);
-- a persistent notification center or history. When a toast leaves, it is gone.
+- the history and inbox. A note leaves the visible stack when it expires, but the same content is written to history and stays readable in the inbox (§7).
 
 ## 2. API
 
@@ -114,6 +114,30 @@ Motion is 200 ms in and 180 ms out. `.gui-motion-off` and `prefers-reduced-motio
 
 ## 6. Boundaries
 
-- No swipe-to-dismiss, RTL mirroring, mobile banner layout, or notification history. The app has no RTL locale and the desktop pointer is not a swipe surface.
+- No swipe-to-dismiss, RTL mirroring, or mobile banner layout. The app has no RTL locale and the desktop pointer is not a swipe surface.
 - The OTA `UpdateToast` is not part of this store: it has its own progress/restart state and “revive” behavior.
 - OS notifications and their templates remain in `notify.ts` and Settings → 通知与音效.
+
+## 7. History and inbox
+
+Beside the visible stack sits a history: the same note, readable after it leaves, openable in full, and still there after a restart.
+
+**Store** (`packages/client-core/src/lib/notification-history.ts`), written from the same place as the stack: `pushActionToast` records history after it updates the visible list, so every existing producer is covered without changing. An entry is `{ id, kind, title?, message, details?, source?, createdAt, read }` — `details` is the technical context the toast could not hold, `source` is the dedupe key that says who raised it.
+
+| Export | Contract |
+| --- | --- |
+| `recordNotificationHistory(input)` | Add one. Repeated ids are ignored; above 100 entries the oldest falls off. |
+| `listNotificationHistory()` / `subscribeNotificationHistory(fn)` | Read the immutable list / subscribe. |
+| `unreadNotificationHistoryCount()` | Unread rows. |
+| `markNotificationHistoryRead(id)` / `markNotificationHistoryUnread(id)` | Per-row read state; unknown ids are no-ops. |
+| `markAllNotificationHistoryRead()` / `clearNotificationHistory()` | Bulk read / empty. |
+| `removeNotificationHistoryEntry(id)` | Drop one row. |
+
+Persistence is renderer-local (`localStorage`, key `musepi-notification-history`) as `{ version: 1, entries }`. Every field is validated on read: a bad row is dropped, an unknown version starts empty, and a malformed payload never stops the app from booting. Writes swallow quota and availability errors so a failed write can never break the toast that triggered it.
+
+**One list, two views.** `apps/desktop/src/components/notifications/NotificationFeed.tsx` owns day grouping (today / yesterday / this week / earlier, Monday-based), the unread dot, per-row dismiss and focus hand-off; `NotificationDetailPanel.tsx` owns the body, the `details` block, the source, the read toggle and deletion. The host owns the selection, so the bell and the inbox behave identically.
+
+- **Bell popover** (`NotificationCenter`): selecting a row widens the popover from 360px to 680px, list left and detail right; below a 560px container only the detail stays. Opening the popover does **not** mark everything read — reading happens on selection, and the header carries its own “mark all as read”. The footer's “Open inbox” closes the popover and opens the inbox.
+- **Inbox** (`NotificationInbox`): a full-window `DialogFrame` with a summary strip (total, unread, one count per kind present), a search field (title, message and `details`), mark-all-read and clear; below it the same list and detail, the detail covering the list under 720px. Opening it marks everything read.
+
+Neither does server-side persistence, cross-device sync, ack/unack RPC, per-channel mute/priority settings, or Web Push — all of which assume a notification service MusePi does not have. The inbox is an overlay rather than a rail destination for now; promoting it changes only the host, not the list or the detail.

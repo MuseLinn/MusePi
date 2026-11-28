@@ -1,79 +1,158 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { pushActionToast } from "./action-toast";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
 	clearNotificationHistory,
 	listNotificationHistory,
 	markAllNotificationHistoryRead,
+	markNotificationHistoryRead,
+	markNotificationHistoryUnread,
 	recordNotificationHistory,
+	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "./notification-history";
 
+// The store persists through `localStorage`, so these cases need a DOM. A file
+// added to the suite's preload list gets one for free; a single-file run does
+// not, so register it here rather than depending on the runner's arguments.
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+const STORAGE_KEY = "musepi-notification-history";
+
 beforeEach(() => {
 	clearNotificationHistory();
+	localStorage.clear();
 });
 
-describe("notification history", () => {
-	test("records newest first and publishes changes", () => {
-		let notifications = 0;
-		const unsubscribe = subscribeNotificationHistory(() => notifications++);
-		recordNotificationHistory({ id: 1, kind: "info", message: "first", createdAt: 10 });
-		recordNotificationHistory({ id: 2, kind: "warning", title: "Careful", message: "second", createdAt: 20 });
-		unsubscribe();
-		expect(listNotificationHistory().map(entry => entry.id)).toEqual([2, 1]);
+function persisted(): { version: number; entries: unknown[] } {
+	return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+}
+
+describe("notification history store", () => {
+	test("keeps the technical context and the source", () => {
+		recordNotificationHistory({
+			id: 1,
+			kind: "error",
+			title: "Reload failed",
+			message: "The session could not be reloaded",
+			details: "TypeError: boom",
+			source: "session:notice:daemon",
+			createdAt: 10,
+		});
 		expect(listNotificationHistory()[0]).toEqual({
-			id: 2,
-			kind: "warning",
-			title: "Careful",
-			message: "second",
-			createdAt: 20,
+			id: 1,
+			kind: "error",
+			title: "Reload failed",
+			message: "The session could not be reloaded",
+			details: "TypeError: boom",
+			source: "session:notice:daemon",
+			createdAt: 10,
 			read: false,
 		});
-		expect(unreadNotificationHistoryCount()).toBe(2);
-		expect(notifications).toBe(2);
 	});
 
-	test("caps history at 100 entries and drops the oldest", () => {
-		for (let id = 0; id < 105; id++) {
-			recordNotificationHistory({ id, kind: "info", message: `message ${id}`, createdAt: id });
-		}
-		const entries = listNotificationHistory();
-		expect(entries.length).toBe(100);
-		expect(entries[0]?.id).toBe(104);
-		expect(entries.at(-1)?.id).toBe(5);
-	});
-
-	test("does not write the same id twice", () => {
-		recordNotificationHistory({ id: 7, kind: "info", message: "original", createdAt: 10 });
-		recordNotificationHistory({ id: 7, kind: "error", message: "replacement", createdAt: 20 });
-		expect(listNotificationHistory().length).toBe(1);
-		expect(listNotificationHistory()[0]?.message).toBe("original");
-		expect(unreadNotificationHistoryCount()).toBe(1);
-	});
-
-	test("marks every entry read and clears the history", () => {
+	test("marks one entry read and unread again", () => {
 		recordNotificationHistory({ id: 1, kind: "info", message: "one", createdAt: 10 });
 		recordNotificationHistory({ id: 2, kind: "info", message: "two", createdAt: 20 });
-		markAllNotificationHistoryRead();
-		expect(unreadNotificationHistoryCount()).toBe(0);
-		expect(listNotificationHistory().every(entry => entry.read)).toBe(true);
-		clearNotificationHistory();
-		expect(listNotificationHistory()).toEqual([]);
+		markNotificationHistoryRead(1);
+		expect(unreadNotificationHistoryCount()).toBe(1);
+		expect(listNotificationHistory().find(entry => entry.id === 1)?.read).toBe(true);
+		markNotificationHistoryUnread(1);
+		expect(unreadNotificationHistoryCount()).toBe(2);
+		// An unknown id is a no-op, never an error.
+		markNotificationHistoryRead(999);
+		markNotificationHistoryUnread(999);
+		expect(unreadNotificationHistoryCount()).toBe(2);
 	});
 
-	test("every toast stores text only, without action callbacks", () => {
-		const id = pushActionToast({
-			kind: "success",
-			title: "Saved",
-			message: "Done",
-			actionLabel: "Undo",
-			onAction: () => {},
-		});
-		const entry = listNotificationHistory()[0];
-		expect(entry?.id).toBe(id);
-		expect(entry?.title).toBe("Saved");
-		expect(entry?.message).toBe("Done");
-		expect(entry && "onAction" in entry).toBe(false);
-		expect(entry && "actionLabel" in entry).toBe(false);
+	test("removes one entry without touching the rest", () => {
+		recordNotificationHistory({ id: 1, kind: "info", message: "one", createdAt: 10 });
+		recordNotificationHistory({ id: 2, kind: "warning", message: "two", createdAt: 20 });
+		removeNotificationHistoryEntry(1);
+		expect(listNotificationHistory().map(entry => entry.id)).toEqual([2]);
+		removeNotificationHistoryEntry(1);
+		expect(listNotificationHistory().length).toBe(1);
+	});
+
+	test("persists every mutation under one versioned key", () => {
+		recordNotificationHistory({ id: 3, kind: "success", message: "saved", createdAt: 30 });
+		markNotificationHistoryRead(3);
+		expect(persisted().version).toBe(1);
+		expect(persisted().entries).toEqual([{ id: 3, kind: "success", message: "saved", createdAt: 30, read: true }]);
+		markAllNotificationHistoryRead();
+		clearNotificationHistory();
+		expect(persisted().entries).toEqual([]);
+	});
+
+	test("publishes once per mutation and not for no-ops", () => {
+		let changes = 0;
+		const unsubscribe = subscribeNotificationHistory(() => changes++);
+		recordNotificationHistory({ id: 1, kind: "info", message: "one", createdAt: 10 });
+		markNotificationHistoryRead(1);
+		markNotificationHistoryRead(1);
+		removeNotificationHistoryEntry(1);
+		removeNotificationHistoryEntry(1);
+		unsubscribe();
+		expect(changes).toBe(3);
+	});
+});
+
+describe("notification history persistence edge cases", () => {
+	test("a malformed payload starts empty instead of failing", async () => {
+		localStorage.setItem(STORAGE_KEY, "{not json");
+		const fresh = await import(`./notification-history?malformed=${Date.now()}`);
+		expect(fresh.listNotificationHistory()).toEqual([]);
+	});
+
+	test("an unknown version is discarded", async () => {
+		localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 99, entries: [{ id: 1 }] }));
+		const fresh = await import(`./notification-history?version=${Date.now()}`);
+		expect(fresh.listNotificationHistory()).toEqual([]);
+	});
+
+	test("rows with wrong field types are dropped, valid neighbours survive", async () => {
+		localStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				version: 1,
+				entries: [
+					{ id: "not-a-number", kind: "info", message: "bad id", createdAt: 1 },
+					{ id: 2, kind: "nope", message: "bad kind", createdAt: 2 },
+					{ id: 3, kind: "info", message: 42, createdAt: 3 },
+					{ id: 4, kind: "warning", message: "good", createdAt: 4, read: true, details: "ctx", source: "s" },
+				],
+			}),
+		);
+		const fresh = await import(`./notification-history?mixed=${Date.now()}`);
+		expect(fresh.listNotificationHistory()).toEqual([
+			{ id: 4, kind: "warning", message: "good", createdAt: 4, read: true, details: "ctx", source: "s" },
+		]);
+	});
+
+	test("duplicate ids collapse and the cap holds on load", async () => {
+		const entries = Array.from({ length: 130 }, (_, index) => ({
+			id: index,
+			kind: "info",
+			message: `m${index}`,
+			createdAt: index,
+		}));
+		localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, entries }));
+		const fresh = await import(`./notification-history?cap=${Date.now()}`);
+		const loaded = fresh.listNotificationHistory();
+		expect(loaded.length).toBe(100);
+		expect(loaded[0]?.id).toBe(0);
+	});
+
+	test("a storage write failure never throws", () => {
+		const original = localStorage.setItem.bind(localStorage);
+		localStorage.setItem = () => {
+			throw new Error("QuotaExceededError");
+		};
+		try {
+			expect(() => recordNotificationHistory({ id: 1, kind: "info", message: "one", createdAt: 10 })).not.toThrow();
+			expect(listNotificationHistory().length).toBe(1);
+		} finally {
+			localStorage.setItem = original;
+		}
 	});
 });

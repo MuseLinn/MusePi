@@ -3,6 +3,10 @@ import {
 	clearNotificationHistory,
 	listNotificationHistory,
 	markAllNotificationHistoryRead,
+	markNotificationHistoryRead,
+	markNotificationHistoryUnread,
+	type NotificationHistoryEntry,
+	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
@@ -10,38 +14,60 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../vendor/oc-icons";
 import { MenuPopup } from "./MenuPopup";
+import { NotificationDetailPanel } from "./notifications/NotificationDetailPanel";
+import { NotificationFeed } from "./notifications/NotificationFeed";
+import { NotificationInbox } from "./notifications/NotificationInbox";
 
-function relativeTime(createdAt: number, now: number, locale: string): string {
-	const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000));
-	const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-	if (minutes < 1) return formatter.format(0, "second");
-	if (minutes < 60) return formatter.format(-minutes, "minute");
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return formatter.format(-hours, "hour");
-	return formatter.format(-Math.floor(hours / 24), "day");
-}
-
+/**
+ * The header bell: unread badge, the notification feed, and the detail of the
+ * selected note beside it.
+ *
+ * Nothing is marked read when the popover opens — with a detail panel and a
+ * per-row read state that would clear every unread dot on a glance at the bell.
+ * Reading happens when a row is opened, the way a system notification centre
+ * behaves, and the header carries its own "mark all read" for a bulk sweep.
+ */
 export function NotificationCenter(): ReactNode {
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
 	const [open, setOpen] = useState(false);
+	const [inboxOpen, setInboxOpen] = useState(false);
+	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [now, setNow] = useState(() => Date.now());
 	const anchorRef = useRef<HTMLButtonElement | null>(null);
 	const label = unread > 0 ? t("shell.notificationsWithUnread", { count: unread }) : t("shell.notifications");
+	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 
 	useEffect(() => {
-		if (!open) return;
-		const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+		if (!open && !inboxOpen) return;
+		const timer = window.setInterval(() => setNow(Date.now()), 30_000);
 		return () => window.clearInterval(timer);
-	}, [open]);
+	}, [open, inboxOpen]);
+
+	// A note removed while selected (dismissed from the list, cleared) closes the
+	// detail instead of leaving the panel pointed at nothing.
+	useEffect(() => {
+		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
+	}, [entries, selectedId]);
 
 	const toggleOpen = (): void => {
-		if (!open) {
-			setNow(Date.now());
-			markAllNotificationHistoryRead();
-		}
+		if (!open) setNow(Date.now());
 		setOpen(value => !value);
+	};
+
+	const select = (entry: NotificationHistoryEntry): void => {
+		setSelectedId(entry.id);
+		markNotificationHistoryRead(entry.id);
+	};
+
+	const toggleRead = (entry: NotificationHistoryEntry): void => {
+		if (entry.read) markNotificationHistoryUnread(entry.id);
+		else markNotificationHistoryRead(entry.id);
+	};
+
+	const dismiss = (entry: NotificationHistoryEntry): void => {
+		removeNotificationHistoryEntry(entry.id);
 	};
 
 	return (
@@ -73,43 +99,59 @@ export function NotificationCenter(): ReactNode {
 				<section id="gui-notification-center" aria-label={t("shell.notifications")}>
 					<header className="gui-notification-head">
 						<strong>{t("shell.notifications")}</strong>
-						{entries.length > 0 && (
-							<button type="button" className="gui-notification-clear" onClick={clearNotificationHistory}>
-								{t("shell.clearAllNotifications")}
-							</button>
-						)}
+						<div className="gui-notification-head-actions">
+							{entries.length > 0 && (
+								<button
+									type="button"
+									className="gui-notification-clear"
+									onClick={markAllNotificationHistoryRead}
+									disabled={unread === 0}
+								>
+									{t("shell.notificationMarkAllRead")}
+								</button>
+							)}
+							{entries.length > 0 && (
+								<button type="button" className="gui-notification-clear" onClick={clearNotificationHistory}>
+									{t("shell.clearAllNotifications")}
+								</button>
+							)}
+						</div>
 					</header>
-					{entries.length === 0 ? (
-						<div className="gui-notification-empty">{t("shell.noNotifications")}</div>
-					) : (
-						<ul className="gui-notification-list">
-							{entries.map(entry => (
-								<li key={entry.id} className="gui-notification-row" data-kind={entry.kind}>
-									<Icon
-										name={
-											entry.kind === "success"
-												? "check"
-												: entry.kind === "error"
-													? "error-warning"
-													: entry.kind === "warning"
-														? "alert"
-														: "information"
-										}
-										className="gui-notification-kind"
-									/>
-									<div className="gui-notification-copy">
-										{entry.title && <div className="gui-notification-title">{entry.title}</div>}
-										<div className="gui-notification-message">{entry.message}</div>
-									</div>
-									<time className="gui-notification-time" dateTime={new Date(entry.createdAt).toISOString()}>
-										{relativeTime(entry.createdAt, now, locale)}
-									</time>
-								</li>
-							))}
-						</ul>
-					)}
+					<div className="gui-notification-split" data-detail={selected ? "open" : undefined}>
+						<NotificationFeed
+							entries={entries}
+							selectedId={selectedId}
+							onSelect={select}
+							onDismiss={dismiss}
+							locale={locale}
+							now={now}
+							variant="popover"
+						/>
+						{selected && (
+							<NotificationDetailPanel
+								entry={selected}
+								locale={locale}
+								onClose={() => setSelectedId(null)}
+								onToggleRead={toggleRead}
+								onDelete={dismiss}
+							/>
+						)}
+					</div>
+					<footer className="gui-notification-foot">
+						<button
+							type="button"
+							className="gui-notification-inbox-link"
+							onClick={() => {
+								setOpen(false);
+								setInboxOpen(true);
+							}}
+						>
+							{t("shell.openNotificationInbox")}
+						</button>
+					</footer>
 				</section>
 			</MenuPopup>
+			<NotificationInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />
 		</>
 	);
 }
