@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-locale",
-	"version": "0.7.7",
+	"version": "0.7.9",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Locale plugin: typed dictionaries, locale preference and compile-time en parity.",
