@@ -24,6 +24,14 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
 const STYLES = path.resolve(import.meta.dir, "../src/styles");
 const CORE = path.resolve(import.meta.dir, "../../../packages/client-core/src/styles");
 
+/** Width tokens are GENERATED (layout-metrics.ts) and live outside this
+ *  directory, so every cascade must start with them: a `calc()` that reads
+ *  `--gui-card-gutter` resolves to an empty operand without the block. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 const CASCADE = [
 	path.join(CORE, "tokens.css"),
 	path.join(STYLES, "gui-base.css"),
@@ -40,6 +48,8 @@ const MARKUP = `
 type PaneRead = {
 	fill: string;
 	warpBackground: string;
+	frostBlur: string;
+	warpOverflow: string;
 	edgeBackground: string;
 	edgeShadow: string;
 	edgePadding: string;
@@ -62,9 +72,13 @@ async function readPane(): Promise<PaneRead> {
 			probe.style.color = `var(${token})`;
 			return getComputedStyle(probe).color;
 		};
+		const frost = frame.querySelector<HTMLElement>(".gui-liquid-glass-frost");
+		const warp = frame.querySelector<HTMLElement>(".gui-liquid-glass-warp");
 		return {
 			fill: getComputedStyle(frame).backgroundColor,
 			warpBackground: getComputedStyle(frame, "::before").backgroundImage,
+			frostBlur: frost ? getComputedStyle(frost).backdropFilter : "none",
+			warpOverflow: warp ? getComputedStyle(warp).overflow : "none",
 			edgeBackground: edge.backgroundImage,
 			edgeShadow: edge.boxShadow,
 			edgePadding: edge.paddingTop,
@@ -86,9 +100,24 @@ beforeAll(async () => {
 	// the system-light fallback applies, so pin the host preference instead of
 	// inheriting whichever scheme this machine runs.
 	await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-	await page.setContent(`<style>${CASCADE}</style>${MARKUP}`);
+	await page.setContent(`<style>${LAYOUT_TOKENS}${CASCADE}</style>${MARKUP}`);
 	// Theme flips make the pane's shadow transition; read the landed value.
 	await page.addStyleTag({ content: ".gui-liquid-glass{transition:none!important}" });
+	// The runtime inserts the warp/frost children (lib/liquid-glass.ts); this
+	// fixture is static markup, so it seeds the same structure the runtime
+	// builds. The measurement below is about the CSS contract, not the
+	// observer: the composer-glass probe covers the injection path.
+	await page.evaluate(() => {
+		for (const pane of document.querySelectorAll<HTMLElement>(".gui-liquid-glass")) {
+			const warp = document.createElement("span");
+			warp.className = "gui-liquid-glass-warp";
+			const frost = document.createElement("span");
+			frost.className = "gui-liquid-glass-frost";
+			warp.appendChild(frost);
+			pane.insertBefore(warp, pane.firstChild);
+			pane.style.setProperty("--gui-liquid-glass-inset", "48px");
+		}
+	});
 });
 
 afterAll(async () => {
@@ -99,15 +128,25 @@ describe("floating-glass pane", () => {
 	test("keeps the composer tint-free without removing its glass layers", async () => {
 		const composer = await page.evaluate(() => {
 			const frame = document.getElementById("frame")!;
+			// The blur rides a REAL child (`.gui-liquid-glass-frost`) inside a
+			// clipping warp layer, not a pseudo-element: the box that carries the
+			// blur has to be larger than the pane, and only an ancestor's
+			// `overflow: hidden` clips that back to the pane's corners.
+			const frost = frame.querySelector<HTMLElement>(".gui-liquid-glass-frost");
+			const warp = frame.querySelector<HTMLElement>(".gui-liquid-glass-warp");
 			return {
 				fill: getComputedStyle(frame).backgroundColor,
-				warp: getComputedStyle(frame, "::before").backdropFilter,
-				edge: getComputedStyle(frame, "::after").backgroundImage,
+				frost: frost ? getComputedStyle(frost).backdropFilter : "none",
+				warpOverflow: warp ? getComputedStyle(warp).overflow : "none",
+				edge: getComputedStyle(frame, "::after").boxShadow,
 			};
 		});
 		expect(composer.fill).toBe("rgba(0, 0, 0, 0)");
-		expect(composer.warp).toContain("blur");
-		expect(composer.edge).toContain("linear-gradient");
+		expect(composer.frost).toContain("blur");
+		expect(composer.warpOverflow).toBe("hidden");
+		// The lit edges are inset shadows so they curve through the corners; a
+		// rectangular gradient was cut off at the arc.
+		expect(composer.edge).toContain("inset");
 	});
 
 	test("paints the tint once", async () => {
@@ -121,7 +160,10 @@ describe("floating-glass pane", () => {
 		expect(edgePadding).toBe("0px");
 		expect(edgeMask).toBe("none");
 		expect(edgeShadow).toContain("1px 0px 0px 0px inset");
-		expect(edgeShadow).toContain("0px 1px 0px 0px inset");
+		// A 2px plateau, not one pixel: a single-pixel peak on a light page reads
+		// as no band at all.
+		expect(edgeShadow).toContain("0px 2px 0px 0px inset");
+		expect(edgeShadow).toContain("0px -2px 0px 0px inset");
 		expect(edgeShadow).toContain("0px -0.5px");
 		expect(edgeShadow).toContain("0px 0.5px");
 		expect(band).toContain("/ 0.22)");
@@ -130,11 +172,12 @@ describe("floating-glass pane", () => {
 	});
 
 	test("carries the inner spill above the warp layer", async () => {
-		const { edgeBackground } = await readPane();
-		expect(edgeBackground).toContain("2px");
-		expect(edgeBackground).toContain("18px");
-		expect(edgeBackground).toContain("/ 0.077)");
-		expect(edgeBackground.split("linear-gradient").length - 1).toBe(2);
+		const { edgeBackground, edgeShadow } = await readPane();
+		// The spill is a blurred inset shadow now, so it follows the radius like
+		// the bands do; the rectangular gradients carried it into the corner arc.
+		expect(edgeBackground).toBe("none");
+		expect(edgeShadow).toContain("inset");
+		expect(edgeShadow.split(",").length).toBeGreaterThan(6);
 	});
 
 	test("lifts with one offset-free shadow", async () => {

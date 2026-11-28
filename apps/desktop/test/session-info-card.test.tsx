@@ -751,8 +751,16 @@ describe("SessionInfoCard 座位", () => {
 
 describe("会话信息卡层级与座位几何", () => {
 	it("浮卡是会话列内的绝对定位层，停靠列脱离浮层", () => {
+		// The generated width tokens live outside this directory; without them a
+		// `calc()` reading `--gui-card-gutter` resolves to an empty operand.
 		const style = document.createElement("style");
-		style.textContent = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
+		style.textContent = [
+			fs.readFileSync(
+				path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+				"utf8",
+			),
+			fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8"),
+		].join("\n");
 		document.head.appendChild(style);
 		const host = document.createElement("div");
 		host.innerHTML = `
@@ -785,8 +793,16 @@ describe("会话信息卡层级与座位几何", () => {
 	});
 
 	it("面板开合的两个方向都过渡宽度，聊天列不会在内容形变时一步跳到位", () => {
+		// The generated width tokens live outside this directory; without them a
+		// `calc()` reading `--gui-card-gutter` resolves to an empty operand.
 		const style = document.createElement("style");
-		style.textContent = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
+		style.textContent = [
+			fs.readFileSync(
+				path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+				"utf8",
+			),
+			fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8"),
+		].join("\n");
 		document.head.appendChild(style);
 		const host = document.createElement("div");
 		host.innerHTML = `

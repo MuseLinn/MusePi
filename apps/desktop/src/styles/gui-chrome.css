@@ -135,15 +135,13 @@
  * duplicated in JS (RAIL_WIDTH, components/AppRail.tsx) because the side
  * resize handle is absolutely positioned from it. */
 
-/* One width for the rail in CSS and JS (RAIL_WIDTH, components/AppRail.tsx).
- * The titlebar spacer subtracts it; never hard-code 52px in two places. */
-:root {
-	--gui-rail-w: 52px;
-	/* The wide rail's width. Deliberately separate from `--gui-rail-w`: that one
-	 * is the COLLAPSED strip the chat header spacer subtracts, so widening it
-	 * would shift the header even when the rail is folded. */
-	--gui-rail-w-wide: 208px;
-}
+/* The rail's two widths are NOT declared here: they come from
+ * `styles/generated/layout-tokens.css`, generated from
+ * `packages/client-core/src/lib/layout-metrics.ts`, so the titlebar spacer, the
+ * grip formula and this stylesheet all subtract one number.
+ * `--gui-rail-w` is the COLLAPSED strip the chat header spacer subtracts;
+ * `--gui-rail-w-wide` is the labelled rail, deliberately separate so widening
+ * it cannot shift the header while the rail is folded. */
 
 .gui-rail {
 	width: var(--gui-rail-w);

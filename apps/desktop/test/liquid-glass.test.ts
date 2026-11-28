@@ -28,10 +28,17 @@ const LIB = "apps/desktop/src/lib/liquid-glass.ts";
 describe("liquid-glass warp wiring", () => {
 	test("the displacement rides backdrop-filter, gated per pane", () => {
 		const css = read(BASE);
-		const rule = css.match(/\.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
-		expect(rule, "frost layer rule missing").not.toBe("");
-		expect(rule).toContain("backdrop-filter:");
-		expect(rule).toContain("var(--gui-liquid-glass-filter");
+		const frost = css.match(/\.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
+		expect(frost, "frost layer rule missing").not.toBe("");
+		// Plain frost is the base state, so a pane whose filter has not been
+		// built yet still blurs; an empty `var()` substitution inside the chain
+		// would invalidate the whole declaration and lose the blur too.
+		expect(frost).toContain("backdrop-filter:");
+		expect(frost).not.toContain('var(--gui-liquid-glass-filter, "")');
+		const displaced =
+			css.match(/\.gui-liquid-glass\[data-lg-filter\] \.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
+		expect(displaced, "per-pane displacement rule missing").not.toBe("");
+		expect(displaced).toContain("var(--gui-liquid-glass-filter)");
 		// The retired declaration: `filter` filters the layer's own paint.
 		expect(css.includes("filter: url(#musepi-liquid-glass-displace)")).toBe(false);
 	});

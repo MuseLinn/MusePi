@@ -31,6 +31,11 @@
  */
 import { fractionPercent, ProgressMeter, type TranslationKey, t, useLocale } from "@musepi/client-core";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
+import {
+	CARD_GUTTER_PX as CARD_GUTTER_PX_METRIC,
+	PANEL_RAIL_WIDTH_PX as PANEL_RAIL_WIDTH_PX_METRIC,
+	PANEL_WIDTH_PX as PANEL_WIDTH_METRIC,
+} from "@musepi/client-core/src/lib/layout-metrics";
 import { agentProgressFraction } from "@musepi/client-core/src/tool-render/tools/task";
 import type { ContextUsageProjection, SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -74,21 +79,17 @@ const SESSION_INFO_STORAGE_PREFIX = "musepi-gui-session-info-";
  * status cards. gui-chat.css carries the same number for `.gui-session-info`;
  * the constant is what ChatView budgets against.
  */
-export const SESSION_INFO_DOCK_WIDTH_PX = 288;
+export const SESSION_INFO_DOCK_WIDTH_PX = PANEL_WIDTH_METRIC;
 
 /** Chat column width the dock must leave free; under this the transcript
  *  stops reading as a conversation and the float seat is the better trade. */
 const DOCK_MIN_CHAT_COLUMN_PX = 560;
 
-/** Workspace card gutter, matching gui-chat.css `--gui-card-gutter`. */
-const CARD_GUTTER_PX = 8;
-
-/** The right rail's own column (gui-chat.css `.gui-right-rail`). */
-const RAIL_WIDTH_PX = 44;
-
-/** The panel's default card width, used before the panel reports its own
- *  (gui-chat.css `.gui-pane-right--inner`). */
-const PANEL_WIDTH_PX = 288;
+/** Workspace card gutter, right rail and panel card width: the same numbers the
+ *  stylesheets read from `styles/generated/layout-tokens.css`. */
+const CARD_GUTTER_PX = CARD_GUTTER_PX_METRIC;
+const RAIL_WIDTH_PX = PANEL_RAIL_WIDTH_PX_METRIC;
+const PANEL_WIDTH_PX = PANEL_WIDTH_METRIC;
 
 /** Panel footprint assumed when the panel has not reported its width yet. */
 export const SESSION_INFO_PANEL_ROW_PX = PANEL_WIDTH_PX + CARD_GUTTER_PX * 2;

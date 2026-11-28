@@ -1213,3 +1213,4 @@ The session capsule opens the Agent tab and morphs its avatar into that tab's id
 ## 13. Live dictation lands in the composer
 
 Dictation previews stay outside the document until committed, writes target one frozen range, and global dictation uses the focused composer inside MusePi and the non-focusable HUD outside it. The full protocol and design record lives in [the live dictation ADR](adr/2026-11-27-live-dictation.md).
+

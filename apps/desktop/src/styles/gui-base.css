@@ -249,10 +249,22 @@ code,
 	 * backdrop sample; inheriting the pane's radius keeps the two concentric
 	 * where it matters and needs no per-pane measurement in CSS. */
 	border-radius: inherit;
+	/* Plain frost is the FALLBACK and the base state: the displacement is
+	 * appended by the `[data-lg-filter]` rule below, because an empty
+	 * substitution for the filter reference makes the whole `backdrop-filter`
+	 * declaration invalid at computed-value time — the pane then loses its
+	 * blur as well. */
 	backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter, "");
+		saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter, "");
+		saturate(var(--gui-glass-saturate));
+}
+/* The pane's own displacement filter, once the runtime has built it. */
+.gui-liquid-glass[data-lg-filter] .gui-liquid-glass-frost {
+	backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
+	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
 }
 .gui-liquid-glass::after {
 	content: "";

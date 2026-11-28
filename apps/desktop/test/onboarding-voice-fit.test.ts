@@ -18,6 +18,14 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
 
 const STYLES = path.resolve(import.meta.dir, "../src/styles");
 const CLIENT_STYLES = path.resolve(import.meta.dir, "../../../packages/client-core/src/styles");
+/** Width tokens are GENERATED (layout-metrics.ts) and live outside this
+ *  directory, so every cascade must start with them: a `calc()` that reads
+ *  `--gui-card-gutter` resolves to an empty operand without the block. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 const CASCADE = [
 	path.join(CLIENT_STYLES, "tokens.css"),
 	...[
@@ -169,7 +177,7 @@ const ROOT = `
 		--gui-glass-saturate: 100%;
 	}
 	body { margin: 0; background: #080808; }
-	${CASCADE}
+	${LAYOUT_TOKENS}${CASCADE}
 `;
 
 let browser: Browser;

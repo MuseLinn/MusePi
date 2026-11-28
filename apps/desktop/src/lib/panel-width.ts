@@ -6,13 +6,20 @@
  * line and the composer's action row has nowhere to go. The panel therefore
  * stops growing while the chat column still keeps `MIN_CHAT_WIDTH`.
  */
-export const MIN_PANEL_WIDTH = 260;
-export const MAX_PANEL_WIDTH = 1200;
+import {
+	CARD_GUTTER_PX,
+	MIN_CHAT_WIDTH_PX,
+	PANEL_WIDTH_MAX_PX,
+	PANEL_WIDTH_MIN_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
+
+export const MIN_PANEL_WIDTH = PANEL_WIDTH_MIN_PX;
+export const MAX_PANEL_WIDTH = PANEL_WIDTH_MAX_PX;
 
 /** The chat column never shrinks below this (readable messages + a usable
  *  composer). 320 keeps a message column readable and still fits the
  *  composer once the model capsule shrinks its label instead of wrapping. */
-export const MIN_CHAT_WIDTH = 320;
+export const MIN_CHAT_WIDTH = MIN_CHAT_WIDTH_PX;
 
 /**
  * Largest panel width that still leaves `minChat` for the chat column.
@@ -33,7 +40,7 @@ export function maxPanelWidth(
 
 /** Card gutter each workspace card carries on both sides (gui-chat.css
  *  `--gui-card-gutter`). The panel's row footprint is its card plus these. */
-export const PANEL_CARD_GUTTER_PX = 8;
+export const PANEL_CARD_GUTTER_PX = CARD_GUTTER_PX;
 
 /**
  * What the right panel currently takes from the shared workspace row.

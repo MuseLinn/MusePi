@@ -30,6 +30,14 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
 
 const STYLES = path.resolve(import.meta.dir, "../src/styles");
 const FALLBACKS = path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css");
+/** Width tokens are GENERATED (layout-metrics.ts) and live outside this
+ *  directory, so every cascade must start with them: a `calc()` that reads
+ *  `--gui-card-gutter` resolves to an empty operand without the block. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 const CASCADE = [
 	"gui-base.css",
 	"gui-tone.css",
@@ -171,7 +179,7 @@ async function mount(
 		],
 	});
 	await page.setContent(`
-		<style>${ROOT_TOKENS}${CASCADE}</style>
+		<style>${ROOT_TOKENS}${LAYOUT_TOKENS}${CASCADE}</style>
 		<body class="${options.motionOff ? "gui-motion-off" : ""}">${markup}</body>`);
 	// `initTooltips()` writes this from `shellPlatform()`; the fallbacks key on it.
 	if (options.platform) {

@@ -13,6 +13,14 @@ const WINDOW_DRAG_CSS = fs.readFileSync(path.join(STYLES, "gui-window-drag.css")
 
 /** The real cascade, in gui.css order: the winning rule for every card edge
  *  may come from any of these files, so the fixture loads them all. */
+/** Width tokens are GENERATED (layout-metrics.ts) and live outside this
+ *  directory, so every cascade must start with them: a `calc()` that reads
+ *  `--gui-card-gutter` resolves to an empty operand without the block. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 const CASCADE = [
 	"gui-base.css",
 	"gui-tone.css",
@@ -32,6 +40,8 @@ const CASCADE = [
 ]
 	.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
 	.join("\n");
+/** The cascade every fixture mounts: generated tokens first, then the sheets. */
+const CASCADE_WITH_TOKENS = `${LAYOUT_TOKENS}\n${CASCADE}`;
 
 /** The handful of Tailwind utilities the shell markup carries. tailwind.out.css
  *  is generated, so the fixture restates only the utilities it uses. */
@@ -91,9 +101,9 @@ beforeEach(async () => {
 				--gui-glass-saturate: 140%;
 			}
 			${UTILITIES}
-			${CASCADE}
+			${CASCADE_WITH_TOKENS}
 		</style>
-		<div class="gui-shell gui-fixture-panel" style="--gui-side-w: 256px">
+		<div class="gui-shell gui-fixture-panel">
 			<div class="gui-main relative flex min-h-0 flex-1">
 				<div class="gui-rail">
 					<div class="gui-rail-top"></div>

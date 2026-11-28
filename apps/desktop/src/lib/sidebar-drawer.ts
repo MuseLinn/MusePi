@@ -1,11 +1,10 @@
-import { MIN_CHAT_WIDTH, MIN_PANEL_WIDTH } from "./panel-width";
-
-/** Left icon rail. */
-const RAIL_W = 52;
-/** Right panel's icon rail (the panel itself folds to zero width). */
-const PANEL_RAIL_W = 44;
-/** Card gutters between the rails and the session card (both sides). */
-const GUTTERS = 24;
+import {
+	CARD_GUTTER_PX,
+	MIN_CHAT_WIDTH_PX,
+	PANEL_RAIL_WIDTH_PX,
+	PANEL_WIDTH_MIN_PX,
+	RAIL_WIDTH_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
 
 /**
  * Viewport width below which the sidebar becomes an overlay drawer.
@@ -17,5 +16,13 @@ const GUTTERS = 24;
  * the sidebar folds exactly when its slot would steal that width.
  */
 export function sidebarDrawerThreshold(sideWidth: number, panelOpen: boolean): number {
-	return RAIL_W + sideWidth + MIN_CHAT_WIDTH + PANEL_RAIL_W + GUTTERS + (panelOpen ? MIN_PANEL_WIDTH : 0);
+	// Gutters on both sides of the session card, plus the panel's own card.
+	return (
+		RAIL_WIDTH_PX +
+		sideWidth +
+		MIN_CHAT_WIDTH_PX +
+		PANEL_RAIL_WIDTH_PX +
+		CARD_GUTTER_PX * 3 +
+		(panelOpen ? PANEL_WIDTH_MIN_PX : 0)
+	);
 }

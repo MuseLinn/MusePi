@@ -28,6 +28,14 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
  */
 
 const STYLES = path.resolve(import.meta.dir, "../src/styles");
+/** Width tokens are GENERATED (layout-metrics.ts) and live outside this
+ *  directory, so every cascade must start with them: a `calc()` that reads
+ *  `--gui-card-gutter` resolves to an empty operand without the block. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 const CASCADE = [
 	"gui-base.css",
 	"gui-tone.css",
@@ -154,7 +162,7 @@ async function mount(width: number, height: number): Promise<void> {
 	await page.setContent(`
 		<style>
 			${TOKENS}
-			${CASCADE}
+			${LAYOUT_TOKENS}${CASCADE}
 			html, body { margin: 0; height: 100%; }
 			.gui-tool-btn { display: inline-flex; align-items: center; justify-content: center; }
 		</style>

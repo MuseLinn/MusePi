@@ -8,6 +8,11 @@ import {
 	unarchiveSession,
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
+import {
+	SIDEBAR_WIDTH_DEFAULT_PX,
+	SIDEBAR_WIDTH_MAX_PX,
+	SIDEBAR_WIDTH_MIN_PX,
+} from "@musepi/client-core/src/lib/layout-metrics";
 import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import type {
 	AgentEvent,
@@ -586,9 +591,9 @@ function CreationSavedToast({
 
 /** Side-rail width: the pointer drag, the keyboard step and the double-click
  *  reset share one pair of bounds and one stored key. */
-const SIDE_WIDTH_MIN = 180;
-const SIDE_WIDTH_MAX = 420;
-const SIDE_WIDTH_DEFAULT = 256;
+const SIDE_WIDTH_MIN = SIDEBAR_WIDTH_MIN_PX;
+const SIDE_WIDTH_MAX = SIDEBAR_WIDTH_MAX_PX;
+const SIDE_WIDTH_DEFAULT = SIDEBAR_WIDTH_DEFAULT_PX;
 const SIDE_WIDTH_STORAGE_KEY = "musepi-gui-side-w";
 
 function AppInner(): ReactNode {

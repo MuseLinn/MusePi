@@ -16,9 +16,8 @@
  */
 
 :root {
-	/* app.tsx overrides this inline from the persisted sidebar width. */
-	--gui-side-w: 256px;
-	--gui-header-h: 48px;
+	/* `--gui-side-w` (app.tsx overrides it inline from the persisted width) and
+	 * `--gui-header-h` come from `styles/generated/layout-tokens.css`. */
 	--gui-side-panel-inset: 10px;
 	--gui-side-panel-row-h: 32px;
 	--gui-side-panel-control-h: 30px;
