@@ -55,6 +55,7 @@ MusePi 目前只有一条通道：工作台。每个会话都是编码代理的�
 - `docs/mobile-design.md` 的信息架构不因 bot 重排；bot 只是多一个分组来源。
 - 左侧栏三条带对齐（`docs/gui-components.md:187`：一个容器内距、一个行内距、行只改宽度）对 bot 行同样成立。
 - 工作区里有另一会话未提交的玻璃材质改动，本次不碰。
+- bot 的工作目录与身份目录分开；显式工作目录必须是绝对路径，且不得落在 agent 数据目录内（`<botWorkspaceRoot>/` 除外）。
 
 ## 方案
 
@@ -133,7 +134,8 @@ export interface SessionHeader {
   "color": "…",           // 现有主题令牌之一，不新增色板
   "preset": "chat",       // 复用既有 agentPreset：提示骨架与工具面由它给出
   "model": "provider/id:effort",
-  "memoryBank": "…"       // 缺席 = 沿用会话默认
+  "memoryBank": "…",      // 缺席 = 沿用会话默认
+  "workspace": "/abs/path" // 缺席 = `<botWorkspaceRoot>/<botId>`（见下节）
 }
 ```
 
@@ -141,7 +143,14 @@ export interface SessionHeader {
 
 **一条连续对话**：`session.create` 带 `botId` 时幂等——该 bot 已有会话就返回它。这是 bot 通道唯一真正新的行为规则。
 
-**bot 的 `cwd` 与会话归属（审阅要求定下的一条）。** bot 会话落 `~/.musepi/agent/bots/<botId>` 作为执行目录，不落用户项目目录。同时定下契约：**`owner.kind === "bot"` 的行不参与按 `cwd` 的项目分组与隐式项目回填**。理由是三处既有消费者都按 cwd 反查——`WorkspaceRegistry.list` 从 `knownSessionCwds()` 回填隐式项目（`workspace-registry.ts:644`）、侧栏用 `sessionMeta` 的 cwd 分组（`SessionSidebar.tsx:752`）、`sessionHiddenByWorkspace` 按 cwd 判隐藏（`workspace-registry.ts:99`）。若 bot 挂在用户项目下，同一条会话会同时出现在 bot 通道与某个项目分组；若只靠「不存在的目录」排除，删除扫描会误判。所以排除按 owner 判定，写在协议里，三端各自不必再猜。
+**bot 的工作目录与会话归属。** 身份目录与工作目录分开——两份参考都这么做（DS Bot `host/folders.js` 的 `guarded()` 明确拒绝把 DSH 数据根当工作目录；KiroCrew 把每个成员放在 `<data home>/workspace-member-<slug>` 而不是它的配置目录）。所以：
+
+- `botWorkspaceRoot()`：`MUSEPI_BOT_WORKSPACE` 环境变量（与 `MUSEPI_MODES_DIR` 同款覆盖）→ `<agentDir>/workspace`。
+- 一个 bot 的默认工作目录是 `<root>/<botId>`；`bot.json` 可选 `workspace` 让用户像 DS Bot 的 `workDir` 一样指到别处（包括某个项目）。
+- **守卫**：工作目录落在 `getAgentDir()` 内且不在 `<root>/` 下时拒绝——否则 bot 能改写自己的 `bot.json`、预设与工具权限。
+- 目录在会话创建时固定；bot 只有一条连续对话，所以「换目录」在本次范围外（DS Bot 的做法是换到新的一段对话，MusePi 没有段的概念）。
+
+同时定下契约：**`owner.kind === "bot"` 的行不参与按 `cwd` 的项目分组与隐式项目回填**。理由是三处既有消费者都按 cwd 反查——`WorkspaceRegistry.list` 从 `knownSessionCwds()` 回填隐式项目（`workspace-registry.ts:644`）、侧栏用 `sessionMeta` 的 cwd 分组（`SessionSidebar.tsx:752`）、`sessionHiddenByWorkspace` 按 cwd 判隐藏（`workspace-registry.ts:99`）。若只靠「不存在的目录」排除，删除扫描会误判；而按 owner 排除时，即使用户把 bot 指到某个项目目录，它也不会混进项目分组。所以排除按 owner 判定，写在协议里，三端各自不必再猜。
 
 **行上的名字归属（审阅要求定下的一条）。** bot 的可读名由 **daemon 在列举时**从 `bot.json` 得出并写在 `agentRole.name`，用一个带缓存的 bot 注册表。理由：`session.list` 既被侧栏轮询也被 `useAgentRole` 每会话调一次（`lib/surfaces/agent-role.ts:97`），让客户端各取一次会与「改名后行不更新」冲突；把事实留在 daemon 一处，两端零成本。
 
