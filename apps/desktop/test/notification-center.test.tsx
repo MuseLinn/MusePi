@@ -10,6 +10,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NotificationCenter } from "../src/components/NotificationCenter";
+import { OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -159,16 +160,25 @@ describe("NotificationCenter", () => {
 		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe("No notifications");
 	});
 
-	test("the footer link opens the inbox and closes the popover", async () => {
+	test("the footer link asks the shell for the inbox and closes the popover", async () => {
 		await act(async () => record(1, { message: "Persisted notice" }));
 		await openPopover();
 		const link = document.querySelector<HTMLButtonElement>(".gui-notification-inbox-link")!;
 		expect(link.textContent).toBe("Open inbox");
-		await act(async () => link.click());
-		await settle();
-		const inbox = document.querySelector(".gui-notification-inbox");
-		expect(inbox === null).toBe(false);
-		expect(inbox?.textContent).toContain("Persisted notice");
+		// The inbox is a shell destination now, so the bell's job is the request
+		// plus closing itself — not mounting the page.
+		let requests = 0;
+		const listener = (): void => {
+			requests += 1;
+		};
+		window.addEventListener(OPEN_NOTIFICATION_INBOX_EVENT, listener);
+		try {
+			await act(async () => link.click());
+			await settle();
+		} finally {
+			window.removeEventListener(OPEN_NOTIFICATION_INBOX_EVENT, listener);
+		}
+		expect(requests).toBe(1);
 		expect(document.querySelector("#gui-notification-center") === null).toBe(true);
 	});
 });

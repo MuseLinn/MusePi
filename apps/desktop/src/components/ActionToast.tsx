@@ -26,15 +26,22 @@ function ActionToastItem({
 	toast,
 	closing,
 	paused,
+	stackIndex,
 	onDismiss,
 }: {
 	toast: ActionToast;
 	closing: boolean;
 	paused: boolean;
+	/** Distance from the deck's head; older rows collapse to a glass edge. */
+	stackIndex: number;
 	onDismiss(toast: ActionToast): void;
 }): ReactNode {
 	const isError = toast.kind === "error";
-	const className = ["gui-action-toast", `gui-action-toast--${toast.kind}`, closing ? "gui-action-toast--closing" : ""]
+	const className = [
+		"gui-action-toast gui-liquid-glass",
+		`gui-action-toast--${toast.kind}`,
+		closing ? "gui-action-toast--closing" : "",
+	]
 		.filter(Boolean)
 		.join(" ");
 
@@ -45,6 +52,7 @@ function ActionToastItem({
 			aria-live={isError ? "assertive" : undefined}
 			aria-atomic={isError ? "true" : undefined}
 			data-paused={paused ? "true" : undefined}
+			data-stack-index={stackIndex}
 		>
 			<Icon
 				name={
@@ -198,10 +206,16 @@ export function ActionToastStack(): ReactNode {
 		if (!previous || previous.id < toast.id) closingByKey.set(key, toast);
 	}
 	const rows = [...toasts, ...closingByKey.values()].sort((a, b) => a.id - b.id);
+	// The deck folds NEWEST-first: `rows` is oldest-first, so the distance from
+	// the head is measured off the end. A pointer or focus inside the stack
+	// expands it, and a single row is never a deck.
+	const deck = !paused && rows.length > 1;
+	const stackIndex = (toast: ActionToast): number => Math.max(0, rows.length - 1 - rows.indexOf(toast));
 
 	return (
 		<div
 			className="gui-action-toasts"
+			data-deck={deck ? "true" : undefined}
 			role="status"
 			aria-live="polite"
 			aria-atomic="false"
@@ -219,6 +233,7 @@ export function ActionToastStack(): ReactNode {
 					toast={toast}
 					closing={!activeIds.has(toast.id)}
 					paused={paused}
+					stackIndex={stackIndex(toast)}
 					onDismiss={dismiss}
 				/>
 			))}

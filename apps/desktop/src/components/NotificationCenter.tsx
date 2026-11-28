@@ -12,11 +12,11 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { openNotificationInbox } from "../lib/notification-nav";
 import { Icon } from "../vendor/oc-icons";
 import { MenuPopup } from "./MenuPopup";
 import { NotificationDetailPanel } from "./notifications/NotificationDetailPanel";
 import { NotificationFeed } from "./notifications/NotificationFeed";
-import { NotificationInbox } from "./notifications/NotificationInbox";
 
 /**
  * The header bell: unread badge, the notification feed, and the detail of the
@@ -26,13 +26,16 @@ import { NotificationInbox } from "./notifications/NotificationInbox";
  * per-row read state that would clear every unread dot on a glance at the bell.
  * Reading happens when a row is opened, the way a system notification centre
  * behaves, and the header carries its own "mark all read" for a bulk sweep.
+ *
+ * The panel itself paints nothing (see `.gui-notification-center`): it is a
+ * transparent column, and the title, the rows and the footer are each a glass
+ * card, so the page shows through between them.
  */
 export function NotificationCenter(): ReactNode {
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
 	const [open, setOpen] = useState(false);
-	const [inboxOpen, setInboxOpen] = useState(false);
 	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [now, setNow] = useState(() => Date.now());
 	const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -40,10 +43,10 @@ export function NotificationCenter(): ReactNode {
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 
 	useEffect(() => {
-		if (!open && !inboxOpen) return;
+		if (!open) return;
 		const timer = window.setInterval(() => setNow(Date.now()), 30_000);
 		return () => window.clearInterval(timer);
-	}, [open, inboxOpen]);
+	}, [open]);
 
 	// A note removed while selected (dismissed from the list, cleared) closes the
 	// detail instead of leaving the panel pointed at nothing.
@@ -97,7 +100,7 @@ export function NotificationCenter(): ReactNode {
 				onOpenChange={setOpen}
 			>
 				<section id="gui-notification-center" aria-label={t("shell.notifications")}>
-					<header className="gui-notification-head">
+					<header className="gui-notification-head gui-liquid-glass">
 						<strong>{t("shell.notifications")}</strong>
 						<div className="gui-notification-head-actions">
 							{entries.length > 0 && (
@@ -137,13 +140,13 @@ export function NotificationCenter(): ReactNode {
 							/>
 						)}
 					</div>
-					<footer className="gui-notification-foot">
+					<footer className="gui-notification-foot gui-liquid-glass">
 						<button
 							type="button"
 							className="gui-notification-inbox-link"
 							onClick={() => {
 								setOpen(false);
-								setInboxOpen(true);
+								openNotificationInbox();
 							}}
 						>
 							{t("shell.openNotificationInbox")}
@@ -151,7 +154,6 @@ export function NotificationCenter(): ReactNode {
 					</footer>
 				</section>
 			</MenuPopup>
-			<NotificationInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />
 		</>
 	);
 }

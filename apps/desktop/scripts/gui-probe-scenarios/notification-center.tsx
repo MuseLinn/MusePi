@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { ActionToastStack } from "../../src/components/ActionToast";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { NotificationCenter } from "../../src/components/NotificationCenter";
+import { NotificationInbox } from "../../src/components/notifications/NotificationInbox";
 import {
 	clearNotificationHistory,
 	recordNotificationHistory,
@@ -48,9 +51,17 @@ async function openFirstDetail(): Promise<void> {
 	await sleep(200);
 }
 
-async function openInbox(): Promise<void> {
-	document.querySelector<HTMLButtonElement>(".gui-notification-inbox-link")?.click();
-	await sleep(260);
+async function renderInbox(root: HTMLElement, count: number): Promise<void> {
+	seed(count);
+	await mount(
+		<div className="gui-chat-col" style={{ width: 1180, height: 720 }}>
+			<div className="gui-page-card flex min-h-0 flex-1 flex-col">
+				<NotificationInbox onBack={() => {}} />
+			</div>
+		</div>,
+		root,
+	);
+	await sleep(200);
 }
 
 function measurements(body: ParentNode): Record<string, unknown> {
@@ -70,7 +81,8 @@ function measurements(body: ParentNode): Record<string, unknown> {
 			firstRow: readElement(body.querySelector(".gui-notification-row-open")),
 			groupLabel: readElement(body.querySelector(".gui-notification-group-label")),
 			detail: readElement(detail),
-			inbox: readElement(body.querySelector(".gui-notification-inbox")),
+			inbox: readElement(body.querySelector(".gui-notification-page")),
+			summary: readElement(body.querySelector(".gui-notification-summary")),
 		},
 		rowCount: body.querySelectorAll(".gui-notification-row-open").length,
 		groupLabels: Array.from(body.querySelectorAll(".gui-notification-group-label")).map(n => n.textContent),
@@ -151,14 +163,53 @@ const scenarios = {
 		},
 	},
 	"notifications-inbox": {
-		capture: ".gui-notification-inbox",
+		capture: ".gui-notification-page",
 		async render(root: HTMLElement) {
-			await renderCount(root, 6);
-			await openPanel();
-			await openInbox();
+			await renderInbox(root, 6);
 		},
 		async measure(body: ParentNode) {
 			return measurements(body);
+		},
+	},
+	"notifications-page-detail": {
+		capture: ".gui-notification-page",
+		async render(root: HTMLElement) {
+			await renderInbox(root, 6);
+			document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
+			await sleep(200);
+		},
+		async measure(body: ParentNode) {
+			return measurements(body);
+		},
+	},
+	"notifications-toast-deck": {
+		capture: ".gui-toast-deck",
+		async render(root: HTMLElement) {
+			clearNotificationHistory();
+			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
+			pushActionToast({ kind: "warning", message: "Dictation is off" });
+			pushActionToast({ kind: "error", title: "Reload failed", message: "The session could not be reloaded", details: "TypeError: boom" });
+			await mount(
+				<div className="gui-chat-col" style={{ width: 640, height: 200 }}>
+					<div className="gui-toast-deck">
+						<ActionToastStack />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(320);
+		},
+		async measure(body: ParentNode) {
+			const deck = body.querySelector<HTMLElement>(".gui-action-toasts");
+			return {
+				elements: {
+					deck: readElement(deck),
+					first: readElement(body.querySelector(".gui-action-toast")),
+					badge: readElement(body.querySelector(".gui-notification-badge")),
+				},
+				rowCount: body.querySelectorAll(".gui-action-toast").length,
+				deckState: deck ? { deck: deck.getAttribute("data-deck"), rows: deck.children.length } : null,
+			};
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -97,7 +97,7 @@ export function NotificationFeed({
 									<li key={entry.id} className="gui-notification-item">
 										<button
 											type="button"
-											className={`gui-notification-row-open${unread ? " gui-notification-row-open--unread" : ""}`}
+											className={`gui-notification-row-open gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
 											data-kind={entry.kind}
 											data-active={active ? "true" : undefined}
 											aria-current={active ? "true" : undefined}

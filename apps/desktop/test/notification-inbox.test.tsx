@@ -16,17 +16,19 @@ let host: HTMLDivElement;
 let root: Root;
 let previousLocale: string;
 
-const SETTLE_MS = 220;
+const SETTLE_MS = 160;
 
 async function settle(): Promise<void> {
 	await act(async () => {
-		await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		await new Promise<void>(resolve =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+		);
 		await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
 	});
 }
 
 async function render(): Promise<void> {
-	await act(async () => root.render(<NotificationInbox open onClose={() => {}} />));
+	await act(async () => root.render(<NotificationInbox onBack={() => {}} />));
 	await settle();
 }
 
@@ -56,7 +58,9 @@ function statValues(): string[] {
 async function typeSearch(value: string): Promise<void> {
 	const input = document.querySelector<HTMLInputElement>(".gui-notification-search input")!;
 	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
-	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[propsKey!];
+	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[
+		propsKey!
+	];
 	if (!props?.onChange) throw new Error("search input has no React onChange");
 	Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
 	await act(async () => props.onChange!({ target: input }));
@@ -83,16 +87,17 @@ afterEach(async () => {
 });
 
 describe("NotificationInbox", () => {
-	test("summarises the history and clears unread on open", async () => {
+	test("summarises the history without marking anything read", async () => {
 		await act(async () => {
 			record(1, { kind: "error", message: "Broken" });
 			record(2, { kind: "warning", message: "Careful" });
 			record(3, { kind: "info", message: "FYI" });
 		});
 		await render();
-		expect(unreadNotificationHistoryCount()).toBe(0);
+		// A page is visited; reading is per row, as in the bell.
+		expect(unreadNotificationHistoryCount()).toBe(3);
 		expect(statLabels()).toEqual(["Total", "Unread", "Error", "Warning", "Info"]);
-		expect(statValues()).toEqual(["3", "0", "1", "1", "1"]);
+		expect(statValues()).toEqual(["3", "3", "1", "1", "1"]);
 	});
 
 	test("searches title, message and details", async () => {
@@ -111,7 +116,9 @@ describe("NotificationInbox", () => {
 		await act(async () => record(1, { message: "Something" }));
 		await render();
 		await typeSearch("nothing matches this");
-		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe("No matching notifications");
+		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe(
+			"No matching notifications",
+		);
 	});
 
 	test("groups rows by day", async () => {
@@ -128,7 +135,7 @@ describe("NotificationInbox", () => {
 		expect(labels).toEqual(["Today", "Yesterday", "Earlier"]);
 	});
 
-	test("opens a detail and toggles its read state", async () => {
+	test("opens a detail beside the list and toggles its read state", async () => {
 		await act(async () => record(1, { message: "Readable", details: "Some context" }));
 		await render();
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
@@ -136,6 +143,9 @@ describe("NotificationInbox", () => {
 		const detail = document.querySelector(".gui-notification-detail")!;
 		expect(detail.textContent).toContain("Readable");
 		expect(detail.textContent).toContain("Some context");
+		expect(unreadNotificationHistoryCount()).toBe(0);
+		// The master/detail split stays: the list is still beside the detail.
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
 		const toggle = document.querySelector<HTMLButtonElement>(".gui-notification-detail-toggle")!;
 		await act(async () => toggle.click());
 		await settle();
@@ -160,15 +170,34 @@ describe("NotificationInbox", () => {
 	test("an unread row keeps its dot after a manual unread", async () => {
 		await act(async () => record(1, { message: "Once read" }));
 		await render();
+		// Nothing is read yet, so the dot is already there.
+		expect(document.querySelector(".gui-notification-unread-dot") === null).toBe(false);
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
 		expect(document.querySelector(".gui-notification-unread-dot") === null).toBe(true);
 		await act(async () => markNotificationHistoryUnread(1));
 		await settle();
 		expect(document.querySelector(".gui-notification-unread-dot") === null).toBe(false);
 	});
 
-	test("the empty inbox explains what it is for", async () => {
+	test("the empty inbox explains what it is for and offers the select hint", async () => {
 		await render();
 		expect(document.querySelector(".gui-notification-empty-title")?.textContent).toBe("No notifications");
 		expect(document.querySelector(".gui-notification-empty-hint")?.textContent).toContain("stay readable");
+	});
+
+	test("mark-all-read clears every dot from the page", async () => {
+		await act(async () => {
+			record(1);
+			record(2);
+		});
+		await render();
+		const markAll = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-clear")).find(button =>
+			button.textContent?.includes("Mark all as read"),
+		)!;
+		await act(async () => markAll.click());
+		await settle();
+		expect(unreadNotificationHistoryCount()).toBe(0);
+		expect(document.querySelectorAll(".gui-notification-unread-dot").length).toBe(0);
 	});
 });

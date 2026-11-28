@@ -4416,8 +4416,23 @@
 /* Undo-action toasts (openchamber "every archive message offers Undo").
  * Bottom-center, below the update toast's z-index, so an OTA card and an
  * undo never land in the same corner. */
-/* 统一内部通知浮窗：右下角贴边堆叠，位于更新提示（bottom:20, z 900）
- * 之上（z 910），同一时刻两者都出现的概率极低，真重叠时通知在上。 */
+/* The toast deck sits right under the bell, not in the bottom-right corner:
+ * a notice and the bell that keeps its history are one column, so the card that
+ * just arrived and the row it will live in are the same place. `top` clears the
+ * header band; the deck grows downward. */
+.gui-toast-deck {
+	position: fixed;
+	top: calc(50px + var(--gui-header-h, 48px));
+	right: 12px;
+	z-index: 910;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 8px;
+	pointer-events: none;
+}
+
+/* OTA card keeps its own place in the corner; only the notice deck moved. */
 .gui-toast-corner {
 	position: fixed;
 	right: 20px;
@@ -4448,30 +4463,50 @@
 	 * and the two 8px gaps so a full three-row stack stays within the window. */
 	--gui-action-toast-max-height: calc((100dvh - 40px - 16px) / 3);
 }
-/* One toast = one glass card at one size. The width is fixed rather than
- * content-hugging so a three-row stack reads as a column instead of a ragged
- * staircase, and 320px matches the update toast in the same corner. Status
- * colour lives on the icon only: a tinted fill or a left rail competes with
- * the message for attention, which is the opposite of what a notice needs. */
+
+/* One toast = one liquid-glass card, 340px wide, right-aligned under the bell
+ * (KiroCrew's banner geometry: right 12px, 50px below the viewport top). The
+ * stack reads as a macOS notification deck: the newest card at rest, the older
+ * ones peeking below it as two thin glass edges, and a pointer or keyboard
+ * focus inside expands the deck into the full column. */
 .gui-action-toast {
 	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
 	box-sizing: border-box;
-	width: 320px;
+	width: 340px;
 	max-width: calc(100vw - 32px);
 	max-height: var(--gui-action-toast-max-height);
 	padding: 12px 14px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--glass-border);
-	background: var(--glass-sheen), var(--glass-bg-strong);
-	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(1.4);
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(1.4);
-	box-shadow: var(--glass-shadow);
+	border-radius: var(--radius-2xl);
 	color: var(--color-text);
 	pointer-events: auto;
-	animation: gui-action-toast-in 200ms var(--spring-liquid, ease);
+}
+
+/* The deck: only the newest card shows its body; the ones below it collapse to
+ * a glass edge. `data-stack-index` is the row's distance from the head. */
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"],
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
+	position: absolute;
+	right: 0;
+	overflow: hidden;
+	content-visibility: hidden;
+	pointer-events: none;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
+	bottom: -6px;
+	left: 6px;
+	width: calc(340px - 12px);
+	height: 10px;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
+	bottom: -12px;
+	left: 12px;
+	width: calc(340px - 24px);
+	height: 10px;
 }
 
 /* Exit: the row stays mounted for the keyframe's 180 ms. */
@@ -4634,7 +4669,7 @@
 @keyframes gui-action-toast-in {
 	from {
 		opacity: 0;
-		transform: translateY(8px);
+		transform: translateX(16px);
 	}
 	to {
 		opacity: 1;
@@ -4903,11 +4938,20 @@
 	pointer-events: none;
 }
 
+/* KiroCrew's sheet: the panel paints NOTHING. A tinted or blurred popover would
+ * draw a hard edge where the floating cards stop; instead the popover is a
+ * transparent column and each card, the head and the controls are their own
+ * glass panes, so the page shows through between them. */
 .gui-notification-center {
 	width: min(360px, calc(100vw - 16px));
 	padding: 0;
 	overflow: hidden;
 	overflow-x: clip;
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 /* With a note open the popover widens to hold the detail beside the list.
@@ -4927,8 +4971,10 @@
 	justify-content: space-between;
 	gap: 12px;
 	min-height: 42px;
+	margin: 0 0 6px;
 	padding: 0 12px;
-	background: var(--color-surface-raised);
+	/* One of the sheet's floating cards: the title card. */
+	border-radius: var(--radius-2xl);
 	font-size: var(--ui-font-size-sm);
 }
 
@@ -5020,7 +5066,9 @@
 	top: 0;
 	z-index: 1;
 	padding: 6px 8px 4px;
-	background: var(--color-surface-raised);
+	/* A label floating on the transparent panel, not on a painted header: an
+	 * opaque strip here would draw exactly the band the sheet avoids. */
+	background: transparent;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	font-weight: 600;
@@ -5032,13 +5080,13 @@
 	position: relative;
 	display: flex;
 	align-items: stretch;
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-2xl);
+	transition: background-color 120ms ease;
 }
 
-.gui-notification-item:hover {
-	background: var(--color-hover);
-}
-
+/* Every readable element in the panel is its own pane (KiroCrew's sheet
+ * invariant): the row is a liquid-glass card over a fully transparent panel,
+ * never a tinted row on an opaque list. */
 .gui-notification-row-open {
 	display: grid;
 	flex: 1;
@@ -5046,9 +5094,9 @@
 	grid-template-columns: 16px minmax(0, 1fr) auto;
 	align-items: start;
 	gap: 8px;
-	padding: 8px;
+	padding: 10px 12px;
 	border: 0;
-	border-radius: var(--radius-lg);
+	border-radius: inherit;
 	background: transparent;
 	color: inherit;
 	font: inherit;
@@ -5057,8 +5105,8 @@
 }
 
 .gui-notification-row-open[data-active="true"] {
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 34%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
 }
 
 .gui-notification-row-open:focus-visible {
@@ -5108,8 +5156,38 @@
 	}
 }
 
-.gui-notification-trailing {
-	display: flex;
+/* The kind glyph is the ONLY element carrying the kind colour, and it is
+ * sized here rather than by a utility class: an `Icon` dropped into a flex
+ * container with no width fills it, which is how a 339px warning triangle once
+ * rendered inside the detail header. */
+.gui-notification-kind {
+	flex-shrink: 0;
+	width: 15px;
+	height: 15px;
+	margin-top: 2px;
+	color: var(--color-text-muted);
+}
+
+.gui-notification-row-open[data-kind="success"] .gui-notification-kind,
+.gui-notification-detail-head .gui-notification-kind[data-kind="success"] {
+	color: var(--color-success, #30a46c);
+}
+
+.gui-notification-row-open[data-kind="warning"] .gui-notification-kind,
+.gui-notification-detail-head .gui-notification-kind[data-kind="warning"] {
+	color: var(--color-warning, var(--color-accent));
+}
+
+.gui-notification-row-open[data-kind="error"] .gui-notification-kind,
+.gui-notification-detail-head .gui-notification-kind[data-kind="error"] {
+	color: var(--color-danger);
+}
+
+.gui-notification-detail-head .gui-notification-kind {
+	margin-top: 0;
+}
+
+.gui-notification-trailing {	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 4px;
@@ -5154,8 +5232,9 @@
 .gui-notification-foot {
 	display: flex;
 	justify-content: flex-end;
+	margin-top: 6px;
 	padding: 6px 10px;
-	border-top: 1px solid var(--color-border);
+	border-radius: var(--radius-2xl);
 }
 
 .gui-notification-inbox-link {
@@ -5343,54 +5422,16 @@
 	background: var(--color-hover);
 }
 
-/* ── Inbox ────────────────────────────────────────────────────────────── */
+/* ── Inbox page ───────────────────────────────────────────────────────── */
 
-/* Full-window surface: the dialog's default 600×420 box is a form shape, and
- * an inbox needs the room a page has. */
-.gui-dialog.gui-notification-inbox-dialog {
-	width: min(1080px, calc(100vw - 48px));
-	height: min(760px, calc(100vh - 64px));
-}
-
-.gui-notification-inbox {
+/* A shell destination, not a dialog: the page card is already the surface, so
+ * this fills it and its own blocks are what scroll. */
+.gui-notification-page {
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	flex: 1;
-}
-
-.gui-notification-inbox-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 14px 16px;
-}
-
-.gui-notification-inbox-head h2 {
-	margin: 0;
-	font-size: var(--ui-font-size-lg);
-	font-weight: 650;
-	color: var(--color-text);
-}
-
-.gui-notification-inbox-close {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 26px;
-	height: 26px;
-	padding: 0;
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text-muted);
-	cursor: pointer;
-}
-
-.gui-notification-inbox-close:hover {
-	background: var(--color-hover);
-	color: var(--color-text);
+	padding-bottom: 8px;
 }
 
 .gui-notification-summary {
@@ -5406,9 +5447,9 @@
 	gap: 2px;
 	min-width: 84px;
 	padding: 8px 12px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--glass-hairline);
 	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
 }
 
 .gui-notification-stat-label {
@@ -5435,7 +5476,7 @@
 	color: var(--color-success, var(--color-accent));
 }
 
-.gui-notification-inbox-toolbar {
+.gui-notification-page-toolbar {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -5450,9 +5491,9 @@
 	min-width: 0;
 	padding: 0 10px;
 	height: 32px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--glass-hairline);
 	border-radius: var(--radius-md);
-	background: var(--color-surface-sunken);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 	color: var(--color-text-faint);
 }
 
@@ -5467,25 +5508,72 @@
 	outline: none;
 }
 
-.gui-notification-split--page {
+/* Master/detail. Each pane owns its scrollbar so a long list and a long body
+ * never fight over one scroll offset. */
+.gui-notification-page-body {
+	display: grid;
+	grid-template-columns: minmax(300px, 42%) minmax(0, 1fr);
+	gap: 12px;
 	flex: 1;
 	min-height: 0;
-	max-height: none;
-	margin: 0 8px 8px;
-	border-top: 1px solid var(--color-border);
+	padding: 0 16px;
 }
-.gui-notification-split--page .gui-notification-group-label {
-	position: static;
+
+/* With nothing selected the list keeps the same readable column it has beside
+ * the detail, so rows do not stretch the width of the page and the empty-state
+ * pane sits where the detail will appear. */
+.gui-notification-page-body:not([data-detail]) {
+	grid-template-columns: minmax(300px, 42%) minmax(0, 1fr);
+}
+
+.gui-notification-page-list,
+.gui-notification-page-detail {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.gui-notification-page-detail--empty {
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-notification-detail-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	margin-bottom: 8px;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
 	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
 }
 
-@container (max-width: 720px) {
-	.gui-notification-split--page[data-detail] {
-		grid-template-columns: minmax(0, 1fr);
-	}
+.gui-notification-detail-back:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+}
 
-	.gui-notification-split--page[data-detail] > .gui-notification-feed {
-		display: none;
+/* The page's detail is a pane of its own, so it reads as a document beside the
+ * list rather than as the popover's floating panel. */
+.gui-notification-page-detail .gui-notification-detail {
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-2xl);
+	background: var(--glass-card-bg);
+	overflow: hidden;
+}
+
+/* One column: the detail replaces the list, as on a phone. */
+@container (max-width: 720px) {
+	.gui-notification-page-body[data-detail] {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }
 

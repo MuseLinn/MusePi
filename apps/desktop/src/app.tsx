@@ -13,6 +13,11 @@ import {
 	SIDEBAR_WIDTH_MAX_PX,
 	SIDEBAR_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
+import {
+	listNotificationHistory,
+	subscribeNotificationHistory,
+	unreadNotificationHistoryCount,
+} from "@musepi/client-core/src/lib/notification-history";
 import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import type {
 	AgentEvent,
@@ -22,9 +27,11 @@ import type {
 	SubagentProgressPayload,
 } from "@musepi/pi-wire";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActionToastStack } from "./components/ActionToast";
+import { NotificationInbox } from "./components/notifications/NotificationInbox";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
+import { subscribeNotificationInboxRequest } from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
@@ -1357,6 +1364,10 @@ function AppInner(): ReactNode {
 	 *  (`sidebar.panel.capability`); the built-in panel is the offline fallback. */
 	const capabilityPanelContribution = selectSidebarPanelComponent(sidebarPanels, "capability");
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
+	// Notifications page: the bell's "open inbox" and the rail's entry both land
+	// here. A shell destination rather than a modal, so a reader can keep a note
+	// open while switching to the session that produced it.
+	const [notificationsOpen, setNotificationsOpen] = useState(false);
 	// Cron-run notifications: poll cron.list while the app is up; a run that
 	// finishes fires the standard completion/error notification + pet bubble,
 	// and the sidebar 定时任务 button glows for a while (visible without any
@@ -1476,16 +1487,18 @@ function AppInner(): ReactNode {
 	}, [rpc]);
 	// Board / scheduled / chat surface swap with the same blur transition
 	// as the board home ↔ collection swap (150ms leave blur, 300ms enter).
-	const [leavingView, setLeavingView] = useState<"board" | "scheduled" | "capability" | "prboard" | "chat" | null>(
-		null,
-	);
+	const [leavingView, setLeavingView] = useState<
+		"board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat" | null
+	>(null);
 	// 能力中心当前 tab（受控：CapabilityCenterPage 始终挂载，切 tab 只改
 	// 这里，页面内部不再各自 useState(initialTab)——否则人在能力中心时经
 	// 侧边栏悬停菜单点另一个 tab 只更新了 state、组件不重挂载，永远不跳）。
 	// musepi-open-capability 事件的可选 detail.tab 载荷与侧边栏悬停菜单都写这里。
 	const [capabilityTab, setCapabilityTab] = useState<"skills" | "plugins" | "marketplace">("skills");
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const viewSwapRef = useRef((_to: "board" | "scheduled" | "capability" | "prboard" | "chat"): void => {});
+	const viewSwapRef = useRef(
+		(_to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {},
+	);
 	useEffect(() => {
 		const onOpenBoard = (e: Event) => {
 			const id = (e as CustomEvent<{ id?: string }>).detail?.id;
@@ -1512,7 +1525,11 @@ function AppInner(): ReactNode {
 			viewSwapRef.current("capability");
 		};
 		window.addEventListener("musepi-open-capability", onOpenCapability);
+		// The bell's "open inbox" lives in the header, the page in this shell:
+		// the same window event seam the destinations above use.
+		const unsubscribeNotices = subscribeNotificationInboxRequest(() => viewSwapRef.current("notifications"));
 		return () => {
+			unsubscribeNotices();
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
@@ -1555,7 +1572,9 @@ function AppInner(): ReactNode {
 							? "capability"
 							: prBoardOpen
 								? "prboard"
-								: "chat",
+								: notificationsOpen
+									? "notifications"
+									: "chat",
 			);
 			clearTimeout(settingsTimerRef.current ?? undefined);
 			settingsTimerRef.current = setTimeout(() => {
@@ -1565,7 +1584,7 @@ function AppInner(): ReactNode {
 				setSettingsOpen(true);
 			}, 150);
 		},
-		[boardOpen, scheduledOpen, prBoardOpen, settingsOpen],
+		[boardOpen, scheduledOpen, prBoardOpen, notificationsOpen, settingsOpen],
 	);
 	const closeSettings = useCallback((): void => {
 		if (!settingsOpen || leavingSettings) return;
@@ -1577,7 +1596,7 @@ function AppInner(): ReactNode {
 			setSettingsOpen(false);
 		}, 150);
 	}, [settingsOpen, leavingSettings]);
-	viewSwapRef.current = (to: "board" | "scheduled" | "capability" | "prboard" | "chat"): void => {
+	viewSwapRef.current = (to: "board" | "scheduled" | "capability" | "prboard" | "notifications" | "chat"): void => {
 		const from = boardOpen
 			? "board"
 			: scheduledOpen
@@ -1586,7 +1605,9 @@ function AppInner(): ReactNode {
 					? "capability"
 					: prBoardOpen
 						? "prboard"
-						: "chat";
+						: notificationsOpen
+							? "notifications"
+							: "chat";
 		// A same-target call must still clear any stale leave state — a
 		// leftover leavingView keeps the leave frame mounted at opacity 0
 		// (forwards fill) and the surface appears blank. Settings can be open
@@ -1612,6 +1633,7 @@ function AppInner(): ReactNode {
 			setScheduledOpen(to === "scheduled");
 			setCapabilityOpen(to === "capability");
 			setPrBoardOpen(to === "prboard");
+			setNotificationsOpen(to === "notifications");
 		}, 150);
 	};
 	useEffect(() => {
@@ -1636,7 +1658,7 @@ function AppInner(): ReactNode {
 	// parity). The destination is plugin-gated, but the panel has a built-in
 	// fallback, so it does not depend on the registry being ready.
 	const capabilityActive = capabilityOpen || leavingView === "capability";
-	const pageDestinationActive = boardOpen || scheduledOpen || capabilityOpen || prBoardOpen;
+	const pageDestinationActive = boardOpen || scheduledOpen || capabilityOpen || prBoardOpen || notificationsOpen;
 	const shell = computeSettingsShellState({
 		settingsOpen,
 		leavingSettings,
@@ -5375,6 +5397,9 @@ function AppInner(): ReactNode {
 	 *  the current one. 新建 / 搜索 stay in the panel: they are actions, not
 	 *  destinations, and had been duplicated here. */
 	const peekOpen = peekEligible && peekHovered && activePanelId !== null;
+	// The rail's unread dot reads the same store the bell does.
+	useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
+	const notificationUnread = unreadNotificationHistoryCount();
 	/** Getting-started rows open REAL entry points; the card records visited
 	 *  rows locally instead of probing daemon state (REA inference). */
 	const handleGettingStarted = (id: GettingStartedStepId): void => {
@@ -5428,6 +5453,17 @@ function AppInner(): ReactNode {
 			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
 			active: prBoardOpen,
 			onSelect: () => viewSwapRef.current("prboard"),
+		},
+		{
+			// The inbox is where notifications live after their toast is gone, so
+			// it is a destination like the task center, with the unread count on
+			// its own dot.
+			id: "notifications",
+			label: "shell.notificationInbox",
+			icon: "notification-3",
+			active: notificationsOpen,
+			unread: notificationUnread > 0,
+			onSelect: () => viewSwapRef.current("notifications"),
 		},
 	];
 	// Capability center is gated on plugin availability, so it joins the rail
@@ -5767,6 +5803,15 @@ function AppInner(): ReactNode {
 								onToggleGlobalPause={() => void toggleGlobalPause()}
 								onNewSession={startNewTask}
 								onOpenSettings={openSettings}
+								onToggleSidebar={toggleSidebar}
+								onToggleRightPanel={() => {
+									setRightCollapsed(v => {
+										localStorage.setItem("musepi-gui-right", v ? "1" : "0");
+										return !v;
+									});
+								}}
+								onToggleFocusMode={() => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true })}
+								onOpenShortcuts={() => setShortcutsOpen(true)}
 								terminalOpen={bottomTerminal}
 								onToggleTerminal={toggleTerminalDock}
 								project={project}
@@ -5905,7 +5950,12 @@ function AppInner(): ReactNode {
 									// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
 									// 内容布局,得不偿失。
 									const chatKeeperHidden =
-										settingsOpen || boardOpen || scheduledOpen || capabilityOpen || prBoardOpen;
+										settingsOpen ||
+										boardOpen ||
+										scheduledOpen ||
+										capabilityOpen ||
+										prBoardOpen ||
+										notificationsOpen;
 									return (
 										<>
 											<div
@@ -6041,6 +6091,14 @@ function AppInner(): ReactNode {
 												 * PrCenter hosted full-page over the chat column. */
 												<ChatSurfaceShell>
 													<PrBoardPage rpc={rpc} onBack={() => viewSwapRef.current("chat")} />
+												</ChatSurfaceShell>
+											) : leavingView === "notifications" ? (
+												<ChatSurfaceShell leave>
+													<NotificationInbox onBack={() => viewSwapRef.current("chat")} />
+												</ChatSurfaceShell>
+											) : notificationsOpen ? (
+												<ChatSurfaceShell>
+													<NotificationInbox onBack={() => viewSwapRef.current("chat")} />
 												</ChatSurfaceShell>
 											) : null}
 										</>
@@ -6198,13 +6256,16 @@ function AppInner(): ReactNode {
 			 * here so they survive panel close/switch — the pane only positions
 			 * itself over them, and the agent keeps driving the same pages. */}
 			<SlotComponentHost rpc={rpc} slot={BROWSER_HOST_SLOT} />
-			{/* Bottom-right corner stack: the auto-checked update notice
-			 * (main.cjs pushes update-available ~12s after boot) and the
-			 * undo-action toasts share one anchored column, so they stack
-			 * instead of fighting over the same corner. */}
+			{/* Notice deck: right-aligned under the bell, so a card and the
+			 * history row it becomes are one place. */}
+			<div className="gui-toast-deck">
+				<ActionToastStack />
+			</div>
+			{/* OTA corner: the auto-checked update notice (main.cjs pushes
+			 * update-available ~12s after boot) keeps the bottom-right so it
+			 * never fights the notice deck for the same edge. */}
 			<div className="gui-toast-corner">
 				<UpdateToast />
-				<ActionToastStack />
 			</div>
 			{/* Update L-dialog layer: 待重启确认卡 + 失败决策卡 (design
 			 * §3.2 — 分层共存 on top of the toast, not a replacement). */}
