@@ -130,6 +130,32 @@ export function readBot(id: string, agentDir: string = getAgentDir()): BotIdenti
 }
 
 /**
+ * 列举路径上的 bot 名，带短 TTL：`session.list` 每次轮询都要给每个 bot 行取一次名，
+ * 每次都读 `bot.json` 会把列表变成磁盘扫描。
+ *
+ * 缓存的是**名字**而不是身份对象：列表只需要这个名字，改名在 TTL 之后生效，
+ * 够快而不至于让侧栏长期显示旧名。读不出来（null）同样缓存，免得每次轮询
+ * 都为一个已删除的 bot 再失败一次。{@link readBot} 保持无缓存 —— 创建路径
+ * 要的是当下的身份。
+ */
+const BOT_NAME_TTL_MS = 3_000;
+const botNameCache = new Map<string, { name: string | null; at: number }>();
+
+/** 列举时用的 bot 名（短 TTL 缓存）；没有这个 bot 时返回 null。 */
+export function botNameForListing(
+	id: string,
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): string | null {
+	const key = `${agentDir}\u0000${id}`;
+	const hit = botNameCache.get(key);
+	if (hit && now - hit.at < BOT_NAME_TTL_MS) return hit.name;
+	const name = readBot(id, agentDir)?.name ?? null;
+	botNameCache.set(key, { name, at: now });
+	return name;
+}
+
+/**
  * 列出全部 bot，按 id 排序。
  *
  * 只看目录、只收能读出来的身份：`bots/` 下混进的文件或半成品目录不该让列举失败。

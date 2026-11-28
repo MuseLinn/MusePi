@@ -5,10 +5,11 @@ import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "../src/lib
 
 /**
  * The role contract's readable side. Two strings stay separate:
- *  - the agent's NAME (助手 / a subagent's definition name / 顾问), and
- *  - the LANE tag (编码 / 子代理 / 顾问) that rides beside it.
- * A lane this build does not know yet still renders from its own name/id, so a
- * later bot lane never disappears from the identity card.
+ *  - the agent's NAME (助手 / a subagent's definition name / 顾问 / a bot's own
+ *    name), and
+ *  - the LANE tag (编码 / 子代理 / 顾问 / Bot) that rides beside it.
+ * Every lane the daemon publishes has a reading, and a lane it may add later
+ * falls back to its own name/id instead of disappearing.
  */
 
 beforeEach(() => setLocale("zh-CN"));

@@ -35,7 +35,10 @@ export interface AgentRoleFacts {
 	/** Advisor transcript (`__advisor[.<slug>].jsonl`) — checked first: an
 	 *  advisor row is also a child transcript but is not a task subagent. */
 	advisor?: boolean;
-	/** Bot session (its own lane, alongside subagents). */
+	/** Bot session (its own lane, alongside subagents) — checked before
+	 *  `subagent`: a bot is a top-level identity, and the daemon never marks a
+	 *  bot row as a child transcript, so the order is defensive rather than a
+	 *  fact the daemon relies on. */
 	bot?: boolean;
 	/** Bot name recorded by the bot lane. */
 	botName?: string;

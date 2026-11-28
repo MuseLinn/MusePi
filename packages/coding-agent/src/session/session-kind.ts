@@ -5,6 +5,7 @@
  * 永远给得出答案，写侧只写真实值。
  */
 import type { SessionHeader, SessionKind, SessionOwner } from "@musepi/pi-wire";
+import { botNameForListing } from "../bots/store";
 
 export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undefined): SessionKind {
 	return header?.kind === "bot" ? "bot" : "coding";
@@ -12,4 +13,20 @@ export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undef
 
 export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | undefined, cwd: string): SessionOwner {
 	return header?.owner ?? { kind: "project", id: cwd };
+}
+
+/**
+ * 一次列举要的 bot 事实：`kind` 与 `owner` 都指向 bot 时才算 bot 会话。
+ *
+ * 名字在这里读（daemon 侧），不交给客户端 —— 设计见
+ * `docs/superpowers/specs/2026-11-28-bot-lane-design.md` 的「行上的名字归属」。
+ * `kind`/`owner` 互相印证：只有一半标记的旧行仍按普通会话处理，不猜。
+ */
+export function botAgentFacts(
+	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
+): { bot: true; botName?: string } | null {
+	const owner = header?.owner;
+	if (sessionKindOf(header) !== "bot" || owner?.kind !== "bot") return null;
+	const name = botNameForListing(owner.id);
+	return name ? { bot: true, botName: name } : { bot: true };
 }

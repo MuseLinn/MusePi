@@ -4,9 +4,10 @@
  * The daemon owns the fact: every `session.list` row carries `agentRole`
  * (`{ id, name? }`), derived from the transcript's own identity — a main
  * workbench session is the `coder`, a task subagent keeps its definition name,
- * an advisor transcript is the `advisor`. `id` is the contract (it becomes the
- * `data-agent-role` hook); the readable name is localized here, so the two
- * never collapse into one string.
+ * an advisor transcript is the `advisor`, and a bot session is the `bot` with
+ * its name resolved daemon-side at listing time. `id` is the contract (it
+ * becomes the `data-agent-role` hook); the readable name is localized here, so
+ * the two never collapse into one string.
  *
  * The card and the agent tab read it through {@link useAgentRole} with a
  * synchronous fallback: the workbench's own `coder`, or `advisor` when the app

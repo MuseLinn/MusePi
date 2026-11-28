@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { botsDir, botWorkspaceRoot, listBots, readBot, readBotPersona, resolveBotWorkspace, writeBot } from "./store";
+import {
+	botNameForListing,
+	botsDir,
+	botWorkspaceRoot,
+	listBots,
+	readBot,
+	readBotPersona,
+	resolveBotWorkspace,
+	writeBot,
+} from "./store";
 
 function tempAgentDir(): string {
 	return mkdtempSync(join(tmpdir(), "bots-"));
@@ -49,6 +58,26 @@ describe("bots store", () => {
 	it("refuses an id that would escape the bots directory", () => {
 		const agentDir = tempAgentDir();
 		expect(() => writeBot({ id: "../escape", name: "x" }, agentDir)).toThrow(/invalid bot id/i);
+	});
+});
+
+describe("bot name for listing", () => {
+	it("returns the name and holds it for the TTL, then picks up a rename", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		expect(botNameForListing("marvin", agentDir, 1_000)).toBe("Marvin");
+
+		// A rename inside the TTL keeps the polled name: the list is not a
+		// per-row disk read.
+		writeBot({ id: "marvin", name: "Marvin Prime" }, agentDir);
+		expect(botNameForListing("marvin", agentDir, 3_999)).toBe("Marvin");
+
+		// Past it the next poll sees the new name.
+		expect(botNameForListing("marvin", agentDir, 4_001)).toBe("Marvin Prime");
+	});
+
+	it("returns null for a bot that does not exist", () => {
+		expect(botNameForListing("nobody", tempAgentDir(), 1_000)).toBeNull();
 	});
 });
 

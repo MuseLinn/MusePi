@@ -126,7 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
-import { sessionKindOf, sessionOwnerOf } from "../session/session-kind";
+import { botAgentFacts, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -2665,9 +2665,11 @@ export class DaemonServer {
 						/** 顾问 transcript 行:GUI 渲染顾问标记且保持只读。 */
 						advisor: r.advisor === true,
 						/** 这段会话的 agent 坐在哪个角色里(`coder` 工作台 / `subagent`
-						 *  任务子代理 / `advisor` 顾问记录):`id` 是契约,可读名由客户端
-						 *  本地化。无角色信息的历史会话回退 `coder`。 */
-						agentRole: agentRoleOf(r),
+						 *  任务子代理 / `advisor` 顾问记录 / `bot` bot 会话):`id` 是契约,
+						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
+						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
+						 *  回退 `coder`。 */
+						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r) }),
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,

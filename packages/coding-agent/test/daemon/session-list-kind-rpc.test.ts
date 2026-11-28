@@ -6,6 +6,9 @@
  *   per bot.
  * - `session.list` reports `kind: "bot"` and owner `{kind:"bot",id}`, while a
  *   plain session stays `coding` with its cwd as the project owner.
+ * - the same row carries `agentRole: {id:"bot", name}` (the name read
+ *   daemon-side, refreshed after the short listing cache expires), and a plain
+ *   row carries `{id:"coder"}`.
  * - `workspace.list` backfills a plain session's cwd as an implicit project but
  *   never the bot's identity directory (I1).
  * - A bot create does not inherit project directories registered for the
@@ -120,6 +123,7 @@ describe("session lane over RPC", () => {
 			id: string;
 			kind: string;
 			owner: { kind: string; id: string };
+			agentRole: { id: string; name?: string };
 		}>;
 		expect(list.find(r => r.id === created.sessionId)).toMatchObject({
 			kind: "bot",
@@ -129,6 +133,33 @@ describe("session lane over RPC", () => {
 			kind: "coding",
 			owner: { kind: "project", id: tmp },
 		});
+
+		// The bot's readable name is resolved daemon-side into the row, so a
+		// polling client never fetches it per session (and never shows a stale
+		// one after a rename).
+		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({ id: "bot", name: "Marvin" });
+		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
+	}, 30000);
+
+	it("follows a bot rename in the listing once the name cache expires", async () => {
+		const { call, agentDir } = await daemonRpc();
+		writeBot({ id: "zaphod", name: "Zaphod" }, agentDir);
+		const created = await call("session.create", { botId: "zaphod", modelPattern: "mock/mock-model" });
+
+		const roleOf = async () => {
+			const rows = (await call("session.list", { sessionId: created.sessionId })) as Array<{
+				agentRole: { id: string; name?: string };
+			}>;
+			return rows[0]?.agentRole;
+		};
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
+
+		writeBot({ id: "zaphod", name: "Zaphod Beeblebrox" }, agentDir);
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
+
+		// The cache TTL is a few seconds; past it the next poll is a fresh read.
+		await Bun.sleep(3_100);
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod Beeblebrox" });
 	}, 30000);
 
 	it("does not backfill a bot's identity directory as an implicit project", async () => {
