@@ -126,7 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
-import { sessionOwnerOf } from "../session/session-kind";
+import { sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -149,6 +149,7 @@ import type { CordisDynamicPluginRuntime } from "./cordis-dynamic-plugins";
 import { writeProjectMirror } from "./creation";
 import { DaemonHostContext, mountRegistryServices } from "./host-context";
 import { catchupPlan, catchupRecordsPlan } from "./journal";
+import { projectOnlySessions } from "./session-list-kind";
 
 /**
  * TUI parity for daemon sessions: merge project/global SYSTEM.md and
@@ -1134,7 +1135,7 @@ export class DaemonServer {
 			new WorkspaceService({
 				registry: options.workspaceRegistry ?? new WorkspaceRegistry(),
 				knownSessionCwds: async () => {
-					const rows = await this.#host.knownSessions();
+					const rows = projectOnlySessions(await this.#host.knownSessions());
 					return [
 						...new Set(
 							rows.map(row => row.cwd).filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0),
@@ -2538,6 +2539,9 @@ export class DaemonServer {
 				if (p.additionalDirectories !== undefined && !Array.isArray(p.additionalDirectories)) {
 					throw new Error("additionalDirectories must be an array.");
 				}
+				// A bot's identity owns its workspace: project roots registered for
+				// the daemon's own cwd must not be merged into its session.
+				if (p.botId) return this.#host.createSession(p);
 				const cwd = path.resolve(p.cwd ?? this.#host.cwd());
 				const requestedDirs = p.additionalDirectories ?? [];
 				// Caller-supplied roots are strict: a missing path is a request
@@ -2654,8 +2658,8 @@ export class DaemonServer {
 					return {
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: r.kind === "bot" ? "bot" : "coding",
-						owner: r.owner ?? sessionOwnerOf(undefined, r.cwd),
+						kind: sessionKindOf(r),
+						owner: sessionOwnerOf(r, r.cwd),
 						/** 子代理 transcript 行:GUI 渲染为父会话下的层级子行。 */
 						subagent: r.subagent === true,
 						/** 顾问 transcript 行:GUI 渲染顾问标记且保持只读。 */
@@ -2847,8 +2851,8 @@ export class DaemonServer {
 					.map(r => ({
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: r.kind === "bot" ? "bot" : "coding",
-						owner: r.owner ?? sessionOwnerOf(undefined, r.cwd),
+						kind: sessionKindOf(r),
+						owner: sessionOwnerOf(r, r.cwd),
 						timestamp: new Date(r.createdAt).toISOString(),
 						model: r.model ?? undefined,
 						messageCount: r.messageCount,

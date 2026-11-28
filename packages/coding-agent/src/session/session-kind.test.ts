@@ -30,4 +30,8 @@ describe("sessionOwnerOf", () => {
 	it("never turns an empty project id into a bot owner", () => {
 		expect(sessionOwnerOf({}, "")).toEqual({ kind: "project", id: "" });
 	});
+
+	it("treats a null owner (a row with no recorded owner) as the project", () => {
+		expect(sessionOwnerOf({ owner: null }, "/work/api")).toEqual({ kind: "project", id: "/work/api" });
+	});
 });

@@ -10,6 +10,6 @@ export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undef
 	return header?.kind === "bot" ? "bot" : "coding";
 }
 
-export function sessionOwnerOf(header: Pick<SessionHeader, "owner"> | null | undefined, cwd: string): SessionOwner {
+export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | undefined, cwd: string): SessionOwner {
 	return header?.owner ?? { kind: "project", id: cwd };
 }
