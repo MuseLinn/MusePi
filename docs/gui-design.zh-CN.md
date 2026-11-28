@@ -1012,7 +1012,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 - **弯折层**：工具类把承载面的 `backdrop-filter` 迁到专门的 `::before`（`isolation: isolate` 下 z-index −1）；元素自身只保留半透明Tint，文字与控件保持锐利，只有背景采样被弯折。
 - **位移滤镜**：`ensureLiquidGlass()` 注入 0×0 SVG，`feImage` → `feDisplacementMap`（R/B 通道，scale 24，20% 外扩）。位移图在运行时以 256×256 canvas 生成——内部全为中性灰（#808080 = 不移位），仅边缘 ramp 内沿径向外弯（t² 缓动，角上 14 px）。不打包图片资源；`slice` 保证非方形承载面的边缘仍呈圆形。
-- **边缘高光**：`::after` 用 `mask-composite: exclude` 画 1.5 px 渐变环。
+- **边缘高光**：`::after` 用 inset 阴影画亮边——上下 2 px 实心带、一层柔和 spill、左右 1 px 侧线与外侧发丝线。inset 阴影跟随 border-radius，所以亮边会顺着圆角弧线走；被替换掉的两条矩形渐变溢出在圆角处是直着撞上弧线再被裁掉的，这正是「玻璃边缘和承载面边界对不上」的来源。
 - **安全门**：warp 的 `filter: url(#…)` 只在 `html.gui-liquid-glass-ready` 下生效，由模块在 SVG 进入 DOM 后置位——Chromium 会隐藏滤镜引用了不存在 id 的元素，所以注入失败时降级为普通磨砂而不是把承载面清空。非 Chromium 引擎跳过效果，渲染同样的磨砂回退。
 
 ## 5ah. 尾部预留移进滚动容器 + 边缘渐变革新（2026-10-22）

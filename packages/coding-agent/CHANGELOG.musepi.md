@@ -4,6 +4,18 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 改进
+
+- **右侧面板收起/展开提示显示当前实际键位**：右侧栏的收起按钮不再只靠原生 `title`，悬停或键盘聚焦时用与 rail 相同的浮层显示「收起右侧面板 / 展开右侧面板」，并在下方列出该动作当前生效的键帽（Windows 为 Ctrl / E，macOS 为 ⌘ / E）。键位来自可自定义的快捷键注册表，改键后提示同步更新，不写死组合键。
+  - EN: The right panel's collapse/expand control now shows the binding you actually have. Hovering or focusing it opens the same rail hint used elsewhere with the action label and its live keycaps (Ctrl / E on Windows, ⌘ / E on macOS), read from the editable shortcut registry, so a rebound chord updates the hint instead of leaving a hardcoded one behind.
+
+### 修复
+
+- **侧栏与聊天卡之间的握把回到两张卡的正中**：握把的命中带按「keeper 右边 + 半个 gutter」定位，而聊天卡实际隔着两层 gutter（会话表面的窗口 gutter + 卡自身的 card gutter），于是握把中心偏向侧栏 4px。现在按完整 gutter 定位，与右侧面板按实测中点定位的规则一致；对齐探针补上了真实的两层外层结构，避免只有一个 gutter 的假象再次让偏差通过。
+  - EN: The sidebar/chat splitter grip now sits in the middle of the two cards. Its band was anchored half a gutter past the keeper while the chat card is two gutters away (the surface's window gutter plus the card's own gutter), so the pill sat 4px toward the sidebar. It is anchored a full gutter out now, matching the right panel's measured midpoint, and the alignment probe reproduces the real two-layer chain so a one-gutter fixture can no longer make the offset look centred.
+- **玻璃亮边沿圆角走，不再在角上被裁断**：输入框等玻璃面板上下两条亮边原是矩形线性渐变，被圆角裁切后在角弧处直接断掉，看起来像玻璃边缘和面板边界没对上。现在改用 inset 阴影画实心亮带与柔和 spill，阴影跟随 border-radius，亮边顺着圆角连续收束；左右侧线、外侧发丝线和整体高度保持不变。
+  - EN: A glass pane's lit edges now follow its corners. The top and bottom bands were rectangular linear gradients, so the rounded clip cut them off at the corner arc and the glass edge looked detached from the pane boundary. They are inset shadows now — a crisp band plus a soft spill — and inset shadows follow the border-radius, so the light runs continuously around the arc. The side lines, outer hairlines and overall height are unchanged.
+
 ## [0.7.9] - 2026-11-28
 
 ### 改进

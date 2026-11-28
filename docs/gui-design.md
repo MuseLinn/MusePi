@@ -1081,7 +1081,7 @@ Frosted glass blurs the backdrop; liquid glass also bends it at the rim. Applied
 
 - **Warp layer**: the utility relocates the pane's `backdrop-filter` onto a dedicated `::before` (z-index −1 under `isolation: isolate`); the element keeps only its translucent tint, so text and controls stay sharp while the backdrop sample bends.
 - **Displacement filter**: `ensureLiquidGlass()` injects a 0×0 SVG with `feImage` → `feDisplacementMap` (R/B channels, scale 24, 20% overscan). The map is generated at runtime on a 256×256 canvas — neutral grey (#808080 = no displacement) across the interior, bending outward along the radial only inside the rim ramp (t² eased, 14 px at the corner). No bundled image asset; `slice` keeps the rim circular on non-square panes.
-- **Rim highlight**: `::after` draws a 1.5 px gradient ring via `mask-composite: exclude`.
+- **Rim highlight**: `::after` paints the lit edges as inset shadows (2 px band + soft spill), which follow the border-radius through the corner arcs; the rectangular gradients they replaced were cut off at the arc and read as detached from the boundary.
 - **Safety gate**: the warp `filter: url(#…)` only applies under `html.gui-liquid-glass-ready`, armed by the module after the SVG is in the DOM — Chromium hides an element whose filter references a missing id, so a failed injection degrades to plain frosted glass instead of blanking the pane. Non-Chromium engines skip the effect and render the same frosted fallback.
 
 ## 5ah. Tail reservation inside the scroller + edge fade bands (2026-10-22)

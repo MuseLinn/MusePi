@@ -5,7 +5,22 @@ import { placeTooltip, TOOLTIP_SHOW_DELAY_MS, TOOLTIP_TOUCH_DELAY_MS } from "../
 
 const TOUCH_TRAVEL = 10;
 
-type RailTooltipDetails = { anchor: HTMLElement; label: string; description?: string; extra?: string | null };
+/**
+ * The rail's one hint surface: a label, an optional description/extra line, and
+ * — for an action that has a shortcut — the live keycaps. Callers pass
+ * `keys={bindingKeys(id)}` from the shortcut registry, never a literal chord:
+ * the panel toggle is rebindable, and a hardcoded hint would describe a binding
+ * the user no longer has. The keycaps reuse `.gui-shortcut-key`, so a hint and
+ * the shortcuts table draw the same chip.
+ */
+
+type RailTooltipDetails = {
+	anchor: HTMLElement;
+	label: string;
+	description?: string;
+	extra?: string | null;
+	keys?: readonly string[];
+};
 type TouchTooltip = RailTooltipDetails & { pointerId: number; x: number; y: number };
 
 export function RailTooltip({
@@ -13,12 +28,15 @@ export function RailTooltip({
 	label,
 	description,
 	extra,
+	keys,
 	suppressed,
 }: {
 	anchor: HTMLElement | null;
 	label?: string;
 	description?: string;
 	extra?: string | null;
+	/** One chip per key of the action's live binding (see bindingKeys). */
+	keys?: readonly string[];
 	suppressed: boolean;
 }): React.ReactNode {
 	const tooltipId = useId();
@@ -30,12 +48,13 @@ export function RailTooltip({
 	const [touchTip, setTouchTip] = useState<TouchTooltip | null>(null);
 	const [hoveredTip, setHoveredTip] = useState<RailTooltipDetails | null>(null);
 	const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-	const currentTip = anchor && label ? { anchor, label, description, extra } : null;
+	const currentTip = anchor && label ? { anchor, label, description, extra, keys } : null;
 	const retainedTip = touchTip ?? currentTip ?? hoveredTip;
 	const activeAnchor = retainedTip?.anchor ?? null;
 	const activeLabel = retainedTip?.label;
 	const activeDescription = touchTip ? undefined : retainedTip?.description;
 	const activeExtra = touchTip ? null : retainedTip?.extra;
+	const activeKeys = touchTip ? undefined : retainedTip?.keys;
 	const visible = !suppressed && (touchTip !== null || shown || hoveredTip !== null);
 	const labelText = touchTip?.label ?? (activeLabel ? t(activeLabel as TranslationKey) : undefined);
 
@@ -72,7 +91,7 @@ export function RailTooltip({
 			document.removeEventListener("pointerout", onPointerOut, true);
 			document.removeEventListener("mouseout", onPointerOut, true);
 		};
-	}, [anchor, description, extra, label]);
+	}, [anchor, description, extra, label, keys]);
 
 	useEffect(() => {
 		const clearTouchTimer = (): void => {
@@ -205,7 +224,7 @@ export function RailTooltip({
 			document.removeEventListener("wheel", place, true);
 			window.removeEventListener("resize", place);
 		};
-	}, [activeAnchor, activeDescription, activeExtra, activeLabel, visible]);
+	}, [activeAnchor, activeDescription, activeExtra, activeLabel, activeKeys, visible]);
 
 	useEffect(() => {
 		if (!activeAnchor || !visible || !activeLabel) return;
@@ -236,7 +255,22 @@ export function RailTooltip({
 			}}
 			role="tooltip"
 		>
-			<span className="gui-rail-tooltip-label">{labelText}</span>
+			{/* With keycaps the hint is ONE line — label left, chips right — as a
+			 *  shortcut hint reads; without them the label keeps the column. */}
+			{activeKeys && activeKeys.length > 0 ? (
+				<span className="gui-rail-tooltip-row">
+					<span className="gui-rail-tooltip-label">{labelText}</span>
+					<span className="gui-rail-tooltip-keys" aria-hidden="true">
+						{activeKeys.map((key, index) => (
+							<kbd key={`${key}-${index}`} className="gui-shortcut-key">
+								{key}
+							</kbd>
+						))}
+					</span>
+				</span>
+			) : (
+				<span className="gui-rail-tooltip-label">{labelText}</span>
+			)}
 			{activeDescription ? (
 				<span className="gui-rail-tooltip-desc">{t(activeDescription as TranslationKey)}</span>
 			) : null}

@@ -684,6 +684,22 @@
 	font-size: 0.6875rem;
 	color: var(--color-text-faint);
 }
+/* Live keycaps for an action's current binding (the right-panel toggle's
+ * collapse/expand hint). They reuse the shared `.gui-shortcut-key` chip, so a
+ * hint and the shortcuts table draw the same keycap. Label and chips share one
+ * line, label left and chips right, the way a shortcut hint reads. */
+.gui-rail-tooltip-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.gui-rail-tooltip-keys {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	flex: none;
+}
 
 /* Secondary-surface overflow menu ("…" button) — rail 过载治理.
  *

@@ -16,6 +16,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { restrictToYAxis } from "../lib/dnd-axis";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import type { RpcClient } from "../lib/rpc";
+import { bindingKeys } from "../lib/shortcut-registry";
 import {
 	RIGHT_RAIL_SLOT,
 	SlotComponentHost,
@@ -292,6 +293,12 @@ export function RightRail({
 	// One hover tooltip for the whole rail (a single portal, not one per
 	// icon): tracks the hovered button + which surface it is.
 	const [tip, setTip] = useState<{ anchor: HTMLElement; id: string } | null>(null);
+	// The collapse/expand control is not a registry surface, so its hint is the
+	// action label plus the LIVE binding: the panel toggle is
+	// rebindable, and a hardcoded chord would lie after a change in 设置 →
+	// 快捷键. The anchor is its own state because hovering it must replace — not
+	// stack with — a surface tooltip.
+	const [collapseAnchor, setCollapseAnchor] = useState<HTMLElement | null>(null);
 
 	// Nav-axis overflow measure: enable edge feathering only while the icon
 	// column actually scrolls (short windows); a permanent mask would dim
@@ -491,8 +498,14 @@ export function RightRail({
 					type="button"
 					className="gui-right-rail-btn gui-right-rail-collapse"
 					data-collapsed={rightPanelOpen ? "false" : "true"}
-					title={rightPanelOpen ? t("tools.collapse") : t("tools.expand")}
 					aria-label={rightPanelOpen ? t("general.collapseRightPanel") : t("general.expandRightPanel")}
+					onPointerEnter={event => setCollapseAnchor(event.currentTarget)}
+					onPointerLeave={event => {
+						const left = event.currentTarget;
+						setCollapseAnchor(current => (current === left ? null : current));
+					}}
+					onFocus={event => setCollapseAnchor(event.currentTarget)}
+					onBlur={() => setCollapseAnchor(null)}
 					onClick={() => onToggleRightPanel?.()}
 				>
 					<MorphIcon
@@ -506,10 +519,23 @@ export function RightRail({
 				<SlotComponentHost rpc={rpc} slot={RIGHT_RAIL_SLOT} sessionId={sessionId} cwd={cwd} />
 			</div>
 			<RailTooltip
-				anchor={tip?.anchor ?? null}
-				label={tip ? surfaceById(tip.id)?.label : undefined}
-				description={tip ? surfaceById(tip.id)?.description : undefined}
-				extra={tip?.id === "git" && gitChanges ? t("general.changedFilesWithCount", { count: gitChanges }) : null}
+				anchor={collapseAnchor ?? tip?.anchor ?? null}
+				label={
+					collapseAnchor
+						? rightPanelOpen
+							? t("general.collapseRightPanel")
+							: t("general.expandRightPanel")
+						: tip
+							? surfaceById(tip.id)?.label
+							: undefined
+				}
+				description={collapseAnchor ? undefined : tip ? surfaceById(tip.id)?.description : undefined}
+				extra={
+					collapseAnchor || tip?.id !== "git" || !gitChanges
+						? null
+						: t("general.changedFilesWithCount", { count: gitChanges })
+				}
+				keys={collapseAnchor ? bindingKeys("toggle-panel") : undefined}
 				suppressed={dragging}
 			/>
 			{hideMenu && (

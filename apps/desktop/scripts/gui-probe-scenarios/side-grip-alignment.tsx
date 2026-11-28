@@ -6,6 +6,7 @@
  * centre, which is the only triple that answers "is the handle on the divider".
  */
 import type { CSSProperties, ReactNode } from "react";
+import { SplitterGrip } from "../../src/components/SplitterGrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -34,12 +35,20 @@ const shell = (railExpanded = false, sideWidth = 256, wideRail = false): ReactNo
 			data-panel="home"
 		>
 			<div className="gui-resize-x gui-resize-x--side" role="separator" aria-orientation="vertical">
-				<span className="gui-split-grip" />
+				<SplitterGrip />
 			</div>
 			<aside className="gui-pane-side" style={{ width: sideWidth }} />
 		</div>
 		<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
-			<div className="gui-chat-column" style={{ flex: 1 }} />
+			{/* The REAL chain: ChatView's `gui-chat-surface` carries the window
+			 * gutter as an inline margin, and the card (`gui-chat-column`) carries
+			 * the card gutter inside it. Mounting the column directly under
+			 * `gui-chat-col` (as this fixture used to) left only ONE gutter between
+			 * the cards, so a band anchored half a gutter past the keeper measured
+			 * "centred" here while it sat 4px toward the sidebar in the app. */}
+			<div className="gui-chat-surface flex min-h-0 flex-1 flex-col" style={{ margin: "var(--gui-card-gutter)" }}>
+				<div className="gui-chat-column" style={{ flex: 1 }} />
+			</div>
 		</div>
 	</div>
 );
@@ -67,6 +76,10 @@ function geometry(body: ParentNode, railExpanded: boolean) {
 		// cards. Anchoring to either edge reads as "inside the panel" or "inside
 		// the chat", which is the reported misplacement.
 		gapMid,
+		// The gap is TWO gutters (surface + card). A fixture that reproduces only
+		// one would make a half-gutter offset look centred, which is how the
+		// 4px sidebar bias survived.
+		gap: chatLeft === null ? null : round(chatLeft - round(pb.right - rb.left)),
 		// Where the seam actually is: the pane's right edge.
 		gripCentre: round(gb.left + gb.width / 2 - rb.left),
 		pillCentre: round(lb.left + lb.width / 2 - rb.left),
@@ -88,6 +101,9 @@ function measuredGeometry(body: ParentNode, railExpanded: boolean) {
 	if (!value) throw new Error("side grip geometry is incomplete");
 	if (value.offsetFromSeam === null || Math.abs(value.offsetFromSeam) > 1) {
 		throw new Error(`side grip is off the card seam by ${value.offsetFromSeam}px`);
+	}
+	if (value.gap !== null && Math.abs(value.gap - 16) > 0.5) {
+		throw new Error(`fixture gap is ${value.gap}px; the real shell gives two 8px gutters`);
 	}
 	if (Math.abs(value.gripCentre - value.pillCentre) > 1) throw new Error("grip pill is not centred in its band");
 	return value;

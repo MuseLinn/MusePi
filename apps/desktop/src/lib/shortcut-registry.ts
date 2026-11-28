@@ -12,7 +12,7 @@
  * a plain rebinding cannot express safely.
  */
 
-import { shortcutLabel } from "./shortcuts";
+import { isMac, shortcutLabel } from "./shortcuts";
 
 export interface ShortcutEntry {
 	id: string;
@@ -298,6 +298,28 @@ export function bindingLabel(id: string): string {
 	// shortcutLabel maps ⌘/⇧/⌥ to Ctrl/Shift/Alt off-macOS; swap the glyphs
 	// that need word forms (↩ → Enter) and keep ranges (⌘1–8) as-is.
 	return shortcutLabel(binding).replace("↩", "Enter");
+}
+
+/**
+ * One keycap per key of a binding — the array form a tooltip renders as
+ * separate chips, next to the joined string `bindingLabel` returns for a
+ * single chip. Platform-aware through the same glyph rule: `⌘⇧B` becomes
+ * ["Ctrl", "Shift", "B"] off macOS and ["⌘", "⇧", "B"] on it.
+ */
+export function bindingKeys(id: string): string[] {
+	const binding = getBinding(id);
+	if (binding === "") return [];
+	if (binding === "⎋") return ["Esc"];
+	const keys: string[] = [];
+	if (binding.includes("⌘")) keys.push(shortcutLabel("⌘"));
+	if (binding.includes("⌥")) keys.push(isMac() ? "⌥" : "Alt");
+	if (binding.includes("⇧")) keys.push(isMac() ? "⇧" : "Shift");
+	// Everything after the modifier run: "B", ",", "tab", "1–8", "↩", "F2".
+	const rest = binding.replace(/[⌘⌥⇧]/g, "");
+	if (rest !== "") {
+		keys.push(rest === "↩" ? "Enter" : rest === "tab" ? "Tab" : rest.length === 1 ? rest.toUpperCase() : rest);
+	}
+	return keys;
 }
 
 /** Minimal keydown shape — satisfied by both DOM and React synthetic events. */

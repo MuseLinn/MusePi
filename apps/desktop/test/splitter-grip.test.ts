@@ -172,10 +172,23 @@ describe("sidebar seam geometry", () => {
 		const band = rule(read(SETTINGS), ".gui-resize-x--side {");
 		expect(band, ".gui-resize-x--side rule missing").not.toBeNull();
 
-		// The keeper's right edge is the panel card's right edge. The chat card
-		// adds one gutter, so the midpoint is half a gutter beyond the keeper.
+		// The keeper's right edge is the panel card's right edge. The chat card is
+		// TWO gutters away — the surface's window gutter plus the column's card
+		// gutter — so the seam's midpoint is a FULL gutter past the keeper. Half a
+		// gutter (the old value) put the pill 4px toward the sidebar.
 		const left = band?.match(/left:\s*([^;]+);/)?.[1] ?? "";
-		expect(left).toBe("calc(100% + var(--gui-card-gutter) / 2)");
+		expect(left).toBe("calc(100% + var(--gui-card-gutter))");
+	});
+
+	test("the chat card really keeps two gutters from the sidebar card", () => {
+		// The seam formula above is only correct while the chat side contributes
+		// two: the surface's inline window gutter (ChatView) and the card gutter
+		// on the column. If either is folded away, the grip would be off-centre
+		// again — so the chain is asserted here, not just assumed.
+		expect(read(CHAT)).toMatch(/\.gui-chat-column,[^{]*\{[^}]*margin:\s*var\(--gui-card-gutter\)/);
+		expect(read("apps/desktop/src/components/ChatView.tsx")).toMatch(
+			/className="gui-chat-surface[^"]*"[\s\S]{0,400}?margin:\s*"var\(--gui-card-gutter\)"/,
+		);
 	});
 
 	test("the right-panel band escapes the clip and sits ON the seam", () => {

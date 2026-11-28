@@ -5022,12 +5022,15 @@
 	 *
 	 * The band is a child of `.gui-side-keeper`, whose right edge IS the panel
 	 * card's right edge (the docked pane keeps its left gutter and drops its
-	 * right one, see gui-side-panel.css), and the chat card adds one gutter on
-	 * its left. So the gap's midpoint is `100% + gutter / 2` of the keeper — no
-	 * rail width, no side width, no constant. The earlier shell-level formula
-	 * re-derived that edge from tokens and needed a "+10px" fudge, which is
-	 * exactly what kept it off-centre. */
-	left: calc(100% + var(--gui-card-gutter) / 2);
+	 * right one, see gui-side-panel.css). The chat card is TWO gutters away,
+	 * not one: `.gui-chat-surface` carries the window gutter (its inline
+	 * margin) and `.gui-chat-column` carries the card gutter inside it. The
+	 * gap is 2 × gutter, so its midpoint is a FULL gutter past the keeper —
+	 * the earlier `gutter / 2` assumed one gutter and left the pill 4px toward
+	 * the sidebar ("偏向左侧面板"). The right panel never had this bug because
+	 * `panelSeamX` measures both card edges; this side now uses the same
+	 * midpoint. */
+	left: calc(100% + var(--gui-card-gutter));
 	transform: translateX(-50%);
 	width: 12px;
 	/* Same vertical box as the docked pane card (its margins). */

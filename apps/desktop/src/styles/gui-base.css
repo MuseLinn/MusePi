@@ -243,36 +243,25 @@ html.gui-liquid-glass-ready .gui-liquid-glass::before {
 	border-radius: inherit;
 	pointer-events: none;
 	/* The spill rides this layer because the warp layer (::before) blurs
-	 * everything painted under it; a 2px plateau at the band's full strength
-	 * plus the flare is what the reference material carries along both lit
-	 * edges, and the 1px crisp core is the inset shadow below. */
-	background:
-		linear-gradient(
-			to bottom,
-			var(--glass-pane-band) 0,
-			var(--glass-pane-band) 2px,
-			color-mix(in srgb, var(--glass-pane-band) 35%, transparent)
-				calc(var(--glass-pane-spill) * 0.5),
-			transparent var(--glass-pane-spill)
-		),
-		linear-gradient(
-			to top,
-			var(--glass-pane-band) 0,
-			var(--glass-pane-band) 2px,
-			color-mix(in srgb, var(--glass-pane-band) 35%, transparent)
-				calc(var(--glass-pane-spill) * 0.5),
-			transparent var(--glass-pane-spill)
-		);
-	/* Two lit edges against thin dark sides, nothing around the corners:
-	 * the side lines and bands taper through the arcs, and each outer shadow
-	 * only shows along the edge it is offset away from. */
+	 * everything painted under it.
+	 *
+	 * It is drawn as INSET SHADOWS, not as two linear gradients. A gradient is a
+	 * rectangle: clipped by the pane's border-radius it still ran straight into
+	 * the corner arc and stopped there, so the lit edge visibly did not follow
+	 * the boundary (the reported "边界与玻璃样式对不上"). An inset shadow
+	 * follows the border-radius, so the 2px crisp core and the soft flare both
+	 * curve around the corner exactly as the rim does. */
 	box-shadow:
 		inset 1px 0 0 var(--glass-pane-side),
 		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 2px 0 var(--glass-pane-band),
+		inset 0 -2px 0 var(--glass-pane-band),
 		0 -0.5px 0 0 var(--glass-pane-hairline),
-		0 0.5px 0 0 var(--glass-pane-hairline);
+		0 0.5px 0 0 var(--glass-pane-hairline),
+		inset 0 4px calc(var(--glass-pane-spill) * 0.5) calc(var(--glass-pane-spill) * -0.5)
+			color-mix(in srgb, var(--glass-pane-band) 45%, transparent),
+		inset 0 -4px calc(var(--glass-pane-spill) * 0.5) calc(var(--glass-pane-spill) * -0.5)
+			color-mix(in srgb, var(--glass-pane-band) 45%, transparent);
 }
 
 /* Light scheme: macOS dims the backdrop behind the window with the
