@@ -40,6 +40,8 @@ import {
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
+import { pickBotSession } from "../bots/session-lookup";
+import { readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -1595,13 +1597,39 @@ export class DaemonSessionHost {
 		 *  (persistHeaderPatch 落 view-store 快照头),并镜像写
 		 *  `<cwd>/.musepi/project.json`。超 16KiB / 缺 version 在此拒绝。 */
 		projectMetadata?: Record<string, unknown>;
+		/** bot 车道：带 id 时一个 bot 只有一条连续对话，重复创建返回既有会话。 */
+		botId?: string;
 	}): Promise<{ sessionId: string }> {
 		// Reject invalid creation metadata BEFORE the (seconds-long) session
 		// bootstrap: the RPC must fail fast with the semantic message, not
 		// burn a full agent spin-up and then unwind.
 		const projectMetadata =
 			params.projectMetadata === undefined ? null : validateProjectMetadata(params.projectMetadata);
-		const cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
+		// The bot identity owns its session: resolve it before anything is
+		// created so an unknown id fails without minting one, and so a second
+		// create returns the first.
+		const bot = params.botId ? readBot(params.botId) : null;
+		if (params.botId && !bot) throw new Error(`Unknown bot: ${params.botId}`);
+		if (bot) {
+			const existing = this.#findBotSession(bot.id);
+			if (existing) return { sessionId: existing };
+		}
+		let cwd: string;
+		if (bot && params.cwd === undefined) {
+			const workspace = resolveBotWorkspace(bot);
+			if ("error" in workspace) throw new Error(workspace.error);
+			// The default path is ours to create; a folder the user named must
+			// already exist — never silently materialize it.
+			if (!bot.workspace?.trim()) {
+				fs.mkdirSync(workspace.path, { recursive: true });
+			} else if (!fs.existsSync(workspace.path)) {
+				throw new Error(`Bot workspace does not exist: ${workspace.path}`);
+			}
+			cwd = workspace.path;
+		} else {
+			cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
+		}
+		const agentPreset = bot?.preset ?? params.agentPreset;
 		const parentId = params.forkOf && this.#sessions.has(params.forkOf) ? params.forkOf : null;
 		// Lazy import keeps daemon startup cheap; createAgentSession owns the
 		// full agent runtime bootstrap (settings, extensions, storage).
@@ -1665,7 +1693,7 @@ export class DaemonSessionHost {
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(params.modelPattern ? { modelPattern: params.modelPattern } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
-				...(params.agentPreset ? { modeId: params.agentPreset } : {}),
+				...(agentPreset ? { modeId: agentPreset } : {}),
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
 			}),
 		);
@@ -1701,9 +1729,9 @@ export class DaemonSessionHost {
 		// load() 依赖该行已存在)。
 		this.#store.upsert(live.sessionId, live.view.snapshot(), parentId);
 		if (params.memoryMode) this.persistHeaderPatch(live.sessionId, { memoryMode: params.memoryMode });
-		if (params.agentPreset) {
-			live.agentPreset = params.agentPreset;
-			this.persistHeaderPatch(live.sessionId, { agentPreset: params.agentPreset });
+		if (agentPreset) {
+			live.agentPreset = agentPreset;
+			this.persistHeaderPatch(live.sessionId, { agentPreset });
 		}
 		// M3.2 双写:daemon 会话头(权威,经 view-store 列+快照头保留语义) +
 		// `<cwd>/.musepi/project.json` 镜像(恢复/分享/artifact-scan 关联源)。
@@ -1714,7 +1742,32 @@ export class DaemonSessionHost {
 				logger.warn("project metadata mirror write failed", { cwd, error: String(error) });
 			});
 		}
+		// The lane and its owner ride the persisted header through
+		// persistHeaderPatch (column + snapshot header); a later streaming
+		// persist re-injects them from the column.
+		if (bot) {
+			this.persistHeaderPatch(live.sessionId, { kind: "bot", owner: { kind: "bot", id: bot.id } });
+		}
 		return { sessionId: live.sessionId };
+	}
+
+	/** 一个 bot 只有一条连续对话：live 优先，其次已持久化的行。 */
+	#findBotSession(botId: string): string | null {
+		// The live snapshot header carries the owner only when the SDK wrote it;
+		// the persisted row is the authority for a session whose live view has
+		// no owner, so a live row never shadows a persisted one with null.
+		const owners = new Map<string, SessionOwner | null>();
+		for (const [id, live] of this.#sessions) {
+			const header = live.view.snapshot().header as { owner?: SessionOwner };
+			owners.set(id, header?.owner ?? null);
+		}
+		for (const row of this.#store.list()) {
+			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
+		}
+		return pickBotSession(
+			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
+			botId,
+		);
 	}
 
 	/**
