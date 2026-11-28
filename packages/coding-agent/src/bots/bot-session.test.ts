@@ -18,20 +18,43 @@ import { botWorkspaceDir, writeBot } from "./store";
 // package-root runs; doing it here as well keeps a repo-root run from falling
 // back to the shared %TEMP%/musepi-daemon — the running daemon's own store,
 // where a leftover bot row would make createSession return a dead session.
-const inheritedDaemonDir = process.env.MUSEPI_DAEMON_DIR;
-const ownDaemonDir = inheritedDaemonDir ? undefined : fs.mkdtempSync(path.join(os.tmpdir(), "bot-session-daemon-"));
-const daemonDir = inheritedDaemonDir ?? ownDaemonDir!;
+const previousDaemonDir = process.env.MUSEPI_DAEMON_DIR;
+if (previousDaemonDir !== undefined) {
+	const sharedDaemonDir = path.join(os.tmpdir(), "musepi-daemon");
+	if (
+		!pathIsWithin(os.tmpdir(), previousDaemonDir) ||
+		path.resolve(previousDaemonDir) === path.resolve(sharedDaemonDir)
+	) {
+		throw new Error(
+			`MUSEPI_DAEMON_DIR is ${previousDaemonDir}, not an isolated test dir; refusing to run bot session tests against it.`,
+		);
+	}
+}
+const ownDaemonDir =
+	previousDaemonDir === undefined ? fs.mkdtempSync(path.join(os.tmpdir(), "bot-session-daemon-")) : undefined;
+const daemonDir = ownDaemonDir ?? previousDaemonDir!;
 process.env.MUSEPI_DAEMON_DIR = daemonDir;
 const { DaemonSessionHost, JOURNAL_DIR } = await import("../daemon/session-host");
 
+if (ownDaemonDir) {
+	// session-host has frozen JOURNAL_DIR to this dir, so later suites in the
+	// same Bun process still need it to exist; reclaim it at exit rather than in
+	// afterAll, where deleting it would hand them a dead path.
+	process.on("exit", () => {
+		try {
+			fs.rmSync(ownDaemonDir, { recursive: true, force: true });
+		} catch {
+			// Windows may still hold SQLite/socket handles; the OS temp cleaner
+			// reclaims the rest.
+		}
+	});
+}
+
 afterAll(() => {
-	if (!ownDaemonDir) return;
-	try {
-		fs.rmSync(ownDaemonDir, { recursive: true, force: true });
-	} catch {
-		// Windows may still hold SQLite/socket handles; the OS temp cleaner
-		// reclaims the rest.
-	}
+	// Hand the process env back exactly as we found it: a later suite must not
+	// inherit a path this file owns.
+	if (previousDaemonDir === undefined) delete process.env.MUSEPI_DAEMON_DIR;
+	else process.env.MUSEPI_DAEMON_DIR = previousDaemonDir;
 });
 
 /** Same shape as `test/daemon/session-write-paths.test.ts` — a create needs a resolvable model. */
@@ -67,6 +90,12 @@ async function hostForTest(): Promise<{ host: DaemonHost; agentDir: string }> {
 	// resolution must not write mode templates into the developer's real config.
 	const configRoot = await isolateConfigRootForTest("bot-config-");
 	const agentDir = await isolateAgentDirForTest("bot-session-");
+	// Registered before the assertions: a failure below must still put both
+	// roots back for the rest of the file.
+	cleanups.push(async () => {
+		await restoreAgentDirForTest(agentDir);
+		await restoreConfigRootForTest(configRoot);
+	});
 	// createSession calls readBot/resolveBotWorkspace without an agent dir, so it
 	// must resolve to the isolated one — otherwise a create would materialize a
 	// workspace in the developer's real agent dir before any assertion could
@@ -75,11 +104,8 @@ async function hostForTest(): Promise<{ host: DaemonHost; agentDir: string }> {
 	expect(pathIsWithin(os.tmpdir(), agentDir)).toBe(true);
 	await Bun.write(path.join(agentDir, "models.yml"), MODELS_YML);
 	const host = new DaemonSessionHost();
-	cleanups.push(async () => {
-		host.dispose();
-		await restoreAgentDirForTest(agentDir);
-		await restoreConfigRootForTest(configRoot);
-	});
+	// afterEach drains in reverse, so the host disposes before the restore above.
+	cleanups.push(() => host.dispose());
 	return { host, agentDir };
 }
 

@@ -105,8 +105,11 @@ describe("bot workspace", () => {
 	it("refuses an explicit workspace inside the agent dir but outside the bot root", () => {
 		const agentDir = tempAgentDir();
 		const forbidden = join(agentDir, "presets");
+		// It must EXIST, or the missing-directory rule fires first and the
+		// agent-data guard this case names is never exercised.
+		mkdirSync(forbidden);
 		expect(resolveBotWorkspace({ id: "marvin", workspace: forbidden }, agentDir)).toEqual({
-			error: expect.stringContaining(forbidden),
+			error: `${forbidden} holds MusePi agent data, so a bot cannot work there`,
 		});
 	});
 
