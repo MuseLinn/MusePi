@@ -41,7 +41,7 @@ const OPTIONAL_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "wo
  * id 会成为目录名，所以只接受单段路径字符，且不许以 `.` 开头 —— 否则
  * `.`、`..` 这样的 id 就能指到别处。
  */
-function isValidBotId(id: string): boolean {
+export function isValidBotId(id: string): boolean {
 	return BOT_ID_PATTERN.test(id) && !id.startsWith(".");
 }
 
@@ -141,12 +141,17 @@ export function readBot(id: string, agentDir: string = getAgentDir()): BotIdenti
 const BOT_NAME_TTL_MS = 3_000;
 const botNameCache = new Map<string, { name: string | null; at: number }>();
 
-/** 列举时用的 bot 名（短 TTL 缓存）；没有这个 bot 时返回 null。 */
+/** 列举时用的 bot 名（短 TTL 缓存）；没有这个 bot 时返回 null。
+ *
+ *  非法 id 同样返回 null 而不是抛出：列举路径上一行坏数据（被手改过的
+ *  `bot.json` 之外的会话头）不该让整份列表失败，这与 {@link readBot} 把坏
+ *  记录降级为「没有」是同一个约定。 */
 export function botNameForListing(
 	id: string,
 	agentDir: string = getAgentDir(),
 	now: number = Date.now(),
 ): string | null {
+	if (!isValidBotId(id)) return null;
 	const key = `${agentDir}\u0000${id}`;
 	const hit = botNameCache.get(key);
 	if (hit && now - hit.at < BOT_NAME_TTL_MS) return hit.name;

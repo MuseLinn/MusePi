@@ -8,7 +8,8 @@
  *   plain session stays `coding` with its cwd as the project owner.
  * - the same row carries `agentRole: {id:"bot", name}` (the name read
  *   daemon-side, refreshed after the short listing cache expires), and a plain
- *   row carries `{id:"coder"}`.
+ *   row carries `{id:"coder"}`. A row whose owner id cannot be read still
+ *   lists, with the lane and no name.
  * - `workspace.list` backfills a plain session's cwd as an implicit project but
  *   never the bot's identity directory (I1).
  * - A bot create does not inherit project directories registered for the
@@ -18,12 +19,15 @@
  * so every case shares one view store, and a bot already created by an earlier
  * case would come back as an idle (non-live) session.
  */
+
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import { botWorkspaceDir, writeBot } from "../../src/bots/store";
+import { viewStorePath } from "../../src/daemon/view-store";
 import { isolateDaemonDirForTest } from "../helpers/daemon-dir";
 import { MODELS_YML } from "../helpers/daemon-models";
 import {
@@ -135,9 +139,42 @@ describe("session lane over RPC", () => {
 		});
 
 		// The bot's readable name is resolved daemon-side into the row, so a
-		// polling client never fetches it per session (and never shows a stale
-		// one after a rename).
+		// polling client never fetches it per session.
 		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({ id: "bot", name: "Marvin" });
+		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
+	}, 30000);
+
+	it("keeps a bot row usable when its owner id cannot be read", async () => {
+		const { call, agentDir } = await daemonRpc();
+		// Its own bot id: this daemon's store is shared with the earlier case,
+		// and reusing `marvin` would return that (non-live) session, which the
+		// listing prunes as a ghost before any role is read.
+		writeBot({ id: "arthur", name: "Arthur" }, agentDir);
+		const good = await call("session.create", { botId: "arthur", modelPattern: "mock/mock-model" });
+		const plain = await call("session.create", { modelPattern: "mock/mock-model" });
+
+		// A hand-edited transcript can carry an owner id the bot store refuses
+		// (this one would escape `bots/`) while the lane still says `bot`.
+		// Corrupt the persisted row the way a damaged store would arrive, then
+		// read the list back: the bad row loses its name, not the listing.
+		const db = new Database(viewStorePath(JOURNAL_DIR));
+		try {
+			db.run("UPDATE sessions SET owner = ? WHERE session_id = ?", [
+				JSON.stringify({ kind: "bot", id: "../escape" }),
+				good.sessionId,
+			]);
+		} finally {
+			db.close();
+		}
+
+		const list = (await call("session.list", {})) as Array<{
+			id: string;
+			kind: string;
+			agentRole: { id: string; name?: string };
+		}>;
+		expect(list.find(r => r.id === good.sessionId)?.kind).toBe("bot");
+		expect(list.find(r => r.id === good.sessionId)?.agentRole).toEqual({ id: "bot" });
+		// The rest of the listing is untouched.
 		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
 	}, 30000);
 
@@ -155,6 +192,8 @@ describe("session lane over RPC", () => {
 		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
 
 		writeBot({ id: "zaphod", name: "Zaphod Beeblebrox" }, agentDir);
+		// Inside the TTL the listing still carries the old name, which is the
+		// documented trade: a rename reaches the sidebar one cache window later.
 		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
 
 		// The cache TTL is a few seconds; past it the next poll is a fresh read.

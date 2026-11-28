@@ -79,6 +79,15 @@ describe("bot name for listing", () => {
 	it("returns null for a bot that does not exist", () => {
 		expect(botNameForListing("nobody", tempAgentDir(), 1_000)).toBeNull();
 	});
+
+	it("returns null for an id the store would refuse, instead of throwing", () => {
+		// The listing reads this on every bot row; one bad owner id in a
+		// hand-edited transcript must not reject the whole session list.
+		const agentDir = tempAgentDir();
+		expect(botNameForListing("../escape", agentDir, 1_000)).toBeNull();
+		expect(botNameForListing(".", agentDir, 1_000)).toBeNull();
+		expect(botNameForListing("", agentDir, 1_000)).toBeNull();
+	});
 });
 
 describe("bot workspace", () => {

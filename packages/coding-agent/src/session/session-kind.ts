@@ -21,12 +21,14 @@ export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | 
  * 名字在这里读（daemon 侧），不交给客户端 —— 设计见
  * `docs/superpowers/specs/2026-11-28-bot-lane-design.md` 的「行上的名字归属」。
  * `kind`/`owner` 互相印证：只有一半标记的旧行仍按普通会话处理，不猜。
+ * 认不出 owner id 的坏行同样只丢名字：车道照样报出去，列举不会因此失败。
  */
 export function botAgentFacts(
 	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
+	agentDir?: string,
 ): { bot: true; botName?: string } | null {
 	const owner = header?.owner;
 	if (sessionKindOf(header) !== "bot" || owner?.kind !== "bot") return null;
-	const name = botNameForListing(owner.id);
+	const name = botNameForListing(owner.id, agentDir);
 	return name ? { bot: true, botName: name } : { bot: true };
 }
