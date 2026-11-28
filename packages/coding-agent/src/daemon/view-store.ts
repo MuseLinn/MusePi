@@ -22,7 +22,7 @@ import { Database } from "bun:sqlite";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
-import type { MessageEntry, SessionEntry, SessionState } from "@musepi/pi-wire";
+import type { MessageEntry, SessionEntry, SessionKind, SessionOwner, SessionState } from "@musepi/pi-wire";
 import type { SessionSnapshot } from "@musepi/sdk";
 import { expandForIndex, expandForQuery } from "../utils/fts-text";
 
@@ -51,6 +51,10 @@ export interface MaterializedRow {
 	 *  （persistHeaderPatch 落盘），保留语义与 modeId 相同。null = 未配置
 	 *  （存量「连接即启用」语义）；[] = 已配置且零选择（会话内零 MCP 工具）。 */
 	mcpServers: string[] | null;
+	/** 会话通道；旧行没有该列时为 `coding`。 */
+	kind: SessionKind;
+	/** 会话归属；旧行没有该列时为 null（读侧回退到 cwd）。 */
+	owner: SessionOwner | null;
 }
 
 export interface MessageHit {
@@ -74,6 +78,8 @@ interface SessionRow {
 	mode_id: string | null;
 	project_metadata: string | null;
 	mcp_servers: string | null;
+	kind: string | null;
+	owner: string | null;
 }
 
 interface MessageRow {
@@ -182,6 +188,14 @@ export class ViewStore {
 		// idempotent path.
 		if (!cols.some(c => c.name === "mcp_servers")) {
 			this.#db.run("ALTER TABLE sessions ADD COLUMN mcp_servers TEXT");
+		}
+		// Old databases lack kind / owner (bot lane, from the snapshot header) —
+		// same idempotent path. `owner` is JSON; `kind` is a plain string.
+		if (!cols.some(c => c.name === "kind")) {
+			this.#db.run("ALTER TABLE sessions ADD COLUMN kind TEXT");
+		}
+		if (!cols.some(c => c.name === "owner")) {
+			this.#db.run("ALTER TABLE sessions ADD COLUMN owner TEXT");
 		}
 		this.#db.run(`
 			CREATE TABLE IF NOT EXISTS messages (
@@ -349,6 +363,41 @@ export class ViewStore {
 				}
 			}
 		}
+		// Bot lane: same preservation contract as modeId — the view projection
+		// never carries kind/owner; only persistHeaderPatch (create path) writes
+		// them. Streaming persists replay a header without the key, so re-inject
+		// the persisted value or the first agent event would drop the kind.
+		let kind: SessionKind = "coding";
+		let owner: SessionOwner | null = null;
+		if ("kind" in headerObj && (headerObj.kind === "coding" || headerObj.kind === "bot")) {
+			kind = headerObj.kind;
+		} else {
+			const prev = this.#db.query("SELECT kind FROM sessions WHERE session_id = ?").get(sessionId) as
+				| { kind: string | null }
+				| undefined;
+			if (prev?.kind === "bot" || prev?.kind === "coding") kind = prev.kind;
+		}
+		const rawOwner = headerObj.owner;
+		if (
+			typeof rawOwner === "object" &&
+			rawOwner !== null &&
+			((rawOwner as { kind?: unknown }).kind === "project" || (rawOwner as { kind?: unknown }).kind === "bot") &&
+			typeof (rawOwner as { id?: unknown }).id === "string"
+		) {
+			owner = rawOwner as SessionOwner;
+		} else {
+			const prev = this.#db.query("SELECT owner FROM sessions WHERE session_id = ?").get(sessionId) as
+				| { owner: string | null }
+				| undefined;
+			if (prev?.owner) {
+				try {
+					const parsed = JSON.parse(prev.owner) as SessionOwner;
+					if (parsed && typeof parsed === "object" && typeof parsed.id === "string") owner = parsed;
+				} catch {
+					// Corrupt column value — treat as absent, the next explicit write repairs it.
+				}
+			}
+		}
 		// Keep the preset / creation metadata riding the stored snapshot header
 		// too (when the incoming header lacks the key), so the reactivation
 		// path (adopt) can read persisted.header.<key> back after a restart —
@@ -427,8 +476,8 @@ export class ViewStore {
 			}
 			this.#db
 				.query(
-					`INSERT INTO sessions (session_id, cursor, created_at, updated_at, cwd, model, message_count, parent_id, mode_id, project_metadata, mcp_servers)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					`INSERT INTO sessions (session_id, cursor, created_at, updated_at, cwd, model, message_count, parent_id, mode_id, project_metadata, mcp_servers, kind, owner)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT(session_id) DO UPDATE SET
 				   cursor = excluded.cursor,
 				   updated_at = excluded.updated_at,
@@ -438,7 +487,9 @@ export class ViewStore {
 				   parent_id = excluded.parent_id,
 				   mode_id = excluded.mode_id,
 				   project_metadata = excluded.project_metadata,
-				   mcp_servers = excluded.mcp_servers`,
+				   mcp_servers = excluded.mcp_servers,
+				   kind = excluded.kind,
+				   owner = excluded.owner`,
 				)
 				.run(
 					sessionId,
@@ -462,6 +513,11 @@ export class ViewStore {
 					// streaming persist); "[]" = configured-empty, a meaningful
 					// state that must round-trip through rewrites.
 					mcpServers !== null ? JSON.stringify(mcpServers) : null,
+					// Bot lane — same preservation contract (see the header
+					// parsing above). `coding` is the default for rows that never
+					// carried the key; owner stays null = 未记录.
+					kind,
+					owner !== null ? JSON.stringify(owner) : null,
 				);
 
 			// P1-13: message projection. Append regime (ids still align with
@@ -613,6 +669,16 @@ export class ViewStore {
 				agentPreset: r.mode_id ?? null,
 				projectMetadata,
 				mcpServers,
+				kind: r.kind === "bot" ? "bot" : "coding",
+				owner: (() => {
+					if (!r.owner) return null;
+					try {
+						const parsed = JSON.parse(r.owner) as SessionOwner;
+						return parsed && typeof parsed === "object" && typeof parsed.id === "string" ? parsed : null;
+					} catch {
+						return null;
+					}
+				})(),
 			};
 		});
 	}

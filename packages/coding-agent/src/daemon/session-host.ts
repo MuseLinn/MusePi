@@ -3431,6 +3431,10 @@ export class DaemonSessionHost {
 					: null,
 				// CLI-authored transcripts carry no M3.2 creation metadata.
 				projectMetadata: null,
+				// Nor a bot-lane kind/owner: a disk transcript is a plain
+				// coding session with no recorded owner.
+				kind: "coding",
+				owner: null,
 				// Title = the persisted title slot (auto-generated or /rename)
 				// when present; SDK-transcript fallback is the first user
 				// message. listAllSessions reads the slot now.
@@ -3477,6 +3481,8 @@ export class DaemonSessionHost {
 				messageCount: h.messageCount,
 				agentPreset: null,
 				mcpServers: null,
+				kind: "coding",
+				owner: null,
 				parentId: derivedParent,
 				projectMetadata: null,
 				title: h.title,
