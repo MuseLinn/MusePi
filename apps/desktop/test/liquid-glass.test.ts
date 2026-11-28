@@ -28,10 +28,10 @@ const LIB = "apps/desktop/src/lib/liquid-glass.ts";
 describe("liquid-glass warp wiring", () => {
 	test("the displacement rides backdrop-filter, gated per pane", () => {
 		const css = read(BASE);
-		const rule = css.match(/\.gui-liquid-glass\[data-lg-filter\]::before \{([^}]*)\}/)?.[1] ?? "";
-		expect(rule, "per-pane warp rule missing").not.toBe("");
+		const rule = css.match(/\.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
+		expect(rule, "frost layer rule missing").not.toBe("");
 		expect(rule).toContain("backdrop-filter:");
-		expect(rule).toContain("var(--gui-liquid-glass-filter)");
+		expect(rule).toContain("var(--gui-liquid-glass-filter");
 		// The retired declaration: `filter` filters the layer's own paint.
 		expect(css.includes("filter: url(#musepi-liquid-glass-displace)")).toBe(false);
 	});
@@ -44,8 +44,9 @@ describe("liquid-glass warp wiring", () => {
 		// feImage: data URL, explicit pixel size, stretched onto the pane.
 		expect(src).toContain('image.setAttribute("href", url)');
 		expect(src).toContain('image.setAttribute("preserveAspectRatio", "none")');
-		expect(src).toContain('image.setAttribute("width", String(width))');
-		expect(src).toContain('image.setAttribute("height", String(height))');
+		// Sized to the warp layer (pane + the oversampling inset on each side).
+		expect(src).toContain('image.setAttribute("width", String(width + inset * 2))');
+		expect(src).toContain('image.setAttribute("height", String(height + inset * 2))');
 		// The filter region is the pane, not an overscan of it.
 		expect(src).toContain('filter.setAttribute("width", "100%")');
 		// Decode before the filter is handed to CSS.
@@ -58,10 +59,33 @@ describe("liquid-glass warp wiring", () => {
 		// and the pane's pixel space is sampled into it.
 		expect(src).toContain("const w = MAP_SIZE;");
 		expect(src).toContain("const h = MAP_SIZE;");
-		expect(src).toContain("const scaleX = width / (MAP_SIZE - 1);");
-		expect(src).toContain("const scaleY = height / (MAP_SIZE - 1);");
+		// The map spans the oversampled blur box; the pane's rounded rect sits
+		// centred inside it, so the rim lands on the pane's own outline.
+		expect(src).toContain("const boxW = width + inset * 2;");
+		expect(src).toContain("const scaleX = boxW / (MAP_SIZE - 1);");
+		expect(src).toContain("const scaleY = boxH / (MAP_SIZE - 1);");
 		// One map per shape, cached.
 		expect(src).toContain("const mapCache = new Map");
+	});
+
+	test("the blur box is oversampled and clipped by a real layer", () => {
+		const css = read(BASE);
+		const warp = css.match(/\.gui-liquid-glass-warp \{([^}]*)\}/)?.[1] ?? "";
+		// `clip-path` does not clip a backdrop-filter's output, so the clip is an
+		// ancestor's `overflow: hidden` + the pane's measured radius.
+		expect(warp).toContain("overflow: hidden;");
+		// Inherits the pane's own radius, so the clip follows the real corners.
+		expect(warp).toContain("border-radius: inherit;");
+		expect(warp).toContain("z-index: -1;");
+		const frost = css.match(/\.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
+		// Chromium under-blurs the far edges of the box that carries the blur, so
+		// that box is 2×blur larger than the pane on every side, and its radius
+		// stays concentric (outer radius + inset).
+		expect(frost).toContain("inset: calc(var(--gui-liquid-glass-inset");
+		expect(frost).toContain("border-radius: inherit;");
+		const src = read(LIB);
+		expect(src).toContain("--gui-liquid-glass-inset");
+		expect(src).toContain('document.createElement("span")');
 	});
 
 	test("a hidden pane is filtered once it has a size", () => {

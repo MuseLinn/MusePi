@@ -67,7 +67,7 @@ function paneFacts(pane: HTMLElement) {
 		mapAspect: attr(image, "preserveAspectRatio"),
 		mapHref: (attr(image, "href") ?? "").startsWith("data:image/png") ? "data-url" : "other",
 		scale: attr(displace, "scale"),
-		warpBackdrop: getComputedStyle(pane, "::before").backdropFilter,
+		frostBackdrop: getComputedStyle(pane.querySelector(".gui-liquid-glass-frost") ?? pane).backdropFilter,
 	};
 }
 
@@ -90,6 +90,7 @@ const scenario = (scale: number) => ({
 		if (!pane) throw new Error("composer frame missing");
 		const rect = pane.getBoundingClientRect();
 		const rim = getComputedStyle(pane, "::after");
+		const warp = getComputedStyle(pane, "::before");
 		return {
 			elements: {
 				result: {
@@ -98,7 +99,13 @@ const scenario = (scale: number) => ({
 					rimInset: rim.inset,
 					rimBackgroundNone: rim.backgroundImage === "none",
 					rimShadowCount: rim.boxShadow.split(",").length,
+					rimShadow: rim.boxShadow,
+					paneIsolation: getComputedStyle(pane).isolation,
 					...paneFacts(pane),
+					// The frost rides a real child; `overflow: hidden` there is what
+					// clips the oversampled blur back to the pane's corners.
+					frostCount: pane.querySelectorAll(".gui-liquid-glass-frost").length,
+					warpOverflow: getComputedStyle(pane.querySelector(".gui-liquid-glass-warp") ?? pane).overflow,
 				},
 			},
 		};
@@ -109,14 +116,14 @@ const EXPECT = {
 	result: {
 		hasFilter: true,
 		filterRegion: "0,0,100%,100%",
-		mapWidth: "788",
-		mapHeight: "140",
+		mapWidth: "884",
+		mapHeight: "236",
 		mapAspect: "none",
 		mapHref: "data-url",
 		scale: "22.68",
 		rimInset: "0px",
 		rimBackgroundNone: true,
-		rimShadowCount: 8,
+		rimShadowCount: 10,
 	},
 };
 

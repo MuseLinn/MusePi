@@ -90,9 +90,9 @@ const mapPending = new Map<string, Promise<string | null>>();
  * made a wide composer's horizontal band many times thicker than its vertical
  * one. Maps are cached per shape: a row of equal chips rasterises once.
  */
-function mapFor(width: number, height: number, radius: number): Promise<string | null> {
+function mapFor(width: number, height: number, radius: number, inset: number): Promise<string | null> {
 	if (typeof document === "undefined") return Promise.resolve(null);
-	const key = `${width}x${height}r${radius}`;
+	const key = `${width}x${height}r${radius}i${inset}`;
 	const hit = mapCache.get(key);
 	if (hit !== undefined) return Promise.resolve(hit);
 	const pending = mapPending.get(key);
@@ -101,7 +101,7 @@ function mapFor(width: number, height: number, radius: number): Promise<string |
 	// filter that starts with an undecoded map renders one empty frame and
 	// Chromium does not repaint it when the image arrives, so the pane stayed
 	// perfectly flat.
-	const task = buildMapUrl(width, height, radius, key).then(async url => {
+	const task = buildMapUrl(width, height, radius, inset, key).then(async url => {
 		if (!url) return null;
 		const image = new Image();
 		image.src = url;
@@ -119,7 +119,13 @@ function mapFor(width: number, height: number, radius: number): Promise<string |
 }
 
 /** Rasterise one shape's map. Callers go through `mapFor` for the decode. */
-function buildMapUrl(width: number, height: number, radius: number, key: string): Promise<string | null> {
+function buildMapUrl(
+	width: number,
+	height: number,
+	radius: number,
+	inset: number,
+	key: string,
+): Promise<string | null> {
 	// A SQUARE map, whatever the pane's aspect. Chromium drops a non-square
 	// feImage in this backdrop-filter path (a 256×45 map bent nothing, a
 	// 256×256 map bent correctly), so the pane's pixel space is sampled into a
@@ -131,8 +137,14 @@ function buildMapUrl(width: number, height: number, radius: number, key: string)
 	// the rim pixel really is at the rim: sampling pixel centres left the first
 	// map column a few pane pixels inside, and the bend there was a tenth of
 	// the band's strength.
-	const scaleX = width / (MAP_SIZE - 1);
-	const scaleY = height / (MAP_SIZE - 1);
+	// The map covers the OVERSAMPLED blur box: the warp layer is larger than
+	// the pane by `inset` on every side (see gui-base.css), and the pane's
+	// rounded rect sits centred inside it, so the rim still lands on the pane's
+	// outline rather than on the enlarged box.
+	const boxW = width + inset * 2;
+	const boxH = height + inset * 2;
+	const scaleX = boxW / (MAP_SIZE - 1);
+	const scaleY = boxH / (MAP_SIZE - 1);
 	const r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
 	const band = bandFor(width, height);
 
@@ -144,11 +156,13 @@ function buildMapUrl(width: number, height: number, radius: number, key: string)
 	const img = ctx.createImageData(w, h);
 	const halfW = width / 2;
 	const halfH = height / 2;
+	const boxHalfW = boxW / 2;
+	const boxHalfH = boxH / 2;
 	const eps = Math.max(0.75, Math.min(scaleX, scaleY));
 	for (let y = 0; y < h; y++) {
-		const py = y * scaleY - halfH;
+		const py = y * scaleY - boxHalfH;
 		for (let x = 0; x < w; x++) {
-			const px = x * scaleX - halfW;
+			const px = x * scaleX - boxHalfW;
 			const dist = sdRoundRect(px, py, halfW, halfH, r);
 			let bend = 0;
 			let ux = 0;
@@ -193,6 +207,9 @@ interface PaneEntry {
 	id: string;
 	filter: SVGFilterElement | null;
 	image: SVGFEImageElement | null;
+	displace: SVGFEDisplacementMapElement | null;
+	warp: HTMLElement | null;
+	frost: HTMLElement | null;
 	observer: ResizeObserver | null;
 }
 
@@ -205,19 +222,65 @@ const panes = new Map<HTMLElement, PaneEntry>();
  * reports zero and must still get its filter when it is shown.
  */
 function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
-	const entry: PaneEntry = { id: "", filter: null, image: null, observer: null };
+	const entry: PaneEntry = {
+		id: "",
+		filter: null,
+		image: null,
+		displace: null,
+		warp: null,
+		frost: null,
+		observer: null,
+	};
 	const svgNS = "http://www.w3.org/2000/svg";
+
+	// Oversampling inset for the frost box, in px: it is 2×blur larger than the
+	// pane on every side (gui-base.css) so Chromium's under-blurred far edge
+	// falls outside the warp's clip. Read from the frost layer, which is where
+	// the chain lives, and fall back to the global glass token before it mounts.
+	const blurPx = (): number => {
+		const target = entry.frost ?? pane;
+		const chain = getComputedStyle(target).backdropFilter;
+		const match = /blur\(([\d.]+)px\)/.exec(chain);
+		if (match) return Number.parseFloat(match[1]);
+		const token = getComputedStyle(pane).getPropertyValue("--gui-glass-blur").trim();
+		const parsed = /([\d.]+)px/.exec(token);
+		return parsed ? Number.parseFloat(parsed[1]) : 0;
+	};
+
+	let lastW = 0;
+	let lastH = 0;
+	let lastInset = -1;
 
 	const sync = (): void => {
 		const width = Math.round(pane.clientWidth);
 		const height = Math.round(pane.clientHeight);
 		if (width < 2 || height < 2) return;
-		if (!entry.filter) {
+		const style = getComputedStyle(pane);
+		const radius = Number.parseFloat(style.borderTopLeftRadius) || 0;
+		const inset = Math.round(blurPx() * 2);
+
+		if (!entry.warp) {
+			// The blur lives on a REAL child, not a pseudo-element: the blurring
+			// box has to be 2×blur larger than the pane (Chromium under-blurs the
+			// far edges of the box that carries the blur) and something has to
+			// clip it back to the pane's outline. `clip-path` does not clip a
+			// backdrop-filter's output — the glass still spilled past the pane's
+			// hairline — while an ancestor's `overflow: hidden` does.
+			const warp = document.createElement("span");
+			warp.className = "gui-liquid-glass-warp";
+			warp.setAttribute("aria-hidden", "true");
+			const frost = document.createElement("span");
+			frost.className = "gui-liquid-glass-frost";
+			warp.appendChild(frost);
+			pane.insertBefore(warp, pane.firstChild);
+			entry.warp = warp;
+			entry.frost = frost;
+
 			const id = `${FILTER_PREFIX}${++seq}`;
 			const filter = document.createElementNS(svgNS, "filter");
 			filter.setAttribute("id", id);
-			// The filter region IS the pane's border box: the map's rim must land
-			// on the same outline the rim layer paints.
+			// The region is the frost box (pane + 2×blur per side); the map puts
+			// the pane's rounded rect in the middle of it.
 			filter.setAttribute("x", "0");
 			filter.setAttribute("y", "0");
 			filter.setAttribute("width", "100%");
@@ -225,12 +288,6 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 			filter.setAttribute("color-interpolation-filters", "sRGB");
 
 			const image = document.createElementNS(svgNS, "feImage");
-			const radius = Number.parseFloat(getComputedStyle(pane).borderTopLeftRadius) || 0;
-			void mapFor(width, height, radius).then(url => {
-				if (url) image.setAttribute("href", url);
-			});
-			// Explicit pixel size: percentages are not resolved here (see the
-			// header).
 			image.setAttribute("x", "0");
 			image.setAttribute("y", "0");
 			image.setAttribute("preserveAspectRatio", "none");
@@ -239,9 +296,6 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 			const displace = document.createElementNS(svgNS, "feDisplacementMap");
 			displace.setAttribute("in", "SourceGraphic");
 			displace.setAttribute("in2", "map");
-			// The map's channel delta tops out at 127/255, so feDisplacementMap
-			// needs twice the intended pixel offset. The band IS the peak offset.
-			displace.setAttribute("scale", String(Number((bandFor(width, height) * 2).toFixed(2))));
 			displace.setAttribute("xChannelSelector", "R");
 			displace.setAttribute("yChannelSelector", "B");
 
@@ -254,12 +308,30 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 			entry.id = id;
 			entry.filter = filter;
 			entry.image = image;
+			entry.displace = displace;
 		}
+
+		// Only the oversampling inset is handed to CSS: the warp inherits the
+		// pane's own border-radius, so the clip already follows the real corners.
+		pane.style.setProperty("--gui-liquid-glass-inset", `${inset}px`);
+
 		const image = entry.image;
-		if (image && (image.getAttribute("width") !== String(width) || image.getAttribute("height") !== String(height))) {
-			image.setAttribute("width", String(width));
-			image.setAttribute("height", String(height));
-		}
+		const displace = entry.displace;
+		if (!image || !displace) return;
+		if (width === lastW && height === lastH && inset === lastInset) return;
+		lastW = width;
+		lastH = height;
+		lastInset = inset;
+		// Explicit pixel size: percentages are not resolved here (see the
+		// header).
+		image.setAttribute("width", String(width + inset * 2));
+		image.setAttribute("height", String(height + inset * 2));
+		// The map's channel delta tops out at 127/255, so feDisplacementMap
+		// needs twice the intended pixel offset. The band IS the peak offset.
+		displace.setAttribute("scale", String(Number((bandFor(width, height) * 2).toFixed(2))));
+		void mapFor(width, height, radius, inset).then(url => {
+			if (url) image.setAttribute("href", url);
+		});
 	};
 
 	let frame = 0;
@@ -279,6 +351,7 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 function detachPane(pane: HTMLElement, entry: PaneEntry): void {
 	entry.observer?.disconnect();
 	entry.filter?.remove();
+	entry.warp?.remove();
 	pane.style.removeProperty("--gui-liquid-glass-filter");
 	delete pane.dataset.lgFilter;
 }

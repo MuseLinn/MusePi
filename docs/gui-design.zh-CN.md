@@ -1010,8 +1010,8 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 磨砂玻璃只模糊背景；液态玻璃还会在边缘弯折背景。通过 `.gui-liquid-glass` 工具类（gui-base.css）+ `lib/liquid-glass.ts` 应用到输入框卡与工作状态卡。
 
-- **弯折层**：工具类把承载面的 `backdrop-filter` 迁到专门的 `::before`（`isolation: isolate` 下 z-index −1）；元素自身只保留半透明Tint，文字与控件保持锐利，只有背景采样被弯折。这个 isolation 是必要条件：缺了它，负 z-index 层会被画到页面背景之后，材质直接消失。
-- **位移滤镜**：`ensureLiquidGlass()` 监听每个 `.gui-liquid-glass` 承载面，为每个面板单独建滤镜——`feImage`（`data:` URL；百分比尺寸与元素引用都不会渲染）→ `feDisplacementMap`，滤镜区域等于面板自身。位移图按（尺寸, 圆角）在像素空间生成，画在**方形** 256×256 canvas 上（Chromium 会丢弃非方形的 `feImage`）并按形状缓存，因此四周带宽一致、圆角跟随真实半径；贴图先解码再交给滤镜，否则首帧拿到空图后不会重绘。`ResizeObserver` 更新尺寸，挂载时隐藏的面板在首次布局后补上滤镜。
+- **弯折层**：由 `lib/liquid-glass.ts` 插入的真实子元素（`.gui-liquid-glass-warp`，面板 `isolation: isolate` 下 z-index −1）承载一个比面板四周各放大 2×模糊半径的 frost 盒，再由 warp 的 `overflow: hidden` 加面板实测圆角裁回——Chromium 会欠模糊承载模糊的盒子远端边缘，而 `clip-path` 裁不住 backdrop-filter 的输出。面板自身只保留 Tint 与 rim，文字保持锐利；isolation 是必要条件，缺了它负 z-index 层会被画到页面背景之后。
+- **位移滤镜**：`ensureLiquidGlass()` 监听每个 `.gui-liquid-glass` 承载面，为每个面板单独建滤镜——`feImage`（`data:` URL；百分比尺寸与元素引用都不会渲染）→ `feDisplacementMap`，滤镜区域等于面板自身。位移图按（尺寸, 圆角, 模糊）在像素空间生成，画在**方形** 256×256 canvas 上（Chromium 会丢弃非方形的 `feImage`）并按（尺寸, 圆角, 模糊）缓存，因此四周带宽一致、圆角跟随真实半径；贴图先解码再交给滤镜，否则首帧拿到空图后不会重绘。`ResizeObserver` 更新尺寸，挂载时隐藏的面板在首次布局后补上滤镜。
 - **边缘高光**：`::after` 用 inset 阴影画亮边——上下 2 px 实心带、一层柔和 spill、左右 1 px 侧线与外侧发丝线。inset 阴影跟随 border-radius，所以亮边会顺着圆角弧线走；被替换掉的两条矩形渐变溢出在圆角处是直着撞上弧线再被裁掉的，这正是「玻璃边缘和承载面边界对不上」的来源。
 - **安全门**：弯折只作用于带 `data-lg-filter` 的面板，该标记在实测尺寸后置位；没有它（JS 关闭、注入失败、非 Chromium 引擎）面板渲染为普通磨砂。
 

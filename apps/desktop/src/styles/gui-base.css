@@ -217,32 +217,42 @@ code,
 	background: var(--glass-pane-tint);
 	box-shadow: var(--glass-pane-shadow);
 }
-.gui-liquid-glass::before {
-	content: "";
+/* The warp: a REAL child (lib/liquid-glass.ts inserts it) that carries the
+ * frost in an oversampled box, clipped back by the pane's own rounded outline.
+ *
+ * Why not a pseudo-element: Chromium under-blurs the last ~blur px along the
+ * far edges of the box that carries the blur, so that box must be 2×blur
+ * larger than the pane on every side. `clip-path` on the same element does NOT
+ * clip a backdrop-filter's output (the glass spilled past the pane's hairline
+ * — measured on the composer), while the warp's own `overflow: hidden` +
+ * border-radius does. The pane keeps its tint and its rim; it paints no blur.
+ *
+ * The warp inherits the pane's `border-radius`, so the clip follows the real
+ * corners without a per-pane measurement in CSS; only the oversampling inset is
+ * handed over as `--gui-liquid-glass-inset`. */
+.gui-liquid-glass-warp {
 	position: absolute;
 	inset: 0;
 	z-index: -1;
+	display: block;
+	overflow: hidden;
 	border-radius: inherit;
-	/* No inherited fill: the element already paints the tint, and a second
-	 * copy here composites over it (42% becomes 66%), so the glass reads
-	 * opaque. This layer carries only the blur and its displacement. */
-	backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate));
+	pointer-events: none;
 }
-/* The displacement is part of the BACKDROP chain, on the pane's own filter.
- * Declaring it as `filter: url(…)` bent nothing: `filter` transforms the
- * layer's own paint and this layer paints no background. Each pane carries
- * `data-lg-filter` plus `--gui-liquid-glass-filter` once lib/liquid-glass.ts
- * has measured it and built a filter at that pixel size — `feImage` does not
- * resolve percentages, so one shared filter cannot serve panes of different
- * sizes. */
-.gui-liquid-glass[data-lg-filter]::before {
+/* The frost box: the pane pushed out by the oversampling inset on every side,
+ * so the under-blurred far edge falls OUTSIDE the warp's clip. */
+.gui-liquid-glass-frost {
+	position: absolute;
+	inset: calc(var(--gui-liquid-glass-inset, 48px) * -1);
+	display: block;
+	/* The warp clips this box, so the frost's own radius only shapes its own
+	 * backdrop sample; inheriting the pane's radius keeps the two concentric
+	 * where it matters and needs no per-pane measurement in CSS. */
+	border-radius: inherit;
 	backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter, "");
 	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
-		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter, "");
 }
 .gui-liquid-glass::after {
 	content: "";
@@ -251,26 +261,37 @@ code,
 	z-index: -1;
 	border-radius: inherit;
 	pointer-events: none;
-	/* The spill rides this layer because the warp layer (::before) blurs
-	 * everything painted under it.
+	/* The pane's edge, as the reference material draws it: two lit bands on the
+	 * TOP and BOTTOM edges, thin dark side lines, and a half-pixel hairline just
+	 * outside each lit band — nothing running around the corners.
 	 *
-	 * It is drawn as INSET SHADOWS, not as two linear gradients. A gradient is a
-	 * rectangle: clipped by the pane's border-radius it still ran straight into
-	 * the corner arc and stopped there, so the lit edge visibly did not follow
-	 * the boundary (the reported "边界与玻璃样式对不上"). An inset shadow
-	 * follows the border-radius, so the 2px crisp core and the soft flare both
-	 * curve around the corner exactly as the rim does. */
+	 * Every part is an INSET SHADOW, because a shadow follows the border-radius:
+	 * the two rectangular spill gradients this replaced ran straight into the
+	 * corner arc and were cut off there, so the lit edge visibly detached from
+	 * the boundary. The horizontal insets paint nothing on the top and bottom
+	 * edges and thin out through the arcs, which is what keeps the line from
+	 * closing into a ring. The bevel adds depth without a second material: a
+	 * light lip just inside the top band and a dim one inside the bottom. */
 	box-shadow:
+		/* side lines */
 		inset 1px 0 0 var(--glass-pane-side),
 		inset -1px 0 0 var(--glass-pane-side),
+		/* lit bands: a 2px plateau at full strength, then the fall-off. Two
+		 * pixels, not one: on a light page the band is white on near-white and a
+		 * single-pixel peak reads as no band at all — the reference material
+		 * carries exactly two #ffffff inside the hairline. */
 		inset 0 2px 0 var(--glass-pane-band),
 		inset 0 -2px 0 var(--glass-pane-band),
+		inset 0 2px calc(var(--glass-pane-spill) * 0.6) 0
+			color-mix(in srgb, var(--glass-pane-band) 30%, transparent),
+		inset 0 -2px calc(var(--glass-pane-spill) * 0.6) 0
+			color-mix(in srgb, var(--glass-pane-band) 30%, transparent),
+		/* outer hairlines, half a pixel outside each lit band */
 		0 -0.5px 0 0 var(--glass-pane-hairline),
 		0 0.5px 0 0 var(--glass-pane-hairline),
-		inset 0 4px calc(var(--glass-pane-spill) * 0.5) calc(var(--glass-pane-spill) * -0.5)
-			color-mix(in srgb, var(--glass-pane-band) 45%, transparent),
-		inset 0 -4px calc(var(--glass-pane-spill) * 0.5) calc(var(--glass-pane-spill) * -0.5)
-			color-mix(in srgb, var(--glass-pane-band) 45%, transparent);
+		/* bevel */
+		inset 0 1px 2px -1px color-mix(in srgb, var(--glass-pane-band) 60%, transparent),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 28%, transparent);
 }
 
 /* Light scheme: macOS dims the backdrop behind the window with the
