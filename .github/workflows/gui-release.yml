@@ -20,8 +20,34 @@ permissions:
    actions: read
 
 jobs:
+   # Never build an artefact whose own version disagrees with its tag.
+   #
+   # Electron-builder names the DMG/EXE after `apps/desktop/package.json` while
+   # the OTA manifest and every download URL are built from the tag, so a tag on
+   # a commit carrying another version produces a build that reports one number
+   # and is offered as another: the updater compares `app.getVersion()` with the
+   # feed and, when they differ, offers the same update forever. The gate also
+   # refuses a family split across versions, which is how the bundled plugins
+   # shipped fourteen releases behind the app.
+   version_gate:
+      name: Verify tag matches the version the tree carries
+      runs-on: ubuntu-22.04
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/bun-install
+         - name: Tag and manifest versions must agree
+           shell: bash
+           run: |
+              set -euo pipefail
+              bun scripts/check-version-coherence.ts
+              # workflow_dispatch has no tag to check; a pushed tag always does.
+              if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+                 bun scripts/check-version-coherence.ts --tag "${GITHUB_REF_NAME}"
+              fi
+
    package_desktop:
       name: "MusePi: ${{ matrix.target_id }}"
+      needs: [version_gate]
       strategy:
          fail-fast: false
          matrix:
@@ -192,6 +218,7 @@ jobs:
 
    package_mobile:
       name: "MusePi: android-arm64 (mobile)"
+      needs: [version_gate]
       runs-on: ubuntu-22.04
       env:
          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -260,7 +287,7 @@ jobs:
    publish:
       name: "Publish MusePi Desktop releases"
       if: startsWith(github.ref, 'refs/tags/v')
-      needs: [package_desktop, package_mobile]
+      needs: [version_gate, package_desktop, package_mobile]
       runs-on: ubuntu-22.04
       permissions:
          contents: write

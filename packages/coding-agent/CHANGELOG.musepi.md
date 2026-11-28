@@ -6,6 +6,16 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **插件与界面组件的版本号重新与产品一致**：插件列表里的版本号此前停在 `0.7.7`，与当前 `0.7.9` 相差十四个版本。原因是发布脚本自带一份目录清单和一个「跳过 private 包」的过滤，而内置插件位于 `packages/coding-agent/src/plugins` 下的多层目录、界面组件包也是 private——两者都被绕过，脚本却仍报告版本已更新。现在版本归属由一处定义（`scripts/version-families.ts`），发布脚本与检查共用同一份清单，`bun check` 会在任何包版本漂移时点名具体文件并给出应达到的版本。
+  - EN: The plugin and UI-component versions are back in step with the product. The version shown in the plugin list had been stuck at `0.7.7`, fourteen releases behind `0.7.9`: the release script carried its own directory list plus a "skip private packages" filter, and the bundled plugins sit in nested directories under `packages/coding-agent/src/plugins` while the UI-component packages are private — both slipped past it, and the script still reported a clean bump. Version membership now has one definition (`scripts/version-families.ts`) shared by the release script and the check, and `bun check` names the exact manifest and the version it should carry when anything drifts.
+- **打 tag 时若与仓库实际版本不符，发布会直接停下**：产物的文件名取自 `apps/desktop/package.json`，而下载地址、OTA 清单与版本对比链接取自 tag。两者不一致时，安装包自报的版本与提供更新的那一边不同，更新器会反复提示同一个更新。现在发布流程在构建任何东西之前先校验 tag 与版本一致。
+  - EN: A release now stops when the tag disagrees with the version the repository carries. Artefact names come from `apps/desktop/package.json` while download URLs, the OTA manifest and the comparison link come from the tag; when the two differ, the installed app reports one version and is offered an update as another, so the updater prompts for the same update indefinitely. The release workflow now verifies the tag against the tree before anything is built.
+
+- **通知中心可以点开看详情，并新增收件箱**：铃铛里的每一行现在能打开完整内容——正文、技术细节、来源、时间与已读状态——桌面端详情贴在列表右侧，窄窗口时覆盖列表；底部入口打开收件箱，含总计/未读/分类统计、搜索、按日分组（今天 / 昨天 / 本周 / 更早）、全部已读与清空。历史不再随 toast 消失：它持久化到本地，重启后仍在，并保留此前被丢掉的 `details` 与来源。打开铃铛不会再把所有通知标为已读——已读发生在点开某一条时。
+  - EN: Notifications can now be opened. Every row in the bell expands into its full content — body, technical details, source, time and read state — with the detail beside the list on desktop and over it in a narrow window; a footer entry opens the inbox, which adds a total/unread/per-kind summary, search, day grouping (today / yesterday / this week / earlier), mark-all-read and clear. History no longer dies with the toast: it persists locally, survives a restart, and keeps the `details` and source text that were previously dropped. Opening the bell no longer marks everything read — reading happens when a row is opened.
+
+### 修复
+
 - **布局宽度收敛到一个来源**：图标栏、卡片间距、侧栏默认/拖拽范围、右侧面板宽度、聊天列最小宽度与顶栏高度此前各写两遍——样式里一份 CSS 变量、计算折叠阈值的 TypeScript 里一份字面量，只靠注释提醒两处一致。现在它们集中在一处并由生成器产出样式变量，`bun check` 会在两边不一致时失败。桌面与手机端共用同一批数值。
   - EN: Shell widths now have a single source. The icon rails, card gutter, sidebar default and drag range, right panel width, the minimum readable chat column and the header band were each written twice — a CSS custom property and a literal inside the threshold arithmetic — kept in step only by a comment. They live in one module now, the stylesheet is generated from it, and `bun check` fails when the two sides disagree. Desktop and the mobile shell read the same numbers.
 - **右侧面板收起/展开提示显示当前实际键位**：右侧栏的收起按钮不再只靠原生 `title`，悬停或键盘聚焦时用与 rail 相同的浮层显示「收起右侧面板 / 展开右侧面板」，并在下方列出该动作当前生效的键帽（Windows 为 Ctrl / E，macOS 为 ⌘ / E）。键位来自可自定义的快捷键注册表，改键后提示同步更新，不写死组合键。

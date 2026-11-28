@@ -12,12 +12,9 @@ import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
+import { releaseTargets } from "./version-families";
 
 const changelogGlob = new Glob("packages/coding-agent/CHANGELOG.musepi.md");
-const packageJsonGlobs = [
-	new Glob("{packages,apps,tools}/*/package.json"),
-	new Glob("packages/client/*/package.json"),
-] as const;
 const cargoTomlGlob = new Glob("crates/*/Cargo.toml");
 /** Android app manifest — versionName/versionCode live here, hardcoded (see 3c). */
 const gradlePath = "apps/mobile/android/app/build.gradle";
@@ -272,28 +269,21 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	console.log(`  Version ${version} > ${latestTag}\n`);
 
 	// 2. Update package versions
+	//
+	// The set comes from the version family, not from a glob list written here.
+	// A private package is still a member: private means npm never sees it, not
+	// that its version is invisible — the GUI client packages are bundled into
+	// the desktop renderer and every bundled plugin's version shows in the
+	// plugin list, so skipping them shipped that stale number for fourteen
+	// releases while this script reported a clean bump.
 	console.log(`Updating package versions to ${version}…`);
-	const pkgJsonPaths = (await Promise.all(packageJsonGlobs.map(glob => Array.fromAsync(glob.scan("."))))).flat();
+	const familyTargets = await releaseTargets(".");
 
-	// Private packages don't publish to npm — except the release-artifact
-	// packages (gui/guest-client/mobile) whose version drives the
-	// electron-builder / Capacitor artifact names (`MusePi-<v>-*.dmg`).
-	const RELEASE_ARTIFACT_PKGS = new Set(["@musepi/desktop-app", "@musepi/client-core", "@musepi/mobile"]);
-	const publicPkgPaths: string[] = [];
-	for (const pkgPath of pkgJsonPaths) {
-		const pkgJson = await Bun.file(pkgPath).json();
-		if (pkgJson.private && !RELEASE_ARTIFACT_PKGS.has(pkgJson.name)) {
-			console.log(`  Skipping ${pkgJson.name} (private)`);
-			continue;
-		}
-		publicPkgPaths.push(pkgPath);
-	}
-
-	await $`sd '"version": "[^"]+"' ${`"version": "${version}"`} ${publicPkgPaths}`;
+	await $`sd '"version": "[^"]+"' ${`"version": "${version}"`} ${familyTargets}`;
 
 	// Verify
 	console.log("  Verifying versions:");
-	for (const pkgPath of publicPkgPaths) {
+	for (const pkgPath of familyTargets) {
 		const pkgJson = await Bun.file(pkgPath).json();
 		console.log(`    ${pkgJson.name}: ${pkgJson.version}`);
 	}
