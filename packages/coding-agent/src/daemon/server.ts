@@ -126,6 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
+import { sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -2529,6 +2530,9 @@ export class DaemonServer {
 					memoryMode?: "persistent" | "incognito" | "temporary";
 					projectMetadata?: Record<string, unknown>;
 					additionalDirectories?: unknown;
+					/** Bot lane: the identity owns the session and its workspace,
+					 *  so this is forwarded alone (a `cwd` alongside it is refused). */
+					botId?: string;
 				};
 				p.agentPreset ??= p.modeId;
 				if (p.additionalDirectories !== undefined && !Array.isArray(p.additionalDirectories)) {
@@ -2650,7 +2654,8 @@ export class DaemonServer {
 					return {
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: "session",
+						kind: r.kind === "bot" ? "bot" : "coding",
+						owner: r.owner ?? sessionOwnerOf(undefined, r.cwd),
 						/** 子代理 transcript 行:GUI 渲染为父会话下的层级子行。 */
 						subagent: r.subagent === true,
 						/** 顾问 transcript 行:GUI 渲染顾问标记且保持只读。 */
@@ -2842,7 +2847,8 @@ export class DaemonServer {
 					.map(r => ({
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: "session",
+						kind: r.kind === "bot" ? "bot" : "coding",
+						owner: r.owner ?? sessionOwnerOf(undefined, r.cwd),
 						timestamp: new Date(r.createdAt).toISOString(),
 						model: r.model ?? undefined,
 						messageCount: r.messageCount,
