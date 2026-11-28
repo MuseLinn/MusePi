@@ -9,7 +9,7 @@
  */
 import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { getAgentDir, isEnoent, pathIsWithin } from "@musepi/pi-utils";
+import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin } from "@musepi/pi-utils";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
 export interface BotIdentity {
@@ -41,12 +41,17 @@ const OPTIONAL_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "wo
  * id 会成为目录名，所以只接受单段路径字符，且不许以 `.` 开头 —— 否则
  * `.`、`..` 这样的 id 就能指到别处。
  */
+function isValidBotId(id: string): boolean {
+	return BOT_ID_PATTERN.test(id) && !id.startsWith(".");
+}
+
+/** 校验与报错共用一句话，避免"拒绝"和"抛出"两种出口各写一份措辞。 */
+function invalidBotIdMessage(id: string): string {
+	return `Invalid bot id "${id}": use letters, digits, dot, dash and underscore, and do not start with a dot.`;
+}
+
 function assertBotId(id: string): void {
-	if (!BOT_ID_PATTERN.test(id) || id.startsWith(".")) {
-		throw new Error(
-			`Invalid bot id "${id}": use letters, digits, dot, dash and underscore, and do not start with a dot.`,
-		);
-	}
+	if (!isValidBotId(id)) throw new Error(invalidBotIdMessage(id));
 }
 
 /** bot 身份的根目录：`<agentDir>/bots`。传 `agentDir` 让测试指向临时目录。 */
@@ -82,16 +87,17 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 }
 
 /**
- * 读一个 JSON 对象。文件不存在返回 `null`（调用方按"没有"处理）；
- * 内容坏掉同样返回 `null` —— 一个解析不了的文件不是可读的身份，而让整份
- * 列表因为一条坏记录失败更糟。真正的 I/O 故障（权限等）照常抛出。
+ * 读一个 JSON 对象。路径上没有可读文件时返回 `null`（调用方按"没有"处理）：
+ * 不存在、本身是个目录、或中间某段不是目录。内容坏掉同样返回 `null` ——
+ * 一个解析不了的文件不是可读的身份，而让整份列表因为一条坏记录失败更糟。
+ * 真正的 I/O 故障（权限等）照常抛出。
  */
 function readJsonObject(file: string): Record<string, unknown> | null {
 	let raw: string;
 	try {
 		raw = readFileSync(file, "utf8");
 	} catch (err) {
-		if (isEnoent(err)) return null;
+		if (isEnoent(err) || isEisdir(err) || isEnotdir(err)) return null;
 		throw err;
 	}
 	let parsed: unknown;
@@ -140,7 +146,7 @@ export function listBots(agentDir: string = getAgentDir()): BotIdentity[] {
 	for (const entry of entries) {
 		if (!entry.isDirectory()) continue;
 		const id = entry.name;
-		if (!BOT_ID_PATTERN.test(id) || id.startsWith(".")) continue;
+		if (!isValidBotId(id)) continue;
 		const bot = readBot(id, agentDir);
 		if (bot) bots.push(bot);
 	}
@@ -187,18 +193,25 @@ export function botWorkspaceDir(id: string, agentDir?: string): string {
  * 缺省落在 `<botWorkspaceRoot>/<id>`。显式值必须是绝对路径，相对路径是配置
  * 错误而不是回退理由；落在 `getAgentDir()` 内却不在 bot 根下的，同样拒绝并
  * 报出那个路径。其余一律放行——包括用户自己的项目目录。
+ *
+ * 身份目录单独再拦一次：`MUSEPI_BOT_WORKSPACE` 指到 `bots/` 时，bot 根恰好
+ * 包住身份目录，根例外会把它放行；id 校验也一样，`..` 之类的 id 能把缺省
+ * 工作目录指回 agent 数据根。两处都在这里收口。
  */
 export function resolveBotWorkspace(
 	bot: Pick<BotIdentity, "id" | "workspace">,
 	agentDir: string = getAgentDir(),
 ): { path: string } | { error: string } {
+	if (!isValidBotId(bot.id)) return { error: invalidBotIdMessage(bot.id) };
+
 	const explicit = bot.workspace?.trim();
-	if (!explicit) return { path: botWorkspaceDir(bot.id, agentDir) };
-	if (!isAbsolute(explicit)) return { error: `Give the full path of the folder, not ${explicit}` };
-	const root = botWorkspaceRoot(agentDir);
-	const allowed = pathIsWithin(root, explicit);
-	if (pathIsWithin(agentDir, explicit) && !allowed) {
-		return { error: `${explicit} holds MusePi agent data, so a bot cannot work there` };
-	}
-	return { path: explicit };
+	if (explicit && !isAbsolute(explicit)) return { error: `Give the full path of the folder, not ${explicit}` };
+	const path = explicit || botWorkspaceDir(bot.id, agentDir);
+
+	// 身份目录永远不许：bot 根被指到 `bots/` 时，下面的根例外会把它放行。
+	const inAgentData =
+		pathIsWithin(botsDir(agentDir), path) ||
+		(pathIsWithin(agentDir, path) && !pathIsWithin(botWorkspaceRoot(agentDir), path));
+	if (inAgentData) return { error: `${path} holds MusePi agent data, so a bot cannot work there` };
+	return { path };
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +31,13 @@ describe("bots store", () => {
 		).toEqual(["marvin", "trillian"]);
 	});
 
+	it("skips a bot whose bot.json is a directory instead of failing the list", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		mkdirSync(join(botsDir(agentDir), "broken", "bot.json"), { recursive: true });
+		expect(listBots(agentDir).map(b => b.id)).toEqual(["marvin"]);
+	});
+
 	it("reads persona markdown and treats a missing file as empty", () => {
 		const agentDir = tempAgentDir();
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
@@ -47,18 +54,46 @@ describe("bots store", () => {
 
 describe("bot workspace", () => {
 	// `MUSEPI_BOT_WORKSPACE` would move the root out from under the temp agent
-	// dir; clear it for this block so the default-resolution assertions hold.
+	// dir; clear it so the default-resolution assertions hold, and drop whatever
+	// a case sets before the next one runs.
 	beforeEach(() => {
+		delete process.env.MUSEPI_BOT_WORKSPACE;
+	});
+	afterEach(() => {
 		delete process.env.MUSEPI_BOT_WORKSPACE;
 	});
 
 	it("defaults to a directory under the agent workspace root, never the identity dir", () => {
 		const agentDir = tempAgentDir();
-		const resolved = resolveBotWorkspace({ id: "marvin" }, agentDir);
-		expect(resolved).toEqual({ path: join(botWorkspaceRoot(agentDir), "marvin") });
-		// The identity directory holds bot.json and the persona; a bot that could
-		// work there could rewrite its own permissions.
-		expect(resolved).not.toEqual({ path: join(botsDir(agentDir), "marvin") });
+		expect(resolveBotWorkspace({ id: "marvin" }, agentDir)).toEqual({
+			path: join(botWorkspaceRoot(agentDir), "marvin"),
+		});
+	});
+
+	it("refuses the identity directory even when the bot root contains it", () => {
+		const agentDir = tempAgentDir();
+		// `MUSEPI_BOT_WORKSPACE` pointed at `bots/` makes the root exception cover
+		// the identity dir, which is the whole thing this guard exists to prevent.
+		process.env.MUSEPI_BOT_WORKSPACE = botsDir(agentDir);
+		const identity = join(botsDir(agentDir), "marvin");
+		expect(resolveBotWorkspace({ id: "marvin", workspace: identity }, agentDir)).toEqual({
+			error: expect.stringContaining(identity),
+		});
+	});
+
+	it("refuses a bot root that is the identity tree", () => {
+		const agentDir = tempAgentDir();
+		process.env.MUSEPI_BOT_WORKSPACE = botsDir(agentDir);
+		const identity = join(botsDir(agentDir), "marvin");
+		expect(resolveBotWorkspace({ id: "marvin" }, agentDir)).toEqual({
+			error: expect.stringContaining(identity),
+		});
+	});
+
+	it("refuses an id that would resolve to the agent data root", () => {
+		expect(resolveBotWorkspace({ id: ".." }, tempAgentDir())).toEqual({
+			error: expect.stringMatching(/invalid bot id/i),
+		});
 	});
 
 	it("honours an explicit workspace outside the agent dir", () => {
