@@ -1,17 +1,15 @@
 /**
- * Where the liquid-glass material sits versus the pane it is clipped to.
+ * The composer's liquid-glass material: does the pane's own displacement filter
+ * actually bend its backdrop, and does it land on the pane's boundary?
  *
- * The reported artifact was a mismatch between the composer's boundary and the
- * glass painted inside it. This renders the real composer frame over a
- * high-contrast backdrop and reports the box, the radius, the warp layer and
- * the pane's own displacement filter, so "the glass does not match the edge"
- * becomes a measurement instead of an impression.
- *
- * What this pins: the lit edges must follow the pane's outline. They used to be
- * two rectangular linear gradients, which a rounded clip cuts off at the corner
- * arc; they are inset shadows now, and inset shadows follow the border-radius.
+ * Two scenarios render the same composer over page-anchored stripes and differ
+ * only in the filter's `scale` (as shipped vs 0), so a pixel diff of the two
+ * screenshots isolates the refraction. The measurements pin the wiring that
+ * makes it work: a per-pane filter sized to the pane, a SQUARE `data:` map
+ * (Chromium drops a non-square feImage here), and the region equal to the pane.
  */
 import type { CSSProperties, ReactNode } from "react";
+import { ensureLiquidGlass } from "../../src/lib/liquid-glass";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -53,45 +51,81 @@ const shell = (width = 820): ReactNode => (
 	</div>
 );
 
-const scenarios = {
-	"composer-glass": {
-		capture: ".gui-composer-frame",
-		async render(root: HTMLElement) {
-			await mount(shell(), root);
-		},
-		async measure(body: ParentNode) {
-			const frame = body.querySelector<HTMLElement>(".gui-composer-frame");
-			if (!frame) throw new Error("composer frame missing");
-			const rect = frame.getBoundingClientRect();
-			const rim = getComputedStyle(frame, "::after");
-			return {
-				elements: {
-					result: {
-						box: { w: Math.round(rect.width), h: Math.round(rect.height) },
-						radius: getComputedStyle(frame).borderRadius,
-						warpInset: getComputedStyle(frame, "::before").inset,
-						warpRadius: getComputedStyle(frame, "::before").borderRadius,
-						rimInset: rim.inset,
-						rimRadius: rim.borderRadius,
-						rimBackground: rim.backgroundImage,
-						rimShadowCount: rim.boxShadow.split(",").length,
-						rimBackgroundNone: rim.backgroundImage === "none",
-					},
-				},
-			};
-		},
-		expect: {
-			result: {
-				warpInset: "0px",
-				rimInset: "0px",
-				rimBackground: "none",
-				rimBackgroundNone: true,
-				// 2 side lines + 2 crisp band pixels + 2 hairlines + 2 spill
-				// shadows: the lit edges are shadows, so they curve with the radius.
-				rimShadowCount: 8,
-			},
-		},
+function paneFacts(pane: HTMLElement) {
+	const reference = getComputedStyle(pane).getPropertyValue("--gui-liquid-glass-filter").trim();
+	const id = reference.replace(/^url\(#?|\)$/g, "");
+	const filter = id ? document.getElementById(id) : null;
+	const image = filter?.querySelector("feImage") ?? null;
+	const displace = filter?.querySelector("feDisplacementMap") ?? null;
+	const attr = (node: Element | null, name: string) => node?.getAttribute(name) ?? null;
+	return {
+		reference,
+		hasFilter: pane.dataset.lgFilter !== undefined,
+		filterRegion: filter ? ["x", "y", "width", "height"].map(name => attr(filter, name)).join(",") : null,
+		mapWidth: attr(image, "width"),
+		mapHeight: attr(image, "height"),
+		mapAspect: attr(image, "preserveAspectRatio"),
+		mapHref: (attr(image, "href") ?? "").startsWith("data:image/png") ? "data-url" : "other",
+		scale: attr(displace, "scale"),
+		warpBackdrop: getComputedStyle(pane, "::before").backdropFilter,
+	};
+}
+
+const scenario = (scale: number) => ({
+	capture: ".gui-composer-frame",
+	async render(root: HTMLElement) {
+		ensureLiquidGlass();
+		await mount(shell(), root);
+		// Let the observer attach the pane's filter, then switch the bend off for
+		// the control run. The shipped scale is the band's, per pane.
+		await new Promise(resolve => setTimeout(resolve, 120));
+		const pane = root.querySelector<HTMLElement>(".gui-composer-frame");
+		if (!pane || scale !== 0) return;
+		const reference = getComputedStyle(pane).getPropertyValue("--gui-liquid-glass-filter").trim();
+		const filter = document.getElementById(reference.replace(/^url\(#?|\)$/g, ""));
+		filter?.querySelector("feDisplacementMap")?.setAttribute("scale", "0");
 	},
+	async measure(body: ParentNode) {
+		const pane = body.querySelector<HTMLElement>(".gui-composer-frame");
+		if (!pane) throw new Error("composer frame missing");
+		const rect = pane.getBoundingClientRect();
+		const rim = getComputedStyle(pane, "::after");
+		return {
+			elements: {
+				result: {
+					box: { w: Math.round(rect.width), h: Math.round(rect.height) },
+					radius: getComputedStyle(pane).borderRadius,
+					rimInset: rim.inset,
+					rimBackgroundNone: rim.backgroundImage === "none",
+					rimShadowCount: rim.boxShadow.split(",").length,
+					...paneFacts(pane),
+				},
+			},
+		};
+	},
+});
+
+const EXPECT = {
+	result: {
+		hasFilter: true,
+		filterRegion: "0,0,100%,100%",
+		mapWidth: "788",
+		mapHeight: "140",
+		mapAspect: "none",
+		mapHref: "data-url",
+		scale: "22.68",
+		rimInset: "0px",
+		rimBackgroundNone: true,
+		rimShadowCount: 8,
+	},
+};
+
+const scenarios = {
+	// `bend` is the shipped value (the runtime sizes the band per pane); `flat`
+	// is the same pane with the displacement switched off, so the pixel diff of
+	// the two screenshots isolates the refraction.
+	"composer-bend": { ...scenario(1), expect: EXPECT },
+	"composer-flat": scenario(0),
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

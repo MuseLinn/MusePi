@@ -11,6 +11,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **液态玻璃的边缘折射真正生效**：输入框、会话卡与 chip 的玻璃此前只有模糊，边缘弯折从未渲染——位移滤镜挂在只作用于图层自身绘制的 `filter` 上，而且位移图幅度换算后只有约 1.3px。现在每个玻璃面板按实测尺寸与实际圆角生成自己的方形位移图，弯折沿四边与圆角连续收束，贴图先解码再挂载，隐藏面板首次显示时也会补上。窗口透明或背后有壁纸时，玻璃边缘会随内容弯折。
+  - EN: Glass panes now actually bend their backdrop at the rim. The composer, session cards and chips only ever blurred: the displacement was declared on `filter` (the layer's own paint, which is empty) and the map's amplitude worked out to about 1.3px. Each pane now gets its own square map sized to the pane and its real radius, the bend follows all four edges and the corners, the map is decoded before the filter is applied, and a pane first shown after being hidden is filtered on first layout. With a transparent window or a wallpaper behind it, the rim now refracts the content.
 - **侧栏与聊天卡之间的握把回到两张卡的正中**：握把的命中带按「keeper 右边 + 半个 gutter」定位，而聊天卡实际隔着两层 gutter（会话表面的窗口 gutter + 卡自身的 card gutter），于是握把中心偏向侧栏 4px。现在按完整 gutter 定位，与右侧面板按实测中点定位的规则一致；对齐探针补上了真实的两层外层结构，避免只有一个 gutter 的假象再次让偏差通过。
   - EN: The sidebar/chat splitter grip now sits in the middle of the two cards. Its band was anchored half a gutter past the keeper while the chat card is two gutters away (the surface's window gutter plus the card's own gutter), so the pill sat 4px toward the sidebar. It is anchored a full gutter out now, matching the right panel's measured midpoint, and the alignment probe reproduces the real two-layer chain so a one-gutter fixture can no longer make the offset look centred.
 - **玻璃亮边沿圆角走，不再在角上被裁断**：输入框等玻璃面板上下两条亮边原是矩形线性渐变，被圆角裁切后在角弧处直接断掉，看起来像玻璃边缘和面板边界没对上。现在改用 inset 阴影画实心亮带与柔和 spill，阴影跟随 border-radius，亮边顺着圆角连续收束；左右侧线、外侧发丝线和整体高度保持不变。

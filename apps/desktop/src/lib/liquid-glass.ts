@@ -1,119 +1,331 @@
 // Liquid-glass edge refraction (settings → 外观 glass pipeline companion).
 //
-// Frosted glass blurs whatever sits behind a pane; it never bends light at
-// the pane's rim, which is what reads as 磨砂毛玻璃 instead of liquid
-// glass. The recipe ported here (no runtime dependency):
+// Frosted glass blurs whatever sits behind a pane; it never bends light at the
+// pane's rim, which is what reads as 磨砂毛玻璃 instead of liquid glass. The
+// recipe ported here (no runtime dependency):
 //
 //   1. A dedicated warp layer (::before, see .gui-liquid-glass in
-//      gui-base.css) carries BOTH backdrop-filter and an SVG displacement
-//      filter. The element's own content (text, controls) sits on the
-//      normal layer and stays sharp; only the backdrop sample gets bent.
+//      gui-base.css) carries the backdrop-filter chain, ending in an SVG
+//      displacement filter. The element's own content (text, controls) sits on
+//      the normal layer and stays sharp; only the backdrop sample gets bent.
 //   2. feDisplacementMap needs a displacement map: R = 128 + dx,
-//      B = 128 + dy, neutral grey (128) = no displacement. We generate the
-//      map at runtime on a 256×256 canvas — radial field, zero across the
-//      interior, bending outward near the rim like a lens edge.
-//   3. An edge-highlight ring (::after, mask-composite exclude) draws the
-//      thin bright rim the refraction suggests.
+//      B = 128 + dy, neutral grey (128) = no displacement. A map is rasterised
+//      per pane shape (size, radius) in pixel space on a square 256×256
+//      canvas — a rounded-rect field that is zero across the interior and
+//      bends along the true surface normal inside the rim band.
+//   3. The warp layer is `::before` under the pane's `isolation: isolate`. The
+//      isolation is load-bearing: a negative-z layer without it paints behind
+//      the page's own backdrop and the whole material disappears.
 //
-// Chromium-only eye candy: other engines either ignore the SVG url()
-// filter or paint it differently and degrade to plain frosted glass. The
-// CSS gates the warp filter on html.gui-liquid-glass-ready (armed by
-// ensureLiquidGlass AFTER the <svg> is in the DOM) because Chromium hides
-// an element whose filter references a missing id — a failed injection
-// must never blank a pane.
+// THREE wiring rules are load-bearing, each proven by rendering the material in
+// the GUI probe and comparing pixels against a `scale="0"` control:
+//
+//   · The displacement must be part of `backdrop-filter`, not `filter`. `filter`
+//     transforms the element's OWN paint; this layer paints no background, so
+//     the warp was a no-op (identical pixels with the map removed).
+//   · `feImage` needs the map's pixel size and a `data:` URL. With
+//     `width="100%"` Chromium does not resolve the reference and `in2` reads as
+//     transparent, so the whole backdrop shifts by a constant `scale / 2`
+//     instead of bending; a fragment reference to an `<image>` element renders
+//     nothing at all. Each pane therefore gets its OWN filter whose feImage is
+//     sized to that pane and refreshed from a ResizeObserver — which is also
+//     what keeps the bend on a pane whose box changes (the composer growing a
+//     line).
+//   · The filter region is the pane's border box. Overscanning it made the
+//     map's rim land outside the pane, so the visible edge got a fraction of
+//     the bend while the CSS rim was drawn exactly on the boundary.
+//   · The map is SQUARE and decoded before use. Chromium drops a non-square
+//     feImage in this path, and a filter that starts with an undecoded map
+//     never repaints — either one leaves the pane perfectly flat.
 
-const FILTER_ID = "musepi-liquid-glass-displace";
-const READY_CLASS = "gui-liquid-glass-ready";
+const FILTER_PREFIX = "musepi-lg-";
+const PANE_SELECTOR = ".gui-liquid-glass";
 const MAP_SIZE = 256;
 
-/** Bend strength in px at the rim (map units; scaled again by the
- *  feDisplacementMap `scale` attribute in the injected filter). */
-const RIM_BEND_PX = 14;
-/** Displacement stays zero inside this normalized radius; the ramp to the
- *  rim starts beyond it, so the interior stays perfectly legible. */
-const INTERIOR_RADIUS = 0.62;
+/** Largest displacement the rim may bend by, in px. The per-size band below
+ *  is usually smaller; this is the ceiling for very tall panes. */
+const MAX_BEND_PX = 18;
+/** How far the bend spreads inward, as a share of the pane's smaller side. */
+const BAND_SHARE = 0.45;
+/** Cap on the band's share of the smaller side, so a tall panel keeps a rim
+ *  instead of turning into one big lens. */
+const BAND_MAX_PX = 26;
+/** Smallest band, so a 24px chip still has a visible (not aliased) edge. */
+const BAND_MIN_PX = 2;
+/** Distinct (size, radius) maps kept; panes share one map per shape. */
+const MAP_CACHE_MAX = 64;
+/** Grazing incidence deviation normalised to 0–1 (Snell, crown glass). */
+const MAX_DEVIATION = Math.tan(Math.PI / 2 - Math.asin(1 / 1.46));
 
-let injected: boolean | null = null;
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** Render the displacement map to a data URL. Neutral grey everywhere
- *  except near the rim, where the value bends outward along the radial
- *  direction (feDisplacementMap maps R/B − 128 onto ±scale). */
-function displacementMapDataUrl(): string | null {
-	if (typeof document === "undefined") return null;
+/** Signed distance to a rounded rectangle centred on the origin, negative
+ *  inside — the field's shape, so the bend follows the pane's outline instead
+ *  of a circle inscribed in it. */
+function sdRoundRect(px: number, py: number, halfW: number, halfH: number, r: number): number {
+	const qx = Math.abs(px) - halfW + r;
+	const qy = Math.abs(py) - halfH + r;
+	return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+/** The refracting band for a pane: a slice of its smaller side, capped both
+ *  ways. This is also the peak displacement, in px. */
+function bandFor(width: number, height: number): number {
+	const side = Math.min(width, height);
+	return Math.max(BAND_MIN_PX, BAND_SHARE * Math.min(side * 0.18, BAND_MAX_PX));
+}
+
+const mapCache = new Map<string, string>();
+const mapPending = new Map<string, Promise<string | null>>();
+
+/**
+ * Render the displacement map for one pane shape to a data URL. Neutral grey
+ * everywhere except inside the rim band, where the value bends outward along
+ * the true surface normal of the box's rounded outline (feDisplacementMap maps
+ * R/B − 128 onto ±scale).
+ *
+ * Built in PIXEL space for the pane's real width, height and radius, so the
+ * band is the same thickness on every edge and the corner follows the actual
+ * radius. A single normalized map was stretched onto the pane instead, which
+ * made a wide composer's horizontal band many times thicker than its vertical
+ * one. Maps are cached per shape: a row of equal chips rasterises once.
+ */
+function mapFor(width: number, height: number, radius: number): Promise<string | null> {
+	if (typeof document === "undefined") return Promise.resolve(null);
+	const key = `${width}x${height}r${radius}`;
+	const hit = mapCache.get(key);
+	if (hit !== undefined) return Promise.resolve(hit);
+	const pending = mapPending.get(key);
+	if (pending) return pending;
+	// The feImage's image is decoded BEFORE the filter is handed to CSS: a
+	// filter that starts with an undecoded map renders one empty frame and
+	// Chromium does not repaint it when the image arrives, so the pane stayed
+	// perfectly flat.
+	const task = buildMapUrl(width, height, radius, key).then(async url => {
+		if (!url) return null;
+		const image = new Image();
+		image.src = url;
+		try {
+			await image.decode();
+		} catch {
+			// A decode failure still leaves a usable data URL for the filter.
+		}
+		mapCache.set(key, url);
+		mapPending.delete(key);
+		return url;
+	});
+	mapPending.set(key, task);
+	return task;
+}
+
+/** Rasterise one shape's map. Callers go through `mapFor` for the decode. */
+function buildMapUrl(width: number, height: number, radius: number, key: string): Promise<string | null> {
+	// A SQUARE map, whatever the pane's aspect. Chromium drops a non-square
+	// feImage in this backdrop-filter path (a 256×45 map bent nothing, a
+	// 256×256 map bent correctly), so the pane's pixel space is sampled into a
+	// square and stretched back by `preserveAspectRatio="none"`. Sampling in
+	// pixels keeps the band the same thickness on every edge.
+	const w = MAP_SIZE;
+	const h = MAP_SIZE;
+	// Sample the pane's OUTER edges at the map's first and last row/column, so
+	// the rim pixel really is at the rim: sampling pixel centres left the first
+	// map column a few pane pixels inside, and the bend there was a tenth of
+	// the band's strength.
+	const scaleX = width / (MAP_SIZE - 1);
+	const scaleY = height / (MAP_SIZE - 1);
+	const r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
+	const band = bandFor(width, height);
+
 	const canvas = document.createElement("canvas");
-	canvas.width = MAP_SIZE;
-	canvas.height = MAP_SIZE;
+	canvas.width = w;
+	canvas.height = h;
 	const ctx = canvas.getContext("2d");
-	if (!ctx) return null;
-	const img = ctx.createImageData(MAP_SIZE, MAP_SIZE);
-	const half = MAP_SIZE / 2;
-	for (let y = 0; y < MAP_SIZE; y++) {
-		for (let x = 0; x < MAP_SIZE; x++) {
-			const nx = (x - half) / half;
-			const ny = (y - half) / half;
-			const dist = Math.hypot(nx, ny);
-			// t = 0 inside the interior, 1 at the corner (dist = √2).
-			const t = Math.max(0, (dist - INTERIOR_RADIUS) / (Math.SQRT2 - INTERIOR_RADIUS));
-			// t² easing: gentle onset, full strength only at the rim.
-			const bend = t * t * RIM_BEND_PX;
-			const ux = dist > 0 ? nx / dist : 0;
-			const uy = dist > 0 ? ny / dist : 0;
-			const i = (y * MAP_SIZE + x) * 4;
-			img.data[i] = 128 + Math.round(ux * bend);
+	if (!ctx) return Promise.resolve(null);
+	const img = ctx.createImageData(w, h);
+	const halfW = width / 2;
+	const halfH = height / 2;
+	const eps = Math.max(0.75, Math.min(scaleX, scaleY));
+	for (let y = 0; y < h; y++) {
+		const py = y * scaleY - halfH;
+		for (let x = 0; x < w; x++) {
+			const px = x * scaleX - halfW;
+			const dist = sdRoundRect(px, py, halfW, halfH, r);
+			let bend = 0;
+			let ux = 0;
+			let uy = 0;
+			if (dist > -band && dist < 0.5) {
+				// Outward normal by central difference on the SDF.
+				const gx = sdRoundRect(px + eps, py, halfW, halfH, r) - sdRoundRect(px - eps, py, halfW, halfH, r);
+				const gy = sdRoundRect(px, py + eps, halfW, halfH, r) - sdRoundRect(px, py - eps, halfW, halfH, r);
+				const glen = Math.hypot(gx, gy) || 1;
+				// u = 0 at the rim, 1 at the band's inner edge.
+				const u = clamp01(-dist / band);
+				const tilt = Math.asin(clamp01(1 - u));
+				const deviation = Math.tan(tilt - Math.asin(Math.sin(tilt) / 1.46)) / MAX_DEVIATION;
+				// Smooth the inner third so the band meets the flat interior
+				// without a crease.
+				const k = clamp01((1 - u) / 0.35);
+				bend = deviation * k * k * (3 - 2 * k);
+				ux = gx / glen;
+				uy = gy / glen;
+			}
+			const i = (y * w + x) * 4;
+			img.data[i] = 128 + Math.round(ux * bend * 127);
 			img.data[i + 1] = 128;
-			img.data[i + 2] = 128 + Math.round(uy * bend);
+			img.data[i + 2] = 128 + Math.round(uy * bend * 127);
 			img.data[i + 3] = 255;
 		}
 	}
 	ctx.putImageData(img, 0, 0);
-	return canvas.toDataURL("image/png");
+	const url = canvas.toDataURL("image/png");
+	if (mapCache.size >= MAP_CACHE_MAX) {
+		const oldest = mapCache.keys().next().value;
+		if (oldest !== undefined) mapCache.delete(oldest);
+	}
+	void key;
+	return Promise.resolve(url);
 }
 
-/** Inject the SVG displacement filter and arm the CSS. Idempotent; returns
- *  false (and leaves the panes as plain frosted glass) when the map cannot
- *  be generated or the document is unavailable. */
+let injected: boolean | null = null;
+let seq = 0;
+
+interface PaneEntry {
+	id: string;
+	filter: SVGFilterElement | null;
+	image: SVGFEImageElement | null;
+	observer: ResizeObserver | null;
+}
+
+const panes = new Map<HTMLElement, PaneEntry>();
+
+/**
+ * Give one pane its own filter, sized to the pane's padding box (the box its
+ * `inset: 0` warp layer spans). The filter is created lazily on the first
+ * measurable size and refreshed on resize: a pane mounted inside `display:none`
+ * reports zero and must still get its filter when it is shown.
+ */
+function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
+	const entry: PaneEntry = { id: "", filter: null, image: null, observer: null };
+	const svgNS = "http://www.w3.org/2000/svg";
+
+	const sync = (): void => {
+		const width = Math.round(pane.clientWidth);
+		const height = Math.round(pane.clientHeight);
+		if (width < 2 || height < 2) return;
+		if (!entry.filter) {
+			const id = `${FILTER_PREFIX}${++seq}`;
+			const filter = document.createElementNS(svgNS, "filter");
+			filter.setAttribute("id", id);
+			// The filter region IS the pane's border box: the map's rim must land
+			// on the same outline the rim layer paints.
+			filter.setAttribute("x", "0");
+			filter.setAttribute("y", "0");
+			filter.setAttribute("width", "100%");
+			filter.setAttribute("height", "100%");
+			filter.setAttribute("color-interpolation-filters", "sRGB");
+
+			const image = document.createElementNS(svgNS, "feImage");
+			const radius = Number.parseFloat(getComputedStyle(pane).borderTopLeftRadius) || 0;
+			void mapFor(width, height, radius).then(url => {
+				if (url) image.setAttribute("href", url);
+			});
+			// Explicit pixel size: percentages are not resolved here (see the
+			// header).
+			image.setAttribute("x", "0");
+			image.setAttribute("y", "0");
+			image.setAttribute("preserveAspectRatio", "none");
+			image.setAttribute("result", "map");
+
+			const displace = document.createElementNS(svgNS, "feDisplacementMap");
+			displace.setAttribute("in", "SourceGraphic");
+			displace.setAttribute("in2", "map");
+			// The map's channel delta tops out at 127/255, so feDisplacementMap
+			// needs twice the intended pixel offset. The band IS the peak offset.
+			displace.setAttribute("scale", String(Number((bandFor(width, height) * 2).toFixed(2))));
+			displace.setAttribute("xChannelSelector", "R");
+			displace.setAttribute("yChannelSelector", "B");
+
+			filter.append(image, displace);
+			// Direct child of the root <svg>, not inside <defs>: the reference
+			// has to resolve from CSS for every pane's own filter.
+			root.appendChild(filter);
+			pane.style.setProperty("--gui-liquid-glass-filter", `url(#${id})`);
+			pane.dataset.lgFilter = "";
+			entry.id = id;
+			entry.filter = filter;
+			entry.image = image;
+		}
+		const image = entry.image;
+		if (image && (image.getAttribute("width") !== String(width) || image.getAttribute("height") !== String(height))) {
+			image.setAttribute("width", String(width));
+			image.setAttribute("height", String(height));
+		}
+	};
+
+	let frame = 0;
+	const observer = new ResizeObserver(() => {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			sync();
+		});
+	});
+	observer.observe(pane);
+	entry.observer = observer;
+	sync();
+	return entry;
+}
+
+function detachPane(pane: HTMLElement, entry: PaneEntry): void {
+	entry.observer?.disconnect();
+	entry.filter?.remove();
+	pane.style.removeProperty("--gui-liquid-glass-filter");
+	delete pane.dataset.lgFilter;
+}
+
+/** Attach every pane under `root`, and keep the set current as panes mount and
+ *  unmount (surfaces, chips, cards and the composer all come and go). */
+function watch(root: SVGElement): void {
+	const attach = (node: ParentNode): void => {
+		for (const pane of node.querySelectorAll<HTMLElement>(PANE_SELECTOR)) {
+			if (panes.has(pane)) continue;
+			panes.set(pane, watchPane(pane, root));
+		}
+	};
+	attach(document);
+	const observer = new MutationObserver(records => {
+		for (const record of records) {
+			for (const node of record.addedNodes) {
+				if (node instanceof Element) attach(node);
+			}
+		}
+		// A pane that left the document keeps its filter forever otherwise.
+		for (const [pane, entry] of panes) {
+			if (!pane.isConnected) {
+				detachPane(pane, entry);
+				panes.delete(pane);
+			}
+		}
+	});
+	observer.observe(document.body, { childList: true, subtree: true });
+}
+
+/** Arm the material: one shared SVG root for the per-pane filters, plus the
+ *  observer that attaches them. Idempotent; returns false outside a document.
+ *  A pane whose map cannot be rasterised stays plain frosted glass. */
 export function ensureLiquidGlass(): boolean {
 	if (injected !== null) return injected;
 	injected = false;
 	if (typeof document === "undefined") return false;
-	const mapUrl = displacementMapDataUrl();
-	if (!mapUrl) return false;
-
 	const svgNS = "http://www.w3.org/2000/svg";
 	const svg = document.createElementNS(svgNS, "svg");
 	svg.setAttribute("width", "0");
 	svg.setAttribute("height", "0");
 	svg.setAttribute("aria-hidden", "true");
 	svg.style.position = "absolute";
-
-	const filter = document.createElementNS(svgNS, "filter");
-	filter.setAttribute("id", FILTER_ID);
-	// Overscan so the rim bend can sample backdrop outside the border box
-	// instead of clipping at the edge.
-	filter.setAttribute("x", "-20%");
-	filter.setAttribute("y", "-20%");
-	filter.setAttribute("width", "140%");
-	filter.setAttribute("height", "140%");
-	filter.setAttribute("color-interpolation-filters", "sRGB");
-
-	const map = document.createElementNS(svgNS, "feImage");
-	map.setAttribute("href", mapUrl);
-	// No x/y/width/height: the primitive region fills the whole overscanned
-	// filter region, and slice keeps the rim circular on non-square panes.
-	map.setAttribute("preserveAspectRatio", "xMidYMid slice");
-	map.setAttribute("result", "map");
-
-	const displace = document.createElementNS(svgNS, "feDisplacementMap");
-	displace.setAttribute("in", "SourceGraphic");
-	displace.setAttribute("in2", "map");
-	displace.setAttribute("scale", "24");
-	displace.setAttribute("xChannelSelector", "R");
-	displace.setAttribute("yChannelSelector", "B");
-
-	filter.append(map, displace);
-	svg.appendChild(filter);
 	document.body.appendChild(svg);
-	document.documentElement.classList.add(READY_CLASS);
+
+	watch(svg);
 	injected = true;
 	return true;
 }

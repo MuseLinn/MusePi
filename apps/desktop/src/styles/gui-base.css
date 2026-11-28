@@ -200,13 +200,12 @@ code,
 /* ── Liquid-glass edge refraction ─────────────────────────────────────
  * Frosted glass blurs; liquid glass also BENDS the backdrop at the rim.
  * .gui-liquid-glass relocates the pane's backdrop-filter onto a dedicated
- * warp layer (::before) and — once lib/liquid-glass.ts has injected the
- * SVG displacement filter (html.gui-liquid-glass-ready) — bends that
- * sample at the edge via feDisplacementMap. Without the ready class (JS
- * off, injection failed, non-Chromium engine) the panes render as plain
- * frosted glass, so applying the class is always safe: Chromium hides an
- * element whose filter references a missing id, which is why the warp
- * filter is gated on the ready class instead of declared unconditionally.
+ * warp layer (::before) and bends that sample at the edge via an SVG
+ * feDisplacementMap. lib/liquid-glass.ts gives EACH pane its own filter,
+ * sized to that pane, and tags it `data-lg-filter` with
+ * `--gui-liquid-glass-filter`; without the tag (JS off, injection failed,
+ * non-Chromium engine) the panes render as plain frosted glass, so applying
+ * the class is always safe.
  * THE MATERIAL IS THIS CLASS. A host adds `gui-liquid-glass`, sets its
  * radius and layout, and declares no fill, edge or shadow of its own: the
  * tint, the two lit bands, the side lines, the outer hairlines, the inner
@@ -232,8 +231,18 @@ code,
 	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
 		saturate(var(--gui-glass-saturate));
 }
-html.gui-liquid-glass-ready .gui-liquid-glass::before {
-	filter: url(#musepi-liquid-glass-displace);
+/* The displacement is part of the BACKDROP chain, on the pane's own filter.
+ * Declaring it as `filter: url(…)` bent nothing: `filter` transforms the
+ * layer's own paint and this layer paints no background. Each pane carries
+ * `data-lg-filter` plus `--gui-liquid-glass-filter` once lib/liquid-glass.ts
+ * has measured it and built a filter at that pixel size — `feImage` does not
+ * resolve percentages, so one shared filter cannot serve panes of different
+ * sizes. */
+.gui-liquid-glass[data-lg-filter]::before {
+	backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
+	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
+		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
 }
 .gui-liquid-glass::after {
 	content: "";
