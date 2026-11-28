@@ -1,18 +1,32 @@
 /**
  * The version lines this repository carries, and what holds each one together.
  *
- * One version per package is not one version per repository. The product
- * surface — engine packages, the desktop and mobile apps, the GUI's client
- * packages, and the bundled plugins — ships as one artefact set, so it carries
- * one version that the GUI/daemon staleness check (`shouldRestartDaemon`) and
- * the OTA feed can compare. Tools are never shipped, and the HarmonyOS shell is
- * packaged by its own toolchain, so each keeps its own line instead of being
- * dragged along by every product release.
+ * One version per package is not one version per repository, and one version
+ * per app is not one version per surface either. Each line below is a set of
+ * artefacts that must agree with each other; nothing constrains two lines to
+ * agree, so a change to one never renumbers another.
  *
- * `scripts/release.ts` bumps the released family and
- * `scripts/check-version-coherence.ts` enforces the invariant; both read the
- * families from here, so a member added to one is covered by the other without
- * a second list to keep in sync.
+ * - `product` — the engine packages, the GUI's client packages, the bundled
+ *   plugins and the desktop app. These ship as one artefact: the shell injects
+ *   its own version into the daemon it spawns (`daemon.cjs` passes
+ *   `MUSEPI_VERSION`), and `shouldRestartDaemon` compares the two and restarts
+ *   on a mismatch, so a daemon and a shell from different lines would restart
+ *   each other forever. The OTA feed and the installer names are keyed to the
+ *   same number.
+ * - `mobile` — the Capacitor shell. It bundles the client packages rather than
+ *   depending on them (its build copies `packages/client-core/dist` into the
+ *   app's `webDir`), and its only version contract is Android's own
+ *   `versionName`/`versionCode` pair. Nothing reads the desktop's OTA feed for
+ *   updates: the app shows notes from it, and Capgo drives the install.
+ * - `tui` — the terminal renderer. It is a library the engine imports; a
+ *   library's version is not contractually equal to its consumer's.
+ * - `tooling` — developer tooling. Never published, never shipped.
+ * - `harmony-shell` — packaged by its own toolchain, on its own cadence.
+ *
+ * `scripts/release.ts` advances the family it is told to, and
+ * `scripts/check-version-coherence.ts` enforces every family's invariant; both
+ * read the families from here, so a member added to one is covered by the other
+ * without a second list to keep in sync.
  */
 
 import { Glob } from "bun";
@@ -23,6 +37,14 @@ export interface VersionFamily {
 	readonly id: string;
 	/** Manifest globs, relative to the repository root. */
 	readonly patterns: readonly string[];
+	/**
+	 * Manifests this family's globs would otherwise select but which belong to
+	 * another line. `packages/*` reaches every package, including ones a narrower
+	 * line owns, so a family that selects a directory tree states what it hands
+	 * over. The gate refuses a manifest claimed by two lines, which is what keeps
+	 * this list honest.
+	 */
+	readonly excludes?: readonly string[];
 	/**
 	 * Whether every member must carry one version. A lockstep family names its
 	 * release with a single tag, so a member on another version would ship
@@ -36,14 +58,40 @@ export interface VersionFamily {
 	 * plugins in the majority and the shipped app in the minority.
 	 */
 	readonly anchor?: string;
-	/** Whether `scripts/release.ts` advances this family. */
+	/** Whether a release may advance this family. */
 	readonly released: boolean;
+	/**
+	 * Tag prefix a release of this family cuts, without the version. Each line
+	 * tags its own artefacts: `v0.8.0` names the desktop release, and a mobile
+	 * release must not reuse that name because the tag is what download URLs and
+	 * the OTA feed resolve against.
+	 */
+	readonly tagPrefix: string;
+	/**
+	 * Surfaces outside `patterns` whose version this line also drives. A release
+	 * syncs only its own family's surfaces, which is why advancing the terminal
+	 * renderer cannot rewrite the Rust workspace version or the website fallback.
+	 */
+	readonly surfaces: readonly ReleaseSurface[];
 	/** Why the line exists; printed when a member drifts. */
 	readonly rationale: string;
 }
 
+/** A version written somewhere other than a workspace manifest. */
+export type ReleaseSurface =
+	/** `apps/mobile/android/app/build.gradle` — `versionName` follows, `versionCode` increments. */
+	| "android"
+	/** `Cargo.toml` `[workspace.package]` version. */
+	| "rust-workspace"
+	/** The `__piNativesV…` sentinel that rejects a stale `.node` on disk. */
+	| "natives-sentinel"
+	/** The `data-release-version` fallback in `web/index.html`. */
+	| "web-fallback"
+	/** The single `CHANGELOG.musepi.md` release section. */
+	| "changelog";
+
 /** One manifest a family selects. */
-export interface FamilyMember {
+interface FamilyMember {
 	/** Repository-relative path, with forward slashes. */
 	readonly path: string;
 	readonly name: string;
@@ -61,12 +109,13 @@ export interface VersionViolation {
 }
 
 /**
- * Every version line, in bump order.
+ * Every version line.
  *
- * `product` is the only released line: it is stamped into the desktop and
- * mobile artefacts, the daemon binary, the OTA manifest and the website
- * fallback, so all of them must agree. `tooling` and `harmony-shell` advance
- * on their own schedule and are never touched by a product bump.
+ * `product` is the only line a release advances by default. `mobile` and `tui`
+ * exist as separate lines precisely so a client-only week does not renumber
+ * them: neither has a contractual version relationship with the desktop app or
+ * with each other, and forcing one would make every client change a release of
+ * three artefacts.
  */
 export const VERSION_FAMILIES: readonly VersionFamily[] = [
 	{
@@ -76,19 +125,53 @@ export const VERSION_FAMILIES: readonly VersionFamily[] = [
 			"packages/client/*/package.json",
 			"packages/coding-agent/src/plugins/*/*/package.json",
 			"apps/desktop/package.json",
-			"apps/mobile/package.json",
 		],
+		// `packages/*` reaches these too; they are their own lines below.
+		excludes: ["packages/tui/package.json"],
 		lockstep: true,
 		anchor: "packages/coding-agent/package.json",
 		released: true,
+		tagPrefix: "v",
+		surfaces: ["rust-workspace", "natives-sentinel", "web-fallback", "changelog"],
 		rationale:
-			"one product release ships the engine, both apps, the GUI client packages and the bundled plugins together, and the GUI compares its own version against the daemon's",
+			"the shell injects its version into the daemon it spawns and restarts a daemon that disagrees, so the engine, the GUI packages, the bundled plugins and the desktop app are one release",
+	},
+	{
+		id: "mobile",
+		patterns: ["apps/mobile/package.json"],
+		lockstep: true,
+		anchor: "apps/mobile/package.json",
+		released: true,
+		tagPrefix: "mobile-v",
+		// Android is the only surface: versionName is what the installed app and
+		// the store report, and versionCode is what a reinstall compares. The
+		// manifest's version mirrors it so the workspace stays uniform, but the
+		// gradle file is the one the release writes last and verifies.
+		surfaces: ["android"],
+		rationale:
+			"the Capacitor shell bundles the client packages instead of depending on them, and Android's versionName/versionCode pair is its only version contract",
+	},
+	{
+		id: "tui",
+		patterns: ["packages/tui/package.json"],
+		lockstep: true,
+		anchor: "packages/tui/package.json",
+		released: true,
+		tagPrefix: "tui-v",
+		// The renderer ships as a library on npm and inside the engine; neither
+		// reads the Rust workspace version, the website fallback or the product
+		// changelog, so a renderer release touches none of them.
+		surfaces: [],
+		rationale:
+			"the terminal renderer is a library the engine imports; a library's version is not contractually equal to its consumer's",
 	},
 	{
 		id: "tooling",
 		patterns: ["tools/*/package.json"],
 		lockstep: false,
 		released: false,
+		tagPrefix: "tooling-v",
+		surfaces: [],
 		rationale: "developer tooling is never published or shipped, so it does not move with the product",
 	},
 	{
@@ -97,11 +180,13 @@ export const VERSION_FAMILIES: readonly VersionFamily[] = [
 		lockstep: true,
 		anchor: "apps/harmony/package.json",
 		released: false,
+		tagPrefix: "harmony-v",
+		surfaces: [],
 		rationale: "the HarmonyOS shell is packaged by its own toolchain and ships on its own cadence",
 	},
 ] as const;
 
-/** The family the release script advances. */
+/** The family a plain `release` run advances. */
 export const RELEASED_FAMILY = "product";
 
 /** A version npm and the release tag can both spell. */
@@ -117,11 +202,12 @@ const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
  * @param family - the family to resolve.
  * @returns Members sorted by path.
  */
-export async function familyMembers(root: string, family: VersionFamily): Promise<FamilyMember[]> {
+async function familyMembers(root: string, family: VersionFamily): Promise<FamilyMember[]> {
 	const paths = new Set<string>();
 	for (const pattern of family.patterns) {
 		for await (const relative of new Glob(pattern).scan(root)) paths.add(relative.replaceAll("\\", "/"));
 	}
+	for (const excluded of family.excludes ?? []) paths.delete(excluded);
 	const members: FamilyMember[] = [];
 	for (const relative of [...paths].sort()) {
 		const manifest = (await Bun.file(`${root}/${relative}`).json()) as {
@@ -141,40 +227,78 @@ export async function familyMembers(root: string, family: VersionFamily): Promis
 }
 
 /**
- * Manifests the release script rewrites for the released family.
+ * Manifests a release rewrites for one family.
  *
  * Private members are included because they are bundled rather than published;
  * excluding them is what left `packages/client/*` and every bundled plugin on
  * an older version while the rest of the workspace advanced.
  * @param root - repository root.
+ * @param familyId - the family to bump; defaults to the default release family.
  * @returns Repository-relative manifest paths.
  */
-export async function releaseTargets(root: string): Promise<string[]> {
-	const family = VERSION_FAMILIES.find(candidate => candidate.id === RELEASED_FAMILY);
-	if (family === undefined) throw new Error(`no version family ${RELEASED_FAMILY}`);
+export async function releaseTargets(root: string, familyId: string = RELEASED_FAMILY): Promise<string[]> {
+	const family = VERSION_FAMILIES.find(candidate => candidate.id === familyId);
+	if (family === undefined) {
+		const known = VERSION_FAMILIES.map(candidate => candidate.id).join(", ");
+		throw new Error(`unknown version family "${familyId}"; expected one of ${known}`);
+	}
+	if (!family.released) throw new Error(`version family ${familyId} is not releasable; ${family.rationale}`);
 	return (await familyMembers(root, family)).map(member => member.path);
+}
+
+/**
+ * The version a family carries, read from its anchor.
+ *
+ * A release refuses to guess: the anchor is the single manifest that says what
+ * the line is on, and a family without one has no authoritative number.
+ * @param root - repository root.
+ * @param familyId - the family to read.
+ * @returns The anchor's version.
+ */
+export async function familyVersion(root: string, familyId: string = RELEASED_FAMILY): Promise<string> {
+	const family = VERSION_FAMILIES.find(candidate => candidate.id === familyId);
+	if (family === undefined) throw new Error(`unknown version family "${familyId}"`);
+	if (family.anchor === undefined) throw new Error(`version family ${familyId} has no anchor version`);
+	const members = await familyMembers(root, family);
+	return lockstepTarget(family, members) ?? "";
 }
 
 /**
  * Every way the tree currently breaks a family invariant.
  *
- * Two failures are reported: an unpublishable version string, and a lockstep
- * family whose members disagree. The second names the version the rest of the
- * family agrees on, so the fix is one edit rather than a search.
+ * Three failures are reported: an unpublishable version string, a lockstep
+ * family whose members disagree, and a manifest claimed by two lines. The
+ * second names the version the rest of the family agrees on, so the fix is one
+ * edit rather than a search; the third names both claimants, because a package
+ * in two lines is bumped by whichever release runs and drifts from the other.
  * @param root - repository root.
  * @returns Violations in family order, then path order.
  */
 export async function findVersionViolations(root: string): Promise<VersionViolation[]> {
 	const violations: VersionViolation[] = [];
+	const claims = new Map<string, string[]>();
 	for (const family of VERSION_FAMILIES) {
 		const members = await familyMembers(root, family);
 		const agreed = lockstepTarget(family, members);
 		for (const member of members) {
+			const owners = claims.get(member.path);
+			if (owners === undefined) claims.set(member.path, [family.id]);
+			else owners.push(family.id);
+
 			const unpublishable = !SEMVER.test(member.version);
 			if (unpublishable || (family.lockstep && agreed !== null && member.version !== agreed)) {
 				violations.push({ family: family.id, member, expected: agreed, rationale: family.rationale });
 			}
 		}
+	}
+	for (const [path, owners] of [...claims].sort(([left], [right]) => left.localeCompare(right))) {
+		if (owners.length < 2) continue;
+		violations.push({
+			family: owners.join(" + "),
+			member: { path, name: path, version: "", private: false },
+			expected: null,
+			rationale: `claimed by ${owners.join(" and ")}; a manifest belongs to exactly one line, or whichever release runs first renumbers it away from the other`,
+		});
 	}
 	return violations;
 }

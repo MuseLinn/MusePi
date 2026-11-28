@@ -10,6 +10,7 @@ type Mode =
 	| "local-ts"
 	| "workspace"
 	| "native"
+	| "client"
 	| "coding-agent-singleton"
 	| "coding-agent-ui"
 	| "coding-agent-runtime"
@@ -54,6 +55,7 @@ const validModes: Record<Mode, true> = {
 	"local-ts": true,
 	workspace: true,
 	native: true,
+	client: true,
 	"coding-agent-singleton": true,
 	"coding-agent-ui": true,
 	"coding-agent-runtime": true,
@@ -102,7 +104,20 @@ const fastWorkspacePackages = [
 // These suites cover the native package, TUI/browser-ish behavior, local servers,
 // or coding-agent-adjacent benchmark paths. Keep them low-concurrency and in jobs
 // that have downloaded the Linux x64 native addon artifacts.
-const nativeAndIntegrationPackages = ["packages/natives", "packages/client-core", "tools/typescript-edit-benchmark"];
+//
+// `client-core` is deliberately NOT here. It was, which meant the GUI's suite ran
+// only inside the native/integration job — the one job that also builds the
+// mobile web assets and waits on the addon fan-out — so a client-only change paid
+// for the mobile and native path. The GUI suite is ordinary DOM/state tests with
+// no native addon of its own; it belongs in its own bucket so the desktop and
+// mobile surfaces can be worked on and verified independently.
+const nativeAndIntegrationPackages = ["packages/natives", "tools/typescript-edit-benchmark"];
+
+// The GUI's shared renderer and state layer. Split from the fast workspace bucket
+// because its suite is large and DOM-isolated, and split from the native bucket
+// because it needs no addon: keeping it separate is what lets desktop work and
+// mobile work be verified without dragging each other's build in.
+const clientPackages = ["packages/client-core"];
 
 // Packages the CI buckets deliberately skip but a local full run should still
 // cover. mnemopi's embedding suites need a ~270MB fastembed model absent from CI
@@ -378,6 +393,10 @@ async function commandsForMode(mode: Mode): Promise<TestCommand[]> {
 				// capabilities, so their files cannot overlap with other TUI workers.
 				workspaceTestCommand("packages/tui", 1),
 			];
+		case "client":
+			return clientPackages.map(pkg =>
+				workspaceTestCommand(pkg, 4, { extraArgs: ["--isolate", "--timeout=15000"] }),
+			);
 		case "coding-agent-singleton":
 			return await codingAgentTestCommands("singleton");
 		case "coding-agent-ui":
@@ -396,6 +415,7 @@ async function commandsForMode(mode: Mode): Promise<TestCommand[]> {
 		case "all":
 			return [
 				...(await commandsForMode("workspace")),
+				...(await commandsForMode("client")),
 				...(await commandsForMode("native")),
 				...(await commandsForMode("coding-agent-heavy")),
 			];
@@ -416,6 +436,9 @@ async function commandsForMode(mode: Mode): Promise<TestCommand[]> {
 					}),
 				),
 				...nativeAndIntegrationPackages.map(pkg => workspaceTestCommand(pkg, 4, { extraArgs: onlyFailuresArgs })),
+				...clientPackages.map(pkg =>
+					workspaceTestCommand(pkg, 4, { extraArgs: ["--isolate", "--timeout=15000", ...onlyFailuresArgs] }),
+				),
 				...localOnlyWorkspacePackages.map(pkg => workspaceTestCommand(pkg, 4, { extraArgs: onlyFailuresArgs })),
 				...(await commandsForMode("coding-agent-heavy")),
 				{

@@ -12,7 +12,7 @@ import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
-import { releaseTargets } from "./version-families";
+import { RELEASED_FAMILY, type ReleaseSurface, releaseTargets, VERSION_FAMILIES } from "./version-families";
 
 const changelogGlob = new Glob("packages/coding-agent/CHANGELOG.musepi.md");
 const cargoTomlGlob = new Glob("crates/*/Cargo.toml");
@@ -216,8 +216,26 @@ function bumpVersion(current: string, bump: "major" | "minor" | "patch"): string
 	}
 }
 
-async function cmdRelease(versionOrBump: string): Promise<void> {
+async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAMILY): Promise<void> {
 	console.log("\n=== Release Script ===\n");
+
+	// Resolve the line first: every later step — which manifests are rewritten,
+	// which tag is cut, whether the mobile or TUI line moves at all — depends on
+	// it, and an unknown or non-releasable family must fail before anything is
+	// written.
+	const family = VERSION_FAMILIES.find(candidate => candidate.id === familyId);
+	if (family === undefined) {
+		console.error(
+			`Error: unknown version family "${familyId}". Expected one of: ${VERSION_FAMILIES.map(candidate => candidate.id).join(", ")}.`,
+		);
+		process.exit(1);
+	}
+	if (!family.released) {
+		console.error(`Error: version family "${familyId}" is not releasable — ${family.rationale}.`);
+		process.exit(1);
+	}
+	console.log(`  Family: ${family.id} (${family.rationale})`);
+
 	// Validate explicit versions before any compare: the shared compareVersions
 	// never throws, so without this guard garbage like "999.bad" would be
 	// accepted and written into every package.json / Cargo.toml / tag. The
@@ -255,15 +273,22 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	const nixBunDepsGenerator = resolveNixBunDepsGenerator();
 	console.log(`  Nix dependency generator: ${nixBunDepsGenerator.kind}`);
 
-	const latestTag = (await git(["describe", "--tags", "--abbrev=0", "--match", "v*"]).text()).trim();
+	// The baseline is the latest tag *of this line*. Each line tags under its own
+	// prefix, so looking at `v*` while releasing mobile would compare a mobile
+	// version against the desktop's history and either refuse a valid bump or
+	// accept one that goes backwards.
+	const latestTag = (
+		await git(["describe", "--tags", "--abbrev=0", "--match", `${family.tagPrefix}[0-9]*`]).text()
+	).trim();
+	const compareBase = latestTag.startsWith(family.tagPrefix) ? latestTag.slice(family.tagPrefix.length) : latestTag;
 	let version = versionOrBump;
 	if (version === "major" || version === "minor" || version === "patch") {
-		version = bumpVersion(latestTag, version);
-		console.log(`Bumping ${versionOrBump} version from ${latestTag} -> ${version}`);
+		version = bumpVersion(compareBase, version);
+		console.log(`Bumping ${versionOrBump} version from ${compareBase} -> ${version}`);
 	}
 
-	if (compareVersions(version, latestTag) <= 0) {
-		console.error(`Error: Version ${version} must be greater than latest tag ${latestTag}`);
+	if (compareVersions(version, compareBase) <= 0) {
+		console.error(`Error: Version ${version} must be greater than latest ${family.id} tag ${latestTag}`);
 		process.exit(1);
 	}
 	console.log(`  Version ${version} > ${latestTag}\n`);
@@ -277,7 +302,7 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	// plugin list, so skipping them shipped that stale number for fourteen
 	// releases while this script reported a clean bump.
 	console.log(`Updating package versions to ${version}…`);
-	const familyTargets = await releaseTargets(".");
+	const familyTargets = await releaseTargets(".", family.id);
 
 	await $`sd '"version": "[^"]+"' ${`"version": "${version}"`} ${familyTargets}`;
 
@@ -296,106 +321,121 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	await Bun.write("package.json", rootPkgRaw);
 	console.log("  Updated root catalog @musepi/* entries");
 
-	// 3. Update Rust workspace version
-	console.log(`Updating Rust workspace version to ${version}…`);
-	await $`sd '^version = "[^"]+"' ${`version = "${version}"`} Cargo.toml`;
+	// Steps 3–4 write surfaces that belong to particular lines. A release syncs
+	// only its own family's surfaces: the terminal renderer shipping a patch must
+	// not move the Rust workspace version or the website's fallback, and the
+	// mobile shell's number lives in gradle rather than in any of them.
+	const syncs = (surface: ReleaseSurface) => family.surfaces.includes(surface);
 
-	// Verify
-	const cargoToml = await Bun.file("Cargo.toml").text();
-	const versionMatch = cargoToml.match(/^\[workspace\.package\][\s\S]*?^version = "([^"]+)"/m);
-	if (versionMatch) {
-		console.log(`  workspace: ${versionMatch[1]}`);
-	}
+	if (syncs("rust-workspace")) {
+		// 3. Update Rust workspace version
+		console.log(`Updating Rust workspace version to ${version}…`);
+		await $`sd '^version = "[^"]+"' ${`version = "${version}"`} Cargo.toml`;
 
-	// List crates using workspace version
-	for await (const cargoPath of cargoTomlGlob.scan(".")) {
-		const content = await Bun.file(cargoPath).text();
-		if (content.includes("version.workspace = true")) {
-			const nameMatch = content.match(/^name = "([^"]+)"/m);
-			if (nameMatch) {
-				console.log(`  ${nameMatch[1]}: ${version} (workspace)`);
+		// Verify
+		const cargoToml = await Bun.file("Cargo.toml").text();
+		const versionMatch = cargoToml.match(/^\[workspace\.package\][\s\S]*?^version = "([^"]+)"/m);
+		if (versionMatch) {
+			console.log(`  workspace: ${versionMatch[1]}`);
+		}
+
+		// List crates using workspace version
+		for await (const cargoPath of cargoTomlGlob.scan(".")) {
+			const content = await Bun.file(cargoPath).text();
+			if (content.includes("version.workspace = true")) {
+				const nameMatch = content.match(/^name = "([^"]+)"/m);
+				if (nameMatch) {
+					console.log(`  ${nameMatch[1]}: ${version} (workspace)`);
+				}
 			}
 		}
+		console.log();
 	}
-	console.log();
 
-	// 3b. Rename the pi-natives version sentinel so any `.node` left on disk from
-	// a previous release physically cannot expose the symbol the new `index.js`
-	// expects. The JS loader derives `VERSION_SENTINEL_EXPORT` from `package.json`
-	// at runtime, so the only thing that has to move on the Rust side is the
-	// `js_name = "__piNativesV…"` literal. `gen-enums.ts` regenerates the matching
-	// entries in `packages/natives/native/{index.d.ts,index.js}` on the next napi
-	// build, but bump them here too so the committed surface tracks the version
-	// without waiting for a local rebuild on the release host.
-	console.log(`Bumping pi-natives version sentinel to v${version}…`);
-	const sentinelJsId = version.replace(/[^A-Za-z0-9]/g, "_");
-	const sentinelName = `__piNativesV${sentinelJsId}`;
-	const sentinelFiles = [
-		"crates/pi-natives/src/lib.rs",
-		"packages/natives/native/index.d.ts",
-		"packages/natives/native/index.js",
-	];
-	await $`sd '__piNativesV[A-Za-z0-9_]+' ${sentinelName} ${sentinelFiles}`;
-	const libRs = await Bun.file("crates/pi-natives/src/lib.rs").text();
-	if (!libRs.includes(`js_name = "${sentinelName}"`)) {
-		console.error(
-			`Error: pi-natives version sentinel did not move to ${sentinelName} in crates/pi-natives/src/lib.rs. ` +
-				"The `__piNativesV…` literal may have been removed or renamed; restore it before releasing.",
-		);
-		process.exit(1);
-	}
-	console.log(`  sentinel: ${sentinelName}\n`);
-
-	// 3c. Sync the Android app version. apps/mobile/android/app/build.gradle
-	// hardcodes versionCode/versionName — nothing else writes it, so every
-	// release used to ship an APK whose versionName lagged the main version
-	// (0.4.20's APK still said 0.4.4; 0.4.21's said 0.4.20). The release script
-	// is the single writer that keeps it in lockstep: versionName follows the
-	// new version, versionCode bumps monotonically (required by Play; the debug
-	// APK consumers adb-install also need a strictly larger code to replace).
-	console.log(`Syncing Android app version (${gradlePath})…`);
-	const gradleRaw = await Bun.file(gradlePath).text();
-	const gradleVersionName = gradleRaw.match(/versionName\s+"([^"]+)"/)?.[1];
-	const gradleVersionCode = gradleRaw.match(/versionCode\s+(\d+)/)?.[1];
-	if (gradleVersionCode === undefined) {
-		console.error(
-			`Error: versionCode not found in ${gradlePath} — the build.gradle layout may have changed; sync it manually before releasing.`,
-		);
-		process.exit(1);
-	}
-	if (gradleVersionName === version) {
-		// Idempotent rerun guard: a release that died after this step (e.g.
-		// lockfile EPERM) and was re-run must not bump versionCode twice.
-		// versionName already at the target means this step already ran.
-		console.log(`  already at versionName "${version}", skipping (rerun-safe)\n`);
-	} else {
-		const nextGradleCode = Number(gradleVersionCode) + 1;
-		const gradleNext = gradleRaw
-			.replace(/versionCode\s+\d+/, `versionCode ${nextGradleCode}`)
-			.replace(/versionName\s+"[^"]+"/, `versionName "${version}"`);
-		// The real failure mode is the versionName regex missing after a
-		// layout change (versionCode would bump while versionName stays put —
-		// a `=== raw` comparison can't see that since versionCode always
-		// changes). Verify the written file actually carries the target.
-		if (!gradleNext.includes(`versionName "${version}"`)) {
+	if (syncs("natives-sentinel")) {
+		// 3b. Rename the pi-natives version sentinel so any `.node` left on disk from
+		// a previous release physically cannot expose the symbol the new `index.js`
+		// expects. The JS loader derives `VERSION_SENTINEL_EXPORT` from `package.json`
+		// at runtime, so the only thing that has to move on the Rust side is the
+		// `js_name = "__piNativesV…"` literal. `gen-enums.ts` regenerates the matching
+		// entries in `packages/natives/native/{index.d.ts,index.js}` on the next napi
+		// build, but bump them here too so the committed surface tracks the version
+		// without waiting for a local rebuild on the release host.
+		console.log(`Bumping pi-natives version sentinel to v${version}…`);
+		const sentinelJsId = version.replace(/[^A-Za-z0-9]/g, "_");
+		const sentinelName = `__piNativesV${sentinelJsId}`;
+		const sentinelFiles = [
+			"crates/pi-natives/src/lib.rs",
+			"packages/natives/native/index.d.ts",
+			"packages/natives/native/index.js",
+		];
+		await $`sd '__piNativesV[A-Za-z0-9_]+' ${sentinelName} ${sentinelFiles}`;
+		const libRs = await Bun.file("crates/pi-natives/src/lib.rs").text();
+		if (!libRs.includes(`js_name = "${sentinelName}"`)) {
 			console.error(
-				`Error: gradle versionName literal not replaced in ${gradlePath} (regex mismatch?) — expected "${version}".`,
+				`Error: pi-natives version sentinel did not move to ${sentinelName} in crates/pi-natives/src/lib.rs. ` +
+					"The `__piNativesV…` literal may have been removed or renamed; restore it before releasing.",
 			);
 			process.exit(1);
 		}
-		await Bun.write(gradlePath, gradleNext);
-		console.log(`  versionName "${version}", versionCode ${nextGradleCode}\n`);
+		console.log(`  sentinel: ${sentinelName}\n`);
 	}
 
-	// 4. Sync the web landing's static version fallback. The page prefers the
-	// GitHub API at runtime, but the placeholder is what visitors see when that
-	// call is blocked; release checks fail if it lags the app version.
-	const webIndexPath = "web/index.html";
-	const webIndex = await Bun.file(webIndexPath).text();
-	const webNext = webIndex.replace(/(data-release-version[^>]*>)v\d+\.\d+\.\d+/g, `$1v${version}`);
-	if (webNext !== webIndex) {
-		await Bun.write(webIndexPath, webNext);
-		console.log(`  web/index.html release placeholder -> v${version}\n`);
+	if (syncs("android")) {
+		// 3c. Sync the Android app version. apps/mobile/android/app/build.gradle
+		// hardcodes versionCode/versionName — nothing else writes it, so every
+		// release used to ship an APK whose versionName lagged the main version
+		// (0.4.20's APK still said 0.4.4; 0.4.21's said 0.4.20). This is the
+		// mobile line's own surface: versionName follows the mobile family's
+		// version, versionCode bumps monotonically (required by Play; the debug
+		// APK consumers adb-install also need a strictly larger code to replace).
+		console.log(`Syncing Android app version (${gradlePath})…`);
+		const gradleRaw = await Bun.file(gradlePath).text();
+		const gradleVersionName = gradleRaw.match(/versionName\s+"([^"]+)"/)?.[1];
+		const gradleVersionCode = gradleRaw.match(/versionCode\s+(\d+)/)?.[1];
+		if (gradleVersionCode === undefined) {
+			console.error(
+				`Error: versionCode not found in ${gradlePath} — the build.gradle layout may have changed; sync it manually before releasing.`,
+			);
+			process.exit(1);
+		}
+		if (gradleVersionName === version) {
+			// Idempotent rerun guard: a release that died after this step (e.g.
+			// lockfile EPERM) and was re-run must not bump versionCode twice.
+			// versionName already at the target means this step already ran.
+			console.log(`  already at versionName "${version}", skipping (rerun-safe)\n`);
+		} else {
+			const nextGradleCode = Number(gradleVersionCode) + 1;
+			const gradleNext = gradleRaw
+				.replace(/versionCode\s+\d+/, `versionCode ${nextGradleCode}`)
+				.replace(/versionName\s+"[^"]+"/, `versionName "${version}"`);
+			// The real failure mode is the versionName regex missing after a
+			// layout change (versionCode would bump while versionName stays put —
+			// a `=== raw` comparison can't see that since versionCode always
+			// changes). Verify the written file actually carries the target.
+			if (!gradleNext.includes(`versionName "${version}"`)) {
+				console.error(
+					`Error: gradle versionName literal not replaced in ${gradlePath} (regex mismatch?) — expected "${version}".`,
+				);
+				process.exit(1);
+			}
+			await Bun.write(gradlePath, gradleNext);
+			console.log(`  versionName "${version}", versionCode ${nextGradleCode}\n`);
+		}
+	}
+
+	if (syncs("web-fallback")) {
+		// 4. Sync the web landing's static version fallback. The page prefers the
+		// GitHub API at runtime, but the placeholder is what visitors see when that
+		// call is blocked; release checks fail if it lags the app version. It names
+		// the desktop release, so only the product line writes it.
+		const webIndexPath = "web/index.html";
+		const webIndex = await Bun.file(webIndexPath).text();
+		const webNext = webIndex.replace(/(data-release-version[^>]*>)v\d+\.\d+\.\d+/g, `$1v${version}`);
+		if (webNext !== webIndex) {
+			await Bun.write(webIndexPath, webNext);
+			console.log(`  web/index.html release placeholder -> v${version}\n`);
+		}
 	}
 
 	// 4. Regenerate lockfiles
@@ -423,21 +463,28 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	await generateNixBunDeps(nixBunDepsGenerator);
 	console.log();
 
-	// 5. Update changelogs
-	console.log("Updating CHANGELOGs...");
-	// Omit `since` so the fixer resolves its own baseline: the `clog` tag (last
-	// authoritative rewrite) when newer than `latestTag`, else `latestTag`. This
-	// keeps a release run from re-promoting bullets a prior `--recover` restored.
-	const fixResult = await runChangelogFixer({});
-	for (const fixed of fixResult.changedFiles) {
-		console.log(
-			`  Fixed ${fixed.path}: ${fixed.promotedItems} promoted, ` +
-				`${fixed.mergedDuplicateHeadings} duplicate heading(s) merged, ` +
-				`${fixed.removedEmptyHeadings} empty heading(s) removed`,
-		);
+	if (syncs("changelog")) {
+		// 5. Update changelogs
+		//
+		// The changelog is the product's release notes: the what's-new panel, the
+		// OTA notes and the GitHub release body all read its sections. A library
+		// release has no section to promote, so promoting one would consume
+		// unreleased product notes under a version no user-facing surface ships.
+		console.log("Updating CHANGELOGs...");
+		// Omit `since` so the fixer resolves its own baseline: the `clog` tag (last
+		// authoritative rewrite) when newer than `latestTag`, else `latestTag`. This
+		// keeps a release run from re-promoting bullets a prior `--recover` restored.
+		const fixResult = await runChangelogFixer({});
+		for (const fixed of fixResult.changedFiles) {
+			console.log(
+				`  Fixed ${fixed.path}: ${fixed.promotedItems} promoted, ` +
+					`${fixed.mergedDuplicateHeadings} duplicate heading(s) merged, ` +
+					`${fixed.removedEmptyHeadings} empty heading(s) removed`,
+			);
+		}
+		await updateChangelogsForRelease(version);
+		console.log();
 	}
-	await updateChangelogsForRelease(version);
-	console.log();
 
 	// 6. Run checks
 	console.log("Running checks...");
@@ -475,7 +522,10 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	// default Git LFS pre-push hook uploads the branch's LFS objects as part of
 	// this same atomic push — no separate `git lfs push` is needed.
 	console.log("Tagging and pushing to remote...");
-	const tagRef = `v${version}`;
+	// The tag carries the line's prefix so two lines cannot collide on one ref.
+	// `product` keeps the bare `v` its download URLs and OTA feed already use;
+	// the others publish under their own name (`mobile-v`, `tui-v`).
+	const tagRef = `${family.tagPrefix}${version}`;
 	const sha = (await git(["rev-parse", "HEAD"]).text()).trim();
 	await git(["tag", "-f", tagRef]);
 	await git(["push", "--atomic", "origin", "refs/heads/main:refs/heads/main", `${sha}:refs/tags/${tagRef}`]);
@@ -486,7 +536,7 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 	const success = await watchCI();
 
 	if (success) {
-		console.log(`=== Released v${version} ===`);
+		console.log(`=== Released ${tagRef} ===`);
 	} else {
 		// CI's `concurrency` block (.github/workflows/ci.yml) recognizes a
 		// release run by its `chore: bump version to vX.Y.Z` subject (#2564),
@@ -494,9 +544,9 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 		// group. Reword the body, not the subject.
 		console.log("\nTo retry after fixing (repeat until CI passes):");
 		console.log(`  git commit -m "chore: bump version to ${version}" -m "<what was fixed>"`);
-		console.log(`  git tag -f v${version}`);
+		console.log(`  git tag -f ${tagRef}`);
 		console.log(
-			`  git push --atomic origin refs/heads/main:refs/heads/main "+$(git rev-parse HEAD):refs/tags/v${version}"`,
+			`  git push --atomic origin refs/heads/main:refs/heads/main "+$(git rev-parse HEAD):refs/tags/${tagRef}"`,
 		);
 		console.log("  bun scripts/release.ts watch");
 		process.exit(1);
@@ -508,24 +558,43 @@ async function cmdRelease(versionOrBump: string): Promise<void> {
 // =============================================================================
 
 if (import.meta.main) {
-	const arg = process.argv[2];
+	const argv = process.argv.slice(2);
+	const familyAt = argv.indexOf("--family");
+	const family = familyAt === -1 ? undefined : argv[familyAt + 1];
+
+	if (familyAt !== -1) {
+		if (family === undefined) {
+			console.error("Error: --family requires a version family id");
+			process.exit(1);
+		}
+		argv.splice(familyAt, 2);
+	}
+
+	const arg = argv[0];
 
 	if (!arg) {
 		console.error("Usage:");
-		console.error("  bun scripts/release.ts <version|major|minor|patch>   Full release");
-		console.error("  bun scripts/release.ts watch                         Watch CI for current commit");
+		console.error("  bun scripts/release.ts <version|major|minor|patch> [--family <id>]");
+		console.error("  bun scripts/release.ts watch");
+		console.error("");
+		console.error(`  --family advances one version line instead of the default (${RELEASED_FAMILY}):`);
+		for (const candidate of VERSION_FAMILIES) {
+			console.error(
+				`    ${candidate.id.padEnd(14)} ${candidate.released ? "releasable" : "not releasable"} — ${candidate.rationale}`,
+			);
+		}
 		process.exit(1);
 	}
 
 	if (arg === "watch") {
 		await cmdWatch();
 	} else if (arg === "major" || arg === "minor" || arg === "patch" || validateExplicitVersion(arg) !== null) {
-		await cmdRelease(arg);
+		await cmdRelease(arg, family);
 	} else {
 		console.error(`Unknown command or invalid version: ${arg}`);
 		console.error("Usage:");
-		console.error("  bun scripts/release.ts <version|major|minor|patch>   Full release");
-		console.error("  bun scripts/release.ts watch                         Watch CI for current commit");
+		console.error("  bun scripts/release.ts <version|major|minor|patch> [--family <id>]");
+		console.error("  bun scripts/release.ts watch");
 		process.exit(1);
 	}
 }

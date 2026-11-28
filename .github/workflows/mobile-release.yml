@@ -1,0 +1,147 @@
+name: Mobile Release
+
+# The Capacitor shell's own release, independent of the desktop.
+#
+# It used to be a job inside gui-release.yml, so every desktop tag also rebuilt
+# and republished the APK even when nothing under apps/mobile had changed — and a
+# mobile-only change had no release path at all. The two surfaces share no
+# version contract: the shell bundles the client packages rather than depending
+# on them, and its version lives in Android's build.gradle, which is what an
+# installed app and the store report. Splitting the workflow is what makes
+# "release the client" and "release the app" separate acts.
+#
+# Triggers:
+#   - `mobile-v*` tag: a mobile release the release script cut.
+#   - workflow_dispatch: build an APK from any ref without publishing.
+on:
+   push:
+      tags:
+         - "mobile-v*"
+   workflow_dispatch:
+
+concurrency:
+   group: mobile-release-${{ github.ref }}
+   cancel-in-progress: true
+
+permissions:
+   contents: read
+   actions: read
+
+jobs:
+   # The APK's own version is read from gradle, not from a manifest the desktop
+   # release rewrites. Both numbers must agree with the tag, because the asset
+   # name comes from one and the installed app reports the other.
+   version_gate:
+      name: Verify the mobile version holds together
+      runs-on: ubuntu-22.04
+      outputs:
+         version: ${{ steps.version.outputs.version }}
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/bun-install
+         - name: Read and check the mobile version
+           id: version
+           shell: bash
+           run: |
+              set -euo pipefail
+              bun scripts/check-version-coherence.ts
+              version="$(bun -e 'import { familyVersion } from "./scripts/version-families.ts"; console.log(await familyVersion(process.cwd(), "mobile"))')"
+              gradle_name="$(sed -n 's/.*versionName[[:space:]]*"\([^"]*\)".*/\1/p' apps/mobile/android/app/build.gradle | head -n1)"
+              if [[ "$gradle_name" != "$version" ]]; then
+                 echo "::error::apps/mobile/package.json says $version but gradle versionName says $gradle_name; the APK would report one number and be published as another"
+                 exit 1
+              fi
+              if [[ "${GITHUB_REF}" == refs/tags/mobile-v* ]]; then
+                 tag_version="${GITHUB_REF_NAME#mobile-v}"
+                 if [[ "$tag_version" != "$version" ]]; then
+                    echo "::error::tag ${GITHUB_REF_NAME} names $tag_version but the mobile line is on $version"
+                    exit 1
+                 fi
+              fi
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+
+   package_mobile:
+      name: "MusePi: android-arm64"
+      needs: [version_gate]
+      runs-on: ubuntu-22.04
+      env:
+         ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+           id: bun
+           with:
+              bun-version-file: "package.json"
+
+         - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+           with:
+              distribution: temurin
+              java-version: "21"
+              cache: gradle
+
+         - name: Install Android SDK platform (compileSdk 36)
+           run: |
+              yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
+                "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
+
+         - name: Cache bun dependencies
+           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ~/.bun/install/cache
+              key: bun-${{ runner.os }}-${{ steps.bun.outputs.bun-version }}-${{ hashFiles('**/bun.lock') }}
+
+         - name: Install workspace
+           run: bun install --frozen-lockfile
+
+         - name: Build mobile web assets
+           working-directory: apps/mobile
+           run: bun run build
+
+         - name: Sync Capacitor android project
+           working-directory: apps/mobile
+           run: bunx cap sync android
+
+         - name: Build debug APK
+           working-directory: apps/mobile
+           run: |
+              chmod +x ./android/gradlew
+              ./android/gradlew -p android assembleDebug --no-daemon
+
+         - name: Rename APK to the release asset name
+           working-directory: apps/mobile/android/app/build/outputs/apk/debug
+           # The file name here IS the release asset name. gradle always emits
+           # `app-debug.apk`, which shipped an unlabelled asset whose version only
+           # the body revealed. The version comes from the gate, which read it
+           # from the mobile package the release script wrote.
+           run: |
+              set -euo pipefail
+              mv app-debug.apk "MusePi-${{ needs.version_gate.outputs.version }}-app-debug.apk"
+
+         - name: Upload artifact
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+           with:
+              name: musepi-mobile
+              path: apps/mobile/android/app/build/outputs/apk/debug/MusePi-*-app-debug.apk
+              if-no-files-found: error
+
+   publish:
+      name: Publish the mobile release
+      if: startsWith(github.ref, 'refs/tags/mobile-v')
+      needs: [version_gate, package_mobile]
+      runs-on: ubuntu-22.04
+      permissions:
+         contents: write
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+           with:
+              name: musepi-mobile
+              path: dist
+         - name: Upload the APK to its own release
+           uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+           with:
+              tag_name: ${{ github.ref_name }}
+              prerelease: true
+              generate_release_notes: true
+              files: dist/*.apk

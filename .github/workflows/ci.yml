@@ -605,6 +605,31 @@ jobs:
               # the whole group here would red this job on an unrelated break.
               bun test scripts/release.test.ts
 
+   test_client:
+      name: Test GUI client packages (TS)
+      runs-on: ubuntu-22.04
+      # x64 addons only, and only because the shared barrels can import
+      # native-backed modules — the GUI's own suite loads no addon.
+      needs: [changes, native_addons_x64]
+      if: ${{ needs.changes.outputs.code == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      timeout-minutes: 25
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/setup-system-deps
+         - uses: ./.github/actions/bun-install
+         - uses: ./.github/actions/native-artifacts
+           with:
+              artifact: native-addons-x64
+              targets: linux-x64-baseline linux-x64-modern
+         - name: Select preinstalled Chrome for browser tests
+           run: |
+              chrome="$(command -v google-chrome)"
+              echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+         - name: Test GUI client packages (TS)
+           env:
+              MUSEPI_TEST_CONCURRENCY: "4"
+           run: bun run ci:test:ts:client
+
    test_coding_agent_singleton:
       name: Test coding-agent singleton/global-state (TS)
       runs-on: ubuntu-22.04
@@ -800,6 +825,7 @@ jobs:
             native_addons_x64,
             native_addons,
             test_workspace,
+            test_client,
             test_coding_agent_singleton,
             test_ts_native,
             test_coding_agent_ui,
@@ -826,6 +852,7 @@ jobs:
          needs.rust_platform_check.result == 'success' &&
          needs.native_addons.result == 'success' &&
          needs.test_workspace.result == 'success' &&
+         needs.test_client.result == 'success' &&
          needs.test_coding_agent_singleton.result == 'success' &&
          needs.test_ts_native.result == 'success' &&
          needs.test_coding_agent_ui.result == 'success' &&
@@ -833,7 +860,7 @@ jobs:
          needs.test_coding_agent_native.result == 'success' &&
          needs.test_smoke.result == 'success' && needs.test_desktop_smoke.result == 'success' &&
          needs.check.result == 'success' && needs.docs_spec.result == 'success' && needs.install_methods.result == 'success' }}
-      needs: [release_metadata, check, docs_spec, rust_validate, rust_platform_check, native_addons, test_workspace, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
+      needs: [release_metadata, check, docs_spec, rust_validate, rust_platform_check, native_addons, test_workspace, test_client, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
       runs-on: ubuntu-22.04
       steps:
          - run: echo "release validation green"

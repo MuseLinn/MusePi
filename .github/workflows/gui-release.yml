@@ -216,78 +216,10 @@ jobs:
                 apps/desktop/release/*.zip
               if-no-files-found: error
 
-   package_mobile:
-      name: "MusePi: android-arm64 (mobile)"
-      needs: [version_gate]
-      runs-on: ubuntu-22.04
-      env:
-         ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      steps:
-         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-
-         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-           id: bun
-           with:
-              bun-version-file: "package.json"
-
-         - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-           with:
-              distribution: temurin
-              java-version: "21"
-              cache: gradle
-
-         - name: Install Android SDK platform (compileSdk 36)
-           run: |
-              yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
-                "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
-
-         - name: Cache bun dependencies
-           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-           with:
-              path: ~/.bun/install/cache
-              key: bun-${{ runner.os }}-${{ steps.bun.outputs.bun-version }}-${{ hashFiles('**/bun.lock') }}
-
-         - name: Install workspace
-           run: bun install --frozen-lockfile
-
-         - name: Build mobile web assets
-           working-directory: apps/mobile
-           run: bun run build
-
-         - name: Sync Capacitor android project
-           working-directory: apps/mobile
-           run: bunx cap sync android
-
-         - name: Build debug APK
-           working-directory: apps/mobile
-           run: |
-              chmod +x ./android/gradlew
-              ./android/gradlew -p android assembleDebug --no-daemon
-
-         - name: Rename APK to the release asset name
-           working-directory: apps/mobile/android/app/build/outputs/apk/debug
-           # The publish job downloads artifacts with merge-multiple, so the file
-           # name here IS the release asset name. gradle always emits
-           # `app-debug.apk`, which shipped an unlabelled asset whose version only
-           # the body table revealed (and collided with every other APK a user
-           # already had on disk). Name it like every other artifact; the version
-           # comes from the same mobile package.json the release script writes.
-           run: |
-              set -euo pipefail
-              version="$(node -p "require('../../../../../../package.json').version")"
-              mv app-debug.apk "MusePi-${version}-app-debug.apk"
-
-         - name: Upload artifact
-           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-           with:
-              name: musepi-mobile
-              path: apps/mobile/android/app/build/outputs/apk/debug/MusePi-*-app-debug.apk
-              if-no-files-found: error
-
    publish:
       name: "Publish MusePi Desktop releases"
       if: startsWith(github.ref, 'refs/tags/v')
-      needs: [version_gate, package_desktop, package_mobile]
+      needs: [version_gate, package_desktop]
       runs-on: ubuntu-22.04
       permissions:
          contents: write

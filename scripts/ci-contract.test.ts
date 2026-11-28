@@ -110,6 +110,46 @@ describe("CI runtime and delivery contracts", () => {
 		expect(result.stdout.toString()).toContain("==> apps/desktop");
 	});
 
+	it("verifies the GUI client suite without the native or mobile path", () => {
+		// Desktop work and mobile work must not drag each other's build in. The
+		// client suite has its own bucket and its own job; a change that put it back
+		// into the native/integration bucket would make every client-only run pay
+		// for the addon fan-out, which is the coupling this split removes.
+		const client = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "client", "--dry-run"], {
+			cwd: repoRoot,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(client.stderr.toString()).toBe("");
+		expect(client.exitCode).toBe(0);
+		expect(client.stdout.toString()).toContain("==> packages/client-core");
+
+		const native = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "native", "--dry-run"], {
+			cwd: repoRoot,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(native.stdout.toString()).not.toContain("==> packages/client-core");
+
+		const workflow = readYaml(".github/workflows/ci.yml");
+		expect(workflow.jobs?.test_client?.needs).toEqual(["changes", "native_addons_x64"]);
+		expect(workflow.jobs?.ci_required?.needs).toContain("test_client");
+		expect(workflow.jobs?.release_gate?.needs).toContain("test_client");
+	});
+
+	it("releases the mobile shell from its own tag, not the desktop tag", () => {
+		// A desktop tag used to rebuild and republish the APK. The surfaces share no
+		// version contract, so the shell has its own tag, its own workflow and its
+		// own version read from Android's build.gradle.
+		const desktop = readYaml(".github/workflows/gui-release.yml");
+		expect(Object.keys(desktop.jobs ?? {})).not.toContain("package_mobile");
+
+		const mobile = readYaml(".github/workflows/mobile-release.yml");
+		const triggers = mobile.on as unknown as { push?: { tags?: string[] } };
+		expect(triggers.push?.tags).toEqual(["mobile-v*"]);
+		expect(mobile.jobs?.publish?.if).toContain("refs/tags/mobile-v");
+	});
+
 	it("gates releases on the real Electron desktop smoke job", () => {
 		const workflow = readYaml(".github/workflows/ci.yml");
 		const smoke = workflow.jobs?.test_desktop_smoke;

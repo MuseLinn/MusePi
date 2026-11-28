@@ -22,6 +22,32 @@ function runGate(root: string): { code: number; stdout: string; stderr: string }
 	};
 }
 
+/**
+ * Run the gate against a family definition that drops the product line's
+ * hand-over of `packages/tui`, reproducing a manifest claimed by two lines.
+ *
+ * The overlap has to come from the definitions, not from a stray file: the gate
+ * is correct against the shipped table, and a test that edited manifests would
+ * be exercising something else.
+ */
+function runGateWithOverlap(root: string): { code: number; stdout: string; stderr: string } {
+	const script = `
+		import { VERSION_FAMILIES } from ${JSON.stringify(path.join(REPO_ROOT, "scripts", "version-families.ts"))};
+		const product = VERSION_FAMILIES.find(f => f.id === "product");
+		product.excludes = [];
+		const { findVersionViolations } = await import(${JSON.stringify(path.join(REPO_ROOT, "scripts", "version-families.ts"))});
+		const violations = await findVersionViolations(process.cwd());
+		for (const v of violations) console.error(v.family + "  " + v.member.path + "  " + v.rationale);
+		process.exit(violations.length === 0 ? 0 : 1);
+	`;
+	const result = Bun.spawnSync({ cmd: ["bun", "-e", script], cwd: root });
+	return {
+		code: result.exitCode,
+		stdout: result.stdout.toString(),
+		stderr: result.stderr.toString(),
+	};
+}
+
 /** Write one manifest, creating its directory. */
 function writeManifest(root: string, relative: string, version: string, extra: Record<string, unknown> = {}): void {
 	const file = path.join(root, relative);
@@ -31,7 +57,9 @@ function writeManifest(root: string, relative: string, version: string, extra: R
 
 /**
  * A workspace laid out like the real one: an engine package, the apps, the GUI
- * client packages, the bundled plugins, and the two independent lines.
+ * client packages, the bundled plugins, and the independent lines. Every line a
+ * gate walks must exist here, or the fixture proves only that the gate can fail
+ * on a missing directory.
  */
 function writeWorkspace(versions: {
 	engine: string;
@@ -39,6 +67,8 @@ function writeWorkspace(versions: {
 	client?: string;
 	plugin?: string;
 	tool?: string;
+	mobile?: string;
+	tui?: string;
 }): string {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "version-coherence-"));
 	writeManifest(dir, "packages/coding-agent/package.json", versions.engine);
@@ -46,6 +76,8 @@ function writeWorkspace(versions: {
 	writeManifest(dir, "packages/client/ui-shell/package.json", versions.client ?? versions.app);
 	writeManifest(dir, "packages/client/ui-sidebar/package.json", versions.client ?? versions.app);
 	writeManifest(dir, "packages/coding-agent/src/plugins/web/browser/package.json", versions.plugin ?? versions.app);
+	writeManifest(dir, "apps/mobile/package.json", versions.mobile ?? "0.3.0");
+	writeManifest(dir, "packages/tui/package.json", versions.tui ?? "0.5.0");
 	writeManifest(dir, "tools/metaharness/package.json", versions.tool ?? "0.4.4");
 	writeManifest(dir, "apps/harmony/package.json", "1.0.0");
 	return dir;
@@ -93,12 +125,48 @@ describe("check-version-coherence", () => {
 		expect(runGate(root).code).toBe(0);
 	});
 
+	test("a product release never constrains the mobile or terminal line", () => {
+		// The whole point of the split: the shell and daemon must agree, while the
+		// Capacitor shell and the renderer library advance on their own. A gate
+		// that forced them to match would make every client change a release of
+		// three artefacts, which is what this fixture exists to prevent.
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3", mobile: "0.1.0", tui: "0.0.7" });
+		dirs.push(root);
+		expect(runGate(root).code).toBe(0);
+	});
+
+	test("still holds each independent line together", () => {
+		// Independence is not licence: one line drifting inside itself is still a
+		// defect, and it must be reported under its own name.
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3" });
+		dirs.push(root);
+		writeManifest(root, "packages/tui/package.json", "not-a-version");
+		const result = runGate(root);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("packages/tui/package.json");
+	});
+
 	test("rejects a version npm cannot publish", () => {
 		const root = writeWorkspace({ engine: "1.2", app: "1.2" });
 		dirs.push(root);
 		const result = runGate(root);
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("packages/coding-agent/package.json");
+	});
+
+	test("refuses a manifest two lines both claim", () => {
+		// `packages/*` reaches every package, so a line that selects a directory
+		// tree must hand its own members over. This is the defect the split
+		// introduced once: `packages/tui` lived in both the product line and its
+		// own, and whichever release ran renumbered it away from the other. The
+		// fixture reproduces it by dropping the hand-over, so the gate must fail
+		// even though every version in it agrees.
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3", tui: "1.2.3" });
+		dirs.push(root);
+		const result = runGateWithOverlap(root);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("packages/tui/package.json");
+		expect(result.stderr).toContain("claimed by");
 	});
 });
 
@@ -126,12 +194,13 @@ describe("check-version-coherence --tag", () => {
 		expect(result.stderr).toContain("1.2.3");
 	});
 
-	test("rejects a tag the family cannot name at all", () => {
-		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3", plugin: "1.2.2" });
+	test("keeps the split lines out of the product tag's reach", () => {
+		// A mobile or renderer version is not the product's, so the product tag
+		// must neither match it nor be tested against it.
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3", mobile: "0.1.0", tui: "0.0.7" });
 		dirs.push(root);
-		const result = runTagGate(root, "v1.2.3");
-		expect(result.code).toBe(1);
-		expect(result.stderr).toContain("carries 2 versions");
+		expect(runTagGate(root, "v1.2.3").code).toBe(0);
+		expect(runTagGate(root, "mobile-v0.1.0").code).toBe(1);
 	});
 
 	test("rejects a tag without the release prefix", () => {

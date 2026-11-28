@@ -26,7 +26,7 @@
  *   bun scripts/check-version-coherence.ts
  *   bun scripts/check-version-coherence.ts --tag v0.7.9
  */
-import { familyMembers, findVersionViolations, RELEASED_FAMILY, VERSION_FAMILIES } from "./version-families.ts";
+import { familyVersion, findVersionViolations, RELEASED_FAMILY, VERSION_FAMILIES } from "./version-families.ts";
 
 /**
  * Check a release tag against the version the family actually carries.
@@ -43,22 +43,18 @@ import { familyMembers, findVersionViolations, RELEASED_FAMILY, VERSION_FAMILIES
 async function findTagViolations(root: string, tag: string): Promise<string[]> {
 	const family = VERSION_FAMILIES.find(candidate => candidate.id === RELEASED_FAMILY);
 	if (family === undefined) throw new Error(`no version family ${RELEASED_FAMILY}`);
-	if (!tag.startsWith("v")) return [`tag "${tag}" must use the release form "v<version>"`];
-	const tagged = tag.slice(1);
-	const members = await familyMembers(root, family);
-	const versions = new Set(members.map(member => member.version));
-	const violations: string[] = [];
-	if (versions.size !== 1) {
-		violations.push(
-			`the ${RELEASED_FAMILY} family carries ${versions.size} versions (${[...versions].sort().join(", ")}), so no tag names it`,
-		);
+	const expectedPrefix = family.tagPrefix;
+	if (!tag.startsWith(expectedPrefix)) {
+		return [`tag "${tag}" must use the ${family.id} release form "${expectedPrefix}<version>"`];
 	}
-	if (!versions.has(tagged)) {
-		violations.push(
-			`tag ${tag} names ${tagged}, but the ${RELEASED_FAMILY} family carries ${[...versions].sort().join(", ")}`,
-		);
+	const tagged = tag.slice(expectedPrefix.length);
+	const anchor = await familyVersion(root, family.id);
+	// Agreement across the family is the default mode's job; this mode answers one
+	// question, whether the tag names the version the line is on.
+	if (anchor !== tagged) {
+		return [`tag ${tag} names ${tagged}, but version family ${family.id} is on ${anchor}`];
 	}
-	return violations;
+	return [];
 }
 
 const root = process.cwd();
