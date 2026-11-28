@@ -80,6 +80,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools, RuntimeToolRegistry } from "./plugin-runtime-tools";
+import { workspaceKindOf } from "./workspace-session-kind";
 
 /** Stable per-project notes filename (cwd hash). */
 async function hashProjectPath(cwd: string): Promise<string> {
@@ -2686,6 +2687,7 @@ export class DaemonSessionHost {
 				working: live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false),
 				paused: live?.pauseGate.paused === true,
 				live: live !== undefined,
+				...workspaceKindOf(row),
 				updatedAt: row.updatedAt,
 			});
 		}
