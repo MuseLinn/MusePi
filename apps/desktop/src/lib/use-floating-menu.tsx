@@ -112,7 +112,7 @@ export interface MenuPoint {
  * RIGHT edge to the anchor's left edge, aligns its top with the anchor and
  * clamps into the viewport both axes.
  */
-export type MenuSide = "bottom" | "left";
+export type MenuSide = "bottom" | "left" | "right";
 
 export function useFloatingMenu(
 	open: boolean,
@@ -128,6 +128,11 @@ export function useFloatingMenu(
 		 *  that only read or edit a value (quote cards) set this false so the
 		 *  page keeps scrolling. */
 		blockPage?: boolean;
+		/** A flyout that belongs to another open menu (the app menu's groups).
+		 *  It sits INSIDE that menu: it must not close it through the mutex,
+		 *  must not take over the mutex, and must not toggle the shared
+		 *  "a menu is open" flag its parent already owns. */
+		nested?: boolean;
 	},
 ): {
 	anchorRef: (el: HTMLElement | null) => void;
@@ -140,6 +145,7 @@ export function useFloatingMenu(
 		side = "bottom",
 		gap = 6,
 		blockPage = true,
+		nested = false,
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const setAnchor = (el: HTMLElement | null): void => {
@@ -207,6 +213,21 @@ export function useFloatingMenu(
 		// anchor's left edge and slide it into the viewport. The vertical
 		// axis prefers a top alignment with the anchor and only lifts the
 		// menu as far as it must to fit; tall content scrolls inside.
+		// Flyout toward the RIGHT (submenu inside a menu): pin the menu's left
+		// edge to the anchor's right edge, so a group opens beside its row
+		// instead of below the whole menu.
+		if (side === "right") {
+			const left = Math.max(MENU_EDGE_PAD, Math.min(r.right + gap, window.innerWidth - menuW - MENU_EDGE_PAD));
+			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
+			const clampedH = Math.min(menuH, availH);
+			const top = Math.max(MENU_EDGE_PAD, Math.min(r.top, window.innerHeight - clampedH - MENU_EDGE_PAD));
+			setPos(prev =>
+				prev?.left === left && prev.top === top && prev.bottom === undefined && prev.maxH === availH
+					? prev
+					: { left, top, up: false, maxH: availH },
+			);
+			return;
+		}
 		if (side === "left") {
 			const left = Math.max(
 				MENU_EDGE_PAD,
@@ -398,8 +419,11 @@ export function useFloatingMenu(
 
 	// Global mutex: opening this menu closes whatever else is open
 	// (model selector vs thinking selector, slash menu vs insert menu…).
+	// A nested flyout is owned by its parent menu and stays out of the
+	// mutex entirely — otherwise opening a group's flyout would close the
+	// very menu it hangs off.
 	useEffect(() => {
-		if (!open) return;
+		if (!open || nested) return;
 		activeMenu?.close();
 		const mine = { close: () => closeRef.current() };
 		activeMenu = mine;
@@ -410,7 +434,7 @@ export function useFloatingMenu(
 				if (blockPage) setFloatingMenuOpen(false);
 			}
 		};
-	}, [open, blockPage]);
+	}, [open, blockPage, nested]);
 
 	const renderMenu = (children: ReactNode): ReactNode => {
 		if (!pos) return null;
@@ -478,13 +502,15 @@ export function useFloatingMenu(
 					transformOrigin:
 						side === "left"
 							? "right top"
-							: align === "right"
-								? pos.up
-									? "bottom right"
-									: "top right"
-								: pos.up
-									? "bottom left"
-									: "top left",
+							: side === "right"
+								? "left top"
+								: align === "right"
+									? pos.up
+										? "bottom right"
+										: "top right"
+									: pos.up
+										? "bottom left"
+										: "top left",
 				}}
 			>
 				{children}

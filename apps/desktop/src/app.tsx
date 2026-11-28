@@ -5047,6 +5047,12 @@ function AppInner(): ReactNode {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [startNewTask, stop, focusMode, toggleTerminalDock]);
 
+	// The rail's unread dot reads the same store the bell does. Subscribed
+	// HERE, above the boot / connection / mini early returns: a hook after
+	// one of those branches would fire only on the second render and trip
+	// React's "more hooks than during the previous render".
+	useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
+
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
 	// Splash gates on `booting` ALONE — not `!rpc && booting`: rpc connects
@@ -5397,8 +5403,6 @@ function AppInner(): ReactNode {
 	 *  the current one. 新建 / 搜索 stay in the panel: they are actions, not
 	 *  destinations, and had been duplicated here. */
 	const peekOpen = peekEligible && peekHovered && activePanelId !== null;
-	// The rail's unread dot reads the same store the bell does.
-	useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const notificationUnread = unreadNotificationHistoryCount();
 	/** Getting-started rows open REAL entry points; the card records visited
 	 *  rows locally instead of probing daemon state (REA inference). */
@@ -5812,6 +5816,7 @@ function AppInner(): ReactNode {
 								}}
 								onToggleFocusMode={() => withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true })}
 								onOpenShortcuts={() => setShortcutsOpen(true)}
+								onOpenSearch={() => setPaletteOpen(true)}
 								terminalOpen={bottomTerminal}
 								onToggleTerminal={toggleTerminalDock}
 								project={project}

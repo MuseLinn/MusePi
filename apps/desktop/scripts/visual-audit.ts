@@ -1,19 +1,33 @@
 #!/usr/bin/env bun
 /**
- * Visual hierarchy audit of the real desktop shell.
+ * Visual audit of the real desktop shell.
  *
  * Launches the packaged Electron build against a THROWAWAY profile (its own
  * user data and `PI_CONFIG_DIR`, so no real session store is read or written),
- * then drives the live window through the widths the shell actually has to
- * handle. At each width it captures a screenshot and measures the hierarchy the
- * design doc states: which surfaces are cards, what overlaps what, whether the
- * composer's glass sits inside its own boundary, and whether the three columns
- * keep readable widths.
+ * then drives the LIVE window through the widths the shell has to handle. At
+ * each width it captures a screenshot and measures the hierarchy the design
+ * doc states: which surfaces are cards, how wide each column is, whether the
+ * composer's glass stays inside its own boundary, and what text a narrow
+ * column clips.
  *
- * Measurements are the deliverable, screenshots are the evidence beside them —
- * "it looks cramped" is a guess, `column 271px < MIN_CHAT_WIDTH 320` is a cause.
+ * Two rules this tool learned the hard way:
+ *
+ *   · Widths come from the REAL window (`setWindowSize`), never from
+ *     `Emulation.setDeviceMetricsOverride`: emulation changes the viewport
+ *     without firing `window.resize`, which is exactly what the shell's narrow
+ *     layout listens to, so an emulated run measures a state the product never
+ *     enters.
+ *   · Renderer exceptions are reported, including `console.error` — a React
+ *     error boundary reports there, so a caught throw otherwise only shows up
+ *     as "the header is missing": a measurement of a dead frame that reads
+ *     like a layout bug.
  *
  * usage: bun apps/desktop/scripts/visual-audit.ts [--width 1440,1100,900,760]
+ *                                                [--open-menu] [--open-sub N]
+ *                                                [--out DIR]
+ *
+ * `--open-menu` opens the header's app menu with a real press; `--open-sub N`
+ * then opens the Nth group's flyout.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -23,269 +37,87 @@ import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, "..");
-const outDir = process.env.MUSEPI_VISUAL_AUDIT_OUT
-	? path.resolve(process.env.MUSEPI_VISUAL_AUDIT_OUT)
-	: path.join(desktopDir, ".tmp", "visual-audit");
-const userDataDir = path.join(outDir, "user-data");
-const require = createRequire(path.join(desktopDir, "package.json"));
-const electronPath = require("electron");
-const puppeteer = require("puppeteer-core");
-
 const argv = process.argv.slice(2);
-const widthFlag = argv.indexOf("--width");
-const WIDTHS = (widthFlag >= 0 ? argv[widthFlag + 1] : "1440,1180,980,800").split(",").map(Number);
+const flag = (name: string): string | null => {
+	const at = argv.indexOf(name);
+	return at >= 0 ? (argv[at + 1] ?? null) : null;
+};
+const WIDTHS = (flag("--width") ?? "1440,1180,1040,980,900,800").split(",").map(Number);
+const OPEN_MENU = argv.includes("--open-menu");
+const OPEN_SUB = argv.indexOf("--open-sub");
+const outDir = flag("--out") ? path.resolve(flag("--out") as string) : path.join(desktopDir, ".tmp", "visual-audit");
+const userDataDir = path.join(outDir, "user-data");
 
 fs.mkdirSync(outDir, { recursive: true });
 fs.rmSync(userDataDir, { recursive: true, force: true });
-const report: { widths: Record<string, unknown>[]; shots: string[] } = { widths: [], shots: [] };
 
-const child = spawn(electronPath, [".", "--no-sandbox"], {
-	cwd: desktopDir,
-	env: {
-		...process.env,
-		ELECTRON_RUN_AS_NODE: undefined,
-		MUSEPI_CDP_PORT: "0",
-		MUSEPI_VISUAL_AUDIT: "1",
-		MUSEPI_GUI_USER_DATA: userDataDir,
-		PI_CONFIG_DIR: path.join(userDataDir, "musepi"),
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+const require = createRequire(path.join(desktopDir, "package.json"));
+const electronPath = require("electron");
+
+// ── Electron ───────────────────────────────────────────────────────────────
+const child = spawn(
+	electronPath,
+	[
+		".",
+		"--no-sandbox",
+		// Stop Chromium from throttling an occluded audit window: rAF suspension
+		// freezes every two-phase menu enter, and the run then measures a popup
+		// that is open in state but painted at opacity 0.
+		"--disable-backgrounding-occluded-windows",
+		"--disable-renderer-backgrounding",
+	],
+	{
+		cwd: desktopDir,
+		env: {
+			...process.env,
+			ELECTRON_RUN_AS_NODE: undefined,
+			MUSEPI_CDP_PORT: "0",
+			MUSEPI_GUI_USER_DATA: userDataDir,
+			PI_CONFIG_DIR: path.join(userDataDir, "musepi"),
+			// The one window-resize channel main exposes, gated on this switch.
+			MUSEPI_VISUAL_AUDIT: "1",
+		},
+		stdio: ["ignore", "pipe", "pipe"],
 	},
-	stdio: ["ignore", "pipe", "pipe"],
-});
+);
 let stderr = "";
-child.stderr.on("data", chunk => {
-	stderr = (stderr + chunk.toString()).slice(-4000);
+child.stderr?.on("data", chunk => {
+	stderr = (stderr + String(chunk)).slice(-4000);
 });
 let exited = false;
 child.on("exit", () => {
 	exited = true;
 });
 
-async function findCdpPort() {
-	const file = path.join(userDataDir, "DevToolsActivePort");
+async function findTarget(): Promise<{ webSocketDebuggerUrl: string }> {
+	const portFile = path.join(userDataDir, "DevToolsActivePort");
 	for (let i = 0; i < 120 && !exited; i++) {
 		try {
-			const port = Number(fs.readFileSync(file, "utf8").split(/\r?\n/)[0]);
+			const port = Number(fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0]);
 			if (Number.isInteger(port) && port > 0) {
-				const res = await fetch(`http://127.0.0.1:${port}/json/version`);
-				if (res.ok) return port;
+				const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+				if (res.ok) {
+					const targets = (await res.json()) as { type: string; webSocketDebuggerUrl?: string }[];
+					const page = targets.find(t => t.type === "page" && t.webSocketDebuggerUrl);
+					if (page?.webSocketDebuggerUrl) return { webSocketDebuggerUrl: page.webSocketDebuggerUrl };
+				}
 			}
 		} catch {
-			// not published yet
+			// Electron has not published its endpoint yet.
 		}
-		await new Promise(r => setTimeout(r, 200));
+		await sleep(200);
 	}
 	throw new Error(`Electron CDP did not start. ${stderr}`);
 }
 
-/** Everything the audit reads, evaluated inside the live renderer. */
-function measure() {
-	const box = (el: Element | null) => {
-		if (!el) return null;
-		const r = el.getBoundingClientRect();
-		return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
-	};
-	const q = (s: string) => document.querySelector(s);
-	const sidebar = q(".gui-pane-side");
-	const chatCol = q(".gui-chat-column, .gui-welcome-card, .gui-float-card");
-	const docked =
-		sidebar && getComputedStyle(sidebar).visibility !== "hidden" && sidebar.getBoundingClientRect().width > 40;
-	const chat = q(".gui-chat-column") ?? q(".gui-welcome-card");
-	const panel = q(".gui-pane-right--inner");
-	const rail = q(".gui-right-rail");
-	const composer = q(".gui-composer-frame");
-	const frost = q(".gui-composer-frame .gui-liquid-glass-frost");
-	const warp = q(".gui-composer-frame .gui-liquid-glass-warp");
-
-	// Overlap probe: does the composer's own glass box stay inside the frame?
-	const composerBox = box(composer);
-	const frostBox = box(frost);
-	const frostInset = composerBox && frostBox ? composerBox.w - frostBox.w : null;
-
-	// Contrast of every small text run against its own card: a "needs a session
-	// first" caption that reads as disabled is a hierarchy defect, and the ratio
-	// is the honest measure of it.
-	// Colors arrive in oklab/oklch here, so parse nothing: paint the value onto a
-	// canvas once and read the pixel. That resolves every color space the engine
-	// supports, which is the only honest way to compare two of them.
-	const canvas = document.createElement("canvas");
-	canvas.width = 1;
-	canvas.height = 1;
-	const ctx = canvas.getContext("2d", { willReadFrequently: true });
-	const asRgb = (color: string): [number, number, number] => {
-		if (!ctx) return [0, 0, 0];
-		ctx.clearRect(0, 0, 1, 1);
-		ctx.fillStyle = color;
-		ctx.fillRect(0, 0, 1, 1);
-		const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-		return [r, g, b];
-	};
-	const luminance = (color: string): number => {
-		const [r, g, b] = asRgb(color).map(v => {
-			const s = v / 255;
-			return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-		});
-		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-	};
-	const contrast = (fg: string, bg: string): number => {
-		const a = luminance(fg);
-		const b = luminance(bg);
-		const [hi, lo] = a > b ? [a, b] : [b, a];
-		return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
-	};
-	// Walk up to the first ancestor that actually paints a background: the tile
-	// is transparent and the card behind it is the real backdrop.
-	const paintedBackground = (el: HTMLElement): string => {
-		const card = el.closest<HTMLElement>("[class*='card'], [class*='tile'], button, a") ?? el.parentElement;
-		let node: HTMLElement | null = card;
-		while (node) {
-			const bg = getComputedStyle(node).backgroundColor;
-			const [, a] = bg
-				.match(/[\d.]+/g)
-				?.slice(3)
-				.map(Number) ?? [0, 1];
-			if (bg !== "transparent" && !(a === 0)) return bg;
-			node = node.parentElement;
-		}
-		return getComputedStyle(document.body).backgroundColor;
-	};
-	const captions = [...document.querySelectorAll<HTMLElement>(".gui-pane-right *")].filter(el => {
-		const text = (el.textContent ?? "").trim();
-		return text.length > 0 && text.length < 24 && el.children.length === 0;
-	});
-	const faintSamples = captions
-		.map(el => {
-			const style = getComputedStyle(el);
-			const bg = paintedBackground(el);
-			return {
-				text: (el.textContent ?? "").trim(),
-				color: style.color,
-				size: style.fontSize,
-				bg,
-				ratio: contrast(style.color, bg),
-			};
-		})
-		.slice(0, 14);
-
-	return {
-		windowWidth: window.innerWidth,
-		windowHeight: window.innerHeight,
-		narrowSidebar: q(".gui-main")?.getAttribute("data-narrow-sidebar") === "true",
-		sidebar: box(sidebar),
-		sidebarVisible: docked,
-		chat: box(chat),
-		chatColumnCount: document.querySelectorAll(".gui-chat-column").length,
-		panel: box(panel),
-		panelCollapsed: q(".gui-pane-right--inner")?.classList.contains("gui-pane-right--inner--closed") ?? null,
-		rail: box(rail),
-		composer: composerBox,
-		composerGlass: {
-			hasWarp: warp !== null,
-			frostInset,
-			warpOverflow: warp ? getComputedStyle(warp).overflow : null,
-			frostBlur: frost ? getComputedStyle(frost).backdropFilter : null,
-		},
-		// The companion orb is absolutely positioned inside the composer column;
-		// if its box crosses into the panel, it draws over another column's card.
-		pet: box(q(".gui-composer-pet")),
-		petOverlapsPanel: (() => {
-			const pet = q(".gui-composer-pet");
-			const pb = box(panel);
-			const petBox = box(pet);
-			if (!pb || !petBox) return null;
-			const overlapX = Math.min(petBox.x + petBox.w, pb.x + pb.w) - Math.max(petBox.x, pb.x);
-			return overlapX > 0 ? Math.round(overlapX) : 0;
-		})(),
-		// Anything painting above the composer that is not part of it.
-		composerOverlaps: [...document.querySelectorAll<HTMLElement>("body *")]
-			.filter(el => {
-				const r = el.getBoundingClientRect();
-				const c = composerBox;
-				if (!c || r.width < 24 || r.height < 24) return false;
-				if (el.contains(q(".gui-composer-frame") as Node) || q(".gui-composer-frame")?.contains(el)) return false;
-				if (getComputedStyle(el).position !== "absolute" && getComputedStyle(el).position !== "fixed") return false;
-				const ox = Math.min(r.right, c.x + c.w) - Math.max(r.left, c.x);
-				const oy = Math.min(r.bottom, c.y + c.h) - Math.max(r.top, c.y);
-				return ox > 40 && oy > 20;
-			})
-			.slice(0, 5)
-			.map(el => ({ cls: el.className.toString().slice(0, 60), ...box(el) })),
-		// Clipped / overflowing text: a label wider than the box that holds it is
-		// the visible form of "this column is too narrow".
-		clipped: [...document.querySelectorAll<HTMLElement>(".gui-scene *, .gui-composer-frame *")]
-			.filter(el => {
-				if (el.children.length > 0) return false;
-				const text = (el.textContent ?? "").trim();
-				if (text.length === 0) return false;
-				return el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0;
-			})
-			.slice(0, 6)
-			.map(el => ({
-				text: (el.textContent ?? "").trim().slice(0, 24),
-				clientW: el.clientWidth,
-				scrollW: el.scrollWidth,
-			})),
-		// The welcome card's own children, to catch a card narrower than its copy.
-		welcomeCard: box(q(".gui-welcome-card, .gui-scene-welcome .gui-liquid-glass")),
-		// The model prompt row: a fixed-width CTA inside a flex row leaves the
-		// copy a sliver once the chat column is narrow.
-		promptRow: (() => {
-			const row = q(".gui-welcome-card, .gui-scene-welcome");
-			const cta = [...document.querySelectorAll<HTMLElement>("button, a")].find(el =>
-				(el.textContent ?? "").includes("去添加模型"),
-			);
-			if (!cta) return null;
-			const copy = cta.parentElement?.querySelector<HTMLElement>("p, span, div");
-			return { cta: box(cta), copy: box(copy ?? null), rowDocked: q(".gui-session-info--dock") !== null };
-		})(),
-		// Collapsed surfaces still report a box; a panel that folded to 1–2px is
-		// not usable, and a chip the companion orb covers cannot be clicked.
-		panelUsable: (() => {
-			const pb = box(panel);
-			return pb ? pb.w >= 120 : null;
-		})(),
-		// Chip row vs orb: the orb is absolutely placed at the row's right end, so
-		// on a narrow column it lands on top of the last chip instead of beside it.
-		petVsChips: (() => {
-			const pet = box(q(".gui-composer-pet"));
-			if (!pet) return null;
-			// What sits UNDER the orb's centre, ignoring the orb's own subtree.
-			const under: string[] = [];
-			for (const [dx, dy] of [
-				[0.5, 0.5],
-				[0.2, 0.5],
-				[0.8, 0.5],
-				[0.5, 0.85],
-			]) {
-				const el = document.elementFromPoint(pet.x + pet.w * dx, pet.y + pet.h * dy);
-				const cls = el && !el.closest(".gui-composer-pet") ? el.className?.toString().slice(0, 40) : null;
-				if (cls) under.push(cls);
-			}
-			return { pet, under };
-		})(),
-		headerBits: {
-			menu: box(q(".gui-header-menu-btn")),
-			devCapsule: box(q(".gui-header .gui-openin-capsule")),
-			notif: box(q(".gui-header .gui-notif-center, .gui-header [aria-label*='通知']")),
-			header: box(q(".gui-header")),
-			spacer: box(q(".gui-header-spacer")),
-		},
-		// The panel's own width style, to tell "clamped" from "clamped then reset".
-		panelStyleWidth: q(".gui-pane-right--inner") ? (q(".gui-pane-right--inner") as HTMLElement).style.width : null,
-		panelResizeSeam: getComputedStyle(document.documentElement).getPropertyValue("--gui-pane-resize-seam").trim(),
-		faintText: faintSamples,
-		tokens: {
-			cardGutter: getComputedStyle(document.documentElement).getPropertyValue("--gui-card-gutter").trim(),
-			minChat: getComputedStyle(document.documentElement).getPropertyValue("--gui-chat-w-min").trim(),
-			headerH: getComputedStyle(document.documentElement).getPropertyValue("--gui-header-h").trim(),
-		},
-	};
-}
-
-/** Minimal CDP client: the page target exposes Runtime/Page/Emulation only. */
+// ── Minimal CDP client (page target) ───────────────────────────────────────
 class Cdp {
-	#ws;
+	/** Renderer exceptions seen while attached. */
+	static readonly errors: string[] = [];
+	#ws: WebSocket;
 	#seq = 0;
-	#pending = new Map();
+	#pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
 
 	static async open(url: string): Promise<Cdp> {
 		const ws = new WebSocket(url);
@@ -299,8 +131,33 @@ class Cdp {
 	private constructor(ws: WebSocket) {
 		this.#ws = ws;
 		ws.addEventListener("message", event => {
-			const msg = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message: string } };
-			if (msg.id === undefined) return;
+			const msg = JSON.parse(String(event.data)) as {
+				id?: number;
+				method?: string;
+				params?: {
+					exceptionDetails?: { text?: string; exception?: { description?: string } };
+					type?: string;
+					args?: { value?: unknown; description?: string }[];
+				};
+				result?: unknown;
+				error?: { message: string };
+			};
+			if (msg.id === undefined) {
+				if (msg.method === "Runtime.exceptionThrown") {
+					const details = msg.params?.exceptionDetails;
+					Cdp.errors.push(details?.exception?.description ?? details?.text ?? "unknown exception");
+				}
+				// React error boundaries log through `console.error`, not
+				// `exceptionThrown`; without this the shell's recovery screen
+				// looks like a layout regression.
+				if (msg.method === "Runtime.consoleAPICalled" && msg.params?.type === "error") {
+					const text = (msg.params.args ?? [])
+						.map(arg => (typeof arg.value === "string" ? arg.value : (arg.description ?? "")))
+						.join(" ");
+					Cdp.errors.push(`console.error: ${text}`);
+				}
+				return;
+			}
 			const pending = this.#pending.get(msg.id);
 			if (!pending) return;
 			this.#pending.delete(msg.id);
@@ -322,16 +179,168 @@ class Cdp {
 	}
 }
 
-const main = async () => {
-	const port = await findCdpPort();
-	let targets: { type: string; url: string; webSocketDebuggerUrl: string }[] = [];
-	for (let i = 0; i < 120; i++) {
-		targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as typeof targets;
-		if (targets.some(t => t.type === "page" && t.webSocketDebuggerUrl)) break;
-		await new Promise(r => setTimeout(r, 200));
+/** Everything the audit reads, evaluated inside the live renderer. */
+function measure() {
+	const box = (el: Element | null) => {
+		if (!el) return null;
+		const r = el.getBoundingClientRect();
+		return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+	};
+	const q = (s: string) => document.querySelector(s);
+
+	// Colors arrive in oklab/oklch, sometimes with an alpha. Paint them on the
+	// canvas and read the pixel: parsing those syntaxes by hand mis-read the
+	// alpha, and a 6%-tinted glass surface then measured as if it were opaque
+	// (a caption on it reported a 1.02 contrast ratio no eye could reproduce).
+	const canvas = document.createElement("canvas");
+	canvas.width = 1;
+	canvas.height = 1;
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
+	const sample = (color: string, under?: string): { rgb: string; alpha: number } => {
+		if (!ctx) return { rgb: color, alpha: 1 };
+		ctx.clearRect(0, 0, 1, 1);
+		if (under) {
+			ctx.fillStyle = under;
+			ctx.fillRect(0, 0, 1, 1);
+		}
+		ctx.fillStyle = color;
+		ctx.fillRect(0, 0, 1, 1);
+		const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+		return { rgb: `rgb(${r} ${g} ${b})`, alpha: a / 255 };
+	};
+	const luminance = (color: string): number => {
+		const rgb = sample(color, "#000")
+			.rgb.match(/[\d.]+/g)
+			?.map(Number) ?? [0, 0, 0];
+		const ch = rgb.slice(0, 3).map(v => {
+			const s = v / 255;
+			return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+	};
+	const contrast = (fg: string, bg: string): number => {
+		const a = luminance(fg);
+		const b = luminance(bg);
+		const [hi, lo] = a > b ? [a, b] : [b, a];
+		return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+	};
+	const paintedBackground = (el: HTMLElement): string => {
+		const page = sample(getComputedStyle(document.body).backgroundColor || "#000", "#000").rgb;
+		let node: HTMLElement | null = el;
+		while (node) {
+			const bg = getComputedStyle(node).backgroundColor;
+			// A translucent surface is a tint over the page, not a color of its
+			// own: composite it onto the page instead of stopping there.
+			if (sample(bg).alpha > 0.02) return sample(bg, page).rgb;
+			node = node.parentElement;
+		}
+		return page;
+	};
+
+	const sidebar = q(".gui-pane-side");
+	const panel = q(".gui-pane-right--inner");
+	const rail = q(".gui-right-rail");
+	const chat = q(".gui-chat-column") ?? q(".gui-welcome-card");
+	const composer = q(".gui-composer-frame");
+	const frost = q(".gui-composer-frame .gui-liquid-glass-frost");
+	const warp = q(".gui-composer-frame .gui-liquid-glass-warp");
+	const composerBox = box(composer);
+	const frostBox = box(frost);
+
+	const captions = [...document.querySelectorAll<HTMLElement>(".gui-pane-right *, .gui-getting-started *")].filter(
+		el => (el.textContent ?? "").trim().length > 0 && el.children.length === 0,
+	);
+
+	return {
+		windowWidth: window.innerWidth,
+		windowHeight: window.innerHeight,
+		narrowSidebar: q(".gui-main")?.getAttribute("data-narrow-sidebar") === "true",
+		sidebar: box(sidebar),
+		sidebarVisible: sidebar !== null && getComputedStyle(sidebar).visibility !== "hidden",
+		chat: box(chat),
+		panel: box(panel),
+		panelCollapsed: panel?.classList.contains("gui-pane-right--inner--closed") ?? null,
+		panelUsable: panel ? Math.round(panel.getBoundingClientRect().width) >= 120 : null,
+		rail: box(rail),
+		composer: composerBox,
+		composerGlass: {
+			hasWarp: warp !== null,
+			frostInset: composerBox && frostBox ? composerBox.w - frostBox.w : null,
+			warpOverflow: warp ? getComputedStyle(warp).overflow : null,
+			frostBlur: frost ? getComputedStyle(frost).backdropFilter : null,
+		},
+		headerBits: {
+			header: box(q(".gui-header")),
+			menu: box(q(".gui-header-menu-btn")),
+			devCapsule: box(q(".gui-header .gui-openin-capsule")),
+			menuOpen: q(".gui-app-menu-list") !== null,
+			menuGroups: [...document.querySelectorAll(".gui-app-menu-row--group")].map(el =>
+				(el.textContent ?? "").trim(),
+			),
+			flyouts: document.querySelectorAll(".gui-app-menu--sub").length,
+		},
+		// What the narrow column actually clips.
+		clipped: [...document.querySelectorAll<HTMLElement>(".gui-scene *, .gui-composer-frame *")]
+			.filter(el => el.children.length === 0 && (el.textContent ?? "").trim().length > 0)
+			.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2)
+			.slice(0, 6)
+			.map(el => ({
+				text: (el.textContent ?? "").trim().slice(0, 20),
+				clientW: el.clientWidth,
+				scrollW: el.scrollWidth,
+			})),
+		// Text that is hard to read against its own surface (< AA for small copy).
+		faintText: captions
+			.map(el => ({
+				text: (el.textContent ?? "").trim().slice(0, 18),
+				size: getComputedStyle(el).fontSize,
+				ratio: contrast(getComputedStyle(el).color, paintedBackground(el)),
+			}))
+			.filter(s => s.ratio < 4.5)
+			.slice(0, 6),
+		tokens: {
+			cardGutter: getComputedStyle(document.documentElement).getPropertyValue("--gui-card-gutter").trim(),
+			chatMin: getComputedStyle(document.documentElement).getPropertyValue("--gui-chat-w-min").trim(),
+			headerH: getComputedStyle(document.documentElement).getPropertyValue("--gui-header-h").trim(),
+		},
+	};
+}
+
+/** A real press at a point: a synthetic `click()` leaves the pointer elsewhere,
+ *  so any later move reads as a fresh gesture. */
+async function pressAt(cdp: Cdp, point: { x: number; y: number }): Promise<void> {
+	await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y, buttons: 0 });
+	await cdp.send("Input.dispatchMouseEvent", {
+		type: "mousePressed",
+		x: point.x,
+		y: point.y,
+		button: "left",
+		buttons: 1,
+		clickCount: 1,
+	});
+	await cdp.send("Input.dispatchMouseEvent", {
+		type: "mouseReleased",
+		x: point.x,
+		y: point.y,
+		button: "left",
+		buttons: 0,
+		clickCount: 1,
+	});
+}
+
+const report: { widths: Record<string, unknown>[]; shots: string[] } = { widths: [], shots: [] };
+
+async function waitFor(check: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (await check()) return true;
+		await sleep(100);
 	}
-	const target = targets.find(t => t.type === "page" && t.webSocketDebuggerUrl);
-	if (!target) throw new Error(`no renderer target: ${JSON.stringify(targets)}`);
+	return false;
+}
+
+async function main(): Promise<void> {
+	const target = await findTarget();
 	const cdp = await Cdp.open(target.webSocketDebuggerUrl);
 	await cdp.send("Page.enable");
 	await cdp.send("Runtime.enable");
@@ -345,72 +354,109 @@ const main = async () => {
 		return result.result.value as T;
 	};
 
-	// A throwaway profile is a first run, and the first-run overlay covers the
-	// shell. Mark it done before the app reads it, so the audit sees the real
-	// workspace instead of the primer.
+	// A throwaway profile is a first run: mark the primer done, then reload so
+	// the app boots WITH the Runtime domain attached (a boot-time throw would
+	// otherwise be invisible and look like a missing header).
 	await evaluate(`localStorage.setItem("musepi-gui-onboarding-done", "1")`);
 	await cdp.send("Page.reload", { ignoreCache: false });
-	await new Promise(r => setTimeout(r, 800));
-
-	// The shell mounts asynchronously (session store read, glass filter build).
+	await sleep(800);
 	for (let i = 0; i < 60; i++) {
 		if (await evaluate<boolean>("document.querySelector('.gui-main') !== null")) break;
-		await new Promise(r => setTimeout(r, 250));
+		await sleep(250);
 	}
-	await new Promise(r => setTimeout(r, 1200));
+	await sleep(900);
 
 	for (const width of WIDTHS) {
-		// Resize the REAL window (audit-only IPC). Emulation changes the viewport
-		// without firing `window.resize`, which is what the shell's narrow layout
-		// listens to, so an emulated run measures a state the product never enters.
+		// Real window size: emulation does not fire `window.resize`.
 		await evaluate<boolean>(`window.electronAPI?.setWindowSize?.(${width}, 900) === true`);
-		// Wait for the shell to be RENDERED and then for the columns to stop
-		// moving. "Stable" alone is not enough: a scene that has not mounted yet
-		// reports 0:0 twice and the loop would accept a loading screen as final
-		// (measured: a 900px run captured the splash, a 1px panel and no orb).
+
+		// Wait for the shell to be RENDERED, then for the columns to settle.
+		// "Stable" alone accepts a loading screen: it reports 0:0 twice.
 		let previous = "";
 		for (let i = 0; i < 60; i++) {
-			const snapshot = await evaluate<string>(
-				`(() => {
-					const chat = document.querySelector(".gui-chat-column, .gui-welcome-card");
-					const panel = document.querySelector(".gui-pane-right--inner");
-					const composer = document.querySelector(".gui-composer-frame");
-					const r = el => (el ? Math.round(el.getBoundingClientRect().width) : 0);
-					return r(chat) + ':' + r(panel) + ':' + r(composer);
-				})()`,
-			);
-			const [chatWidth, , composerWidth] = snapshot.split(":").map(Number);
-			const rendered = chatWidth > 0 && composerWidth > 0;
-			if (rendered && snapshot === previous) break;
+			const snapshot = await evaluate<string>(`(() => {
+				const chat = document.querySelector(".gui-chat-column, .gui-welcome-card");
+				const composer = document.querySelector(".gui-composer-frame");
+				const r = el => (el ? Math.round(el.getBoundingClientRect().width) : 0);
+				return r(chat) + ":" + r(composer);
+			})()`);
+			const [chatWidth, composerWidth] = snapshot.split(":").map(Number);
+			if (chatWidth > 0 && composerWidth > 0 && snapshot === previous) break;
 			previous = snapshot;
-			await new Promise(r => setTimeout(r, 150));
+			await sleep(150);
 		}
-		// The narrow-window class is decided from a resize handler, so the render settles a beat after the columns do.
-		await new Promise(r => setTimeout(r, 900));
+		await sleep(700);
+
+		if (OPEN_MENU) {
+			// An occluded Electron window throttles requestAnimationFrame, and
+			// the popup becomes visible and hit-testable only after its
+			// two-phase enter runs on the next frame. Without a front-most
+			// window the menu opens in state but paints at opacity 0 — a run
+			// that reads as "the menu is broken" when the tool is at fault.
+			await cdp.send("Page.bringToFront");
+			const button = await evaluate<{ x: number; y: number } | null>(`(() => {
+				const el = document.querySelector(".gui-header-menu-btn");
+				if (!(el instanceof HTMLElement)) return null;
+				const r = el.getBoundingClientRect();
+				return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+			})()`);
+			if (button) {
+				await pressAt(cdp, button);
+				const entered = await waitFor(
+					() => evaluate<boolean>(`!!document.querySelector(".gui-menu-popup--entered")`),
+					2000,
+				);
+				if (!entered) console.warn("app menu did not become visible (two-phase enter never ran)");
+				await sleep(300);
+			}
+			if (OPEN_SUB >= 0) {
+				const index = Number(argv[OPEN_SUB + 1] ?? 0);
+				const row = await evaluate<{ x: number; y: number } | null>(`(() => {
+					const rows = [...document.querySelectorAll(".gui-app-menu-row--group")];
+					const el = rows[${index}];
+					if (!(el instanceof HTMLElement)) return null;
+					const r = el.getBoundingClientRect();
+					return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+				})()`);
+				if (row) {
+					await pressAt(cdp, row);
+					const flyout = await waitFor(
+						() => evaluate<boolean>(`!!document.querySelector(".gui-app-menu--sub.gui-menu-popup--entered")`),
+						2000,
+					);
+					if (!flyout) console.warn("group flyout did not become visible");
+					await sleep(400);
+				}
+			}
+		}
+
 		const shot = path.join(outDir, `shell-${width}.png`);
 		const { data } = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "png" });
 		fs.writeFileSync(shot, Buffer.from(data, "base64"));
 		report.shots.push(shot);
+
 		const metrics = await evaluate<Record<string, unknown>>(`(${measure.toString()})()`);
-		console.error(
-			`  measured ${width}: innerWidth=${(metrics as { windowWidth: number }).windowWidth} narrow=${(metrics as { narrowSidebar: boolean }).narrowSidebar}`,
-		);
 		report.widths.push({ requested: width, ...metrics });
-		console.log(`
-=== ${width}px ===`);
+		console.log(`\n=== ${width}px ===`);
 		console.log(JSON.stringify(metrics, null, 2));
 	}
 
 	fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(report, null, 2));
 	cdp.close();
-};
 
-const stop = () => {
+	if (Cdp.errors.length > 0) {
+		console.error(`\nrenderer exceptions: ${Cdp.errors.length}`);
+		for (const message of Cdp.errors.slice(0, 3)) console.error(message.split("\n").slice(0, 6).join("\n"));
+		process.exitCode = 1;
+	}
+}
+
+function stop(): void {
 	if (exited) return;
 	if (process.platform === "win32")
 		spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
 	else child.kill("SIGKILL");
-};
+}
 
 try {
 	await main();
@@ -419,6 +465,6 @@ try {
 	process.exitCode = 1;
 } finally {
 	stop();
-	await new Promise(r => setTimeout(r, 600));
+	await sleep(600);
 }
 process.exit(process.exitCode ?? 0);

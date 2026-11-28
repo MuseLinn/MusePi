@@ -61,6 +61,9 @@ export interface ElectronAPI {
 	/** Close behavior: true = close hides to tray; false/absent = close quits
 	 *  and stops the owned daemon (default). 设置 → 常规「关闭窗口时最小化到托盘」。 */
 	getCloseToTray?(): Promise<boolean>;
+	/** App-menu actions main owns: reload the window, or quit (which tears the
+	 *  daemon down through the normal before-quit path). */
+	appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
 	setCloseToTray?(value: boolean): Promise<boolean>;
 	/** Runtime managed-browser preferences: applied to open tabs and to tabs
 	 *  created later (default zoom, UA, search engine, download policy). */

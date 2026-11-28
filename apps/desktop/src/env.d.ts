@@ -26,6 +26,9 @@ interface Window {
 		 * from; the empty answer must be handled, not installed from.
 		 */
 		getDroppedFilePath(file: File): string;
+		/** App-menu actions main owns: reload the window, or quit (which tears the
+		 *  daemon down through the normal before-quit path). */
+		appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
 		probeDaemonPort(): Promise<number | null>;
 		startDaemon(port: number): Promise<number>;
 		restartDaemon(port: number): Promise<number>;

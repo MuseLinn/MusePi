@@ -1829,6 +1829,75 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text);
 }
 
+/* ── Application menu (header hamburger) ───────────────────────────────
+ * Same surface as every other menu (`.gui-menu-popup` owns the glass), with
+ * rows that open a flyout to the right. Structurally it mirrors the desktop
+ * convention: one group per top-level entry, not a flat shortcut list. */
+.gui-app-menu {
+	min-width: 188px;
+	padding: 4px;
+}
+
+.gui-app-menu-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-app-menu--sub {
+	min-width: 208px;
+}
+
+.gui-app-menu-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+	transition: background 110ms ease-out;
+}
+
+.gui-app-menu-row:hover,
+.gui-app-menu-row:focus-visible,
+.gui-app-menu-row[data-open="true"] {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	outline: none;
+}
+
+.gui-app-menu-row-label {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Keeps labels aligned on rows that have no icon. */
+.gui-app-menu-icon-gap {
+	width: 14px;
+	flex-shrink: 0;
+}
+
+.gui-app-menu-row-arrow {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	opacity: 0.7;
+}
+
+.gui-app-menu-row--group[data-open="true"] .gui-app-menu-row-arrow {
+	opacity: 1;
+	color: var(--color-text);
+}
+
 /* A menu that is open keeps its button lit, so the control and its popup read
  * as one thing (same rule as the rail's active row). */
 .gui-header-menu-btn[aria-expanded="true"] {

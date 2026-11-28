@@ -86,6 +86,7 @@ function sessionMarkdownLabels(): MarkdownLabels {
 	};
 }
 
+import { AppMenu } from "./AppMenu";
 import { MenuPopup } from "./MenuPopup";
 import { NotificationCenter } from "./NotificationCenter";
 import { ProjectActionsDialog } from "./ProjectActionsDialog";
@@ -121,6 +122,11 @@ export function GuiHeader({
 	onToggleGlobalPause,
 	onNewSession,
 	onOpenSettings,
+	onToggleSidebar,
+	onToggleRightPanel,
+	onToggleFocusMode,
+	onOpenShortcuts,
+	onOpenSearch,
 	terminalOpen,
 	onToggleTerminal,
 	project,
@@ -164,6 +170,12 @@ export function GuiHeader({
 	onToggleGlobalPause?(): void;
 	onNewSession(): void;
 	onOpenSettings(): void;
+	/** App-menu actions that live in the shell, not in the header. */
+	onToggleSidebar?(): void;
+	onToggleRightPanel?(): void;
+	onToggleFocusMode?(): void;
+	onOpenShortcuts?(): void;
+	onOpenSearch?(): void;
 	terminalOpen: boolean;
 	onToggleTerminal(): void;
 	project: string | null;
@@ -706,11 +718,10 @@ export function GuiHeader({
 				...(hasOverlay ? { paddingRight: 150 } : {}),
 			}}
 		>
-			{/* Left titlebar control: ONE hamburger menu. Openchamber and
-			 * kirocrew both put a menu here and the project/dev controls at the
-			 * trailing edge; this header used to carry the dev capsule as a
-			 * FIXED overlay at the top-left, which collided with the traffic
-			 * lights on narrow windows and read as a second, floating toolbar. */}
+			{/* Left titlebar control: ONE hamburger menu, project/dev controls at the
+			 * trailing edge. The dev capsule used to sit here as a FIXED overlay,
+			 * which collided with the traffic lights on narrow windows and read as
+			 * a second, floating toolbar. */}
 			<div className="gui-header-menu" ref={floatRef}>
 				<button
 					type="button"
@@ -726,34 +737,28 @@ export function GuiHeader({
 				</button>
 				<MenuPopup
 					open={appMenuOpen}
-					className="gui-openin-menu"
+					className="gui-app-menu"
 					portal
 					anchor={menuBtnRef.current}
 					align="left"
 					onOpenChange={setAppMenuOpen}
 				>
-					<button
-						type="button"
-						className="gui-view-opt"
-						onClick={() => {
-							setAppMenuOpen(false);
-							onOpenSettings?.();
+					<AppMenu
+						actions={{
+							newSession: () => onNewSession?.(),
+							openSettings: () => onOpenSettings?.(),
+							addProject: () => onAddProject?.(),
+							toggleSidebar: () => onToggleSidebar?.(),
+							togglePanel: () => onToggleRightPanel?.(),
+							toggleTerminal: () => onToggleTerminal?.(),
+							toggleFocusMode: () => onToggleFocusMode?.(),
+							openShortcuts: () => onOpenShortcuts?.(),
+							openSearch: () => onOpenSearch?.(),
+							reload: () => void window.electronAPI?.appMenuAction?.("reload"),
+							quit: () => void window.electronAPI?.appMenuAction?.("quit"),
 						}}
-					>
-						<Icon name="settings-3" className="h-3.5 w-3.5" />
-						<span>{t("settings.settings")}</span>
-					</button>
-					<button
-						type="button"
-						className="gui-view-opt"
-						onClick={() => {
-							setAppMenuOpen(false);
-							onNewSession?.();
-						}}
-					>
-						<Icon name="add" className="h-3.5 w-3.5" />
-						<span>{t("general.newSession")}</span>
-					</button>
+						onClose={() => setAppMenuOpen(false)}
+					/>
 				</MenuPopup>
 			</div>
 			{/* §5t collapsed-sidebar carve spacer: reserves the part of the

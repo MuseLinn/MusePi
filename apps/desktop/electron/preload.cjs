@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	 *  running; false/absent = close quits and the before-quit path stops the
 	 *  owned daemon. Default false. */
 	getCloseToTray: () => ipcRenderer.invoke("window-behavior:get"),
+	/** App-menu actions: reload the window, or quit (main owns daemon teardown). */
+	appMenuAction: (action) => ipcRenderer.invoke("window-behavior:app-action", action),
 	/** Visual-audit only (main refuses unless MUSEPI_VISUAL_AUDIT=1). */
 	setWindowSize: (width, height) => ipcRenderer.invoke("window-behavior:set-size", { width, height }),
 	setCloseToTray: (value) => ipcRenderer.invoke("window-behavior:set-close-to-tray", value === true),

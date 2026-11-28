@@ -3847,6 +3847,22 @@ function readWindowBehavior() {
 	return windowBehaviorCache;
 }
 ipcMain.handle("window-behavior:get", () => readWindowBehavior().closeToTray);
+// Application-menu actions the renderer cannot perform itself. Kept as one
+// narrow channel (not a general "run anything") so the menu maps to exactly
+// these three effects.
+ipcMain.handle("window-behavior:app-action", (_event, action) => {
+	if (!mainWindow || mainWindow.isDestroyed()) return false;
+	switch (action) {
+		case "reload":
+			mainWindow.reload();
+			return true;
+		case "quit":
+			app.quit();
+			return true;
+		default:
+			return false;
+	}
+});
 // Visual verification only: the audit drives the real window through several
 // widths, and an emulated viewport does not fire `resize`, which is what the
 // shell's narrow-window logic listens to. Gated on the audit's own switch so a
