@@ -11,9 +11,9 @@
  * The card and the agent tab read it through {@link useAgentRole} with a
  * synchronous fallback: the workbench's own `coder`, or `advisor` when the app
  * already opened a read-only advisor transcript. A failed or unknown read
- * keeps that fallback instead of blanking the identity, and a facet the
- * daemon may add later (a bot lane) still renders — an id without a localized
- * name falls back to its own name/id.
+ * keeps that fallback instead of blanking the identity, and a facet the daemon
+ * may add later still renders — an id without a localized name falls back to
+ * its own name/id.
  */
 import { t } from "@musepi/client-core";
 import { useEffect, useState } from "react";
@@ -22,7 +22,8 @@ import type { RpcClient } from "../rpc";
 export interface AgentRole {
 	/** Stable role id (never a display string). */
 	id: string;
-	/** Subagent definition name (`session_init.agent`), when the row has one. */
+	/** The lane's own agent name (`session_init.agent` for a subagent, the bot
+	 *  name for a bot), when the row has one. */
 	name?: string;
 }
 
@@ -45,6 +46,8 @@ export function agentRoleLabel(role: AgentRole): string {
 			return t("general.agentRoleAdvisor");
 		case "subagent":
 			return t("general.agentRoleSubagent");
+		case "bot":
+			return t("general.agentRoleBot");
 		default:
 			return role.name ?? role.id;
 	}
@@ -52,13 +55,16 @@ export function agentRoleLabel(role: AgentRole): string {
 
 /** The agent's own name in this conversation: the assistant for the workbench
  *  lane, the definition name for a subagent, the advisor's label for an
- *  advisor transcript, and whatever name a future lane sends. */
+ *  advisor transcript, the bot's own name for a bot lane, and whatever name a
+ *  future lane sends. */
 export function agentDisplayName(role: AgentRole): string {
 	switch (role.id) {
 		case "subagent":
 			return role.name ?? t("general.agentRoleSubagent");
 		case "advisor":
 			return t("general.agentRoleAdvisor");
+		case "bot":
+			return role.name ?? t("general.agentRoleBot");
 		default:
 			return role.name ?? t("general.assistant");
 	}

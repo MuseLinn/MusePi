@@ -454,6 +454,7 @@ export const general = {
 	"general.agentRoleCoder": "Coder",
 	"general.agentRoleSubagent": "Subagent",
 	"general.agentRoleAdvisor": "Advisor",
+	"general.agentRoleBot": "Bot",
 	"general.agentInfoTab": "Agent",
 	"general.agentInfoShow": "Show agent details",
 	"general.agentInfoHide": "Hide agent details",

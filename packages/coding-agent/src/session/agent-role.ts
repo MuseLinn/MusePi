@@ -6,20 +6,22 @@
  * name is localized by the client. A main workbench session is the `coder`;
  * a task subagent keeps its own definition name (`session_init.agent`) so it
  * is never read as the session's coder; an advisor transcript is the
- * `advisor`. Sessions recorded before roles existed, and rows with no
- * identity facts at all, fall back to `coder` — the lane the workbench runs.
+ * `advisor`; a bot session is the `bot`. Sessions recorded before roles
+ * existed, and rows with no identity facts at all, fall back to `coder` — the
+ * lane the workbench runs.
  *
- * A later lane (a bot, for instance) adds an id here. Consumers already fall
- * back to the id when they have no localized name for it, so an unknown id
- * still renders instead of disappearing.
+ * A later lane adds an id here. Consumers already fall back to the id when
+ * they have no localized name for it, so an unknown id still renders instead
+ * of disappearing.
  */
 
-export type AgentRoleId = "coder" | "subagent" | "advisor";
+export type AgentRoleId = "coder" | "subagent" | "advisor" | "bot";
 
 export interface AgentRole {
 	/** Stable role id — a contract and a DOM attribute, never a display string. */
 	id: AgentRoleId;
-	/** Agent definition name of a subagent transcript (`session_init.agent`). */
+	/** The lane's own agent name: a subagent's definition name
+	 *  (`session_init.agent`) or a bot's name. */
 	name?: string;
 }
 
@@ -33,12 +35,19 @@ export interface AgentRoleFacts {
 	/** Advisor transcript (`__advisor[.<slug>].jsonl`) — checked first: an
 	 *  advisor row is also a child transcript but is not a task subagent. */
 	advisor?: boolean;
+	/** Bot session (its own lane, alongside subagents). */
+	bot?: boolean;
+	/** Bot name recorded by the bot lane. */
+	botName?: string;
 	/** Agent definition name recorded in `session_init`. */
 	agentName?: string;
 }
 
 export function agentRoleOf(facts?: AgentRoleFacts | null): AgentRole {
 	if (facts?.advisor === true) return { id: "advisor" };
+	if (facts?.bot === true) {
+		return facts.botName ? { id: "bot", name: facts.botName } : { id: "bot" };
+	}
 	if (facts?.subagent === true) {
 		return facts.agentName ? { id: "subagent", name: facts.agentName } : { id: "subagent" };
 	}

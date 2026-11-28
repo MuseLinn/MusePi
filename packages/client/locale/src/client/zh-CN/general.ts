@@ -441,6 +441,7 @@ export const general = {
 	"general.agentRoleCoder": "编码",
 	"general.agentRoleSubagent": "子代理",
 	"general.agentRoleAdvisor": "顾问",
+	"general.agentRoleBot": "Bot",
 	"general.agentInfoTab": "Agent",
 	"general.agentInfoShow": "展开 Agent 详情",
 	"general.agentInfoHide": "收起 Agent 详情",

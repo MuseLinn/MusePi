@@ -36,9 +36,15 @@ describe("agent role readings", () => {
 	});
 
 	it("reads an unknown lane from its own name or id instead of dropping it", () => {
+		expect(agentDisplayName({ id: "futurelane", name: "MarsBot" })).toBe("MarsBot");
+		expect(agentDisplayName({ id: "futurelane" })).toBe("助手");
+		expect(agentRoleLabel({ id: "futurelane", name: "MarsBot" })).toBe("MarsBot");
+		expect(agentRoleLabel({ id: "futurelane" })).toBe("futurelane");
+	});
+
+	it("names a bot by its own name and tags the bot lane", () => {
 		expect(agentDisplayName({ id: "bot", name: "MarsBot" })).toBe("MarsBot");
-		expect(agentDisplayName({ id: "bot" })).toBe("助手");
-		expect(agentRoleLabel({ id: "bot", name: "MarsBot" })).toBe("MarsBot");
-		expect(agentRoleLabel({ id: "bot" })).toBe("bot");
+		expect(agentDisplayName({ id: "bot" })).toBe("Bot");
+		expect(agentRoleLabel({ id: "bot" })).toBe("Bot");
 	});
 });

@@ -29,6 +29,15 @@ describe("agentRoleOf", () => {
 		expect(agentRoleOf({ advisor: true, agentName: "sonic" })).toEqual({ id: "advisor" });
 	});
 
+	it("puts a bot session in the bot lane and keeps its name", () => {
+		expect(agentRoleOf({ bot: true, botName: "Marvin" })).toEqual({ id: "bot", name: "Marvin" });
+		expect(agentRoleOf({ bot: true })).toEqual({ id: "bot" });
+	});
+
+	it("does not let a bot fact hide an advisor transcript", () => {
+		expect(agentRoleOf({ advisor: true, bot: true })).toEqual({ id: "advisor" });
+	});
+
 	it("does not hand out the shared default object", () => {
 		const role = agentRoleOf({});
 		role.id = "advisor";
