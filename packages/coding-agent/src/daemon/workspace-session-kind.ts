@@ -7,9 +7,9 @@
  */
 import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 
-export function workspaceKindOf(row: {
+export function workspaceKindOf(row: { kind: SessionKind; owner: SessionOwner | null }): {
 	kind: SessionKind;
-	owner: SessionOwner | null;
-}): { kind: SessionKind; owner: SessionOwner | undefined } {
+	owner: SessionOwner | undefined;
+} {
 	return { kind: row.kind, owner: row.owner ?? undefined };
 }
