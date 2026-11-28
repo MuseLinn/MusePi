@@ -23,9 +23,10 @@ import {
  * (`panelFits`), not a clamp.
  */
 describe("maxPanelWidth", () => {
-	it("caps the panel so the chat column keeps its minimum, gutter included", () => {
-		// Wide window: panel right edge 1520, chat column starts at 232.
-		expect(maxPanelWidth(1520, 232)).toBe(1520 - 232 - MIN_CHAT_WIDTH - PANEL_SEAM_GAP_PX);
+	it("caps the panel so the chat column keeps its minimum, gutters included", () => {
+		// Wide window: row right edge 1520, chat column starts at 232. The seam
+		// gap AND the panel's own two card gutters come off the room.
+		expect(maxPanelWidth(1520, 232)).toBe(1520 - 232 - MIN_CHAT_WIDTH - PANEL_SEAM_GAP_PX - PANEL_CARD_GUTTER_PX * 2);
 	});
 
 	it("keeps the absolute maximum on a very wide window", () => {
@@ -37,7 +38,8 @@ describe("maxPanelWidth", () => {
 		// rather than a 260px panel eating the chat column.
 		expect(maxPanelWidth(600, 500)).toBe(0);
 		// 20px of room above the chat minimum: the panel is clamped to what fits.
-		expect(maxPanelWidth(856, 500)).toBe(20);
+		// 500 + minChat + seam + 20 = the panel's right edge.
+		expect(maxPanelWidth(500 + MIN_CHAT_WIDTH + PANEL_SEAM_GAP_PX + PANEL_CARD_GUTTER_PX * 2 + 20, 500)).toBe(20);
 	});
 
 	it("falls back to the absolute maximum when the layout cannot be measured", () => {

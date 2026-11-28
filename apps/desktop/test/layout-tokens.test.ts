@@ -87,8 +87,8 @@ describe("layout metrics", () => {
 		// constants alone: rail + sidebar + readable chat + panel rail + three
 		// gutters, plus the panel floor when the panel is docked.
 		const closed =
-			RAIL_WIDTH_PX + SIDEBAR_WIDTH_DEFAULT_PX + MIN_CHAT_WIDTH_PX + PANEL_RAIL_WIDTH_PX + CARD_GUTTER_PX * 3;
-		expect(closed).toBe(696);
-		expect(closed + PANEL_WIDTH_MIN_PX).toBe(956);
+			RAIL_WIDTH_PX + SIDEBAR_WIDTH_DEFAULT_PX + MIN_CHAT_WIDTH_PX + PANEL_RAIL_WIDTH_PX + CARD_GUTTER_PX * 4;
+		expect(closed).toBe(52 + 256 + MIN_CHAT_WIDTH_PX + 44 + 32);
+		expect(closed + PANEL_WIDTH_MIN_PX).toBe(closed + 260);
 	});
 });

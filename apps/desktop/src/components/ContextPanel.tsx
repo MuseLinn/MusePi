@@ -971,14 +971,33 @@ export function ContextPanel({
 		};
 	}, [width, open]);
 	const maxWidthRef = useRef(MAX_PANEL_WIDTH);
+	/**
+	 * Room the panel may take, measured from the CHAT column, not from the panel.
+	 *
+	 * Measuring the panel's own right edge made the cap depend on the panel's
+	 * current width: once a narrow window had squeezed the panel to a sliver, its
+	 * right edge moved left by the same amount, the "budget" came back large, and
+	 * the fold check saw plenty of room (measured: a 43px panel that never
+	 * folded at 1040px). The chat column's left edge plus its own width are the
+	 * fixed quantities, so the budget is derived from them instead.
+	 */
 	const measureCap = useCallback((): number => {
-		const panel = panelRef.current?.getBoundingClientRect();
-		// The column to protect is the session card OR the welcome card —
-		// the welcome screen has no transcript, and skipping the budget there
-		// let an open panel crush the empty-state composer.
-		const column = document.querySelector(".gui-chat-column, .gui-welcome-card")?.getBoundingClientRect();
-		if (!panel || !column) return MAX_PANEL_WIDTH;
-		return maxPanelWidth(panel.right, column.left);
+		// The column to protect is the session card OR the welcome card — the
+		// welcome screen has no transcript, and skipping the budget there let an
+		// open panel crush the empty-state composer.
+		const column = document
+			.querySelector<HTMLElement>(".gui-chat-column, .gui-welcome-card")
+			?.getBoundingClientRect();
+		// The panel's parent row is the whole shell row, which INCLUDES the right
+		// icon rail (44px). The panel may only reach the rail's left edge; using
+		// the row's right edge added that rail to the budget and a 1040px window
+		// then kept a 251px panel while the chat column sat at 348px.
+		const rail = document.querySelector(".gui-right-rail")?.getBoundingClientRect();
+		const rowRight = rail ? rail.left : panelRef.current?.parentElement?.getBoundingClientRect().right;
+		if (!column || rowRight === undefined) return MAX_PANEL_WIDTH;
+		// `panelRight` is the row's right edge: the panel may occupy everything
+		// between the chat column's end and the shared row's end.
+		return maxPanelWidth(rowRight, column.left);
 	}, []);
 	// Both endpoints ride refs. Reading a render-closure `width` on release
 	// meant the snap used the value from the render that STARTED the drag, so

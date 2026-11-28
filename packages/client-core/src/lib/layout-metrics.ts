@@ -45,8 +45,15 @@ export const PANEL_WIDTH_COLLAPSE_PX = 200;
  *  for a panel that only holds a list. */
 export const PANEL_WIDTH_DEFAULT_PX = 340;
 /** The chat column never shrinks below this: a readable message column plus a
- *  usable composer. */
-export const MIN_CHAT_WIDTH_PX = 320;
+ *  usable composer.
+ *
+ * 320 was the old floor and it measured as cramped in daily use (the composer's
+ * footer wraps, the empty-state hint breaks to two lines, tool cards wrap
+ * early). 400 is the width at which the composer footer and the setup hint each
+ * keep one line and a message body still reads as prose. Everything that
+ * budgets against this column — the panel's cap and the sidebar's fold
+ * threshold — reads the constant, so the floor moves as one number. */
+export const MIN_CHAT_WIDTH_PX = 400;
 /** The window header band (`.gui-header-h`). */
 export const HEADER_HEIGHT_PX = 48;
 

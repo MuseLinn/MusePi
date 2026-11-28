@@ -262,6 +262,9 @@ function measure() {
 			}
 			return { pet, under };
 		})(),
+		// The panel's own width style, to tell "clamped" from "clamped then reset".
+		panelStyleWidth: q(".gui-pane-right--inner") ? (q(".gui-pane-right--inner") as HTMLElement).style.width : null,
+		panelResizeSeam: getComputedStyle(document.documentElement).getPropertyValue("--gui-pane-resize-seam").trim(),
 		faintText: faintSamples,
 		tokens: {
 			cardGutter: getComputedStyle(document.documentElement).getPropertyValue("--gui-card-gutter").trim(),

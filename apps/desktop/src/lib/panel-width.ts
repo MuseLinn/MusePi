@@ -50,8 +50,12 @@ export function maxPanelWidth(
 	absoluteMax: number = MAX_PANEL_WIDTH,
 ): number {
 	if (!Number.isFinite(panelRight) || !Number.isFinite(chatLeft)) return absoluteMax;
-	const budget = panelRight - chatLeft - minChat - PANEL_SEAM_GAP_PX;
-	return Math.max(0, Math.min(absoluteMax, budget));
+	// The answer is a PANEL width, so the panel's own card gutters come off the
+	// room too. Leaving them in made every clamp compare a panel width against a
+	// row span and lose by exactly those gutters (measured: a 267px panel held
+	// while the budget worked out to 215).
+	const room = panelRight - chatLeft - minChat - PANEL_SEAM_GAP_PX;
+	return Math.max(0, Math.min(absoluteMax, room - PANEL_CARD_GUTTER_PX * 2));
 }
 
 /** The gap the two cards keep between them: one card gutter on each side

@@ -16,13 +16,27 @@ import {
  * the sidebar folds exactly when its slot would steal that width.
  */
 export function sidebarDrawerThreshold(sideWidth: number, panelOpen: boolean): number {
-	// Gutters on both sides of the session card, plus the panel's own card.
+	// Every gap the docked row spends, counted from a measured shell rather than
+	// derived: at 800px the chat column starts 348px in (rail 52 + 5 gutters +
+	// sidebar 256) and ends 61px before the window's right edge (2 gutters + the
+	// 44px rail). Seven gutters in total.
+	//
+	// The trail was `CARD_GUTTER_PX * 3` and then `* 4`, each time short of the
+	// real thing: the session card carries a gutter on BOTH sides of both seams,
+	// so a window that "fit" by the formula still left the chat column under its
+	// minimum (measured: 374 against 400 at 800px).
+	const gutters = CARD_GUTTER_PX * 7;
+	// One pixel of rounding: the measured need was 809 and the sum lands on 808,
+	// because the cards round their edges independently. Reserving it keeps the
+	// answer on the safe side of the chat column's floor.
+	const rounding = 1;
 	return (
 		RAIL_WIDTH_PX +
 		sideWidth +
 		MIN_CHAT_WIDTH_PX +
 		PANEL_RAIL_WIDTH_PX +
-		CARD_GUTTER_PX * 3 +
+		gutters +
+		rounding +
 		(panelOpen ? PANEL_WIDTH_MIN_PX : 0)
 	);
 }
