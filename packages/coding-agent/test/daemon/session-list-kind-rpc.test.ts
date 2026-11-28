@@ -15,7 +15,7 @@
  * so every case shares one view store, and a bot already created by an earlier
  * case would come back as an idle (non-live) session.
  */
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -32,14 +32,12 @@ import {
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads (same shape as src/bots/bot-session.test.ts).
-// This file used to mint the dir without the throwaway check; going through the
-// shared helper makes it refuse a production store like its siblings do.
+// The shared helper freezes one dir per process and refuses a production store;
+// `daemonRpc` re-asserts that session-host froze to it.
 const daemon = isolateDaemonDirForTest("session-kind-daemon-", import.meta.dir, "session lane RPC tests");
 const { startDaemon } = await import("../../src/daemon/server");
 const { JOURNAL_DIR } = await import("../../src/daemon/session-host");
 const { daemonDir } = daemon;
-
-afterAll(daemon.restore);
 
 function makeRpc(ws: WebSocket): (method: string, params?: unknown) => Promise<any> {
 	let nextId = 1;

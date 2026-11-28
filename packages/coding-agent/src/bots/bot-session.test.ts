@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -20,12 +20,12 @@ import { botWorkspaceDir, writeBot } from "./store";
 // (<repo>/.tmp/musepi-smoke-*/daemon) and CI all provide one; a bare repo-root
 // `bun test` provides none, and this file creates one rather than falling back
 // to the shared %TEMP%/musepi-daemon — the running daemon's own store, where a
-// leftover bot row would make createSession return a dead session.
+// leftover bot row would make createSession return a dead session. The helper
+// freezes ONE dir per process and other suites reuse it; `hostForTest`
+// re-asserts that session-host froze to it.
 const daemon = isolateDaemonDirForTest("bot-session-daemon-", import.meta.dir, "bot session tests");
 const { DaemonSessionHost, JOURNAL_DIR } = await import("../daemon/session-host");
 const { daemonDir } = daemon;
-
-afterAll(daemon.restore);
 
 const cleanups: Array<() => Promise<void> | void> = [];
 

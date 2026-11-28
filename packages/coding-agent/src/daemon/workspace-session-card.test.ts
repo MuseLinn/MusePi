@@ -9,7 +9,7 @@
  * producer actually feeds it real rows, and that a client which never saw a
  * kind still gets `coding`.
  */
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -26,12 +26,11 @@ import { writeBot } from "../bots/store";
 import type { DaemonSessionHost as DaemonHost } from "./session-host";
 
 // session-host freezes JOURNAL_DIR at import, so the daemon dir is settled
-// before the dynamic import below.
+// before the dynamic import below. The helper shares one dir across the
+// process; `hostForTest` re-asserts that session-host actually froze to it.
 const daemon = isolateDaemonDirForTest("workspace-kind-daemon-", import.meta.dir, "workspace card tests");
 const { DaemonSessionHost, JOURNAL_DIR } = await import("./session-host");
 const { daemonDir } = daemon;
-
-afterAll(daemon.restore);
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
