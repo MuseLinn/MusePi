@@ -14,7 +14,9 @@ import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Ico
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { openNotificationInbox } from "../../lib/notification-nav";
+import { prefillComposer } from "../../lib/composer-prefill";
+import { notificationPrompt } from "../../lib/notification-format";
+import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -105,6 +107,14 @@ export function NotificationCenter(): ReactNode {
 
 	const dismiss = (entry: NotificationHistoryEntry): void => {
 		removeNotificationHistoryEntry(entry.id);
+	};
+
+	/** Stage the note as a prompt and leave for the conversation it belongs in. */
+	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
+		prefillComposer(notificationPrompt(entry));
+		sheet.close();
+		// Same seam the inbox link uses: the shell owns where the chat lives.
+		openNotificationChat();
 	};
 
 	const visible = useMemo(() => {
@@ -235,6 +245,7 @@ export function NotificationCenter(): ReactNode {
 								onClose={() => setSelectedId(null)}
 								onToggleRead={toggleRead}
 								onDelete={dismiss}
+								onFixWithAgent={fixWithAgent}
 							/>
 						</div>
 					)}

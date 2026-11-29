@@ -151,11 +151,24 @@ export function useNotificationSheet(): {
 	};
 	useEffect(() => {
 		if (phase !== "closing") return;
+		// Finish the phase when the exit TRANSITION ends, not after the backstop:
+		// the panel is mounted for the whole `closing` phase, so waiting for the
+		// 1s rescue left a dismissed sheet on screen four times too long — it
+		// read as "the bell does not close".
 		const timer = window.setTimeout(() => {
 			phaseRef.current = "closed";
 			setPhase("closed");
+		}, EXIT_MS);
+		// Still keep the rescue: a transition that never fires must not leave a
+		// sheet that the bell can no longer toggle.
+		const backstop = window.setTimeout(() => {
+			phaseRef.current = "closed";
+			setPhase("closed");
 		}, CLOSE_BACKSTOP_MS);
-		return () => window.clearTimeout(timer);
+		return () => {
+			window.clearTimeout(timer);
+			window.clearTimeout(backstop);
+		};
 	}, [phase]);
 	return { open: phase === "open", closing: phase === "closing", toggle, close };
 }

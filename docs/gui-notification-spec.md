@@ -119,6 +119,9 @@ Motion is 200 ms in and 180 ms out. `.gui-motion-off` and `prefers-reduced-motio
 - OS notifications and their templates remain in `notify.ts` and Settings → 通知与音效.
 
 
+- **Stacks.** Notes that share a `source` within one day collapse to a stack: its newest note plus a count, with a thin glass edge behind it. Clicking the head opens the stack (the rest list underneath, indented) and a "Show fewer" control folds it back. A note without a source never stacks — there is nothing to group by, and guessing would merge unrelated notices.
+- **Fix with agent.** The detail's foot stages the note as a prompt in the session composer — headline, body, technical details, source and time in one `notification` block — and leaves for the conversation. The composer is the destination because the chat the note lands in has no access to the bell. With no chat surface mounted the text lands in that session's draft.
+
 ### Model-published notes
 
 `send_notification` publishes a note the bell keeps (title, body, `details`, `level`, and an optional `key`), and `dismiss_notification` retracts one by that key. They are not `notify_user`: that tool writes a progress row into the transcript and leaves with the turn, which is the wrong place for a condition the reader must still see an hour later.

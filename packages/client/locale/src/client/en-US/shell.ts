@@ -83,6 +83,8 @@ export const shell = {
 	"shell.notificationKindSuccess": "Success",
 	"shell.notificationKindWarning": "Warning",
 	"shell.notificationKindError": "Error",
+	"shell.notificationFixWithAgent": "Fix with agent",
+	"shell.notificationCollapseStack": "Show fewer",
 	"shell.notificationNoMatches": "No matching notifications",
 	"shell.notificationInboxSubtitle": "All agent activity, scheduled-task results and errors.",
 	"shell.notificationSelectHint": "Select a notification",

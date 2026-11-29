@@ -12,7 +12,8 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
-import { filterNotificationHistory } from "../../lib/notification-format";
+import { prefillComposer } from "../../lib/composer-prefill";
+import { filterNotificationHistory, notificationPrompt } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { Icon } from "../../vendor/oc-icons";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
@@ -76,6 +77,12 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 	const select = (entry: NotificationHistoryEntry): void => {
 		setSelectedId(entry.id);
 		markNotificationHistoryRead(entry.id);
+	};
+
+	/** Stage the note as a prompt in the composer, then go to the chat. */
+	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
+		prefillComposer(notificationPrompt(entry));
+		onBack();
 	};
 
 	const closeDetail = (): void => {
@@ -179,6 +186,7 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 								entry.read ? markNotificationHistoryUnread(entry.id) : markNotificationHistoryRead(entry.id)
 							}
 							onDelete={entry => removeNotificationHistoryEntry(entry.id)}
+							onFixWithAgent={fixWithAgent}
 						/>
 					</div>
 				) : (

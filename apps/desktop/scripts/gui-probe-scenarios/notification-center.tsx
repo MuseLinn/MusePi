@@ -19,7 +19,7 @@ function seed(count: number): void {
 			title: id === count - 1 ? "Session update" : undefined,
 			message: `Notification message ${id + 1}`,
 			details: id === count - 1 ? "TypeError: cannot read properties of undefined" : undefined,
-			source: id === count - 1 ? "session:notice:daemon" : undefined,
+			source: id >= count - 4 ? "session:notice:daemon" : undefined,
 			createdAt: Date.now() - id * 60_000,
 		});
 	}
@@ -175,8 +175,11 @@ const scenarios = {
 		capture: ".gui-notification-page",
 		async render(root: HTMLElement) {
 			await renderInbox(root, 6);
-			document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
-			await sleep(200);
+			// The newest note heads a stack, so the SECOND row is a plain note —
+			// clicking the head would expand the deck instead of opening detail.
+			const rows = document.querySelectorAll<HTMLButtonElement>(".gui-notification-row-open");
+			(rows[1] ?? rows[0])?.click();
+			await sleep(240);
 		},
 		async measure(body: ParentNode) {
 			return measurements(body);
@@ -230,6 +233,43 @@ const scenarios = {
 		},
 		expect: {
 			alignment: { delta: 0 },
+		},
+	},
+	"notifications-stack-collapsed": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+		},
+		async measure(body: ParentNode) {
+			const m = measurements(body);
+			const rows = body.querySelectorAll(".gui-notification-row-open");
+			return {
+				...m,
+				// A collapsed stack shows ONE head plus its count pill.
+				rows: rows.length,
+				counts: Array.from(body.querySelectorAll(".gui-notification-stack-count")).map(n => n.textContent),
+				children: body.querySelectorAll('[data-child="true"]').length,
+			};
+		},
+	},
+	"notifications-stack-expanded": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+			// The stack's head is the newest of the four sharing a source.
+			document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
+			await sleep(220);
+		},
+		async measure(body: ParentNode) {
+			const m = measurements(body);
+			return {
+				...m,
+				rows: body.querySelectorAll(".gui-notification-row-open").length,
+				children: body.querySelectorAll('[data-child="true"]').length,
+				fold: readElement(body.querySelector(".gui-notification-stack-fold-btn")),
+			};
 		},
 	},
 	"notifications-toast-deck": {

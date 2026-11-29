@@ -30,7 +30,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActionToastStack } from "./components/ActionToast";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
-import { subscribeNotificationInboxRequest } from "./lib/notification-nav";
+import { subscribeNotificationChatRequest, subscribeNotificationInboxRequest } from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
@@ -1528,8 +1528,12 @@ function AppInner(): ReactNode {
 		// The bell's "open inbox" lives in the header, the page in this shell:
 		// the same window event seam the destinations above use.
 		const unsubscribeNotices = subscribeNotificationInboxRequest(() => viewSwapRef.current("notifications"));
+		// A note's "fix with agent" hands its text to the composer and asks for
+		// the chat surface; the shell owns which session that is.
+		const unsubscribeNoticeChat = subscribeNotificationChatRequest(() => viewSwapRef.current("chat"));
 		return () => {
 			unsubscribeNotices();
+			unsubscribeNoticeChat();
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
@@ -4242,6 +4246,16 @@ function AppInner(): ReactNode {
 		[confirm, refreshSessions, updatePreviewTabId],
 	);
 
+	/** 侧栏悬浮卡的快捷回复：发给目标会话,不要求它是当前选中的那个。
+	 *  `sendPrompt` 的第二个参数是图片、第三个才是 sessionId——这里显式传
+	 *  目标 id，所以回复永远落在被悬停的那一行上。 */
+	const quickReply = useCallback(
+		(sessionId: string, text: string): void => {
+			void sendPrompt(text, undefined, sessionId);
+		},
+		[sendPrompt],
+	);
+
 	/** Export ANY session's transcript as Markdown (row-menu parity with
 	 *  the top-bar export, which only covers the active session). Read-only
 	 *  session.snapshot RPC -- never subscribes or activates the session.
@@ -5703,6 +5717,7 @@ function AppInner(): ReactNode {
 							onOpenShortcuts={() => setShortcutsOpen(true)}
 							onRenameSession={renameSession}
 							onReloadSession={reloadSession}
+							onQuickReply={quickReply}
 							onOpenSearch={() => setPaletteOpen(true)}
 							onOpenMiniChat={openMiniChatFor}
 							unread={unreadSessions}

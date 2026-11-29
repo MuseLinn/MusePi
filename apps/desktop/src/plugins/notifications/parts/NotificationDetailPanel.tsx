@@ -32,6 +32,7 @@ export function NotificationDetailPanel({
 	onClose,
 	onToggleRead,
 	onDelete,
+	onFixWithAgent,
 	closeRef,
 }: {
 	entry: NotificationHistoryEntry;
@@ -39,6 +40,7 @@ export function NotificationDetailPanel({
 	onClose(): void;
 	onToggleRead(entry: NotificationHistoryEntry): void;
 	onDelete(entry: NotificationHistoryEntry): void;
+	onFixWithAgent(entry: NotificationHistoryEntry): void;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +96,13 @@ export function NotificationDetailPanel({
 				)}
 			</div>
 			<footer className="gui-notification-detail-foot">
+				{/* The note as a prompt: title, body, technical details and where it
+				 *  came from, so the reader does not retype a stack trace into a
+				 *  chat the tool cannot see. */}
+				<button type="button" className="gui-notification-detail-fix" onClick={() => onFixWithAgent(entry)}>
+					<Icon name="ai-generate-2" className="h-3.5 w-3.5" />
+					{t("shell.notificationFixWithAgent")}
+				</button>
 				<button type="button" className="gui-notification-detail-delete" onClick={() => onDelete(entry)}>
 					<Icon name="delete-bin" className="h-3.5 w-3.5" />
 					{t("shell.notificationDelete")}

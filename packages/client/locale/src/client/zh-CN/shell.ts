@@ -81,6 +81,8 @@ export const shell = {
 	"shell.notificationKindSuccess": "成功",
 	"shell.notificationKindWarning": "警告",
 	"shell.notificationKindError": "错误",
+	"shell.notificationFixWithAgent": "让 agent 处理",
+	"shell.notificationCollapseStack": "收起",
 	"shell.notificationNoMatches": "没有匹配的通知",
 	"shell.notificationInboxSubtitle": "所有代理活动、定时任务结果与错误都在这里。",
 	"shell.notificationSelectHint": "选择一条通知",

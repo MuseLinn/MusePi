@@ -5007,8 +5007,13 @@
 	transition: none;
 }
 
+/* The list stays against the window edge and the detail takes the space the
+ * shell gives up to its LEFT, which is where the reference centre puts it: the
+ * bell, the list it opens, and the note you are reading read left-to-right as
+ * "what I am looking at ← where it came from ← what else arrived". */
 .gui-notification-columns {
 	display: flex;
+	flex-direction: row-reverse;
 	min-height: 0;
 	flex: 1;
 	gap: 8px;
@@ -5325,6 +5330,76 @@
 	background: var(--color-accent);
 }
 
+/* A collapsed stack keeps its head plus a thin glass edge behind it: the same
+ * "there is more" cue the toast deck uses, so the two surfaces read alike. */
+.gui-notification-stack-edges {
+	position: absolute;
+	inset: auto 8px -4px 8px;
+	height: 4px;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.gui-notification-stack-edges > span {
+	flex: 1;
+	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
+	border: 1px solid var(--glass-hairline);
+	border-top: 0;
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+.gui-notification-stack-edges > span + span {
+	display: none;
+}
+
+.gui-notification-stack-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Members of an opened stack recede a step and indent, so the head stays the
+ * thing the reader is looking at. */
+.gui-notification-row-open[data-child="true"] {
+	margin-left: 20px;
+	opacity: 0.92;
+}
+
+.gui-notification-stack-fold {
+	margin-top: 4px;
+	padding-left: 20px;
+}
+
+.gui-notification-stack-fold-btn {
+	border: 0;
+	padding: 2px 0;
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-stack-fold-btn:hover {
+	text-decoration: underline;
+}
+
+/* The edge needs a positioning context that the row's own stacking does not
+ * own: the item is the card, so the edge hangs off it. */
+.gui-notification-item {
+	overflow: visible;
+}
+
 .gui-notification-empty {
 	display: flex;
 	flex-direction: column;
@@ -5538,15 +5613,40 @@
 
 .gui-notification-detail-foot {
 	display: flex;
-	justify-content: flex-start;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
 	padding: 8px 12px;
 	border-top: 1px solid var(--color-border);
+}
+
+/* The hand-off reads as the panel's one action; delete stays quiet beside it. */
+.gui-notification-detail-fix {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-right: auto;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.gui-notification-detail-fix:hover {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
 .gui-notification-detail-delete {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	white-space: nowrap;
 	border: 0;
 	padding: 4px 6px;
 	border-radius: var(--radius-sm);
