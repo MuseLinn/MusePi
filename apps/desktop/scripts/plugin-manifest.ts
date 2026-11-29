@@ -73,7 +73,8 @@ export function parseDeclaredSlots(source: string): DeclaredSlot[] {
 	return rows;
 }
 
-/** Append the declarations one compiled surface contributes to its entry module. *
+/** Append the declarations one compiled surface contributes to its entry module.
+ *
  *  Accumulating is the whole point: the caller visits a plugin once per surface,
  *  and replacing the array would keep only the last surface compiled — the
  *  earlier ones vanish from the manifest and never mount. */

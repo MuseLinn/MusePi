@@ -14,6 +14,12 @@
  * artifact origin, so a relative chunk import would resolve against that origin
  * rather than the build directory. Sharing chunks is the next step, not a
  * property of this pass.
+ *
+ * `buildPlugins` is exported and takes its three directories, so a test can run
+ * the real pass over a fixture and assert on the manifest it writes — the file
+ * the daemon actually reads. Asserting on the pieces instead would leave the
+ * assembly unproven, and a surface missing from the manifest never mounts and
+ * never errors.
  */
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
@@ -29,11 +35,14 @@ import {
 	parseDeclaredSlots,
 } from "./plugin-manifest";
 
-const pkgDir = path.resolve(import.meta.dir, "..");
-const repoRoot = path.resolve(pkgDir, "..", "..");
-const pluginsDir = path.join(pkgDir, "src", "plugins");
-const bundledDir = path.join(repoRoot, "packages", "coding-agent", "src", "plugins");
-const outDir = path.join(pkgDir, "dist", "plugins");
+export interface BuildPluginsOptions {
+	/** The app's own plugin directories (`src/plugins/<name>/index.ts`). */
+	pluginsDir: string;
+	/** The host's bundled tree; may be absent in a fixture or a trimmed checkout. */
+	bundledDir: string;
+	/** Where the compiled artifacts and `manifest.json` are written. */
+	outDir: string;
+}
 
 /** Every compiled component entry this app can serve.
  *
@@ -42,7 +51,7 @@ const outDir = path.join(pkgDir, "dist", "plugins");
  *  `host.tsx`), so the declaration is what this scan follows instead of a file
  *  naming convention — a convention silently misses surfaces, and a missed
  *  surface is compiled again on the daemon's first boot. */
-async function entrypoints(): Promise<string[]> {
+async function entrypoints(pluginsDir: string, bundledDir: string): Promise<string[]> {
 	const found = new Set<string>();
 	const addDeclared = async (dir: string): Promise<void> => {
 		let text: string;
@@ -62,7 +71,8 @@ async function entrypoints(): Promise<string[]> {
 	// The host's plugin tree groups packages by domain
 	// (`plugins/<domain>/<package>`), so a package is any directory holding a
 	// `package.json`; a domain is a directory that holds those.
-	for (const dir of await readdir(bundledDir, { withFileTypes: true })) {
+	const bundled = await readdir(bundledDir, { withFileTypes: true }).catch(() => []);
+	for (const dir of bundled) {
 		if (!dir.isDirectory()) continue;
 		const candidate = path.join(bundledDir, dir.name);
 		if (await Bun.file(path.join(candidate, "package.json")).exists()) {
@@ -90,83 +100,102 @@ async function declaredSlots(dir: string): Promise<DeclaredSlot[] | undefined> {
 	return parseDeclaredSlots(text);
 }
 
-await rm(outDir, { recursive: true, force: true });
-await mkdir(outDir, { recursive: true });
+/** Compile every declared component and write `manifest.json`. Throws on a
+ *  component that fails to compile: one broken artifact must stop the pass, not
+ *  ship a manifest that silently omits it. */
+export async function buildPlugins(options: BuildPluginsOptions): Promise<{ artifacts: number; manifestPath: string }> {
+	const { pluginsDir, bundledDir, outDir } = options;
+	await rm(outDir, { recursive: true, force: true });
+	await mkdir(outDir, { recursive: true });
 
-const entries = await entrypoints();
-const entriesOut: Record<string, { file: string; css?: string; mtimeMs: number; size: number }> = {};
-// Slot declarations per plugin entry module, keyed the same way as `entries`.
-const declarations: Record<string, ManifestDeclaration[]> = {};
-// Which optional surfaces a plugin declares at all. A collector that asks for
-// one of these can skip mounting the plugin when the build says it has none —
-// enumerating an empty set was costing a full module-graph load per plugin.
-const surfaces: Record<
-	string,
-	{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
-> = {};
-let stamp = 0;
+	const entries = await entrypoints(pluginsDir, bundledDir);
+	const entriesOut: Record<string, { file: string; css?: string; mtimeMs: number; size: number }> = {};
+	// Slot declarations per plugin entry module, keyed the same way as `entries`.
+	const declarations: Record<string, ManifestDeclaration[]> = {};
+	// Which optional surfaces a plugin declares at all. A collector that asks for
+	// one of these can skip mounting the plugin when the build says it has none —
+	// enumerating an empty set was costing a full module-graph load per plugin.
+	const surfaces: Record<
+		string,
+		{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
+	> = {};
+	let stamp = 0;
 
-for (const entry of entries) {
-	const info = await Bun.file(entry).stat();
-	stamp = Math.max(stamp, sourceStamp(entry));
-	const result = await Bun.build(componentBuildConfig([entry]));
-	if (!result.success || result.outputs.length === 0) {
-		console.error(`build:plugins — ${entry} failed:\n${result.logs.map(l => l.message).join("\n")}`);
-		process.exit(1);
-	}
-	const codeOutput = result.outputs.find(o => o.path.endsWith(".js"));
-	if (!codeOutput) {
-		console.error(`build:plugins — ${entry} produced no JavaScript output`);
-		process.exit(1);
-	}
-	// A plugin can declare several surfaces; the artifact key is the plugin
-	// directory plus the declared file, so no two entries can claim one name.
-	const pluginDir = path.basename(path.dirname(entry));
-	const name = `${pluginDir}-${path.basename(entry, ".tsx")}`;
-	const codeFile = `${name}.js`;
-	await writeFile(path.join(outDir, codeFile), await codeOutput.text());
-	const cssOutput = result.outputs.find(o => o.path.endsWith(".css"));
-	const cssText = cssOutput ? await cssOutput.text() : "";
-	let cssFile: string | undefined;
-	if (cssText.trim().length > 0) {
-		cssFile = `${name}.css`;
-		await writeFile(path.join(outDir, cssFile), cssText);
-	}
-	entriesOut[entry.replace(/\\/g, "/")] = {
-		file: codeFile,
-		...(cssFile ? { css: cssFile } : {}),
-		mtimeMs: info.mtimeMs,
-		size: info.size,
-	};
-	// A bundled plugin keeps its surfaces under `ui/`, one level below the entry
-	// module that declares them.
-	const pluginRoot = entry.includes(`${path.sep}ui${path.sep}`)
-		? path.dirname(path.dirname(entry))
-		: path.dirname(entry);
-	const declared = await declaredSlots(pluginRoot);
-	if (declared !== undefined) {
-		const relative = path.relative(pluginRoot, entry).split(path.sep).join("/");
-		const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
-		const source = await Bun.file(path.join(pluginRoot, "index.ts"))
-			.text()
-			.catch(() => "");
-		surfaces[entryKey] = {
-			toolViews: declaresSurface(source, "registerToolView"),
-			widgets: declaresSurface(source, "registerWidget"),
-			statusBar: declaresSurface(source, "registerStatusBarSegment"),
-			skins: declaresSurface(source, "registerScrollbarSkin"),
-			destinations: declaresSurface(source, "registerDestination"),
-		};
-		declarations[entryKey] = mergeDeclarations(declarations[entryKey], declared, {
-			relative,
+	for (const entry of entries) {
+		const info = await Bun.file(entry).stat();
+		stamp = Math.max(stamp, sourceStamp(entry));
+		const result = await Bun.build(componentBuildConfig([entry]));
+		if (!result.success || result.outputs.length === 0) {
+			throw new Error(`build:plugins — ${entry} failed:\n${result.logs.map(log => log.message).join("\n")}`);
+		}
+		const codeOutput = result.outputs.find(output => output.path.endsWith(".js"));
+		if (!codeOutput) throw new Error(`build:plugins — ${entry} produced no JavaScript output`);
+		// A plugin can declare several surfaces; the artifact key is the plugin
+		// directory plus the declared file, so no two entries can claim one name.
+		const pluginDir = path.basename(path.dirname(entry));
+		const name = `${pluginDir}-${path.basename(entry, ".tsx")}`;
+		const codeFile = `${name}.js`;
+		await writeFile(path.join(outDir, codeFile), await codeOutput.text());
+		const cssOutput = result.outputs.find(output => output.path.endsWith(".css"));
+		const cssText = cssOutput ? await cssOutput.text() : "";
+		let cssFile: string | undefined;
+		if (cssText.trim().length > 0) {
+			cssFile = `${name}.css`;
+			await writeFile(path.join(outDir, cssFile), cssText);
+		}
+		entriesOut[entry.replace(/\\/g, "/")] = {
 			file: codeFile,
 			...(cssFile ? { css: cssFile } : {}),
-		});
+			mtimeMs: info.mtimeMs,
+			size: info.size,
+		};
+		// A bundled plugin keeps its surfaces under `ui/`, one level below the entry
+		// module that declares them.
+		const pluginRoot = entry.includes(`${path.sep}ui${path.sep}`)
+			? path.dirname(path.dirname(entry))
+			: path.dirname(entry);
+		const declared = await declaredSlots(pluginRoot);
+		if (declared !== undefined) {
+			const relative = path.relative(pluginRoot, entry).split(path.sep).join("/");
+			const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
+			const source = await Bun.file(path.join(pluginRoot, "index.ts"))
+				.text()
+				.catch(() => "");
+			surfaces[entryKey] = {
+				toolViews: declaresSurface(source, "registerToolView"),
+				widgets: declaresSurface(source, "registerWidget"),
+				statusBar: declaresSurface(source, "registerStatusBarSegment"),
+				skins: declaresSurface(source, "registerScrollbarSkin"),
+				destinations: declaresSurface(source, "registerDestination"),
+			};
+			declarations[entryKey] = mergeDeclarations(declarations[entryKey], declared, {
+				relative,
+				file: codeFile,
+				...(cssFile ? { css: cssFile } : {}),
+			});
+		}
 	}
+
+	const manifestPath = path.join(outDir, "manifest.json");
+	await writeFile(
+		manifestPath,
+		`${JSON.stringify({ stamp, entries: entriesOut, declarations, surfaces }, null, "\t")}\n`,
+	);
+	return { artifacts: entries.length, manifestPath };
 }
 
-await writeFile(
-	path.join(outDir, "manifest.json"),
-	`${JSON.stringify({ stamp, entries: entriesOut, declarations, surfaces }, null, "\t")}\n`,
-);
-console.log(`build:plugins — ${entries.length} artifacts, stamp ${stamp}`);
+if (import.meta.main) {
+	const pkgDir = path.resolve(import.meta.dir, "..");
+	const repoRoot = path.resolve(pkgDir, "..", "..");
+	try {
+		const { artifacts, manifestPath } = await buildPlugins({
+			pluginsDir: path.join(pkgDir, "src", "plugins"),
+			bundledDir: path.join(repoRoot, "packages", "coding-agent", "src", "plugins"),
+			outDir: path.join(pkgDir, "dist", "plugins"),
+		});
+		console.log(`build:plugins — ${artifacts} artifacts, ${manifestPath}`);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
+}

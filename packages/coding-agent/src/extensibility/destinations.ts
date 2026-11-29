@@ -9,14 +9,14 @@
 export interface ExtensionDestination {
 	id: string;
 	/**
-	 * The text on the button, shown as written.
+	 * The text on the button, shown as written — except when it contains a dot.
 	 *
 	 * Literal display text, not a host translation key. The rail runs it through
-	 * the same lookup as a built-in label, and a string with no entry resolves
-	 * to itself — so prose reads correctly, while a plugin that wants the label
-	 * localized registers a translation overlay for this same string (the
-	 * built-ins do the reverse: their labels are English source strings that
-	 * already have entries).
+	 * the same lookup as a built-in label, and a string with no entry resolves to
+	 * everything after its FIRST dot: `"Bot"` shows as `"Bot"`, but `"bot.lane"`
+	 * shows as `"lane"`. So a plugin that wants dots in a label must register a
+	 * translation entry for exactly that string (built-ins take the other route:
+	 * their labels are English source strings that already have entries).
 	 */
 	label: string;
 	icon: string;

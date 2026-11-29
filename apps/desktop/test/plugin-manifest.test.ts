@@ -10,6 +10,7 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { buildPlugins } from "../scripts/build-plugins";
 import {
 	declaresSurface,
 	type ManifestDeclaration,
@@ -135,29 +136,58 @@ describe("plugin surface detection", () => {
 	});
 });
 
-/** The build manifest's surface row for the shipped bot destination plugin is
- *  produced from the same source the collector gates on, so a plugin written in
- *  the documented form is never skipped. */
+/**
+ * The manifest is the only thing the daemon reads, so the real pass has to be
+ * the thing under test: a destination missing from it never mounts and never
+ * errors, which is the failure this capability exists to prevent. Asserting on
+ * the detector alone would keep passing while the manifest said `false`.
+ */
 describe("build manifest surfaces", () => {
 	it("records a destination declared through the namespaced form", async () => {
-		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "surfaces-"));
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "build-plugins-"));
 		try {
-			const pluginRoot = path.join(dir, "bot-lane");
-			await fs.mkdir(pluginRoot, { recursive: true });
-			const entry = path.join(pluginRoot, "index.ts");
+			// A plugin the build will visit (it declares a component) written in
+			// the documented namespaced form only.
+			const pluginRoot = path.join(root, "plugins", "bot-lane");
+			await fs.mkdir(path.join(pluginRoot, "ui"), { recursive: true });
 			await fs.writeFile(
-				entry,
-				`export function apply(ctx) {
-					ctx.destinations.register({ id: "bot", label: "Bot", icon: "robot-2", panelId: "bot" });
-				}
-				export const name = "bot-lane";`,
+				path.join(pluginRoot, "index.ts"),
+				[
+					"export function apply(ctx: any) {",
+					'	ctx.slots.register({ slot: "sidebar.panel.bot", moduleUrl: "./ui/panel.tsx", label: "Bot" });',
+					'	ctx.destinations.register({ id: "bot", label: "Bot", icon: "robot-2", panelId: "bot" });',
+					"}",
+					'export const name = "bot-lane";',
+					"export const inject: string[] = [];",
+				].join("\n"),
 				"utf8",
 			);
-			// Same read the build does: the entry module's own source.
-			const source = await Bun.file(entry).text();
-			expect(declaresSurface(source, "registerDestination")).toBe(true);
+			await fs.writeFile(
+				path.join(pluginRoot, "ui", "panel.tsx"),
+				"export default function Panel() { return null; }\n",
+				"utf8",
+			);
+
+			const outDir = path.join(root, "out");
+			const { manifestPath } = await buildPlugins({
+				pluginsDir: path.join(root, "plugins"),
+				// No bundled plugins in this fixture; the build must tolerate that.
+				bundledDir: path.join(root, "no-bundled-plugins"),
+				outDir,
+			});
+
+			// The file the daemon actually reads, not a helper's return value.
+			const manifest = (await Bun.file(manifestPath).json()) as {
+				surfaces: Record<string, { destinations?: boolean; skins?: boolean }>;
+				declarations: Record<string, Array<{ slot: string }>>;
+			};
+			const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
+			expect(manifest.surfaces[entryKey]?.destinations).toBe(true);
+			// The component itself is still compiled and declared: the destination
+			// did not come at the price of the panel it owns.
+			expect(manifest.declarations[entryKey]?.map(row => row.slot)).toEqual(["sidebar.panel.bot"]);
 		} finally {
-			await fs.rm(dir, { recursive: true, force: true });
+			await fs.rm(root, { recursive: true, force: true });
 		}
 	});
 });

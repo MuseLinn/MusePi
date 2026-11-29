@@ -158,9 +158,10 @@ export interface ScrollbarSkinItem {
 /** One rail destination contributed by an active extension
  *  (registerDestination), in the extensions.list wire shape. The GUI merges it
  *  over its built-in left column by id. `label` is literal display text (the
- *  rail's lookup resolves an unknown string to itself, so plugins need no
- *  entries) and `icon` an icon name. `extensionPath` is provenance: which entry
- *  contributed this row, for diagnostics. */
+ *  rail's lookup shows a dot-free string as written, and a dotted one as
+ *  everything after its first dot, so plugins need no entries unless the label
+ *  contains a dot) and `icon` an icon name. `extensionPath` is provenance: which
+ *  entry contributed this row, for diagnostics. */
 export interface ExtensionDestinationItem {
 	id: string;
 	label: string;
