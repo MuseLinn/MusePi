@@ -15,8 +15,8 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { notificationPrompt } from "../../lib/notification-prompt";
 import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
+import { notificationPrompt } from "../../lib/notification-prompt";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -223,6 +223,9 @@ function NotificationCenterBell(): ReactNode {
 							selectedId={selectedId}
 							onSelect={select}
 							onDismiss={dismiss}
+							onClearStack={doomed => {
+								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
+							}}
 							locale={locale}
 							now={now}
 							variant="popover"

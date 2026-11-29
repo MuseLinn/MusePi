@@ -1,8 +1,5 @@
 import { t } from "@musepi/client-core";
-import {
-	type NotificationHistoryEntry,
-	UNTITLED_NOTE_TITLE,
-} from "@musepi/client-core/src/lib/notification-history";
+import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { notificationRelativeTime } from "../../../lib/notification-format";
@@ -16,7 +13,6 @@ const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
 	warning: "alert",
 	error: "error-warning",
 };
-
 
 const GROUP_LABEL: Record<NotificationDayGroup, () => string> = {
 	today: () => t("shell.notificationGroupToday"),
@@ -34,11 +30,53 @@ interface FeedRow {
 	stackCount: number;
 	/** A member below its stack's head. */
 	isChild: boolean;
+	/** This row heads a stack that is currently open. */
+	stackExpanded: boolean;
+	/** Every note in the head's stack, so the header's Clear empties the group
+	 *  in one action instead of deleting the head alone. */
+	stackIds?: number[];
 }
 
 /** Stable grouping identity: a note's source, per day. */
 function stackKeyOf(group: NotificationDayGroup, entry: NotificationHistoryEntry): string | null {
 	return entry.source ? `${group}:${entry.source}` : null;
+}
+
+/** Localized kind name, the stack's label when the source names no sender. */
+function kindLabelOf(entry: NotificationHistoryEntry): string {
+	switch (entry.kind) {
+		case "success":
+			return t("shell.notificationKindSuccess");
+		case "warning":
+			return t("shell.notificationKindWarning");
+		case "error":
+			return t("shell.notificationKindError");
+		default:
+			return t("shell.notificationKindInfo");
+	}
+}
+
+/**
+ * The name an expanded stack's header row shows, the way macOS puts the app's
+ * name above a stack: who sent the notes, never the notes themselves.
+ *
+ * A source that is only a transport path (`session:notice:daemon`, which every
+ * unkeyed notice shares) names no sender — showing its last segment literally
+ * put the word "daemon" above a group of unrelated failures. Those fall back to
+ * the note kind, which is what the reader can actually act on.
+ */
+function stackLabelOf(entry: NotificationHistoryEntry): string {
+	const source = entry.source ?? "";
+	const segments = source.split(":").filter(Boolean);
+	const last = segments[segments.length - 1] ?? "";
+	const transport = new Set(["daemon", "system", "session", "notice"]);
+	if (!last || transport.has(last)) return kindLabelOf(entry);
+	// `notice:reload-failed` is a producer key rather than a sender: the segment
+	// before it is the sender, so name that.
+	if (last !== "notice" && segments[segments.length - 2] === "notice") {
+		return kindLabelOf(entry);
+	}
+	return last;
 }
 
 /**
@@ -68,7 +106,7 @@ function stackRows(
 		const key = stackKeyOf(group, entry);
 		const stack = key ? (stacks.get(key) ?? []) : [];
 		if (!key || stack.length < 2) {
-			out.push({ entry, stackCount: 1, isChild: false });
+			out.push({ entry, stackCount: 1, isChild: false, stackExpanded: false });
 			continue;
 		}
 		if (emitted.has(key)) continue;
@@ -79,37 +117,69 @@ function stackRows(
 			stackKey: key,
 			stackCount: stack.length,
 			isChild: false,
+			stackExpanded: open,
+			stackIds: stack.map(item => item.id),
 		});
 		if (open) {
 			for (const child of stack.slice(1)) {
-				out.push({ entry: child, stackKey: key, stackCount: stack.length, isChild: true });
+				out.push({
+					entry: child,
+					stackKey: key,
+					stackCount: stack.length,
+					isChild: true,
+					stackExpanded: true,
+				});
 			}
 		}
 	}
 	return out;
 }
 
-/** The one control an expanded stack carries: fold it back to its head. */
-function StackFold({
-	group,
-	head,
-	expanded,
+/**
+ * The open stack's own header: who sent these notes, and the two controls the
+ * group owns — fold it back, or empty it.
+ *
+ * It sits ABOVE the head card, as macOS Notification Center does, and the head
+ * stays the same element underneath, so expanding never swaps the card a reader
+ * was looking at. Clear names its scope rather than showing a bare glyph beside
+ * "Show fewer": two icons there cannot say which one hides the group and which
+ * deletes it.
+ */
+function StackHeader({
+	entry,
+	stackKey,
+	stackIds,
 	onCollapse,
+	onClear,
 }: {
-	group: NotificationDayGroup;
-	/** The stack's head; its key is what folds the stack back. */
-	head: NotificationHistoryEntry;
-	expanded: ReadonlySet<string>;
+	entry: NotificationHistoryEntry;
+	stackKey: string;
+	stackIds: readonly number[];
 	onCollapse(key: string): void;
+	onClear(ids: readonly number[], key: string): void;
 }): ReactNode {
-	const key = stackKeyOf(group, head);
-	if (!key || !expanded.has(key)) return null;
+	const label = stackLabelOf(entry);
 	return (
-		<li className="gui-notification-stack-fold">
-			<button type="button" className="gui-notification-stack-fold-btn" onClick={() => onCollapse(key)}>
+		<div className="gui-notification-stack-head">
+			<span className="gui-notification-stack-label" title={label}>
+				{label}
+			</span>
+			<button
+				type="button"
+				className="gui-notification-stack-action"
+				aria-expanded="true"
+				onClick={() => onCollapse(stackKey)}
+			>
 				{t("shell.notificationCollapseStack")}
 			</button>
-		</li>
+			<button
+				type="button"
+				className="gui-notification-stack-action gui-notification-stack-action--danger"
+				onClick={() => onClear(stackIds, stackKey)}
+			>
+				{t("shell.notificationClearStack")}
+			</button>
+		</div>
 	);
 }
 
@@ -118,6 +188,10 @@ export interface NotificationFeedProps {
 	selectedId: number | null;
 	onSelect(entry: NotificationHistoryEntry): void;
 	onDismiss(entry: NotificationHistoryEntry): void;
+	/** Empties a whole group in one action, from the open stack's header. Falls
+	 *  back to dismissing each note in turn when a host does not own bulk
+	 *  deletion — the bell and the inbox do, so the header always works. */
+	onClearStack?(entries: readonly NotificationHistoryEntry[]): void;
 	/** Locale for the relative timestamp; the host reads it so the feed stays hook-free here. */
 	locale: string;
 	now: number;
@@ -141,6 +215,7 @@ export function NotificationFeed({
 	selectedId,
 	onSelect,
 	onDismiss,
+	onClearStack,
 	locale,
 	now,
 	variant = "popover",
@@ -153,6 +228,31 @@ export function NotificationFeed({
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
+
+	/** Open one group, keeping every other group's state. */
+	const expand = (key: string): void => {
+		setExpanded(previous => new Set(previous).add(key));
+	};
+
+	/** Fold one group back to its head. */
+	const collapse = (key: string): void => {
+		setExpanded(previous => {
+			const next = new Set(previous);
+			next.delete(key);
+			return next;
+		});
+	};
+
+	/**
+	 * Empty one group from its header, then fold it: the header it was pressed
+	 * on is about to unmount with the notes.
+	 */
+	const clearStack = (ids: readonly number[], key: string): void => {
+		const doomed = entries.filter(entry => ids.includes(entry.id));
+		if (onClearStack) onClearStack(doomed);
+		else for (const entry of doomed) onDismiss(entry);
+		collapse(key);
+	};
 
 	// A dismissal removes the row under the pointer; hand focus to the next
 	// surviving row so a keyboard reader does not land on <body>.
@@ -185,91 +285,115 @@ export function NotificationFeed({
 					<li key={group} className="gui-notification-group">
 						<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
 						<ul className="gui-notification-group-rows">
-							{stackRows(group, rows, expanded).map(({ entry, stackKey, stackCount, isChild }) => {
+							{stackRows(group, rows, expanded).map(row => {
+								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
+								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
 								return (
-									<li key={entry.id} className="gui-notification-item">
-										<button
-											type="button"
-											className={`gui-notification-row-open gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
-											data-kind={entry.kind}
-											data-active={active ? "true" : undefined}
-											data-child={isChild ? "true" : undefined}
-											aria-current={active ? "true" : undefined}
-											aria-expanded={stackCount > 1 ? !!stackKey && expanded.has(stackKey) : undefined}
-											onClick={() => {
-												// A collapsed stack's head opens the stack; any other
-												// row opens the note.
-												if (stackKey && stackCount > 1 && !expanded.has(stackKey)) {
-													setExpanded(previous => new Set(previous).add(stackKey));
-													return;
-												}
-												onSelect(entry);
-											}}
-										>
-											<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" />
-											<span className="gui-notification-copy">
-												{/* The headline, translated when it is the store's
-												 *  placeholder: a note that arrived without one still reads
-												 *  in the reader's language rather than showing an English
-												 *  word inside a Chinese feed. */}
-												<span className="gui-notification-title">
-													{entry.title === UNTITLED_NOTE_TITLE
-														? t("shell.notificationUntitled")
-														: entry.title}
-												</span>
-												<span className="gui-notification-message">{entry.message}</span>
-											</span>
-											<span className="gui-notification-trailing">
-												{/* Only the head carries the count: a pill on every child
-												 *  repeats the same number down the stack. */}
-												{stackKey && stackCount > 1 && !isChild && (
-													<span className="gui-notification-stack-count" aria-hidden="true">
-														{stackCount}
-													</span>
-												)}
-												<time
-													className="gui-notification-time"
-													dateTime={new Date(entry.createdAt).toISOString()}
-												>
-													{notificationRelativeTime(entry.createdAt, now, locale)}
-												</time>
-												{unread && <span className="gui-notification-unread-dot" aria-hidden="true" />}
-											</span>
-										</button>
-										{stackKey && stackCount > 1 && !expanded.has(stackKey) && (
-											<span className="gui-notification-stack-edges" aria-hidden="true">
-												<span />
-												<span />
-											</span>
+									<li
+										key={entry.id}
+										className="gui-notification-item"
+										data-stack={stackKey ? "true" : undefined}
+									>
+										{/* The open group's own header sits ABOVE its newest
+										 *  card, the way macOS names the app a stack came from.
+										 *  The head card stays the same element underneath, so
+										 *  expanding never swaps out the card being read. */}
+										{stackExpanded && stackKey && stackIds && (
+											<StackHeader
+												entry={entry}
+												stackKey={stackKey}
+												stackIds={stackIds}
+												onCollapse={collapse}
+												onClear={clearStack}
+											/>
 										)}
-										<button
-											type="button"
-											className="gui-notification-row-dismiss"
-											onClick={() => onDismiss(entry)}
-											aria-label={t("shell.notificationDelete")}
-											title={t("shell.notificationDelete")}
-										>
-											<Icon name="close" className="h-3 w-3" />
-										</button>
+										{/* The card is its own box so the dismiss control and the
+										 *  deck edges anchor to the CARD. Anchoring them to the
+										 *  item put the dismiss button over an open stack's
+										 *  header, because the header is also a child of it. */}
+										<div className="gui-notification-card" data-stack={stackKey ? "true" : undefined}>
+											<button
+												type="button"
+												className={`gui-notification-row-open gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
+												data-kind={entry.kind}
+												data-active={active ? "true" : undefined}
+												data-child={isChild ? "true" : undefined}
+												data-collapsed-stack={collapsedStack ? "true" : undefined}
+												aria-current={active ? "true" : undefined}
+												aria-expanded={stackCount > 1 ? !!stackKey && stackExpanded : undefined}
+												aria-label={
+													collapsedStack && stackKey
+														? t("shell.notificationExpandStack", {
+																count: stackCount,
+																group: stackLabelOf(entry),
+															})
+														: undefined
+												}
+												onClick={() => {
+													// A collapsed stack's head opens the stack; any other
+													// row opens the note.
+													if (collapsedStack && stackKey) {
+														expand(stackKey);
+														return;
+													}
+													onSelect(entry);
+												}}
+											>
+												<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" />
+												<span className="gui-notification-copy">
+													{/* The headline, translated when it is the store's
+													 *  placeholder: a note that arrived without one still reads
+													 *  in the reader's language rather than showing an English
+													 *  word inside a Chinese feed. */}
+													<span className="gui-notification-title">
+														{entry.title === UNTITLED_NOTE_TITLE
+															? t("shell.notificationUntitled")
+															: entry.title}
+													</span>
+													<span className="gui-notification-message">{entry.message}</span>
+												</span>
+												<span className="gui-notification-trailing">
+													{/* Only the head carries the count: a pill on every child
+													 *  repeats the same number down the stack. */}
+													{stackKey && stackCount > 1 && !isChild && (
+														<span className="gui-notification-stack-count" aria-hidden="true">
+															{stackCount}
+														</span>
+													)}
+													<time
+														className="gui-notification-time"
+														dateTime={new Date(entry.createdAt).toISOString()}
+													>
+														{notificationRelativeTime(entry.createdAt, now, locale)}
+													</time>
+													{unread && <span className="gui-notification-unread-dot" aria-hidden="true" />}
+												</span>
+											</button>
+											<button
+												type="button"
+												className="gui-notification-row-dismiss"
+												onClick={() => onDismiss(entry)}
+												aria-label={t("shell.notificationDelete")}
+												title={t("shell.notificationDelete")}
+											>
+												<Icon name="close" className="h-3 w-3" />
+											</button>
+											{/* A collapsed stack shows the two card edges tucked
+											 *  under its head — the same "there is more" cue the
+											 *  toast deck uses. They nest, each narrower and lower,
+											 *  so the deck reads as depth rather than one stripe. */}
+											{collapsedStack && (
+												<span className="gui-notification-stack-edges" aria-hidden="true">
+													<span />
+													<span />
+												</span>
+											)}
+										</div>
 									</li>
 								);
 							})}
-							{rows.length > 1 && (
-								<StackFold
-									group={group}
-									head={rows[0] as NotificationHistoryEntry}
-									expanded={expanded}
-									onCollapse={key =>
-										setExpanded(previous => {
-											const next = new Set(previous);
-											next.delete(key);
-											return next;
-										})
-									}
-								/>
-							)}
 						</ul>
 					</li>
 				))}

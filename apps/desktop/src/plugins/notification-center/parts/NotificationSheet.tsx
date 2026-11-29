@@ -1,5 +1,5 @@
 import { t } from "@musepi/client-core";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -53,7 +53,10 @@ export function NotificationSheet({
 			setSlid(false);
 			return;
 		}
-		setSlid(true);
+		// Park it again: `slid` is the only thing that moves the sheet, so leaving
+		// it true kept a dismissing sheet at rest while the phase counted down —
+		// the close had no motion at all.
+		setSlid(false);
 	}, [open]);
 
 	useEffect(() => {
@@ -74,18 +77,64 @@ export function NotificationSheet({
 			event.preventDefault();
 			onClose();
 		};
-		const onDown = (event: PointerEvent): void => {
+		/**
+		 * A press on the sheet's own background dismisses, exactly as KiroCrew
+		 * does it, but ONLY when the gesture both began and ended there.
+		 *
+		 * The panel paints nothing — every readable element is its own card — so
+		 * its box says nothing about what was pressed. The judgement is made on
+		 * what the press landed on: a card, a control or the detail pane keeps
+		 * the sheet; anything else inside it is background.
+		 *
+		 * Judged at `click` rather than `pointerdown` for three reasons that each
+		 * showed up as a defect: at pointerdown the leaving sheet becomes
+		 * pointer-transparent and the same tap's click lands on whatever sat
+		 * beneath; a touch drag that starts between two cards to scroll produces
+		 * no click at all; and a text selection drag across a card edges ends on
+		 * the common ancestor, which is background.
+		 */
+		let pressedBackground = false;
+		let releasedBackground = false;
+		const isBackground = (target: Element): boolean =>
+			!target.closest(
+				'.gui-notification-item, .gui-notification-head, .gui-notification-foot, .gui-notification-detail, button, a, input, textarea, select, [role="button"]',
+			);
+		const backgroundOf = (target: Node | null): boolean => {
+			if (!(target instanceof Element)) return false;
+			if (!panelRef.current?.contains(target)) return false;
+			return isBackground(target);
+		};
+		const onPointerDown = (event: PointerEvent): void => {
 			const target = event.target as Node | null;
-			if (!target || panelRef.current?.contains(target)) return;
+			if (!target) return;
+			pressedBackground = backgroundOf(target);
+			releasedBackground = false;
+			if (panelRef.current?.contains(target)) return;
 			// The bell toggles itself through its own click.
 			if (target instanceof Element && target.closest(".gui-notification-trigger")) return;
 			onClose();
 		};
+		const onPointerUp = (event: PointerEvent): void => {
+			releasedBackground = backgroundOf(event.target as Node | null);
+		};
+		const onClick = (event: MouseEvent): void => {
+			const gesture = pressedBackground && releasedBackground;
+			pressedBackground = false;
+			releasedBackground = false;
+			if (!gesture) return;
+			// A drag that swept up a text selection is intent, not a dismissal.
+			if (!(window.getSelection()?.isCollapsed ?? true)) return;
+			onClose();
+		};
 		document.addEventListener("keydown", onKey);
-		document.addEventListener("pointerdown", onDown);
+		document.addEventListener("pointerdown", onPointerDown);
+		document.addEventListener("pointerup", onPointerUp);
+		document.addEventListener("click", onClick);
 		return () => {
 			document.removeEventListener("keydown", onKey);
-			document.removeEventListener("pointerdown", onDown);
+			document.removeEventListener("pointerdown", onPointerDown);
+			document.removeEventListener("pointerup", onPointerUp);
+			document.removeEventListener("click", onClick);
 		};
 	}, [open, onClose]);
 
@@ -98,21 +147,25 @@ export function NotificationSheet({
 			data-detail={detail ? "open" : undefined}
 			aria-hidden={closing ? true : undefined}
 		>
-			{/* Column scrim: 2% dim plus a 2px blur, masked to nothing over 80px
-			 * so the strip behind the cards separates from the page without
-			 * drawing a hard edge. It travels WITH the sheet. */}
-			<div className="gui-notification-sheet-scrim" aria-hidden="true" />
 			<div
 				ref={panelRef}
 				className="gui-notification-sheet"
 				role="dialog"
 				aria-label={label}
 				data-slid={slid ? "true" : "false"}
-				style={{
-					transitionDuration: `${open ? ENTER_MS : EXIT_MS}ms`,
-					transform: slid ? "translate3d(0, 0, 0)" : `translate3d(calc(100% + ${CLEARANCE_PX}px), 0, 0)`,
-				}}
+				style={
+					{
+						"--gui-sheet-ms": `${open ? ENTER_MS : EXIT_MS}ms`,
+						"--gui-sheet-clearance": `${CLEARANCE_PX}px`,
+					} as CSSProperties
+				}
 			>
+				{/* Column scrim: 2% dim plus a 2px blur, masked to nothing over the
+				 * left 80px so the strip behind the cards separates from the page
+				 * without drawing a hard edge. It is a CHILD of the sliding panel
+				 * and casts its own opacity, so the blur travels out with the cards
+				 * instead of appearing at full strength the moment the sheet mounts. */}
+				<div className="gui-notification-sheet-scrim" aria-hidden="true" />
 				{children}
 			</div>
 		</div>,

@@ -264,12 +264,34 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const m = measurements(body);
+			const head = body.querySelector<HTMLElement>(".gui-notification-stack-head");
+			const card = body.querySelector<HTMLElement>(".gui-notification-card");
+			const headBox = head?.getBoundingClientRect();
+			const cardBox = card?.getBoundingClientRect();
+			const headRead = readElement(head);
+			const elements: Record<string, unknown> = Object.assign({}, m.elements ?? {});
+			// The header must be a full-width row ABOVE the card, not a column
+			// squeezed beside it: the item is a stack of the two. A narrower
+			// header means it became a column; a gap above the card means it
+			// landed below the last note instead.
+			elements.stackHeader = headRead
+				? {
+						...headRead,
+						widthDelta: headBox && cardBox ? Math.round(headBox.width - cardBox.width) : null,
+						cardGap: headBox && cardBox ? Math.round(cardBox.top - headBox.bottom) : null,
+					}
+				: null;
 			return {
 				...m,
+				elements,
 				rows: body.querySelectorAll(".gui-notification-row-open").length,
 				children: body.querySelectorAll('[data-child="true"]').length,
-				fold: readElement(body.querySelector(".gui-notification-stack-fold-btn")),
+				stackLabel: body.querySelector(".gui-notification-stack-label")?.textContent ?? null,
+				stackActions: Array.from(body.querySelectorAll(".gui-notification-stack-action")).map(n => n.textContent),
 			};
+		},
+		expect: {
+			stackHeader: { widthDelta: { min: -4, max: 0 }, cardGap: { min: -1, max: 8 } },
 		},
 	},
 	"notifications-toast-deck": {

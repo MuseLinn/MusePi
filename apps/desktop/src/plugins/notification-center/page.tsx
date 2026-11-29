@@ -14,8 +14,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
 import { filterNotificationHistory } from "../../lib/notification-format";
-import { notificationPrompt } from "../../lib/notification-prompt";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
+import { notificationPrompt } from "../../lib/notification-prompt";
 import { Icon } from "../../vendor/oc-icons";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -163,6 +163,9 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							selectedId={selectedId}
 							onSelect={select}
 							onDismiss={entry => removeNotificationHistoryEntry(entry.id)}
+							onClearStack={doomed => {
+								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
+							}}
 							locale={locale}
 							now={now}
 							variant="page"

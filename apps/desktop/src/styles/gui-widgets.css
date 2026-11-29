@@ -4968,16 +4968,30 @@
 }
 
 /* Column scrim: 2% dim + 2px blur, masked to nothing over its left 80px so the
- * strip behind the cards separates from the page without a visible boundary. */
+ * strip behind the cards separates from the page without a visible boundary.
+ *
+ * It is a CHILD of the sliding panel and fades on the same clock, because a
+ * scrim that only follows the parent's width appears at full strength the
+ * instant the panel mounts — the blur then reads as a flash rather than as the
+ * cards' arrival. `-80px` puts the faded end outside the panel's own edge. */
 .gui-notification-sheet-scrim {
 	position: absolute;
-	inset: 0 -0 -0 -80px;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: -80px;
 	pointer-events: none;
 	background: rgba(0, 0, 0, 0.02);
 	backdrop-filter: blur(2px);
 	-webkit-backdrop-filter: blur(2px);
 	mask-image: linear-gradient(to right, transparent, black 80px);
 	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
+	opacity: 0;
+	transition: opacity var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.gui-notification-sheet[data-slid="true"] .gui-notification-sheet-scrim {
+	opacity: 1;
 }
 
 .gui-notification-sheet {
@@ -4986,7 +5000,9 @@
 	display: flex;
 	flex-direction: column;
 	pointer-events: auto;
+	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
 	transition-property: transform;
+	transition-duration: var(--gui-sheet-ms, 420ms);
 	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 	will-change: transform;
 }
@@ -4994,16 +5010,18 @@
 .gui-notification-sheet[data-slid="true"] {
 	/* The slide is a transition, so a reversal continues from the current
 	 * offset instead of restarting from an endpoint. */
-	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-notification-sheet {
+	.gui-notification-sheet,
+	.gui-notification-sheet-scrim {
 		transition: none;
 	}
 }
 
-.gui-motion-off .gui-notification-sheet {
+.gui-motion-off .gui-notification-sheet,
+.gui-motion-off .gui-notification-sheet-scrim {
 	transition: none;
 }
 
@@ -5024,7 +5042,10 @@
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
-	flex: 0 0 400px;
+	/* A basis, not a fixed width: the column is the sheet's own width, so a
+	 * literal 400px beside the sheet's 8px gutter overflowed its parent by
+	 * exactly that gutter and the list scroller inherited the excess. */
+	flex: 0 1 400px;
 	min-width: 0;
 }
 
@@ -5074,6 +5095,12 @@
 	display: flex;
 	align-items: center;
 	gap: 2px;
+	/* A control's own scroll extent is not the panel's: an animated icon reports
+	 * a wider box than the button it sits in, and without a clip here the row
+	 * and then the head card inherit that excess. Measured on the two head
+	 * buttons: 24px wide, 56 and 44 scroll width, head 392 -> 400. */
+	flex: 0 0 auto;
+	overflow: clip;
 }
 
 .gui-notification-icon-btn {
@@ -5089,6 +5116,10 @@
 	color: var(--color-text-muted);
 	cursor: pointer;
 	transition: color 120ms ease, background-color 120ms ease;
+	/* The same rule at the control itself: an icon that morphs paints outside
+	 * its box mid-spring, and an unclipped box hands that extent to every
+	 * ancestor up to the nearest scroll container. */
+	overflow: clip;
 }
 
 .gui-notification-icon-btn:hover:not(:disabled) {
@@ -5160,6 +5191,10 @@
 .gui-notification-feed {
 	min-height: 0;
 	overflow-y: auto;
+	/* Declared, not inferred: the spec computes `overflow-x: auto` beside an
+	 * `auto` y-axis, and the sheet's cards are the one thing that must never be
+	 * able to widen this list. */
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 
@@ -5199,9 +5234,13 @@
 	text-transform: uppercase;
 }
 
+/* A card's container, not a row: an open stack puts its header ABOVE the head
+ * card, so the two are stacked vertically. It used to be `flex` in the row
+ * direction, which made the header the card's left column and squeezed both
+ * (measured: a 156px header beside a 224px card). */
 .gui-notification-item {
-	position: relative;
 	display: flex;
+	flex-direction: column;
 	align-items: stretch;
 	border-radius: var(--radius-2xl);
 	transition: background-color 120ms ease;
@@ -5231,6 +5270,10 @@
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
+	/* The grid's `minmax(0, 1fr)` caps the copy column, but a row still has to
+	 * clip: a long unbroken token in the title is wider than any track, and the
+	 * feed promotes the least overflow to a horizontal scrollbar. */
+	overflow: hidden;
 }
 
 .gui-notification-row-open[data-active="true"] {
@@ -5267,6 +5310,12 @@
 	cursor: pointer;
 	opacity: 0;
 	transition: opacity 120ms ease;
+	/* An absolutely positioned box with visible overflow leaks its content's
+	 * scroll extent into every ancestor, and the sheet's list promotes that to a
+	 * horizontal scrollbar. Measured: the svg sprite inside this 20px button
+	 * reported a 54px scroll width, which took the card 392 -> 422 and the list
+	 * 400 -> 426. Clipping here keeps the glyph inside its own box. */
+	overflow: clip;
 }
 
 .gui-notification-item:hover .gui-notification-row-dismiss,
@@ -5330,27 +5379,102 @@
 	background: var(--color-accent);
 }
 
-/* A collapsed stack keeps its head plus a thin glass edge behind it: the same
- * "there is more" cue the toast deck uses, so the two surfaces read alike. */
+/* A collapsed stack keeps its head plus two nested card edges behind it: the
+ * same "there is more" cue the toast deck uses, so the two surfaces read alike.
+ * The edges nest (each narrower and lower) instead of sitting side by side,
+ * which is what makes them read as depth rather than one stripe. */
+/* The card is the positioning context: the dismiss control and a collapsed
+ * stack's two edges anchor to the card, never to the item — an open stack's
+ * header is a sibling of the card inside the same item. */
+.gui-notification-card {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	border-radius: var(--radius-2xl);
+}
+
+/* A collapsed stack reserves room below its card for the two edges, so they
+ * never overlap the next card. */
+.gui-notification-card[data-stack="true"] {
+	margin-bottom: 14px;
+}
+
 .gui-notification-stack-edges {
 	position: absolute;
-	inset: auto 8px -4px 8px;
-	height: 4px;
+	inset: auto 0 -13px 0;
+	height: 12px;
 	display: flex;
-	justify-content: center;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
 	pointer-events: none;
+	z-index: -1;
 }
 
 .gui-notification-stack-edges > span {
-	flex: 1;
+	flex: none;
+	height: 5px;
 	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	border-top: 0;
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
 
-.gui-notification-stack-edges > span + span {
-	display: none;
+/* First edge: almost the card's width, tucked 1px under it. */
+.gui-notification-stack-edges > span:first-child {
+	width: calc(100% - 16px);
+}
+
+/* Second edge: narrower and below, so the deck's silhouette steps inward. */
+.gui-notification-stack-edges > span:last-child {
+	width: calc(100% - 32px);
+}
+
+/* The open group's own header: who sent it, then the two controls the group
+ * owns. It sits above the head card rather than below the last note, which is
+ * where macOS names the app a stack came from. */
+.gui-notification-stack-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 2px 6px;
+	padding: 0 2px;
+}
+
+.gui-notification-stack-label {
+	flex: 1;
+	min-width: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-notification-stack-action {
+	flex: none;
+	border: 1px solid transparent;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-stack-action:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+	border-color: var(--glass-hairline);
+}
+
+.gui-notification-stack-action--danger:hover {
+	color: var(--color-danger);
 }
 
 .gui-notification-stack-count {
@@ -5368,34 +5492,17 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* Members of an opened stack recede a step and indent, so the head stays the
- * thing the reader is looking at. */
-.gui-notification-row-open[data-child="true"] {
-	margin-left: 20px;
-	opacity: 0.92;
-}
-
-.gui-notification-stack-fold {
-	margin-top: 4px;
-	padding-left: 20px;
-}
-
-.gui-notification-stack-fold-btn {
-	border: 0;
-	padding: 2px 0;
-	background: transparent;
-	color: var(--color-accent);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-}
-
-.gui-notification-stack-fold-btn:hover {
-	text-decoration: underline;
+/* An open stack's members recede a step through colour, never through opacity:
+ * a 92% card under the head fades the one line the reader opened the group
+ * for. They keep the head's width and left edge too — an indented child pulled
+ * the row grid out of line with the card above it. */
+.gui-notification-row-open[data-child="true"] .gui-notification-title {
+	font-weight: 500;
 }
 
 /* The edge needs a positioning context that the row's own stacking does not
- * own: the item is the card, so the edge hangs off it. */
+ * own: the item is the card, so the edge hangs off it. The item must also clip
+ * nothing — the edges sit outside its box by design. */
 .gui-notification-item {
 	overflow: visible;
 }
@@ -5562,6 +5669,7 @@
 	min-height: 0;
 	padding: 12px;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 
@@ -5773,6 +5881,7 @@
 	flex-direction: column;
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 

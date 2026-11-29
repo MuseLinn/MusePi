@@ -169,10 +169,18 @@ describe("NotificationCenter", () => {
 		await act(async () => record(1));
 		await openPopover();
 		const sheet = document.querySelector<HTMLElement>(".gui-notification-sheet")!;
-		// The slide is a transition on `transform`, so the resting value is 0 and
-		// the parked value carries the panel off its own width.
+		// The slide is a CSS transition driven by `data-slid`, and the parked
+		// offset lives in the stylesheet (a transform this test cannot compute in
+		// happy-dom). What the component owns is the state that selects the two
+		// ends: `true` is the resting frame, `false` the off-edge one — and a
+		// dismissal must flip it back to `false`, or the exit has no motion.
 		expect(sheet.dataset.slid).toBe("true");
-		expect(sheet.style.transform).toContain("translate3d(0");
+		await act(async () => trigger().click());
+		await settle();
+		const parking = document.querySelector<HTMLElement>(".gui-notification-sheet");
+		// The panel is still mounted through its 240ms exit; it must already be
+		// heading off the edge rather than counting down at rest.
+		expect(parking === null || parking.dataset.slid === "false").toBe(true);
 	});
 
 	test("Escape and a press outside dismiss the sheet", async () => {
@@ -279,17 +287,48 @@ describe("NotificationCenter", () => {
 		await openPopover();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
 		expect(document.querySelector(".gui-notification-stack-count")?.textContent).toBe("4");
+		// A collapsed deck shows BOTH card edges behind its head, nested.
+		expect(document.querySelectorAll(".gui-notification-stack-edges > span").length).toBe(2);
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
 		await settle();
 		// The head opens the stack instead of the note.
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(4);
 		expect(document.querySelectorAll('[data-child="true"]').length).toBe(3);
 		expect(document.querySelectorAll(".gui-notification-stack-count").length).toBe(1);
-		const fold = document.querySelector<HTMLButtonElement>(".gui-notification-stack-fold-btn")!;
-		expect(fold.textContent).toBe("Show fewer");
-		await act(async () => fold.click());
+		// An open stack is named BY ITS SOURCE above the head card, and the
+		// group's two controls live there — not below the last note.
+		const head = document.querySelector(".gui-notification-stack-head");
+		expect(head).not.toBeNull();
+		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("retry");
+		const actions = Array.from(head?.querySelectorAll(".gui-notification-stack-action") ?? []).map(
+			node => node.textContent,
+		);
+		expect(actions).toEqual(["Show fewer", "Clear"]);
+		// Expanding is not indenting: members keep the head's left edge.
+		const rows = Array.from(document.querySelectorAll(".gui-notification-row-open"));
+		expect(rows[1]?.getAttribute("style") ?? "").not.toContain("margin-left");
+	});
+
+	test("the open stack's header clears every note in the group", async () => {
+		await act(async () => {
+			for (let id = 1; id <= 3; id++) {
+				record(id, { message: `Retry ${id}`, source: "session:retry" });
+			}
+			record(9, { message: "Unrelated" });
+		});
+		await openPopover();
+		// The unrelated note is newer, so it heads the list: open the stacked
+		// row by its own marker rather than by position.
+		const stackHead = document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!;
+		await act(async () => stackHead.click());
 		await settle();
-		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
+		const clear = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-stack-action")).find(
+			node => node.textContent === "Clear",
+		)!;
+		await act(async () => clear.click());
+		await settle();
+		// The whole group is gone and the unrelated note survives.
+		expect(listNotificationHistory().map(entry => entry.message)).toEqual(["Unrelated"]);
 	});
 
 	test("the detail offers a hand-off that stages the note as a prompt", async () => {
