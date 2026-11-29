@@ -11,10 +11,10 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { filterNotificationHistory } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { Icon } from "../../vendor/oc-icons";
-import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 

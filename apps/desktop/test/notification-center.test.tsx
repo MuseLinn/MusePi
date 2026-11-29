@@ -9,8 +9,8 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NotificationCenter } from "../src/plugins/notifications/bell";
 import { OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
+import { NotificationCenter } from "../src/plugins/notifications/bell";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -154,9 +154,7 @@ describe("NotificationCenter", () => {
 		});
 		await openPopover();
 		// Icon-only controls: the accessible name is the only handle.
-		const clear = document.querySelector<HTMLButtonElement>(
-			'.gui-notification-icon-btn[aria-label="Clear all"]',
-		)!;
+		const clear = document.querySelector<HTMLButtonElement>('.gui-notification-icon-btn[aria-label="Clear all"]')!;
 		await act(async () => clear.click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(0);
