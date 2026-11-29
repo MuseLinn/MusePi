@@ -42,10 +42,10 @@ afterAll(async () => {
 
 /** Markup shaped like the sheet: a transparent panel, a head card, a list of
  *  cards and the dismiss control each card carries. */
-const SHEET = `
+const sheetMarkup = (duration: string): string => `
 	<div class="gui-notification-sheet-layer" data-phase="open">
-		<div class="gui-notification-sheet" data-slid="true" style="--gui-sheet-ms:0ms">
-			<div class="gui-notification-sheet-scrim" aria-hidden="true"></div>
+		<div class="gui-notification-sheet-scrim" aria-hidden="true" style="--gui-sheet-ms:${duration}"></div>
+		<div class="gui-notification-sheet" data-slid="true" style="--gui-sheet-ms:${duration}">
 			<div class="gui-notification-columns">
 				<div class="gui-notification-columns-main">
 					<header class="gui-notification-head gui-liquid-glass">
@@ -96,7 +96,7 @@ const SHEET = `
 		</div>
 	</div>`;
 
-async function mountSheet(): Promise<void> {
+async function mountSheet(duration = "0ms"): Promise<void> {
 	await page.setContent(`
 		<style>
 			:root {
@@ -121,7 +121,7 @@ async function mountSheet(): Promise<void> {
 			body { margin: 0; height: 700px; }
 			${CSS}
 		</style>
-		${SHEET}`);
+		${sheetMarkup(duration)}`);
 	await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 }
 
@@ -166,36 +166,71 @@ describe("notification sheet geometry", () => {
 		expect(overflow.headActions).toBe("clip");
 	});
 
-	it("hangs the scrim off the sliding panel so it travels with the cards", async () => {
+	it("keeps the scrim OUTSIDE the panel so it cannot blur the cards", async () => {
 		await mountSheet();
 		const scrim = await page.evaluate(() => {
 			const node = document.querySelector<HTMLElement>(".gui-notification-sheet-scrim")!;
-			const style = getComputedStyle(node);
+			const panel = document.querySelector<HTMLElement>(".gui-notification-sheet")!;
+			const detail = document.querySelector<HTMLElement>(".gui-notification-columns")!;
 			return {
 				parent: node.parentElement?.getAttribute("class") ?? null,
-				transitionProperty: style.transitionProperty,
+				panelContainsScrim: panel.contains(node),
+				scrimSharesPanelWithCards: panel.contains(detail),
+				// A backdrop-filter samples what is painted behind it: inside the
+				// panel that is the cards and the detail column.
+				backdrop: getComputedStyle(node).backdropFilter,
+				transitionProperty: getComputedStyle(node).transitionProperty,
 			};
 		});
-		// A scrim beside the panel would only inherit the panel's width change and
-		// appear at full strength; as its child it fades on the panel's own clock.
-		expect(scrim.parent).toContain("gui-notification-sheet");
+		// The defect: as the panel's child its 2px blur softened the detail pane
+		// and every card it was meant to sit under. It must be a SIBLING of the
+		// panel, still on the panel's fade clock.
+		expect(scrim.panelContainsScrim).toBe(false);
+		expect(scrim.scrimSharesPanelWithCards).toBe(true);
+		expect(scrim.parent).toBe("gui-notification-sheet-layer");
+		expect(scrim.backdrop).toBe("blur(2px)");
 		expect(scrim.transitionProperty).toContain("opacity");
 	});
 
-	it("fades the scrim to nothing when the panel is parked", async () => {
+	it("fades the scrim with the phase and the entered frame", async () => {
 		await mountSheet();
 		const opacities = await page.evaluate(async () => {
-			const panel = document.querySelector<HTMLElement>(".gui-notification-sheet")!;
+			const layer = document.querySelector<HTMLElement>(".gui-notification-sheet-layer")!;
 			const scrim = document.querySelector<HTMLElement>(".gui-notification-sheet-scrim")!;
 			const read = (): string => getComputedStyle(scrim).opacity;
-			const atRest = read();
-			panel.setAttribute("data-slid", "false");
+			layer.setAttribute("data-entered", "true");
 			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-			const parked = read();
-			return { atRest, parked };
+			const open = read();
+			layer.setAttribute("data-phase", "closing");
+			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			const closing = read();
+			return { open, closing };
 		});
-		expect(opacities.atRest).toBe("1");
-		expect(opacities.parked).toBe("0");
+		expect(opacities.open).toBe("1");
+		expect(opacities.closing).toBe("0");
+	});
+
+	it("parks the scrim off the edge and lands it with the panel", async () => {
+		await mountSheet();
+		const travel = await page.evaluate(async () => {
+			const layer = document.querySelector<HTMLElement>(".gui-notification-sheet-layer")!;
+			const scrim = document.querySelector<HTMLElement>(".gui-notification-sheet-scrim")!;
+			const read = (): string => getComputedStyle(scrim).transform;
+			// Before the entered frame the strip is parked past its own width.
+			const parked = read();
+			layer.setAttribute("data-entered", "true");
+			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			return { parked, entered: read() };
+		});
+		const xOf = (transform: string): number => {
+			const m = transform.match(/matrix\(1, 0, 0, 1, (-?[\d.]+), 0\)/);
+			return m ? Number(m[1]) : Number.NaN;
+		};
+		// A scrim keyed off the phase alone appeared already at rest: the blurred
+		// strip flashed where the panel would land instead of travelling with it.
+		expect(xOf(travel.parked)).toBeGreaterThan(100);
+		expect(xOf(travel.entered)).toBe(0);
 	});
 
 	it("parks the panel off its own width when not slid in", async () => {
@@ -214,5 +249,89 @@ describe("notification sheet geometry", () => {
 		const parked = transforms.parked.match(/matrix\(1, 0, 0, 1, ([\d.]+), 0\)/);
 		expect(parked, `unexpected transform ${transforms.parked}`).not.toBeNull();
 		expect(Number(parked![1])).toBeGreaterThan(100);
+	});
+});
+
+/**
+ * The stack's fold is a state toggle in React, so the DOM rows appear and
+ * disappear at once. These pin the motion that has to soften that: an instant
+ * swap read as a jump because the card underneath moved in the same frame.
+ */
+describe("notification stack fold motion", () => {
+	const STACK = `
+		<div class="gui-notification-item">
+			<div class="gui-notification-stack-head">
+				<span class="gui-notification-stack-label">retry</span>
+				<button type="button" class="gui-notification-stack-action">Show fewer</button>
+				<button type="button" class="gui-notification-stack-action">Clear</button>
+			</div>
+			<div class="gui-notification-card" data-stack="true">
+				<button type="button" class="gui-notification-row-open gui-liquid-glass"><span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span></button>
+				<span class="gui-notification-stack-edges"><span></span><span></span></span>
+			</div>
+		</div>
+		<ul>
+			<li class="gui-notification-item">
+				<div class="gui-notification-card">
+					<button type="button" class="gui-notification-row-open gui-liquid-glass" data-child="true"><span class="gui-notification-copy"><span class="gui-notification-title">Member</span></span></button>
+				</div>
+			</li>
+		</ul>`;
+
+	it("animates the group header, the members and the collapsed edges", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<div class="gui-notification-feed"><ul class="gui-notification-groups">
+				<li class="gui-notification-group"><ul class="gui-notification-group-rows">${STACK}</ul></li>
+			</ul></div>`);
+		const names = await page.evaluate(() => {
+			const of = (selector: string): string => {
+				const node = document.querySelector<HTMLElement>(selector);
+				return node ? getComputedStyle(node).animationName : "missing";
+			};
+			return {
+				head: of(".gui-notification-stack-head"),
+				memberItem: of(
+					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
+				),
+				edges: of(".gui-notification-stack-edges"),
+			};
+		});
+		// Every piece that appears or moves on a fold carries its own entrance.
+		expect(names.head).toBe("gui-notification-stack-head-in");
+		expect(names.memberItem).toBe("gui-notification-member-in");
+		expect(names.edges).toBe("gui-notification-edges-in");
+	});
+
+	it("drops the fold motion under the off switches", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<div class="gui-motion-off"><div class="gui-notification-feed"><ul class="gui-notification-groups">
+				<li class="gui-notification-group"><ul class="gui-notification-group-rows">${STACK}</ul></li>
+			</ul></div></div>`);
+		const names = await page.evaluate(() => {
+			const of = (selector: string): string => {
+				const node = document.querySelector<HTMLElement>(selector);
+				return node ? getComputedStyle(node).animationName : "missing";
+			};
+			return {
+				head: of(".gui-notification-stack-head"),
+				memberItem: of(
+					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
+				),
+				edges: of(".gui-notification-stack-edges"),
+			};
+		});
+		expect(names).toEqual({ head: "none", memberItem: "none", edges: "none" });
 	});
 });

@@ -4974,6 +4974,11 @@
  * scrim that only follows the parent's width appears at full strength the
  * instant the panel mounts — the blur then reads as a flash rather than as the
  * cards' arrival. `-80px` puts the faded end outside the panel's own edge. */
+/* The scrim is the panel's SIBLING: a `backdrop-filter` layer samples whatever
+ * is painted behind it, and inside the panel that is the cards and the detail
+ * column it is meant to sit under. It reaches 80px past the sheet's left edge
+ * and masks both the dim and the blur to nothing there, so no hard boundary
+ * appears; `opacity` rides the same `--gui-sheet-ms` clock as the slide. */
 .gui-notification-sheet-scrim {
 	position: absolute;
 	top: 0;
@@ -4987,11 +4992,22 @@
 	mask-image: linear-gradient(to right, transparent, black 80px);
 	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
 	opacity: 0;
-	transition: opacity var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1);
+	/* It rides the SAME transform as the panel, so the strip arrives with the
+	 * cards instead of appearing where the panel will land. The opacity is here
+	 * because the whole layer only exists while the sheet is on screen. */
+	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
+	transition:
+		transform var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1),
+		opacity var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.gui-notification-sheet[data-slid="true"] .gui-notification-sheet-scrim {
+/* `data-entered` is the layer's own two-phase flag, set on the frame AFTER the
+ * parked one. Keying the entrance off `data-phase` alone did not animate: the
+ * scrim is born in the same commit that flips the phase, so the browser had no
+ * parked frame to interpolate from and the strip appeared already at rest. */
+.gui-notification-sheet-layer[data-phase="open"][data-entered="true"] > .gui-notification-sheet-scrim {
 	opacity: 1;
+	transform: translate3d(0, 0, 0);
 }
 
 .gui-notification-sheet {
@@ -5409,6 +5425,15 @@
 	gap: 2px;
 	pointer-events: none;
 	z-index: -1;
+	/* A fold-back ends with these two edges reappearing; fading them in keeps the
+	 * reversal reading as the reverse of the spread. */
+	animation: gui-notification-edges-in 180ms ease both;
+}
+
+@keyframes gui-notification-edges-in {
+	from {
+		opacity: 0;
+	}
 }
 
 .gui-notification-stack-edges > span {
@@ -5439,6 +5464,16 @@
 	gap: 6px;
 	margin: 0 2px 6px;
 	padding: 0 2px;
+	/* It arrives with the group it names: an instant insertion read as a jump,
+	 * because the card underneath moved down in the same frame. */
+	animation: gui-notification-stack-head-in 180ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@keyframes gui-notification-stack-head-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
 }
 
 .gui-notification-stack-label {
@@ -5498,6 +5533,35 @@
  * the row grid out of line with the card above it. */
 .gui-notification-row-open[data-child="true"] .gui-notification-title {
 	font-weight: 500;
+}
+
+/* Members arrive as the group opens, each a beat after the one above so the
+ * stack visibly spreads instead of appearing whole. `both` holds the start
+ * frame, so a slow frame cannot flash them at full opacity first. */
+.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	animation: gui-notification-member-in 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@keyframes gui-notification-member-in {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+}
+
+/* Off switches: the fold still happens, it just stops being animated. */
+.gui-motion-off .gui-notification-stack-head,
+.gui-motion-off .gui-notification-stack-edges,
+.gui-motion-off .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-stack-head,
+	.gui-notification-stack-edges,
+	.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+		animation: none;
+	}
 }
 
 /* The edge needs a positioning context that the row's own stacking does not

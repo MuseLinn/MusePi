@@ -144,9 +144,27 @@ export function NotificationSheet({
 		<div
 			className="gui-notification-sheet-layer"
 			data-phase={closing ? "closing" : "open"}
+			data-entered={slid ? "true" : "false"}
 			data-detail={detail ? "open" : undefined}
 			aria-hidden={closing ? true : undefined}
 		>
+			{" "}
+			{/* Column scrim: 2% dim plus a 2px blur, masked to nothing over the
+			 * left 80px so the strip behind the cards separates from the page
+			 * without drawing a hard edge.
+			 *
+			 * It is the PANEL'S SIBLING, not its child. A `backdrop-filter` layer
+			 * samples what is painted behind it, and inside the panel the cards and
+			 * the detail column are painted behind it — so making it a child blurred
+			 * the very content it was meant to sit under (measured: the detail pane
+			 * and every card went soft while the sheet was open). As a sibling it
+			 * samples only the page, and it still fades on the panel's clock so the
+			 * blur arrives and leaves with the cards rather than snapping on. */}
+			<div
+				className="gui-notification-sheet-scrim"
+				aria-hidden="true"
+				style={{ "--gui-sheet-ms": `${open ? ENTER_MS : EXIT_MS}ms` } as CSSProperties}
+			/>
 			<div
 				ref={panelRef}
 				className="gui-notification-sheet"
@@ -160,12 +178,6 @@ export function NotificationSheet({
 					} as CSSProperties
 				}
 			>
-				{/* Column scrim: 2% dim plus a 2px blur, masked to nothing over the
-				 * left 80px so the strip behind the cards separates from the page
-				 * without drawing a hard edge. It is a CHILD of the sliding panel
-				 * and casts its own opacity, so the blur travels out with the cards
-				 * instead of appearing at full strength the moment the sheet mounts. */}
-				<div className="gui-notification-sheet-scrim" aria-hidden="true" />
 				{children}
 			</div>
 		</div>,
