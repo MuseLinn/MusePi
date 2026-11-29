@@ -22,6 +22,8 @@ A session browses as a list, but the only way to know what one is *for* was to o
 
 - **The card chooses between two sources; it never stitches them.** `recapFromSummary` takes the newest non-abandoned intent's title plus its progress; only when no summary exists does `recapSentence` fold the last assistant reply into a preview. Half a summary beside half a reply reads as a fault. This is KiroCrew's `pickRecap` priority exactly, which is why the subsystem replaced a data source without moving the card.
 
+- **The summary does not share the title's model chain, and that is deliberate.** Every background job in this repo picks its own role chain by what it needs (`title-generator.ts` uses `tiny → commit → smol`; the auto-thinking classifier `tiny → smol`; edit auto-repair `smol`), so "share one config with titles" would put opposite requirements on one setting: a title extracts a few words, a summary reads a whole transcript and segments it, where a small model invents confidently. The chain here is therefore `smol → tiny → the session model`, and `session.summary.model` overrides it with a role alias or `provider/id`. `sideChannelModel` was the wrong first choice: it is the follow-the-session side channel for `/btw` and prompt enhance, not a fit for a background extraction task. An override that resolves to nothing falls through to the role chain with a warning rather than silently following the session model, because silence would make a mistyped config look like "summaries are just expensive".
+
 - **The prompt is the model-facing half of the contract.** Changing the payload shape means changing `normalizeSummaryPayload`, the schema in `packages/sdk/src/methods/session.ts` and the prompt together; the prompt names its own failure modes and is checked by `scripts/check-tool-prompts.ts`.
 
 Contracts: `packages/coding-agent/test/session-summary.test.ts` (payload normalization, JSON extraction, gates, staleness, transcript rendering) and `summary-sidecar.test.ts` (the write guard, and that a broken cache never becomes an error).
@@ -45,6 +47,8 @@ Contracts: `packages/coding-agent/test/session-summary.test.ts` (payload normali
 - **绝不拿更差的摘要覆盖更好的。** 回复解析不出来、provider 报错、模型什么都没返回，三种情况都保留上一份缓存。`extractSummaryJson` 在一条回复里出现两个不同的合格对象时拒绝猜测，因为一份错的摘要代价高于一份没有的：它沿配平的花括号走、跳过 JSON 字符串内部的括号、并要求带 `intents` 数组，所以周围散文里的 `{占位符}` 带不偏它。过期摘要读作 `null` 而不是它的旧值——把过时的概要当成当前状态展示，比没有概要更糟。
 
 - **卡片在两条来源之间**选择**，从不拼接。** `recapFromSummary` 取最近一个未放弃意图的标题加上它的 progress；只有在没有摘要时，`recapSentence` 才把最后一条助手回复折成预览。半摘要半回复读起来像故障。这正是 KiroCrew `pickRecap` 的优先级，也是这个子系统替换了数据源却没有挪动卡片的原因。
+
+- **摘要不与标题共用模型链，这是刻意的。** 这个仓库里每个后台任务都按自己的需要挑角色链（`title-generator.ts` 是 `tiny → commit → smol`；自动思考分类是 `tiny → smol`；编辑自动修复是 `smol`），所以"与标题共用一个配置"会把相反的要求压到同一项设置上：标题是抽取几个词，摘要是读整段转录再切分意图，小模型会自信地编。这里的链于是是 `smol → tiny → 会话模型`，并由 `session.summary.model` 用角色别名或 `provider/id` 覆盖。`sideChannelModel` 是错误的第一选择：那是 `/btw` 与 prompt enhance 的"跟随会话"侧信道，不适合一个后台抽取任务。解析不出来的覆盖值会带着告警落回角色链，而不是静默沿用会话模型——沉默会让一个填错的配置看起来像"摘要本来就这么贵"。
 
 - **提示词是契约里面向模型的那一半。** 改载荷形状就要同时改 `normalizeSummaryPayload`、`packages/sdk/src/methods/session.ts` 里的 schema 和提示词；提示词自己声明失败模式，并由 `scripts/check-tool-prompts.ts` 检查。
 

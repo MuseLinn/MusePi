@@ -5329,6 +5329,21 @@ export const SETTINGS_SCHEMA = {
 				"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it",
 		},
 	},
+	// Which model writes those summaries. Empty follows the role chain
+	// (smol, then tiny, then the session model) — deliberately NOT the title
+	// chain: a title extracts a few words, a summary reads a whole transcript
+	// and segments it, where a small model invents confidently.
+	"session.summary.model": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "tasks",
+			group: "Modes",
+			label: "Summary Model",
+			description:
+				"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
+		},
+	},
 
 	// Delegation
 	"task.isolation.mode": {

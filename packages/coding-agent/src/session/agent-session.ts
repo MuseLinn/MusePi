@@ -108,7 +108,12 @@ import { ASYNC_JOB_MANAGER_SHUTDOWN_REASON, type AsyncJob, AsyncJobManager, type
 import { reset as resetCapabilities } from "../capability";
 import { shouldEnableAppendOnlyContext } from "../config/append-only-context-mode";
 import type { ModelRegistry } from "../config/model-registry";
-import { isModelRoleAliasValue, type ResolvedModelRoleValue, resolveModelRoleValue } from "../config/model-resolver";
+import {
+	isModelRoleAliasValue,
+	type ResolvedModelRoleValue,
+	resolveModelRoleValue,
+	resolveRoleSelection,
+} from "../config/model-resolver";
 import { expandPromptTemplate, type PromptTemplate } from "../config/prompt-templates";
 import { buildServiceTierByFamily } from "../config/service-tier";
 import type { Settings, SkillsSettings } from "../config/settings";
@@ -237,7 +242,6 @@ import { extractFileMentions, generateFileMentionMessages } from "../utils/file-
 import { normalizeModelContextImages } from "../utils/image-loading";
 import type { InspectImageMode } from "../utils/inspect-image-mode";
 import { resumeCommand } from "../utils/resume-command";
-import type { Turn } from "./summary-transcript";
 import { generateSessionSummary } from "../utils/session-summary-generator";
 import { generateSessionTitle } from "../utils/title-generator";
 import { buildNamedToolChoice, isToolChoiceActive } from "../utils/tool-choice";
@@ -379,6 +383,8 @@ import { SessionProviderBoundary, type SessionProviderBoundaryHost } from "./ses
 import { SessionStatsTracker, type SessionStatsTrackerHost } from "./session-stats";
 import { SessionTools, type SessionToolsHost } from "./session-tools";
 import type { ShakeMode, ShakeResult } from "./shake-types";
+import { resolveSessionSummaryModel } from "./summary-model";
+import type { Turn } from "./summary-transcript";
 import { ToolChoiceQueue } from "./tool-choice-queue";
 import { planTurnPersistence, sameMessageContent, sessionMessagePersistenceKey } from "./turn-persistence";
 import { TurnRecovery, type TurnRecoveryHost } from "./turn-recovery";
@@ -8054,13 +8060,62 @@ export class AgentSession {
 			this.#modelRegistry,
 			this.settings,
 			this.sessionId,
-			this.#sideChannelModel(),
+			this.#summaryModel(),
 			provider => this.agent.metadataForProvider(provider),
 			this.#titleGenerationAbortController.signal,
 		);
 	}
 
-	async #refreshTitleAfterReplan(context: string, sessionId: string): Promise<void> {		const title = await this.generateTitle(context);
+	/**
+	 * 摘要用哪个模型。
+	 *
+	 * 与标题共用一条纪律但**不共用同一条链**：标题是抽取几个词（`tiny` 优先），
+	 * 摘要是读整段转录再切分意图，小模型会自信地编，所以这里 `smol` 优先。
+	 *
+	 * 三种来源，优先级从高到低：
+	 * 1. `session.summary.model` 显式覆盖——空值表示"按下面的链"，可填 `@角色`
+	 *    或具体 `provider/id`；
+	 * 2. 角色链 `smol → tiny`（复用现有角色，不往模型选择器里塞新角色）；
+	 * 3. 都没有时回落到会话模型：宁可花主力的钱，也不要静默地不生成。
+	 */
+	#summaryModel(): Model | undefined {
+		const available = this.getAvailableModels();
+		const override = (this.settings.get as (key: string) => unknown)("session.summary.model");
+		const configured = typeof override === "string" ? override.trim() : "";
+		const resolved = resolveSessionSummaryModel({
+			override: configured,
+			roles: {
+				smol: resolveRoleSelection(["smol"], this.settings, available)?.model,
+				tiny: resolveRoleSelection(["tiny"], this.settings, available)?.model,
+			},
+			fallback: this.model,
+			available,
+			resolveAlias: value => {
+				if (!isModelRoleAliasValue(value, this.settings)) return undefined;
+				return resolveModelRoleValue(value, available, { settings: this.settings }).model;
+			},
+		});
+		// 覆盖值解析不出来时明确说一句：否则一个填错的配置看起来就像
+		// "摘要本来就要花主力的钱"。
+		if (configured) {
+			const matched =
+				resolved !== undefined &&
+				(resolved === this.model ||
+					resolved.id === configured ||
+					`${resolved.provider}/${resolved.id}` === configured ||
+					isModelRoleAliasValue(configured, this.settings));
+			if (!matched) {
+				logger.warn("session-summary: configured model did not resolve, using the role chain", {
+					sessionId: this.sessionId,
+					configured,
+				});
+			}
+		}
+		return resolved;
+	}
+
+	async #refreshTitleAfterReplan(context: string, sessionId: string): Promise<void> {
+		const title = await this.generateTitle(context);
 		if (!title) return;
 		if (this.sessionManager.getSessionId() !== sessionId) return;
 		if (!this.settings.get("title.refreshOnReplan")) return;
