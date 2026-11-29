@@ -26,6 +26,7 @@ import { HeightMorph } from "./HeightMorph";
 import { MarketplaceView } from "./MarketplaceView";
 import { Reveal } from "./Reveal";
 import {
+	canToggleExtension,
 	isPluginLaneEntry,
 	type PluginPackageEntry as PluginEntry,
 	PluginManifestSections,
@@ -54,6 +55,18 @@ function kindLabel(kind: string): string {
 	const key = `ext kind ${kind}`;
 	const zh = t(key as TranslationKey);
 	return zh === key ? kind : zh;
+}
+
+/** 一个 provider 节点是否只包含「仅检测到」的条目。
+ *
+ *  `dsh-plugins` 这类来源只做只读盘点：它下面的每个条目都属于另一个 harness，
+ *  宿主无法装载其中任何一个。此时 provider 开关既不启用也不停用任何插件，
+ *  只会让人以为能从这里打开它们。混有可装载条目时不隐藏——那时开关是真语义。 */
+function isDiscoveryOnlyNode(node: {
+	kinds: ReadonlyArray<{ items: readonly ExtensionItem[] }>;
+}): boolean {
+	const items = node.kinds.flatMap(kind => kind.items);
+	return items.length > 0 && items.every(item => item.state === "discovered");
 }
 
 /**
@@ -325,7 +338,15 @@ export function OverviewView({
 	);
 }
 
-export function ExtensionsCenter({ rpc }: { rpc: RpcClient | null }): ReactNode {
+export function ExtensionsCenter({
+	rpc,
+	onApplyPrompt,
+}: {
+	rpc: RpcClient | null;
+	/** 宿主注入的「交给输入框」通道：写入草稿并关闭设置。
+	 *  设置页把这段文字送进会话输入框，比在设置遮罩后面找 composer 可靠。 */
+	onApplyPrompt?: (text: string) => void;
+}): ReactNode {
 	const locale = useLocale();
 	const data = useExtensionRegistry(rpc);
 	const extensions = data?.extensions ?? null;
@@ -808,7 +829,9 @@ export function ExtensionsCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 														{node.provider.displayName}
 													</span>
 													<span className="gui-ext-group-count">({node.count})</span>
-													{node.provider.id !== "native" && (
+													{/* 一个 provider 下的条目全是「仅检测到」时，它不装载任何东西，
+													 *  开关会读成「启用这些插件」，因此不渲染。 */}
+													{node.provider.id !== "native" && !isDiscoveryOnlyNode(node) && (
 														<button
 															type="button"
 															role="switch"
@@ -895,8 +918,9 @@ export function ExtensionsCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 																						<Icon name="delete-bin" className="h-3 w-3" />
 																					</button>
 																				)}
-																				{/* 只读内置项(主题包/渲染器包)无禁用语义,不渲染开关。 */}
-																				{!e.readonly && (
+																				{/* 只读内置项与「仅检测到」的外部条目都没有启停语义：
+																				 *  开关在这里拨不动任何东西。 */}
+																				{canToggleExtension(e) && (
 																					<button
 																						type="button"
 																						role="switch"
@@ -993,7 +1017,15 @@ export function ExtensionsCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 												<button
 													type="button"
 													className="gui-btn"
-													onClick={() => addTextToChat(discoveryPrompt(selected))}
+													onClick={() => {
+														// The settings shell owns the hand-off: it writes the
+														// composer draft and closes settings. The add-to-chat
+														// registry only works while a live composer is mounted
+														// and reachable, which it is not behind the overlay.
+														const prompt = discoveryPrompt(selected);
+														if (onApplyPrompt) onApplyPrompt(prompt);
+														else addTextToChat(prompt);
+													}}
 												>
 													<Icon name="ai-agent" className="h-3.5 w-3.5" />
 													{t("tools.discoveredAskAgent")}

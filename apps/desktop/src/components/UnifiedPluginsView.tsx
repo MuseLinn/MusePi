@@ -37,6 +37,19 @@ import { PluginPackageDialog } from "./PluginPackageDialog";
  * 刷新），不新增轮询。
  */
 
+/**
+ * Whether an entry can be switched on or off in this host at all.
+ *
+ * A discovered entry belongs to another harness: it is listed so the agent can
+ * read its source, and nothing here could enable it. A read-only pack has no
+ * on/off semantics either. Both render as a status, never as a switch — a live
+ * switch that does nothing is worse than no switch.
+ */
+export function canToggleExtension(e: ExtensionItem): boolean {
+	if (e.readonly) return false;
+	return e.state !== "discovered";
+}
+
 /** One installed plugin package from daemon plugins.packages (full
  *  inventory incl. disabled: name/version/description/scope/enabled). */
 export interface PluginPackageEntry {

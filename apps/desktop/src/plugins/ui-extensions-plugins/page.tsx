@@ -11,10 +11,10 @@ import type { SlotComponentProps } from "../../lib/slot-host";
  *  No page-level h2 here: ExtensionsCenter renders its own title block
  *  (标题 + 副标题 + 槽位挂载胶囊, 设计稿 2:1427) — a second「扩展控制中心」
  *  heading stacked on top of it read as a duplication bug. */
-export default function ExtensionsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function ExtensionsSettingsPage({ rpc, onApplyPrompt }: SlotComponentProps): ReactNode {
 	return (
 		<div className="gui-skills-section">
-			<ExtensionsCenter rpc={rpc ?? null} />
+			<ExtensionsCenter rpc={rpc ?? null} onApplyPrompt={onApplyPrompt} />
 		</div>
 	);
 }
