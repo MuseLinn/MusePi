@@ -311,9 +311,9 @@ export async function resolveExtensionTarget(input: string | PluginRuntimeTarget
  *  - 文件是包的声明入口（`extensions[0]`）→ 采用该包的组件声明与版本；
  *  - 文件是包声明的 **component entry**（`components[].entry`）→ 同样属于该包。
  *
- *  第二种是「一行 = 一个插件」成立的前提：bundle 行可以点名一个组件入口
- *  （`dsh-apply` 产出的是入口文件路径），该行必须仍被认出属于哪个包，否则
- *  组件会以 `components: []` 装载，它自己的子组件永远不会挂。
+ *  第二种是「一个组合行 = 一个插件」成立的前提：组合行点名的是入口文件
+ *  路径，可以是一个组件入口；该行必须仍被认出属于哪个包，否则组件会以
+ *  `components: []` 装载，它自己的子组件永远不会挂。
  *
  *  声明了别的入口、且不是任何组件入口的文件 → 不属于该插件，返回 null；
  *  无声明入口的纯配置块继续向上。 */
@@ -336,11 +336,8 @@ async function resolveSiblingManifest(
 			// Ownership is "the declared entry" OR "a declared component entry".
 			// The second case is what lets a bundle row name a component and still
 			// be recognised as part of its package.
-			const declares = (candidate: string): boolean =>
-				path.resolve(dir, candidate) === filePath;
-			const componentEntry = components.some(
-				decl => typeof decl.entry === "string" && declares(decl.entry),
-			);
+			const declares = (candidate: string): boolean => path.resolve(dir, candidate) === filePath;
+			const componentEntry = components.some(decl => typeof decl.entry === "string" && declares(decl.entry));
 			if (componentEntry) return { components, manifestDir: dir, version };
 			const first = block.extensions?.[0];
 			if (typeof first !== "string") continue;
