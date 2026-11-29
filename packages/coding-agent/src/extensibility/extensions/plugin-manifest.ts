@@ -1,11 +1,18 @@
 /**
  * 扩展插件清单(plugin manifest)的 config/resources 读取与校验。
  *
- * dsh 插件管理页五段式契约的第一段:扩展的 package.json 在 `musepi` 字段
- * 下可声明 `config`(配置字段表)、`resources`(资源占用声明)与
- * `components`(「包含的组件」子插件声明),
- * 扩展中心详情页据此渲染 dsh 式配置表单与资源卡。`omp`/`pi` 是旧上游
- * 兼容的遗留字段(继续可读,新扩展一律写 `musepi`)。
+ * 扩展的 package.json 在 `musepi` 字段下可声明 `config`(配置字段表)、
+ * `resources`(资源占用声明)与 `components`(「包含的组件」子插件声明),
+ * 扩展中心详情页据此渲染配置表单与资源卡。
+ *
+ * **`config` / `resources` / `components` 是 MusePi 自己的清单字段,dsh 没有。**
+ * dsh 的 package.json 只有 `client` / `bundle` / `profile` 三类,它的颗粒度是
+ * 「一个 patch 行 = 一个 cordis 插件」,分组靠 profile 叠 bundle 层,不靠包内子项。
+ * `components` 解决的是另一个问题:一个功能族(浏览器:launch/attach/gui)要
+ * 各自独立启停、各自检视,而不必拆成三个 npm 包。它是真实的 MusePi 扩展,
+ * 因此**不承诺与上游 dsh 兼容**——照抄 dsh 的清单读不出这些字段。
+ *
+ * `omp`/`pi` 是旧上游兼容的遗留字段(继续可读,新扩展一律写 `musepi`)。
  *
  * 校验哲学(fail-soft,回退保护①):manifest 是用户可写 JSON,逐字段
  * 校验——坏字段进结构化 errors 被丢弃,好字段照常通过,不让一个坏

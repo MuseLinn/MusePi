@@ -122,6 +122,8 @@ export default function myExtension(pi: ExtensionAPI) {
 - **native/内置配置**（`discovery/builtin.ts`）：`~/.musepi/agent` 与 `.musepi/` 配置文件扫描项，`extensions.list` 里 provider = native。native provider 自 0.5.0（M2.1）起在 TUI/GUI 的 provider tab 可见（不再 skip-native），无 provider 级开关（daemon 拒绝禁用 native）。
 - **第一方 Cordis 包**（`src/plugins/*/*/package.json` + `extensibility/extensions-center/builtin-registry.ts`）：语音、终端、浏览器、文件、computer、LSP、桌面壳、任务卡片、主题与工具卡片均由真实插件包发现。第一方包与外部 MusePi 包使用相同身份和生命周期。包名是管理 ID，`disabledExtensions` 中的裸包名是包启停的唯一事实源；`voice:stt` 等 MusePi 早期独立 ID、`settingsMirror` 和旧 deny-list 不再参与解析或兼容读取。
   - `musepi.components[].entry` 定义独立子 fiber。`disabledExtensionComponents` 中的 `<package>/<component>` 是组件启停的唯一事实源；关闭组件只反注册该组件的服务或效果，同包其他 entry 不受影响。`tools.disabled` 只负责独立的工具过滤，不充当组件状态存储。
+  - **`components` 是 MusePi 自造字段，dsh 没有。** dsh 的 `package.json` 只有 `client` / `bundle` / `profile` 三类，颗粒度是「一个 patch 行 = 一个 cordis 插件」，分组靠 profile 叠 bundle 层。`components` 解决的是另一个问题：一个功能族（浏览器 = launch / attach / gui）要各自独立启停与检视，而不必拆成三个 npm 包。因此**不承诺与上游 dsh 兼容**。
+  - 组件入口属于其父包：装载时按「声明的 `extensions[0]`」**或**「任一 `components[].entry`」判定归属。这条是「一行 = 一个插件」对组件也成立的前提——bundle 行点名一个组件入口时，该行仍必须被认出属于哪个包，否则组件会以空组件表装载，其下的子组件永不挂载。
   - `configStorage: "settings"` 的字段与设置页共用存储。`stt.enabled`、`speech.enabled`、`browser.enabled`、`computer.enabled` 和 `lsp.enabled` 等领域配置继续控制各自功能，但不决定包状态。`terminal`、`browser`、`computer` 等 provider/service 由包或 entry 组件注册，宿主通过服务名消费；卸载 effect 负责反注册。
   - `readonly: true` 的主题和工具卡片是只读集合/组合包。它们没有独立 entry 组件，不宣称包内每个主题或渲染器都能分别启停；daemon 与 UI 都拒绝无效包开关。
   - `desktop-shell` 是宿主组合入口。包开关还维护 `shell.enabled` 与 `web.port` 连接副作用；`task-card-style` 已接入真实会话注册。
