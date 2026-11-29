@@ -16,7 +16,7 @@ function seed(count: number): void {
 		recordNotificationHistory({
 			id,
 			kind: id % 4 === 0 ? "success" : id % 4 === 1 ? "warning" : id % 4 === 2 ? "error" : "info",
-			title: id === count - 1 ? "Session update" : undefined,
+			title: id === count - 1 ? "Session update" : `Notification ${id + 1}`,
 			message: `Notification message ${id + 1}`,
 			details: id === count - 1 ? "TypeError: cannot read properties of undefined" : undefined,
 			source: id >= count - 4 ? "session:notice:daemon" : undefined,

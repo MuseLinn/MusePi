@@ -3,7 +3,12 @@ import type { ActionToastKind } from "./action-toast";
 export interface NotificationHistoryEntry {
 	id: number;
 	kind: ActionToastKind;
-	title?: string;
+	/**
+	 * The headline. Required, as in the reference centre's payload schema: a
+	 * note without one renders as a bare line of body with nothing to scan, and
+	 * every surface then has to invent a placeholder of its own.
+	 */
+	title: string;
 	message: string;
 	/** Technical context the toast carried but could not show in full. */
 	details?: string;
@@ -20,6 +25,10 @@ const STORAGE_KEY = "musepi-notification-history";
 const STORAGE_VERSION = 1;
 
 const KINDS: ReadonlySet<string> = new Set(["info", "success", "warning", "error"]);
+
+/** Headline for a note that arrived without one. A constant, not a catalog
+ *  key: the store is i18n-free, and a view may translate this exact string. */
+export const UNTITLED_NOTE_TITLE = "Notification";
 
 let entries: readonly NotificationHistoryEntry[] = load();
 const listeners = new Set<() => void>();
@@ -52,14 +61,20 @@ function reviveEntry(value: unknown): NotificationHistoryEntry | null {
 	if (typeof kind !== "string" || !KINDS.has(kind)) return null;
 	if (typeof message !== "string") return null;
 	if (typeof createdAt !== "number" || !Number.isFinite(createdAt)) return null;
+	// A headline is required, so a row written before it was (or by a producer
+	// that omitted it) gets the generic placeholder rather than being dropped:
+	// losing a reader's notification is worse than a dull heading, which is the
+	// same trade the reference centre makes when it repairs a blank title.
+	const title =
+		typeof row.title === "string" && row.title.trim().length > 0 ? row.title : UNTITLED_NOTE_TITLE;
 	const entry: NotificationHistoryEntry = {
 		id,
 		kind: kind as ActionToastKind,
+		title,
 		message,
 		createdAt,
 		read: row.read === true,
 	};
-	if (typeof row.title === "string" && row.title.length > 0) entry.title = row.title;
 	if (typeof row.details === "string" && row.details.length > 0) entry.details = row.details;
 	if (typeof row.source === "string" && row.source.length > 0) entry.source = row.source;
 	return entry;

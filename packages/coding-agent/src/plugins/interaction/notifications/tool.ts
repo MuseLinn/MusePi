@@ -16,6 +16,8 @@ const sendSchema = type({
 export type SendNotificationParams = typeof sendSchema.infer;
 
 export interface SendNotificationDetails {
+	/** Required by the schema above, mirroring the history store: a note with no
+	 *  headline renders as a bare line of body on every surface. */
 	title: string;
 	level: "info" | "warning" | "error";
 	key?: string;

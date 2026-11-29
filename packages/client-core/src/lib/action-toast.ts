@@ -1,4 +1,4 @@
-import { recordNotificationHistory } from "./notification-history";
+import { recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -103,7 +103,9 @@ export function pushActionToast(toast: ActionToastInput): number {
 	recordNotificationHistory({
 		id,
 		kind,
-		title: next.title,
+		// History requires a headline even when the toast was message-only; the
+		// views translate this placeholder, so a reader sees their language.
+		title: next.title ?? UNTITLED_NOTE_TITLE,
 		message: next.message,
 		details: next.details,
 		source: dedupeKey,

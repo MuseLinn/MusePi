@@ -37,35 +37,3 @@ export function fullNotificationStamp(createdAt: number, locale: string): string
 		hour12: false,
 	}).format(date);
 }
-
-/**
- * A note rendered as a prompt the reader can hand to an agent.
- *
- * Everything the reader can see is in it — the headline, the body, the
- * technical details and the source — because the chat the note lands in has no
- * access to the bell it came from.
- */
-export function notificationPrompt(entry: {
-	kind: string;
-	title?: string;
-	message: string;
-	details?: string;
-	source?: string;
-	createdAt: number;
-}): string {
-	const when = new Date(entry.createdAt);
-	const lines = [
-		"```notification",
-		`- Title: ${entry.title || entry.kind}`,
-		`- Kind: ${entry.kind}`,
-		`- Time: ${Number.isNaN(when.getTime()) ? "unknown" : when.toISOString()}`,
-		...(entry.source ? [`- Source: ${entry.source}`] : []),
-		"",
-		entry.message,
-		...(entry.details ? ["", entry.details] : []),
-		"```",
-		"",
-		"请查看并提出解决此问题的后续步骤。",
-	];
-	return lines.join("\n");
-}

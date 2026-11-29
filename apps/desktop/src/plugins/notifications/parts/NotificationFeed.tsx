@@ -1,5 +1,8 @@
 import { t } from "@musepi/client-core";
-import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
+import {
+	type NotificationHistoryEntry,
+	UNTITLED_NOTE_TITLE,
+} from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { notificationRelativeTime } from "../../../lib/notification-format";
@@ -14,12 +17,6 @@ const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
 	error: "error-warning",
 };
 
-const KIND_LABEL: Record<NotificationHistoryEntry["kind"], () => string> = {
-	info: () => t("shell.notificationKindInfo"),
-	success: () => t("shell.notificationKindSuccess"),
-	warning: () => t("shell.notificationKindWarning"),
-	error: () => t("shell.notificationKindError"),
-};
 
 const GROUP_LABEL: Record<NotificationDayGroup, () => string> = {
 	today: () => t("shell.notificationGroupToday"),
@@ -213,12 +210,14 @@ export function NotificationFeed({
 										>
 											<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" />
 											<span className="gui-notification-copy">
-												{/* Every card is a headline plus a line of body, the way the
-												 *  reference centre renders each note. A message-only note
-												 *  takes its KIND as the headline instead of repeating the
-												 *  message above itself. */}
+												{/* The headline, translated when it is the store's
+												 *  placeholder: a note that arrived without one still reads
+												 *  in the reader's language rather than showing an English
+												 *  word inside a Chinese feed. */}
 												<span className="gui-notification-title">
-													{entry.title || KIND_LABEL[entry.kind]()}
+													{entry.title === UNTITLED_NOTE_TITLE
+														? t("shell.notificationUntitled")
+														: entry.title}
 												</span>
 												<span className="gui-notification-message">{entry.message}</span>
 											</span>

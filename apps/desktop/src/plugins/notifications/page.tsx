@@ -13,7 +13,8 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { filterNotificationHistory, notificationPrompt } from "../../lib/notification-format";
+import { filterNotificationHistory } from "../../lib/notification-format";
+import { notificationPrompt } from "../../lib/notification-prompt";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { Icon } from "../../vendor/oc-icons";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
@@ -81,7 +82,7 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 
 	/** Stage the note as a prompt in the composer, then go to the chat. */
 	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
-		prefillComposer(notificationPrompt(entry));
+		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
 		onBack();
 	};
 

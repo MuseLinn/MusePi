@@ -15,7 +15,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { notificationPrompt } from "../../lib/notification-format";
+import { notificationPrompt } from "../../lib/notification-prompt";
 import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -111,7 +111,7 @@ export function NotificationCenter(): ReactNode {
 
 	/** Stage the note as a prompt and leave for the conversation it belongs in. */
 	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
-		prefillComposer(notificationPrompt(entry));
+		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
 		sheet.close();
 		// Same seam the inbox link uses: the shell owns where the chat lives.
 		openNotificationChat();

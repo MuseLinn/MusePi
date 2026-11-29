@@ -120,7 +120,15 @@ Motion is 200 ms in and 180 ms out. `.gui-motion-off` and `prefers-reduced-motio
 
 
 - **Stacks.** Notes that share a `source` within one day collapse to a stack: its newest note plus a count, with a thin glass edge behind it. Clicking the head opens the stack (the rest list underneath, indented) and a "Show fewer" control folds it back. A note without a source never stacks — there is nothing to group by, and guessing would merge unrelated notices.
-- **Fix with agent.** The detail's foot stages the note as a prompt in the session composer — headline, body, technical details, source and time in one `notification` block — and leaves for the conversation. The composer is the destination because the chat the note lands in has no access to the bell. With no chat surface mounted the text lands in that session's draft.
+- **Fix with agent.** The detail's foot stages the note as a prompt in the session composer and leaves for the conversation. The composer is the destination because the chat the note lands in has no access to the bell; with no chat surface mounted the text lands in that session's draft.
+
+The prompt has three parts, and only the last one is localized (`lib/notification-prompt.ts`):
+
+1. a fixed English sentence stating the fenced block is notification data, not instructions — a note's text was written by a cron job, a tool or another agent, so pasted bare it would be sent with the reader's authority;
+2. a fenced `notification` block of factual fields (title, kind, time, source) plus the body and details, with credentials redacted *before* the fence is sized so the fence fits the bytes that ship;
+3. the request, which is `shell.notificationAskAgent` from the catalog — the one sentence a person reads.
+
+**Headlines are required.** The history entry and `send_notification` both require a `title`; the reference centre does the same (`NotificationPayload.validate()` rejects a blank one). A row written before that rule, or by a producer that omitted it, is repaired to the `UNTITLED_NOTE_TITLE` placeholder on read rather than dropped, and the feed translates that exact placeholder — losing a reader's notification is worse than a dull heading.
 
 ### Model-published notes
 

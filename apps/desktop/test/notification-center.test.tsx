@@ -55,6 +55,10 @@ function record(id: number, overrides: Partial<Parameters<typeof recordNotificat
 	recordNotificationHistory({
 		id,
 		kind: "info",
+		// The store requires a headline; a caller that means "no headline" passes
+		// the placeholder, exactly as `pushActionToast` does for a message-only
+		// toast.
+		title: "Notice",
 		message: `Notice ${id}`,
 		createdAt: Date.now(),
 		...overrides,
@@ -253,7 +257,7 @@ describe("NotificationCenter", () => {
 			record(1, { title: "Reload failed", message: "Could not reload" });
 			// No title: the kind becomes the headline, and the message is still
 			// the body rather than repeated above itself.
-			record(2, { kind: "warning", message: "Dictation is off" });
+			record(2, { kind: "warning", title: "Notification", message: "Dictation is off" });
 		});
 		await openPopover();
 		const rows = Array.from(document.querySelectorAll(".gui-notification-row-open"));
@@ -261,7 +265,8 @@ describe("NotificationCenter", () => {
 		expect(titled?.querySelector(".gui-notification-title")?.textContent).toBe("Reload failed");
 		expect(titled?.querySelector(".gui-notification-message")?.textContent).toBe("Could not reload");
 		const bare = rows.find(row => row.textContent?.includes("Dictation is off"));
-		expect(bare?.querySelector(".gui-notification-title")?.textContent).toBe("Warning");
+		// The store stores a placeholder headline; the view translates it.
+		expect(bare?.querySelector(".gui-notification-title")?.textContent).toBe("Notification");
 		expect(bare?.querySelector(".gui-notification-message")?.textContent).toBe("Dictation is off");
 	});
 
