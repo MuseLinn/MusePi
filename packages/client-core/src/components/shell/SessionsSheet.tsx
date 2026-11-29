@@ -12,6 +12,7 @@ import { haptic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { SearchField } from "../common/SearchField.js";
+import { partitionByLane } from "./session-lane";
 
 /**
  * Floating bottom sheet for switching live sessions (openchamber
@@ -76,6 +77,9 @@ export function SessionsSheet({
 	const velocity = useRef(0);
 	const [query, setQuery] = useState("");
 	const filtered = useMemo(() => filterSessions(sessions, query), [sessions, query]);
+	/** Bots are their own lane: a bot's workspace may be a real project folder,
+	 *  so the owner decides and the list is split rather than path-sorted. */
+	const lanes = useMemo(() => partitionByLane(filtered), [filtered]);
 	// Unread / failed markers come from the same host-authoritative read state
 	// the desktop polls; the sheet only needs them while it is visible, so the
 	// fetch arms on open and stops on close.
@@ -250,6 +254,27 @@ export function SessionsSheet({
 	// sheet whose entire bottom row is missing.
 	const surface = mobileSurface;
 
+	/** One row of either lane. Extracted so the bot section renders the SAME
+	 *  swipe/select behaviour instead of a second copy of it. */
+	const renderRow = (session: WorkspaceSessionInfo): ReactNode => (
+		<SwipeableRow
+			key={session.id}
+			client={client}
+			session={session}
+			active={session.id === currentId}
+			read={readMarks.get(session.id)}
+			anySwiped={swipedId !== null && swipedId !== session.id}
+			onSwiped={setSwipedId}
+			onSelect={() => {
+				// Opening is the explicit read shared by every client: the daemon
+				// clears the dot on the desktop too.
+				void client.rpc("sessionStatus.mark", { sessionId: session.id, read: true }).catch(() => {});
+				onSelect(session.id);
+				onClose();
+			}}
+		/>
+	);
+
 	const sheet = (
 		<div className={`ss-backdrop${stage === "closing" ? " ss-closing" : ""}`} role="presentation" onClick={onClose}>
 			<div
@@ -308,27 +333,14 @@ export function SessionsSheet({
 							{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
 						</p>
 					)}
-					{filtered.map(session => {
-						const active = session.id === currentId;
-						return (
-							<SwipeableRow
-								key={session.id}
-								client={client}
-								session={session}
-								active={active}
-								read={readMarks.get(session.id)}
-								anySwiped={swipedId !== null && swipedId !== session.id}
-								onSwiped={setSwipedId}
-								onSelect={() => {
-									// Opening is the explicit read shared by every client:
-									// the daemon clears the dot on the desktop too.
-									void client.rpc("sessionStatus.mark", { sessionId: session.id, read: true }).catch(() => {});
-									onSelect(session.id);
-									onClose();
-								}}
-							/>
-						);
-					})}
+					{lanes.project.map(session => renderRow(session))}
+					{/* Bots after the project sessions, under their own heading: the
+					 *  sheet is a switcher, so one flat list would make a bot look
+					 *  like a project folder. The heading is omitted when empty. */}
+					{lanes.bot.length > 0 && (
+						<p className="ss-lane-title">{t("agents.botsTitle")}</p>
+					)}
+					{lanes.bot.map(session => renderRow(session))}
 				</div>
 				{surface && (
 					<div className="ss-footer">

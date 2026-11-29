@@ -31,6 +31,7 @@ import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { phaseLabel } from "./phase-label";
 import { SessionsSheet } from "./SessionsSheet";
+import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
 
@@ -87,6 +88,9 @@ function nativeSessionPayload(sessions: readonly WorkspaceSessionInfo[], current
 			when: formatWhen(session.updatedAt),
 			current: session.id === currentId,
 			working: session.working === true,
+			// The lane travels with the row so the ArkTS sheet can group without
+			// repeating the owner rule; it is not a display string.
+			lane: laneOf(session),
 		})),
 	});
 }

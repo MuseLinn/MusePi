@@ -4532,6 +4532,16 @@
 	font-size: var(--ui-font-size-sm);
 }
 
+/* A lane heading inside the sheet. It borrows the desktop sidebar's group
+ * label weight and colour rather than introducing a third label style, so a
+ * reader who knows the desktop list reads this one the same way. */
+.ss-lane-title {
+	margin: 12px 12px 4px;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	color: var(--fg-muted);
+}
+
 .ss-item {
 	display: flex;
 	align-items: center;
