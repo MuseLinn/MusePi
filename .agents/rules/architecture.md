@@ -53,6 +53,13 @@ Validate workers with `omp --smoke-test` (or a sibling probe for a different mod
 
 ## Capability seams
 
+Two different things, one word — keep them apart:
+
+- **Service seam** — an abstract interface a second implementation REPLACES (`ctx.llm`, a provider registry, a memory backend). The question is "who implements this capability".
+- **Seat** — a UI position a contributor OCCUPIES (`main.conversation`, `chat.session-info.<id>`, `settings.section`). The question is "who renders this position".
+
+Rule of thumb: replaceable implementation is a seam; replaceable interface block is a seat. A package may do both, and then it gets a row in each table.
+
 New L2 services, `BUILTIN_TOOLS` entries, slash-command domains, registration methods, widgets, and slot families declare in their authoritative registry:
 
 1. Name and namespace.
@@ -62,7 +69,9 @@ New L2 services, `BUILTIN_TOOLS` entries, slash-command domains, registration me
 5. Conflicts.
 6. Inspection entry point.
 
-Register the declaration anchor in `docs/capability-seams.md`. Prefer overlay-controlled activation; always-on behavior requires a reason. New extension APIs also update both language versions of `docs/extensions-dev.md`.
+Register the declaration anchor in `docs/capability-seams.md` — mark the row `kind: "seat"` when it occupies a position rather than providing a replaceable service; the generator renders the two tables separately. Prefer overlay-controlled activation; always-on behavior requires a reason. New extension APIs also update both language versions of `docs/extensions-dev.md`.
+
+A package that ships several independently switchable units declares them in `musepi.components` (parent fiber + child fibers, state keyed `<package>/<component>`). That is NOT a bundle: a bundle is a patch layer a profile stacks, and the two are unrelated mechanisms.
 
 ## Plugins and providers
 

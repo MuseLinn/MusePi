@@ -17,7 +17,27 @@ export interface SeamAnchor {
 /** One cell: verbatim prose interleaved with package-relative anchors. */
 export type SeamCell = string | SeamAnchor;
 
+/**
+ * What the row declares. The two are different things and used to share one
+ * table, which made "capability seam" mean both:
+ *
+ * - `seam` — an ABSTRACT SERVICE others replace: `ctx.llm`, `ctx.attachments`,
+ *   a provider registry, a memory backend. The question it answers is "who
+ *   implements this capability", and a second implementation replaces the
+ *   first.
+ * - `seat` — a UI SLOT one contributor occupies: `main.conversation`,
+ *   `chat.session-info.<id>`, `settings.section`. The question it answers is
+ *   "who renders this position", and a second contributor of a `single` seat
+ *   replaces the first while a `list` seat shows both.
+ *
+ * A feature can appear in both (the session-info package both provides a
+ * section component AND occupies seats), and then it gets two rows.
+ */
+export type SeamKind = "seam" | "seat";
+
 export interface SeamRow {
+	/** Which question this row answers. Defaults to `seam` when omitted. */
+	readonly kind?: SeamKind;
 	readonly domain: string;
 	readonly anchor: readonly SeamCell[];
 	readonly declaration: readonly SeamCell[];
@@ -156,11 +176,13 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		declaration: ["各包入口头部；均为 `presetOnly`，随 preset generation 装载与回收"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 会话页",
 		anchor: [{ pkg: "musepi-chat-view", path: "index.ts" }, "（`main.conversation`）"],
 		declaration: ["同文件头部"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 输入卡",
 		anchor: [
 			{ pkg: "musepi-chat-view", path: "index.ts" },
@@ -169,6 +191,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		declaration: ["同文件头部"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 空态席位",
 		anchor: [
 			{ pkg: "@musepi/desktop-app", path: "src/components/HeroComposer.tsx" },
@@ -181,31 +204,37 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 能力中心",
 		anchor: [{ pkg: "musepi-capability-center", path: "index.ts" }, "（`main.capability`）"],
 		declaration: ["同文件头部"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 右栏壳",
 		anchor: [{ pkg: "musepi-panel", path: "index.ts" }, "（`panel.shell`）"],
 		declaration: ["同文件头部；最大化由 `lib/panel-maximize.ts` 宿主控制器提交"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 内置浏览器 UI",
 		anchor: [{ pkg: "musepi-browser-ui", path: "index.ts" }, "（`panel.tab.browser` / `browser.host`）"],
 		declaration: ["同文件头部；页面与常驻 guest 宿主分离，store 经 `MusePiManagedBrowserHost` 共享"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 文件工作区",
 		anchor: [{ pkg: "musepi-file-workspace", path: "index.ts" }, "（`panel.tab.files`）"],
 		declaration: ["同文件头部"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 会话管理",
 		anchor: [{ pkg: "musepi-session-manager", path: "index.ts" }, "（`settings.section`，id `sessions`）"],
 		declaration: ["同文件头部；接管内置会话设置页，插件缺失或编译失败时宿主回退 `SessionsSection`"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 连接器设置页",
 		anchor: [{ pkg: "musepi-connectors-settings", path: "index.ts" }, "（`settings.section`，id `connectors`）"],
 		declaration: [
@@ -213,16 +242,19 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 索引库设置页",
 		anchor: [{ pkg: "musepi-index-library", path: "index.ts" }, "（`settings.section`，id `indexes`）"],
 		declaration: ["同文件头部；原位接管内置索引库页，停用/编译失败回退 `IndexesSection`"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 记忆设置页",
 		anchor: [{ pkg: "musepi-memory", path: "index.ts" }, "（`settings.section`，id `memory`）"],
 		declaration: ["同文件头部；接管内置记忆设置页，插件缺失或编译失败时宿主回退 `MemorySection`"],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 会话信息分区",
 		anchor: [
 			{ pkg: "musepi-session-info", path: "index.ts" },
@@ -233,6 +265,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 会话信息任意分区",
 		anchor: [
 			{ pkg: "@musepi/desktop-app", path: "src/components/session-info-card.tsx" },
@@ -243,6 +276,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 会话信息子代理分区",
 		anchor: [{ pkg: "musepi-session-info", path: "agents/entry.ts" }, "（`chat.session-info.agents`）"],
 		declaration: ["同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区"],
@@ -267,6 +301,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "Cordis 二级左栏面板",
 		anchor: [
 			{ pkg: "musepi-scheduled-panel", path: "index.ts" },
@@ -367,6 +402,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seat",
 		domain: "computer-use provider 槽位",
 		anchor: [
 			{ pkg: "@musepi/pi-coding-agent", path: "src/tools/computer/provider-slot.ts" },
