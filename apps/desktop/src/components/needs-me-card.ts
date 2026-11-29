@@ -69,11 +69,12 @@ export function recapSentence(entries: readonly SessionEntry[] | undefined): str
 		.replace(/\s+/g, " ")
 		.trim();
 	if (!flattened) return null;
-	// 一句话的边界优先,否则整段截断。中文句号后面不跟空格,所以 CJK 的句末
-	// 标点直接收尾;英文的 `.` 只有后面是空白或行尾才算(避免把 `v1.2` 切断)。
-	const sentence = flattened.match(/^.*?(?:[。．！？]|[.!?](?=\s|$))|^.*$/)?.[0] ?? flattened;
-	const MAX = 160;
-	return sentence.length > MAX ? `${sentence.slice(0, MAX).trimEnd()}…` : sentence;
+	// 预览语义,不切句: KiroCrew 的回落是最后一条消息的**预览**(`last_message`),
+	// 不是它的第一句。切句会把"好的,我先看看。问题出在 X。"压成一句废话,而
+	// 用户要的正是后半句。所以整段留下来,交给卡片的 3 行截断去收边;字符上限
+	// 只防一段超长回复把字符串本身撑大。
+	const MAX = 240;
+	return flattened.length > MAX ? `${flattened.slice(0, MAX).trimEnd()}…` : flattened;
 }
 
 /**

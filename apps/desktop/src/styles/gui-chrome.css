@@ -1536,6 +1536,16 @@
 	justify-content: center;
 }
 
+/* The arrow is an `<use>` sprite reference sized only by its `h-3.5 w-3.5`
+ * utilities. Inside a flex button those utilities lose to the flex algorithm —
+ * the svg measured 0×14 and drew nothing — so the icon keeps its own size and
+ * the shrink factor stays off. */
+.gui-needs-reply-send > svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
 .gui-needs-reply-hint {
 	font-size: 10px;
 	line-height: 14px;

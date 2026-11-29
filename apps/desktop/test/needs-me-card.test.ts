@@ -101,9 +101,10 @@ describe("collectNeedsMe", () => {
 });
 
 describe("recapSentence", () => {
-	it("keeps the first sentence of the last assistant reply", () => {
+	it("keeps the whole reply as a preview, not just its first sentence", () => {
 		const entries = [message("user", "do the thing"), message("assistant", "两件事都做完了。第二条大纲还在排队。")];
-		expect(recapSentence(entries)).toBe("两件事都做完了。");
+		// 预览语义:后半句往往才是用户要的信息,切掉它等于给出一句废话。
+		expect(recapSentence(entries)).toBe("两件事都做完了。第二条大纲还在排队。");
 	});
 
 	it("strips markdown structure instead of showing it raw", () => {
@@ -124,10 +125,11 @@ describe("recapSentence", () => {
 		expect(recapSentence(undefined)).toBeNull();
 	});
 
-	it("caps a long single sentence so the card cannot be grown by a wall of text", () => {
+	it("caps a wall of text so the string itself cannot grow without bound", () => {
 		const entries = [message("assistant", `${"很长的说明".repeat(80)}。`)];
 		const recap = recapSentence(entries)!;
-		expect(recap.length).toBeLessThanOrEqual(161);
+		// 卡片靠 3 行截断收边;这个上限只防一个几百字的回复把字符串撑大。
+		expect(recap.length).toBeLessThanOrEqual(241);
 		expect(recap.endsWith("…")).toBe(true);
 	});
 });
