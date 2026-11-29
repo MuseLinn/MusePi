@@ -2,9 +2,9 @@ import { t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef } from "react";
-import { notificationRelativeTime } from "../../lib/notification-format";
-import { groupNotificationHistory, type NotificationDayGroup } from "../../lib/notification-grouping";
-import { Icon, type IconName } from "../../vendor/oc-icons";
+import { notificationRelativeTime } from "../../../lib/notification-format";
+import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
+import { Icon, type IconName } from "../../../vendor/oc-icons";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {

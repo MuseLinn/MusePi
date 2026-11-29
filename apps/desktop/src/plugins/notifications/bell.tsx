@@ -14,15 +14,15 @@ import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Ico
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { openNotificationInbox } from "../lib/notification-nav";
-import { NotificationDetailPanel } from "./notifications/NotificationDetailPanel";
-import { NotificationFeed } from "./notifications/NotificationFeed";
+import { openNotificationInbox } from "../../lib/notification-nav";
+import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
+import { NotificationFeed } from "./parts/NotificationFeed";
 import {
 	NotificationSheet,
 	NotificationSheetHead,
 	notificationSheetLabel,
 	useNotificationSheet,
-} from "./notifications/NotificationSheet";
+} from "./parts/NotificationSheet";
 
 /** Bell icon node (lucide `Bell`), kept local so the header does not import one. */
 const BellIcon = [

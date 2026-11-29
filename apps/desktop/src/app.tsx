@@ -29,7 +29,6 @@ import type {
 import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActionToastStack } from "./components/ActionToast";
-import { NotificationInbox } from "./components/notifications/NotificationInbox";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
 import { subscribeNotificationInboxRequest } from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
@@ -215,6 +214,7 @@ import {
 	hostReactBindings,
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
+	NOTIFICATIONS_PAGE_SLOT,
 	SHELL_OVERLAY_SLOT,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 	SlotComponentHost,
@@ -6099,11 +6099,19 @@ function AppInner(): ReactNode {
 												</ChatSurfaceShell>
 											) : leavingView === "notifications" ? (
 												<ChatSurfaceShell leave>
-													<NotificationInbox onBack={() => viewSwapRef.current("chat")} />
+													<SlotComponentHost
+														rpc={rpc}
+														slot={NOTIFICATIONS_PAGE_SLOT}
+														page={{ onBack: () => viewSwapRef.current("chat") }}
+													/>
 												</ChatSurfaceShell>
 											) : notificationsOpen ? (
 												<ChatSurfaceShell>
-													<NotificationInbox onBack={() => viewSwapRef.current("chat")} />
+													<SlotComponentHost
+														rpc={rpc}
+														slot={NOTIFICATIONS_PAGE_SLOT}
+														page={{ onBack: () => viewSwapRef.current("chat") }}
+													/>
 												</ChatSurfaceShell>
 											) : null}
 										</>

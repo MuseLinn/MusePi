@@ -1,0 +1,13 @@
+{
+	"name": "musepi-notifications",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Notification center: the header bell with its slide-in sheet, and the full inbox page.",
+	"type": "module",
+	"musepi": {
+		"icon": "🔔",
+		"label": "MusePi Notifications",
+		"description": "The bell and its feed, plus the inbox page that keeps every note readable after its toast is gone.",
+		"extensions": ["./index.ts"]
+	}
+}

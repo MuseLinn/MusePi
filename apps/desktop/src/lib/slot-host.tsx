@@ -243,6 +243,8 @@ export {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
+	NOTIFICATIONS_BELL_SLOT,
+	NOTIFICATIONS_PAGE_SLOT,
 	PANEL_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
@@ -731,6 +733,11 @@ export interface CapabilityCenterPageNavigation {
 	onTabChange(tab: "skills" | "plugins" | "marketplace"): void;
 	onBack(): void;
 }
+/** `main.notifications`: the shell owns the destination, so the page only needs
+ *  the way back. */
+export interface NotificationsPageNavigation {
+	onBack(): void;
+}
 export interface SlotComponentProps {
 	/** Host content the entry wraps (hoc seats only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -761,7 +768,7 @@ export interface SlotComponentProps {
 	/** Extension path that contributed this component. */
 	extensionId?: string;
 	/** Navigation contract for the full-page main.capability mount. */
-	page?: CapabilityCenterPageNavigation;
+	page?: CapabilityCenterPageNavigation | NotificationsPageNavigation;
 	/** Host-owned welcome and session surface contract for main.conversation. */
 	chatView?: ChatViewProps;
 	/** The input card's full contract for conversation.composer.bar: the same props the

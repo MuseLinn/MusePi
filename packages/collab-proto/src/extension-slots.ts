@@ -17,6 +17,8 @@
  * | `shell.overlay` | **single** | 窗口级覆盖层（滚动进度轨），宿主保留回退 |
  * | `panel.shell` | **single** | 右侧面板外壳，与会话页独立替换 |
  * | `browser.host` | **single** | 常驻的受管浏览器宿主（webview 存活层） |
+ * | `header.notifications` | **single** | 顶栏末尾的通知铃铛与其侧栏 |
+ * | `main.notifications` | **single** | 完整通知收件箱页 |
  *
  * ## 会话层级
  *
@@ -94,6 +96,11 @@ export const EXTENSION_SLOT_DECLARATION = {
 		"shell.overlay": { kind: "single" },
 		"panel.shell": { kind: "single" },
 		"browser.host": { kind: "single" },
+		/** The notification bell and its sheet, mounted as the header's last
+		 *  control. Single: one bell, whoever owns it. */
+		"header.notifications": { kind: "single" },
+		/** The full notification inbox page. Single: one page per shell. */
+		"main.notifications": { kind: "single" },
 		"panel.right": { kind: "list" },
 		"rail.right": { kind: "list" },
 		"settings.extensions": { kind: "list" },

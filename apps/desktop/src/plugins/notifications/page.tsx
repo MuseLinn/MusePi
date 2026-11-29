@@ -14,9 +14,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { filterNotificationHistory } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { Icon } from "../../vendor/oc-icons";
-import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { NotificationDetailPanel } from "./NotificationDetailPanel";
-import { NotificationFeed } from "./NotificationFeed";
+import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
+import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
+import { NotificationFeed } from "./parts/NotificationFeed";
 
 /** `popover` stacks the detail over the list; `page` keeps them side by side
  *  until the column is too narrow for both. Kept as one observer so the two

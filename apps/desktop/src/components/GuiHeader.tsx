@@ -1,4 +1,5 @@
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
+import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import {
 	MessageSquare as MessageSquareIconData,
 	MessageSquareText as MessageSquareTextIconData,
@@ -43,6 +44,7 @@ import {
 	markdownFileName,
 } from "../lib/session-markdown";
 import type { GuiSessionStore } from "../lib/session-store";
+import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";
 import { Icon } from "../vendor/oc-icons";
 import { type SessionTabRow, SessionTabsStrip } from "./SessionTabsStrip";
@@ -94,7 +96,6 @@ function sessionMarkdownLabels(): MarkdownLabels {
 
 import { AppMenu } from "./AppMenu";
 import { MenuPopup } from "./MenuPopup";
-import { NotificationCenter } from "./NotificationCenter";
 import { ProjectActionsDialog } from "./ProjectActionsDialog";
 
 /** "mm:ss" hold time for the paused-state hint (matches the composer's
@@ -1375,8 +1376,9 @@ export function GuiHeader({
 				)}
 				{/* The bell is the LAST control: it anchors the notice deck, which
 				 * is right-aligned to the window, and a bell with neighbours to
-				 * its right would leave the deck under those instead. */}
-				<NotificationCenter />
+				 * its right would leave the deck under those instead. The bell
+				 * itself belongs to the notifications plugin. */}
+				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
 			</div>
 			{/* statusText mirrors the orb state for screen readers. */}
 			<span className="sr-only">{statusText}</span>

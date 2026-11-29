@@ -9,7 +9,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NotificationCenter } from "../src/components/NotificationCenter";
+import { NotificationCenter } from "../src/plugins/notifications/bell";
 import { OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
 
 let host: HTMLDivElement;
@@ -117,7 +117,9 @@ describe("NotificationCenter", () => {
 		expect(detail?.textContent).toContain("Error");
 		expect(detail?.textContent).toContain("Source");
 		expect(detail?.textContent).toContain("session:notice:daemon");
-		expect(document.querySelector(".gui-notification-split")?.getAttribute("data-detail")).toBe("open");
+		// The list stays: the detail takes a second column beside it.
+		expect(document.querySelector(".gui-notification-columns-detail") === null).toBe(false);
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(2);
 		expect(unreadNotificationHistoryCount()).toBe(1);
 	});
 

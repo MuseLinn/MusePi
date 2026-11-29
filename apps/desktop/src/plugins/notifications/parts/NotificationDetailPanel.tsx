@@ -2,8 +2,8 @@ import { t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { fullNotificationStamp } from "../../lib/notification-format";
-import { Icon, type IconName } from "../../vendor/oc-icons";
+import { fullNotificationStamp } from "../../../lib/notification-format";
+import { Icon, type IconName } from "../../../vendor/oc-icons";
 
 const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
 	info: "information",

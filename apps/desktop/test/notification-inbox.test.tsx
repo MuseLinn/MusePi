@@ -10,7 +10,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NotificationInbox } from "../src/components/notifications/NotificationInbox";
+import { NotificationInbox } from "../src/plugins/notifications/page";
 
 let host: HTMLDivElement;
 let root: Root;
