@@ -117,7 +117,7 @@ cordisInspectRegistry.register({
 			description:
 				"Register one model tool. `parameters` accepts scalar fields only; `run` returns a string or Promise<string>.",
 			input: {
-				name: "string — tool name (registered as extdyn__<name>)",
+				name: "string — tool name as the session registers it",
 				description: "string? — one line shown in the tool catalog",
 				parameters: '{ [key]: "string" | "number" | "boolean" }?',
 				run: "(params) => string | Promise<string>",

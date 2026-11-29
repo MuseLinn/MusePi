@@ -78,7 +78,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { summarySidecarPath } from "./summary-sidecar";
-import { createExtensionRuntimeTools, RuntimeToolRegistry } from "./plugin-runtime-tools";
+import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
 
 /** Stable per-project notes filename (cwd hash). */
 async function hashProjectPath(cwd: string): Promise<string> {
@@ -1554,32 +1554,20 @@ export class DaemonSessionHost {
 		});
 	}
 
-	/** P2 动态自举:会话级动态 Cordis 插件工具链(cordis_define/cordis_run/
-	 *  cordis_stop/cordis_undefine/cordis_inspect)——实现见 plugin-runtime-tools.ts。
-	 *  每会话独立 registry,沙箱(vm)承载 host 半体。 */
+	/** 只读 Cordis 运行时检查(cordis_inspect 一族)——实现见
+	 *  plugin-runtime-tools.ts。会话内的 define/run/stop/undefine 已移除：
+	 *  插件交付走「写成包 → plugin_manager 安装」。 */
 	#pluginManagerTools(sessionCwd: string): CustomTool[] {
 		const handle = this.#pluginManagementProvider?.(sessionCwd) ?? null;
 		return createPluginManagerTools(() => handle);
 	}
-	#dynamicRegistries = new Map<string, RuntimeToolRegistry>();
 
 	#dynamicPluginTools(): CustomTool[] {
-		return createExtensionRuntimeTools(
-			ctx => {
-				const id = ctx.sessionManager.getSessionId();
-				if (!id) return null;
-				return this.get(id)?.agentSession ?? null;
-			},
-			ctx => {
-				const id = ctx.sessionManager.getSessionId();
-				let registry = this.#dynamicRegistries.get(id);
-				if (!registry) {
-					registry = new RuntimeToolRegistry();
-					this.#dynamicRegistries.set(id, registry);
-				}
-				return registry;
-			},
-		);
+		return createExtensionRuntimeTools(ctx => {
+			const id = ctx.sessionManager.getSessionId();
+			if (!id) return null;
+			return this.get(id)?.agentSession ?? null;
+		});
 	}
 
 	async createSession(params: {
@@ -2963,7 +2951,6 @@ export class DaemonSessionHost {
 			live.idleTimer = null;
 		}
 		this.#sessions.delete(sessionId);
-		this.#dynamicRegistries.delete(sessionId);
 		this.#projections.clear(sessionId);
 		// A tool call parked on a browser grant must not outlive its session: the
 		// flow's callback listener would keep a dead conversation waiting.

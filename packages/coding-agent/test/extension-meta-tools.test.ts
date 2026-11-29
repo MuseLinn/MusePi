@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createExtensionManagerTools } from "@musepi/pi-coding-agent/daemon/extension-lifecycle-tools";
-import { createExtensionRuntimeTools, RuntimeToolRegistry } from "@musepi/pi-coding-agent/daemon/plugin-runtime-tools";
+import { createExtensionRuntimeTools } from "@musepi/pi-coding-agent/daemon/plugin-runtime-tools";
 import {
 	CORDIS_TOOL_NAMES,
 	CREATION_RING_TOOL_NAMES,
@@ -16,8 +16,8 @@ import { buildSystemPrompt } from "@musepi/pi-coding-agent/system-prompt";
 const sessionOf = () => null;
 
 describe("extension meta tools (issue #38 Step 2)", () => {
-	test("constants: 16 names, predicate matches exactly", () => {
-		expect(EXTENSION_META_TOOL_NAMES).toHaveLength(16);
+	test("constants: 9 names, predicate matches exactly", () => {
+		expect(EXTENSION_META_TOOL_NAMES).toHaveLength(9);
 		for (const name of EXTENSION_META_TOOL_NAMES) {
 			expect(isExtensionMetaToolName(name)).toBe(true);
 		}
@@ -68,9 +68,8 @@ describe("extension meta tools (issue #38 Step 2)", () => {
 		);
 	});
 
-	test("runtime factory: the 8 Cordis tools are the creation ring, all default-inactive", () => {
-		const registry = new RuntimeToolRegistry();
-		const tools = createExtensionRuntimeTools(sessionOf, () => registry);
+	test("runtime factory: the read-only Cordis tool is the creation ring, all default-inactive", () => {
+		const tools = createExtensionRuntimeTools(sessionOf);
 		expect(tools.map(t => t.name).sort()).toEqual([...CORDIS_TOOL_NAMES].sort());
 		for (const t of tools) {
 			expect(EXTENSION_META_TOOL_NAMES).toContain(t.name);
@@ -108,7 +107,7 @@ describe("extension meta tools (issue #38 Step 2)", () => {
 
 		// inventory 本体确实包含新增的工具名(证明差异只发生在 inventory 区段)
 		expect(metaText).toContain("extension_load");
-		expect(metaText).toContain("cordis_define");
+		expect(metaText).toContain("cordis_inspect");
 		expect(baseText).not.toContain("extension_load");
 
 		// 差异起点不得早于 inventory 标记(防回归:工具名泄漏进正文)

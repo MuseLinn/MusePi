@@ -124,16 +124,21 @@ export function officialPluginsFor(variant: "list" | "cards", modules: Extension
  * - settings：声明了配置字段的内置插件——dsh 的「内置插件配置」只收注册了
  *   配置页的插件，不收没有配置项的普通内置包；
  * - experimental：实验性插件，行内带开关；
- * - installed：随应用提供的其余内置包 + 插件包 + 未归属模块——dsh 的
- *   「已安装插件」同样包含随应用提供的默认组合包。
+ * - official：随应用提供的其余内置包——dsh 里这些是 official bundle，
+ *   既不属于「已安装」，也不是配置卡；
+ * - installed：只有非官方的插件包与未归属模块——dsh 的「已安装插件」是
+ *   `listed.filter(pkg => !pkg.official)`，官方包永不出现在这里，
+ *   否则用户会以为随应用提供的包是自己装的、可以卸载。
  *
  * 判据只吃清单事实，不维护第二份名单。
  */
-export type PluginGroup = "settings" | "experimental" | "installed";
+export type PluginGroup = "settings" | "experimental" | "official" | "installed";
 
 export function pluginGroupOf(e: ExtensionItem): PluginGroup {
 	if (e.experimental === true) return "experimental";
 	if ((e.config?.length ?? 0) > 0) return "settings";
+	// 内置包没有声明配置项也不是实验性：它是随应用提供的官方包。
+	if (e.builtin) return "official";
 	return "installed";
 }
 
@@ -745,7 +750,12 @@ export function UnifiedPluginsView({
 	// 管理面的三段（dsh 插件页同口径）：只有声明配置项的插件进「配置」组，
 	// 实验性插件单独成组带开关，其余内置包与已安装包同列「已安装」。
 	const grouped = useMemo(() => {
-		const buckets: Record<PluginGroup, ExtensionItem[]> = { settings: [], experimental: [], installed: [] };
+		const buckets: Record<PluginGroup, ExtensionItem[]> = {
+			settings: [],
+			experimental: [],
+			official: [],
+			installed: [],
+		};
 		for (const e of official) buckets[pluginGroupOf(e)].push(e);
 		return buckets;
 	}, [official]);
@@ -1009,8 +1019,10 @@ export function UnifiedPluginsView({
 				</div>
 			) : (
 				<div className="gui-ext-list-scroll">
-					{/* 管理面（能力中心）：dsh 插件页同款三段——有配置项的内置插件、
-					 * 实验性插件、其余内置包与已安装包。预设平面的归类在设置里。 */}
+					{/* 管理面（能力中心）：dsh 插件页同口径——有配置项的内置插件、
+					 * 实验性插件、其余随应用提供的官方包、最后才是用户装的包。
+					 * 官方包绝不进「已安装」，否则用户会以为是自己装的可卸载。
+					 * 预设平面的归类在设置里。 */}
 					{grouped.settings.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
@@ -1034,6 +1046,23 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsExperimental")} · {grouped.experimental.length}
 							</div>
 							{grouped.experimental.map(e => (
+								<ModuleRow
+									key={e.id}
+									e={e}
+									rpc={rpc}
+									busy={busyId !== null}
+									onToggle={toggleModule}
+									onOpen={item => setDetailId(item.id)}
+								/>
+							))}
+						</div>
+					)}
+					{grouped.official.length > 0 && (
+						<div className="gui-ext-group">
+							<div className="gui-ext-group-title">
+								{t("tools.extPluginsBundled")} · {grouped.official.length}
+							</div>
+							{grouped.official.map(e => (
 								<ModuleRow
 									key={e.id}
 									e={e}

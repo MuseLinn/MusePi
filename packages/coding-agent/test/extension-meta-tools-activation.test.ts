@@ -18,9 +18,8 @@ import { removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";
 
 /**
  * Contract: `tools.extensionMetaTools` (settings/preset override — the creator
- * preset sets it) must surface the Cordis creation ring
- * (cordis_define/run/stop/undefine/inspect) as top-level active tools from
- * session start. Track B's legacy extension loader (extension_*) is a
+ * preset sets it) must surface the read-only Cordis inspection tool as a
+ * top-level active tool from session start. Track B's legacy extension loader (extension_*) is a
  * compatibility surface: it stays default-inactive, mounts as xd:// devices,
  * and is only activated by an explicit /extensions.
  */
@@ -123,7 +122,7 @@ describe("tools.extensionMetaTools initial activation", () => {
 				// Top-level tools render label-first with the name in backticks.
 				expect(prompt).toContain(`\`${name}\``);
 			}
-			expect(prompt).not.toContain("xd://cordis_define");
+			expect(prompt).not.toContain("xd://cordis_inspect");
 		} finally {
 			await session.dispose();
 		}

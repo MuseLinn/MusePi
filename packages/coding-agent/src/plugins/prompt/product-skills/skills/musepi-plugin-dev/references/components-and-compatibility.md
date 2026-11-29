@@ -25,4 +25,4 @@
 
 ## 宿主 fiber 检视
 
-cordis 组 fiber 下各插件与组件的加载状态，用 `plugin_manager` 的 `list_plugins` 查组合条目与状态。当前会话的动态插件用 `cordis_inspect_self`。
+cordis 组 fiber 下各插件与组件的加载状态，用 `plugin_manager` 的 `list_plugins` 查组合条目与状态。当前会话的插件状态用 `cordis_inspect` 的 `package` provider 查。

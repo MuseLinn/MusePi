@@ -23,7 +23,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **一句话**：比 omp 多一套 cordis 插件系统，比 dsh 多一套其他 agent 扩展的前向兼容。
 
-**创造模式只面向 Track A**：creator 预设激活的是 Cordis 环（`cordis_define` / `cordis_run` / `cordis_stop` / `cordis_undefine` / `cordis_inspect_list` / `cordis_inspect_query` / `cordis_inspect_self`，外加清单与 `plugin_manager`），模型默认交付具名导出的 Track A 插件包。Track B 的会话加载器（`extension_load` / `reload` / `status` / `validate` / `rollback`）是**兼容面**，不属于创造工具集、默认不激活，只在用户明确处理旧扩展时通过扩展管理面（TUI 面板 / GUI 扩展页）显式启用；`/extensions` 只是 TUI 面入口。模型不应把 Track B 入口当成新插件的写法。
+**创造模式只面向 Track A**：creator 预设激活的是只读 Cordis 检查环（`cordis_inspect`，外加清单与 `plugin_manager`），模型交付具名导出的 Track A 插件包，经 `install_bundle` 安装。Track B 的会话加载器（`extension_load` / `reload` / `status` / `validate` / `rollback`）是**兼容面**，不属于创造工具集、默认不激活，只在用户明确处理旧扩展时通过扩展管理面（TUI 面板 / GUI 扩展页）显式启用；`/extensions` 只是 TUI 面入口。模型不应把 Track B 入口当成新插件的写法。
 
 **`plugin_manager` 的管理面横跨两轨**：两条轨道分别把启停记在不同的存储里——cordis 行记在 profile 的 bundle 选择与 patch，扩展包记在 `musepi-plugins.lock.json`。只读其中一份的清单会让另一轨的包「装了、在跑、却查不到」，所以 `list_plugins` 是两者的并集，每行带 `track`（`cordis` / `extension`）；`set_plugin` 按 `track` 回到各自的写入路径（`bundles.rows.setEnabled` / `plugins.setEnabled`），不会把 profile patch 写进一个包根本不读的存储。同名包在两边都出现时只列一行，取组合行——bundle 选择是更窄的事实，且只有组合行能表达 `conditional`。
 

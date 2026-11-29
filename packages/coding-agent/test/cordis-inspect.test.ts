@@ -5,7 +5,7 @@ import {
 	inspectQuery,
 	registerInspectProvider,
 } from "@musepi/pi-coding-agent/daemon/cordis-inspect";
-import { createExtensionRuntimeTools, RuntimeToolRegistry } from "@musepi/pi-coding-agent/daemon/plugin-runtime-tools";
+import { createExtensionRuntimeTools } from "@musepi/pi-coding-agent/daemon/plugin-runtime-tools";
 
 describe("Cordis runtime API registry", () => {
 	test("lists the providers a plugin can resolve before writing code", () => {
@@ -90,17 +90,16 @@ describe("Cordis runtime API registry", () => {
 		expect(await inspectQuery({ provider: "runtime", method: "nope" })).toMatchObject({ ok: false });
 	});
 
-	test("the tools expose list / query / self separately", async () => {
-		const tools = createExtensionRuntimeTools(
-			() => null,
-			() => new RuntimeToolRegistry(),
-		);
+	test("one read-only entry answers both directory and exact lookups", async () => {
+		const tools = createExtensionRuntimeTools(() => null);
 		const names = tools.map(tool => tool.name);
-		expect(names).toContain("cordis_inspect_list");
-		expect(names).toContain("cordis_inspect_query");
-		expect(names).toContain("cordis_inspect_self");
+		expect(names).toEqual(["cordis_inspect"]);
+		// 会话内的 define/run/stop/undefine 已移除：插件交付走可安装包。
+		for (const retired of ["cordis_define", "cordis_run", "cordis_stop", "cordis_undefine", "cordis_inspect_self"]) {
+			expect(names).not.toContain(retired);
+		}
 
-		const list = tools.find(tool => tool.name === "cordis_inspect_list")!;
+		const list = tools.find(tool => tool.name === "cordis_inspect")!;
 		const result = (await list.execute(
 			"call",
 			{} as never,
