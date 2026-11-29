@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isSidebarPanelId, railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
+import { railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
 
 const base = {
 	sideCollapsed: true,
@@ -19,24 +19,11 @@ describe("railPeekEligible", () => {
 	test("settings and the narrow drawer are excluded", () => {
 		expect(railPeekEligible({ ...base, settingsActive: true })).toBe(false);
 		expect(railPeekEligible({ ...base, narrowSidebarOpen: true })).toBe(false);
-		// Drawer mode owns the panel as an overlay; there is no docked slot to float.
 		expect(railPeekEligible({ ...base, narrowSidebar: true })).toBe(false);
 	});
 
 	test("a page destination is NOT excluded — its rail button owns a panel too", () => {
-		// Regression: 任务中心 used to be excluded, so its hover-peek could
-		// never show and the rail floated the 首页 session list instead.
 		expect(railPeekEligible(base)).toBe(true);
-	});
-});
-
-describe("isSidebarPanelId", () => {
-	test("only declared panel ids may float", () => {
-		expect(isSidebarPanelId("home")).toBe(true);
-		expect(isSidebarPanelId("scheduled")).toBe(true);
-		expect(isSidebarPanelId("capability")).toBe(true);
-		expect(isSidebarPanelId("board")).toBe(false);
-		expect(isSidebarPanelId(null)).toBe(false);
 	});
 });
 
@@ -44,28 +31,33 @@ const docked = {
 	settingsActive: false,
 	sideCollapsed: false,
 	peekPanel: null,
-	scheduledActive: false,
-	capabilityActive: false,
+	activePanelId: null,
 	pageDestinationActive: false,
 };
 
 describe("resolveSidebarPanel", () => {
-	test("docked destinations show only the panel they own", () => {
-		expect(resolveSidebarPanel(docked)).toBe("home");
-		expect(resolveSidebarPanel({ ...docked, scheduledActive: true, pageDestinationActive: true })).toBe("scheduled");
-		expect(resolveSidebarPanel({ ...docked, capabilityActive: true, pageDestinationActive: true })).toBe(
+	test("the active destination's own panel takes the slot", () => {
+		expect(resolveSidebarPanel({ ...docked, activePanelId: "home" })).toBe("home");
+		expect(resolveSidebarPanel({ ...docked, activePanelId: "scheduled", pageDestinationActive: true })).toBe(
+			"scheduled",
+		);
+		expect(resolveSidebarPanel({ ...docked, activePanelId: "capability", pageDestinationActive: true })).toBe(
 			"capability",
 		);
-		// Board / PR still own a single-column surface: no second-tier panel.
+	});
+
+	test("a page destination that owns no panel leaves the slot empty", () => {
 		expect(resolveSidebarPanel({ ...docked, pageDestinationActive: true })).toBeNull();
+	});
+
+	test("a plugin destination's panel is addressed by its own id", () => {
+		expect(resolveSidebarPanel({ ...docked, activePanelId: "bot", pageDestinationActive: true })).toBe("bot");
 	});
 
 	test("a folded panel stays hidden until a rail button reports its panel", () => {
 		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true })).toBeNull();
 		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "home" })).toBe("home");
-		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "scheduled" })).toBe("scheduled");
-		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "capability" })).toBe("capability");
-		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "board" })).toBeNull();
+		expect(resolveSidebarPanel({ ...docked, sideCollapsed: true, peekPanel: "bot" })).toBe("bot");
 	});
 
 	test("settings takes the slot back from every docked or floating panel", () => {
@@ -76,7 +68,7 @@ describe("resolveSidebarPanel", () => {
 				settingsActive: true,
 				sideCollapsed: true,
 				peekPanel: "scheduled",
-				scheduledActive: true,
+				activePanelId: "scheduled",
 			}),
 		).toBeNull();
 	});

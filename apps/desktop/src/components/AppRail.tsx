@@ -1,4 +1,4 @@
-import { punkAvatarUri, type TranslationKey, t } from "@musepi/client-core";
+import { punkAvatarUri, t, tLoose } from "@musepi/client-core";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type GitUser, readGitUser } from "../lib/git-user";
@@ -31,7 +31,11 @@ import { MenuPopup } from "./MenuPopup";
 
 export interface RailItem {
 	id: string;
-	label: TranslationKey;
+	/** The button's text. Built-ins name a translation key; a plugin
+	 *  destination contributes literal display text, so the rail renders both
+	 *  through the loose lookup (`tLoose`) — a dot-free label shows as written,
+	 *  a dotted one as everything after its first dot. */
+	label: string;
 	icon: IconName;
 	/** The pair this destination morphs between: `idle` while another
 	 *  destination is current, `current` when this one is. A rail is read by
@@ -64,7 +68,7 @@ function RailButton({
 	onPeekPanel?: (panelId: string) => void;
 	onPeekEnd?(): void;
 }): ReactNode {
-	const label = t(item.label);
+	const label = tLoose(item.label);
 	return (
 		<button
 			type="button"

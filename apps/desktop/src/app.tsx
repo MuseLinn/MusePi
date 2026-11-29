@@ -35,6 +35,7 @@ import { subscribeNotificationInboxRequest } from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
+import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
@@ -172,6 +173,7 @@ import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { dispatchNotification } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
+import { railItemsFrom } from "./lib/rail-destinations";
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
@@ -212,6 +214,7 @@ import {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
+	type ExtensionDestinationItem,
 	hostReactBindings,
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
@@ -220,6 +223,7 @@ import {
 	SlotComponentHost,
 	SlotComponentMount,
 	selectSidebarPanelComponent,
+	useExtensionDestinations,
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
@@ -1363,6 +1367,12 @@ function AppInner(): ReactNode {
 	/** The capability center owns the same slot with its own Cordis contribution
 	 *  (`sidebar.panel.capability`); the built-in panel is the offline fallback. */
 	const capabilityPanelContribution = selectSidebarPanelComponent(sidebarPanels, "capability");
+	/** Destinations a plugin contributed (`extensions.list.destinations`). An
+	 *  older daemon omits the field, which reads as no contributions. */
+	const contributedDestinations = useExtensionDestinations(rpc);
+	/** The plugin destination the user selected, if any. Its own panel is the
+	 *  surface — a plugin destination has no page of its own. */
+	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(null);
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
 	// Notifications page: the bell's "open inbox" and the rail's entry both land
 	// here. A shell destination rather than a modal, so a reader can keep a note
@@ -1561,6 +1571,9 @@ function AppInner(): ReactNode {
 			// (a DOM event that reached an `onX={openSettings}` prop).
 			const target = typeof section === "string" && section.length > 0 ? section : undefined;
 			setSettingsRow(null);
+			// Settings takes the surface from every destination, including a
+			// plugin one (its own page never renders behind the shell).
+			setContributedDestinationId(null);
 			if (settingsOpen) return;
 			// Blur the current surface out first (leavingView keeps it mounted).
 			setLeavingView(
@@ -1625,6 +1638,10 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (to !== "chat") closeSettings();
+		// Any swap out of the plugin lane clears its latched destination, or the
+		// helper surface would keep owning the chat column after a jump to a
+		// built-in page.
+		setContributedDestinationId(null);
 		setLeavingView(from);
 		if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
 		swapTimerRef.current = setTimeout(() => {
@@ -1672,8 +1689,9 @@ function AppInner(): ReactNode {
 	const scheduledPanelVisible = scheduledActive && !settingsActive;
 	const capabilityPanelVisible = capabilityActive && !settingsActive;
 	/** A destination with a real second-tier panel keeps the fold control and
-	 *  the resize handle; board / PR still own a single-column surface. */
-	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible;
+	 *  the resize handle; board / PR still own a single-column surface. A plugin
+	 *  destination's panel fills that slot too, so it counts as one. */
+	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible || contributedDestinationId !== null;
 	// A floating panel is only meaningful while the docked one is closed.
 	// Clearing the state here (not in a render branch) keeps hook order stable.
 	const peekEligible = railPeekEligible({
@@ -1689,22 +1707,39 @@ function AppInner(): ReactNode {
 		}
 	}, [peekEligible]);
 	/** `data-panel` is the single CSS authority for which mounted pane shows:
-	 *  docked destination, or the one panel whose rail button is hovered. */
+	 *  docked destination, or the one panel whose rail button is hovered.
+	 *
+	 *  The docked id is the ACTIVE destination's own `panelId` — never a
+	 *  host-side white list, so a plugin destination (`bot`) addresses its own
+	 *  pane. A destination that declared no panel resolves no id and the slot
+	 *  stays empty; 首页 keeps its id while no page destination is current. */
+	const activeContributed = contributedDestinations.find(destination => destination.id === contributedDestinationId);
+	const contributedDestinationActive = contributedDestinationId !== null;
+	const activeDestinationPanelId = settingsActive
+		? null
+		: activeContributed
+			? (activeContributed.panelId ?? null)
+			: scheduledActive
+				? "scheduled"
+				: capabilityActive
+					? "capability"
+					: boardOpen || prBoardOpen || notificationsOpen
+						? null
+						: "home";
+	const pageSurfaceActive = pageDestinationActive || contributedDestinationActive;
 	const activePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed,
 		peekPanel,
-		scheduledActive,
-		capabilityActive,
-		pageDestinationActive,
+		activePanelId: activeDestinationPanelId,
+		pageDestinationActive: pageSurfaceActive,
 	});
 	const togglePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed: false,
 		peekPanel: null,
-		scheduledActive,
-		capabilityActive,
-		pageDestinationActive,
+		activePanelId: activeDestinationPanelId,
+		pageDestinationActive: pageSurfaceActive,
 	});
 	// Cross-component navigation into a settings section (welcome composer
 	// 自定义补充 chip): open the pane on the requested section.
@@ -5412,27 +5447,50 @@ function AppInner(): ReactNode {
 		else if (id === "import") setImportOpen(true);
 		else if (id === "task") viewSwapRef.current("scheduled");
 	};
-	const railDestinations: RailItem[] = [
-		{
-			id: "home",
+	// Plugin destinations select their own panel; the chat column keeps the
+	// helper surface (chat). Clearing the four built-in page flags is what makes
+	// "the plugin destination is current" true for every predicate below.
+	const selectContributedDestination = (id: string): void => {
+		dismissPeek();
+		closeSettings();
+		viewSwapRef.current("chat");
+		setContributedDestinationId(id);
+		revealSidePanel();
+	};
+	/** Built-in destinations as plain data, so a plugin contribution can be
+	 *  merged over them by id (`mergeDestinations`). `order` keeps the groups
+	 *  apart: primary destinations first, the notification inbox last. */
+	const builtinDestinations: ExtensionDestination[] = [
+		{ id: "home", label: "rail sessions", icon: "chat-1", panelId: "home", order: 0 },
+		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
+		{ id: "board", label: "settings.board", icon: "layout-column", order: 20 },
+		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
+		// Capability center is gated on plugin availability, so it joins the rail
+		// at runtime instead of rendering a dead destination.
+		...(capabilityAvailable
+			? [{ id: "capability", label: "tools.capabilityCenter", icon: "star", panelId: "capability", order: 40 }]
+			: []),
+		// The inbox is where notifications live after their toast is gone, so it
+		// is a destination like the task center, with the unread count on its own
+		// dot. Ordered after everything a plugin is likely to contribute.
+		{ id: "notifications", label: "shell.notificationInbox", icon: "notification-3", order: 1000 },
+	];
+	/** Built-in presentation the wire descriptor cannot carry: icon geometry and
+	 *  selection/unread behaviour stay host-owned; the descriptor only names the
+	 *  destination. */
+	const builtinDecorations: Record<string, Pick<RailItem, "morphIcon" | "active" | "unread" | "onSelect">> = {
+		home: {
 			// Named for what it shows: the session list, not a marketing "home".
-			label: "rail sessions",
-			icon: "chat-1",
 			morphIcon: { idle: HouseNode, current: HousePlus },
-			panelId: "home",
-			active: !pageDestinationActive && !settingsActive,
+			active: !pageDestinationActive && !settingsActive && contributedDestinationId === null,
 			onSelect: () => {
 				closeSettings();
 				viewSwapRef.current("chat");
 				revealSidePanel();
 			},
 		},
-		{
-			id: "scheduled",
-			label: "settings.scheduledTasks",
-			icon: "calendar-schedule",
+		scheduled: {
 			morphIcon: { idle: ListTodo, current: CalendarClock },
-			panelId: "scheduled",
 			active: scheduledOpen,
 			/** A scheduled task just finished — the rail dot replaces the old
 			 *  sidebar glow row (that menu row now lives in the rail). */
@@ -5442,51 +5500,42 @@ function AppInner(): ReactNode {
 				revealSidePanel();
 			},
 		},
-		{
-			id: "board",
-			label: "settings.board",
-			icon: "layout-column",
+		board: {
 			morphIcon: { idle: LayoutDashboard, current: LayoutPanelTop },
 			active: boardOpen,
 			onSelect: () => viewSwapRef.current("board"),
 		},
-		{
-			id: "prboard",
-			label: "settings.prBoard",
-			icon: "git-pull-request",
+		prboard: {
 			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
 			active: prBoardOpen,
 			onSelect: () => viewSwapRef.current("prboard"),
 		},
-		{
-			// The inbox is where notifications live after their toast is gone, so
-			// it is a destination like the task center, with the unread count on
-			// its own dot.
-			id: "notifications",
-			label: "shell.notificationInbox",
-			icon: "notification-3",
-			active: notificationsOpen,
-			unread: notificationUnread > 0,
-			onSelect: () => viewSwapRef.current("notifications"),
-		},
-	];
-	// Capability center is gated on plugin availability, so it joins the rail
-	// at runtime instead of rendering a dead destination.
-	if (capabilityAvailable) {
-		railDestinations.push({
-			id: "capability",
-			label: "tools.capabilityCenter",
-			icon: "star",
+		capability: {
 			morphIcon: { idle: Star, current: Sparkles },
-			panelId: "capability",
 			active: capabilityOpen,
 			onSelect: () => {
 				setCapabilityTab("skills");
 				viewSwapRef.current("capability");
 				revealSidePanel();
 			},
-		});
-	}
+		},
+		notifications: {
+			active: notificationsOpen,
+			unread: notificationUnread > 0,
+			onSelect: () => viewSwapRef.current("notifications"),
+		},
+	};
+	const railDestinations: RailItem[] = mergeDestinations(builtinDestinations, contributedDestinations).map(
+		destination => {
+			const decoration = builtinDecorations[destination.id];
+			const icon = destination.icon as RailItem["icon"];
+			if (decoration) return { id: destination.id, label: destination.label, icon, ...decoration };
+			return {
+				...railItemsFrom([destination as ExtensionDestinationItem], selectContributedDestination)[0]!,
+				active: destination.id === contributedDestinationId,
+			};
+		},
+	);
 	// The user picture replaced the rail's settings gear: the gear was a
 	// single-purpose button for a menu of account/session actions, so the
 	// picture now owns that slot and the menu (Settings / shortcuts / session

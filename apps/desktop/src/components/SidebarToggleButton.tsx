@@ -9,7 +9,6 @@ import {
 	readCapabilityNav,
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
-import type { SidebarPanelId } from "../lib/rail-peek";
 import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "../lib/scheduled-task-nav";
 import { Icon } from "../vendor/oc-icons";
 import { MenuPopup } from "./MenuPopup";
@@ -29,7 +28,10 @@ export function SidebarToggleButton({
 	onNewSession,
 }: {
 	collapsed: boolean;
-	panelId: SidebarPanelId;
+	/** Panel id of the docked destination (`home` / `scheduled` / `capability`
+	 *  / a plugin destination's own id). Unknown ids fall through to the
+	 *  capability menu, the generic list. */
+	panelId: string;
 	onToggle(anchor: HTMLButtonElement): void;
 	sessions: readonly SidebarQuickSession[];
 	selectedId?: string | null;
@@ -68,6 +70,26 @@ export function SidebarToggleButton({
 		document.addEventListener("keydown", onKeyDown, true);
 		return () => document.removeEventListener("keydown", onKeyDown, true);
 	}, [open]);
+	/** The fold toggle's quick menu is destination-aware: 首页 lists sessions,
+	 *  任务中心 tasks, 能力中心 its tabs. A plugin destination (`bot`) owns its
+	 *  panel but has no host-side list for this menu, so it gets none — the
+	 *  button folds the panel and nothing pretends to know its contents. */
+	const quickMenu =
+		panelId === "home" ? (
+			<SessionQuickMenu
+				sessions={sessions}
+				selectedId={selectedId}
+				onSelectSession={onSelectSession}
+				onNewSession={onNewSession}
+				close={close}
+				cancelClose={cancelClose}
+				closeSoon={closeSoon}
+			/>
+		) : panelId === "scheduled" ? (
+			<ScheduledQuickMenu close={close} cancelClose={cancelClose} closeSoon={closeSoon} />
+		) : panelId === "capability" ? (
+			<CapabilityQuickMenu close={close} cancelClose={cancelClose} closeSoon={closeSoon} />
+		) : null;
 	return (
 		<>
 			<button
@@ -79,13 +101,13 @@ export function SidebarToggleButton({
 				aria-label={label}
 				aria-expanded={!collapsed}
 				aria-controls="gui-sidebar-list-region"
-				aria-haspopup={collapsed ? "menu" : undefined}
+				aria-haspopup={quickMenu && collapsed ? "menu" : undefined}
 				onPointerEnter={() => {
 					cancelClose();
-					if (collapsed) setOpen(true);
+					if (quickMenu && collapsed) setOpen(true);
 				}}
 				onPointerLeave={() => {
-					if (collapsed) closeSoon();
+					if (quickMenu && collapsed) closeSoon();
 				}}
 				onClick={event => {
 					close();
@@ -100,29 +122,17 @@ export function SidebarToggleButton({
 					className="h-4 w-4"
 				/>
 			</button>
-			<MenuPopup
-				open={open && collapsed}
-				className="gui-session-quick-menu"
-				anchor={anchorRef.current}
-				align="left"
-				onOpenChange={setOpen}
-			>
-				{panelId === "home" ? (
-					<SessionQuickMenu
-						sessions={sessions}
-						selectedId={selectedId}
-						onSelectSession={onSelectSession}
-						onNewSession={onNewSession}
-						close={close}
-						cancelClose={cancelClose}
-						closeSoon={closeSoon}
-					/>
-				) : panelId === "scheduled" ? (
-					<ScheduledQuickMenu close={close} cancelClose={cancelClose} closeSoon={closeSoon} />
-				) : (
-					<CapabilityQuickMenu close={close} cancelClose={cancelClose} closeSoon={closeSoon} />
-				)}
-			</MenuPopup>
+			{quickMenu ? (
+				<MenuPopup
+					open={open && collapsed}
+					className="gui-session-quick-menu"
+					anchor={anchorRef.current}
+					align="left"
+					onOpenChange={setOpen}
+				>
+					{quickMenu}
+				</MenuPopup>
+			) : null}
 		</>
 	);
 }
