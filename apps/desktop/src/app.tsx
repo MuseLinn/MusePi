@@ -1725,6 +1725,16 @@ function AppInner(): ReactNode {
 						? null
 						: "home";
 	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
+	/** One contributed pane slot: whatever `data-panel` resolves to, when that
+	 *  id is not one of the three built-ins. Selecting a destination whose
+	 *  plugin is disabled resolves nothing and the slot stays empty. */
+	const contributedPanelContribution =
+		activeDestinationPanelId !== null &&
+		activeDestinationPanelId !== "home" &&
+		activeDestinationPanelId !== "scheduled" &&
+		activeDestinationPanelId !== "capability"
+			? selectSidebarPanelComponent(sidebarPanels, activeDestinationPanelId)
+			: undefined;
 	const activePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed,
@@ -5802,6 +5812,16 @@ function AppInner(): ReactNode {
 								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 							/>
 						)}
+						{/* A plugin destination's own pane (`sidebar.panel.<id>`), the
+						 * open-ended third case: the id is the active destination's
+						 * `panelId`, so no host rule enumerates plugin ids. Only the
+						 * active one mounts; `data-panel` still decides visibility, and
+						 * `.gui-contributed-slot` is what the stylesheet promotes. No
+						 * built-in fallback exists — the rail row leaves with the plugin,
+						 * and 首页 brings the session list back. */}
+						{contributedPanelContribution ? (
+							<SlotComponentMount item={contributedPanelContribution} rpc={rpc} />
+						) : null}
 					</div>
 					{settingsActive && (
 						/* Settings nav slot: the sidebar slot's stand-in while the

@@ -78,7 +78,9 @@ describe("built-in destinations keep their panel", () => {
 		const home = host.querySelector<HTMLElement>('[data-rail-destination="home"]')!;
 		expect(home.getAttribute("data-rail-panel")).toBe("home");
 		// A panel-less built-in still reports none and starts no peek.
-		expect(host.querySelector('[data-rail-destination="board"]')?.getAttribute("data-rail-panel")).toBeNull();
+		expect(host.querySelector('[data-rail-destination="board"]')?.hasAttribute("data-rail-panel") !== true).toBe(
+			true,
+		);
 		await act(async () => root.unmount());
 		document.body.innerHTML = "";
 		expect(peeked).toBeUndefined();

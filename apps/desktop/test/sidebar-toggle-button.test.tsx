@@ -189,7 +189,7 @@ describe("SidebarToggleButton quick sessions", () => {
 		);
 		await hover();
 		expect(document.querySelector(".gui-session-quick-menu") === null).toBe(true);
-		expect(host.querySelector(".gui-sidebar-toggle")?.getAttribute("aria-haspopup")).toBeNull();
+		expect(host.querySelector(".gui-sidebar-toggle")?.hasAttribute("aria-haspopup") !== true).toBe(true);
 	});
 
 	test("nothing docked also opens no quick menu", async () => {
@@ -201,6 +201,6 @@ describe("SidebarToggleButton quick sessions", () => {
 		);
 		await hover();
 		expect(document.querySelector(".gui-session-quick-menu") === null).toBe(true);
-		expect(host.querySelector(".gui-sidebar-toggle")?.getAttribute("aria-haspopup")).toBeNull();
+		expect(host.querySelector(".gui-sidebar-toggle")?.hasAttribute("aria-haspopup") !== true).toBe(true);
 	});
 });

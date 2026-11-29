@@ -215,7 +215,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 
 	return (
 		<aside
-			className="gui-pane-side gui-pane-side--immersive gui-bot-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+			className="gui-pane-side gui-pane-side--immersive gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
 			aria-label={t("agents.botsTitle")}
 		>
 			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />

@@ -8,11 +8,16 @@
  * the earlier task panel read as a card stacked inside another card.
  *
  * `data-panel` on `.gui-side-keeper` is the single authority for which
- * mounted pane is visible (`home` | `scheduled` | `capability` | absent =
- * none). All panes stay mounted: expanded session groups, search text,
- * filters and selection survive destination changes and hover-peek. A pane
- * that is not `home` carries its own slot class (`.gui-scheduled-slot` /
- * `.gui-capability-slot`) so the home selector can exclude it.
+ * mounted pane is visible: the active destination's own `panelId`, or absent.
+ * All panes stay mounted: expanded session groups, search text, filters and
+ * selection survive destination changes and hover-peek. A pane that is not
+ * `home` carries its own slot class (`.gui-scheduled-slot` /
+ * `.gui-capability-slot` / `.gui-contributed-slot`) so the home selector can
+ * exclude it.
+ *
+ * `gui-contributed-slot` is the open-ended case: a plugin destination names
+ * its own pane (`bot`). Only the ACTIVE contribution is mounted, so one class
+ * covers every plugin id and no rule has to enumerate them.
  */
 
 :root {
@@ -55,9 +60,11 @@
 		visibility 220ms;
 }
 
-.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot),
+.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
-.gui-side-keeper[data-panel="capability"] > .gui-capability-slot {
+.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper[data-panel]:not([data-panel="home"]):not([data-panel="scheduled"]):not([data-panel="capability"])
+	> .gui-contributed-slot {
 	position: relative;
 	width: var(--gui-side-w) !important;
 	/* The chat card starts ONE gutter below the header (gui-chat.css folds the
@@ -336,9 +343,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="home"]
-	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot),
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="scheduled"] > .gui-scheduled-slot,
-.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot {
+.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel]:not([data-panel="home"]):not(
+		[data-panel="scheduled"]
+	):not([data-panel="capability"])
+	> .gui-contributed-slot {
 	opacity: 1;
 	transform: translateX(0);
 	pointer-events: auto;
@@ -359,7 +370,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* SessionSidebar carries its own width prop; plugin-owned panels read the
  * shared variable instead of taking geometry props through a slot mount. */
 .gui-scheduled-slot,
-.gui-capability-slot {
+.gui-capability-slot,
+.gui-contributed-slot {
 	flex-shrink: 0;
 }
 
@@ -428,7 +440,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The persistent fold control is absolute, but its 26px box plus the 6px
  * rhythm is reserved in the head rather than painted over the primary action. */
 .gui-scheduled-slot .gui-side-panel-head,
-.gui-capability-slot .gui-side-panel-head {
+.gui-capability-slot .gui-side-panel-head,
+.gui-contributed-slot .gui-side-panel-head {
 	padding-left: calc(var(--gui-side-panel-inset) + 32px);
 }
 
@@ -560,6 +573,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The count is a span too, so the label rule above would stretch its pill
+ * across the row. A row that also carries a leading icon never showed it —
+ * the icon sat between the two — which is why only the icon-free bot panel
+ * exposed it. `flex` is re-declared, not just `flex-grow`: the shorthand in
+ * the rule above is what wins by specificity. */
+.gui-side-panel-section-title > .gui-side-panel-count {
+	flex: 0 0 auto;
+	overflow: visible;
 }
 
 .gui-side-panel-row {
