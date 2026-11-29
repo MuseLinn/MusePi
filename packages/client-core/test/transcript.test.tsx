@@ -914,14 +914,12 @@ describe("hiding tool activity never hides a failure", () => {
 });
 
 describe("Transcript lane policy (bot lane hides its own tool activity)", () => {
-	it("hides tool cards in the bot lane even when the workbench shows them", () => {
-		const html = renderTranscript({
-			entries: [committedAssistantToolCall()],
-			working: false,
-			hideToolActivity: false,
-			lane: "bot",
-		});
-		expect(html).not.toContain(TOOL_NAME);
+	it("hides tool cards in the bot lane while the workbench shows them", () => {
+		// Same entries, same preference, one difference: the lane. The workbench
+		// keeps the card, so the bot case proves the lane and not the setting.
+		const props = { entries: [committedAssistantToolCall()], working: false, hideToolActivity: false };
+		expect(renderTranscript({ ...props, lane: "workbench" })).toContain(TOOL_NAME);
+		expect(renderTranscript({ ...props, lane: "bot" })).not.toContain(TOOL_NAME);
 	});
 
 	it("keeps a failed tool card in the bot lane", () => {

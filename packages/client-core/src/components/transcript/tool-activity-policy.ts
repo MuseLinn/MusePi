@@ -7,11 +7,12 @@
  * had to be found in four places and could disagree with itself. They are read
  * once here and the renderer consumes capabilities.
  *
- * `lane` exists because the two lanes will want different answers: a workbench
- * session is a coding agent whose tool calls ARE the work, while a bot lane
- * session reads as a conversation where the mascot already says that work is
- * happening. Until the bot lane ships both lanes read the same value, and the
- * seam is a parameter rather than a second copy of this logic.
+ * `lane` exists because the two lanes answer differently: a workbench session
+ * is a coding agent whose tool calls ARE the work, while a bot lane session
+ * reads as a conversation where the mascot already says that work is happening.
+ * Each lane reads its own switch here — the bot lane's defaults to hidden and
+ * the workbench's to shown — so the seam stays one parameter rather than a
+ * second copy of this logic.
  *
  * The failure rule is the important one: hiding tool activity must never hide a
  * call that failed. Hiding it turns a broken step into silence, which is how a
@@ -29,7 +30,7 @@ export interface ToolActivityPolicy {
 	readonly hidden: boolean;
 	/** Collapse consecutive work rows into one summary line. */
 	readonly summarize: boolean;
-	/** Read the lane's own preference, or the shared one until it exists. */
+	/** The lane this policy was resolved for. */
 	readonly lane: ToolLane;
 }
 

@@ -15,8 +15,13 @@
  * keeps that fallback instead of blanking the identity, and a facet the daemon
  * may add later still renders — an id without a localized name falls back to
  * its own name/id.
+ *
+ * The role also decides the transcript's LANE ({@link toolLaneOf}), which is
+ * the one place the desktop maps a role to how much of a conversation's work is
+ * shown.
  */
 import { t } from "@musepi/client-core";
+import type { ToolLane } from "@musepi/client-core/src/components/transcript/tool-activity-policy";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "../rpc";
 
@@ -71,6 +76,20 @@ export function agentDisplayName(role: AgentRole): string {
 	}
 }
 
+/**
+ * The lane a role's transcript renders in.
+ *
+ * The transcript hides tool activity per lane, and only the daemon's role row
+ * knows which lane a session is; this is the one place that maps the two, so a
+ * host picks the lane with a function call instead of an inline comparison.
+ * Every role but `bot` reads as the workbench: a subagent and an advisor are
+ * the coding lane's own children, and a role the daemon adds later starts on
+ * the workbench's behaviour rather than on the bot's hidden one.
+ */
+export function toolLaneOf(role: AgentRole): ToolLane {
+	return role.id === "bot" ? "bot" : "workbench";
+}
+
 /** Validate one `agentRole` payload from a session row. */
 function readAgentRole(value: unknown): AgentRole | null {
 	if (!value || typeof value !== "object") return null;
@@ -85,19 +104,26 @@ function readAgentRole(value: unknown): AgentRole | null {
  * Scoping the list to one id keeps this to a single small row instead of the
  * whole workspace; the daemon's listing scan is cached, so opening sessions
  * back to back costs nothing extra.
+ *
+ * The state carries the session it was read FOR, so a switch reads as the
+ * fallback in the same render rather than as the previous session's role for a
+ * frame. That matters beyond the identity tag: a transcript derives its lane
+ * from this, and a stored role would paint a bot session's tool cards in the
+ * workbench lane before the row lands.
  */
 export function useAgentRole(
 	rpc: RpcClient | null | undefined,
 	sessionId: string | null | undefined,
 	fallback: AgentRole = DEFAULT_AGENT_ROLE,
 ): AgentRole {
-	const [role, setRole] = useState<AgentRole>(fallback);
+	const [read, setRead] = useState<{ key: string | null; role: AgentRole }>({ key: null, role: fallback });
 	const fallbackId = fallback.id;
 	const fallbackName = fallback.name;
 	useEffect(() => {
+		const answer: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
 		// Session switch (or a different fallback): show the synchronous answer
 		// until the row lands, never the previous session's role.
-		setRole({ id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) });
+		setRead({ key: sessionId ?? null, role: answer });
 		if (!rpc || !sessionId) return;
 		let cancelled = false;
 		void rpc
@@ -105,7 +131,7 @@ export function useAgentRole(
 			.then(rows => {
 				if (cancelled) return;
 				const next = readAgentRole(rows?.[0]?.agentRole);
-				if (next) setRole(next);
+				if (next) setRead({ key: sessionId, role: next });
 			})
 			.catch(() => {
 				// The fallback already stands; a failed read must not blank the
@@ -115,5 +141,8 @@ export function useAgentRole(
 			cancelled = true;
 		};
 	}, [rpc, sessionId, fallbackId, fallbackName]);
-	return role;
+	// A role read for another session is not this session's answer — not even
+	// for the render that discovers the switch.
+	const fallbackRole: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
+	return read.key === (sessionId ?? null) ? read.role : fallbackRole;
 }

@@ -102,7 +102,7 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE } from "../lib/surfaces/agent-role";
+import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "../lib/surfaces/agent-role";
 import {
 	AGENT_INFO_SURFACE,
 	COMPACTION_PANEL_SURFACE,
@@ -3878,7 +3878,7 @@ export function ChatView({
 																	/* The lane comes from the daemon's listing row
 																	 * (`agentRole`, read by `useAgentIdentity`): a bot
 																	 * session hides its own tool activity. */
-																	lane={agentRole.id === "bot" ? "bot" : "workbench"}
+																	lane={toolLaneOf(agentRole)}
 																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
 																	collapseCompacted={
 																		displaySettings["display.collapseCompacted"] === true
