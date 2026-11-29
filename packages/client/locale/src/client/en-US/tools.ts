@@ -806,9 +806,9 @@ export const tools = {
 	"tools.extConfigCount": "Config ×{count}",
 	"tools.extPresetProvidedDetail": "Provided per session by agent presets",
 	"tools.pluginsListScopeHint":
-		"Toggleable and configurable built-in plugins plus installed ones. The preset composition overview lives in Settings → Extensions & plugins.",
+		"Enable and configure plugins here; the groups below are built-in plugin settings, experimental plugins, and installed plugins.",
 	"tools.pluginsInventoryScopeHint":
-		"The stat cards filter the list; every built-in and installed plugin is managed below.",
+		"Read-only inventory: session and global plugins with their technical identity and state; enabling and configuration happen in the capability center.",
 	"tools.extSearchPlugins": "Search plugins",
 	"tools.extFullName": "Full name",
 	"tools.extensionType": "Type",

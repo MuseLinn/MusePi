@@ -5,6 +5,7 @@ import {
 	manageablePluginCount,
 	officialPluginsFor,
 	type PluginPackageEntry,
+	pluginGroupOf,
 	pluginSurface,
 } from "../src/components/UnifiedPluginsView";
 import type { ExtensionItem } from "../src/lib/slot-host";
@@ -74,6 +75,16 @@ describe("plugin surface layering", () => {
 			"tool-cards",
 			"preset-chat",
 		]);
+	});
+
+	it("groups the management lane by configuration and experimental status", () => {
+		// dsh 插件页三段：只有声明配置项的插件进「内置插件配置」；实验性
+		// 单独成组；其余内置包与已安装包同列「已安装」。
+		expect(pluginGroupOf(configurable)).toBe("settings");
+		expect(pluginGroupOf(manageable)).toBe("installed");
+		expect(pluginGroupOf(builtin({ id: "musepi-voice", name: "voice", experimental: true }))).toBe("experimental");
+		// Experimental outranks configuration so a plugin never appears twice.
+		expect(pluginGroupOf({ ...configurable, id: "exp", name: "exp", experimental: true })).toBe("experimental");
 	});
 
 	it("counts what the pane can show, without double-counting packaged modules", () => {

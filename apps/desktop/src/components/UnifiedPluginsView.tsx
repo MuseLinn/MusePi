@@ -16,16 +16,17 @@ import { PluginInstallDialog } from "./PluginInstallDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
 
 /**
- * 插件 tab 的统一清单（ExtensionsCenter 与 CapabilityCenterPage 共用）：
- * 插件包（plugins.packages，marketplace/npm 安装）与 Track A 的 Cordis
- * 插件模块（extensions.list 的 kind=plugin-module）同屏汇总；
- * Track B 的旧 Pi/omp 扩展（kind=extension-module）属于扩展清单/兼容面，
- * 不在这里冒充插件。布局对齐 dsh 插件列表面板。两个入口按 dsh 的层级分开：
- * - 能力中心（variant="list"）：manage 层——可启停或可配置的官方插件 +
- *   已安装/自建插件，紧凑行，只留实验性/状态/版本；
- * - 设置 → 扩展与插件（variant="cards"）：完整库存——含只读提示词/渲染
- *   包与预设专用 persona，行内带 id、只读/预设专用、配置/组件数等技术
- *   身份，是管理/诊断面。
+ * 插件清单（ExtensionsCenter 与 CapabilityCenterPage 共用）：插件包
+ * （plugins.packages，marketplace/npm 安装）与 Track A 的 Cordis 插件模块
+ * （extensions.list 的 kind=plugin-module）同屏汇总；Track B 的旧 Pi/omp
+ * 扩展（kind=extension-module）属于扩展清单/兼容面，不在这里冒充插件。
+ * 布局对齐 dsh 插件列表面板。两个入口按 dsh 的层级分开：
+ * - 能力中心（variant="list"）：唯一管理面——可启停或可配置的官方插件，
+ *   按 dsh 插件页的三段分组（内置插件配置 / 实验性插件 / 已安装插件），
+ *   紧凑行，只留实验性/状态/版本；
+ * - 设置 → 扩展与插件（variant="cards"）：只读库存——按 dsh 的
+ *   「会话插件 / 全局插件」两个平面分组，含只读提示词/渲染包与预设专用
+ *   persona，行内带 id、只读/预设专用、配置/组件数等技术身份，不给启停开关。
  * - 行：图标 + 名称 + 一行描述 + 右侧启停开关;
  * - 点击行打开插件详情液态玻璃弹层（PluginDetailDialog）——配置表单、
  *   资源卡与「包含的组件」独立开关都在弹层内,不跳转页面;
@@ -115,6 +116,25 @@ export function officialPluginsFor(variant: "list" | "cards", modules: Extension
 	const lane =
 		variant === "list" ? modules.filter(e => e.kind === "plugin-module" || e.kind === "extension-module") : modules;
 	return lane.filter(e => e.builtin && (variant === "cards" || pluginSurface(e) === "manage"));
+}
+
+/**
+ * 管理面的三段分组（dsh 插件页 `basicTitle` / `extensionsTitle` /
+ * `bundlesTitle` 同口径）：
+ * - settings：声明了配置字段的内置插件——dsh 的「内置插件配置」只收注册了
+ *   配置页的插件，不收没有配置项的普通内置包；
+ * - experimental：实验性插件，行内带开关；
+ * - installed：随应用提供的其余内置包 + 插件包 + 未归属模块——dsh 的
+ *   「已安装插件」同样包含随应用提供的默认组合包。
+ *
+ * 判据只吃清单事实，不维护第二份名单。
+ */
+export type PluginGroup = "settings" | "experimental" | "installed";
+
+export function pluginGroupOf(e: ExtensionItem): PluginGroup {
+	if (e.experimental === true) return "experimental";
+	if ((e.config?.length ?? 0) > 0) return "settings";
+	return "installed";
 }
 
 /** 条目状态标签（ExtensionsCenter detail pane 同款语义单一权威——
@@ -366,9 +386,19 @@ interface ModuleCardProps {
 	/** 设置里的完整库存：带上技术身份（id、只读/预设专用、配置/组件数）。
 	 *  能力中心只留用户能判断的状态与版本。 */
 	detail?: boolean;
+	/** 只读库存面（设置）：启用状态是能力中心的管理动作，这里不给开关。 */
+	readOnly?: boolean;
 }
 
-function ModulePluginCard({ e, rpc, busy, onOpen, onToggle, detail = false }: ModuleCardProps): ReactNode {
+function ModulePluginCard({
+	e,
+	rpc,
+	busy,
+	onOpen,
+	onToggle,
+	detail = false,
+	readOnly = false,
+}: ModuleCardProps): ReactNode {
 	const name = builtinDisplayName(e);
 	const configCount = e.config?.length ?? 0;
 	const componentCount = e.components?.length ?? 0;
@@ -410,7 +440,7 @@ function ModulePluginCard({ e, rpc, busy, onOpen, onToggle, detail = false }: Mo
 				</>
 			}
 			actions={
-				!e.readonly ? (
+				!e.readonly && !readOnly ? (
 					<button
 						type="button"
 						role="switch"
@@ -695,8 +725,9 @@ export function UnifiedPluginsView({
 	const [chosenPresetId, setChosenPresetId] = useState<string | null>(null);
 	const defaultPreset = presets.find(preset => preset.isDefault) ?? presets[0];
 	const selectedPreset = presets.find(preset => preset.id === chosenPresetId) ?? defaultPreset;
-	const sessionPreset = variant === "cards" ? selectedPreset : defaultPreset;
+	const sessionPreset = selectedPreset;
 	const sessionNames = useMemo(() => new Set((sessionPreset?.rows ?? []).map(row => row.name)), [sessionPreset]);
+	// 库存面（设置）的分组：会话插件按预设组合，其余是全局插件。
 	const sessionPlugins = useMemo(() => official.filter(e => sessionNames.has(e.name)), [official, sessionNames]);
 	const globalPlugins = useMemo(() => official.filter(e => !sessionNames.has(e.name)), [official, sessionNames]);
 	// 一个插件包 + 它目录下的 Track A 模块是同一个插件的两条链路 —— 包是列表的
@@ -711,12 +742,13 @@ export function UnifiedPluginsView({
 		const packaged = new Set(packagedModules.map(e => e.id));
 		return installedModules.filter(e => !packaged.has(e.id));
 	}, [installedModules, packagedModules]);
-	// Management groups are type-based, not preset-based: configurable built-ins,
-	// experimental built-ins, then installed packages/modules. The inventory
-	// overview above them answers "what composes a session"; these answer "what
-	// can I manage here".
-	const builtinConfig = useMemo(() => official.filter(e => e.experimental !== true), [official]);
-	const experimentalBuiltins = useMemo(() => official.filter(e => e.experimental === true), [official]);
+	// 管理面的三段（dsh 插件页同口径）：只有声明配置项的插件进「配置」组，
+	// 实验性插件单独成组带开关，其余内置包与已安装包同列「已安装」。
+	const grouped = useMemo(() => {
+		const buckets: Record<PluginGroup, ExtensionItem[]> = { settings: [], experimental: [], installed: [] };
+		for (const e of official) buckets[pluginGroupOf(e)].push(e);
+		return buckets;
+	}, [official]);
 	// Overview stats double as scope filters; clicking the active card clears it.
 	const [scope, setScope] = useState<"session" | "global" | "experimental" | "installed" | null>(null);
 	const overviewStats: Array<{
@@ -745,7 +777,7 @@ export function UnifiedPluginsView({
 		{
 			id: "experimental",
 			label: t("tools.extPluginsExperimental"),
-			value: experimentalBuiltins.length,
+			value: grouped.experimental.length,
 		},
 		{
 			id: "installed",
@@ -761,8 +793,8 @@ export function UnifiedPluginsView({
 		return false;
 	};
 	const scopedOfficial = scope === "installed" ? [] : official.filter(scopeMatches);
-	const scopedConfig = scopedOfficial.filter(e => e.experimental !== true);
-	const scopedExperimental = scopedOfficial.filter(e => e.experimental === true);
+	const scopedSession = scopedOfficial.filter(e => sessionNames.has(e.name));
+	const scopedGlobal = scopedOfficial.filter(e => !sessionNames.has(e.name));
 	const showInstalled = scope === null || scope === "installed";
 
 	// 当前详情弹层打开的包 + 归属它的模块与设置组件。
@@ -822,9 +854,9 @@ export function UnifiedPluginsView({
 					placeholder={t("tools.extSearchPlugins")}
 				/>
 				<span className="gui-ext-plugins-toolbar-count">
-					{t("tools.extPluginsConfig")} {builtinConfig.length} · {t("tools.extPluginsExperimental")}{" "}
-					{experimentalBuiltins.length} · {t("tools.extPluginsInstalled")}{" "}
-					{filteredPackages.length + standaloneModules.length}
+					{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
+					{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
+					{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 				</span>
 				<button
 					type="button"
@@ -894,19 +926,22 @@ export function UnifiedPluginsView({
 							</div>
 						)}
 					</div>
-					{scopedConfig.length > 0 && (
+					{/* 库存面按 dsh 的两个平面分组：预设组成的会话插件在前，
+					 * 其余全局插件在后。启用状态归能力中心管，这里不给开关。 */}
+					{scopedSession.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
-								{t("tools.extPluginsConfig")} · {scopedConfig.length}
+								{t("tools.extPluginsSession")} · {scopedSession.length}
 							</div>
 							<div className="gui-plugin-cards">
-								{scopedConfig.map(e => (
+								{scopedSession.map(e => (
 									<ModuleCard
-										key={`manage:${e.id}`}
+										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
 										detail
+										readOnly
 										onOpen={item => setDetailId(item.id)}
 										onToggle={toggleModule}
 									/>
@@ -914,19 +949,20 @@ export function UnifiedPluginsView({
 							</div>
 						</div>
 					)}
-					{scopedExperimental.length > 0 && (
+					{scopedGlobal.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
-								{t("tools.extPluginsExperimental")} · {scopedExperimental.length}
+								{t("tools.extPluginsGlobal")} · {scopedGlobal.length}
 							</div>
 							<div className="gui-plugin-cards">
-								{scopedExperimental.map(e => (
+								{scopedGlobal.map(e => (
 									<ModuleCard
-										key={`manage:${e.id}`}
+										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
 										detail
+										readOnly
 										onOpen={item => setDetailId(item.id)}
 										onToggle={toggleModule}
 									/>
@@ -957,11 +993,12 @@ export function UnifiedPluginsView({
 							<div className="gui-plugin-cards">
 								{standaloneModules.map(e => (
 									<ModuleCard
-										key={`manage:${e.id}`}
+										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
 										detail
+										readOnly
 										onOpen={item => setDetailId(item.id)}
 										onToggle={toggleModule}
 									/>
@@ -972,15 +1009,14 @@ export function UnifiedPluginsView({
 				</div>
 			) : (
 				<div className="gui-ext-list-scroll">
-					{/* Management view: configure built-ins, then experimental units,
-					 * then installed packages. Preset classification lives in the
-					 * settings inventory overview, not here. */}
-					{builtinConfig.length > 0 && (
+					{/* 管理面（能力中心）：dsh 插件页同款三段——有配置项的内置插件、
+					 * 实验性插件、其余内置包与已安装包。预设平面的归类在设置里。 */}
+					{grouped.settings.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
-								{t("tools.extPluginsConfig")} · {builtinConfig.length}
+								{t("tools.extPluginsConfig")} · {grouped.settings.length}
 							</div>
-							{builtinConfig.map(e => (
+							{grouped.settings.map(e => (
 								<ModuleRow
 									key={e.id}
 									e={e}
@@ -992,12 +1028,12 @@ export function UnifiedPluginsView({
 							))}
 						</div>
 					)}
-					{experimentalBuiltins.length > 0 && (
+					{grouped.experimental.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
-								{t("tools.extPluginsExperimental")} · {experimentalBuiltins.length}
+								{t("tools.extPluginsExperimental")} · {grouped.experimental.length}
 							</div>
-							{experimentalBuiltins.map(e => (
+							{grouped.experimental.map(e => (
 								<ModuleRow
 									key={e.id}
 									e={e}
@@ -1009,10 +1045,11 @@ export function UnifiedPluginsView({
 							))}
 						</div>
 					)}
-					{(filteredPackages.length > 0 || standaloneModules.length > 0) && (
+					{(grouped.installed.length > 0 || filteredPackages.length > 0 || standaloneModules.length > 0) && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
-								{t("tools.extPluginsInstalled")} · {filteredPackages.length + standaloneModules.length}
+								{t("tools.extPluginsInstalled")} ·{" "}
+								{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 							</div>
 							<div className="gui-plugin-cards">
 								{filteredPackages.map(p => (
@@ -1026,6 +1063,16 @@ export function UnifiedPluginsView({
 									/>
 								))}
 							</div>
+							{grouped.installed.map(e => (
+								<ModuleRow
+									key={e.id}
+									e={e}
+									rpc={rpc}
+									busy={busyId !== null}
+									onToggle={toggleModule}
+									onOpen={item => setDetailId(item.id)}
+								/>
+							))}
 							{standaloneModules.map(e => (
 								<ModuleRow
 									key={e.id}
