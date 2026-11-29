@@ -337,9 +337,7 @@ export function SessionsSheet({
 					{/* Bots after the project sessions, under their own heading: the
 					 *  sheet is a switcher, so one flat list would make a bot look
 					 *  like a project folder. The heading is omitted when empty. */}
-					{lanes.bot.length > 0 && (
-						<p className="ss-lane-title">{t("agents.botsTitle")}</p>
-					)}
+					{lanes.bot.length > 0 && <p className="ss-lane-title">{t("agents.botsTitle")}</p>}
 					{lanes.bot.map(session => renderRow(session))}
 				</div>
 				{surface && (
