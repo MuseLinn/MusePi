@@ -5,6 +5,6 @@
  * 同一条会话同时出现在 bot 通道与某个项目里，或让一个不存在的目录变成
  * 隐式项目。
  */
-export function projectOnlySessions<T extends { owner: { kind: string } | null }>(rows: readonly T[]): T[] {
+export function projectOnlySessions<T extends { owner?: { kind: string } | null }>(rows: readonly T[]): readonly T[] {
 	return rows.filter(row => row.owner?.kind !== "bot");
 }

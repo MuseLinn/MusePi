@@ -11,6 +11,19 @@ export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undef
 	return header?.kind === "bot" ? "bot" : "coding";
 }
 
+/** The lane a header records, from either marker it can carry.
+ *
+ * `session.forkAt` copies a parent header verbatim, so a bot's marking would
+ * ride onto a second session — and `findBotSession` keys on that marking
+ * alone. A guard therefore reads both spellings: the lane itself, and the
+ * owner (which older writes set without the kind).
+ */
+export function isBotHeader(
+	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
+): boolean {
+	return header?.kind === "bot" || header?.owner?.kind === "bot";
+}
+
 export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | undefined, cwd: string): SessionOwner {
 	return header?.owner ?? { kind: "project", id: cwd };
 }

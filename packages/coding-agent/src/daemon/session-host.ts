@@ -1613,7 +1613,7 @@ export class DaemonSessionHost {
 		// The bot identity owns its session: resolve it before anything is
 		// created so an unknown id fails without minting one, and so a second
 		// create returns the first.
-		const bot = readBot(params.botId);
+		const bot = readBot(params.botId, this.agentDir());
 		if (!bot) throw new Error(`Unknown bot: ${params.botId}`);
 		// The workspace and preset belong to the identity: a caller-supplied cwd
 		// could put the bot in its own identity directory, a caller-supplied root
@@ -1653,7 +1653,7 @@ export class DaemonSessionHost {
 			params.projectMetadata === undefined ? null : validateProjectMetadata(params.projectMetadata);
 		let cwd: string;
 		if (bot) {
-			const workspace = resolveBotWorkspace(bot);
+			const workspace = resolveBotWorkspace(bot, this.agentDir());
 			if ("error" in workspace) throw new Error(workspace.error);
 			// resolveBotWorkspace only resolves the default path; creating it is
 			// the create path's job (an explicit workspace must already exist).
@@ -2955,6 +2955,19 @@ export class DaemonSessionHost {
 	/** Global settings for the settings.* RPCs (null before any session). */
 	settings(): Settings | null {
 		return this.#settings;
+	}
+
+	/**
+	 * The agent directory bot identity and workspace resolution must use.
+	 *
+	 * `bot.upsert` writes through `Settings.getAgentDir()`, so a read that used
+	 * the process default instead would resolve a DIFFERENT root whenever the
+	 * two diverge (a named state home, or a test that isolates the dir after
+	 * settings were built) — the panel would list a bot that `session.create`
+	 * cannot find. One accessor, used by every bot path.
+	 */
+	agentDir(): string {
+		return this.#settings?.getAgentDir() ?? getAgentDir();
 	}
 
 	/** Daemon working directory (notes/other project-scoped RPCs). */

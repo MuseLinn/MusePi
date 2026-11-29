@@ -13,6 +13,7 @@ import {
 } from "../../test/helpers/isolate-agent-dir";
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
+import { isBotHeader } from "../session/session-kind";
 import { botWorkspaceDir, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
@@ -233,5 +234,18 @@ describe("bot session delete", () => {
 		// The workspace outlives the session: deleting a bot's conversation must
 		// not delete the folder its files were kept in.
 		expect(fs.existsSync(workspace)).toBe(true);
+	});
+});
+
+describe("a bot cannot be forked", () => {
+	it("recognises the lane from either marker the header can carry", () => {
+		// `session.forkAt` copies the parent header verbatim, so a bot's owner
+		// marking would ride onto a second session — and `findBotSession` keys on
+		// that marking alone. The guard reads both spellings, because a header
+		// may carry the lane as `kind` or (older rows) only as the owner.
+		expect(isBotHeader({ kind: "bot" })).toBe(true);
+		expect(isBotHeader({ owner: { kind: "bot", id: "marvin" } })).toBe(true);
+		expect(isBotHeader({ kind: "coding", owner: { kind: "project", id: "/w" } })).toBe(false);
+		expect(isBotHeader({})).toBe(false);
 	});
 });

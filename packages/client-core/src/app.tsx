@@ -17,6 +17,7 @@ import { type GuestPanel, HeaderBar } from "./components/shell/HeaderBar";
 import { MobileSettings } from "./components/shell/MobileSettings";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
+import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
 import { WelcomeHint } from "./components/shell/WelcomeHint";
@@ -638,6 +639,12 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 
 	const focusedSessionId = useGuestSelector(client, s => s.focusedSessionId);
 	const workspace = useGuestSelector(client, s => s.workspace);
+	/** The lane of the conversation on screen. A guest has no `session.list`
+	 *  row, so it reads the same card the session list shows — `laneOf` is the
+	 *  one place that decides, and the desktop reads it too. */
+	const lane = useGuestSelector(client, s =>
+		toolLaneOfLane(laneOf(s.workspace?.find(card => card.id === s.focusedSessionId) ?? {})),
+	);
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
 	// controller is shared with the composer mini-player/barge-in via the
@@ -834,6 +841,7 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 				activeTools={activeTools}
 				working={working}
 				roundDurations={roundDurations}
+				lane={lane}
 				host={host}
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}

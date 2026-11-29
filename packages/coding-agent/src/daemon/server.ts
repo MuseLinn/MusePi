@@ -126,7 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
-import { botAgentFacts, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
+import { botAgentFacts, isBotHeader, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -757,7 +757,7 @@ export class DaemonServer {
 		// BotService：身份目录随 agent dir，会话面接宿主——删除要连带 bot 自己的
 		// 会话（按 owner 认，不按目录），工作目录保留（见服务头注释）。
 		this.#services.register(
-			new BotService(() => this.#host.settings()?.getAgentDir() ?? getAgentDir(), {
+			new BotService(() => this.#host.agentDir(), {
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 			}),
@@ -2678,7 +2678,7 @@ export class DaemonServer {
 						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
 						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
 						 *  回退 `coder`。 */
-						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r) }),
+						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r, this.#host.agentDir()) }),
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,
@@ -4551,6 +4551,14 @@ export class DaemonServer {
 					if (snapshot && turnInFlight && keep > turnStart) keep = turnStart;
 					const newId = randomUUID();
 					const timestamp = new Date().toISOString();
+					// A bot has ONE continuous conversation (the lane's whole point),
+					// and `findBotSession` keys on the owner marking alone — so a fork
+					// that copied it would hand the identity a second session, and the
+					// next lookup could repoint the bot at the copy. Refused here
+					// rather than in the GUI: any client can call this RPC.
+					if (isBotHeader(header)) {
+						throw new Error("A bot has one continuous conversation; it cannot be forked.");
+					}
 					const newHeader = {
 						...header,
 						id: newId,

@@ -16,3 +16,15 @@ describe("project grouping", () => {
 		expect(projectOnlySessions(rows).some(r => r.id === "c")).toBe(true);
 	});
 });
+
+describe("the tree excludes the bot lane", () => {
+	it("drops bot rows so a bot workspace cannot appear inside a project", () => {
+		// The sidebar buckets the tree by cwd; a bot whose workspace IS a project
+		// folder must still not join that project's block.
+		const rows = [
+			{ id: "a", owner: { kind: "project", id: "/w" } },
+			{ id: "b", owner: { kind: "bot", id: "marvin" } },
+		];
+		expect(projectOnlySessions(rows).map(r => r.id)).toEqual(["a"]);
+	});
+});

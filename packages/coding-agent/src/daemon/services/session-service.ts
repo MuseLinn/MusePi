@@ -153,8 +153,9 @@ export class SessionService implements DaemonService {
 	 *  cron 节点带 source 标注；updatedAt 供侧栏按最近活动排序）。 */
 	async tree(): Promise<unknown[]> {
 		const deleted = await this.#deps.deletedWorkspaces?.();
-		const rows = deleted
-			? (await this.#deps.knownSessions()).filter(
+		const listed = await this.#deps.knownSessions();
+		const visible = deleted
+			? listed.filter(
 					r =>
 						!sessionHiddenByWorkspace(
 							r.cwd,
@@ -162,7 +163,12 @@ export class SessionService implements DaemonService {
 							deleted,
 						),
 				)
-			: await this.#deps.knownSessions();
+			: listed;
+		// A bot row belongs to the bot lane alone: the sidebar buckets this tree
+		// by cwd, so a bot whose workspace IS a project folder would otherwise
+		// appear inside that project's block. Filtered at the source, not in the
+		// client — the owner rule has one home.
+		const rows = visible.filter(r => (r as { owner?: { kind?: string } | null }).owner?.kind !== "bot");
 		const cronIds = this.#deps.cronSessionIds();
 		const nodes = new Map<
 			string,

@@ -16,6 +16,14 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 
 export type SessionLane = "project" | "bot";
 
+/** The transcript's lane for a session lane. Two vocabularies exist because a
+ *  session's lane is about OWNERSHIP (`project` | `bot`) while a transcript's
+ *  is about which reading it wants (`workbench` | `bot`); this is the one place
+ *  they are mapped, so no host writes the comparison itself. */
+export function toolLaneOfLane(lane: SessionLane): "workbench" | "bot" {
+	return lane === "bot" ? "bot" : "workbench";
+}
+
 /** The lane one card belongs to. */
 export function laneOf(session: Pick<WorkspaceSessionInfo, "kind" | "owner">): SessionLane {
 	if (session.kind === "bot") return "bot";
