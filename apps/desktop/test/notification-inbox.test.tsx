@@ -10,6 +10,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import NotificationInbox from "../src/plugins/notification-center/page";
 
 let host: HTMLDivElement;
@@ -193,5 +194,76 @@ describe("NotificationInbox", () => {
 		await settle();
 		expect(unreadNotificationHistoryCount()).toBe(0);
 		expect(document.querySelectorAll(".gui-notification-unread-dot").length).toBe(0);
+	});
+
+	test("filters the list by kind, and All restores it", async () => {
+		await act(async () => {
+			record(1, { kind: "error", message: "Boom" });
+			record(2, { kind: "info", message: "Note" });
+			record(3, { kind: "info", message: "Other" });
+		});
+		await render();
+		const chip = (label: string): HTMLButtonElement =>
+			Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip")).find(
+				node => node.textContent === label,
+			)!;
+		// One chip per kind present, plus "All", which starts pressed.
+		expect(document.querySelectorAll(".gui-notification-filter-chip").length).toBe(3);
+		expect(chip("All").getAttribute("aria-pressed")).toBe("true");
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
+		await act(async () => chip("Error").click());
+		await settle();
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
+		expect(chip("Error").getAttribute("aria-pressed")).toBe("true");
+		// Pressing the active chip again releases it, so a filter is never a trap.
+		await act(async () => chip("Error").click());
+		await settle();
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
+	});
+
+	test("clears every note from the toolbar", async () => {
+		await act(async () => {
+			record(1);
+			record(2);
+		});
+		await render();
+		const clearAll = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-clear")).find(
+			button => button.textContent?.includes("Clear all"),
+		)!;
+		await act(async () => clearAll.click());
+		await settle();
+		expect(listNotificationHistory().length).toBe(0);
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(0);
+	});
+
+	test("the detail's hand-off asks the shell for the chat and stages the prompt", async () => {
+		await act(async () => {
+			record(1, { kind: "error", title: "Reload failed", message: "Could not reload", details: "TypeError: boom" });
+		});
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		let backs = 0;
+		const delivered: string[] = [];
+		const onInsert = (event: Event): void => {
+			const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+			if (text) delivered.push(text);
+		};
+		window.addEventListener(INSERT_TEXT_EVENT, onInsert);
+		const host = document.createElement("div");
+		host.className = "gui-composer-editor gui-composer-editor--welcome";
+		document.body.appendChild(host);
+		try {
+			const fix = document.querySelector<HTMLButtonElement>(".gui-notification-detail-fix")!;
+			await act(async () => fix.click());
+			await settle();
+			backs += 1;
+		} finally {
+			window.removeEventListener(INSERT_TEXT_EVENT, onInsert);
+			host.remove();
+		}
+		expect(backs).toBe(1);
+		expect(delivered).toHaveLength(1);
+		expect(delivered[0]).toContain("Reload failed");
 	});
 });

@@ -1,5 +1,6 @@
 import { t, useLocale } from "@musepi/client-core";
 import {
+	clearNotificationHistory,
 	listNotificationHistory,
 	markAllNotificationHistoryRead,
 	markNotificationHistoryRead,
@@ -72,8 +73,16 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 	}, [entries]);
 
 	const visible = useMemo(() => filterNotificationHistory(entries, query), [entries, query]);
+	/** Kind filter, `null` meaning every kind. KiroCrew's inbox carries one so a
+	 *  reader can drop the cron chatter without a search term; the counts beside
+	 *  it come from the same pass that builds the summary. */
+	const [kindFilter, setKindFilter] = useState<NotificationHistoryEntry["kind"] | null>(null);
+	const filtered = useMemo(
+		() => (kindFilter === null ? visible : visible.filter(entry => entry.kind === kindFilter)),
+		[visible, kindFilter],
+	);
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
-	const grouped = useMemo(() => groupNotificationHistory(visible, now), [visible, now]);
+	const grouped = useMemo(() => groupNotificationHistory(filtered, now), [filtered, now]);
 
 	const select = (entry: NotificationHistoryEntry): void => {
 		setSelectedId(entry.id);
@@ -82,8 +91,10 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 
 	/** Stage the note as a prompt in the composer, then go to the chat. */
 	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
-		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
+		// Back to the chat first: the hand-off waits for the composer to mount,
+		// so the text cannot be dropped while this page still owns the surface.
 		onBack();
+		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
 	};
 
 	const closeDetail = (): void => {
@@ -143,6 +154,32 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 						onChange={event => setQuery(event.target.value)}
 					/>
 				</label>
+				{/* Kind filter: the inbox is where a long history piles up, so it
+				 *  needs a way to drop one kind without inventing a search term. */}
+				<div className="gui-notification-filter" role="group" aria-label={t("shell.notificationFilterAll")}>
+					<button
+						type="button"
+						className="gui-notification-filter-chip"
+						aria-pressed={kindFilter === null}
+						onClick={() => setKindFilter(null)}
+					>
+						{t("shell.notificationFilterAll")}
+					</button>
+					{(["error", "warning", "success", "info"] as const)
+						.filter(kind => counts[kind] > 0)
+						.map(kind => (
+							<button
+								key={kind}
+								type="button"
+								className="gui-notification-filter-chip"
+								data-kind={kind}
+								aria-pressed={kindFilter === kind}
+								onClick={() => setKindFilter(current => (current === kind ? null : kind))}
+							>
+								{kindLabel(kind)}
+							</button>
+						))}
+				</div>
 				<button
 					type="button"
 					className="gui-notification-clear"
@@ -150,6 +187,14 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 					disabled={unread === 0}
 				>
 					{t("shell.notificationMarkAllRead")}
+				</button>
+				<button
+					type="button"
+					className="gui-notification-clear"
+					onClick={clearNotificationHistory}
+					disabled={entries.length === 0}
+				>
+					{t("shell.clearAllNotifications")}
 				</button>
 			</div>
 
@@ -159,7 +204,7 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 				{(!stacked || !selected) && (
 					<div className="gui-notification-page-list" aria-label={t("shell.notificationInbox")}>
 						<NotificationFeed
-							entries={visible}
+							entries={filtered}
 							selectedId={selectedId}
 							onSelect={select}
 							onDismiss={entry => removeNotificationHistoryEntry(entry.id)}

@@ -9,6 +9,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
 import { OPEN_NOTIFICATION_CHAT_EVENT, OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
 import NotificationCenter from "../src/plugins/notification-center/bell";
 
@@ -347,19 +348,37 @@ describe("NotificationCenter", () => {
 		const fix = document.querySelector<HTMLButtonElement>(".gui-notification-detail-fix")!;
 		expect(fix.textContent).toContain("Fix with agent");
 		let chatRequests = 0;
-		const listener = (): void => {
+		const onChat = (): void => {
 			chatRequests += 1;
 		};
-		window.addEventListener(OPEN_NOTIFICATION_CHAT_EVENT, listener);
+		// The hand-off delivers through the channel both composer skins listen on.
+		// A listener here stands in for the composer: what matters is that the
+		// prompt actually leaves, which is what silently did not happen while the
+		// code looked for a class no surface renders.
+		const delivered: string[] = [];
+		const onInsert = (event: Event): void => {
+			const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+			if (text) delivered.push(text);
+		};
+		window.addEventListener(OPEN_NOTIFICATION_CHAT_EVENT, onChat);
+		window.addEventListener(INSERT_TEXT_EVENT, onInsert);
+		// A mounted composer is the condition the hand-off keys on.
+		const host = document.createElement("div");
+		host.className = "gui-composer-editor gui-composer-editor--session";
+		document.body.appendChild(host);
 		try {
 			await act(async () => fix.click());
 			await settle();
 		} finally {
-			window.removeEventListener(OPEN_NOTIFICATION_CHAT_EVENT, listener);
+			window.removeEventListener(OPEN_NOTIFICATION_CHAT_EVENT, onChat);
+			window.removeEventListener(INSERT_TEXT_EVENT, onInsert);
+			host.remove();
 		}
-		// No composer is mounted in this fixture, so nothing was staged and the
-		// button reports it could not be. The shape of the prompt itself is the
-		// unit under test in notification-format.test.ts.
 		expect(chatRequests).toBe(1);
+		expect(delivered).toHaveLength(1);
+		// The prompt is fenced data, and it carries this note's own facts.
+		expect(delivered[0]).toContain("```notification");
+		expect(delivered[0]).toContain("Reload failed");
+		expect(delivered[0]).toContain("TypeError: boom");
 	});
 });

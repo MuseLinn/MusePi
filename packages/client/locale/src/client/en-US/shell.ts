@@ -65,6 +65,8 @@ export const shell = {
 	"shell.notificationSearch": "Search notifications",
 	"shell.notificationSummaryTotal": "Total",
 	"shell.notificationSummaryUnread": "Unread",
+	"shell.notificationFilterAll": "All",
+	"shell.notificationFilterUnread": "Unread",
 	"shell.notificationMarkAllRead": "Mark all as read",
 	"shell.notificationMarkRead": "Mark as read",
 	"shell.notificationMarkUnread": "Mark as unread",

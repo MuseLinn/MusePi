@@ -5902,6 +5902,47 @@
 	padding: 0 16px 10px;
 }
 
+/* Kind filter chips: the inbox is where a long history piles up, so one kind
+ * can be dropped without inventing a search term. They sit in the toolbar row
+ * and never wrap — a wrapped chip row would push the list down by a line every
+ * time a new kind arrives. */
+.gui-notification-filter {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 0 auto;
+}
+
+.gui-notification-filter-chip {
+	flex: none;
+	padding: 3px 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-filter-chip:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+}
+
+.gui-notification-filter-chip[aria-pressed="true"] {
+	border-color: var(--glass-hairline);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-notification-filter-chip[data-kind="error"][aria-pressed="true"] {
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+}
+
 .gui-notification-search {
 	display: flex;
 	align-items: center;

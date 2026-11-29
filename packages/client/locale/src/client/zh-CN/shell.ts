@@ -63,6 +63,8 @@ export const shell = {
 	"shell.notificationSearch": "搜索通知",
 	"shell.notificationSummaryTotal": "总计",
 	"shell.notificationSummaryUnread": "未读",
+	"shell.notificationFilterAll": "全部",
+	"shell.notificationFilterUnread": "未读",
 	"shell.notificationMarkAllRead": "全部标为已读",
 	"shell.notificationMarkRead": "标为已读",
 	"shell.notificationMarkUnread": "标为未读",

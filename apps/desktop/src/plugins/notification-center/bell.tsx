@@ -111,10 +111,11 @@ function NotificationCenterBell(): ReactNode {
 
 	/** Stage the note as a prompt and leave for the conversation it belongs in. */
 	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
+		// Ask the shell for the chat surface FIRST: the hand-off waits for the
+		// composer to mount, so the text cannot land before the surface exists.
+		openNotificationChat();
 		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
 		sheet.close();
-		// Same seam the inbox link uses: the shell owns where the chat lives.
-		openNotificationChat();
 	};
 
 	const visible = useMemo(() => {

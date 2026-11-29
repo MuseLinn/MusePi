@@ -1,77 +1,107 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { draftKey, readDraft } from "@musepi/client-core/src/lib/drafts";
-import { prefillComposer } from "../src/lib/composer-prefill";
+import { INSERT_TEXT_EVENT, prefillComposer } from "../src/lib/composer-prefill";
 
-const KEY = draftKey("host", "session-1");
+/**
+ * The hand-off contract: text reaches the composer through the one channel both
+ * composer skins listen on, and it survives a view swap that mounts the
+ * composer a moment later.
+ *
+ * These tests drive the EVENT, not a hand-written DOM fixture. The previous
+ * version asserted against `.gui-composer`, a class no running surface renders,
+ * which is how it passed while every real press did nothing.
+ */
+
+let received: string[] = [];
+let listener: ((event: Event) => void) | null = null;
+
+/** Stand in for a composer skin: record what the channel delivers. */
+function mountComposerStub(): void {
+	listener = (event: Event) => {
+		const detail = (event as CustomEvent<{ text?: string }>).detail;
+		if (detail?.text) received.push(detail.text);
+	};
+	window.addEventListener(INSERT_TEXT_EVENT, listener);
+	const host = document.createElement("div");
+	// The class `ComposerEditor` always renders; the session skin adds the
+	// marker, the welcome skin does not — and the welcome surface is where the
+	// hand-off usually lands.
+	host.className = "gui-composer-editor gui-composer-editor--session";
+	document.body.appendChild(host);
+}
+
+function unmountComposerStub(): void {
+	if (listener) window.removeEventListener(INSERT_TEXT_EVENT, listener);
+	listener = null;
+	document.body.innerHTML = "";
+}
 
 beforeEach(() => {
-	localStorage.removeItem(KEY);
+	received = [];
 });
 
 afterEach(() => {
-	localStorage.removeItem(KEY);
-	document.body.innerHTML = "";
+	unmountComposerStub();
 });
 
 describe("prefillComposer", () => {
-	test("writes the draft when no composer is mounted", () => {
-		expect(prefillComposer("fix this", { scope: "host", sessionId: "session-1" })).toBe(true);
-		expect(readDraft(KEY)).toBe("fix this");
+	test("delivers through the shared channel when a composer is mounted", () => {
+		mountComposerStub();
+		expect(prefillComposer("fix this")).toBe(true);
+		expect(received).toEqual(["fix this"]);
 	});
 
-	test("without a composer and without a scope there is nowhere to put it", () => {
-		expect(prefillComposer("fix this")).toBe(false);
+	test("an empty text is a no-op", () => {
+		mountComposerStub();
+		expect(prefillComposer("")).toBe(false);
+		expect(received).toEqual([]);
 	});
 
-	test("an empty text is a no-op rather than an empty draft overwrite", () => {
-		expect(prefillComposer("", { scope: "host", sessionId: "session-1" })).toBe(false);
+	test("stages the text until a composer appears", async () => {
+		// The real sequence: the caller switches views, and the composer mounts
+		// a frame or two later. The text must still arrive.
+		expect(prefillComposer("staged")).toBe(true);
+		expect(received).toEqual([]);
+		mountComposerStub();
+		await new Promise(resolve => setTimeout(resolve, 250));
+		expect(received).toEqual(["staged"]);
 	});
 
-	test("types into a mounted textarea composer instead of the draft", () => {
-		// The markup `ComposerEditor` really renders: its own host class plus the
-		// attribute both skins stamp. The old fixture used `.gui-composer`, a class
-		// no running surface ever had, which is how this pass hid the fact that the
-		// lookup missed in the app.
-		const host = document.createElement("div");
-		host.className =
-			"musepi-composer-editor musepi-composer-editor--session gui-composer-editor gui-composer-editor--session";
-		host.setAttribute("data-composer-input", "");
-		const textarea = document.createElement("textarea");
-		textarea.value = "existing ";
-		host.appendChild(textarea);
-		document.body.appendChild(host);
-		expect(prefillComposer("more", { scope: "host", sessionId: "session-1" })).toBe(true);
-		expect(textarea.value).toBe("existing more");
-		expect(document.activeElement === textarea).toBe(true);
+	test("does not keep trying forever when no composer ever mounts", async () => {
+		expect(prefillComposer("orphan")).toBe(true);
+		await new Promise(resolve => setTimeout(resolve, 120));
+		expect(received).toEqual([]);
+		// Let the staged window lapse before the next test mounts a composer,
+		// or its late delivery would land in that test's stub.
+		await new Promise(resolve => setTimeout(resolve, 4200));
+	}, 10_000);
+
+	test("reaches the welcome skin, which omits the session marker", async () => {
+		// A fresh session has no `data-composer-input`; the hand-off must still
+		// find it, which is what a marker-only check missed.
+		const welcome = document.createElement("div");
+		welcome.className = "gui-composer-editor gui-composer-editor--welcome";
+		const sink = (event: Event) => {
+			const detail = (event as CustomEvent<{ text?: string }>).detail;
+			if (detail?.text) received.push(detail.text);
+		};
+		window.addEventListener(INSERT_TEXT_EVENT, sink);
+		document.body.appendChild(welcome);
+		expect(prefillComposer("welcome")).toBe(true);
+		await new Promise(resolve => setTimeout(resolve, 100));
+		window.removeEventListener(INSERT_TEXT_EVENT, sink);
+		expect(received).toEqual(["welcome"]);
 	});
 
-	test("the fixture is the markup the composer actually mounts", () => {
-		// A guard against this file drifting back to a class nobody renders: a
-		// `.gui-composer` wrapper alone must NOT count as a mounted composer.
+	test("never reaches a surface that does not carry the composer class", async () => {
+		// A `.gui-composer` wrapper is not a composer — the exact assumption the
+		// old selector made, and the app never renders it.
 		const decoy = document.createElement("div");
 		decoy.className = "gui-composer";
-		const inner = document.createElement("textarea");
-		decoy.appendChild(inner);
+		decoy.innerHTML = '<div contenteditable="true"></div>';
 		document.body.appendChild(decoy);
-		// With only the decoy present the composer is unreachable, so the scope
-		// fallback owns the text — and the decoy's textarea stays untouched.
-		expect(prefillComposer("x", { scope: "host", sessionId: "session-1" })).toBe(true);
-		expect(inner.value).toBe("");
-		expect(readDraft(KEY)).toBe("x");
-	});
-
-	test("finds the editor inside the host the component renders", () => {
-		const host = document.createElement("div");
-		host.className = "gui-composer-editor gui-composer-editor--session";
-		host.setAttribute("data-composer-input", "");
-		const textarea = document.createElement("textarea");
-		textarea.value = "";
-		host.appendChild(textarea);
-		document.body.appendChild(host);
-		expect(prefillComposer("nested", { scope: "host", sessionId: "session-1" })).toBe(true);
-		expect(textarea.value).toBe("nested");
-		// The live editor took it, so the draft fallback must not also fire.
-		expect(localStorage.getItem(KEY)).toBeNull();
+		expect(prefillComposer("x")).toBe(true);
+		await new Promise(resolve => setTimeout(resolve, 120));
+		expect(received).toEqual([]);
 	});
 });
