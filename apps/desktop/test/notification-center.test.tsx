@@ -300,7 +300,10 @@ describe("NotificationCenter", () => {
 		// group's two controls live there — not below the last note.
 		const head = document.querySelector(".gui-notification-stack-head");
 		expect(head).not.toBeNull();
-		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("retry");
+		// `session:retry` names the daemon feature that raised the notes, which is
+		// a real author; a dedupe key or a message body is not, and reading one as
+		// an author is what put a whole sentence in this row.
+		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Retry");
 		const actions = Array.from(head?.querySelectorAll(".gui-notification-stack-action") ?? []).map(
 			node => node.textContent,
 		);
@@ -326,6 +329,11 @@ describe("NotificationCenter", () => {
 		const clear = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-stack-action")).find(
 			node => node.textContent === "Clear",
 		)!;
+		// Two presses: the first arms the control and deletes nothing.
+		await act(async () => clear.click());
+		await settle();
+		expect(listNotificationHistory().length).toBe(4);
+		expect(clear.textContent).toBe("Confirm");
 		await act(async () => clear.click());
 		await settle();
 		// The whole group is gone and the unrelated note survives.

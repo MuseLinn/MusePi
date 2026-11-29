@@ -21,6 +21,9 @@ const GROUP_LABEL: Record<NotificationDayGroup, () => string> = {
 	earlier: () => t("shell.notificationGroupEarlier"),
 };
 
+/** Matches `gui-notification-fold-out`; a folding group stays mounted this long. */
+const FOLD_EXIT_MS = 140;
+
 /** One rendered row: a note, plus its stack identity when the row heads one. */
 interface FeedRow {
 	entry: NotificationHistoryEntry;
@@ -35,6 +38,8 @@ interface FeedRow {
 	/** Every note in the head's stack, so the header's Clear empties the group
 	 *  in one action instead of deleting the head alone. */
 	stackIds?: number[];
+	/** The group is on its way out: rendered for its exit animation only. */
+	stackFolding?: boolean;
 }
 
 /** Stable grouping identity: a note's source, per day. */
@@ -65,18 +70,36 @@ function kindLabelOf(entry: NotificationHistoryEntry): string {
  * put the word "daemon" above a group of unrelated failures. Those fall back to
  * the note kind, which is what the reader can actually act on.
  */
+/**
+ * The name an expanded stack's header row shows, the way macOS puts the app's
+ * name above a stack: who sent the notes, never the notes themselves.
+ *
+ * `source` is the toast's dedupe key, not a sender field, and it has three
+ * shapes worth telling apart:
+ *
+ *  - `session:<feature>` names the daemon feature that raised the note
+ *    (`retry`, `compaction`), so it IS an author and gets a readable name;
+ *  - `notice:<key>` and `message:<text>` are IDENTITIES. A producer's key is
+ *    opaque, and a message-only toast keys on its own words — reading either as
+ *    an author put a whole sentence in the header, which then truncated to an
+ *    ellipsis and made the row look like it was twitching;
+ *  - anything else names nothing usable.
+ *
+ * The fallback is the note kind, which is what the reader can act on.
+ */
 function stackLabelOf(entry: NotificationHistoryEntry): string {
 	const source = entry.source ?? "";
-	const segments = source.split(":").filter(Boolean);
-	const last = segments[segments.length - 1] ?? "";
-	const transport = new Set(["daemon", "system", "session", "notice"]);
-	if (!last || transport.has(last)) return kindLabelOf(entry);
-	// `notice:reload-failed` is a producer key rather than a sender: the segment
-	// before it is the sender, so name that.
-	if (last !== "notice" && segments[segments.length - 2] === "notice") {
+	const separator = source.indexOf(":");
+	if (separator < 0) return kindLabelOf(entry);
+	const head = source.slice(0, separator);
+	const tail = source.slice(separator + 1);
+	if (head === "session") {
+		const feature = tail.split(":").filter(Boolean).pop() ?? "";
+		if (feature === "retry") return t("shell.notificationSourceRetry");
+		if (feature === "compaction") return t("shell.notificationSourceCompaction");
 		return kindLabelOf(entry);
 	}
-	return last;
+	return kindLabelOf(entry);
 }
 
 /**
@@ -91,6 +114,7 @@ function stackRows(
 	group: NotificationDayGroup,
 	rows: readonly NotificationHistoryEntry[],
 	expanded: ReadonlySet<string>,
+	folding: string | null,
 ): FeedRow[] {
 	const stacks = new Map<string, NotificationHistoryEntry[]>();
 	for (const entry of rows) {
@@ -111,7 +135,9 @@ function stackRows(
 		}
 		if (emitted.has(key)) continue;
 		emitted.add(key);
-		const open = expanded.has(key);
+		// A folding group stays open for its exit animation, then collapses.
+		const isFolding = folding === key;
+		const open = expanded.has(key) || isFolding;
 		out.push({
 			entry: stack[0] as NotificationHistoryEntry,
 			stackKey: key,
@@ -119,6 +145,7 @@ function stackRows(
 			isChild: false,
 			stackExpanded: open,
 			stackIds: stack.map(item => item.id),
+			stackFolding: isFolding,
 		});
 		if (open) {
 			for (const child of stack.slice(1)) {
@@ -128,6 +155,7 @@ function stackRows(
 					stackCount: stack.length,
 					isChild: true,
 					stackExpanded: true,
+					stackFolding: isFolding,
 				});
 			}
 		}
@@ -159,6 +187,11 @@ function StackHeader({
 	onClear(ids: readonly number[], key: string): void;
 }): ReactNode {
 	const label = stackLabelOf(entry);
+	// Two-press clear, as the reference centre does it: the first press arms the
+	// control, the second empties the group. One press deleting a whole group is
+	// the wrong default for a control sitting next to "show fewer" — a mis-aimed
+	// click there is unrecoverable, and there is no undo for a cleared note.
+	const [armed, setArmed] = useState(false);
 	return (
 		<div className="gui-notification-stack-head">
 			<span className="gui-notification-stack-label" title={label}>
@@ -175,9 +208,27 @@ function StackHeader({
 			<button
 				type="button"
 				className="gui-notification-stack-action gui-notification-stack-action--danger"
-				onClick={() => onClear(stackIds, stackKey)}
+				data-armed={armed ? "true" : undefined}
+				aria-label={armed ? t("shell.notificationClearStackConfirm") : undefined}
+				onClick={() => {
+					if (!armed) {
+						setArmed(true);
+						return;
+					}
+					onClear(stackIds, stackKey);
+				}}
+				// Leaving the control disarms it, so a stray press cannot be
+				// completed by a later one that happens to land in the same spot.
+				onBlur={() => setArmed(false)}
+				onPointerLeave={() => setArmed(false)}
+				onKeyDown={event => {
+					if (event.key === "Escape" && armed) {
+						event.stopPropagation();
+						setArmed(false);
+					}
+				}}
 			>
-				{t("shell.notificationClearStack")}
+				{armed ? t("shell.notificationClearStackConfirm") : t("shell.notificationClearStack")}
 			</button>
 		</div>
 	);
@@ -226,6 +277,8 @@ export function NotificationFeed({
 	// Stacks are per day, keyed by the note's source. A collapsed stack shows
 	// its newest note plus a count; opening it lists the rest under it.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+	/** The group currently folding away, kept rendered for its exit animation. */
+	const [closing, setClosing] = useState<string | null>(null);
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
 
@@ -235,12 +288,22 @@ export function NotificationFeed({
 	};
 
 	/** Fold one group back to its head. */
+	/**
+	 * Fold a group back. The closing group is marked first and removed a beat
+	 * later, so the header and its members fade out instead of vanishing in the
+	 * frame that also pulls the cards below up — that single-frame removal was
+	 * the jump a reader saw as "the text twitches".
+	 */
 	const collapse = (key: string): void => {
-		setExpanded(previous => {
-			const next = new Set(previous);
-			next.delete(key);
-			return next;
-		});
+		setClosing(previous => (previous === key ? previous : key));
+		window.setTimeout(() => {
+			setExpanded(previous => {
+				const next = new Set(previous);
+				next.delete(key);
+				return next;
+			});
+			setClosing(previous => (previous === key ? null : previous));
+		}, FOLD_EXIT_MS);
 	};
 
 	/**
@@ -285,8 +348,8 @@ export function NotificationFeed({
 					<li key={group} className="gui-notification-group">
 						<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
 						<ul className="gui-notification-group-rows">
-							{stackRows(group, rows, expanded).map(row => {
-								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds } = row;
+							{stackRows(group, rows, expanded, closing).map(row => {
+								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackFolding } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
 								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
@@ -295,6 +358,7 @@ export function NotificationFeed({
 										key={entry.id}
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
+										data-folding={stackFolding ? "true" : undefined}
 									>
 										{/* The open group's own header sits ABOVE its newest
 										 *  card, the way macOS names the app a stack came from.
@@ -320,6 +384,7 @@ export function NotificationFeed({
 												data-kind={entry.kind}
 												data-active={active ? "true" : undefined}
 												data-child={isChild ? "true" : undefined}
+												data-folding={stackFolding ? "true" : undefined}
 												data-collapsed-stack={collapsedStack ? "true" : undefined}
 												aria-current={active ? "true" : undefined}
 												aria-expanded={stackCount > 1 ? !!stackKey && stackExpanded : undefined}

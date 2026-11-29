@@ -5470,15 +5470,17 @@
 	gap: 6px;
 	margin: 0 2px 6px;
 	padding: 0 2px;
-	/* It arrives with the group it names: an instant insertion read as a jump,
-	 * because the card underneath moved down in the same frame. */
-	animation: gui-notification-stack-head-in 180ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+	/* Opacity only. A translate here moved the text while the card underneath
+	 * jumped by the row's height in the same frame, and two motions on one line
+	 * read as the text twitching — the row is what moves, so the label must not.
+	 * It also keeps the line on whole pixels, which is what stops a 4px slide
+	 * from re-rasterising CJK glyphs twice on the way in. */
+	animation: gui-notification-stack-head-in 160ms ease both;
 }
 
 @keyframes gui-notification-stack-head-in {
 	from {
 		opacity: 0;
-		transform: translateY(-4px);
 	}
 }
 
@@ -5518,6 +5520,15 @@
 	color: var(--color-danger);
 }
 
+/* Armed (first press of the two-press clear): the capsule itself changes, so
+ * the eye follows one control rather than seeing a label swap in place. */
+.gui-notification-stack-action[data-armed="true"] {
+	border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+	font-weight: 600;
+}
+
 .gui-notification-stack-count {
 	display: inline-flex;
 	align-items: center;
@@ -5545,19 +5556,37 @@
  * stack visibly spreads instead of appearing whole. `both` holds the start
  * frame, so a slow frame cannot flash them at full opacity first. */
 .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
-	animation: gui-notification-member-in 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+	animation: gui-notification-member-in 180ms ease both;
 }
 
 @keyframes gui-notification-member-in {
 	from {
 		opacity: 0;
-		transform: translateY(-6px);
+	}
+}
+
+/* Folding out: the group's header and members fade before they leave, so the
+ * cards below are not pulled up in the same frame the text disappears. */
+.gui-notification-item[data-folding="true"] {
+	animation: gui-notification-fold-out 140ms ease forwards;
+	pointer-events: none;
+}
+
+.gui-notification-row-open[data-folding="true"] {
+	animation: gui-notification-fold-out 140ms ease forwards;
+}
+
+@keyframes gui-notification-fold-out {
+	to {
+		opacity: 0;
 	}
 }
 
 /* Off switches: the fold still happens, it just stops being animated. */
 .gui-motion-off .gui-notification-stack-head,
 .gui-motion-off .gui-notification-stack-edges,
+.gui-motion-off .gui-notification-item[data-folding="true"],
+.gui-motion-off .gui-notification-row-open[data-folding="true"],
 .gui-motion-off .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
 	animation: none;
 }
@@ -5565,6 +5594,8 @@
 @media (prefers-reduced-motion: reduce) {
 	.gui-notification-stack-head,
 	.gui-notification-stack-edges,
+	.gui-notification-item[data-folding="true"],
+	.gui-notification-row-open[data-folding="true"],
 	.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
 		animation: none;
 	}

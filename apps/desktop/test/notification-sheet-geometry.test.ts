@@ -278,6 +278,76 @@ describe("notification stack fold motion", () => {
 			</li>
 		</ul>`;
 
+	it("moves no text: the entrance is opacity only", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<div class="gui-notification-feed"><ul class="gui-notification-groups">
+				<li class="gui-notification-group"><ul class="gui-notification-group-rows">${STACK}</ul></li>
+			</ul></div>`);
+		const firstFrame = await page.evaluate(async () => {
+			const head = document.querySelector<HTMLElement>(".gui-notification-stack-head")!;
+			// Read the animated frames, not just the declaration: a translate in the
+			// keyframe shows up here, and it is also inherited by the label's own box
+			// offset (the header is the element that carries the keyframe).
+			const own: string[] = [];
+			const labelTop: number[] = [];
+			for (let i = 0; i < 6; i++) {
+				own.push(getComputedStyle(head).transform);
+				labelTop.push(Math.round(head.getBoundingClientRect().top * 10) / 10);
+				await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			}
+			return { transforms: own, tops: labelTop, headAnim: getComputedStyle(head).animationName };
+		});
+		expect(firstFrame.headAnim).toBe("gui-notification-stack-head-in");
+		// Opacity-only: no frame may displace the header. Two motions on one line
+		// (the row moving, the text sliding) is what read as twitching.
+		for (const transform of firstFrame.transforms) expect(transform).toBe("none");
+		expect(new Set(firstFrame.tops).size).toBe(1);
+	});
+
+	it("folds a group out with a fade before removing it", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<div class="gui-notification-feed"><ul class="gui-notification-groups">
+				<li class="gui-notification-group"><ul class="gui-notification-group-rows">
+					<li class="gui-notification-item" data-folding="true">
+						<div class="gui-notification-stack-head" data-folding="true">
+							<span class="gui-notification-stack-label">Retry</span>
+						</div>
+						<div class="gui-notification-card">
+							<button type="button" class="gui-notification-row-open gui-liquid-glass" data-folding="true">
+								<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
+							</button>
+						</div>
+					</li>
+				</ul></li>
+			</ul></div>`);
+		const fade = await page.evaluate(async () => {
+			const item = document.querySelector<HTMLElement>('.gui-notification-item[data-folding="true"]')!;
+			const opacities: number[] = [];
+			for (let i = 0; i < 6; i++) {
+				opacities.push(Number(getComputedStyle(item).opacity));
+				await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			}
+			return { opacities, anim: getComputedStyle(item).animationName };
+		});
+		expect(fade.anim).toBe("gui-notification-fold-out");
+		// The row is still on screen and thinning — it is not gone in one frame,
+		// and it does fade (the first sampled frame is before the clock starts).
+		expect(fade.opacities.every(value => value >= 0 && value <= 1)).toBe(true);
+		expect(fade.opacities[fade.opacities.length - 1]).toBeLessThan(fade.opacities[0] ?? 1);
+	});
+
 	it("animates the group header, the members and the collapsed edges", async () => {
 		await page.setContent(`
 			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
