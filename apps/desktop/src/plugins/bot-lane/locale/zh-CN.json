@@ -1,6 +1,6 @@
 {
 	"meta": {
-		"title": "MusePi 机器人左栏",
-		"description": "rail 二级左栏里的机器人列表与开始对话、重命名动作。"
+		"title": "MusePi bot 左栏",
+		"description": "rail 二级左栏里的 bot 列表与开始对话、重命名动作。"
 	}
 }

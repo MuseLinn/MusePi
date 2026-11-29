@@ -39,7 +39,7 @@ export const provide = [] as const;
 
 export function apply(ctx: BotLanePluginApi): void {
 	// A dot-free key, not a written label: the rail resolves it through `tLoose`
-	// exactly like the built-in `"rail sessions"`, so a zh-CN UI shows 机器人
+	// exactly like the built-in `"rail sessions"`, so a zh-CN UI shows Bot
 	// without the plugin reaching the renderer's locale state (it cannot — this
 	// runs in the daemon). The slot label is inventory text, like every sibling
 	// panel's.

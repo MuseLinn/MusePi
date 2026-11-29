@@ -938,7 +938,7 @@ export const settings = {
 	"settings.renameSession": "重命名会话",
 	"settings.pinned": "已置顶",
 	"settings.groupColorWithColor": "分组颜色：{color}",
-	"settings.botManagement": "机器人管理",
+	"settings.botManagement": "bot 管理",
 	"settings.showAvatars": "显示头像",
 	"settings.brandIconsColor": "品牌图标使用彩色",
 	"settings.brandIconsColorHint": "单色跟随主题色，彩色使用各品牌自己的颜色。",
@@ -5704,7 +5704,7 @@ export const settings = {
 	"open in finder": "在 Finder 中打开",
 	"rename session": "重命名会话",
 	"group color {color}": "分组颜色：{color}",
-	"bot management": "机器人管理",
+	"bot management": "bot 管理",
 	"show avatars": "显示头像",
 	"agent orb avatar beside replies, your avatar at the bubble":
 		"会话顶部胶囊里显示 Agent 的动效头像；你的头像在左栏底部的账户入口",
