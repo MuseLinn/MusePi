@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { collectProfilePresetDefinitions, readDefaultPresetId, writeDefaultPresetId } from "./profile-presets";
+import { collectProfilePresetDefinitions, readDefaultPresetId, writeDefaultPresetId, writeProfilePreset } from "./profile-presets";
 
 let home: string;
 let profileDir: string;
@@ -78,6 +78,41 @@ describe("collectProfilePresetDefinitions", () => {
 
 	it("returns no definitions when the profile declares no composition", async () => {
 		await expect(collectProfilePresetDefinitions(profileDir, home, "desktop")).resolves.toEqual([]);
+	});
+
+	it("writes a preset as a declaration row the same reader then projects back", async () => {
+		// The model-side path: plugin_manager save_preset lands here. What the
+		// write produces must be exactly what collectProfilePresetDefinitions
+		// reads, or a saved preset would never reach a session.
+		write(
+			path.join(profileDir, "package.json"),
+			JSON.stringify({ musepi: { profile: { bundles: [] } } }),
+		);
+		await writeProfilePreset(
+			profileDir,
+			home,
+			{
+				id: "review",
+				label: "Review",
+				description: "Reviews changes only.",
+				settings: { "tools.todo": false },
+				plugins: [
+					{ id: "persona", name: "@musepi/persona", config: { prefix: "You review." } },
+					{ id: "tool-rm", name: "@demo/rm" },
+				],
+			} as never,
+			10,
+			"desktop",
+		);
+
+		const definitions = await collectProfilePresetDefinitions(profileDir, home, "desktop");
+		expect(definitions).toHaveLength(1);
+		expect(definitions[0]).toMatchObject({
+			id: "review",
+			label: "Review",
+			prompt: [{ name: "mode:review:persona", order: 0, text: "You review." }],
+		});
+		expect(definitions[0]?.plugins?.map(row => row.name)).toEqual(["@musepi/persona", "@demo/rm"]);
 	});
 
 	it("reads and writes the default preset in the profile registry patch", async () => {

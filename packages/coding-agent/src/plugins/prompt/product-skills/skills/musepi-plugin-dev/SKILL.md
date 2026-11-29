@@ -30,7 +30,7 @@ description: 为 MusePi（TUI/CLI + 桌面 GUI）创建、修改或修复插件�
 | 注册进程级服务或记忆后端 | `references/host-plugins.md` |
 | 读配置、或考虑要不要持久化自己的配置 | `references/configuration.md` |
 | 接一个 MCP server | `references/mcp-connection.md` |
-| 写或改 agent 预设，判断放宿主还是预设 | `references/compositions.md` |
+| 写或改 agent 预设（`save_preset` / `validate_preset`），判断放宿主还是预设 | `references/compositions.md` |
 | 打包、发布、进市场 | `references/packaging.md` |
 | 升级插件或 profile 到更新的 MusePi 版本 | `references/upgrading.md` |
 | 查文档路径与代码位置 | `references/locate-docs.md` |
@@ -44,6 +44,7 @@ description: 为 MusePi（TUI/CLI + 桌面 GUI）创建、修改或修复插件�
 
 - **入口**：具名导出 `name` / `inject` / `provide` / `apply`，能力通过 `ctx.*` 注册。
 - **交付**：写成包放到工作区或 `~/.musepi/plugins/<name>/`，用 `plugin_manager` 安装启用；非自动批准会话里让用户从插件页完成。安装树在 `~/.musepi/plugins/node_modules/<name>`（项目级在项目插件根）。
+- **预设**：agent 预设是同一类声明行，用 `list_presets` / `save_preset` / `validate_preset` 写入与自检，细节见 `references/compositions.md`。
 - **迭代**：改入口文件后 watcher 会重载，不必重启 daemon；改发现/加载机制本身才需要重启。
 
 ## 交付顺序

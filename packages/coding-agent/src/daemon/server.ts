@@ -1710,6 +1710,19 @@ export class DaemonServer {
 			return null;
 		}
 		/**
+		 * Agent presets are ordinary bundle declarations, so the model writes them
+		 * through the same patch the GUI's save path writes. The presets service
+		 * owns validation (structure, inheritance cycles, extension existence), so
+		 * a rejected definition leaves the profile untouched.
+		 */
+		const presetsService = (): PresetsService | null => {
+			try {
+				return this.#services.get<PresetsService>("presets");
+			} catch {
+				return null;
+			}
+		};
+		/**
 		 * Composition rows plus every installed extension package they do not
 		 * already cover — one list for both tracks. See
 		 * {@link mergePluginTrackRows} for why the merge is read-side only.
@@ -1840,6 +1853,65 @@ export class DaemonServer {
 							"Use an exact package-name@version and the current runtime version reported by list_version_exemptions.",
 					};
 				}
+			},
+			presets: {
+				list: async () => {
+					const service = presetsService();
+					if (!service) return [];
+					const { BUILTIN_MODE_TEMPLATES } = await import("../presets/resolve");
+					const answer = (await service.list({})) as { modes?: ReadonlyArray<Record<string, unknown>> };
+					const builtins = new Set(Object.keys(BUILTIN_MODE_TEMPLATES));
+					return (answer.modes ?? []).map(row => {
+						const id = String(row.id ?? "");
+						const plugins = Array.isArray(row.plugins) ? row.plugins.length : 0;
+						return {
+							id,
+							label: String(row.label ?? id),
+							...(typeof row.description === "string" ? { description: row.description } : {}),
+							isBuiltin: builtins.has(id),
+							pluginCount: plugins,
+							source: builtins.has(id) ? ("builtin" as const) : ("profile" as const),
+						};
+					});
+				},
+				save: async definition => {
+					const service = presetsService();
+					if (!service) {
+						return { ok: false, id: definition.id, message: "no preset service on this host" };
+					}
+					try {
+						await service.save(definition);
+						return {
+							ok: true,
+							id: definition.id,
+							application: "applied",
+							nextStep: "Read list_presets to confirm the declaration, and validate_preset to check it mounts.",
+						};
+					} catch (error) {
+						return {
+							ok: false,
+							id: definition.id,
+							message: error instanceof Error ? error.message : String(error),
+							nextStep: "Fix the reported errors and save the complete definition again.",
+						};
+					}
+				},
+				remove: async id => {
+					const service = presetsService();
+					if (!service) return { ok: false, id, message: "no preset service on this host" };
+					try {
+						await service.remove({ id });
+						return { ok: true, id };
+					} catch (error) {
+						return { ok: false, id, message: error instanceof Error ? error.message : String(error) };
+					}
+				},
+				validate: async id => {
+					const service = presetsService();
+					if (!service) return { valid: false, errors: ["no preset service on this host"] };
+					const answer = (await service.validate({ id })) as { valid?: boolean; errors?: string[] };
+					return { valid: answer.valid === true, errors: answer.errors ?? [] };
+				},
 			},
 			// Read-only market browsing for the model. Same data the capability
 			// center renders; nothing here installs, so no approval gate applies.

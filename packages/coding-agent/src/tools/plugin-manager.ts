@@ -54,6 +54,33 @@ export interface VersionExemptions {
 	warnings: string[];
 }
 
+/** One agent preset as the model lists it: the row id and what it declares. */
+export interface PresetRow {
+	id: string;
+	label: string;
+	description?: string;
+	isBuiltin: boolean;
+	pluginCount: number;
+	/** Built-in presets cannot be overwritten; copy one to a new id instead. */
+	source: "builtin" | "profile";
+}
+
+/**
+ * A complete preset declaration, written as one row in the profile patch.
+ * Fields left out are left out of the declaration, not reset to defaults.
+ */
+export interface PresetDefinition {
+	id: string;
+	label?: string;
+	description?: string;
+	extends?: string[];
+	extensions?: string[];
+	prompt?: unknown[];
+	promptComplete?: boolean;
+	runtimeContext?: boolean;
+	settings?: Record<string, unknown>;
+}
+
 /** Outcome of a toggle/removal. */
 export interface PluginChangeResult {
 	ok: boolean;
@@ -89,6 +116,17 @@ export interface PluginManagementHandle {
 		enabled: boolean,
 		acceptRisk: boolean,
 	): Promise<PluginChangeResult>;
+	/**
+	 * Agent presets are ordinary bundle declarations: an agent preset is created
+	 * or changed by writing a declaration row, never by editing one in place.
+	 * Optional because a host without a profile has nowhere to write.
+	 */
+	presets?: {
+		list(): Promise<PresetRow[]>;
+		save(definition: PresetDefinition): Promise<PluginChangeResult>;
+		remove(id: string): Promise<PluginChangeResult>;
+		validate(id: string): Promise<{ valid: boolean; errors: string[] }>;
+	};
 	/**
 	 * Read-only market browsing. Optional because marketplaces only exist where
 	 * the daemon composed a marketplace service; a host without one reports the
@@ -176,10 +214,15 @@ export interface MarketVersionsPage {
 
 const pluginManagerSchema = type({
 	action: type("string").describe(
-		"list_plugins = plugin rows from both tracks, each labelled with the track that owns its enablement; list_bundles = bundles the profile can stack; set_plugin = toggle one row; set_bundle = select/remove a bundle; install_bundle / remove_bundle = manage packages; list_version_exemptions / set_version_exemption = exact compatibility grants",
+		"list_plugins = plugin rows from both tracks, each labelled with the track that owns its enablement; list_bundles = bundles the profile can stack; set_plugin = toggle one row; set_bundle = select/remove a bundle; install_bundle / remove_bundle = manage packages; list_version_exemptions / set_version_exemption = exact compatibility grants; list_presets / save_preset / remove_preset / validate_preset = agent presets, written as declaration rows in the profile patch",
 	),
 	target: type("string")
-		.describe("Row id, bundle name, install spec, or name@version for exemptions, per action")
+		.describe("Row id, bundle name, install spec, preset id, or name@version for exemptions, per action")
+		.optional(),
+	definition: type("unknown")
+		.describe(
+			"save_preset: the complete preset declaration (id, label, description, extends, extensions, prompt, promptComplete, runtimeContext, settings). Writing the whole block is what keeps a dropped field from going stale",
+		)
 		.optional(),
 	enabled: type("boolean")
 		.describe("Required for set_plugin / set_bundle; for set_version_exemption true grants, false revokes")
@@ -219,6 +262,15 @@ function jsonResult(value: unknown): AgentToolResult<any, any> {
 	return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
+/** A host without a profile has nowhere to write a preset declaration row. */
+function noPresetHost(): { ok: false; error: string; nextStep: string } {
+	return {
+		ok: false,
+		error: "this host has no profile composition, so agent presets cannot be written here",
+		nextStep: "Report the limitation; the person can still edit presets from the agent preset settings page.",
+	};
+}
+
 export function createPluginManagerTools(
 	handleFor: (ctx: CustomToolContext) => PluginManagementHandle | null,
 ): Array<CustomTool<any, any>> {
@@ -241,6 +293,7 @@ export function createPluginManagerTools(
 			const p = params as {
 				action: string;
 				target?: string;
+				definition?: unknown;
 				enabled?: boolean;
 				runtimeVersion?: string;
 				acceptRisk?: boolean;
@@ -312,6 +365,41 @@ export function createPluginManagerTools(
 						return jsonResult(
 							await handle.setVersionExemption(p.target, p.runtimeVersion, p.enabled, p.acceptRisk === true),
 						);
+					}
+					case "list_presets": {
+						if (!handle.presets) return jsonResult(noPresetHost());
+						const presets = await handle.presets.list();
+						return jsonResult({ ok: true, presets, total: presets.length });
+					}
+					case "save_preset": {
+						if (!handle.presets) return jsonResult(noPresetHost());
+						const definition = p.definition;
+						if (definition === undefined || definition === null || typeof definition !== "object") {
+							return jsonResult({
+								ok: false,
+								error: "save_preset needs definition (the complete preset declaration)",
+							});
+						}
+						const written = definition as Record<string, unknown>;
+						if (typeof written.id !== "string" || written.id === "") {
+							return jsonResult({ ok: false, error: "save_preset definition needs a non-empty id" });
+						}
+						// The host validates structure, inheritance cycles and extension
+						// existence before it writes; a rejected definition leaves the
+						// profile unchanged, so a failure here is safe to retry.
+						return jsonResult(await handle.presets.save(written as unknown as PresetDefinition));
+					}
+					case "remove_preset": {
+						if (!handle.presets) return jsonResult(noPresetHost());
+						if (p.target === undefined) return jsonResult({ ok: false, error: "remove_preset needs target (preset id)" });
+						return jsonResult(await handle.presets.remove(p.target));
+					}
+					case "validate_preset": {
+						if (!handle.presets) return jsonResult(noPresetHost());
+						if (p.target === undefined)
+							return jsonResult({ ok: false, error: "validate_preset needs target (preset id)" });
+						const result = await handle.presets.validate(p.target);
+						return jsonResult({ ok: result.valid, ...result });
 					}
 					default:
 						return jsonResult({ ok: false, error: `unknown plugin_manager action: ${p.action}` });
