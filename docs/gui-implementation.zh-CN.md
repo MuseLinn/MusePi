@@ -370,7 +370,7 @@ daemon RPC:
 
 - **菜单在输入框上沿停下。** `positionMenu` 在菜单的水平区间与输入框卡片相交时，把展开侧的高度压到输入框上沿；不与输入框相交的菜单仍用普通视口边界。否则从右侧面板打开的长菜单会伸到输入框下面，被输入框自己的卡面盖住最后几行。
 - **滚轮永远不关闭菜单。** 此前「滚轮即关闭」会把模型/思考档位/`GuiSelect` 弹层关掉——只要光标停在短列表上、页面在滚，菜单就消失。打开中的菜单本来就会随滚动跟随锚点重新定位，没有关闭的理由。
-- **滚轮归浮层所有，边界处也不例外（2026-11-19）。** 浮层 portal 到应用根节点，背景表面不是它的滚动祖先：只有这段代码主动转交时页面才会动，而到边界时绝不转交。`useFloatingMenu` 分三步确定归属：`scrollableUnder(event.target, popup)` 从滚轮自己的目标向上找——滚动列表套在不可滚动的包装层里也照样归它——找到即原样放行：该容器原生滚动，边界由它自己的 `overscroll-behavior: contain` 截断。指针落在浮层的非滚动部分（搜索框、标题行、内边距）时找不到滚动器，改由 `firstScrollableWithin(popup)` 驱动浮层内第一个滚动容器；归属按放置缓存，并在每次滚轮时用 `isConnected` + `isVerticalScroller` 复核，重渲染过的、或已不再溢出的容器会重新解析。只有浮层内完全没有可滚动容器时才转交 `nearestScrollable(anchor)`，再退 `.gui-transcript`，最后是文档滚动容器。`test/floating-menu-wheel.test.tsx` 锁定各分支：列表中段自己消费、两端停住不转发、非滚动 chrome 上的滚轮转动内部列表、短浮层转交且保持打开。
+- **滚轮归浮层所有，边界处也不例外（2026-11-19；无可滚动容器 2026-11-29）。** 浮层 portal 到应用根节点，背景表面不是它的滚动祖先：只有这段代码主动转交时页面才会动，而到边界时绝不转交。`useFloatingMenu` 分三步确定归属：`scrollableUnder(event.target, popup)` 从滚轮自己的目标向上找——滚动列表套在不可滚动的包装层里也照样归它——找到即原样放行：该容器原生滚动，边界由它自己的 `overscroll-behavior: contain` 截断。指针落在浮层的非滚动部分（搜索框、标题行、内边距）时找不到滚动器，改由 `firstScrollableWithin(popup)` 驱动浮层内第一个滚动容器；归属按放置缓存，并在每次滚轮时用 `isConnected` + `isVerticalScroller` 复核，重渲染过的、或已不再溢出的容器会重新解析。浮层内完全没有可滚动容器时，滚轮由浮层自己吸收——此前转交 `nearestScrollable(anchor)`，于是「＋」菜单（输入框上方的一列纯按钮）上的滚轮会滚掉背后的会话列表与对话正文。只有允许页面滚动的浮层（`blockPage: false` 的引用卡片）继续转交。`test/floating-menu-wheel.test.tsx` 锁定各分支：列表中段自己消费、两端停住不转发、非滚动 chrome 上的滚轮转动内部列表、短浮层吸收、`blockPage: false` 照常转交；`test/attach-menu-wheel.test.tsx` 直接锁定被报告的「＋」菜单。
 
 ### 8b. daemon 归属与孤儿回收（2026-10-18）
 

@@ -15,8 +15,6 @@ const CLEARANCE_PX = 12;
  *  `closing` would keep the bell inert. */
 const CLOSE_BACKSTOP_MS = 1000;
 
-export type NotificationSheetPhase = "closed" | "open" | "closing";
-
 /**
  * A right-edge sheet that slides in from the window edge, the way a desktop
  * notification centre arrives.
@@ -135,7 +133,7 @@ export function useNotificationSheet(): {
 	toggle(): void;
 	close(): void;
 } {
-	const [phase, setPhase] = useState<NotificationSheetPhase>("closed");
+	const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
 	const phaseRef = useRef(phase);
 	phaseRef.current = phase;
 	const close = (): void => {

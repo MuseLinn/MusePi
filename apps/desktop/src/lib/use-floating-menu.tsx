@@ -126,7 +126,8 @@ export function useFloatingMenu(
 		gap?: number;
 		/** Cover the managed webview with a dismissal layer while open. Menus
 		 *  that only read or edit a value (quote cards) set this false so the
-		 *  page keeps scrolling. */
+		 *  page keeps scrolling — including the wheel that lands on the layer
+		 *  itself, which every other popup swallows. */
 		blockPage?: boolean;
 		/** A flyout that belongs to another open menu (the app menu's groups).
 		 *  It sits INSIDE that menu: it must not close it through the mutex,
@@ -470,8 +471,14 @@ export function useFloatingMenu(
 						own.scrollBy({ top: event.deltaY * scale });
 						return;
 					}
-					// Nothing inside the popup can scroll at all: the gesture
-					// belongs to the surface the menu is attached to.
+					// Nothing inside the popup can scroll: the layer still owns
+					// the gesture and swallows it. Forwarding to the surface the
+					// anchor lives in (the「＋」menu report) scrolled the chat and
+					// session list behind an open popup — the popup is portaled,
+					// so that surface was never its scroll ancestor. Only a layer
+					// that documents the page must keep scrolling (quote cards,
+					// `blockPage: false`) passes the wheel through deliberately.
+					if (blockPage) return;
 					const target =
 						nearestScrollable(anchorOption instanceof HTMLElement ? anchorOption : anchorRef.current) ??
 						document.querySelector<HTMLElement>(".gui-transcript") ??
