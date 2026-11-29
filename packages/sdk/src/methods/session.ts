@@ -120,6 +120,39 @@ export const sessionPresence = {
 	impl: "deriveSessionPresence() (daemon runtime)",
 } satisfies MethodEntry;
 
+const summaryIntentSchema = Type.Object({
+	title: Type.String(),
+	initialIntent: Type.String(),
+	progress: Type.Array(Type.String()),
+	nextSteps: Type.Array(Type.Object({ what: Type.String(), why: Type.String(), expect: Type.String() })),
+	ranges: Type.Array(Type.Array(Type.Integer())),
+	status: Type.Union([Type.Literal("active"), Type.Literal("completed"), Type.Literal("abandoned")]),
+	verified: Type.Union([Type.Boolean(), Type.Null()]),
+	lastTouchedTurn: Type.Integer(),
+	originTurn: Type.Union([Type.Integer(), Type.Null()]),
+});
+
+const sessionSummarySchema = Type.Object({
+	intents: Type.Array(summaryIntentSchema),
+	constraints: Type.Array(Type.String()),
+});
+
+/** Intent summary for one session: what it is doing, not what was said.
+ *
+ *  `generate: true` spends one background model call and then reads; without it
+ *  the call is free and returns null when no fresh summary exists. A null result
+ *  is a normal state (a short session, or a failed pass), never an error. */
+export const sessionSummary = {
+	method: "session.summary",
+	auth: "session",
+	params: Type.Object({
+		sessionId,
+		generate: Type.Optional(Type.Boolean({ description: "Spend one background model call before reading" })),
+	}),
+	result: Type.Union([sessionSummarySchema, Type.Null()]),
+	impl: "SummaryService (daemon runtime)",
+} satisfies MethodEntry;
+
 export const sessionSubscribe = {
 	method: "session.subscribe",
 	auth: "session",
@@ -305,6 +338,7 @@ export const sessionMethods: MethodEntry[] = [
 	sessionSearch,
 	sessionList,
 	sessionPresence,
+	sessionSummary,
 	sessionSubscribe,
 	sessionCancel,
 	sessionResume,

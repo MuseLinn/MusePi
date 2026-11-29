@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import type { SessionSummary } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -244,11 +245,13 @@ export function SessionHoverCard({
 	useEffect(() => {
 		if (!hoveredId || !wantsDetail || !rpc) return;
 		let live = true;
-		void rpc
-			.request<NeedsMeSnapshot>("session.snapshot", { sessionId: hoveredId })
-			.then(snapshot => {
+		// 两路并发：明细与概要各一次。摘要缺席不是错误（新会话还没攒够轮次），
+		// 所以它失败时静默回落到最后一条回复，而不是让整张明细也一起失败。
+		const summary = rpc.request<SessionSummary | null>("session.summary", { sessionId: hoveredId }).catch(() => null);
+		void Promise.all([rpc.request<NeedsMeSnapshot>("session.snapshot", { sessionId: hoveredId }), summary])
+			.then(([snapshot, intentSummary]) => {
 				if (!live) return;
-				const next = needsMeView(snapshot, t("Reason"));
+				const next = needsMeView(snapshot, t("Reason"), intentSummary);
 				setView({ sessionId: hoveredId, asks: next.asks, recap: next.recap });
 			})
 			.catch(() => {

@@ -337,6 +337,7 @@ import {
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
+import { collectTurns } from "../session/summary-transcript";
 import { dropManagedBrowserBridge } from "../tools/browser/managed-bridge";
 import { isFileIndexBackendEnabled } from "../tools/file-backend";
 import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-manager";
@@ -399,6 +400,7 @@ import { SessionReadStateService } from "./services/session-read-state-service";
 import { SessionService } from "./services/session-service";
 import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
+import { SummaryService } from "./services/summary-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
 import { UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
@@ -430,6 +432,7 @@ import {
 	tailSnapshot,
 } from "./session-host";
 import { type DaemonWebHandle, startDaemonWeb } from "./static-web";
+import { generateAndStore, transcriptPathForSession, transcriptSignature } from "./summary-service";
 import { createTerminalCorePlugin } from "./terminal-core-plugin";
 import { UpdateAdmissionLock } from "./update-admission";
 import { summarizeUpdateTasks } from "./update-tasks";
@@ -1081,6 +1084,15 @@ export class DaemonServer {
 		this.#services.register(new GitHubService(this.#host));
 		// Read-only live-session state: context usage and thinking controls.
 		this.#services.register(new SessionInspectionService(this.#host));
+		// Intent summaries: the derived "what is this session doing" artifact.
+		this.#services.register(
+			new SummaryService(
+				Object.assign(this.#host, { summaryDir: () => JOURNAL_DIR }),
+				// Absent settings (before the first live session) means the shipped
+				// default, which is on.
+				() => (this.#host.settings()?.get as (k: string) => unknown)?.("session.summary.enabled") !== false,
+			),
+		);
 		// Speech: local STT/TTS model downloads, transcription, synthesis.
 		this.#services.register(
 			new SpeechService({
@@ -1256,6 +1268,12 @@ export class DaemonServer {
 				failed: (lastAssistant as { stopReason?: unknown } | undefined)?.stopReason === "error",
 				watched: live.subscribers.size > 0,
 			});
+			// Intent summary refresh: fire-and-forget behind the turn's
+			// critical path. The pass re-checks its own gates (disabled, too
+			// few turns, cadence, already running), so this call is cheap when
+			// there is nothing to do and never blocks the turn that produced
+			// it — a summary is a derived convenience, not part of the reply.
+			void this.#refreshSummaryAfterTurn(live);
 		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
@@ -1502,6 +1520,36 @@ export class DaemonServer {
 			if (textPart) live.agentSession.maybeStartTitleGeneration(textPart);
 		}
 		await live.agentSession.sendUserMessage(content);
+	}
+
+	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:
+	 *  the gates inside decide whether anything is worth spending, and a failed
+	 *  pass keeps the previous cache rather than clearing it. */
+	async #refreshSummaryAfterTurn(live: LiveSession): Promise<void> {
+		const agent = live.agentSession;
+		const result = await generateAndStore(
+			{
+				dir: JOURNAL_DIR,
+				enabled: () =>
+					(this.#host.settings()?.get as (k: string) => unknown)?.("session.summary.enabled") !== false,
+				signature: async sessionId => transcriptSignature(await transcriptPathForSession(sessionId)),
+			},
+			{
+				sessionId: live.sessionId,
+				snapshotEntries: () => agent.sessionManager.getEntries(),
+				generateSummary: entries => agent.generateSessionSummary(collectTurns(entries)),
+			},
+			{ running: false },
+		);
+		// One broadcast lets every client showing this session's row pick the
+		// new recap up. Nothing goes into the transcript: a summary is not
+		// something either side said.
+		if (result.wrote) {
+			this.#services.get<EventService>("events").broadcast({
+				kind: "session-summary-updated",
+				sessionId: live.sessionId,
+			});
+		}
 	}
 
 	/** Push a task-completion summary to connected push channels (huawei
@@ -2699,6 +2747,9 @@ export class DaemonServer {
 				return this.#services
 					.get<SessionPresenceService>("sessionPresence")
 					.presence((params ?? {}) as { sessionId?: unknown });
+			case "session.summary":
+				// 意图摘要：读缓存，或按 `generate` 现场生成一趟再读。
+				return this.#services.get<SummaryService>("summaries").summary(params ?? {});
 			case "sessionStatus.list":
 				return this.#services.get<SessionReadStateService>("sessionReadState").list();
 			case "sessionStatus.mark":

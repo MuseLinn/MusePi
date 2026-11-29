@@ -77,6 +77,7 @@ import type { TodoPhase } from "../tools/todo";
 import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
+import { summarySidecarPath } from "./summary-sidecar";
 import { createExtensionRuntimeTools, RuntimeToolRegistry } from "./plugin-runtime-tools";
 
 /** Stable per-project notes filename (cwd hash). */
@@ -3616,6 +3617,9 @@ export class DaemonSessionHost {
 		// Pause sidecar: a deleted session must not resurrect as paused
 		// (a stale file would freeze a re-created session with the same id).
 		await removeWithRetries(pauseSidecarPath(sessionId, JOURNAL_DIR));
+		// Intent summary: a derived artifact of a transcript that no longer
+		// exists. Left behind, it would answer for a re-created session id.
+		await removeWithRetries(summarySidecarPath(sessionId, JOURNAL_DIR));
 		if (transcriptPath) {
 			// Exact path from the scan (subagent depth-3 transcripts) — the
 			// glob below only reaches depth 2. Absence is fine (adopted

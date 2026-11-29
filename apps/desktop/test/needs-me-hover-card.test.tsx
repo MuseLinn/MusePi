@@ -31,13 +31,17 @@ async function flush(frames = 10): Promise<void> {
 
 type Call = { method: string; params: unknown };
 
-/** 假 RPC：记录调用，按方法返回预设响应。 */
+/** 假 RPC：记录调用，按方法返回预设响应。
+ *
+ *  `session.summary` 默认返回 null：这正是"还没有摘要"的真实状态，卡片据此回落
+ *  到最后一条回复。用一个假对象冒充摘要会让这一组测试变成在测假数据。 */
 function fakeRpc(snapshot: unknown): { rpc: RpcClient; calls: Call[] } {
 	const calls: Call[] = [];
 	const rpc = {
 		request: async (method: string, params?: unknown) => {
 			calls.push({ method, params });
 			if (method === "session.snapshot") return snapshot;
+			if (method === "session.summary") return null;
 			return { ok: true };
 		},
 	} as unknown as RpcClient;

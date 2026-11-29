@@ -1,4 +1,4 @@
-import type { SessionEntry } from "@musepi/pi-wire";
+import type { SessionEntry, SessionSummary } from "@musepi/pi-wire";
 import { finalAssistantText } from "../lib/session-markdown";
 import type { AskRequest } from "./AskCard";
 
@@ -142,19 +142,50 @@ export function collectNeedsMe(snapshot: NeedsMeSnapshot | null, reasonLabel: st
 }
 
 /**
- * 卡片实际持有的形状：一次快照读出来的两段结论。
+ * 概要取哪一句。
  *
- * 快照本身不进 state：entries 一次最多 200 条,而卡只用到最后一条回复。
- * 取出结论就丢掉原文,免得整份快照跟着 React 树挂着。
+ * KiroCrew 的 `pickRecap` 优先用意图摘要里"最近还活着的那个 intent"（title +
+ * progress 拼成一句），没有摘要才回落到会话最后一条回复。这里保持同一条优先级：
+ * 摘要是对这个会话整体在干什么的归纳，回落的最后一条回复只是它缺席时的近似。
+ *
+ * 摘要里的 `progress` 是"现在实际为真的事"，比 title 更能回答"接着要干什么"，
+ * 所以两者都取；`dropped` 之类的中间状态不进摘要（`status` 只有三种），这里只需
+ * 排除不再活跃的意图。
+ */
+export function recapFromSummary(summary: SessionSummary | null): string | null {
+	if (!summary || summary.intents.length === 0) return null;
+	// 落盘时已按"最近触动的在前"排好序，所以第一个就是最近的那个。
+	const live = summary.intents.find(intent => intent.status !== "abandoned");
+	if (!live) return null;
+	const progress = live.progress.filter(Boolean).join(" ");
+	const text = [live.title, progress].filter(Boolean).join("。");
+	return text || null;
+}
+
+/**
+ * 只读快照里本卡不用的部分：entries 一次最多 200 条,KP 级,而卡片只需要
+ * 最后一条助手回复。其余字段(activeTools/projections/…)一律丢掉,免得把
+ * 整份快照挂进 React state。
  */
 export interface NeedsMeView {
 	asks: NeedsMeAsk[];
 	recap: string | null;
 }
 
-export function needsMeView(snapshot: NeedsMeSnapshot | null, reasonLabel: string): NeedsMeView {
+/**
+ * 卡片的概要：有意图摘要就用它，没有才回落到最后一条助手回复。
+ *
+ * 两条来源的形状不同但对这一格的要求一样——一句话说清"它在干什么"。所以这里
+ * 只做选择，不做拼接：拼起来的半摘要半回复读起来像故障。
+ */
+export function needsMeView(
+	snapshot: NeedsMeSnapshot | null,
+	reasonLabel: string,
+	summary?: SessionSummary | null,
+): NeedsMeView {
+	const fromSummary = recapFromSummary(summary ?? null);
 	return {
 		asks: collectNeedsMe(snapshot, reasonLabel),
-		recap: recapSentence(snapshot?.entries),
+		recap: fromSummary ?? recapSentence(snapshot?.entries),
 	};
 }

@@ -102,7 +102,7 @@ import {
 	stringProperty,
 	withTimeout,
 } from "@musepi/pi-utils";
-import type { MessageDisplayContext } from "@musepi/pi-wire";
+import type { MessageDisplayContext, SessionSummary } from "@musepi/pi-wire";
 import { type AdvisorConfig, type AdvisorRuntimeStatus, loadAdvisorTranscriptCosts } from "../advisor";
 import { ASYNC_JOB_MANAGER_SHUTDOWN_REASON, type AsyncJob, AsyncJobManager, type AsyncJobOutput } from "../async";
 import { reset as resetCapabilities } from "../capability";
@@ -237,6 +237,8 @@ import { extractFileMentions, generateFileMentionMessages } from "../utils/file-
 import { normalizeModelContextImages } from "../utils/image-loading";
 import type { InspectImageMode } from "../utils/inspect-image-mode";
 import { resumeCommand } from "../utils/resume-command";
+import type { Turn } from "./summary-transcript";
+import { generateSessionSummary } from "../utils/session-summary-generator";
 import { generateSessionTitle } from "../utils/title-generator";
 import { buildNamedToolChoice, isToolChoiceActive } from "../utils/tool-choice";
 import { normalizeModelContextVideos } from "../utils/video-loading";
@@ -8038,8 +8040,27 @@ export class AgentSession {
 		);
 	}
 
-	async #refreshTitleAfterReplan(context: string, sessionId: string): Promise<void> {
-		const title = await this.generateTitle(context);
+	/**
+	 * 生成这个会话的意图摘要。一次后台调用，永不抛错——摘要是派生物，它失败
+	 * 不该冒到用户那一轮对话里。
+	 *
+	 * 与 {@link generateTitle} 共用 abort 信号（会话卸载即取消），但用
+	 * side-channel 模型而不是 tiny 模型：标题是几个词的抽取，摘要是读完整段
+	 * 转录再切分意图，小模型在这里会自信地编。
+	 */
+	generateSessionSummary(turns: readonly Turn[]): Promise<SessionSummary | null> {
+		return generateSessionSummary(
+			turns,
+			this.#modelRegistry,
+			this.settings,
+			this.sessionId,
+			this.#sideChannelModel(),
+			provider => this.agent.metadataForProvider(provider),
+			this.#titleGenerationAbortController.signal,
+		);
+	}
+
+	async #refreshTitleAfterReplan(context: string, sessionId: string): Promise<void> {		const title = await this.generateTitle(context);
 		if (!title) return;
 		if (this.sessionManager.getSessionId() !== sessionId) return;
 		if (!this.settings.get("title.refreshOnReplan")) return;

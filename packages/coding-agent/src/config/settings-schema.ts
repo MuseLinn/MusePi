@@ -5318,6 +5318,17 @@ export const SETTINGS_SCHEMA = {
 			description: "Refresh generated session titles after todo init replans unless the title was set by the user",
 		},
 	},
+	"session.summary.enabled": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "tasks",
+			group: "Modes",
+			label: "Session Intent Summaries",
+			description:
+				"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it",
+		},
+	},
 
 	// Delegation
 	"task.isolation.mode": {

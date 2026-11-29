@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { collectNeedsMe, needsMeView, recapSentence, splitApprovalPrompt } from "../src/components/needs-me-card";
+import type { SessionSummary } from "@musepi/pi-wire";
+import {
+	collectNeedsMe,
+	needsMeView,
+	recapFromSummary,
+	recapSentence,
+	splitApprovalPrompt,
+} from "../src/components/needs-me-card";
 
 /**
  * 悬浮卡「需要你」区块的数据规则。
@@ -145,5 +152,55 @@ describe("needsMeView", () => {
 		);
 		expect(view.asks).toHaveLength(1);
 		expect(view.recap).toBe("已经跑完了。");
+	});
+});
+
+describe("recap source priority", () => {
+	const intent = (over: Partial<SessionSummary["intents"][number]> = {}) => ({
+		title: "并行调研",
+		initialIntent: "同时开两个聊天",
+		progress: ["第一个已停止", "第二个在排队"],
+		nextSteps: [],
+		ranges: [[1, 4]] as [number, number][],
+		status: "active" as const,
+		verified: null,
+		lastTouchedTurn: 4,
+		originTurn: 1,
+		...over,
+	});
+
+	it("prefers the intent summary over the last reply", () => {
+		// 摘要是对整体的归纳，最后一条回复只是它缺席时的近似。
+		const summary: SessionSummary = { intents: [intent()], constraints: [] };
+		const view = needsMeView({ entries: [message("assistant", "好的。")] }, reasonLabel, summary);
+		expect(view.recap).toBe("并行调研。第一个已停止 第二个在排队");
+	});
+
+	it("falls back to the last reply when there is no summary", () => {
+		const view = needsMeView({ entries: [message("assistant", "只有这条回复。")] }, reasonLabel, null);
+		expect(view.recap).toBe("只有这条回复。");
+	});
+
+	it("skips an abandoned intent and takes the newest live one", () => {
+		// 已放弃的意图不该成为"这个会话在干什么"的答案。
+		const summary: SessionSummary = {
+			intents: [
+				intent({ title: "放弃的那件", status: "abandoned" }),
+				intent({ title: "还在做的", lastTouchedTurn: 3 }),
+			],
+			constraints: [],
+		};
+		expect(recapFromSummary(summary)).toBe("还在做的。第一个已停止 第二个在排队");
+	});
+
+	it("has no recap when every intent was abandoned", () => {
+		expect(recapFromSummary({ intents: [intent({ status: "abandoned" })], constraints: [] })).toBeNull();
+	});
+
+	it("does not stitch a summary and a reply together", () => {
+		// 半摘要半回复读起来像故障，所以两条来源只做选择。
+		const summary: SessionSummary = { intents: [], constraints: [] };
+		const view = needsMeView({ entries: [message("assistant", "最后一句。")] }, reasonLabel, summary);
+		expect(view.recap).toBe("最后一句。");
 	});
 });
