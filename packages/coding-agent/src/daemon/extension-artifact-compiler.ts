@@ -155,6 +155,21 @@ export interface ScrollbarSkinItem {
 	/** Extension entry path that contributed it (identity). */
 	extensionPath: string;
 }
+/** One rail destination contributed by an active extension
+ *  (registerDestination), in the extensions.list wire shape. The GUI merges it
+ *  over its built-in left column by id; `extensionPath` is the identity used to
+ *  drop it when the plugin unloads. `label` is a host translation key and
+ *  `icon` an icon name, so a contributed destination reads like a built-in. */
+export interface ExtensionDestinationItem {
+	id: string;
+	label: string;
+	icon: string;
+	morphIcon?: { idle: string; current: string };
+	panelId?: string;
+	order?: number;
+	/** Extension entry path that contributed it (identity). */
+	extensionPath: string;
+}
 
 /** Raw-extension load cache: entry path → loaded extension (factory runs once
  *  per cache window).
@@ -532,7 +547,7 @@ function declaredComponents(entryPath: string):
  */
 function declaredSurface(
 	entryPath: string,
-	kind: "toolViews" | "widgets" | "statusBar" | "skins",
+	kind: "toolViews" | "widgets" | "statusBar" | "skins" | "destinations",
 ): boolean | undefined {
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
@@ -612,7 +627,10 @@ interface PrebuiltManifest {
 		}>
 	>;
 	/** What each plugin declares, so a collector can skip a plugin with none. */
-	surfaces?: Record<string, { toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean }>;
+	surfaces?: Record<
+		string,
+		{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
+	>;
 }
 
 let prebuiltCache: { at: number; dir: string; manifest: PrebuiltManifest } | undefined;
@@ -1100,6 +1118,49 @@ export async function collectScrollbarSkins(
 				});
 			} catch (err) {
 				console.warn(`extension scrollbar skin skipped (${skin?.id ?? "<unknown>"}):`, err);
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * Collect rail destinations declared by active extension-module entries
+ * (registerDestination), for extensions.list `destinations`. Shares the
+ * load-once cache; a malformed destination is skipped so one bad plugin cannot
+ * empty the left column.
+ */
+export async function collectDestinations(
+	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
+	cwd: string,
+): Promise<ExtensionDestinationItem[]> {
+	const out: ExtensionDestinationItem[] = [];
+	for (const entry of extensions) {
+		if (
+			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
+			entry.state !== "active"
+		)
+			continue;
+		if (declaredSurface(entry.path, "destinations") === false) continue;
+		const extension = await loadExtensionOnce(entry.path, cwd);
+		if (!extension) continue;
+		for (const destination of extension.destinations ?? []) {
+			try {
+				if (!destination || typeof destination.id !== "string" || destination.id.length === 0) continue;
+				if (typeof destination.label !== "string" || destination.label.length === 0) continue;
+				if (typeof destination.icon !== "string" || destination.icon.length === 0) continue;
+				const morph = destination.morphIcon;
+				out.push({
+					id: destination.id,
+					label: destination.label,
+					icon: destination.icon,
+					...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
+					...(destination.panelId ? { panelId: destination.panelId } : {}),
+					...(destination.order !== undefined ? { order: destination.order } : {}),
+					extensionPath: entry.path,
+				});
+			} catch (err) {
+				console.warn(`extension destination skipped (${destination?.id ?? "<unknown>"}):`, err);
 			}
 		}
 	}

@@ -262,6 +262,18 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		domain: "左侧栏目的地贡献（daemon 插件）",
+		anchor: [
+			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/destinations.ts" },
+			"（`ExtensionDestination` / `mergeDestinations`）、",
+			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/extensions/types.ts" },
+			"（`registerDestination` / `ctx.destinations.register`）",
+		],
+		declaration: [
+			"类型与合并是纯函数 `mergeDestinations`；目的地是数据（label/icon/morphIcon/panelId/order）不是渲染代码，宿主 rail 负责三带对齐与悬停预览；经 `extensions.list.destinations` 下发，按 id 合并（后者胜）、`order ?? Number.MAX_SAFE_INTEGER` 决定位置",
+		],
+	},
+	{
 		domain: "Cordis 二级左栏面板",
 		anchor: [
 			{ pkg: "musepi-scheduled-panel", path: "index.ts" },

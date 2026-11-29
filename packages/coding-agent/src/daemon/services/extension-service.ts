@@ -743,6 +743,7 @@ export class ExtensionService implements DaemonService {
 			collectWidgetViews,
 			collectMarkdownBlockViews,
 			collectScrollbarSkins,
+			collectDestinations,
 		} = await import("../extension-artifact-compiler");
 		const components = await collectSlotComponents(
 			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
@@ -785,6 +786,13 @@ export class ExtensionService implements DaemonService {
 			this.#deps.cwd(),
 		);
 		mark("skins");
+		// Rail destinations (registerDestination): the left column merges these
+		// over its built-in destinations by id, so a plugin can add a lane.
+		const destinations = await collectDestinations(
+			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
+			this.#deps.cwd(),
+		);
+		mark("destinations");
 		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
 		const version = componentVersionOf(extensions);
 		if (lightOnly) {
@@ -828,6 +836,7 @@ export class ExtensionService implements DaemonService {
 			markdownBlocks: delivered.markdownBlocks,
 			statusBarSegments,
 			scrollbarSkins,
+			destinations,
 			// Desktop-shell config: enabled/mode/
 			// webUrl read by the compat page + GUI shell.
 			shell: shellCfg,

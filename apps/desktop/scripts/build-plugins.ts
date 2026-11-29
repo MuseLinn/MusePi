@@ -94,7 +94,10 @@ const declarations: Record<string, ManifestDeclaration[]> = {};
 // Which optional surfaces a plugin declares at all. A collector that asks for
 // one of these can skip mounting the plugin when the build says it has none —
 // enumerating an empty set was costing a full module-graph load per plugin.
-const surfaces: Record<string, { toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean }> = {};
+const surfaces: Record<
+	string,
+	{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
+> = {};
 let stamp = 0;
 
 for (const entry of entries) {
@@ -146,6 +149,7 @@ for (const entry of entries) {
 			widgets: /registerWidget\(/.test(source),
 			statusBar: /registerStatusBarSegment\(/.test(source),
 			skins: /registerScrollbarSkin\(/.test(source),
+			destinations: /registerDestination\(/.test(source),
 		};
 		declarations[entryKey] = mergeDeclarations(declarations[entryKey], declared, {
 			relative,
