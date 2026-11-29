@@ -224,8 +224,13 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		domain: "Cordis 会话信息分区",
-		anchor: [{ pkg: "musepi-session-info-plugins", path: "index.ts" }, "（`chat.session-info.plugins`）"],
-		declaration: ["同文件头部；卡片只透传只读读数，插件停用/编译失败时回退内置列表"],
+		anchor: [
+			{ pkg: "musepi-session-info", path: "index.ts" },
+			"（`chat.session-info.plugins` / `.agents` / `.resources`）",
+		],
+		declaration: [
+			"同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，插件/子代理分区停用或编译失败时回退内置实现",
+		],
 	},
 	{
 		domain: "Cordis 会话信息任意分区",
@@ -239,8 +244,8 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	},
 	{
 		domain: "Cordis 会话信息子代理分区",
-		anchor: [{ pkg: "musepi-session-info-agents", path: "index.ts" }, "（`chat.session-info.agents`）"],
-		declaration: ["同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），插件停用或编译失败时回退内置分区"],
+		anchor: [{ pkg: "musepi-session-info", path: "agents/entry.ts" }, "（`chat.session-info.agents`）"],
+		declaration: ["同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区"],
 	},
 	{
 		domain: "Cordis 主题 bundle（滚动条皮肤）",

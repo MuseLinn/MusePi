@@ -36,9 +36,9 @@
 | Cordis 连接器设置页 | `apps/desktop/src/plugins/connectors-settings/index.ts`（`settings.section`，id `connectors`） | 同文件头部；原位接管内置连接器页，停用/编译失败回退 `ConnectorsSection`；页面实现暂由宿主源持有、构建期内联 |
 | Cordis 索引库设置页 | `apps/desktop/src/plugins/index-library/index.ts`（`settings.section`，id `indexes`） | 同文件头部；原位接管内置索引库页，停用/编译失败回退 `IndexesSection` |
 | Cordis 记忆设置页 | `apps/desktop/src/plugins/memory/index.ts`（`settings.section`，id `memory`） | 同文件头部；接管内置记忆设置页，插件缺失或编译失败时宿主回退 `MemorySection` |
-| Cordis 会话信息分区 | `apps/desktop/src/plugins/session-info-plugins/index.ts`（`chat.session-info.plugins`） | 同文件头部；卡片只透传只读读数，插件停用/编译失败时回退内置列表 |
+| Cordis 会话信息分区 | `apps/desktop/src/plugins/session-info/index.ts`（`chat.session-info.plugins` / `.agents` / `.resources`） | 同文件头部；一个包三个分区组件，各自独立启停；卡片只透传只读读数，插件/子代理分区停用或编译失败时回退内置实现 |
 | Cordis 会话信息任意分区 | `apps/desktop/src/components/session-info-card.tsx`（`chat.session-info.<id>` 前缀自动挂载） | 同文件头部；按前缀渲染所有贡献，`chat.session-info.plugins` 保留内置回退，插件新增分区无需宿主改动 |
-| Cordis 会话信息子代理分区 | `apps/desktop/src/plugins/session-info-agents/index.ts`（`chat.session-info.agents`） | 同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），插件停用或编译失败时回退内置分区 |
+| Cordis 会话信息子代理分区 | `apps/desktop/src/plugins/session-info/agents/entry.ts`（`chat.session-info.agents`） | 同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区 |
 | Cordis 主题 bundle（滚动条皮肤） | `apps/desktop/src/plugins/ui-theme/index.ts`（`settings.item.appearance.rail`） | 同文件头部；皮肤目录 `skins.ts`、配方 CSS `skins.css`、外观分区 `settings.tsx` 全归该 bundle；滚动条本身是原生的（`packages/client-core/src/styles/base.css`），停用/编译失败时外观分区消失，`classic` 配方与原生条仍工作 |
 | 滚动条皮肤贡献（daemon 主题插件） | `packages/coding-agent/src/extensibility/extensions/types.ts`（`registerScrollbarSkin` / `ctx.skins.register`） | 类型声明 + `docs/extensions-dev.md` §9.2；皮肤经 `extensions.list.scrollbarSkins` 下发，contributed → imported → built-in 按 id 合并 |
 | Cordis 二级左栏面板 | `apps/desktop/src/plugins/scheduled-panel/index.ts`（`sidebar.panel.scheduled`）、`apps/desktop/src/plugins/capability-panel/index.ts`（`sidebar.panel.capability`）；前缀声明在 `packages/collab-proto/src/extension-slots.ts` | 同文件头部；宿主按 `data-panel` 选面板，插件缺失/编译失败回退内置组件；`task-nav` 与 `capability-nav` 经宿主模块表共享（页面与面板是独立 React 子树）；悬停预览按 rail 按钮的 `panelId` 派发 |

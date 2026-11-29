@@ -1482,18 +1482,18 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "chat.session-info.agents",
-				"source": "apps/desktop/src/plugins/session-info-agents/index.ts",
-				"plugin": "musepi-session-info-agents"
+				"source": "apps/desktop/src/plugins/session-info/agents/entry.ts",
+				"plugin": "(unnamed)"
 			},
 			{
 				"slot": "chat.session-info.plugins",
-				"source": "apps/desktop/src/plugins/session-info-plugins/index.ts",
-				"plugin": "musepi-session-info-plugins"
+				"source": "apps/desktop/src/plugins/session-info/plugins/entry.ts",
+				"plugin": "(unnamed)"
 			},
 			{
 				"slot": "chat.session-info.resources",
-				"source": "packages/coding-agent/src/plugins/style/session-info-resources/index.ts",
-				"plugin": "musepi-session-info-resources"
+				"source": "apps/desktop/src/plugins/session-info/resources/entry.ts",
+				"plugin": "(unnamed)"
 			}
 		]
 	},

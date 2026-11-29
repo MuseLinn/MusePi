@@ -4,13 +4,12 @@ import * as path from "node:path";
 import { collectSlotComponents } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import { assertKnownComponentSlot } from "../../../packages/coding-agent/src/extensibility/extensions/loader";
 import { SESSION_INFO_AGENTS_SLOT } from "../src/lib/slot-host";
-import { apply } from "../src/plugins/session-info-agents";
+import agentsSection from "../src/plugins/session-info/agents/entry";
 
-describe("session-info-agents Cordis plugin", () => {
+describe("session-info / agents component", () => {
 	it("registers the subagent section seat", () => {
 		const seats: { slot: string; moduleUrl: string; label: string }[] = [];
-		apply({
-			setLabel: () => undefined,
+		agentsSection({
 			slots: {
 				register: component => seats.push(component),
 			},
@@ -27,7 +26,7 @@ describe("session-info-agents Cordis plugin", () => {
 				{
 					kind: "plugin-module",
 					state: "active",
-					path: path.join(root, "src/plugins/session-info-agents/index.ts"),
+					path: path.join(root, "src/plugins/session-info/agents/entry.ts"),
 				},
 			],
 			root,

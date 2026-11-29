@@ -1,9 +1,9 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Reveal } from "../../components/Reveal";
-import type { SlotComponentProps } from "../../lib/slot-host";
-import { Icon } from "../../vendor/oc-icons";
+import { Reveal } from "../../../components/Reveal";
+import type { SlotComponentProps } from "../../../lib/slot-host";
+import { Icon } from "../../../vendor/oc-icons";
 
 /**
  * 信息卡「插件」分区(Cordis `chat.session-info.plugins`)。
