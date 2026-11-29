@@ -226,6 +226,31 @@ extLegacyPiLoadTag），onLoad 钩子把它盖到每个相对 import 上，整�
 
 **参考实现**：`examples/extension-component/`（示例）、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`（编译/聚合）、`apps/desktop/src/lib/slot-host.tsx`（渲染）、`ExtensionRunner.reloadExtension` + `AgentSession.reloadExtension`（v2 会话级重载）。
 
+## 6.1 左栏目的地贡献（registerDestination）
+
+插件可以在左侧图标栏贡献一个目的地。目的地是**数据不是组件**：一个 id、一个字面标签、一个图标名、可选的 morph 图标对，以及可选的二级面板 id。rail 的按钮由宿主绘制，所以三条带的对齐、选中态与悬停预览只有一处实现。
+
+```ts
+pi.registerDestination({
+	id: "acme",                    // 与内建目的地同名即接管它
+	label: "Acme",                 // 字面显示文字，不是宿主翻译键
+	icon: "apps-2-ai",             // 宿主图标 sprite 里的名字
+	morphIcon: { idle: "…", current: "…" },  // 可选：morph 的两端
+	panelId: "acme",               // 可选：该目的地拥有的二级面板
+	order: 50,                     // 可选：列内位置，缺省排最后
+});
+```
+
+**合并规则**：内建目的地在前、贡献的在后，按 id 去重——后到的同 id 条目**替换**（接管）前面的，所以插件既能追加一行，也能重塑既有那一行。空 id、空 label、空 icon 在注册时即抛错；空 id 的条目在收集时被丢弃，而不是变成一个点不动的按钮。结果按 `order` 升序排列，`undefined` 排在最后，同序按注册先后。合并由 `mergeDestinations` 一处完成。
+
+**`label` 的解析**：rail 用 `tLoose` 查它——先查运行时注册的翻译，再查当前语言的内建表，都没有时回退为**键本身去掉第一个点之前的部分**。所以 `"Acme"` 原样显示；`"acme.lane"` 显示成 `"lane"`，除非插件为该字符串注册了翻译条目（内建目的地的英文源串本来就有条目）。想让标签出现在中文界面里，就为那条字面串注册翻译。
+
+**与 slots 的分工**：目的地负责**导航**（左侧栏那一列按钮），`sidebar.panel.<destination id>` 负责**那个目的地自己的二级面板**——两者是两件事，可以只注册其一。只注册目的地则悬停浮不出面板、停靠时左列留空；只注册面板则没有入口。面板 id 不是宿主写死的白名单：活动或悬停目的地声明的那个 id 就是 `data-panel` 的值，所以插件目的地可以指向自己的 pane。
+
+**与 `gen-slot-catalog` 的关系**：目的地不是席位，不进槽位目录——`gen-slot-catalog` 不扫 `destinations.register`。插件编译清单会记录 `destinations` 这一可选面（与 `toolViews`、`widgets`、`statusBar`、`skins` 同一张表），声明没有贡献的插件会被 collector 跳过；这张表同时认平铺的 `registerDestination` 与 `ctx.destinations.register` 两种写法。daemon 把这些目的地随 `extensions.list` 下发；较旧的 daemon 不下发该字段时，客户端读作「没有贡献」，照常显示内建目的地。
+
+**启停**：注册属于扩展实例，卸载、热重载与会话关闭时一并释放，重新注册同 id 即覆盖（重载安全）。目的地本身没有内建回退——停用插件或编译失败时那一行消失，宿主不会保留一份离线版本。已经打开的会话不随之丢失（它是普通会话，仍可从「首页」进入）。参考实现：`apps/desktop/src/plugins/bot-lane`（贡献 `bot` 目的地与 `sidebar.panel.bot`）。
+
 ## 7. 扩展 daemon RPC（registerRpc，2026-08-20）
 
 扩展向 daemon 注册 JSON-RPC 方法，GUI 槽位组件经 `extensionCall` prop 回调自己的 daemon 侧逻辑 —— 组件从“展示”变成“可交互”：

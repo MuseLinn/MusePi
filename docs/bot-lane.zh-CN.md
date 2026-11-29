@@ -1,0 +1,129 @@
+---
+layout: default
+title: Bot 通道
+status: living
+summary: bot 会话通道——身份目录、工作目录规则、一个 bot 一条连续对话的契约，以及宿主与访客各自读哪个字段。
+scope:
+  - packages/coding-agent/src/bots
+  - packages/coding-agent/src/daemon/services/bot-service.ts
+  - packages/coding-agent/src/daemon/session-host.ts
+  - packages/coding-agent/src/daemon/session-list-kind.ts
+  - packages/wire/src/index.ts
+  - apps/desktop/src/plugins/bot-lane
+lang: zh-CN
+---
+
+# Bot 通道
+
+[English](bot-lane.md) | 中文
+
+会话通道回答的是「这条会话是什么、归谁」。MusePi 有两条：**coding** 属于一个工作目录，与该目录的其它会话一起分组；**bot** 属于一个具名身份，在自己的工作目录里维持一条连续对话。bot 会话永远不进项目分组，即使它的工作目录本身就是一个项目目录。
+
+通道由 daemon 记录，不由客户端推断。`session.list` 与协同的 `workspace` 帧用同两个字段报同一条事实，桌面外壳与访客端因此不必各自再算一遍。
+
+## 两条通道
+
+| | coding | bot |
+| --- | --- | --- |
+| 会话 `kind` | `coding` | `bot` |
+| 会话 `owner` | `{ kind: "project", id: <cwd> }` | `{ kind: "bot", id: <botId> }` |
+| `agentRole.id` | `coder`（任务子会话 `subagent`；顾问记录 `advisor`） | `bot`，带 bot 的名字 |
+| 会话列表 | 按项目与时间分组 | 该 bot 自己一行；永不进项目分组 |
+| 新建会话 | 一等动作 | 不存在；复用该 bot 已有的会话 |
+| transcript 里的工具卡 | 按 `display.hideToolActivity`（默认显示） | 默认隐藏；失败的调用永远显示 |
+| 工作目录 | 调用方给的 `cwd` | 身份自己的 workspace |
+
+两个字段在历史会话上缺席，在较旧 host 的帧里也缺席。`kind` 缺席按 `coding` 读；`owner` 缺席按该行 `cwd` 的项目归属读。不做迁移：读侧永远给得出答案，写侧只写真实值。
+
+## bot 的身份
+
+一个 bot 是 agent 数据目录下的一个目录：
+
+```
+<agentDir>/bots/<id>/
+  bot.json        机器字段
+  IDENTITY.md     名字、自称、语气
+  SOUL.md         边界与风格
+  USER.md         用户画像
+```
+
+`<agentDir>` 是 agent 数据目录（`~/<PI_CONFIG_DIR 或 .musepi>/agent`，`PI_CODING_AGENT_DIR` 整体覆盖它）。目录名就是身份——每次读写都以调用方给的 id 为准，`bot.json` 里的 `id` 只是副本。id 是单段路径字符 `A-Za-z0-9._-` 且不许以点开头，所以 id 指不到 `bots/` 之外。
+
+`bot.json` 里有 `id`、`name`，以及可选的 `avatar`、`color`、`preset`、`model`、`memoryBank`、`workspace`。`model` 与会话自己的模型字段同一套 `provider/id:effort` 拼写。三份 markdown 逐份读，缺哪份哪份是空串，所以改一份不会牵动另外两份。
+
+`preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；创建路径不应用 `model`、`memoryBank`、`avatar`、`color`，三份人格 markdown 已保存，但尚未装配进系统提示。
+
+### 写身份
+
+`bot.upsert` **整份替换身份**。它只写这次给到的字段，所以省略 `preset`、`model` 或 `workspace` 的调用会把它们清掉。没有字段级 patch：patch 表达不了「清掉这一个」，而每个省略字段都需要一个默认值，那就多了一处知道身份形状的地方。只改一个字段的调用方先用 `bot.get` 读回身份，再整份写回。
+
+服务在写入前校验：id、非空白的 `name`、与 store 读回名单一致的仅字符串可选字段，以及创建路径会接受的 `workspace`——一个永远起不了会话的 bot 不会被造出来。
+
+`bot.delete` 删除身份目录与该 bot 自己的会话，然后停下。工作目录**不动**：它可能指向真实的项目目录，而默认的 `<botWorkspaceRoot>/<id>` 里正是该 bot 被要求保留的文件。正在跑的一轮不会被拆掉——宿主的拆除本身拒绝流式会话，所以轮次进行中的删除不删任何东西。删除一个不存在的 id 返回 `{ ok: false }` 而不是报错。
+
+## bot 的工作目录
+
+工作目录与身份目录分开。在自己的身份目录里干活的 bot 能改写 `bot.json`、自己的预设和工具权限。
+
+- **根目录**：`MUSEPI_BOT_WORKSPACE` 非空白时用它，否则 `<agentDir>/workspace`。
+- **默认目录**：`<根>/<id>`，由创建会话的一方建立；只解析不会创建它。
+- **显式目录**：`bot.json.workspace` 可以指向任何地方，包括某个项目目录。它必须是绝对路径且必须已经存在；相对路径或不存在的目录是请求错误，不会回退到默认值。
+- **拒绝**：`<agentDir>/bots` 内的路径，以及落在 `<agentDir>` 内但不在工作目录根下的路径。两者都被拒绝并报出那个路径——身份树是 bot 唯一绝不能写的地方，而 agent 数据目录里另有它运行时用的预设与工具配置。
+
+`bot.upsert` 在写入时走同一个解析器，所以创建路径会拒绝的工作目录也存不进去。
+
+## 一个 bot 一条连续对话
+
+`session.create { botId }` 对一个 bot 是幂等的：已有会话带有 `owner: { kind: "bot", id }` 时，调用返回该会话的 id 而不是再建一条。判据只有 owner 标记——恰好跑在同一目录里的项目会话不是这个 bot 的。
+
+身份拥有调用方本来可以覆盖的一切：
+
+- 未知的 `botId` 在创建任何东西之前就失败；
+- `cwd` 被拒绝，因为它可能把 bot 放进自己的身份目录；
+- `additionalDirectories` 被拒绝而不是静默丢弃，因为它会给身份拥有的工作目录加一个根；
+- 与身份 `preset` 不一致的 `agentPreset` 被拒绝；空的 bot 预设算作未设，调用方的预设生效。
+
+同一 bot 的两个并发创建共享同一个进行中的 promise，所以双击不会造出两条会话。会话被关掉之后再调 `session.create { botId }` 返回那条已持久化的会话，不是新的。
+
+## 列举与分组
+
+`session.list` 的行带 `kind`、`owner` 与 `agentRole`。bot 的可读名由 **daemon 在列举时**从 `bot.json` 得出，带 3 秒名字缓存，所以客户端从不自己读 store，改名的 bot 在缓存窗口加一次列表刷新内显示新名。读不到名字的行保留通道，只丢名字。
+
+只有 `kind` 与 `owner.kind` 一致的行才算 bot 行。只标了一半的行（两者之一说 `bot`）按 coding 行与 `coder` 角色报出，不做猜测。
+
+`owner.kind` 为 `bot` 的行不参与项目分组，也不参与把已知会话目录变成项目的隐式回填。所以被指到某个项目目录的 bot 不会出现在那个项目里，它的工作目录也不会自成一个项目。
+
+## transcript 的通道
+
+`Transcript` 接受 `lane?: "workbench" | "bot"`（默认 `workbench`）；宿主按正在渲染的行传 `toolLaneOf(agentRole)`。两条通道对「要不要显示工具活动」的答案不同，因为 coding 会话的工具调用就是它的内容，而 bot 的工具调用只是过程：
+
+- bot 通道默认隐藏工具调用卡，即使工作台显示它们；
+- 该通道读自己的偏好 `hideBotToolActivity`，而它在所有已发布配置里都未设：设置界面还没有入口暴露它，所以默认值生效，bot 的 transcript 隐藏工具卡；
+- 失败的调用永远不隐藏——隐藏它会把一个坏掉的步骤变成沉默；
+- 卡片隐藏时不折叠摘要行，因为摘要会变成唯一留下的痕迹，读起来像一张丢失的卡。
+
+## bot RPC
+
+| 方法 | 参数 | 结果 |
+| --- | --- | --- |
+| `bot.list` | `{}` | `BotIdentity[]`，按 id 排序 |
+| `bot.get` | `{ id }` | `BotIdentity \| null` |
+| `bot.upsert` | 一个 `BotIdentity` 形状的对象 | `{ ok: true }` |
+| `bot.delete` | `{ id }` | `{ ok: boolean }` |
+
+该不广播任何东西。需要展示 bot 列表的表面自行轮询，而这条通道唯一横切其它面的读取——`session.list` 行上的名字——按自己的缓存读取 store。
+
+## 桌面通道
+
+内置 `bot-lane` 插件贡献 `bot` 目的地（`panelId: "bot"`，标签键 `rail bots`）与 `sidebar.panel.bot` 槽位。它的面板列出 bot、保持一行选中、启动选中 bot 的对话（`session.create { botId }`）并重命名它（先 `bot.get` 再带整份身份 `bot.upsert`）。列表每 15 秒轮询一次，因为 daemon 什么都不广播。插件如何贡献目的地本身见 `docs/extensions-dev.md`。
+
+两处缺口是现状，不是计划：
+
+- **面板本体还画不出来。** 目的地出现在 rail 上且可选中，但 `gui-side-panel.css` 只把 `home`、`scheduled`、`capability` 三个 pane 提升为可见宽度，`app.tsx` 也只挂载了 scheduled 与 capability 两处贡献——bot 的贡献被取回却从未挂载。
+- **没有创建与删除入口。** bot 通过 `bot.upsert` 创建、通过 `bot.delete` 删除；面板只提供启动与重命名，所以全新配置里这条通道是空的，直到有人直接经 RPC 写入一个 bot。
+
+这条目的地没有内建回退：停用插件或编译失败时入口随之消失。已经打开的 bot 会话是普通会话，仍可从「首页」目的地的会话列表进入。
+
+## 访客端
+
+移动端与网页端访客不读 `session.list`；它们渲染宿主推送的 `workspace` 帧，行类型是 `WorkspaceSessionInfo`。该类型带同样的可选 `kind` 与 `owner`，宿主用喂给 `session.list` 的同一批列填充它们。早于该字段的访客、或早于该字段的宿主，都只是看不到这两项，照旧按 `cwd` 分组。

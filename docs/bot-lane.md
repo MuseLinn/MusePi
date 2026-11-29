@@ -1,0 +1,128 @@
+---
+layout: default
+title: Bot lane
+status: living
+summary: The bot session lane — identity directory, workspace rules, the one-conversation-per-bot contract, and how hosts and guests read it.
+scope:
+  - packages/coding-agent/src/bots
+  - packages/coding-agent/src/daemon/services/bot-service.ts
+  - packages/coding-agent/src/daemon/session-host.ts
+  - packages/coding-agent/src/daemon/session-list-kind.ts
+  - packages/wire/src/index.ts
+  - apps/desktop/src/plugins/bot-lane
+---
+
+# Bot lane
+
+English | [中文](bot-lane.zh-CN.md)
+
+A session lane answers "what kind of session is this, and whose is it". MusePi has two: **coding** is a working directory's session, grouped with the other sessions of that directory; **bot** belongs to a named identity that keeps one continuous conversation in a workspace of its own. A bot session never joins a project group, even when its workspace is a project directory.
+
+The lane is recorded by the daemon, not inferred by clients. `session.list` and the collab `workspace` frame both report it in the same two fields, so the desktop shell and the guest clients agree without each one re-deriving it.
+
+## The two lanes
+
+| | Coding | Bot |
+| --- | --- | --- |
+| Session `kind` | `coding` | `bot` |
+| Session `owner` | `{ kind: "project", id: <cwd> }` | `{ kind: "bot", id: <botId> }` |
+| `agentRole.id` | `coder` (task children: `subagent`; advisor records: `advisor`) | `bot`, with the bot's name |
+| Session list | Grouped by project and time | The bot's own row; never in a project group |
+| New session | A first-class action | Does not exist; the bot's existing session is reused |
+| Tool cards in the transcript | Per `display.hideToolActivity` (shown by default) | Hidden by default; a failed call always shows |
+| Working directory | The caller's `cwd` | The identity's workspace |
+
+Both fields are absent on older sessions and absent from an older host's frames. `kind` absent reads as `coding`; `owner` absent reads as the project owner of the row's `cwd`. Nothing is migrated: readers always resolve an answer, writers only write real values.
+
+## A bot's identity
+
+A bot is a directory under the agent data dir:
+
+```
+<agentDir>/bots/<id>/
+  bot.json        machine fields
+  IDENTITY.md     name, self-reference, tone
+  SOUL.md         boundaries and style
+  USER.md         the user it serves
+```
+
+`<agentDir>` is the agent data directory (`~/<PI_CONFIG_DIR or .musepi>/agent`; `PI_CODING_AGENT_DIR` overrides it outright). The directory name is the identity — every read and write goes through the requested id, and the `id` inside `bot.json` is a copy. An id is one path segment of `A-Za-z0-9._-` and may not start with a dot, so an id can never point outside `bots/`.
+
+`bot.json` carries `id` and `name`, plus the optional `avatar`, `color`, `preset`, `model`, `memoryBank` and `workspace`. `model` uses the same `provider/id:effort` spelling as a session's own model field. The three markdown files are read one at a time and a missing file reads as an empty string, so editing one never disturbs the others.
+
+`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `memoryBank`, `avatar` or `color`, and the three persona markdown files are stored but not yet assembled into the system prompt.
+
+### Writing an identity
+
+`bot.upsert` **replaces the whole identity**. It writes exactly the fields it is handed, so a call that omits `preset`, `model` or `workspace` clears them. There is no field-level patch: a patch cannot express "clear this one", and every omitted field would need a default decided in one more place that knows the identity's shape. A caller changing one field reads the identity with `bot.get` first and sends it back whole.
+
+The service validates before writing: the id and a non-blank `name`, the same string-only optional fields the store reads back, and a `workspace` the create path would accept — a bot that could never start its session is never minted.
+
+`bot.delete` removes the identity directory and the bot's own session, then stops. The workspace is **left alone**: it may be a real project directory, and the default `<botWorkspaceRoot>/<id>` holds exactly the files the bot was told to keep. A running turn is not torn down — the host's own teardown refuses a streaming session, so a delete during a turn leaves the identity and its session intact. Deleting an unknown id answers `{ ok: false }` instead of failing.
+
+## A bot's workspace
+
+The workspace is separate from the identity. A bot that worked inside its own identity directory could rewrite `bot.json`, its preset and its tool permissions.
+
+- **Root**: `MUSEPI_BOT_WORKSPACE` when set to a non-blank value, otherwise `<agentDir>/workspace`.
+- **Default directory**: `<root>/<id>`, created by the session-create path. Resolution alone never creates it.
+- **Explicit directory**: `bot.json.workspace` may point anywhere, including a project directory. It must be an absolute path and it must already exist; a relative path or a missing folder is a request error, not a fallback to the default.
+- **Refusals**: a path inside `<agentDir>/bots`, or inside `<agentDir>` but outside the workspace root. Both are refused with the offending path named, because the identity tree is the one place a bot must never write, and the agent data dir otherwise holds the preset and tool configuration the bot runs with.
+
+`bot.upsert` applies the same resolver at write time, so a workspace the create path would refuse cannot be stored either.
+
+## One conversation per bot
+
+`session.create { botId }` is idempotent for a bot: when a session already carries `owner: { kind: "bot", id }`, the call returns that session's id instead of creating a second one. The owner marking is the only criterion — a project session that happens to run in the same directory is not the bot's.
+
+The identity owns everything the caller could otherwise override:
+
+- an unknown `botId` fails before anything is created;
+- `cwd` is refused, because it could put the bot inside its own identity directory;
+- `additionalDirectories` is refused rather than silently dropped, because it would add a root to the workspace the identity owns;
+- an `agentPreset` that disagrees with the identity's `preset` is refused; an empty bot preset counts as absent, so the caller's preset stands.
+
+Two concurrent creates for the same bot share one in-flight promise, so a double click cannot mint two sessions. A later `session.create { botId }` after the session was closed returns the persisted session, not a new one.
+
+## Listing and grouping
+
+`session.list` rows carry `kind`, `owner` and `agentRole`. The bot's readable name is resolved **daemon-side** at listing time from `bot.json` behind a 3 s name cache, so a client never reads the store itself and a renamed bot shows its new name within the cache window plus one list refresh. A row whose name cannot be read keeps the lane and drops only the name.
+
+A row counts as a bot row only when `kind` and `owner.kind` agree. A half-marked row (one of the two saying `bot`) is reported as a coding row with the `coder` role rather than guessed at.
+
+Rows whose `owner.kind` is `bot` are excluded from project grouping and from the implicit-project backfill that turns known session directories into projects. A bot pointed at a project directory therefore does not appear inside that project, and its workspace does not become a project of its own.
+
+## The transcript's lane
+
+`Transcript` takes `lane?: "workbench" | "bot"` (default `workbench`); the host passes `toolLaneOf(agentRole)` from the row it is rendering. The two lanes answer the tool-activity question differently, because a coding session's tool calls are its content while a bot's are its process:
+
+- the bot lane hides tool call cards by default, even when the workbench shows them;
+- the lane reads its own preference, `hideBotToolActivity`, which is unset in every shipped profile: nothing in settings exposes it yet, so the default stands and a bot transcript hides tool cards;
+- a failed call is never hidden — hiding it would turn a broken step into silence;
+- with cards hidden, consecutive rows are not summarized either, since a summary line would be the only trace left and would read as a missing card.
+
+## Bot RPC
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `bot.list` | `{}` | `BotIdentity[]`, sorted by id |
+| `bot.get` | `{ id }` | `BotIdentity \| null` |
+| `bot.upsert` | one `BotIdentity`-shaped object | `{ ok: true }` |
+| `bot.delete` | `{ id }` | `{ ok: boolean }` |
+
+The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
+
+## The desktop lane
+
+The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one row selected, starts the selected bot's conversation (`session.create { botId }`) and renames it (`bot.get` then `bot.upsert` with the whole identity). The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.
+
+Two gaps are current, not planned:
+
+- **The panel body does not paint yet.** The destination appears in the rail and is selectable, but `gui-side-panel.css` promotes only the `home`, `scheduled` and `capability` panes to a visible width, and `app.tsx` mounts only the scheduled and capability contributions — the bot contribution is fetched and never mounted.
+- **No create or delete affordance.** A bot is created through `bot.upsert` and removed through `bot.delete`; the panel offers only start and rename, so a fresh profile shows an empty lane until a bot is written through the RPC.
+
+There is no built-in fallback for the destination: disabling the plugin or failing its build removes the entry. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
+
+## Guest clients
+
+Mobile and web guests do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A guest that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.
