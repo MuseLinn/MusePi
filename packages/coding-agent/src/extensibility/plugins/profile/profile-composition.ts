@@ -217,8 +217,13 @@ export async function listInstalledBundles(profileDir: string, home: string): Pr
 						version?: string;
 						description?: string;
 						dsh?: { bundle?: { patch?: unknown } };
+						musepi?: { bundle?: { patch?: unknown } };
 					};
-					if (!pkg.name || pkg.dsh?.bundle?.patch === undefined || bundles.has(pkg.name)) continue;
+					// `musepi.bundle.patch` is how a MusePi package declares its own
+					// composition; `dsh.bundle.patch` is the same field a package built
+					// for the DSH ecosystem carries. A package may name either.
+					const declaredPatch = pkg.musepi?.bundle?.patch ?? pkg.dsh?.bundle?.patch;
+					if (!pkg.name || declaredPatch === undefined || bundles.has(pkg.name)) continue;
 					const dir = path.dirname(manifestPath);
 					const inventory = await describeDshBundle(dir);
 					bundles.set(pkg.name, {

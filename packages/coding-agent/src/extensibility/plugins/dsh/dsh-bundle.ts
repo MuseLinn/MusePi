@@ -318,15 +318,24 @@ function isJsExpr(value: unknown): boolean {
  *
  * `null` distinguishes "declares no bundle" from "declares a bundle with an
  * empty list", which would be a package that contributes nothing.
+ *
+ * Two spellings are accepted, and `musepi` wins when a manifest carries both:
+ * `musepi.bundle.patch` is how a MusePi package names its own composition, and
+ * `dsh.bundle.patch` is the same field a package built for the DSH ecosystem
+ * carries. Accepting both is what lets one package be installed either way
+ * without a second reader.
  */
 async function readDeclaredPatchFiles(pluginDir: string): Promise<string[] | null> {
-	let manifest: { dsh?: { bundle?: BundleManifest } };
+	let manifest: {
+		dsh?: { bundle?: BundleManifest };
+		musepi?: { bundle?: BundleManifest };
+	};
 	try {
 		manifest = (await Bun.file(path.join(pluginDir, "package.json")).json()) as typeof manifest;
 	} catch {
 		return null;
 	}
-	const declared = manifest.dsh?.bundle?.patch;
+	const declared = manifest.musepi?.bundle?.patch ?? manifest.dsh?.bundle?.patch;
 	if (typeof declared === "string") return declared.trim() === "" ? [] : [declared];
 	if (Array.isArray(declared)) {
 		return declared.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "");

@@ -59,13 +59,31 @@ function kindLabel(kind: string): string {
 /**
  * The message a discovered entry hands to the composer.
  *
- * It names the plugin and where its source lives rather than describing what to
- * do with it: the agent reads the directory with its own tools, and pre-writing
- * a migration plan here would encode assumptions about another agent's plugin
- * format that this host does not own.
+ * It states the facts the host already resolved — package name, installed
+ * directory, whether it declares a bundle patch and a client half — and asks for
+ * a migration assessment. The reader still opens the source itself; what this
+ * avoids is the agent globbing a profile directory to rediscover a list the
+ * inventory already produced.
  */
 function discoveryPrompt(e: ExtensionItem): string {
-	return `Read the plugins declared by ${e.name} at ${e.path} and tell me which ones can be adapted to MusePi.`;
+	const facts = [
+		`- Package: ${e.name}`,
+		`- Installed at: ${e.path}`,
+		e.version === undefined ? undefined : `- Version: ${e.version}`,
+		e.description === undefined ? undefined : `- Declares: ${e.description}`,
+	]
+		.filter(Boolean)
+		.join("\n");
+	return [
+		`Analyze the DeepSeek Harness plugin below for a possible port to MusePi.`,
+		"",
+		facts,
+		"",
+		"Read its source at that directory, then tell me:",
+		"1. What capability it adds, and which MusePi extension point would carry it (tool, slot, prompt section, host service).",
+		"2. What blocks a direct port — host APIs it imports that MusePi does not provide.",
+		"3. The smallest working port, and what would stay behind.",
+	].join("\n");
 }
 
 function stateLabel(e: ExtensionItem): string {
