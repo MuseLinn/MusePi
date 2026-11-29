@@ -1386,6 +1386,7 @@ export class GuiSessionStore {
 				break;
 			}
 			case "notice":
+			case "notice_dismiss":
 			case "auto_retry_start":
 			case "auto_retry_end":
 			case "auto_compaction_start":

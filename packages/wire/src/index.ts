@@ -474,7 +474,19 @@ export type AgentEvent =
 	| { type: "tool_execution_start"; toolCallId: string; toolName: string; args: unknown; intent?: string }
 	| { type: "tool_execution_update"; toolCallId: string; toolName: string; args: unknown; partialResult: unknown }
 	| { type: "tool_execution_end"; toolCallId: string; toolName: string; result: unknown; isError?: boolean }
-	| { type: "notice"; level: "info" | "warning" | "error"; message: string; source?: string }
+	| {
+			type: "notice";
+			level: "info" | "warning" | "error";
+			message: string;
+			source?: string;
+			/** One-line headline; absent for a message-only daemon notice. */
+			title?: string;
+			/** Technical context: stack, path, reason code. */
+			details?: string;
+			/** Stable identity a producer can retract with `notice_dismiss`. */
+			key?: string;
+	  }
+	| { type: "notice_dismiss"; key: string }
 	| { type: "ttsr_triggered"; rules: WireTtsrRule[] }
 	| { type: "irc_message"; message: WireCustomMessage }
 	| { type: "auto_compaction_start"; reason: string; action: string }

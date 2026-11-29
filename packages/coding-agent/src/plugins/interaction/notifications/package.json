@@ -1,0 +1,43 @@
+{
+	"name": "musepi-notification-tools",
+	"version": "0.7.9",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Publish and retract notifications in the user's notification center.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.md"
+	],
+	"peerDependencies": {
+		"@musepi/musepi-type": "workspace:*",
+		"@musepi/pi-agent-core": "workspace:*",
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@musepi/pi-utils": "workspace:*"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "Notifications",
+		"description": "Send a durable notification to the bell, or retract one whose condition is over.",
+		"icon": "🔔",
+		"extensions": [
+			"./index.ts"
+		],
+		"host": {
+			"readonly": true
+		}
+	}
+}

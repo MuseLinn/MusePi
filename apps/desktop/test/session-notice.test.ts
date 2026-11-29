@@ -70,3 +70,39 @@ describe("sessionNoticeForEvent", () => {
 		});
 	});
 });
+
+describe("rich notices", () => {
+	it("title, details and a producer key travel onto the toast", () => {
+		const action = sessionNoticeForEvent({
+			type: "notice",
+			level: "error",
+			title: "Nightly build failed",
+			message: "3 tests failed",
+			details: "at foo.test.ts:12",
+			key: "build",
+		});
+		if (!action || !("toast" in action)) throw new Error("expected a toast");
+		expect(action.toast.title).toBe("Nightly build failed");
+		expect(action.toast.details).toBe("at foo.test.ts:12");
+		// A producer key is what `notice_dismiss` retracts, so it becomes the
+		// dedupe identity.
+		expect(action.toast.dedupeKey).toBe("notice:build");
+	});
+
+	it("a notice without a key keeps the source-derived identity", () => {
+		const action = sessionNoticeForEvent({
+			type: "notice",
+			level: "info",
+			message: "Collab focus moved",
+			source: "collab",
+		});
+		if (!action || !("toast" in action)) throw new Error("expected a toast");
+		expect(action.toast.title).toBeUndefined();
+		expect(action.toast.dedupeKey).toBe("session:notice:collab");
+	});
+
+	it("a dismiss names the same identity its publish used", () => {
+		const action = sessionNoticeForEvent({ type: "notice_dismiss", key: "build" });
+		expect(action).toEqual({ dismiss: "notice:build" });
+	});
+});

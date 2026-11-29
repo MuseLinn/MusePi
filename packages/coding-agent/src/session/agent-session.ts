@@ -2282,6 +2282,19 @@ export class AgentSession {
 		this.#emit({ type: "notice", level, message, source });
 	}
 
+	/** A notice a producer can retract: `key` names it, and `dismissNotice`
+	 *  removes it from every surface once its condition is over. */
+	emitRichNotice(
+		notice: { level: "info" | "warning" | "error"; title?: string; message: string; details?: string; key?: string },
+		source?: string,
+	): void {
+		this.#emit({ type: "notice", ...notice, source });
+	}
+
+	dismissNotice(key: string): void {
+		this.#emit({ type: "notice_dismiss", key });
+	}
+
 	#recordToolExecutionStart(event: Extract<AgentEvent, { type: "tool_execution_start" }>): void {
 		const data: ToolExecutionStartData = {
 			toolCallId: event.toolCallId,

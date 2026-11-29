@@ -118,6 +118,13 @@ Motion is 200 ms in and 180 ms out. `.gui-motion-off` and `prefers-reduced-motio
 - The OTA `UpdateToast` is not part of this store: it has its own progress/restart state and “revive” behavior.
 - OS notifications and their templates remain in `notify.ts` and Settings → 通知与音效.
 
+
+### Model-published notes
+
+`send_notification` publishes a note the bell keeps (title, body, `details`, `level`, and an optional `key`), and `dismiss_notification` retracts one by that key. They are not `notify_user`: that tool writes a progress row into the transcript and leaves with the turn, which is the wrong place for a condition the reader must still see an hour later.
+
+A keyed note's identity is `notice:<key>`, so `notice_dismiss` retracts exactly the note its `notice` published. The tools ship in `packages/coding-agent/src/plugins/interaction/notifications/` and degrade to a plain `notify` on a host with no rich surface; a host that has no bell at all simply shows the notification the way it shows any other.
+
 ## 7. History and inbox
 
 Beside the visible stack sits a history: the same note, readable after it leaves, openable in full, and still there after a restart.

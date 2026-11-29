@@ -238,14 +238,14 @@
     },
     "packages/client/locale": {
       "name": "@musepi/client-locale",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "react": "catalog:",
       },
     },
     "packages/client/markdown": {
       "name": "@musepi/client-markdown",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/pi-utils": "workspace:*",
         "lucide": "^1.29.0",
@@ -260,21 +260,21 @@
     },
     "packages/client/ui-charts": {
       "name": "@musepi/client-ui-charts",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "react": "catalog:",
       },
     },
     "packages/client/ui-conversation": {
       "name": "@musepi/client-ui-conversation",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
       },
     },
     "packages/client/ui-plugin-market": {
       "name": "@musepi/client-ui-plugin-market",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/client-locale": "workspace:*",
         "@musepi/client-ui-primitives": "workspace:*",
@@ -284,7 +284,7 @@
     },
     "packages/client/ui-primitives": {
       "name": "@musepi/client-ui-primitives",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "lucide-react": "^1.24.0",
         "react": "catalog:",
@@ -292,32 +292,32 @@
     },
     "packages/client/ui-settings": {
       "name": "@musepi/client-ui-settings",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
       },
     },
     "packages/client/ui-shell": {
       "name": "@musepi/client-ui-shell",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
       },
     },
     "packages/client/ui-sidebar": {
       "name": "@musepi/client-ui-sidebar",
-      "version": "0.7.7",
+      "version": "0.7.9",
     },
     "packages/client/ui-slots": {
       "name": "@musepi/client-ui-slots",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "@musepi/collab-proto": "workspace:*",
       },
     },
     "packages/client/ui-status": {
       "name": "@musepi/client-ui-status",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "dependencies": {
         "react": "catalog:",
       },
@@ -382,7 +382,7 @@
     },
     "packages/coding-agent/src/plugins/capabilities/android-emulator": {
       "name": "musepi-android-emulator",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/musepi-type": "workspace:*",
         "@musepi/pi-agent-core": "workspace:*",
@@ -392,7 +392,7 @@
     },
     "packages/coding-agent/src/plugins/capabilities/lsp": {
       "name": "musepi-lsp",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -400,35 +400,35 @@
     },
     "packages/coding-agent/src/plugins/capabilities/tool-debug": {
       "name": "musepi-tool-debug",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/capabilities/tool-eval": {
       "name": "musepi-tool-eval",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/capabilities/tool-github": {
       "name": "musepi-tool-github",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/capabilities/tool-security-scan": {
       "name": "musepi-tool-security-scan",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/delegate/delegation": {
       "name": "musepi-delegation",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -436,28 +436,28 @@
     },
     "packages/coding-agent/src/plugins/delegate/tool-hub": {
       "name": "musepi-tool-hub",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/delegate/tool-task": {
       "name": "musepi-tool-task",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/document/tool-office": {
       "name": "musepi-tool-office",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/fs/file-tools": {
       "name": "musepi-file-tools",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -465,14 +465,24 @@
     },
     "packages/coding-agent/src/plugins/host/desktop-shell": {
       "name": "musepi-desktop-shell",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/interaction/notifications": {
+      "name": "musepi-notification-tools",
+      "version": "0.7.9",
+      "peerDependencies": {
+        "@musepi/musepi-type": "workspace:*",
+        "@musepi/pi-agent-core": "workspace:*",
+        "@musepi/pi-coding-agent": "workspace:*",
+        "@musepi/pi-utils": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/interaction/prompt-suggestion": {
       "name": "musepi-prompt-suggestion",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -480,14 +490,14 @@
     },
     "packages/coding-agent/src/plugins/interaction/tool-ask-user": {
       "name": "musepi-tool-ask-user",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/interaction/tool-notify-user": {
       "name": "musepi-tool-notify-user",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/musepi-type": "workspace:*",
         "@musepi/pi-agent-core": "workspace:*",
@@ -497,7 +507,7 @@
     },
     "packages/coding-agent/src/plugins/io/computer": {
       "name": "musepi-computer",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -505,21 +515,21 @@
     },
     "packages/coding-agent/src/plugins/io/stt": {
       "name": "musepi-stt",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/io/tts": {
       "name": "musepi-tts",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/media/board": {
       "name": "musepi-board",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/musepi-type": "workspace:*",
         "@musepi/pi-agent-core": "workspace:*",
@@ -530,21 +540,21 @@
     },
     "packages/coding-agent/src/plugins/media/tool-cards": {
       "name": "musepi-tool-cards",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/media/tool-inspect-image": {
       "name": "musepi-tool-inspect-image",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/media/visuals": {
       "name": "musepi-visuals",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/musepi-type": "workspace:*",
         "@musepi/pi-agent-core": "workspace:*",
@@ -555,14 +565,14 @@
     },
     "packages/coding-agent/src/plugins/prompt/design-guidance": {
       "name": "musepi-design-guidance",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/host-integrations": {
       "name": "musepi-host-integrations",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -570,77 +580,77 @@
     },
     "packages/coding-agent/src/plugins/prompt/magic-keywords": {
       "name": "musepi-magic-keywords",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/memory-hindsight": {
       "name": "musepi-memory-hindsight",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/memory-mnemopi": {
       "name": "musepi-memory-mnemopi",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/memory-musemem": {
       "name": "musepi-memory-musemem",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/memory-sharpshooter": {
       "name": "musepi-memory-sharpshooter",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/memory-tools": {
       "name": "musepi-memory-tools",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/preset-chat": {
       "name": "musepi-preset-chat",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/preset-creator": {
       "name": "musepi-preset-creator",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/preset-design": {
       "name": "musepi-preset-design",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/product-skills": {
       "name": "musepi-product-skills",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/prompt/skill-filesystem": {
       "name": "musepi-skill-filesystem",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -648,14 +658,14 @@
     },
     "packages/coding-agent/src/plugins/prompt/tool-manage-skill": {
       "name": "musepi-tool-manage-skill",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/runtime/hmr": {
       "name": "musepi-hmr",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -663,126 +673,126 @@
     },
     "packages/coding-agent/src/plugins/runtime/hooks-claude-code": {
       "name": "musepi-hooks-claude-code",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/runtime/hooks-codex": {
       "name": "musepi-hooks-codex",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/runtime/hooks-scripts": {
       "name": "musepi-hooks-scripts",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/runtime/shell-seats": {
       "name": "musepi-shell-seats",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/session/tool-list-secrets": {
       "name": "musepi-tool-list-secrets",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/session/tool-present": {
       "name": "musepi-tool-present",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/session/tool-request-login": {
       "name": "musepi-tool-request-login",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/session/tool-request-secret": {
       "name": "musepi-tool-request-secret",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/session/tool-workflow": {
       "name": "musepi-tool-workflow",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/shell/terminal": {
       "name": "musepi-terminal",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/shell/tool-bash": {
       "name": "musepi-tool-bash",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/style/builtin-themes": {
       "name": "musepi-builtin-themes",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/style/session-info-resources": {
       "name": "musepi-session-info-resources",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/style/stats-pills": {
       "name": "musepi-stats-pills",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/style/task-card-style": {
       "name": "musepi-task-card-style",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/subagent/subagent-claude-code": {
       "name": "musepi-subagent-claude-code",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/subagent/subagent-codebuddy": {
       "name": "musepi-subagent-codebuddy",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/subagent/subagent-codex": {
       "name": "musepi-subagent-codex",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -790,21 +800,21 @@
     },
     "packages/coding-agent/src/plugins/subagent/subagent-kimi-code": {
       "name": "musepi-subagent-kimi-code",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/subagent/subagent-opencode": {
       "name": "musepi-subagent-opencode",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/web/browser": {
       "name": "musepi-browser",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -812,49 +822,49 @@
     },
     "packages/coding-agent/src/plugins/web/mcp-client": {
       "name": "musepi-mcp-client",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/web/tool-connector-catalog": {
       "name": "musepi-tool-connector-catalog",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/web/tool-web": {
       "name": "musepi-tool-web",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/compaction-summary": {
       "name": "musepi-compaction-summary",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/compaction-tiers": {
       "name": "musepi-compaction-tiers",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/context-notes": {
       "name": "musepi-context-notes",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/idle-maintenance": {
       "name": "musepi-idle-maintenance",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
@@ -862,28 +872,28 @@
     },
     "packages/coding-agent/src/plugins/workspace/tool-checkpoint": {
       "name": "musepi-tool-checkpoint",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/tool-knowledge": {
       "name": "musepi-tool-knowledge",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/tool-rewind": {
       "name": "musepi-tool-rewind",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/workspace/tool-todo": {
       "name": "musepi-tool-todo",
-      "version": "0.7.7",
+      "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
       },
@@ -3534,6 +3544,8 @@
     "musepi-memory-sharpshooter": ["musepi-memory-sharpshooter@workspace:packages/coding-agent/src/plugins/prompt/memory-sharpshooter"],
 
     "musepi-memory-tools": ["musepi-memory-tools@workspace:packages/coding-agent/src/plugins/prompt/memory-tools"],
+
+    "musepi-notification-tools": ["musepi-notification-tools@workspace:packages/coding-agent/src/plugins/interaction/notifications"],
 
     "musepi-preset-chat": ["musepi-preset-chat@workspace:packages/coding-agent/src/plugins/prompt/preset-chat"],
 
