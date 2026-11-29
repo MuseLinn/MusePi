@@ -1454,6 +1454,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"replaceRisk": "shadows-shipped-ui",
 		"occupants": [
 			{
+				"slot": "sidebar.panel.bot",
+				"source": "apps/desktop/src/plugins/bot-lane/index.ts",
+				"plugin": "musepi-bot-lane"
+			},
+			{
 				"slot": "sidebar.panel.capability",
 				"source": "apps/desktop/src/plugins/capability-panel/index.ts",
 				"plugin": "musepi-capability-panel"

@@ -1,0 +1,13 @@
+{
+	"name": "musepi-bot-lane",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned bot lane: the rail destination and second-tier panel for bot identities.",
+	"type": "module",
+	"musepi": {
+		"icon": "\u25a3",
+		"label": "MusePi Bot Lane",
+		"description": "Bot lane rail destination and second-tier panel: bot list, start chat and rename.",
+		"extensions": ["./index.ts"]
+	}
+}

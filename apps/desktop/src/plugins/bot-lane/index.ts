@@ -1,0 +1,55 @@
+/**
+ * 能力缝声明（索引：docs/capability-seams.md「Cordis 二级左栏面板」）：
+ * - 名称+ns：`bot-lane` 桌面 Cordis 插件、`sidebar.panel.bot` 前缀席位，
+ *   并以 `destinations.register` 贡献 rail 目的地 `bot`（`panelId: "bot"`）。
+ * - 输入：宿主共享的 rpc 桥（`bot.list` / `bot.get` / `bot.upsert` /
+ *   `session.create`）、`data-panel` 显隐权威、keeper 上的 `--gui-side-w` 宽度变量。
+ * - 输出：左侧栏一个 bot 目的地与其二级面板——bot 列表、选中态、开始/重命名动作；
+ *   对话本身仍走既有会话页，面板不画 transcript。
+ * - 生命周期：随插件 fiber 与槽位挂载/卸载；面板内选中与错误态在目的地切换和
+ *   hover-peek 期间因宿主常驻挂载而保留（与 scheduled / capability 同形）。
+ * - 启停：**没有内建回退**。父插件停用或编译失败时目的地随之消失——bot 通道
+ *   的入口就是这条插件，宿主不保留一份离线版本（`capability` 有内建面板可退，
+ *   bot 没有）。已打开的 bot 会话不随之丢失：它是普通会话，经「首页」目的地
+ *   的会话列表重新进入。
+ * - 冲突：不注册第二个 rail 目的地，不在会话页内复制 bot 列表；面板只发动作，
+ *   bot 身份的写入归 `bot.upsert` 一条路径。
+ * - 检视入口：本目录与 `test/bot-lane-plugin.test.tsx`。
+ */
+interface BotLanePluginApi {
+	readonly destinations: {
+		register(destination: {
+			id: string;
+			label: string;
+			icon: string;
+			morphIcon?: { idle: string; current: string };
+			panelId?: string;
+			order?: number;
+		}): void;
+	};
+	readonly slots: {
+		register(component: { slot: string; moduleUrl: string; label: string; availability?: string }): void;
+	};
+	setLabel(label: string): void;
+}
+
+export const name = "musepi-bot-lane";
+export const inject = [] as const;
+export const provide = [] as const;
+
+export function apply(ctx: BotLanePluginApi): void {
+	// Literal display text, not a translation key: a plugin label with no dot
+	// resolves to itself, so no host dictionary has to know the bot lane.
+	ctx.destinations.register({
+		id: "bot",
+		label: "Bot",
+		icon: "robot",
+		panelId: "bot",
+		order: 50,
+	});
+	ctx.slots.register({
+		slot: "sidebar.panel.bot",
+		moduleUrl: "./panel.tsx",
+		label: "Bots",
+	});
+}

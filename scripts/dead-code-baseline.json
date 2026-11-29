@@ -164,6 +164,8 @@
 	"exports apps/desktop/src/lib/voice.ts voiceAvailable",
 	"exports apps/desktop/src/lib/workspace-projects.ts renameProject",
 	"exports apps/desktop/src/lib/workspace-roots.ts createRootSelectionStore",
+	"exports apps/desktop/src/plugins/bot-lane/index.ts inject",
+	"exports apps/desktop/src/plugins/bot-lane/index.ts provide",
 	"exports apps/desktop/src/plugins/browser-ui/index.ts inject",
 	"exports apps/desktop/src/plugins/browser-ui/index.ts name",
 	"exports apps/desktop/src/plugins/browser-ui/index.ts provide",
