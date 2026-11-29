@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import "./transcript-dom-shim";
 import { isBranchFormingEntry, msgText, Transcript } from "../src/components/transcript/Transcript";
+import type { ToolLane } from "../src/components/transcript/tool-activity-policy";
 import { t } from "../src/i18n/index.js";
 import type { ActiveTool } from "../src/lib/client";
 
@@ -41,6 +42,23 @@ function committedAssistantToolCall(): SessionEntry {
 			timestamp: 1,
 		},
 	};
+}
+
+function failedToolResult(): SessionEntry {
+	return {
+		type: "message",
+		id: "tool-result-failed",
+		parentId: null,
+		timestamp: "2026-07-09T00:00:01Z",
+		message: {
+			role: "toolResult",
+			toolCallId: TOOL_CALL_ID,
+			toolName: TOOL_NAME,
+			content: [{ type: "text", text: "exit 1" }],
+			isError: true,
+			timestamp: 2,
+		},
+	} as unknown as SessionEntry;
 }
 
 function activeTool(): ActiveTool {
@@ -131,6 +149,7 @@ function renderTranscript(props: {
 	streaming?: boolean;
 	roundDurations?: ReadonlyMap<number, number>;
 	hideToolActivity?: boolean;
+	lane?: ToolLane;
 	showTokenUsage?: boolean;
 	collapseCompacted?: boolean;
 	colorBlind?: boolean;
@@ -150,6 +169,7 @@ function renderTranscript(props: {
 			working={props.working}
 			roundDurations={props.roundDurations}
 			hideToolActivity={props.hideToolActivity}
+			lane={props.lane}
 			showTokenUsage={props.showTokenUsage}
 			collapseCompacted={props.collapseCompacted}
 			colorBlind={props.colorBlind}
@@ -890,6 +910,28 @@ describe("hiding tool activity never hides a failure", () => {
 	it("shows both when the setting is off", () => {
 		const html = renderTranscript({ entries: callAndResult(true), working: false, hideToolActivity: false });
 		expect(html).toContain("command failed");
+	});
+});
+
+describe("Transcript lane policy (bot lane hides its own tool activity)", () => {
+	it("hides tool cards in the bot lane even when the workbench shows them", () => {
+		const html = renderTranscript({
+			entries: [committedAssistantToolCall()],
+			working: false,
+			hideToolActivity: false,
+			lane: "bot",
+		});
+		expect(html).not.toContain(TOOL_NAME);
+	});
+
+	it("keeps a failed tool card in the bot lane", () => {
+		const html = renderTranscript({
+			entries: [committedAssistantToolCall(), failedToolResult()],
+			working: false,
+			hideToolActivity: false,
+			lane: "bot",
+		});
+		expect(html).toContain(TOOL_NAME);
 	});
 });
 

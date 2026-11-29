@@ -308,6 +308,7 @@ export function SubagentSessionView(props: {
 					<>
 						<Transcript
 							compact
+							lane="workbench"
 							entries={entries}
 							stream={null}
 							streamDone={false}

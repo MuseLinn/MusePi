@@ -74,7 +74,7 @@ import {
 } from "./sticky-user-message";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
-import { type ToolActivityPolicy, toolActivityPolicy } from "./tool-activity-policy";
+import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
 import {
 	AdvisorBlock,
 	type AdvisorNote,
@@ -309,6 +309,9 @@ export interface TranscriptProps {
 	/** The bot lane's own answer to the same question. Unset hides the bot
 	 *  lane's tool activity; the workbench lane is unaffected. */
 	hideBotToolActivity?: boolean;
+	/** Which lane this transcript belongs to (default `workbench`). The host
+	 *  knows the session's kind; the transcript does not. */
+	lane?: ToolLane;
 	/** How many recent rows a RUNNING turn keeps visible; earlier ones fold
 	 *  into a "+N more" line. 0 (default) = unlimited — watching the agent work
 	 *  is the transcript. */
@@ -1498,6 +1501,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		taskCardStyle = "swarm",
 		hideToolActivity = false,
 		hideBotToolActivity,
+		lane = "workbench",
 		liveActivityRows = 0,
 		sessionKey,
 		showTokenUsage = false,
@@ -1555,11 +1559,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// the FULL entries (not the windowed slice): a reply whose user message
 	// scrolled out of the window still retries correctly.
 	/** One resolved answer for every tool row: cards hidden, summaries on/off,
-	 *  failures always kept. `bot` reads its own switch once that lane exists;
-	 *  until then both lanes resolve from the same preferences. */
+	 *  failures always kept. Each lane reads its own switch; the bot lane's
+	 *  default is hidden. */
 	const toolPolicy = useMemo(
-		() => toolActivityPolicy({ hideToolActivity, hideBotToolActivity, toolCallSummary }),
-		[hideToolActivity, hideBotToolActivity, toolCallSummary],
+		() => toolActivityPolicy({ hideToolActivity, hideBotToolActivity, toolCallSummary }, lane),
+		[hideToolActivity, hideBotToolActivity, toolCallSummary, lane],
 	);
 
 	const retryTargets = useMemo(() => {

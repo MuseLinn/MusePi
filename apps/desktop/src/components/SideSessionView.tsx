@@ -312,6 +312,7 @@ function SideSessionBody({
 				<div ref={bodyRef} className="gui-side-session-body">
 					<Transcript
 						compact
+						lane="workbench"
 						entries={snap.entries}
 						stream={null}
 						streamDone={false}

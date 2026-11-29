@@ -3875,6 +3875,10 @@ export function ChatView({
 																	hideToolActivity={
 																		displaySettings["display.hideToolActivity"] === true
 																	}
+																	/* The lane comes from the daemon's listing row
+																	 * (`agentRole`, read by `useAgentIdentity`): a bot
+																	 * session hides its own tool activity. */
+																	lane={agentRole.id === "bot" ? "bot" : "workbench"}
 																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
 																	collapseCompacted={
 																		displaySettings["display.collapseCompacted"] === true
