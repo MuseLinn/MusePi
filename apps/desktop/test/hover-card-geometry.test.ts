@@ -356,11 +356,12 @@ afterAll(async () => {
 }, 60_000);
 
 describe("session hover card geometry", () => {
-	test("reads the recipe's box: 288px, the shared padding, xs rows", async () => {
+	test("reads the recipe's box: 360px, the shared padding, xs rows", async () => {
 		await mount(SESSION_CARD);
 		const geometry = await readCard(".gui-session-hover-card");
-		// Width is the session card's own difference (long titles).
-		expect(geometry.cardWidth).toBe(288);
+		// Width is the session card's own difference: 360px since the card grew
+		// a needs-you block (an approval shows a full command, not a label).
+		expect(geometry.cardWidth).toBe(360);
 		// Padding, row box and icon come from `.gui-hover-card`, not the card.
 		expect(geometry.paddingTop).toBe(12);
 		expect(geometry.paddingRight).toBe(14);
@@ -479,24 +480,20 @@ describe("session hover card geometry", () => {
 	});
 
 	/**
-	 * Two separate guarantees, each asserted by the method that can actually
-	 * observe it:
+	 * 卡片从只读浮层改为可交互浮层（2026-11-29）时,这条契约被有意反转。
+	 * 它仍然断言同一件事——"行是不是点得动、卡能不能接收指针"——只是现在
+	 * 的答案是反的,而两边都各有理由:
 	 *
-	 *  1. **The declared rule.** No `.gui-hover-card-row--action` on any session
-	 *     row, and the row paints transparent at rest. Read from computed style.
-	 *  2. **The state really cannot arrive.** The card computes
-	 *     `pointer-events: none`, so the pointer never targets anything inside it
-	 *     and no `:hover` rule could match even if one were declared. This is the
-	 *     guarantee, not a `:hover` probe.
+	 *  1. **行仍然不可点。** 会话卡的 `gui-hover-card-row` 依旧是只读事实行,
+	 *     没有 `--action`、没有底色。放开指针不等于给行加动作。
+	 *  2. **卡片必须能接收指针。** 「需要你」里的批准/拒绝与快捷回复是真实
+	 *     按钮,`pointer-events: none` 会让它们永远点不到。这一条也防回归:
+	 *     谁把只读时期那行 CSS 改回来,测试就会红。
 	 *
-	 * `Element.matches(":hover")` is deliberately NOT used: under puppeteer's
-	 * synthetic pointer it never returns true, even for a control whose
-	 * background demonstrably changed to the `:hover` rule, so an assertion
-	 * built on it cannot fail for the reason it claims. The action-row half of
-	 * the contrast (a wash DOES appear when the state is forced) is proved with
-	 * CDP `CSS.forcePseudoState` in the project suite.
+	 * `Element.matches(":hover")` 依旧不用:puppeteer 的合成指针下它从不为真,
+	 * 断言会失效而原因看不出来。
 	 */
-	test("read-only session rows declare no wash, and the card cannot take the pointer", async () => {
+	test("rows stay read-only, but the card itself takes the pointer", async () => {
 		await mount(SESSION_CARD);
 		const state = await page.evaluate(() => {
 			const card = document.querySelector<HTMLElement>(".gui-session-hover-card")!;
@@ -508,15 +505,14 @@ describe("session hover card geometry", () => {
 				})),
 			};
 		});
-		// (1) The declared rule: no action modifier, transparent fill.
+		// (1) Fact rows keep no hit area of their own.
 		expect(state.rows.length).toBe(3);
 		for (const row of state.rows) {
 			expect(row.action).toBe(false);
 			expect(row.background === "rgba(0, 0, 0, 0)" || row.background === "transparent").toBe(true);
 		}
-		// (2) The real guarantee: the card is pointer-transparent, so nothing
-		// inside it can ever be targeted — a wash could not appear.
-		expect(state.cardPointerEvents).toBe("none");
+		// (2) The card is an interactive surface now: its buttons live inside it.
+		expect(state.cardPointerEvents).toBe("auto");
 	});
 });
 

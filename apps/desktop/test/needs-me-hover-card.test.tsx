@@ -1,0 +1,227 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it } from "bun:test";
+import { t } from "@musepi/client-core";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { reportSessionHover, SessionHoverCard } from "../src/components/SessionHoverCard";
+import type { RpcClient } from "../src/lib/rpc";
+
+/**
+ * 悬浮卡「需要你」区块的行为契约。
+ *
+ * 这组测试钉的是"点下去会发生什么",不是"有没有渲染出按钮":批准打的是不是
+ * 目标会话、终态是不是就地显示、换行时上一行的结果会不会串到下一行。这三件
+ * 都是靠肉眼看截图发现不了的。
+ */
+
+const mounted = new Set<Root>();
+
+afterEach(async () => {
+	for (const root of mounted) await act(async () => root.unmount());
+	mounted.clear();
+	document.body.innerHTML = "";
+	window.localStorage.clear();
+});
+
+async function flush(frames = 10): Promise<void> {
+	await act(async () => {
+		for (let index = 0; index < frames; index++) await Bun.sleep(10);
+	});
+}
+
+type Call = { method: string; params: unknown };
+
+/** 假 RPC：记录调用，按方法返回预设响应。 */
+function fakeRpc(snapshot: unknown): { rpc: RpcClient; calls: Call[] } {
+	const calls: Call[] = [];
+	const rpc = {
+		request: async (method: string, params?: unknown) => {
+			calls.push({ method, params });
+			if (method === "session.snapshot") return snapshot;
+			return { ok: true };
+		},
+	} as unknown as RpcClient;
+	return { rpc, calls };
+}
+
+const anchor = new DOMRect(10, 10, 200, 24);
+
+async function hover(options: {
+	snapshot?: unknown;
+	needsYou?: boolean;
+	onQuickReply?: (sessionId: string, text: string) => void;
+	id?: string;
+}): Promise<{ calls: Call[]; card: HTMLElement }> {
+	const { rpc, calls } = fakeRpc(options.snapshot ?? { entries: [], pendingApprovals: [], pendingAsks: [] });
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	mounted.add(root);
+	await act(async () =>
+		root.render(
+			<SessionHoverCard
+				meta={new Map()}
+				rpc={rpc}
+				{...(options.onQuickReply ? { onQuickReply: options.onQuickReply } : {})}
+			/>,
+		),
+	);
+	await act(async () => {
+		reportSessionHover({
+			id: options.id ?? "s1",
+			label: "并行调研与大纲会话",
+			forked: false,
+			parentLabel: null,
+			timestamp: new Date().toISOString(),
+			needsYou: options.needsYou ?? true,
+			anchor,
+		});
+		await Bun.sleep(420);
+	});
+	await flush();
+	const card = document.querySelector<HTMLElement>(".gui-session-hover-card");
+	if (!card) throw new Error("hover card did not render");
+	return { calls, card };
+}
+
+const APPROVAL_SNAPSHOT = {
+	entries: [
+		{
+			type: "message",
+			id: "m1",
+			timestamp: new Date().toISOString(),
+			message: { role: "assistant", content: [{ type: "text", text: "第二个大纲任务还在排队。" }] },
+		},
+	],
+	pendingApprovals: [
+		{
+			requestId: "req-1",
+			tool: "bash",
+			prompt: ["Allow tool: bash", "Command: git worktree add ../outline -b feat/outline"].join("\n"),
+		},
+	],
+	pendingAsks: [],
+};
+
+describe("needs-me card", () => {
+	it("renders the recap sentence above the pending ask", async () => {
+		const { card } = await hover({ snapshot: APPROVAL_SNAPSHOT });
+		expect(card.textContent).toContain(t("general.needsMeRecap"));
+		expect(card.textContent).toContain("第二个大纲任务还在排队。");
+		expect(card.textContent).toContain(t("general.needsMeTitle"));
+	});
+
+	it("shows the exact command, never a summary", async () => {
+		const { card } = await hover({ snapshot: APPROVAL_SNAPSHOT });
+		expect(card.querySelector(".gui-needs-ask-detail")?.textContent).toBe(
+			"Command: git worktree add ../outline -b feat/outline",
+		);
+	});
+
+	it("approves against the hovered session, not a selected one", async () => {
+		const { calls, card } = await hover({ snapshot: APPROVAL_SNAPSHOT, id: "target-9" });
+		const approve = [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+			button.textContent?.includes(t("settings.approve")),
+		);
+		expect(approve).toBeDefined();
+		await act(async () => {
+			approve?.click();
+			await Bun.sleep(20);
+		});
+		const call = calls.find(entry => entry.method === "tool.approve");
+		// 会话 id 与 requestId 都必须来自被悬停的那一行——这是整张卡能在不打开
+		// 会话的前提下处理请求的全部依据。
+		expect(call?.params).toEqual({ sessionId: "target-9", requestId: "req-1" });
+	});
+
+	it("turns the row into Approved in place, with no reload", async () => {
+		const { card } = await hover({ snapshot: APPROVAL_SNAPSHOT });
+		const approve = [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+			button.textContent?.includes(t("settings.approve")),
+		);
+		await act(async () => {
+			approve?.click();
+			await Bun.sleep(20);
+		});
+		await flush();
+		expect(card.textContent).toContain(t("general.needsMeApproved"));
+		// 终态之后不该还留着可点的批准按钮。
+		const stillApprovable = [...card.querySelectorAll<HTMLButtonElement>("button")].some(button =>
+			button.textContent?.includes(t("settings.approve")),
+		);
+		expect(stillApprovable).toBe(false);
+	});
+
+	it("denies against the same addressing", async () => {
+		const { calls, card } = await hover({ snapshot: APPROVAL_SNAPSHOT });
+		const deny = [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+			button.textContent?.includes(t("settings.deny")),
+		);
+		await act(async () => {
+			deny?.click();
+			await Bun.sleep(20);
+		});
+		expect(calls.find(entry => entry.method === "tool.deny")?.params).toEqual({
+			sessionId: "s1",
+			requestId: "req-1",
+		});
+	});
+
+	it("offers no buttons for a question: it needs the session", async () => {
+		const { card } = await hover({
+			snapshot: {
+				entries: [],
+				pendingApprovals: [],
+				pendingAsks: [
+					{
+						requestId: "q1",
+						title: "用哪个分支名？",
+						options: ["a", "b"],
+						multi: false,
+						mode: "select",
+						questions: null,
+					},
+				],
+			},
+		});
+		expect(card.querySelector('[data-kind="question"]')).not.toBeNull();
+		expect(card.textContent).toContain(t("general.needsMeAnswerInSession"));
+		expect(card.querySelector('[data-kind="question"] button')).toBeNull();
+	});
+
+	it("sends a quick reply to the hovered session", async () => {
+		const sent: Array<{ sessionId: string; text: string }> = [];
+		const { card } = await hover({
+			snapshot: APPROVAL_SNAPSHOT,
+			id: "target-7",
+			onQuickReply: (sessionId, text) => sent.push({ sessionId, text }),
+		});
+		const input = card.querySelector<HTMLTextAreaElement>(".gui-needs-reply-input");
+		expect(input).not.toBeNull();
+		await act(async () => {
+			if (!input) return;
+			// React 自己跟踪受控值,所以走它的 onChange prop 才是真的"用户输入"。
+			// happy-dom 下原生 value setter + input 事件不会让 React 更新 state。
+			const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+			const props = propsKey
+				? (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey]
+				: undefined;
+			if (!props?.onChange) throw new Error("reply box has no React onChange handler");
+			input.value = "先跑 research 那条";
+			props.onChange({ target: input, currentTarget: input });
+		});
+		await flush();
+		const send = card.querySelector<HTMLButtonElement>(".gui-needs-reply-send");
+		await act(async () => {
+			send?.click();
+			await Bun.sleep(20);
+		});
+		expect(sent).toEqual([{ sessionId: "target-7", text: "先跑 research 那条" }]);
+	});
+
+	it("fetches nothing for a session that owes nothing", async () => {
+		const { calls } = await hover({ needsYou: false, snapshot: APPROVAL_SNAPSHOT });
+		// 不欠东西的行不该为一张卡付一次 RPC——而且明细段也不该出现。
+		expect(calls.some(entry => entry.method === "session.snapshot")).toBe(false);
+	});
+});

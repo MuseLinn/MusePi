@@ -1,5 +1,5 @@
 import { t, useArchivedSessions } from "@musepi/client-core";
-import type { SessionDirectoryInfo, WorkspaceProject } from "@musepi/pi-wire";
+import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
 	Archive as ArchiveIconData,
 	ArchiveRestore as ArchiveRestoreIconData,
@@ -153,6 +153,7 @@ export function SessionSidebar({
 	onOpenRemoteDisclaimer,
 	onOpenShortcuts,
 	onRenameSession,
+	onQuickReply,
 	onOpenSearch,
 	onOpenMiniChat,
 	collapsed,
@@ -193,6 +194,9 @@ export function SessionSidebar({
 			agentPreset?: string;
 			/** 子代理数（session.list agentCount）—— >0 的会话行出现展开 chevron。 */
 			agentCount?: number;
+			/** 结构化会话状态（`session.list` 行自带）——「需要你」标记与悬浮卡
+			 *  明细的判据都在它的两个计数上。 */
+			presence?: SessionPresence;
 		}
 	>;
 	selectedId: string | null;
@@ -216,6 +220,8 @@ export function SessionSidebar({
 	onOpenShortcuts?(): void;
 	/** Persist a user-set session title (daemon session.rename). */
 	onRenameSession?(sessionId: string, title: string): void;
+	/** 悬浮卡的快捷回复：把一句话发进目标会话，不要求它是当前选中的那个。 */
+	onQuickReply?(sessionId: string, text: string): void;
 	/** Open the app-level command palette (⌘K / sidebar 搜索). */
 	onOpenSearch(): void;
 	collapsed: boolean;
@@ -696,6 +702,20 @@ export function SessionSidebar({
 			),
 		[sessionMeta],
 	);
+	// 欠用户东西的会话：待审批 / 待回答 / 待回复。判据是 presence 的两个计数
+	// ——daemon 已经把它们算成 phase 了(GUI 侧不再自己推)。行标记与悬浮卡
+	// 是否去拉明细都读这一个集合。
+	const needsYouIds = useMemo(
+		() =>
+			new Set(
+				[...sessionMeta.entries()]
+					.filter(
+						([, meta]) => (meta.presence?.pendingApprovals ?? 0) + (meta.presence?.pendingQuestions ?? 0) > 0,
+					)
+					.map(([id]) => id),
+			),
+		[sessionMeta],
+	);
 
 	const deleteArchived = useCallback(
 		async (id: string): Promise<void> => {
@@ -919,6 +939,7 @@ export function SessionSidebar({
 				onContextMenu={openSessionCtx}
 				pausedIds={pausedIds}
 				workingIds={workingIds}
+				needsYouIds={needsYouIds}
 				statuses={statuses}
 				manualTags={manualTags}
 				emojis={sessionEmoji}
@@ -1593,6 +1614,7 @@ export function SessionSidebar({
 														onContextMenu={openSessionCtx}
 														pausedIds={pausedIds}
 														workingIds={workingIds}
+														needsYouIds={needsYouIds}
 														statuses={statuses}
 														manualTags={manualTags}
 														emojis={sessionEmoji}
@@ -1612,6 +1634,7 @@ export function SessionSidebar({
 												failed={failed}
 												pausedIds={pausedIds}
 												workingIds={workingIds}
+												needsYouIds={needsYouIds}
 												statuses={statuses}
 												manualTags={manualTags}
 												emojis={sessionEmoji}
@@ -1661,6 +1684,7 @@ export function SessionSidebar({
 																onContextMenu={openSessionCtx}
 																pausedIds={pausedIds}
 																workingIds={workingIds}
+																needsYouIds={needsYouIds}
 																statuses={statuses}
 																manualTags={manualTags}
 																emojis={sessionEmoji}
@@ -1920,6 +1944,7 @@ export function SessionSidebar({
 																			failed={failed}
 																			pausedIds={pausedIds}
 																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
 																			statuses={statuses}
 																			manualTags={manualTags}
 																			emojis={sessionEmoji}
@@ -1952,6 +1977,7 @@ export function SessionSidebar({
 																failed={failed}
 																pausedIds={pausedIds}
 																workingIds={workingIds}
+																needsYouIds={needsYouIds}
 																statuses={statuses}
 																manualTags={manualTags}
 																emojis={sessionEmoji}
@@ -1979,6 +2005,7 @@ export function SessionSidebar({
 												onContextMenu={openSessionCtx}
 												pausedIds={pausedIds}
 												workingIds={workingIds}
+												needsYouIds={needsYouIds}
 												statuses={statuses}
 												manualTags={manualTags}
 												emojis={sessionEmoji}
@@ -2054,6 +2081,7 @@ export function SessionSidebar({
 										failed={failed}
 										pausedIds={pausedIds}
 										workingIds={workingIds}
+										needsYouIds={needsYouIds}
 										statuses={statuses}
 										manualTags={manualTags}
 										emojis={sessionEmoji}
@@ -2071,6 +2099,7 @@ export function SessionSidebar({
 										failed={failed}
 										pausedIds={pausedIds}
 										workingIds={workingIds}
+										needsYouIds={needsYouIds}
 										statuses={statuses}
 										manualTags={manualTags}
 										emojis={sessionEmoji}
@@ -2584,7 +2613,12 @@ export function SessionSidebar({
 			 *  report through the module bus (SessionHoverCard.tsx), the card
 			 *  portals to document.body so the sidebar's glass/transform
 			 *  ancestors can't hijack its fixed positioning. */}
-			<SessionHoverCard meta={sessionMeta} modeCatalog={modeCatalog} />
+			<SessionHoverCard
+				meta={sessionMeta}
+				modeCatalog={modeCatalog}
+				rpc={rpc ?? null}
+				{...(onQuickReply ? { onQuickReply } : {})}
+			/>
 		</aside>
 	);
 }
