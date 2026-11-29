@@ -2,7 +2,6 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../../vendor/oc-icons";
 
 /** Enter/exit timing. The enter is the slower one: it is the motion the user
  *  waits on, and a reversal mid-flight continues from where it is because the
@@ -33,12 +32,16 @@ export function NotificationSheet({
 	onClose,
 	children,
 	label,
+	detail = false,
 }: {
 	open: boolean;
 	closing: boolean;
 	onClose(): void;
 	children: ReactNode;
 	label: string;
+	/** A note is open: the sheet claims the extra column the detail needs, so
+	 *  the list stays beside it instead of being pushed under it. */
+	detail?: boolean;
 }): ReactNode {
 	const [mounted, setMounted] = useState(open);
 	const panelRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +97,7 @@ export function NotificationSheet({
 		<div
 			className="gui-notification-sheet-layer"
 			data-phase={closing ? "closing" : "open"}
+			data-detail={detail ? "open" : undefined}
 			aria-hidden={closing ? true : undefined}
 		>
 			{/* Column scrim: 2% dim plus a 2px blur, masked to nothing over 80px
@@ -158,26 +162,9 @@ export function useNotificationSheet(): {
 	return { open: phase === "open", closing: phase === "closing", toggle, close };
 }
 
-/** The sheet's title card, shared by the notification centre. */
-export function NotificationSheetHead({ title, actions }: { title: string; actions?: ReactNode }): ReactNode {
-	return (
-		<header className="gui-notification-head gui-liquid-glass">
-			<strong>{title}</strong>
-			{actions && <div className="gui-notification-head-actions">{actions}</div>}
-		</header>
-	);
-}
-
-/** The sheet's footer card: one right-aligned link. */
-export function NotificationSheetFoot({ label, onClick }: { label: string; onClick(): void }): ReactNode {
-	return (
-		<footer className="gui-notification-foot gui-liquid-glass">
-			<button type="button" className="gui-notification-inbox-link" onClick={onClick}>
-				{label}
-				<Icon name="arrow-right-s" className="h-3 w-3" />
-			</button>
-		</footer>
-	);
+/** The sheet's head card: title row, search, and the inbox entry. */
+export function NotificationSheetHead({ children }: { children: ReactNode }): ReactNode {
+	return <header className="gui-notification-head gui-liquid-glass">{children}</header>;
 }
 
 /** The localized sheet label, so the caller does not import `t` twice. */

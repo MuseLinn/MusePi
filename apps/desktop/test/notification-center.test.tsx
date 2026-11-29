@@ -151,8 +151,9 @@ describe("NotificationCenter", () => {
 			record(2);
 		});
 		await openPopover();
-		const clear = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-clear")).find(button =>
-			button.textContent?.includes("Clear all"),
+		// Icon-only controls: the accessible name is the only handle.
+		const clear = document.querySelector<HTMLButtonElement>(
+			'.gui-notification-icon-btn[aria-label="Clear all"]',
 		)!;
 		await act(async () => clear.click());
 		await settle();
