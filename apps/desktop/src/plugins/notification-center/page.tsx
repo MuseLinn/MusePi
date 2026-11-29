@@ -209,3 +209,7 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 		</div>
 	);
 }
+
+/** The slot host loads the module's DEFAULT export; the named one stays for the
+ *  tests, which import the component directly. */
+export default NotificationInbox;

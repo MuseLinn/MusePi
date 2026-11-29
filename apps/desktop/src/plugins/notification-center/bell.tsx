@@ -49,7 +49,7 @@ const BellIcon = [
  * Nothing is marked read by opening the sheet; reading happens on selection,
  * and the head's check-check sweeps the whole list.
  */
-export function NotificationCenter(): ReactNode {
+function NotificationCenterBell(): ReactNode {
 	const locale = useLocale();
 	const sheet = useNotificationSheet();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
@@ -254,3 +254,10 @@ export function NotificationCenter(): ReactNode {
 		</>
 	);
 }
+
+/**
+ * The slot host loads the module's DEFAULT export. The component keeps its
+ * `NotificationCenter` name — that is what it is and what the tests call it —
+ * while the module exports it as the bell this plugin registers.
+ */
+export default NotificationCenterBell;

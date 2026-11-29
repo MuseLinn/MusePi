@@ -1,6 +1,6 @@
 /**
  * 六字段能力缝声明（docs/capability-seams.md 追加「Cordis 通知中心」）：
- * - 名称+ns：`musepi-notifications` 桌面 Cordis 插件、`header.notifications`
+ * - 名称+ns：`musepi-notification-center` 桌面 Cordis 插件、`header.notifications`
  *   （铃铛 + 右缘侧栏）与 `main.notifications`（收件箱页）两个 single 席位。
  * - 输入：`@musepi/client-core` 的通知历史 store（`notification-history.ts`），
  *   以及外壳的 `notification-nav` 事件（铃铛的「打开收件箱」→ 页面席位）。
@@ -18,7 +18,7 @@ interface NotificationsPluginApi {
 	setLabel(label: string): void;
 }
 
-export const name = "musepi-notifications";
+export const name = "musepi-notification-center";
 export const inject = [] as const;
 export const provide = [] as const;
 

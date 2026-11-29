@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { ActionToastStack } from "../../src/components/ActionToast";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { NotificationCenter } from "../../src/plugins/notifications/bell";
-import { NotificationInbox } from "../../src/plugins/notifications/page";
+import NotificationCenter from "../../src/plugins/notification-center/bell";
+import NotificationInbox from "../../src/plugins/notification-center/page";
 import {
 	clearNotificationHistory,
 	recordNotificationHistory,

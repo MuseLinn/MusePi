@@ -10,7 +10,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OPEN_NOTIFICATION_CHAT_EVENT, OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
-import { NotificationCenter } from "../src/plugins/notifications/bell";
+import NotificationCenter from "../src/plugins/notification-center/bell";
 
 let host: HTMLDivElement;
 let root: Root;

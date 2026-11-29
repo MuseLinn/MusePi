@@ -234,8 +234,8 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "header.notifications",
-				"source": "apps/desktop/src/plugins/notifications/index.ts",
-				"plugin": "musepi-notifications"
+				"source": "apps/desktop/src/plugins/notification-center/index.ts",
+				"plugin": "musepi-notification-center"
 			}
 		]
 	},
@@ -267,8 +267,8 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "main.notifications",
-				"source": "apps/desktop/src/plugins/notifications/index.ts",
-				"plugin": "musepi-notifications"
+				"source": "apps/desktop/src/plugins/notification-center/index.ts",
+				"plugin": "musepi-notification-center"
 			}
 		]
 	},
