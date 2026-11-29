@@ -130,4 +130,23 @@ describe("plugin_manager across both tracks", () => {
 		expect(result.message).toContain("unknown plugin row");
 		expect(result.nextStep ?? "").not.toContain("conditional");
 	});
+
+	it("exposes preset writing on the same handle creator mode already uses", async () => {
+		// The declaration write itself is pinned by profile-presets.test.ts, which
+		// owns a real profile directory. Here the handle only has to carry the
+		// capability, because this fixture redirects PI_CONFIG_DIR to an absolute
+		// path that the profile resolver treats as a directory name.
+		const handle = makeServer().pluginManagementHandle();
+		expect(handle?.presets).toBeDefined();
+		expect(typeof handle!.presets!.save).toBe("function");
+		expect(typeof handle!.presets!.list).toBe("function");
+		expect(typeof handle!.presets!.validate).toBe("function");
+	});
+
+	it("refuses to overwrite a built-in preset from the model side", async () => {
+		const handle = makeServer().pluginManagementHandle();
+		const saved = await handle!.presets!.save({ id: "creator", label: "Mine" });
+		expect(saved.ok).toBe(false);
+		expect(saved.message ?? "").toContain("built-in");
+	});
 });

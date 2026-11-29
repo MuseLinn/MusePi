@@ -4,7 +4,7 @@
 
 ## 先查座位目录
 
-`cordis_inspect_query({ provider: "slots", method: "catalog" })` 返回每个座位的：容量、作用域、注册时必须传的选项、宿主注入的 props、谁声明并挂载它、替换风险、当前占用者。带 `{ input: { slot } }` 只看一个。
+`cordis_inspect({ provider: "slots", method: "catalog" })` 返回每个座位的：容量、作用域、注册时必须传的选项、宿主注入的 props、谁声明并挂载它、替换风险、当前占用者。带 `{ input: { slot } }` 只看一个。
 
 座位名与参数以目录为准。不要凭文档猜、也不要读别的插件的 DOM 或样式去推断位置——选一个已经分配了空间的座位。
 

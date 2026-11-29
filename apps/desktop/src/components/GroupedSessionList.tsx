@@ -36,6 +36,7 @@ function GroupedSessionListInner({
 	failed,
 	pausedIds,
 	workingIds,
+	needsYouIds,
 	statuses,
 	manualTags,
 	emojis,
@@ -52,6 +53,8 @@ function GroupedSessionListInner({
 	failed?: ReadonlySet<string>;
 	pausedIds?: ReadonlySet<string>;
 	workingIds?: ReadonlySet<string>;
+	/** Sessions that owe the person something — forwarded to the rows. */
+	needsYouIds?: ReadonlySet<string>;
 	/** Session id whose title an AI rename is generating — forwarded so that
 	 *  row shows its spinner. */
 	retitlingId?: string | null;
@@ -111,6 +114,7 @@ function GroupedSessionListInner({
 						failed={failed}
 						pausedIds={pausedIds}
 						workingIds={workingIds}
+						needsYouIds={needsYouIds}
 						statuses={statuses}
 						manualTags={manualTags}
 						emojis={emojis}

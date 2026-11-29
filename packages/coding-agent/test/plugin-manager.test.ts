@@ -51,6 +51,21 @@ const handle: PluginManagementHandle = {
 		calls.push(`exempt:${target}`);
 		return { ok: true, name: target };
 	},
+	presets: {
+		list: async () => [
+			{ id: "work", label: "Work", isBuiltin: true, pluginCount: 3, source: "builtin" },
+			{ id: "review", label: "Review", isBuiltin: false, pluginCount: 2, source: "profile" },
+		],
+		save: async definition => {
+			calls.push(`preset-save:${definition.id}`);
+			return { ok: true, id: definition.id, application: "applied" };
+		},
+		remove: async id => {
+			calls.push(`preset-remove:${id}`);
+			return { ok: true, id };
+		},
+		validate: async id => ({ valid: id !== "broken", errors: id === "broken" ? ["dangling extends"] : [] }),
+	},
 };
 
 const tool = createPluginManagerTools(() => handle)[0]!;
@@ -159,5 +174,55 @@ describe("plugin_manager tool", () => {
 
 	test("rejects an unknown action", async () => {
 		expect((await run({ action: "bundle" })).ok).toBe(false);
+	});
+
+	test("lists agent presets with their origin so a built-in is never overwritten", async () => {
+		const result = await run({ action: "list_presets" });
+		expect(result.ok).toBe(true);
+		const presets = result.presets as Array<{ id: string; source: string; isBuiltin: boolean }>;
+		expect(presets.map(p => [p.id, p.source])).toEqual([
+			["work", "builtin"],
+			["review", "profile"],
+		]);
+	});
+
+	test("writes a preset through the same declaration path the settings page uses", async () => {
+		const result = await run({
+			action: "save_preset",
+			definition: { id: "review", label: "Review", extends: ["work"], settings: { "tools.x": true } },
+		});
+		expect(result.ok).toBe(true);
+		expect(calls).toContain("preset-save:review");
+	});
+
+	test("refuses a preset definition without an id", async () => {
+		const result = await run({ action: "save_preset", definition: { label: "No id" } });
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("non-empty id");
+	});
+
+	test("requires a definition rather than defaulting one", async () => {
+		const result = await run({ action: "save_preset" });
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("needs definition");
+	});
+
+	test("removes and validates a preset by id", async () => {
+		expect((await run({ action: "remove_preset", target: "review" })).ok).toBe(true);
+		expect(calls).toContain("preset-remove:review");
+		expect((await run({ action: "validate_preset", target: "broken" })).ok).toBe(false);
+		expect((await run({ action: "validate_preset", target: "review" })).ok).toBe(true);
+	});
+
+	test("reports a host without preset writing instead of failing the whole handle", async () => {
+		const withoutPresets = createPluginManagerTools(() => ({ ...handle, presets: undefined }))[0]!;
+		const result = (await withoutPresets.execute(
+			"call",
+			{ action: "save_preset", definition: { id: "x" } } as never,
+			undefined,
+			context(true),
+			undefined,
+		)) as { content: Array<{ text: string }> };
+		expect(JSON.parse(result.content[0]!.text)).toMatchObject({ ok: false });
 	});
 });

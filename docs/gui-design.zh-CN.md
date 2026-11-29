@@ -40,7 +40,7 @@ lang: zh-CN
 ### 1.2 Shell 几何
 
 - **三栏 shell**：左会话侧栏（会话/分组/项目）+ 中聊天列（transcript + 圆角 composer）+ 右 ContextPanel（始终可见）。`gui-shell` 是 flex row；每个全宽 pane（设置与页面目的地）必须 `flex: 1; min-width: 0`，否则会塌到内容宽。
-- **应用 rail**：常驻目的地列（`.gui-rail`，`components/AppRail.tsx`）位于面板槽之前，面板收到零宽也不会让用户无路可走。它是**卡片**，与 `.gui-pane-side` 共用 L1 配方与几何（同圆角、同表面、上下边对齐）——透明竖条贴着圆角面板曾读作「空了一块」，而不是第一层。两种宽度：52px 图标条（`--gui-rail-w`，也是 header spacer 减去的值）与 208px 宽轨（`--gui-rail-w-wide`），由品牌头开合。宽轨行显示文字，折叠行不渲染文字，所以改宽度不会重排文本。按钮有可访问名；`aria-current="page"` 标记面板正在显示的目的地；未读点是装饰。目的地为 首页 / 任务中心 / 看板 / 问题与拉取请求 / 能力中心（插件门控）/ 设置。目的地是数据不是组件，所以 bot 行与内建行同样对齐。新建与搜索留在面板：它们是动作。每个目的地拥有自己的左列：首页是会话列表，设置是设置导航，看板与问题折叠会话侧栏，任务中心/能力中心换成各自的二级面板。`computeSettingsShellState` 是唯一决策点。
+- **应用 rail**：常驻目的地列（`.gui-rail`，`components/AppRail.tsx`）位于面板槽之前，面板收到零宽也不会让用户无路可走。它是**卡片**，与 `.gui-pane-side` 共用 L1 配方与几何（同圆角、同表面、上下边对齐）——透明竖条贴着圆角面板曾读作「空了一块」，而不是第一层。两种宽度：52px 图标条（`--gui-rail-w`，也是 header spacer 减去的值）与 208px 宽轨（`--gui-rail-w-wide`），由品牌头开合。宽轨行显示文字，折叠行不渲染文字，所以改宽度不会重排文本。按钮有可访问名；`aria-current="page"` 标记面板正在显示的目的地；未读点是装饰。目的地为 首页 / 任务中心 / 看板 / 问题与拉取请求 / 能力中心（插件门控）/ 设置。新建与搜索留在面板：它们是动作。每个目的地拥有自己的左列：首页是会话列表，设置是设置导航，看板与问题折叠会话侧栏，任务中心/能力中心换成各自的二级面板。`computeSettingsShellState` 是唯一决策点。
 - **rail 底部**：实例菜单、快捷键与远程访问固定在 rail 底部组，面板折叠或切换目的地都不会消失。`InstanceButton` 的 `compact` 变体保留完整 portal 菜单，只显示连接状态点；几何与其它 rail 按钮一致（36×36、`--radius-md`）。`SessionSidebar.showFooter` 在两级 shell 中关闭重复的侧栏 footer。
 - **二级面板**：`gui-side-panel.css` 是首页、任务中心、能力中心共用的唯一表面语言——8px 拖拽带、一个整宽主操作、一行紧凑搜索/过滤、扁平命名分组（不套卡片、不加行分隔线）、整宽 hover 行且选中只用一种强调色、一行空态提示。面板不重复目的地标题，也不重复内容区的插画空态。每个 pane 自带槽位 class；折叠靠裁切，不重排。
 - **卡片几何**：所有目的地的浮起卡片（会话、欢迎页、右面板、终端坞、看板、任务、问题、能力中心）共用一套几何。`.gui-chat-surface` 承担 8px 窗口 gutter，里面卡片再承担同样 gutter，所以卡片距列左/右/下三边都是 16px；顶边把 surface 的不可见 gutter 折进卡片，卡片从顶栏下方一个 8px gutter 开始。圆角 `--radius-2xl`（16px）、阴影 `--gui-card-shadow`、表面 `--color-surface`。`.gui-float-card` 覆盖会话/欢迎/右面板，`.gui-page-card` 覆盖页面目的地。Tailwind `m-2`、`rounded-2xl` 与旧单卡阴影在此禁用。
@@ -277,17 +277,15 @@ lang: zh-CN
 - **上下翻转含高度**:`flipUpForBottomOverflow = r.bottom + 6 + menuH > innerHeight − 8` —— 高菜单挂在低锚点下也向上翻,不许底部溢出。
 - **常驻浮卡(非弹出)**:btw 侧问卡/角标卡等 fixed 角卡必须自带视口 clamp(`maxWidth: calc(100vw − 48px)` + `max-height: min(60vh,520px)` + body 滚动),禁止裸 fixed 无边界。
 - **键盘**:浮卡/浮菜单的 Esc 承诺必须接线(如 btw 卡 hint「Esc closes」↔ onKeyDown Escape),不许提示与行为脱节。
-- **四个必须(2026-10-18 定稿;滚动归属 2026-11-19)**:每个浮层合入前必须同时满足——
+- **四个必须(2026-10-18 定稿;滚动归属 2026-11-19/2026-11-29)**:每个浮层合入前必须同时满足——
   1. **可关闭**:外部点击 + Esc 关闭,Esc 还要 `preventDefault` 认领(否则漏到窗口级 bare-Esc,把正在跑的一轮对话打断)。
   2. **视口内**:flip/shift/max-height clamp,永不出窗、永远内部滚动而不是被截断。
   3. **不被裁剪**:逃出所有 `overflow`/`transform`/`backdrop-filter` 祖先(即走 portal),且不被相邻元素盖住。
-  4. **滚动归属**:浮层自己拥有滚轮。指针落在浮层内的滚动容器上时由该容器原生滚动,到边界就停住,不转发给背景;指针落在浮层的非滚动部分(搜索框、标题行、内边距)时,滚轮驱动浮层内第一个可滚动容器;只有浮层内没有任何可滚动容器时,才交给菜单所依附的表面。浮层自己的滚动容器声明 `overscroll-behavior: contain`,不依赖祖先。
+  4. **滚动归属**:浮层自己拥有滚轮。指针落在浮层内的滚动容器上时由该容器原生滚动,到边界就停住,不转发给背景;指针落在浮层的非滚动部分(搜索框、标题、内边距)时,滚轮驱动浮层内第一个可滚动容器;浮层内没有任何可滚动容器时由浮层吸收,不交给菜单所依附的表面。只有允许页面滚动的浮层(`blockPage=false`的引用卡片)例外。浮层自己的滚动容器声明 `overscroll-behavior: contain`。
 - **「被裁剪」是这套组件的头号故障,且不是样式写法问题**:`.gui-right-rail` 是 44px 卡片且 `overflow: hidden`(圆角卡片必须裁,否则子元素溢出圆角);任何 `position: absolute` 画在它里面的浮层都会被整块裁掉。这不是某个组件"属性配错了",而是**裁剪容器 + 绝对定位子元素**这个组合本身不允许出现。两条硬规则:
   - **浮层的定位属性(`position/top/right/z-index/animation`)归浮层壳(`.gui-menu-popup`),不归内容类**。内容类只写内部布局(`display/gap/min-width/padding`);壳的 inline `position: fixed` 负责跑出裁剪树。同族先例:`.gui-context-menu` / `.gui-select-menu`。
   - **贴窗口边缘的触发器要往"有空间"的方向开**:右缘 rail 的浮层必须用 `side: "left"`(`useFloatingMenu`)向左 flyout。向下开会被视口 shift 夹成一条——这跟裁剪是两个独立故障,只修 portal 不修方向仍然不可用。
-- **dsh / openchamber 的做法(2026-10-18 对照)**:dsh 的 `Menu`/`Tooltip` **默认就地 `absolute`**,靠调用点显式传 `portal` 逃出裁剪树——所以它每个漏传的调用点就是一个潜在裁剪 bug(其 `TabMenu.tsx` 注释正是在记录这个坑);openchamber 用 Base UI,`Portal` 是结构性的、调用点无法写错。**我们的对齐方式是 openchamber**:`useFloatingMenu` 无条件 portal,调用点不需要也不会忘记一个 `portal` 开关。两家都**没有**机械门禁能拦住"就地渲染的浮层被裁"(dsh 只有一条 AST 测试要求 `role=menu/listbox` 包在 `MenuSurface` 里)。
-
-> **范围澄清(2026-09-14)**:「手写同语义、不相依」只适用于**浮层定位**这一域——floating-ui 的 flip/shift/clamp 语义量小、CSS + 尺寸测量足以精确复刻,且与 `gui-menu-in/out` 两阶段入场深度耦合。**拖拽排序不适用此原则**:**务实选型**——`@dnd-kit` 的传感器仲裁(指针/键盘激活阈值)、碰撞检测、可访问性(屏幕阅读器 reorder announcement)、嵌套容器是实打实的状态机,依赖能很好解决这类需求,就用依赖(openchamber 全线 14 处拖拽同库对齐,见下节);**只有**当交互简单到依赖反而是累赘(无排序语义的一次性拖放、纯指针的一维位移)时才手写。判断标准:涉及"顺序"且需持久化 → `@dnd-kit`;单纯"把这个东西放到那里" → 手写 pointer capture。
+- **手写规则的调研与适用范围**：[ADR 2026-11-29](adr/2026-11-29-floating-layer-positioning.md) 记录了参考实现调研、定位为什么手写 floating-ui 的 flip/shift/clamp、拖拽排序为什么改用 `@dnd-kit`，以及调用点为什么不需要 `portal` 开关。
 
 ### 拖拽排序规范(2026-09-14 定稿,openchamber 对照)
 
@@ -342,25 +340,11 @@ openchamber 全线拖拽(14 处:模型收藏/供应商、右栏面板排序、�
 - **搜索规则（2026-11-21）**：列表搜索按用户的输入方式匹配，而不是按数据的存储方式。匹配折叠全半角、大小写与变音符号（`web` 命中 `ＷＥＢ`，`lodz` 命中 `Łódź`），名称接受词首子序列（`cpt` 命中 `Compact`）；描述、配置键与不透明 id 只接受连续子串，散落在长句里的字母不会变成噪声。标签的每种语言都是独立键，所以设置行、设置页、命令与会话标题在任一界面语言下都能用中文或英文命中。结果按「标签优先」分层——精确、前缀、子串、词首子序列、描述——空查询保持列表自身顺序而不是重新排序。唯一实现是 `TextSearchIndex`（`packages/client-core/src/lib/text-search.ts`，契约见 `docs/gui-components.md`）；新增搜索框必须用它，不得再写 `toLowerCase().includes`。会话正文搜索（`session.search`）与插件市场保留各自的索引。
 - **新建空白项目**(kimiwork parity):侧栏项目 tab「添加项目/远程」菜单 + composer 项目菜单 → DialogFrame(名称 + 父路径 native picker)→ daemon `fs.mkdir { cwd: 父路径, path: 名称 }` → 打开 + `musepi-gui-project-added`;保存按钮双字段齐备才启用,失败内联展示。字段 = label 上控件下的紧凑布局(`gui-settings-field` 两列 grid 在紧凑弹窗里会把 input 挤到 76px)。
 
-## 5g. 近期落地特性(2026-08-24 → 2026-08-26)
+## 5g. 落地记录
 
-早期章节之后落地的设计决策与模式;实现契约与坑在 `docs/gui-implementation.md` §18,分特性规格见所列文档。
-
-- **右栏改造 Phase 1–2**:右栏 ContextPanel 改为**分组 44px 图标 rail**——surface 注册表(`surfaces/registry.ts`)新增 `group` 字段(primary/secondary/tertiary);高频图标固定,secondary 收进 rail 底部「…」溢出;宽度 clamp 放宽到 **260–1200px**(+ maximize 态);**⌘E** 切换面板,**⌘⇧E** 为 focus mode(输入框铺满);关闭动画为 **220ms 宽度折叠**(非 proma overlay)。第二条 TabBar 行与多实例 tab **已被架构否决**("rail 是唯一导航轴");Phase 3 面板级细化继续。
-- **看板/widget 画布**:`BoardPage` + 白名单 `WidgetRegistry`(18 种 widget)——同一 registry 渲染看板网格、transcript 内联卡与 pin 窗,一个 widget 写一处三处复用。画布固定布局(BASE_W 1092)缩放适配窗口(`transform: scale(窗口宽/1092)`),`overflow-x:hidden` + `overflow-y:auto`;ChromaGroup 辉光(`components/ChromaGroup.tsx`)以单份共享 RGB 偏移径向渐变点亮整组(`mix-blend-mode: screen`,`gui-motion-off` 隐藏)。
-- **Composer 与状态行设置**(daemon schema,设置「交互」/「Shell」tab 中呈现,§4 TUI 设置同步):`composer.shape`(string,默认 `"box"`)选 composer 形态;`statusLine.contextLine`(enum `CONTEXT_LINE_MODE_VALUES`,默认 `"embedded"`)驱动状态行 gauge——`off`(纯 accent 实线)、`percentage`(已用段 accent、其余 border)、`annotated`/`embedded`(百分比 + 窗口标签)。
-- **win32 磨砂玻璃修复(2026-08-26)**:显式 `html:root, html:root body { background: transparent }`——`html` 是被忽略的一层,带着不透明 `var(--bg)` 挡住 DWM Acrylic(Windows)/vibrancy(macOS)透出半透明 scrim。`[data-platform="win32"] .gui-main` 关掉页面 `backdrop-filter`(模糊来自窗口材质,更省 GPU);`[data-platform="win32"][data-theme="light"]` 用薄 22–58% scrim(Acrylic 是亮材质,默认 58–76% 浅色 scrim 会冲掉磨砂)。
-- **OTA 更新 UI**:「检查更新」(§4)从「前往下载」(openExternal)升级为 **下载 → 进度 → 重启**(electron-updater,v0.4.4);toast 现在显示百分比 + 「立即重启」。notes 双通道不变:toast 读 `update-manifest.json.notes`、「What's new」读 `CHANGELOG.musepi.md`。**空闲交接**:`update.autoRestart`(默认开启)打开时,校验完成的包会在工作中止后自行重启——toast 说出还有几个请求在跑,而不是只留一个按钮。忙会话、排队消息、后台任务与等待用户的审批都会拦住它;已武装的定时提醒会暂停自动路径(重启会丢掉它们),「立即重启」则始终可以强制交接。
-<!-- link-example: bilingual naming convention -->
-- **双语文档约定**(`docs/i18n/README.md`):范围内 `docs/**` 每个 markdown 成对 `foo.md` + `foo.zh-CN.md` + `foo.i18n.yaml`(blob 哈希一致性记录);标题后语言切换行(`English | [中文](foo.zh-CN.md)` / `[English](foo.md) | 中文`);`bun run verify-translation-pairing` 执行(`--write` 记录哈希,具名 pair 严格校验);两语言地位平等、结构镜像。
-- **画板 Codex 对齐**(2026-09-19):画板新增**文本工具**(真实 `<textarea>` 浮层,按画布像素定位 —— 输入法/粘贴/选区都是原生行为;失焦或切到别的工具时落成 Konva `Text`,所以待输入的插入符不会丢)、用**形状飞出菜单**取代原来平铺的直线/箭头两个按钮(直线/箭头/矩形/椭圆/菱形/三角形/五角星/心形,4 列玻璃浮层;轨道按钮显示**当前选中**形状的图标,让矩形和菱形一眼可辨)、**12 色调色盘**,以及取代 2/4/8/14 四档的**连续粗细滑杆**(1–24)。**全部几何计算搬进 `lib/sketch-geometry.ts`** —— 拖拽归一化、星形/心形取点、文本度量、命中范围 —— 因为 Konva 离开 canvas 无法断言;由 `test/sketch-geometry.test.ts`(42 个用例)覆盖。画板外壳并入**液态玻璃 + 弹簧动效规范**:78% 半透明表面 + `blur(3xl) saturate(170%)`、`--glass-sheen` 走未被占用的 `::before`、`--glass-shadow`,入场用 240ms `--spring-liquid`(关闭时 180ms `--spring` 的缩小回弹不变,画板仍读作"回落进输入框")。这里每个视觉 `position`/`transform` 都只有一个归属(入场由画板 keyframes 独占,遮罩只负责淡化)。
-- **画板 chip 重开的是 A0,不是 A1 的副本**(2026-09-20):这里的产品规则是**画的连续**,不是**一张能涂的图**。完成时既交付进入消息的 PNG,**也**交付画板的笔画列表(`scene`,`lib/sketch-scene.ts`);chip 两者都带,所以点击它恢复的是对象——每一笔依旧可选、可拖、可缩放、可擦除——再次编辑就是精确地改用户所指的那一笔。旧行为(把导出的 PNG 当底图挂回)让画板自己的产物一步就变成不可再编辑:之后任何修改都只能在栅格上叠涂,这正是它读作"只是粘贴了图片"的原因。scene 同时也是闭环的关键——完成是像素**与** scene 一起换,所以第十次再编辑和第一次一样可编辑。降级只有一个方向且无感:丢了 scene 的 chip(恢复的草稿、改动前的数据)按旧的整图底图打开,而不是拒绝打开。
-- **文字标签是图形,不是说明文字**(2026-09-20):规则是**一套对象模型**,所以文字既无特权也无豁免。它随输入自动换行并增高(标签持有真实盒子,高度跟着换行行数走),用与矩形、图片相同的四个角手柄缩放,单击即选中并拖动——**双击**才是编辑,因为"点标签放插入符"曾让文字成为画板上唯一拖不动的对象。值得守住的不变量:看到的文字与选中框量自同一个行高,所以不断变宽的选中框永远不会和里面的字形对不上。
-- **文字要量,不要估;用户选的宽度必须尊重**(2026-09-20):这两条合起来才让文本框像一个对象而不是一次猜测。(1) 标签盒子按**真实画布度量**定尺寸,因为任何固定的"每字符系数"都只是在描述某一种文字:按拉丁文调出来的估算会把中文低估约 1.6 倍,于是中文标签被静默截到只剩前几个字。(2) 用户把盒子拖到某个宽度,这个宽度就要保留——文字在里面换行,盒子不会弹回去贴合自己的内容,因为用户亲手设定的尺寸绝不能被悄悄推翻。唯一的例外是某一行真的放不下,那时盒子变宽而不是藏起字形。
-- **系统截图编辑器**（2026-11-13）：两个输入框的系统截图以全屏标注浮层打开，而不是对话框。顶部透明工具条承载原图尺寸、预览缩放、HEX/RGBA 与全选；截图独占舞台；底部一颗悬浮玻璃胶囊放选区、画笔、箭头、矩形、椭圆、文字、马赛克、橡皮与取色，并带撤销/重做/清空和随工具出现的调色板与粗细滑杆。放大镜跟随光标（像素网格、坐标、颜色），取色工具按当前格式复制。坐标始终是原图像素，笔画尺寸按「屏幕像素 ÷ 预览缩放」存储，所以原分辨率导出与预览一致；裁剪会裁掉框外标注，导出按选区原点平移。浮层用 `useModalFocus` / `isTopModal` 自行接管焦点与 Escape，而不用 `DialogFrame`——打开的文字插入符必须先吃掉 Escape；工具栏内部用方向键巡游，取消/完成保持 Tab 可达。
-- **菜单行只有一套悬停配方，场景不得裁掉卡片阴影**（2026-11-14）：所有浮层下拉行都用 `--glass-hover-strong` + 发丝边画悬停——也就是右键菜单的配方——因为 `--color-surface-raised` 正是弹层自身的底色，看起来等于没变；选中行在强调色文字下加 `--glass-active`。两个 token 都由 `--fg`/强调色推导，深浅主题自动跟随，不需要第二套规则。欢迎/会话场景必须保持 `overflow: clip` 与 `overflow-clip-margin`，绝不能用 `overflow: hidden`：卡片阴影本来就该溢进留白，普通裁切会把四个圆角切成看得见的直角（后加载的样式表用同一选择器重写 `overflow: hidden` 时，会静默撤销先前的修复）。
-- **Markdown front matter 是卡片，不是 Markdown**（2026-11-14）：文件预览与可视化编辑都会在渲染前切出开头的 `---` 块，所以分隔符不会变成分割线或 setext 标题。预览在正文上方显示只读「元数据」卡（标量、列表逐行堆叠、对象回退 JSON）；可视化编辑把 YAML 原文留在 Crepe 之外，每次变更与保存都原样拼回，因为 Crepe 没有 frontmatter 节点、其序列化会改写这个块。修改该块仍走源码模式；解析失败的块也会在卡里显示原始文本，而不是消失。
-- **脏标签替换关闭字形，而不是叠加**（2026-11-14）：未保存圆点与 × 共用标签尾部同一个 18px 槽位。脏标签即使处于激活态也显示圆点；悬停标签时换成 × 并让圆点淡出。两者同时渲染会让激活的脏标签读成「圆点 AND 关闭」，也让 7px 的状态标记与关闭操作互相抢位。
+2026-08-24 → 2026-08-26 落地的右栏 rail 分组、看板/widget 画布、composer 与状态行设置、
+win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图编辑器、菜单行悬停配方，
+契约仍写在各自所属小节；原始记录见 [ADR 2026-08-26](adr/2026-08-26-landed-features.md)。
 
 ## 5h. 悬浮状态卡、浮层与 Git 表格(2026-08-29)
 
@@ -371,7 +355,8 @@ openchamber 全线拖拽(14 处:模型收藏/供应商、右栏面板排序、�
 
 ## 5i. 会话悬浮卡与 design 空态(2026-09-19)
 
-- **会话悬浮卡**:行上悬浮 ~350ms 在行右侧浮出 288px 卡——标题(2 行截断)、模式 chip、fork 来源、任务工作空间(cwd basename,title 全路径)、最后活跃 + 创建时间。架构:行经**模块级 bus**(`SessionHoverCard.tsx` 的 `reportSessionHover`/`clearSessionHover`)上报——不给 memo 化的 `SessionRow` 加任何 props;卡片(每侧栏一实例)从 `sessionMeta` 现查 cwd/modeId 并 **portal 到 document.body**(侧栏的玻璃/transform 祖先会劫持 fixed 定位)。卡片取代行原生 `title` 气泡;滚动(capture)/点击行/离行即收,跨行移动有 120ms 宽限。**表面、字号阶梯、行盒与入场属于共用的悬停卡配方**(`gui-chrome.css` 的 `.gui-hover-card`,部件与两张卡的合理差异记录在 `docs/gui-components.md` → 悬停卡)——本卡只贡献自己的宽度、两行标题截断、只读行与元信息行(模式 chip · 更新于)。第三张悬停卡消费这份配方,而不是再抄六条声明。
+- **会话悬浮卡**:行上悬浮 ~350ms 在行右侧浮出卡片——标题(2 行截断)、模式 chip、fork 来源、任务工作空间(cwd basename,title 全路径)、最后活跃 + 创建时间。架构:行经**模块级 bus**(`SessionHoverCard.tsx` 的 `reportSessionHover`/`clearSessionHover`)上报——不给 memo 化的 `SessionRow` 加任何 props;卡片(每侧栏一实例)从 `sessionMeta` 现查 cwd/modeId 并 **portal 到 document.body**(侧栏的玻璃/transform 祖先会劫持 fixed 定位)。卡片取代行原生 `title` 气泡;滚动(capture)/点击行/离行即收,跨行移动有 120ms 宽限。**表面、字号阶梯、行盒与入场属于共用的悬停卡配方**(`gui-chrome.css` 的 `.gui-hover-card`,部件与两张卡的合理差异记录在 `docs/gui-components.md` → 悬停卡)——本卡只贡献自己的宽度、两行标题截断与元信息行(模式 chip · 更新于)。第三张悬停卡消费这份配方,而不是再抄六条声明。
+- **需要你**:卡片新增「需要你」区块(288 → 360px):欠东西的行带警示点,悬停后多出概要/需要你/快捷回复,审批就地决定。记录见[会话意图摘要](adr/2026-11-29-session-intent-summaries.md)与[需要你区块](adr/2026-11-29-session-hover-card-needs-you.md)。
 - **分叉标记是判据,不是「有父就是分叉」(2026-11-22)**:只有**用户从另一会话分叉出来**的会话才带分支图标,悬浮卡里也才出现「分叉自 …」一行。规则只有一处:`SessionHoverCard.tsx` 的 `isUserFork(entry)`(= 有 `parentId` **且** 既不是 `subagent` 也不是 `advisor`),`SessionList.tsx` 每行算一次,行图标与悬浮卡都读同一个布尔值,不会出现第二份规则各自漂移。会话级的 `parentId` 其实承载三种关系:用户分叉(`session.forkAt` 写 `header.parentSession`)、任务子代理 transcript、顾问 transcript。后两者的父链接来自它们所落的产物目录路径,是归属/溯源而不是分叉,而且两者本来就各有身份标记(`gui-tree-agent` 名字 chip / 顾问 chip)。给它们挂分叉标记等于声称一层用户从未建立的关系。**层级归属不受影响**:`session.tree` 与 `SessionList` 仍按原始 `parentId` 挂子树,顾问与子代理行照旧在父会话下面,只有标记与文案受判据约束。四种形态在 `test/session-fork-badge.test.tsx` 里逐一钉住(真分叉 / 顾问 / 子代理 / 顶层)。
 - **项目行悬浮卡——一个项目名下有几个目录,得能看全(2026-11-22)**:项目支持多根目录(`WorkspaceProject.root` + `additionalDirs`,上限 `MAX_WORKSPACE_DIRECTORIES`),但项目行只能写一个名字,于是「这个项目铺在这几个文件夹上」在界面上根本看不见。悬停项目块浮出 240px 卡(`.gui-project-hover-card`,`ProjectHoverCard.tsx`):主目录 + 每个附加目录各一行,主目录带 chip,行内是文件夹名(全路径在行 title),每行一个打开动作,复用侧栏已有的 `openPathInFileManager` 路径;卡头给目录数与该项目的会话数(与行右侧计数同口径)。**表面、行盒与入场属于共用的悬停卡配方**——见 `docs/gui-components.md` → 悬停卡;本卡贡献 240px 宽度、单行标题、可滚动的目录列表与 `--above` 入场方向。**它开在侧栏旁边、与悬停行对齐(2026-11-22)**——kimicode / dsh / ds-bot 的侧栏 popover 就是这个站位,也是用户在看到第一版盖住侧栏之后提出的要求。`placeProjectCard()`(`ProjectHoverCard.tsx`)把卡片左缘放在侧栏右缘外一个间隙处、顶边对齐悬停行;只有右侧真的没地方时才翻到侧栏**左侧**;两侧都放不下时就留在右侧并夹进视口——压住聊天区好过压住那个给项目命名的侧栏本身。**卡片 portal 到 `document.body` 且 `position: fixed`**:侧栏链路带 `backdrop-filter`(`.gui-main`、面板表面),它会成为 fixed 元素的包含块并改掉坐标;而 `absolute` 卡片只能活在块的包含块里——这正是第一版压住侧栏、并被 `.gui-sessions-list` 裁到只剩几像素的原因。因为离开了块的 DOM 子树,**包含关系从 DOM 搬到显式状态**:指针进入卡片时取消块的收卡计时、离开时重启,块的 `blur` 把落在卡片内的 `relatedTarget` 视为仍在内部,块的最后一个控件把 Tab 交给卡片第一个控件,卡片第一个控件把 Shift+Tab 交回(portal 节点在 `body` 末尾,原生顺序够不到)。**展开遵循 hover 契约,绝不用 `:focus-within`**:指针悬停,或键盘焦点落在匹配 `:focus-visible` 的控件上时展开;开关由 React 状态决定(`SessionSidebar` 的 `projectCard`)而不是 CSS,因为卡片里有按钮,鼠标点击会把焦点留在块内,`:focus-within` 就永远关不掉。Escape 与指针/焦点离开(120ms 宽限,块→卡移动不闪灭)收起,它挂靠的会话列表滚动也收起——但**卡片自己的目录列表**滚动不收起:那一列正是看到其余目录的途径(包括焦点落到折叠下方按钮时浏览器自动做的那次滚动),所以 `window` 捕获阶段的滚动监听会忽略目标在卡片内的任何事件。下方装不下时翻到行的上方(`.gui-project-hover-card--above`)。契约:`test/project-hover-card.test.tsx`(状态、portal、翻转决策)与 `test/project-hover-card-geometry.test.ts`(真实 Chromium 的几何与滚动宽度)。
 - **溢出契约也适用于这张卡**:`.gui-project-hover-card-list` 同时声明 `overflow-y: auto` 与 `overflow-x: clip`。只声明纵向时横向按规范计算为 `auto`,于是 `nowrap` 的路径行在「内容其实完整」的卡片里长出横向滚动条——这是用户的第二个反馈,也是下面那条规则必须做成仓库级而不是补丁级的原因。
@@ -1149,3 +1134,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 
 听写预览在落稿前不进入文档，写入只作用于一个冻结区间；全局听写在 MusePi 内驱动当前输入框，在外部应用使用不抢焦点的 HUD。完整协议与设计记录见 [实时听写 ADR](adr/2026-11-27-live-dictation.md)。
 
+
+## 会话意图摘要
+
+摘要是一套系统,而不是卡片的细节:轮次结束后由一趟带闸门的后台生成,按意图读一遍会话,存进一个能自证新鲜的 sidecar。悬浮卡的「概要」行读它,只有在没有摘要时才回落到最后一条回复。设计记录见[会话意图摘要 ADR](adr/2026-11-29-session-intent-summaries.md)。

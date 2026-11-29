@@ -6,10 +6,10 @@
  * excluded from the initial active set.
  *
  * Two separate lifetimes:
- * - {@link CREATION_RING_TOOL_NAMES} — session-scoped dynamic Cordis plugins
- *   plus the read-only inventory. This is the creation ring: what "make me a
- *   plugin" means to the model, and the plugin inventory an ordinary work
- *   session does not carry. The creator preset activates it from session start
+ * - {@link CREATION_RING_TOOL_NAMES} — read-only Cordis inspection plus the
+ *   plugin inventory. This is the creation ring: what "make me a plugin" means
+ *   to the model, and the plugin inventory an ordinary work session does not
+ *   carry. The creator preset activates it from session start
  *   (`tools.extensionMetaTools`).
  * - {@link LEGACY_EXTENSION_TOOL_NAMES} — the session-level legacy extension
  *   loader (Track B, the compatibility surface for other agents' plugin
@@ -22,22 +22,15 @@
  * affect the GUI management paths.
  */
 
-/** Creation ring: session-scoped dynamic Cordis plugins (lifecycle + read-only inspect verbs). */
-export const CORDIS_TOOL_NAMES: readonly string[] = [
-	"cordis_define",
-	"cordis_run",
-	"cordis_stop",
-	"cordis_undefine",
-	"cordis_inspect",
-	"cordis_inspect_list",
-	"cordis_inspect_query",
-	"cordis_inspect_self",
-] as const;
+/** Creation ring: read-only runtime inspection for plugin work. */
+export const CORDIS_TOOL_NAMES: readonly string[] = ["cordis_inspect"] as const;
 
 /** Creation ring: the tools the creator preset activates from session start —
- *  dynamic Cordis plugins, the inventory they are verified with, plugin
- *  management, and read-only market browsing (the reference harness composes
- *  `tool-plugin-manager` and `tool-plugin-market` into the same preset). */
+ *  read-only Cordis inspection, the plugin inventory, plugin management, and
+ *  read-only market browsing (the reference harness composes
+ *  `tool-plugin-manager` and `tool-plugin-market` into the same preset).
+ *  Session-scoped dynamic plugins are not part of it: delivery is always an
+ *  installable package. */
 export const CREATION_RING_TOOL_NAMES: readonly string[] = [
 	...CORDIS_TOOL_NAMES,
 	"extensions_list",

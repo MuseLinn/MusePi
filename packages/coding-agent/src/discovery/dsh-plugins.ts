@@ -135,37 +135,50 @@ export async function listDshProfiles(home: string = dshHome()): Promise<DshProf
 }
 
 /**
- * Present one profile's bundles as a single extension entry.
+ * Present one installed bundle per extension entry.
  *
- * The profile, not each bundle, becomes the entry: an external bundle is a row set
- * for a Loader this host does not run, and fifteen separate entries would
- * suggest fifteen separately usable extensions. The manifest carries the
- * inventory as its description because that is what the discovery surfaces
- * show; the loadable parts are empty on purpose.
+ * The unit is the **plugin**, not the profile: the migration gesture is
+ * per-plugin ("ask the agent to analyze this one"), and a profile collapsed
+ * into one entry leaves that gesture pointing at a directory instead of a
+ * package. Hosts that declare a bundle but do not install it are counted in the
+ * provider's description rather than listed: there is no source on disk for the
+ * agent to read, so an entry for one would be a row that cannot act.
+ *
+ * `source` says `user` because the package really is installed in the user's
+ * home; the provider id is what tells the UI this is an external harness's
+ * inventory rather than a MusePi plugin.
  */
-async function load(context: LoadContext): Promise<LoadResult<Extension>> {
+export async function load(context: LoadContext): Promise<LoadResult<Extension>> {
 	const profiles = await listDshProfiles(dshHome());
 	const items: Extension[] = [];
 	const warnings: string[] = [];
+	let absent = 0;
 	for (const profile of profiles) {
-		if (profile.bundles.length === 0) continue;
-		const lines = profile.bundles.map(bundle => {
+		for (const bundle of profile.bundles) {
+			if (bundle.dir === undefined) {
+				absent += 1;
+				continue;
+			}
 			const flags = [bundle.bundlePatch ? "bundle" : undefined, bundle.hasClient ? "client" : undefined].filter(
 				Boolean,
 			);
-			const state = bundle.dir === undefined ? "not installed" : "installed";
-			return `${bundle.name}${bundle.version ? `@${bundle.version}` : ""} — ${state}${flags.length ? `, ${flags.join(" + ")}` : ""}`;
-		});
-		items.push({
-			name: `dsh-profile-${profile.profile}`,
-			path: profile.dir,
-			manifest: {
-				name: `DSH profile ${profile.profile}`,
-				description: `${profile.bundles.length} declared plugin(s). Not loadable here; ask the agent to read them as migration source.\n\n${lines.join("\n")}`,
-			},
-			level: "user",
-			_source: createSourceMeta(PROVIDER_ID, profile.dir, "user"),
-		});
+			items.push({
+				// The package name is the identity an agent needs; the profile is a
+				// qualifier so two profiles installing the same package stay distinct.
+				name: `${bundle.name} (${profile.profile})`,
+				path: bundle.dir,
+				manifest: {
+					name: bundle.name,
+					...(bundle.version === undefined ? {} : { version: bundle.version }),
+					description: `${profile.profile} profile · ${bundle.dir}${flags.length ? ` · ${flags.join(" + ")}` : ""}`,
+				},
+				level: "user",
+				_source: createSourceMeta(PROVIDER_ID, bundle.dir, "user"),
+			});
+		}
+	}
+	if (absent > 0) {
+		warnings.push(`${absent} declared bundle(s) are not installed in their profile; there is no source to analyze.`);
 	}
 	if (profileCount(profiles) === 0) {
 		logger.debug("dsh-plugins: no profiles found", { home: dshHome() });

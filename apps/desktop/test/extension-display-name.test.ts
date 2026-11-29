@@ -13,12 +13,12 @@ import { extensionDescription, extensionDisplayName } from "../src/lib/slot-host
 describe("extensionDisplayName", () => {
 	it("prefers the package's own locale file for the interface language", () => {
 		const item = {
-			name: "musepi-session-info-resources",
-			displayName: "Session Resources",
-			displayNameI18n: { en: "Session Resources", "zh-CN": "会话资源监控" },
+			name: "musepi-session-info",
+			displayName: "Session Info",
+			displayNameI18n: { en: "Session Info", "zh-CN": "会话信息" },
 		};
-		expect(extensionDisplayName(item, "zh-CN")).toBe("会话资源监控");
-		expect(extensionDisplayName(item, "en-US")).toBe("Session Resources");
+		expect(extensionDisplayName(item, "zh-CN")).toBe("会话信息");
+		expect(extensionDisplayName(item, "en-US")).toBe("Session Info");
 	});
 
 	it("falls back to the single manifest label, then to the module name", () => {

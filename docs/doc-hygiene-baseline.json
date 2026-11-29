@@ -3,9 +3,9 @@
 	"files": {
 		"docs/extensions-dev.md": 7,
 		"docs/extensions-dev.zh-CN.md": 3,
-		"docs/gui-design.md": 100,
-		"docs/gui-design.zh-CN.md": 74,
-		"docs/gui-implementation.md": 120,
+		"docs/gui-design.md": 89,
+		"docs/gui-design.zh-CN.md": 66,
+		"docs/gui-implementation.md": 116,
 		"docs/gui-implementation.zh-CN.md": 78,
 		"docs/gui-settings.md": 2,
 		"docs/gui-settings.zh-CN.md": 5,

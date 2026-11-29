@@ -207,6 +207,72 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		]
 	},
 	{
+		"name": "header.notifications",
+		"kind": "single",
+		"scope": "root",
+		"summary": "顶栏末尾的通知铃铛及其右缘侧栏；无占据者时顶栏不出现铃铛。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"rpc"
+		],
+		"declaredBy": "apps/desktop/src/components/GuiHeader.tsx",
+		"lifetime": "core",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": [
+			{
+				"slot": "header.notifications",
+				"source": "apps/desktop/src/plugins/notification-center/index.ts",
+				"plugin": "musepi-notification-center"
+			}
+		]
+	},
+	{
+		"name": "main.notifications",
+		"kind": "single",
+		"scope": "root",
+		"summary": "完整通知收件箱页；宿主提供返回，其余由插件拥有。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"page"
+		],
+		"declaredBy": "apps/desktop/src/app.tsx",
+		"lifetime": "core",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": [
+			{
+				"slot": "main.notifications",
+				"source": "apps/desktop/src/plugins/notification-center/index.ts",
+				"plugin": "musepi-notification-center"
+			}
+		]
+	},
+	{
 		"name": "panel.right",
 		"kind": "list",
 		"scope": "root",
@@ -1416,18 +1482,18 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "chat.session-info.agents",
-				"source": "apps/desktop/src/plugins/session-info-agents/index.ts",
-				"plugin": "musepi-session-info-agents"
+				"source": "apps/desktop/src/plugins/session-info/agents/entry.ts",
+				"plugin": "(unnamed)"
 			},
 			{
 				"slot": "chat.session-info.plugins",
-				"source": "apps/desktop/src/plugins/session-info-plugins/index.ts",
-				"plugin": "musepi-session-info-plugins"
+				"source": "apps/desktop/src/plugins/session-info/plugins/entry.ts",
+				"plugin": "(unnamed)"
 			},
 			{
 				"slot": "chat.session-info.resources",
-				"source": "packages/coding-agent/src/plugins/style/session-info-resources/index.ts",
-				"plugin": "musepi-session-info-resources"
+				"source": "apps/desktop/src/plugins/session-info/resources/entry.ts",
+				"plugin": "(unnamed)"
 			}
 		]
 	},

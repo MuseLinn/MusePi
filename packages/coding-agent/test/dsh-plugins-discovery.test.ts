@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listDshProfiles } from "../src/discovery/dsh-plugins";
+import { listDshProfiles, load } from "../src/discovery/dsh-plugins";
 
 /** Build a DSH home with one profile and the packages the test declares. */
 function homeWith(
@@ -88,6 +88,50 @@ describe("dsh plugin discovery", () => {
 		try {
 			expect((await listDshProfiles(home))[0]?.bundles.map(b => b.name)).toEqual(["ok"]);
 		} finally {
+			cleanup();
+		}
+	});
+
+	test("lists one entry per installed bundle, never one entry per profile", async () => {
+		// The migration gesture is per plugin: a profile collapsed into one entry
+		// made "analyze this one" point at a directory instead of a package.
+		const { home, cleanup } = homeWith(
+			"desktop",
+			{ dsh: { profile: { bundles: ["alpha", "beta"] } }, dependencies: { alpha: "^1.2.3" } },
+			{ alpha: { name: "alpha", dsh: { bundle: { patch: "./cordis.patch.yml" }, client: { platform: "web" } } } },
+		);
+		const previous = process.env.DSH_HOME;
+		process.env.DSH_HOME = home;
+		try {
+			const result = await load({ cwd: home } as never);
+			// beta is declared but not installed: an entry for it would have no
+			// source on disk, so it is reported as a warning instead.
+			expect(result.items.map(item => item.manifest.name)).toEqual(["alpha"]);
+			expect((result.warnings ?? []).join(" ")).toContain("not installed");
+			const alpha = result.items[0]!;
+			expect(alpha.path).toBe(join(home, "profiles", "desktop", "node_modules", "alpha"));
+			expect(alpha.manifest.description).toContain("bundle + client");
+			// The profile stays in the display name so two profiles installing the
+			// same package remain distinguishable.
+			expect(alpha.name).toContain("desktop");
+		} finally {
+			if (previous === undefined) delete process.env.DSH_HOME;
+			else process.env.DSH_HOME = previous;
+			cleanup();
+		}
+	});
+
+	test("emits nothing when a profile declares only uninstalled bundles", async () => {
+		const { home, cleanup } = homeWith("p", { dsh: { profile: { bundles: ["nowhere"] } } });
+		const previous = process.env.DSH_HOME;
+		process.env.DSH_HOME = home;
+		try {
+			const result = await load({ cwd: home } as never);
+			expect(result.items).toHaveLength(0);
+			expect((result.warnings ?? []).join(" ")).toContain("not installed");
+		} finally {
+			if (previous === undefined) delete process.env.DSH_HOME;
+			else process.env.DSH_HOME = previous;
 			cleanup();
 		}
 	});

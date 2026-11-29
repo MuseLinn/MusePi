@@ -52,6 +52,7 @@ import { SessionReadStateService } from "./session-read-state-service";
 import { SessionService } from "./session-service";
 import { SettingsService } from "./settings-service";
 import { SpeechService } from "./speech-service";
+import { SummaryService } from "./summary-service";
 import { TerminalService } from "./terminal-service";
 import { UsageService } from "./usage-service";
 import { ViewStoreService } from "./view-store-service";
@@ -208,6 +209,8 @@ function buildRegistry(): HostServices {
 	services.register(new GitHubService({ cwd: () => "" }));
 	// SessionInspectionService：只读会话状态，宿主会话访问桩化。
 	services.register(new SessionInspectionService({ get: () => undefined }));
+	// SummaryService：只认领路由（本测试不生成摘要），宿主访问与目录桩化。
+	services.register(new SummaryService({ get: () => undefined, summaryDir: () => "" }, () => false));
 	// SpeechService：只认领路由（本测试不下载/合成语音），宿主访问桩化。
 	services.register(new SpeechService({ get: () => undefined, broadcast: () => {} }));
 	// MemoryService：只认领路由（本测试不解析记忆后端），宿主访问桩化。

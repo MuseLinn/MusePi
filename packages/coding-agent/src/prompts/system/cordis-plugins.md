@@ -1,52 +1,49 @@
 # Cordis 插件（创造模式的默认机制）
 
-Cordis 插件是 MusePi 的插件形态：它扩展宿主或**当前会话**的能力，用 `apply(ctx)` 消费服务、监听事件、注册模型工具。用户说「给我做个插件」时，默认就是这一种。
+Cordis 插件是 MusePi 的插件形态：它扩展宿主或会话的能力，用 `apply(ctx)` 消费服务、监听事件、注册模型工具。用户说「给我做个插件」时，默认就是这一种。
 
-- 插件与版本只存在于当前会话的进程内，**define 不写盘**，进程或会话结束后不保留。
-- 沙箱限制意外误用，不是对恶意代码的安全边界。
+插件是**可安装的包**：`package.json` 声明清单，入口具名导出 `name` / `inject` / `provide` / `apply`。装到 `~/.musepi/plugins/node_modules/<name>`（项目级在项目插件根），由 `plugin_manager` 管理。改入口文件后 watcher 重载，不必重启 daemon。
 
-## 工作流与工具
+## 查事实
 
-1. `cordis_inspect_list`：先看动态插件可用的只读 API 目录（`runtime` / `package` / `slots` / `tools`）。
-2. `cordis_inspect_query`：按目录条目取精确契约——`defineTool` 的参数、内置工具名；挂 UI 时用 `{ provider: "slots", method: "catalog" }`，它给出每个座位的容量、作用域、注册选项、宿主注入的 props、声明者、替换风险与当前占据者，`{ input: { slot } }` 只看一个座位。只读，不调用业务方法。
-3. `cordis_inspect_self`：看当前会话已有插件、版本、活动 run 与工具；带 `pluginId + packageId` 时返回该版本的 `hostCode` 源码。修改或修错前先读源码，不要凭记忆重写。
-4. `cordis_define`：**只定义、不运行**。新插件给 `idPrefix`（3–6 个小写英文字母，如 `clock`），宿主分配 `pluginId`；给已有插件追加版本时传 `pluginId`。每次定义产生一个**不可变** `packageId`。
-5. `cordis_run`：激活一个版本。`mode=run`（默认）用于首次激活或重启当前版本；`mode=update` 用于切换版本，要求插件已在运行。回执给出 `pluginId`、`packageId`、`runId` 与本次注册的工具名。
-6. `cordis_stop`：移除活动 run 的全部动态工具，保留插件与版本定义。
-7. `cordis_undefine`：停用并删除插件及全部版本。只在确认用户不再需要时使用，不可恢复。
-8. 失败后修复：`cordis_inspect_self` 读出失败版本的源码与诊断 → 用**同一个 `pluginId`** `cordis_define` 一个修正版本 → `cordis_run`（`update`）。不要静默另建一个替换插件。
+1. `cordis_inspect`：省略 `provider + method` 返回只读 API 目录（`runtime` / `package` / `slots` / `tools`），两者都给即精确查询。挂 UI 时用 `{ provider: "slots", method: "catalog" }`，它给出每个座位的容量、作用域、注册选项、宿主注入的 props、声明者、替换风险与当前占据者；`{ input: { slot } }` 只看一个座位。
+2. `plugin_manager` 的 `list_plugins` / `list_bundles`：看组合条目与状态。
 
-`cordis_inspect` 是前两者的合并入口：省略 `provider + method` 返回目录，两者都给即精确查询。
+全部只读：不调用业务方法、不修改运行时。写代码前先查真实契约，不要凭记忆写方法名。
+
+## 交付
+
+1. **最小可用版本**先装上。安装前不要做预览 HTML、mock 外壳、设计变体或截图脚本——装上的插件就是第一份预览。
+2. `plugin_manager`：`list_bundles` → `install_bundle`（`target` 传包目录绝对路径）→ `set_bundle` 管组合；`list_plugins` → `set_plugin` 切换条目。`plugin_market` 用来查市场包的 `install.target`。`list_version_exemptions` / `set_version_exemption` 处理精确版本兼容豁免。
+3. 读安装结果判断是否真的生效——看能力报告（runnable / partial / blocked）与插件详情，不看日志或进程列表。让用户在新会话里确认，并如实报告未验到的部分。
+4. 装好之后再打磨视觉与文案。
+
+非自动批准会话里安装/卸载会被拒绝，让用户在插件页完成。
 
 ## 代码契约
 
-`hostCode` 是 async 函数体，只能使用沙箱注入的宿主闭包：
+入口拿到的是宿主 `PluginAPI`。能力通过命名空间注册：
 
-- `defineTool({ name, description, parameters, run })` —— 注册一个模型工具。`parameters` 只支持标量：`{ key: "string" | "number" | "boolean" }`；`run(params)` 返回字符串或 `Promise<string>`，返回值直接成为工具结果。
-- `setTimeout` / `clearTimeout` / `console`（log/info/warn/error/debug）。
-- `pluginId` —— 当前插件标识，用于日志或工具命名。
+| 命名空间 | 注册什么 |
+| --- | --- |
+| `ctx.tools` | 模型可调用的工具 |
+| `ctx.commands` | 斜杠命令、快捷键 |
+| `ctx.settings` | 需要用户配置的字段 |
+| `ctx.prompts` | 系统提示词区块 |
+| `ctx.slots` | 界面座位与 widget |
+| `ctx.rpc` | 宿主 RPC 方法与 web 路由 |
+| `ctx.subagents` / `ctx.memory` | 子代理与记忆后端提供者 |
 
-必须遵守：
+每个 `register` 返回 disposer；`ctx.effect` 内的清理在卸载时反向执行。平铺的 `pi.register*` 是 legacy 别名，新插件不要用。
 
-- **纯 JavaScript**：没有 TypeScript 类型、`as`、装饰器、`import`、`require`、JSX。没有 `process`、`Buffer`、`fetch`、`window`、`document` —— 这些在沙箱里不存在。
-- 动态工具注册名统一落在 `extdyn__<name>` 命名空间，不要假设能覆盖内置工具。
-- 工具名与描述要具体到用途；`run` 只返回用户需要看到的结果，不要把内部对象整体序列化。
-- 一个插件声明多个工具时，一次 `cordis_run` 全部注册；重新运行同一插件会替换旧版本的工具。
+## 作用域
 
-## 身份与版本
+- 默认（会话）作用域：每个会话装载一次。工具、座位、提示词区块放这里。
+- `musepi.scope: "host"`：进程启动时装一次。记忆后端、全局服务放这里。
 
-- `pluginId` 标识会持续演进的插件；`idPrefix` 只是语义前缀，最终 id 由宿主分配。
-- `packageId` 标识一个不可变版本。改代码 = 定义新版本，**不要覆盖旧版本**。
-- `runId` 标识一次激活。失败诊断与活动 run 都用它定位。
-- `currentPackageId` 是最近一次成功运行的版本；停用或更新失败不会清掉它。回滚就是 `cordis_run` 一个旧 `packageId`。
+把会话级能力放进 host 作用域，它会脱离会话生命周期，卸载时收不回来。
 
-## 从原型到交付
+## 边界
 
-- **原型**：用 `cordis_*` 在会话内定义并运行，先验证交互与工具语义。它不写盘、不跨会话，适合试错。
-- **交付**：把同一份能力写成 MusePi 的插件包——入口具名导出 `name` / `inject` / `provide` / `apply`，能力通过 `ctx.tools` / `ctx.slots` / `ctx.commands` / `ctx.on` / `ctx.effect` 注册。包放在工作区或 `~/.musepi/plugins/<name>/`，用 `plugin_manager` 管理：`list_bundles` / `install_bundle` / `set_bundle` 管包与 profile 组合，`list_plugins` / `set_plugin` 按组合条目启停，`list_version_exemptions` / `set_version_exemption` 处理精确版本豁免；要装市场里的包时先用 `plugin_market` 查 `install.target`。非自动批准会话里安装/卸载会被拒绝，让用户在插件页完成。安装/启用才是插件的持久入口；原型只做临时验证。
-- 两层的代码契约不同：动态 `hostCode` 是沙箱函数体（只有 `defineTool` / timers / console）；插件包入口拿到的是宿主 `PluginAPI`（`ctx.tools` / `ctx.slots` / …）。不要把沙箱代码直接贴进插件包，也不要反过来。
-
-## 默认与边界
-
-- 新插件一律用具名导出入口：`name` / `inject` / `provide` / `apply`，通过 `ctx.*` 注册能力。
-- 没有额外上下文时，「创建插件」= 当前会话里的 Cordis 原型 + 可安装的插件包（按上面的交付路径）。不要因为讨论到 Cordis 就认定请求是插件任务；只有当成果属于当前运行时、并应作为插件交付时才用它。实现机制由你选择，不要让用户选择内部概念。
+- 插件与 agent 同权限运行（非沙箱）——破坏性操作走工具审批链。
+- 没有额外上下文时，「创建插件」= 交付一个可安装的插件包。不要因为讨论到 Cordis 就认定请求是插件任务；只有当成果应作为插件交付时才用它。实现机制由你选择，不要让用户选择内部概念。

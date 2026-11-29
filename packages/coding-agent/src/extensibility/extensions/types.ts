@@ -331,6 +331,20 @@ export interface ExtensionUIContext {
 	/** Show a notification to the user. */
 	notify(message: string, type?: "info" | "warning" | "error"): void;
 
+	/** Publish a notification that can carry a headline, technical details and
+	 *  a retraction key. Hosts that only render plain notices fall back to
+	 *  `notify`'s shape. */
+	notifyRich?(notice: {
+		level: "info" | "warning" | "error";
+		title?: string;
+		message: string;
+		details?: string;
+		key?: string;
+	}): void;
+
+	/** Retract a notice published with `notifyRich(…, { key })`. */
+	dismissNotice?(key: string): void;
+
 	/** Listen to raw terminal input (interactive mode only). Returns an unsubscribe function. */
 	onTerminalInput(handler: TerminalInputHandler): () => void;
 

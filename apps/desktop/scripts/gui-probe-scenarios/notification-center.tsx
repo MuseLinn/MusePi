@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { ActionToastStack } from "../../src/components/ActionToast";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { NotificationCenter } from "../../src/components/NotificationCenter";
-import { NotificationInbox } from "../../src/components/notifications/NotificationInbox";
+import NotificationCenter from "../../src/plugins/notification-center/bell";
+import NotificationInbox from "../../src/plugins/notification-center/page";
 import {
 	clearNotificationHistory,
 	recordNotificationHistory,
@@ -16,10 +16,10 @@ function seed(count: number): void {
 		recordNotificationHistory({
 			id,
 			kind: id % 4 === 0 ? "success" : id % 4 === 1 ? "warning" : id % 4 === 2 ? "error" : "info",
-			title: id === count - 1 ? "Session update" : undefined,
+			title: id === count - 1 ? "Session update" : `Notification ${id + 1}`,
 			message: `Notification message ${id + 1}`,
 			details: id === count - 1 ? "TypeError: cannot read properties of undefined" : undefined,
-			source: id === count - 1 ? "session:notice:daemon" : undefined,
+			source: id >= count - 4 ? "session:notice:daemon" : undefined,
 			createdAt: Date.now() - id * 60_000,
 		});
 	}
@@ -175,8 +175,11 @@ const scenarios = {
 		capture: ".gui-notification-page",
 		async render(root: HTMLElement) {
 			await renderInbox(root, 6);
-			document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
-			await sleep(200);
+			// The newest note heads a stack, so the SECOND row is a plain note —
+			// clicking the head would expand the deck instead of opening detail.
+			const rows = document.querySelectorAll<HTMLButtonElement>(".gui-notification-row-open");
+			(rows[1] ?? rows[0])?.click();
+			await sleep(240);
 		},
 		async measure(body: ParentNode) {
 			return measurements(body);
@@ -230,6 +233,65 @@ const scenarios = {
 		},
 		expect: {
 			alignment: { delta: 0 },
+		},
+	},
+	"notifications-stack-collapsed": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+		},
+		async measure(body: ParentNode) {
+			const m = measurements(body);
+			const rows = body.querySelectorAll(".gui-notification-row-open");
+			return {
+				...m,
+				// A collapsed stack shows ONE head plus its count pill.
+				rows: rows.length,
+				counts: Array.from(body.querySelectorAll(".gui-notification-stack-count")).map(n => n.textContent),
+				children: body.querySelectorAll('[data-child="true"]').length,
+			};
+		},
+	},
+	"notifications-stack-expanded": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+			// The stack's head is the newest of the four sharing a source.
+			document.querySelector<HTMLButtonElement>(".gui-notification-row-open")?.click();
+			await sleep(220);
+		},
+		async measure(body: ParentNode) {
+			const m = measurements(body);
+			const head = body.querySelector<HTMLElement>(".gui-notification-stack-head");
+			const card = body.querySelector<HTMLElement>(".gui-notification-card");
+			const headBox = head?.getBoundingClientRect();
+			const cardBox = card?.getBoundingClientRect();
+			const headRead = readElement(head);
+			const elements: Record<string, unknown> = Object.assign({}, m.elements ?? {});
+			// The header must be a full-width row ABOVE the card, not a column
+			// squeezed beside it: the item is a stack of the two. A narrower
+			// header means it became a column; a gap above the card means it
+			// landed below the last note instead.
+			elements.stackHeader = headRead
+				? {
+						...headRead,
+						widthDelta: headBox && cardBox ? Math.round(headBox.width - cardBox.width) : null,
+						cardGap: headBox && cardBox ? Math.round(cardBox.top - headBox.bottom) : null,
+					}
+				: null;
+			return {
+				...m,
+				elements,
+				rows: body.querySelectorAll(".gui-notification-row-open").length,
+				children: body.querySelectorAll('[data-child="true"]').length,
+				stackLabel: body.querySelector(".gui-notification-stack-label")?.textContent ?? null,
+				stackActions: Array.from(body.querySelectorAll(".gui-notification-stack-action")).map(n => n.textContent),
+			};
+		},
+		expect: {
+			stackHeader: { widthDelta: { min: -4, max: 0 }, cardGap: { min: -1, max: 8 } },
 		},
 	},
 	"notifications-toast-deck": {

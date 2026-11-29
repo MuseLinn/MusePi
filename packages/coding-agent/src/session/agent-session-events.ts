@@ -53,7 +53,23 @@ export type AgentSessionEvent =
 	| { type: "todo_reminder"; todos: TodoItem[]; attempt: number; maxAttempts: number }
 	| { type: "todo_auto_clear" }
 	| { type: "irc_message"; message: CustomMessage }
-	| { type: "notice"; level: "info" | "warning" | "error"; message: string; source?: string }
+	| {
+			type: "notice";
+			level: "info" | "warning" | "error";
+			message: string;
+			source?: string;
+			/** One-line headline. Absent for a bare daemon notice, which renders
+			 *  as message-only, exactly as before. */
+			title?: string;
+			/** Technical context the card cannot show in full (a stack, a path). */
+			details?: string;
+			/** Stable identity the producer can later retract with
+			 *  `notice_dismiss`. Without one, a notice cannot be withdrawn. */
+			key?: string;
+	  }
+	/** Retract a notice published under `key` — the condition it reported is
+	 *  over (a failure recovered, a wait ended). Every surface drops it. */
+	| { type: "notice_dismiss"; key: string }
 	| {
 			type: "thinking_level_changed";
 			thinkingLevel: ThinkingLevel | undefined;

@@ -225,7 +225,7 @@ export class SessionTools {
 	 */
 	#mcpServerAllowlist: Set<string> | undefined;
 	#extensionMcpTools = new Map<string, AgentTool>();
-	/** P2 动态工具链(ext_define/ext_run):注册名 extdyn__ 命名空间。 */
+	/** 动态工具链:注册名 extdyn__ 命名空间,由宿主插件调用 setDynamicTools 维护。 */
 	#dynamicToolNames = new Set<string>();
 	#xdev: XdevState | undefined;
 	#pendingXdevMountDelta: { added: Set<string>; removed: Set<string> } | undefined;
@@ -1811,9 +1811,8 @@ export class SessionTools {
 	}
 
 	/**
-	 * P2 动态工具链:全量替换 `extdyn__` 命名空间工具并刷新激活集
-	 * (ext_run/ext_stop/ext_undefine 每次传当前全部活动动态工具)。
-	 * 其他命名空间工具不受影响。
+	 * 动态工具链:全量替换 `extdyn__` 命名空间工具并刷新激活集。
+	 * 宿主插件每次传当前全部活动动态工具;其他命名空间工具不受影响。
 	 */
 	setDynamicTools(customTools: CustomTool[]): Promise<void> {
 		const snapshot = [...customTools];

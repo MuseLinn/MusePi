@@ -9,8 +9,9 @@ import {
 } from "@musepi/client-core/src/lib/notification-history";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NotificationCenter } from "../src/components/NotificationCenter";
-import { OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
+import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
+import { OPEN_NOTIFICATION_CHAT_EVENT, OPEN_NOTIFICATION_INBOX_EVENT } from "../src/lib/notification-nav";
+import NotificationCenter from "../src/plugins/notification-center/bell";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -55,6 +56,10 @@ function record(id: number, overrides: Partial<Parameters<typeof recordNotificat
 	recordNotificationHistory({
 		id,
 		kind: "info",
+		// The store requires a headline; a caller that means "no headline" passes
+		// the placeholder, exactly as `pushActionToast` does for a message-only
+		// toast.
+		title: "Notice",
 		message: `Notice ${id}`,
 		createdAt: Date.now(),
 		...overrides,
@@ -117,7 +122,9 @@ describe("NotificationCenter", () => {
 		expect(detail?.textContent).toContain("Error");
 		expect(detail?.textContent).toContain("Source");
 		expect(detail?.textContent).toContain("session:notice:daemon");
-		expect(document.querySelector(".gui-notification-split")?.getAttribute("data-detail")).toBe("open");
+		// The list stays: the detail takes a second column beside it.
+		expect(document.querySelector(".gui-notification-columns-detail") === null).toBe(false);
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(2);
 		expect(unreadNotificationHistoryCount()).toBe(1);
 	});
 
@@ -151,9 +158,8 @@ describe("NotificationCenter", () => {
 			record(2);
 		});
 		await openPopover();
-		const clear = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-clear")).find(button =>
-			button.textContent?.includes("Clear all"),
-		)!;
+		// Icon-only controls: the accessible name is the only handle.
+		const clear = document.querySelector<HTMLButtonElement>('.gui-notification-icon-btn[aria-label="Clear all"]')!;
 		await act(async () => clear.click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(0);
@@ -164,10 +170,18 @@ describe("NotificationCenter", () => {
 		await act(async () => record(1));
 		await openPopover();
 		const sheet = document.querySelector<HTMLElement>(".gui-notification-sheet")!;
-		// The slide is a transition on `transform`, so the resting value is 0 and
-		// the parked value carries the panel off its own width.
+		// The slide is a CSS transition driven by `data-slid`, and the parked
+		// offset lives in the stylesheet (a transform this test cannot compute in
+		// happy-dom). What the component owns is the state that selects the two
+		// ends: `true` is the resting frame, `false` the off-edge one — and a
+		// dismissal must flip it back to `false`, or the exit has no motion.
 		expect(sheet.dataset.slid).toBe("true");
-		expect(sheet.style.transform).toContain("translate3d(0");
+		await act(async () => trigger().click());
+		await settle();
+		const parking = document.querySelector<HTMLElement>(".gui-notification-sheet");
+		// The panel is still mounted through its 240ms exit; it must already be
+		// heading off the edge rather than counting down at rest.
+		expect(parking === null || parking.dataset.slid === "false").toBe(true);
 	});
 
 	test("Escape and a press outside dismiss the sheet", async () => {
@@ -214,5 +228,165 @@ describe("NotificationCenter", () => {
 			}
 		});
 		expect(document.querySelector("#gui-notification-sheet") === null).toBe(true);
+	});
+
+	test("the bell toggles the sheet closed as well as open", async () => {
+		await act(async () => record(1));
+		await openPopover();
+		expect(trigger().getAttribute("aria-expanded")).toBe("true");
+		await act(async () => trigger().click());
+		await act(async () => {
+			const deadline = Date.now() + 1200;
+			while (document.querySelector("#gui-notification-sheet") !== null && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 40));
+			}
+		});
+		expect(trigger().getAttribute("aria-expanded")).toBe("false");
+		expect(document.querySelector("#gui-notification-sheet") === null).toBe(true);
+	});
+
+	test("a press anywhere outside the sheet dismisses it", async () => {
+		await act(async () => record(1));
+		await openPopover();
+		// The page behind the sheet: a pointerdown outside the panel closes it.
+		await act(async () => {
+			document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		});
+		await act(async () => {
+			const deadline = Date.now() + 1200;
+			while (document.querySelector("#gui-notification-sheet") !== null && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 40));
+			}
+		});
+		expect(document.querySelector("#gui-notification-sheet") === null).toBe(true);
+	});
+
+	test("every row reads as a headline plus a body", async () => {
+		await act(async () => {
+			record(1, { title: "Reload failed", message: "Could not reload" });
+			// No title: the kind becomes the headline, and the message is still
+			// the body rather than repeated above itself.
+			record(2, { kind: "warning", title: "Notification", message: "Dictation is off" });
+		});
+		await openPopover();
+		const rows = Array.from(document.querySelectorAll(".gui-notification-row-open"));
+		const titled = rows.find(row => row.textContent?.includes("Reload failed"));
+		expect(titled?.querySelector(".gui-notification-title")?.textContent).toBe("Reload failed");
+		expect(titled?.querySelector(".gui-notification-message")?.textContent).toBe("Could not reload");
+		const bare = rows.find(row => row.textContent?.includes("Dictation is off"));
+		// The store stores a placeholder headline; the view translates it.
+		expect(bare?.querySelector(".gui-notification-title")?.textContent).toBe("Notification");
+		expect(bare?.querySelector(".gui-notification-message")?.textContent).toBe("Dictation is off");
+	});
+
+	test("notes sharing a source stack, and the head opens the stack", async () => {
+		await act(async () => {
+			for (let id = 1; id <= 4; id++) {
+				record(id, { message: `Retry ${id}`, source: "session:retry" });
+			}
+		});
+		await openPopover();
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
+		expect(document.querySelector(".gui-notification-stack-count")?.textContent).toBe("4");
+		// A collapsed deck shows BOTH card edges behind its head, nested.
+		expect(document.querySelectorAll(".gui-notification-stack-edges > span").length).toBe(2);
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		// The head opens the stack instead of the note.
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(4);
+		expect(document.querySelectorAll('[data-child="true"]').length).toBe(3);
+		expect(document.querySelectorAll(".gui-notification-stack-count").length).toBe(1);
+		// An open stack is named BY ITS SOURCE above the head card, and the
+		// group's two controls live there — not below the last note.
+		const head = document.querySelector(".gui-notification-stack-head");
+		expect(head).not.toBeNull();
+		// `session:retry` names the daemon feature that raised the notes, which is
+		// a real author; a dedupe key or a message body is not, and reading one as
+		// an author is what put a whole sentence in this row.
+		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Retry");
+		const actions = Array.from(head?.querySelectorAll(".gui-notification-stack-action") ?? []).map(
+			node => node.textContent,
+		);
+		expect(actions).toEqual(["Show fewer", "Clear"]);
+		// Expanding is not indenting: members keep the head's left edge.
+		const rows = Array.from(document.querySelectorAll(".gui-notification-row-open"));
+		expect(rows[1]?.getAttribute("style") ?? "").not.toContain("margin-left");
+	});
+
+	test("the open stack's header clears every note in the group", async () => {
+		await act(async () => {
+			for (let id = 1; id <= 3; id++) {
+				record(id, { message: `Retry ${id}`, source: "session:retry" });
+			}
+			record(9, { message: "Unrelated" });
+		});
+		await openPopover();
+		// The unrelated note is newer, so it heads the list: open the stacked
+		// row by its own marker rather than by position.
+		const stackHead = document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!;
+		await act(async () => stackHead.click());
+		await settle();
+		const clear = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-stack-action")).find(
+			node => node.textContent === "Clear",
+		)!;
+		// Two presses: the first arms the control and deletes nothing.
+		await act(async () => clear.click());
+		await settle();
+		expect(listNotificationHistory().length).toBe(4);
+		expect(clear.textContent).toBe("Confirm");
+		await act(async () => clear.click());
+		await settle();
+		// The whole group is gone and the unrelated note survives.
+		expect(listNotificationHistory().map(entry => entry.message)).toEqual(["Unrelated"]);
+	});
+
+	test("the detail offers a hand-off that stages the note as a prompt", async () => {
+		await act(async () => {
+			record(1, {
+				kind: "error",
+				title: "Reload failed",
+				message: "Could not reload",
+				details: "TypeError: boom",
+				source: "session:notice:daemon",
+			});
+		});
+		await openPopover();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const fix = document.querySelector<HTMLButtonElement>(".gui-notification-detail-fix")!;
+		expect(fix.textContent).toContain("Fix with agent");
+		let chatRequests = 0;
+		const onChat = (): void => {
+			chatRequests += 1;
+		};
+		// The hand-off delivers through the channel both composer skins listen on.
+		// A listener here stands in for the composer: what matters is that the
+		// prompt actually leaves, which is what silently did not happen while the
+		// code looked for a class no surface renders.
+		const delivered: string[] = [];
+		const onInsert = (event: Event): void => {
+			const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+			if (text) delivered.push(text);
+		};
+		window.addEventListener(OPEN_NOTIFICATION_CHAT_EVENT, onChat);
+		window.addEventListener(INSERT_TEXT_EVENT, onInsert);
+		// A mounted composer is the condition the hand-off keys on.
+		const host = document.createElement("div");
+		host.className = "gui-composer-editor gui-composer-editor--session";
+		document.body.appendChild(host);
+		try {
+			await act(async () => fix.click());
+			await settle();
+		} finally {
+			window.removeEventListener(OPEN_NOTIFICATION_CHAT_EVENT, onChat);
+			window.removeEventListener(INSERT_TEXT_EVENT, onInsert);
+			host.remove();
+		}
+		expect(chatRequests).toBe(1);
+		expect(delivered).toHaveLength(1);
+		// The prompt is fenced data, and it carries this note's own facts.
+		expect(delivered[0]).toContain("```notification");
+		expect(delivered[0]).toContain("Reload failed");
+		expect(delivered[0]).toContain("TypeError: boom");
 	});
 });

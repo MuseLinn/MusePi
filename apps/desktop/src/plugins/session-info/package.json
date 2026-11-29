@@ -1,0 +1,32 @@
+{
+	"name": "musepi-session-info",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Cordis-owned session info card sections: plugin roster, live subagent progress, and resource readouts.",
+	"type": "module",
+	"musepi": {
+		"icon": "◉",
+		"label": "MusePi Session Info",
+		"description": "The session info card's three sections — plugins, subagents, resources — each an independently switchable component.",
+		"extensions": [
+			"./index.ts"
+		],
+		"components": [
+			{
+				"id": "plugins",
+				"entry": "./plugins/entry.ts",
+				"description": "运行的插件分区：运行中计数与可展开的运行/禁用列表。"
+			},
+			{
+				"id": "agents",
+				"entry": "./agents/entry.ts",
+				"description": "子代理分区：运行中进度与已结束名单。"
+			},
+			{
+				"id": "resources",
+				"entry": "./resources/entry.ts",
+				"description": "资源分区：进程 RSS/CPU、整机 CPU、内存读数。"
+			}
+		]
+	}
+}

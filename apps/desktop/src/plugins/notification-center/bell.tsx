@@ -1,0 +1,267 @@
+import { t, useLocale } from "@musepi/client-core";
+import {
+	clearNotificationHistory,
+	listNotificationHistory,
+	markAllNotificationHistoryRead,
+	markNotificationHistoryRead,
+	markNotificationHistoryUnread,
+	type NotificationHistoryEntry,
+	removeNotificationHistoryEntry,
+	subscribeNotificationHistory,
+	unreadNotificationHistoryCount,
+} from "@musepi/client-core/src/lib/notification-history";
+import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Icon } from "lucide";
+import { MorphIcon } from "morphicons/react";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { prefillComposer } from "../../lib/composer-prefill";
+import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
+import { notificationPrompt } from "../../lib/notification-prompt";
+import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
+import { NotificationFeed } from "./parts/NotificationFeed";
+import {
+	NotificationSheet,
+	NotificationSheetHead,
+	notificationSheetLabel,
+	useNotificationSheet,
+} from "./parts/NotificationSheet";
+
+/** Bell icon node (lucide `Bell`), kept local so the header does not import one. */
+const BellIcon = [
+	["path", { d: "M10.268 21a2 2 0 0 0 3.464 0", key: "bell-1" }],
+	[
+		"path",
+		{
+			d: "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",
+			key: "bell-2",
+		},
+	],
+] as const;
+
+/**
+ * The header bell: a right-edge sheet holding the notification feed.
+ *
+ * Two layouts inside one card column, exactly as the reference centre does it:
+ * the list, and — when a row is opened — the detail PLUS the list, shifted left
+ * so the detail sits in the space the shell gives up. Closing the detail puts
+ * the list back under the bell.
+ *
+ * Nothing is marked read by opening the sheet; reading happens on selection,
+ * and the head's check-check sweeps the whole list.
+ */
+function NotificationCenterBell(): ReactNode {
+	const locale = useLocale();
+	const sheet = useNotificationSheet();
+	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
+	const unread = unreadNotificationHistoryCount();
+	const [selectedId, setSelectedId] = useState<number | null>(null);
+	const [query, setQuery] = useState("");
+	const [now, setNow] = useState(() => Date.now());
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
+	const label = unread > 0 ? t("shell.notificationsWithUnread", { count: unread }) : t("shell.notifications");
+	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
+
+	useEffect(() => {
+		if (!sheet.open) return;
+		setNow(Date.now());
+		const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+		return () => window.clearInterval(timer);
+	}, [sheet.open]);
+
+	useEffect(() => {
+		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
+	}, [entries, selectedId]);
+
+	// Publish the bell's own right inset, so the notice deck aligns to the bell
+	// rather than to the window edge. The bell is the header's last control
+	// today, which makes the two identical — reading it from the trigger keeps
+	// them identical if a control is ever added after it.
+	useEffect(() => {
+		const trigger = triggerRef.current;
+		if (!trigger || typeof window === "undefined") return;
+		const publish = (): void => {
+			const rect = trigger.getBoundingClientRect();
+			const inset = Math.max(0, window.innerWidth - rect.right);
+			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
+		};
+		publish();
+		window.addEventListener("resize", publish);
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+		observer?.observe(trigger);
+		return () => {
+			window.removeEventListener("resize", publish);
+			observer?.disconnect();
+			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
+		};
+	}, []);
+
+	const select = (entry: NotificationHistoryEntry): void => {
+		setSelectedId(entry.id);
+		markNotificationHistoryRead(entry.id);
+	};
+
+	const toggleRead = (entry: NotificationHistoryEntry): void => {
+		if (entry.read) markNotificationHistoryUnread(entry.id);
+		else markNotificationHistoryRead(entry.id);
+	};
+
+	const dismiss = (entry: NotificationHistoryEntry): void => {
+		removeNotificationHistoryEntry(entry.id);
+	};
+
+	/** Stage the note as a prompt and leave for the conversation it belongs in. */
+	const fixWithAgent = (entry: NotificationHistoryEntry): void => {
+		// Ask the shell for the chat surface FIRST: the hand-off waits for the
+		// composer to mount, so the text cannot land before the surface exists.
+		openNotificationChat();
+		prefillComposer(notificationPrompt(entry, t("shell.notificationAskAgent")));
+		sheet.close();
+	};
+
+	const visible = useMemo(() => {
+		const needle = query.trim().toLowerCase();
+		if (!needle) return entries;
+		return entries.filter(entry =>
+			`${entry.title ?? ""}\n${entry.message}\n${entry.details ?? ""}`.toLowerCase().includes(needle),
+		);
+	}, [entries, query]);
+
+	return (
+		<>
+			<button
+				type="button"
+				ref={triggerRef}
+				className="gui-tool-btn gui-tool-btn--p2 gui-notification-trigger"
+				title={label}
+				aria-label={label}
+				aria-expanded={sheet.open}
+				aria-controls="gui-notification-sheet"
+				onClick={sheet.toggle}
+			>
+				<MorphIcon icon={BellIcon} size={16} spring="snappy" reducedMotion="user" className="h-4 w-4" />
+				{unread > 0 && (
+					<span className="gui-notification-badge" aria-hidden="true">
+						{unread > 99 ? "99+" : unread}
+					</span>
+				)}
+			</button>
+			<NotificationSheet
+				open={sheet.open}
+				closing={sheet.closing}
+				onClose={sheet.close}
+				label={notificationSheetLabel()}
+				detail={selected !== null}
+			>
+				<div className="gui-notification-columns">
+					<div className="gui-notification-columns-main">
+						<NotificationSheetHead>
+							<div className="gui-notification-head-row">
+								<strong>{t("shell.notifications")}</strong>
+								<div className="gui-notification-head-actions">
+									<button
+										type="button"
+										className="gui-notification-icon-btn"
+										onClick={markAllNotificationHistoryRead}
+										disabled={unread === 0}
+										title={t("shell.notificationMarkAllRead")}
+										aria-label={t("shell.notificationMarkAllRead")}
+									>
+										<MorphIcon
+											icon={CheckCheckIcon}
+											size={15}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-[15px] w-[15px]"
+										/>
+									</button>
+									<button
+										type="button"
+										className="gui-notification-icon-btn"
+										onClick={clearNotificationHistory}
+										disabled={entries.length === 0}
+										title={t("shell.clearAllNotifications")}
+										aria-label={t("shell.clearAllNotifications")}
+									>
+										<MorphIcon
+											icon={Trash2Icon}
+											size={15}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-[15px] w-[15px]"
+										/>
+									</button>
+								</div>
+							</div>
+							<label className="gui-notification-search">
+								<MorphIcon
+									icon={SearchIcon}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
+								<input
+									type="search"
+									value={query}
+									placeholder={t("shell.notificationSearch")}
+									aria-label={t("shell.notificationSearch")}
+									onChange={event => setQuery(event.target.value)}
+								/>
+							</label>
+							<button
+								type="button"
+								className="gui-notification-inbox-link"
+								onClick={() => {
+									sheet.close();
+									openNotificationInbox();
+								}}
+							>
+								{t("shell.openNotificationInbox")}
+							</button>
+						</NotificationSheetHead>
+						<NotificationFeed
+							entries={visible}
+							selectedId={selectedId}
+							onSelect={select}
+							onDismiss={dismiss}
+							onClearStack={doomed => {
+								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
+							}}
+							locale={locale}
+							now={now}
+							variant="popover"
+							emptyMessage={query ? t("shell.notificationNoMatches") : undefined}
+						/>
+						{entries.length > 0 && (
+							<div className="gui-notification-foot gui-liquid-glass">
+								<span>{t("shell.notificationSummaryTotal")}</span>
+								<strong>{entries.length}</strong>
+								<span>{t("shell.notificationSummaryUnread")}</span>
+								<strong data-unread={unread > 0 ? "true" : undefined}>{unread}</strong>
+							</div>
+						)}
+					</div>
+					{selected && (
+						<div className="gui-notification-columns-detail">
+							<NotificationDetailPanel
+								entry={selected}
+								locale={locale}
+								onClose={() => setSelectedId(null)}
+								onToggleRead={toggleRead}
+								onDelete={dismiss}
+								onFixWithAgent={fixWithAgent}
+							/>
+						</div>
+					)}
+				</div>
+			</NotificationSheet>
+		</>
+	);
+}
+
+/**
+ * The slot host loads the module's DEFAULT export. The component keeps its
+ * `NotificationCenter` name — that is what it is and what the tests call it —
+ * while the module exports it as the bell this plugin registers.
+ */
+export default NotificationCenterBell;

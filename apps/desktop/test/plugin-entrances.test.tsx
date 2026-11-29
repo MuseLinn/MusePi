@@ -103,7 +103,9 @@ async function mount(variant: "list" | "cards"): Promise<{ host: HTMLElement; un
 describe("plugin entrances", () => {
 	it("keeps the capability center to the manageable official set", async () => {
 		const view = await mount("list");
-		expect(view.host.textContent).toContain("Built-in plugin settings · 2");
+		// 管理面三段分组：Board 无可配置项，落在「已安装」组；Terminal 带
+		// 配置项，落在「内置插件配置」组；只读与预设专用单元不进管理面。
+		expect(view.host.textContent).toContain("Built-in plugin settings · 1");
 		expect(view.host.textContent).toContain("Board");
 		expect(view.host.textContent).toContain("Terminal");
 		expect(view.host.textContent).not.toContain("Tool cards");
@@ -111,19 +113,20 @@ describe("plugin entrances", () => {
 		await view.unmount();
 	});
 
-	it("keeps the full inventory in settings with technical identity", async () => {
+	it("keeps the read-only inventory in settings with technical identity", async () => {
 		const view = await mount("cards");
-		// The overview is four stat cards; the management groups below still
-		// list every builtin entry.
+		// The overview is four stat cards; the inventory groups below name the
+		// two dsh planes rather than the management grouping.
 		expect(view.host.textContent).toContain("Session plugins");
 		expect(view.host.textContent).toContain("Global plugins");
 		expect(view.host.textContent).toContain("Work");
-		expect(view.host.textContent).toContain("Built-in plugin settings · 4");
 		expect(view.host.textContent).toContain("Tool cards");
 		expect(view.host.textContent).toContain("Chat persona");
 		expect(view.host.textContent).toContain("Read-only");
 		expect(view.host.textContent).toContain("Preset-only");
 		expect(view.host.textContent).toContain("Config ×1");
+		// 库存面不给启停开关：启用状态归能力中心的管理动作。
+		expect(view.host.querySelectorAll(".gui-plugin-card [role='switch']").length).toBe(0);
 		await view.unmount();
 	});
 

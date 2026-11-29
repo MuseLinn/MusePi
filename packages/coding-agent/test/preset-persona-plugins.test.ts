@@ -143,13 +143,15 @@ describe("preset composition owns selection, packages own persona text", () => {
 			(entries ?? []).map(entry => (typeof entry === "string" ? entry : (entry as { text: string }).text));
 		expect(chatPersonaSections.map(section => section.text)).toEqual(texts(LEGACY_TEMPLATES[9]?.chat?.prompt));
 		expect(designPersonaSections.map(section => section.text)).toEqual(texts(LEGACY_TEMPLATES[9]?.design?.prompt));
-		// Creator's persona was rewritten for the Cordis plugin model rather than
-		// extended from revision 9: the current text routes creation through the
-		// `cordis_*` ring and the packaging path, so pin what it must state
+		// Creator's persona was rewritten for the installable-package model rather
+		// than extended from revision 9: the current text routes creation through
+		// read-only inspection plus `plugin_manager`, so pin what it must state
 		// instead of claiming a prefix the rewrite deliberately dropped.
 		expect(creatorPersonaSections).toHaveLength(1);
-		expect(creatorPersonaSections[0]!.text).toContain("cordis_define");
-		expect(creatorPersonaSections[0]!.text).toContain("发布到插件市场");
+		expect(creatorPersonaSections[0]!.text).toContain("cordis_inspect");
+		expect(creatorPersonaSections[0]!.text).toContain("plugin_manager");
+		expect(creatorPersonaSections[0]!.text).not.toContain("cordis_define");
+		expect(creatorPersonaSections[0]!.text).toContain("插件市场");
 		expect(creatorPersonaSections[0]!.text).not.toContain("presets.save");
 	});
 

@@ -32,5 +32,5 @@
 
 ## 命名
 
-- 工具名用 `snake_case`，动词在前或按域前缀（`cordis_define`、`plugin_manager`、`plugin_market`）。
+- 工具名用 `snake_case`，动词在前或按域前缀（`cordis_inspect`、`plugin_manager`、`plugin_market`）。
 - 同一族的工具共享前缀，模型才能从名字判断它们相关。

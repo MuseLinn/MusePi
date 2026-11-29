@@ -53,6 +53,7 @@ export function CustomGroups({
 	failed,
 	pausedIds,
 	workingIds,
+	needsYouIds,
 	statuses,
 	manualTags,
 	emojis,
@@ -90,6 +91,8 @@ export function CustomGroups({
 	pausedIds?: ReadonlySet<string>;
 	/** Live sessions with a running agent turn — pulsing dot on rows. */
 	workingIds?: ReadonlySet<string>;
+	/** Sessions that owe the person something — forwarded to the rows. */
+	needsYouIds?: ReadonlySet<string>;
 	/** Lifecycle status per session id — tints member rows' left square. */
 	statuses?: ReadonlyMap<string, SessionStatus>;
 	/** User-assigned color per session id (manual override of status). */
@@ -152,6 +155,7 @@ export function CustomGroups({
 					failed={failed}
 					pausedIds={pausedIds}
 					workingIds={workingIds}
+					needsYouIds={needsYouIds}
 					statuses={statuses}
 					manualTags={manualTags}
 					emojis={emojis}
@@ -186,6 +190,7 @@ function GroupBlock({
 	failed,
 	pausedIds,
 	workingIds,
+	needsYouIds,
 	statuses,
 	manualTags,
 	emojis,
@@ -221,6 +226,8 @@ function GroupBlock({
 	pausedIds?: ReadonlySet<string>;
 	/** Live sessions with a running agent turn — pulsing dot on rows. */
 	workingIds?: ReadonlySet<string>;
+	/** Sessions that owe the person something — forwarded to the rows. */
+	needsYouIds?: ReadonlySet<string>;
 	/** Lifecycle status per session id — tints member rows' left square. */
 	statuses?: ReadonlyMap<string, SessionStatus>;
 	/** User-assigned color per session id (manual override of status). */
@@ -397,6 +404,7 @@ function GroupBlock({
 							failed={failed}
 							pausedIds={pausedIds}
 							workingIds={workingIds}
+							needsYouIds={needsYouIds}
 							statuses={statuses}
 							manualTags={manualTags}
 							emojis={emojis}

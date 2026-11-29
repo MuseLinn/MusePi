@@ -162,7 +162,7 @@ scope:
 
 **按内容合理不同的部分：** 宽度（会话卡 288px、标题两行截断，因为会话标题长；项目卡 240px、标题单行，因为项目名是一个名字）、列表（项目卡的目录列表有自己的高度上限并自己滚动，由 `fitProjectCard` 按实测空间夹取；会话卡是一小叠事实行，从不滚动）、入场方向（会话卡从行的右侧滑入，项目卡从上方或下方滑入，包括 `--above` 翻转）。
 
-**命中区是诚实的。** 只有真的会响应的行才带 `.gui-hover-card-row--action`，而且铺底色的元素就是执行动作的元素。项目卡的目录行**本身就是**一个填满行盒的 `<button>`（图标、名字、主目录 chip 与行尾装饰箭头都在里面），所以底色覆盖的正是会导航的那 212px——点左侧内边距或名字右边的空白同样打开文件夹，光标是 pointer，焦点环也在行上。会话卡的行是只读的，且整张卡是 `pointer-events: none`，里面的任何元素都不会 hover。`.gui-hover-card-chip` 两张卡共用（主目录 / 会话模式），chip 的文案来源各自保留。
+**命中区是诚实的。** 只有真的会响应的行才带 `.gui-hover-card-row--action`，而且铺底色的元素就是执行动作的元素。项目卡的目录行**本身就是**一个填满行盒的 `<button>`，所以底色覆盖的正是会导航的那 212px。会话卡的事实行是只读的、不带底色，但**卡片本身自 2026-11-29 起接收指针**（它的「需要你」区块里有批准/拒绝与快捷回复）：放开指针并没有给事实行加动作，`test/hover-card-geometry.test.ts` 两半都钉住。`.gui-hover-card-chip` 两张卡共用，chip 的文案来源各自保留。
 
 **入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui-design.md`（两阶段入场）与 `docs/gui-implementation.md` §6.5，以及两个在用样例（`.gui-menu-popup`、`.gui-board-focus`）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
 
@@ -195,6 +195,7 @@ scope:
 2. **`nowrap` 内容用省略号或换行。** 不换行的单行行,文本格声明 `overflow: hidden; text-overflow: ellipsis`,并用 `title` 带上完整值。绝不用横向滚动去揭示一个本来就已显示的值。
 3. **只有明示且登记的地方才允许横向滚动。** 真正需要横向的容器(标签条、代码块、数据表)两个轴都声明,并按选择器登记在 `scripts/check-overflow-axis.ts` 的 `HORIZONTAL_SCROLLERS` 里,每项一句理由。那份列表是唯一事实来源,本文只指明它而不复制它,所以不会出现「文档里的白名单过期、护栏还在按旧表放行」。
 4. **简写可以。** `overflow: hidden` 按定义设置两个轴,不需要配对值。
+5. **定尺寸控件自己裁剪内容。** 绝对定位且 `overflow: visible` 的控件会把内容滚动范围交给最近的滚动容器,而 `overflow-y: auto` 同时会横向滚动——只要一处泄漏,纵向列表下面就会长出横向滚动条。登记在 `CLIPPED_CONTROLS` 里并附理由;`relative` 控件不会泄漏,所以修法通常是 `overflow: clip`,而不是改定位。
 
 护栏会失败于:只声明一个轴的规则、未登记的横向滚动容器、以及已经不再横向滚动或已不存在的白名单项(过期的豁免正是白名单变成 bug 藏身处的方式)。契约:`scripts/check-overflow-axis.ts` + `scripts/check-overflow-axis.test.ts`;卡片的真实 Chromium 证明(两个 `scrollWidth === clientWidth` 以及它开在侧栏旁边)在 `apps/desktop/test/project-hover-card-geometry.test.ts`。
 

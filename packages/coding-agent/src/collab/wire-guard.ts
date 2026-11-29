@@ -27,6 +27,7 @@ export const WIRE_AGENT_EVENT_TYPES: Record<WireAgentEvent["type"], true> = {
 	tool_execution_update: true,
 	tool_execution_end: true,
 	notice: true,
+	notice_dismiss: true,
 	ttsr_triggered: true,
 	irc_message: true,
 	auto_compaction_start: true,

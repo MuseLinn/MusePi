@@ -37,7 +37,7 @@ watcher 忽略 `node_modules` 与 `.git`：依赖靠重装而非编辑，跟随 
 ## 排障顺序
 
 1. `plugin_manager` 的 `list_plugins` — 行是否存在、状态是否为启用
-2. `cordis_inspect_self` — 当前会话已装载的动态插件与诊断
+2. `cordis_inspect` — 当前运行时的 Service、座位与工具词表
 3. 宿主日志 — 装载失败的结构化原因会写在这里
 
 没有证据支持的结论要标为未验证，不要凭印象报告「已加载」。

@@ -28,7 +28,16 @@ const PLUGIN_GLOBS = [
 	"packages/coding-agent/src/plugins/*/*/index.ts",
 	"apps/desktop/src/plugins/*/index.ts",
 	"packages/client-core/src/plugins/*/index.ts",
+	// Component entries (`musepi.components[].entry`) register seats too, one
+	// directory deeper than the package entry. Without these globs a package
+	// whose sections all live in components would appear to occupy nothing.
+	"packages/coding-agent/src/plugins/*/*/*/*.ts",
+	"apps/desktop/src/plugins/*/*/*.ts",
+	"packages/client-core/src/plugins/*/*/*.ts",
 ] as const;
+
+/** Files that are never an entry: tests and build output. */
+const NOT_AN_ENTRY = /(?:^|\/)(?:lib|node_modules|ui)\/|\.test\.tsx?$/;
 
 interface Occupant {
 	/** Seat name, or `<prefix><id>` for a prefix family. */
@@ -66,6 +75,8 @@ async function scan(): Promise<Occupant[]> {
 	const occupants: Occupant[] = [];
 	for (const pattern of PLUGIN_GLOBS) {
 		for await (const relative of new Glob(pattern).scan(ROOT)) {
+			const normalized = relative.split("\\").join("/");
+			if (NOT_AN_ENTRY.test(normalized)) continue;
 			const source = await Bun.file(join(ROOT, relative)).text();
 			const plugin = pluginName(source);
 			for (const match of source.matchAll(REGISTER)) {
@@ -76,7 +87,7 @@ async function scan(): Promise<Occupant[]> {
 				const entryKinds = listField(body, "entryKinds");
 				occupants.push({
 					slot,
-					source: relative.split("\\").join("/"),
+					source: normalized,
 					plugin,
 					...(id ? { id } : {}),
 					...(entryKinds ? { entryKinds } : {}),

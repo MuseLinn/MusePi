@@ -4950,21 +4950,68 @@
 	right: 0;
 	bottom: 0;
 	z-index: 910;
-	width: min(400px, 100vw);
+	/* One number for the list's own column, so opening a note cannot resize the
+	 * cards. The detail column grows to the LEFT of it; the list never moves. */
+	--gui-notification-list-w: 400px;
+	width: min(var(--gui-notification-list-w), 100vw);
 	pointer-events: none;
+	transition: width 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* An open note needs a detail column BESIDE the list, so the sheet claims the
+ * extra width from the shell instead of squeezing both into 400px. The list
+ * column keeps its own width (below), which is why the cards do not reflow. */
+.gui-notification-sheet-layer[data-detail="open"] {
+	width: min(calc(var(--gui-notification-list-w) + 480px), calc(100vw - 48px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-sheet-layer {
+		transition: none;
+	}
 }
 
 /* Column scrim: 2% dim + 2px blur, masked to nothing over its left 80px so the
- * strip behind the cards separates from the page without a visible boundary. */
+ * strip behind the cards separates from the page without a visible boundary.
+ *
+ * It is a CHILD of the sliding panel and fades on the same clock, because a
+ * scrim that only follows the parent's width appears at full strength the
+ * instant the panel mounts — the blur then reads as a flash rather than as the
+ * cards' arrival. `-80px` puts the faded end outside the panel's own edge. */
+/* The scrim is the panel's SIBLING: a `backdrop-filter` layer samples whatever
+ * is painted behind it, and inside the panel that is the cards and the detail
+ * column it is meant to sit under. It reaches 80px past the sheet's left edge
+ * and masks both the dim and the blur to nothing there, so no hard boundary
+ * appears; `opacity` rides the same `--gui-sheet-ms` clock as the slide. */
 .gui-notification-sheet-scrim {
 	position: absolute;
-	inset: 0 -0 -0 -80px;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: -80px;
 	pointer-events: none;
 	background: rgba(0, 0, 0, 0.02);
 	backdrop-filter: blur(2px);
 	-webkit-backdrop-filter: blur(2px);
 	mask-image: linear-gradient(to right, transparent, black 80px);
 	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
+	opacity: 0;
+	/* It rides the SAME transform as the panel, so the strip arrives with the
+	 * cards instead of appearing where the panel will land. The opacity is here
+	 * because the whole layer only exists while the sheet is on screen. */
+	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
+	transition:
+		transform var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1),
+		opacity var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* `data-entered` is the layer's own two-phase flag, set on the frame AFTER the
+ * parked one. Keying the entrance off `data-phase` alone did not animate: the
+ * scrim is born in the same commit that flips the phase, so the browser had no
+ * parked frame to interpolate from and the strip appeared already at rest. */
+.gui-notification-sheet-layer[data-phase="open"][data-entered="true"] > .gui-notification-sheet-scrim {
+	opacity: 1;
+	transform: translate3d(0, 0, 0);
 }
 
 .gui-notification-sheet {
@@ -4973,7 +5020,9 @@
 	display: flex;
 	flex-direction: column;
 	pointer-events: auto;
+	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
 	transition-property: transform;
+	transition-duration: var(--gui-sheet-ms, 420ms);
 	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 	will-change: transform;
 }
@@ -4981,51 +5030,129 @@
 .gui-notification-sheet[data-slid="true"] {
 	/* The slide is a transition, so a reversal continues from the current
 	 * offset instead of restarting from an endpoint. */
-	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-notification-sheet {
+	.gui-notification-sheet,
+	.gui-notification-sheet-scrim {
 		transition: none;
 	}
 }
 
-.gui-motion-off .gui-notification-sheet {
+.gui-motion-off .gui-notification-sheet,
+.gui-motion-off .gui-notification-sheet-scrim {
 	transition: none;
 }
 
-.gui-notification-sheet-body {
+/* The list stays against the window edge and the detail takes the space the
+ * shell gives up to its LEFT, which is where the reference centre puts it: the
+ * bell, the list it opens, and the note you are reading read left-to-right as
+ * "what I am looking at ← where it came from ← what else arrived". */
+.gui-notification-columns {
+	display: flex;
+	flex-direction: row-reverse;
+	min-height: 0;
+	flex: 1;
+	gap: 8px;
+	padding: 8px 8px 8px 0;
+}
+
+.gui-notification-columns-main {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	/* FIXED, not a shrinkable basis. The column's box is the list width minus
+	 * the sheet's right gutter, and it must be that width in BOTH states: a
+	 * `flex: 0 1 400px` measured 392 closed and 400 open, so every card resized
+	 * by 8px when a note opened — and sank to 374 mid-transition while the
+	 * detail column claimed its share of a still-400px sheet. */
+	flex: 0 0 calc(var(--gui-notification-list-w) - 8px);
+	min-width: 0;
+}
+
+.gui-notification-columns-detail {
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	flex: 1;
-	padding: 8px 8px 8px 0;
-	/* A container query needs a container. Without this the 560px rule below
-	 * never matches, so the detail column squeezed to 112px beside a 280px list
-	 * instead of covering it. */
-	container-type: inline-size;
+	min-width: 0;
+	border-radius: var(--radius-2xl);
+	background: var(--glass-card-bg);
+	border: 1px solid var(--glass-hairline);
+	overflow: hidden;
 }
 
+/* A phone-width window has no room for two columns: the detail covers the
+ * list, which is the same trade the inbox page makes. */
+@media (max-width: 720px) {
+	.gui-notification-columns-detail {
+		position: absolute;
+		inset: 8px 8px 8px 0;
+		z-index: 1;
+	}
+}
+
+/* One of the sheet's floating cards: title row, search and the inbox entry in
+ * ONE pane, the way the reference centre puts them. */
 .gui-notification-head {
-	position: sticky;
-	top: 0;
-	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0 0 8px;
+	padding: 10px 12px;
+	border-radius: var(--radius-2xl);
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-notification-head-row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	min-height: 42px;
-	margin: 0 0 6px;
-	padding: 0 12px;
-	/* One of the sheet's floating cards: the title card. */
-	border-radius: var(--radius-2xl);
-	font-size: var(--ui-font-size-sm);
+	min-height: 22px;
 }
 
 .gui-notification-head-actions {
 	display: flex;
 	align-items: center;
 	gap: 2px;
+	/* A control's own scroll extent is not the panel's: an animated icon reports
+	 * a wider box than the button it sits in, and without a clip here the row
+	 * and then the head card inherit that excess. Measured on the two head
+	 * buttons: 24px wide, 56 and 44 scroll width, head 392 -> 400. */
+	flex: 0 0 auto;
+	overflow: clip;
+}
+
+.gui-notification-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease;
+	/* The same rule at the control itself: an icon that morphs paints outside
+	 * its box mid-spring, and an unclipped box hands that extent to every
+	 * ancestor up to the nearest scroll container. */
+	overflow: clip;
+}
+
+.gui-notification-icon-btn:hover:not(:disabled) {
+	color: var(--color-text);
+	background: var(--color-hover);
+}
+
+/* The sweep reads as the "mark all" affordance only while something is unread. */
+.gui-notification-icon-btn:disabled {
+	color: var(--color-text-faint);
+	cursor: default;
 }
 
 .gui-notification-clear {
@@ -5086,6 +5213,10 @@
 .gui-notification-feed {
 	min-height: 0;
 	overflow-y: auto;
+	/* Declared, not inferred: the spec computes `overflow-x: auto` beside an
+	 * `auto` y-axis, and the sheet's cards are the one thing that must never be
+	 * able to widen this list. */
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 
@@ -5125,12 +5256,22 @@
 	text-transform: uppercase;
 }
 
+/* A card's container, not a row: an open stack puts its header ABOVE the head
+ * card, so the two are stacked vertically. It used to be `flex` in the row
+ * direction, which made the header the card's left column and squeezed both
+ * (measured: a 156px header beside a 224px card). */
 .gui-notification-item {
-	position: relative;
 	display: flex;
+	flex-direction: column;
 	align-items: stretch;
 	border-radius: var(--radius-2xl);
 	transition: background-color 120ms ease;
+}
+
+/* A gap between cards, not a hairline between rows: each note is its own pane,
+ * so the separation has to be space. */
+.gui-notification-group-rows > .gui-notification-item + .gui-notification-item {
+	margin-top: 6px;
 }
 
 /* Every readable element in the panel is its own pane (KiroCrew's sheet
@@ -5151,6 +5292,10 @@
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
+	/* The grid's `minmax(0, 1fr)` caps the copy column, but a row still has to
+	 * clip: a long unbroken token in the title is wider than any track, and the
+	 * feed promotes the least overflow to a horizontal scrollbar. */
+	overflow: hidden;
 }
 
 .gui-notification-row-open[data-active="true"] {
@@ -5187,6 +5332,12 @@
 	cursor: pointer;
 	opacity: 0;
 	transition: opacity 120ms ease;
+	/* An absolutely positioned box with visible overflow leaks its content's
+	 * scroll extent into every ancestor, and the sheet's list promotes that to a
+	 * horizontal scrollbar. Measured: the svg sprite inside this 20px button
+	 * reported a 54px scroll width, which took the card 392 -> 422 and the list
+	 * 400 -> 426. Clipping here keeps the glyph inside its own box. */
+	overflow: clip;
 }
 
 .gui-notification-item:hover .gui-notification-row-dismiss,
@@ -5250,6 +5401,213 @@
 	background: var(--color-accent);
 }
 
+/* A collapsed stack keeps its head plus two nested card edges behind it: the
+ * same "there is more" cue the toast deck uses, so the two surfaces read alike.
+ * The edges nest (each narrower and lower) instead of sitting side by side,
+ * which is what makes them read as depth rather than one stripe. */
+/* The card is the positioning context: the dismiss control and a collapsed
+ * stack's two edges anchor to the card, never to the item — an open stack's
+ * header is a sibling of the card inside the same item. */
+.gui-notification-card {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	border-radius: var(--radius-2xl);
+}
+
+/* A collapsed stack reserves room below its card for the two edges, so they
+ * never overlap the next card. */
+.gui-notification-card[data-stack="true"] {
+	margin-bottom: 14px;
+}
+
+.gui-notification-stack-edges {
+	position: absolute;
+	inset: auto 0 -13px 0;
+	height: 12px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	pointer-events: none;
+	z-index: -1;
+	/* A fold-back ends with these two edges reappearing; fading them in keeps the
+	 * reversal reading as the reverse of the spread. */
+	animation: gui-notification-edges-in 180ms ease both;
+}
+
+@keyframes gui-notification-edges-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.gui-notification-stack-edges > span {
+	flex: none;
+	height: 5px;
+	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
+	border: 1px solid var(--glass-hairline);
+	border-top: 0;
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+/* First edge: almost the card's width, tucked 1px under it. */
+.gui-notification-stack-edges > span:first-child {
+	width: calc(100% - 16px);
+}
+
+/* Second edge: narrower and below, so the deck's silhouette steps inward. */
+.gui-notification-stack-edges > span:last-child {
+	width: calc(100% - 32px);
+}
+
+/* The open group's own header: who sent it, then the two controls the group
+ * owns. It sits above the head card rather than below the last note, which is
+ * where macOS names the app a stack came from. */
+.gui-notification-stack-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 2px 6px;
+	padding: 0 2px;
+	/* Opacity only. A translate here moved the text while the card underneath
+	 * jumped by the row's height in the same frame, and two motions on one line
+	 * read as the text twitching — the row is what moves, so the label must not.
+	 * It also keeps the line on whole pixels, which is what stops a 4px slide
+	 * from re-rasterising CJK glyphs twice on the way in. */
+	animation: gui-notification-stack-head-in 160ms ease both;
+}
+
+@keyframes gui-notification-stack-head-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.gui-notification-stack-label {
+	flex: 1;
+	min-width: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-notification-stack-action {
+	flex: none;
+	border: 1px solid transparent;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-stack-action:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+	border-color: var(--glass-hairline);
+}
+
+.gui-notification-stack-action--danger:hover {
+	color: var(--color-danger);
+}
+
+/* Armed (first press of the two-press clear): the capsule itself changes, so
+ * the eye follows one control rather than seeing a label swap in place. */
+.gui-notification-stack-action[data-armed="true"] {
+	border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+	font-weight: 600;
+}
+
+.gui-notification-stack-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* An open stack's members recede a step through colour, never through opacity:
+ * a 92% card under the head fades the one line the reader opened the group
+ * for. They keep the head's width and left edge too — an indented child pulled
+ * the row grid out of line with the card above it. */
+.gui-notification-row-open[data-child="true"] .gui-notification-title {
+	font-weight: 500;
+}
+
+/* Members arrive as the group opens, each a beat after the one above so the
+ * stack visibly spreads instead of appearing whole. `both` holds the start
+ * frame, so a slow frame cannot flash them at full opacity first. */
+.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	animation: gui-notification-member-in 180ms ease both;
+}
+
+@keyframes gui-notification-member-in {
+	from {
+		opacity: 0;
+	}
+}
+
+/* Folding out: the group's header and members fade before they leave, so the
+ * cards below are not pulled up in the same frame the text disappears. */
+.gui-notification-item[data-folding="true"] {
+	animation: gui-notification-fold-out 140ms ease forwards;
+	pointer-events: none;
+}
+
+.gui-notification-row-open[data-folding="true"] {
+	animation: gui-notification-fold-out 140ms ease forwards;
+}
+
+@keyframes gui-notification-fold-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Off switches: the fold still happens, it just stops being animated. */
+.gui-motion-off .gui-notification-stack-head,
+.gui-motion-off .gui-notification-stack-edges,
+.gui-motion-off .gui-notification-item[data-folding="true"],
+.gui-motion-off .gui-notification-row-open[data-folding="true"],
+.gui-motion-off .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-stack-head,
+	.gui-notification-stack-edges,
+	.gui-notification-item[data-folding="true"],
+	.gui-notification-row-open[data-folding="true"],
+	.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+		animation: none;
+	}
+}
+
+/* The edge needs a positioning context that the row's own stacking does not
+ * own: the item is the card, so the edge hangs off it. The item must also clip
+ * nothing — the edges sit outside its box by design. */
+.gui-notification-item {
+	overflow: visible;
+}
+
 .gui-notification-empty {
 	display: flex;
 	flex-direction: column;
@@ -5280,18 +5638,31 @@
 
 .gui-notification-foot {
 	display: flex;
-	justify-content: flex-end;
-	margin-top: 6px;
-	padding: 6px 10px;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+	padding: 6px 12px;
 	border-radius: var(--radius-2xl);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-notification-foot strong {
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-notification-foot strong[data-unread="true"] {
+	color: var(--color-accent);
 }
 
 .gui-notification-inbox-link {
 	display: inline-flex;
 	align-items: center;
+	align-self: flex-end;
 	gap: 4px;
 	border: 0;
-	padding: 4px;
+	padding: 2px 0;
 	background: transparent;
 	color: var(--color-accent);
 	font: inherit;
@@ -5399,6 +5770,7 @@
 	min-height: 0;
 	padding: 12px;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 
@@ -5450,15 +5822,40 @@
 
 .gui-notification-detail-foot {
 	display: flex;
-	justify-content: flex-start;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
 	padding: 8px 12px;
 	border-top: 1px solid var(--color-border);
+}
+
+/* The hand-off reads as the panel's one action; delete stays quiet beside it. */
+.gui-notification-detail-fix {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-right: auto;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.gui-notification-detail-fix:hover {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
 .gui-notification-detail-delete {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	white-space: nowrap;
 	border: 0;
 	padding: 4px 6px;
 	border-radius: var(--radius-sm);
@@ -5536,6 +5933,47 @@
 	padding: 0 16px 10px;
 }
 
+/* Kind filter chips: the inbox is where a long history piles up, so one kind
+ * can be dropped without inventing a search term. They sit in the toolbar row
+ * and never wrap — a wrapped chip row would push the list down by a line every
+ * time a new kind arrives. */
+.gui-notification-filter {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 0 auto;
+}
+
+.gui-notification-filter-chip {
+	flex: none;
+	padding: 3px 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-filter-chip:hover {
+	color: var(--color-text);
+	background: var(--color-hover);
+}
+
+.gui-notification-filter-chip[aria-pressed="true"] {
+	border-color: var(--glass-hairline);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-notification-filter-chip[data-kind="error"][aria-pressed="true"] {
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+}
+
 .gui-notification-search {
 	display: flex;
 	align-items: center;
@@ -5585,6 +6023,7 @@
 	flex-direction: column;
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 }
 

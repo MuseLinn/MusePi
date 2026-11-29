@@ -107,6 +107,10 @@ export class ExtensionUiController {
 			input: (title, placeholder, dialogOptions) => this.showHookInput(title, placeholder, dialogOptions),
 			askDialog: (questions, dialogOptions) => this.showAskDialog(questions, dialogOptions),
 			notify: (message, type) => this.showHookNotify(message, type),
+			// The TUI has no bell to retract from; a rich notice degrades to its
+			// message, and the dismiss is a no-op there.
+			notifyRich: notice => this.ctx.session.emitRichNotice(notice),
+			dismissNotice: key => this.ctx.session.dismissNotice(key),
 			onTerminalInput: handler => this.addExtensionTerminalInputListener(handler),
 			setStatus: (key, text) => this.setHookStatus(key, text),
 			setWorkingMessage: message => this.ctx.setWorkingMessage(message),

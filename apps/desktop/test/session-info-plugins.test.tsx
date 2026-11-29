@@ -12,8 +12,8 @@ import { SessionInfoCard } from "../src/components/session-info-card";
 import type { PanelTab } from "../src/lib/panel-tabs";
 import type { RpcClient } from "../src/lib/rpc";
 import { SESSION_INFO_SLOT, SESSION_INFO_SLOT_PREFIX } from "../src/lib/slot-host";
-import { apply } from "../src/plugins/session-info-plugins";
-import SessionInfoPluginsSection from "../src/plugins/session-info-plugins/page";
+import pluginsSection from "../src/plugins/session-info/plugins/entry";
+import SessionInfoPluginsSection from "../src/plugins/session-info/plugins/page";
 
 setLocale("zh-CN");
 afterAll(() => {
@@ -83,7 +83,7 @@ const SECTION_DATA = {
 describe("session-info-plugins Cordis 插件", () => {
 	it("注册 chat.session-info.plugins 分区", () => {
 		const components: Array<{ slot: string; moduleUrl: string; label?: string }> = [];
-		apply({
+		pluginsSection({
 			setLabel() {},
 			slots: {
 				register(component) {
@@ -142,7 +142,7 @@ describe("session-info-plugins Cordis 插件", () => {
 				components: [
 					{
 						slot: SESSION_INFO_SLOT,
-						extensionId: "/plugins/session-info-plugins/index.ts",
+						extensionId: "/plugins/session-info/plugins/entry.ts",
 						code: `export default function Section({ sessionInfo }) {
 							const summary = sessionInfo.pluginEntries
 								.map(entry => entry.label + (entry.active ? "*" : ""))
@@ -171,8 +171,16 @@ describe("session-info-plugins 真实加载管线", () => {
 		// 走 daemon 的真实加载/编译路径:槽位校验、apply 注册与模块编译都在这条
 		// 线上,卡片拿到的就是这里的 code。
 		const components = await collectSlotComponents(
-			[{ kind: "plugin-module", state: "active", path: path.resolve("src/plugins/session-info-plugins/index.ts") }],
-			process.cwd(),
+			[
+				{
+					kind: "plugin-module",
+					state: "active",
+					// Anchor to the file, not to `process.cwd()`: the suite runs from
+					// both the repo root and the app directory.
+					path: path.resolve(import.meta.dir, "..", "src/plugins/session-info/plugins/entry.ts"),
+				},
+			],
+			path.resolve(import.meta.dir, ".."),
 		);
 		expect(components.map(item => ({ slot: item.slot, error: item.error }))).toEqual([
 			{ slot: SESSION_INFO_SLOT, error: undefined },

@@ -262,7 +262,7 @@ async function resolveManifestTarget(
  *  组件声明两种入口都收：目录输入直接读清单；文件输入向上找带清单声明的
  *  package.json（与 readExtensionPluginMeta 同深度口径）,且仅当其声明入口
  *  解析到本文件时才采用——裸文件扩展不会误吸项目根的清单。 */
-async function resolveExtensionTarget(input: string | PluginRuntimeTarget): Promise<ExtensionTarget> {
+export async function resolveExtensionTarget(input: string | PluginRuntimeTarget): Promise<ExtensionTarget> {
 	const request: PluginRuntimeTarget = typeof input === "string" ? { path: input } : input;
 	const resolved = path.resolve(request.path);
 	let stats: Stats;
@@ -305,9 +305,18 @@ async function resolveExtensionTarget(input: string | PluginRuntimeTarget): Prom
 	};
 }
 
-/** 文件输入的清单组件解析：向上逐层找带 musepi/omp/pi 块且声明了入口的
- *  package.json,声明入口解析到本文件 → 采用其组件声明与版本;命中声明别的入口
- *  → 本文件不属于该插件,返回 null;无声明入口的纯配置块继续向上。 */
+/** 文件输入的清单解析：向上逐层找带 musepi/omp/pi 块的 package.json。
+ *
+ *  归属判定按两种情况：
+ *  - 文件是包的声明入口（`extensions[0]`）→ 采用该包的组件声明与版本；
+ *  - 文件是包声明的 **component entry**（`components[].entry`）→ 同样属于该包。
+ *
+ *  第二种是「一个组合行 = 一个插件」成立的前提：组合行点名的是入口文件
+ *  路径，可以是一个组件入口；该行必须仍被认出属于哪个包，否则组件会以
+ *  `components: []` 装载，它自己的子组件永远不会挂。
+ *
+ *  声明了别的入口、且不是任何组件入口的文件 → 不属于该插件，返回 null；
+ *  无声明入口的纯配置块继续向上。 */
 async function resolveSiblingManifest(
 	filePath: string,
 ): Promise<{ components: PluginComponentDecl[]; manifestDir: string; version?: string } | null> {
@@ -323,6 +332,13 @@ async function resolveSiblingManifest(
 			block = undefined;
 		}
 		if (block && typeof block === "object") {
+			const components = parsePluginComponents(block.components).components;
+			// Ownership is "the declared entry" OR "a declared component entry".
+			// The second case is what lets a bundle row name a component and still
+			// be recognised as part of its package.
+			const declares = (candidate: string): boolean => path.resolve(dir, candidate) === filePath;
+			const componentEntry = components.some(decl => typeof decl.entry === "string" && declares(decl.entry));
+			if (componentEntry) return { components, manifestDir: dir, version };
 			const first = block.extensions?.[0];
 			if (typeof first !== "string") continue;
 			const joined = path.resolve(dir, first);
@@ -342,7 +358,7 @@ async function resolveSiblingManifest(
 				}
 			}
 			if (entryFile !== filePath) return null;
-			return { components: parsePluginComponents(block.components).components, manifestDir: dir, version };
+			return { components, manifestDir: dir, version };
 		}
 		const parent = path.dirname(dir);
 		if (parent === dir) break;

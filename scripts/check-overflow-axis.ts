@@ -67,7 +67,11 @@ export interface OverflowProblem {
 	selector: string;
 	/** The single axis that was declared without its counterpart. */
 	axis: "overflow-x" | "overflow-y";
-	reason: "missing-counterpart" | "unlisted-horizontal-scroller" | "unused-allowlist-entry";
+	reason:
+		| "missing-counterpart"
+		| "unlisted-horizontal-scroller"
+		| "unused-allowlist-entry"
+		| "fixed-box-leaks-overflow";
 	detail: string;
 }
 
@@ -176,6 +180,48 @@ function selectorsOf(prelude: string): string[] {
 		.filter(part => part.length > 0);
 }
 
+/** The declarations of one rule body, keyed by lowercase property name. */
+function declarationsOf(body: string): Map<string, string> {
+	const declarations = new Map<string, string>();
+	for (const declaration of body.split(";")) {
+		const colon = declaration.indexOf(":");
+		if (colon < 0) continue;
+		const property = declaration.slice(0, colon).trim().toLowerCase();
+		if (!property.startsWith("overflow")) continue;
+		declarations.set(
+			property,
+			declaration
+				.slice(colon + 1)
+				.trim()
+				.replace(/\s+/g, " ")
+				.toLowerCase(),
+		);
+	}
+	return declarations;
+}
+
+/**
+ * Selector → its overflow declarations, over every rule in the tree.
+ *
+ * Later rules overwrite earlier ones per selector, which matches the cascade
+ * closely enough for "does any rule clip this control": the question is whether
+ * the winning declaration clips, and a control split across two rules would
+ * fail here rather than silently pass.
+ */
+export function collectDeclarations(files: { file: string; source: string }[]): Map<string, Map<string, string>> {
+	const out = new Map<string, Map<string, string>>();
+	for (const { source } of files) {
+		for (const match of stripComments(source).matchAll(RULE)) {
+			const declarations = declarationsOf(match[2] ?? "");
+			if (declarations.size === 0) continue;
+			for (const selector of selectorsOf(match[1] ?? "")) {
+				out.set(selector, declarations);
+			}
+		}
+	}
+	return out;
+}
+
 /**
  * Audit one stylesheet.
  *
@@ -189,22 +235,7 @@ export function auditOverflowAxis(file: string, source: string): OverflowProblem
 	const text = stripComments(source);
 	for (const match of text.matchAll(RULE)) {
 		const prelude = match[1] ?? "";
-		const body = match[2] ?? "";
-		const declarations = new Map<string, string>();
-		for (const declaration of body.split(";")) {
-			const colon = declaration.indexOf(":");
-			if (colon < 0) continue;
-			const property = declaration.slice(0, colon).trim().toLowerCase();
-			if (!property.startsWith("overflow")) continue;
-			declarations.set(
-				property,
-				declaration
-					.slice(colon + 1)
-					.trim()
-					.replace(/\s+/g, " ")
-					.toLowerCase(),
-			);
-		}
+		const declarations = declarationsOf(match[2] ?? "");
 		const x = declarations.get("overflow-x");
 		const y = declarations.get("overflow-y");
 		if (x === undefined && y === undefined) continue;
@@ -259,6 +290,67 @@ export function auditOverflowAxis(file: string, source: string): OverflowProblem
 	return problems;
 }
 
+/**
+ * Controls that must clip their own content, with the reason they are listed.
+ *
+ * Why this list exists: an absolutely positioned box with `overflow: visible`
+ * hands its content's scroll extent to every ancestor up to the nearest scroll
+ * container — and a scroll container with `overflow-y: auto` also scrolls
+ * sideways, so a control 20px wide was widening the notification sheet's whole
+ * list. Measured: the dismiss button reported `scrollWidth: 54` inside a 20px
+ * box (a 12px morphed svg), taking the card 392 → 422 and the list 400 → 426.
+ *
+ * A control lands here when it positions itself (`absolute`, `fixed`) AND its
+ * content is an icon that paints outside its own box. A `relative` control does
+ * not leak (`position: relative` establishes the overflow containment of its
+ * own scroll extent into the parent — the toast's close button proves it), so
+ * the fix for a new one is usually to clip rather than to reposition.
+ */
+export const CLIPPED_CONTROLS: Readonly<Record<string, string>> = {
+	".gui-notification-row-dismiss": "hover-reveal dismiss on a notification card: absolutely positioned over the row",
+	".gui-notification-icon-btn": "notification sheet head action: icon morphs outside its 24px box mid-spring",
+	".gui-notification-head-actions": "the two head actions' row: inherits their extents, so it clips the pair",
+};
+
+/**
+ * Audit the controls that must keep their own scroll extent inside themselves.
+ *
+ * Pure, so it can be tested without a tree: the caller supplies the selector →
+ * declarations map the stylesheet rules produced. A listed control without a
+ * clipping declaration is a defect — the leak is invisible in the stylesheet
+ * and only shows up as a scrollbar in a real engine.
+ */
+export function auditClippedControls(rules: ReadonlyMap<string, ReadonlyMap<string, string>>): OverflowProblem[] {
+	const problems: OverflowProblem[] = [];
+	for (const [selector, reason] of Object.entries(CLIPPED_CONTROLS)) {
+		const declarations = rules.get(selector);
+		if (!declarations) continue; // A missing rule is unusedAllowlistEntries' job when it applies.
+		const clipValue =
+			declarations.get("overflow") ??
+			// `clip`, `hidden` and `scroll` all contain the extent; only `visible`
+			// lets it escape. `overflow-x: clip` alone is enough for a vertical axis.
+			declarations.get("overflow-x");
+		if (clipValue === undefined) {
+			problems.push({
+				file: "(clipped-controls)",
+				selector,
+				axis: "overflow-x",
+				reason: "fixed-box-leaks-overflow",
+				detail: `${reason} — declare overflow: clip so its content's scroll extent cannot widen an ancestor`,
+			});
+		} else if (clipValue === "visible") {
+			problems.push({
+				file: "(clipped-controls)",
+				selector,
+				axis: "overflow-x",
+				reason: "fixed-box-leaks-overflow",
+				detail: `${reason} — declares overflow: visible, so its content's extent escapes`,
+			});
+		}
+	}
+	return problems;
+}
+
 /** Every allowlist entry must still be a real horizontal scroller in the tree. */
 export function unusedAllowlistEntries(files: { file: string; source: string }[]): OverflowProblem[] {
 	const seen = new Set<string>();
@@ -291,6 +383,7 @@ function main(): void {
 
 	const problems = sources.flatMap(({ file, source }) => auditOverflowAxis(file, source));
 	problems.push(...unusedAllowlistEntries(sources));
+	problems.push(...auditClippedControls(collectDeclarations(sources)));
 
 	if (problems.length > 0) {
 		console.error(`overflow-axis: ${problems.length} problem(s) in ${sources.length} stylesheet(s)`);
@@ -300,13 +393,16 @@ function main(): void {
 		console.error(
 			"\nA scroll container declares the axis it uses AND the axis it must not use:" +
 				"\n`overflow-y: auto; overflow-x: clip;` is the usual vertical-list shape." +
+				"\nA fixed-size control declares `overflow: clip` so its content cannot widen an ancestor." +
 				"\nSee docs/gui-components.md → Overflow contract.",
 		);
 		process.exit(1);
 	}
 	const skipped = scan.skipped.length > 0 ? `, ${scan.skipped.length} ignored stylesheet(s) skipped` : "";
 	for (const { file, rule } of scan.skipped) console.log(`  skipped ${file} — gitignored by ${rule}`);
-	console.log(`overflow-axis: OK — ${sources.length} stylesheet(s)${skipped}, every scroller declares both axes`);
+	console.log(
+		`overflow-axis: OK — ${sources.length} stylesheet(s)${skipped}, every scroller declares both axes and every clipped control clips`,
+	);
 }
 
 if (import.meta.main) main();

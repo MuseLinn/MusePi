@@ -14,15 +14,17 @@ import { useFloatingMenu } from "../src/lib/use-floating-menu";
  * Ownership is what the user report changed (浮层滚到顶/尾后背景跟着滚): the
  * popup is portaled into the app root, so the surface behind it is NOT its
  * scroll ancestor — a background scroll can only happen when this code
- * forwards the wheel deliberately. Three cases, all asserted below:
+ * forwards the wheel deliberately. Cases, all asserted below:
  *
  * 1. a scrollable box under the pointer with room in that direction owns the
  *    gesture — nothing is forwarded;
  * 2. the same box at that edge stops the gesture — the background must not
  *    move (this is the reported bug);
- * 3. a popup where nothing can scroll keeps forwarding to the surface the
- *    anchor lives in (the chat transcript as the last resort), so a short
- *    menu does not trap the wheel.
+ * 3. a popup where nothing can scroll swallows the wheel instead of handing
+ *    it to the surface the anchor lives in (the「＋」attach menu sits on the
+ *    composer and used to scroll the chat and the session list);
+ * 4. the same popup with `blockPage: false` (a quote card) still forwards,
+ *    because that layer documents the page and must not freeze it.
  */
 
 const mounted: Root[] = [];
@@ -68,6 +70,7 @@ function renderMenu(
 	anchor: HTMLElement,
 	body: ReactNode = "item",
 	menuBox?: Box,
+	blockPage = true,
 ): { menu: HTMLDivElement; list: HTMLElement | null } {
 	const host = document.createElement("div");
 	host.id = "root";
@@ -80,6 +83,7 @@ function renderMenu(
 			className: "harness-menu",
 			anchor,
 			gap: 8,
+			blockPage,
 		});
 		return createElement("div", null, render(createElement("div", null, body)));
 	}
@@ -125,13 +129,13 @@ function expectStillOpen(menu: HTMLElement): void {
 }
 
 describe("useFloatingMenu wheel", () => {
-	test("case 3: a popup too short to scroll hands the gesture to the anchor's container and stays open", () => {
+	test("case 3: a popup too short to scroll swallows the wheel and stays open", () => {
 		const { el: scroller, scrolled } = scrollableContainer();
 		const { menu } = renderMenu(anchorIn(scroller));
 
 		wheel(menu, 120);
 
-		expect(scrolled()).toBe(120);
+		expect(scrolled(), "reported bug: the surface behind the menu scrolled").toBe(0);
 		expectStillOpen(menu);
 	});
 
@@ -184,17 +188,28 @@ describe("useFloatingMenu wheel", () => {
 		expectStillOpen(menu);
 	});
 
-	test("case 3b: chrome with nothing scrollable inside still forwards to the page", () => {
+	test("case 3b: chrome with nothing scrollable inside swallows the wheel", () => {
 		const { el: scroller, scrolled } = scrollableContainer();
 		const { menu } = renderMenu(anchorIn(scroller), createElement("div", { className: "harness-header" }, "search"));
 
 		wheel(menu.querySelector<HTMLElement>(".harness-header")!, 120);
 
-		expect(scrolled(), "a menu with nothing to scroll must not trap the wheel").toBe(120);
+		expect(scrolled(), "the menu owns the wheel even when it cannot scroll").toBe(0);
 		expectStillOpen(menu);
 	});
 
-	test("case 1d: a cached owner that stops overflowing is resolved again", () => {
+	test("case 4: blockPage=false keeps forwarding to the surface the anchor lives in", () => {
+		// Quote cards document the page, so their wheel must still reach it.
+		const { el: scroller, scrolled } = scrollableContainer();
+		const { menu } = renderMenu(anchorIn(scroller), "item", undefined, false);
+
+		wheel(menu, 120);
+
+		expect(scrolled(), "a read-only popover must not freeze the page").toBe(120);
+		expectStillOpen(menu);
+	});
+
+	test("case 1d: a cached owner that stops overflowing no longer takes the wheel", () => {
 		const { el: scroller, scrolled } = scrollableContainer();
 		const { menu, list } = renderMenu(anchorIn(scroller), chromeWithList());
 		const box = { scrollHeight: 640, clientHeight: 300, scrollTop: 100 };
@@ -210,7 +225,7 @@ describe("useFloatingMenu wheel", () => {
 		wheel(header, 120);
 
 		expect(own, "only the first tick belonged to the list").toEqual([120]);
-		expect(scrolled(), "with nothing scrollable left, the page takes the wheel").toBe(120);
+		expect(scrolled(), "with nothing scrollable left, the wheel goes nowhere").toBe(0);
 		expectStillOpen(menu);
 	});
 

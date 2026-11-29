@@ -179,7 +179,7 @@ daemon RPC:
 - **市场详情与持久化**：`marketplace.detail {name,marketplace}` 返回卡片字段以及 `displayName`、`longDescription`、`capabilities` 和按名称排序的技能 frontmatter。`MarketplaceManager.getPluginDetail` 与安装共用 `#preparePluginSource`；首次读取生成常规 marketplace 克隆，后续读取复用，不安装或启用插件。`MarketplaceListEntry.enabled` 反映活动安装状态。详情页通过 `plugins.setEnabled` 启停，保留安装/移除/升级确认，并从 `musepi-gui-marketplace-detail-v1` 恢复打开的详情；`musepi-gui-marketplace-view-v1` 保存视图、搜索词和分类。渲染端只保存插件 id 和界面偏好，源码字节由 daemon 缓存持有。
 - **插件即时生效**：安装、卸载、市场升级与包启停会把受影响入口路径交给每个已打开会话，改动不必等新会话才可见。`PluginInstallDialog` 只订阅本次所装包的 `plugins.apply.state`，在能力摘要下显示一行：已生效会话数、回合结束后生效的会话数，或失败数。流式会话报 deferred，这是时机事实而非错误；没有任何会话需要改动时不发事件。
 - **每轮用量浮层**：结算后的助手回合保留紧凑的 `tr-usage` 行（时间、↑未缓存输入、↓输出、缓存读取、耗时、tok/s），整行即按钮。浮层给出与 dsh 相同的事实：本轮总量、`提供方/模型`、缓存命中率、未缓存输入、缓存读取/写入、输出。缓存行只在真正用到缓存时出现，首轮不会被读成缓存未命中。wire 的 `AssistantMessage` 新增可选 `provider`；历史条目没有该字段时只显示模型。
-- **插件页面**：设置里的插件页是超集。四张统计卡（会话 / 全局 / 实验性 / 已安装）概括库存并兼任筛选——点击已选中的卡片即清除筛选，预设选择单独一行标明会话口径。下方管理列表是多卡片网格（内置插件配置 / 实验性插件 / 已安装），带开关、配置与详情。能力中心以紧凑列表显示同一套管理分组，不带概览。单个「添加插件」菜单承载三条路径：市场、spec 安装、让 Agent 创建插件（把欢迎页预设切到 Creator，不创建会话也不发消息）。`enabledInPresets` 仍只是每个条目的「启用于」事实。
+- **插件页面**：能力中心是唯一管理面。下方管理列表是多卡片网格，按 dsh 插件页口径分三段——内置插件配置（只有声明了 `config` 字段的插件）/ 实验性插件 / 已安装插件，带开关与详情。设置里的插件页是**只读库存**：四张统计卡（会话 / 全局 / 实验性 / 已安装）概括库存并兼任筛选——点击已选中的卡片即清除筛选，预设选择单独一行标明会话口径；分组成员卡片按 dsh 的两个平面（会话插件 / 全局插件）排列，行内带 id、只读/预设专用、配置数与组件数等技术身份，但不给启停开关——启用状态是能力中心的管理动作。单个「添加插件」菜单承载三条路径：市场、spec 安装、让 Agent 创建插件（把欢迎页预设切到 Creator，不创建会话也不发消息）。`enabledInPresets` 仍只是每个条目的「启用于」事实。
 - **Curated 与 Cordis 图标**：两个内置目录按插件版本固定远程 logo URL。`third-party-cordis.ts` 读取 `.codex-plugin/plugin.json` 的 `interface.logo`，仅接受缓存内已存在的路径，并把对应 `file://` URI 写为 `musepi.icon`。`MarketplaceCard` 以 `alt=""` 和 `loading="lazy"` 渲染 http(s)/file 图片；命名图标、emoji 与加载失败仍由 `resolveCardIcon` 回退。
 - **外部子 Agent 配置检测**：五个实验性外部产品包各自通过 `ext.call` 命名空间注册 `probeExecutable`。`PluginManifestSections` 只传当前草稿值，不额外持久化；共享 daemon 探针按调用方 cwd 解析 PATH 或显式路径，并以 5 秒超时运行 `--version`。成功返回 `{ available:true, path, version }`；路径缺失与进程失败保持明确状态，诊断限制为 400 字符。`ext.call` 桥接使用 `item.path`（入口文件），`extensions.setConfig` 则保留 `item.id`，两种身份不可混用。渲染端在详情挂载、路径失焦和手动重检时执行，丢弃过期响应，并在失焦时校验环境变量 JSON。探针不证明原生模型 id、凭据或后续任务可用。
 - **Creator 快捷创建载荷**：设置「预设」只通过 `createAndSend(text, "creator")` 发送去除首尾空白的自然语言需求。Creator 预设的 system prompt 持有操作流程：先用 `presets.save` 保存完整定义，再按已落盘 id 调用 `presets.validate`，修复失败后才可报告完成。操作指令不再拼到可见用户消息后。
@@ -370,7 +370,7 @@ daemon RPC:
 
 - **菜单在输入框上沿停下。** `positionMenu` 在菜单的水平区间与输入框卡片相交时，把展开侧的高度压到输入框上沿；不与输入框相交的菜单仍用普通视口边界。否则从右侧面板打开的长菜单会伸到输入框下面，被输入框自己的卡面盖住最后几行。
 - **滚轮永远不关闭菜单。** 此前「滚轮即关闭」会把模型/思考档位/`GuiSelect` 弹层关掉——只要光标停在短列表上、页面在滚，菜单就消失。打开中的菜单本来就会随滚动跟随锚点重新定位，没有关闭的理由。
-- **滚轮归浮层所有，边界处也不例外（2026-11-19）。** 浮层 portal 到应用根节点，背景表面不是它的滚动祖先：只有这段代码主动转交时页面才会动，而到边界时绝不转交。`useFloatingMenu` 分三步确定归属：`scrollableUnder(event.target, popup)` 从滚轮自己的目标向上找——滚动列表套在不可滚动的包装层里也照样归它——找到即原样放行：该容器原生滚动，边界由它自己的 `overscroll-behavior: contain` 截断。指针落在浮层的非滚动部分（搜索框、标题行、内边距）时找不到滚动器，改由 `firstScrollableWithin(popup)` 驱动浮层内第一个滚动容器；归属按放置缓存，并在每次滚轮时用 `isConnected` + `isVerticalScroller` 复核，重渲染过的、或已不再溢出的容器会重新解析。只有浮层内完全没有可滚动容器时才转交 `nearestScrollable(anchor)`，再退 `.gui-transcript`，最后是文档滚动容器。`test/floating-menu-wheel.test.tsx` 锁定各分支：列表中段自己消费、两端停住不转发、非滚动 chrome 上的滚轮转动内部列表、短浮层转交且保持打开。
+- **滚轮归浮层所有，边界处也不例外（2026-11-19；无可滚动容器 2026-11-29）。** 浮层 portal 到应用根节点，背景表面不是它的滚动祖先：只有这段代码主动转交时页面才会动，而到边界时绝不转交。`useFloatingMenu` 分三步确定归属：`scrollableUnder(event.target, popup)` 从滚轮自己的目标向上找——滚动列表套在不可滚动的包装层里也照样归它——找到即原样放行：该容器原生滚动，边界由它自己的 `overscroll-behavior: contain` 截断。指针落在浮层的非滚动部分（搜索框、标题行、内边距）时找不到滚动器，改由 `firstScrollableWithin(popup)` 驱动浮层内第一个滚动容器；归属按放置缓存，并在每次滚轮时用 `isConnected` + `isVerticalScroller` 复核，重渲染过的、或已不再溢出的容器会重新解析。浮层内完全没有可滚动容器时，滚轮由浮层自己吸收——此前转交 `nearestScrollable(anchor)`，于是「＋」菜单（输入框上方的一列纯按钮）上的滚轮会滚掉背后的会话列表与对话正文。只有允许页面滚动的浮层（`blockPage: false` 的引用卡片）继续转交。`test/floating-menu-wheel.test.tsx` 锁定各分支：列表中段自己消费、两端停住不转发、非滚动 chrome 上的滚轮转动内部列表、短浮层吸收、`blockPage: false` 照常转交；`test/attach-menu-wheel.test.tsx` 直接锁定被报告的「＋」菜单。
 
 ### 8b. daemon 归属与孤儿回收（2026-10-18）
 
@@ -625,66 +625,12 @@ daemon RPC:
 - **签名**：mac `identity "-"`（ad-hoc）+ hardenedRuntime + `build/entitlements.mac.plist`（照 openchamber：allow-jit / disable-library-validation 等，解决 Electron JIT + dlopen 原生模块）。ad-hoc 仅消除「完全无签名显已损坏」，**双击打开仍被 Gatekeeper 拦**——要「双击直开」需 Developer ID 签名 + `notarize: true`（需 APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID secrets；workflow `MACOS_SIGNING` 条件已预留）。
 - **不像 VSCode**：app 自带 daemon 供 GUI 用，但**不注册 PATH**（`extraResources: []`、无 CLI symlink）。终端敲 `musepi` 默认没有；要终端 CLI 需 `bun run setup`/`bun link` 或 `bun install -g @musepi/pi-coding-agent`，…或给 electron-builder 加 `afterInstall` 符号链接钩子（需管理员权限，且与单独装的 CLI 可能冲突——用户决策项）。
 
-## 18. 近期落地特性（2026-08-24 → 2026-08-26）
+## 18. 落地记录
 
-早期章节之后落地的契约、RPC 形状与坑；设计意图在 `docs/gui-design.md` §5g，分特性规格见所列文档。
-
-### OTA 经 electron-updater 更新（v0.4.4，2026-08-24）
-把 §17 的「前往下载」改为 **下载 → 校验 → 安装 → 重启**（electron-updater v6.4.1 + GitHub provider）：
-- **配置**：稳定版使用 `{provider:"github", owner:"MuseLinn", repo:"MusePi", channel:"latest"}` 并生成 `latest*.yml`。测试版生成 `beta*.yml`；`updater.cjs` 设置 `allowPrerelease=true` 并选择 generic `channel-beta` feed，避免 electron-updater 经 GitHub Latest 或 Atom feed 解析测试版。
-- **IPC**：`updater-check`（富结果 `{enabled,newer,latest,current,notes}`——updateInfo 与 `app.getVersion()` 比对，notes 与 feed 检查并行拉取）/`updater-download`/`updater-install`/`updater-notes`（renderer→main）+ `updater-state`（`idle/available/checking/preparing/downloading(percent+bytes)/verifying/downloaded/error`，另带空闲交接的 `restart` 块；2026-09-26 起 `error` 为结构化 `{kind,message,technicalDetails?}`，见下）+ `update-available` + `updater-flash-frame`（2026-09-26，任务栏闪烁）+ `updater-set-auto-restart`（空闲交接策略镜像）。`autoDownload=false`、`autoInstallOnAppQuit=false`。
-- **daemon sidecar**：`updater-install` 委托 `updater.cjs` 的 `installUpdate("manual")`，与空闲看门狗走同一条交接（`electron/update-restart.cjs`）：锁准入 → 停自有 daemon → `setImmediate(() => autoUpdater.quitAndInstall(true, true))`（setImmediate 先 flush IPC reply）；vendored daemon 随新版 app 一起生效。
-- **macOS 需 `.zip`**：MacUpdater `findFile(files,"zip",…)` 无 zip 会抛 `ERR_UPDATER_ZIP_FILE_NOT_FOUND`——`mac.target` 必须含 `"zip"` 且 CI 带上传 `*.zip`（顺带赢 blockmap 差量）。测试版打包使用 `-c.publish.channel=beta`；CLI 与 GUI 资产都上传到 `channel-beta` prerelease。
-- **降级**：未签名 Windows NSIS → SmartScreen 确认；ad-hoc macOS dmg → 校验失败回退「前往下载」；Linux AppImage 免签自替换。
-
-### 更新 UX 分层（安装器/更新弹窗设计稿 B 面，2026-09-26）
-决策点①-⑧全部按默认建议执行。在既有 toast **之上**补显式状态机相位与 L-dialog 层（分层共存，不是替换）：
-
-- **状态机**（`electron/updater.cjs`）：`available` 成为显式状态——`update-available` 置 `state.status="available"`，但不会降级进行中的 `preparing/downloading/verifying/downloaded`（手动重查绝不能冲掉「立即重启」入口）；`verifying` 覆盖 download-progress ≥100% → `update-downloaded`（不再有"假 100% 等待"）。`state.error` 结构化为 `{kind, message, technicalDetails?}`——kind 是稳定的 `{check|download|install} × {network|other}` 枚举；纯逻辑分类器 + 退避数学在 `electron/update-logic.cjs`（零 electron import，契约测试 `test/update-logic.test.ts`）。渲染层按 kind 映射语义文案（`update` i18n 域），message + 堆栈折进「技术详情」`<details>`；`checkForUpdates()` 自身返回值的 `error` 仍是纯字符串（设置页契约不变）。
-- **轮询退避**（`main.cjs`）：固定 1h `setInterval` 改为失败 ×2 退避（上限 6h）+ ±20% jitter（dsh update-schedule parity；常量与 `nextPollDelayMs` 在 update-logic.cjs）。成功回 1h，首查仍为启动+12s，`MUSEPI_NO_AUTO_UPDATE=1` 仍可全部关掉；退避决策写入 updater.log（"poll: backoff after N failure(s)"）。
-- **IPC 只增不改**（preload 既有 API 面不动）：`updater-flash-frame` → `flashUpdateAttention()`——`downloaded` 到达且窗口未聚焦时任务栏闪烁一次（由 UpdateDialog 触发；**不加系统通知**——决策点④）。
-- **L-dialog 层**（`UpdateDialog.tsx`，DialogFrame + `gui-dialog--confirm` 紧凑 380px，app.tsx 常驻挂载、`open` 驱动）：① **待重启确认卡**——`downloaded` 持续 ≥10 分钟且 toast 已关/不可见（30s 间隔轮询判一次；每个 downloaded 周期最多一次；「暂不」仅关闭）；② **失败决策卡**——download 或 install 连续失败 ≥2 次：重试（主按钮，Enter）/ 前往下载页（`openExternal` releases）/ 暂不（Escape）。计数在新下载尝试开始、`downloaded` 重新到达或卡片关闭时清零。跨表面信号（toast 可见性、安装宽限、install 失败计数）集中在 `src/lib/update-ux.ts`——纯模块态 + listener，两个组件订阅。
-- **安装宽限文案**：`quitAndInstall` 的 15s 宽限期内（update-ux.ts 的 `requestUpdateInstall()` 翻转共享 `installing` 标志），toast 与弹窗都切为不可点的「正在安装更新，安装完成后将自动重启」；安装失败回退并喂给失败决策卡。
-- **下载完成后的空闲交接（dsh `updateTasks` parity）**：`update.autoRestart`（默认开启）打开时，校验完成的包不再等用户点按钮。`electron/updater.cjs` 在 `update-downloaded` 时启用 4s 看门狗，连续两次采样空闲才交接。判据来自 daemon 的 `system.updateTasks`（`inspect | lock | unlock`）：`inspect` 返回 `{activeSessions, queuedMessages, runningJobs, pendingApprovals, armedSchedules, activeTasks, scheduledTasks}`——与 `system.quitInspection` 共用 `daemon/update-tasks.ts` 这一份定义；`lock` 打开进程级准入闸，`session.send` 在 `unlock` 之前以 `UPDATE_RESTART_PENDING` 拒绝新工作（`daemon/update-admission.ts`）。交接顺序归 `electron/update-restart.cjs`：inspect → lock → 复查（期间出现新工作则 `tasks-changed` 放弃）→ 停自有 daemon → `quitAndInstall(true, true)`；任一步失败都解锁并保留安装包。已武装的定时提醒会暂停自动路径（重启会丢掉它们），「立即重启」仍可强制；daemon 不应答时绝不当成空闲（连续五次未知即停止自动尝试）。纯策略（`idleRestartStep`、`shouldAutoRestart`）留在 `electron/update-logic.cjs`；toast 用 `restart.inFlight` 渲染「N 个请求进行中」。
-
-### 扩展 P3/P4 接缝
-自 2026-08-25 核对（P3 ❌ / P4 service ❌）后已落地。在 `extensibility/extensions/`：
-- **`registerNotificationChannel(channel,{label})` → send(message)**：runner 的 `onNotification` sink 把每次 send 转发 → daemon → GUI（与内置 notify 事件并列渲染）；channel+send 在 unload 时整体丢弃，重载即重注册。`ExtensionNotificationMessage { text, title?, kind? }`。
-- **`registerThemeToken(key,value)`**：runner 聚合 token（`applyThemeTokens`）；主题**只加新键**（绝不覆盖内置 color/background/symbol）；unload 时丢弃该 token，主题重渲染时移除。
-- **`registerService(name,{start?,stop?})`**：长驻后台服务；`start` 在实例装载时跑一次（`startServices`），`stop` 在该实例卸载或重载时跑——不在会话结束时跑，因为共享实例可能仍在服务其他会话——有守卫（必被调用、抛出被隔离），且不得残留进程。
-
-### 看板 widget 数据代理缺口 + 调度引擎
-`widget.data` 代理 RPC **未实现**（行情卡为静态默认值；数据源 agent 代理是剩余 M4 工作）；**调度执行引擎已在 GUI 侧实现**（`guest-client` task-run 执行引擎 + BoardPage 30s poll 消费 `data.task.schedule`；手动 run 走同一执行器而非 setTimeout）。
-
-### TUI /trace + /tree
-`/tree`（结构投影）与 `/trace`（同一 entry 树的时间/成本投影）都已在 TUI 落地——`tree-selector.ts` `TreeProjection = "tree"|"trace"`、`/trace` slash 命令（`builtin-session.ts` → `showTraceSelector`）。数据源 = tree-selector 的 SessionEntry 树 + live `AssistantMessage.usage/.duration/.ttft`（零新数据依赖）。GUI 侧消息树 seam（`message-tree.ts` buildMessageTree）仍为向前兼容路径。
-
-### musepi ps CLI
-`cli-commands.ts` 注册 `ps` → `commands/ps.ts`（`runPsCommand`）：action `list|info|logs|stop|kill|restart`；flag `-a/--all`、`-j/--json`、`--plain`、`--dir`、`--global`、`-f/--follow`、`--head`、`-n/--lines`、`--grep`、`--timeout`。从 harness 外部查看/控制 daemon-broker 托管进程（机器全局 `--global` 作用域，如 browser-relay）。
-
-### 遥测指标更名 → pi.musepi.agent.*
-`telemetry-export.ts` OTel 指标/属性统一命名空间 `pi.musepi.agent.*`（counter：`chat.cost.estimated_usd`、`runs`、`steps`、`chat.calls`、`tool.calls`、`errors`；histogram：`chat.duration`、`tool.duration`；另有 `pi.musepi.agent.run.completed` 事件）。chat token 记录仍打 `pi.gen_ai.agent.id`/`pi.gen_ai.agent.name`。`test/otel-signals-probe.ts` 验证。
-
-### win32 磨砂玻璃修复（2026-08-26）
-`gui-base.css`：`html:root, html:root body { background: transparent }`（此前被忽略、带不透明 `var(--bg)` 的一层）；`[data-platform="win32"] .gui-main, [data-platform="linux"] .gui-main { backdrop-filter:none }`（模糊来自窗口材质）；`[data-platform="win32"][data-theme="light"]` scrim 22–58%。
-
-### dsh-desktop 兼容链（运行时 serve 渲染器 + host-mode，2026-08-27）
-
-dsh-desktop 对齐目标是**壳包装运行时提供的渲染器**，而非捆绑 Electron 耦合的 UI。MusePi 的三半：
-
-- **运行时 serve 渲染器** — `musepi serve --web-port <n>` → `daemon/static-web.ts` `startDaemonWeb` 在 loopback HTTP 上 serve 构建好的 `guest-client` SPA（仅纯 GET；JSON-RPC WS 留在 `net.createServer`/`ws-transport.ts` — `Bun.serve` 的 http 兼容层会在升级 socket 上丢字节）。同时 serve 启动配置 `GET /__daemon.json` → `{ wsUrl: "ws://127.0.0.1:<wsPort>/", token? }`（仅 `--remote-token` 时带 token）。渲染器 dist 缺失**非致命** — 壳回退到本地 bundle。
-- **壳包装它** — Electron `main.cjs`：设置 `MUSEPI_GUI_COMPAT_URL` 时 `mainWindow.loadURL(compatUrl)`，而非本地 bundle / Vite dev server。
-- **渲染器以 host 连接** — `guest-client/src/lib/host-client.ts` `HostClient` 实现 `SessionClient` 接口（与 collab guest 暴露的 `GuestSnapshot` 契约相同）：经 `?token=` 连 daemon WS，`session.list` → `session.subscribe`（初始快照 + `entry`/`event`/`state` 流），渲染复用 guest 的 Transcript/工具卡/composer 不动。App 在读到 `/__daemon.json` 时自动以 host 连接（无 collab 深链 + 配置存在 → `connectHost`，跳过 ConnectScreen）。
-
-坑位：tsgo 下 `server.port` 类型为 `number | undefined`（`const port = server.port ?? options.port`）；host 视图是 **v1 最小**（`recap`/`approval-request`/`ask-request` 事件忽略、`sendUiResponse` no-op、subagent chat/kill 走 `agents.*` rpc）；`guest-client` 绝不能 import `@musepi/desktop-app`（分层：collab-proto ← guest-client ← gui），故 host client 放在 guest-client，GUI 在需要处自己供应 slot-host。
-
-**Frame 叠加 + host 富交互（2026-08-27）：**compat 壳以 `?shell=1` 通知渲染器 — `guest-client/src/lib/compat-shell.ts` `isCompatShell()` 精确匹配值 `"1"`；页面随即加 `.sh-app--compat`（`padding-top:48px`）+ `.compat-titlebar`（48px fixed 拖拽条，`-webkit-app-region: drag`），Electron 以 `compatUrl + "?shell=1"` 加载并沿用既有 `titleBarStyle:"hidden"` + `titleBarOverlay:{height:48}`（win32/linux）。纯浏览器中无效（无 OS 控件）。host 视图现已接线富交互：`HostClient` 把 `ask-request`→`uiRequest`（Composer 渲染，`sendUiResponse`→`session.askAnswer`，经 `#askReqIds` 桥接 daemon 字符串 id ↔ composer 数字 reqId）、`approval-request`→`approvalRequest`（`components/shell/ApprovalCard.tsx` 渲染允许/拒绝 → `tool.approve`/`tool.deny`）、`recap`→notice。可写 collab Guest 也会收到 `approval-request`，并用 `approval-response` 应答；daemon ApprovalBridge 仍是权威结算方，主机完成后会关闭所有设备上的请求，只读 Guest 忽略审批。welcome、会话结束、显示工作区目录和取消会话聚焦都会清理过期审批。
-
-**主机保存与恢复：**`lib/hosts.ts` 把元数据保存在 `musepi.hosts.v1`，每个完整房间链接使用独立的安全存储键。原生写入使用 `{mirror:false}`，操作系统安全存储不可用时写入失败，不新增明文镜像；旧 `musepi.collab.recent` 只在凭证写入成功后迁移并删除。`secure-store.ts` 静态导入已注册的 Capacitor 插件，并把三个 internal item 方法绑定到普通对象：此处动态导入会等待原生插件初始化，而插件初始化又加载当前模块，旧路径因此超时并丢弃本应成功的主机保存。两秒操作超时和禁止直接 await 插件代理的规则保持不变。启动优先级为显式 hash → 原生冷启动深链 → 本地 `/__daemon.json` HostClient → 最近的可解析 Guest 主机。连接代数防止慢探测覆盖用户的新操作。回前台／online 恢复只处理已结束的 Guest 或允许恢复的空状态；live／reconnecting Guest 和 HostClient 保留现有 socket。用户主动退出后关闭自动恢复，直到下一次显式连接。`ConnectScreen.tsx` 渲染开放的远程工作区入口：已保存电脑、原生扫码主按钮和带动效的配对码／链接折叠表单共用同一份已解析主机列表。手机上的 `HostManager.tsx` 与窄屏面板菜单使用底部玻璃 Sheet；`shell.css` 保证会话标题及面板／电脑／子代理／退出动作组不挤出窄屏顶栏。这些改动只涉及呈现和导航；主机存储、连接代数、Guest RPC、深链与返回键层栈契约均不变。
-
-**Compat slot host（serve 注入,2026-08-28):**guest-client 保持被动渲染器——`musepi serve` 在 `?shell=1`(Electron compat)请求根路径时,把 `compatSlotHostScript()` 注入 `</head>` 前:脚本开自己的 daemon WS(读 `/__daemon.json`),调 `extensions.list`,过滤 `slot:"conversation.chat.node"` 组件,blob-import 已编译 ESM(react 绑定 `window.MusePiReact`,guest-client 入口同 GUI 一样暴露),然后 `window.MusePiCompatHost.register(slot, entryKinds, Component, extensionId)`。Transcript 在未注入 `renderTranscriptNode` 时(独立页/ compat 页)回退查该注册表按 kind 分派——纯浏览器 guest 无注册表,内建渲染不受影响。注入缝在 `static-web.ts`;seam 是 Transcript 条目行的 `data-entry-kind`/`data-entry-id`(被动的 DOM 锚,React 树不改)。
-
-**desktop-shell 扩展 + Shell 三模式（2026-08-28 增补）：**Electron 壳是一等扩展（`kind:"desktop-shell"`, id `desktop-shell:shell`, `builtin-registry.ts`）——`extensions.list` 顶层 `shell: { enabled, mode, webUrl }`（`shell.enabled`/`shell.mode` 设置键驱动，`webUrl` 来自 daemon `--web-port`）；`extensions.setEnabled("desktop-shell:shell", { enabled, mode })` 切换开关与模式并管理 `web.port` 发现文件（壳 `probeWeb()` 读它 loadURL compat or 本地 bundle）。注入脚本按 `registry.shell.mode` 选 slot 集合：compatibility=`conversation.chat.node`；extended/enhanced 加 `conversation.composer.dock`/`panel.tab.dock`/`statusbar`——guest-client 的 `CompatSlotHost`（`lib/compat-slot-host.tsx`，memo 化）按 slot 渲染，App 挂 composer.dock（composer 上方）/statusbar（底部）/右侧栏面板（HeaderBar `GuestPanel`）。桌面 host 视图标 `sh-app--host`。
+2026-08-24 → 2026-08-26 落地的 electron-updater OTA、更新 UX 分层、扩展 P3/P4 接缝、
+widget 数据代理、TUI `/trace` + `/tree`、`musepi ps`、遥测命名空间、win32 磨砂玻璃、
+dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
+[ADR 2026-08-26](adr/2026-08-26-landed-features.md)。
 
 ## 19. GUI 吸收轮（2026-08-29）：git 图谱 / 浮动状态卡 / 奖励弹窗 / 最大化层级
 

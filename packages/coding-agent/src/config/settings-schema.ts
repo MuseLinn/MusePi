@@ -5021,11 +5021,11 @@ export const SETTINGS_SCHEMA = {
 			description: "Ask the agent to describe the intent of each tool call before executing it",
 		},
 	},
-	// Creation ring (cordis_define/run/stop/undefine/inspect + extension_load/
-	// reload/status/validate/rollback) starts default-inactive so ordinary
-	// sessions never pay for its schemas; preset/mode settings overrides can flip
-	// this on (the creator preset does) to give the agent its self-bootstrap ring
-	// from session start.
+	// Creation ring (read-only cordis_inspect plus extension_load/reload/
+	// status/validate/rollback) starts default-inactive so ordinary sessions
+	// never pay for its schemas; preset/mode settings overrides can flip this on
+	// (the creator preset does) to give the agent its plugin-authoring ring from
+	// session start.
 	"tools.extensionMetaTools": {
 		type: "boolean",
 		default: false,
@@ -5034,7 +5034,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Execution",
 			label: "Creation Tools",
 			description:
-				"Activate the plugin creation ring from session start: cordis_define/run/stop/undefine/inspect for session-scoped prototypes, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.",
+				"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.",
 		},
 	},
 
@@ -5316,6 +5316,32 @@ export const SETTINGS_SCHEMA = {
 			group: "Modes",
 			label: "Refresh Title on Replan",
 			description: "Refresh generated session titles after todo init replans unless the title was set by the user",
+		},
+	},
+	"session.summary.enabled": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "tasks",
+			group: "Modes",
+			label: "Session Intent Summaries",
+			description:
+				"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it",
+		},
+	},
+	// Which model writes those summaries. Empty follows the role chain
+	// (smol, then tiny, then the session model) — deliberately NOT the title
+	// chain: a title extracts a few words, a summary reads a whole transcript
+	// and segments it, where a small model invents confidently.
+	"session.summary.model": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "tasks",
+			group: "Modes",
+			label: "Summary Model",
+			description:
+				"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
 		},
 	},
 

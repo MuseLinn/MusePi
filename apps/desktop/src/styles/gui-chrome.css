@@ -1316,9 +1316,256 @@
  * rhythm and entrance come from the hover-card recipe above; this block
  * only says what session content needs. */
 .gui-session-hover-card {
-	width: 288px;
-	/* 只读卡：指针不落在卡上，也不抢行的 hover。 */
-	pointer-events: none;
+	width: 360px;
+	/* 可交互浮层（2026-11-29）：卡里有批准/拒绝与快捷回复，指针必须能落进来。
+	 * 只读时期的 `pointer-events: none` 是那张契约的另一半——放开它的同时，
+	 * 组件侧补上了"指针进入即取消收卡计时"，否则按钮永远点不到。 */
+	pointer-events: auto;
+	/* 明细一多（多条待审批）卡会长过视口：给一个上限并让「需要你」列表自己
+	 * 滚动。KiroCrew 用的是 min(560px, 100vh-16px)，同一读法。 */
+	max-height: min(560px, calc(100vh - 16px));
+}
+
+/* ── 悬浮卡的「需要你」区块 ──────────────────────────────────────────
+ * 两段（概要 / 需要你）共用同一条小标题阶梯：与卡片元信息行同一字号，
+ * 加粗 + 字距，不另立一套层级。列表内部滚动，标题与回复框固定，所以
+ * 卡再长也够得到输入框。 */
+.gui-needs-section {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-height: 0;
+}
+
+.gui-needs-label {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	color: var(--color-text-faint);
+}
+
+/* 概要：三行封顶。它是"扫一眼"用的，完整段落会把卡撑满——那正好是概要
+ * 要避免的。空态也占位，快照回来时卡不会跳。 */
+.gui-needs-recap {
+	margin: 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text);
+}
+
+.gui-needs-recap--none {
+	color: var(--color-text-faint);
+}
+
+.gui-needs-asks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-height: 0;
+	/* 只在需要时滚：一两条待办不该出现滚动条。 */
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-needs-ask {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	/* 行底用文字色混出来的浅层，跟随主题明暗；不引第三种灰。 */
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-needs-ask-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-needs-pill {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	padding: 0 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	line-height: 16px;
+	font-weight: 600;
+}
+
+.gui-needs-pill--approval {
+	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 18%, transparent);
+}
+
+.gui-needs-pill--question {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-needs-ask-tool {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-needs-ask-reason {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+/* 用户真正在批准的原文：等宽、可换行、不截断。摘要会让人批错东西。 */
+.gui-needs-ask-detail {
+	margin: 0;
+	padding: 6px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--color-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.gui-needs-ask-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	min-height: 24px;
+}
+
+.gui-needs-btn {
+	min-height: 0;
+	padding: 2px 10px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.gui-needs-result {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-faint);
+}
+
+.gui-needs-result--ok {
+	color: var(--color-ok);
+}
+
+.gui-needs-result--danger {
+	color: var(--color-danger);
+}
+
+.gui-needs-ask-options {
+	margin: 0;
+	padding-left: 16px;
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-needs-ask-hint {
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--color-text-faint);
+}
+
+/* 快捷回复：与输入框同一形状（边框 + 内嵌发送键），发送键沿用主按钮。
+ * 提示行常驻，因为 Enter 发送是这张卡里唯一没有按钮的键盘操作。 */
+.gui-needs-reply {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: none;
+}
+
+.gui-needs-reply-box {
+	display: flex;
+	align-items: flex-end;
+	gap: 6px;
+	padding: 4px 4px 4px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+
+.gui-needs-reply-box:focus-within {
+	border-color: var(--color-accent);
+}
+
+.gui-needs-reply-input {
+	flex: 1;
+	min-width: 0;
+	max-height: 72px;
+	padding: 2px 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	resize: none;
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	color: var(--color-text);
+}
+
+.gui-needs-reply-send {
+	width: 26px;
+	height: 26px;
+	min-height: 0;
+	flex: none;
+	padding: 0;
+	justify-content: center;
+}
+
+/* The arrow is an `<use>` sprite reference sized only by its `h-3.5 w-3.5`
+ * utilities. Inside a flex button those utilities lose to the flex algorithm —
+ * the svg measured 0×14 and drew nothing — so the icon keeps its own size and
+ * the shrink factor stays off. */
+.gui-needs-reply-send > svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
+.gui-needs-reply-hint {
+	font-size: 10px;
+	line-height: 14px;
+	color: var(--color-text-faint);
+}
+
+.gui-needs-reply-hint--danger {
+	color: var(--color-danger);
+}
+
+/* 会话行尾的「需要你」标记：一个点，与未读/失败标记同一条右侧轨道。
+ * 不抢时间读数的位置，也不给行加背景（行底色由选中/未读决定）。 */
+.gui-session-needs-you {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin-left: 4px;
+	border-radius: 50%;
+	background: var(--color-warning);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-warning) 22%, transparent);
 }
 
 .gui-session-hover-card-title {

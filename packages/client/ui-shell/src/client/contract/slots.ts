@@ -10,6 +10,10 @@ export const SHELL_OVERLAY_SLOT = defineSlot("shell.overlay");
 export const PANEL_SHELL_SLOT = defineSlot("panel.shell");
 /** Always-mounted managed browser guest host. */
 export const BROWSER_HOST_SLOT = defineSlot("browser.host");
+/** The header's trailing notification bell and its sheet. */
+export const NOTIFICATIONS_BELL_SLOT = defineSlot("header.notifications");
+/** The full notification inbox page. */
+export const NOTIFICATIONS_PAGE_SLOT = defineSlot("main.notifications");
 /** Right-side workspace panel slot. */
 export const RIGHT_PANEL_SLOT = defineSlot("panel.right");
 /** Right-edge 44px icon rail slot. */

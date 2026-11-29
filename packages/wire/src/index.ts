@@ -474,7 +474,19 @@ export type AgentEvent =
 	| { type: "tool_execution_start"; toolCallId: string; toolName: string; args: unknown; intent?: string }
 	| { type: "tool_execution_update"; toolCallId: string; toolName: string; args: unknown; partialResult: unknown }
 	| { type: "tool_execution_end"; toolCallId: string; toolName: string; result: unknown; isError?: boolean }
-	| { type: "notice"; level: "info" | "warning" | "error"; message: string; source?: string }
+	| {
+			type: "notice";
+			level: "info" | "warning" | "error";
+			message: string;
+			source?: string;
+			/** One-line headline; absent for a message-only daemon notice. */
+			title?: string;
+			/** Technical context: stack, path, reason code. */
+			details?: string;
+			/** Stable identity a producer can retract with `notice_dismiss`. */
+			key?: string;
+	  }
+	| { type: "notice_dismiss"; key: string }
 	| { type: "ttsr_triggered"; rules: WireTtsrRule[] }
 	| { type: "irc_message"; message: WireCustomMessage }
 	| { type: "auto_compaction_start"; reason: string; action: string }
@@ -905,6 +917,47 @@ export interface SessionPresence {
 	pendingApprovals: number;
 	pendingQuestions: number;
 	updatedAt: string;
+}
+
+/**
+ * 会话里的一个意图：用户在做的一件**事**，可以横跨很多轮。
+ *
+ * 它不是一条消息，也不是一个话题标签。一个有转折的会话会有好几个意图，而且
+ * 一个意图可以落在另一个意图的跨度里。两侧都按这个理解用：面板按"最近触动的
+ * 在前"排，悬浮卡的概要取最近那一个。
+ */
+export interface SessionSummaryIntent {
+	/** 短目标，用用户自己的说法。 */
+	title: string;
+	/** 为什么开始做这件事。 */
+	initialIntent: string;
+	/** 现在**实际为真**的事，是 runbook 不是流水账。 */
+	progress: string[];
+	/** 模型的推断，不是用户提过的要求；展示时必须与事实分开。 */
+	nextSteps: { what: string; why: string; expect: string }[];
+	/** `[首轮, 末轮]` 用户发言区间。列表，因为一个意图可以休眠后再续上。 */
+	ranges: [number, number][];
+	status: "active" | "completed" | "abandoned";
+	/** 结果**是否被确认过**，与 `status` 是两条轴。false 表示讨论结束了但成果
+	 *  从没被验证——合并了没跑过、修了没看过。这是整份摘要里最有用的一条事实。 */
+	verified: boolean | null;
+	/** 这个意图覆盖到的最高轮次；面板与小卡都按它排序。 */
+	lastTouchedTurn: number;
+	/** 触发这个意图的那一轮（"一个问题引发了这件事"，它本身不是目标）。 */
+	originTurn: number | null;
+}
+
+/**
+ * 一个会话的意图摘要。
+ *
+ * 由后台在轮次结束后生成，**不是**用户聊天记录的一部分：它是模型的派生物，
+ * 所以随会话一起失效（转录一动就算旧）。
+ */
+export interface SessionSummary {
+	/** 最近触动的在前——落盘时就是这个顺序。 */
+	intents: SessionSummaryIntent[];
+	/** 这个项目必须怎么跑的零散事实（某个必需参数、改完必须做的一步）。 */
+	constraints: string[];
 }
 
 export interface AgentSnapshot {

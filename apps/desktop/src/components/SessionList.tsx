@@ -443,6 +443,7 @@ const SessionRow = memo(function SessionRow({
 	childCount,
 	collapsed,
 	anim,
+	needsYou,
 	onToggleCollapse,
 	onSelect,
 	onContextMenu,
@@ -493,6 +494,9 @@ const SessionRow = memo(function SessionRow({
 	collapsed: boolean;
 	/** 折叠补间相位：自身或某位祖先的子树正在收起/展开，本行行高跟随补间。 */
 	anim: SubtreePhase | null;
+	/** 这个会话欠用户东西（待审批 / 待回答 / 待回复）：行尾出现提示标记,
+	 *  也是悬浮卡去拉明细的唯一判据。 */
+	needsYou: boolean;
 	onToggleCollapse?(id: string): void;
 	onSelect(id: string): void;
 	onContextMenu?(sessionId: string, x: number, y: number): void;
@@ -642,6 +646,16 @@ const SessionRow = memo(function SessionRow({
 					title={t("general.sessionUnreadFailed")}
 				/>
 			)}
+			{needsYou && (
+				// 行尾的「需要你」标记：一个点，不是图标堆。它以文字可读名暴露，
+				// 因为它是整行唯一说明"这个会话在等你"的信号。
+				<span
+					className="gui-session-needs-you"
+					role="img"
+					aria-label={t("general.needsMeRowMarker")}
+					title={t("general.needsMeRowMarker")}
+				/>
+			)}
 			{retitling && (
 				<span
 					className="gui-tree-working"
@@ -739,6 +753,7 @@ const SessionRow = memo(function SessionRow({
 						parentLabel,
 						timestamp,
 						updatedAt,
+						needsYou,
 						anchor: e.currentTarget.getBoundingClientRect(),
 					});
 				}}
@@ -825,6 +840,7 @@ function SessionListComponent({
 	searchQuery = "",
 	sort = "statusTime",
 	retitlingId = null,
+	needsYouIds,
 	onRenameSession,
 }: {
 	nodes: SessionListNode[];
@@ -846,6 +862,10 @@ function SessionListComponent({
 	/** Live sessions with a running agent turn (kimi 进行中 parity) —
 	 *  pulsing accent dot on the row. */
 	workingIds?: ReadonlySet<string>;
+	/** Sessions that owe the person something (`SessionPresence`
+	 *  `pendingApprovals`/`pendingQuestions` > 0) — row marker + the hover
+	 *  card's cue to fetch details. */
+	needsYouIds?: ReadonlySet<string>;
 	/** Lifecycle status per session id (TUI session-list parity: complete /
 	 *  interrupted / aborted / error / pending) — tints the row's left
 	 *  square so unfinished history reads at a glance without grouping. */
@@ -963,6 +983,10 @@ function SessionListComponent({
 				// 文案读同一个结论,不给第二处留第二份规则。
 				const forked = isUserFork(node.entry);
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
+				// 「需要你」的判据只有一处：presence 的两个计数（daemon 投影,
+				// 与 phase 同源）。行标记与悬浮卡读同一个布尔,不给第二处留
+				// 第二份规则。
+				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
 				return (
 					<SessionRow
 						key={node.entry.id}
@@ -992,6 +1016,7 @@ function SessionListComponent({
 						childCount={childCounts.get(node.entry.id) ?? 0}
 						collapsed={collapsedIds.has(node.entry.id) || phases.get(node.entry.id) === "leaving"}
 						anim={animFor(node.entry.id)}
+						needsYou={needsYou}
 						onToggleCollapse={toggleSubtreeCollapse}
 						onSelect={onSelect}
 						onContextMenu={onContextMenu}

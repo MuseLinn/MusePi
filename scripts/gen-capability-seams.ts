@@ -162,10 +162,29 @@ function renderCell(cells: readonly SeamCell[], packages: PackageEntry[]): strin
 }
 
 function renderTable(packages: PackageEntry[]): string {
-	const rows = SEAM_ROWS.map(row => {
-		return `| ${renderCell([row.domain], packages)} | ${renderCell(row.anchor, packages)} | ${renderCell(row.declaration, packages)} |`;
-	});
-	return ["| 域 | 权威锚点 | 声明位置 |", "|---|---|---|", ...rows].join("\n");
+	const render = (list: readonly SeamRow[]): string[] =>
+		list.map(row => {
+			return `| ${renderCell([row.domain], packages)} | ${renderCell(row.anchor, packages)} | ${renderCell(row.declaration, packages)} |`;
+		});
+	const header = ["| 域 | 权威锚点 | 声明位置 |", "|---|---|---|"];
+
+	const seams = render(SEAM_ROWS.filter(row => (row.kind ?? "seam") === "seam"));
+	const seats = render(SEAM_ROWS.filter(row => row.kind === "seat"));
+	return [
+		"### 服务 seam（实现可被替换）",
+		"",
+		"一个抽象服务接口；第二个实现**取代**第一个。问的是「谁实现这个能力」。",
+		"",
+		...header,
+		...seams,
+		"",
+		"### 座位（UI 位置可被占据）",
+		"",
+		"一个界面位置；`single` 席位后注册者取代前者，`list` 席位并排。问的是「谁渲染这个位置」。",
+		"",
+		...header,
+		...seats,
+	].join("\n");
 }
 
 /** Splice the generated region back into the document, keeping its own prose. */

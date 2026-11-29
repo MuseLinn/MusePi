@@ -124,8 +124,19 @@ describe("notification history persistence edge cases", () => {
 			}),
 		);
 		const fresh = await import(`./notification-history?mixed=${Date.now()}`);
+		// A row written before the headline was required keeps its content under
+		// the generic placeholder rather than being dropped.
 		expect(fresh.listNotificationHistory()).toEqual([
-			{ id: 4, kind: "warning", message: "good", createdAt: 4, read: true, details: "ctx", source: "s" },
+			{
+				id: 4,
+				kind: "warning",
+				title: "Notification",
+				message: "good",
+				createdAt: 4,
+				read: true,
+				details: "ctx",
+				source: "s",
+			},
 		]);
 	});
 

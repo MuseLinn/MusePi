@@ -11,7 +11,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
+	auditClippedControls,
 	auditOverflowAxis,
+	collectDeclarations,
 	HORIZONTAL_SCROLLERS,
 	scanStylesheets,
 	selectStylesheets,
@@ -151,5 +153,44 @@ describe("scanStylesheets", () => {
 		const scan = scanStylesheets(join(import.meta.dir, ".."));
 		expect(scan.files).toContain("apps/desktop/src/styles/gui-chat.css");
 		expect(scan.files).toContain("apps/desktop/src/styles/gui-settings.css");
+	});
+});
+
+describe("auditClippedControls", () => {
+	const rules = (entries: Record<string, Record<string, string>>): Map<string, Map<string, string>> =>
+		new Map(Object.entries(entries).map(([selector, declarations]) => [selector, new Map(Object.entries(declarations))]));
+
+	test("fails a listed control that lets its content escape", () => {
+		// The defect this was written for: a 20px dismiss button reporting a 54px
+		// scroll width, which widened the card and then the sheet's list.
+		const problems = auditClippedControls(rules({ ".gui-notification-row-dismiss": { overflow: "visible" } }));
+		expect(problems).toHaveLength(1);
+		expect(problems[0]?.reason).toBe("fixed-box-leaks-overflow");
+		expect(problems[0]?.selector).toBe(".gui-notification-row-dismiss");
+	});
+
+	test("fails a listed control that declares no overflow at all", () => {
+		const problems = auditClippedControls(
+			rules({ ".gui-notification-row-dismiss": { "overflow-y": "auto", "overflow-x": "clip" } }),
+		);
+		// overflow-x is a clip: the extent is contained either way.
+		expect(problems).toHaveLength(0);
+		const bare = auditClippedControls(rules({ ".gui-notification-row-dismiss": { position: "absolute" } }));
+		expect(bare).toHaveLength(1);
+	});
+
+	test("passes a listed control that clips", () => {
+		for (const value of ["clip", "hidden", "scroll"]) {
+			const problems = auditClippedControls(rules({ ".gui-notification-icon-btn": { overflow: value } }));
+			expect(problems).toHaveLength(0);
+		}
+	});
+
+	test("reads the winning declaration when a selector has several rules", () => {
+		const collected = collectDeclarations([
+			{ file: "a.css", source: ".gui-notification-icon-btn { overflow: visible; }" },
+			{ file: "a.css", source: ".gui-notification-icon-btn { overflow: clip; }" },
+		]);
+		expect(auditClippedControls(collected)).toHaveLength(0);
 	});
 });

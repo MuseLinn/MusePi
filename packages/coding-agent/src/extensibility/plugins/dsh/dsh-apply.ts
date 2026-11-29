@@ -84,13 +84,19 @@ export interface DshApplication {
 	readonly unevaluatedExpressions: number;
 }
 
-/** The patch files a bundle package declares, in composition order. */
+/** The patch files a bundle package declares, in composition order.
+ *
+ *  `musepi.bundle.patch` wins over `dsh.bundle.patch`: the first is how a
+ *  MusePi package names its own composition, the second is the same field a
+ *  package built for the DSH ecosystem carries. A bundle found by either must
+ *  also compose by the same one, or it would list and then not apply. */
 async function declaredPatchFiles(pluginDir: string): Promise<string[] | null> {
 	try {
 		const manifest = (await Bun.file(path.join(pluginDir, "package.json")).json()) as {
 			dsh?: { bundle?: { patch?: string | string[] } };
+			musepi?: { bundle?: { patch?: string | string[] } };
 		};
-		const declared = manifest.dsh?.bundle?.patch;
+		const declared = manifest.musepi?.bundle?.patch ?? manifest.dsh?.bundle?.patch;
 		if (typeof declared === "string") return declared.trim() === "" ? [] : [declared];
 		if (Array.isArray(declared)) {
 			return declared.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "");
