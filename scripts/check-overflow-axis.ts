@@ -208,9 +208,7 @@ function declarationsOf(body: string): Map<string, string> {
  * the winning declaration clips, and a control split across two rules would
  * fail here rather than silently pass.
  */
-export function collectDeclarations(
-	files: { file: string; source: string }[],
-): Map<string, Map<string, string>> {
+export function collectDeclarations(files: { file: string; source: string }[]): Map<string, Map<string, string>> {
 	const out = new Map<string, Map<string, string>>();
 	for (const { source } of files) {
 		for (const match of stripComments(source).matchAll(RULE)) {
