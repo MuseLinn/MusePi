@@ -83,6 +83,10 @@ interface HarmonySessionRow {
 	when: string;
 	current: boolean;
 	working: boolean;
+	/** Which lane the row belongs to: "bot" or absent for an ordinary project
+	 *  session. Optional because an older host omits it, and a row predating
+	 *  the lanes is a project session by definition. */
+	lane?: string;
 }
 
 /** One destination in the side rail shown on tablet / unfolded / landscape. */
@@ -1890,6 +1894,43 @@ struct Index {
 	 */
 	private sessionGroups(query: string): HarmonySessionGroup[] {
 		const rows = this.filterRows(query, this.sessionRows);
+		// The lane splits first: a bot is its own kind of session, so it cannot
+		// sit under "running" beside a project folder. Inside each lane the
+		// running/recent split still applies — a busy bot is still a bot.
+		const botRows: HarmonySessionRow[] = [];
+		const projectRows: HarmonySessionRow[] = [];
+		for (const row of rows) {
+			if (row.lane === 'bot') {
+				botRows.push(row);
+			} else {
+				projectRows.push(row);
+			}
+		}
+		const groups: HarmonySessionGroup[] = [];
+		this.pushWorkingSplit(groups, projectRows);
+		// The bot lane names itself before its first row: without it a bot row
+		// reads as another project folder in the same list. Appended after the
+		// project groups, which is where its rows are.
+		if (botRows.length > 0) {
+			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [] });
+		}
+		this.pushWorkingSplit(groups, botRows);
+		return groups;
+	}
+
+	/**
+	 * One lane's running/recent split, appended to `groups`.
+	 *
+	 * A lone heading over a lone list repeats the sheet title instead of
+	 * grouping anything, so a lane whose rows all share one state carries no
+	 * sub-heading. The bot lane leads with its own heading (the caller has
+	 * already guaranteed it is non-empty) because its rows are otherwise
+	 * indistinguishable from a project folder.
+	 */
+	private pushWorkingSplit(groups: HarmonySessionGroup[], rows: HarmonySessionRow[]): void {
+		if (rows.length === 0) {
+			return;
+		}
 		const running: HarmonySessionRow[] = [];
 		const rest: HarmonySessionRow[] = [];
 		for (const row of rows) {
@@ -1899,9 +1940,6 @@ struct Index {
 				rest.push(row);
 			}
 		}
-		const groups: HarmonySessionGroup[] = [];
-		// Two headings only when both groups are non-empty: a lone heading over
-		// a lone list repeats the sheet title instead of grouping anything.
 		const split = running.length > 0 && rest.length > 0;
 		if (running.length > 0) {
 			groups.push({ header: split ? $r('app.string.sessions_group_running') : '', rows: running });
@@ -1909,7 +1947,6 @@ struct Index {
 		if (rest.length > 0) {
 			groups.push({ header: split ? $r('app.string.sessions_group_recent') : '', rows: rest });
 		}
-		return groups;
 	}
 
 	private sessionAction(type: string, id: string): void {

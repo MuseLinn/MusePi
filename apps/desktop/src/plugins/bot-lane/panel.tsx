@@ -67,6 +67,30 @@ export async function renameBot(rpc: BotRpc, botId: string, name: string): Promi
 	await rpc.request("bot.upsert", { ...current, name });
 }
 
+/**
+ * Create a bot and return the id it was given.
+ *
+ * The id is derived from the name rather than asked for: a user naming their bot
+ * "Marvin" should not have to invent a second identifier. The store's grammar is
+ * letters, digits, dot, dash and underscore and may not start with a dot, so the
+ * slug is folded to that shape; a collision takes a numeric suffix. A name that
+ * slugs to nothing (all emoji, say) falls back to the lane's own prefix.
+ */
+export async function createBot(rpc: BotRpc, name: string, taken: readonly string[]): Promise<string> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A bot needs a name.");
+	const base =
+		trimmed
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[.-]+|-+$/g, "")
+			.slice(0, 40) || "bot";
+	let id = base;
+	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
+	await rpc.request("bot.upsert", { id, name: trimmed });
+	return id;
+}
+
 export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
 	const [bots, setBots] = useState<BotIdentity[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -154,6 +178,31 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 	}, [rpc, selected, busy, prompt]);
 
+	const create = useCallback(async (): Promise<void> => {
+		if (!rpc || busy) return;
+		setBusy(true);
+		try {
+			const name = await prompt({ title: t("agents.botsCreate"), placeholder: t("agents.botsNamePlaceholder") });
+			const trimmed = name?.trim();
+			if (!trimmed) return;
+			const id = await createBot(
+				rpc,
+				trimmed,
+				(bots ?? []).map(bot => bot.id),
+			);
+			// The poll would pick it up within its interval; a reload makes the
+			// new row appear under the cursor immediately, since the identity
+			// was just written by this gesture.
+			setReloadToken(token => token + 1);
+			setSelectedId(id);
+			setStartedBotId(null);
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bots, busy, prompt]);
+
 	const renderBody = (): ReactNode => {
 		// A failed read with no rows at all is the only error state worth
 		// replacing the list with; a failed refresh leaves the rows in place.
@@ -230,6 +279,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					{t("agents.botsStartChat")}
 				</button>
 				<div className="gui-side-panel-tools">
+					{/* Creating is a tools-row action, not the primary button: the
+					 *  primary starts the conversation for the bot under the
+					 *  cursor, which is what a returning user came for. */}
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						data-bot-action="create"
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={() => void create()}
+					>
+						{t("agents.botsCreate")}
+					</button>
 					<button
 						type="button"
 						className="gui-btn gui-btn--small"

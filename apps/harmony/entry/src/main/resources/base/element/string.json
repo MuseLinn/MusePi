@@ -1,125 +1,492 @@
 {
 	"string": [
-		{ "name": "app_name", "value": "MusePi" },
-		{ "name": "app_name_desc", "value": "MusePi 移动客户端" },
-		{ "name": "module_desc", "value": "MusePi WebView shell" },
-		{ "name": "ability_desc", "value": "MusePi collaborator client" },
-		{ "name": "perm_internet_reason", "value": "连接同一网络下电脑上的 MusePi 会话" },
-		{ "name": "perm_camera_reason", "value": "扫描桌面端分享的连接二维码" },
-		{ "name": "perm_mic_reason", "value": "智能体会话中的语音输入" },
-		{ "name": "camera_permission_needed", "value": "需要相机权限才能扫码，请在系统设置中开启" },
-		{ "name": "tab_connect", "value": "连接" },
-		{ "name": "tab_chat", "value": "会话" },
-		{ "name": "tab_settings", "value": "设置" },
-		{ "name": "sheet_pair_title", "value": "使用配对码" },
-		{ "name": "sheet_link_title", "value": "使用远程访问链接" },
-		{ "name": "sheet_pair_hint", "value": "6 位配对码" },
-		{ "name": "sheet_host_hint", "value": "电脑地址（如 192.168.1.5）" },
-		{ "name": "sheet_link_hint", "value": "粘贴远程访问链接" },
-		{ "name": "sheet_name_hint", "value": "这台设备的名称" },
-		{ "name": "action_pair", "value": "配对" },
-		{ "name": "action_connect", "value": "连接" },
-		{ "name": "sessions_title", "value": "会话" },
-		{ "name": "sessions_search", "value": "搜索会话…" },
-		{ "name": "sessions_new", "value": "新会话" },
-		{ "name": "sessions_hosts", "value": "管理电脑" },
-		{ "name": "sessions_settings", "value": "设置" },
-		{ "name": "sessions_empty", "value": "没有匹配的会话" },
-		{ "name": "sessions_group_running", "value": "正在运行" },
-		{ "name": "sessions_group_recent", "value": "最近" },
-		{ "name": "sessions_none", "value": "还没有会话" },
-		{ "name": "sessions_connect_hint", "value": "先连接电脑" },
-		{ "name": "connect_title", "value": "继续电脑上的工作" },
-		{ "name": "connect_sub", "value": "连接后继续未完成的对话" },
-		{ "name": "connect_offline", "value": "离线 — 已显示缓存内容，连接需要网络" },
-		{ "name": "connect_scan", "value": "扫描桌面二维码" },
-		{ "name": "connect_pair", "value": "使用配对码" },
-		{ "name": "connect_link", "value": "使用远程访问链接" },
-		{ "name": "connect_computers", "value": "已保存的电脑" },
-		{ "name": "connect_empty", "value": "还没有保存的电脑" },
-		{ "name": "connect_skip", "value": "暂时跳过" },
-		{ "name": "connect_connect", "value": "连接电脑" },
-		{ "name": "connect_settings_a11y", "value": "打开设置" },
-		{ "name": "a11y_selected", "value": "已选中" },
-		{ "name": "settings_back", "value": "返回" },
-		{ "name": "settings_appearance", "value": "外观" },
-		{ "name": "settings_appearance_sub", "value": "主题、强调色、字号" },
-		{ "name": "settings_language", "value": "语言" },
-		{ "name": "settings_language_sub", "value": "界面显示语言" },
-		{ "name": "settings_material", "value": "界面材质" },
-		{ "name": "settings_material_sub", "value": "卡片、按钮与底栏的光感强度" },
-		{ "name": "settings_about", "value": "关于" },
-		{ "name": "settings_version", "value": "版本" },
-		{ "name": "settings_system_version", "value": "系统" },
-		{ "name": "settings_computers", "value": "电脑" },
-		{ "name": "settings_computers_sub", "value": "会话与已保存的电脑" },
-		{ "name": "settings_connect_other", "value": "连接其他电脑" },
-		{ "name": "settings_sessions_open", "value": "打开会话列表" },
-		{ "name": "settings_not_connected", "value": "未连接" },
-		{ "name": "settings_sessions_count", "value": "%d 个会话" },
-		{ "name": "settings_diagnostics", "value": "帮助与诊断" },
-		{ "name": "settings_copy_diagnostics", "value": "复制诊断信息" },
-		{ "name": "settings_copied", "value": "已复制" },
-		{ "name": "settings_pane_width", "value": "调整会话列表宽度" },
-		{ "name": "whats_new", "value": "更新说明" },
-		{ "name": "whats_new_title", "value": "这次更新了什么" },
-		{ "name": "whats_new_item_1", "value": "展开态三栏：图标栏、会话列表、对话同屏；两栏之间可拖拽调整宽度" },
-		{ "name": "whats_new_item_2", "value": "设置全部改为原生页面：一级列表 + 二级内容，主题、配色、界面材质、电脑与诊断" },
-		{ "name": "whats_new_item_3", "value": "侧栏、设置与弹窗统一为沉浸光感材质，切换与按下都有过渡" },
-		{ "name": "whats_new_ok", "value": "知道了" },
-		{ "name": "settings_group_general", "value": "通用" },
-		{ "name": "theme_title", "value": "主题" },
-		{ "name": "theme_system", "value": "跟随系统" },
-		{ "name": "theme_light", "value": "浅色" },
-		{ "name": "theme_dark", "value": "深色" },
-		{ "name": "font_scale_title", "value": "界面字号" },
-		{ "name": "font_small", "value": "小" },
-		{ "name": "font_default", "value": "标准" },
-		{ "name": "font_large", "value": "大" },
-		{ "name": "accent_title", "value": "强调色" },
-		{ "name": "accent_theme", "value": "跟随主题" },
-		{ "name": "accent_brand", "value": "品牌" },
-		{ "name": "accent_mono", "value": "单色" },
-		{ "name": "accent_ocean", "value": "海洋" },
-		{ "name": "accent_jade", "value": "翡翠" },
-		{ "name": "tabbar_hint", "value": "越靠左越精致，越靠右越省电" },
-		{ "name": "material_regular", "value": "精美" },
-		{ "name": "material_balanced", "value": "均衡" },
-		{ "name": "material_thin", "value": "轻柔" },
-		{ "name": "material_ultra", "value": "极薄" },
-		{ "name": "language_zh", "value": "中文" },
-		{ "name": "language_en", "value": "English" },
-		{ "name": "settings_group_reach", "value": "推送与语音" },
-		{ "name": "settings_notifications", "value": "通知" },
-		{ "name": "settings_notifications_sub", "value": "系统授权、完成提醒与免打扰" },
-		{ "name": "notify_allow", "value": "允许通知" },
-		{ "name": "notify_allow_sub", "value": "系统通知权限" },
-		{ "name": "notify_turn_done", "value": "会话完成时提醒" },
-		{ "name": "notify_turn_done_sub", "value": "应用在后台时，回合结束发一条通知" },
-		{ "name": "notify_dnd", "value": "免打扰" },
-		{ "name": "notify_dnd_sub", "value": "不弹横幅，只在通知中心保留" },
-		{ "name": "notify_state_on", "value": "已开启" },
-		{ "name": "notify_state_off", "value": "已关闭" },
-		{ "name": "notify_state_dnd", "value": "免打扰" },
-		{ "name": "settings_voice", "value": "语音" },
-		{ "name": "settings_voice_sub", "value": "播报音色与识别语言" },
-		{ "name": "voice_style_title", "value": "语音播报音色" },
-		{ "name": "voice_style_default", "value": "系统默认" },
-		{ "name": "voice_style_concise", "value": "简洁" },
-		{ "name": "voice_style_warm", "value": "温暖" },
-		{ "name": "voice_lang_title", "value": "识别语言" },
-		{ "name": "voice_lang_system", "value": "跟随系统" },
-		{ "name": "settings_storage", "value": "存储与隐私" },
-		{ "name": "settings_storage_sub", "value": "本地数据与缓存" },
-		{ "name": "storage_footprint", "value": "缓存与网页数据" },
-		{ "name": "storage_clear", "value": "清除本地数据" },
-		{ "name": "storage_clear_sub", "value": "网页缓存、Cookie 与离线数据" },
-		{ "name": "storage_clear_title", "value": "清除本地数据" },
-		{ "name": "storage_clear_message", "value": "网页登录信息与缓存将被删除，下次打开会回到连接页。" },
-		{ "name": "action_cancel", "value": "取消" },
-		{ "name": "storage_clear_confirm", "value": "清除" },
-		{ "name": "storage_cleared", "value": "已清除" },
-		{ "name": "a11y_switch_on", "value": "已开启" },
-		{ "name": "a11y_switch_off", "value": "已关闭" }
+		{
+			"name": "app_name",
+			"value": "MusePi"
+		},
+		{
+			"name": "app_name_desc",
+			"value": "MusePi 移动客户端"
+		},
+		{
+			"name": "module_desc",
+			"value": "MusePi WebView shell"
+		},
+		{
+			"name": "ability_desc",
+			"value": "MusePi collaborator client"
+		},
+		{
+			"name": "perm_internet_reason",
+			"value": "连接同一网络下电脑上的 MusePi 会话"
+		},
+		{
+			"name": "perm_camera_reason",
+			"value": "扫描桌面端分享的连接二维码"
+		},
+		{
+			"name": "perm_mic_reason",
+			"value": "智能体会话中的语音输入"
+		},
+		{
+			"name": "camera_permission_needed",
+			"value": "需要相机权限才能扫码，请在系统设置中开启"
+		},
+		{
+			"name": "tab_connect",
+			"value": "连接"
+		},
+		{
+			"name": "tab_chat",
+			"value": "会话"
+		},
+		{
+			"name": "tab_settings",
+			"value": "设置"
+		},
+		{
+			"name": "sheet_pair_title",
+			"value": "使用配对码"
+		},
+		{
+			"name": "sheet_link_title",
+			"value": "使用远程访问链接"
+		},
+		{
+			"name": "sheet_pair_hint",
+			"value": "6 位配对码"
+		},
+		{
+			"name": "sheet_host_hint",
+			"value": "电脑地址（如 192.168.1.5）"
+		},
+		{
+			"name": "sheet_link_hint",
+			"value": "粘贴远程访问链接"
+		},
+		{
+			"name": "sheet_name_hint",
+			"value": "这台设备的名称"
+		},
+		{
+			"name": "action_pair",
+			"value": "配对"
+		},
+		{
+			"name": "action_connect",
+			"value": "连接"
+		},
+		{
+			"name": "sessions_title",
+			"value": "会话"
+		},
+		{
+			"name": "sessions_search",
+			"value": "搜索会话…"
+		},
+		{
+			"name": "sessions_new",
+			"value": "新会话"
+		},
+		{
+			"name": "sessions_hosts",
+			"value": "管理电脑"
+		},
+		{
+			"name": "sessions_settings",
+			"value": "设置"
+		},
+		{
+			"name": "sessions_empty",
+			"value": "没有匹配的会话"
+		},
+		{
+			"name": "sessions_group_running",
+			"value": "正在运行"
+		},
+		{
+			"name": "sessions_group_recent",
+			"value": "最近"
+		},
+		{
+			"name": "sessions_group_bot",
+			"value": "机器人"
+		},
+		{
+			"name": "sessions_none",
+			"value": "还没有会话"
+		},
+		{
+			"name": "sessions_connect_hint",
+			"value": "先连接电脑"
+		},
+		{
+			"name": "connect_title",
+			"value": "继续电脑上的工作"
+		},
+		{
+			"name": "connect_sub",
+			"value": "连接后继续未完成的对话"
+		},
+		{
+			"name": "connect_offline",
+			"value": "离线 — 已显示缓存内容，连接需要网络"
+		},
+		{
+			"name": "connect_scan",
+			"value": "扫描桌面二维码"
+		},
+		{
+			"name": "connect_pair",
+			"value": "使用配对码"
+		},
+		{
+			"name": "connect_link",
+			"value": "使用远程访问链接"
+		},
+		{
+			"name": "connect_computers",
+			"value": "已保存的电脑"
+		},
+		{
+			"name": "connect_empty",
+			"value": "还没有保存的电脑"
+		},
+		{
+			"name": "connect_skip",
+			"value": "暂时跳过"
+		},
+		{
+			"name": "connect_connect",
+			"value": "连接电脑"
+		},
+		{
+			"name": "connect_settings_a11y",
+			"value": "打开设置"
+		},
+		{
+			"name": "a11y_selected",
+			"value": "已选中"
+		},
+		{
+			"name": "settings_back",
+			"value": "返回"
+		},
+		{
+			"name": "settings_appearance",
+			"value": "外观"
+		},
+		{
+			"name": "settings_appearance_sub",
+			"value": "主题、强调色、字号"
+		},
+		{
+			"name": "settings_language",
+			"value": "语言"
+		},
+		{
+			"name": "settings_language_sub",
+			"value": "界面显示语言"
+		},
+		{
+			"name": "settings_material",
+			"value": "界面材质"
+		},
+		{
+			"name": "settings_material_sub",
+			"value": "卡片、按钮与底栏的光感强度"
+		},
+		{
+			"name": "settings_about",
+			"value": "关于"
+		},
+		{
+			"name": "settings_version",
+			"value": "版本"
+		},
+		{
+			"name": "settings_system_version",
+			"value": "系统"
+		},
+		{
+			"name": "settings_computers",
+			"value": "电脑"
+		},
+		{
+			"name": "settings_computers_sub",
+			"value": "会话与已保存的电脑"
+		},
+		{
+			"name": "settings_connect_other",
+			"value": "连接其他电脑"
+		},
+		{
+			"name": "settings_sessions_open",
+			"value": "打开会话列表"
+		},
+		{
+			"name": "settings_not_connected",
+			"value": "未连接"
+		},
+		{
+			"name": "settings_sessions_count",
+			"value": "%d 个会话"
+		},
+		{
+			"name": "settings_diagnostics",
+			"value": "帮助与诊断"
+		},
+		{
+			"name": "settings_copy_diagnostics",
+			"value": "复制诊断信息"
+		},
+		{
+			"name": "settings_copied",
+			"value": "已复制"
+		},
+		{
+			"name": "settings_pane_width",
+			"value": "调整会话列表宽度"
+		},
+		{
+			"name": "whats_new",
+			"value": "更新说明"
+		},
+		{
+			"name": "whats_new_title",
+			"value": "这次更新了什么"
+		},
+		{
+			"name": "whats_new_item_1",
+			"value": "展开态三栏：图标栏、会话列表、对话同屏；两栏之间可拖拽调整宽度"
+		},
+		{
+			"name": "whats_new_item_2",
+			"value": "设置全部改为原生页面：一级列表 + 二级内容，主题、配色、界面材质、电脑与诊断"
+		},
+		{
+			"name": "whats_new_item_3",
+			"value": "侧栏、设置与弹窗统一为沉浸光感材质，切换与按下都有过渡"
+		},
+		{
+			"name": "whats_new_ok",
+			"value": "知道了"
+		},
+		{
+			"name": "settings_group_general",
+			"value": "通用"
+		},
+		{
+			"name": "theme_title",
+			"value": "主题"
+		},
+		{
+			"name": "theme_system",
+			"value": "跟随系统"
+		},
+		{
+			"name": "theme_light",
+			"value": "浅色"
+		},
+		{
+			"name": "theme_dark",
+			"value": "深色"
+		},
+		{
+			"name": "font_scale_title",
+			"value": "界面字号"
+		},
+		{
+			"name": "font_small",
+			"value": "小"
+		},
+		{
+			"name": "font_default",
+			"value": "标准"
+		},
+		{
+			"name": "font_large",
+			"value": "大"
+		},
+		{
+			"name": "accent_title",
+			"value": "强调色"
+		},
+		{
+			"name": "accent_theme",
+			"value": "跟随主题"
+		},
+		{
+			"name": "accent_brand",
+			"value": "品牌"
+		},
+		{
+			"name": "accent_mono",
+			"value": "单色"
+		},
+		{
+			"name": "accent_ocean",
+			"value": "海洋"
+		},
+		{
+			"name": "accent_jade",
+			"value": "翡翠"
+		},
+		{
+			"name": "tabbar_hint",
+			"value": "越靠左越精致，越靠右越省电"
+		},
+		{
+			"name": "material_regular",
+			"value": "精美"
+		},
+		{
+			"name": "material_balanced",
+			"value": "均衡"
+		},
+		{
+			"name": "material_thin",
+			"value": "轻柔"
+		},
+		{
+			"name": "material_ultra",
+			"value": "极薄"
+		},
+		{
+			"name": "language_zh",
+			"value": "中文"
+		},
+		{
+			"name": "language_en",
+			"value": "English"
+		},
+		{
+			"name": "settings_group_reach",
+			"value": "推送与语音"
+		},
+		{
+			"name": "settings_notifications",
+			"value": "通知"
+		},
+		{
+			"name": "settings_notifications_sub",
+			"value": "系统授权、完成提醒与免打扰"
+		},
+		{
+			"name": "notify_allow",
+			"value": "允许通知"
+		},
+		{
+			"name": "notify_allow_sub",
+			"value": "系统通知权限"
+		},
+		{
+			"name": "notify_turn_done",
+			"value": "会话完成时提醒"
+		},
+		{
+			"name": "notify_turn_done_sub",
+			"value": "应用在后台时，回合结束发一条通知"
+		},
+		{
+			"name": "notify_dnd",
+			"value": "免打扰"
+		},
+		{
+			"name": "notify_dnd_sub",
+			"value": "不弹横幅，只在通知中心保留"
+		},
+		{
+			"name": "notify_state_on",
+			"value": "已开启"
+		},
+		{
+			"name": "notify_state_off",
+			"value": "已关闭"
+		},
+		{
+			"name": "notify_state_dnd",
+			"value": "免打扰"
+		},
+		{
+			"name": "settings_voice",
+			"value": "语音"
+		},
+		{
+			"name": "settings_voice_sub",
+			"value": "播报音色与识别语言"
+		},
+		{
+			"name": "voice_style_title",
+			"value": "语音播报音色"
+		},
+		{
+			"name": "voice_style_default",
+			"value": "系统默认"
+		},
+		{
+			"name": "voice_style_concise",
+			"value": "简洁"
+		},
+		{
+			"name": "voice_style_warm",
+			"value": "温暖"
+		},
+		{
+			"name": "voice_lang_title",
+			"value": "识别语言"
+		},
+		{
+			"name": "voice_lang_system",
+			"value": "跟随系统"
+		},
+		{
+			"name": "settings_storage",
+			"value": "存储与隐私"
+		},
+		{
+			"name": "settings_storage_sub",
+			"value": "本地数据与缓存"
+		},
+		{
+			"name": "storage_footprint",
+			"value": "缓存与网页数据"
+		},
+		{
+			"name": "storage_clear",
+			"value": "清除本地数据"
+		},
+		{
+			"name": "storage_clear_sub",
+			"value": "网页缓存、Cookie 与离线数据"
+		},
+		{
+			"name": "storage_clear_title",
+			"value": "清除本地数据"
+		},
+		{
+			"name": "storage_clear_message",
+			"value": "网页登录信息与缓存将被删除，下次打开会回到连接页。"
+		},
+		{
+			"name": "action_cancel",
+			"value": "取消"
+		},
+		{
+			"name": "storage_clear_confirm",
+			"value": "清除"
+		},
+		{
+			"name": "storage_cleared",
+			"value": "已清除"
+		},
+		{
+			"name": "a11y_switch_on",
+			"value": "已开启"
+		},
+		{
+			"name": "a11y_switch_off",
+			"value": "已关闭"
+		}
 	]
 }

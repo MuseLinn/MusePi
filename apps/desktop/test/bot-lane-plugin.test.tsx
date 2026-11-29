@@ -11,7 +11,7 @@ import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { apply, name } from "../src/plugins/bot-lane/index";
-import BotLanePanel, { renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
+import BotLanePanel, { createBot, renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
 
 /**
  * The bot lane is a plugin-owned destination with no built-in fallback: the
@@ -205,6 +205,36 @@ describe("bot-lane panel writes", () => {
 	it("refuses to rename a bot the daemon no longer knows", async () => {
 		const rpc = { request: async () => null };
 		await expect(renameBot(rpc as never, "gone", "x")).rejects.toThrow(/no identity/);
+	});
+
+	it("derives the id from the name so the caller never invents one", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return { ok: true };
+			},
+		};
+		await expect(createBot(rpc as never, "Marvin", [])).resolves.toBe("marvin");
+		expect(calls).toEqual([{ method: "bot.upsert", params: { id: "marvin", name: "Marvin" } }]);
+	});
+
+	it("folds a name the store's grammar would reject, and suffixes a collision", async () => {
+		const ids: string[] = [];
+		const rpc = {
+			request: async (_method: string, params: unknown) => {
+				ids.push((params as { id: string }).id);
+				return { ok: true };
+			},
+		};
+		await createBot(rpc as never, "My Bot!", ["my-bot"]);
+		await createBot(rpc as never, "🤖", []);
+		expect(ids).toEqual(["my-bot-2", "bot"]);
+	});
+
+	it("refuses a blank name instead of minting an unnamed identity", async () => {
+		const rpc = { request: async () => ({ ok: true }) };
+		await expect(createBot(rpc as never, "   ", [])).rejects.toThrow(/needs a name/);
 	});
 });
 

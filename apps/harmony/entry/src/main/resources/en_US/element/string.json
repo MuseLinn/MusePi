@@ -1,480 +1,484 @@
 {
-  "string": [
-    {
-      "name": "app_name",
-      "value": "MusePi"
-    },
-    {
-      "name": "app_name_desc",
-      "value": "MusePi mobile client"
-    },
-    {
-      "name": "perm_internet_reason",
-      "value": "Connect to the MusePi agent daemon"
-    },
-    {
-      "name": "perm_camera_reason",
-      "value": "Scan QR codes to connect"
-    },
-    {
-      "name": "perm_mic_reason",
-      "value": "Voice input in agent chat"
-    },
-    {
-      "name": "camera_permission_needed",
-      "value": "Camera access is needed to scan — enable it in Settings"
-    },
-    {
-      "name": "tab_connect",
-      "value": "Connect"
-    },
-    {
-      "name": "tab_chat",
-      "value": "Chat"
-    },
-    {
-      "name": "tab_settings",
-      "value": "Settings"
-    },
-    {
-      "name": "sheet_pair_title",
-      "value": "Use pair code"
-    },
-    {
-      "name": "sheet_link_title",
-      "value": "Use remote access link"
-    },
-    {
-      "name": "sheet_pair_hint",
-      "value": "6-digit pair code"
-    },
-    {
-      "name": "sheet_host_hint",
-      "value": "Computer address (e.g. 192.168.1.5)"
-    },
-    {
-      "name": "sheet_link_hint",
-      "value": "Paste the remote access link"
-    },
-    {
-      "name": "sheet_name_hint",
-      "value": "This device's name"
-    },
-    {
-      "name": "action_pair",
-      "value": "Pair"
-    },
-    {
-      "name": "action_connect",
-      "value": "Connect"
-    },
-    {
-      "name": "sessions_title",
-      "value": "Sessions"
-    },
-    {
-      "name": "sessions_search",
-      "value": "Search sessions…"
-    },
-    {
-      "name": "sessions_new",
-      "value": "New session"
-    },
-    {
-      "name": "sessions_hosts",
-      "value": "Computers"
-    },
-    {
-      "name": "sessions_settings",
-      "value": "Settings"
-    },
-    {
-      "name": "sessions_empty",
-      "value": "No matching sessions"
-    },
-    {
-      "name": "sessions_group_running",
-      "value": "Running"
-    },
-    {
-      "name": "sessions_group_recent",
-      "value": "Recent"
-    },
-    {
-      "name": "sessions_none",
-      "value": "No sessions yet"
-    },
-    {
-      "name": "sessions_connect_hint",
-      "value": "Connect a computer first"
-    },
-    {
-      "name": "connect_title",
-      "value": "Pick up where your computer left off"
-    },
-    {
-      "name": "connect_sub",
-      "value": "Connect to continue the conversation"
-    },
-    {
-      "name": "connect_offline",
-      "value": "Offline — showing cached content, connecting needs a network"
-    },
-    {
-      "name": "connect_scan",
-      "value": "Scan desktop QR code"
-    },
-    {
-      "name": "connect_pair",
-      "value": "Use pair code"
-    },
-    {
-      "name": "connect_link",
-      "value": "Use remote access link"
-    },
-    {
-      "name": "connect_computers",
-      "value": "Saved computers"
-    },
-    {
-      "name": "connect_empty",
-      "value": "No saved computers yet"
-    },
-    {
-      "name": "connect_skip",
-      "value": "Skip for now"
-    },
-    {
-      "name": "connect_connect",
-      "value": "Connect a computer"
-    },
-    {
-      "name": "connect_settings_a11y",
-      "value": "Open settings"
-    },
-    {
-      "name": "a11y_selected",
-      "value": "Selected"
-    },
-    {
-      "name": "settings_back",
-      "value": "Back"
-    },
-    {
-      "name": "settings_appearance",
-      "value": "Appearance"
-    },
-    {
-      "name": "settings_appearance_sub",
-      "value": "Theme, accent, text size"
-    },
-    {
-      "name": "settings_language",
-      "value": "Language"
-    },
-    {
-      "name": "settings_language_sub",
-      "value": "Display language"
-    },
-    {
-      "name": "settings_material",
-      "value": "Interface material"
-    },
-    {
-      "name": "settings_material_sub",
-      "value": "Light response on cards, buttons and the tab bar"
-    },
-    {
-      "name": "settings_about",
-      "value": "About"
-    },
-    {
-      "name": "settings_version",
-      "value": "Version"
-    },
-    {
-      "name": "settings_system_version",
-      "value": "System"
-    },
-    {
-      "name": "settings_computers",
-      "value": "Computers"
-    },
-    {
-      "name": "settings_computers_sub",
-      "value": "Sessions and saved computers"
-    },
-    {
-      "name": "settings_connect_other",
-      "value": "Connect another computer"
-    },
-    {
-      "name": "settings_sessions_open",
-      "value": "Open session list"
-    },
-    {
-      "name": "settings_not_connected",
-      "value": "Not connected"
-    },
-    {
-      "name": "settings_sessions_count",
-      "value": "%d sessions"
-    },
-    {
-      "name": "settings_diagnostics",
-      "value": "Help & diagnostics"
-    },
-    {
-      "name": "settings_copy_diagnostics",
-      "value": "Copy diagnostics"
-    },
-    {
-      "name": "settings_copied",
-      "value": "Copied"
-    },
-    {
-      "name": "settings_pane_width",
-      "value": "Resize session list"
-    },
-    {
-      "name": "whats_new",
-      "value": "What's new"
-    },
-    {
-      "name": "whats_new_title",
-      "value": "What changed"
-    },
-    {
-      "name": "whats_new_item_1",
-      "value": "Three columns when unfolded — rail, session list and conversation side by side, with a draggable divider between the last two"
-    },
-    {
-      "name": "whats_new_item_2",
-      "value": "Settings is fully native now: a level-one list beside the chosen section — theme, colours, interface material, computers and diagnostics"
-    },
-    {
-      "name": "whats_new_item_3",
-      "value": "The rail, settings and sheets share one immersive material, and every switch and press has its own transition"
-    },
-    {
-      "name": "whats_new_ok",
-      "value": "Got it"
-    },
-    {
-      "name": "settings_group_general",
-      "value": "General"
-    },
-    {
-      "name": "theme_title",
-      "value": "Theme"
-    },
-    {
-      "name": "theme_system",
-      "value": "System"
-    },
-    {
-      "name": "theme_light",
-      "value": "Light"
-    },
-    {
-      "name": "theme_dark",
-      "value": "Dark"
-    },
-    {
-      "name": "font_scale_title",
-      "value": "Text size"
-    },
-    {
-      "name": "font_small",
-      "value": "Small"
-    },
-    {
-      "name": "font_default",
-      "value": "Default"
-    },
-    {
-      "name": "font_large",
-      "value": "Large"
-    },
-    {
-      "name": "accent_title",
-      "value": "Accent"
-    },
-    {
-      "name": "accent_theme",
-      "value": "Follow theme"
-    },
-    {
-      "name": "accent_brand",
-      "value": "Brand"
-    },
-    {
-      "name": "accent_mono",
-      "value": "Mono"
-    },
-    {
-      "name": "accent_ocean",
-      "value": "Ocean"
-    },
-    {
-      "name": "accent_jade",
-      "value": "Jade"
-    },
-    {
-      "name": "tabbar_hint",
-      "value": "Fancier to the left, lighter on battery to the right"
-    },
-    {
-      "name": "material_regular",
-      "value": "Rich"
-    },
-    {
-      "name": "material_balanced",
-      "value": "Balanced"
-    },
-    {
-      "name": "material_thin",
-      "value": "Light"
-    },
-    {
-      "name": "material_ultra",
-      "value": "Ultra light"
-    },
-    {
-      "name": "language_zh",
-      "value": "中文"
-    },
-    {
-      "name": "language_en",
-      "value": "English"
-    },
-    {
-      "name": "settings_group_reach",
-      "value": "Notifications & voice"
-    },
-    {
-      "name": "settings_notifications",
-      "value": "Notifications"
-    },
-    {
-      "name": "settings_notifications_sub",
-      "value": "Permission, turn alerts, do not disturb"
-    },
-    {
-      "name": "notify_allow",
-      "value": "Allow notifications"
-    },
-    {
-      "name": "notify_allow_sub",
-      "value": "System notification permission"
-    },
-    {
-      "name": "notify_turn_done",
-      "value": "Alert when a turn finishes"
-    },
-    {
-      "name": "notify_turn_done_sub",
-      "value": "Post a notification when a background turn ends"
-    },
-    {
-      "name": "notify_dnd",
-      "value": "Do not disturb"
-    },
-    {
-      "name": "notify_dnd_sub",
-      "value": "No banners — keep them in the notification center"
-    },
-    {
-      "name": "notify_state_on",
-      "value": "On"
-    },
-    {
-      "name": "notify_state_off",
-      "value": "Off"
-    },
-    {
-      "name": "notify_state_dnd",
-      "value": "Do not disturb"
-    },
-    {
-      "name": "settings_voice",
-      "value": "Voice"
-    },
-    {
-      "name": "settings_voice_sub",
-      "value": "Voice and recognition language"
-    },
-    {
-      "name": "voice_style_title",
-      "value": "Voice"
-    },
-    {
-      "name": "voice_style_default",
-      "value": "System default"
-    },
-    {
-      "name": "voice_style_concise",
-      "value": "Concise"
-    },
-    {
-      "name": "voice_style_warm",
-      "value": "Warm"
-    },
-    {
-      "name": "voice_lang_title",
-      "value": "Recognition language"
-    },
-    {
-      "name": "voice_lang_system",
-      "value": "Follow system"
-    },
-    {
-      "name": "settings_storage",
-      "value": "Storage & privacy"
-    },
-    {
-      "name": "settings_storage_sub",
-      "value": "Local data and cache"
-    },
-    {
-      "name": "storage_footprint",
-      "value": "Cache and web data"
-    },
-    {
-      "name": "storage_clear",
-      "value": "Clear local data"
-    },
-    {
-      "name": "storage_clear_sub",
-      "value": "Web cache, cookies, and offline data"
-    },
-    {
-      "name": "storage_clear_title",
-      "value": "Clear local data"
-    },
-    {
-      "name": "storage_clear_message",
-      "value": "Saved sign-in and cache will be deleted. The next launch returns to the connect screen."
-    },
-    {
-      "name": "action_cancel",
-      "value": "Cancel"
-    },
-    {
-      "name": "storage_clear_confirm",
-      "value": "Clear"
-    },
-    {
-      "name": "storage_cleared",
-      "value": "Cleared"
-    },
-    {
-      "name": "a11y_switch_on",
-      "value": "On"
-    },
-    {
-      "name": "a11y_switch_off",
-      "value": "Off"
-    }
-  ]
+	"string": [
+		{
+			"name": "app_name",
+			"value": "MusePi"
+		},
+		{
+			"name": "app_name_desc",
+			"value": "MusePi mobile client"
+		},
+		{
+			"name": "perm_internet_reason",
+			"value": "Connect to the MusePi agent daemon"
+		},
+		{
+			"name": "perm_camera_reason",
+			"value": "Scan QR codes to connect"
+		},
+		{
+			"name": "perm_mic_reason",
+			"value": "Voice input in agent chat"
+		},
+		{
+			"name": "camera_permission_needed",
+			"value": "Camera access is needed to scan — enable it in Settings"
+		},
+		{
+			"name": "tab_connect",
+			"value": "Connect"
+		},
+		{
+			"name": "tab_chat",
+			"value": "Chat"
+		},
+		{
+			"name": "tab_settings",
+			"value": "Settings"
+		},
+		{
+			"name": "sheet_pair_title",
+			"value": "Use pair code"
+		},
+		{
+			"name": "sheet_link_title",
+			"value": "Use remote access link"
+		},
+		{
+			"name": "sheet_pair_hint",
+			"value": "6-digit pair code"
+		},
+		{
+			"name": "sheet_host_hint",
+			"value": "Computer address (e.g. 192.168.1.5)"
+		},
+		{
+			"name": "sheet_link_hint",
+			"value": "Paste the remote access link"
+		},
+		{
+			"name": "sheet_name_hint",
+			"value": "This device's name"
+		},
+		{
+			"name": "action_pair",
+			"value": "Pair"
+		},
+		{
+			"name": "action_connect",
+			"value": "Connect"
+		},
+		{
+			"name": "sessions_title",
+			"value": "Sessions"
+		},
+		{
+			"name": "sessions_search",
+			"value": "Search sessions…"
+		},
+		{
+			"name": "sessions_new",
+			"value": "New session"
+		},
+		{
+			"name": "sessions_hosts",
+			"value": "Computers"
+		},
+		{
+			"name": "sessions_settings",
+			"value": "Settings"
+		},
+		{
+			"name": "sessions_empty",
+			"value": "No matching sessions"
+		},
+		{
+			"name": "sessions_group_running",
+			"value": "Running"
+		},
+		{
+			"name": "sessions_group_recent",
+			"value": "Recent"
+		},
+		{
+			"name": "sessions_group_bot",
+			"value": "Bots"
+		},
+		{
+			"name": "sessions_none",
+			"value": "No sessions yet"
+		},
+		{
+			"name": "sessions_connect_hint",
+			"value": "Connect a computer first"
+		},
+		{
+			"name": "connect_title",
+			"value": "Pick up where your computer left off"
+		},
+		{
+			"name": "connect_sub",
+			"value": "Connect to continue the conversation"
+		},
+		{
+			"name": "connect_offline",
+			"value": "Offline — showing cached content, connecting needs a network"
+		},
+		{
+			"name": "connect_scan",
+			"value": "Scan desktop QR code"
+		},
+		{
+			"name": "connect_pair",
+			"value": "Use pair code"
+		},
+		{
+			"name": "connect_link",
+			"value": "Use remote access link"
+		},
+		{
+			"name": "connect_computers",
+			"value": "Saved computers"
+		},
+		{
+			"name": "connect_empty",
+			"value": "No saved computers yet"
+		},
+		{
+			"name": "connect_skip",
+			"value": "Skip for now"
+		},
+		{
+			"name": "connect_connect",
+			"value": "Connect a computer"
+		},
+		{
+			"name": "connect_settings_a11y",
+			"value": "Open settings"
+		},
+		{
+			"name": "a11y_selected",
+			"value": "Selected"
+		},
+		{
+			"name": "settings_back",
+			"value": "Back"
+		},
+		{
+			"name": "settings_appearance",
+			"value": "Appearance"
+		},
+		{
+			"name": "settings_appearance_sub",
+			"value": "Theme, accent, text size"
+		},
+		{
+			"name": "settings_language",
+			"value": "Language"
+		},
+		{
+			"name": "settings_language_sub",
+			"value": "Display language"
+		},
+		{
+			"name": "settings_material",
+			"value": "Interface material"
+		},
+		{
+			"name": "settings_material_sub",
+			"value": "Light response on cards, buttons and the tab bar"
+		},
+		{
+			"name": "settings_about",
+			"value": "About"
+		},
+		{
+			"name": "settings_version",
+			"value": "Version"
+		},
+		{
+			"name": "settings_system_version",
+			"value": "System"
+		},
+		{
+			"name": "settings_computers",
+			"value": "Computers"
+		},
+		{
+			"name": "settings_computers_sub",
+			"value": "Sessions and saved computers"
+		},
+		{
+			"name": "settings_connect_other",
+			"value": "Connect another computer"
+		},
+		{
+			"name": "settings_sessions_open",
+			"value": "Open session list"
+		},
+		{
+			"name": "settings_not_connected",
+			"value": "Not connected"
+		},
+		{
+			"name": "settings_sessions_count",
+			"value": "%d sessions"
+		},
+		{
+			"name": "settings_diagnostics",
+			"value": "Help & diagnostics"
+		},
+		{
+			"name": "settings_copy_diagnostics",
+			"value": "Copy diagnostics"
+		},
+		{
+			"name": "settings_copied",
+			"value": "Copied"
+		},
+		{
+			"name": "settings_pane_width",
+			"value": "Resize session list"
+		},
+		{
+			"name": "whats_new",
+			"value": "What's new"
+		},
+		{
+			"name": "whats_new_title",
+			"value": "What changed"
+		},
+		{
+			"name": "whats_new_item_1",
+			"value": "Three columns when unfolded — rail, session list and conversation side by side, with a draggable divider between the last two"
+		},
+		{
+			"name": "whats_new_item_2",
+			"value": "Settings is fully native now: a level-one list beside the chosen section — theme, colours, interface material, computers and diagnostics"
+		},
+		{
+			"name": "whats_new_item_3",
+			"value": "The rail, settings and sheets share one immersive material, and every switch and press has its own transition"
+		},
+		{
+			"name": "whats_new_ok",
+			"value": "Got it"
+		},
+		{
+			"name": "settings_group_general",
+			"value": "General"
+		},
+		{
+			"name": "theme_title",
+			"value": "Theme"
+		},
+		{
+			"name": "theme_system",
+			"value": "System"
+		},
+		{
+			"name": "theme_light",
+			"value": "Light"
+		},
+		{
+			"name": "theme_dark",
+			"value": "Dark"
+		},
+		{
+			"name": "font_scale_title",
+			"value": "Text size"
+		},
+		{
+			"name": "font_small",
+			"value": "Small"
+		},
+		{
+			"name": "font_default",
+			"value": "Default"
+		},
+		{
+			"name": "font_large",
+			"value": "Large"
+		},
+		{
+			"name": "accent_title",
+			"value": "Accent"
+		},
+		{
+			"name": "accent_theme",
+			"value": "Follow theme"
+		},
+		{
+			"name": "accent_brand",
+			"value": "Brand"
+		},
+		{
+			"name": "accent_mono",
+			"value": "Mono"
+		},
+		{
+			"name": "accent_ocean",
+			"value": "Ocean"
+		},
+		{
+			"name": "accent_jade",
+			"value": "Jade"
+		},
+		{
+			"name": "tabbar_hint",
+			"value": "Fancier to the left, lighter on battery to the right"
+		},
+		{
+			"name": "material_regular",
+			"value": "Rich"
+		},
+		{
+			"name": "material_balanced",
+			"value": "Balanced"
+		},
+		{
+			"name": "material_thin",
+			"value": "Light"
+		},
+		{
+			"name": "material_ultra",
+			"value": "Ultra light"
+		},
+		{
+			"name": "language_zh",
+			"value": "中文"
+		},
+		{
+			"name": "language_en",
+			"value": "English"
+		},
+		{
+			"name": "settings_group_reach",
+			"value": "Notifications & voice"
+		},
+		{
+			"name": "settings_notifications",
+			"value": "Notifications"
+		},
+		{
+			"name": "settings_notifications_sub",
+			"value": "Permission, turn alerts, do not disturb"
+		},
+		{
+			"name": "notify_allow",
+			"value": "Allow notifications"
+		},
+		{
+			"name": "notify_allow_sub",
+			"value": "System notification permission"
+		},
+		{
+			"name": "notify_turn_done",
+			"value": "Alert when a turn finishes"
+		},
+		{
+			"name": "notify_turn_done_sub",
+			"value": "Post a notification when a background turn ends"
+		},
+		{
+			"name": "notify_dnd",
+			"value": "Do not disturb"
+		},
+		{
+			"name": "notify_dnd_sub",
+			"value": "No banners — keep them in the notification center"
+		},
+		{
+			"name": "notify_state_on",
+			"value": "On"
+		},
+		{
+			"name": "notify_state_off",
+			"value": "Off"
+		},
+		{
+			"name": "notify_state_dnd",
+			"value": "Do not disturb"
+		},
+		{
+			"name": "settings_voice",
+			"value": "Voice"
+		},
+		{
+			"name": "settings_voice_sub",
+			"value": "Voice and recognition language"
+		},
+		{
+			"name": "voice_style_title",
+			"value": "Voice"
+		},
+		{
+			"name": "voice_style_default",
+			"value": "System default"
+		},
+		{
+			"name": "voice_style_concise",
+			"value": "Concise"
+		},
+		{
+			"name": "voice_style_warm",
+			"value": "Warm"
+		},
+		{
+			"name": "voice_lang_title",
+			"value": "Recognition language"
+		},
+		{
+			"name": "voice_lang_system",
+			"value": "Follow system"
+		},
+		{
+			"name": "settings_storage",
+			"value": "Storage & privacy"
+		},
+		{
+			"name": "settings_storage_sub",
+			"value": "Local data and cache"
+		},
+		{
+			"name": "storage_footprint",
+			"value": "Cache and web data"
+		},
+		{
+			"name": "storage_clear",
+			"value": "Clear local data"
+		},
+		{
+			"name": "storage_clear_sub",
+			"value": "Web cache, cookies, and offline data"
+		},
+		{
+			"name": "storage_clear_title",
+			"value": "Clear local data"
+		},
+		{
+			"name": "storage_clear_message",
+			"value": "Saved sign-in and cache will be deleted. The next launch returns to the connect screen."
+		},
+		{
+			"name": "action_cancel",
+			"value": "Cancel"
+		},
+		{
+			"name": "storage_clear_confirm",
+			"value": "Clear"
+		},
+		{
+			"name": "storage_cleared",
+			"value": "Cleared"
+		},
+		{
+			"name": "a11y_switch_on",
+			"value": "On"
+		},
+		{
+			"name": "a11y_switch_off",
+			"value": "Off"
+		}
+	]
 }
