@@ -4651,6 +4651,7 @@ export const settings = {
 	"Fireworks Tier": "Fireworks Tier",
 	Focused: "Focused",
 	"settings.subagentModelFollowDefault": "Follow Default Model",
+	"settings.summaryModelFollowDefault": "Follow the summary chain (@smol, then @tiny, then the session model)",
 	"Default model for subagents. Precedence: a model passed by the parent, then a per-agent override, then this value, then the agent definition's own role. Empty keeps each agent's role — specialized agents stay on their role chain, and the general task agent follows the session model. Use @task to make every subagent follow the session's active model; other role aliases such as @smol keep that role's retry fallback chain, while a concrete model runs without one.":
 		"Default model for subagents. Precedence: a model passed by the parent, then a per-agent override, then this value, then the agent definition's own role. Empty keeps each agent's role — specialized agents stay on their role chain, and the general task agent follows the session model. Use @task to make every subagent follow the session's active model; other role aliases such as @smol keep that role's retry fallback chain, while a concrete model runs without one.",
 	"Follow-Up Mode": "Follow-Up Mode",
