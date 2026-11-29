@@ -10,6 +10,7 @@ import { ApprovalService } from "./approval-service";
 import { ArchiveService } from "./archive-service";
 import { AttachmentService } from "./attachment-service";
 import { BoardService } from "./board-service";
+import { BotService } from "./bot-service";
 import { BrowserService } from "./browser-service";
 import { BundleService } from "./bundle-service";
 import { ConnectorCatalogService } from "./connector-catalog-service";
@@ -116,6 +117,14 @@ function buildRegistry(): HostServices {
 	const store = new ViewStore(join(mkdtempSync(join(tmpdir(), "musepi-views-")), "views.db"));
 	services.register(new ViewStoreService(store));
 	services.register(new BoardService());
+	// BotService：身份目录用隔离 temp（本测试不读写 bot.json）；会话面桩化——
+	// 本测试只校验路由归属，不删任何会话或工作目录。
+	services.register(
+		new BotService(join(mkdtempSync(join(tmpdir(), "musepi-bots-")), "agent"), {
+			botSession: () => null,
+			deleteSession: async () => {},
+		}),
+	);
 	// CreationService 只认领路由（本测试不触盘），session 头查找 stub 掉。
 	services.register(new CreationService({ loadHeader: () => null }));
 	// DesignSystemsService 只认领路由（design.systems.list），stub 掉宿主运行时加载。

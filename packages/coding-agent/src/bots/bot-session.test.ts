@@ -207,3 +207,31 @@ describe("bot session create", () => {
 		expect([...host.sessions()]).toHaveLength(0);
 	});
 });
+
+describe("bot session delete", () => {
+	it("finds the bot's session by owner and tears it down through the host", async () => {
+		const { host, agentDir } = await hostForTest();
+		// A fresh id: the per-process journal store outlives each test, and a
+		// reused bot id would resolve the previous test's persisted session.
+		writeBot({ id: "slartibartfast", name: "Slartibartfast" }, agentDir);
+		const { sessionId } = await host.createSession({
+			botId: "slartibartfast",
+			modelPattern: "mock/mock-model",
+		});
+		const workspace = botWorkspaceDir("slartibartfast", agentDir);
+		expect(fs.existsSync(workspace)).toBe(true);
+
+		// `bot.delete` relies on this lookup: it is the one owner of "which
+		// session belongs to this bot", and the service passes its answer to
+		// deleteSession instead of re-deriving the rule.
+		expect(host.findBotSession("slartibartfast")).toBe(sessionId);
+		expect(host.findBotSession("trillian")).toBeNull();
+
+		await host.deleteSession(sessionId);
+		expect(host.get(sessionId)).toBeUndefined();
+		expect(host.findBotSession("slartibartfast")).toBeNull();
+		// The workspace outlives the session: deleting a bot's conversation must
+		// not delete the folder its files were kept in.
+		expect(fs.existsSync(workspace)).toBe(true);
+	});
+});

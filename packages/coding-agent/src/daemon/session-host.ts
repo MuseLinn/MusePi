@@ -1629,7 +1629,7 @@ export class DaemonSessionHost {
 		if (botPreset && params.agentPreset && botPreset !== params.agentPreset) {
 			throw new Error(`Bot ${bot.id} uses preset "${botPreset}", not "${params.agentPreset}"`);
 		}
-		const existing = this.#findBotSession(bot.id);
+		const existing = this.findBotSession(bot.id);
 		if (existing) return { sessionId: existing };
 		// The discoverable row lands only after adopt, the store upsert, and the
 		// header patch, so two concurrent creates would both miss the lookup
@@ -1785,8 +1785,11 @@ export class DaemonSessionHost {
 		return { sessionId: live.sessionId };
 	}
 
-	/** 一个 bot 只有一条连续对话：live 优先，其次已持久化的行。 */
-	#findBotSession(botId: string): string | null {
+	/** 一个 bot 只有一条连续对话：live 优先，其次已持久化的行。
+	 *
+	 *  公开给 bot 身份面复用：`bot.delete` 必须删掉这条会话，而"哪条会话属于
+	 *  这个 bot"只有这一个判据（owner 标记，不是目录）。 */
+	findBotSession(botId: string): string | null {
 		// The live snapshot header carries the owner only when the SDK wrote it;
 		// the persisted row is the authority for a session whose live view has
 		// no owner, so a live row never shadows a persisted one with null.

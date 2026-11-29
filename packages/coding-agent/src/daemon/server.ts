@@ -360,6 +360,7 @@ import {
 	AttachmentService,
 } from "./services/attachment-service";
 import { BoardService } from "./services/board-service";
+import { BotService } from "./services/bot-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
@@ -753,6 +754,14 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		// BotService：身份目录随 agent dir，会话面接宿主——删除要连带 bot 自己的
+		// 会话（按 owner 认，不按目录），工作目录保留（见服务头注释）。
+		this.#services.register(
+			new BotService(() => this.#host.settings()?.getAgentDir() ?? getAgentDir(), {
+				botSession: botId => this.#host.findBotSession(botId),
+				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+			}),
+		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
 		// pty backend 注册表收进插件 fiber（provide terminal:backends），
 		// bun-pty / node-pty 两个 provider 子单元经 cordis inject 注册
@@ -6805,6 +6814,20 @@ export class DaemonServer {
 				const p = (params ?? {}) as { cwd?: string; dir?: string; entry?: string };
 				if (!p.cwd || !p.dir || !p.entry) return { error: "missing cwd/dir/entry" };
 				return readArtifactEntryText(p.cwd, p.dir, p.entry);
+			}
+			case "bot.list": {
+				return this.#services.get<BotService>("bots").list();
+			}
+			case "bot.get": {
+				return this.#services.get<BotService>("bots").get((params ?? {}) as { id?: unknown });
+			}
+			case "bot.upsert": {
+				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "bot.delete": {
+				// Tears down the bot's own session as well; refuses one mid-turn.
+				// The workspace outlives the identity (see BotService's header).
+				return this.#services.get<BotService>("bots").delete((params ?? {}) as { id?: unknown });
 			}
 			default:
 				throw new Error(`Unknown method: ${method}`);
