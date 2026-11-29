@@ -1785,10 +1785,13 @@ export class DaemonSessionHost {
 		return { sessionId: live.sessionId };
 	}
 
-	/** 一个 bot 只有一条连续对话：live 优先，其次已持久化的行。
+	/** 一个 bot 只有一条连续对话：返回这条会话的 id，`null` 表示还没有。
+	 *
+	 *  顺序：live 会话优先，其次已持久化的行；两者都没有就是 `null`。判据是
+	 *  owner 标记，不是目录——项目会话可能恰好落在 bot 的工作目录里。
 	 *
 	 *  公开给 bot 身份面复用：`bot.delete` 必须删掉这条会话，而"哪条会话属于
-	 *  这个 bot"只有这一个判据（owner 标记，不是目录）。 */
+	 *  这个 bot"只有这一个判据。 */
 	findBotSession(botId: string): string | null {
 		// The live snapshot header carries the owner only when the SDK wrote it;
 		// the persisted row is the authority for a session whose live view has

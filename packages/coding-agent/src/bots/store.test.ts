@@ -6,6 +6,7 @@ import {
 	botNameForListing,
 	botsDir,
 	botWorkspaceRoot,
+	deleteBot,
 	listBots,
 	readBot,
 	readBotPersona,
@@ -58,6 +59,36 @@ describe("bots store", () => {
 	it("refuses an id that would escape the bots directory", () => {
 		const agentDir = tempAgentDir();
 		expect(() => writeBot({ id: "../escape", name: "x" }, agentDir)).toThrow(/invalid bot id/i);
+	});
+});
+
+describe("bot delete", () => {
+	it("removes the identity directory and leaves a sibling bot alone", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin", preset: "chat" }, agentDir);
+		writeBot({ id: "trillian", name: "Trillian" }, agentDir);
+		mkdirSync(join(botsDir(agentDir), "marvin"), { recursive: true });
+		writeFileSync(join(botsDir(agentDir), "marvin", "SOUL.md"), "dry");
+
+		deleteBot("marvin", agentDir);
+		expect(existsSync(join(botsDir(agentDir), "marvin"))).toBe(false);
+		expect(readBot("marvin", agentDir)).toBeNull();
+		expect(readBot("trillian", agentDir)?.name).toBe("Trillian");
+	});
+
+	it("is idempotent for a bot that is not there", () => {
+		const agentDir = tempAgentDir();
+		expect(() => deleteBot("nobody", agentDir)).not.toThrow();
+	});
+
+	it("refuses an id that would escape the bots directory before touching disk", () => {
+		// The guard is the same one `writeBot` uses; a traversal id must not reach
+		// `rm` on a path outside the bot store.
+		const agentDir = tempAgentDir();
+		const sibling = join(agentDir, "keep-me");
+		mkdirSync(sibling, { recursive: true });
+		expect(() => deleteBot("../keep-me", agentDir)).toThrow(/invalid bot id/i);
+		expect(existsSync(sibling)).toBe(true);
 	});
 });
 

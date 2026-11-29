@@ -9,7 +9,7 @@
  */
 import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin } from "@musepi/pi-utils";
+import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
 export interface BotIdentity {
@@ -34,8 +34,9 @@ const USER_FILE = "USER.md";
 /** 目录名允许的字符集；独立成常量是因为它同时是 id 校验与磁盘扫描的判据。 */
 const BOT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
-/** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。 */
-const OPTIONAL_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "workspace"] as const;
+/** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。导出供 RPC 面在同一份
+ *  名单上校验形状——两份名单会让"能写进去"和"能读回来"分叉。 */
+export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "workspace"] as const;
 
 /**
  * id 会成为目录名，所以只接受单段路径字符，且不许以 `.` 开头 —— 否则
@@ -46,7 +47,7 @@ export function isValidBotId(id: string): boolean {
 }
 
 /** 校验与报错共用一句话，避免"拒绝"和"抛出"两种出口各写一份措辞。 */
-function invalidBotIdMessage(id: string): string {
+export function invalidBotIdMessage(id: string): string {
 	return `Invalid bot id "${id}": use letters, digits, dot, dash and underscore, and do not start with a dot.`;
 }
 
@@ -67,7 +68,7 @@ function botDir(id: string, agentDir: string): string {
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
 function pickIdentity(identity: BotIdentity): BotIdentity {
 	const picked: BotIdentity = { id: identity.id, name: identity.name };
-	for (const key of OPTIONAL_FIELDS) {
+	for (const key of OPTIONAL_BOT_FIELDS) {
 		const value = identity[key];
 		if (value !== undefined) picked[key] = value;
 	}
@@ -79,7 +80,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	const { id, name } = value;
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
-	for (const key of OPTIONAL_FIELDS) {
+	for (const key of OPTIONAL_BOT_FIELDS) {
 		const field = value[key];
 		if (typeof field === "string") identity[key] = field;
 	}
@@ -184,11 +185,24 @@ export function listBots(agentDir: string = getAgentDir()): BotIdentity[] {
 	return bots.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** 写一个 bot 的机器字段。人格文件是用户的地盘，这里不碰。 */
+/** 写一个 bot 的机器字段。人格文件是用户的地盘，这里不碰。
+ *
+ *  这是**整份替换**：`pickIdentity` 只保留这次给到的字段，缺席的可选字段
+ *  随之从 `bot.json` 消失。增量更新要在调用方先把现值读回来合并。 */
 export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()): void {
 	const dir = botDir(identity.id, agentDir);
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, BOT_FILE), `${JSON.stringify(pickIdentity(identity), null, 2)}\n`, "utf8");
+}
+
+/** 删掉一个 bot 的身份目录（`bot.json` 与人格 markdown）。
+ *
+ *  只动身份目录：工作目录可能指向用户自己的项目（{@link resolveBotWorkspace}
+ *  明确允许），删它会毁掉用户文件。`removeSyncWithRetries` 是仓库统一的
+ *  Windows 删除助手——刚关掉的句柄在 Windows 上会让 `unlink` 撞到
+ *  `EPERM`/`EBUSY`，裸 `rmSync` 会把"删掉了"报成失败。 */
+export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
+	removeSyncWithRetries(botDir(id, agentDir));
 }
 
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */

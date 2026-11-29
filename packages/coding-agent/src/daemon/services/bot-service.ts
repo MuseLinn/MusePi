@@ -2,36 +2,58 @@
  * BotService — bot identity CRUD as an L2 daemon service.
  *
  * Seam:
- * - Input: `bot.list` / `bot.get` / `bot.upsert` / `bot.delete`; the bot store
- *   under `<agentDir>/bots/` (`listBots` / `readBot` / `writeBot`, plus a
- *   directory removal this service owns because the store has no `deleteBot`);
- *   the daemon session host's row list, live-streaming predicate and tear-down.
+ * - Input: `bot.list` (`{}`), `bot.get` / `bot.delete` (`{ id }`), `bot.upsert`
+ *   (one `BotIdentity`-shaped object). The four methods forward to the bot
+ *   store under `<agentDir>/bots/` (`listBots` / `readBot` / `writeBot` /
+ *   `deleteBot`). Only delete reaches the daemon session host, through the two
+ *   calls {@link BotServiceDeps} declares — the bot's own session and the
+ *   host's tear-down.
  * - Output: `BotIdentity[]` for list, `BotIdentity | null` for get, `{ ok: true }`
  *   for upsert, `{ ok: boolean }` for delete. Nothing is broadcast: the panel
  *   that owns the bot list polls it, and the lane's only cross-cutting surface
  *   (`session.list`'s `botName`) reads the store on its own TTL.
- * - Lifecycle: stateless at rest — `agentDir` is read per call so a settings
- *   change lands without a remount; `start`/`stop` are unimplemented.
+ * - Lifecycle: stateless. `agentDir` is a getter the host evaluates at call
+ *   time, so whichever directory it returns then is the one used; the service
+ *   caches nothing, and `start`/`stop` are unimplemented.
+ *
+ * `bot.upsert` **replaces the whole identity**. `writeBot` persists exactly the
+ * fields it is handed, so a call that omits `preset`, `model` or `workspace`
+ * clears them from `bot.json`. There is no field-level patch: a patch cannot
+ * say "clear this one", and every omitted field would need a default decided
+ * here, a second place that knows the identity's shape. Callers send the full
+ * identity — read the current one with `bot.get` first when only one field
+ * changes. The service validates the shape before writing: the id and name, the
+ * same string-only optional fields the store reads back, and a `workspace` the
+ * create path would accept (a relative or missing folder would mint a bot whose
+ * session can never start).
  *
  * `bot.delete` removes the identity directory and the bot's own session, then
  * stops. The workspace is **left alone**: a bot may point `workspace` at a real
  * project directory, so deleting it would destroy the person's files, and a
  * default `<botWorkspaceRoot>/<id>` holds exactly the files the bot was told to
- * keep. A live session is the failure this must not orphan — it is resolved
- * through the session host's own lookup (the one owner of "which session belongs
- * to this bot", matched on the owner marking, never on a directory) and torn
- * down through the host's own `deleteSession` (journal, materialized row,
- * transcript, subagent children). That teardown already refuses a streaming
- * session, so a running turn leaves both the identity and its session intact.
+ * keep. A live session is the failure this must not orphan — it is resolved by
+ * the host (the one owner of "which session belongs to this bot", matched on the
+ * owner marking, never on a directory) and torn down through the host's own
+ * tear-down (journal, materialized row, transcript, subagent children). That
+ * tear-down already refuses a streaming session, so a running turn leaves both
+ * the identity and its session intact.
  *
  * Without a host the service is identity-only and cannot see sessions; the
  * daemon always supplies one, so that mode exists for tests and for a future
  * surface that only edits `bot.json`.
  */
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
-import { type BotIdentity, botsDir, isValidBotId, listBots, readBot, writeBot } from "../../bots/store";
+import {
+	type BotIdentity,
+	deleteBot,
+	invalidBotIdMessage,
+	isValidBotId,
+	listBots,
+	OPTIONAL_BOT_FIELDS,
+	readBot,
+	resolveBotWorkspace,
+	writeBot,
+} from "../../bots/store";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -51,13 +73,37 @@ const IDENTITY_ONLY: BotServiceDeps = {
 	deleteSession: async () => {},
 };
 
-/** Validate at the RPC boundary: a bad id is a request error naming the route,
- *  not a stack trace from `writeBot` or a null from `readBot`. */
+/** Validate at the RPC boundary: a bad id is a request error naming the route
+ *  and carrying the store's own hint (`invalidBotIdMessage`), not a stack trace
+ *  and not a second wording of the same rule. */
 function assertBotId(route: string, id: unknown): string {
 	if (typeof id !== "string" || !isValidBotId(id)) {
-		throw new Error(`${route}: invalid bot id "${String(id)}"`);
+		throw new Error(`${route}: ${invalidBotIdMessage(String(id))}`);
 	}
 	return id;
+}
+
+/** Shape an upsert into a `BotIdentity`, refusing anything the store would
+ *  silently drop on the next read. A `preset: 42` written as-is reappears as
+ *  "no preset", which is a lost field the caller never hears about. */
+function toUpsertIdentity(route: string, params: Record<string, unknown>, agentDir: string): BotIdentity {
+	const id = assertBotId(route, params.id);
+	if (typeof params.name !== "string" || !params.name.trim()) throw new Error(`${route}: name required`);
+	const identity: BotIdentity = { id, name: params.name.trim() };
+	for (const key of OPTIONAL_BOT_FIELDS) {
+		const value = params[key];
+		if (value === undefined) continue;
+		if (typeof value !== "string") throw new Error(`${route}: ${key} must be a string`);
+		identity[key] = value;
+	}
+	// Checked here so a bot the create path would refuse is never minted: the
+	// session lane resolves this path at create time and has no repair path.
+	// Same resolver, same agent dir — the agent-data guard depends on both.
+	if (identity.workspace !== undefined) {
+		const resolved = resolveBotWorkspace(identity, agentDir);
+		if ("error" in resolved) throw new Error(`${route}: ${resolved.error}`);
+	}
+	return identity;
 }
 
 export class BotService implements DaemonService {
@@ -69,43 +115,45 @@ export class BotService implements DaemonService {
 		"bot.delete": "delete",
 	} as const;
 
-	readonly #agentDir: () => string;
+	readonly #agentDir: string | (() => string);
 	readonly #deps: BotServiceDeps;
 
 	constructor(agentDir: string | (() => string) = getAgentDir, deps: BotServiceDeps = IDENTITY_ONLY) {
-		this.#agentDir = typeof agentDir === "function" ? agentDir : () => agentDir;
+		this.#agentDir = agentDir;
 		this.#deps = deps;
 	}
 
+	#dir(): string {
+		return typeof this.#agentDir === "function" ? this.#agentDir() : this.#agentDir;
+	}
+
 	list(): BotIdentity[] {
-		return listBots(this.#agentDir());
+		return listBots(this.#dir());
 	}
 
 	get(params: { id?: unknown } = {}): BotIdentity | null {
-		return readBot(assertBotId("bot.get", params.id), this.#agentDir());
+		return readBot(assertBotId("bot.get", params.id), this.#dir());
 	}
 
-	upsert(params: { id?: unknown; name?: unknown } & Record<string, unknown> = {}): { ok: true } {
-		assertBotId("bot.upsert", params.id);
-		if (typeof params.name !== "string" || !params.name.trim()) throw new Error("bot.upsert: name required");
-		writeBot(params as BotIdentity, this.#agentDir());
+	upsert(params: Record<string, unknown> = {}): { ok: true } {
+		const agentDir = this.#dir();
+		writeBot(toUpsertIdentity("bot.upsert", params, agentDir), agentDir);
 		return { ok: true };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {
 		const botId = assertBotId("bot.delete", params.id);
-		const agentDir = this.#agentDir();
+		const agentDir = this.#dir();
 		// Nothing to delete is an answer, not an error: the panel may delete a
 		// row another window already removed. Read before any teardown so an
 		// unknown id never deletes a lookalike session.
 		if (!readBot(botId, agentDir)) return { ok: false };
 		// The host resolves the bot's session on the owner marking (never on a
-		// directory, which a project session could share) and its own teardown
+		// directory, which a project session could share) and its own tear-down
 		// refuses a streaming turn — so an in-flight delete removes nothing.
 		const sessionId = this.#deps.botSession(botId);
 		if (sessionId) await this.#deps.deleteSession(sessionId);
-		// `writeBot` owns the `<bots>/<id>` layout; the id is already validated.
-		fs.rmSync(path.join(botsDir(agentDir), botId), { recursive: true, force: true });
+		deleteBot(botId, agentDir);
 		return { ok: true };
 	}
 }

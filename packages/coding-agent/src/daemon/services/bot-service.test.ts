@@ -38,26 +38,95 @@ describe("BotService", () => {
 	it("keeps the machine fields it is given and drops nothing the store accepts", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
-		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: "/tmp/x" });
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: tmpdir() });
 		expect(readBot("marvin", agentDir)).toEqual({
 			id: "marvin",
 			name: "Marvin",
 			preset: "chat",
-			workspace: "/tmp/x",
+			workspace: tmpdir(),
 		});
 	});
 
 	it("refuses an id the store would refuse, naming the route and touching no disk", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
-		expect(() => service.upsert({ id: "../escape", name: "Escape" })).toThrow(/bot\.upsert: invalid bot id/);
-		expect(() => service.get({ id: "." })).toThrow(/bot\.get: invalid bot id/);
+		// The store's sentence, prefixed with the route: one wording, one hint.
+		expect(() => service.upsert({ id: "../escape", name: "Escape" })).toThrow(
+			'bot.upsert: Invalid bot id "../escape": use letters, digits, dot, dash and underscore, and do not start with a dot.',
+		);
+		expect(() => service.get({ id: "." })).toThrow(/^bot\.get: Invalid bot id "\."/);
 		expect(existsSync(botsDir(agentDir))).toBe(false);
 	});
 
 	it("refuses an upsert with no name instead of writing a half identity", () => {
 		const service = new BotService(tempAgentDir());
 		expect(() => service.upsert({ id: "marvin" })).toThrow(/name required/);
+	});
+
+	it("refuses a whitespace-only name the same way as a missing one", () => {
+		// `writeBot` would persist `"   "`; the store's reader accepts it as a
+		// string, so the bot would list with a blank, unclickable label.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "   " })).toThrow(/name required/);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("trims the name it stores", () => {
+		const agentDir = tempAgentDir();
+		new BotService(agentDir).upsert({ id: "marvin", name: "  Marvin  " });
+		expect(readBot("marvin", agentDir)?.name).toBe("Marvin");
+	});
+
+	it("upsert replaces the whole identity: an omitted field is cleared", () => {
+		// Pinned, not accidental: `writeBot` persists exactly the fields it is
+		// handed. A panel that only wants to rename must read the identity first
+		// (bot.get) and send it back whole.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/mock-model", workspace: tmpdir() });
+		expect(readBot("marvin", agentDir)).toEqual({
+			id: "marvin",
+			name: "Marvin",
+			preset: "chat",
+			model: "mock/mock-model",
+			workspace: tmpdir(),
+		});
+
+		service.upsert({ id: "marvin", name: "Marvin Prime" });
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime" });
+	});
+
+	it("refuses an optional field that is not a string instead of dropping it on read", () => {
+		// `preset: 42` would land in bot.json and reappear as "no preset".
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", preset: 42 })).toThrow(
+			"bot.upsert: preset must be a string",
+		);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("refuses a workspace the create path would reject", () => {
+		// A bot minted with a bad folder can never start a session; there is no
+		// repair path, so the write is the place to stop.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: "relative/proj" })).toThrow(
+			/^bot\.upsert: Give the full path of the folder, not relative\/proj$/,
+		);
+		const missing = join(tmpdir(), `botsvc-missing-${Date.now()}`);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: missing })).toThrow(
+			`bot.upsert: The bot workspace ${missing} does not exist`,
+		);
+		// Validated against THIS service's agent dir: `presets/` is agent data and
+		// must be refused, while the bot workspace root under it is fine. A check
+		// against the process default would judge a different directory.
+		mkdirSync(join(agentDir, "presets"), { recursive: true });
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: join(agentDir, "presets") })).toThrow(
+			/holds MusePi agent data/,
+		);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
 	});
 
 	it("returns null for a bot that does not exist", () => {
@@ -109,14 +178,5 @@ describe("BotService", () => {
 		expect(await new BotService(agentDir, deps).delete({ id: "marvin" })).toEqual({ ok: true });
 		expect(deleted).toEqual([]);
 		expect(readBot("marvin", agentDir)).toBeNull();
-	});
-
-	it("registers the routes it answers", () => {
-		expect(new BotService(tempAgentDir()).routes).toEqual({
-			"bot.list": "list",
-			"bot.get": "get",
-			"bot.upsert": "upsert",
-			"bot.delete": "delete",
-		});
 	});
 });
