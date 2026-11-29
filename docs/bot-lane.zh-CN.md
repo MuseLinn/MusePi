@@ -51,7 +51,7 @@ lang: zh-CN
 
 `bot.json` 里有 `id`、`name`，以及可选的 `avatar`、`color`、`preset`、`model`、`memoryBank`、`workspace`。`model` 与会话自己的模型字段同一套 `provider/id:effort` 拼写。三份 markdown 逐份读，缺哪份哪份是空串，所以改一份不会牵动另外两份。
 
-`preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；创建路径不应用 `model`、`memoryBank`、`avatar`、`color`，三份人格 markdown 已保存，但尚未装配进系统提示。
+`preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；三个人格 markdown **确实会被装配**：bot 会话把三份文件合成一个 section 追加到 system prompt，顺序是 `SOUL`、`USER`、`IDENTITY`，排在桌面界面说明之后。空文件不产生标题，读不出来的人格整段省略而不是让会话失败。
 
 ### 写身份
 

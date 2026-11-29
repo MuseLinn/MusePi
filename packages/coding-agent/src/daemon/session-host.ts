@@ -80,6 +80,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
+import { renderBotPersona } from "../bots/persona";
 import { summarySidecarPath } from "./summary-sidecar";
 import { workspaceKindOf } from "./workspace-session-kind";
 
@@ -130,6 +131,34 @@ export async function sessionPromptInputs(
  *  `SchemaSettings.tsx` badges TUI-only rows from the `ui.tuiOnly` flag on the
  *  RPC schema, so a human editing settings still sees which ones are no-ops.
  *  Keep the marker, drop the enumeration. */
+
+/**
+ * `desktopSessionPromptInputs` plus the bot's persona, when a bot is creating
+ * the session.
+ *
+ * The persona is the lane's whole identity: `IDENTITY`/`SOUL`/`USER` are read
+ * from the bot's directory and appended AFTER the interface note — the note
+ * describes the surface, the persona the speaker, and the later text is the
+ * more specific instruction.
+ *
+ * A bot without persona files contributes nothing: an empty section would
+ * render a heading over no body and read as a broken identity.
+ */
+async function botSessionPromptInputs(
+	cwd: string,
+	botId: string | undefined,
+	agentDir: string,
+): Promise<{ customSystemPrompt?: string; appendSystemPrompt?: string }> {
+	const base = await desktopSessionPromptInputs(cwd);
+	if (!botId) return base;
+	const persona = renderBotPersona(botId, agentDir);
+	if (!persona) return base;
+	const separator = String.fromCharCode(10, 10);
+	return {
+		...base,
+		appendSystemPrompt: base.appendSystemPrompt ? base.appendSystemPrompt + separator + persona : persona,
+	};
+}
 
 /** Lazy native desktop session singleton: `computer.capabilities` RPC reads
  *  macOS Screen Recording / Accessibility / Input permissions without
@@ -1710,7 +1739,7 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await desktopSessionPromptInputs(cwd)),
+				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir())),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),

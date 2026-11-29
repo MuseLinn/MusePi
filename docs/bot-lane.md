@@ -50,7 +50,7 @@ A bot is a directory under the agent data dir:
 
 `bot.json` carries `id` and `name`, plus the optional `avatar`, `color`, `preset`, `model`, `memoryBank` and `workspace`. `model` uses the same `provider/id:effort` spelling as a session's own model field. The three markdown files are read one at a time and a missing file reads as an empty string, so editing one never disturbs the others.
 
-`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `memoryBank`, `avatar` or `color`, and the three persona markdown files are stored but not yet assembled into the system prompt.
+`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `memoryBank`, `avatar` or `color`. The three persona markdown files ARE assembled: a bot session appends them to its system prompt as one section, `SOUL` then `USER` then `IDENTITY`, after the desktop interface note. A blank file contributes no heading, and a persona that cannot be read contributes nothing rather than failing the session.
 
 ### Writing an identity
 
