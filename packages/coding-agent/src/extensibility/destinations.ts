@@ -1,13 +1,23 @@
 /**
  * Rail destinations a plugin contributes.
  *
- * A destination is data, not renderer code: a label key, an icon name, the pair
- * it morphs between, and optionally the second-tier panel it owns. The host's
- * rail renders it, so the three-band alignment and the hover peek stay in one
- * place instead of being re-implemented per plugin.
+ * A destination is data, not renderer code: a label, an icon name, the pair it
+ * morphs between, and optionally the second-tier panel it owns. The host's rail
+ * renders it, so the three-band alignment and the hover peek stay in one place
+ * instead of being re-implemented per plugin.
  */
 export interface ExtensionDestination {
 	id: string;
+	/**
+	 * The text on the button, shown as written.
+	 *
+	 * Literal display text, not a host translation key. The rail runs it through
+	 * the same lookup as a built-in label, and a string with no entry resolves
+	 * to itself — so prose reads correctly, while a plugin that wants the label
+	 * localized registers a translation overlay for this same string (the
+	 * built-ins do the reverse: their labels are English source strings that
+	 * already have entries).
+	 */
 	label: string;
 	icon: string;
 	/** The pair this destination morphs between: `idle` while another

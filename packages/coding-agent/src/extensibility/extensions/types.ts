@@ -2135,10 +2135,11 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *
 	 *  A destination is data (label, icon, the pair it morphs between, the
 	 *  panel it owns), not renderer code: the host's rail draws the button, so
-	 *  band alignment and the hover peek stay in one place. A contributed id
-	 *  that matches a built-in takes it over, which is how a plugin reshapes
-	 *  the column instead of appending to it. Dropped on unload so a re-added
-	 *  extension re-registers it. */
+	 *  band alignment and the hover peek stay in one place. `label` is literal
+	 *  display text, shown as written. A contributed id that matches a built-in
+	 *  takes it over, which is how a plugin reshapes the column instead of
+	 *  appending to it. Dropped on unload so a re-added extension re-registers
+	 *  it. */
 	registerDestination(destination: ExtensionDestination): void;
 
 	// Effect ledger (every tracked plugin)

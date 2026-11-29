@@ -21,7 +21,13 @@ import {
 	componentBuildConfig,
 	sourceStamp,
 } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
-import { type DeclaredSlot, type ManifestDeclaration, mergeDeclarations, parseDeclaredSlots } from "./plugin-manifest";
+import {
+	type DeclaredSlot,
+	declaresSurface,
+	type ManifestDeclaration,
+	mergeDeclarations,
+	parseDeclaredSlots,
+} from "./plugin-manifest";
 
 const pkgDir = path.resolve(import.meta.dir, "..");
 const repoRoot = path.resolve(pkgDir, "..", "..");
@@ -145,11 +151,11 @@ for (const entry of entries) {
 			.text()
 			.catch(() => "");
 		surfaces[entryKey] = {
-			toolViews: /registerToolView\(/.test(source),
-			widgets: /registerWidget\(/.test(source),
-			statusBar: /registerStatusBarSegment\(/.test(source),
-			skins: /registerScrollbarSkin\(/.test(source),
-			destinations: /registerDestination\(/.test(source),
+			toolViews: declaresSurface(source, "registerToolView"),
+			widgets: declaresSurface(source, "registerWidget"),
+			statusBar: declaresSurface(source, "registerStatusBarSegment"),
+			skins: declaresSurface(source, "registerScrollbarSkin"),
+			destinations: declaresSurface(source, "registerDestination"),
 		};
 		declarations[entryKey] = mergeDeclarations(declarations[entryKey], declared, {
 			relative,

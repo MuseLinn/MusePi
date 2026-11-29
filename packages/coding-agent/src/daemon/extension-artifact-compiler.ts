@@ -157,9 +157,10 @@ export interface ScrollbarSkinItem {
 }
 /** One rail destination contributed by an active extension
  *  (registerDestination), in the extensions.list wire shape. The GUI merges it
- *  over its built-in left column by id; `extensionPath` is the identity used to
- *  drop it when the plugin unloads. `label` is a host translation key and
- *  `icon` an icon name, so a contributed destination reads like a built-in. */
+ *  over its built-in left column by id. `label` is literal display text (the
+ *  rail's lookup resolves an unknown string to itself, so plugins need no
+ *  entries) and `icon` an icon name. `extensionPath` is provenance: which entry
+ *  contributed this row, for diagnostics. */
 export interface ExtensionDestinationItem {
 	id: string;
 	label: string;
@@ -167,7 +168,7 @@ export interface ExtensionDestinationItem {
 	morphIcon?: { idle: string; current: string };
 	panelId?: string;
 	order?: number;
-	/** Extension entry path that contributed it (identity). */
+	/** Which entry module contributed this row, for diagnostics. */
 	extensionPath: string;
 }
 
