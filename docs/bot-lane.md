@@ -121,7 +121,7 @@ Two gaps are current, not planned:
 - **The panel body does not paint yet.** The destination appears in the rail and is selectable, but `gui-side-panel.css` promotes only the `home`, `scheduled` and `capability` panes to a visible width, and `app.tsx` mounts only the scheduled and capability contributions — the bot contribution is fetched and never mounted.
 - **No create or delete affordance.** A bot is created through `bot.upsert` and removed through `bot.delete`; the panel offers only start and rename, so a fresh profile shows an empty lane until a bot is written through the RPC.
 
-There is no built-in fallback for the destination: disabling the plugin or failing its build removes the entry. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
+There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
 
 ## Guest clients
 

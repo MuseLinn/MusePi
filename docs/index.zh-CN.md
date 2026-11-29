@@ -33,6 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 - [gui-implementation.md](gui-implementation.html) — **活文档** GUI 实现笔记：daemon RPC 契约、IPC 形状、踩坑、验证工作流
 - [gui-context-and-session.md](gui-context-and-session.html) — **活文档** 结构化引用、子会话折叠和角色/回退模型思考等级
 - [i18n.md](i18n.html) — **活文档** i18n 架构：按域 locale 表、编译期英文对等、插件翻译注册
+- [bot-lane.md](bot-lane.html) — **活文档** bot 会话通道：身份目录、工作目录规则、每个 bot 一条连续对话、访客端字段
 - [gui-settings.md](gui-settings.html) — 设置面板笔记
 - [mobile-design.md](mobile-design.html) — **活文档** 移动端设计规范 · [ota-mobile-design.md](ota-mobile-design.html) OTA / 应用内更新设计
 

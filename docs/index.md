@@ -34,6 +34,7 @@ Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA25
 - [gui-implementation.md](gui-implementation.html) — **活文档** GUI implementation notes: daemon RPC contracts, IPC shapes, pitfalls, verification workflows
 - [gui-context-and-session.md](gui-context-and-session.html) — **活文档** structured quote contexts, session subtree collapse, and role/fallback thinking levels
 - [i18n.md](i18n.html) — **活文档** i18n architecture: per-domain locale maps, compile-time en parity, plugin translation registration
+- [bot-lane.md](bot-lane.html) — **活文档** bot session lane: identity dir, workspace rules, one conversation per bot, guest fields
 - [gui-settings.md](gui-settings.html) — settings panel notes
 - [mobile-design.md](mobile-design.html) — **活文档** mobile companion design spec · [ota-mobile-design.md](ota-mobile-design.html) OTA / in-app update design
 
