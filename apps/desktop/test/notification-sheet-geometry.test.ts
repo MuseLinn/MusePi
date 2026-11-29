@@ -335,3 +335,120 @@ describe("notification stack fold motion", () => {
 		expect(names).toEqual({ head: "none", memberItem: "none", edges: "none" });
 	});
 });
+
+/**
+ * Opening a note must not resize the cards.
+ *
+ * The sheet widens from the list's column to list + detail. The list used to be
+ * `flex: 0 1 400px`, which measured 392 with the sheet at 400 and 400 once the
+ * narrower detail column took its share of an 880px sheet — and the shrink
+ * factor squeezed it to 374 mid-transition. Every card moved twice, in the one
+ * gesture where a reader is trying to read one.
+ */
+describe("notification list width under an open detail", () => {
+	const render = async (detail: boolean): Promise<void> => {
+		await page.setContent(`
+			<style>:root { --gui-header-h:48px; --radius-sm:4px; --radius-2xl:16px;
+				--radius-full:999px; --radius-md:8px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-accent:rgb(120,160,255);
+				--color-danger:rgb(240,90,90); --color-hover:rgba(255,255,255,.08);
+				--color-border:rgba(255,255,255,.12); --glass-hairline:rgba(255,255,255,.16);
+				--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; height:800px; } ${CSS}</style>
+			<div class="gui-notification-sheet-layer" data-phase="open" data-entered="true"${detail ? ' data-detail="open"' : ""}>
+				<div class="gui-notification-sheet-scrim" aria-hidden="true"></div>
+				<div class="gui-notification-sheet" data-slid="true">
+					<div class="gui-notification-columns">
+						<div class="gui-notification-columns-main">
+							<div class="gui-notification-feed">
+								<ul class="gui-notification-groups"><li class="gui-notification-group">
+									<ul class="gui-notification-group-rows"><li class="gui-notification-item">
+										<div class="gui-notification-card">
+											<button type="button" class="gui-notification-row-open gui-liquid-glass">
+												<span class="gui-notification-copy"><span class="gui-notification-title">Note</span>
+												<span class="gui-notification-message">Body</span></span>
+											</button>
+										</div>
+									</li></ul>
+								</li></ul>
+							</div>
+						</div>
+						${detail ? '<div class="gui-notification-columns-detail"></div>' : ""}
+					</div>
+				</div>
+			</div>`);
+		await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+	};
+
+	const widths = () =>
+		page.evaluate(() => {
+			const read = (selector: string): number => {
+				const node = document.querySelector<HTMLElement>(selector);
+				return node ? Math.round(node.getBoundingClientRect().width) : -1;
+			};
+			return { main: read(".gui-notification-columns-main"), card: read(".gui-notification-card") };
+		});
+
+	it("keeps the list column and its cards at one width", async () => {
+		await render(false);
+		const closed = await widths();
+		await render(true);
+		const open = await widths();
+		// The same numbers in both states: the detail grows into the space the
+		// sheet takes from the page, never out of the cards.
+		expect(open.main).toBe(closed.main);
+		expect(open.card).toBe(closed.card);
+		expect(open.main).toBeGreaterThan(0);
+	});
+
+	it("does not shrink the list while the sheet widens", async () => {
+		// Measure across the real transition: start with the sheet closed, flip it
+		// open, and sample every frame. A shrinkable basis dips to 374 against the
+		// closed 384 while the detail column claims its share of a still-400px
+		// sheet — the dip is what this pins, so the sheet must be given the real
+		// duration rather than the geometry fixture's 0ms.
+		await page.setContent(`
+			<style>:root { --gui-header-h:48px; --radius-sm:4px; --radius-2xl:16px;
+				--radius-full:999px; --radius-md:8px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-accent:rgb(120,160,255);
+				--color-danger:rgb(240,90,90); --color-hover:rgba(255,255,255,.08);
+				--color-border:rgba(255,255,255,.12); --glass-hairline:rgba(255,255,255,.16);
+				--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; height:800px; } ${CSS}</style>
+			<div class="gui-notification-sheet-layer" data-phase="open" data-entered="true">
+				<div class="gui-notification-sheet-scrim" aria-hidden="true"></div>
+				<div class="gui-notification-sheet" data-slid="true">
+					<div class="gui-notification-columns">
+						<div class="gui-notification-columns-main">
+							<div class="gui-notification-feed"><ul class="gui-notification-groups"><li class="gui-notification-group">
+								<ul class="gui-notification-group-rows"><li class="gui-notification-item">
+									<div class="gui-notification-card"><button type="button" class="gui-notification-row-open gui-liquid-glass">
+										<span class="gui-notification-copy"><span class="gui-notification-title">Note</span></span>
+									</button></div>
+								</li></ul>
+							</li></ul></div>
+						</div>
+						<div class="gui-notification-columns-detail" style="display:none"></div>
+					</div>
+				</div>
+			</div>`);
+		const result = await page.evaluate(async () => {
+			const layer = document.querySelector<HTMLElement>(".gui-notification-sheet-layer")!;
+			const detail = document.querySelector<HTMLElement>(".gui-notification-columns-detail")!;
+			const card = document.querySelector<HTMLElement>(".gui-notification-card")!;
+			const closed = Math.round(card.getBoundingClientRect().width);
+			detail.style.display = "";
+			layer.setAttribute("data-detail", "open");
+			const samples: number[] = [];
+			for (let i = 0; i < 10; i++) {
+				samples.push(Math.round(card.getBoundingClientRect().width));
+				await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			}
+			return { closed, samples };
+		});
+		expect(result.closed).toBeGreaterThan(0);
+		for (const width of result.samples) expect(width).toBeGreaterThanOrEqual(result.closed);
+	});
+});

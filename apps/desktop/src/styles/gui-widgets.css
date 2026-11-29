@@ -4950,15 +4950,19 @@
 	right: 0;
 	bottom: 0;
 	z-index: 910;
-	width: min(400px, 100vw);
+	/* One number for the list's own column, so opening a note cannot resize the
+	 * cards. The detail column grows to the LEFT of it; the list never moves. */
+	--gui-notification-list-w: 400px;
+	width: min(var(--gui-notification-list-w), 100vw);
 	pointer-events: none;
 	transition: width 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* An open note needs a detail column BESIDE the list, so the sheet claims the
- * extra width from the shell instead of squeezing both into 400px. */
+ * extra width from the shell instead of squeezing both into 400px. The list
+ * column keeps its own width (below), which is why the cards do not reflow. */
 .gui-notification-sheet-layer[data-detail="open"] {
-	width: min(880px, calc(100vw - 48px));
+	width: min(calc(var(--gui-notification-list-w) + 480px), calc(100vw - 48px));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5058,10 +5062,12 @@
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
-	/* A basis, not a fixed width: the column is the sheet's own width, so a
-	 * literal 400px beside the sheet's 8px gutter overflowed its parent by
-	 * exactly that gutter and the list scroller inherited the excess. */
-	flex: 0 1 400px;
+	/* FIXED, not a shrinkable basis. The column's box is the list width minus
+	 * the sheet's right gutter, and it must be that width in BOTH states: a
+	 * `flex: 0 1 400px` measured 392 closed and 400 open, so every card resized
+	 * by 8px when a note opened — and sank to 374 mid-transition while the
+	 * detail column claimed its share of a still-400px sheet. */
+	flex: 0 0 calc(var(--gui-notification-list-w) - 8px);
 	min-width: 0;
 }
 
