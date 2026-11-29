@@ -86,6 +86,7 @@ function fixture(): Row[] {
 function server(rows: Row[]): DaemonServer {
 	const host = {
 		cwd: () => "/tmp",
+		agentDir: () => "/tmp/agent",
 		get: () => undefined,
 		knownSessions: async () => rows,
 		setCollabToolProvider: () => {},
