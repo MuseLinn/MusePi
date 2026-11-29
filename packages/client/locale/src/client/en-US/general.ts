@@ -1594,6 +1594,7 @@ export const general = {
 	"rail star short": "Star",
 	"rail issues short": "Issues",
 	"rail sessions": "Sessions",
+	"rail bots": "Bots",
 	"rail star repo": "Star on GitHub",
 	"rail open issues": "Report an issue",
 	"pr checks": "CI checks",

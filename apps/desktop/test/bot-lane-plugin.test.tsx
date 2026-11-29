@@ -1,13 +1,15 @@
 import "./happy-dom-shim";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { t } from "@musepi/client-core";
+import { type BotIdentity, OPTIONAL_BOT_FIELDS } from "@musepi/pi-coding-agent/bots/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
+import { PromptProvider } from "../src/lib/prompt-dialog";
 import { apply, name } from "../src/plugins/bot-lane/index";
 import BotLanePanel, { renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
 
@@ -24,6 +26,17 @@ import BotLanePanel, { renameBot, startBotChat } from "../src/plugins/bot-lane/p
 const PLUGIN_DIR = path.resolve(import.meta.dir, "../src/plugins/bot-lane");
 const INDEX_SOURCE = fs.readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8");
 
+/**
+ * Every identity field the store can hold, populated. Built by iterating
+ * `OPTIONAL_BOT_FIELDS`, so a field the store grows lands here automatically
+ * and a rename that projected the identity instead of spreading it fails.
+ */
+function fullIdentity(overrides: Partial<BotIdentity> = {}): BotIdentity {
+	const identity: BotIdentity = { id: "marvin", name: "Marvin" };
+	for (const field of OPTIONAL_BOT_FIELDS) identity[field] = `value-${field}`;
+	return { ...identity, ...overrides };
+}
+
 const mounted = new Set<Root>();
 
 async function flush(frames = 6): Promise<void> {
@@ -35,6 +48,7 @@ async function flush(frames = 6): Promise<void> {
 afterEach(async () => {
 	for (const root of mounted) await act(async () => root.unmount());
 	mounted.clear();
+	vi.useRealTimers();
 	document.body.innerHTML = "";
 });
 
@@ -50,6 +64,19 @@ async function mount(ui: React.ReactNode): Promise<HTMLElement> {
 
 async function click(element: HTMLElement): Promise<void> {
 	await act(async () => element.click());
+	await flush();
+}
+
+/** happy-dom does not surface native input events to React's delegated
+ *  listener; drive the wired onChange through React props with the native
+ *  setter, the same way the sibling panel tests do. */
+async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
+	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+	if (!propsKey) throw new Error("input has no React props");
+	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[propsKey];
+	if (!props?.onChange) throw new Error("input has no React onChange");
+	Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
+	await act(async () => props.onChange!({ target: input }));
 	await flush();
 }
 
@@ -87,7 +114,17 @@ describe("bot-lane plugin", () => {
 		const row = parseDeclaredSlots(INDEX_SOURCE).find(entry => entry.slot === "sidebar.panel.bot");
 		expect(row).toBeDefined();
 		expect(row?.moduleUrl).toBe("./panel.tsx");
-		expect(fs.existsSync(path.join(PLUGIN_DIR, "panel.tsx"))).toBe(true);
+	});
+
+	it("registers a translated rail label, not a written English word", () => {
+		const { ctx, destinations } = fakeCtx();
+		apply(ctx as never);
+		const label = (destinations[0] as { label: string }).label;
+		// The rail resolves a dot-free key through `tLoose`, the same route the
+		// built-in `"rail sessions"` takes; a written "Bot" would stay English in
+		// a zh-CN UI because the plugin cannot read the renderer's locale.
+		expect(label).not.toBe("Bot");
+		expect(t(label as "rail bots")).toBe(t("rail bots"));
 	});
 
 	it("declares the destination surface the build records", () => {
@@ -142,8 +179,8 @@ describe("bot-lane panel writes", () => {
 		expect(calls).toEqual([{ method: "session.create", params: { botId: "marvin" } }]);
 	});
 
-	it("renames over the current identity instead of replacing it with a name", async () => {
-		const current = { id: "marvin", name: "Marvin", preset: "bot-default", workspace: "D:/bots/marvin" };
+	it("renames over the whole current identity, every optional field included", async () => {
+		const current = fullIdentity();
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -154,9 +191,15 @@ describe("bot-lane panel writes", () => {
 		await renameBot(rpc as never, "marvin", "Marvin 2");
 
 		expect(calls.map(call => call.method)).toEqual(["bot.get", "bot.upsert"]);
-		// `bot.upsert` writes exactly the fields it is handed: a partial call
-		// would silently clear the preset and the workspace.
+		// `bot.upsert` writes exactly the fields it is handed, so a projection
+		// (rather than this spread) would silently clear every optional field.
 		expect(calls[1]?.params).toEqual({ ...current, name: "Marvin 2" });
+		// Guard the fixture itself: every store field must be on the wire, or
+		// the assertion above would keep passing over a shorter identity.
+		const sent = calls[1]?.params as Record<string, unknown>;
+		for (const field of OPTIONAL_BOT_FIELDS) {
+			expect(sent[field]).toBe(`value-${field}`);
+		}
 	});
 
 	it("refuses to rename a bot the daemon no longer knows", async () => {
@@ -166,12 +209,15 @@ describe("bot-lane panel writes", () => {
 });
 
 describe("BotLanePanel mounted", () => {
-	function botRpc(bots: Array<{ id: string; name: string }>) {
+	/** `list` is read on every call, so a test can mutate what the daemon
+	 *  would answer between polls. */
+	function botRpc(list: BotIdentity[]) {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
+			list,
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
-				if (method === "bot.list") return bots;
+				if (method === "bot.list") return rpc.list;
 				if (method === "session.create") return { sessionId: "session-1" };
 				return { ok: true };
 			},
@@ -179,22 +225,21 @@ describe("BotLanePanel mounted", () => {
 		return { rpc, calls };
 	}
 
+	const ids = (container: HTMLElement): string[] =>
+		[...container.querySelectorAll<HTMLElement>("[data-bot-id]")].map(row => row.dataset.botId ?? "");
+
 	it("lists bots and starts the selected bot's chat through the host's open action", async () => {
-		const { rpc, calls } = botRpc([
-			{ id: "marvin", name: "Marvin" },
-			{ id: "trillian", name: "Trillian" },
-		]);
+		const { rpc, calls } = botRpc([fullIdentity(), fullIdentity({ id: "trillian", name: "Trillian" })]);
 		const opened: string[] = [];
 		const container = await mount(<BotLanePanel rpc={rpc as never} onOpenSession={id => opened.push(id)} />);
 
-		const rows = [...container.querySelectorAll<HTMLElement>("[data-bot-id]")];
-		expect(rows.map(row => row.dataset.botId)).toEqual(["marvin", "trillian"]);
+		expect(ids(container)).toEqual(["marvin", "trillian"]);
 
 		const start = container.querySelector<HTMLElement>("[data-bot-action='start']")!;
 		// No bot selected yet: the action is inert rather than creating a random one.
 		expect(start.hasAttribute("disabled")).toBe(true);
 
-		await click(rows[1]!);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='trillian']")!);
 		expect(start.hasAttribute("disabled")).toBe(false);
 		await click(start);
 
@@ -205,7 +250,7 @@ describe("BotLanePanel mounted", () => {
 	});
 
 	it("keeps the session reachable without host navigation", async () => {
-		const { rpc } = botRpc([{ id: "marvin", name: "Marvin" }]);
+		const { rpc } = botRpc([fullIdentity()]);
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		await click(container.querySelector<HTMLElement>("[data-bot-id='marvin']")!);
 		await click(container.querySelector<HTMLElement>("[data-bot-action='start']")!);
@@ -220,5 +265,80 @@ describe("BotLanePanel mounted", () => {
 		expect(container.querySelectorAll("[data-bot-id]").length).toBe(0);
 		// Locale-independent: assert the key's own resolution, not one language.
 		expect(container.textContent).toContain(t("agents.botsEmpty"));
+	});
+
+	it("polls the list, so a bot created elsewhere appears without a restart", async () => {
+		// Fake timers here would freeze the real sleeps `flush` uses to settle
+		// React, so the interval is driven directly: capture the callback the
+		// panel registers, run it, and assert the list it re-reads.
+		const realSetInterval = globalThis.setInterval;
+		const scheduled: Array<() => void> = [];
+		let intervalMs = 0;
+		globalThis.setInterval = ((fn: () => void, ms?: number) => {
+			scheduled.push(fn);
+			intervalMs = ms ?? 0;
+			return 0 as unknown as ReturnType<typeof setInterval>;
+		}) as typeof setInterval;
+		try {
+			const { rpc, calls } = botRpc([]);
+			const listCalls = (): number => calls.filter(call => call.method === "bot.list").length;
+			const container = await mount(<BotLanePanel rpc={rpc as never} />);
+			expect(container.querySelectorAll("[data-bot-id]").length).toBe(0);
+			expect(listCalls()).toBe(1);
+			// The same cadence the other list panels poll at; a silent daemon
+			// broadcast is exactly what this interval stands in for.
+			expect(intervalMs).toBe(15_000);
+			expect(scheduled.length).toBe(1);
+
+			// Another window creates a bot; nothing is broadcast, so only the
+			// next poll can surface it.
+			rpc.list = [fullIdentity()];
+			await act(async () => scheduled[0]!());
+			await flush();
+			expect(listCalls()).toBe(2);
+			expect(ids(container)).toEqual(["marvin"]);
+
+			// The timer belongs to the mount: unmounting clears it.
+			const root = [...mounted].pop()!;
+			const cleared: unknown[] = [];
+			const realClearInterval = globalThis.clearInterval;
+			globalThis.clearInterval = ((handle: unknown) => {
+				cleared.push(handle);
+			}) as typeof clearInterval;
+			try {
+				await act(async () => root.unmount());
+			} finally {
+				globalThis.clearInterval = realClearInterval;
+			}
+			mounted.delete(root);
+			expect(cleared).toEqual([0]);
+		} finally {
+			globalThis.setInterval = realSetInterval;
+		}
+	});
+
+	it("arms the rename guard before the dialog, so a second click cannot wipe what was typed", async () => {
+		const { rpc } = botRpc([fullIdentity()]);
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await click(container.querySelector<HTMLElement>("[data-bot-id='marvin']")!);
+		const rename = container.querySelector<HTMLElement>("[data-bot-action='rename']")!;
+		const input = (): HTMLInputElement => document.querySelector<HTMLInputElement>(".gui-dialog input")!;
+
+		await click(rename);
+		// The dialog animates in over two frames; let those settle before the
+		// interaction below, or their updates land inside a later act().
+		await flush(4);
+		expect(document.querySelectorAll(".gui-dialog").length).toBe(1);
+		// The prompt REPLACES an open one rather than stacking, so the visible
+		// damage of an unguarded second press is the typed name being reset.
+		await typeInto(input(), "Marvin 2");
+		await click(rename);
+		await flush(4);
+		expect(document.querySelectorAll(".gui-dialog").length).toBe(1);
+		expect(input().value).toBe("Marvin 2");
 	});
 });

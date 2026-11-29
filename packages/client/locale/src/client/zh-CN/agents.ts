@@ -34,7 +34,7 @@ export const agents = {
 	"agents.botsLoading": "正在加载机器人…",
 	"agents.botsEmpty": "还没有机器人",
 	"agents.botsLoadFailed": "机器人列表加载失败",
-	"agents.botStartChat": "开始对话",
+	"agents.botsStartChat": "开始对话",
 	"agents.botsStartFailed": "无法开始对话",
 	"agents.botsSaveFailed": "无法保存机器人",
 	"agents.botsCreatedHint": "对话已就绪，可在「会话」中打开",

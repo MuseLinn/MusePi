@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { pushActionToast } from "../../lib/action-toast";
 import { usePrompt } from "../../lib/prompt-dialog";
@@ -13,9 +14,15 @@ import type { SlotComponentProps } from "../../lib/slot-host";
  * destination heading (the content header owns it) and no icons: the panel
  * reads as a list of identities, not as a second toolbar.
  *
- * Data is the daemon's bot RPCs only. The bot identity type is restated here
- * as a structural wire shape instead of importing `bots/store` — that module
- * carries `node:fs`, and a compiled artifact must not bundle it.
+ * Data is the daemon's bot RPCs only. The identity type is the store's own
+ * `BotIdentity`, imported as a TYPE — `bots/store` pulls in `node:fs`, so a
+ * value import would be bundled into this artifact; `import type` is erased by
+ * the compiler. Reusing it (rather than restating the fields) is what keeps a
+ * whole-identity write honest when the store grows a field.
+ *
+ * `bot.list` is polled: `bot-service.ts` broadcasts nothing, so a bot created
+ * in another window would otherwise never appear in a pane that stays mounted
+ * across destination switches.
  *
  * Both writes are separate exported functions because each carries a rule the
  * panel must not re-derive: `startBotChat` sends `botId` alone (the daemon
@@ -24,15 +31,8 @@ import type { SlotComponentProps } from "../../lib/slot-host";
  * silently clear the bot's preset, model and workspace.
  */
 
-/** The identity fields the panel reads and must send back on a write. */
-interface BotWireIdentity {
-	id: string;
-	name: string;
-	preset?: string;
-	model?: string;
-	memoryBank?: string;
-	workspace?: string;
-}
+/** No push channel: the same cadence other list panels use for a fallback poll. */
+const BOT_LIST_POLL_MS = 15_000;
 
 /** The RPC surface this panel needs; structural so a test mounts no client. */
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
@@ -57,53 +57,63 @@ export async function startBotChat(rpc: BotRpc, botId: string): Promise<string> 
  *
  * `bot.upsert` writes exactly the fields it is handed, so the current identity
  * is read first and the new name is applied over it. A partial upsert here
- * would clear `preset`, `model` and `workspace` with no error.
+ * would clear `avatar`, `color`, `preset`, `model`, `memoryBank` and
+ * `workspace` with no error — hence the spread of the whole `bot.get` result,
+ * never a projection.
  */
 export async function renameBot(rpc: BotRpc, botId: string, name: string): Promise<void> {
-	const current = await rpc.request<BotWireIdentity | null>("bot.get", { id: botId });
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
 	if (current === null) throw new Error(`bot.get returned no identity for "${botId}"`);
 	await rpc.request("bot.upsert", { ...current, name });
 }
 
 export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
-	const [bots, setBots] = useState<BotWireIdentity[] | null>(null);
-	const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+	const [bots, setBots] = useState<BotIdentity[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [createdAt, setCreatedAt] = useState<string | null>(null);
+	/** The bot whose conversation was just created, while no host navigation
+	 *  exists to open it. A flag keyed by id, not a timestamp. */
+	const [startedBotId, setStartedBotId] = useState<string | null>(null);
 	const { prompt } = usePrompt();
 
+	// One poll loop owns the list: the first read and every refresh share the
+	// same code so a reload cannot answer differently from the interval.
 	useEffect(() => {
 		if (!rpc) {
 			setBots([]);
-			setLoadState("ready");
+			setLoadError(null);
 			return;
 		}
 		let alive = true;
-		setLoadState("loading");
-		setLoadError(null);
-		void rpc
-			.request<BotWireIdentity[]>("bot.list", {})
-			.then(list => {
-				if (!alive) return;
-				setBots(Array.isArray(list) ? list : []);
-				setLoadState("ready");
-			})
-			.catch(error => {
-				if (!alive) return;
-				setBots(null);
-				setLoadError(errorText(error));
-				setLoadState("error");
-			});
+		const load = (): void => {
+			void rpc
+				.request<BotIdentity[]>("bot.list", {})
+				.then(list => {
+					if (!alive) return;
+					setBots(Array.isArray(list) ? list : []);
+					setLoadError(null);
+				})
+				.catch(error => {
+					if (!alive) return;
+					// A failed refresh keeps the rows already shown; only a read
+					// that never succeeded has nothing to fall back to.
+					setBots(previous => previous ?? null);
+					setLoadError(errorText(error));
+				});
+		};
+		load();
+		const timer = setInterval(load, BOT_LIST_POLL_MS);
 		return () => {
 			alive = false;
+			clearInterval(timer);
 		};
 	}, [rpc, reloadToken]);
 
 	// A selection never survives the row it pointed at: a bot deleted in
-	// another window must not keep the primary action armed.
+	// another window must not keep the primary action armed. This only has
+	// meaning because the poll above can change the list underneath it.
 	useEffect(() => {
 		if (selectedId === null || bots === null) return;
 		if (!bots.some(bot => bot.id === selectedId)) setSelectedId(null);
@@ -114,11 +124,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const start = useCallback(async (): Promise<void> => {
 		if (!rpc || selected === null || busy) return;
 		setBusy(true);
-		setCreatedAt(null);
+		setStartedBotId(null);
 		try {
 			const sessionId = await startBotChat(rpc, selected.id);
 			if (onOpenSession) onOpenSession(sessionId);
-			else setCreatedAt(selected.id);
+			else setStartedBotId(selected.id);
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
 		} finally {
@@ -128,11 +138,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 
 	const rename = useCallback(async (): Promise<void> => {
 		if (!rpc || selected === null || busy) return;
-		const name = await prompt({ title: t("settings.rename"), defaultValue: selected.name });
-		const trimmed = name?.trim();
-		if (!trimmed || trimmed === selected.name) return;
+		// Arm the guard BEFORE the dialog: a second click while the prompt is
+		// open would otherwise stack a second dialog on the same identity.
 		setBusy(true);
 		try {
+			const name = await prompt({ title: t("settings.rename"), defaultValue: selected.name });
+			const trimmed = name?.trim();
+			if (!trimmed || trimmed === selected.name) return;
 			await renameBot(rpc, selected.id, trimmed);
 			setBots(previous => previous?.map(bot => (bot.id === selected.id ? { ...bot, name: trimmed } : bot)) ?? null);
 		} catch (error) {
@@ -143,11 +155,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	}, [rpc, selected, busy, prompt]);
 
 	const renderBody = (): ReactNode => {
-		if (loadState === "error") {
+		// A failed read with no rows at all is the only error state worth
+		// replacing the list with; a failed refresh leaves the rows in place.
+		if (bots === null && loadError !== null) {
 			return (
 				<div className="gui-side-panel-empty" role="alert">
 					<div className="gui-side-panel-empty-title">{t("agents.botsLoadFailed")}</div>
-					{loadError !== null && <div className="gui-side-panel-empty-desc">{loadError}</div>}
+					<div className="gui-side-panel-empty-desc">{loadError}</div>
 					<button
 						type="button"
 						className="gui-btn gui-btn--small mt-2 self-start"
@@ -173,7 +187,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			);
 		}
 		return (
-			<div className="gui-side-panel-section" role="list">
+			<div className="gui-side-panel-section" role="tablist" aria-label={t("agents.botsTitle")}>
 				<div className="gui-side-panel-section-title">
 					<span>{t("agents.botsTitle")}</span>
 					<span className="gui-side-panel-count">{bots.length}</span>
@@ -182,13 +196,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					<button
 						key={bot.id}
 						type="button"
-						role="listitem"
+						role="tab"
 						data-bot-id={bot.id}
-						aria-current={bot.id === selectedId}
+						aria-selected={bot.id === selectedId}
 						className={`gui-side-panel-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}`}
 						onClick={() => {
 							setSelectedId(bot.id);
-							setCreatedAt(null);
+							setStartedBotId(null);
 						}}
 					>
 						<span className="gui-side-panel-row-dot" />
@@ -213,7 +227,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					disabled={rpc === null || rpc === undefined || selected === null || busy}
 					onClick={() => void start()}
 				>
-					{t("agents.botStartChat")}
+					{t("agents.botsStartChat")}
 				</button>
 				<div className="gui-side-panel-tools">
 					<button
@@ -231,7 +245,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session
 				 * exists now, and 首页 owns the session list that opens it. */}
-				{createdAt !== null && (
+				{startedBotId !== null && (
 					<div className="gui-side-panel-empty" role="status" data-bot-created-hint>
 						<div className="gui-side-panel-empty-desc">{t("agents.botsCreatedHint")}</div>
 					</div>

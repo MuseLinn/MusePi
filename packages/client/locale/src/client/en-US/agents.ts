@@ -36,7 +36,7 @@ export const agents = {
 	"agents.botsLoading": "Loading bots…",
 	"agents.botsEmpty": "No bots yet",
 	"agents.botsLoadFailed": "Could not load bots",
-	"agents.botStartChat": "Start chat",
+	"agents.botsStartChat": "Start chat",
 	"agents.botsStartFailed": "Could not start the chat",
 	"agents.botsSaveFailed": "Could not save the bot",
 	"agents.botsCreatedHint": "The conversation is ready — open it from Sessions",
