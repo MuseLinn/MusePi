@@ -112,6 +112,7 @@ export class BotService implements DaemonService {
 		"bot.list": "list",
 		"bot.get": "get",
 		"bot.upsert": "upsert",
+		"bot.pin": "pin",
 		"bot.delete": "delete",
 	} as const;
 
@@ -139,6 +140,24 @@ export class BotService implements DaemonService {
 		const agentDir = this.#dir();
 		writeBot(toUpsertIdentity("bot.upsert", params, agentDir), agentDir);
 		return { ok: true };
+	}
+
+	/**
+	 * Pin or unpin a bot.
+	 *
+	 * Its own route rather than a field on `bot.upsert`: an upsert writes exactly
+	 * what it is handed, so a rename that did not resend `pinned` would silently
+	 * unpin the bot. Reading the identity first and writing one boolean back
+	 * keeps the two gestures independent.
+	 */
+	pin(params: { id?: unknown; pinned?: unknown } = {}): { ok: true; pinned: boolean } {
+		const botId = assertBotId("bot.pin", params.id);
+		if (typeof params.pinned !== "boolean") throw new Error("bot.pin: pinned must be a boolean");
+		const agentDir = this.#dir();
+		const current = readBot(botId, agentDir);
+		if (!current) throw new Error(`bot.pin: unknown bot "${botId}"`);
+		writeBot({ ...current, pinned: params.pinned }, agentDir);
+		return { ok: true, pinned: params.pinned };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {

@@ -91,6 +91,33 @@ export async function createBot(rpc: BotRpc, name: string, taken: readonly strin
 	return id;
 }
 
+/**
+ * Pin or unpin, without rewriting the rest of the identity.
+ *
+ * `bot.upsert` replaces the whole record, so the daemon exposes pinning as its
+ * own route; sending `{ id, pinned }` here must never be expanded into an upsert.
+ */
+export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promise<void> {
+	await rpc.request("bot.pin", { id: botId, pinned });
+}
+
+/**
+ * Pinned bots first, each run keeping the daemon's order.
+ *
+ * A stable partition, not a sort: the host already orders by recency and
+ * re-sorting would move a bot the user just touched. Pinning answers "which do
+ * I reach for", which is a different question from "which changed".
+ */
+export function pinFirst(bots: readonly BotIdentity[]): BotIdentity[] {
+	const pinned: BotIdentity[] = [];
+	const rest: BotIdentity[] = [];
+	for (const bot of bots) {
+		if (bot.pinned === true) pinned.push(bot);
+		else rest.push(bot);
+	}
+	return [...pinned, ...rest];
+}
+
 export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
 	const [bots, setBots] = useState<BotIdentity[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -178,6 +205,27 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 	}, [rpc, selected, busy, prompt]);
 
+	/**
+	 * Toggle the pin.
+	 *
+	 * Its own RPC, not a field on `bot.upsert`: an upsert writes exactly what it
+	 * is handed, so routing this through the identity would make every pin a
+	 * full replace and every rename a chance to drop the flag.
+	 */
+	const togglePin = useCallback(async (): Promise<void> => {
+		if (!rpc || selected === null || busy) return;
+		setBusy(true);
+		try {
+			const pinned = selected.pinned !== true;
+			await pinBot(rpc, selected.id, pinned);
+			setBots(previous => previous?.map(bot => (bot.id === selected.id ? { ...bot, pinned } : bot)) ?? null);
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, selected, busy]);
+
 	const create = useCallback(async (): Promise<void> => {
 		if (!rpc || busy) return;
 		setBusy(true);
@@ -241,7 +289,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					<span>{t("agents.botsTitle")}</span>
 					<span className="gui-side-panel-count">{bots.length}</span>
 				</div>
-				{bots.map(bot => (
+				{pinFirst(bots).map(bot => (
 					<button
 						key={bot.id}
 						type="button"
@@ -254,7 +302,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							setStartedBotId(null);
 						}}
 					>
-						<span className="gui-side-panel-row-dot" />
+						<span className="gui-side-panel-row-dot" data-pinned={bot.pinned === true ? "true" : undefined} />
 						<span className="gui-side-panel-row-label">{bot.name}</span>
 					</button>
 				))}
@@ -290,6 +338,16 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						onClick={() => void create()}
 					>
 						{t("agents.botsCreate")}
+					</button>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						data-bot-action="pin"
+						aria-pressed={selected?.pinned === true}
+						disabled={rpc === null || rpc === undefined || selected === null || busy}
+						onClick={() => void togglePin()}
+					>
+						{selected?.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
 					</button>
 					<button
 						type="button"

@@ -34,6 +34,8 @@ export const agents = {
 	"agents.botsLoading": "正在加载机器人…",
 	"agents.botsEmpty": "还没有机器人",
 	"agents.botsLoadFailed": "机器人列表加载失败",
+	"agents.botsPin": "置顶",
+	"agents.botsUnpin": "取消置顶",
 	"agents.botsCreate": "新建机器人",
 	"agents.botsNamePlaceholder": "给它起个名字",
 	"agents.botsStartChat": "开始对话",

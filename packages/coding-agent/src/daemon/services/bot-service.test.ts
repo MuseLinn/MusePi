@@ -180,3 +180,27 @@ describe("BotService", () => {
 		expect(readBot("marvin", agentDir)).toBeNull();
 	});
 });
+
+describe("BotService pinning", () => {
+	it("pins and unpins without touching the rest of the identity", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
+		expect(service.pin({ id: "marvin", pinned: true })).toEqual({ ok: true, pinned: true });
+		const pinned = service.get({ id: "marvin" });
+		expect(pinned?.pinned).toBe(true);
+		// The rename gesture must not silently unpin: the flag survives a write
+		// that does not mention it, because `pin` is its own route.
+		expect(pinned?.preset).toBe("chat");
+		expect(service.pin({ id: "marvin", pinned: false }).pinned).toBe(false);
+		expect(service.get({ id: "marvin" })?.pinned).toBeUndefined();
+		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
+	});
+
+	it("refuses a non-boolean and an unknown bot", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.pin({ id: "marvin", pinned: "yes" })).toThrow(/boolean/);
+		expect(() => service.pin({ id: "nobody", pinned: true })).toThrow(/unknown bot/);
+	});
+});

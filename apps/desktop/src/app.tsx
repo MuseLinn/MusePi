@@ -5835,7 +5835,15 @@ function AppInner(): ReactNode {
 						 * built-in fallback exists — the rail row leaves with the plugin,
 						 * and 首页 brings the session list back. */}
 						{contributedPanelContribution ? (
-							<SlotComponentMount item={contributedPanelContribution} rpc={rpc} />
+							<SlotComponentMount
+								item={contributedPanelContribution}
+								rpc={rpc}
+								// A contributed pane that starts a conversation must be able to
+								// OPEN it: without this a lane like the bot column could only
+								// tell the user to go find the session. The host owns session
+								// switching, so it hands the pane the same opener the sidebar uses.
+								onOpenSession={sessionId => selectSession(sessionId)}
+							/>
 						) : null}
 					</div>
 					{settingsActive && (

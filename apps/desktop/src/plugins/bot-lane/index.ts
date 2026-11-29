@@ -47,6 +47,11 @@ export function apply(ctx: BotLanePluginApi): void {
 		id: "bot",
 		label: "rail bots",
 		icon: "robot",
+		// A host-known pair, so the glyph carries selection the way every
+		// built-in destination does: one icon that changes shape, not a colour
+		// change on a shape that stays put. A name the host does not know is
+		// dropped and the static `icon` stands.
+		morphIcon: { idle: "bot", current: "bot" },
 		panelId: "bot",
 		order: 50,
 	});

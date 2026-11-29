@@ -24,6 +24,8 @@ export interface BotIdentity {
 	memoryBank?: string;
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
+	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
+	pinned?: boolean;
 }
 
 const BOT_FILE = "bot.json";
@@ -36,7 +38,22 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。导出供 RPC 面在同一份
  *  名单上校验形状——两份名单会让"能写进去"和"能读回来"分叉。 */
-export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "workspace"] as const;
+export const OPTIONAL_BOT_FIELDS = [
+	"avatar",
+	"color",
+	"preset",
+	"model",
+	"memoryBank",
+	"workspace",
+] as const;
+
+/** Boolean identity facts, kept apart from {@link OPTIONAL_BOT_FIELDS} because
+ *  an upsert cannot tell `false` from "not sent" — these are written by their
+ *  own route so a rename can never silently unpin a bot. */
+export interface BotFlags {
+	/** Offered first in the panel and pinned above the rest. */
+	pinned?: boolean;
+}
 
 /**
  * id 会成为目录名，所以只接受单段路径字符，且不许以 `.` 开头 —— 否则
@@ -72,6 +89,9 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 		const value = identity[key];
 		if (value !== undefined) picked[key] = value;
 	}
+	// Booleans are written as-is; only a real `true` is stored, so an old file
+	// and an unpinned bot read the same.
+	if (identity.pinned === true) picked.pinned = true;
 	return picked;
 }
 
@@ -84,6 +104,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 		const field = value[key];
 		if (typeof field === "string") identity[key] = field;
 	}
+	if (value.pinned === true) identity.pinned = true;
 	return identity;
 }
 

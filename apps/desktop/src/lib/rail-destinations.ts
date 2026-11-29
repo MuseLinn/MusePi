@@ -9,13 +9,19 @@
  * only owner of it, and `RailItem.panelId` is populated straight from it.
  */
 import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
+// Icon DATA, not components: `MorphIcon` reads stroke-centreline geometry, so a
+// component cannot be passed (it throws during the first render).
+import { Bot as BotNode, BotMessageSquare } from "lucide";
 import type { RailItem } from "../components/AppRail";
 import type { IconName } from "../vendor/oc-icons/icons";
 import { iconSpriteData } from "../vendor/oc-icons/sprite";
 
 /** What the rail reads from a destination — built in or contributed alike.
  *  Narrower than the wire row on purpose: the rail never sees `extensionPath`. */
-export type RailDestinationDescriptor = Pick<ExtensionDestination, "id" | "label" | "icon" | "panelId">;
+export type RailDestinationDescriptor = Pick<ExtensionDestination, "id" | "label" | "icon" | "panelId"> & {
+	/** A named morph pair; only names in {@link MORPH_ICONS} take effect. */
+	morphIcon?: { idle: string; current: string };
+};
 
 /** The host-owned presentation a descriptor cannot carry. */
 export type RailItemDecoration = Pick<RailItem, "morphIcon" | "active" | "unread" | "onSelect">;
@@ -25,7 +31,27 @@ export type RailItemDecoration = Pick<RailItem, "morphIcon" | "active" | "unread
 const FALLBACK_ICON: IconName = "apps-2-ai";
 
 function railIcon(name: string): IconName {
-	return name in iconSpriteData ? (name as IconName) : FALLBACK_ICON;
+	// `hasOwn`, not `in`: a plugin icon named `toString` would pass `in` and
+	// render an empty `<use>`, which reads as a broken button.
+	return Object.hasOwn(iconSpriteData, name) ? (name as IconName) : FALLBACK_ICON;
+}
+
+/**
+ * Morph pairs a plugin may name on the wire.
+ *
+ * The pair travels as two icon NAMES, so a plugin can only reach the shapes the
+ * host already imports — this table IS that boundary. A name outside it drops
+ * the pair and the destination keeps its static `icon`, because a morph is
+ * decoration: a lane must never fail to appear over one.
+ */
+const MORPH_ICONS = {
+	bot: { idle: BotNode, current: BotMessageSquare },
+} as const;
+
+function railMorph(name?: { idle: string; current: string }): RailItem["morphIcon"] {
+	if (!name) return undefined;
+	const pair = Object.hasOwn(MORPH_ICONS, name.idle) ? MORPH_ICONS[name.idle as keyof typeof MORPH_ICONS] : undefined;
+	return pair ? { idle: pair.idle, current: pair.current } : undefined;
 }
 
 /**
@@ -42,6 +68,7 @@ export function railItemFrom(destination: RailDestinationDescriptor, decoration:
 		label: destination.label,
 		icon: railIcon(destination.icon),
 		...(destination.panelId ? { panelId: destination.panelId } : {}),
+		...(railMorph(destination.morphIcon) ? { morphIcon: railMorph(destination.morphIcon) } : {}),
 		...decoration,
 	};
 }
@@ -51,9 +78,10 @@ export function railItemFrom(destination: RailDestinationDescriptor, decoration:
  *
  * `onSelect` receives the destination id, so the host decides what selecting
  * it means (swap the surface, reveal the panel) — the item carries no knowledge
- * of the surface behind it. The wire `morphIcon` pair is dropped on purpose:
- * it travels as two icon NAMES, while a morph needs stroke-centreline geometry
- * (`MorphIcon`) that the OpenChamber sprite — all fill shapes — cannot supply.
+ * of the surface behind it. The wire `morphIcon` pair travels as two icon NAMES
+ * and is resolved through {@link MORPH_ICONS}: a morph needs stroke-centreline
+ * geometry (`MorphIcon`), which the OpenChamber sprite — all fill shapes —
+ * cannot supply, so only host-known names become a pair.
  */
 export function railItemsFrom(
 	destinations: readonly RailDestinationDescriptor[],

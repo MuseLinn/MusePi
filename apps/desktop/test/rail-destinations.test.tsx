@@ -86,3 +86,32 @@ describe("built-in destinations keep their panel", () => {
 		expect(peeked).toBeUndefined();
 	});
 });
+
+describe("a plugin destination can carry the selection in its glyph", () => {
+	it("resolves a host-known morph pair so the icon changes shape when current", () => {
+		const item = railItemFrom(
+			{ id: "bot", label: "rail bots", icon: "robot", morphIcon: { idle: "bot", current: "bot" } },
+			{ onSelect() {} },
+		);
+		// The pair is icon DATA, not a name: `MorphIcon` reads geometry the
+		// sprite cannot supply.
+		expect(item.morphIcon).toBeDefined();
+		expect(item.morphIcon?.idle).not.toBe(item.morphIcon?.current);
+	});
+
+	it("drops a name the host does not know, leaving the static icon", () => {
+		const item = railItemFrom(
+			{ id: "bot", label: "rail bots", icon: "robot", morphIcon: { idle: "made-up", current: "made-up" } },
+			{ onSelect() {} },
+		);
+		// A morph is decoration: an unknown name must not make the lane vanish.
+		expect(item.morphIcon).toBeUndefined();
+		expect(item.icon).toBe("robot");
+	});
+
+	it("never lets a prototype name reach the sprite lookup", () => {
+		// `in` would accept `toString`; the glyph would render as an empty <use>.
+		const item = railItemFrom({ id: "x", label: "x", icon: "toString" }, { onSelect() {} });
+		expect(item.icon).toBe("apps-2-ai");
+	});
+});

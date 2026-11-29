@@ -11,7 +11,7 @@ import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { apply, name } from "../src/plugins/bot-lane/index";
-import BotLanePanel, { createBot, renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
+import BotLanePanel, { createBot, pinBot, pinFirst, renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
 
 /**
  * The bot lane is a plugin-owned destination with no built-in fallback: the
@@ -370,5 +370,36 @@ describe("BotLanePanel mounted", () => {
 		await flush(4);
 		expect(document.querySelectorAll(".gui-dialog").length).toBe(1);
 		expect(input().value).toBe("Marvin 2");
+	});
+});
+
+describe("pinning", () => {
+	const bots = [
+		{ id: "a", name: "A" },
+		{ id: "b", name: "B", pinned: true },
+		{ id: "c", name: "C" },
+		{ id: "d", name: "D", pinned: true },
+	];
+
+	it("puts pinned bots first and keeps the host order inside each run", () => {
+		expect(pinFirst(bots).map(bot => bot.id)).toEqual(["b", "d", "a", "c"]);
+	});
+
+	it("returns the host order unchanged when nothing is pinned", () => {
+		expect(pinFirst([bots[0]!, bots[2]!]).map(bot => bot.id)).toEqual(["a", "c"]);
+	});
+
+	it("sends only the id and the flag, never a whole identity", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return { ok: true };
+			},
+		};
+		await pinBot(rpc as never, "b", true);
+		// A whole-identity write here would make every pin a full replace, and a
+		// rename a chance to drop the flag.
+		expect(calls).toEqual([{ method: "bot.pin", params: { id: "b", pinned: true } }]);
 	});
 });
