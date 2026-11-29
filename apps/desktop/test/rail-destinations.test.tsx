@@ -1,5 +1,9 @@
+import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { railItemsFrom } from "../src/lib/rail-destinations";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { AppRail } from "../src/components/AppRail";
+import { railDestinationsFrom, railItemFrom, railItemsFrom } from "../src/lib/rail-destinations";
 
 describe("rail items", () => {
 	it("keeps a plugin destination that names a panel", () => {
@@ -10,5 +14,73 @@ describe("rail items", () => {
 	it("keeps a plugin destination without a panel", () => {
 		const items = railItemsFrom([{ id: "bot", label: "rail bot", icon: "robot-2" }]);
 		expect(items[0]?.panelId).toBeUndefined();
+	});
+});
+
+describe("built-in destinations keep their panel", () => {
+	// Regression (review Critical 1): the built-in branch once joined a
+	// descriptor with a decoration that omitted `panelId`, so home / scheduled /
+	// capability rendered without `panelId` — dead hover-peek and no
+	// click-to-commit. Built from the REAL merged list, not hand-written items.
+	const builtin = [
+		{ id: "home", label: "rail sessions", icon: "chat-1", panelId: "home", order: 0 },
+		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
+		{ id: "board", label: "settings.board", icon: "layout-column", order: 20 },
+	];
+
+	it("carries panelId from the descriptor for every destination that declared one", () => {
+		const items = railDestinationsFrom(builtin, [], {}, null, () => {});
+		expect(items.find(item => item.id === "home")?.panelId).toBe("home");
+		expect(items.find(item => item.id === "scheduled")?.panelId).toBe("scheduled");
+		// A built-in that declared no panel keeps none (single-column page).
+		expect(items.find(item => item.id === "board")?.panelId).toBeUndefined();
+	});
+
+	it("keeps a merged plugin destination's own panel id", () => {
+		const items = railDestinationsFrom(
+			builtin,
+			[{ id: "bot", label: "rail bot", icon: "robot-2", panelId: "bot" }],
+			{},
+			"bot",
+			() => {},
+		);
+		const bot = items.find(item => item.id === "bot");
+		expect(bot?.panelId).toBe("bot");
+		expect(bot?.active).toBe(true);
+	});
+
+	it("falls back to a visible glyph for an icon the sprite does not know", () => {
+		const item = railItemFrom({ id: "x", label: "x", icon: "not-a-real-icon" }, { onSelect() {} });
+		expect(item.icon).toBe("apps-2-ai");
+	});
+
+	it("renders data-rail-panel and a hover handler for a BUILT-IN id", async () => {
+		// The regression was invisible to hand-written fixtures: it needs the
+		// real builder feeding the real rail. Home must report its panel.
+		const items = railDestinationsFrom(builtin, [], {}, null, () => {});
+		let peeked: string | undefined;
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () =>
+			root.render(
+				createElement(AppRail, {
+					destinations: items,
+					panelAvailable: true,
+					onTogglePanel() {},
+					onPeekPanel: (id: string) => {
+						peeked = id;
+					},
+					onPeekEnd() {},
+				}),
+			),
+		);
+		const home = host.querySelector<HTMLElement>('[data-rail-destination="home"]')!;
+		expect(home.getAttribute("data-rail-panel")).toBe("home");
+		// A panel-less built-in still reports none and starts no peek.
+		expect(host.querySelector('[data-rail-destination="board"]')?.getAttribute("data-rail-panel")).toBeNull();
+		await act(async () => root.unmount());
+		document.body.innerHTML = "";
+		expect(peeked).toBeUndefined();
 	});
 });

@@ -35,7 +35,7 @@ import { subscribeNotificationInboxRequest } from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
-import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
+import type { ExtensionDestination } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
@@ -173,7 +173,7 @@ import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { dispatchNotification } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
-import { railItemsFrom } from "./lib/rail-destinations";
+import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
@@ -214,7 +214,6 @@ import {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
-	type ExtensionDestinationItem,
 	hostReactBindings,
 	hostReactDOMBindings,
 	hostReactDOMClientBindings,
@@ -1709,12 +1708,11 @@ function AppInner(): ReactNode {
 	/** `data-panel` is the single CSS authority for which mounted pane shows:
 	 *  docked destination, or the one panel whose rail button is hovered.
 	 *
-	 *  The docked id is the ACTIVE destination's own `panelId` — never a
-	 *  host-side white list, so a plugin destination (`bot`) addresses its own
-	 *  pane. A destination that declared no panel resolves no id and the slot
-	 *  stays empty; 首页 keeps its id while no page destination is current. */
+	 *  The docked id is the ACTIVE destination's own `panelId`, never a
+	 *  host-side white list — so a built-in and a plugin destination resolve
+	 *  their pane by the same descriptor field. `railDestinations`, built later
+	 *  from those descriptors, is the rail's copy of the same answer. */
 	const activeContributed = contributedDestinations.find(destination => destination.id === contributedDestinationId);
-	const contributedDestinationActive = contributedDestinationId !== null;
 	const activeDestinationPanelId = settingsActive
 		? null
 		: activeContributed
@@ -1726,7 +1724,7 @@ function AppInner(): ReactNode {
 					: boardOpen || prBoardOpen || notificationsOpen
 						? null
 						: "home";
-	const pageSurfaceActive = pageDestinationActive || contributedDestinationActive;
+	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
 	const activePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed,
@@ -5476,9 +5474,9 @@ function AppInner(): ReactNode {
 		{ id: "notifications", label: "shell.notificationInbox", icon: "notification-3", order: 1000 },
 	];
 	/** Built-in presentation the wire descriptor cannot carry: icon geometry and
-	 *  selection/unread behaviour stay host-owned; the descriptor only names the
-	 *  destination. */
-	const builtinDecorations: Record<string, Pick<RailItem, "morphIcon" | "active" | "unread" | "onSelect">> = {
+	 *  selection/unread behaviour stay host-owned; the descriptor owns `panelId`
+	 *  (and id/label/icon), so the join cannot drop one side. */
+	const builtinDecorations: Record<string, RailItemDecoration> = {
 		home: {
 			// Named for what it shows: the session list, not a marketing "home".
 			morphIcon: { idle: HouseNode, current: HousePlus },
@@ -5525,16 +5523,12 @@ function AppInner(): ReactNode {
 			onSelect: () => viewSwapRef.current("notifications"),
 		},
 	};
-	const railDestinations: RailItem[] = mergeDestinations(builtinDestinations, contributedDestinations).map(
-		destination => {
-			const decoration = builtinDecorations[destination.id];
-			const icon = destination.icon as RailItem["icon"];
-			if (decoration) return { id: destination.id, label: destination.label, icon, ...decoration };
-			return {
-				...railItemsFrom([destination as ExtensionDestinationItem], selectContributedDestination)[0]!,
-				active: destination.id === contributedDestinationId,
-			};
-		},
+	const railDestinations: RailItem[] = railDestinationsFrom(
+		builtinDestinations,
+		contributedDestinations,
+		builtinDecorations,
+		contributedDestinationId,
+		selectContributedDestination,
 	);
 	// The user picture replaced the rail's settings gear: the gear was a
 	// single-purpose button for a menu of account/session actions, so the
@@ -5725,7 +5719,7 @@ function AppInner(): ReactNode {
 						{(!pageDestinationActive || secondTierPanelVisible) && (
 							<SidebarToggleButton
 								collapsed={sideCollapsed}
-								panelId={togglePanelId ?? "home"}
+								panelId={togglePanelId}
 								onToggle={toggleSidebar}
 								sessions={recentSessions}
 								selectedId={selectedId}

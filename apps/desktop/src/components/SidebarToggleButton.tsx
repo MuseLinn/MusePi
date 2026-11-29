@@ -29,9 +29,10 @@ export function SidebarToggleButton({
 }: {
 	collapsed: boolean;
 	/** Panel id of the docked destination (`home` / `scheduled` / `capability`
-	 *  / a plugin destination's own id). Unknown ids fall through to the
-	 *  capability menu, the generic list. */
-	panelId: string;
+	 *  / a plugin destination's own id), or `null` when nothing is docked. Only
+	 *  the three built-ins have a quick menu; `null` and a plugin id both get
+	 *  none — the toggle then only folds the panel. */
+	panelId: string | null;
 	onToggle(anchor: HTMLButtonElement): void;
 	sessions: readonly SidebarQuickSession[];
 	selectedId?: string | null;
@@ -72,8 +73,9 @@ export function SidebarToggleButton({
 	}, [open]);
 	/** The fold toggle's quick menu is destination-aware: 首页 lists sessions,
 	 *  任务中心 tasks, 能力中心 its tabs. A plugin destination (`bot`) owns its
-	 *  panel but has no host-side list for this menu, so it gets none — the
-	 *  button folds the panel and nothing pretends to know its contents. */
+	 *  panel but has no host-side list here, so it — like `null` — gets no quick
+	 *  menu: the button folds the panel and nothing pretends to know its
+	 *  contents. */
 	const quickMenu =
 		panelId === "home" ? (
 			<SessionQuickMenu
