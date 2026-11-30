@@ -4243,6 +4243,23 @@ export const settings = {
 		"允许 retain 和 learn 使用 scope: global，写入不带项目标签的记忆，使每个项目都能 recall。需要 global 或 per-project-tagged 作用域",
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"在支持的地方使用更大的上下文窗口；可能产生溢价。关闭时保持默认或标准计费窗口。",
+	"Message layout": "消息布局",
+	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
+		"气泡把每条消息放进一个圆角表面；平铺则让它在整列里横向铺开。bot 或群聊的对话默认用气泡——好几个声音同时在，需要各自的形状才分得清。",
+	"Bubble width": "气泡宽度",
+	"How much of the column a bubble may take, in percent.": "一条气泡最多占这一列宽度的百分之几。",
+	"Text width": "文本宽度",
+	"How much of the column flat text may take, in percent. Used when the layout is flat.":
+		"平铺时文字最多占这一列宽度的百分之几。只在布局为平铺时生效。",
+	"Show thinking": "显示思考过程",
+	"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.":
+		"在回答上方显示模型的推理。bot 对话默认收起，因为这条通道读起来是几个身份之间的聊天。",
+	"Session Intent Summaries": "会话意图摘要",
+	"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it":
+		"每轮结束后按意图概括这段会话，回到它时不必重读整个记录。摘要是一份派生出来的产物，存放在会话旁边，从不写进会话本身",
+	"Summary Model": "摘要模型",
+	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
+		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
 } as const;
 
 /** Key union for the settings domain (mirrors the guest-client locale split). */
