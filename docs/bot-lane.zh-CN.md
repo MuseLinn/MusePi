@@ -143,6 +143,12 @@ lang: zh-CN
 
 成员逐个跑，不并发：房间是一条时间线，两条回复同时写会互相穿插，读起来像两个人在抢话。一个成员失败不会让房间失去其他人的回答；失败被报出来，这一轮继续。跑完没有任何文字（只有工具调用）的成员不留一行，而不是留一个空气泡。
 
+### 房间发言的落盘
+
+房间里的一句话会写两次，这是有意的：`sendCustomMessage` 把它写进 SDK 自己的会话文件（重启后房间还在、transcript 可续），而一条带 custom-role 主体的 `message_start` 事件把它写进 daemon 的 view store（客户端才看得见）。第二次不是多余——view store 是从事件流写入的，而 custom message 不发任何事件。
+
+用 `message_start` 而不是 `custom_message`：`MaterializedView.apply` 里没有 `custom_message` 分支，会静默落到 `default: break`。entry id 用计数器而不是 `Date.now()`，因为人的那句话和成员的回答会落在同一毫秒，而 view 按 id 去重。
+
 ### 房间设置
 
 房间的名字、共同公告和应答规则在创建之后仍可修改，入口在这一行的菜单里——用**右侧面板**，不是弹窗。两个参考都把房间设置放在对话旁边（OpenMausBot 的 `RoomPanel`、DS Bot 的 320px 详情面板），形态本身就是重点：这些设置是你一边看着房间一边改的东西。弹窗会盖住正在配置的对象，还让每个字段都变成一次往返。

@@ -142,6 +142,12 @@ A group is a set of bots sharing one timeline — not a bot with extra members. 
 
 Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
 
+### Persisting a room's lines
+
+A room line is written twice, on purpose: `sendCustomMessage` puts it in the SDK's own session file (so the room survives a restart and the transcript can be resumed), and a `message_start` event with a custom-role body puts it in the daemon's view store (so a client sees it). The second is not redundant — the view store is written from the event stream, and a custom message emits none.
+
+`message_start` rather than `custom_message`: `MaterializedView.apply` has no `custom_message` branch and silently falls through `default: break`. Entry ids come from a counter, not `Date.now()`, because a person's line and the answering member's land in the same millisecond and the view keys entries by id.
+
 ### Room settings
 
 A room's name, its shared notice and its answering rule are editable after creation, from the row's menu — in a **right pane**, not a dialog. Both references present room settings beside the conversation (OpenMausBot's `RoomPanel`, DS Bot's 320px details pane), and the shape is the point: settings you glance at and change while the room is still on screen. A modal covers the thing being configured and makes every field a round trip.
