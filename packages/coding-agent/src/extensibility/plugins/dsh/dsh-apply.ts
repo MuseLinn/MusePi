@@ -2,11 +2,11 @@
  * Bundle application — read an installed bundle's patch files into ordered
  * layers and hand them to the composer.
  *
- * `dsh-bundle.ts` (the inventory reader) established that this host can parse
- * a bundle's declaration and say what it would contribute. This module is the
- * step after that: it produces the **layers** `dsh-layers.composeDshLayers`
- * folds, so a bundle's rows become a composition a caller can act on — mount,
- * report, or diff — instead of a description of rows nothing will use.
+ * The inventory reader established that this host can parse a bundle's
+ * declaration and say what it would contribute. This module is the step after
+ * that: it produces the **layers** the composer folds, so a bundle's rows become
+ * a composition a caller can act on — mount, report, or diff — instead of a
+ * description of rows nothing will use.
  *
  * The order is fixed, and later layers win: bundle layers first (in the order
  * the profile lists its bundles), then the profile's own patch file, then the

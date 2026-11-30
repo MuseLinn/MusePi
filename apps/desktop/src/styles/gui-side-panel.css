@@ -655,7 +655,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	border-radius: 999px;
 	background: #e8993a;
 	color: #fff;
-	box-shadow: 0 0 0 2px var(--color-surface, var(--color-background));
+	box-shadow: 0 0 0 2px var(--color-surface, var(--color-bg));
 }
 
 .gui-bot-tile-badge--main svg {
@@ -1512,7 +1512,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 20px;
 	flex-shrink: 0;
 	border-radius: var(--radius-sm);
-	background: var(--color-surface, var(--color-panel));
+	background: var(--color-surface, var(--color-surface));
 	overflow: hidden;
 }
 
@@ -1642,7 +1642,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 10px 12px;
 	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface, var(--color-panel)) 60%, transparent);
+	background: color-mix(in oklab, var(--color-surface, var(--color-surface)) 60%, transparent);
 }
 
 .gui-bot-settings-inline {
@@ -1824,7 +1824,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 4px;
 	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
 	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised, var(--color-background));
+	background: var(--color-surface-raised, var(--color-bg));
 	box-shadow: 0 10px 30px color-mix(in oklab, #000 18%, transparent);
 }
 
@@ -1865,7 +1865,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 22px;
 	flex-shrink: 0;
 	border-radius: var(--radius-sm);
-	background: var(--color-surface, var(--color-panel));
+	background: var(--color-surface, var(--color-surface));
 	overflow: hidden;
 	transition: transform 120ms ease-out;
 }
@@ -2011,7 +2011,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 34px;
 	flex-shrink: 0;
 	border-radius: var(--radius-md);
-	background: var(--color-surface, var(--color-panel));
+	background: var(--color-surface, var(--color-surface));
 	overflow: hidden;
 }
 
@@ -2052,7 +2052,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 10px 12px;
 	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface, var(--color-panel)) 60%, transparent);
+	background: color-mix(in oklab, var(--color-surface, var(--color-surface)) 60%, transparent);
 }
 
 .gui-room-settings-label {
@@ -2132,7 +2132,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-width: 0;
 	padding: 5px 2px;
 	border: 0;
-	border-radius: calc(var(--radius-md) - 2px);
+	/* One step inside the track's --radius-md: concentric, not subtracted by a
+	 * hand-tuned 2px that no other surface shares. */
+	border-radius: var(--radius-sm);
 	background: transparent;
 	color: var(--color-text-muted);
 	font: inherit;
@@ -2154,7 +2156,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The selected segment is the surface, not an outline: a ring inside a 2px
  * inset pill reads as a second border. */
 .gui-room-settings-seg-btn--on {
-	background: var(--color-surface, var(--color-panel));
+	background: var(--color-surface, var(--color-surface));
 	color: var(--color-text);
 	font-weight: 500;
 	box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text) 12%, transparent);
@@ -2296,7 +2298,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-room-settings-member--on .gui-room-settings-member-mark {
 	border-color: var(--color-accent);
 	background: var(--color-accent);
-	color: var(--color-accent-ink, #fff);
+	color: var(--color-accent-fg, #fff);
 }
 
 /* The tick is an inline SVG: a compiled plugin cannot resolve an icon
