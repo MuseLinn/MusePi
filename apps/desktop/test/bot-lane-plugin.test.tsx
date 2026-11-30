@@ -523,6 +523,48 @@ describe("hidden bots", () => {
 	});
 });
 
+describe("section counts", () => {
+	it("counts what is drawn, not what is stored", async () => {
+		// A heading saying "3" over no rows reads as a panel that failed to load.
+		// The count is read from the same rows the list draws, so hiding a bot
+		// must lower it without any second bookkeeping.
+		const bots = [
+			{ id: "a", name: "Alpha", activity: null },
+			{ id: "b", name: "Beta", hidden: true, activity: null },
+			{ id: "c", name: "Gamma", activity: null },
+		];
+		const rpc = {
+			request: async (method: string) => (method === "bot.list" ? bots : method === "group.list" ? [] : null),
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const count = (): string => container.querySelector(".gui-side-panel-count")?.textContent ?? "";
+		expect(count()).toBe("2");
+	});
+
+	it("follows the search, so a hidden row coming back raises it", async () => {
+		const bots = [
+			{ id: "a", name: "Alpha", activity: null },
+			{ id: "b", name: "Beta", hidden: true, activity: null },
+		];
+		const rpc = {
+			request: async (method: string) => (method === "bot.list" ? bots : method === "group.list" ? [] : null),
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const input = container.querySelector<HTMLInputElement>(".gui-side-panel-search input");
+		expect(input !== null).toBe(true);
+		if (input) {
+			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+			setter?.call(input, "beta");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+			await new Promise(resolve => setTimeout(resolve, 80));
+		}
+		expect(container.querySelector(".gui-side-panel-count")?.textContent ?? "").toBe("1");
+		expect([...container.querySelectorAll<HTMLElement>("[data-bot-id]")].map(row => row.dataset.botId)).toEqual([
+			"b",
+		]);
+	});
+});
+
 describe("drag drops", () => {
 	it("pins into the tile zone and unpins into the list", () => {
 		expect(dropPinChange("tiles", { pinned: false })).toBe(true);

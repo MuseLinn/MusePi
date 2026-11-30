@@ -1022,38 +1022,6 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 											<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
 										) : null}
 									</span>
-									{/* A room carries the same single trigger a bot does: the
-									 *  lane keeps one shape for "this row has actions". */}
-									<span
-										className="gui-bot-row-more"
-										data-open={menuGroup?.id === group.id ? "true" : undefined}
-									>
-										<button
-											type="button"
-											className="gui-bot-row-verb"
-											data-group-action="more"
-											aria-haspopup="menu"
-											aria-expanded={menuGroup?.id === group.id}
-											aria-label={t("agents.botsMoreActions")}
-											title={t("agents.botsMoreActions")}
-											disabled={rpc === null || rpc === undefined || busy}
-											onClick={event => {
-												event.stopPropagation();
-												const trigger = event.currentTarget;
-												setMenu(previous =>
-													previous !== null && "group" in previous && previous.group.id === group.id
-														? null
-														: { group, anchor: trigger },
-												);
-											}}
-										>
-											<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
-												<circle cx="5" cy="12" r="1.7" fill="currentColor" />
-												<circle cx="12" cy="12" r="1.7" fill="currentColor" />
-												<circle cx="19" cy="12" r="1.7" fill="currentColor" />
-											</svg>
-										</button>
-									</span>
 									<span className="gui-bot-row-activity">
 										{group.busyBotId
 											? t("agents.groupsSpeaking", {
@@ -1065,6 +1033,38 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 													? t("agents.botsWorking")
 													: group.activity.text}
 									</span>
+								</span>
+								{/* A room carries the same single trigger a bot does: the lane
+								 *  keeps one shape for "this row has actions". It is a SIBLING
+								 *  of the text column, not a child: the column stacks name over
+								 *  preview, so a button inside it took a third line and pushed
+								 *  the row to 70px — twice the bots around it. */}
+								<span className="gui-bot-row-more" data-open={menuGroup?.id === group.id ? "true" : undefined}>
+									<button
+										type="button"
+										className="gui-bot-row-verb"
+										data-group-action="more"
+										aria-haspopup="menu"
+										aria-expanded={menuGroup?.id === group.id}
+										aria-label={t("agents.botsMoreActions")}
+										title={t("agents.botsMoreActions")}
+										disabled={rpc === null || rpc === undefined || busy}
+										onClick={event => {
+											event.stopPropagation();
+											const trigger = event.currentTarget;
+											setMenu(previous =>
+												previous !== null && "group" in previous && previous.group.id === group.id
+													? null
+													: { group, anchor: trigger },
+											);
+										}}
+									>
+										<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+											<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+											<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+											<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+										</svg>
+									</button>
 								</span>
 							</div>
 						))}
@@ -1079,7 +1079,10 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				>
 					<div className="gui-side-panel-section-title">
 						<span>{t("agents.botsTitle")}</span>
-						<span className="gui-side-panel-count">{bots.length}</span>
+						{/* Counted from what is DRAWN, not from the stored list: the
+						 *  field above narrows both, and a heading saying "3" over no
+						 *  rows reads as a panel that failed to load. */}
+						<span className="gui-side-panel-count">{ordered.length}</span>
 					</div>
 					{rows.map(bot => (
 						<div

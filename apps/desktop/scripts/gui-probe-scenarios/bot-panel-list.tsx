@@ -115,6 +115,12 @@ const firstRun = (
 	</div>
 );
 
+/** Rooms found by either query, which is what "search finds a hidden room"
+ *  has to mean: by the room's name and by a member's. */
+function byMemoBoth(a: { rooms: string[] }, b: { rooms: string[] }): { rooms: string[] } {
+	return { rooms: [...new Set([...a.rooms, ...b.rooms])] };
+}
+
 const scenarios = {
 	"bot-panel-list": {
 		capture: ".gui-side-keeper",
@@ -151,6 +157,8 @@ const scenarios = {
 					third: readElement(rows[2] ?? null),
 					mainTile: readElement(tiles[0] ?? null),
 					dropSlot: readElement(slot),
+					groupRow: readElement(body.querySelector(".gui-bot-row[data-group-id]")),
+					groupFaces: readElement(body.querySelector(".gui-group-faces")),
 				},
 				rowCount: rows.length,
 				tileIds: tiles.map(tile => tile.dataset.botId ?? ""),
@@ -171,10 +179,52 @@ const scenarios = {
 				thirdPinned: rows[2]?.querySelector(".gui-bot-row-pin") !== null,
 				searchPresent: body.querySelector(".gui-side-panel-search") !== null,
 				dropSlotText: slot?.textContent ?? "",
+				// The two section headings' counts must describe what is DRAWN.
+				// A stale total over an empty search result reads as a panel that
+				// failed to load its rows.
+				sectionCounts: [...body.querySelectorAll(".gui-side-panel-count")].map(node => node.textContent ?? ""),
+				// The room row's own geometry. It shares the bot row's shape, so a
+				// mismatch here means the face stack or the text column is not
+				// aligned with the bots above/below it.
+				groupRowHeight: Math.round(
+					body.querySelector<HTMLElement>(".gui-bot-row[data-group-id]")?.getBoundingClientRect().height ?? 0,
+				),
+				// The bot rows next to it, so "same shape" is comparable rather
+				// than asserted against a number chosen by hand.
+				botRowHeight: Math.round(rows[1]?.getBoundingClientRect().height ?? 0),
+				// Names must start on ONE x. A room whose name is 16px right of
+				// every bot's reads as a different kind of row even when the
+				// heights match, which is what the old 44px face slot caused.
+				// One x is necessary but not sufficient: a bigger font also makes
+				// a room read as a heading over the bots. Both are measured.
+				nameFonts: [
+					body.querySelector<HTMLElement>(".gui-bot-row[data-group-id] .gui-bot-row-name"),
+					rows[0]?.querySelector<HTMLElement>(".gui-bot-row-name") ?? null,
+				].map(node => (node ? getComputedStyle(node).fontSize : "")),
+				nameLefts: [
+					Math.round(
+						body.querySelector<HTMLElement>(".gui-bot-row[data-group-id] .gui-bot-row-name")?.getBoundingClientRect()
+							.left ?? 0,
+					),
+					...rows.map(row =>
+						Math.round(row.querySelector<HTMLElement>(".gui-bot-row-name")?.getBoundingClientRect().left ?? 0),
+					),
+				],
 			};
 		},
 		expect: {
 			first: { "box.h": { min: 40 } },
+			// The room row and the bot rows must be the same object to the eye:
+			// a room that is visibly taller than the bots around it reads as a
+			// different kind of thing. 52 leaves room for a two-line preview.
+			// The same applies to where its name STARTS and how big it is — the
+			// three together are what "one list" means; see `nameLefts` and
+			// `nameFonts` in the measurements.
+			groupRow: { "box.h": { min: 44, max: 52 } },
+			// The same slot as a bot's single 28px face, so the two kinds of row
+			// start their text on one line. Wider was the old 44px slot, which put
+			// a room's name 16px right of every bot's.
+			groupFaces: { "box.w": { min: 26, max: 30 } },
 			// A tile fills its column, so its width follows the pane: three
 			// columns in a 280px pane means ~77px, not the reference's 95.
 			mainTile: { "box.w": { min: 70 }, "box.h": { min: 88 } },
@@ -296,6 +346,90 @@ const scenarios = {
 		expect: {
 			first: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 			fourth: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+		},
+	},
+	// A hidden bot and a hidden room are out of the plain list and back in it
+	// once a search is typed. Two states in one render: the first measurement
+	// is the resting list, the second is after typing into the real input, so
+	// this is the panel's own filter rather than a copy of its rule.
+	"bot-panel-hidden": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			const rows = [
+				{ id: "hagen", name: "Hagen·统筹", main: true, activity: null },
+				{ id: "shy", name: "Shy", hidden: true, activity: { text: "收起来了", working: false, updatedAt: 2 } },
+				{ id: "leo", name: "Leo·研发", activity: null },
+			];
+			const rooms = [
+				{
+					id: "design",
+					name: "设计组",
+					memberIds: ["hagen", "leo"],
+					members: [
+						{ id: "hagen", name: "Hagen·统筹" },
+						{ id: "leo", name: "Leo·研发" },
+					],
+					responder: { kind: "member", botId: "hagen" },
+					sessionId: null,
+					hidden: true,
+					activity: null,
+				},
+			];
+			await mount(
+				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}>
+					<BotLanePanel
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list" ? rows : method === "group.list" ? rooms : null,
+							} as never
+						}
+					/>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const listed = () => ({
+				bots: [...body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]")].map(row => row.dataset.botId ?? ""),
+				rooms: [...body.querySelectorAll<HTMLElement>("[data-group-id]")].map(row => row.dataset.groupId ?? ""),
+			});
+			const resting = listed();
+			const input = body.querySelector<HTMLInputElement>(".gui-side-panel-search input");
+			// A real input event, so React's own handler runs. Two queries, because
+			// the two halves match different fields: a bot by its name, a room by
+			// its name OR a member's — typing a member name is how a person finds
+			// the room they are looking for.
+			const type = async (value: string): Promise<void> => {
+				if (!input) return;
+				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+				setter?.call(input, value);
+				input.dispatchEvent(new Event("input", { bubbles: true }));
+				await new Promise(resolve => setTimeout(resolve, 60));
+			};
+			await type("shy");
+			const byBotName = listed();
+			await type("Hagen");
+			const byMemberName = listed();
+			return {
+				elements: { search: readElement(input) },
+				restingBots: resting.bots,
+				restingRooms: resting.rooms,
+				searchedBots: byBotName.bots,
+				searchedRooms: byMemoBoth(byBotName, byMemberName).rooms,
+				memberSearchBots: byMemberName.bots,
+				// Search needs something to search; with three bots the field is
+				// present, and its absence would make the second half unmeasurable.
+				searchPresent: input !== null,
+				// Counts follow the DRAWN rows. A heading saying "3" over no rows
+				// is the stale-total bug this measures for.
+				searchedCounts: [...body.querySelectorAll(".gui-side-panel-count")].map(node => node.textContent ?? ""),
+			};
+		},
+		expect: {
+			// The shared search field's own height (21px in the current sheet); the
+			// point is that it rendered and is tall enough to type into.
+			search: { "box.h": { min: 18 } },
 		},
 	},
 	"bot-panel-first-run": {

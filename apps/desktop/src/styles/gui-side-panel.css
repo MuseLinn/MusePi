@@ -1478,9 +1478,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * Overlapping circles say that in 28px; a list of names would not fit. */
 .gui-group-faces {
 	display: flex;
-	/* Wide enough for a full face plus two overlapping ones (20 + 12 + 12), so
-	 * three members fit and a fourth would still not push the name out. */
-	width: 44px;
+	/* The SAME slot as a bot's single face (28px): a room and a bot are rows of
+	 * one list, so their names must start on one line. The first face is whole
+	 * and the rest tuck under it, which is how three 20px faces read as one
+	 * object inside a slot that is narrower than 20 + 12 + 12. */
+	width: 28px;
 	flex-shrink: 0;
 	align-items: center;
 }
@@ -1489,16 +1491,33 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	width: 20px;
 	height: 20px;
+	flex-shrink: 0;
 	border-radius: var(--radius-sm);
 	background: var(--color-surface, var(--color-panel));
 	overflow: hidden;
 }
 
+/* The faces FILL the slot rather than sitting inside it: a bot's face is 28px
+ * and a room's stack occupies the same 28px, so the two names start on one
+ * line. The first face is the full 28px; the rest tuck under it at 20px and
+ * are clipped by the slot's own edge, which is what makes three members read
+ * as a stack instead of a queue. */
+.gui-group-faces > .gui-group-face:first-child {
+	width: 28px;
+	height: 28px;
+}
+
+/* Overlap rather than gap, and on top of each other rather than in a row: the
+ * slot is one face wide, so a second face is a hint that the room has more
+ * members, not a second portrait. */
+.gui-group-face + .gui-group-face {
+	margin-left: -20px;
+	align-self: center;
+}
+
 /* Overlap rather than gap: three 20px faces in a 44px slot only read as a
  * group when they touch. */
-.gui-group-face + .gui-group-face {
-	margin-left: -10px;
-}
+
 
 /* Row verbs carry the sprite's glyph where the character form is ambiguous: a
  * `⌫` reads as backspace, while the bin is the reference's own delete mark. */
