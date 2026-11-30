@@ -51,8 +51,11 @@ export interface BotRow extends BotIdentity {
 	purpose?: string;
 }
 
-/** Where a client records the last time it looked at a bot. */
-const SEEN_KEY = "musepi-bot-seen:";
+/** Where a client records the last time it looked at an owner's timeline. The
+ *  two namespaces are separate because a bot and a room can share an id in
+ *  principle, and one marking the other read would hide a real reply. */
+const BOT_SEEN_PREFIX = "musepi-bot-seen:";
+const ROOM_SEEN_PREFIX = "musepi-room-seen:";
 
 /** A storage that can answer one key; `localStorage` in the app, a map in a
  *  test. Read-only here: marking is a separate call. */
@@ -60,12 +63,13 @@ export interface SeenStore {
 	getItem(key: string): string | null;
 }
 
-/** When this client last opened the bot, or 0 when it never has. */
+/** When this client last opened that owner's timeline, or 0 when it never has. */
 export function seenAt(
-	botId: string,
+	ownerId: string,
 	store: SeenStore | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
 ): number {
-	const raw = store?.getItem(`${SEEN_KEY}${botId}`);
+	const raw = store?.getItem(`${prefix}${ownerId}`);
 	const value = Number(raw);
 	return Number.isFinite(value) && value > 0 ? value : 0;
 }
@@ -78,19 +82,29 @@ export function seenAt(
  * and that is correct rather than a disagreement. The bot's identity stays what
  * the person wrote — a read marker has no business in `bot.json`.
  */
-export function hasUnread(bot: Pick<BotRow, "id" | "activity">, store?: SeenStore | null): boolean {
-	const at = bot.activity?.updatedAt;
+export function hasUnread(
+	owner: Pick<BotRow, "id" | "activity">,
+	store?: SeenStore | null,
+	prefix: string = BOT_SEEN_PREFIX,
+): boolean {
+	const at = owner.activity?.updatedAt;
 	if (typeof at !== "number" || at <= 0) return false;
-	return at > seenAt(bot.id, store);
+	return at > seenAt(owner.id, store, prefix);
+}
+
+/** The same rule for a room's shared timeline. */
+export function hasUnreadRoom(room: Pick<GroupRow, "id" | "activity">, store?: SeenStore | null): boolean {
+	return hasUnread(room, store, ROOM_SEEN_PREFIX);
 }
 
 /** Record that this client has now read the bot. */
 export function markSeen(
-	botId: string,
+	ownerId: string,
 	store: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
 ): void {
 	try {
-		store?.setItem(`${SEEN_KEY}${botId}`, String(Date.now()));
+		store?.setItem(`${prefix}${ownerId}`, String(Date.now()));
 	} catch {
 		// A full or blocked store is not worth failing an open over: the dot
 		// simply stays until the next successful write.
@@ -467,6 +481,14 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		// `seenTick` is the dependency that makes a read dot disappear: the
 		// stored timestamp is not React state.
 	}, [bots, seenTick]);
+
+	/** The same for rooms: a shared timeline can have lines this client has not
+	 *  read, and the row says so the way a bot's does. */
+	const unreadRooms = useMemo(() => {
+		const ids = new Set<string>();
+		for (const room of groups) if (hasUnreadRoom(room)) ids.add(room.id);
+		return ids;
+	}, [groups, seenTick]);
 
 	const selected = useMemo<BotRow | null>(
 		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
@@ -922,6 +944,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			if (!rpc || busy) return;
 			setBusy(true);
 			try {
+				markSeen(group.id, undefined, ROOM_SEEN_PREFIX);
+				setSeenTick(tick => tick + 1);
 				const sessionId = await startGroupChat(rpc, group.id);
 				if (onOpenSession) onOpenSession(sessionId);
 			} catch (error) {
@@ -1201,6 +1225,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 										</svg>
 									</button>
 								</span>
+								{/* Same dot as a bot's row: a shared timeline can have lines
+								 *  this client has not read, and the mark means the same
+								 *  thing here. */}
+								{unreadRooms.has(group.id) ? (
+									<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
+								) : null}
 							</div>
 						))}
 					</div>

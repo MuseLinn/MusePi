@@ -17,6 +17,7 @@ import BotLanePanel, {
 	dropPinChange,
 	duplicateBot,
 	hasUnread,
+	hasUnreadRoom,
 	pinFirst,
 	renameBot,
 	rowSubtitle,
@@ -587,6 +588,19 @@ describe("unread", () => {
 		// Never opened: every reply counts as unread, which is what a first run
 		// should show.
 		expect(hasUnread({ id: "hagen", activity: { text: "x", working: false, updatedAt: 10 } }, store({}))).toBe(true);
+	});
+
+	it("keeps a room's read mark apart from a bot's", () => {
+		// A bot and a room can share an id in principle; one marking the other
+		// read would hide a real reply.
+		const shared = { "musepi-bot-seen:design": "9000" };
+		const room = { id: "design", activity: { text: "someone spoke", working: false, updatedAt: 5_000 } };
+		expect(hasUnreadRoom(room, store(shared))).toBe(true);
+		// Reading the room writes its own key, which leaves the bot's mark alone.
+		expect(hasUnreadRoom(room, store({ ...shared, "musepi-room-seen:design": "9000" }))).toBe(false);
+		expect(
+			hasUnread({ id: "design", activity: { text: "x", working: false, updatedAt: 5_000 } }, store(shared)),
+		).toBe(false);
 	});
 
 	it("treats an unreadable store as no history rather than throwing", () => {

@@ -453,11 +453,40 @@ const scenarios = {
 				{ id: "fresh", name: "有新消息的", activity: { text: "刚回了一条", working: false, updatedAt: 9_000 } },
 				{ id: "quiet", name: "没说过话的", activity: null, purpose: "整理资料" },
 			];
+			const rooms = [
+				{
+					id: "fresh-room",
+					name: "有新消息的群",
+					memberIds: ["read", "fresh"],
+					members: [
+						{ id: "read", name: "已读的" },
+						{ id: "fresh", name: "有新消息的" },
+					],
+					responder: { kind: "member", botId: "read" },
+					sessionId: null,
+					activity: { text: "刚讨论完", working: false, updatedAt: 7_000 },
+				},
+				{
+					id: "read-room",
+					name: "读过的群",
+					memberIds: ["read", "fresh"],
+					members: [
+						{ id: "read", name: "已读的" },
+						{ id: "fresh", name: "有新消息的" },
+					],
+					responder: { kind: "member", botId: "read" },
+					sessionId: null,
+					activity: { text: "群里刚有人说", working: false, updatedAt: 8_000 },
+				},
+			];
 			localStorage.setItem("musepi-bot-seen:read", "2000");
+			localStorage.setItem("musepi-room-seen:read-room", "9000");
 			await mount(
 				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 480 } as CSSProperties}>
 					<BotLanePanel
-						rpc={{ request: async (method: string) => (method === "bot.list" ? rows : method === "group.list" ? [] : null) } as never}
+						rpc={{
+							request: async (method: string) => (method === "bot.list" ? rows : method === "group.list" ? rooms : null),
+						} as never}
 					/>
 				</div>,
 				root,
@@ -472,6 +501,10 @@ const scenarios = {
 				dotFresh: dotted("fresh"),
 				dotQuiet: dotted("quiet"),
 				dotCount: body.querySelectorAll(".gui-bot-row-unread").length,
+				// The room was read after its line arrived, so it carries no dot;
+				// its own key is separate from any bot's.
+				dotRoomRead: body.querySelector("[data-group-id='read-room'] .gui-bot-row-unread") !== null,
+				dotRoomFresh: body.querySelector("[data-group-id='fresh-room'] .gui-bot-row-unread") !== null,
 			};
 		},
 	},
