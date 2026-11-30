@@ -95,7 +95,7 @@ export function clearTaskNav(): void {
 /** The shell's window event for "show the task center on this task".
  *  `app.tsx` owns the destination; a note, a card or a menu only names the
  *  task, which is why this is an event rather than a callback threaded down. */
-export const OPEN_SCHEDULED_TASK_EVENT = "musepi-open-scheduled-task";
+const OPEN_SCHEDULED_TASK_EVENT = "musepi-open-scheduled-task";
 
 export function openScheduledTask(id: string): void {
 	if (typeof window === "undefined") return;

@@ -33,7 +33,7 @@ export type SeamCell = string | SeamAnchor;
  * A feature can appear in both (the session-info package both provides a
  * section component AND occupies seats), and then it gets two rows.
  */
-export type SeamKind = "seam" | "seat";
+type SeamKind = "seam" | "seat";
 
 export interface SeamRow {
 	/** Which question this row answers. Defaults to `seam` when omitted. */

@@ -149,7 +149,7 @@ function SoundPicker({ ev }: { ev: SfxEvent }): ReactNode {
 }
 
 /** Interaction cue row (send / approval / stop / switch / tool …). */
-export function SoundEventRow({ ev }: { ev: SfxEvent }): ReactNode {
+function SoundEventRow({ ev }: { ev: SfxEvent }): ReactNode {
 	return (
 		<div className="gui-sfx-event-row">
 			<div className="min-w-0 flex-1">

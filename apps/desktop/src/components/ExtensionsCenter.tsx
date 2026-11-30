@@ -155,7 +155,7 @@ function isGuiKind(e: ExtensionItem): boolean {
  * The CONFIG/diagnosis perspective; discovery & install live in the
  * first-class CapabilityCenterPage this CTA opens.
  */
-export function OverviewView({
+function OverviewView({
 	extensions,
 	providers,
 	unhosted,

@@ -37,7 +37,7 @@ const STACK_BELOW = 720;
  * wants to keep open while acting on it elsewhere (switch to the session that
  * failed, then come back), and a modal forbids exactly that.
  */
-export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
+function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
