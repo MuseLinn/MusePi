@@ -286,7 +286,7 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 						{/* The dialog has no live state for the bot: it is a settings
 						 *  form, not the conversation. "Waiting" is the calm face, which
 						 *  is what a settings screen should show. */}
-						<AgentAvatar state="waiting" size={56} seed={bot?.id ?? "bot"} />
+						<AgentAvatar state="listening" size={64} seed={bot?.id ?? "bot"} />
 					</span>
 					<div className="gui-bot-settings-who">
 						<span className="gui-bot-settings-name">{name || bot?.name || t("agents.botsSettings")}</span>

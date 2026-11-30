@@ -101,7 +101,7 @@ export function CreateRoomDialog({ open, candidates, busy, onClose, onCreate }: 
 									}
 								>
 									<span className="gui-room-create-member-face" aria-hidden="true">
-										<AgentAvatar state="waiting" size={22} seed={candidate.id} />
+										<AgentAvatar state="listening" size={20} seed={candidate.id} />
 									</span>
 									<span className="gui-room-create-member-name">{candidate.name}</span>
 									<span className="gui-room-create-member-mark" aria-hidden="true">

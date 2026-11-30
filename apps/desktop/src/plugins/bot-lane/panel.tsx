@@ -1029,7 +1029,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						{/* A bot face, not a generic sparkle: the thing being created
 						 *  is an identity with a face, and this is the only screen
 						 *  that has one to show before any exists. */}
-						<AgentAvatar state="waiting" size={64} seed="bot-first-run" />
+						<AgentAvatar state="listening" size={64} seed="bot-first-run" />
 					</span>
 					<div className="gui-bot-first-title">{t("agents.botsFirstTitle")}</div>
 					<div className="gui-bot-first-body">{t("agents.botsFirstBody")}</div>

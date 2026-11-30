@@ -91,7 +91,7 @@ export function RoomFaceStack({
 							open(member.id);
 						}}
 					>
-						<AgentAvatar state="waiting" size={size} seed={member.id} />
+						<AgentAvatar state="listening" size={size} seed={member.id} />
 					</button>
 				) : (
 					<span
@@ -100,7 +100,7 @@ export function RoomFaceStack({
 						style={faceOffset(index, shown.length, fan)}
 						title={member.name}
 					>
-						<AgentAvatar state="waiting" size={size} seed={member.id} />
+						<AgentAvatar state="listening" size={size} seed={member.id} />
 					</span>
 				),
 			)}

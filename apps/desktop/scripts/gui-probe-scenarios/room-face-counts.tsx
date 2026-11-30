@@ -35,6 +35,66 @@ const scenarios = {
 	"room-faces-2": { capture: ".gui-probe-faces", render: r => mount(row(2), r), measure: measure("pair") },
 	"room-faces-3": { capture: ".gui-probe-faces", render: r => mount(row(3), r), measure: measure("fan") },
 	"room-faces-5": { capture: ".gui-probe-faces", render: r => mount(row(5), r), measure: measure("overflow") },
+	// A private chat's faces are BUTTONS that open that bot's own conversation.
+	// The shared stack renders them aria-hidden in a group, so this scenario is
+	// what proves the direct variant is still reachable by keyboard and named.
+	"room-faces-direct": {
+		capture: ".gui-probe-faces",
+		async render(root: HTMLElement) {
+			const opened: string[] = [];
+			await mount(
+				<div
+					className="gui-probe-faces"
+					style={{ display: "flex", alignItems: "center", gap: 12, padding: 8 } as CSSProperties}
+				>
+					<RoomFaceStack
+						members={all.slice(0, 2)}
+						direct
+						onOpenBot={id => {
+							opened.push(id);
+						}}
+					/>
+					<output data-opened hidden />
+				</div>,
+				root,
+			);
+			const buttons = [...root.querySelectorAll<HTMLElement>(".gui-room-face--link")];
+			buttons[1]?.click();
+			await new Promise(resolve => setTimeout(resolve, 40));
+			const log = root.querySelector<HTMLElement>("[data-opened]");
+			if (log) log.textContent = JSON.stringify(opened);
+		},
+		async measure(body: ParentNode) {
+			const stack = body.querySelector<HTMLElement>(".gui-room-faces")!;
+			const buttons = [...body.querySelectorAll<HTMLElement>(".gui-room-face--link")];
+			// Focus the first one and read its ring: the capsule it sits in is
+			// itself a button, so a face that cannot take focus is unreachable.
+			buttons[0]?.focus();
+			const ring = buttons[0] ? getComputedStyle(buttons[0]) : null;
+			return {
+				elements: { stack: readElement(stack), first: readElement(buttons[0] ?? null) },
+				// The group must NOT be aria-hidden in this variant, or the buttons
+				// inside it disappear from the accessibility tree entirely.
+				groupHidden: stack.getAttribute("aria-hidden"),
+				linkCount: buttons.length,
+				// Names come from `aria-label`; a fan's middle face is the one most
+				// likely to lose it.
+				labels: buttons.map(button => button.getAttribute("aria-label") ?? ""),
+				focusedTag: document.activeElement?.className ?? "",
+				focusRing: ring?.outlineStyle ?? "",
+				// Pressing one really opens that bot: a face that renders but does
+				// nothing is the failure this reads for.
+				opened: body.querySelector<HTMLElement>("[data-opened]")?.textContent ?? "",
+			};
+		},
+		expect: {
+			first: { "box.w": { min: 16 }, "box.h": { min: 16 } },
+			groupHidden: null,
+			linkCount: 2,
+			labels: ["Hagen", "Leo"],
+			opened: "[\"leo\"]",
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 function measure(expected: string): (body: ParentNode) => Promise<Record<string, unknown>> {

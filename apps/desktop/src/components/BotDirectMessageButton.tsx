@@ -176,7 +176,7 @@ export function BotDirectMessageButton({
 							onClick={() => void pick(peer)}
 						>
 							<span className="gui-dm-face" aria-hidden="true">
-								<AgentAvatar state="waiting" size={20} seed={peer.id} />
+							<AgentAvatar state="listening" size={20} seed={peer.id} />
 							</span>
 							<span>{peer.name}</span>
 						</button>

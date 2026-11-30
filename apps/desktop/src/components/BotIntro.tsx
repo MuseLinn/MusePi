@@ -94,7 +94,10 @@ export function BotIntro({
 	return (
 		<div className="gui-bot-intro" data-bot-intro={bot.botId}>
 			<span className="gui-bot-intro-face" aria-hidden="true">
-				<AgentAvatar state="waiting" size={56} seed={bot.botId} />
+				{/* 64 is one of the engine's two tuned presets (20 and 64); 56 fell
+				 *  through to the 32 design and read as a smaller, denser orb than
+				 *  the surface around it. */}
+				<AgentAvatar state="listening" size={64} seed={bot.botId} />
 			</span>
 			<div className="gui-bot-intro-title">{t("agents.botIntroTitle", { name: bot.name })}</div>
 			<div className="gui-bot-intro-body">{saved ? t("agents.botIntroSaved") : t("agents.botIntroBody")}</div>
