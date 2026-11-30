@@ -76,6 +76,8 @@ export interface GroupListView extends GroupIdentity {
 	activity: { text: string; working: boolean; updatedAt: number } | null;
 	/** 解析后的应答规则，界面上直接用它说「谁回答」，不用再算一遍。 */
 	responder: ReturnType<typeof responderOf>;
+	/** 此刻正在这个房间里发言的成员；`null` 表示没有人正在跑。 */
+	busyBotId: string | null;
 }
 
 function assertGroupId(route: string, id: unknown): string {
@@ -140,6 +142,9 @@ export class GroupService implements DaemonService {
 
 	readonly #agentDir: string | (() => string);
 	readonly #deps: GroupServiceDeps;
+	/** 每个房间此刻在发言的成员。进程内状态，与参考实现的 `groupSpeakers` 同形：
+	 *  它描述的是「现在」，重启后自然归零，不该落盘。 */
+	readonly #speakers = new Map<string, string>();
 
 	constructor(agentDir: string | (() => string) = getAgentDir, deps: GroupServiceDeps = IDENTITY_ONLY) {
 		this.#agentDir = agentDir;
@@ -165,6 +170,7 @@ export class GroupService implements DaemonService {
 			responder: responderOf(group),
 			sessionId: this.#deps.groupSession(group.id),
 			activity: this.#deps.groupActivity?.(group.id) ?? null,
+			busyBotId: this.#speakers.get(group.id) ?? null,
 		}));
 	}
 
@@ -210,7 +216,16 @@ export class GroupService implements DaemonService {
 		return runRoomTurn(
 			{
 				roomSession,
-				runMemberTurn,
+				runMemberTurn: async input => {
+					// The lane reads this to say who is talking right now, the same
+					// fact the reference publishes as `busyBotId`.
+					this.#speakers.set(groupId, input.botId);
+					try {
+						return await runMemberTurn(input);
+					} finally {
+						this.#speakers.delete(groupId);
+					}
+				},
 				appendRoomMessage,
 				route: (id, text) => this.route({ id, text, picked: params.picked }),
 				memberIds: async id => readGroup(id, agentDir)?.memberIds ?? [],

@@ -146,9 +146,9 @@ describe("GroupService direct rooms", () => {
 		service.upsert({ id: "dm", name: "Hagen ↔ Leo", memberIds: ["hagen", "leo"], dm: true });
 		expect(service.get({ id: "dm" })?.dm).toBe(true);
 		// A `dm` flag on three bots is a mislabelled group, not a two-person chat.
-		expect(() =>
-			service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo", "dan"], dm: true }),
-		).toThrow(/exactly two members/);
+		expect(() => service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo", "dan"], dm: true })).toThrow(
+			/exactly two members/,
+		);
 	});
 
 	it("lists a direct room's resolved members so the UI can name the peer", () => {
@@ -157,5 +157,36 @@ describe("GroupService direct rooms", () => {
 		const [room] = service.list();
 		expect(room?.dm).toBe(true);
 		expect(room?.members.map(member => member.id)).toEqual(["hagen", "leo"]);
+	});
+});
+
+describe("GroupService speaking state", () => {
+	it("names the member currently answering, and clears it after the turn", async () => {
+		const agentDir = seeded();
+		let release: (() => void) | null = null;
+		const service = new GroupService(agentDir, {
+			groupSession: () => null,
+			deleteSession: async () => {},
+			roomSession: async () => "room-1",
+			appendRoomMessage: async () => {},
+			runMemberTurn: async ({ botId }) => {
+				// Hold the turn open so the listing can observe the speaker.
+				await new Promise<void>(resolve => {
+					release = resolve;
+				});
+				return `${botId} spoke`;
+			},
+		});
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+
+		const running = service.send({ id: "design", text: "@Leo 在吗" });
+		// Give the turn a tick to start before reading the listing.
+		await Bun.sleep(10);
+		expect(service.list()[0]?.busyBotId).toBe("leo");
+
+		release?.();
+		await running;
+		// Nobody is speaking once the round is over.
+		expect(service.list()[0]?.busyBotId).toBeNull();
 	});
 });
