@@ -4,6 +4,7 @@
  * not reach into a plugin. This re-export keeps the plugin's imports working.
  */
 export {
+	memberRefusal,
 	RoomSettingsPane,
 	type RoomSettingsValue,
 	responderFor,

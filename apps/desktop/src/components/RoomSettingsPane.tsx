@@ -106,6 +106,22 @@ export function responderFor(kind: ResponderKind, members: readonly { id: string
 }
 
 /**
+ * Which refusal a member change earns, if any.
+ *
+ * The daemon refuses both shapes too, but its wording is a route error
+ * (`group.upsert: a direct room needs exactly two members`). Asking here lets
+ * the pane say it in its own voice, and gives the rule one testable home instead
+ * of a condition buried in the save handler.
+ *
+ * `null` means the change is fine.
+ */
+export function memberRefusal(dm: boolean, picked: number): "empty" | "directNeedsTwo" | null {
+	if (picked === 0) return "empty";
+	if (dm && picked !== 2) return "directNeedsTwo";
+	return null;
+}
+
+/**
  * The room's settings pane.
  *
  * Rendered INSIDE the chat surface's right-panel row, so it must be a column
@@ -200,17 +216,14 @@ export function RoomSettingsPane({
 			pushActionToast({ kind: "error", message: t("agents.groupsNameRequired") });
 			return;
 		}
-		if (picked.size === 0) {
-			// The daemon refuses it too; saying so here explains the disabled state
-			// instead of letting Save fail with a route error.
-			pushActionToast({ kind: "error", message: t("agents.groupsNeedMember") });
-			return;
-		}
-		if (room.dm === true && picked.size !== 2) {
-			// A private chat IS two people. The daemon refuses any other size, and
-			// its wording is a route error; this says the same thing in the pane's
-			// own voice before the write.
-			pushActionToast({ kind: "error", message: t("agents.groupsDirectNeedsTwo") });
+		const refusal = memberRefusal(room.dm === true, picked.size);
+		if (refusal !== null) {
+			// The daemon refuses both too; saying so here explains the disabled
+			// state instead of letting Save fail with a route error.
+			pushActionToast({
+				kind: "error",
+				message: t(refusal === "empty" ? "agents.groupsNeedMember" : "agents.groupsDirectNeedsTwo"),
+			});
 			return;
 		}
 		setBusy(true);

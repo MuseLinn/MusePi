@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
+	memberRefusal,
 	type RoomSettingsValue,
 	responderFor,
 	todoElementFor,
@@ -207,5 +208,29 @@ describe("opening a member's own chat", () => {
 		];
 		const known = members.filter(member => roster.some(bot => bot.id === member.id));
 		expect(known.map(member => member.id)).toEqual(["hagen"]);
+	});
+});
+
+describe("memberRefusal", () => {
+	it("refuses an empty room and nothing else", () => {
+		// Zero members cannot route at all, so it is refused in either lane.
+		expect(memberRefusal(false, 0)).toBe("empty");
+		expect(memberRefusal(true, 0)).toBe("empty");
+	});
+
+	it("holds a private chat to exactly two", () => {
+		// A direct room IS two people: the daemon refuses any other size, and its
+		// wording is a route error. One surviving member is the shape a person
+		// reaches by unticking a box, so it needs the pane's own refusal.
+		expect(memberRefusal(true, 1)).toBe("directNeedsTwo");
+		expect(memberRefusal(true, 3)).toBe("directNeedsTwo");
+		expect(memberRefusal(true, 2)).toBeNull();
+	});
+
+	it("lets a group have any size above zero", () => {
+		// The rule is the private chat's, not the member count's: a group of one
+		// is legitimate, and so is a group of nine.
+		expect(memberRefusal(false, 1)).toBeNull();
+		expect(memberRefusal(false, 9)).toBeNull();
 	});
 });
