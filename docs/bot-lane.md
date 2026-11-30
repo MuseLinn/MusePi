@@ -130,9 +130,11 @@ The list is drawn the way the reference clients draw theirs:
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 
-Remaining gap:
+**Delete** is the fourth row verb and asks first: the confirm says what goes (the conversation and the persona notes) and what stays (the workspace, which may be one of the person's own folders). The main bot offers no delete at all — the bot the lane opens by default is not removed by reflex, and the reference hides the action rather than refusing it after the click. A delete the host refuses (a streaming turn) leaves the row in place and reports why; the row disappears only after the daemon answers.
 
-- **No delete affordance.** A bot is removed through `bot.delete`; the panel creates, renames, pins and promotes, but offers no delete, so removing one means calling the RPC.
+**Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
+
+**The first run** is the lane's only chance to explain itself, so the empty state is not just "no bots": it says what a bot is, that it never joins a project's session group, and that the first one becomes the default, then offers the create action. The reference clients front this with a multi-screen onboarding; that flow belongs to the app's first launch, not to a lane.
 
 There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
 

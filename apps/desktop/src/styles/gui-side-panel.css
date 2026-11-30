@@ -517,11 +517,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * 95×92 with a 60px face, the reference's pinned-bot tile. A star on a row
  * says "pinned"; a tile shows the same bot big enough to aim at without
  * reading, which is what a pin is for. */
+/* Geometry from the reference's tile grid: 95×92 tiles, 4px between columns,
+ * 12px between rows, 10px above and 16px below, and the row CENTRED — two tiles
+ * in a 258px pane read as a group when the slack is split, and as a ragged left
+ * column when it is not. The tile count is small (main + pins), so the grid
+ * wraps rather than scrolling on its own. */
 .gui-bot-tiles {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
-	padding: 0 var(--gui-side-panel-inset) 8px;
+	justify-content: center;
+	gap: 12px 4px;
+	padding: 10px var(--gui-side-panel-inset) 16px;
 }
 
 /* No tiles and no drag: the row is a drop target with nothing to show. It stays
@@ -1331,4 +1337,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-session-quick-row:hover,
 .gui-session-quick-row[data-active="true"] {
 	background: var(--color-hover);
+}
+
+/* ── The bot lane's first run ──────────────────────────────────────────
+ * An empty list is the only screen that has to introduce the concept, so the
+ * body carries two short paragraphs and the action that ends the state. The
+ * second paragraph is the one that would otherwise be missed — the first bot
+ * becomes the default — so it takes its own line rather than a clause. */
+.gui-bot-first {
+	align-items: flex-start;
+}
+
+.gui-bot-first .gui-side-panel-empty-desc {
+	max-width: 100%;
+}
+
+.gui-bot-first-hint {
+	margin-top: 6px;
+	color: var(--color-accent);
+}
+
+/* Row verbs carry the sprite's glyph where the character form is ambiguous: a
+ * `⌫` reads as backspace, while the bin is the reference's own delete mark. */
+.gui-bot-row-verb-icon {
+	width: 13px;
+	height: 13px;
 }

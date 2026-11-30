@@ -67,6 +67,17 @@ const panel = (
 	</div>
 );
 
+/** The lane on a fresh profile: no bots, so the intro is the whole panel. */
+const firstRun = (
+	<div
+		className="gui-side-keeper"
+		data-panel="bot"
+		style={{ "--gui-side-w": "280px", height: 420 } as CSSProperties}
+	>
+		<BotLanePanel rpc={{ request: async (method: string) => (method === "bot.list" ? [] : null) } as never} />
+	</div>
+);
+
 const scenarios = {
 	"bot-panel-list": {
 		capture: ".gui-side-keeper",
@@ -120,6 +131,65 @@ const scenarios = {
 			mainTile: { "box.w": { min: 90 }, "box.h": { min: 88 } },
 			// A real tile box: the drop previews the bot in the slot it takes.
 			dropSlot: { "box.w": { min: 90 }, "box.h": { min: 88 } },
+		},
+	},
+	"bot-panel-row-verbs": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			await mount(panel, root);
+		},
+		async measure(body: ParentNode) {
+			// The verbs are hover-revealed, so the probe forces the state on the
+			// row rather than pretending a pointer is over it: the question is
+			// whether all four fit beside a two-line name, not how they appear.
+			const rows = Array.from(body.querySelectorAll<HTMLElement>(".gui-bot-row"));
+			for (const row of rows) {
+				const verbs = row.querySelector<HTMLElement>(".gui-bot-row-verbs");
+				if (verbs) verbs.style.opacity = "1";
+			}
+			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+			const row = rows[0];
+			const verbs = row ? Array.from(row.querySelectorAll("[data-bot-action]")) : [];
+			return {
+				elements: {
+					row: readElement(row ?? null),
+					firstVerb: readElement(verbs[0] ?? null),
+					lastVerb: readElement(verbs.at(-1) ?? null),
+				},
+				actions: verbs.map(verb => (verb as HTMLElement).dataset.botAction ?? ""),
+				rowText: row?.querySelector(".gui-bot-row-name")?.textContent ?? "",
+			};
+		},
+		expect: {
+			// A verb must stay a target: 22px is the shared row-verb box, and a
+			// squeezed one would mean the name took the space the actions need.
+			firstVerb: { "box.w": { min: 20 }, "box.h": { min: 20 } },
+			lastVerb: { "box.w": { min: 20 }, "box.h": { min: 20 } },
+		},
+	},
+	"bot-panel-first-run": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			await mount(firstRun, root);
+		},
+		async measure(body: ParentNode) {
+			const empty = body.querySelector(".gui-bot-first");
+			const action = body.querySelector("[data-bot-action='create-first']");
+			return {
+				elements: { empty: readElement(empty), action: readElement(action) },
+				title: body.querySelector(".gui-side-panel-empty-title")?.textContent ?? "",
+				paragraphs: body.querySelectorAll(".gui-side-panel-empty-desc").length,
+				hintIsAccent:
+					getComputedStyle(body.querySelector(".gui-bot-first-hint") ?? document.body).color !==
+					getComputedStyle(body.querySelector(".gui-side-panel-empty-desc") ?? document.body).color,
+			};
+		},
+		expect: {
+			// Both paragraphs and the action must be inside the pane, and the
+			// action must be reachable — an intro that explains a bot but cannot
+			// make one leaves the person where they started.
+			action: { "box.h": { min: 20 }, "box.w": { min: 60 } },
+			empty: { "box.h": { min: 150 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -3,7 +3,7 @@ import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
-import { usePrompt } from "../../lib/prompt-dialog";
+import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { withViewTransition } from "../../lib/view-transition";
 
@@ -100,6 +100,25 @@ export async function createBot(rpc: BotRpc, name: string, taken: readonly strin
 }
 
 /**
+ * A name a new bot can take without the person typing one.
+ *
+ * The reference's New bot pre-fills a free name and only asks when the person
+ * wants a different one; a dialog that starts empty makes a one-click action
+ * into a typing task. "Bot", then "Bot 2", … — derived from the names already
+ * present, not the ids, because two bots may slug to the same id while keeping
+ * distinct names.
+ */
+export function suggestBotName(existing: readonly Pick<BotRow, "name">[]): string {
+	// The base comes from the locale rather than a literal: it is shown in an
+	// editable field, so it is UI copy — and "bot" is a product term, so both
+	// locales spell it the same.
+	const base = t("agents.botsDefaultName");
+	const taken = new Set(existing.map(bot => bot.name.trim().toLowerCase()));
+	if (!taken.has(base.toLowerCase())) return base;
+	for (let n = 2; ; n += 1) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}
+
+/**
  * Pin or unpin, without rewriting the rest of the identity.
  *
  * `bot.upsert` replaces the whole record, so the daemon exposes pinning as its
@@ -118,6 +137,18 @@ export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promi
  */
 export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Promise<void> {
 	await rpc.request("bot.main", { id: botId, main });
+}
+
+/**
+ * Delete a bot: its identity and its conversation.
+ *
+ * The daemon leaves the workspace alone — a bot may point it at a real project —
+ * so this is not a "delete the folder" verb and the caller must not describe it
+ * as one. It also refuses while the bot is mid-turn, which is the host's rule
+ * and surfaces here as a rejection the panel reports.
+ */
+export async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
+	await rpc.request("bot.delete", { id: botId });
 }
 
 /** The drag payload's own MIME type: a text drag from another app must not be
@@ -199,6 +230,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
 	const { prompt } = usePrompt();
+	const { confirm } = useConfirm();
 
 	// One poll loop owns the list: the first read and every refresh share the
 	// same code so a reload cannot answer differently from the interval.
@@ -386,6 +418,44 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	);
 
 	/**
+	 * Delete a bot, after asking.
+	 *
+	 * The confirm names what survives: the workspace is left alone, because a bot
+	 * may work in one of the person's own folders and deleting it is not a
+	 * "remove the files" verb. The main bot is refused here rather than only in
+	 * the menu that hides the action, so the rule holds for any caller.
+	 *
+	 * A refused delete (the host will not tear down a streaming session) leaves
+	 * the row in place and reports why; the row is removed only once the daemon
+	 * has answered, so a failed write never leaves a phantom row behind.
+	 */
+	const remove = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			if (target.main === true) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteMain") });
+				return;
+			}
+			const ok = await confirm(t("agents.botsDeleteConfirm", { name: target.name }), t("agents.botsDelete"), {
+				destructive: true,
+				body: t("agents.botsDeleteBody"),
+			});
+			if (!ok) return;
+			setBusy(true);
+			try {
+				await deleteBot(rpc, target.id);
+				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
+				if (selectedId === target.id) setSelectedId(null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, confirm, selectedId],
+	);
+
+	/**
 	 * Drag plumbing shared by the tiles and the rows.
 	 *
 	 * Both zones accept the same payload, and the zone decides the value — the
@@ -456,7 +526,15 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		if (!rpc || busy) return;
 		setBusy(true);
 		try {
-			const name = await prompt({ title: t("agents.botsCreate"), placeholder: t("agents.botsNamePlaceholder") });
+			// A free name is pre-filled so creating is one Enter press, the
+			// reference's flow: the dialog is where a person renames, not where
+			// they must invent a name before anything exists.
+			const name = await prompt({
+				title: t("agents.botsCreate"),
+				defaultValue: suggestBotName(bots ?? []),
+				placeholder: t("agents.botsNamePlaceholder"),
+			});
+			// An empty answer means cancel, like every other prompt in the app.
 			const trimmed = name?.trim();
 			if (!trimmed) return;
 			const id = await createBot(
@@ -464,18 +542,28 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				trimmed,
 				(bots ?? []).map(bot => bot.id),
 			);
+			// The first bot becomes the main one: the lane otherwise opens on an
+			// arbitrary row, and a person who just made their only bot has
+			// already decided which one they reach for.
+			if ((bots ?? []).length === 0) await setMainBot(rpc, id, true).catch(() => {});
 			// The poll would pick it up within its interval; a reload makes the
 			// new row appear under the cursor immediately, since the identity
 			// was just written by this gesture.
 			setReloadToken(token => token + 1);
 			setSelectedId(id);
+			// A new bot is opened, not just selected: the reference announces a
+			// new bot by opening its chat, and a created-but-unopened bot leaves
+			// the person on the list wondering whether it worked.
 			setStartedBotId(null);
+			const sessionId = await startBotChat(rpc, id);
+			if (onOpenSession) onOpenSession(sessionId);
+			else setStartedBotId(id);
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bots, busy, prompt]);
+	}, [rpc, bots, busy, prompt, onOpenSession]);
 
 	const renderBody = (): ReactNode => {
 		// A failed read with no rows at all is the only error state worth
@@ -503,9 +591,27 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			);
 		}
 		if (bots.length === 0) {
+			// The first run is the only moment the lane has to explain itself:
+			// an empty list says "no bots" and nothing else, while the person
+			// has never seen what a bot IS or that the first one becomes the
+			// default. The reference clients put a whole onboarding walk in
+			// front of this screen; one paragraph and the action that ends the
+			// state are what this lane can honestly carry, since it owns no
+			// navigation of its own.
 			return (
-				<div className="gui-side-panel-empty" role="status">
-					<div className="gui-side-panel-empty-title">{t("agents.botsEmpty")}</div>
+				<div className="gui-side-panel-empty gui-bot-first" role="status">
+					<div className="gui-side-panel-empty-title">{t("agents.botsFirstTitle")}</div>
+					<div className="gui-side-panel-empty-desc">{t("agents.botsFirstBody")}</div>
+					<div className="gui-side-panel-empty-desc gui-bot-first-hint">{t("agents.botsFirstMain")}</div>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small mt-2 self-start"
+						data-bot-action="create-first"
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={() => void create()}
+					>
+						{t("agents.botsCreate")}
+					</button>
 				</div>
 			);
 		}
@@ -693,6 +799,36 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								>
 									✎
 								</button>
+								{/* Delete is absent on the main bot, the reference's rule: the bot
+								 *  the lane opens by default is not a row someone removes by
+								 *  reflex. DS Bot hides the action for its main bot rather than
+								 *  explaining a refusal after the click. */}
+								{bot.main === true ? null : (
+									<button
+										type="button"
+										className="gui-bot-row-verb"
+										data-bot-action="delete"
+										aria-label={t("agents.botsDelete")}
+										title={t("agents.botsDelete")}
+										disabled={rpc === null || rpc === undefined || busy}
+										onClick={event => {
+											event.stopPropagation();
+											setSelectedId(bot.id);
+											void remove(bot);
+										}}
+									>
+										{/* The bin from the host sprite, inlined: a compiled plugin
+										 *  cannot reach `vendor/oc-icons` (its `<use>` resolves in
+										 *  the host's document), and the character form `⌫` has no
+										 *  glyph in the bundled fonts — it rendered as a tofu box. */}
+										<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+											<path
+												d="M17 6H22V8H20V21C20 21.5523 19.5523 22 19 22H5C4.44772 22 4 21.5523 4 21V8H2V6H7V3C7 2.44772 7.44772 2 8 2H16C16.5523 2 17 2.44772 17 3V6ZM18 8H6V20H18V8ZM9 11H11V17H9V11ZM13 11H15V17H13V11ZM9 4V6H15V4H9Z"
+												fill="currentColor"
+											/>
+										</svg>
+									</button>
+								)}
 							</span>
 							{/* A pinned row carries its star even when nothing hovers,
 							 *  because the order is pinned and the mark explains why. */}

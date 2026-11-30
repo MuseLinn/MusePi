@@ -19,6 +19,7 @@ import BotLanePanel, {
 	renameBot,
 	setMainBot,
 	startBotChat,
+	suggestBotName,
 	tiledBots,
 } from "../src/plugins/bot-lane/panel";
 
@@ -483,7 +484,8 @@ describe("BotLanePanel main bot landing", () => {
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
-				if (method === "bot.list") return [fullIdentity({ id: "solo" }), fullIdentity({ id: "chief", name: "Chief", main: true })];
+				if (method === "bot.list")
+					return [fullIdentity({ id: "solo" }), fullIdentity({ id: "chief", name: "Chief", main: true })];
 				if (method === "session.create") return { sessionId: "session-1" };
 				return { ok: true };
 			},
@@ -501,7 +503,8 @@ describe("BotLanePanel main bot landing", () => {
 
 	it("shows the main bot as a tile even when nothing is pinned", async () => {
 		const rpc = {
-			request: async (method: string) => (method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true }),
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		const tiles = [...container.querySelectorAll<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id]")];
@@ -560,7 +563,9 @@ describe("BotLanePanel drag", () => {
 		expect(ghost?.dataset.botGhost).toBe("a");
 		await act(async () => tiles.dispatchEvent(drag("drop", into)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.pin")).toEqual([{ method: "bot.pin", params: { id: "a", pinned: true } }]);
+		expect(calls.filter(call => call.method === "bot.pin")).toEqual([
+			{ method: "bot.pin", params: { id: "a", pinned: true } },
+		]);
 
 		// The reverse: tile `b` dropped on the list unpins it.
 		const tile = tiles.querySelector<HTMLElement>("[data-bot-id='b']")!;
@@ -569,7 +574,10 @@ describe("BotLanePanel drag", () => {
 		await flush(2);
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.pin").at(-1)).toEqual({ method: "bot.pin", params: { id: "b", pinned: false } });
+		expect(calls.filter(call => call.method === "bot.pin").at(-1)).toEqual({
+			method: "bot.pin",
+			params: { id: "b", pinned: false },
+		});
 	});
 
 	it("refuses a foreign payload, so a text drag never pins anything", async () => {
@@ -587,5 +595,116 @@ describe("BotLanePanel drag", () => {
 		await act(async () => tiles.dispatchEvent(drag("drop", text)));
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.pin")).toEqual([]);
+	});
+});
+
+describe("BotLanePanel delete and first run", () => {
+	it("asks before deleting, and removes the row only after the daemon answers", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const list = [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B" })];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return list;
+				return method === "bot.delete" ? { ok: true } : { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		const del = container.querySelector<HTMLElement>("[data-bot-id='b'] [data-bot-action='delete']")!;
+		// The action exists but the row is still there: a delete is a confirmed
+		// write, never a click that removes something before the daemon agrees.
+		expect(del !== null).toBe(true);
+		await click(del);
+		await flush(4);
+		// The confirm dialog is portalled to the body, not nested in the panel.
+		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.botsDelete"),
+		);
+		expect(confirmButton !== undefined).toBe(true);
+		await click(confirmButton!);
+		// The confirm closes over 180ms before it settles the promise, so the
+		// delete only starts after that exit — a shorter wait reads as a no-op.
+		await flush(30);
+		expect(calls.filter(call => call.method === "bot.delete")).toEqual([
+			{ method: "bot.delete", params: { id: "b" } },
+		]);
+		expect(container.querySelector("[data-bot-id='b']")).toBeNull();
+	});
+
+	it("hides the delete action on the main bot", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// It is drawn as a tile, so there is no row verb list to read at all.
+		expect(container.querySelector("[data-bot-action='delete']")).toBeNull();
+	});
+
+	it("introduces the concept when the lane has no bots", async () => {
+		const rpc = { request: async (method: string) => (method === "bot.list" ? [] : { ok: true }) };
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// The empty state is the only screen that can explain what a bot is and
+		// that the first one becomes the default.
+		expect(container.textContent).toContain(t("agents.botsFirstTitle"));
+		expect(container.textContent).toContain(t("agents.botsFirstMain"));
+		expect(container.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
+	});
+});
+
+describe("BotLanePanel create", () => {
+	it("suggests a free name so the dialog is one Enter press", () => {
+		expect(suggestBotName([])).toBe("Bot");
+		expect(suggestBotName([{ name: "Bot" }])).toBe("Bot 2");
+		// Names, not ids: two bots may slug alike while reading differently.
+		expect(suggestBotName([{ name: "Hagen·统筹" }, { name: "Bot" }, { name: "Bot 2" }])).toBe("Bot 3");
+	});
+
+	it("pre-fills the prompt and opens the new bot's conversation", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return [];
+				if (method === "session.create") return { sessionId: "session-new" };
+				return { ok: true };
+			},
+		};
+		const opened: string[] = [];
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} onOpenSession={id => opened.push(id)} />
+			</PromptProvider>,
+		);
+
+		await click(container.querySelector<HTMLElement>("[data-bot-action='create-first']")!);
+		await flush(4);
+		const input = document.querySelector<HTMLInputElement>(".gui-dialog input")!;
+		// The field arrives filled: creating is not a naming exercise.
+		expect(input.value).toBe("Bot");
+		const ok = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button =>
+				button.textContent?.trim() === t("agents.botsCreate") ||
+				button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(ok);
+		await flush(30);
+
+		expect(calls.some(call => call.method === "bot.upsert" && (call.params as { name: string }).name === "Bot")).toBe(
+			true,
+		);
+		// The first bot becomes the main one…
+		expect(calls.filter(call => call.method === "bot.main")).toEqual([
+			{ method: "bot.main", params: { id: "bot", main: true } },
+		]);
+		// …and its conversation opens, the reference's announcement.
+		expect(calls.filter(call => call.method === "session.create")).toEqual([
+			{ method: "session.create", params: { botId: "bot" } },
+		]);
+		expect(opened).toEqual(["session-new"]);
 	});
 });
