@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as path from "node:path";
+import * as ai from "@musepi/pi-ai";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import { isolateDaemonDirForTest } from "../../test/helpers/daemon-dir";
 import { MODELS_YML } from "../../test/helpers/daemon-models";
@@ -174,6 +175,62 @@ describe("a room turn on a real host", () => {
 			expect(result.failed).toEqual([{ botId: "leo", reason: "provider down" }]);
 		} finally {
 			host.runRoomMemberTurn = original;
+		}
+	});
+
+	/**
+	 * The decision service's fallback, on the real call site.
+	 *
+	 * `pickDeciderModel` falls back to the room's own model, but the fallback is
+	 * only as good as the caller passing it in — and the caller did not, so with
+	 * neither `groups.deciderModel` nor a gateway configured every `auto` room
+	 * abstained on every message with no error and no log. A unit test of
+	 * `decideGroupRoute` cannot see this: the defect lives one layer above it.
+	 * This drives `decideGroupResponder` on a real host, which is where the
+	 * argument is actually built.
+	 */
+	it("lets an auto room decide with its own model when no decider is configured", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "hagen", name: "Hagen" }, agentDir);
+		writeBot({ id: "leo", name: "Leo" }, agentDir);
+		writeGroup({ id: "auto-room", name: "Auto", memberIds: ["hagen", "leo"] }, agentDir);
+
+		// A live room session is the model host: the decider reads its registry,
+		// its credentials and its current model.
+		await host.createSession({ groupId: "auto-room", modelPattern: "mock/mock-model" });
+
+		const asked: Array<{ model: string; prompt: string }> = [];
+		const spy = spyOn(ai, "completeSimple").mockImplementation((async (
+			model: { provider: string; id: string },
+			context: { messages: Array<{ content: string }> },
+		) => {
+			asked.push({ model: `${model.provider}/${model.id}`, prompt: context.messages[0]?.content ?? "" });
+			return {
+				role: "assistant",
+				content: [{ type: "text", text: "leo" }],
+				api: model.provider,
+				provider: model.provider,
+				model: model.id,
+				usage: {},
+				stopReason: "stop",
+			};
+		}) as never);
+
+		try {
+			const answer = await host.decideGroupResponder({
+				group: { id: "auto-room", name: "Auto" } as never,
+				members: [
+					{ id: "hagen", name: "Hagen" },
+					{ id: "leo", name: "Leo" },
+				],
+				text: "看一下配色",
+			});
+			// The room's own model answered, so routing is not a silent abstention.
+			expect(asked).toHaveLength(1);
+			expect(asked[0]!.model).toBe("mock/mock-model");
+			expect(answer).toBe("leo");
+		} finally {
+			spy.mockRestore();
 		}
 	});
 });
