@@ -559,7 +559,7 @@ function PackagePluginCard({
 	);
 }
 
-/** dsh 面板搜索匹配：大小写不敏感子串，命中任一文本面即算。 */
+/** Search matching: a case-insensitive substring over any one text field counts. */
 function matchesQuery(texts: (string | null | undefined)[], q: string): boolean {
 	return q.length === 0 || texts.some(v => v?.toLocaleLowerCase().includes(q));
 }
@@ -595,7 +595,7 @@ export function UnifiedPluginsView({
 	const data = useExtensionRegistry(rpc);
 	// 防双击：一次只允许一个模块开关在途。插件包开关由父级 own。
 	const [busyId, setBusyId] = useState<string | null>(null);
-	// dsh 面板搜索：匹配名称/显示名/id/描述（大小写不敏感）。
+	// Search matches name, display name, id and description, case-insensitively.
 	const [query, setQuery] = useState("");
 	// 详情弹层（dsh 插件详情 parity；行点击打开,同一时刻至多一个）。
 	const [detailId, setDetailId] = useState<string | null>(null);
