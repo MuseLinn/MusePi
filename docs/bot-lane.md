@@ -142,6 +142,12 @@ A group is a set of bots sharing one timeline — not a bot with extra members. 
 
 Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
 
+### Room settings
+
+A room's name, its shared notice and its answering rule are editable after creation, from the row's menu. The notice is the room's one shared instruction — every member reads it before speaking — which is why it is not folded into any member's persona.
+
+Saving reads the room first and writes the whole identity, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
+
 ### A room's faces
 
 A room's header capsule shows its members as a face stack, and the member count decides the arrangement: one face at full size, two side by side, three in a fan with the middle one raised, and four or more as `3 + N`. The badge is not a fallback — four 22px faces in a 40px slot are three pixels each and carry no identity, where `+5` is information.

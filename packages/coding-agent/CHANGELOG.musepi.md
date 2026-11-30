@@ -6,6 +6,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **群聊建好之后也能改设置**：名字、共同公告、以及「谁回答」的四条规则，此前只能在创建时设定，建完就改不了。现在这一行的菜单里有设置入口：公告是所有成员发言前都会读到的共同说明；「谁回答」可以在指定一个 bot、全员回答、被叫才答、自动判断之间切换，需要指定 bot 的两条会列出房间自己的成员供选择。保存时会先读回整份房间再写，所以改一个字段不会把成员清空。
+  - EN: A group can be changed after it is created. Its name, its shared notice and the four answering rules used to be settable only at creation. The row's menu now opens settings: the notice is what every member reads before speaking, and "who answers" switches between one bot, everyone, only when mentioned, and a decision model — the two that name a bot list the room's own members. Saving reads the room first and then writes it, so changing one field never clears the members.
 - **消息排版可以选了**：设置 → 外观 → 消息里新增四项——气泡/平铺两种布局、气泡宽度、平铺时的正文宽度、是否显示思考过程。气泡把每条消息放进圆角表面，平铺让它按栏宽排开；bot 与房间对话默认气泡，因为几个人的声音各有形状才分得清。
   - EN: Message layout is configurable now: Settings → Appearance → Messages has four new options — bubble or flat layout, bubble width, text width when flat, and whether to show thinking. Bubble puts each message in a rounded surface; flat runs it edge to edge across the column. Bot and room conversations start on bubble, because several voices need their own shape to be told apart.
 - **决策网关可以直接在设置里填**：`groups.deciderEndpoint` 此前只有一个设置项、没有任何读取方——填了也不会生效。现在它真的会被用到，并且优先于环境变量（在那里设过的人期望这台机器用它，而不是 shell 里恰好导出的值）；密钥仍从环境变量读，因为凭证不该写进纯文本的设置文件。设置页的说明也把这一点写清楚了。
