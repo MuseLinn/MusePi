@@ -1088,6 +1088,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								<PunkAvatar size={60} seed={bot.id} />
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
+							{/* The dot follows the bot, not the row: pinning one with unread
+							 *  lines must not hide them, which is what a row-only marker
+							 *  did. Top-left is the one corner neither the crown nor the
+							 *  pin star uses. */}
+							{unread.has(bot.id) ? (
+								<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+							) : null}
 							{/* The mark says WHY this one is up here: a crown for the
 							 *  default bot, a pin for a bookmark. Both are states, so
 							 *  they stay visible without hovering — only the main

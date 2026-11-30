@@ -614,6 +614,18 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The pin mark sits ON the tile, so the gesture that created this section is
  * visible where its result is. The main bot's mark takes the accent because it
  * answers a different question ("this is the default") than a pin does. */
+/* Unread on a tile: the same dot as a row's, in the one corner neither the
+ * crown (bottom-right) nor the pin star (top-right) occupies. */
+.gui-bot-tile-unread {
+	position: absolute;
+	top: 8px;
+	left: 10px;
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--color-accent);
+}
+
 .gui-bot-tile-badge {
 	position: absolute;
 	top: 6px;

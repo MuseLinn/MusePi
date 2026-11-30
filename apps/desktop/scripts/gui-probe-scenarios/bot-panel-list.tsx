@@ -452,6 +452,9 @@ const scenarios = {
 				{ id: "read", name: "已读的", activity: { text: "刚说完", working: false, updatedAt: 1_000 } },
 				{ id: "fresh", name: "有新消息的", activity: { text: "刚回了一条", working: false, updatedAt: 9_000 } },
 				{ id: "quiet", name: "没说过话的", activity: null, purpose: "整理资料" },
+				// Pinned AND unread: the dot has to survive being lifted out of the
+				// list into a tile, which is where a row-only marker lost it.
+				{ id: "pinned-fresh", name: "置顶且有新消息", pinned: true, activity: { text: "刚回", working: false, updatedAt: 9_500 } },
 			];
 			const rooms = [
 				{
@@ -491,6 +494,8 @@ const scenarios = {
 				</div>,
 				root,
 			);
+			// Let the pane's entrance settle before the capture.
+			await new Promise(resolve => setTimeout(resolve, 150));
 		},
 		async measure(body: ParentNode) {
 			const rows = [...body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]")];
@@ -505,6 +510,12 @@ const scenarios = {
 				// its own key is separate from any bot's.
 				dotRoomRead: body.querySelector("[data-group-id='read-room'] .gui-bot-row-unread") !== null,
 				dotRoomFresh: body.querySelector("[data-group-id='fresh-room'] .gui-bot-row-unread") !== null,
+				// The tile keeps the mark: pinning a bot with unread lines must not
+				// hide them.
+				pinnedTileHasFace: body.querySelector("[data-bot-tile] .gui-bot-tile-face") !== null,
+				dotPinnedTile:
+					body.querySelector("[data-bot-tile] [data-bot-face='pinned-fresh']") !== null &&
+					body.querySelector("[data-bot-tile]")?.querySelector(".gui-bot-tile-unread") !== null,
 			};
 		},
 	},
