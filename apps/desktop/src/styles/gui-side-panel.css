@@ -727,18 +727,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 2px;
 }
 
-.gui-bot-head-row {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-
-/* The primary action keeps the row's width; the glyph takes a fixed 28px. */
-.gui-bot-head-row .gui-side-panel-primary {
-	min-width: 0;
-	flex: 1;
-}
-
 .gui-bot-add {
 	display: flex;
 	flex-shrink: 0;
@@ -2181,63 +2169,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	color: var(--color-text);
 	font-weight: 500;
 	box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text) 12%, transparent);
-}
-
-.gui-room-settings-rule {
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	padding: 6px 8px;
-	border: 1px solid transparent;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text);
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-.gui-room-settings-rule:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
-}
-
-.gui-room-settings-rule--on {
-	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
-}
-
-/* A dot, not a chevron: the list is one choice among four, and a radio mark
- * says that where a disclosure arrow says "more below". */
-.gui-room-settings-rule-mark {
-	width: 12px;
-	height: 12px;
-	flex-shrink: 0;
-	margin-top: 3px;
-	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 45%, transparent);
-	border-radius: 999px;
-}
-
-.gui-room-settings-rule--on .gui-room-settings-rule-mark {
-	border-color: var(--color-accent);
-	background: radial-gradient(circle, var(--color-accent) 0 3px, transparent 3.5px);
-}
-
-.gui-room-settings-rule-copy {
-	display: flex;
-	min-width: 0;
-	flex-direction: column;
-	gap: 1px;
-}
-
-.gui-room-settings-rule-label {
-	font-size: var(--ui-font-size-sm);
-	line-height: 18px;
-}
-
-.gui-room-settings-rule-hint {
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
-	line-height: 15px;
 }
 
 .gui-room-settings-actions {
