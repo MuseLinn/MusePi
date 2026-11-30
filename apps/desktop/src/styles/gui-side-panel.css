@@ -1575,7 +1575,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-settings {
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	/* Cards need air between them; 14px made each one touch the next. */
+	gap: 10px;
 	padding: 4px 2px 2px;
 }
 
@@ -1624,10 +1625,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
+/* Same card treatment as the room's pane: one lane, one shape for a settings
+ * block. The row's label is the card's title, so no heading is drawn twice. */
 .gui-bot-settings-row {
 	display: flex;
 	flex-direction: column;
 	gap: 5px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface, var(--color-panel)) 60%, transparent);
 }
 
 .gui-bot-settings-inline {

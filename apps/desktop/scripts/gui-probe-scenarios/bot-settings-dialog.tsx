@@ -87,6 +87,13 @@ function measureDialog(body: ParentNode) {
 		// Visibility is a switch and reports its own state; a missing control is
 		// the bug this reads for, since the main bot legitimately has none.
 		hideSwitch: dialog?.querySelector<HTMLElement>("[data-bot-hidden]")?.dataset.botHidden ?? null,
+		// One lane, one shape: a settings block is a card, and the hero is a
+		// header above them rather than a card of its own.
+		firstRowHasBorder: rows[0] ? getComputedStyle(rows[0]).borderTopWidth !== "0px" : null,
+		heroHasBorder: (() => {
+			const hero = dialog?.querySelector<HTMLElement>(".gui-bot-settings-hero");
+			return hero ? getComputedStyle(hero).borderTopWidth !== "0px" : null;
+		})(),
 		pinSwitch: dialog?.querySelector<HTMLElement>("[data-bot-pinned]")?.dataset.botPinned ?? null,
 		// The dialog is in the modal band, not inside the pane.
 		portalled: body.querySelector(".gui-dialog--bot-settings") !== null,
