@@ -37,6 +37,10 @@ export interface RoomSettingsValue {
 	responder?: Responder;
 	pinned?: boolean;
 	hidden?: boolean;
+	/** A two-person room. Its responder rule is never consulted: a private chat
+	 *  answers with the peer, so the pane explains that instead of offering a
+	 *  segmented control whose value could never take effect. */
+	dm?: boolean;
 	/** The room's shared list. Owned by the room, edited through `group.todo`. */
 	todos?: RoomTodo[];
 	/** The member talking right now, so the roster says who is busy rather
@@ -469,6 +473,19 @@ export function RoomSettingsPane({
 				 *  the reference's shape. Four rows each carrying a sentence was
 				 *  eight lines of explanation for a single choice: three quarters
 				 *  of it described rules the person had not picked. */}
+				{/* A private chat has no rule to pick: routing answers with the peer
+				 *  before it ever reads a responder. Offering the segmented control
+				 *  there would be a switch that cannot do anything — the value is
+				 *  stored and then ignored, so the person would set it, see it
+				 *  "saved", and never see it take effect. */}
+				{room?.dm === true ? (
+					<div className="gui-room-settings-row">
+						<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
+						<span className="gui-room-settings-hint" data-rule-hint="dm">
+							{t("agents.groupsDmWhoHint")}
+						</span>
+					</div>
+				) : (
 				<div className="gui-room-settings-row">
 					<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
 					<div className="gui-room-settings-seg" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
@@ -512,6 +529,7 @@ export function RoomSettingsPane({
 						</select>
 					)}
 				</div>
+				)}
 
 				{/* The shared list sits with the room's other facts because it IS one:
 				 *  the reference puts it in the room's details pane, not in a

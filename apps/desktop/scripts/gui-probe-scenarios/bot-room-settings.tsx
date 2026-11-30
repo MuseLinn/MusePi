@@ -30,8 +30,46 @@ const room = {
 	],
 };
 
-// The pane fills its slot the way the chat surface's right-panel row gives it
-// one: no dialog frame, no backdrop, a 288px column beside the conversation.
+// A two-person room: the responder rule is never consulted, so the pane shows a
+// sentence instead of a segmented control the person could set and never see
+// take effect.
+const directRoom = {
+	id: "dm-hagen-leo",
+	name: "Hagen ↔ Leo",
+	memberIds: ["hagen", "leo"],
+	members: [
+		{ id: "hagen", name: "Hagen·统筹" },
+		{ id: "leo", name: "Leo·研发" },
+	],
+	dm: true,
+	responder: { kind: "member" as const, botId: "hagen" },
+};
+
+const directHost = (
+	<div
+		style={{
+			display: "flex",
+			justifyContent: "flex-end",
+			width: 760,
+			height: 720,
+			background: "var(--color-background)",
+			padding: 12,
+		} as CSSProperties}
+	>
+		<RoomSettingsPane
+			rpc={{ request: async () => null } as never}
+			room={directRoom}
+			bots={[
+				{ id: "hagen", name: "Hagen·统筹" },
+				{ id: "leo", name: "Leo·研发" },
+			]}
+			onClose={() => {}}
+			onOpenBot={() => {}}
+		/>
+	</div>
+);
+
+
 const host = (
 	<div
 		style={{
@@ -197,6 +235,32 @@ const scenarios = {
 		expect: {
 			hero: { "box.h": { min: 40 } },
 			firstCard: { "box.w": { min: 200 } },
+		},
+	},
+	// A private chat has no "who answers" choice: routing settles it before any
+	// rule is read. The pane must say so rather than offer a control whose value
+	// is stored and then ignored.
+	"bot-room-settings-dm": {
+		capture: ".gui-room-settings",
+		async render(root: HTMLElement) {
+			await mount(directHost, root);
+		},
+		async measure(body: ParentNode) {
+			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
+			const hint = dialog?.querySelector<HTMLElement>("[data-rule-hint='dm']");
+			return {
+				elements: {
+					dialog: readElement(dialog),
+					hint: readElement(hint),
+				},
+				// The segmented control is gone in a two-person room…
+				rules: dialog?.querySelectorAll("[data-rule]").length ?? -1,
+				// …and the sentence explaining why is there instead.
+				hintText: (hint?.textContent ?? "").trim(),
+			};
+		},
+		expect: {
+			hint: { "box.h": { min: 12 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

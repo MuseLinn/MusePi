@@ -106,6 +106,7 @@ export const agents = {
 	"agents.groupsFieldBulletinHint": "每个成员发言前都会读到的共同说明…",
 	"agents.groupsFieldWho": "谁回答",
 	"agents.groupsFieldWhoBot": "回答的 bot",
+	"agents.groupsDmWhoHint": "私聊里永远是对方回答。",
 	"agents.groupsRuleMember": "指定一个",
 	"agents.groupsRuleMemberHint": "没说 @ 时，固定由这一个 bot 回答。",
 	"agents.groupsRuleEveryone": "全员回答",

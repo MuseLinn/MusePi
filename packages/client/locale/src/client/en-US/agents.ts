@@ -110,6 +110,7 @@ export const agents = {
 	"agents.groupsFieldBulletinHint": "Shared instructions every member reads before speaking…",
 	"agents.groupsFieldWho": "Who answers",
 	"agents.groupsFieldWhoBot": "Answering bot",
+	"agents.groupsDmWhoHint": "In a private chat the other bot always answers.",
 	"agents.groupsRuleMember": "One bot",
 	"agents.groupsRuleMemberHint": "Without an @, this bot answers.",
 	"agents.groupsRuleEveryone": "Everyone",
