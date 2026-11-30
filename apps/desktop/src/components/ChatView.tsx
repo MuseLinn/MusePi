@@ -124,8 +124,8 @@ import { AgentAvatar } from "./AgentAvatar";
 import { ApprovalCard } from "./ApprovalCard";
 import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
-import { PunkAvatar } from "./avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
+import { BotIntro } from "./BotIntro";
 import { BtwFloatingCard } from "./BtwFloatingCard";
 import { ChatDropAnchor } from "./ChatDropAnchor";
 import { ChatFind, type FindHit } from "./ChatFind";
@@ -4009,6 +4009,22 @@ export function ChatView({
 																	 * stream renderer (immutable upserts re-render it). */
 																	stream={null}
 																	streamDone={true}
+																	/* A brand-new bot's first screen: one line
+																	 * saying what it is for, saved as its identity
+																	 * note. Absent for every other lane and once
+																	 * the conversation has anything in it. */
+																	emptySlot={
+																		agentRole.id === "bot" && agentRole.ownerId ? (
+																			<BotIntro
+																				rpc={rpc}
+																				bot={{
+																					botId: agentRole.ownerId,
+																					name: agentRole.name ?? t("general.agentRoleBot"),
+																				}}
+																				hasMessages={visibleEntries.length > 0}
+																			/>
+																		) : undefined
+																	}
 																	jumpRequest={jumpRequest}
 																	activeTools={snap?.activeTools ?? new Map()}
 																	working={snap?.working ?? false}

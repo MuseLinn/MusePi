@@ -44,6 +44,13 @@ export const agents = {
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
 	"agents.botsPlacement": "In the list",
+	"agents.botIntroTitle": "I'm {name}.",
+	"agents.botIntroBody": "Tell me in one sentence what I'm for, and I'll keep it as who I am.",
+	"agents.botIntroSaved": "Noted. That is part of who I am now — tell me what to do next.",
+	"agents.botIntroPlaceholder": "e.g. keep the release notes current",
+	"agents.botIntroSave": "Save",
+	"agents.botIntroHint":
+		"Saved as this bot's identity note, which shapes every conversation. Edit it any time in Bot settings.",
 	"agents.botsPinHint": "Kept above the others.",
 	"agents.botsHide": "Hide from the list",
 	"agents.botsHideHint": "Search still finds it.",
