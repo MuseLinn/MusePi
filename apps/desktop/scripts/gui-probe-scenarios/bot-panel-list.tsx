@@ -158,6 +158,8 @@ const scenarios = {
 					second: readElement(rows[1] ?? null),
 					third: readElement(rows[2] ?? null),
 					mainTile: readElement(tiles[0] ?? null),
+				mainTileFace: readElement(tiles[0]?.querySelector("[data-bot-face]") ?? null),
+				rowFace: readElement(rows.find(row => row.dataset.botId === "fangxu")?.querySelector("[data-bot-face]") ?? null),
 					dropSlot: readElement(slot),
 					groupRow: readElement(body.querySelector(".gui-bot-row[data-group-id]")),
 					groupFaces: readElement(body.querySelector(".gui-group-faces")),
@@ -180,6 +182,20 @@ const scenarios = {
 				badgesOutsideMainTile: tiles
 					.filter(tile => tile.dataset.botTile !== "main")
 					.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
+				// A move between the tile row and the list is a shared-element morph,
+				// and it only morphs if BOTH snapshots carry the same name. Naming the
+				// face at the moment of the gesture named the one about to unmount; the
+				// new position had no element yet, so the browser had nothing to pair
+				// and the gesture read as a fade. Every face therefore keeps its name.
+				// Measured off `dataset` rather than computed style: Chromium does not
+				// surface `view-transition-name` through `getComputedStyle`.
+				facesWithTransition: [...body.querySelectorAll<HTMLElement>("[data-bot-face]")].filter(
+					node => (node.style.viewTransitionName ?? "") !== "",
+				).length,
+				faceTransitionNames: [...body.querySelectorAll<HTMLElement>("[data-bot-face]")]
+					.map(node => node.style.viewTransitionName)
+					.filter(name => name !== ""),
+
 				firstHasFace: rows[0]?.querySelector(".gui-bot-row-face") !== null,
 				firstHasActivity: (rows[0]?.querySelector(".gui-bot-row-activity")?.textContent ?? "").length > 0,
 				// A bot that never spoke shows its purpose, so the line is never a
@@ -239,6 +255,11 @@ const scenarios = {
 			// columns in a 280px pane means ~77px, not the reference's 95.
 			mainTile: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 			dropSlot: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+			// The morph contract, pinned on both halves: a tile face and a row face
+			// each carry a name. Named only during the gesture, the unmounting face
+			// was the one named and the move degraded to a fade.
+			mainTileFace: { transitionName: "bot-face-hagen" },
+			rowFace: { transitionName: "bot-face-fangxu" },
 		},
 	},
 	"bot-panel-row-menu": {

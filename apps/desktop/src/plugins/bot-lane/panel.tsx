@@ -50,6 +50,21 @@ import { BotSettingsDialog } from "./settings";
 /** No push channel: the same cadence other list panels use for a fallback poll. */
 const BOT_LIST_POLL_MS = 15_000;
 
+/**
+ * A bot's face keeps one transition name for its whole life, so a move between
+ * the tile row and the list morphs instead of cross-fading.
+ *
+ * It cannot be attached only around the gesture: `withViewTransition` snapshots
+ * the OLD state after the name is set, and a face looked up at that moment is
+ * the one about to be unmounted — the new position has no element yet, so the
+ * browser had nothing to pair and the gesture read as a fade. Naming every face
+ * gives both snapshots a name to match. Tiles and rows are mutually exclusive,
+ * so a bot has exactly one face on screen and the name never collides.
+ */
+function faceTransitionName(id: string): CSSProperties {
+	return { viewTransitionName: `bot-face-${id}` } as CSSProperties;
+}
+
 /** One row as the daemon sends it: the identity plus what it last did. */
 export interface BotRow extends BotIdentity {
 	/** The bot's last reply, or null when it has never spoken and is idle. */
@@ -577,9 +592,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 *
 	 * Explicit rather than a toggle because a drop already knows which zone it
 	 * landed in: flipping there would pin a bot the user dragged out of the
-	 * tile row if the row's mark was stale. The face is named only for the
-	 * gesture that moves it, so an unrelated list change never animates as if
-	 * the bot had been pinned.
+	 * tile row if the row's mark was stale.
 	 */
 	const setPinned = useCallback(
 		async (target: BotRow, pinned: boolean): Promise<void> => {
@@ -588,15 +601,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(true);
 			try {
 				await pinBot(rpc, target.id, pinned);
-				const face = document.querySelector<HTMLElement>(`[data-bot-face="${target.id}"]`);
-				const name = `bot-face-${target.id}`;
-				face?.style.setProperty("view-transition-name", name);
-				withViewTransition(
-					() => {
-						setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
-					},
-					{ onFinished: () => face?.style.removeProperty("view-transition-name") },
-				);
+				withViewTransition(() => {
+					setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
+				});
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -620,16 +627,21 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(true);
 			try {
 				await setMainBot(rpc, target.id, main);
-				setBots(
-					previous =>
-						previous?.map(bot =>
-							bot.id === target.id
-								? // Promoting unhides in the same write: the daemon refuses a
-									// hidden main bot, so the two facts always move together.
-									{ ...bot, main, hidden: main ? undefined : bot.hidden }
-								: { ...bot, main: undefined },
-						) ?? null,
-				);
+				// The face moves between the tile row and the list, exactly as a pin
+				// does, so it morphs the same way — the mark changing is not the only
+				// thing that happens.
+				withViewTransition(() => {
+					setBots(
+						previous =>
+							previous?.map(bot =>
+								bot.id === target.id
+									? // Promoting unhides in the same write: the daemon refuses a
+										// hidden main bot, so the two facts always move together.
+										{ ...bot, main, hidden: main ? undefined : bot.hidden }
+									: { ...bot, main: undefined },
+							) ?? null,
+					);
+				});
 				// Another bot's mark was cleared on disk; only a re-read knows which.
 				setReloadToken(token => token + 1);
 			} catch (error) {
@@ -1110,7 +1122,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setMenu({ bot, anchor: event.currentTarget });
 							}}
 						>
-							<span className="gui-bot-tile-face" data-bot-face={bot.id}>
+							<span className="gui-bot-tile-face" data-bot-face={bot.id} style={faceTransitionName(bot.id)}>
 								<AgentAvatar
 									state={bot.activity?.working === true ? "working" : "listening"}
 									size={64}
@@ -1330,7 +1342,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							 *  same sphere, so two bots called "Assistant" are told apart
 							 *  by their names — the seeded presets (Aora, punk) differ by
 							 *  face as well. */}
-							<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
+							<span
+								className="gui-bot-row-face"
+								data-bot-face={bot.id}
+								style={faceTransitionName(bot.id)}
+								aria-hidden="true"
+							>
 								<AgentAvatar
 									state={bot.activity?.working === true ? "working" : "listening"}
 									size={32}

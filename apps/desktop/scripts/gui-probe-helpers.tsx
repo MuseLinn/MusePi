@@ -86,6 +86,10 @@ export interface ElementReading {
 	disabled?: boolean;
 	cursor?: string;
 	checked?: string | null;
+	/** Inline `view-transition-name`, read off the style attribute: Chromium does
+	 *  not expose it through `getComputedStyle`, so a shared-element morph is
+	 *  otherwise unmeasurable. */
+	transitionName?: string;
 }
 
 const round = (value: number): number => Math.round(value);
@@ -114,6 +118,7 @@ export function readElement(node: Element | null, computed: boolean = true): Ele
 		const html = node as HTMLElement;
 		reading.disabled = html.hasAttribute("disabled");
 		reading.checked = html.getAttribute("aria-checked");
+		reading.transitionName = html.style.viewTransitionName || undefined;
 	}
 	return reading;
 }
