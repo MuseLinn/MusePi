@@ -135,6 +135,11 @@ export function RoomSettingsPane({
 	const [bulletin, setBulletin] = useState(room?.bulletin ?? "");
 	const [responder, setResponder] = useState<Responder>(room?.responder ?? { kind: "member", botId: "" });
 	const [busy, setBusy] = useState(false);
+	/** A routine write is in flight. Separate from `busy`: toggling one routine
+	 *  must not close the room's Save gate, which `busy` guards — the two are
+	 *  unrelated facts and sharing the flag made pausing a task block the room's
+	 *  own edits until the switch settled. */
+	const [routineBusy, setRoutineBusy] = useState(false);
 	/** The draft member set. Ticking one is not a write: a room that lost its
 	 *  last member mid-edit could not route, so the change commits with Save. */
 	const [picked, setPicked] = useState<Set<string>>(new Set(room?.memberIds ?? []));
@@ -347,8 +352,8 @@ export function RoomSettingsPane({
 						{members.slice(0, 3).map(member => (
 							<span key={member.id} className="gui-room-settings-face">
 								<AgentAvatar
-									state={room?.busyBotId === member.id ? "working" : "waiting"}
-									size={34}
+									state={room?.busyBotId === member.id ? "working" : "listening"}
+									size={32}
 									seed={member.id}
 								/>
 							</span>
@@ -389,8 +394,8 @@ export function RoomSettingsPane({
 									>
 										<span className="gui-room-settings-member-face" aria-hidden="true">
 											<AgentAvatar
-												state={room?.busyBotId === candidate.id ? "working" : "waiting"}
-												size={22}
+												state={room?.busyBotId === candidate.id ? "working" : "listening"}
+												size={20}
 												seed={candidate.id}
 											/>
 										</span>
@@ -639,13 +644,13 @@ export function RoomSettingsPane({
 					<RoutineList
 						routines={routines}
 						emptyHint={t("agents.groupRoutinesEmpty")}
-						busy={busy}
+						busy={routineBusy}
 						// Pausing and running are one-click facts about a routine this
 						// screen already lists. The reload below is what makes the
 						// change visible: the daemon computes `nextRunAt` on toggle.
 						onToggle={(routine, enabled) => {
 							if (!rpc) return;
-							setBusy(true);
+							setRoutineBusy(true);
 							void rpc
 								.request("cron.toggle", { id: routine.id, enabled })
 								.then(raw => {
@@ -661,7 +666,7 @@ export function RoomSettingsPane({
 										details: errorText(error),
 									});
 								})
-								.finally(() => setBusy(false));
+								.finally(() => setRoutineBusy(false));
 						}}
 						onRunNow={routine => {
 							if (!rpc) return;

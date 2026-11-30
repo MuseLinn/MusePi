@@ -420,6 +420,79 @@ const scenarios = {
 			],
 		},
 	},
+	// A routine write must not close the pane's Save gate. Both were once a
+	// single `busy` flag, so pausing a task disabled Save — two unrelated facts
+	// sharing one piece of state. This holds a toggle request OPEN and reads the
+	// Save button while it is in flight, which is the only moment the coupling
+	// was observable.
+	"bot-room-settings-toggle-isolation": {
+		async render(root: HTMLElement) {
+			const tasks = [
+				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+			];
+			const hanging = (
+				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+					<RoomSettingsPane
+						rpc={
+							{
+								request: async (method: string) => {
+									if (method === "cron.list") return { tasks, runs: [] };
+									// Never settles: the pane stays in "toggle in flight".
+									if (method === "cron.toggle") return new Promise(() => {});
+									return room;
+								},
+							} as never
+						}
+						room={room}
+						bots={[{ id: "hagen", name: "Hagen·统筹" }, { id: "leo", name: "Leo·研发" }]}
+						onClose={() => {}}
+						onOpenBot={() => {}}
+					/>
+				</div>
+			);
+			await mount(hanging, root);
+			await new Promise(resolve => setTimeout(resolve, 60));
+			// Make the pane dirty FIRST, so Save would otherwise be enabled: an
+			// untouched pane disables Save for its own reason (`!dirty`), and
+			// reading that as a coupling failure measured the wrong thing.
+			const nameInput = root.querySelector<HTMLInputElement>(".gui-room-settings-input");
+			if (nameInput) {
+				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+				setter?.call(nameInput, `${nameInput.value} · 草案`);
+				nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			await new Promise(resolve => setTimeout(resolve, 60));
+			root.querySelector<HTMLElement>("[data-routine-id='r1'] [data-routine-action='toggle']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 80));
+		},
+		async measure(body: ParentNode) {
+			// The Save button is the pane's own commit; `busy` is what disables it.
+			const save = [...body.querySelectorAll<HTMLButtonElement>(".gui-btn")].find(button =>
+				(button.textContent ?? "").trim().length > 0 && button.hasAttribute("disabled"),
+			);
+			const saveButtons = [...body.querySelectorAll<HTMLButtonElement>(".gui-btn")].map(button => ({
+				text: (button.textContent ?? "").trim(),
+				disabled: button.disabled,
+			}));
+			const toggle = body.querySelector<HTMLElement>("[data-routine-id='r1'] [data-routine-action='toggle']");
+			return {
+				elements: {},
+				// The routine's own button IS disabled while its write is in flight…
+				routineBusyWired: toggle ? (toggle as HTMLButtonElement).disabled : null,
+				// …and the pane's other controls are not.
+				saveButtons,
+				anySaveDisabled: saveButtons.some(entry => entry.text.length > 0 && entry.disabled),
+				saveFound: Boolean(save),
+			};
+		},
+		expect: {
+			// The switch reports its own in-flight state…
+			routineBusyWired: true,
+			// …while the pane's Save stays usable. This is the assertion the single
+			// flag broke: it disabled Save for the duration of an unrelated write.
+			anySaveDisabled: false,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;
