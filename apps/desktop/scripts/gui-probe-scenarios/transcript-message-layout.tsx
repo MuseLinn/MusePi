@@ -93,6 +93,12 @@ const scenarios = {
 		expect: {
 			prose: { "box.h": { min: 16 } },
 			agentBody: { "box.w": { min: 100 } },
+			// Flat changes only the MODEL's shape. The person's own line keeps its
+			// bubble — measured, but until now not asserted, so a regression that
+			// flattened user text too would have looked like a correct screenshot.
+			userStillBubble: true,
+			// And it really is flat: no surface, no padding on the agent's prose.
+			proseHasSurface: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
