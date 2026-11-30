@@ -7,8 +7,10 @@
  *
  *  1. a row is two lines — name over the last thing the bot said;
  *  2. it carries a face, so two bots with similar names are distinguishable;
- *  3. a pinned row sits above an unpinned one and marks itself;
- *  4. search narrows the list without touching the rows it keeps.
+ *  3. pinned bots and the main bot sit in the tile row above the list, the
+ *     main one first and marked differently from a pin;
+ *  4. search narrows the list without touching the rows it keeps;
+ *  5. a drag in flight offers the dashed pin slot at the end of the tile row.
  */
 import type { CSSProperties } from "react";
 import BotLanePanel from "../../src/plugins/bot-lane/panel";
@@ -19,7 +21,7 @@ const bots = [
 	{
 		id: "hagen",
 		name: "Hagen·统筹",
-		pinned: true,
+		main: true,
 		activity: { text: "已确认调研范围，下一步整理参考实现", working: false, updatedAt: 1 },
 	},
 	{
@@ -73,23 +75,52 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const rows = Array.from(body.querySelectorAll(".gui-bot-row"));
+			const tiles = Array.from(body.querySelectorAll<HTMLElement>("[data-bot-tile]"));
+			// Start a real drag on a row so the tile zone arms. Chromium has a
+			// constructible `DataTransfer`; the fallback keeps the probe runnable
+			// on a page where that constructor is withheld.
+			const source = rows[0] ?? null;
+			if (source) {
+				const transfer =
+					typeof DataTransfer === "function"
+						? new DataTransfer()
+						: ({
+								types: [] as string[],
+								effectAllowed: "none",
+								dropEffect: "none",
+								setData: () => {},
+								getData: () => "",
+							} as unknown as DataTransfer);
+				source.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }));
+				await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+			}
+			const slot = body.querySelector(".gui-bot-tiles-slot");
 			return {
 				elements: {
 					first: readElement(rows[0] ?? null),
 					second: readElement(rows[1] ?? null),
 					third: readElement(rows[2] ?? null),
+					mainTile: readElement(tiles[0] ?? null),
+					dropSlot: readElement(slot),
 				},
 				rowCount: rows.length,
+				tileIds: tiles.map(tile => tile.dataset.botId ?? ""),
+				mainTileIsMain: tiles[0]?.dataset.botTile === "main",
+				tilesWithBadge: tiles.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
 				firstHasFace: rows[0]?.querySelector(".gui-bot-row-face") !== null,
 				firstHasActivity: (rows[0]?.querySelector(".gui-bot-row-activity")?.textContent ?? "").length > 0,
 				firstPinned: rows[0]?.querySelector(".gui-bot-row-pin") !== null,
-				// Pinned run first: the first two rows carry the star, the rest do not.
 				thirdPinned: rows[2]?.querySelector(".gui-bot-row-pin") !== null,
 				searchPresent: body.querySelector(".gui-side-panel-search") !== null,
+				dropSlotText: slot?.textContent ?? "",
 			};
 		},
 		expect: {
 			first: { "box.h": { min: 40 } },
+			mainTile: { "box.w": { min: 90 }, "box.h": { min: 88 } },
+			// A wide tray across the row, not one tile's cell: a 95px dashed box
+			// that wraps to its own line reads as a broken grid.
+			dropSlot: { "box.w": { min: 200 }, "box.h": { min: 88 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

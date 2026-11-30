@@ -11,7 +11,16 @@ import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { apply, name } from "../src/plugins/bot-lane/index";
-import BotLanePanel, { createBot, pinBot, pinFirst, renameBot, startBotChat } from "../src/plugins/bot-lane/panel";
+import BotLanePanel, {
+	createBot,
+	dropPinChange,
+	pinBot,
+	pinFirst,
+	renameBot,
+	setMainBot,
+	startBotChat,
+	tiledBots,
+} from "../src/plugins/bot-lane/panel";
 
 /**
  * The bot lane is a plugin-owned destination with no built-in fallback: the
@@ -407,5 +416,174 @@ describe("pinning", () => {
 		// A whole-identity write here would make every pin a full replace, and a
 		// rename a chance to drop the flag.
 		expect(calls).toEqual([{ method: "bot.pin", params: { id: "b", pinned: true } }]);
+	});
+});
+
+describe("main bot", () => {
+	const rows = [
+		{ id: "a", name: "A" },
+		{ id: "b", name: "B", pinned: true },
+		{ id: "m", name: "M", main: true },
+		{ id: "c", name: "C" },
+	];
+
+	it("lists the main bot above the pinned ones, below anything working", () => {
+		const withWorking = [
+			...rows,
+			{ id: "w", name: "W", activity: { text: "busy", working: true, updatedAt: 9 } },
+			{ id: "wm", name: "WM", main: true, activity: { text: "busy", working: true, updatedAt: 8 } },
+		];
+		// Working first (it is why the panel is open), then the default, then
+		// bookmarks, then everything else.
+		expect(pinFirst(withWorking).map(bot => bot.id)).toEqual(["w", "wm", "m", "b", "a", "c"]);
+	});
+
+	it("draws the main bot as a tile without a pin, and never twice", () => {
+		const ordered = pinFirst([...rows, { id: "mp", name: "MP", main: true, pinned: true }]);
+		expect(tiledBots(ordered).map(bot => bot.id)).toEqual(["m", "mp", "b"]);
+	});
+
+	it("sends only the id and the flag, like the pin", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return { ok: true };
+			},
+		};
+		await setMainBot(rpc as never, "m", true);
+		expect(calls).toEqual([{ method: "bot.main", params: { id: "m", main: true } }]);
+	});
+});
+
+describe("drag drops", () => {
+	it("pins into the tile zone and unpins into the list", () => {
+		expect(dropPinChange("tiles", { pinned: false })).toBe(true);
+		expect(dropPinChange("list", { pinned: true })).toBe(false);
+	});
+
+	it("is a no-op for a drop that would change nothing", () => {
+		// Already pinned and dropped on the tile row; already in the list and
+		// dropped back into it. A write here would be a round trip with no effect.
+		expect(dropPinChange("tiles", { pinned: true })).toBeNull();
+		expect(dropPinChange("list", { pinned: false })).toBeNull();
+	});
+
+	it("refuses both directions for the main bot", () => {
+		// It is drawn as a tile whether or not it is pinned, so a drop on it
+		// could only look like it silently failed.
+		expect(dropPinChange("tiles", { main: true, pinned: false })).toBeNull();
+		expect(dropPinChange("list", { main: true, pinned: true })).toBeNull();
+	});
+});
+
+describe("BotLanePanel main bot landing", () => {
+	it("marks the main bot current on first load without opening it", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return [fullIdentity({ id: "solo" }), fullIdentity({ id: "chief", name: "Chief", main: true })];
+				if (method === "session.create") return { sessionId: "session-1" };
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const chief = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		// Landing is a selection, not a navigation: the person asked for the
+		// lane, and the click that opens a conversation is still theirs.
+		// A tile is a button in a group, so it marks itself with `aria-current`
+		// while a row (role=tab) uses `aria-selected`.
+		expect(chief.getAttribute("aria-current")).toBe("true");
+		expect(chief.getAttribute("data-bot-tile")).toBe("main");
+		expect(calls.filter(call => call.method === "session.create")).toEqual([]);
+	});
+
+	it("shows the main bot as a tile even when nothing is pinned", async () => {
+		const rpc = {
+			request: async (method: string) => (method === "bot.list" ? [fullIdentity({ id: "chief", main: true })] : { ok: true }),
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = [...container.querySelectorAll<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id]")];
+		expect(tiles.map(tile => tile.dataset.botId)).toEqual(["chief"]);
+		// The row list is what is left; a main bot must not also be a row.
+		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']")).toBeNull();
+	});
+});
+
+describe("BotLanePanel drag", () => {
+	/** A `DataTransfer` stand-in: the panel reads `types`, calls `setData` on the
+	 *  source and the zone reads the id back. happy-dom's `DragEvent` drops the
+	 *  `dataTransfer` init member, so the event is built and the member attached
+	 *  — React forwards it as the synthetic event's own property. */
+	function transfer(types: string[] = ["application/x-musepi-bot"]): DataTransfer {
+		const data = new Map<string, string>();
+		return {
+			types,
+			effectAllowed: "move",
+			dropEffect: "move",
+			setData: (type: string, value: string) => void data.set(type, value),
+			getData: (type: string) => data.get(type) ?? "",
+		} as unknown as DataTransfer;
+	}
+
+	function drag(type: string, dataTransfer: DataTransfer): Event {
+		const event = new Event(type, { bubbles: true });
+		Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+		return event;
+	}
+
+	it("pins a row dragged into the tile row and unpins a tile dragged out", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const list = [fullIdentity({ id: "a" }), fullIdentity({ id: "b", pinned: true })];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list" ? list : { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
+
+		// Row `a` is not pinned: dragging it up and dropping on the tile row sets
+		// the pin, which is the whole meaning of that zone.
+		const row = listZone.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		const into = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", into)));
+		await flush(2);
+		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
+		await flush(2);
+		// The dashed tray exists only while a drop the zone accepts is in flight.
+		expect(container.querySelector(".gui-bot-tiles-slot") !== null).toBe(true);
+		await act(async () => tiles.dispatchEvent(drag("drop", into)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.pin")).toEqual([{ method: "bot.pin", params: { id: "a", pinned: true } }]);
+
+		// The reverse: tile `b` dropped on the list unpins it.
+		const tile = tiles.querySelector<HTMLElement>("[data-bot-id='b']")!;
+		const out = transfer();
+		await act(async () => tile.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		await act(async () => listZone.dispatchEvent(drag("drop", out)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.pin").at(-1)).toEqual({ method: "bot.pin", params: { id: "b", pinned: false } });
+	});
+
+	it("refuses a foreign payload, so a text drag never pins anything", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list" ? [fullIdentity({ id: "a" })] : { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const text = transfer(["text/plain"]);
+		await act(async () => tiles.dispatchEvent(drag("dragover", text)));
+		await act(async () => tiles.dispatchEvent(drag("drop", text)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.pin")).toEqual([]);
 	});
 });

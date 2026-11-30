@@ -6959,6 +6959,9 @@ export class DaemonServer {
 			case "bot.pin": {
 				return this.#services.get<BotService>("bots").pin((params ?? {}) as { id?: unknown; pinned?: unknown });
 			}
+			case "bot.main": {
+				return this.#services.get<BotService>("bots").main((params ?? {}) as { id?: unknown; main?: unknown });
+			}
 			case "bot.delete": {
 				// Tears down the bot's own session as well; refuses one mid-turn.
 				// The workspace outlives the identity (see BotService's header).

@@ -26,6 +26,9 @@ export interface BotIdentity {
 	workspace?: string;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
+	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
+	 *  缺席 = 不是主 bot。 */
+	main?: boolean;
 }
 
 const BOT_FILE = "bot.json";
@@ -53,6 +56,9 @@ export const OPTIONAL_BOT_FIELDS = [
 export interface BotFlags {
 	/** Offered first in the panel and pinned above the rest. */
 	pinned?: boolean;
+	/** The bot the lane opens by default, listed above the pinned ones.
+	 *  At most one in the whole store; {@link writeMainBot} enforces that. */
+	main?: boolean;
 }
 
 /**
@@ -92,6 +98,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
+	if (identity.main === true) picked.main = true;
 	return picked;
 }
 
@@ -105,6 +112,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 		if (typeof field === "string") identity[key] = field;
 	}
 	if (value.pinned === true) identity.pinned = true;
+	if (value.main === true) identity.main = true;
 	return identity;
 }
 
@@ -224,6 +232,36 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
  *  `EPERM`/`EBUSY`，裸 `rmSync` 会把"删掉了"报成失败。 */
 export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
 	removeSyncWithRetries(botDir(id, agentDir));
+}
+
+/**
+ * 把 `id` 设为主 bot，或清掉主 bot 标记。
+ *
+ * 主 bot 是**全库唯一**的事实：面板默认进入它，导流也从它出发。两次写入
+ * 合并在这里而不是交给调用方，是因为「设 A 为主」必然要清掉 B 的标记，
+ * 分两步做会让另一个窗口在一瞬间看到两个主 bot。
+ *
+ * 清标记（`main: false`）只动目标自己；设标记时其余每个带 `main` 的 bot
+ * 都重写一次。整目录列举 + 逐份读写在十几个 bot 的量级上足够快，换来的是
+ * 不需要维护一份"谁是主"的索引文件——索引会与 `bot.json` 分叉。
+ */
+export function setMainBot(id: string, main: boolean, agentDir: string = getAgentDir()): void {
+	const target = readBot(id, agentDir);
+	// Clearing an unknown bot is an answer, not an error: a panel can drop a
+	// mark another window already removed. Only promoting needs a bot to exist.
+	if (!target) {
+		if (!main) return;
+		throw new Error(`unknown bot "${id}"`);
+	}
+	if (!main) {
+		if (target.main === true) writeBot({ ...target, main: false }, agentDir);
+		return;
+	}
+	for (const bot of listBots(agentDir)) {
+		if (bot.id === id) continue;
+		if (bot.main === true) writeBot({ ...bot, main: false }, agentDir);
+	}
+	writeBot({ ...target, main: true }, agentDir);
 }
 
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */

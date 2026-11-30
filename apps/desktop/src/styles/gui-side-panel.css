@@ -524,6 +524,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 0 var(--gui-side-panel-inset) 8px;
 }
 
+/* No tiles and no drag: the row is a drop target with nothing to show. It stays
+ * in the DOM — it is the only way to pin by dragging — but takes no space. */
+.gui-bot-tiles--empty {
+	display: none;
+}
+
+/* …except while a pinning drop is in flight, when the target has to exist. */
+.gui-bot-tiles--empty.gui-bot-tiles--armed {
+	display: flex;
+}
+
 .gui-bot-tile {
 	position: relative;
 	display: flex;
@@ -566,14 +577,71 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* The pin mark sits ON the tile, so the gesture that created this section is
- * visible where its result is. */
-.gui-bot-tile-pin {
+ * visible where its result is. The main bot's mark takes the accent because it
+ * answers a different question ("this is the default") than a pin does. */
+.gui-bot-tile-badge {
 	position: absolute;
 	top: 6px;
 	right: 8px;
-	color: var(--color-accent);
+	color: var(--color-text-muted);
 	font-size: 10px;
 	line-height: 1;
+}
+
+.gui-bot-tile-badge--main {
+	color: var(--color-accent);
+	/* One step up from a pin: the main bot is a role, not a bookmark. */
+	font-size: 12px;
+}
+
+/* A drop zone lights up only while a drag it would accept is in flight, so the
+ * zone never reads as decoration on a still panel. */
+.gui-bot-tiles--over {
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-bot-tiles--armed {
+	align-items: flex-start;
+}
+
+/* The slot the dragged card lands in. It spans the row rather than taking one
+ * tile's cell: the reference draws a wide dashed tray, and a 95px cell that
+ * wraps to a second row would read as a broken grid instead of a target. */
+.gui-bot-tiles-slot {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	justify-content: center;
+	height: 92px;
+	border: 1px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
+	border-radius: var(--radius-xl);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 14px;
+	text-align: center;
+	padding: 0 8px;
+}
+
+.gui-bot-tiles--over .gui-bot-tiles-slot {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+/* The source card stays visible but recedes, so the person can see where it
+ * came from while it is in flight. */
+.gui-bot-tile--dragging,
+.gui-bot-row--dragging {
+	opacity: 0.4;
+}
+
+/* The list is the drop target that UNPINS. It carries its highlight on the
+ * section rather than on a row, because the drop is about the list as a whole
+ * — this panel keeps no order of its own to drop between. */
+.gui-bot-list--over {
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 
 /* The head holds one glyph, so it aligns to the trailing edge like a toolbar. */
@@ -765,6 +833,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-side-panel-row:hover {
 	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
+}
+
+/* A row that is a `div` (the bot lane's, whose action buttons may not nest
+ * inside a button) gets no focus ring from the browser, so it draws the host's
+ * own — the same accent ring the tier-1 rail uses. */
+.gui-side-panel-row:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 60%, transparent);
 }
 
 .gui-side-panel-row--active,

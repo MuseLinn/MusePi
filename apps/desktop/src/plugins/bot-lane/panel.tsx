@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import { withViewTransition } from "../../lib/view-transition";
@@ -110,24 +110,73 @@ export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promi
 }
 
 /**
- * Working bots first, then pinned ones, each run keeping the daemon's order.
+ * Make a bot the main bot, or drop the mark.
+ *
+ * Same reason as {@link pinBot} for having its own route: the mark is a boolean
+ * fact, and `bot.upsert` replacing the record is what would lose it. The daemon
+ * enforces "one main at a time", so this never has to clear another bot.
+ */
+export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Promise<void> {
+	await rpc.request("bot.main", { id: botId, main });
+}
+
+/** The drag payload's own MIME type: a text drag from another app must not be
+ *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
+export const BOT_DRAG_TYPE = "application/x-musepi-bot";
+
+/** The two zones a bot can be dropped into. `tiles` pins; `list` unpins. */
+export type BotDropZone = "tiles" | "list";
+
+/**
+ * What dropping a bot into `zone` changes, or `null` when it changes nothing.
+ *
+ * Pinning is a toggle the zone owns, not a reorder: this panel keeps no saved
+ * order of its own (the daemon lists by id), so the only distinction a drag can
+ * make is "reach for this one" versus "leave it in the list". The main bot is
+ * excluded in both directions — it is drawn as a tile whether or not it is
+ * pinned, so a drop on it could only look like it did nothing.
+ */
+export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "main">): boolean | null {
+	if (bot.main === true) return null;
+	const pinned = bot.pinned === true;
+	if (zone === "tiles") return pinned ? null : true;
+	return pinned ? false : null;
+}
+
+/**
+ * Working bots first, then the main bot, then pinned ones, each run keeping the
+ * daemon's order.
  *
  * A stable partition chain, not a sort: the host already orders by recency and
- * re-sorting would move a bot the user just touched. "Working" outranks
- * "pinned" because it is a fact about NOW — a bot mid-turn is why the person
- * opened this panel — while a pin is a preference about which bot they reach
- * for. The reference clients float active bots for the same reason.
+ * re-sorting would move a bot the user just touched. "Working" outranks "main"
+ * because it is a fact about NOW — a bot mid-turn is why the person opened this
+ * panel — while being the main bot is a stable fact about which one they reach
+ * for first. Pinned comes last of the three because a pin is a bookmark, not an
+ * office.
  */
 export function pinFirst(bots: readonly BotRow[]): BotRow[] {
 	const working: BotRow[] = [];
+	const main: BotRow[] = [];
 	const pinned: BotRow[] = [];
 	const rest: BotRow[] = [];
 	for (const bot of bots) {
 		if (bot.activity?.working === true) working.push(bot);
+		else if (bot.main === true) main.push(bot);
 		else if (bot.pinned === true) pinned.push(bot);
 		else rest.push(bot);
 	}
-	return [...working, ...pinned, ...rest];
+	return [...working, ...main, ...pinned, ...rest];
+}
+
+/**
+ * The bots that get a tile: the main one and every pinned one.
+ *
+ * The reference client's `withPrimaryTile` lifts the chief out of whatever list
+ * it was in and draws it as the first tile; a bot that is both main and pinned
+ * therefore appears once, as the main tile, not twice.
+ */
+export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
+	return ordered.filter(bot => bot.main === true || bot.pinned === true);
 }
 
 export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
@@ -140,6 +189,15 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 *  exists to open it. A flag keyed by id, not a timestamp. */
 	const [startedBotId, setStartedBotId] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
+	/** The bot currently being dragged, so the source row can dim and the two
+	 *  drop zones can highlight only while a drag is real. */
+	const [draggingId, setDraggingId] = useState<string | null>(null);
+	/** Which zone the pointer is over, or null. A zone only lights up for a drop
+	 *  that would change something — see {@link dropPinChange}. */
+	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
+	/** Set once the panel has chosen a default, so a later poll that briefly
+	 *  lacks the main bot does not re-run the choice and yank the user away. */
+	const landed = useRef(false);
 	const { prompt } = usePrompt();
 
 	// One poll loop owns the list: the first read and every refresh share the
@@ -181,6 +239,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	useEffect(() => {
 		if (selectedId === null || bots === null) return;
 		if (!bots.some(bot => bot.id === selectedId)) setSelectedId(null);
+	}, [bots, selectedId]);
+
+	// Land on the main bot once, when the panel first has rows. Selecting it is
+	// not opening it: the person asked for the lane, not for a conversation, so
+	// the row is marked current and the face is shown — the click is still
+	// theirs to make. `landed` keeps a later poll from re-choosing after the
+	// user has deliberately selected someone else (or cleared the selection).
+	useEffect(() => {
+		if (landed.current || bots === null || bots.length === 0) return;
+		landed.current = true;
+		const main = bots.find(bot => bot.main === true);
+		if (main && selectedId === null) setSelectedId(main.id);
 	}, [bots, selectedId]);
 
 	/** The rows the search keeps. Matching the activity too, not only the name:
@@ -246,24 +316,25 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	}, [rpc, busy, prompt]);
 
 	/**
-	 * Toggle the pin.
+	 * Set the pin to an explicit value.
 	 *
 	 * Its own RPC, not a field on `bot.upsert`: an upsert writes exactly what it
 	 * is handed, so routing this through the identity would make every pin a
 	 * full replace and every rename a chance to drop the flag.
+	 *
+	 * Explicit rather than a toggle because a drop already knows which zone it
+	 * landed in: flipping there would pin a bot the user dragged out of the
+	 * tile row if the row's mark was stale. The face is named only for the
+	 * gesture that moves it, so an unrelated list change never animates as if
+	 * the bot had been pinned.
 	 */
-	const pin = useCallback(
-		async (target: BotRow): Promise<void> => {
+	const setPinned = useCallback(
+		async (target: BotRow, pinned: boolean): Promise<void> => {
 			if (!rpc || busy) return;
+			if ((target.pinned === true) === pinned) return;
 			setBusy(true);
 			try {
-				const pinned = target.pinned !== true;
 				await pinBot(rpc, target.id, pinned);
-				// The face is the same object before and after, so the browser can
-				// carry it from the row's 28px slot to the tile's 60px one instead
-				// of swapping two pictures. Named only for the gesture that moves
-				// it: a name left on the element would make an unrelated list
-				// change animate as if the bot had been pinned.
 				const face = document.querySelector<HTMLElement>(`[data-bot-face="${target.id}"]`);
 				const name = `bot-face-${target.id}`;
 				face?.style.setProperty("view-transition-name", name);
@@ -280,6 +351,99 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			}
 		},
 		[rpc, busy],
+	);
+
+	/**
+	 * Make this bot the main one, or drop the mark.
+	 *
+	 * The daemon keeps exactly one main bot, so setting one here also clears the
+	 * previous mark — the reload below is what brings that other row back to the
+	 * list instead of leaving two tiles claiming to be first.
+	 */
+	const setMain = useCallback(
+		async (target: BotRow, main: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.main === true) === main) return;
+			setBusy(true);
+			try {
+				await setMainBot(rpc, target.id, main);
+				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, main } : { ...bot, main: undefined })) ?? null);
+				// Another bot's mark was cleared on disk; only a re-read knows which.
+				setReloadToken(token => token + 1);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Drag plumbing shared by the tiles and the rows.
+	 *
+	 * Both zones accept the same payload, and the zone decides the value — the
+	 * drop is `pin(id, true)` above and `pin(id, false)` below. Keyboard users
+	 * reach the same two states through the row's pin verb, so a drag is a
+	 * shortcut here, never the only route (the reference clients do the same).
+	 */
+	const dragProps = useCallback(
+		(bot: BotRow): Record<string, unknown> => {
+			const movable = rpc !== null && rpc !== undefined && !busy && bot.main !== true;
+			if (!movable) return {};
+			return {
+				draggable: true,
+				onDragStart: (event: DragEvent<HTMLElement>) => {
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
+					setDraggingId(bot.id);
+				},
+				onDragEnd: () => {
+					setDraggingId(null);
+					setDropZone(null);
+				},
+			};
+		},
+		[rpc, busy],
+	);
+
+	const zoneProps = useCallback(
+		(zone: BotDropZone): Record<string, unknown> => {
+			const accepts = (event: DragEvent<HTMLElement>): BotRow | null => {
+				if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return null;
+				const bot = (bots ?? []).find(candidate => candidate.id === draggingId);
+				if (!bot || dropPinChange(zone, bot) === null) return null;
+				return bot;
+			};
+			return {
+				onDragOver: (event: DragEvent<HTMLElement>) => {
+					if (!accepts(event)) return;
+					// Preventing the default is what makes this element a drop
+					// target at all; a zone that did not accept the payload leaves
+					// the browser's own "not allowed" cursor in place.
+					event.preventDefault();
+					event.dataTransfer.dropEffect = "move";
+					setDropZone(zone);
+				},
+				onDragLeave: (event: DragEvent<HTMLElement>) => {
+					// `dragleave` also fires when the pointer crosses a child, so the
+					// zone is cleared only when it truly left: a related target
+					// still inside this element is not a departure.
+					if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+					setDropZone(null);
+				},
+				onDrop: (event: DragEvent<HTMLElement>) => {
+					const bot = accepts(event);
+					setDropZone(null);
+					setDraggingId(null);
+					if (!bot) return;
+					event.preventDefault();
+					const pinned = dropPinChange(zone, bot);
+					if (pinned !== null) void setPinned(bot, pinned);
+				},
+			};
+		},
+		[bots, draggingId, setPinned],
 	);
 
 	const create = useCallback(async (): Promise<void> => {
@@ -340,58 +504,99 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			);
 		}
 		const ordered = pinFirst(visible);
-		const tiles = ordered.filter(bot => bot.pinned === true);
-		const rows = ordered.filter(bot => bot.pinned !== true);
+		const tiles = tiledBots(ordered);
+		const rows = ordered.filter(bot => !tiles.includes(bot));
+		// Only offer a pin zone while a draggable bot is in flight: an empty
+		// dashed box on a still panel is chrome for a gesture nobody started.
+		const drag = draggingId === null ? null : ((bots ?? []).find(bot => bot.id === draggingId) ?? null);
+		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
 		return (
 			<>
-				{/* Pinned bots as tiles above the list, the reference's shape: a
-				 *  large face in a 95×92 tile says "these are the ones I reach
-				 *  for" far faster than a star on a row, and it keeps them out of
-				 *  the list's own order. The pin mark sits on the tile so the
-				 *  gesture that put it there is visible. */}
-				{tiles.length > 0 && (
-					<div className="gui-bot-tiles" role="group" aria-label={t("agents.botsPinned")}>
-						{tiles.map(bot => (
-							<button
-								key={bot.id}
-								type="button"
-								className="gui-bot-tile"
-								data-bot-id={bot.id}
-								data-bot-tile="true"
-								title={bot.name}
-								aria-label={bot.name}
-								onClick={() => {
-									setSelectedId(bot.id);
-									void openBot(bot);
-								}}
-							>
-								<span className="gui-bot-tile-face" data-bot-face={bot.id}>
-									<PunkAvatar size={60} seed={bot.id} />
+				{/* Tiles: the main bot first, then the pinned ones, the reference's
+				 *  shape — a 95×92 face says "these are the ones I reach for" far
+				 *  faster than a star on a row. The main bot is in this row even
+				 *  when it is not pinned, because being the default IS the reason
+				 *  it is reachable without reading. */}
+				{/* The tile row is ALWAYS in the DOM: it is the drop target that
+				 *  pins, so a lane whose bots are all in the list would otherwise
+				 *  have nowhere to drag one to. Empty it collapses to nothing —
+				 *  except during a drag, when it comes back to receive the drop. */}
+				<div
+					className={`gui-bot-tiles${tiles.length === 0 ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
+					role="group"
+					aria-label={t("agents.botsPinned")}
+					data-bot-zone="tiles"
+					{...zoneProps("tiles")}
+				>
+					{tiles.map(bot => (
+						<button
+							key={bot.id}
+							type="button"
+							className={`gui-bot-tile${draggingId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
+							data-bot-id={bot.id}
+							data-bot-tile={bot.main === true ? "main" : "pinned"}
+							title={bot.name}
+							aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
+							aria-current={bot.id === selectedId ? "true" : undefined}
+							{...dragProps(bot)}
+							onClick={() => {
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+						>
+							<span className="gui-bot-tile-face" data-bot-face={bot.id}>
+								<PunkAvatar size={60} seed={bot.id} />
+							</span>
+							<span className="gui-bot-tile-name">{bot.name}</span>
+							{/* The mark says WHY this one is up here: a crown for the
+							 *  default bot, a pin for a bookmark. Both are states, so
+							 *  they stay visible without hovering — only the main
+							 *  tile's crown is load-bearing enough to draw. */}
+							{bot.main === true ? (
+								<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
+									◎
 								</span>
-								<span className="gui-bot-tile-name">{bot.name}</span>
-								<span className="gui-bot-tile-pin" aria-hidden="true">
+							) : (
+								<span className="gui-bot-tile-badge" aria-hidden="true">
 									★
 								</span>
-							</button>
-						))}
-					</div>
-				)}
-				<div className="gui-side-panel-section" role="tablist" aria-label={t("agents.botsTitle")}>
+							)}
+						</button>
+					))}
+					{canPin && <div className="gui-bot-tiles-slot">{t("agents.botsDropToPin")}</div>}
+				</div>
+				<div
+					className={`gui-side-panel-section${dropZone === "list" ? " gui-bot-list--over" : ""}`}
+					role="tablist"
+					aria-label={t("agents.botsTitle")}
+					data-bot-zone="list"
+					{...zoneProps("list")}
+				>
 				<div className="gui-side-panel-section-title">
 					<span>{t("agents.botsTitle")}</span>
 					<span className="gui-side-panel-count">{bots.length}</span>
 				</div>
 				{rows.map(bot => (
-					<button
+					<div
 						key={bot.id}
-						type="button"
 						role="tab"
+						tabIndex={0}
 						data-bot-id={bot.id}
 						data-pinned={bot.pinned === true ? "true" : undefined}
 						aria-selected={bot.id === selectedId}
-						className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}`}
+						className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
 						title={bot.activity?.text}
+						{...dragProps(bot)}
 						onClick={() => {
+							setSelectedId(bot.id);
+							void openBot(bot);
+						}}
+						// A div cannot lean on the browser's own activation, so the
+						// two keys that activate a button are handled here — the row
+						// behaves as the tab it claims to be.
+						onKeyDown={event => {
+							if (event.key !== "Enter" && event.key !== " ") return;
+							event.preventDefault();
 							setSelectedId(bot.id);
 							void openBot(bot);
 						}}
@@ -417,8 +622,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						{/* Row verbs, revealed on hover or keyboard focus: the
 						 *  reference keeps a bot row to two lines and puts its
 						 *  actions here rather than in a toolbar above the list.
-						 *  A pinned row's star stays visible always, because it is
-						 *  a state of the row, not an action to take. */}
+						 *  They are also the keyboard route to both drag zones, so
+						 *  the gesture is never the only way to pin or promote. */}
 						<span className="gui-bot-row-verbs">
 							<button
 								type="button"
@@ -431,10 +636,26 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								onClick={event => {
 									event.stopPropagation();
 									setSelectedId(bot.id);
-									void pin(bot);
+									void setPinned(bot, bot.pinned !== true);
 								}}
 							>
 								{bot.pinned === true ? "★" : "☆"}
+							</button>
+							<button
+								type="button"
+								className="gui-bot-row-verb"
+								data-bot-action="main"
+								aria-pressed={bot.main === true}
+								aria-label={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+								title={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+								disabled={rpc === null || rpc === undefined || busy}
+								onClick={event => {
+									event.stopPropagation();
+									setSelectedId(bot.id);
+									void setMain(bot, bot.main !== true);
+								}}
+							>
+								◎
 							</button>
 							<button
 								type="button"
@@ -459,7 +680,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								★
 							</span>
 						) : null}
-					</button>
+					</div>
 				))}
 				</div>
 			</>

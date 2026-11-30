@@ -204,3 +204,55 @@ describe("BotService pinning", () => {
 		expect(() => service.pin({ id: "nobody", pinned: true })).toThrow(/unknown bot/);
 	});
 });
+
+describe("BotService main bot", () => {
+	it("marks one bot main and clears any other, so the lane always has a single default", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.main({ id: "marvin", main: true });
+		expect(readBot("marvin", agentDir)?.main).toBe(true);
+		// A second promotion replaces the first in the SAME write: the panel
+		// reads one list, so two mains would show as two tiles claiming to be first.
+		service.main({ id: "trillian", main: true });
+		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
+		expect(readBot("trillian", agentDir)?.main).toBe(true);
+	});
+
+	it("leaves the pin flag alone when the main mark moves", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.pin({ id: "marvin", pinned: true });
+		service.main({ id: "marvin", main: true });
+		// Two independent facts: the main bot may also be pinned, and clearing
+		// one must not silently clear the other.
+		expect(readBot("marvin", agentDir)).toMatchObject({ main: true, pinned: true });
+		service.main({ id: "marvin", main: false });
+		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
+		expect(readBot("marvin", agentDir)?.pinned).toBe(true);
+	});
+
+	it("keeps both flags across an upsert that only renames", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.pin({ id: "marvin", pinned: true });
+		service.main({ id: "marvin", main: true });
+		// The rename path sends the whole identity it read; the service still
+		// carries the stored flags, so a client that projected it cannot lose them.
+		service.upsert({ id: "marvin", name: "Marvin 2" });
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin 2", pinned: true, main: true });
+	});
+
+	it("refuses a non-boolean and an unknown bot it is asked to promote", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.main({ id: "marvin", main: "yes" })).toThrow(/boolean/);
+		expect(() => service.main({ id: "nobody", main: true })).toThrow(/bot\.main: unknown bot/);
+		// Clearing an unknown bot is not an error: a panel may clear a mark
+		// another window already dropped.
+		expect(service.main({ id: "nobody", main: false })).toEqual({ ok: true, main: false });
+	});
+});

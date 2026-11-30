@@ -3,11 +3,12 @@
  *
  * Seam:
  * - Input: `bot.list` (`{}`), `bot.get` / `bot.delete` (`{ id }`), `bot.upsert`
- *   (one `BotIdentity`-shaped object). The four methods forward to the bot
- *   store under `<agentDir>/bots/` (`listBots` / `readBot` / `writeBot` /
- *   `deleteBot`). Only delete reaches the daemon session host, through the two
- *   calls {@link BotServiceDeps} declares — the bot's own session and the
- *   host's tear-down.
+ *   (one `BotIdentity`-shaped object), `bot.pin` / `bot.main` (one flag each).
+ *   The methods forward to the bot store under `<agentDir>/bots/`
+ *   (`listBots` / `readBot` / `writeBot` / `deleteBot` / `setMainBot`). Only
+ *   delete reaches the daemon session host, through the two calls
+ *   {@link BotServiceDeps} declares — the bot's own session and the host's
+ *   tear-down.
  * - Output: `BotIdentity[]` for list, `BotIdentity | null` for get, `{ ok: true }`
  *   for upsert, `{ ok: boolean }` for delete. Nothing is broadcast: the panel
  *   that owns the bot list polls it, and the lane's only cross-cutting surface
@@ -52,6 +53,7 @@ import {
 	OPTIONAL_BOT_FIELDS,
 	readBot,
 	resolveBotWorkspace,
+	setMainBot,
 	writeBot,
 } from "../../bots/store";
 import type { DaemonService } from "./types";
@@ -121,6 +123,7 @@ export class BotService implements DaemonService {
 		"bot.get": "get",
 		"bot.upsert": "upsert",
 		"bot.pin": "pin",
+		"bot.main": "main",
 		"bot.delete": "delete",
 	} as const;
 
@@ -151,7 +154,15 @@ export class BotService implements DaemonService {
 
 	upsert(params: Record<string, unknown> = {}): { ok: true } {
 		const agentDir = this.#dir();
-		writeBot(toUpsertIdentity("bot.upsert", params, agentDir), agentDir);
+		const identity = toUpsertIdentity("bot.upsert", params, agentDir);
+		// Boolean flags belong to `bot.pin` / `bot.main`, so an upsert carries the
+		// stored ones over instead of clearing them: this route REPLACES the
+		// identity's own fields, and a rename that dropped the star (or the main
+		// mark) would make two gestures silently interact.
+		const stored = readBot(identity.id, agentDir);
+		if (stored?.pinned === true) identity.pinned = true;
+		if (stored?.main === true) identity.main = true;
+		writeBot(identity, agentDir);
 		return { ok: true };
 	}
 
@@ -171,6 +182,29 @@ export class BotService implements DaemonService {
 		if (!current) throw new Error(`bot.pin: unknown bot "${botId}"`);
 		writeBot({ ...current, pinned: params.pinned }, agentDir);
 		return { ok: true, pinned: params.pinned };
+	}
+
+	/**
+	 * Make a bot the main bot, or drop that mark.
+	 *
+	 * Its own route for the same reason as {@link pin}: `bot.upsert` replaces the
+	 * whole record, so a rename that did not resend `main` would clear it. The
+	 * uniqueness rule ("a second main replaces the first") lives in
+	 * `setMainBot`, not here — one place writes the flag.
+	 *
+	 * Setting `true` on an unknown id is an error; setting `false` on one is not,
+	 * because a panel can clear a mark another window already dropped.
+	 */
+	main(params: { id?: unknown; main?: unknown } = {}): { ok: true; main: boolean } {
+		const botId = assertBotId("bot.main", params.id);
+		if (typeof params.main !== "boolean") throw new Error("bot.main: main must be a boolean");
+		const agentDir = this.#dir();
+		try {
+			setMainBot(botId, params.main, agentDir);
+		} catch (error) {
+			throw new Error(`bot.main: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		return { ok: true, main: params.main };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {
