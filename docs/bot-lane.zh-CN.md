@@ -49,7 +49,7 @@ lang: zh-CN
 
 `<agentDir>` 是 agent 数据目录（`~/<PI_CONFIG_DIR 或 .musepi>/agent`，`PI_CODING_AGENT_DIR` 整体覆盖它）。目录名就是身份——每次读写都以调用方给的 id 为准，`bot.json` 里的 `id` 只是副本。id 是单段路径字符 `A-Za-z0-9._-` 且不许以点开头，所以 id 指不到 `bots/` 之外。
 
-`bot.json` 里有 `id`、`name`，以及可选的 `avatar`、`color`、`preset`、`model`、`memoryBank`、`workspace`。`model` 与会话自己的模型字段同一套 `provider/id:effort` 拼写。三份 markdown 逐份读，缺哪份哪份是空串，所以改一份不会牵动另外两份。
+`bot.json` 里有 `id`、`name`，以及可选的 `avatar`、`color`、`preset`、`model`、`workspace`。`model` 与会话自己的模型字段同一套 `provider/id:effort` 拼写。三份 markdown 逐份读，缺哪份哪份是空串，所以改一份不会牵动另外两份。
 
 `preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；三个人格 markdown **确实会被装配**：bot 会话把三份文件合成一个 section 追加到 system prompt，顺序是 `SOUL`、`USER`、`IDENTITY`，排在桌面界面说明之后。空文件不产生标题，读不出来的人格整段省略而不是让会话失败。
 
@@ -141,6 +141,12 @@ lang: zh-CN
 | `groups.deciderEndpoint` | 支持 JEV `/systemone` 或 OpenAI `/decisions` 的网关。密钥来自 `MUSEPI_DECIDER_KEY`，因为凭证不该写进纯文本的设置文件。 |
 
 两者都填时端点优先——在那台机器上配了网关的人，期望用的是它，而不是 shell 恰好导出的值。两个都不填也是合法状态：`auto` 直接走回落，三条确定性规则从不查它们。
+
+## 对话里的过程
+
+bot 的对话读起来是一段聊天，不是一份执行日志，所以它的工具步骤默认收起——和 workbench 相反，那里工具调用就是工作本身。这条车道的开关是 `display.hideToolActivity.bot`（外观 → 显示，和 workbench 自己那个并排），默认收起；关掉它就能看到步骤，想跟进 bot 做了什么的人可以打开。
+
+失败的调用无论开关如何都会显示。这条规则在 `toolRowHidden` 里，不是偏好设置：把失败藏起来会把一个坏掉的步骤变成沉默，而那正是用户最需要知道的事。
 
 ## 消息排版
 

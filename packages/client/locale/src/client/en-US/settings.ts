@@ -4578,6 +4578,9 @@ export const settings = {
 	"Enable OpenRouter's web-search plugin": "Enable OpenRouter's web-search plugin",
 	"Enable Prewalk": "Enable Prewalk",
 	Groups: "Groups",
+	"Hide Tool Activity in Bot Chats": "Hide Tool Activity in Bot Chats",
+	"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.":
+		"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.",
 	"Room decision model": "Room decision model",
 	"Room decision endpoint": "Room decision endpoint",
 	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":

@@ -1532,6 +1532,21 @@ export const SETTINGS_SCHEMA = {
 			description: "Hide model-initiated tool calls and results from the transcript",
 		},
 	},
+	"display.hideToolActivity.bot": {
+		type: "boolean",
+		// A bot's conversation is the product and its process is noise, so this
+		// lane hides by default — the opposite of the workbench above. The key
+		// existed in the transcript's own preferences before the setting did, so
+		// the lane was permanently hidden with no way to turn the process on.
+		default: true,
+		ui: {
+			tab: "appearance",
+			group: "Display",
+			label: "Hide Tool Activity in Bot Chats",
+			description:
+				"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.",
+		},
+	},
 
 	"display.showTokenUsage": {
 		type: "boolean",

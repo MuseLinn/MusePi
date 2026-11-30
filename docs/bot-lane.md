@@ -48,9 +48,9 @@ A bot is a directory under the agent data dir:
 
 `<agentDir>` is the agent data directory (`~/<PI_CONFIG_DIR or .musepi>/agent`; `PI_CODING_AGENT_DIR` overrides it outright). The directory name is the identity — every read and write goes through the requested id, and the `id` inside `bot.json` is a copy. An id is one path segment of `A-Za-z0-9._-` and may not start with a dot, so an id can never point outside `bots/`.
 
-`bot.json` carries `id` and `name`, plus the optional `avatar`, `color`, `preset`, `model`, `memoryBank` and `workspace`. `model` uses the same `provider/id:effort` spelling as a session's own model field. The three markdown files are read one at a time and a missing file reads as an empty string, so editing one never disturbs the others.
+`bot.json` carries `id` and `name`, plus the optional `avatar`, `color`, `preset`, `model` and `workspace`. `model` uses the same `provider/id:effort` spelling as a session's own model field. The three markdown files are read one at a time and a missing file reads as an empty string, so editing one never disturbs the others.
 
-`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `memoryBank`, `avatar` or `color`. The three persona markdown files ARE assembled: a bot session appends them to its system prompt as one section, `SOUL` then `USER` then `IDENTITY`, after the desktop interface note. A blank file contributes no heading, and a persona that cannot be read contributes nothing rather than failing the session.
+`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `avatar` or `color` (it does apply `preset` and `workspace`, which the session needs to exist at all). The three persona markdown files ARE assembled: a bot session appends them to its system prompt as one section, `SOUL` then `USER` then `IDENTITY`, after the desktop interface note. A blank file contributes no heading, and a persona that cannot be read contributes nothing rather than failing the session.
 
 ### Writing an identity
 
@@ -93,6 +93,12 @@ A row counts as a bot row only when `kind` and `owner.kind` agree. A half-marked
 Rows whose `owner.kind` is `bot` are excluded from project grouping and from the implicit-project backfill that turns known session directories into projects. A bot pointed at a project directory therefore does not appear inside that project, and its workspace does not become a project of its own.
 
 ## The transcript's lane
+
+A bot conversation reads as a chat, not as a run log, so its tool steps are hidden by default — the opposite of the workbench, whose tool calls ARE the work. The lane's switch is `display.hideToolActivity.bot` (Appearance → Display, beside the workbench's own), defaulting to hidden; turning it off shows the steps for anyone who wants to follow what the bot did.
+
+A failed call is shown either way. That rule lives in `toolRowHidden` and is not a preference: hiding a failure turns a broken step into silence, which is exactly the fact a person needs.
+
+
 
 `Transcript` takes `lane?: "workbench" | "bot"` (default `workbench`); the host passes `toolLaneOf(agentRole)` from the row it is rendering. The two lanes answer the tool-activity question differently, because a coding session's tool calls are its content while a bot's are its process:
 

@@ -792,6 +792,7 @@ export function ChatView({
 						"colorBlindMode",
 						"display.smoothStreaming",
 						"display.hideToolActivity",
+						"display.hideToolActivity.bot",
 						"display.showTokenUsage",
 						"display.collapseCompacted",
 						"display.liveActivityRows",
@@ -4059,6 +4060,15 @@ export function ChatView({
 																	}
 																	hideToolActivity={
 																		displaySettings["display.hideToolActivity"] === true
+																	}
+																	/* The bot lane reads its OWN switch: its
+																	 * default is the opposite of the workbench's,
+																	 * so one key cannot answer for both. Unset
+																	 * keeps the lane's own hidden default. */
+																	hideBotToolActivity={
+																		displaySettings["display.hideToolActivity.bot"] === undefined
+																			? undefined
+																			: displaySettings["display.hideToolActivity.bot"] === true
 																	}
 																	/* The lane comes from the daemon's listing row
 																	 * (`agentRole`, read by `useAgentIdentity`): a bot

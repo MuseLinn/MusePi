@@ -2597,7 +2597,10 @@ export const settings = {
 	"Enable Git Integration": "启用 Git 集成",
 	"Enable OpenRouter's web-search plugin": "启用 OpenRouter 的网络搜索插件",
 	"Enable Prewalk": "启用预走",
-	"Groups": "群聊",
+	Groups: "群聊",
+	"Hide Tool Activity in Bot Chats": "bot 对话中隐藏工具过程",
+	"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.":
+		"bot 的对话读起来是一段聊天，所以它的步骤默认收起。想看它做了什么就打开；失败的调用无论哪种情况都会显示。",
 	"Room decision model": "房间决策模型",
 	"Room decision endpoint": "房间决策端点",
 	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":

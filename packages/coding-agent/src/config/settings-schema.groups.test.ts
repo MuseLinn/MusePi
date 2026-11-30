@@ -49,3 +49,31 @@ describe("group decision settings", () => {
 		}
 	});
 });
+
+/**
+ * The bot lane's own tool-activity switch.
+ *
+ * `tool-activity-policy.ts` has read `display.hideToolActivity.bot` since the
+ * lane was introduced, and the transcript has accepted it as a prop all along —
+ * but no setting ever carried it, so the lane was permanently hidden and the
+ * key could never be set. That is the shape of a defect this test exists for:
+ * a preference the renderer honours and the app cannot reach.
+ */
+describe("the bot lane's tool activity switch", () => {
+	it("exists as an appearance setting whose default is the lane's own", async () => {
+		const { SETTINGS_SCHEMA } = await import("../config/settings-schema");
+		const entry = (
+			SETTINGS_SCHEMA as Record<string, { type?: string; default?: unknown; ui?: Record<string, unknown> }>
+		)["display.hideToolActivity.bot"];
+		expect(entry !== undefined).toBe(true);
+		expect(entry?.type).toBe("boolean");
+		// Hidden unless the person asks: a bot conversation is the product.
+		expect(entry?.default).toBe(true);
+		expect(entry?.ui?.tab).toBe("appearance");
+		// One group with the workbench's switch, so the two opposites read as a
+		// pair rather than as two unrelated preferences.
+		expect(entry?.ui?.group).toBe("Display");
+		expect(typeof entry?.ui?.label).toBe("string");
+		expect(typeof entry?.ui?.description).toBe("string");
+	});
+});
