@@ -7,7 +7,9 @@
 	"musepi": {
 		"icon": "\u25a3",
 		"label": "MusePi Bot Lane",
-		"description": "Bot lane rail destination and second-tier panel: bot list, start chat and rename.",
-		"extensions": ["./index.ts"]
+		"description": "Bot lane rail destination and second-tier panel: the bot list, its pinned row, and each bot's settings.",
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }
