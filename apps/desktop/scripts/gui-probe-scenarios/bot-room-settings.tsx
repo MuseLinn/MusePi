@@ -289,6 +289,112 @@ const scenarios = {
 			hint: { "box.h": { min: 12 } },
 		},
 	},
+	// The controls are only worth having if pressing them reaches the daemon.
+	// A render-only probe could pass with a button that does nothing, so this
+	// presses a real one and reads what crossed the RPC boundary.
+	"bot-room-settings-actions": {
+		async render(root: HTMLElement) {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			// Mutable, like the daemon's own store: a toggle writes and the reply
+			// carries the whole CURRENT list. A mock that rebuilt from the seed each
+			// time made a second click undo the first one's effect — a defect in the
+			// test double, not in the pane.
+			let tasks = [
+				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+				{ id: "r2", name: "周五出周报", enabled: false, botId: "hagen", state: {} },
+			];
+			const monitor = (
+				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+					<RoomSettingsPane
+						rpc={
+							{
+								request: async (method: string, params?: unknown) => {
+									calls.push({ method, params });
+									if (method === "cron.list") return { tasks, runs: [] };
+									if (method === "cron.toggle") {
+										// Mirror the daemon: write, then reply with the whole
+										// current list, which the pane re-derives from.
+										const wanted = (params as { id?: string; enabled?: boolean }) ?? {};
+										tasks = tasks.map(task =>
+											task.id === wanted.id ? { ...task, enabled: wanted.enabled === true } : task,
+										);
+										return { tasks };
+									}
+									if (method === "cron.runNow") return { ok: true, tasks };
+									return room;
+								},
+							} as never
+						}
+						room={room}
+						bots={[
+							{ id: "hagen", name: "Hagen·统筹" },
+							{ id: "leo", name: "Leo·研发" },
+						]}
+						onClose={() => {}}
+						onOpenBot={() => {}}
+					/>
+					{/* The call log rides the DOM so `measure` can read it: a value on
+					 *  `window` lives in a different module scope than this bundle. */}
+					<output data-call-log hidden />
+				</div>
+			);
+			await mount(monitor, root);
+			const log = root.querySelector<HTMLElement>("[data-call-log]");
+			const flush = (): void => {
+				if (log) log.textContent = JSON.stringify(calls);
+			};
+
+			// Pause the running routine…
+			root.querySelector<HTMLElement>("[data-routine-id='r1'] [data-routine-action='toggle']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 60));
+			// …then resume the paused one, which is the same control in the other state.
+			root.querySelector<HTMLElement>("[data-routine-id='r2'] [data-routine-action='toggle']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 60));
+			// …and run one now.
+			root.querySelector<HTMLElement>("[data-routine-id='r2'] [data-routine-action='run']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 60));
+			flush();
+		},
+		async measure(body: ParentNode) {
+			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
+			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
+			const writes = calls.filter(call => call.method !== "cron.list");
+			// The states the reply re-derived into: r1 was on, r2 was paused.
+			const toggles = [...(body.querySelectorAll<HTMLElement>("[data-routine-id] [data-routine-action='toggle']") ?? [])];
+			return {
+				elements: {
+					hint: readElement(body.querySelector<HTMLElement>("[data-rule-hint='dm']") ?? null),
+				},
+				writes: writes.map(call => call.method),
+				// The exact parameter shape: an id and the DESIRED state, not a flip.
+				toggleParams: writes
+					.filter(call => call.method === "cron.toggle")
+					.map(call => call.params as { id?: string; enabled?: boolean }),
+				runParams: writes.filter(call => call.method === "cron.runNow").map(call => call.params as { id?: string }),
+				// After a real round trip, r1 must read paused and r2 resumed.
+				statesAfter: toggles.map(node => ({
+					id: node.closest<HTMLElement>("[data-routine-id]")?.dataset.routineId ?? "",
+					checked: node.getAttribute("aria-checked"),
+				})),
+			};
+		},
+		expect: {
+			// Pressing the controls has to reach the daemon: a render-only check
+			// passes on a button that does nothing.
+			writes: ["cron.toggle", "cron.toggle", "cron.runNow"],
+			toggleParams: [
+				{ id: "r1", enabled: false },
+				{ id: "r2", enabled: true },
+			],
+			runParams: [{ id: "r2" }],
+			// And the reply is re-derived, so the row's own state follows the write
+			// rather than staying as it was drawn.
+			statesAfter: [
+				{ id: "r1", checked: "false" },
+				{ id: "r2", checked: "true" },
+			],
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

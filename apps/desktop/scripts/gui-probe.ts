@@ -286,16 +286,31 @@ function captureSelector(source: string, scenario: string): string {
 /** Evaluate a scenario's own expectations against its measurement. */
 function checkExpectations(
 	expectations: Record<string, Record<string, unknown>> | null,
-	measured: { elements?: Record<string, Record<string, unknown>> } | null,
+	measured: { elements?: Record<string, Record<string, unknown>> } & Record<string, unknown> | null,
 ): string[] {
 	if (!expectations || !measured) return [];
 	const failures = [];
 	for (const [key, spec] of Object.entries(expectations)) {
-		const row = measured.elements?.[key];
-		if (!row) {
-			failures.push(`${key}: not measured`);
+		// A key names an element to inspect, OR a top-level scalar/list the
+		// scenario measured — a pressed button's recorded RPC calls are not an
+		// element, and demanding they be dressed up as one made behaviour
+		// unassertable. Element wins on a name collision, since that is the older
+		// contract and its `.box`/computed-style fields only exist there.
+		const element = measured.elements?.[key];
+		if (!element) {
+			if (!(key in measured)) {
+				failures.push(`${key}: not measured`);
+				continue;
+			}
+			// A plain value: compare structurally, since arrays and objects are the
+			// point here (a list of calls, the parameters each one carried).
+			const got = measured[key];
+			const ok =
+				typeof spec === "object" && spec !== null ? JSON.stringify(got) === JSON.stringify(spec) : got === spec;
+			if (!ok) failures.push(`${key}: expected ${JSON.stringify(spec)}, got ${JSON.stringify(got)}`);
 			continue;
 		}
+		const row = element;
 		for (const [property, want] of Object.entries(spec)) {
 			// `box` addresses the geometry; `box.h` its height. Everything else is
 			// a computed style or attribute already flattened onto the row.
