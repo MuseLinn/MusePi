@@ -70,11 +70,16 @@ function measureDialog(body: ParentNode) {
 			// the main bot); both are measured so a missing group is visible.
 			placement: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[0] ?? null),
 			hideRow: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[1] ?? null),
-			// The routines summary: only this bot's tasks, and it must not add an
-			// input — it is a read-only list, not another field.
+			// The routines summary: only this bot's tasks. It adds no text field —
+			// it is a list, not another identity field — but each row now carries
+			// its own pause and run controls.
 			routineIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-id]") ?? [])].map(
 				node => node.dataset.routineId ?? "",
 			),
+			routineActions: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-action]") ?? [])].map(node => ({
+				action: node.dataset.routineAction ?? "",
+				checked: node.getAttribute("aria-checked"),
+			})),
 		},
 		rows: rows.length,
 		inputs: inputs.length,

@@ -97,9 +97,13 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
-	/** The routines that belong to this bot. Read-only: the task center owns
-	 *  editing, and this dialog already carries the identity's own fields. */
+	/** The routines that belong to this bot. Editing stays in the task center;
+	 *  pausing and running are the two facts a person acts on from here, and
+	 *  both ride the routes the task center already uses. */
 	const [routines, setRoutines] = useState<RoutineView[]>([]);
+	/** A routine write is in flight. Separate from `busy` (the identity's own
+	 *  save): toggling a switch must not disable the whole dialog's Save. */
+	const [routineBusy, setRoutineBusy] = useState(false);
 	/** Not part of `dirty`: both write on their own. */
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
@@ -462,11 +466,45 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 				</div>
 
 				{/* The bot's routines, the reference's ScheduleSummary: what it does
-				 *  on a schedule, with the next run. Read-only — editing stays in
-				 *  the task center. */}
+				 *  on a schedule, with the next run. Pausing and running happen
+				 *  here; editing the task itself stays in the task center. */}
 				<div className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.groupRoutines")}</span>
-					<RoutineList routines={routines} emptyHint={t("agents.botRoutinesEmpty")} />
+					<RoutineList
+						routines={routines}
+						emptyHint={t("agents.botRoutinesEmpty")}
+						busy={routineBusy}
+						onToggle={(routine, enabled) => {
+							if (!rpc || !bot) return;
+							setRoutineBusy(true);
+							void rpc
+								.request("cron.toggle", { id: routine.id, enabled })
+								.then(raw => {
+									const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<
+										Record<string, unknown>
+									>;
+									setRoutines(routinesFor(tasks, [bot.id]));
+								})
+								.catch(error => {
+									pushActionToast({
+										kind: "error",
+										message: t("agents.groupRoutinesToggleFailed"),
+										details: errorText(error),
+									});
+								})
+								.finally(() => setRoutineBusy(false));
+						}}
+						onRunNow={routine => {
+							if (!rpc) return;
+							void rpc.request("cron.runNow", { id: routine.id }).catch(error => {
+								pushActionToast({
+									kind: "error",
+									message: t("agents.groupRoutinesRunFailed"),
+									details: errorText(error),
+								});
+							});
+						}}
+					/>
 					<span className="gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
 				</div>
 
