@@ -528,6 +528,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	justify-content: center;
 	gap: 12px 4px;
 	padding: 10px var(--gui-side-panel-inset) 16px;
+	/* The reference caps the tile grid at 40vh and lets it scroll: many pins
+	 * must not push the list — the reason the lane is open — off the pane. */
+	max-height: 40vh;
+	overflow-y: auto;
 }
 
 /* No tiles and no drag: the row is a drop target with nothing to show. It stays
