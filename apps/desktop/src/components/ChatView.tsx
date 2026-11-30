@@ -3303,12 +3303,13 @@ export function ChatView({
 	const [messageLayout, setMessageLayout] = useState<"bubble" | "flat">("flat");
 	const [bubbleWidth, setBubbleWidth] = useState(78);
 	const [flatWidth, setFlatWidth] = useState(88);
+	const [showThinking, setShowThinking] = useState(true);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
 		void rpc
 			.request<Record<string, unknown>>("settings.get", {
-				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth"],
+				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth", "chat.showThinking"],
 			})
 			.then(read => {
 				if (!alive) return;
@@ -3323,6 +3324,10 @@ export function ChatView({
 				if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
 				const flat = Number(values["chat.flatWidth"]);
 				if (Number.isFinite(flat)) setFlatWidth(Math.min(100, Math.max(40, flat)));
+				// The activity lane hides a bot's told reasoning, so a lane default
+				// is enough when nobody configured it: a room reads as a chat.
+				const thinking = values["chat.showThinking"];
+				setShowThinking(typeof thinking === "boolean" ? thinking : !isBotLane);
 			})
 			.catch(() => {
 				// An older daemon has no such keys; the lane default stands.
@@ -4005,6 +4010,7 @@ export function ChatView({
 																	lane={toolLaneOf(agentRole)}
 																	messageLayout={messageLayout}
 																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
+																	showThinking={showThinking}
 																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
 																	collapseCompacted={
 																		displaySettings["display.collapseCompacted"] === true

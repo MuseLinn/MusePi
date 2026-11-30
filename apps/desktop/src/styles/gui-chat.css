@@ -8973,3 +8973,14 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 .gui-transcript .tr-root[data-message-layout="flat"] .tr-body {
 	max-width: calc(var(--message-w, 88) * 1%);
 }
+
+/* ── Thinking visibility ────────────────────────────────────────────────
+ * `chat.showThinking` reaches the transcript as a data attribute on the root,
+ * the same carrier the layout uses: the thinking rows are mounted per entry
+ * and memoized, so deciding visibility here keeps one rule for every lane and
+ * costs no re-render. Hidden means absent, not collapsed — a collapsed row
+ * still tells the reader a thought happened, which is what the setting is for
+ * turning off. */
+.gui-transcript .tr-root[data-show-thinking="false"] .tr-think {
+	display: none;
+}

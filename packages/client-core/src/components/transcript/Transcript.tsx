@@ -17,8 +17,8 @@ function hapticTap(): void {
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-	createContext,
 	type CSSProperties,
+	createContext,
 	Fragment,
 	memo,
 	type ReactNode,
@@ -318,6 +318,8 @@ export interface TranscriptProps {
 	messageLayout?: "bubble" | "flat";
 	/** Column share a bubble (or flat text) may take, in percent. */
 	messageWidth?: number;
+	/** Whether a settled thought row is drawn. Unset keeps it visible. */
+	showThinking?: boolean;
 	/** How many recent rows a RUNNING turn keeps visible; earlier ones fold
 	 *  into a "+N more" line. 0 (default) = unlimited — watching the agent work
 	 *  is the transcript. */
@@ -1510,6 +1512,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		lane = "workbench",
 		messageLayout = "flat",
 		messageWidth,
+		showThinking,
 		liveActivityRows = 0,
 		sessionKey,
 		showTokenUsage = false,
@@ -3069,7 +3072,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// The stylesheet reads the cap as a custom property: a `calc()` on the
 		// body cannot see a data attribute, and inline max-width on the root
 		// would cap the whole column rather than the message.
-		style: typeof messageWidth === "number" ? ({ "--message-w": String(Math.round(messageWidth)) } as CSSProperties) : undefined,
+		...(showThinking === false ? { "data-show-thinking": "false" } : {}),
+		style:
+			typeof messageWidth === "number"
+				? ({ "--message-w": String(Math.round(messageWidth)) } as CSSProperties)
+				: undefined,
 	} as const;
 
 	return (
