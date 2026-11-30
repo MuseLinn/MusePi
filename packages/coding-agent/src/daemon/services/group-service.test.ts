@@ -158,6 +158,16 @@ describe("GroupService direct rooms", () => {
 		expect(room?.dm).toBe(true);
 		expect(room?.members.map(member => member.id)).toEqual(["hagen", "leo"]);
 	});
+
+	it("stores a direct room's members in one order whichever side starts it", () => {
+		// The person's own message in a two-person room is answered by the room's
+		// FIRST member, so the stored order is what decides the default responder.
+		// Created from the other end, an initiator-ordered pair would answer with
+		// "leo" here and "hagen" for the same chat started the other way round.
+		const service = new GroupService(seeded());
+		service.upsert({ id: "dm-rev", name: "Leo ↔ Hagen", memberIds: ["leo", "hagen"], dm: true });
+		expect(service.get({ id: "dm-rev" })?.memberIds).toEqual(["hagen", "leo"]);
+	});
 });
 
 describe("GroupService speaking state", () => {

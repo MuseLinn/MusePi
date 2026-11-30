@@ -59,6 +59,9 @@ export async function ensureDirectRoom(
 		await rpc.request("group.upsert", {
 			id,
 			name: `${names.from} ↔ ${names.to}`,
+			// The daemon sorts a direct room's members itself, so the room answers
+			// the same way whichever side started it. Sending them here unsorted is
+			// honest about who initiated; the invariant belongs in one place.
 			memberIds: [fromBotId, toBotId],
 			dm: true,
 		});

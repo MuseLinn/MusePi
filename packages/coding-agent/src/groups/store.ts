@@ -120,12 +120,6 @@ export function isDirectRoom(group: Pick<GroupIdentity, "dm" | "memberIds">): bo
 	return group.dm === true && group.memberIds.length === 2;
 }
 
-/** 私聊房间里「对方」是谁；不是私聊、或成员不在房间里时返回 null。 */
-export function directPeer(group: Pick<GroupIdentity, "dm" | "memberIds">, self: string): string | null {
-	if (!isDirectRoom(group)) return null;
-	return group.memberIds.find(id => id !== self) ?? null;
-}
-
 export function responderOf(group: GroupIdentity): GroupResponder {
 	const members = group.memberIds;
 	const stored = group.responder;

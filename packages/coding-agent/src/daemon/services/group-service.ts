@@ -130,6 +130,12 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 		// mislabelled group, and the UI files it under a different heading.
 		if (memberIds.length !== 2) throw new Error(`${route}: a direct room needs exactly two members`);
 		identity.dm = true;
+		// Sorted, and sorted HERE rather than at each caller: a two-person room
+		// answers the person's own message with its FIRST member, so a room
+		// created from the other end would otherwise name a different default
+		// responder for the same conversation. The room id is already derived
+		// from the sorted pair, so the order is the same fact as the id.
+		identity.memberIds = [...memberIds].sort();
 	}
 	return identity;
 }
