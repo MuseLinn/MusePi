@@ -191,6 +191,11 @@ const scenarios = {
 					action: node.dataset.routineAction ?? "",
 					enabled: node.getAttribute("aria-checked"),
 					disabled: (node as HTMLButtonElement).disabled,
+					// The accessible name. These two controls are glyphs, so a missing
+					// label means a screen reader announces "button" — and the toggle's
+					// name has to follow its state, or a paused routine is announced
+					// as "Pause" (the action it does not offer).
+					label: node.getAttribute("aria-label") ?? "",
 				})),
 				routineSwitches: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-action='toggle']") ?? [])].map(
 					node => ({
@@ -205,6 +210,20 @@ const scenarios = {
 					const off = dialog?.querySelector<HTMLElement>("[data-routine-action='toggle'][data-enabled='false']");
 					return { on: on ? getComputedStyle(on).color : "", off: off ? getComputedStyle(off).color : "" };
 				})(),
+				// Read at the top level so `expect` can compare the strings directly:
+				// a glyph-only button's name is the whole of what a screen reader says,
+				// and the toggle must name the action it OFFERS, not the state.
+				routineRunButtonLabel:
+					dialog?.querySelector("[data-routine-action='run']")?.getAttribute("aria-label") ?? "",
+				routineToggleLabel:
+					dialog?.querySelector("[data-routine-action='toggle']")?.getAttribute("aria-label") ?? "",
+				// The PAUSED switch's name, which is the half a flattened label
+				// cannot fake: an on switch and a paused one must not both offer
+				// "Pause", or the control lies about what pressing it does.
+				routineToggleOffLabel:
+					dialog
+						?.querySelector("[data-routine-action='toggle'][data-enabled='false']")
+						?.getAttribute("aria-label") ?? "",
 				todoRows: [...(dialog?.querySelectorAll<HTMLElement>("[data-todo-id]") ?? [])].map(node => ({
 					id: node.dataset.todoId ?? "",
 					done: node.classList.contains("gui-room-settings-todo--done"),
@@ -229,6 +248,12 @@ const scenarios = {
 			// is the shared row-verb box this shell uses elsewhere.
 			routineRunButton: { "box.h": { min: 18 }, "box.w": { min: 18 } },
 			routineToggle: { "box.h": { min: 18 } },
+			// A glyph with no name is announced as "button". Both controls must
+			// carry one, and the toggle's must describe the ACTION IT OFFERS —
+			// an on switch offers "Pause", a paused one offers "Resume".
+			routineRunButtonLabel: "立即运行",
+			routineToggleLabel: "暂停",
+			routineToggleOffLabel: "恢复",
 		},
 	},
 	// The top of the same pane: the hero and the member roster. The other
