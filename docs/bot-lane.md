@@ -236,6 +236,14 @@ The gateway is used when it is configured, because it is faster and returns cali
 
 `group.upsert` replaces the whole identity, like `bot.upsert`. It refuses a member that is not a bot (a room pointing at a ghost can never route), a room with no members, and a responder that is not a member.
 
+## The room's shared to-do list
+
+A room can carry a list of items: `GroupIdentity.todos`, one array of `{ id, text, done?, createdAt }`. It belongs to the **room**, not to a member — members work in their own sessions and only the room's timeline is shared, so a list stored in a member's folder would be one bot's private notes wearing the room's name.
+
+Every change goes through one route, `group.todo`, with an action: `add`, `check`, `remove`, `clear`. One route rather than four because all of them rewrite the same record; four would each read the list before the previous write landed and drop items under two fast clicks. `check` carries an explicit `done` rather than toggling, so two panes showing the same row can each say what they saw. `clear` drops completed items only — a bulk delete is not a gesture a list this small needs — and `remove` of an item that is already gone is an answer, not an error.
+
+The list is edited in the room's settings pane, beside the notice and the answering rule: it is one of the room's facts, and a list you consult while talking has to stay on screen. Open items sort first and completed ones go last, struck through rather than hidden, so a mistaken tick is visible and reversible.
+
 ## The desktop lane
 
 The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one selected, opens a bot's conversation (`session.create { botId }`), renames it (`bot.get` then `bot.upsert` with the whole identity), pins it and marks it main. The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.

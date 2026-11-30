@@ -27,6 +27,15 @@ export type GroupResponder =
 	| { kind: "mentions" }
 	| { kind: "auto"; fallbackBotId?: string };
 
+/** 房间共享待办的一条。 */
+export interface GroupTodo {
+	id: string;
+	text: string;
+	done?: boolean;
+	/** 写入时刻，界面用它排序与显示。 */
+	createdAt: number;
+}
+
 export interface GroupIdentity {
 	id: string;
 	name: string;
@@ -38,6 +47,17 @@ export interface GroupIdentity {
 	bulletin?: string;
 	/** 房间自己的工作目录；缺席 = 不设，成员各用自己的。 */
 	workspace?: string;
+	/**
+	 * 房间的共享待办。
+	 *
+	 * 一段房间里的待办属于**这个房间**，不属于某个成员：成员各自在自己会话里
+	 * 干活，只有房间的时间线是大家共用的。所以它跟着房间身份落盘（与 `bulletin`
+	 * 同一份文件、同一种整份替换写入），而不是塞进某个成员的工作目录。
+	 *
+	 * 顺序即写入顺序；把已完成的排到后面是界面的事，存下来的顺序不动，这样勾选
+	 * 一项不会把它挪到无法预期的位置。
+	 */
+	todos?: GroupTodo[];
 	pinned?: boolean;
 	/**
 	 * 从侧栏隐藏。
@@ -137,6 +157,7 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.responder) picked.responder = group.responder;
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
+	if (group.todos !== undefined) picked.todos = group.todos.map(todo => ({ ...todo }));
 	if (group.pinned === true) picked.pinned = true;
 	if (group.hidden === true) picked.hidden = true;
 	if (group.dm === true) picked.dm = true;
@@ -176,6 +197,30 @@ function responderFrom(value: unknown): GroupResponder | undefined {
 	return undefined;
 }
 
+/**
+ * 待办列表的解析。
+ *
+ * 一条坏记录不该让整份房间读不出来 —— 那会把房间从列表里抹掉，比丢一条待办
+ * 严重得多。所以逐条校验、只留形状对的：没有 id 或没有正文的不是一条待办。
+ */
+function todosFrom(value: unknown): GroupTodo[] {
+	if (!Array.isArray(value)) return [];
+	const todos: GroupTodo[] = [];
+	for (const raw of value) {
+		if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+		const entry = raw as { id?: unknown; text?: unknown; done?: unknown; createdAt?: unknown };
+		if (typeof entry.id !== "string" || !entry.id) continue;
+		if (typeof entry.text !== "string" || !entry.text) continue;
+		todos.push({
+			id: entry.id,
+			text: entry.text,
+			...(entry.done === true ? { done: true } : {}),
+			createdAt: typeof entry.createdAt === "number" ? entry.createdAt : 0,
+		});
+	}
+	return todos;
+}
+
 /** 解析出来的对象转成房间；缺 id/name，或成员列表不是字符串数组的 JSON 不是房间。 */
 function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	const { id, name, memberIds } = value;
@@ -188,6 +233,8 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (responder) group.responder = responder;
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
+	const todos = todosFrom(value.todos);
+	if (todos.length > 0) group.todos = todos;
 	if (value.pinned === true) group.pinned = true;
 	if (value.hidden === true) group.hidden = true;
 	if (value.dm === true) group.dm = true;

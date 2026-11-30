@@ -35,6 +35,16 @@ export interface RoomSettingsValue {
 	responder?: Responder;
 	pinned?: boolean;
 	hidden?: boolean;
+	/** The room's shared list. Owned by the room, edited through `group.todo`. */
+	todos?: RoomTodo[];
+}
+
+/** One item of the room's shared list. */
+export interface RoomTodo {
+	id: string;
+	text: string;
+	done?: boolean;
+	createdAt: number;
 }
 
 type ResponderKind = Responder["kind"];
@@ -100,6 +110,11 @@ export function RoomSettingsPane({
 	/** The draft member set. Ticking one is not a write: a room that lost its
 	 *  last member mid-edit could not route, so the change commits with Save. */
 	const [picked, setPicked] = useState<Set<string>>(new Set(room?.memberIds ?? []));
+	/** The shared list, kept in step with the room's own answer. Every action
+	 *  writes through `group.todo` and replaces this from its result, so two
+	 *  fast clicks cannot build a list neither client can see. */
+	const [todos, setTodos] = useState<RoomTodo[]>(room?.todos ?? []);
+	const [draftTodo, setDraftTodo] = useState("");
 	/** Drawn from the lane's list, not edited in a dialog: a hidden room is one
 	 *  that is out of the way, and the switch that puts it back has to be where
 	 *  the room's other facts are. */
@@ -111,6 +126,7 @@ export function RoomSettingsPane({
 		setResponder(room?.responder ?? { kind: "member", botId: room?.memberIds[0] ?? "" });
 		setPicked(new Set(room?.memberIds ?? []));
 		setHidden(room?.hidden === true);
+		setTodos(room?.todos ?? []);
 	}, [room]);
 
 	/**
@@ -175,6 +191,12 @@ export function RoomSettingsPane({
 				bulletin,
 				responder: nextResponder,
 				memberIds: [...picked],
+				// Both are edited in this pane and neither is in the form's dirty
+				// set the way a text field is — but `group.upsert` replaces the
+				// record, so a rename that omitted them would silently un-hide the
+				// room and wipe its shared list.
+				hidden,
+				todos,
 			};
 			await rpc.request("group.upsert", next);
 			onSaved?.(next);
@@ -183,7 +205,42 @@ export function RoomSettingsPane({
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, room, busy, name, bulletin, responder, hidden, onSaved]);
+	}, [rpc, room, busy, name, bulletin, responder, hidden, todos, onSaved]);
+
+	/**
+	 * One write to the shared list, then the answer replaces the local copy.
+	 *
+	 * Every action goes through the same route because they all rewrite the
+	 * same record; building the next list locally would let two people (or two
+	 * windows) disagree about what is in it.
+	 */
+	const writeTodo = useCallback(
+		async (params: {
+			action: "add" | "check" | "remove" | "clear";
+			text?: string;
+			todoId?: string;
+			done?: boolean;
+		}) => {
+			if (!rpc || !room || busy) return;
+			setBusy(true);
+			try {
+				const result = await rpc.request<{ todos: RoomTodo[] }>("group.todo", { id: room.id, ...params });
+				setTodos(Array.isArray(result.todos) ? result.todos : []);
+				if (params.action === "add") setDraftTodo("");
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, room, busy],
+	);
+
+	/** Open first, then done: the list reads as a checklist, not as an archive. */
+	const openTodos = todos.filter(todo => todo.done !== true).length;
+	const orderedTodos = [...todos].sort(
+		(a, b) => Number(a.done === true) - Number(b.done === true) || a.createdAt - b.createdAt,
+	);
 
 	const kinds: Array<{ kind: ResponderKind; label: string; hint: string }> = [
 		{ kind: "member", label: t("agents.groupsRuleMember"), hint: t("agents.groupsRuleMemberHint") },
@@ -349,6 +406,102 @@ export function RoomSettingsPane({
 							))}
 						</select>
 					)}
+				</div>
+
+				{/* The shared list sits with the room's other facts because it IS one:
+				 *  the reference puts it in the room's details pane, not in a
+				 *  dialog, and a list you consult while talking has to stay on
+				 *  screen. Completed items go last and are counted, not hidden. */}
+				<div className="gui-room-settings-row">
+					<div className="gui-room-settings-todos-head">
+						<span className="gui-room-settings-label">{t("agents.groupTodos")}</span>
+						{openTodos > 0 ? (
+							<span className="gui-room-settings-todos-count">
+								{t("agents.groupTodosOpen", { count: String(openTodos) })}
+							</span>
+						) : null}
+						{todos.some(todo => todo.done === true) ? (
+							<button
+								type="button"
+								className="gui-room-settings-todos-clear"
+								data-group-todo="clear"
+								disabled={busy}
+								onClick={() => void writeTodo({ action: "clear" })}
+							>
+								{t("agents.groupTodosClear")}
+							</button>
+						) : null}
+					</div>
+					{orderedTodos.length === 0 ? (
+						<span className="gui-room-settings-hint">{t("agents.groupTodosEmpty")}</span>
+					) : (
+						<div className="gui-room-settings-todos" role="list">
+							{orderedTodos.map(todo => (
+								<div
+									key={todo.id}
+									role="listitem"
+									className={`gui-room-settings-todo${todo.done === true ? " gui-room-settings-todo--done" : ""}`}
+									data-group-todo="item"
+									data-todo-id={todo.id}
+								>
+									<button
+										type="button"
+										role="checkbox"
+										aria-checked={todo.done === true}
+										aria-label={todo.text}
+										className="gui-room-settings-todo-check"
+										disabled={busy}
+										onClick={() =>
+											void writeTodo({ action: "check", todoId: todo.id, done: todo.done !== true })
+										}
+									>
+										{todo.done === true ? (
+											<svg viewBox="0 0 12 12" aria-hidden="true">
+												<path
+													d="M2.5 6.2l2.3 2.3 4.7-4.9"
+													fill="none"
+													stroke="currentColor"
+													strokeWidth="1.8"
+													strokeLinecap="round"
+													strokeLinejoin="round"
+												/>
+											</svg>
+										) : null}
+									</button>
+									<span className="gui-room-settings-todo-text">{todo.text}</span>
+									<button
+										type="button"
+										className="gui-room-settings-todo-remove"
+										data-group-todo="remove"
+										aria-label={t("agents.groupTodosRemove")}
+										title={t("agents.groupTodosRemove")}
+										disabled={busy}
+										onClick={() => void writeTodo({ action: "remove", todoId: todo.id })}
+									>
+										×
+									</button>
+								</div>
+							))}
+						</div>
+					)}
+					{/* One field, Enter adds: the same shape as the bot intro, and the
+					 *  reason the list stays short enough to read at a glance. */}
+					<input
+						className="gui-room-settings-input"
+						value={draftTodo}
+						onChange={event => setDraftTodo(event.target.value)}
+						onKeyDown={event => {
+							if (event.key !== "Enter") return;
+							event.preventDefault();
+							const text = draftTodo.trim();
+							if (text) void writeTodo({ action: "add", text });
+						}}
+						placeholder={t("agents.groupTodosPlaceholder")}
+						aria-label={t("agents.groupTodosPlaceholder")}
+						maxLength={500}
+						disabled={busy}
+					/>
+					<span className="gui-room-settings-hint">{t("agents.groupTodosHint")}</span>
 				</div>
 
 				{/* One switch, not a dialog: the reference keeps visibility beside

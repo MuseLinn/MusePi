@@ -24,6 +24,7 @@ import { type RouteMember, type RouteResult, resolveAutoChoice, routeMessage } f
 import {
 	deleteGroup,
 	type GroupIdentity,
+	type GroupTodo,
 	invalidGroupIdMessage,
 	isValidGroupId,
 	listGroups,
@@ -142,6 +143,7 @@ export class GroupService implements DaemonService {
 		"group.delete": "delete",
 		"group.route": "route",
 		"group.send": "send",
+		"group.todo": "todo",
 	} as const;
 
 	readonly #agentDir: string | (() => string);
@@ -198,6 +200,69 @@ export class GroupService implements DaemonService {
 		if (sessionId) await this.#deps.deleteSession(sessionId);
 		deleteGroup(groupId, agentDir);
 		return { ok: true };
+	}
+
+	/**
+	 * The room's shared to-do list: one route, four actions.
+	 *
+	 * One route rather than one per verb because every action writes the SAME
+	 * record — the room's own `group.json` — and splitting them would have each
+	 * write read the list before the previous one landed, dropping items under
+	 * two fast clicks. `group.upsert` is a whole-record replace, so a per-item
+	 * route would also have to resend `memberIds` and the responder every time.
+	 *
+	 * The list belongs to the room, not to a member: members work in their own
+	 * sessions, and only the room's timeline is shared. A bot adds an item by
+	 * asking the person, or through the same RPC the panel uses.
+	 */
+	todo(params: { id?: unknown; action?: unknown; text?: unknown; todoId?: unknown; done?: unknown } = {}): {
+		ok: true;
+		todos: GroupTodo[];
+	} {
+		const groupId = assertGroupId("group.todo", params.id);
+		const agentDir = this.#dir();
+		const group = readGroup(groupId, agentDir);
+		if (!group) throw new Error(`group.todo: unknown group "${groupId}"`);
+		const todos = [...(group.todos ?? [])];
+		const action = params.action;
+		if (action === "add") {
+			if (typeof params.text !== "string" || !params.text.trim()) {
+				throw new Error("group.todo: text required to add an item");
+			}
+			const trimmed = params.text.trim();
+			// Bounded: this list is a shared scratchpad, not a document store. A
+			// cap keeps it from growing without a way to read it.
+			if (trimmed.length > 500) throw new Error("group.todo: an item is at most 500 characters");
+			if (todos.length >= 200) throw new Error("group.todo: the shared list is full");
+			todos.push({ id: `todo-${Date.now().toString(36)}-${todos.length}`, text: trimmed, createdAt: Date.now() });
+		} else if (action === "check") {
+			const todoId = typeof params.todoId === "string" ? params.todoId : "";
+			const index = todos.findIndex(todo => todo.id === todoId);
+			if (index < 0) throw new Error(`group.todo: no item "${todoId}"`);
+			// Explicit value, not a toggle: two clients showing the same item must
+			// be able to say what they each saw, and a toggle would flip twice.
+			if (typeof params.done !== "boolean") throw new Error("group.todo: done must be a boolean");
+			const current = todos[index]!;
+			todos[index] = params.done
+				? { ...current, done: true }
+				: { id: current.id, text: current.text, createdAt: current.createdAt };
+		} else if (action === "remove") {
+			const todoId = typeof params.todoId === "string" ? params.todoId : "";
+			const index = todos.findIndex(todo => todo.id === todoId);
+			// Removing what is already gone is an answer, not an error: a panel may
+			// remove a row another window removed first.
+			if (index >= 0) todos.splice(index, 1);
+		} else if (action === "clear") {
+			// Completed only, matching the reference's "clear completed": a bulk
+			// "delete everything" is not a gesture a list this small needs.
+			const kept = todos.filter(todo => todo.done !== true);
+			todos.length = 0;
+			todos.push(...kept);
+		} else {
+			throw new Error('group.todo: action must be "add", "check", "remove" or "clear"');
+		}
+		writeGroup({ ...group, todos }, agentDir);
+		return { ok: true, todos };
 	}
 
 	/**

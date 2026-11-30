@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type GroupIdentity, groupWorkspaceDir, listGroups, readGroup, responderOf, writeGroup } from "./store";
@@ -86,5 +86,45 @@ describe("responderOf", () => {
 	it("leaves the kind alone when it has no target", () => {
 		expect(responderOf(room({ responder: { kind: "everyone" } }))).toEqual({ kind: "everyone" });
 		expect(responderOf(room({ responder: { kind: "mentions" } }))).toEqual({ kind: "mentions" });
+	});
+});
+
+describe("a room's shared to-do list", () => {
+	it("round-trips items and keeps their written order", () => {
+		const agentDir = tempAgentDir();
+		writeGroup(
+			room({
+				todos: [
+					{ id: "t1", text: "整理 r15 的改动", createdAt: 1 },
+					{ id: "t2", text: "回复 Hagen", done: true, createdAt: 2 },
+				],
+			}),
+			agentDir,
+		);
+		// Written order is preserved: sorting completed items last is the
+		// panel's decision, and reordering on disk would move a row the person
+		// is about to click.
+		expect(readGroup("design", agentDir)?.todos).toEqual([
+			{ id: "t1", text: "整理 r15 的改动", createdAt: 1 },
+			{ id: "t2", text: "回复 Hagen", done: true, createdAt: 2 },
+		]);
+	});
+
+	it("drops a malformed item without losing the room", () => {
+		const agentDir = tempAgentDir();
+		// Write a room file whose to-do list has one good item and several
+		// shapes that are not items. Losing the room because of one bad row is
+		// far worse than losing the row.
+		mkdirSync(join(agentDir, "groups", "design"), { recursive: true });
+		writeFileSync(
+			join(agentDir, "groups", "design", "group.json"),
+			JSON.stringify({
+				id: "design",
+				name: "Design",
+				memberIds: ["hagen"],
+				todos: [{ id: "ok", text: "kept", createdAt: 3 }, { id: "no-text" }, { text: "no id" }, null, "string"],
+			}),
+		);
+		expect(readGroup("design", agentDir)?.todos).toEqual([{ id: "ok", text: "kept", createdAt: 3 }]);
 	});
 });

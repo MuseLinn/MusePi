@@ -7004,6 +7004,19 @@ export class DaemonServer {
 					.get<GroupService>("groups")
 					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
 			}
+			case "group.todo": {
+				return this.#services
+					.get<GroupService>("groups")
+					.todo(
+						(params ?? {}) as {
+							id?: unknown;
+							action?: unknown;
+							text?: unknown;
+							todoId?: unknown;
+							done?: unknown;
+						},
+					);
+			}
 			case "group.route": {
 				return this.#services
 					.get<GroupService>("groups")

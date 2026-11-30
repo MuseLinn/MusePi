@@ -107,3 +107,22 @@ describe("hidden rooms", () => {
 		expect(next.hidden).toBe(false);
 	});
 });
+
+describe("the shared to-do list", () => {
+	it("keeps the list through a rename, which never touches it", () => {
+		// The list is part of the room's own record, and `group.upsert` replaces
+		// the record — so a rename has to carry it or the list disappears.
+		const next = withRoomChange(
+			{
+				...room,
+				todos: [
+					{ id: "t1", text: "整理 r15", createdAt: 1 },
+					{ id: "t2", text: "回复 Hagen", done: true, createdAt: 2 },
+				],
+			},
+			{ name: "改名" },
+		);
+		expect(next.todos?.map(todo => todo.id)).toEqual(["t1", "t2"]);
+		expect(next.todos?.[1]?.done).toBe(true);
+	});
+});

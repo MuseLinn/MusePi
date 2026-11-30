@@ -22,6 +22,11 @@ const room = {
 	bulletin: "只在工作日回复。跨模块的改动先找 Hagen 编排。",
 	responder: { kind: "member" as const, botId: "hagen" },
 	hidden: true,
+	todos: [
+		{ id: "t1", text: "整理 r15 的配色改动", createdAt: 1 },
+		{ id: "t2", text: "把发布说明补齐", createdAt: 2 },
+		{ id: "t3", text: "回复 Hagen 的评审", done: true, createdAt: 3 },
+	],
 };
 
 // The pane fills its slot the way the chat surface's right-panel row gives it
@@ -32,7 +37,7 @@ const host = (
 			display: "flex",
 			justifyContent: "flex-end",
 			width: 760,
-			height: 1000,
+			height: 1320,
 			background: "var(--color-background)",
 			padding: 12,
 		} as CSSProperties}
@@ -67,6 +72,12 @@ const scenarios = {
 					notice: readElement(dialog?.querySelector(".gui-room-settings-textarea") ?? null),
 					firstRule: readElement(rules[0] ?? null),
 					hideRow: readElement(dialog?.querySelector(".gui-room-settings-switch") ?? null),
+					// The shared list's header and its one input, so a collapsed or
+					// missing list is a failed expectation rather than a photo.
+					todoHead: readElement(dialog?.querySelector(".gui-room-settings-todos-head") ?? null),
+					todoInput: readElement(
+						dialog?.querySelector<HTMLElement>(".gui-room-settings-todos")?.nextElementSibling ?? null,
+					),
 				},
 				rules: rules.map(rule => rule.dataset.rule ?? ""),
 				selectedRule: selected?.dataset.rule ?? null,
@@ -81,6 +92,15 @@ const scenarios = {
 				// field. Its state must be readable, and it must sit in the same
 				// column as the other labels rather than drifting to the edge.
 				hideSwitch: dialog?.querySelector<HTMLElement>("[data-room-hidden]")?.dataset.roomHidden ?? null,
+				// The shared list: open items first, completed last and struck
+				// through. Measured by state rather than by order alone, because a
+				// list that only LOOKS sorted would still put a ticked item above
+				// an open one when the person is scanning for work.
+				todoRows: [...(dialog?.querySelectorAll<HTMLElement>("[data-todo-id]") ?? [])].map(node => ({
+					id: node.dataset.todoId ?? "",
+					done: node.classList.contains("gui-room-settings-todo--done"),
+				})),
+
 				memberIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-member]") ?? [])].map(node => node.dataset.member ?? ""),
 				tickedMembers: [...(dialog?.querySelectorAll<HTMLElement>("[aria-checked='true'][data-member]") ?? [])].map(
 					node => node.dataset.member ?? "",
@@ -94,6 +114,8 @@ const scenarios = {
 			// The switch row is label-left, toggle-right; a zero width would mean
 			// the copy collapsed in the 288px column.
 			hideRow: { "box.w": { min: 200 }, "box.h": { min: 28 } },
+			todoHead: { "box.w": { min: 180 } },
+			todoInput: { "box.h": { min: 26 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

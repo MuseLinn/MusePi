@@ -192,3 +192,48 @@ describe("GroupService speaking state", () => {
 		expect(service.list()[0]?.busyBotId).toBeNull();
 	});
 });
+
+describe("GroupService todos", () => {
+	const seededRoom = () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir, fakeDeps());
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		return { service, agentDir };
+	};
+
+	it("adds, checks, removes and clears the room's own list", () => {
+		const { service } = seededRoom();
+		const added = service.todo({ id: "design", action: "add", text: "  整理 r15  " });
+		// Trimmed, and it is a room asset: the write lands in the room's own file.
+		expect(added.todos).toHaveLength(1);
+		expect(added.todos[0]?.text).toBe("整理 r15");
+		const todoId = added.todos[0]!.id;
+		expect(service.get({ id: "design" })?.todos?.[0]?.id).toBe(todoId);
+
+		// Explicit `done`, not a toggle: two panels showing the same row must be
+		// able to say what each of them saw.
+		expect(service.todo({ id: "design", action: "check", todoId, done: true }).todos[0]?.done).toBe(true);
+		expect(service.todo({ id: "design", action: "check", todoId, done: false }).todos[0]?.done).toBeUndefined();
+
+		// Clearing drops completed items only: a bulk "delete everything" is not
+		// a gesture a list this small needs.
+		service.todo({ id: "design", action: "add", text: "second" });
+		const second = service.get({ id: "design" })?.todos?.at(-1)?.id;
+		service.todo({ id: "design", action: "check", todoId: second!, done: true });
+		expect(service.todo({ id: "design", action: "clear" }).todos.map(t => t.text)).toEqual(["整理 r15"]);
+
+		expect(service.todo({ id: "design", action: "remove", todoId }).todos).toEqual([]);
+		// The members are untouched by any of it: the list is a sibling of the
+		// room's identity, not a rewrite of it.
+		expect(service.get({ id: "design" })?.memberIds).toEqual(["hagen", "leo"]);
+	});
+
+	it("refuses a blank item and an unknown action", () => {
+		const { service } = seededRoom();
+		expect(() => service.todo({ id: "design", action: "add", text: "   " })).toThrow(/text required/);
+		expect(() => service.todo({ id: "design", action: "nope" })).toThrow(/action must be/);
+		// Removing an item that is already gone is an answer, not an error: a
+		// panel may act on a row another window removed first.
+		expect(service.todo({ id: "design", action: "remove", todoId: "gone" }).todos).toEqual([]);
+	});
+});

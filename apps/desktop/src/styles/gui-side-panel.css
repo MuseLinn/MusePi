@@ -2308,3 +2308,123 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
 }
+
+/* ── The room's shared to-do list ──────────────────────────────────────
+ * A checklist, not a table: one tick, one line of text, one remove. It sits
+ * in the room's own pane because it is one of the room's facts, and a person
+ * consults it while the conversation is still on screen. */
+.gui-room-settings-todos-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.gui-room-settings-todos-count {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+/* Pushed to the trailing edge: a destructive bulk action should not sit where
+ * the eye lands first, and it is only offered when something is completed. */
+.gui-room-settings-todos-clear {
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-room-settings-todos-clear:hover:not(:disabled) {
+	color: var(--color-text);
+	text-decoration: underline;
+}
+
+.gui-room-settings-todos {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-todo {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 3px 2px;
+	border-radius: var(--radius-sm);
+}
+
+.gui-room-settings-todo:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+/* The tick is a box, the same one the member list uses: two kinds of "pick
+ * these" in one pane should not have two shapes. */
+.gui-room-settings-todo-check {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	flex-shrink: 0;
+	margin-top: 2px;
+	padding: 0;
+	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 45%, transparent);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-accent);
+	cursor: pointer;
+}
+
+.gui-room-settings-todo-check svg {
+	width: 10px;
+	height: 10px;
+}
+
+.gui-room-settings-todo[aria-checked="true"] .gui-room-settings-todo-check,
+.gui-room-settings-todo--done .gui-room-settings-todo-check {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-settings-todo-text {
+	min-width: 0;
+	flex: 1;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 19px;
+	overflow-wrap: anywhere;
+}
+
+/* Completed items recede rather than disappear: a person who ticked something
+ * by mistake can see it and untick it. */
+.gui-room-settings-todo--done .gui-room-settings-todo-text {
+	color: var(--color-text-muted);
+	text-decoration: line-through;
+}
+
+.gui-room-settings-todo-remove {
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-todo:hover .gui-room-settings-todo-remove,
+.gui-room-settings-todo-remove:focus-visible {
+	opacity: 1;
+}
+
+.gui-room-settings-todo-remove:hover {
+	color: var(--color-danger);
+}
