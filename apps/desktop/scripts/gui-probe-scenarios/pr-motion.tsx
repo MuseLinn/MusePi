@@ -73,7 +73,25 @@ const scenarios = {
 			);
 		},
 		async measure(body: ParentNode) {
-			return { motion: motionOf(body, { active: ".gui-changes-row--active", idle: ".gui-changes-row:not(.gui-changes-row--active)" }) };
+			const motion = motionOf(body, {
+				active: ".gui-changes-row--active",
+				idle: ".gui-changes-row:not(.gui-changes-row--active)",
+			});
+			// Lifted to the top level so `expect` can state the claim the file was
+			// written for: picking a row must PAINT as a transition, not snap. A
+			// screenshot cannot show that, and a nested measurement could not be
+			// asserted at all.
+			return {
+				motion,
+				activeTransition: (motion.active?.transitionProperty as string) ?? "",
+				idleTransition: (motion.idle?.transitionProperty as string) ?? "",
+			};
+		},
+		expect: {
+			// Both the selected and the unselected row declare a transition on the
+			// painted property; a snap would leave this at "none".
+			activeTransition: "background",
+			idleTransition: "background",
 		},
 	},
 	"pr-detail-settle": {
@@ -82,7 +100,18 @@ const scenarios = {
 			await mount(detail(), root);
 		},
 		async measure(body: ParentNode) {
-			return { motion: motionOf(body, { detail: ".gui-pr-detail" }) };
+			const motion = motionOf(body, { detail: ".gui-pr-detail" });
+			return {
+				motion,
+				// The detail's settle is an ANIMATION, not a transition: it runs once
+				// when the pane appears, which is what "settle" means here.
+				detailAnimation: (motion.detail?.animationName as string) ?? "",
+			};
+		},
+		expect: {
+			// A named animation, not "none": the pane settles in instead of
+			// appearing fully formed.
+			detailAnimation: "gui-pr-detail-in",
 		},
 	},
 } satisfies Record<string, GuiScenario>;
