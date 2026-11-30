@@ -147,6 +147,7 @@ export const agents = {
 	"agents.groupTodosPlaceholder": "Add an item and press Enter",
 	"agents.groupTodosRemove": "Remove item",
 	"agents.groupMembers": "Members",
+	"agents.memberOpenChat": "Open {name}'s chat",
 	"agents.groupsStartFailed": "Could not open the group",
 	"agents.botsFirstTitle": "No bots yet",
 	"agents.botsFirstBody":

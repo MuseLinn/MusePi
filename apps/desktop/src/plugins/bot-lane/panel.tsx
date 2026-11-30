@@ -1493,6 +1493,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						// does not lag behind the dialog that just closed.
 						setGroups(previous => previous.map(group => (group.id === next.id ? { ...group, ...next } : group)));
 					}}
+					// The roster is a way into a member's own conversation, the
+					// reference's member-row action. The pane stays open behind it.
+					onOpenBot={botId => {
+						const member = (bots ?? []).find(bot => bot.id === botId);
+						if (member) void openBot(member);
+					}}
 				/>
 			) : null}
 			<CreateRoomDialog

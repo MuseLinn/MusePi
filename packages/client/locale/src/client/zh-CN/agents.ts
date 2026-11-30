@@ -143,6 +143,7 @@ export const agents = {
 	"agents.groupTodosPlaceholder": "写一条，回车添加",
 	"agents.groupTodosRemove": "移除这一项",
 	"agents.groupMembers": "成员",
+	"agents.memberOpenChat": "打开 {name} 的对话",
 	"agents.groupsStartFailed": "无法打开群聊",
 	"agents.botsFirstTitle": "还没有 bot",
 	"agents.botsFirstBody":

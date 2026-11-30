@@ -114,6 +114,7 @@ export function RoomSettingsPane({
 	bots = [],
 	onClose,
 	onSaved,
+	onOpenBot,
 }: {
 	rpc: Rpc | null;
 	room: RoomSettingsValue | null;
@@ -123,6 +124,8 @@ export function RoomSettingsPane({
 	bots?: ReadonlyArray<{ id: string; name: string }>;
 	onClose(): void;
 	onSaved?(next: RoomSettingsValue): void;
+	/** Open a member's own conversation, the reference's member-row action. */
+	onOpenBot?(botId: string): void;
 }): ReactNode {
 	const [name, setName] = useState(room?.name ?? "");
 	const [bulletin, setBulletin] = useState(room?.bulletin ?? "");
@@ -360,52 +363,80 @@ export function RoomSettingsPane({
 					<div className="gui-room-settings-members" role="group" aria-label={t("agents.groupMembers")}>
 						{candidates.map(candidate => {
 							const on = picked.has(candidate.id);
+							// A member that no longer exists in the roster can be removed
+							// but not opened: there is no conversation to open.
+							const known = bots.some(bot => bot.id === candidate.id);
 							return (
-								<button
-									key={candidate.id}
-									type="button"
-									role="checkbox"
-									aria-checked={on}
-									data-member={candidate.id}
-									className={`gui-room-settings-member${on ? " gui-room-settings-member--on" : ""}`}
-									onClick={() =>
-										setPicked(previous => {
-											const next = new Set(previous);
-											if (next.has(candidate.id)) next.delete(candidate.id);
-											else next.add(candidate.id);
-											return next;
-										})
-									}
-								>
-									<span className="gui-room-settings-member-face" aria-hidden="true">
-										<AgentAvatar
-											state={room?.busyBotId === candidate.id ? "working" : "waiting"}
-											size={22}
-											seed={candidate.id}
-										/>
-									</span>
-									<span className="gui-room-settings-member-name">{candidate.name}</span>
-									{/* Who is talking right now. The list row already says it; the
-									 *  roster is where you look to see the whole room, so the
-									 *  same fact has to be readable here too. */}
-									{room?.busyBotId === candidate.id ? (
-										<span className="gui-room-settings-member-busy">{t("agents.botsWorking")}</span>
-									) : null}
-									<span className="gui-room-settings-member-mark" aria-hidden="true">
-										{on ? (
-											<svg viewBox="0 0 12 12">
+								<div key={candidate.id} className="gui-room-settings-member-row">
+									<button
+										type="button"
+										role="checkbox"
+										aria-checked={on}
+										data-member={candidate.id}
+										className={`gui-room-settings-member${on ? " gui-room-settings-member--on" : ""}`}
+										onClick={() =>
+											setPicked(previous => {
+												const next = new Set(previous);
+												if (next.has(candidate.id)) next.delete(candidate.id);
+												else next.add(candidate.id);
+												return next;
+											})
+										}
+									>
+										<span className="gui-room-settings-member-face" aria-hidden="true">
+											<AgentAvatar
+												state={room?.busyBotId === candidate.id ? "working" : "waiting"}
+												size={22}
+												seed={candidate.id}
+											/>
+										</span>
+										<span className="gui-room-settings-member-name">{candidate.name}</span>
+										{/* Who is talking right now. The list row already says it; the
+										 *  roster is where you look to see the whole room, so the
+										 *  same fact has to be readable here too. */}
+										{room?.busyBotId === candidate.id ? (
+											<span className="gui-room-settings-member-busy">{t("agents.botsWorking")}</span>
+										) : null}
+										<span className="gui-room-settings-member-mark" aria-hidden="true">
+											{on ? (
+												<svg viewBox="0 0 12 12">
+													<path
+														d="M2.5 6.2l2.3 2.3 4.7-4.9"
+														fill="none"
+														stroke="currentColor"
+														strokeWidth="1.8"
+														strokeLinecap="round"
+														strokeLinejoin="round"
+													/>
+												</svg>
+											) : null}
+										</span>
+									</button>
+									{/* The reference's member row is also a way IN to that bot's
+									 *  conversation. Revealed on hover or keyboard focus, like the
+									 *  lane's row verbs: the roster is a form first, and a row of
+									 *  buttons would read as a toolbar. */}
+									{onOpenBot && known ? (
+										<button
+											type="button"
+											className="gui-room-settings-member-open"
+											data-member-open={candidate.id}
+											aria-label={t("agents.memberOpenChat", { name: candidate.name })}
+											title={t("agents.memberOpenChat", { name: candidate.name })}
+											onClick={() => onOpenBot(candidate.id)}
+										>
+											<svg viewBox="0 0 24 24" aria-hidden="true">
 												<path
-													d="M2.5 6.2l2.3 2.3 4.7-4.9"
+													d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"
 													fill="none"
 													stroke="currentColor"
-													strokeWidth="1.8"
-													strokeLinecap="round"
+													strokeWidth="1.6"
 													strokeLinejoin="round"
 												/>
 											</svg>
-										) : null}
-									</span>
-								</button>
+										</button>
+									) : null}
+								</div>
 							);
 						})}
 					</div>

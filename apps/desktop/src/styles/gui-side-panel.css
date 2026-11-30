@@ -2258,6 +2258,51 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 1px;
 }
 
+/* The member row is a checkbox plus one revealed action. The action takes no
+ * room until hover or keyboard focus, so the roster still reads as a form. */
+.gui-room-settings-member-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-room-settings-member-row > .gui-room-settings-member {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-room-settings-member-open {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-member-open svg {
+	width: 13px;
+	height: 13px;
+}
+
+.gui-room-settings-member-row:hover .gui-room-settings-member-open,
+.gui-room-settings-member-open:focus-visible {
+	opacity: 1;
+}
+
+.gui-room-settings-member-open:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
 .gui-room-settings-member {
 	display: flex;
 	align-items: center;

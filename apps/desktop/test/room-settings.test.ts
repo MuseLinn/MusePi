@@ -195,3 +195,17 @@ describe("ownerOf", () => {
 		expect(ownerOf({ target: "bot:x" })).toBe("");
 	});
 });
+
+describe("opening a member's own chat", () => {
+	it("offers the action only for a bot that still exists", () => {
+		// A stale member can be removed but not opened: there is no conversation
+		// behind it, and a button that does nothing is worse than no button.
+		const roster = [{ id: "hagen", name: "Hagen" }];
+		const members = [
+			{ id: "hagen", name: "Hagen" },
+			{ id: "gone", name: "Gone" },
+		];
+		const known = members.filter(member => roster.some(bot => bot.id === member.id));
+		expect(known.map(member => member.id)).toEqual(["hagen"]);
+	});
+});

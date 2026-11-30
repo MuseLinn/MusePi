@@ -187,6 +187,7 @@ Saving reads the room first and writes the whole identity, because `group.upsert
 
 The settings pane also manages who is in the room, right after the hero — the room IS who is in it, so that is the first thing to change. Two rules:
 
+- **A member is also a way into its own conversation.** Each row carries a chat action, revealed on hover or keyboard focus like the lane's row verbs, so the roster still reads as a form. It is offered only for a bot that still exists — a stale member can be removed but not opened, because there is no conversation behind it.
 - **A current member the roster no longer lists is still shown.** A deleted or stale bot that is still a member must stay removable; dropping it from the list would leave the room holding it forever.
 - **A tick is a draft, not a write.** Membership commits with Save, so the room never sits in a zero-member state — a room with no members cannot route at all.
 

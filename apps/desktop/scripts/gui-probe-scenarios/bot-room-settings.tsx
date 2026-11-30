@@ -70,6 +70,7 @@ const host = (
 				{ id: "ruanqing", name: "阮青·画师" },
 			]}
 			onClose={() => {}}
+			onOpenBot={() => {}}
 		/>
 	</div>
 );
@@ -90,6 +91,11 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
+			// Reveal the roster's hover action so the capture shows it: it is
+			// transparent until hover, which a screenshot cannot perform.
+			for (const node of dialog?.querySelectorAll<HTMLElement>("[data-member-open]") ?? []) {
+				node.style.opacity = "1";
+			}
 			const rules = dialog ? [...dialog.querySelectorAll<HTMLElement>("[data-rule]")] : [];
 			const selected = rules.find(rule => rule.getAttribute("aria-checked") === "true");
 			const picker = dialog?.querySelector<HTMLSelectElement>("select");
@@ -119,6 +125,11 @@ const scenarios = {
 				// field. Its state must be readable, and it must sit in the same
 				// column as the other labels rather than drifting to the edge.
 				hideSwitch: dialog?.querySelector<HTMLElement>("[data-room-hidden]")?.dataset.roomHidden ?? null,
+				// The roster's revealed action: one per known member, and it is a
+				// target even while transparent (hover reveals it, focus reaches it).
+				memberOpens: [...(dialog?.querySelectorAll<HTMLElement>("[data-member-open]") ?? [])].map(
+					node => node.dataset.memberOpen ?? "",
+				),
 				// The shared list: open items first, completed last and struck
 				// through. Measured by state rather than by order alone, because a
 				// list that only LOOKS sorted would still put a ticked item above
@@ -165,6 +176,9 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
+			for (const node of dialog?.querySelectorAll<HTMLElement>("[data-member-open]") ?? []) {
+				node.style.opacity = "1";
+			}
 			const hero = dialog?.querySelector<HTMLElement>(".gui-room-settings-hero");
 			const firstCard = dialog?.querySelector<HTMLElement>(".gui-room-settings-row");
 			const heroBox = hero?.getBoundingClientRect();
