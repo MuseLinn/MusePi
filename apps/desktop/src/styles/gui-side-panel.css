@@ -2553,6 +2553,85 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-variant-numeric: tabular-nums;
 }
 
+/* The row's own two actions. They sit after the time rather than in a fixed
+ * trailing column, so a routine's name keeps the full width it had when this
+ * list was read-only — a long task name must not start truncating the moment
+ * the controls appear. */
+.gui-room-settings-routine-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-room-settings-routine-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	/* Neutral until hovered: two controls on every row of a list this small
+	 * would read as a toolbar rather than a routine's own switches. */
+	opacity: 0.75;
+	transition:
+		opacity 120ms ease-out,
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-room-settings-routine-action:hover {
+	opacity: 1;
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-room-settings-routine-action:focus-visible {
+	opacity: 1;
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-room-settings-routine-action:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.gui-room-settings-routine-action svg {
+	width: 11px;
+	height: 11px;
+	fill: currentColor;
+}
+
+/* A switch drawn from two pieces: the track carries the on/off state, the knob
+ * slides. `aria-checked` is the contract the probe and a screen reader read;
+ * the knob only reflects it. */
+.gui-room-settings-routine-action[role="switch"] {
+	width: 26px;
+}
+
+.gui-room-settings-routine-knob {
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: currentColor;
+	transition: transform 140ms ease-out;
+	transform: translateX(-4px);
+}
+
+.gui-room-settings-routine-action[role="switch"][data-enabled="true"] .gui-room-settings-routine-knob {
+	transform: translateX(4px);
+}
+
+.gui-room-settings-routine-action[role="switch"][data-enabled="true"] {
+	color: var(--color-accent);
+}
+
 /* ── The new-room picker ────────────────────────────────────────────────
  * A name and a tick list, one column: creating a room is one decision, and the
  * room's own pane is where it is adjusted afterwards. */

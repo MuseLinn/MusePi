@@ -1,6 +1,5 @@
 /**
- * A read-only list of scheduled tasks, shared by the room's pane and a bot's
- * settings.
+ * A list of scheduled tasks, shared by the room's pane and a bot's settings.
  *
  * Both surfaces answer the same question — "which routines are attached to this
  * thing, and when do they run?" — and they differ only in how the set is chosen:
@@ -8,8 +7,13 @@
  * would drift in exactly the places that are easy to miss (the paused state, the
  * time format), so the list is one component and the selection is a function.
  *
- * Nothing here edits. The task center owns that; a second editor over one store
- * is how two surfaces start disagreeing about what is in it.
+ * The room's pane can also PAUSE and RUN a routine, because both are one-click
+ * facts about a routine this screen already lists — sending the person to the
+ * task centre to toggle a switch they can see here is the trip that makes them
+ * stop using either place. Editing the task itself (schedule, prompt, target)
+ * still belongs to the task centre: two editors over one record is how two
+ * surfaces start disagreeing about what is in it. A caller that passes no
+ * actions therefore gets a strictly read-only list.
  */
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
@@ -79,9 +83,18 @@ export function formatNextRun(ms: number | undefined): string {
 export function RoutineList({
 	routines,
 	emptyHint,
+	onToggle,
+	onRunNow,
+	busy = false,
 }: {
 	routines: readonly RoutineView[];
 	emptyHint: string;
+	/** Pause or resume one routine. Omitted → the list is read-only. */
+	onToggle?(routine: RoutineView, enabled: boolean): void;
+	/** Run one routine now. Omitted → no run action is drawn. */
+	onRunNow?(routine: RoutineView): void;
+	/** A write is in flight: disable the controls rather than dropping clicks. */
+	busy?: boolean;
 }): ReactNode {
 	if (routines.length === 0) return <span className="gui-room-settings-hint">{emptyHint}</span>;
 	return (
@@ -94,6 +107,47 @@ export function RoutineList({
 					<span className="gui-room-settings-routine-when">
 						{routine.enabled ? formatNextRun(routine.nextRunAt) : t("agents.groupRoutinesPaused")}
 					</span>
+					{/* The actions are siblings of the text, not a trailing column:
+					 *  the name must keep the full width it had when this list was
+					 *  read-only, or a long task name starts truncating the moment
+					 *  the controls appear. */}
+					{onToggle || onRunNow ? (
+						<span className="gui-room-settings-routine-actions">
+							{onRunNow ? (
+								<button
+									type="button"
+									className="gui-room-settings-routine-action"
+									data-routine-action="run"
+									disabled={busy}
+									title={t("agents.groupRoutinesRunNow")}
+									aria-label={t("agents.groupRoutinesRunNow")}
+									onClick={() => onRunNow(routine)}
+								>
+									{/* A play triangle, inlined: a compiled plugin cannot render
+									 *  the host's icon components. */}
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
+									</svg>
+								</button>
+							) : null}
+							{onToggle ? (
+								<button
+									type="button"
+									role="switch"
+									className="gui-room-settings-routine-action"
+									data-routine-action="toggle"
+									data-enabled={routine.enabled ? "true" : "false"}
+									aria-checked={routine.enabled}
+									disabled={busy}
+									title={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
+									aria-label={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
+									onClick={() => onToggle(routine, !routine.enabled)}
+								>
+									<span className="gui-room-settings-routine-knob" aria-hidden="true" />
+								</button>
+							) : null}
+						</span>
+					) : null}
 				</div>
 			))}
 		</div>

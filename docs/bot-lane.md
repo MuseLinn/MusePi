@@ -257,7 +257,7 @@ A room's settings pane lists the scheduled tasks of its **members**. Membership 
 
 The same list appears in a bot's settings, showing only that bot's routines — the reference's schedule summary. Both surfaces render one component (`routines.tsx`); they differ only in how the set is chosen, so the paused state and the time format cannot drift between them.
 
-The list is read-only. The task center owns editing, and a second editor over one store is how two surfaces start disagreeing about what is in it. A paused routine stays listed and recedes rather than disappearing: it still belongs to the room, it just will not fire.
+Editing a routine — its schedule, prompt and target — stays in the task centre: a second editor over one record is how two surfaces start disagreeing about what is in it. Pausing and running now are not editing, though, and both are one click away from a list this screen already draws, so the room's pane offers them per row (`cron.toggle` and `cron.runNow`, the same routes the task centre uses). Sending the person to another destination to flip a switch they can see here is the trip that makes them stop using either place. A paused routine stays listed and recedes rather than disappearing: it still belongs to the room, it just will not fire.
 
 ## The desktop lane
 

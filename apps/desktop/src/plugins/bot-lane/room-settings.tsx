@@ -636,7 +636,46 @@ export function RoomSettingsPane({
 							<span className="gui-room-settings-todos-count">{String(routines.length)}</span>
 						) : null}
 					</div>
-					<RoutineList routines={routines} emptyHint={t("agents.groupRoutinesEmpty")} />
+					<RoutineList
+						routines={routines}
+						emptyHint={t("agents.groupRoutinesEmpty")}
+						busy={busy}
+						// Pausing and running are one-click facts about a routine this
+						// screen already lists. The reload below is what makes the
+						// change visible: the daemon computes `nextRunAt` on toggle.
+						onToggle={(routine, enabled) => {
+							if (!rpc) return;
+							setBusy(true);
+							void rpc
+								.request("cron.toggle", { id: routine.id, enabled })
+								.then(raw => {
+									const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<
+										Record<string, unknown>
+									>;
+									setRoutines(routinesFor(tasks, room?.memberIds ?? []));
+								})
+								.catch(error => {
+									pushActionToast({
+										kind: "error",
+										message: t("agents.groupRoutinesToggleFailed"),
+										details: errorText(error),
+									});
+								})
+								.finally(() => setBusy(false));
+						}}
+						onRunNow={routine => {
+							if (!rpc) return;
+							// Fire-and-forget on the daemon side: the run opens its own
+							// session, so there is nothing to wait for beyond the ack.
+							void rpc.request("cron.runNow", { id: routine.id }).catch(error => {
+								pushActionToast({
+									kind: "error",
+									message: t("agents.groupRoutinesRunFailed"),
+									details: errorText(error),
+								});
+							});
+						}}
+					/>
 					<span className="gui-room-settings-hint">{t("agents.groupRoutinesHint")}</span>
 				</div>
 

@@ -142,6 +142,8 @@ const scenarios = {
 					dialog: readElement(dialog),
 					notice: readElement(dialog?.querySelector(".gui-room-settings-textarea") ?? null),
 					firstRule: readElement(rules[0] ?? null),
+					routineRunButton: readElement(dialog?.querySelector("[data-routine-action='run']") ?? null),
+					routineToggle: readElement(dialog?.querySelector("[data-routine-action='toggle']") ?? null),
 					hideRow: readElement(dialog?.querySelector(".gui-room-settings-switch") ?? null),
 					// The shared list's header and its one input, so a collapsed or
 					// missing list is a failed expectation rather than a photo.
@@ -183,6 +185,26 @@ const scenarios = {
 				routineWhens: [...(dialog?.querySelectorAll<HTMLElement>(".gui-room-settings-routine-when") ?? [])].map(
 					node => node.textContent ?? "",
 				),
+				// The two per-row actions. Their presence is the feature: a
+				// read-only list rendered the name and the time and nothing else.
+				routineActions: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-action]") ?? [])].map(node => ({
+					action: node.dataset.routineAction ?? "",
+					enabled: node.getAttribute("aria-checked"),
+					disabled: (node as HTMLButtonElement).disabled,
+				})),
+				routineSwitches: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-action='toggle']") ?? [])].map(
+					node => ({
+						checked: node.getAttribute("aria-checked"),
+						state: node.dataset.enabled ?? "",
+					}),
+				),
+				// The switch's colour is the only visible cue that a routine is on,
+				// so it is measured rather than assumed.
+				routineSwitchColour: (() => {
+					const on = dialog?.querySelector<HTMLElement>("[data-routine-action='toggle'][data-enabled='true']");
+					const off = dialog?.querySelector<HTMLElement>("[data-routine-action='toggle'][data-enabled='false']");
+					return { on: on ? getComputedStyle(on).color : "", off: off ? getComputedStyle(off).color : "" };
+				})(),
 				todoRows: [...(dialog?.querySelectorAll<HTMLElement>("[data-todo-id]") ?? [])].map(node => ({
 					id: node.dataset.todoId ?? "",
 					done: node.classList.contains("gui-room-settings-todo--done"),
@@ -203,6 +225,10 @@ const scenarios = {
 			hideRow: { "box.w": { min: 200 }, "box.h": { min: 28 } },
 			todoHead: { "box.w": { min: 180 } },
 			todoInput: { "box.h": { min: 26 } },
+			// The per-routine controls must be real targets, not decorative: 20px
+			// is the shared row-verb box this shell uses elsewhere.
+			routineRunButton: { "box.h": { min: 18 }, "box.w": { min: 18 } },
+			routineToggle: { "box.h": { min: 18 } },
 		},
 	},
 	// The top of the same pane: the hero and the member roster. The other
