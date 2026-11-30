@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { renderBotPersona } from "../../bots/persona";
 import { botsDir, readBot, writeBot } from "../../bots/store";
 import { BotService, type BotServiceDeps } from "./bot-service";
 
@@ -254,5 +255,41 @@ describe("BotService main bot", () => {
 		// Clearing an unknown bot is not an error: a panel may clear a mark
 		// another window already dropped.
 		expect(service.main({ id: "nobody", main: false })).toEqual({ ok: true, main: false });
+	});
+});
+
+describe("BotService persona", () => {
+	it("reads and writes one note at a time, leaving the others alone", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+
+		// A bot nobody has written for reads as three empty notes, not an error.
+		expect(service.persona({ id: "marvin" })).toEqual({ identity: "", soul: "", user: "" });
+
+		service.personaWrite({ id: "marvin", part: "soul", text: "先确认再动手。" });
+		service.personaWrite({ id: "marvin", part: "identity", text: "统筹。" });
+		// Writing `soul` twice must not clear `identity`: the three notes answer
+		// three questions, and one edit is one file.
+		service.personaWrite({ id: "marvin", part: "soul", text: "改了。" });
+		expect(service.persona({ id: "marvin" })).toEqual({ identity: "统筹。", soul: "改了。", user: "" });
+	});
+
+	it("feeds the prompt renderer, which is the whole reason the files exist", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.personaWrite({ id: "marvin", part: "soul", text: "简短。" });
+		// The renderer reads the store directly; asserting through it proves the
+		// written bytes reach the prompt, not just the file.
+		expect(renderBotPersona("marvin", agentDir)).toContain("简短。");
+	});
+
+	it("refuses a bad part, a non-string and an unknown bot", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.personaWrite({ id: "marvin", part: "notes", text: "x" })).toThrow(/part must be/);
+		expect(() => service.personaWrite({ id: "marvin", part: "soul", text: 42 })).toThrow(/text must be a string/);
+		expect(() => service.persona({ id: "nobody" })).toThrow(/unknown bot/);
 	});
 });

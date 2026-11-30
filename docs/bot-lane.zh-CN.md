@@ -111,9 +111,13 @@ lang: zh-CN
 | `bot.upsert` | 一个 `BotIdentity` 形状的对象 | `{ ok: true }` |
 | `bot.pin` | `{ id, pinned }` | `{ ok: true, pinned }` |
 | `bot.main` | `{ id, main }` | `{ ok: true, main }` |
+| `bot.persona` | `{ id }` | `{ identity, soul, user }` |
+| `bot.personaWrite` | `{ id, part, text }` | `{ ok: true }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
 
 `bot.pin` 与 `bot.main` 是独立路由而不是 `bot.upsert` 上的字段，因为 upsert 是整份替换：一次没有重发旗标的重命名会把它悄悄清掉。upsert 反过来会把盘上已有的旗标带过去，两个手势因此互不牵连。
+
+`bot.persona` / `bot.personaWrite` 是 bot 自己的声音：三份 markdown（`SOUL`、`USER`、`IDENTITY`），会话开始时由 `renderBotPersona` 合成一段提示词。它们是**逐份**写入的，理由和 `bot.pin` 是独立路由一样——改 `SOUL` 不该被要求重发 `IDENTITY`，而整份人格写入会让一次编辑有机会弄丢另外两份。从未写过的文件读成空串，对提示词没有任何贡献。
 
 `bot.main` 标记面板默认进入的那个 bot。全库至多一个：设置它会在同一次写入里清掉其它 bot 的标记，任何客户端都观察不到两个主 bot。清一个不存在的 id 会成功（面板可能清掉另一个窗口已经删掉的标记），设一个不存在的 id 会失败。
 

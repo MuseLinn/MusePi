@@ -110,9 +110,13 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 | `bot.upsert` | one `BotIdentity`-shaped object | `{ ok: true }` |
 | `bot.pin` | `{ id, pinned }` | `{ ok: true, pinned }` |
 | `bot.main` | `{ id, main }` | `{ ok: true, main }` |
+| `bot.persona` | `{ id }` | `{ identity, soul, user }` |
+| `bot.personaWrite` | `{ id, part, text }` | `{ ok: true }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
 
 `bot.pin` and `bot.main` are separate routes rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the two gestures never interact.
+
+`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.pin` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
 
 `bot.main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
 

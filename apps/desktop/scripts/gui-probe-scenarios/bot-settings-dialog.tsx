@@ -28,7 +28,9 @@ const pane = (
 				rpc={
 					{
 						request: async (method: string) =>
-							method === "models.list"
+							method === "bot.persona"
+								? { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" }
+								: method === "models.list"
 								? [{ provider: "mock", models: [{ id: "mock-model", label: "Mock Model" }] }]
 								: method === "presets.list"
 									? [{ id: "work", name: "Work" }]

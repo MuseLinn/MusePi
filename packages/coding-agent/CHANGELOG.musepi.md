@@ -6,6 +6,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **bot 的人格现在可以编辑，此前根本写不进去**：bot 的三份人格说明（性格、身份、你）会在对话开始时合成一段提示词，但此前只有读取路径，没有任何写入方式——所以它永远读的是三份空文件，人格这个能力实际上从未可用。现在设置里可以直接编辑这三段，逐份保存，改一段不会动到另外两段，离开输入框即生效于下一次对话。
+  - EN: A bot's persona can now be edited; before this it could not be written at all. The three notes (character, identity, you) are folded into one prompt section when a conversation starts, but only a read path existed — so it always read three empty files, and the persona feature was never actually usable. The settings dialog now edits all three, saving each on its own, so editing one never touches the other two; leaving the field applies it to the next conversation.
 - **bot 指定的模型现在真的生效，设置也有了界面**：此前 bot 身份里能写模型，但创建对话时从不读它——不管给 bot 指定什么模型，它永远跑应用默认模型。现在身份里的模型优先于调用方传的，也写进会话头，所以重新打开这段对话还是同一个模型。名字、模型、预设、工作目录现在有了设置对话框：此前这些字段只能经 RPC 写入，界面里够不着；保存时整份身份一起写，改一个字段不会抹掉其它字段。
   - EN: A bot's chosen model now actually applies, and its settings have a UI. The identity could carry a model all along, but creating the conversation never read it — whatever model you gave a bot, it ran the app default. The identity's model now wins over whatever the caller passes and rides the session header, so reopening the conversation keeps that model. Name, model, preset and working folder now have a settings dialog: before this they were writable only through the RPC and unreachable from the app. Saving writes the whole identity, so changing one field never wipes the others.
 - **bot 列表一行只留一个「…」，置顶区一行放三个**：bot 行原来并排四个图标按钮（置顶、设为主 bot、重命名、删除），两行的行被读成一排工具栏；现在行里只有一个「…」，四个动作收进浮动菜单，右键也能打开同一个菜单。置顶区改成列网格，常规宽度下一行三个磁贴，第二行从第一列开始对齐——换行 flex 会让每行各自居中，短的第二行就与上一行错开；头像跟着列宽缩放，不再溢出格子。

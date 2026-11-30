@@ -774,6 +774,7 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
+			t("agents.botsPersona"),
 		]);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
 	});

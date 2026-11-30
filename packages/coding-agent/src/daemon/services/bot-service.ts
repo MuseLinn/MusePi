@@ -52,9 +52,11 @@ import {
 	listBots,
 	OPTIONAL_BOT_FIELDS,
 	readBot,
+	readBotPersona,
 	resolveBotWorkspace,
 	setMainBot,
 	writeBot,
+	writeBotPersonaPart,
 } from "../../bots/store";
 import type { DaemonService } from "./types";
 
@@ -124,6 +126,8 @@ export class BotService implements DaemonService {
 		"bot.upsert": "upsert",
 		"bot.pin": "pin",
 		"bot.main": "main",
+		"bot.persona": "persona",
+		"bot.personaWrite": "personaWrite",
 		"bot.delete": "delete",
 	} as const;
 
@@ -182,6 +186,41 @@ export class BotService implements DaemonService {
 		if (!current) throw new Error(`bot.pin: unknown bot "${botId}"`);
 		writeBot({ ...current, pinned: params.pinned }, agentDir);
 		return { ok: true, pinned: params.pinned };
+	}
+
+	/**
+	 * Read the bot's three persona notes.
+	 *
+	 * These are the bot's identity in its own words — `IDENTITY` says who it is,
+	 * `SOUL` how it behaves, `USER` who it serves — and they are folded into the
+	 * system prompt when its session starts. Reading them is part of the same
+	 * surface: without it a person can only overwrite notes they cannot see.
+	 */
+	persona(params: { id?: unknown } = {}): { identity: string; soul: string; user: string } {
+		const botId = assertBotId("bot.persona", params.id);
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.persona: unknown bot "${botId}"`);
+		return readBotPersona(botId, agentDir);
+	}
+
+	/**
+	 * Write one persona note, leaving the other two untouched.
+	 *
+	 * Per-part rather than a whole-persona write: the three files answer three
+	 * different questions, and a caller editing `SOUL` must not have to resend
+	 * `IDENTITY` — the same reason `bot.pin` is not a field on `bot.upsert`.
+	 */
+	personaWrite(params: { id?: unknown; part?: unknown; text?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.personaWrite", params.id);
+		const part = params.part;
+		if (part !== "identity" && part !== "soul" && part !== "user") {
+			throw new Error('bot.personaWrite: part must be "identity", "soul" or "user"');
+		}
+		if (typeof params.text !== "string") throw new Error("bot.personaWrite: text must be a string");
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
+		writeBotPersonaPart(botId, part, params.text, agentDir);
+		return { ok: true };
 	}
 
 	/**

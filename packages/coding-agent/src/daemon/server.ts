@@ -6959,6 +6959,14 @@ export class DaemonServer {
 			case "bot.pin": {
 				return this.#services.get<BotService>("bots").pin((params ?? {}) as { id?: unknown; pinned?: unknown });
 			}
+			case "bot.persona": {
+				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
+			}
+			case "bot.personaWrite": {
+				return this.#services.get<BotService>("bots").personaWrite(
+					(params ?? {}) as { id?: unknown; part?: unknown; text?: unknown },
+				);
+			}
 			case "bot.main": {
 				return this.#services.get<BotService>("bots").main((params ?? {}) as { id?: unknown; main?: unknown });
 			}

@@ -35,6 +35,15 @@ interface PresetRow {
 	name?: string;
 }
 
+/** The three persona notes as the daemon stores them. */
+interface BotPersona {
+	identity: string;
+	soul: string;
+	user: string;
+}
+
+type PersonaPart = keyof BotPersona;
+
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -86,6 +95,8 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
+	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
 	const [models, setModels] = useState<ModelRow[]>([]);
 	const [presets, setPresets] = useState<PresetRow[]>([]);
 	const [busy, setBusy] = useState(false);
@@ -99,6 +110,23 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
 	}, [bot]);
+
+	// The persona is read per open, not folded into the identity: it lives in
+	// markdown files beside `bot.json`, and a write to one part must not resend
+	// the other two.
+	useEffect(() => {
+		if (!open || !rpc || !bot) return;
+		let alive = true;
+		void rpc
+			.request<BotPersona>("bot.persona", { id: bot.id })
+			.then(read => {
+				if (alive) setPersona({ identity: read.identity ?? "", soul: read.soul ?? "", user: read.user ?? "" });
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc, bot]);
 
 	// Both lists are read once per open, not per row: they are global catalogs
 	// and a bot dialog never changes them, so a second read would be latency
@@ -135,6 +163,22 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			(workspace.trim() || "") !== (bot.workspace ?? "")
 		);
 	}, [bot, name, model, preset, workspace]);
+
+	/** The open persona part, written on its own route so the other two stand. */
+	const savePersonaPart = useCallback(
+		async (part: PersonaPart, text: string): Promise<void> => {
+			if (!rpc || !bot || busy) return;
+			setBusy(true);
+			try {
+				await rpc.request("bot.personaWrite", { id: bot.id, part, text });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, bot, busy],
+	);
 
 	const save = useCallback(async (): Promise<void> => {
 		if (!rpc || !bot || busy) return;
@@ -261,6 +305,50 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 						</button>
 					</div>
 					<span className="gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+				</div>
+
+				{/* The persona is the bot's own voice, and it had no editor at all:
+				 *  the three markdown files were read by the prompt and writable
+				 *  by nothing. One textarea with a part switch keeps the dialog
+				 *  one column; a tab per file would be three empty boxes until
+				 *  someone filled them. */}
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsPersona")}</span>
+					<div className="gui-bot-settings-tabs" role="tablist" aria-label={t("agents.botsPersona")}>
+						{(["soul", "identity", "user"] as const).map(part => (
+							<button
+								key={part}
+								type="button"
+								role="tab"
+								aria-selected={personaPart === part}
+								className={`gui-bot-settings-tab${personaPart === part ? " gui-bot-settings-tab--active" : ""}`}
+								data-bot-persona-part={part}
+								onClick={() => setPersonaPart(part)}
+							>
+								{part === "soul"
+									? t("agents.botsPersonaSoul")
+									: part === "identity"
+										? t("agents.botsPersonaIdentity")
+										: t("agents.botsPersonaUser")}
+							</button>
+						))}
+					</div>
+					<textarea
+						className="gui-bot-settings-textarea"
+						data-bot-persona={personaPart}
+						value={persona[personaPart]}
+						placeholder={
+							personaPart === "soul"
+								? t("agents.botsPersonaSoulHint")
+								: personaPart === "identity"
+									? t("agents.botsPersonaIdentityHint")
+									: t("agents.botsPersonaUserHint")
+						}
+						onChange={event => setPersona(previous => ({ ...previous, [personaPart]: event.target.value }))}
+						onBlur={() => void savePersonaPart(personaPart, persona[personaPart])}
+						rows={5}
+					/>
+					<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
 				</div>
 
 				<div className="gui-bot-settings-actions">

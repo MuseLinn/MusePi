@@ -268,7 +268,24 @@ export function readBotPersona(
 	};
 }
 
-/** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */
+/** 写一份人格 markdown。
+ *
+ *  三份文件是用户的地盘，所以写入是**逐份**的：改 `SOUL.md` 不会碰到
+ *  `IDENTITY.md`。空串写出一个空文件而不是删除它——"这份是空的"和"这份
+ *  不存在"读起来一样，删了反而让 `ls` 少一个提示。 */
+export function writeBotPersonaPart(
+	id: string,
+	part: "identity" | "soul" | "user",
+	text: string,
+	agentDir: string = getAgentDir(),
+): void {
+	const dir = botDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	const file = part === "identity" ? IDENTITY_FILE : part === "soul" ? SOUL_FILE : USER_FILE;
+	writeFileSync(join(dir, file), text, "utf8");
+}
+
+/** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */ /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */
 export function botWorkspaceRoot(agentDir: string = getAgentDir()): string {
 	return process.env.MUSEPI_BOT_WORKSPACE?.trim() || join(agentDir, "workspace");
 }

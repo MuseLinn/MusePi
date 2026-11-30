@@ -1563,3 +1563,57 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-height: 0;
 	overflow-y: auto;
 }
+
+/* ── Persona editor ─────────────────────────────────────────────────────
+ * Three notes, one textarea. A tab per file keeps the dialog one column and
+ * avoids three empty boxes on a bot nobody has written for yet. */
+.gui-bot-settings-tabs {
+	display: flex;
+	gap: 4px;
+}
+
+.gui-bot-settings-tab {
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-bot-settings-tab:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-settings-tab--active {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-bot-settings-textarea {
+	width: 100%;
+	min-height: 92px;
+	padding: 8px 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+	resize: vertical;
+}
+
+.gui-bot-settings-textarea:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
