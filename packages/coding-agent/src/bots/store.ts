@@ -41,14 +41,7 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。导出供 RPC 面在同一份
  *  名单上校验形状——两份名单会让"能写进去"和"能读回来"分叉。 */
-export const OPTIONAL_BOT_FIELDS = [
-	"avatar",
-	"color",
-	"preset",
-	"model",
-	"memoryBank",
-	"workspace",
-] as const;
+export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "memoryBank", "workspace"] as const;
 
 /** Boolean identity facts, kept apart from {@link OPTIONAL_BOT_FIELDS} because
  *  an upsert cannot tell `false` from "not sent" — these are written by their
