@@ -212,8 +212,11 @@ describe("ActionToastStack", () => {
 			}),
 		);
 		const toast = toastElement();
-		expect(toast.querySelector(".gui-action-toast-title")?.textContent).toBe("保存失败");
-		expect(toast.querySelector(".gui-action-toast-msg")?.textContent).toBe("请检查文件权限后重试");
+		// The live card wears the SAME face as a note in the bell: headline over
+		// body, in the shared `.gui-notification-face` row.
+		expect(toast.querySelector(".gui-notification-face")).not.toBeNull();
+		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("保存失败");
+		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("请检查文件权限后重试");
 		expect(toast.querySelector(".gui-action-toast-details")?.textContent).toBe("EPERM: operation not permitted");
 
 		advance(WARNING_TOAST_TTL_MS);
@@ -228,11 +231,21 @@ describe("ActionToastStack", () => {
 			pushActionToast({ message: "three", dedupeKey: "3" });
 			pushActionToast({ message: "four", dedupeKey: "4" });
 		});
-		const texts = rows().map(row => row.querySelector(".gui-action-toast-msg")?.textContent);
+		const texts = rows().map(row => row.querySelector(".gui-notification-message")?.textContent);
 		expect(texts).toHaveLength(3);
 		expect(texts).toContain("two");
 		expect(texts).toContain("three");
 		expect(texts).toContain("four");
+	});
+
+	test("a message-only toast still reads as a headline plus a body", () => {
+		mountStack();
+		act(() => pushActionToast({ kind: "info", message: "Dictation is off" }));
+		const toast = toastElement();
+		// Without a producer title the KIND becomes the headline, so a live card
+		// never shows a single lonely line — the same rule the history list uses.
+		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("Info");
+		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("Dictation is off");
 	});
 
 	test("a dismissed row stays visible through its exit, then unmounts", () => {

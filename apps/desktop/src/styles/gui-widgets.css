@@ -4623,8 +4623,15 @@
  * focus inside the stack, which is exactly when the timers freeze. Only a toast
  * that closes by itself carries one; a persistent error has no lifetime to
  * show. */
+/* Top-right, the same corner the bell's per-row dismiss occupies. As a flex
+ * sibling it sat on the copy's first line and read as a stray glyph beside the
+ * text; the card is the positioning context, so it pins to the corner the
+ * reader expects and the face keeps its full width for words. */
 .gui-action-toast-close {
-	position: relative;
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 1;
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -5387,11 +5394,18 @@
 	margin-top: 0;
 }
 
-.gui-notification-trailing {	display: flex;
+/* The trailing column reserves the corner the dismiss control occupies. Both
+ * hosts pin that control to the card's top-right (the sheet reveals it on
+ * hover, the live card shows it always), so without this reservation the time
+ * and the glyph land on the same pixels — measured: "now" and the × overlapped
+ * into one blob on a live card. */
+.gui-notification-trailing {
+	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 4px;
 	flex-shrink: 0;
+	padding-right: 20px;
 }
 
 .gui-notification-unread-dot {
@@ -6090,6 +6104,35 @@
 	.gui-notification-page-body[data-detail] {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+/* ── The one note face ──────────────────────────────────────────────────────
+ * A live card under the header and the same note in the bell are ONE rendering:
+ * kind glyph, headline over body, trailing time. The box below is the row both
+ * hosts mount, so the two can never drift into look-alikes again — what differs
+ * is only what each host adds around it (the sheet's selection and dismiss, the
+ * live card's countdown ring and action buttons).
+ *
+ * Column widths are shared, so a glyph sits at the same offset in both. */
+.gui-notification-face,
+.gui-action-toast > .gui-notification-face {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 8px;
+}
+
+/* The live card's buttons sit under the copy, across the whole face: as a grid
+ * ITEM they landed in the 16px glyph track and were clipped to nothing. */
+.gui-action-toast-actions {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 8px;
 }
 
 .gui-notification-copy {

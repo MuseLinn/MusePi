@@ -395,7 +395,7 @@ export function NotificationFeed({
 										<div className="gui-notification-card" data-stack={stackKey ? "true" : undefined}>
 											<button
 												type="button"
-												className={`gui-notification-row-open gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
+												className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
 												data-kind={entry.kind}
 												data-active={active ? "true" : undefined}
 												data-child={isChild ? "true" : undefined}

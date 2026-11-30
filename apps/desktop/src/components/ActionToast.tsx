@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { t, useLocale } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -11,16 +11,38 @@ import {
 	subscribeActionToasts,
 	ttlFor,
 } from "../lib/action-toast";
+import { notificationRelativeTime } from "../lib/notification-format";
 import { Icon } from "../vendor/oc-icons";
+
+/** The headline a toast wears when its producer supplied none: the kind, spelled
+ *  once here so a message-only toast still reads as a two-line card. */
+function kindHeadline(kind: ActionToast["kind"]): string {
+	switch (kind) {
+		case "success":
+			return t("shell.notificationKindSuccess");
+		case "warning":
+			return t("shell.notificationKindWarning");
+		case "error":
+			return t("shell.notificationKindError");
+		default:
+			return t("shell.notificationKindInfo");
+	}
+}
 
 /** Matches the exit keyframe; the row stays mounted for this long. */
 const EXIT_MS = 180;
 
 /**
- * One toast: a kind icon, an optional title, the message, an optional detail
- * line and up to two buttons. The surface stays neutral glass in every kind —
- * only the icon carries the status colour, because a tinted card competes with
- * the message it is supposed to deliver.
+ * One live card: the same note face the sheet's rows wear — kind glyph,
+ * headline over body, time and unread mark down the trailing edge — inside one
+ * liquid-glass pane.
+ *
+ * The face is shared with the history row on purpose. These used to be two
+ * look-alikes: the stack carried a bare `message` and a `×` with a countdown
+ * ring, while every note in the bell had a headline and a body. A note that is
+ * live and the same note an hour later are one thing, so they render as one;
+ * what differs is only what the host adds (this card's actions and its
+ * countdown ring, the row's selection and dismiss affordance).
  */
 function ActionToastItem({
 	toast,
@@ -28,6 +50,7 @@ function ActionToastItem({
 	paused,
 	stackIndex,
 	onDismiss,
+	locale,
 }: {
 	toast: ActionToast;
 	closing: boolean;
@@ -35,15 +58,22 @@ function ActionToastItem({
 	/** Distance from the deck's head; older rows collapse to a glass edge. */
 	stackIndex: number;
 	onDismiss(toast: ActionToast): void;
+	/** Locale for the arrival stamp; the stack reads it once for every row. */
+	locale: string;
 }): ReactNode {
 	const isError = toast.kind === "error";
 	const className = [
-		"gui-action-toast gui-liquid-glass",
+		"gui-action-toast",
+		"gui-liquid-glass",
 		`gui-action-toast--${toast.kind}`,
 		closing ? "gui-action-toast--closing" : "",
 	]
 		.filter(Boolean)
 		.join(" ");
+	// A live card is news by definition: the unread dot belongs to the history
+	// row it becomes, and the headline is the toast's own title or its kind.
+	const headline = toast.title ?? kindHeadline(toast.kind);
+	const stamp = notificationRelativeTime(Date.now(), Date.now(), locale);
 
 	return (
 		<div
@@ -54,47 +84,61 @@ function ActionToastItem({
 			data-paused={paused ? "true" : undefined}
 			data-stack-index={stackIndex}
 		>
-			<Icon
-				name={
-					toast.kind === "success"
-						? "check"
-						: isError
-							? "error-warning"
-							: toast.kind === "warning"
-								? "alert"
-								: "information"
-				}
-				className="gui-action-toast-icon"
-			/>
-			<div className="gui-action-toast-content">
-				{toast.title && <div className="gui-action-toast-title">{toast.title}</div>}
-				<div className="gui-action-toast-msg">{toast.message}</div>
-				{toast.details && <div className="gui-action-toast-details">{toast.details}</div>}
+			<div className="gui-notification-face">
+				<Icon
+					name={
+						toast.kind === "success"
+							? "check"
+							: isError
+								? "error-warning"
+								: toast.kind === "warning"
+									? "alert"
+									: "information"
+					}
+					className="gui-notification-kind"
+					data-kind={toast.kind}
+				/>
+				<span className="gui-notification-copy">
+					<span className="gui-notification-title">{headline}</span>
+					<span className="gui-notification-message">{toast.message}</span>
+					{toast.details && <span className="gui-action-toast-details">{toast.details}</span>}
+				</span>
+				{/* The same trailing column the bell's rows carry. A live card is
+				 *  the newest note there is, so its stamp reads "now" — the point
+				 *  is that the column exists, so the glyph, the copy and the stamp
+				 *  land at identical offsets on both surfaces. */}
+				<span className="gui-notification-trailing">
+					<span className="gui-notification-time">{stamp}</span>
+				</span>
+				{(toast.cancelLabel || toast.actionLabel) && (
+					<span className="gui-action-toast-actions">
+						{toast.cancelLabel && (
+							<button
+								type="button"
+								className="gui-action-toast-cancel"
+								onClick={() => {
+									toast.onCancel?.();
+									onDismiss(toast);
+								}}
+							>
+								{toast.cancelLabel}
+							</button>
+						)}
+						{toast.actionLabel && (
+							<button
+								type="button"
+								className="gui-action-toast-btn"
+								onClick={() => {
+									toast.onAction?.();
+									onDismiss(toast);
+								}}
+							>
+								{toast.actionLabel}
+							</button>
+						)}
+					</span>
+				)}
 			</div>
-			{toast.cancelLabel && (
-				<button
-					type="button"
-					className="gui-action-toast-cancel"
-					onClick={() => {
-						toast.onCancel?.();
-						onDismiss(toast);
-					}}
-				>
-					{toast.cancelLabel}
-				</button>
-			)}
-			{toast.actionLabel && (
-				<button
-					type="button"
-					className="gui-action-toast-btn"
-					onClick={() => {
-						toast.onAction?.();
-						onDismiss(toast);
-					}}
-				>
-					{toast.actionLabel}
-				</button>
-			)}
 			<button
 				type="button"
 				className="gui-action-toast-close"
@@ -135,6 +179,7 @@ function ActionToastItem({
  * every dismissal timer so a toast cannot expire under the pointer.
  */
 export function ActionToastStack(): ReactNode {
+	const locale = useLocale();
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts);
 	const [hovered, setHovered] = useState(false);
 	const [focused, setFocused] = useState(false);
@@ -235,6 +280,7 @@ export function ActionToastStack(): ReactNode {
 					paused={paused}
 					stackIndex={stackIndex(toast)}
 					onDismiss={dismiss}
+					locale={locale}
 				/>
 			))}
 		</div>
