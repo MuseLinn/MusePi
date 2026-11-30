@@ -134,6 +134,93 @@ const scenarios = {
 			return measureDialog(body);
 		},
 	},
+	// The same contract the room's pane is held to: pressing a routine control
+	// has to reach the daemon. Without this the bot dialog could keep a button
+	// that renders and does nothing, and only the room's copy would notice.
+	"bot-settings-routine-actions": {
+		async render(root: HTMLElement) {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			// Mutable, like the daemon's store: a toggle writes, and the reply is
+			// the whole current list. A seed rebuilt per call would make a second
+			// press undo the first one's effect.
+			let tasks = [
+				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "hagen", state: { nextRunAt: Date.now() + 5_400_000 } },
+			];
+			const monitored = (
+				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={
+								{
+									request: async (method: string, params?: unknown) => {
+										calls.push({ method, params });
+										if (method === "cron.list") return { tasks, runs: [] };
+										if (method === "cron.toggle") {
+											const wanted = (params as { id?: string; enabled?: boolean }) ?? {};
+											tasks = tasks.map(task =>
+												task.id === wanted.id ? { ...task, enabled: wanted.enabled === true } : task,
+											);
+											return { tasks };
+										}
+										if (method === "cron.runNow") return { ok: true, tasks };
+										if (method === "bot.persona") {
+											return { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" };
+										}
+										if (method === "models.list") {
+											return [{ provider: "mock", models: [{ id: "mock-model", label: "Mock Model" }] }];
+										}
+										if (method === "presets.list") return [{ id: "work", name: "Work" }];
+										return { ok: true };
+									},
+								} as never
+							}
+							bot={baseBot}
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+					{/* The call log rides the DOM: `window` lives in another module scope. */}
+					<output data-call-log hidden />
+				</div>
+			);
+			await mount(monitored, root);
+			// The dialog portals to `document.body`, so the controls are NOT under
+			// `root` — querying there found nothing and every assertion read empty.
+			const host = document.body;
+			const log = host.querySelector<HTMLElement>("[data-call-log]");
+			const shoot = async (selector: string): Promise<void> => {
+				host.querySelector<HTMLElement>(selector)?.click();
+				await new Promise(resolve => setTimeout(resolve, 60));
+			};
+			await shoot("[data-routine-id='r1'] [data-routine-action='toggle']");
+			await shoot("[data-routine-id='r1'] [data-routine-action='run']");
+			if (log) log.textContent = JSON.stringify(calls);
+		},
+		async measure(body: ParentNode) {
+			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
+			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
+			const writes = calls.filter(call => call.method !== "cron.list" && !call.method.includes("."));
+			const routineWrites = calls.filter(call => call.method === "cron.toggle" || call.method === "cron.runNow");
+			const toggle = routineWrites.find(call => call.method === "cron.toggle");
+			const toggleNode = body.querySelector<HTMLElement>("[data-routine-id='r1'] [data-routine-action='toggle']");
+			return {
+				elements: {},
+				routineWrites: routineWrites.map(call => call.method),
+				toggleParams: toggle ? (toggle.params as { id?: string; enabled?: boolean }) : null,
+				runParams: routineWrites.filter(call => call.method === "cron.runNow").map(call => call.params),
+				// The switch's own state followed the reply, not the click.
+				stateAfter: toggleNode?.getAttribute("aria-checked") ?? "",
+				// A guard on the observation itself: if the dialog stopped reading its
+				// own identity, `calls` would be short and the assertions vacuous.
+				identityReads: calls.filter(call => call.method === "bot.persona").length,
+			};
+		},
+		expect: {
+			routineWrites: ["cron.toggle", "cron.runNow"],
+			toggleParams: { id: "r1", enabled: false },
+			stateAfter: "false",
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;
