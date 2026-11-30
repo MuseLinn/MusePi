@@ -5601,7 +5601,25 @@ function AppInner(): ReactNode {
 	/** The rail's footer keeps no trigger of its own: the instance entry moved
 	 *  into the account menu, leaving the account row as the one permanent
 	 *  control and the community line below it. */
-	const railFooter = null;
+	const railFooter = (
+		// 「连接手机」is a rail action, not a menu row: pairing is the one thing a
+		// person does before the phone can reach this machine, and it used to
+		// hide two clicks deep in the account menu — exactly where KiroCrew's
+		// phone button does not live. It opens the SAME workspace-scope share
+		// dialog (no second pairing implementation), because the workspace share
+		// is the one a phone can join without an open session.
+		<button
+			type="button"
+			className="gui-rail-btn"
+			data-rail-action="connect-phone"
+			title={t("settings.connectPhone")}
+			aria-label={t("settings.connectPhone")}
+			onClick={() => openRemoteAccess("workspace")}
+		>
+			<Icon name="smartphone" className="gui-rail-icon" />
+			<span className="gui-rail-label">{t("settings.connectPhone")}</span>
+		</button>
+	);
 
 	return (
 		<div

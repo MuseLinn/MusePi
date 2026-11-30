@@ -608,25 +608,25 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The slot the dragged card lands in. It spans the row rather than taking one
  * tile's cell: the reference draws a wide dashed tray, and a 95px cell that
  * wraps to a second row would read as a broken grid instead of a target. */
-.gui-bot-tiles-slot {
-	display: flex;
-	flex: 1 1 100%;
-	align-items: center;
-	justify-content: center;
-	height: 92px;
-	border: 1px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
-	border-radius: var(--radius-xl);
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
-	line-height: 14px;
-	text-align: center;
-	padding: 0 8px;
+/* The tile row IS the pinned zone: a drag that would pin shows the bot itself
+ * in the slot it will occupy, not a box describing the drop. The preview is a
+ * real tile — same 95×92 box, same 60px face — dimmed until it lands, so the
+ * row reads as "this is where it goes" at the moment of the gesture. It takes
+ * no pointer events, or it would swallow the drop aimed at the zone behind. */
+.gui-bot-tile--ghost {
+	pointer-events: none;
+	opacity: 0.5;
+	/* `outline`, not `border`: a border is inside the 92px box, which pushes the
+	 * name past the bottom edge and clips it. An outline draws outside the box
+	 * and leaves the tile's own geometry — and its name — intact. */
+	outline: 1px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
+	outline-offset: -1px;
 }
 
-.gui-bot-tiles--over .gui-bot-tiles-slot {
-	border-color: var(--color-accent);
+.gui-bot-tiles--over .gui-bot-tile--ghost {
+	opacity: 0.85;
+	outline-color: var(--color-accent);
 	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	color: var(--color-accent);
 }
 
 /* The source card stays visible but recedes, so the person can see where it

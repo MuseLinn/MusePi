@@ -94,7 +94,7 @@ const scenarios = {
 				source.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }));
 				await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 			}
-			const slot = body.querySelector(".gui-bot-tiles-slot");
+			const slot = body.querySelector("[data-bot-ghost]");
 			return {
 				elements: {
 					first: readElement(rows[0] ?? null),
@@ -118,9 +118,8 @@ const scenarios = {
 		expect: {
 			first: { "box.h": { min: 40 } },
 			mainTile: { "box.w": { min: 90 }, "box.h": { min: 88 } },
-			// A wide tray across the row, not one tile's cell: a 95px dashed box
-			// that wraps to its own line reads as a broken grid.
-			dropSlot: { "box.w": { min: 200 }, "box.h": { min: 88 } },
+			// A real tile box: the drop previews the bot in the slot it takes.
+			dropSlot: { "box.w": { min: 90 }, "box.h": { min: 88 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

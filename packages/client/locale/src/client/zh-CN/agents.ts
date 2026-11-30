@@ -43,8 +43,6 @@ export const agents = {
 	"agents.botsMain": "主 bot",
 	"agents.botsSetMain": "设为主 bot",
 	"agents.botsUnsetMain": "取消主 bot",
-	"agents.botsDropToPin": "拖到此处置顶",
-	"agents.botsDropToList": "拖到此处置于列表",
 	"agents.botsCreate": "新建 bot",
 	"agents.botsNamePlaceholder": "给它起个名字",
 	"agents.botsStartChat": "开始对话",

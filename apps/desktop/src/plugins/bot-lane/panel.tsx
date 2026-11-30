@@ -563,7 +563,22 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							)}
 						</button>
 					))}
-					{canPin && <div className="gui-bot-tiles-slot">{t("agents.botsDropToPin")}</div>}
+					{/* The dragged bot PREVIEWS itself in this row while a pin would
+					 *  land here: the tile row IS the pinned zone, so the drop has to
+					 *  show what it will add rather than a box describing it. The
+					 *  preview carries the real face and name, dimmed, and takes no
+					 *  pointer events so the drop still reaches the zone behind it. */}
+					{canPin && drag !== null && (
+						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
+							<span className="gui-bot-tile-face">
+								<PunkAvatar size={60} seed={drag.id} />
+							</span>
+							<span className="gui-bot-tile-name">{drag.name}</span>
+							<span className="gui-bot-tile-badge" aria-hidden="true">
+								★
+							</span>
+						</div>
+					)}
 				</div>
 				<div
 					className={`gui-side-panel-section${dropZone === "list" ? " gui-bot-list--over" : ""}`}

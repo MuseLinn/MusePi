@@ -45,8 +45,6 @@ export const agents = {
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
 	"agents.botsUnsetMain": "Clear main bot",
-	"agents.botsDropToPin": "Drop here to pin",
-	"agents.botsDropToList": "Drop here to list",
 	"agents.botsCreate": "New bot",
 	"agents.botsNamePlaceholder": "Name it",
 	"agents.botsStartChat": "Start chat",

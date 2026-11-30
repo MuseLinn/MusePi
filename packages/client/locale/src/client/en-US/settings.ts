@@ -609,6 +609,7 @@ export const settings = {
 	"settings.mobile.copyDiagnostics": "Copy diagnostics",
 	"settings.mobile.diagnosticsCopied": "Copied",
 	"settings.mobileRemoteControl": "Remote access",
+	"settings.connectPhone": "Connect phone",
 	"settings.shareLink": "Phones and browsers",
 	"settings.shareCurrentSession": "Share current session",
 	"settings.remoteAccessModel":

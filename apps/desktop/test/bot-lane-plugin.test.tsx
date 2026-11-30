@@ -554,8 +554,10 @@ describe("BotLanePanel drag", () => {
 		await flush(2);
 		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
 		await flush(2);
-		// The dashed tray exists only while a drop the zone accepts is in flight.
-		expect(container.querySelector(".gui-bot-tiles-slot") !== null).toBe(true);
+		// The dragged bot previews itself in the tile row: the row IS the pinned
+		// zone, so it shows what the drop adds rather than describing it.
+		const ghost = container.querySelector<HTMLElement>("[data-bot-ghost]");
+		expect(ghost?.dataset.botGhost).toBe("a");
 		await act(async () => tiles.dispatchEvent(drag("drop", into)));
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.pin")).toEqual([{ method: "bot.pin", params: { id: "a", pinned: true } }]);

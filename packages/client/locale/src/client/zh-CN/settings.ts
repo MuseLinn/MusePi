@@ -567,6 +567,7 @@ export const settings = {
 	"settings.mobile.copyDiagnostics": "复制诊断信息",
 	"settings.mobile.diagnosticsCopied": "已复制",
 	"settings.mobileRemoteControl": "远程访问",
+	"settings.connectPhone": "连接手机",
 	"settings.shareLink": "手机与浏览器",
 	"settings.shareCurrentSession": "分享当前会话",
 	"settings.remoteAccessModel": "手机、浏览器或聊天 Bot 都能访问这台设备上的工作区与会话。",
