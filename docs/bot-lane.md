@@ -122,6 +122,12 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 
 The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
 
+## Message layout
+
+Appearance → Messages carries four settings, matching the reference: **layout** (bubble or flat), **bubble width**, **text width** when flat, and **show thinking**. A bot or room conversation starts on bubble — several voices in one timeline need their own shape to be told apart — while the workbench keeps flat, which is what it always drew.
+
+The layout reaches the transcript as a `data-message-layout` attribute and a `--message-w` custom property on the transcript root, not as a prop on every row: the rows are memoized and virtualized, so a width change should restyle the column rather than remount every message body. The cap sits on the **message**, so the avatar track keeps its width in both layouts.
+
 ## Groups
 
 A group is a set of bots sharing one timeline — not a bot with extra members. Each member keeps its own session, so its persona, model and working folder stay its own; the room holds the one conversation everyone reads.
