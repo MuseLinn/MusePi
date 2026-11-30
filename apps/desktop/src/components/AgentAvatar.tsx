@@ -13,8 +13,12 @@ import { AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-prese
  * declare `renderSignals` (Aora) instead receive the shared `AgentSignals`
  * contract when the call site supplies it; OrbState stays the fallback for
  * previews and legacy call sites.
- * Theme-aware via data-theme. Sizes: 20 (toolbar), 28 (chat capsule),
- * 32 (surfaces), or 64 (the agent tab's identity head / chat avatar).
+ * Theme-aware via data-theme. The orb engine ships three hand-tuned designs —
+ * 20, 32 and 64 — and they are separate designs rather than one scaled: each
+ * carries its own dot count and radius. Any other box size is allowed (a 28px
+ * chat capsule), but it renders the nearest design's parameters into that
+ * canvas, so the grid is a little denser than the tuned sizes. Prefer 20/32/64
+ * when the layout lets you choose.
  *
  * While idle (`listening`) the orb leisurely cycles through a few pleasant
  * effects (wave → globe → morph) every few seconds, crossfaded — a subtle

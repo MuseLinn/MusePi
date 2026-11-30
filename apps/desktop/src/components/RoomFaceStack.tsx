@@ -58,7 +58,10 @@ export function RoomFaceStack({
 	members,
 	direct,
 	onOpenBot,
-	size = 22,
+	/** 20, not 22: the orb engine tunes 20/32/64 as separate designs, and a 22
+	 *  box would render the 20 design into a slightly larger canvas. The CSS
+	 *  slot stays 22px, so the face centres inside it. */
+	size = 20,
 }: {
 	members: readonly RoomFace[];
 	/** A two-member room: its faces are links to those bots' own chats. */
