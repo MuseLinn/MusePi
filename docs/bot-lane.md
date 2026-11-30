@@ -126,7 +126,9 @@ The list is drawn the way the reference clients draw theirs:
 
 - **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a crowned badge on its face, then the pinned ones with a corner star. A bot that is both appears once, as the main tile.
 - **The tile row is the pinned zone.** Dragging a row into it pins; dragging a tile out of it, onto the list, unpins. While such a drop is in flight the dragged bot previews itself in the tile row, in the box it will take.
-- **The row verbs are the keyboard route to the same two states**, so nothing is reachable only by dragging.
+- **A row carries one `…` trigger, not a bank of buttons.** The actions — pin, set as main, rename, delete — live in the host's floating menu, which right-click reaches too. The references keep a bot row free of buttons; four inline verbs made a two-line row read as a toolbar.
+- **The menu is the keyboard route to the same states as dragging**, so nothing is reachable only by gesture.
+- **Tiles are a column grid, three per row in a normal pane.** A wrapped flex row centres each line independently, so a short second line drifts off the columns above it; `auto-fill` with a 76px floor keeps every tile on the same column and the face scales to the column rather than overflowing it.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 
