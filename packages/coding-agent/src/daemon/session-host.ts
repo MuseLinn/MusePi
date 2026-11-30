@@ -162,6 +162,9 @@ async function botSessionPromptInputs(
 	};
 }
 
+/** Monotonic id source for room lines; see `appendRoomMessage`. */
+let roomEntrySeq = 0;
+
 /** Lazy native desktop session singleton: `computer.capabilities` RPC reads
  *  macOS Screen Recording / Accessibility / Input permissions without
  *  spinning a new worker thread per call. The first call initializes the
@@ -2038,6 +2041,33 @@ export class DaemonSessionHost {
 			// No turn: this is a record, not a prompt.
 			{ triggerTurn: false },
 		);
+		// The view store is written from the EVENT stream, and a custom message
+		// emits none — so the room's timeline would exist only in the SDK's own
+		// file and never in the projection a client reads.
+		//
+		// Fed as `message_start` with a custom-role body: `MaterializedView.apply`
+		// has no `custom_message` branch (it falls through `default: break`), and
+		// `message_start` is the arm that routes a custom-role message into the
+		// custom-message table. An id of its own keeps two lines written in the
+		// same millisecond from sharing a key.
+		live.view.apply({
+			type: "message_start",
+			message: {
+				role: "custom",
+				customType: "room-message",
+				id: `room-${roomSessionId}-${(roomEntrySeq += 1)}`,
+				parentId: null,
+				timestamp: Date.now(),
+				content: message.text,
+				display: true,
+				details: {
+					speakerKind: message.speaker.kind,
+					...(message.speaker.kind === "bot" ? { botId: message.speaker.botId } : {}),
+					name,
+				},
+			},
+		} as never);
+		this.#store.upsert(roomSessionId, live.view.snapshot(), null, { force: true });
 	}
 
 	/**
