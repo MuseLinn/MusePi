@@ -124,7 +124,7 @@ The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"
 
 The list is drawn the way the reference clients draw theirs:
 
-- **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a `◎` mark, then the pinned ones with a `★`. A bot that is both appears once, as the main tile.
+- **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a crowned badge on its face, then the pinned ones with a corner star. A bot that is both appears once, as the main tile.
 - **The tile row is the pinned zone.** Dragging a row into it pins; dragging a tile out of it, onto the list, unpins. While such a drop is in flight the dragged bot previews itself in the tile row, in the box it will take.
 - **The row verbs are the keyboard route to the same two states**, so nothing is reachable only by dragging.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
