@@ -34,6 +34,7 @@ export interface RoomSettingsValue {
 	bulletin?: string;
 	responder?: Responder;
 	pinned?: boolean;
+	hidden?: boolean;
 }
 
 type ResponderKind = Responder["kind"];
@@ -99,12 +100,17 @@ export function RoomSettingsPane({
 	/** The draft member set. Ticking one is not a write: a room that lost its
 	 *  last member mid-edit could not route, so the change commits with Save. */
 	const [picked, setPicked] = useState<Set<string>>(new Set(room?.memberIds ?? []));
+	/** Drawn from the lane's list, not edited in a dialog: a hidden room is one
+	 *  that is out of the way, and the switch that puts it back has to be where
+	 *  the room's other facts are. */
+	const [hidden, setHidden] = useState(room?.hidden === true);
 
 	useEffect(() => {
 		setName(room?.name ?? "");
 		setBulletin(room?.bulletin ?? "");
 		setResponder(room?.responder ?? { kind: "member", botId: room?.memberIds[0] ?? "" });
 		setPicked(new Set(room?.memberIds ?? []));
+		setHidden(room?.hidden === true);
 	}, [room]);
 
 	/**
@@ -129,6 +135,7 @@ export function RoomSettingsPane({
 			name.trim() !== room.name ||
 			bulletin !== (room.bulletin ?? "") ||
 			!sameMembers ||
+			hidden !== (room.hidden === true) ||
 			JSON.stringify(responder) !== JSON.stringify(room.responder ?? null)
 		);
 	}, [room, name, bulletin, responder, picked]);
@@ -176,7 +183,7 @@ export function RoomSettingsPane({
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, room, busy, name, bulletin, responder, onSaved]);
+	}, [rpc, room, busy, name, bulletin, responder, hidden, onSaved]);
 
 	const kinds: Array<{ kind: ResponderKind; label: string; hint: string }> = [
 		{ kind: "member", label: t("agents.groupsRuleMember"), hint: t("agents.groupsRuleMemberHint") },
@@ -342,6 +349,27 @@ export function RoomSettingsPane({
 							))}
 						</select>
 					)}
+				</div>
+
+				{/* One switch, not a dialog: the reference keeps visibility beside
+				 *  the room's other facts and spells out that it is not a delete. */}
+				<div className="gui-room-settings-switch">
+					<span className="gui-room-settings-switch-copy">
+						<span className="gui-room-settings-label">{t("agents.groupsHide")}</span>
+						<span className="gui-room-settings-hint">{t("agents.groupsHideHint")}</span>
+					</span>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={hidden}
+						aria-label={t("agents.groupsHide")}
+						data-room-hidden={hidden ? "true" : "false"}
+						className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+						disabled={busy}
+						onClick={() => setHidden(previous => !previous)}
+					>
+						<span className="gui-toggle-knob" />
+					</button>
 				</div>
 			</div>
 

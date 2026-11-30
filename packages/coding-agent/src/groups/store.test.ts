@@ -18,7 +18,7 @@ const room = (overrides: Partial<GroupIdentity> = {}): GroupIdentity => ({
 describe("group store", () => {
 	it("round-trips a room through its own directory", () => {
 		const agentDir = tempAgentDir();
-		writeGroup(room({ bulletin: "只在工作日回", pinned: true }), agentDir);
+		writeGroup(room({ bulletin: "只在工作日回", pinned: true, hidden: true }), agentDir);
 		// Display fields survive the write; `picked` only keeps real values, so a
 		// missing field reads back absent rather than as a default.
 		expect(readGroup("design", agentDir)).toEqual({
@@ -27,6 +27,7 @@ describe("group store", () => {
 			memberIds: ["hagen", "ruanqing"],
 			bulletin: "只在工作日回",
 			pinned: true,
+			hidden: true,
 		});
 	});
 

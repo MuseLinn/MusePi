@@ -362,7 +362,6 @@ import {
 } from "./services/attachment-service";
 import { BoardService } from "./services/board-service";
 import { BotService } from "./services/bot-service";
-import { GroupService } from "./services/group-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
@@ -381,6 +380,7 @@ import { GitService } from "./services/git-service";
 import { GitWatchService } from "./services/git-watch-service";
 import { GitHubService } from "./services/github-service";
 import { GoalService } from "./services/goal-service";
+import { GroupService } from "./services/group-service";
 import { KnowledgeService } from "./services/knowledge-service";
 import { LivenessService } from "./services/liveness-service";
 import { MarketplaceService } from "./services/marketplace-service";
@@ -2813,7 +2813,11 @@ export class DaemonServer {
 						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
 						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
 						 *  回退 `coder`。 */
-						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r, this.#host.agentDir?.()), ...groupAgentFacts(r, this.#host.agentDir?.()) }),
+						agentRole: agentRoleOf({
+							...r,
+							...botAgentFacts(r, this.#host.agentDir?.()),
+							...groupAgentFacts(r, this.#host.agentDir?.()),
+						}),
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,
@@ -6970,19 +6974,18 @@ export class DaemonServer {
 			case "bot.upsert": {
 				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);
 			}
-			case "bot.pin": {
-				return this.#services.get<BotService>("bots").pin((params ?? {}) as { id?: unknown; pinned?: unknown });
+			case "bot.flags": {
+				return this.#services
+					.get<BotService>("bots")
+					.flags((params ?? {}) as { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown });
 			}
 			case "bot.persona": {
 				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
 			}
 			case "bot.personaWrite": {
-				return this.#services.get<BotService>("bots").personaWrite(
-					(params ?? {}) as { id?: unknown; part?: unknown; text?: unknown },
-				);
-			}
-			case "bot.main": {
-				return this.#services.get<BotService>("bots").main((params ?? {}) as { id?: unknown; main?: unknown });
+				return this.#services
+					.get<BotService>("bots")
+					.personaWrite((params ?? {}) as { id?: unknown; part?: unknown; text?: unknown });
 			}
 			case "group.list": {
 				return this.#services.get<GroupService>("groups").list();
@@ -6997,14 +7000,14 @@ export class DaemonServer {
 				return this.#services.get<GroupService>("groups").delete((params ?? {}) as { id?: unknown });
 			}
 			case "group.send": {
-				return this.#services.get<GroupService>("groups").send(
-					(params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown },
-				);
+				return this.#services
+					.get<GroupService>("groups")
+					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
 			}
 			case "group.route": {
-				return this.#services.get<GroupService>("groups").route(
-					(params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown },
-				);
+				return this.#services
+					.get<GroupService>("groups")
+					.route((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
 			}
 			case "bot.delete": {
 				// Tears down the bot's own session as well; refuses one mid-turn.

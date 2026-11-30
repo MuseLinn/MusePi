@@ -21,6 +21,7 @@ const room = {
 	],
 	bulletin: "只在工作日回复。跨模块的改动先找 Hagen 编排。",
 	responder: { kind: "member" as const, botId: "hagen" },
+	hidden: true,
 };
 
 // The pane fills its slot the way the chat surface's right-panel row gives it
@@ -31,7 +32,7 @@ const host = (
 			display: "flex",
 			justifyContent: "flex-end",
 			width: 760,
-			height: 720,
+			height: 1000,
 			background: "var(--color-background)",
 			padding: 12,
 		} as CSSProperties}
@@ -65,6 +66,7 @@ const scenarios = {
 					dialog: readElement(dialog),
 					notice: readElement(dialog?.querySelector(".gui-room-settings-textarea") ?? null),
 					firstRule: readElement(rules[0] ?? null),
+					hideRow: readElement(dialog?.querySelector(".gui-room-settings-switch") ?? null),
 				},
 				rules: rules.map(rule => rule.dataset.rule ?? ""),
 				selectedRule: selected?.dataset.rule ?? null,
@@ -75,6 +77,10 @@ const scenarios = {
 				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-room-settings-textarea")?.value ?? "").slice(0, 12),
 				// Members: the room's three plus the one bot that could join, each
 				// ticked state readable from `aria-checked`.
+				// Visibility: a switch, and the only row whose control is not a
+				// field. Its state must be readable, and it must sit in the same
+				// column as the other labels rather than drifting to the edge.
+				hideSwitch: dialog?.querySelector<HTMLElement>("[data-room-hidden]")?.dataset.roomHidden ?? null,
 				memberIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-member]") ?? [])].map(node => node.dataset.member ?? ""),
 				tickedMembers: [...(dialog?.querySelectorAll<HTMLElement>("[aria-checked='true'][data-member]") ?? [])].map(
 					node => node.dataset.member ?? "",
@@ -85,6 +91,9 @@ const scenarios = {
 			// The notice needs room to read a real sentence, not a one-line field.
 			notice: { "box.h": { min: 60 } },
 			dialog: { "box.w": { min: 300 } },
+			// The switch row is label-left, toggle-right; a zero width would mean
+			// the copy collapsed in the 288px column.
+			hideRow: { "box.w": { min: 200 }, "box.h": { min: 28 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

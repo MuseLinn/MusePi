@@ -41,6 +41,9 @@ export const agents = {
 	"agents.botsUnpin": "取消置顶",
 	"agents.botsMain": "主 bot",
 	"agents.botsSetMain": "设为主 bot",
+	"agents.botsHide": "从列表中隐藏",
+	"agents.botsHideHint": "搜索仍然能找到它。",
+	"agents.botsUnhide": "在列表中显示",
 	"agents.botsUnsetMain": "取消主 bot",
 	"agents.botsCreate": "新建 bot",
 	"agents.botsDefaultName": "Bot",
@@ -110,6 +113,8 @@ export const agents = {
 	"agents.groupsEmptyBody":
 		"群聊让几个 bot 在同一个房间里协作：每句话由一个人回答，其余人看得见。每个 bot 保持自己的性格和模型。",
 	"agents.groupsMemberCount": "{count} 个 bot",
+	"agents.groupsHide": "从列表中隐藏",
+	"agents.groupsHideHint": "搜索仍然能找到它。",
 	"agents.groupsRoutedTo": "{name} 回答",
 	"agents.groupsRoutedAll": "全员回答",
 	"agents.groupsRoutedMentions": "有人 @ 才回答",

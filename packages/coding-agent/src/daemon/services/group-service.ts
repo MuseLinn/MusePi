@@ -119,7 +119,11 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 		if (typeof params.workspace !== "string") throw new Error(`${route}: workspace must be a string`);
 		identity.workspace = params.workspace;
 	}
-	if (params.pinned === true) identity.pinned = true;
+	// Booleans are a whole-identity replace, so an explicit `false` must clear
+	// them: the settings pane sends the identity it read, and a `hidden: false`
+	// that got dropped would make un-hiding a room impossible.
+	if (typeof params.pinned === "boolean") identity.pinned = params.pinned;
+	if (typeof params.hidden === "boolean") identity.hidden = params.hidden;
 	if (params.dm === true) {
 		// A direct room is a room of exactly two; anything else would be a
 		// mislabelled group, and the UI files it under a different heading.

@@ -3,9 +3,9 @@
  *
  * Seam:
  * - Input: `bot.list` (`{}`), `bot.get` / `bot.delete` (`{ id }`), `bot.upsert`
- *   (one `BotIdentity`-shaped object), `bot.pin` / `bot.main` (one flag each).
+ *   (one `BotIdentity`-shaped object), `bot.flags` (the boolean marks).
  *   The methods forward to the bot store under `<agentDir>/bots/`
- *   (`listBots` / `readBot` / `writeBot` / `deleteBot` / `setMainBot`). Only
+ *   (`listBots` / `readBot` / `writeBot` / `deleteBot` / `setBotFlags`). Only
  *   delete reaches the daemon session host, through the two calls
  *   {@link BotServiceDeps} declares — the bot's own session and the host's
  *   tear-down.
@@ -45,6 +45,7 @@
  */
 import { getAgentDir } from "@musepi/pi-utils";
 import {
+	type BotFlags,
 	type BotIdentity,
 	deleteBot,
 	invalidBotIdMessage,
@@ -54,7 +55,7 @@ import {
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
-	setMainBot,
+	setBotFlags,
 	writeBot,
 	writeBotPersonaPart,
 } from "../../bots/store";
@@ -124,8 +125,7 @@ export class BotService implements DaemonService {
 		"bot.list": "list",
 		"bot.get": "get",
 		"bot.upsert": "upsert",
-		"bot.pin": "pin",
-		"bot.main": "main",
+		"bot.flags": "flags",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
 		"bot.delete": "delete",
@@ -159,7 +159,7 @@ export class BotService implements DaemonService {
 	upsert(params: Record<string, unknown> = {}): { ok: true } {
 		const agentDir = this.#dir();
 		const identity = toUpsertIdentity("bot.upsert", params, agentDir);
-		// Boolean flags belong to `bot.pin` / `bot.main`, so an upsert carries the
+		// Boolean marks belong to `bot.flags`, so an upsert carries the
 		// stored ones over instead of clearing them: this route REPLACES the
 		// identity's own fields, and a rename that dropped the star (or the main
 		// mark) would make two gestures silently interact.
@@ -171,21 +171,41 @@ export class BotService implements DaemonService {
 	}
 
 	/**
-	 * Pin or unpin a bot.
+	 * Write the bot's boolean flags.
 	 *
-	 * Its own route rather than a field on `bot.upsert`: an upsert writes exactly
-	 * what it is handed, so a rename that did not resend `pinned` would silently
-	 * unpin the bot. Reading the identity first and writing one boolean back
-	 * keeps the two gestures independent.
+	 * One route for all three rather than one per flag: they are three fields of
+	 * the same `bot.json`, and a rename that did not resend them would clear
+	 * them — which is why none of them is a field on `bot.upsert`. The rules
+	 * (one main bot, a hidden bot cannot be main) live in `setBotFlags`, the one
+	 * place that writes the file.
+	 *
+	 * Each field is optional and an omitted one is left alone; `false` clears.
 	 */
-	pin(params: { id?: unknown; pinned?: unknown } = {}): { ok: true; pinned: boolean } {
-		const botId = assertBotId("bot.pin", params.id);
-		if (typeof params.pinned !== "boolean") throw new Error("bot.pin: pinned must be a boolean");
-		const agentDir = this.#dir();
-		const current = readBot(botId, agentDir);
-		if (!current) throw new Error(`bot.pin: unknown bot "${botId}"`);
-		writeBot({ ...current, pinned: params.pinned }, agentDir);
-		return { ok: true, pinned: params.pinned };
+	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown } = {}): {
+		ok: true;
+		pinned: boolean;
+		main: boolean;
+		hidden: boolean;
+	} {
+		const botId = assertBotId("bot.flags", params.id);
+		const patch: BotFlags = {};
+		for (const key of ["pinned", "main", "hidden"] as const) {
+			const value = params[key];
+			if (value === undefined) continue;
+			if (typeof value !== "boolean") throw new Error(`bot.flags: ${key} must be a boolean`);
+			patch[key] = value;
+		}
+		try {
+			const stored = setBotFlags(botId, patch, this.#dir());
+			return {
+				ok: true,
+				pinned: stored.pinned === true,
+				main: stored.main === true,
+				hidden: stored.hidden === true,
+			};
+		} catch (error) {
+			throw new Error(`bot.flags: ${error instanceof Error ? error.message : String(error)}`);
+		}
 	}
 
 	/**
@@ -208,7 +228,7 @@ export class BotService implements DaemonService {
 	 *
 	 * Per-part rather than a whole-persona write: the three files answer three
 	 * different questions, and a caller editing `SOUL` must not have to resend
-	 * `IDENTITY` — the same reason `bot.pin` is not a field on `bot.upsert`.
+	 * `IDENTITY` — the same reason `bot.flags` is not a field on `bot.upsert`.
 	 */
 	personaWrite(params: { id?: unknown; part?: unknown; text?: unknown } = {}): { ok: true } {
 		const botId = assertBotId("bot.personaWrite", params.id);
@@ -221,29 +241,6 @@ export class BotService implements DaemonService {
 		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
 		writeBotPersonaPart(botId, part, params.text, agentDir);
 		return { ok: true };
-	}
-
-	/**
-	 * Make a bot the main bot, or drop that mark.
-	 *
-	 * Its own route for the same reason as {@link pin}: `bot.upsert` replaces the
-	 * whole record, so a rename that did not resend `main` would clear it. The
-	 * uniqueness rule ("a second main replaces the first") lives in
-	 * `setMainBot`, not here — one place writes the flag.
-	 *
-	 * Setting `true` on an unknown id is an error; setting `false` on one is not,
-	 * because a panel can clear a mark another window already dropped.
-	 */
-	main(params: { id?: unknown; main?: unknown } = {}): { ok: true; main: boolean } {
-		const botId = assertBotId("bot.main", params.id);
-		if (typeof params.main !== "boolean") throw new Error("bot.main: main must be a boolean");
-		const agentDir = this.#dir();
-		try {
-			setMainBot(botId, params.main, agentDir);
-		} catch (error) {
-			throw new Error(`bot.main: ${error instanceof Error ? error.message : String(error)}`);
-		}
-		return { ok: true, main: params.main };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {

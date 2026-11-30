@@ -89,3 +89,21 @@ describe("member drafts", () => {
 		expect(next.bulletin).toBe("只在工作日回");
 	});
 });
+
+describe("hidden rooms", () => {
+	it("keeps the flag through a write that never shows it", () => {
+		// Visibility is a switch in the same form, so the write has to carry it:
+		// `group.upsert` replaces the record, and a room would silently reappear
+		// in the list every time someone renamed it.
+		const next = withRoomChange({ ...room, hidden: true }, { name: "改名" });
+		expect(next.hidden).toBe(true);
+	});
+
+	it("clears it with an explicit false, because absence is not a value", () => {
+		// The panel filters on `hidden !== true`; a write that dropped the key
+		// would read back as "visible", which is what un-hiding means — but the
+		// form must be able to say so, not rely on the field vanishing.
+		const next = withRoomChange({ ...room, hidden: true }, { hidden: false });
+		expect(next.hidden).toBe(false);
+	});
+});

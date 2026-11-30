@@ -43,6 +43,9 @@ export const agents = {
 	"agents.botsUnpin": "Unpin",
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
+	"agents.botsHide": "Hide from the list",
+	"agents.botsHideHint": "Search still finds it.",
+	"agents.botsUnhide": "Show in the list",
 	"agents.botsUnsetMain": "Clear main bot",
 	"agents.botsCreate": "New bot",
 	"agents.botsDefaultName": "Bot",
@@ -115,6 +118,8 @@ export const agents = {
 	"agents.groupsEmptyBody":
 		"A group puts several bots in one room: each message is answered by one of them and the rest can see it. Every bot keeps its own character and model.",
 	"agents.groupsMemberCount": "{count} bots",
+	"agents.groupsHide": "Hide from the list",
+	"agents.groupsHideHint": "Search still finds it.",
 	"agents.groupsRoutedTo": "{name} answers",
 	"agents.groupsRoutedAll": "Everyone answers",
 	"agents.groupsRoutedMentions": "Answers only when mentioned",

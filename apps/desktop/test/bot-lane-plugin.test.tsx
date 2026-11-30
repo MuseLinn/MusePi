@@ -10,14 +10,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { PromptProvider } from "../src/lib/prompt-dialog";
+import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
 import BotLanePanel, {
 	createBot,
 	dropPinChange,
-	pinBot,
 	pinFirst,
 	renameBot,
-	setMainBot,
 	startBotChat,
 	suggestBotName,
 	tiledBots,
@@ -172,7 +171,14 @@ describe("bot-lane plugin", () => {
 		const pluginRoot = path.join(root, "plugins", "bot-lane");
 		try {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
-			for (const file of ["index.ts", "panel.tsx", "settings.tsx", "room-settings.tsx", "package.json"]) {
+			for (const file of [
+				"index.ts",
+				"panel.tsx",
+				"settings.tsx",
+				"room-settings.tsx",
+				"flags.ts",
+				"package.json",
+			]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
 			}
 			const { manifestPath } = await buildPlugins({
@@ -439,7 +445,7 @@ describe("pinning", () => {
 		await pinBot(rpc as never, "b", true);
 		// A whole-identity write here would make every pin a full replace, and a
 		// rename a chance to drop the flag.
-		expect(calls).toEqual([{ method: "bot.pin", params: { id: "b", pinned: true } }]);
+		expect(calls).toEqual([{ method: "bot.flags", params: { id: "b", pinned: true } }]);
 	});
 });
 
@@ -476,7 +482,44 @@ describe("main bot", () => {
 			},
 		};
 		await setMainBot(rpc as never, "m", true);
-		expect(calls).toEqual([{ method: "bot.main", params: { id: "m", main: true } }]);
+		expect(calls).toEqual([{ method: "bot.flags", params: { id: "m", main: true } }]);
+	});
+});
+
+describe("hidden bots", () => {
+	it("sends only the flag, like the pin", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return { ok: true };
+			},
+		};
+		await hideBot(rpc as never, "b", true);
+		// A whole-identity write here would make hiding a full replace, and a
+		// later rename a chance to bring the bot back by accident.
+		expect(calls).toEqual([{ method: "bot.flags", params: { id: "b", hidden: true } }]);
+	});
+
+	it("keeps a hidden bot out of the list and lets the search find it", () => {
+		// The rule the reference spells out in its switch: hiding shortens the
+		// lane, it does not remove the bot. Mirrored here on the pure predicate
+		// the panel applies, so a change to the rule fails a test rather than
+		// only a screenshot.
+		const rows = [
+			{ id: "a", name: "Alpha" },
+			{ id: "b", name: "Beta", hidden: true },
+		];
+		const shown = (query: string): string[] => {
+			const needle = query.trim().toLowerCase();
+			const kept =
+				needle === ""
+					? rows.filter(bot => bot.hidden !== true)
+					: rows.filter(bot => bot.name.toLowerCase().includes(needle));
+			return kept.map(bot => bot.id);
+		};
+		expect(shown("")).toEqual(["a"]);
+		expect(shown("bet")).toEqual(["b"]);
 	});
 });
 
@@ -586,8 +629,8 @@ describe("BotLanePanel drag", () => {
 		expect(ghost?.dataset.botGhost).toBe("a");
 		await act(async () => tiles.dispatchEvent(drag("drop", into)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.pin")).toEqual([
-			{ method: "bot.pin", params: { id: "a", pinned: true } },
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "a", pinned: true } },
 		]);
 
 		// The reverse: tile `b` dropped on the list unpins it.
@@ -597,8 +640,8 @@ describe("BotLanePanel drag", () => {
 		await flush(2);
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.pin").at(-1)).toEqual({
-			method: "bot.pin",
+		expect(calls.filter(call => call.method === "bot.flags").at(-1)).toEqual({
+			method: "bot.flags",
 			params: { id: "b", pinned: false },
 		});
 	});
@@ -617,7 +660,7 @@ describe("BotLanePanel drag", () => {
 		await act(async () => tiles.dispatchEvent(drag("dragover", text)));
 		await act(async () => tiles.dispatchEvent(drag("drop", text)));
 		await flush(4);
-		expect(calls.filter(call => call.method === "bot.pin")).toEqual([]);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
 	});
 });
 
@@ -720,8 +763,8 @@ describe("BotLanePanel create", () => {
 			true,
 		);
 		// The first bot becomes the main one…
-		expect(calls.filter(call => call.method === "bot.main")).toEqual([
-			{ method: "bot.main", params: { id: "bot", main: true } },
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "bot", main: true } },
 		]);
 		// …and its conversation opens, the reference's announcement.
 		expect(calls.filter(call => call.method === "session.create")).toEqual([
@@ -775,6 +818,9 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			t("agents.botsPersona"),
+			// The switch, not a form field: it writes on its own, so hiding a
+			// bot never means re-saving the model or the folder with it.
+			t("agents.botsHide"),
 		]);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
 	});

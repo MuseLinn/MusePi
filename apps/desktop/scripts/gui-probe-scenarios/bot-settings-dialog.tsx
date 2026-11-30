@@ -12,7 +12,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import { PromptProvider } from "../../src/lib/prompt-dialog";
 
-const bot = {
+const baseBot = {
 	id: "hagen",
 	name: "Hagen·统筹",
 	main: true,
@@ -21,7 +21,7 @@ const bot = {
 	workspace: "D:\\projects\\hagen",
 };
 
-const pane = (
+const paneFor = (bot: typeof baseBot) => (
 	<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
 		<PromptProvider>
 			<BotSettingsDialog
@@ -45,34 +45,43 @@ const pane = (
 	</div>
 );
 
+/** The parts of the dialog every scenario reads: fields, labels, visibility. */
+function measureDialog(body: ParentNode) {
+	const dialog = body.querySelector<HTMLElement>(".gui-bot-settings");
+	const rows = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-row")) : [];
+	const inputs = dialog ? Array.from(dialog.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")) : [];
+	const hints = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-hint")) : [];
+	return {
+		elements: {
+			dialog: readElement(dialog),
+			hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
+			firstRow: readElement(rows[0] ?? null),
+			firstHint: readElement(hints[0] ?? null),
+			hideRow: readElement(dialog?.querySelector(".gui-bot-settings-switchrow") ?? null),
+		},
+		rows: rows.length,
+		inputs: inputs.length,
+		// Every field starts with the identity's own value, so opening the
+		// dialog and pressing save is a no-op rather than a silent write.
+		values: inputs.map(input => input.value),
+		labels: dialog
+			? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-label")).map(l => l.textContent ?? "")
+			: [],
+		// Visibility is a switch and reports its own state; a missing control is
+		// the bug this reads for, since the main bot legitimately has none.
+		hideSwitch: dialog?.querySelector<HTMLElement>("[data-bot-hidden]")?.dataset.botHidden ?? null,
+		// The dialog is in the modal band, not inside the pane.
+		portalled: body.querySelector(".gui-dialog--bot-settings") !== null,
+	};
+}
+
 const scenarios = {
 	"bot-settings-dialog": {
 		async render(root: HTMLElement) {
-			await mount(pane, root);
+			await mount(paneFor({ ...baseBot, main: false }), root);
 		},
 		async measure(body: ParentNode) {
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings");
-			const rows = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-row")) : [];
-			const inputs = dialog ? Array.from(dialog.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")) : [];
-			const hints = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-hint")) : [];
-			return {
-				elements: {
-					dialog: readElement(dialog),
-					hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
-					firstRow: readElement(rows[0] ?? null),
-					firstHint: readElement(hints[0] ?? null),
-				},
-				rows: rows.length,
-				inputs: inputs.length,
-				// Every field starts with the identity's own value, so opening the
-				// dialog and pressing save is a no-op rather than a silent write.
-				values: inputs.map(input => input.value),
-				labels: dialog
-					? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-label")).map(l => l.textContent ?? "")
-					: [],
-				// The dialog is in the modal band, not inside the pane.
-				portalled: body.querySelector(".gui-dialog--bot-settings") !== null,
-			};
+			return measureDialog(body);
 		},
 		expect: {
 			// A hint must be smaller than its label, or each field reads as two
@@ -80,6 +89,18 @@ const scenarios = {
 			firstHint: { "box.h": { min: 14 } },
 			firstRow: { "box.w": { min: 200 } },
 			dialog: { "box.w": { min: 300 } },
+			hideRow: { "box.w": { min: 200 } },
+		},
+	},
+	// The main bot has no switch: hiding the one the lane opens on would leave
+	// it opening on nothing, and the daemon refuses it — so the dialog must not
+	// offer it either.
+	"bot-settings-dialog-main": {
+		async render(root: HTMLElement) {
+			await mount(paneFor({ ...baseBot, main: true }), root);
+		},
+		async measure(body: ParentNode) {
+			return measureDialog(body);
 		},
 	},
 } satisfies Record<string, GuiScenario>;

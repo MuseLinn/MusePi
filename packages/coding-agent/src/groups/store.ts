@@ -40,6 +40,14 @@ export interface GroupIdentity {
 	workspace?: string;
 	pinned?: boolean;
 	/**
+	 * 从侧栏隐藏。
+	 *
+	 * 与 bot 的同名标记是同一条规则：身份与会话照旧保留，`group.list` 照常
+	 * 返回，搜索照常找得到（参考实现的原话是 “Search still finds it.”）。房间
+	 * 不设「主房间」，所以这里没有 bot 那条「主 bot 不能隐藏」的例外。
+	 */
+	hidden?: boolean;
+	/**
 	 * 两个 bot 之间的一对一私聊。
 	 *
 	 * 私聊不是一个新实体：它就是成员恰好两个的房间，只是路由固定、界面上单独
@@ -130,6 +138,7 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
 	if (group.pinned === true) picked.pinned = true;
+	if (group.hidden === true) picked.hidden = true;
 	if (group.dm === true) picked.dm = true;
 	return picked;
 }
@@ -180,6 +189,7 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
 	if (value.pinned === true) group.pinned = true;
+	if (value.hidden === true) group.hidden = true;
 	if (value.dm === true) group.dm = true;
 	return group;
 }

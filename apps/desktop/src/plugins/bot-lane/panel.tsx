@@ -7,6 +7,7 @@ import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
+import { hideBot, pinBot, setMainBot } from "./flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
 
@@ -119,27 +120,6 @@ export function suggestBotName(existing: readonly Pick<BotRow, "name">[]): strin
 	const taken = new Set(existing.map(bot => bot.name.trim().toLowerCase()));
 	if (!taken.has(base.toLowerCase())) return base;
 	for (let n = 2; ; n += 1) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
-}
-
-/**
- * Pin or unpin, without rewriting the rest of the identity.
- *
- * `bot.upsert` replaces the whole record, so the daemon exposes pinning as its
- * own route; sending `{ id, pinned }` here must never be expanded into an upsert.
- */
-export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promise<void> {
-	await rpc.request("bot.pin", { id: botId, pinned });
-}
-
-/**
- * Make a bot the main bot, or drop the mark.
- *
- * Same reason as {@link pinBot} for having its own route: the mark is a boolean
- * fact, and `bot.upsert` replacing the record is what would lose it. The daemon
- * enforces "one main at a time", so this never has to clear another bot.
- */
-export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Promise<void> {
-	await rpc.request("bot.main", { id: botId, main });
 }
 
 /**
@@ -363,16 +343,38 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 
 	/** The rows the search keeps. Matching the activity too, not only the name:
 	 *  "which bot was working on the parser" is a question the list should
-	 *  answer, and the preview is the only field that carries it. */
+	 *  answer, and the preview is the only field that carries it.
+	 *
+	 *  A hidden bot is out of the plain list and still in the search results —
+	 *  hiding is a way to shorten the lane, not a way to make a bot unreachable,
+	 *  and the reference says exactly that in its switch's hint. */
 	const visible = useMemo<BotRow[]>(() => {
 		const rows = bots ?? [];
 		const needle = query.trim().toLowerCase();
-		if (needle === "") return rows;
+		if (needle === "") return rows.filter(bot => bot.hidden !== true);
 		return rows.filter(bot => {
 			const activity = bot.activity?.text.toLowerCase() ?? "";
 			return bot.name.toLowerCase().includes(needle) || activity.includes(needle);
 		});
 	}, [bots, query]);
+
+	/**
+	 * The rooms the lane shows. Same rule as the bots above: a hidden room drops
+	 * out of the plain list and stays findable by search.
+	 *
+	 * Direct rooms were never listed here at all — a two-bot chat belongs to the
+	 * pair's own conversation, where it appears as a chip inside the chat.
+	 */
+	const rooms = useMemo<GroupRow[]>(() => {
+		const needle = query.trim().toLowerCase();
+		return groups.filter(group => {
+			if (group.dm === true) return false;
+			if (needle === "") return group.hidden !== true;
+			const activity = group.activity?.text.toLowerCase() ?? "";
+			const members = group.members.map(member => member.name.toLowerCase()).join(" ");
+			return group.name.toLowerCase().includes(needle) || activity.includes(needle) || members.includes(needle);
+		});
+	}, [groups, query]);
 
 	const selected = useMemo<BotRow | null>(
 		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
@@ -480,10 +482,41 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				await setMainBot(rpc, target.id, main);
 				setBots(
 					previous =>
-						previous?.map(bot => (bot.id === target.id ? { ...bot, main } : { ...bot, main: undefined })) ?? null,
+						previous?.map(bot =>
+							bot.id === target.id
+								? // Promoting unhides in the same write: the daemon refuses a
+									// hidden main bot, so the two facts always move together.
+									{ ...bot, main, hidden: main ? undefined : bot.hidden }
+								: { ...bot, main: undefined },
+						) ?? null,
 				);
 				// Another bot's mark was cleared on disk; only a re-read knows which.
 				setReloadToken(token => token + 1);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Keep this bot out of the lane's list, or bring it back.
+	 *
+	 * Hiding is a lane preference, not a delete: the identity, its conversation
+	 * and its workspace stay, and the search still finds it. The row leaves the
+	 * list immediately because a hidden bot that lingers until the next poll
+	 * reads as a failed gesture.
+	 */
+	const hide = useCallback(
+		async (target: BotRow, hidden: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.hidden === true) === hidden) return;
+			setBusy(true);
+			try {
+				await hideBot(rpc, target.id, hidden);
+				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, hidden } : bot)) ?? null);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -945,98 +978,96 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				 *  inside the chat, not as a row in the fleet list — so listing it
 				 *  here would make the lane claim something that is not a fleet
 				 *  member. */}
-				{groups.filter(group => group.dm !== true).length > 0 && (
+				{rooms.length > 0 && (
 					<div className="gui-side-panel-section" role="group" aria-label={t("agents.groupsTitle")}>
 						<div className="gui-side-panel-section-title">
 							<span>{t("agents.groupsTitle")}</span>
-							<span className="gui-side-panel-count">{groups.filter(group => group.dm !== true).length}</span>
+							<span className="gui-side-panel-count">{rooms.length}</span>
 						</div>
-						{groups
-							.filter(group => group.dm !== true)
-							.map(group => (
-								<div
-									key={group.id}
-									role="button"
-									tabIndex={0}
-									data-group-id={group.id}
-									className="gui-side-panel-row gui-bot-row"
-									title={group.activity?.text ?? group.name}
-									onClick={() => void openGroup(group)}
-									onKeyDown={event => {
-										if (event.key !== "Enter" && event.key !== " ") return;
-										event.preventDefault();
-										void openGroup(group);
-									}}
-									onContextMenu={event => {
-										event.preventDefault();
-										setMenu({ group, point: { x: event.clientX, y: event.clientY } });
-									}}
-								>
-									{/* Face stack: the room is its members, and the stack says
-									 *  so at a glance without listing every name. */}
-									<span className="gui-group-faces" aria-hidden="true">
-										{group.members.slice(0, 3).map(member => (
-											<span key={member.id} className="gui-group-face">
-												<PunkAvatar size={20} seed={member.id} />
-											</span>
-										))}
-									</span>
-									<span className="gui-bot-row-text">
-										<span className="gui-bot-row-name">
-											{group.name}
-											{/* A direct chat is marked, not separate: it is the
-											 *  same room entity with two members, and the mark
-											 *  is what tells a person which one is private. */}
-											{group.dm === true ? (
-												<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
-											) : null}
+						{rooms.map(group => (
+							<div
+								key={group.id}
+								role="button"
+								tabIndex={0}
+								data-group-id={group.id}
+								className="gui-side-panel-row gui-bot-row"
+								title={group.activity?.text ?? group.name}
+								onClick={() => void openGroup(group)}
+								onKeyDown={event => {
+									if (event.key !== "Enter" && event.key !== " ") return;
+									event.preventDefault();
+									void openGroup(group);
+								}}
+								onContextMenu={event => {
+									event.preventDefault();
+									setMenu({ group, point: { x: event.clientX, y: event.clientY } });
+								}}
+							>
+								{/* Face stack: the room is its members, and the stack says
+								 *  so at a glance without listing every name. */}
+								<span className="gui-group-faces" aria-hidden="true">
+									{group.members.slice(0, 3).map(member => (
+										<span key={member.id} className="gui-group-face">
+											<PunkAvatar size={20} seed={member.id} />
 										</span>
-										{/* A room carries the same single trigger a bot does: the
-										 *  lane keeps one shape for "this row has actions". */}
-										<span
-											className="gui-bot-row-more"
-											data-open={menuGroup?.id === group.id ? "true" : undefined}
+									))}
+								</span>
+								<span className="gui-bot-row-text">
+									<span className="gui-bot-row-name">
+										{group.name}
+										{/* A direct chat is marked, not separate: it is the
+										 *  same room entity with two members, and the mark
+										 *  is what tells a person which one is private. */}
+										{group.dm === true ? (
+											<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
+										) : null}
+									</span>
+									{/* A room carries the same single trigger a bot does: the
+									 *  lane keeps one shape for "this row has actions". */}
+									<span
+										className="gui-bot-row-more"
+										data-open={menuGroup?.id === group.id ? "true" : undefined}
+									>
+										<button
+											type="button"
+											className="gui-bot-row-verb"
+											data-group-action="more"
+											aria-haspopup="menu"
+											aria-expanded={menuGroup?.id === group.id}
+											aria-label={t("agents.botsMoreActions")}
+											title={t("agents.botsMoreActions")}
+											disabled={rpc === null || rpc === undefined || busy}
+											onClick={event => {
+												event.stopPropagation();
+												const trigger = event.currentTarget;
+												setMenu(previous =>
+													previous !== null && "group" in previous && previous.group.id === group.id
+														? null
+														: { group, anchor: trigger },
+												);
+											}}
 										>
-											<button
-												type="button"
-												className="gui-bot-row-verb"
-												data-group-action="more"
-												aria-haspopup="menu"
-												aria-expanded={menuGroup?.id === group.id}
-												aria-label={t("agents.botsMoreActions")}
-												title={t("agents.botsMoreActions")}
-												disabled={rpc === null || rpc === undefined || busy}
-												onClick={event => {
-													event.stopPropagation();
-													const trigger = event.currentTarget;
-													setMenu(previous =>
-														previous !== null && "group" in previous && previous.group.id === group.id
-															? null
-															: { group, anchor: trigger },
-													);
-												}}
-											>
-												<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
-													<circle cx="5" cy="12" r="1.7" fill="currentColor" />
-													<circle cx="12" cy="12" r="1.7" fill="currentColor" />
-													<circle cx="19" cy="12" r="1.7" fill="currentColor" />
-												</svg>
-											</button>
-										</span>
-										<span className="gui-bot-row-activity">
-											{group.busyBotId
-												? t("agents.groupsSpeaking", {
-														name: group.members.find(member => member.id === group.busyBotId)?.name ?? "",
-													})
-												: group.activity === null || group.activity === undefined
-													? groupRouteLabel(group)
-													: group.activity.working
-														? t("agents.botsWorking")
-														: group.activity.text}
-										</span>
+											<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+												<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+												<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+												<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+											</svg>
+										</button>
 									</span>
-								</div>
-							))}
+									<span className="gui-bot-row-activity">
+										{group.busyBotId
+											? t("agents.groupsSpeaking", {
+													name: group.members.find(member => member.id === group.busyBotId)?.name ?? "",
+												})
+											: group.activity === null || group.activity === undefined
+												? groupRouteLabel(group)
+												: group.activity.working
+													? t("agents.botsWorking")
+													: group.activity.text}
+									</span>
+								</span>
+							</div>
+						))}
 					</div>
 				)}
 				<div
@@ -1265,6 +1296,24 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								>
 									{t("agents.botsSettings")}
 								</button>
+								{/* The main bot offers no hide, the reference's rule: hiding
+								 *  it would leave the lane opening on nothing. */}
+								{menuBot.main === true ? null : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-hide"
+										title={t("agents.botsHideHint")}
+										onClick={() => {
+											const target = menuBot;
+											const hidden = target.hidden !== true;
+											setMenu(null);
+											void hide(target, hidden);
+										}}
+									>
+										{menuBot.hidden === true ? t("agents.botsUnhide") : t("agents.botsHide")}
+									</button>
+								)}
 								<button
 									type="button"
 									className="gui-menu-item"

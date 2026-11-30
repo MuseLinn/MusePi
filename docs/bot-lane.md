@@ -108,17 +108,18 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 | `bot.list` | `{}` | `BotIdentity[]`, sorted by id |
 | `bot.get` | `{ id }` | `BotIdentity \| null` |
 | `bot.upsert` | one `BotIdentity`-shaped object | `{ ok: true }` |
-| `bot.pin` | `{ id, pinned }` | `{ ok: true, pinned }` |
-| `bot.main` | `{ id, main }` | `{ ok: true, main }` |
+| `bot.flags` | `{ id, pinned?, main?, hidden? }` | `{ ok: true, pinned, main, hidden }` |
 | `bot.persona` | `{ id }` | `{ identity, soul, user }` |
 | `bot.personaWrite` | `{ id, part, text }` | `{ ok: true }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
 
-`bot.pin` and `bot.main` are separate routes rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the two gestures never interact.
+`bot.flags` is its own route rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the gestures never interact. All three marks share one route because they are three fields of one `bot.json` — a route per flag would have each write read the other two's older value and overwrite it. Every field is optional and an omitted one is left alone.
 
-`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.pin` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
+`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
 
-`bot.main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
+`main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
+
+`hidden` keeps a bot out of the lane's list **without deleting anything**: the identity, its conversation and its workspace stay, `bot.list` still returns it, and the search still finds it. A hidden surfaced as a delete would be a lie, and the reference says so in the switch's own hint. The main bot cannot be hidden — it is how the lane opens — and promoting a hidden bot un-hides it in the same write, because "default entry" and "put away in the list" are contradictory facts.
 
 The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
 
@@ -219,7 +220,7 @@ The list is drawn the way the reference clients draw theirs:
 
 - **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a crowned badge on its face, then the pinned ones with a corner star. A bot that is both appears once, as the main tile.
 - **The tile row is the pinned zone.** Dragging a row into it pins; dragging a tile out of it, onto the list, unpins. While such a drop is in flight the dragged bot previews itself in the tile row, in the box it will take.
-- **A row carries one `…` trigger, not a bank of buttons.** The actions — pin, set as main, rename, delete — live in the host's floating menu, which right-click reaches too. The references keep a bot row free of buttons; four inline verbs made a two-line row read as a toolbar.
+- **A row carries one `…` trigger, not a bank of buttons.** The actions — pin, set as main, hide, rename, delete — live in the host's floating menu, which right-click reaches too. The references keep a bot row free of buttons; four inline verbs made a two-line row read as a toolbar.
 - **The menu is the keyboard route to the same states as dragging**, so nothing is reachable only by gesture.
 - **Tiles are a column grid, three per row in a normal pane.** A wrapped flex row centres each line independently, so a short second line drifts off the columns above it; `auto-fill` with a 76px floor keeps every tile on the same column and the face scales to the column rather than overflowing it.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
@@ -232,6 +233,8 @@ The model is the one field that must also reach the runtime: a bot's `model` ove
 **Delete** is the fourth row verb and asks first: the confirm says what goes (the conversation and the persona notes) and what stays (the workspace, which may be one of the person's own folders). The main bot offers no delete at all — the bot the lane opens by default is not removed by reflex, and the reference hides the action rather than refusing it after the click. A delete the host refuses (a streaming turn) leaves the row in place and reports why; the row disappears only after the daemon answers.
 
 **Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
+
+**Hiding shortens the list; it does not remove anything.** A hidden bot leaves the lane but stays in `bot.list`, so the search still returns it and its conversation still opens — the row's menu says "Hide from the list" and the dialog's switch repeats the reference's hint, *Search still finds it.* Filtering happens at render time on the search query: empty query means hidden rows are not drawn, a non-empty one means they take part. The main bot has no hide action and no switch, and the daemon refuses it too, because the lane opens on that bot.
 
 **The first run** is the lane's only chance to explain itself, so the empty state is not just "no bots": it says what a bot is, that it never joins a project's session group, and that the first one becomes the default, then offers the create action. The reference clients front this with a multi-screen onboarding; that flow belongs to the app's first launch, not to a lane.
 

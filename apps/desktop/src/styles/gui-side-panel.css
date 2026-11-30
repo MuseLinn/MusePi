@@ -1606,6 +1606,23 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 6px;
 }
 
+/* A switch row is label-left, control-right: the copy is the sentence and the
+ * toggle is the answer, so they read as one line rather than two stacked
+ * blocks like the form's other fields. */
+.gui-bot-settings-switchrow {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-bot-settings-switchcopy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
 .gui-bot-settings-label {
 	color: var(--color-text);
 	font-size: var(--ui-font-size-sm);
@@ -2015,6 +2032,21 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
+}
+
+/* Same shape as the bot dialog's switch row: one sentence, one control. */
+.gui-room-settings-switch {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-room-settings-switch-copy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
 }
 
 /* The rules as a vertical list: four chips wrap badly in 288px, and the list

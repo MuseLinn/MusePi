@@ -27,6 +27,15 @@ export interface BotIdentity {
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
 	 *  缺席 = 不是主 bot。 */
 	main?: boolean;
+	/**
+	 * 从侧栏隐藏。
+	 *
+	 * 隐藏不是删除：身份、会话、工作目录全部保留，`bot.list` 照常返回它，
+	 * 搜索也照常找得到 —— 参考实现的说法是 “Search still finds it.”。放这里
+	 * 的原因和 `pinned` 一样：它是一个布尔事实，而 `bot.upsert` 整份替换，
+	 * 改名时重发身份会把没重发的标记清掉。
+	 */
+	hidden?: boolean;
 }
 
 const BOT_FILE = "bot.json";
@@ -50,6 +59,9 @@ export interface BotFlags {
 	/** The bot the lane opens by default, listed above the pinned ones.
 	 *  At most one in the whole store; {@link writeMainBot} enforces that. */
 	main?: boolean;
+	/** Kept out of the lane's list, still reachable by search and by its own
+	 *  session. The main bot cannot be hidden — it is how the lane opens. */
+	hidden?: boolean;
 }
 
 /**
@@ -90,6 +102,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
 	if (identity.main === true) picked.main = true;
+	if (identity.hidden === true) picked.hidden = true;
 	return picked;
 }
 
@@ -104,6 +117,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	}
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
+	if (value.hidden === true) identity.hidden = true;
 	return identity;
 }
 
@@ -226,33 +240,54 @@ export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
 }
 
 /**
- * 把 `id` 设为主 bot，或清掉主 bot 标记。
+ * 写一个 bot 的布尔标记（置顶 / 主 bot / 隐藏）。
  *
- * 主 bot 是**全库唯一**的事实：面板默认进入它，导流也从它出发。两次写入
- * 合并在这里而不是交给调用方，是因为「设 A 为主」必然要清掉 B 的标记，
- * 分两步做会让另一个窗口在一瞬间看到两个主 bot。
+ * 三个标记各自独立，但落盘是同一份 `bot.json`，所以写入收在**一处**：分开写
+ * 就必然出现「设 A 为主」和「隐藏 B」互相覆盖读到的旧值。整目录列举 + 逐份读
+ * 写在十几个 bot 的量级上足够快，换来的是不需要维护一份"谁是主"的索引文件
+ * —— 索引会与 `bot.json` 分叉。
  *
- * 清标记（`main: false`）只动目标自己；设标记时其余每个带 `main` 的 bot
- * 都重写一次。整目录列举 + 逐份读写在十几个 bot 的量级上足够快，换来的是
- * 不需要维护一份"谁是主"的索引文件——索引会与 `bot.json` 分叉。
+ * 两条规则在这里而不是调用方：
+ * - 主 bot 全库唯一。「设 A 为主」必然清掉 B 的标记，分两步做会让另一个窗口
+ *   在一瞬间看到两个主 bot。
+ * - 主 bot 不能隐藏。它是车道的默认入口，隐藏它等于让面板打开时没有落点；
+ *   反过来，把一个隐藏的 bot 提为主 bot 会让它重新出现，因为「默认入口」和
+ *   「从侧栏收起」是矛盾的。
+ *
+ * 只写真正给了值的标记，其余保持原样：这正是 `bot.upsert` 做不到的（它整份
+ * 替换），也是这些事实有自己的路线的理由。
  */
-export function setMainBot(id: string, main: boolean, agentDir: string = getAgentDir()): void {
+export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getAgentDir()): BotFlags {
 	const target = readBot(id, agentDir);
-	// Clearing an unknown bot is an answer, not an error: a panel can drop a
-	// mark another window already removed. Only promoting needs a bot to exist.
+	const clearingMain = flags.main === false;
+	// Clearing a mark on an unknown bot is an answer, not an error: a panel can
+	// drop a mark another window already removed. Anything else needs the bot.
 	if (!target) {
-		if (!main) return;
+		if (clearingMain && flags.pinned === undefined && flags.hidden === undefined) return {};
 		throw new Error(`unknown bot "${id}"`);
 	}
-	if (!main) {
-		if (target.main === true) writeBot({ ...target, main: false }, agentDir);
-		return;
+	if (flags.hidden === true && (flags.main === true || (flags.main === undefined && target.main === true))) {
+		throw new Error(`bot ${id} is the main bot and cannot be hidden`);
 	}
-	for (const bot of listBots(agentDir)) {
-		if (bot.id === id) continue;
-		if (bot.main === true) writeBot({ ...bot, main: false }, agentDir);
+	const next: BotIdentity = { ...target };
+	if (flags.pinned !== undefined) next.pinned = flags.pinned;
+	if (flags.hidden !== undefined) next.hidden = flags.hidden;
+	// Promoting unhides in the same write: the two facts contradict each other.
+	if (flags.main === true) next.hidden = false;
+	writeBot(next, agentDir);
+	if (flags.main === true) {
+		for (const bot of listBots(agentDir)) {
+			if (bot.id === id) continue;
+			if (bot.main === true) writeBot({ ...bot, main: false }, agentDir);
+		}
+		writeBot({ ...next, main: true }, agentDir);
+	} else if (flags.main === false && target.main === true) {
+		writeBot({ ...next, main: false }, agentDir);
 	}
-	writeBot({ ...target, main: true }, agentDir);
+	// Read back rather than echo the patch: `false` is written as absence, and
+	// a caller that renders from the echo would show a flag the file lacks.
+	const stored = readBot(id, agentDir);
+	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden };
 }
 
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */

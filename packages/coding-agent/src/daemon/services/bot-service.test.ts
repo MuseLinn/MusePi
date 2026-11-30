@@ -182,18 +182,18 @@ describe("BotService", () => {
 	});
 });
 
-describe("BotService pinning", () => {
+describe("BotService flags", () => {
 	it("pins and unpins without touching the rest of the identity", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
-		expect(service.pin({ id: "marvin", pinned: true })).toEqual({ ok: true, pinned: true });
+		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: false });
 		const pinned = service.get({ id: "marvin" });
 		expect(pinned?.pinned).toBe(true);
 		// The rename gesture must not silently unpin: the flag survives a write
-		// that does not mention it, because `pin` is its own route.
+		// that does not mention it, because `bot.flags` is its own route.
 		expect(pinned?.preset).toBe("chat");
-		expect(service.pin({ id: "marvin", pinned: false }).pinned).toBe(false);
+		expect(service.flags({ id: "marvin", pinned: false }).pinned).toBe(false);
 		expect(service.get({ id: "marvin" })?.pinned).toBeUndefined();
 		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
 	});
@@ -201,8 +201,51 @@ describe("BotService pinning", () => {
 	it("refuses a non-boolean and an unknown bot", () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
 		service.upsert({ id: "marvin", name: "Marvin" });
-		expect(() => service.pin({ id: "marvin", pinned: "yes" })).toThrow(/boolean/);
-		expect(() => service.pin({ id: "nobody", pinned: true })).toThrow(/unknown bot/);
+		expect(() => service.flags({ id: "marvin", pinned: "yes" })).toThrow(/boolean/);
+		expect(() => service.flags({ id: "nobody", pinned: true })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService hidden flag", () => {
+	it("hides and unhides without touching the rest of the identity", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
+		expect(service.flags({ id: "marvin", hidden: true })).toMatchObject({ ok: true, hidden: true });
+		// Hidden is not deleted: the list keeps returning it, which is what lets
+		// the search find it and its session still open.
+		expect(service.list().map(bot => bot.id)).toContain("marvin");
+		expect(readBot("marvin", agentDir)).toMatchObject({ hidden: true, preset: "chat" });
+		expect(service.flags({ id: "marvin", hidden: false }).hidden).toBe(false);
+		expect(readBot("marvin", agentDir)?.hidden).toBeUndefined();
+	});
+
+	it("refuses to hide the main bot, and unhides a bot it promotes", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.flags({ id: "marvin", hidden: true });
+		// Hiding the one the lane opens on would leave it opening on nothing.
+		expect(() => service.flags({ id: "trillian", main: true, hidden: true })).toThrow(/cannot be hidden/);
+		service.flags({ id: "trillian", main: true });
+		expect(() => service.flags({ id: "trillian", hidden: true })).toThrow(/cannot be hidden/);
+		// Promoting a hidden bot brings it back in the same write: the two facts
+		// contradict each other, so the daemon resolves it rather than storing both.
+		service.flags({ id: "marvin", main: true });
+		expect(readBot("marvin", agentDir)).toMatchObject({ main: true });
+		expect(readBot("marvin", agentDir)?.hidden).toBeUndefined();
+	});
+
+	it("writes one mark without clearing the others", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", hidden: true });
+		// Three fields of one file: a per-flag route would have each read the
+		// others' older value and overwrite it.
+		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, hidden: true });
 	});
 });
 
@@ -212,11 +255,11 @@ describe("BotService main bot", () => {
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.upsert({ id: "trillian", name: "Trillian" });
-		service.main({ id: "marvin", main: true });
+		service.flags({ id: "marvin", main: true });
 		expect(readBot("marvin", agentDir)?.main).toBe(true);
 		// A second promotion replaces the first in the SAME write: the panel
 		// reads one list, so two mains would show as two tiles claiming to be first.
-		service.main({ id: "trillian", main: true });
+		service.flags({ id: "trillian", main: true });
 		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
 		expect(readBot("trillian", agentDir)?.main).toBe(true);
 	});
@@ -225,12 +268,12 @@ describe("BotService main bot", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		service.pin({ id: "marvin", pinned: true });
-		service.main({ id: "marvin", main: true });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", main: true });
 		// Two independent facts: the main bot may also be pinned, and clearing
 		// one must not silently clear the other.
 		expect(readBot("marvin", agentDir)).toMatchObject({ main: true, pinned: true });
-		service.main({ id: "marvin", main: false });
+		service.flags({ id: "marvin", main: false });
 		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
 		expect(readBot("marvin", agentDir)?.pinned).toBe(true);
 	});
@@ -239,8 +282,8 @@ describe("BotService main bot", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		service.pin({ id: "marvin", pinned: true });
-		service.main({ id: "marvin", main: true });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", main: true });
 		// The rename path sends the whole identity it read; the service still
 		// carries the stored flags, so a client that projected it cannot lose them.
 		service.upsert({ id: "marvin", name: "Marvin 2" });
@@ -250,11 +293,11 @@ describe("BotService main bot", () => {
 	it("refuses a non-boolean and an unknown bot it is asked to promote", () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
 		service.upsert({ id: "marvin", name: "Marvin" });
-		expect(() => service.main({ id: "marvin", main: "yes" })).toThrow(/boolean/);
-		expect(() => service.main({ id: "nobody", main: true })).toThrow(/bot\.main: unknown bot/);
+		expect(() => service.flags({ id: "marvin", main: "yes" })).toThrow(/boolean/);
+		expect(() => service.flags({ id: "nobody", main: true })).toThrow(/bot\.flags: unknown bot/);
 		// Clearing an unknown bot is not an error: a panel may clear a mark
 		// another window already dropped.
-		expect(service.main({ id: "nobody", main: false })).toEqual({ ok: true, main: false });
+		expect(service.flags({ id: "nobody", main: false })).toMatchObject({ ok: true, main: false });
 	});
 });
 

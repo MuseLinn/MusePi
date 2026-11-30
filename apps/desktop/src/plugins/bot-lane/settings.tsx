@@ -19,6 +19,7 @@ import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
+import { hideBot } from "./flags";
 
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -95,6 +96,8 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	/** Not part of `dirty`: it writes on its own. */
+	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
 	const [models, setModels] = useState<ModelRow[]>([]);
@@ -109,6 +112,7 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
+		setHidden(bot?.hidden === true);
 	}, [bot]);
 
 	// The persona is read per open, not folded into the identity: it lives in
@@ -205,6 +209,23 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			setBusy(false);
 		}
 	}, [rpc, bot, busy, name, model, preset, workspace, onSaved, onClose]);
+
+	/** Hiding is its own write: it is not one of the form's fields, so it must
+	 *  not wait for (or be lost with) a Save of the rest. */
+	const toggleHidden = useCallback(async (): Promise<void> => {
+		if (!rpc || !bot || busy) return;
+		const next = hidden !== true;
+		setBusy(true);
+		try {
+			await hideBot(rpc, bot.id, next);
+			setHidden(next);
+			onSaved?.({ ...bot, hidden: next });
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bot, busy, hidden, onSaved]);
 
 	const pickWorkspace = useCallback(async (): Promise<void> => {
 		const value = await prompt({
@@ -350,6 +371,31 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 					/>
 					<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
 				</div>
+
+				{/* Visibility is a switch, not a field of the form: it commits on
+				 *  its own so a person can hide a bot without also re-saving the
+				 *  model and the workspace. The main bot has no switch — hiding it
+				 *  would leave the lane with nothing to open. */}
+				{bot?.main === true ? null : (
+					<div className="gui-bot-settings-row gui-bot-settings-switchrow">
+						<span className="gui-bot-settings-switchcopy">
+							<span className="gui-bot-settings-label">{t("agents.botsHide")}</span>
+							<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+						</span>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={hidden}
+							aria-label={t("agents.botsHide")}
+							data-bot-hidden={hidden ? "true" : "false"}
+							className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+							disabled={busy}
+							onClick={() => void toggleHidden()}
+						>
+							<span className="gui-toggle-knob" />
+						</button>
+					</div>
+				)}
 
 				<div className="gui-bot-settings-actions">
 					<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
