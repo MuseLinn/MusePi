@@ -131,6 +131,7 @@ export const agents = {
 	"agents.groupsRoutedAuto": "自动判断谁回答",
 	"agents.groupNamePlaceholder": "给这个房间起个名字",
 	"agents.groupRoutines": "例行任务",
+	"agents.botRoutinesEmpty": "这个 bot 还没有例行任务。",
 	"agents.groupRoutinesEmpty": "房间里还没有 bot 设定例行任务。",
 	"agents.groupRoutinesPaused": "已暂停",
 	"agents.groupRoutinesHint": "例行任务属于 bot 自己。到任务中心添加或修改。",

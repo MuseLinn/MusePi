@@ -17,6 +17,7 @@ import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { withViewTransition } from "../../lib/view-transition";
+import { RoutineList, type RoutineView, routinesFor } from "./routines";
 
 type Rpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -41,49 +42,6 @@ export interface RoomSettingsValue {
 	/** The member talking right now, so the roster says who is busy rather
 	 *  than only who is a member. */
 	busyBotId?: string | null;
-}
-
-/** One routine of a member bot, as the room's pane shows it. */
-export interface RoomRoutine {
-	id: string;
-	name: string;
-	enabled: boolean;
-	nextRunAt?: number;
-}
-
-/**
- * Which routines belong to a room: the scheduled tasks of its MEMBERS.
- *
- * Membership decides, not the folder a task stores: a bot's routine belongs to
- * the bot, and a bot may work in a real project folder that other bots share.
- * A task with no owner is not in any room — it is a plain scheduled session.
- */
-export function routinesForRoom(
-	tasks: readonly Record<string, unknown>[],
-	memberIds: readonly string[],
-): RoomRoutine[] {
-	const members = new Set(memberIds);
-	const routines: RoomRoutine[] = [];
-	for (const task of tasks) {
-		const botId = typeof task.botId === "string" ? task.botId : "";
-		if (!botId || !members.has(botId)) continue;
-		const state = (task.state ?? {}) as { nextRunAt?: unknown };
-		routines.push({
-			id: typeof task.id === "string" ? task.id : "",
-			name: typeof task.name === "string" ? task.name : "",
-			enabled: task.enabled !== false,
-			nextRunAt: typeof state.nextRunAt === "number" ? state.nextRunAt : undefined,
-		});
-	}
-	return routines;
-}
-
-/** `MM-DD HH:mm`, the same shape the task center prints. */
-export function formatNextRun(ms: number | undefined): string {
-	if (!ms) return "";
-	const date = new Date(ms);
-	const pad = (value: number): string => String(value).padStart(2, "0");
-	return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** One item of the room's shared list. */
@@ -181,7 +139,7 @@ export function RoomSettingsPane({
 	/** The routines that belong to this room's members. Read-only: the task
 	 *  center owns editing, and a second editor here would be two places that
 	 *  write one list. */
-	const [routines, setRoutines] = useState<RoomRoutine[]>([]);
+	const [routines, setRoutines] = useState<RoutineView[]>([]);
 	/** Drawn from the lane's list, not edited in a dialog: a hidden room is one
 	 *  that is out of the way, and the switch that puts it back has to be where
 	 *  the room's other facts are. */
@@ -285,7 +243,7 @@ export function RoomSettingsPane({
 			.then(raw => {
 				if (!alive) return;
 				const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<Record<string, unknown>>;
-				setRoutines(routinesForRoom(tasks, room.memberIds));
+				setRoutines(routinesFor(tasks, room.memberIds));
 			})
 			// An older daemon without the route leaves the section empty rather
 			// than claiming the room has no routines.
@@ -621,30 +579,7 @@ export function RoomSettingsPane({
 							<span className="gui-room-settings-todos-count">{String(routines.length)}</span>
 						) : null}
 					</div>
-					{routines.length === 0 ? (
-						<span className="gui-room-settings-hint">{t("agents.groupRoutinesEmpty")}</span>
-					) : (
-						<div className="gui-room-settings-routines" role="list">
-							{routines.map(routine => (
-								<div
-									key={routine.id}
-									role="listitem"
-									className="gui-room-settings-routine"
-									data-routine-id={routine.id}
-								>
-									<span
-										className="gui-room-settings-routine-name"
-										data-enabled={routine.enabled ? "true" : "false"}
-									>
-										{routine.name}
-									</span>
-									<span className="gui-room-settings-routine-when">
-										{routine.enabled ? formatNextRun(routine.nextRunAt) : t("agents.groupRoutinesPaused")}
-									</span>
-								</div>
-							))}
-						</div>
-					)}
+					<RoutineList routines={routines} emptyHint={t("agents.groupRoutinesEmpty")} />
 					<span className="gui-room-settings-hint">{t("agents.groupRoutinesHint")}</span>
 				</div>
 

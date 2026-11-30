@@ -138,6 +138,7 @@ export const agents = {
 	"agents.groupsRoutedAuto": "Picks who answers",
 	"agents.groupNamePlaceholder": "Name this room",
 	"agents.groupRoutines": "Routines",
+	"agents.botRoutinesEmpty": "This bot has no routines yet.",
 	"agents.groupRoutinesEmpty": "None of this room's bots has a routine yet.",
 	"agents.groupRoutinesPaused": "Paused",
 	"agents.groupRoutinesHint": "A bot's routines belong to the bot. Add or edit them in the task center.",

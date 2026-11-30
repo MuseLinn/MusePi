@@ -177,6 +177,7 @@ describe("bot-lane plugin", () => {
 				"panel.tsx",
 				"settings.tsx",
 				"room-settings.tsx",
+				"routines.tsx",
 				"flags.ts",
 				"package.json",
 			]) {
@@ -884,6 +885,9 @@ describe("BotSettingsDialog", () => {
 			// the switches write on their own, so placing a bot never means
 			// re-saving the model or the folder with it.
 			t("agents.botsPlacement"),
+			// The routines summary: read-only, so it is a label like the others
+			// but adds no input — see the input count below.
+			t("agents.groupRoutines"),
 		]);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
 	});

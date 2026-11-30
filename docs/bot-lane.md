@@ -250,6 +250,8 @@ The list is edited in the room's settings pane, beside the notice and the answer
 
 A room's settings pane lists the scheduled tasks of its **members**. Membership decides, not the folder a task stores: a bot's routine belongs to the bot, and a bot may work in a real project folder that other bots share, so a folder match would claim tasks that are not this room's. A task with no owner belongs to no room — it is a plain scheduled session.
 
+The same list appears in a bot's settings, showing only that bot's routines — the reference's schedule summary. Both surfaces render one component (`routines.tsx`); they differ only in how the set is chosen, so the paused state and the time format cannot drift between them.
+
 The list is read-only. The task center owns editing, and a second editor over one store is how two surfaces start disagreeing about what is in it. A paused routine stays listed and recedes rather than disappearing: it still belongs to the room, it just will not fire.
 
 ## The desktop lane

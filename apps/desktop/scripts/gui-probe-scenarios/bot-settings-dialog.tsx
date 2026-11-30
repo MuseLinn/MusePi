@@ -28,7 +28,16 @@ const paneFor = (bot: typeof baseBot) => (
 				rpc={
 					{
 						request: async (method: string) =>
-							method === "bot.persona"
+							method === "cron.list"
+								? {
+										tasks: [
+											{ id: "r1", name: "每日梳理配色", enabled: true, botId: "hagen", state: { nextRunAt: Date.now() + 5_400_000 } },
+											// Another bot's routine: the dialog is about THIS bot.
+											{ id: "r2", name: "别人的任务", enabled: true, botId: "leo", state: {} },
+										],
+										runs: [],
+									}
+								: method === "bot.persona"
 								? { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" }
 								: method === "models.list"
 								? [{ provider: "mock", models: [{ id: "mock-model", label: "Mock Model" }] }]
@@ -61,6 +70,11 @@ function measureDialog(body: ParentNode) {
 			// the main bot); both are measured so a missing group is visible.
 			placement: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[0] ?? null),
 			hideRow: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[1] ?? null),
+			// The routines summary: only this bot's tasks, and it must not add an
+			// input — it is a read-only list, not another field.
+			routineIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-id]") ?? [])].map(
+				node => node.dataset.routineId ?? "",
+			),
 		},
 		rows: rows.length,
 		inputs: inputs.length,

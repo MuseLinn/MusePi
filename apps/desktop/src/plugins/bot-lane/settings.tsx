@@ -20,6 +20,7 @@ import { pushActionToast } from "../../lib/action-toast";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { writeBotFlags } from "./flags";
+import { RoutineList, type RoutineView, routinesFor } from "./routines";
 
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -96,6 +97,9 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	/** The routines that belong to this bot. Read-only: the task center owns
+	 *  editing, and this dialog already carries the identity's own fields. */
+	const [routines, setRoutines] = useState<RoutineView[]>([]);
 	/** Not part of `dirty`: both write on their own. */
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [pinned, setPinned] = useState(bot?.pinned === true);
@@ -128,6 +132,26 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			.then(read => {
 				if (alive) setPersona({ identity: read.identity ?? "", soul: read.soul ?? "", user: read.user ?? "" });
 			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc, bot]);
+
+	// The bot's routines, read once per open. Same store the task center edits;
+	// this only answers "what does this bot do on a schedule".
+	useEffect(() => {
+		if (!open || !rpc || !bot) return;
+		let alive = true;
+		void rpc
+			.request("cron.list", {})
+			.then(raw => {
+				if (!alive) return;
+				const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<Record<string, unknown>>;
+				setRoutines(routinesFor(tasks, [bot.id]));
+			})
+			// A daemon without the route leaves the block empty rather than
+			// claiming the bot has no routines.
 			.catch(() => {});
 		return () => {
 			alive = false;
@@ -432,6 +456,15 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 							</button>
 						</div>
 					)}
+				</div>
+
+				{/* The bot's routines, the reference's ScheduleSummary: what it does
+				 *  on a schedule, with the next run. Read-only — editing stays in
+				 *  the task center. */}
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.groupRoutines")}</span>
+					<RoutineList routines={routines} emptyHint={t("agents.botRoutinesEmpty")} />
+					<span className="gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
 				</div>
 
 				<div className="gui-bot-settings-actions">

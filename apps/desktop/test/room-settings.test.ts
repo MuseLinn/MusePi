@@ -1,13 +1,12 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
-	formatNextRun,
 	type RoomSettingsValue,
 	responderFor,
-	routinesForRoom,
 	todoElementFor,
 	withRoomChange,
 } from "../src/plugins/bot-lane/room-settings";
+import { formatNextRun, routinesFor } from "../src/plugins/bot-lane/routines";
 
 /**
  * The room settings' two decisions worth pinning: a write must keep the parts
@@ -147,7 +146,7 @@ describe("todoElementFor", () => {
 	});
 });
 
-describe("the room's routines", () => {
+describe("the routines attached to an owner", () => {
 	it("keeps a member's tasks and drops everyone else's", () => {
 		// Membership decides, not the folder: a bot may work in a project folder
 		// other bots share, so a cwd match would claim tasks that are not this
@@ -158,11 +157,11 @@ describe("the room's routines", () => {
 			{ id: "c", name: "someone else's", enabled: true, botId: "outsider", state: { nextRunAt: 9 } },
 			{ id: "d", name: "plain session", enabled: true, state: { nextRunAt: 9 } },
 		];
-		expect(routinesForRoom(tasks, ["hagen", "leo"]).map(r => r.id)).toEqual(["a", "b"]);
+		expect(routinesFor(tasks, ["hagen", "leo"]).map(r => r.id)).toEqual(["a", "b"]);
 	});
 
 	it("carries the paused state and the next run, and tolerates junk", () => {
-		const [paused] = routinesForRoom(
+		const [paused] = routinesFor(
 			[{ id: "b", name: "weekly", enabled: false, botId: "hagen", state: { nextRunAt: "soon" } }],
 			["hagen"],
 		);
