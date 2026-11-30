@@ -206,6 +206,13 @@ export function RoomSettingsPane({
 			pushActionToast({ kind: "error", message: t("agents.groupsNeedMember") });
 			return;
 		}
+		if (room.dm === true && picked.size !== 2) {
+			// A private chat IS two people. The daemon refuses any other size, and
+			// its wording is a route error; this says the same thing in the pane's
+			// own voice before the write.
+			pushActionToast({ kind: "error", message: t("agents.groupsDirectNeedsTwo") });
+			return;
+		}
 		setBusy(true);
 		try {
 			// Read first, then write the whole identity: the room's members are not

@@ -103,6 +103,7 @@ export const agents = {
 	"agents.directMessageSelf": "我",
 	"agents.groupsSettings": "群聊设置",
 	"agents.groupsSettingsUnavailable": "房间信息暂时读不到",
+	"agents.groupsDirectNeedsTwo": "私聊只能有两个人",
 	"agents.groupsFieldName": "名字",
 	"agents.groupsFieldBulletin": "公告",
 	"agents.groupsFieldBulletinHint": "每个成员发言前都会读到的共同说明…",
