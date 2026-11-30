@@ -1304,22 +1304,6 @@ describe("group lane", () => {
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		expect(container.querySelectorAll("[data-bot-id]").length).toBeGreaterThan(0);
 	});
-	describe("first run", () => {
-		it("reads as a door, not a notice: mark, heading, body, action, secondary links", async () => {
-			const rpc = {
-				request: async (method: string) => (method === "bot.list" || method === "group.list" ? [] : null),
-			};
-			const container = await mount(<BotLanePanel rpc={rpc as never} />);
-			const first = container.querySelector<HTMLElement>(".gui-bot-first")!;
-			// The reference's shape: a large mark says what the thing is before any
-			// exists, and the secondary routes are text so there is one primary act.
-			expect(first.querySelector(".gui-bot-first-mark") !== null).toBe(true);
-			expect(first.querySelector(".gui-bot-first-title")?.textContent).toBe(t("agents.botsFirstTitle"));
-			expect(first.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
-			expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
-		});
-	});
-
 	it("keeps a two-bot room OUT of the lane, because it is not a fleet member", async () => {
 		const rpc = {
 			request: async (method: string) => {
@@ -1348,6 +1332,22 @@ describe("group lane", () => {
 		// shows it as a chip inside the chat), so listing it in the fleet column
 		// would make the lane claim something that is not a fleet member.
 		expect(container.querySelector("[data-group-id='dm']")).toBeNull();
+	});
+});
+
+describe("first run", () => {
+	it("reads as a door, not a notice: mark, heading, body, action, secondary links", async () => {
+		const rpc = {
+			request: async (method: string) => (method === "bot.list" || method === "group.list" ? [] : null),
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const first = container.querySelector<HTMLElement>(".gui-bot-first")!;
+		// The reference's shape: a large mark says what the thing is before any
+		// exists, and the secondary routes are text so there is one primary act.
+		expect(first.querySelector(".gui-bot-first-mark") !== null).toBe(true);
+		expect(first.querySelector(".gui-bot-first-title")?.textContent).toBe(t("agents.botsFirstTitle"));
+		expect(first.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
+		expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
 	});
 });
 
