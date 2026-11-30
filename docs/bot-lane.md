@@ -142,6 +142,12 @@ A group is a set of bots sharing one timeline — not a bot with extra members. 
 
 Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
 
+### A room's faces
+
+A room's header capsule shows its members as a face stack, and the member count decides the arrangement: one face at full size, two side by side, three in a fan with the middle one raised, and four or more as `3 + N`. The badge is not a fallback — four 22px faces in a 40px slot are three pixels each and carry no identity, where `+5` is information.
+
+The rule lives in `faceLayoutFor` beside the component, not in CSS, because it is a design decision that should be assertable without a DOM. In a private chat each face is also a link to that bot's own conversation; in a group the faces are decoration, since a group is not a shortcut to any one member.
+
 ### Direct messages
 
 A DM is not a separate entity: it is a room with exactly two members and `dm: true`. `group.upsert` refuses a `dm` flag on any other member count, because a two-person chat with three people is a mislabelled group. Routing in a DM is fixed — the other member answers, and `@`-mentions or rules would only be ways to get it wrong — so a direct chat needs no rule and no decider at all.
