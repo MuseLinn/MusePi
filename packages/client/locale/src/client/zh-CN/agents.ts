@@ -36,7 +36,7 @@ export const agents = {
 	"agents.botsNoActivity": "还没说过话",
 	"agents.botsWorking": "正在工作…",
 	"agents.botsUnread": "有未读",
-	"agents.botsSearch": "搜索 bot",
+	"agents.botsSearch": "搜索 bot 与群聊",
 	"agents.botsPinned": "置顶的 bot",
 	"agents.botsPin": "置顶",
 	"agents.botsUnpin": "取消置顶",

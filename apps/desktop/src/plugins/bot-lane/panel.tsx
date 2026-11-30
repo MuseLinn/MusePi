@@ -1430,7 +1430,10 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			{/* Search sits below the actions and above the list, like the task
 			 *  center's filter row: it narrows what is already there rather than
 			 *  being another action. Hidden when there is nothing to search. */}
-			{(bots ?? []).length > 1 && (
+			{/* Rooms are searchable too, so one bot beside several rooms still
+			 *  needs the field: counting only bots hid it exactly when the list
+			 *  was long. */}
+			{(bots ?? []).length + rooms.length > 1 && (
 				<div className="gui-side-panel-search">
 					{/* A glyph, not an icon component: a compiled plugin cannot resolve
 					 *  `lucide-react`, and the sibling panels forward host components

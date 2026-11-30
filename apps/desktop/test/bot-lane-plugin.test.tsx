@@ -728,6 +728,33 @@ describe("hidden bots", () => {
 	});
 });
 
+describe("the search field", () => {
+	it("appears when the lane holds rooms even if it holds one bot", async () => {
+		// The field searches rooms as well as bots; counting only bots hid it
+		// exactly when the list was long.
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [{ id: "a", name: "Alpha", activity: null }];
+				if (method === "group.list")
+					return [
+						{
+							id: "design",
+							name: "设计组",
+							memberIds: ["a"],
+							members: [{ id: "a", name: "Alpha" }],
+							responder: { kind: "member", botId: "a" },
+							sessionId: null,
+							activity: null,
+						},
+					];
+				return null;
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		expect(container.querySelector(".gui-side-panel-search")).not.toBeNull();
+	});
+});
+
 describe("section counts", () => {
 	it("counts what is drawn, not what is stored", async () => {
 		// A heading saying "3" over no rows reads as a panel that failed to load.
