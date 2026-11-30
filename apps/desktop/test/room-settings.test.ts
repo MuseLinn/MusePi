@@ -6,7 +6,7 @@ import {
 	todoElementFor,
 	withRoomChange,
 } from "../src/plugins/bot-lane/room-settings";
-import { formatNextRun, routinesFor } from "../src/plugins/bot-lane/routines";
+import { formatNextRun, ownerOf, routinesFor } from "../src/plugins/bot-lane/routines";
 
 /**
  * The room settings' two decisions worth pinning: a write must keep the parts
@@ -175,5 +175,23 @@ describe("the routines attached to an owner", () => {
 		expect(formatNextRun(at)).toBe("12-01 09:05");
 		// No time is not "now": an empty string leaves the row quiet.
 		expect(formatNextRun(undefined)).toBe("");
+	});
+});
+
+describe("ownerOf", () => {
+	it("reads both shapes the store writes", () => {
+		// The older field and the newer destination say the same thing; a task
+		// created through the newer one must not vanish from the lists.
+		expect(ownerOf({ botId: "hagen" })).toBe("hagen");
+		expect(ownerOf({ target: { kind: "session", sessionId: "bot:leo" } })).toBe("leo");
+	});
+
+	it("returns nothing for a task that belongs to no bot", () => {
+		// A plain scheduled session, a hand-typed id and junk all mean "not a
+		// bot's routine" rather than "the bot named ''".
+		expect(ownerOf({})).toBe("");
+		expect(ownerOf({ target: { kind: "new" } })).toBe("");
+		expect(ownerOf({ target: { kind: "session", sessionId: "session-7" } })).toBe("");
+		expect(ownerOf({ target: "bot:x" })).toBe("");
 	});
 });
