@@ -66,6 +66,9 @@ export interface NotificationHistoryEntry {
 	replaced?: boolean;
 	/** Locale-resolved copy for a note the app itself wrote. */
 	i18n?: NotificationI18nRef;
+	/** The conversation that raised it. A "go to chat" jump needs it; a note
+	 *  raised outside any conversation has none, and then there is nowhere to go. */
+	sessionId?: string;
 }
 
 export const NOTIFICATION_PRIORITIES = ["critical", "default", "passive"] as const;
@@ -211,6 +214,8 @@ function reviveEntry(value: unknown): NotificationHistoryEntry | null {
 	if (row.replaced === true) entry.replaced = true;
 	const i18n = reviveI18n(row.i18n);
 	if (i18n) entry.i18n = i18n;
+	const sessionId = text(row.sessionId);
+	if (sessionId) entry.sessionId = sessionId;
 	return entry;
 }
 

@@ -1,5 +1,10 @@
+import type {
+	NotificationAction,
+	NotificationI18nRef,
+	NotificationOrigin,
+	NotificationPriority,
+} from "./notification-history";
 import { recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
-import type { NotificationAction, NotificationI18nRef, NotificationOrigin, NotificationPriority } from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -56,6 +61,9 @@ export interface ActionToast {
 	silenced?: boolean;
 	/** Locale-resolved copy for a note the app itself wrote. */
 	i18n?: NotificationI18nRef;
+	/** The conversation that raised it, when the note came from one. This is what
+	 *  a "go to chat" jump needs; a note raised outside a conversation has none. */
+	sessionId?: string;
 }
 
 /** Long enough to read and click, short enough not to stack up. */
@@ -128,6 +136,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 		channel: next.channel,
 		silenced: next.silenced,
 		i18n: next.i18n,
+		sessionId: next.sessionId,
 		// History requires a headline even when the toast was message-only; the
 		// views translate this placeholder, so a reader sees their language.
 		title: next.title ?? UNTITLED_NOTE_TITLE,

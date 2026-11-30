@@ -271,3 +271,37 @@ describe("notification history v2 contract", () => {
 		expect(NOTIFICATION_ORIGINS).toContain(listNotificationHistory()[0]?.origin as never);
 	});
 });
+
+describe("session association", () => {
+	test("a note remembers the conversation that raised it", () => {
+		recordNotificationHistory({
+			id: 11,
+			kind: "error",
+			message: "boom",
+			createdAt: Date.now(),
+			sessionId: "session-abc",
+		});
+		expect(listNotificationHistory()[0]?.sessionId).toBe("session-abc");
+	});
+
+	test("a note with no conversation has no id, so no jump is offered", () => {
+		recordNotificationHistory({ id: 12, kind: "info", message: "m", createdAt: Date.now() });
+		expect(listNotificationHistory()[0]?.sessionId).toBeUndefined();
+	});
+
+	test("the id survives the persisted round trip", async () => {
+		// Without this the jump would work until the app restarts and then quietly
+		// disappear, which is worse than never offering it.
+		recordNotificationHistory({
+			id: 13,
+			kind: "info",
+			message: "m",
+			createdAt: Date.now(),
+			sessionId: "session-xyz",
+		});
+		const fresh = await import(`./notification-history?sid=${Date.now()}`);
+		expect(fresh.listNotificationHistory().some((e: { sessionId?: string }) => e.sessionId === "session-xyz")).toBe(
+			true,
+		);
+	});
+});

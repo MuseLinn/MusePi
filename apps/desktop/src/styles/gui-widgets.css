@@ -6035,6 +6035,24 @@
 }
 
 /* The hand-off reads as the panel's one action; delete stays quiet beside it. */
+.gui-notification-detail-jump {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-detail-jump:hover {
+	background: var(--color-hover);
+}
+
 .gui-notification-detail-fix {
 	display: inline-flex;
 	align-items: center;

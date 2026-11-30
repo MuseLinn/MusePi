@@ -19,6 +19,7 @@ export function NotificationDetailPanel({
 	onToggleRead,
 	onDelete,
 	onFixWithAgent,
+	onOpenSession,
 	closeRef,
 }: {
 	entry: NotificationHistoryEntry;
@@ -27,6 +28,8 @@ export function NotificationDetailPanel({
 	onToggleRead(entry: NotificationHistoryEntry): void;
 	onDelete(entry: NotificationHistoryEntry): void;
 	onFixWithAgent(entry: NotificationHistoryEntry): void;
+	/** Open the conversation that raised this note. */
+	onOpenSession(sessionId: string): void;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +126,19 @@ export function NotificationDetailPanel({
 				)}
 			</div>
 			<footer className="gui-notification-detail-foot">
+				{/* The jump is offered ONLY when the note names a conversation: a
+				 *  button that lands on whichever chat happens to be open is worse
+				 *  than no button, because it looks like it worked. */}
+				{entry.sessionId && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump"
+						onClick={() => onOpenSession(entry.sessionId as string)}
+					>
+						<Icon name="chat-3" className="h-3.5 w-3.5" />
+						{t("shell.notificationGoToChat")}
+					</button>
+				)}
 				{/* The note as a prompt: title, body, technical details and where it
 				 *  came from, so the reader does not retype a stack trace into a
 				 *  chat the tool cannot see. */}

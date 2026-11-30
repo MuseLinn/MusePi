@@ -11,6 +11,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
+import { OPEN_NOTIFICATION_SESSION_EVENT } from "../src/lib/notification-nav";
 import NotificationInbox from "../src/plugins/notification-center/page";
 
 let host: HTMLDivElement;
@@ -238,6 +239,40 @@ describe("NotificationInbox", () => {
 		await settle();
 		expect(listNotificationHistory().length).toBe(0);
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(0);
+	});
+
+	test("the detail offers a jump to the conversation that raised the note", async () => {
+		await act(async () => {
+			record(1, { kind: "error", message: "boom", sessionId: "session-abc" } as never);
+		});
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const jump = document.querySelector<HTMLButtonElement>(".gui-notification-detail-jump");
+		expect(jump).not.toBeNull();
+		const opened: string[] = [];
+		const listener = (event: Event): void => {
+			const id = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+			if (id) opened.push(id);
+		};
+		window.addEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		try {
+			await act(async () => jump!.click());
+			await settle();
+		} finally {
+			window.removeEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		}
+		expect(opened).toEqual(["session-abc"]);
+	});
+
+	test("no jump is offered when the note names no conversation", async () => {
+		await act(async () => record(1, { kind: "info", message: "FYI" }));
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		// A button that lands on whichever chat happens to be open looks like it
+		// worked; absent is the honest state.
+		expect(document.querySelector(".gui-notification-detail-jump")).toBeNull();
 	});
 
 	test("the detail's hand-off asks the shell for the chat and stages the prompt", async () => {

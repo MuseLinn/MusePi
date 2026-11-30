@@ -17,6 +17,7 @@ import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
 import { filterNotificationHistory, originLabel } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
+import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { Icon } from "../../vendor/oc-icons";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
@@ -238,6 +239,10 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							}
 							onDelete={entry => removeNotificationHistoryEntry(entry.id)}
 							onFixWithAgent={fixWithAgent}
+							onOpenSession={sessionId => {
+								onBack();
+								openNotificationSession(sessionId);
+							}}
 						/>
 					</div>
 				) : (

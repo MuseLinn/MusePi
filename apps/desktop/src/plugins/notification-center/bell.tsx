@@ -15,7 +15,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
+import { openNotificationChat, openNotificationInbox, openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -250,6 +250,10 @@ function NotificationCenterBell(): ReactNode {
 								onToggleRead={toggleRead}
 								onDelete={dismiss}
 								onFixWithAgent={fixWithAgent}
+								onOpenSession={sessionId => {
+									sheet.close();
+									openNotificationSession(sessionId);
+								}}
 							/>
 						</div>
 					)}

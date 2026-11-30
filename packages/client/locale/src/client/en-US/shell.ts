@@ -98,6 +98,7 @@ export const shell = {
 	"shell.notificationPriorityCritical": "Critical",
 	"shell.notificationPriorityPassive": "Low priority",
 	"shell.notificationEdited": "Updated",
+	"shell.notificationGoToChat": "Go to chat",
 	"shell.notificationOpenLink": "Open",
 	"shell.notificationKindInfo": "Info",
 	"shell.notificationKindSuccess": "Success",

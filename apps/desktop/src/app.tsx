@@ -30,7 +30,11 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActionToastStack } from "./components/ActionToast";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
-import { subscribeNotificationChatRequest, subscribeNotificationInboxRequest } from "./lib/notification-nav";
+import {
+	subscribeNotificationChatRequest,
+	subscribeNotificationInboxRequest,
+	subscribeNotificationSessionRequest,
+} from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
@@ -1540,9 +1544,16 @@ function AppInner(): ReactNode {
 		// A note's "fix with agent" hands its text to the composer and asks for
 		// the chat surface; the shell owns which session that is.
 		const unsubscribeNoticeChat = subscribeNotificationChatRequest(() => viewSwapRef.current("chat"));
+		// A note that names its conversation opens THAT one. The shell owns which
+		// session is focused, so the bell hands the id over rather than switching
+		// by itself.
+		const unsubscribeNoticeSession = subscribeNotificationSessionRequest(sessionId => {
+			void openSessionRef.current(sessionId);
+		});
 		return () => {
 			unsubscribeNotices();
 			unsubscribeNoticeChat();
+			unsubscribeNoticeSession();
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
