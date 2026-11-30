@@ -8941,3 +8941,35 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 		animation: none;
 	}
 }
+
+/* ── Message layout: bubble vs flat ─────────────────────────────────────
+ * The layout travels on the transcript ROOT as data attributes, not as a
+ * prop on every row: the rows are memoized and virtualized, and a width
+ * change should restyle the column rather than remount forty message
+ * bodies. A bot or room conversation starts on bubble, where several
+ * voices need their own shape to be told apart. */
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-body {
+	/* The bubble is the body, so the width cap sits on the message itself and
+	 * the avatar column keeps its own track. */
+	max-width: calc(var(--message-w, 78) * 1%);
+}
+
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+/* A user's own line is the one that should read as "mine": the accent wash
+ * and the right-aligned column already say so, and the bubble only needs to
+ * follow that edge. */
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--user .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+}
+
+/* Flat: the text runs the column's own width, with no surface. Setting the
+ * cap here (rather than only in bubble) is what makes the two layouts
+ * genuinely different lengths instead of merely different corners. */
+.gui-transcript .tr-root[data-message-layout="flat"] .tr-body {
+	max-width: calc(var(--message-w, 88) * 1%);
+}

@@ -3293,6 +3293,45 @@ export function ChatView({
 		};
 	}, [roomId, rpc]);
 
+	/**
+	 * Message layout, read from settings and defaulted per lane.
+	 *
+	 * A bot or room conversation starts on bubble because several voices need
+	 * their own shape to be told apart; the workbench keeps flat, which is what
+	 * it has always drawn.
+	 */
+	const [messageLayout, setMessageLayout] = useState<"bubble" | "flat">("flat");
+	const [bubbleWidth, setBubbleWidth] = useState(78);
+	const [flatWidth, setFlatWidth] = useState(88);
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown>>("settings.get", {
+				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth"],
+			})
+			.then(read => {
+				if (!alive) return;
+				// `settings.get` answers with the values directly, keyed by name.
+				const values = read ?? {};
+				const configured = values["chat.messageLayout"];
+				const isBotLane = toolLaneOf(agentRole) === "bot";
+				setMessageLayout(
+					configured === "flat" || configured === "bubble" ? configured : isBotLane ? "bubble" : "flat",
+				);
+				const bubble = Number(values["chat.bubbleWidth"]);
+				if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
+				const flat = Number(values["chat.flatWidth"]);
+				if (Number.isFinite(flat)) setFlatWidth(Math.min(100, Math.max(40, flat)));
+			})
+			.catch(() => {
+				// An older daemon has no such keys; the lane default stands.
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, agentRole]);
+
 	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
 	useEffect(() => {
 		if (!botPeerSession || !rpc) {
@@ -3964,6 +4003,8 @@ export function ChatView({
 																	 * (`agentRole`, read by `useAgentIdentity`): a bot
 																	 * session hides its own tool activity. */
 																	lane={toolLaneOf(agentRole)}
+																	messageLayout={messageLayout}
+																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
 																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
 																	collapseCompacted={
 																		displaySettings["display.collapseCompacted"] === true

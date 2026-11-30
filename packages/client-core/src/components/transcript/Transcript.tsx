@@ -18,6 +18,7 @@ function hapticTap(): void {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	createContext,
+	type CSSProperties,
 	Fragment,
 	memo,
 	type ReactNode,
@@ -312,6 +313,11 @@ export interface TranscriptProps {
 	/** Which lane this transcript belongs to (default `workbench`). The host
 	 *  knows the session's kind; the transcript does not. */
 	lane?: ToolLane;
+	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
+	 *  edge in the column). Defaults to the workbench's flat reading. */
+	messageLayout?: "bubble" | "flat";
+	/** Column share a bubble (or flat text) may take, in percent. */
+	messageWidth?: number;
 	/** How many recent rows a RUNNING turn keeps visible; earlier ones fold
 	 *  into a "+N more" line. 0 (default) = unlimited — watching the agent work
 	 *  is the transcript. */
@@ -1502,6 +1508,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		hideToolActivity = false,
 		hideBotToolActivity,
 		lane = "workbench",
+		messageLayout = "flat",
+		messageWidth,
 		liveActivityRows = 0,
 		sessionKey,
 		showTokenUsage = false,
@@ -3050,11 +3058,26 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// owns the orb: the running answer must not start flush-left mid-turn.
 	const tailRail = agentGutter !== "" && tailTurnStart !== undefined && !tailOwnsOrb;
 
+	/**
+	 * Layout travels as data attributes rather than props threaded through every
+	 * row: the rows are memoized and virtualized, and a width that changes
+	 * should restyle the column, not remount forty message bodies.
+	 */
+	const layoutData = {
+		"data-message-layout": messageLayout,
+		...(typeof messageWidth === "number" ? { "data-message-width": String(Math.round(messageWidth)) } : {}),
+		// The stylesheet reads the cap as a custom property: a `calc()` on the
+		// body cannot see a data attribute, and inline max-width on the root
+		// would cap the whole column rather than the message.
+		style: typeof messageWidth === "number" ? ({ "--message-w": String(Math.round(messageWidth)) } as CSSProperties) : undefined,
+	} as const;
+
 	return (
 		<div
 			ref={resolveScroller}
 			className={`tr-root${compact === true ? " tr-root--compact" : ""}`}
 			data-colorblind={colorBlind ? "true" : undefined}
+			{...layoutData}
 		>
 			{/* Pinned current-turn prompt. A zero-height sticky slot: it takes no
 			 *  flow space, so virtualization measurements and the scrollbar are
