@@ -1958,7 +1958,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-height: 0;
 	flex: 1;
 	flex-direction: column;
-	gap: 14px;
+	/* Cards need air between them; the same 14px made rows touch their own
+	 * borders. */
+	gap: 10px;
 	/* The body is the scroller: the pane itself must never scroll (its own
 	 * `overflow: clip` exists for that), so every row keeps its natural height
 	 * and the whole column moves. */
@@ -2024,10 +2026,18 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
+/* Each block is its own card, the reference's shape: the pane is a list of the
+ * room's facts, and a fact that runs into the next one reads as a long form.
+ * The card carries no title of its own — the block's label IS the title, so a
+ * heading above it would say the same thing twice. */
 .gui-room-settings-row {
 	display: flex;
 	flex-direction: column;
 	gap: 5px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface, var(--color-panel)) 60%, transparent);
 }
 
 .gui-room-settings-label {
@@ -2076,6 +2086,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* Same shape as the bot dialog's switch row: one sentence, one control. */
 .gui-room-settings-switch {
 	display: flex;
+	/* The card sets a column; this block is one line with the control at the
+	 * trailing edge, so it has to say so itself. */
+	flex-direction: row;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 12px;

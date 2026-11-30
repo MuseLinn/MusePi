@@ -180,7 +180,8 @@ const scenarios = {
 				// A bot that never spoke shows its purpose, so the line is never a
 				// placeholder when the person has described the bot.
 				idleRowSubtitle:
-					[...rows].find(row => row.dataset.botId === "dan")?.querySelector(".gui-bot-row-activity")?.textContent ?? null,
+					[...rows].find(row => row.getAttribute("data-bot-id") === "dan")?.querySelector(".gui-bot-row-activity")
+						?.textContent ?? null,
 				firstPinned: rows[0]?.querySelector(".gui-bot-row-pin") !== null,
 				thirdPinned: rows[2]?.querySelector(".gui-bot-row-pin") !== null,
 				searchPresent: body.querySelector(".gui-side-panel-search") !== null,

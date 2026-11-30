@@ -156,6 +156,35 @@ const scenarios = {
 			todoInput: { "box.h": { min: 26 } },
 		},
 	},
+	// The top of the same pane: the hero and the member roster. The other
+	// scenario parks the scroller at the end, so this one is what proves the
+	// cards start below the hero rather than swallowing it.
+	"bot-room-settings-top": {
+		async render(root: HTMLElement) {
+			await mount(host, root);
+		},
+		async measure(body: ParentNode) {
+			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
+			const hero = dialog?.querySelector<HTMLElement>(".gui-room-settings-hero");
+			const firstCard = dialog?.querySelector<HTMLElement>(".gui-room-settings-row");
+			const heroBox = hero?.getBoundingClientRect();
+			const cardBox = firstCard?.getBoundingClientRect();
+			return {
+				elements: {
+					hero: readElement(hero ?? null),
+					firstCard: readElement(firstCard ?? null),
+				},
+				// The hero is a header, not a card: it must have no border of its
+				// own, and the first card must start below it.
+				heroHasBorder: hero ? getComputedStyle(hero).borderTopWidth !== "0px" : null,
+				cardStartsBelowHero: heroBox && cardBox ? cardBox.top >= heroBox.bottom - 1 : null,
+			};
+		},
+		expect: {
+			hero: { "box.h": { min: 40 } },
+			firstCard: { "box.w": { min: 200 } },
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

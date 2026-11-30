@@ -585,7 +585,7 @@ export function RoomSettingsPane({
 
 				{/* One switch, not a dialog: the reference keeps visibility beside
 				 *  the room's other facts and spells out that it is not a delete. */}
-				<div className="gui-room-settings-switch">
+				<div className="gui-room-settings-row gui-room-settings-switch">
 					<span className="gui-room-settings-switch-copy">
 						<span className="gui-room-settings-label">{t("agents.groupsHide")}</span>
 						<span className="gui-room-settings-hint">{t("agents.groupsHideHint")}</span>
