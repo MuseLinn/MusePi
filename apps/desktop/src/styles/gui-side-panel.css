@@ -781,10 +781,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	color: var(--color-text);
 }
 
-.gui-bot-row-verb[aria-pressed="true"] {
-	color: var(--color-accent);
-}
-
 /* The search mark is a text glyph: a compiled plugin cannot resolve an icon
  * library, so the row carries a character at the same size a 13px icon takes. */
 .gui-side-panel-search-mark {
