@@ -4577,6 +4577,13 @@ export const settings = {
 	"Enable Git Integration": "Enable Git Integration",
 	"Enable OpenRouter's web-search plugin": "Enable OpenRouter's web-search plugin",
 	"Enable Prewalk": "Enable Prewalk",
+	Groups: "Groups",
+	"Room decision model": "Room decision model",
+	"Room decision endpoint": "Room decision endpoint",
+	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":
+		"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.",
+	"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.":
+		"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
 	"Enable async bash commands and background task execution":
 		"Enable async bash commands and background task execution",
 	"Enable automatic stream loop detection for model reasoning and prose":

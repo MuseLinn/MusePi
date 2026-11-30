@@ -123,6 +123,24 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 
 The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
 
+## Choosing who answers
+
+Four rules decide which member answers a line, and only the fourth needs anything beyond the room's own members:
+
+- **A named bot** answers a line that addresses it.
+- **Everyone** takes a turn, in member order.
+- **Only when mentioned** keeps the room silent otherwise.
+- **Let a model decide** asks a decision service; with no usable answer the room falls back to the chosen bot rather than stalling.
+
+The decision service is configured by two model-tab settings under the **Groups** heading, and either one alone is enough:
+
+| Setting | Meaning |
+| --- | --- |
+| `groups.deciderModel` | A `provider/id` the app can already talk to. Empty means "ask the endpoint instead". |
+| `groups.deciderEndpoint` | A gateway speaking JEV `/systemone` or OpenAI `/decisions`. Its key comes from `MUSEPI_DECIDER_KEY`, because a credential does not belong in a plain-text settings file. |
+
+The endpoint wins when both are set, because whoever configured a gateway on that machine expects it to be used rather than whatever the shell happened to export. Setting neither is a valid state: `auto` then falls back immediately, and the three deterministic rules never consult either.
+
 ## Message layout
 
 Appearance → Messages carries four settings, matching the reference: **layout** (bubble or flat), **bubble width**, **text width** when flat, and **show thinking**. A bot or room conversation starts on bubble — several voices in one timeline need their own shape to be told apart — while the workbench keeps flat, which is what it always drew.

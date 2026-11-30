@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import { isolateDaemonDirForTest } from "../../test/helpers/daemon-dir";
