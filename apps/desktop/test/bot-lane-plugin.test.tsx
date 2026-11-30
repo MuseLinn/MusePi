@@ -860,11 +860,39 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			t("agents.botsPersona"),
-			// The switch, not a form field: it writes on its own, so hiding a
-			// bot never means re-saving the model or the folder with it.
-			t("agents.botsHide"),
+			// Placement is one heading over two switches, not two more fields:
+			// the switches write on their own, so placing a bot never means
+			// re-saving the model or the folder with it.
+			t("agents.botsPlacement"),
 		]);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
+	});
+
+	it("offers pin and hide as switches that write on their own", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return fullIdentity({ id: "marvin" });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				if (method === "models.list" || method === "presets.list") return [];
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const pin = container.ownerDocument.querySelector<HTMLElement>("[data-bot-pinned]");
+		expect(pin).not.toBeNull();
+		await click(pin!);
+		// Its own route, with only the flag: a whole-identity write here would
+		// make placing a bot a chance to clear its model or its folder.
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "marvin", pinned: true } },
+		]);
+		expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
 	});
 
 	it("writes the WHOLE identity, so saving one field cannot drop the others", async () => {

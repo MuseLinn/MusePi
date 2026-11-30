@@ -43,6 +43,8 @@ export const agents = {
 	"agents.botsUnpin": "Unpin",
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
+	"agents.botsPlacement": "In the list",
+	"agents.botsPinHint": "Kept above the others.",
 	"agents.botsHide": "Hide from the list",
 	"agents.botsHideHint": "Search still finds it.",
 	"agents.botsUnhide": "Show in the list",
@@ -91,7 +93,8 @@ export const agents = {
 	"agents.groupsOpen": "Open group",
 	"agents.groupsDelete": "Delete group",
 	"agents.groupsDeleteConfirm": "Delete {name}?",
-	"agents.groupsDeleteBody": "The conversation shared in this room is deleted; the member bots and their own conversations are kept.",
+	"agents.groupsDeleteBody":
+		"The conversation shared in this room is deleted; the member bots and their own conversations are kept.",
 	"agents.directMessage": "Private chat with another bot",
 	"agents.directMessageSelf": "Me",
 	"agents.groupsSettings": "Group settings",

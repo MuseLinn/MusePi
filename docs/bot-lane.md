@@ -253,6 +253,8 @@ The model is the one field that must also reach the runtime: a bot's `model` ove
 
 **Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
 
+**Placement is its own group in the dialog.** A pin and a hide are the two facts that decide where a bot sits in the list, so the reference keeps them under one heading and so does this: one "In the list" group with a pin switch and a hide switch, each writing on its own through `bot.flags`. They are switches rather than fields of the form because placing a bot must not require re-saving its model or its folder. The main bot keeps the pin (a pin on it is still a real statement) and loses the hide.
+
 **Hiding shortens the list; it does not remove anything.** A hidden bot leaves the lane but stays in `bot.list`, so the search still returns it and its conversation still opens — the row's menu says "Hide from the list" and the dialog's switch repeats the reference's hint, *Search still finds it.* Filtering happens at render time on the search query: empty query means hidden rows are not drawn, a non-empty one means they take part. The main bot has no hide action and no switch, and the daemon refuses it too, because the lane opens on that bot.
 
 **The first run** is the lane's only chance to explain itself, so the empty state is not just "no bots": it says what a bot is, that it never joins a project's session group, and that the first one becomes the default, then offers the create action. The reference clients front this with a multi-screen onboarding; that flow belongs to the app's first launch, not to a lane.

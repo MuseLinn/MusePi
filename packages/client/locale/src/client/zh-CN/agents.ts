@@ -41,6 +41,8 @@ export const agents = {
 	"agents.botsUnpin": "取消置顶",
 	"agents.botsMain": "主 bot",
 	"agents.botsSetMain": "设为主 bot",
+	"agents.botsPlacement": "在列表中",
+	"agents.botsPinHint": "排在其他 bot 之前。",
 	"agents.botsHide": "从列表中隐藏",
 	"agents.botsHideHint": "搜索仍然能找到它。",
 	"agents.botsUnhide": "在列表中显示",

@@ -1642,6 +1642,15 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 2px;
 }
 
+/* Inside the placement group the rows are not the group's own fields, so their
+ * labels take the body size rather than the field-label weight: one heading
+ * over two switches, not three headings. */
+.gui-bot-settings-switchlabel {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
 .gui-bot-settings-label {
 	color: var(--color-text);
 	font-size: var(--ui-font-size-sm);

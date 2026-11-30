@@ -19,7 +19,7 @@ import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
-import { hideBot } from "./flags";
+import { writeBotFlags } from "./flags";
 
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -96,8 +96,9 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
-	/** Not part of `dirty`: it writes on its own. */
+	/** Not part of `dirty`: both write on their own. */
 	const [hidden, setHidden] = useState(bot?.hidden === true);
+	const [pinned, setPinned] = useState(bot?.pinned === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
 	const [models, setModels] = useState<ModelRow[]>([]);
@@ -113,6 +114,7 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
 		setHidden(bot?.hidden === true);
+		setPinned(bot?.pinned === true);
 	}, [bot]);
 
 	// The persona is read per open, not folded into the identity: it lives in
@@ -210,22 +212,31 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		}
 	}, [rpc, bot, busy, name, model, preset, workspace, onSaved, onClose]);
 
-	/** Hiding is its own write: it is not one of the form's fields, so it must
-	 *  not wait for (or be lost with) a Save of the rest. */
-	const toggleHidden = useCallback(async (): Promise<void> => {
-		if (!rpc || !bot || busy) return;
-		const next = hidden !== true;
-		setBusy(true);
-		try {
-			await hideBot(rpc, bot.id, next);
-			setHidden(next);
-			onSaved?.({ ...bot, hidden: next });
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, bot, busy, hidden, onSaved]);
+	/**
+	 * Flip one placement flag.
+	 *
+	 * A flag is not one of the form's fields, so it writes on its own: it must
+	 * not wait for (or be lost with) a Save of the rest. The daemon owns the
+	 * rules — one main bot, no hidden main — so a refusal comes back as a toast
+	 * rather than being pre-empted here.
+	 */
+	const toggleFlag = useCallback(
+		async (flag: "pinned" | "hidden", next: boolean): Promise<void> => {
+			if (!rpc || !bot || busy) return;
+			setBusy(true);
+			try {
+				await writeBotFlags(rpc, bot.id, { [flag]: next });
+				if (flag === "hidden") setHidden(next);
+				else setPinned(next);
+				onSaved?.({ ...bot, [flag]: next });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, bot, busy, onSaved],
+	);
 
 	const pickWorkspace = useCallback(async (): Promise<void> => {
 		const value = await prompt({
@@ -372,30 +383,56 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 					<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
 				</div>
 
-				{/* Visibility is a switch, not a field of the form: it commits on
-				 *  its own so a person can hide a bot without also re-saving the
-				 *  model and the workspace. The main bot has no switch — hiding it
-				 *  would leave the lane with nothing to open. */}
-				{bot?.main === true ? null : (
-					<div className="gui-bot-settings-row gui-bot-settings-switchrow">
+				{/* The lane's placement facts, as one group: a pin and a hide are the
+				 *  two switches that decide where this bot sits in the list, and the
+				 *  reference keeps them under one "Sidebar" heading for exactly that
+				 *  reason. Each commits on its own — neither is a field of the form,
+				 *  so setting one never re-saves the model or the folder.
+				 *
+				 *  The main bot has no hide: it is how the lane opens, and the
+				 *  daemon refuses it too. It keeps its pin, because a pin on the
+				 *  main bot is still a real statement ("reach for this first"). */}
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsPlacement")}</span>
+					<div className="gui-bot-settings-switchrow">
 						<span className="gui-bot-settings-switchcopy">
-							<span className="gui-bot-settings-label">{t("agents.botsHide")}</span>
-							<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+							<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>
+							<span className="gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
 						</span>
 						<button
 							type="button"
 							role="switch"
-							aria-checked={hidden}
-							aria-label={t("agents.botsHide")}
-							data-bot-hidden={hidden ? "true" : "false"}
-							className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+							aria-checked={pinned}
+							aria-label={t("agents.botsPin")}
+							data-bot-pinned={pinned ? "true" : "false"}
+							className={`gui-toggle${pinned ? " gui-toggle--on" : ""}`}
 							disabled={busy}
-							onClick={() => void toggleHidden()}
+							onClick={() => void toggleFlag("pinned", !pinned)}
 						>
 							<span className="gui-toggle-knob" />
 						</button>
 					</div>
-				)}
+					{bot?.main === true ? null : (
+						<div className="gui-bot-settings-switchrow">
+							<span className="gui-bot-settings-switchcopy">
+								<span className="gui-bot-settings-switchlabel">{t("agents.botsHide")}</span>
+								<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+							</span>
+							<button
+								type="button"
+								role="switch"
+								aria-checked={hidden}
+								aria-label={t("agents.botsHide")}
+								data-bot-hidden={hidden ? "true" : "false"}
+								className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+								disabled={busy}
+								onClick={() => void toggleFlag("hidden", !hidden)}
+							>
+								<span className="gui-toggle-knob" />
+							</button>
+						</div>
+					)}
+				</div>
 
 				<div className="gui-bot-settings-actions">
 					<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>

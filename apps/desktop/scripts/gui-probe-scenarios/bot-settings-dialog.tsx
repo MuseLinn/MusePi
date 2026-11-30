@@ -57,7 +57,10 @@ function measureDialog(body: ParentNode) {
 			hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
 			firstRow: readElement(rows[0] ?? null),
 			firstHint: readElement(hints[0] ?? null),
-			hideRow: readElement(dialog?.querySelector(".gui-bot-settings-switchrow") ?? null),
+			// The placement group holds the pin (always) and the hide (not for
+			// the main bot); both are measured so a missing group is visible.
+			placement: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[0] ?? null),
+			hideRow: readElement(dialog?.querySelectorAll(".gui-bot-settings-switchrow")?.[1] ?? null),
 		},
 		rows: rows.length,
 		inputs: inputs.length,
@@ -70,6 +73,7 @@ function measureDialog(body: ParentNode) {
 		// Visibility is a switch and reports its own state; a missing control is
 		// the bug this reads for, since the main bot legitimately has none.
 		hideSwitch: dialog?.querySelector<HTMLElement>("[data-bot-hidden]")?.dataset.botHidden ?? null,
+		pinSwitch: dialog?.querySelector<HTMLElement>("[data-bot-pinned]")?.dataset.botPinned ?? null,
 		// The dialog is in the modal band, not inside the pane.
 		portalled: body.querySelector(".gui-dialog--bot-settings") !== null,
 	};
@@ -89,6 +93,7 @@ const scenarios = {
 			firstHint: { "box.h": { min: 14 } },
 			firstRow: { "box.w": { min: 200 } },
 			dialog: { "box.w": { min: 300 } },
+			placement: { "box.w": { min: 200 } },
 			hideRow: { "box.w": { min: 200 } },
 		},
 	},
