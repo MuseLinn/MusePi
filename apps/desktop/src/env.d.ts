@@ -27,7 +27,7 @@ interface Window {
 		 */
 		getDroppedFilePath(file: File): string;
 		/** App-menu actions main owns: reload the window, or quit (which tears the
-	 *  daemon down through the normal before-quit path). */
+		 *  daemon down through the normal before-quit path). */
 		appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
 		/** Listening ports on this machine (each with url / pid / command /
 		 *  directory) — the "a server is already running" half of dev-server
@@ -44,7 +44,7 @@ interface Window {
 						directory?: string;
 						likelyDev?: boolean;
 					}[];
-				}
+			  }
 			| { ok: false; reason: string }
 		>;
 		/** Liveness of one candidate URL, resolved in main (the renderer's CSP

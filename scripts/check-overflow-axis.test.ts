@@ -158,7 +158,9 @@ describe("scanStylesheets", () => {
 
 describe("auditClippedControls", () => {
 	const rules = (entries: Record<string, Record<string, string>>): Map<string, Map<string, string>> =>
-		new Map(Object.entries(entries).map(([selector, declarations]) => [selector, new Map(Object.entries(declarations))]));
+		new Map(
+			Object.entries(entries).map(([selector, declarations]) => [selector, new Map(Object.entries(declarations))]),
+		);
 
 	test("fails a listed control that lets its content escape", () => {
 		// The defect this was written for: a 20px dismiss button reporting a 54px

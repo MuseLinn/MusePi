@@ -391,7 +391,8 @@ export function createPluginManagerTools(
 					}
 					case "remove_preset": {
 						if (!handle.presets) return jsonResult(noPresetHost());
-						if (p.target === undefined) return jsonResult({ ok: false, error: "remove_preset needs target (preset id)" });
+						if (p.target === undefined)
+							return jsonResult({ ok: false, error: "remove_preset needs target (preset id)" });
 						return jsonResult(await handle.presets.remove(p.target));
 					}
 					case "validate_preset": {

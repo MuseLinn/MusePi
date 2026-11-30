@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { collectProfilePresetDefinitions, readDefaultPresetId, writeDefaultPresetId, writeProfilePreset } from "./profile-presets";
+import {
+	collectProfilePresetDefinitions,
+	readDefaultPresetId,
+	writeDefaultPresetId,
+	writeProfilePreset,
+} from "./profile-presets";
 
 let home: string;
 let profileDir: string;
@@ -84,10 +89,7 @@ describe("collectProfilePresetDefinitions", () => {
 		// The model-side path: plugin_manager save_preset lands here. What the
 		// write produces must be exactly what collectProfilePresetDefinitions
 		// reads, or a saved preset would never reach a session.
-		write(
-			path.join(profileDir, "package.json"),
-			JSON.stringify({ musepi: { profile: { bundles: [] } } }),
-		);
+		write(path.join(profileDir, "package.json"), JSON.stringify({ musepi: { profile: { bundles: [] } } }));
 		await writeProfilePreset(
 			profileDir,
 			home,
