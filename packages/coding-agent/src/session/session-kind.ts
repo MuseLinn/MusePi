@@ -6,6 +6,7 @@
  */
 import type { SessionHeader, SessionKind, SessionOwner } from "@musepi/pi-wire";
 import { botNameForListing } from "../bots/store";
+import { readGroup } from "../groups/store";
 
 export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undefined): SessionKind {
 	// A bot or a group session is what the header says; anything else (including
@@ -30,6 +31,23 @@ export function isBotHeader(
 
 export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | undefined, cwd: string): SessionOwner {
 	return header?.owner ?? { kind: "project", id: cwd };
+}
+
+/**
+ * 一次列举要的房间事实。
+ *
+ * 与 {@link botAgentFacts} 同形：`kind` 与 `owner` 都指向 `group` 时才算房间。
+ * 房间名从 `groups/<id>/group.json` 读，读不到就只报车道——一条坏行不该让
+ * 整份列举失败。
+ */
+export function groupAgentFacts(
+	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
+	agentDir?: string,
+): { group: true; groupName?: string; ownerId?: string } | null {
+	const owner = header?.owner;
+	if (header?.kind !== "group" || owner?.kind !== "group") return null;
+	const name = readGroup(owner.id, agentDir)?.name;
+	return name ? { group: true, groupName: name, ownerId: owner.id } : { group: true, ownerId: owner.id };
 }
 
 /**

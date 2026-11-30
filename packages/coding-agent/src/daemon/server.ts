@@ -126,7 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
-import { botAgentFacts, isBotHeader, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
+import { botAgentFacts, groupAgentFacts, isBotHeader, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -2813,7 +2813,7 @@ export class DaemonServer {
 						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
 						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
 						 *  回退 `coder`。 */
-						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r, this.#host.agentDir?.()) }),
+						agentRole: agentRoleOf({ ...r, ...botAgentFacts(r, this.#host.agentDir?.()), ...groupAgentFacts(r, this.#host.agentDir?.()) }),
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,

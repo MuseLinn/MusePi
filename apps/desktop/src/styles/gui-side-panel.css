@@ -1776,3 +1776,37 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	width: 100%;
 	height: 100%;
 }
+
+/* ── A room's capsule faces ─────────────────────────────────────────────
+ * A room is its members, so its capsule shows a stack of them where a bot's
+ * shows one avatar. Overlapping instead of spaced: three 24px faces only fit
+ * the capsule's avatar slot when they touch. */
+.gui-room-faces {
+	display: flex;
+	/* Three 24px faces overlapping by 9 is 54px; the capsule's avatar slot is
+	 * 28px, so the stack is allowed to be wider than one face — the pill's
+	 * padding absorbs it. Clipping it would cut the outer faces. */
+	align-items: center;
+	overflow: visible;
+}
+
+.gui-room-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	background: var(--color-surface, var(--color-panel));
+	overflow: hidden;
+}
+
+.gui-room-face img {
+	width: 100%;
+	height: 100%;
+}
+
+/* Overlap by a quarter, not a third: at 9px the two faces read as one
+ * smudged shape, and the point of the stack is that they are two. */
+.gui-room-face + .gui-room-face {
+	margin-left: -6px;
+}

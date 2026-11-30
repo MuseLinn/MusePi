@@ -57,6 +57,8 @@ export function agentRoleLabel(role: AgentRole): string {
 			return t("general.agentRoleSubagent");
 		case "bot":
 			return t("general.agentRoleBot");
+		case "group":
+			return t("agents.groupsTitle");
 		default:
 			return role.name ?? role.id;
 	}
@@ -74,6 +76,10 @@ export function agentDisplayName(role: AgentRole): string {
 			return t("general.agentRoleAdvisor");
 		case "bot":
 			return role.name ?? t("general.agentRoleBot");
+		case "group":
+			// The room's own name is its display name; the lane label above says
+			// "Groups", which would repeat itself beside it.
+			return role.name ?? t("agents.groupsTitle");
 		default:
 			return role.name ?? t("general.assistant");
 	}
@@ -90,7 +96,9 @@ export function agentDisplayName(role: AgentRole): string {
  * the workbench's behaviour rather than on the bot's hidden one.
  */
 export function toolLaneOf(role: AgentRole): ToolLane {
-	return role.id === "bot" ? "bot" : "workbench";
+	// A room's transcript reads like a bot's: several identities talking, with
+	// their tool work folded away. Only the workbench lane shows tool cards.
+	return role.id === "bot" || role.id === "group" ? "bot" : "workbench";
 }
 
 /** Validate one `agentRole` payload from a session row. */

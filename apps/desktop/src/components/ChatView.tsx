@@ -124,6 +124,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { ApprovalCard } from "./ApprovalCard";
 import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
+import { PunkAvatar } from "./avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BtwFloatingCard } from "./BtwFloatingCard";
 import { ChatDropAnchor } from "./ChatDropAnchor";
@@ -3268,6 +3269,30 @@ export function ChatView({
 	 * the render path when this session is not a bot's own chat.
 	 */
 	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
+	/** A room's members, for its capsule: the room IS those faces. */
+	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
+	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
+	useEffect(() => {
+		if (!roomId || !rpc) {
+			setRoomMembers([]);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<Array<{ id: string; members?: Array<{ id: string; name: string }> }>>("group.list", {})
+			.then(list => {
+				if (!alive) return;
+				const room = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+				setRoomMembers(room?.members ?? []);
+			})
+			.catch(() => {
+				if (alive) setRoomMembers([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [roomId, rpc]);
+
 	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
 	useEffect(() => {
 		if (!botPeerSession || !rpc) {
@@ -3632,14 +3657,26 @@ export function ChatView({
 													onClick={toggleAgentInfo}
 												>
 													<span className="gui-agent-capsule-avatar" ref={capsuleAvatarRef}>
-														{showAvatars && (
-															<AgentAvatar
-																state={orb}
-																size={28}
-																signals={agentSignals}
-																seed={store.sessionId}
-															/>
-														)}
+														{showAvatars &&
+															(agentRole.id === "group" && roomMembers.length > 0 ? (
+																// A room is its members: a stack of faces says
+																// that where a single avatar would claim the
+																// room is one identity.
+																<span className="gui-room-faces" aria-hidden="true">
+																	{roomMembers.slice(0, 2).map(member => (
+																		<span key={member.id} className="gui-room-face">
+																			<PunkAvatar size={24} seed={member.id} />
+																		</span>
+																	))}
+																</span>
+															) : (
+																<AgentAvatar
+																	state={orb}
+																	size={28}
+																	signals={agentSignals}
+																	seed={store.sessionId}
+																/>
+															))}
 													</span>
 													<span className="gui-agent-capsule-copy">
 														<span className="gui-agent-capsule-line">

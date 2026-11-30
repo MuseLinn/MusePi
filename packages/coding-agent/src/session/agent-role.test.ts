@@ -45,3 +45,20 @@ describe("agentRoleOf", () => {
 		expect(agentRoleOf({}).id).toBe("coder");
 	});
 });
+
+describe("agentRoleOf: rooms", () => {
+	it("names a room as its own lane, with the name and id to reach it", () => {
+		// A room's timeline belongs to several bots at once, so reading it as
+		// one of them would be wrong about all of them.
+		expect(agentRoleOf({ group: true, groupName: "设计组", ownerId: "design" })).toEqual({
+			id: "group",
+			name: "设计组",
+			ownerId: "design",
+		});
+	});
+
+	it("keeps a room distinct from a bot", () => {
+		expect(agentRoleOf({ bot: true, botName: "Hagen" })).toEqual({ id: "bot", name: "Hagen" });
+		expect(agentRoleOf({ group: true })).toEqual({ id: "group" });
+	});
+});

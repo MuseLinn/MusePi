@@ -47,14 +47,22 @@ describe("botAgentFacts", () => {
 
 	it("carries the bot's name for a bot row with a bot owner", () => {
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		// The id travels with the name: a surface that acts on the bot needs an
+		// address, and the name is not one.
 		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "marvin" } }, agentDir)).toEqual({
 			bot: true,
 			botName: "Marvin",
+			ownerId: "marvin",
 		});
 	});
 
 	it("still reports the lane when the owner's identity cannot be read", () => {
-		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "nobody" } }, agentDir)).toEqual({ bot: true });
+		// The lane still reports; only the name is dropped, and the id stays so a
+		// row can still be acted on.
+		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "nobody" } }, agentDir)).toEqual({
+			bot: true,
+			ownerId: "nobody",
+		});
 	});
 
 	it("does not guess when the row has no owner", () => {
@@ -71,6 +79,9 @@ describe("botAgentFacts", () => {
 	it("degrades an unreadable owner id to a nameless bot row instead of throwing", () => {
 		// A hand-edited transcript can carry an id the store refuses (it would
 		// escape `bots/`); one such row must not reject the whole listing.
-		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "../escape" } }, agentDir)).toEqual({ bot: true });
+		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "../escape" } }, agentDir)).toEqual({
+			bot: true,
+			ownerId: "../escape",
+		});
 	});
 });
