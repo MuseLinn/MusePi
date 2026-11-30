@@ -129,6 +129,7 @@ export const agents = {
 	"agents.groupsRoutedAll": "全员回答",
 	"agents.groupsRoutedMentions": "有人 @ 才回答",
 	"agents.groupsRoutedAuto": "自动判断谁回答",
+	"agents.groupNameFromMembers": "留空即按成员命名",
 	"agents.groupNamePlaceholder": "给这个房间起个名字",
 	"agents.groupRoutines": "例行任务",
 	"agents.botRoutinesEmpty": "这个 bot 还没有例行任务。",

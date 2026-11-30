@@ -178,6 +178,7 @@ describe("bot-lane plugin", () => {
 				"settings.tsx",
 				"room-settings.tsx",
 				"routines.tsx",
+				"create-room.tsx",
 				"flags.ts",
 				"package.json",
 			]) {
@@ -485,6 +486,66 @@ describe("main bot", () => {
 		};
 		await setMainBot(rpc as never, "m", true);
 		expect(calls).toEqual([{ method: "bot.flags", params: { id: "m", main: true } }]);
+	});
+});
+
+describe("creating a room", () => {
+	const bots = [
+		{ id: "a", name: "Alpha", activity: null },
+		{ id: "b", name: "Beta", activity: null },
+		{ id: "c", name: "Gamma", activity: null },
+	];
+	const rpcFor = (calls: Array<{ method: string; params: unknown }>) => ({
+		request: async (method: string, params: unknown) => {
+			calls.push({ method, params });
+			if (method === "bot.list") return bots;
+			if (method === "group.list") return [];
+			if (method === "group.upsert") return { ok: true };
+			if (method === "session.create") return { sessionId: "room-session" };
+			return null;
+		},
+	});
+
+	it("asks which bots join instead of taking every one of them", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const container = await mount(<BotLanePanel rpc={rpcFor(calls) as never} />);
+		await act(async () => {
+			container.querySelector<HTMLElement>("[data-bot-action='create-room']")?.click();
+		});
+		await flush(3);
+		// One checkbox per bot, all unticked: the dialog's job is to choose, and
+		// a pre-filled list is the old "everyone joins" behaviour in a form.
+		const candidates = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-room-candidate]")];
+		expect(candidates.map(node => node.dataset.roomCandidate)).toEqual(["a", "b", "c"]);
+		expect(candidates.every(node => node.getAttribute("aria-checked") === "false")).toBe(true);
+		// Nothing is written until the person confirms.
+		expect(calls.filter(call => call.method === "group.upsert")).toEqual([]);
+	});
+
+	it("creates the room the picker describes, named after its members", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const container = await mount(<BotLanePanel rpc={rpcFor(calls) as never} />);
+		await act(async () => {
+			container.querySelector<HTMLElement>("[data-bot-action='create-room']")?.click();
+		});
+		await flush(3);
+		const doc = container.ownerDocument;
+		// Two bots, and no name typed: the room takes the members' names, which is
+		// what the person would have written anyway.
+		for (const id of ["a", "b"]) {
+			await act(async () => {
+				doc.querySelector<HTMLElement>(`[data-room-candidate='${id}']`)?.click();
+			});
+		}
+		await flush(2);
+		const submit = doc.querySelector<HTMLElement>("[data-room-create-submit]");
+		expect(submit?.dataset.roomCreateSubmit).toBe("true");
+		await act(async () => submit?.click());
+		await flush(4);
+		const upsert = calls.find(call => call.method === "group.upsert");
+		// Only the two that were ticked — not the third bot on the lane — and the
+		// name taken from them, because the field was left empty.
+		expect(upsert?.params).toEqual({ id: "alpha-beta", name: "Alpha、Beta", memberIds: ["a", "b"] });
 	});
 });
 

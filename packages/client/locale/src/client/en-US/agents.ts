@@ -136,6 +136,7 @@ export const agents = {
 	"agents.groupsRoutedAll": "Everyone answers",
 	"agents.groupsRoutedMentions": "Answers only when mentioned",
 	"agents.groupsRoutedAuto": "Picks who answers",
+	"agents.groupNameFromMembers": "Leave empty to name it after the members",
 	"agents.groupNamePlaceholder": "Name this room",
 	"agents.groupRoutines": "Routines",
 	"agents.botRoutinesEmpty": "This bot has no routines yet.",

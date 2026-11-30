@@ -701,6 +701,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-head {
 	flex-direction: row;
 	justify-content: flex-end;
+	/* Two create actions now: a bot and a room. They share the row's trailing
+	 * edge with a small gap, so they read as one action group rather than as
+	 * stray glyphs. */
+	gap: 2px;
 }
 
 .gui-bot-head-row {
@@ -729,6 +733,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-size: 17px;
 	line-height: 1;
 	cursor: pointer;
+}
+
+/* The room glyph is drawn, not typed: a 15px icon centred in the same 28px box
+ * as the "+", so the two actions read at one weight. */
+.gui-bot-add svg {
+	width: 15px;
+	height: 15px;
 }
 
 .gui-bot-add:hover {
@@ -2488,4 +2499,151 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	font-variant-numeric: tabular-nums;
+}
+
+/* ── The new-room picker ────────────────────────────────────────────────
+ * A name and a tick list, one column: creating a room is one decision, and the
+ * room's own pane is where it is adjusted afterwards. */
+.gui-dialog--room-create {
+	height: auto;
+	max-height: min(560px, calc(100vh - 64px));
+}
+
+.gui-room-create {
+	display: flex;
+	min-height: 0;
+	flex-direction: column;
+	gap: 12px;
+	overflow-y: auto;
+	padding: 4px 2px 2px;
+}
+
+.gui-room-create-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-room-create-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.gui-room-create-count {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-room-create-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-room-create-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-room-create-input {
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-room-create-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-create-members {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: 260px;
+	overflow-y: auto;
+}
+
+.gui-room-create-member {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-room-create-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-room-create-member--on {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-room-create-member-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-room-create-member-name {
+	min-width: 0;
+	flex: 1;
+	font-size: var(--ui-font-size-sm);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-room-create-member-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--color-accent);
+}
+
+.gui-room-create-member-mark svg {
+	width: 11px;
+	height: 11px;
+}
+
+.gui-room-create-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* The commit stays at the foot of the column: the list above it can scroll,
+ * and an action that scrolls away is the one thing a dialog must not hide. */
+.gui-room-create-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
 }

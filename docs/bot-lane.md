@@ -281,6 +281,10 @@ The model is the one field that must also reach the runtime: a bot's `model` ove
 
 The block is drawn only for the bot lane and only while the conversation is empty. A first-run screen left hanging over an ongoing chat is the "notice nobody dismissed" shape the design rules forbid.
 
+**A room is created by choosing who is in it.** The panel used to put every bot in a new room and let the person remove the ones they did not want afterwards; that reads fine with two bots and breaks down at six, where a two-person room meant creating a six-person one and unticking four. The picker offers every bot unticked and needs two — the only requirement the daemon has — and the name is optional: left empty, the room is named after the members who joined, which is what the person would have typed.
+
+The create action sits in the panel's head beside New bot. It had no entry at all once the lane held a bot: the only route was the empty state's link, which disappears with the first bot.
+
 **A bot can be duplicated.** `bot.duplicate` copies the identity fields and the three persona notes under a new id, and the panel opens the copy. Two things are deliberately not copied: the **workspace** (two bots editing one folder is exactly the contention this lane avoids) and the **marks** (a copy that arrived pinned or hidden would be a bot the person never placed). The id is derived by the daemon from the new name, with a numeric suffix on collision, so no client re-implements the store's grammar.
 
 **Placement is its own group in the dialog.** A pin and a hide are the two facts that decide where a bot sits in the list, so the reference keeps them under one heading and so does this: one "In the list" group with a pin switch and a hide switch, each writing on its own through `bot.flags`. They are switches rather than fields of the form because placing a bot must not require re-saving its model or its folder. The main bot keeps the pin (a pin on it is still a real statement) and loses the hide.

@@ -7,6 +7,7 @@ import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
+import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setMainBot } from "./flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
@@ -283,6 +284,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
 	/** The rooms this lane shows, read on the same poll as the bots. */
 	const [groups, setGroups] = useState<GroupRow[]>([]);
+	/** The new-room picker; open while the person is choosing members. */
+	const [creatingGroup, setCreatingGroup] = useState(false);
 	/** The room whose settings dialog is open; null when closed. */
 	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
 	/** Set once the panel has chosen a default, so a later poll that briefly
@@ -747,42 +750,49 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 * members is what the reference's `newRoomName` does — a person who wants a
 	 * different name can rename it from the room's own settings later.
 	 */
-	const createGroup = useCallback(async (): Promise<void> => {
+	/** Open the picker; the actual write happens when the person confirms. */
+	const openCreateGroup = useCallback((): void => {
 		if (!rpc || busy) return;
-		const members = bots ?? [];
-		if (members.length < 2) {
+		if ((bots ?? []).length < 2) {
 			pushActionToast({ kind: "error", message: t("agents.groupsCreateNeedsTwo") });
 			return;
 		}
-		setBusy(true);
-		try {
-			const defaultName = members
-				.slice(0, 3)
-				.map(bot => bot.name)
-				.join("、");
-			const name = await prompt({
-				title: t("agents.groupsCreate"),
-				defaultValue: defaultName,
-				placeholder: t("agents.groupNamePlaceholder"),
-			});
-			const trimmed = name?.trim();
-			if (!trimmed) return;
-			const id = await createGroupBot(
-				rpc,
-				trimmed,
-				members.map(bot => bot.id),
-				groups.map(group => group.id),
-			);
-			setGroups(await rpc.request<GroupRow[]>("group.list", {}));
-			const sessionId = await startGroupChat(rpc, id);
-			if (onOpenSession) onOpenSession(sessionId);
-			else setStartedBotId(null);
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, bots, busy, prompt, groups, onOpenSession]);
+		setCreatingGroup(true);
+	}, [rpc, bots, busy]);
+
+	/**
+	 * Create the room the picker describes.
+	 *
+	 * Members come from the dialog, not from "every bot": a room is a chosen
+	 * set, and a six-bot lane should be able to make a two-person room without
+	 * creating a six-person one first.
+	 */
+	const createGroup = useCallback(
+		async (input: { name: string; memberIds: string[] }): Promise<void> => {
+			if (!rpc || busy) return;
+			const trimmed = input.name.trim();
+			if (!trimmed || input.memberIds.length < 2) return;
+			setBusy(true);
+			try {
+				const id = await createGroupBot(
+					rpc,
+					trimmed,
+					input.memberIds,
+					groups.map(group => group.id),
+				);
+				setCreatingGroup(false);
+				setGroups(await rpc.request<GroupRow[]>("group.list", {}));
+				const sessionId = await startGroupChat(rpc, id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedBotId(null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, groups, onOpenSession],
+	);
 
 	/**
 	 * Delete a room after asking.
@@ -905,7 +915,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							className="gui-bot-first-link"
 							data-bot-action="create-group"
 							disabled={rpc === null || rpc === undefined || busy}
-							onClick={() => void createGroup()}
+							onClick={() => openCreateGroup()}
 						>
 							{t("agents.groupsCreate")}
 						</button>
@@ -1246,6 +1256,38 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				>
 					+
 				</button>
+				{/* A room is a second kind of thing to create, and it had no entry
+				 *  at all once the lane held a bot: the only way to make one was the
+				 *  empty state's link, which disappears with the first bot. */}
+				<button
+					type="button"
+					className="gui-bot-add"
+					data-bot-action="create-room"
+					aria-label={t("agents.groupsCreate")}
+					title={t("agents.groupsCreate")}
+					disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
+					onClick={() => openCreateGroup()}
+				>
+					{/* A room glyph, not a second plus: two identical "+" buttons would
+					 *  be a guess. Inlined because a compiled plugin cannot resolve the
+					 *  host's icon components. */}
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.6"
+							strokeLinejoin="round"
+						/>
+						<path
+							d="M4 6.5 12 3l8 3.5"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.6"
+							strokeLinejoin="round"
+						/>
+					</svg>
+				</button>
 			</div>
 			{/* Search sits below the actions and above the list, like the task
 			 *  center's filter row: it narrows what is already there rather than
@@ -1280,6 +1322,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					}}
 				/>
 			) : null}
+			<CreateRoomDialog
+				open={creatingGroup}
+				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+				busy={busy}
+				onClose={() => setCreatingGroup(false)}
+				onCreate={input => void createGroup(input)}
+			/>
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
