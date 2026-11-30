@@ -1327,11 +1327,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
 							}}
 						>
-							{/* The face is the bot's identity, the way a project row's
-							 *  name is: two bots called "Assistant" are told apart by it,
-							 *  not by their labels. Seeded on the id so it never moves. */}
-							{/* The same state-aware avatar the chat uses, so a bot's face
-							 *  in the lane and in its conversation are one object. */}
+							{/* The same state-aware avatar the chat draws, seeded on the
+							 *  id so it never moves. It is one object across the lane and
+							 *  the conversation, and its expression follows the bot's
+							 *  state. Under the default orb preset every bot renders the
+							 *  same sphere, so two bots called "Assistant" are told apart
+							 *  by their names — the seeded presets (Aora, punk) differ by
+							 *  face as well. */}
 							<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
 								<AgentAvatar
 									state={bot.activity?.working === true ? "working" : "waiting"}

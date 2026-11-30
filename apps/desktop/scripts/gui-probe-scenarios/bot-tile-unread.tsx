@@ -25,6 +25,12 @@ const bots = [
 /** One tile only: a short row must centre as a block, not hug the left edge. */
 const lone = [{ id: "only", name: "唯一的", main: true, activity: null }];
 
+/** Two tiles: the pair centres as a block, with one gap between them. */
+const pair = [
+	{ id: "one", name: "第一个", main: true, activity: null },
+	{ id: "two", name: "第二个", pinned: true, activity: null },
+];
+
 const pane = (
 	<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 420 } as CSSProperties}>
 		<BotLanePanel
@@ -124,6 +130,44 @@ export default {
 		},
 		expect: {
 			tile: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+		},
+	},
+	// Two tiles: centred as a pair, so the block's midpoint is the pane's.
+	"bot-tile-pair-centred": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			localStorage.clear();
+			await mount(
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", height: 360 } as CSSProperties}
+				>
+					<BotLanePanel
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list" ? pair : method === "group.list" ? [] : null,
+							} as never
+						}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 150));
+		},
+		async measure(body: ParentNode) {
+			const pane = body.querySelector<HTMLElement>(".gui-side-panel");
+			const tiles = [...body.querySelectorAll<HTMLElement>("[data-bot-tile]")];
+			const paneBox = pane?.getBoundingClientRect();
+			const boxes = tiles.map(tile => tile.getBoundingClientRect());
+			const left = Math.min(...boxes.map(box => box.left));
+			const right = Math.max(...boxes.map(box => box.right));
+			return {
+				tiles: tiles.length,
+				// The pair's own midpoint against the pane's.
+				centreOffset: paneBox ? Math.round((left + right) / 2 - (paneBox.left + paneBox.right) / 2) : null,
+			};
 		},
 	},
 } satisfies Record<string, GuiScenario>;
