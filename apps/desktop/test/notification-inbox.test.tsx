@@ -306,3 +306,25 @@ describe("NotificationInbox", () => {
 		expect(delivered[0]).toContain("Reload failed");
 	});
 });
+
+describe("a scheduled run in the inbox", () => {
+	test("is counted and shown under the scheduled-task origin", async () => {
+		// The complaint this pins: a routine's result used to arrive as an "app"
+		// completion, so the inbox had no origin for it and the row read as a
+		// generic notice rather than "the morning check said this".
+		await act(async () => {
+			record(1, {
+				kind: "success",
+				title: "Morning queue check",
+				message: "queue is empty",
+				origin: "cron",
+				group: "cron:task-1",
+			});
+		});
+		await render();
+		expect(statLabels()).toContain("Scheduled task");
+		const rows = document.querySelectorAll(".gui-notification-row-open");
+		expect(rows[0]?.textContent).toContain("Morning queue check");
+		expect(rows[0]?.textContent).toContain("queue is empty");
+	});
+});
