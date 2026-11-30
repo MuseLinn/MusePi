@@ -41,26 +41,30 @@ import { type CompanionAccessory, type CompanionDecor, companionDecor } from "..
 import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "../lib/companion-effects";
 import { PET_CHANGED_EVENT } from "../lib/companion-events";
 import {
-	applyYaw,
 	companionStateDirection,
 	DEFAULT_DRIFT_MS,
 	driftMsForState,
 	FACE_BOX,
 	type Face,
 	faceFor,
-	GAZE_TRAVEL,
-	gazeYaw,
 	interactionDirection,
 	lerpFace,
 	moodDirection,
 	mouthFrame,
-	mouthPath,
+	mouthQuadPoints,
 	mouthSpecFor,
 	mouthStroke,
 	springStep,
 	toPath,
 } from "../lib/companion-face";
 import { advanceGazeMotion, createGazeMotionState, type GazeVec, nextBlinkDelay } from "../lib/companion-gaze";
+import {
+	faceTravelForAttention,
+	followHeadPose,
+	GAZE_HEAD_ROLL_ABSORB_DEG,
+	headphonePose2D,
+	headphonesAllowedForBody,
+} from "../lib/companion-gaze-follow";
 import {
 	advanceCompanionGesture,
 	type CompanionGestureInput,
@@ -74,6 +78,7 @@ import {
 	gazeDrift,
 	motionTransform,
 } from "../lib/companion-motion";
+import { projectFaceRing, projectOpenPolyline, toOpenPath } from "../lib/companion-sphere";
 
 export type { GazeVec } from "../lib/companion-gaze";
 
@@ -327,26 +332,37 @@ function useMascotEngine(
 			// attention back to the state's authored drift.
 			const gs = advanceGazeMotion(gazeSmooth.current, gazeRef?.current ?? null, dt, now);
 			const gaze = gazeDrift(elapsed, prepped.look);
-			const gx = (gaze.x * (1 - gs.attention) + gs.eyeX * gs.attention) * GAZE_TRAVEL.x;
-			const gy = (gaze.y * (1 - gs.attention) + gs.eyeY * gs.attention) * GAZE_TRAVEL.y;
-			const headGx = gs.headX * gs.attention * GAZE_TRAVEL.x;
-			const headGy = gs.headY * gs.attention * GAZE_TRAVEL.y;
-			const yaw = gazeYaw(gx);
-			const face: Face = [
-				applyYaw(
-					rings[0].map(([x, y]) => [x + gx, y + gy] as [number, number]),
-					yaw,
-				),
-				applyYaw(
-					rings[1].map(([x, y]) => [x + gx, y + gy] as [number, number]),
-					yaw,
-				),
+			const att = gs.attention;
+			// Rest travel stays at 42; follow blends both axes toward the
+			// anatomy micro-translation. The Rodrigues projector, not
+			// applyYaw, maps the translated face plane onto the sphere.
+			const travel = faceTravelForAttention(att, true);
+			const gx = (gaze.x * (1 - att) + gs.eyeX * att) * travel.x;
+			const gy = (gaze.y * (1 - att) + gs.eyeY * att) * travel.y;
+			const pose = followHeadPose({
+				headX: gs.headX,
+				headY: gs.headY,
+				attention: att,
+				isSphere: true,
+			});
+			const mapped: Face = [
+				rings[0].map(([x, y]) => [x + gx, y + gy] as [number, number]),
+				rings[1].map(([x, y]) => [x + gx, y + gy] as [number, number]),
 			];
+			const projected0 = projectFaceRing(mapped[0], pose);
+			const projected1 = projectFaceRing(mapped[1], pose);
+			const face0 = projected0.hidden ? mapped[0] : projected0.pts;
+			const face1 = projected1.hidden ? mapped[1] : projected1.pts;
 
-			eye0.current?.setAttribute("d", toPath(face[0]));
-			eye1.current?.setAttribute("d", toPath(face[1]));
-			const frame = mouthFrame(face, spec);
-			mouthRef.current?.setAttribute("d", mouthPath(frame, spec));
+			eye0.current?.setAttribute("d", toPath(face0));
+			eye1.current?.setAttribute("d", toPath(face1));
+			// Mouth stays the product quadratic, sampled in the face plane
+			// and then projected with the same map. Do not invent a mouth
+			// from unused layout fields, and do not clip an open stroke
+			// with a horizon arc.
+			const frame = mouthFrame(mapped, spec);
+			const mouthPts = projectOpenPolyline(mouthQuadPoints(frame, spec), pose);
+			mouthRef.current?.setAttribute("d", toOpenPath(mouthPts));
 			mouthRef.current?.setAttribute("stroke-width", mouthStroke(spec).toFixed(2));
 
 			// ── body. The slower head channel rolls the rig toward the pointer;
@@ -358,7 +374,7 @@ function useMascotEngine(
 				const motion = motionTransform(prepped.motion, elapsed, prepped.strength, FACE_BOX, entryElapsed);
 				shell.setAttribute(
 					"transform",
-					`translate(${SIDE} ${TOP}) ${motion} rotate(${(headGx * GAZE_ROLL).toFixed(2)} ${ORB_C} ${ORB_C})`.trim(),
+					`translate(${SIDE} ${TOP}) ${motion} rotate(${(gs.headX * att * GAZE_HEAD_ROLL_ABSORB_DEG).toFixed(2)} ${ORB_C} ${ORB_C})`.trim(),
 				);
 			}
 			const gestureRig = gestureTransformRef.current;
@@ -370,9 +386,13 @@ function useMascotEngine(
 			// only the part not already inherited from the shell.
 			const acc = accessoryRef.current;
 			if (acc) {
+				// Headphones stay 2D (tx/ty only, yaw/pitch = 0) and only on
+				// the default gold sphere. The 1.08 scale is authored sizing,
+				// not a follow pose.
+				const hp = headphonesAllowedForBody("sphere") ? headphonePose2D(gs.headX, gs.headY, att) : { tx: 0, ty: 0 };
 				acc.setAttribute(
 					"transform",
-					`translate(${(headGx * 0.3).toFixed(2)} ${(headGy * 0.24).toFixed(2)}) rotate(${(headGx * 0.06).toFixed(2)} ${ORB_C} ${ORB_C}) translate(${ORB_C} ${ORB_C}) scale(${HEADPHONE_SCALE}) translate(${-ORB_C} ${-ORB_C})`,
+					`translate(${hp.tx.toFixed(2)} ${hp.ty.toFixed(2)}) translate(${ORB_C} ${ORB_C}) scale(${HEADPHONE_SCALE}) translate(${-ORB_C} ${-ORB_C})`,
 				);
 			}
 			raf = requestAnimationFrame(tick);
@@ -446,10 +466,9 @@ export const COMPANION_ART_BOX_RATIO = VIEW_W / VIEW_H;
 const ORB_C = FACE_BOX / 2;
 const ORB_R = FACE_BOX / 2;
 
-/** Degrees of head-turn per unit of gaze travel (GAZE_TRAVEL full swing ≈
- *  ±1°). The rig rolls toward the cursor so the body joins the eyes —
- *  see the shell transform in the frame loop. */
-const GAZE_ROLL = 0.05;
+/** 2D shell lean, in degrees, at full horizontal follow attention.
+ *  The face itself turns with the r22 head pose; this is only a small
+ *  body roll so the shell joins the eyes. */
 
 /** Uniform headset enlargement about the sphere centre (2026-09-21, user:
  *  「耳机稍微大一点」). 1.08 is the largest factor that keeps EVERY authored
