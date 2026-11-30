@@ -44,16 +44,14 @@ export const SPHERE_R = 105;
 /** Face-space centre expression rings are normalised around. */
 export const FACE_CENTRE = [120, 122.5] as const;
 
-/** How far a full-deflection gaze moves the eyes, in face units.
- *
- *  Tuned up from 13.2/8.4 (2026-09-20, user report "有眼动但是幅度不够明显"):
- *  the eye ring is ~26 units wide on a 240-unit face box, so ±13 units read
- *  as a small nudge rather than a look. The sphere's own yaw foreshortening
- *  (gazeYaw) keeps the motion volumetric instead of sliding a decal, so the
- *  larger travel still reads as the face turning on a ball. Y travel is kept
- *  at ~0.67 of X: a horizontal sweep is the readable axis, and an equal
- *  vertical budget makes the eyes drift off the shell's lit band. */
-export const GAZE_TRAVEL = { x: 20.5, y: 13.5 } as const;
+/** How far a full-deflection authored look moves the eyes, in face units,
+ *  while follow attention is 0 (idle look=0.18, happy, and other rest
+ *  expressions). This 42 is the r16–r21 compatibility travel, not an anatomy
+ *  value. Once the pointer pulls attention up, both axes blend from this
+ *  toward the micro-translation in `companion-gaze-follow.ts`. The live
+ *  projector is the r22 Rodrigues map, not the older `gazeYaw` / `applyYaw`
+ *  foreshortening. */
+export const GAZE_TRAVEL = { x: 42, y: 42 } as const;
 
 /** Points per eye ring. Fixed so any two expressions interpolate. */
 export const RING_POINTS = 48;
@@ -507,20 +505,30 @@ export function mouthPath(frame: { x: number; y: number; angle: number }, spec: 
 	return `M${a[0].toFixed(2)} ${a[1].toFixed(2)} Q${c[0].toFixed(2)} ${c[1].toFixed(2)} ${b[0].toFixed(2)} ${b[1].toFixed(2)}`;
 }
 
+/** Sample the product quadratic mouth in the face plane so the live
+ *  Rodrigues projector can map it onto the sphere without changing the
+ *  authored four-number vocabulary. */
+export function mouthQuadPoints(frame: { x: number; y: number; angle: number }, spec: number[], samples = 17): Ring {
+	const n = Math.max(3, samples);
+	const ca = Math.cos(frame.angle);
+	const sa = Math.sin(frame.angle);
+	const at = (lx: number, ly: number): [number, number] => [frame.x + lx * ca - ly * sa, frame.y + lx * sa + ly * ca];
+	const a = at(-spec[0], 0);
+	const c = at(0, spec[1]);
+	const b = at(spec[0], 0);
+	const pts: Ring = [];
+	for (let i = 0; i < n; i++) {
+		const t = i / (n - 1);
+		const u = 1 - t;
+		pts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+	}
+	return pts;
+}
+
 /** Mouth thickness scales with how far the mouth has curved open. */
 export const mouthStroke = (spec: number[]): number => MOUTH_STROKE * (1 + Math.abs(spec[1]) * 0.045);
 
 /* ------------------------------------------------------------ sphere maths */
 
-/** Horizontal gaze deflection → the cosine foreshortening of the sphere at
- *  that longitude. 1 head-on, shrinking toward the limb. */
-export function gazeYaw(gx: number): number {
-	const longitude = Math.asin(Math.max(-1, Math.min(1, gx / SPHERE_R)));
-	return Math.cos(longitude);
-}
-
-/** Apply a yaw about the sphere's vertical axis: points slide horizontally
- *  and compress, which is how a face on a ball behaves at the edges. */
-export function applyYaw(ring: Ring, yaw: number): Ring {
-	return ring.map(([x, y]) => [SPHERE_C + (x - SPHERE_C) * yaw, y] as [number, number]);
-}
+/* Live face projection lives in companion-sphere.ts (r22 Rodrigues map).
+ * The older gazeYaw / applyYaw foreshortening is no longer the paint path. */
