@@ -18,6 +18,7 @@ import BotLanePanel, {
 	duplicateBot,
 	pinFirst,
 	renameBot,
+	rowSubtitle,
 	startBotChat,
 	suggestBotName,
 	tiledBots,
@@ -546,6 +547,23 @@ describe("creating a room", () => {
 		// Only the two that were ticked — not the third bot on the lane — and the
 		// name taken from them, because the field was left empty.
 		expect(upsert?.params).toEqual({ id: "alpha-beta", name: "Alpha、Beta", memberIds: ["a", "b"] });
+	});
+});
+
+describe("a row's second line", () => {
+	it("prefers what it is doing, then what it said, then what it is for", () => {
+		// The precedence IS the rule: a working bot must not read as idle just
+		// because its last reply is older than its current turn.
+		expect(
+			rowSubtitle({ activity: { text: "wrote three files", working: true, updatedAt: 2 }, purpose: "keeps notes" }),
+		).toBe(t("agents.botsWorking"));
+		expect(
+			rowSubtitle({ activity: { text: "wrote three files", working: false, updatedAt: 2 }, purpose: "keeps notes" }),
+		).toBe("wrote three files");
+		// Never spoken: the person's own sentence, not a placeholder.
+		expect(rowSubtitle({ activity: null, purpose: "keeps notes" })).toBe("keeps notes");
+		// Nothing at all: empty, so the caller decides what to say.
+		expect(rowSubtitle({ activity: null })).toBe("");
 	});
 });
 

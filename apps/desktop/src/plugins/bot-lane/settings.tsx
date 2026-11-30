@@ -56,7 +56,7 @@ function errorText(error: unknown): string {
  * identity wants exactly the string the picker shows. Deriving both from one
  * read is what keeps the two from disagreeing about a model's spelling.
  */
-export function modelChoices(
+function modelChoices(
 	groups: ReadonlyArray<{ provider: string; models: ReadonlyArray<{ id: string; label?: string }> }>,
 ): ModelRow[] {
 	const rows: ModelRow[] = [];

@@ -45,7 +45,7 @@ export interface RoomSettingsValue {
 }
 
 /** One item of the room's shared list. */
-export interface RoomTodo {
+interface RoomTodo {
 	id: string;
 	text: string;
 	done?: boolean;

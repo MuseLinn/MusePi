@@ -16,7 +16,7 @@ import { PunkAvatar } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
 
 /** One bot that could join. */
-export interface RoomCandidate {
+interface RoomCandidate {
 	id: string;
 	name: string;
 }

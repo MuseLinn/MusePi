@@ -155,13 +155,13 @@ export async function duplicateBot(rpc: BotRpc, botId: string): Promise<BotIdent
  * as one. It also refuses while the bot is mid-turn, which is the host's rule
  * and surfaces here as a rejection the panel reports.
  */
-export async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
+async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
 	await rpc.request("bot.delete", { id: botId });
 }
 
 /** The drag payload's own MIME type: a text drag from another app must not be
  *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
-export const BOT_DRAG_TYPE = "application/x-musepi-bot";
+const BOT_DRAG_TYPE = "application/x-musepi-bot";
 
 /** The two zones a bot can be dropped into. `tiles` pins; `list` unpins. */
 export type BotDropZone = "tiles" | "list";
@@ -183,7 +183,7 @@ export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "m
 }
 
 /** 一个群聊房间，按 `group.list` 的形状。 */
-export interface GroupRow {
+interface GroupRow {
 	id: string;
 	name: string;
 	memberIds: string[];
@@ -207,7 +207,7 @@ export interface GroupRow {
 }
 
 /** Create a room over the given bots and open it. */
-export async function createGroupBot(
+async function createGroupBot(
 	rcp: BotRpc,
 	name: string,
 	memberIds: readonly string[],
@@ -229,7 +229,7 @@ export async function createGroupBot(
 }
 
 /** A room's one shared conversation. Idempotent, like a bot's. */
-export async function startGroupChat(rcp: BotRpc, groupId: string): Promise<string> {
+async function startGroupChat(rcp: BotRpc, groupId: string): Promise<string> {
 	const result = await rcp.request<{ sessionId: string }>("session.create", { groupId });
 	return result.sessionId;
 }
