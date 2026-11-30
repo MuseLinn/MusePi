@@ -458,6 +458,20 @@ const scenarios = {
 			];
 			const rooms = [
 				{
+					// A member is answering: the row says who is speaking, so no dot.
+					id: "speaking-room",
+					name: "有人正在回答的群",
+					memberIds: ["read", "fresh"],
+					members: [
+						{ id: "read", name: "已读的" },
+						{ id: "fresh", name: "有新消息的" },
+					],
+					responder: { kind: "member", botId: "read" },
+					sessionId: null,
+					busyBotId: "fresh",
+					activity: { text: "正在说", working: false, updatedAt: 7_500 },
+				},
+				{
 					id: "fresh-room",
 					name: "有新消息的群",
 					memberIds: ["read", "fresh"],
@@ -510,6 +524,9 @@ const scenarios = {
 				// its own key is separate from any bot's.
 				dotRoomRead: body.querySelector("[data-group-id='read-room'] .gui-bot-row-unread") !== null,
 				dotRoomFresh: body.querySelector("[data-group-id='fresh-room'] .gui-bot-row-unread") !== null,
+				// A room with a member mid-turn carries no dot: the row already says
+				// who is speaking.
+				dotRoomSpeaking: body.querySelector("[data-group-id='speaking-room'] .gui-bot-row-unread") !== null,
 				// The tile keeps the mark: pinning a bot with unread lines must not
 				// hide them.
 				pinnedTileHasFace: body.querySelector("[data-bot-tile] .gui-bot-tile-face") !== null,

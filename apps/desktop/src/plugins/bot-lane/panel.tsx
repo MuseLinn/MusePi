@@ -95,8 +95,17 @@ export function hasUnread(
 	return at > seenAt(owner.id, store, prefix);
 }
 
-/** The same rule for a room's shared timeline. */
-export function hasUnreadRoom(room: Pick<GroupRow, "id" | "activity">, store?: SeenStore | null): boolean {
+/**
+ * The same rule for a room's shared timeline.
+ *
+ * A member answering is the room's "working": the row already says who is
+ * speaking, so the room carries no dot until the last member settles.
+ */
+export function hasUnreadRoom(
+	room: Pick<GroupRow, "id" | "activity"> & { busyBotId?: string | null },
+	store?: SeenStore | null,
+): boolean {
+	if (room.busyBotId) return false;
 	return hasUnread(room, store, ROOM_SEEN_PREFIX);
 }
 

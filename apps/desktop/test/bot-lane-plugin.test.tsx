@@ -600,6 +600,18 @@ describe("unread", () => {
 		expect(hasUnread(settled, store({ "musepi-bot-seen:hagen": "1000" }))).toBe(true);
 	});
 
+	it("keeps a room quiet while one of its members is answering", () => {
+		const seen = store({ "musepi-room-seen:design": "1000" });
+		const speaking = {
+			id: "design",
+			activity: { text: "正在说", working: false, updatedAt: 9_000 },
+			busyBotId: "hagen",
+		};
+		expect(hasUnreadRoom(speaking, seen)).toBe(false);
+		// Once nobody is mid-turn, the same line counts as unread.
+		expect(hasUnreadRoom({ ...speaking, busyBotId: null }, seen)).toBe(true);
+	});
+
 	it("keeps a room's read mark apart from a bot's", () => {
 		// A bot and a room can share an id in principle; one marking the other
 		// read would hide a real reply.
