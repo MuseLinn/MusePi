@@ -6213,9 +6213,9 @@
 
 .gui-notification-title {
 	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	font-weight: 600;
-	line-height: 1.4;
+	font-size: var(--note-title-size);
+	font-weight: var(--note-title-weight);
+	line-height: var(--note-title-line);
 }
 
 /* One line of body under the heading, so a long error still reads as a row
@@ -6226,15 +6226,15 @@
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-sm);
-	line-height: 1.45;
+	font-size: var(--note-body-size);
+	line-height: var(--note-body-line);
 }
 
 .gui-notification-time {
 	flex-shrink: 0;
 	color: var(--color-text-faint);
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.45;
+	font-size: var(--note-meta-size);
+	line-height: var(--note-meta-line);
 	white-space: nowrap;
 }
 

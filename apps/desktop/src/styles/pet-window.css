@@ -1372,9 +1372,12 @@ html.bubbles-root .pet-bubbles {
 }
 
 .pet-bubble__title {
-	font-size: 12.5px;
+	/* The note ladder, not the bubble's own numbers: the same sentence must not
+	 * read bigger over the wallpaper than it does in the bell. Weight is one
+	 * step up because this card competes with a desktop behind it. */
+	font-size: var(--note-title-size);
 	font-weight: 700;
-	line-height: 1.35;
+	line-height: var(--note-title-line);
 	color: var(--color-text);
 	white-space: nowrap;
 	overflow: hidden;
@@ -1384,8 +1387,8 @@ html.bubbles-root .pet-bubbles {
 
 .pet-bubble__status {
 	margin-top: 2px;
-	font-size: 11px;
-	line-height: 1.4;
+	font-size: var(--note-meta-size);
+	line-height: var(--note-meta-line);
 	color: color-mix(in oklab, var(--color-text) 62%, transparent);
 	white-space: nowrap;
 	overflow: hidden;
@@ -1401,8 +1404,8 @@ html.bubbles-root .pet-bubbles {
 /* Optional reply preview (finished active session) — one clamped line. */
 .pet-bubble__preview {
 	margin-top: 3px;
-	font-size: 11.5px;
-	line-height: 1.4;
+	font-size: var(--note-body-size);
+	line-height: var(--note-meta-line);
 	color: var(--color-text);
 	opacity: 0.85;
 	white-space: nowrap;

@@ -97,7 +97,11 @@ function stylesheetText() {
 	// that renders transcript components needs it appended explicitly.
 	const transcript = join(REPO_ROOT, "packages/client-core/src/components/transcript/transcript.css");
 	const dictation = join(STYLES, "dictation.css");
-	const extra = [transcript, dictation]
+	// The pet window is a separate document with its own sheet. A scenario that
+	// compares a bubble against a notification card needs it too, and loading it
+	// is harmless when nothing renders pet markup.
+	const petWindow = join(STYLES, "pet-window.css");
+	const extra = [transcript, dictation, petWindow]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
 		.join("\n");

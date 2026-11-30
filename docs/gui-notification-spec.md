@@ -156,6 +156,10 @@ Beside the visible stack sits a history: the same note, readable after it leaves
 
 The detail panel shows the ORIGINAL message (Markdown and all); only the preview is flattened.
 
+**The type ladder is shared; the material is not.** A note is drawn by three surfaces — the live card under the header, the row in the bell, and the companion's bubble over the desktop — and all three take their sizes and line boxes from one set of tokens (`--note-title-*`, `--note-body-*`, `--note-meta-*` in `tokens.css`), so the same sentence cannot read bigger depending on where the reader is looking. The surface itself stays per-host, because the constraint is physical: a transparent desktop window cannot sample the wallpaper reliably, so the bubble keeps a near-opaque shell and no backdrop blur while the bell's cards are liquid glass. Weight is the one intentional divergence — the bubble's headline carries a heavier step to hold contrast against a desktop behind it.
+
+A bubble therefore reads as headline, ONE body line, then quiet metadata: the reply preview is the body and the phase line ("Completed just now") is the metadata. Before the ladder was shared, the phase line shared the body's weight with the preview, so a finished card read as two competing paragraphs when the reader only needs to know what the session said.
+
 | Export | Contract |
 | --- | --- |
 | `recordNotificationHistory(input)` | Add one. Repeated ids are ignored; above 100 entries the oldest falls off. |

@@ -395,6 +395,24 @@
 	--ui-font-size-lg: calc(var(--ui-font-size) + 1px);
 	--ui-font-size-xl: calc(var(--ui-font-size) + 2px);
 
+	/* ── Note-card type ladder ────────────────────────────────────────────
+	 * One note is rendered by three surfaces with three materials: the live
+	 * card under the header, the row in the bell, and the companion's bubble
+	 * over the desktop wallpaper. The MATERIAL differs by necessity (a
+	 * transparent window cannot sample the wallpaper reliably, so the bubble
+	 * stays near-opaque) — but the INFORMATION ladder must not. These are the
+	 * three levels every note has: the headline, the body, and the quiet
+	 * metadata line under it. Each surface sets its own colour and material;
+	 * only the sizes and weights come from here, so the same sentence cannot
+	 * read bigger in one place than another. */
+	--note-title-size: var(--ui-font-size-sm);
+	--note-title-weight: 600;
+	--note-title-line: 1.4;
+	--note-body-size: var(--ui-font-size-sm);
+	--note-body-line: 1.45;
+	--note-meta-size: var(--ui-font-size-xs);
+	--note-meta-line: 1.45;
+
 	/* safe-area insets — mobile notches / home indicators */
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-right: env(safe-area-inset-right, 0px);
