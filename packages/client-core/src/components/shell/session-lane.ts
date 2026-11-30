@@ -14,20 +14,29 @@
  */
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 
-export type SessionLane = "project" | "bot";
+export type SessionLane = "project" | "bot" | "group";
 
 /** The transcript's lane for a session lane. Two vocabularies exist because a
  *  session's lane is about OWNERSHIP (`project` | `bot`) while a transcript's
  *  is about which reading it wants (`workbench` | `bot`); this is the one place
  *  they are mapped, so no host writes the comparison itself. */
 export function toolLaneOfLane(lane: SessionLane): "workbench" | "bot" {
-	return lane === "bot" ? "bot" : "workbench";
+	// A room's transcript reads like a bot's: several identities talking, with
+	// their tool work folded away. Only the project lane is a workbench.
+	return lane === "project" ? "workbench" : "bot";
 }
 
-/** The lane one card belongs to. */
+/** The lane one card belongs to.
+ *
+ * A room's shared timeline is its own lane, not a bot's: it belongs to several
+ * identities at once, so filing it under one of them would hide it from the
+ * others. Both markers are read for the same reason as before — a card from an
+ * older host carries only one of them.
+ */
 export function laneOf(session: Pick<WorkspaceSessionInfo, "kind" | "owner">): SessionLane {
-	if (session.kind === "bot") return "bot";
-	return session.owner?.kind === "bot" ? "bot" : "project";
+	if (session.kind === "group" || session.owner?.kind === "group") return "group";
+	if (session.kind === "bot" || session.owner?.kind === "bot") return "bot";
+	return "project";
 }
 
 /**
@@ -39,12 +48,16 @@ export function laneOf(session: Pick<WorkspaceSessionInfo, "kind" | "owner">): S
 export function partitionByLane(sessions: readonly WorkspaceSessionInfo[]): {
 	project: WorkspaceSessionInfo[];
 	bot: WorkspaceSessionInfo[];
+	group: WorkspaceSessionInfo[];
 } {
 	const project: WorkspaceSessionInfo[] = [];
 	const bot: WorkspaceSessionInfo[] = [];
+	const group: WorkspaceSessionInfo[] = [];
 	for (const session of sessions) {
-		if (laneOf(session) === "bot") bot.push(session);
+		const lane = laneOf(session);
+		if (lane === "bot") bot.push(session);
+		else if (lane === "group") group.push(session);
 		else project.push(session);
 	}
-	return { project, bot };
+	return { project, bot, group };
 }

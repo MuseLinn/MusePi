@@ -264,10 +264,17 @@ export type WireMessage = UserMessage | DeveloperMessage | AssistantMessage | To
 // boundary and skip unknown `type`s in a tolerant `default:`)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type SessionKind = "coding" | "bot";
+export type SessionKind = "coding" | "bot" | "group";
 
-/** 会话归属：项目会话按目录反查，bot 会话按 bot id 直达。 */
-export type SessionOwner = { kind: "project"; id: string } | { kind: "bot"; id: string };
+/** 会话归属：项目会话按目录反查，bot 会话按 bot id 直达。
+ *
+ *  `group` 会话是一个房间的共享时间线：成员各自在自己的会话里跑，房间只
+ *  记录"谁在这条时间线上说过什么"。房间 id 指向 `groups/<id>/group.json`，
+ *  与会话一一对应（一个房间一条时间线，不按轮次拆分）。 */
+export type SessionOwner =
+	| { kind: "project"; id: string }
+	| { kind: "bot"; id: string }
+	| { kind: "group"; id: string };
 
 export interface SessionHeader {
 	type: "session";

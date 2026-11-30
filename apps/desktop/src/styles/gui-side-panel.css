@@ -1386,21 +1386,118 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* ── The bot lane's first run ──────────────────────────────────────────
- * An empty list is the only screen that has to introduce the concept, so the
- * body carries two short paragraphs and the action that ends the state. The
- * second paragraph is the one that would otherwise be missed — the first bot
- * becomes the default — so it takes its own line rather than a clause. */
+ * The reference's shape, not a notice: a mark, a heading, one line saying what
+ * a bot IS, the primary action, then quieter secondary routes. Centred rather
+ * than left-aligned — in a 260px column a left-aligned paragraph reads as
+ * something that failed to load, while a centred block reads as a door. */
 .gui-bot-first {
-	align-items: flex-start;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0;
+	padding: 32px 16px 24px;
+	text-align: center;
 }
 
-.gui-bot-first .gui-side-panel-empty-desc {
-	max-width: 100%;
+.gui-bot-first-mark {
+	display: flex;
+	width: 64px;
+	height: 64px;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 14px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	overflow: hidden;
+}
+
+.gui-bot-first-mark img {
+	width: 44px;
+	height: 44px;
+}
+
+.gui-bot-first-title {
+	margin-bottom: 8px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 22px;
+}
+
+.gui-bot-first-body {
+	max-width: 230px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+}
+
+/* The one action: full-width within the block so it reads as the door, and
+ * centred with the rest rather than pinned to a column edge. */
+.gui-bot-first-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 148px;
+	margin-top: 18px;
+}
+
+/* Secondary routes stay text: giving them button chrome would make three
+ * primary actions where there is one. */
+.gui-bot-first-links {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 12px;
+}
+
+.gui-bot-first-link {
+	padding: 2px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-first-link:hover {
+	color: var(--color-text);
 }
 
 .gui-bot-first-hint {
-	margin-top: 6px;
-	color: var(--color-accent);
+	margin-top: 16px;
+	max-width: 230px;
+	color: color-mix(in oklab, var(--color-accent) 80%, transparent);
+	font-size: var(--ui-font-size-xs);
+	line-height: 17px;
+}
+
+/* ── Rooms in the lane ──────────────────────────────────────────────────
+ * The face stack is what a room IS: several identities sharing one timeline.
+ * Overlapping circles say that in 28px; a list of names would not fit. */
+.gui-group-faces {
+	display: flex;
+	/* Wide enough for a full face plus two overlapping ones (20 + 12 + 12), so
+	 * three members fit and a fourth would still not push the name out. */
+	width: 44px;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.gui-group-face {
+	display: flex;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-sm);
+	background: var(--color-surface, var(--color-panel));
+	overflow: hidden;
+}
+
+/* Overlap rather than gap: three 20px faces in a 44px slot only read as a
+ * group when they touch. */
+.gui-group-face + .gui-group-face {
+	margin-left: -10px;
 }
 
 /* Row verbs carry the sprite's glyph where the character form is ambiguous: a

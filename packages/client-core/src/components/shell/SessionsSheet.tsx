@@ -339,6 +339,11 @@ export function SessionsSheet({
 					 *  like a project folder. The heading is omitted when empty. */}
 					{lanes.bot.length > 0 && <p className="ss-lane-title">{t("agents.botsTitle")}</p>}
 					{lanes.bot.map(session => renderRow(session))}
+					{/* A room's shared timeline is its own heading: it belongs to
+					 *  several bots at once, so filing it under one would hide it
+					 *  from the others. */}
+					{lanes.group.length > 0 && <p className="ss-lane-title">{t("agents.groupsTitle")}</p>}
+					{lanes.group.map(session => renderRow(session))}
 				</div>
 				{surface && (
 					<div className="ss-footer">

@@ -29,6 +29,7 @@ import { GitService } from "./git-service";
 import { GitWatchService } from "./git-watch-service";
 import { GitHubService } from "./github-service";
 import { GoalService } from "./goal-service";
+import { GroupService } from "./group-service";
 import { KnowledgeService } from "./knowledge-service";
 import { LEGACY_ROUTES } from "./legacy-routes";
 import { LivenessService } from "./liveness-service";
@@ -123,6 +124,13 @@ function buildRegistry(): HostServices {
 	services.register(
 		new BotService(join(mkdtempSync(join(tmpdir(), "musepi-bots-")), "agent"), {
 			botSession: () => null,
+			deleteSession: async () => {},
+		}),
+	);
+	// GroupService：房间身份用隔离 temp；会话面桩化——本测试只校验路由归属。
+	services.register(
+		new GroupService(join(mkdtempSync(join(tmpdir(), "musepi-groups-")), "agent"), {
+			groupSession: () => null,
 			deleteSession: async () => {},
 		}),
 	);

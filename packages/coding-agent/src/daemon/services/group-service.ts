@@ -1,0 +1,203 @@
+/**
+ * GroupService — 群聊房间的身份 CRUD 与路由，作为 L2 daemon 服务。
+ *
+ * 能力缝：
+ * - 输入：`group.list` (`{}`)、`group.get` / `group.delete` (`{ id }`)、
+ *   `group.upsert`（一个 `GroupIdentity` 形状的对象）、`group.route`
+ *   (`{ id, text, picked? }`，返回这条消息该由谁回答）。
+ * - 输出：`GroupListView[]`（身份 + 会话与活动）、`GroupIdentity | null`、
+ *   `{ ok: true }` / `{ ok: boolean }`、`RouteResult`。
+ * - 生命周期：无状态。`agentDir` 是宿主在调用时求值的 getter，服务自己什么都不缓存。
+ *
+ * `group.upsert` **整份替换**，与 `bot.upsert` 同一条规矩：调用方要改一个字段
+ * 就先 `group.get` 读回整份再写。区别在于这里的 `memberIds` 是房间的实质——
+ * 一个没有成员的房间没有意义，所以在校验处拒绝，而不是让它变成一个空壳。
+ *
+ * 成员必须**都是真实存在的 bot**：房间是「一组 bot 的共享时间线」，指向不存在的
+ * bot 会让路由选中一个永远不会发言的人。校验在这里做，因为这里是唯一知道
+ * `bots/` 目录的地方。
+ */
+import { getAgentDir } from "@musepi/pi-utils";
+import { type BotIdentity, listBots, readBot } from "../../bots/store";
+import { type RouteMember, type RouteResult, resolveAutoChoice, routeMessage } from "../../groups/routing";
+import {
+	deleteGroup,
+	type GroupIdentity,
+	invalidGroupIdMessage,
+	isValidGroupId,
+	listGroups,
+	readGroup,
+	responderOf,
+	writeGroup,
+} from "../../groups/store";
+import type { DaemonService } from "./types";
+
+/** 宿主表面：房间活动与一轮触发。结构化的，服务因此可以单测。 */
+export interface GroupServiceDeps {
+	/** 这个房间的共享会话 id，没有就是 null。 */
+	groupSession(groupId: string): string | null;
+	/** 房间会话最后的活动，用于列表排序与预览。 */
+	groupActivity?(groupId: string): { text: string; working: boolean; updatedAt: number } | null;
+	/** 房间被删除时拆掉它的会话（journal、物化行、transcript）。 */
+	deleteSession(sessionId: string): Promise<void>;
+	/**
+	 * 决策服务的答案：`auto` 规则问它「该谁答」。
+	 *
+	 * 缺席 = 没有决策服务，`auto` 直接走回落。返回值只被当作「成员 id 候选」，
+	 * 不是成员就会被 {@link resolveAutoChoice} 换掉，所以实现方不需要自己校验。
+	 */
+	decide?(input: { group: GroupIdentity; members: RouteMember[]; text: string }): Promise<string | null>;
+}
+
+const IDENTITY_ONLY: GroupServiceDeps = {
+	groupSession: () => null,
+	deleteSession: async () => {},
+};
+
+/** 面板的一行：房间身份加上它现在的状态。 */
+export interface GroupListView extends GroupIdentity {
+	members: Array<Pick<BotIdentity, "id" | "name">>;
+	sessionId: string | null;
+	activity: { text: string; working: boolean; updatedAt: number } | null;
+	/** 解析后的应答规则，界面上直接用它说「谁回答」，不用再算一遍。 */
+	responder: ReturnType<typeof responderOf>;
+}
+
+function assertGroupId(route: string, id: unknown): string {
+	if (typeof id !== "string" || !isValidGroupId(id)) {
+		throw new Error(`${route}: ${invalidGroupIdMessage(String(id))}`);
+	}
+	return id;
+}
+
+/** 把请求体整成房间身份，并拒绝任何会让房间不可用的形状。 */
+function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: readonly BotIdentity[]): GroupIdentity {
+	const id = assertGroupId(route, params.id);
+	if (typeof params.name !== "string" || !params.name.trim()) throw new Error(`${route}: name required`);
+	if (!Array.isArray(params.memberIds)) throw new Error(`${route}: memberIds must be an array`);
+	const memberIds: string[] = [];
+	for (const raw of params.memberIds) {
+		if (typeof raw !== "string") throw new Error(`${route}: every member id must be a string`);
+		if (!bots.some(bot => bot.id === raw)) throw new Error(`${route}: unknown bot "${raw}"`);
+		if (!memberIds.includes(raw)) memberIds.push(raw);
+	}
+	if (memberIds.length === 0) throw new Error(`${route}: a room needs at least one member`);
+	const identity: GroupIdentity = { id, name: params.name.trim(), memberIds };
+	if (params.responder !== undefined) {
+		const responder = params.responder as GroupIdentity["responder"];
+		if (!responder || typeof responder !== "object") throw new Error(`${route}: responder must be an object`);
+		if (responder.kind === "member" && !memberIds.includes(responder.botId)) {
+			throw new Error(`${route}: responder member "${responder.botId}" is not in the room`);
+		}
+		if (responder.kind === "auto" && responder.fallbackBotId && !memberIds.includes(responder.fallbackBotId)) {
+			throw new Error(`${route}: fallback "${responder.fallbackBotId}" is not in the room`);
+		}
+		identity.responder = responder;
+	}
+	if (params.bulletin !== undefined) {
+		if (typeof params.bulletin !== "string") throw new Error(`${route}: bulletin must be a string`);
+		identity.bulletin = params.bulletin;
+	}
+	if (params.workspace !== undefined) {
+		if (typeof params.workspace !== "string") throw new Error(`${route}: workspace must be a string`);
+		identity.workspace = params.workspace;
+	}
+	if (params.pinned === true) identity.pinned = true;
+	return identity;
+}
+
+export class GroupService implements DaemonService {
+	readonly key = "groups";
+	readonly routes = {
+		"group.list": "list",
+		"group.get": "get",
+		"group.upsert": "upsert",
+		"group.delete": "delete",
+		"group.route": "route",
+	} as const;
+
+	readonly #agentDir: string | (() => string);
+	readonly #deps: GroupServiceDeps;
+
+	constructor(agentDir: string | (() => string) = getAgentDir, deps: GroupServiceDeps = IDENTITY_ONLY) {
+		this.#agentDir = agentDir;
+		this.#deps = deps;
+	}
+
+	#dir(): string {
+		return typeof this.#agentDir === "function" ? this.#agentDir() : this.#agentDir;
+	}
+
+	/** 房间 + 成员 + 活动，界面一行读得完。 */
+	list(): GroupListView[] {
+		const agentDir = this.#dir();
+		const bots = listBots(agentDir);
+		return listGroups(agentDir).map(group => ({
+			...group,
+			// Members are resolved at listing time: a bot renamed after the room
+			// was made shows its new name without rewriting `group.json`.
+			members: group.memberIds.flatMap(id => {
+				const bot = bots.find(candidate => candidate.id === id);
+				return bot ? [{ id: bot.id, name: bot.name }] : [];
+			}),
+			responder: responderOf(group),
+			sessionId: this.#deps.groupSession(group.id),
+			activity: this.#deps.groupActivity?.(group.id) ?? null,
+		}));
+	}
+
+	get(params: { id?: unknown } = {}): GroupIdentity | null {
+		return readGroup(assertGroupId("group.get", params.id), this.#dir());
+	}
+
+	upsert(params: Record<string, unknown> = {}): { ok: true } {
+		const agentDir = this.#dir();
+		writeGroup(toUpsertIdentity("group.upsert", params, listBots(agentDir)), agentDir);
+		return { ok: true };
+	}
+
+	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {
+		const groupId = assertGroupId("group.delete", params.id);
+		const agentDir = this.#dir();
+		// Nothing to delete is an answer: the panel may remove a row another
+		// window already deleted.
+		if (!readGroup(groupId, agentDir)) return { ok: false };
+		const sessionId = this.#deps.groupSession(groupId);
+		if (sessionId) await this.#deps.deleteSession(sessionId);
+		deleteGroup(groupId, agentDir);
+		return { ok: true };
+	}
+
+	/**
+	 * 这条消息该由谁回答。
+	 *
+	 * 确定性规则在这里就答完了；只有 `auto` 会去问 `decide`，而它的失败、超时、
+	 * 答错一律回落到房间的 fallback —— 群聊不因为决策服务不可用而停摆。
+	 */
+	async route(params: { id?: unknown; text?: unknown; picked?: unknown } = {}): Promise<RouteResult> {
+		const groupId = assertGroupId("group.route", params.id);
+		if (typeof params.text !== "string") throw new Error("group.route: text must be a string");
+		const agentDir = this.#dir();
+		const group = readGroup(groupId, agentDir);
+		if (!group) throw new Error(`group.route: unknown group "${groupId}"`);
+		const bots = listBots(agentDir);
+		const members: RouteMember[] = group.memberIds.flatMap(id => {
+			const bot = bots.find(candidate => candidate.id === id);
+			return bot ? [{ id: bot.id, name: bot.name }] : [];
+		});
+		const picked = Array.isArray(params.picked)
+			? params.picked.filter((entry): entry is string => typeof entry === "string")
+			: [];
+		const routed = routeMessage({ group, members, text: params.text, picked });
+		if (routed.kind !== "auto") return routed;
+		if (!this.#deps.decide) return resolveAutoChoice(null, members, routed.fallbackBotId);
+		let choice: string | null = null;
+		try {
+			choice = await this.#deps.decide({ group, members, text: params.text });
+		} catch {
+			// A decision service that throws is the same as one that abstains.
+			choice = null;
+		}
+		return resolveAutoChoice(choice, members, routed.fallbackBotId);
+	}
+}

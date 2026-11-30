@@ -362,6 +362,7 @@ import {
 } from "./services/attachment-service";
 import { BoardService } from "./services/board-service";
 import { BotService } from "./services/bot-service";
+import { GroupService } from "./services/group-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
@@ -764,6 +765,16 @@ export class DaemonServer {
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
+			}),
+		);
+		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
+		// 一样由宿主按 owner 标记解析——「哪个会话属于这个房间」只有一个判据。
+		this.#services.register(
+			new GroupService(() => this.#host.agentDir(), {
+				groupSession: groupId => this.#host.findGroupSession(groupId),
+				groupActivity: groupId => this.#host.groupActivity(groupId),
+				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+				decide: async input => this.#host.decideGroupResponder(input),
 			}),
 		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
@@ -6969,6 +6980,23 @@ export class DaemonServer {
 			}
 			case "bot.main": {
 				return this.#services.get<BotService>("bots").main((params ?? {}) as { id?: unknown; main?: unknown });
+			}
+			case "group.list": {
+				return this.#services.get<GroupService>("groups").list();
+			}
+			case "group.get": {
+				return this.#services.get<GroupService>("groups").get((params ?? {}) as { id?: unknown });
+			}
+			case "group.upsert": {
+				return this.#services.get<GroupService>("groups").upsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "group.delete": {
+				return this.#services.get<GroupService>("groups").delete((params ?? {}) as { id?: unknown });
+			}
+			case "group.route": {
+				return this.#services.get<GroupService>("groups").route(
+					(params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown },
+				);
 			}
 			case "bot.delete": {
 				// Tears down the bot's own session as well; refuses one mid-turn.

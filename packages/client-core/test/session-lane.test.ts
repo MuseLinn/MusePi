@@ -56,8 +56,31 @@ describe("partitionByLane", () => {
 	});
 
 	it("returns an empty lane rather than omitting it", () => {
-		const { project, bot } = partitionByLane([session({ id: "only" })]);
+		const { project, bot, group } = partitionByLane([session({ id: "only" })]);
 		expect(project.map(s => s.id)).toEqual(["only"]);
 		expect(bot).toEqual([]);
+		expect(group).toEqual([]);
+	});
+});
+
+describe("the group lane", () => {
+	it("reads a room from either marker a card can carry", () => {
+		// A room belongs to several bots at once, so it must not be filed under
+		// one of them — that would hide it from the others' lanes.
+		expect(laneOf(session({ kind: "group" }))).toBe("group");
+		expect(laneOf(session({ owner: { kind: "group", id: "design" } }))).toBe("group");
+		expect(laneOf(session({ kind: "bot", owner: { kind: "bot", id: "x" } }))).toBe("bot");
+	});
+
+	it("keeps rooms in their own list, in the host's order", () => {
+		const { project, bot, group } = partitionByLane([
+			session({ id: "p" }),
+			session({ id: "r1", kind: "group" }),
+			session({ id: "b", kind: "bot" }),
+			session({ id: "r2", kind: "group" }),
+		]);
+		expect(project.map(s => s.id)).toEqual(["p"]);
+		expect(bot.map(s => s.id)).toEqual(["b"]);
+		expect(group.map(s => s.id)).toEqual(["r1", "r2"]);
 	});
 });

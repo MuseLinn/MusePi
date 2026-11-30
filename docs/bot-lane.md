@@ -122,6 +122,41 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 
 The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
 
+## Groups
+
+A group is a set of bots sharing one timeline — not a bot with extra members. Each member keeps its own session, so its persona, model and working folder stay its own; the room holds the one conversation everyone reads.
+
+`SessionKind` gains `"group"`, and `owner` names the room, so a room's timeline is found by the same owner rule as a bot's (`groups/session-lookup.ts` — one lookup for both, because they ask the same question). A room has one workspace of its own, `<agentDir>/workspace/<id>`; putting the shared transcript inside a member's folder would file it under that member.
+
+### Who answers
+
+`group.route` decides, in this order:
+
+1. **@ in the text** — one name answers; several names, or `@所有人`/`@everyone`, means the whole room.
+2. **The room's rule** — `member` (one bot), `everyone`, `mentions` (only when named), or `auto`.
+
+`auto` is the only rule that needs a decision service: it asks "who should answer this" and gets a member id back. The other three are pure functions, so a room is fully usable with no decision service configured. When `auto` has no usable answer — no service, a timeout, a throw, or an id that is not a member — it falls back to `fallbackBotId`, then to the first member. A room never stalls waiting for a decision.
+
+A stored responder that points at someone who has since left the room is re-resolved on read (`responderOf`), so removing a member cannot leave a room ruled by a bot that is not in it.
+
+### The decision service
+
+`MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` point at a gateway; `MUSEPI_DECIDER_API` selects `systemone` (Jev's own body) or `decisions` (OpenAI Decisions), and `MUSEPI_DECIDER_MODEL` names the model. A key is never sent over plain `http` to a remote host.
+
+It is deliberately not part of `KnownApi`: every entry there is a streaming chat protocol that produces messages, while a decider answers a question with a probability distribution. Wiring it in as a chat model would put an entry in the model picker that cannot hold a conversation.
+
+### Group RPC
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `group.list` | `{}` | `GroupListView[]` (identity + resolved members + session + activity) |
+| `group.get` | `{ id }` | `GroupIdentity \| null` |
+| `group.upsert` | one `GroupIdentity`-shaped object | `{ ok: true }` |
+| `group.delete` | `{ id }` | `{ ok: boolean }` |
+| `group.route` | `{ id, text, picked? }` | `RouteResult` |
+
+`group.upsert` replaces the whole identity, like `bot.upsert`. It refuses a member that is not a bot (a room pointing at a ghost can never route), a room with no members, and a responder that is not a member.
+
 ## The desktop lane
 
 The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one selected, opens a bot's conversation (`session.create { botId }`), renames it (`bot.get` then `bot.upsert` with the whole identity), pins it and marks it main. The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.

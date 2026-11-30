@@ -60,7 +60,25 @@ const panel = (
 		<BotLanePanel
 			rpc={
 				{
-					request: async (method: string) => (method === "bot.list" ? bots : null),
+					request: async (method: string) =>
+					method === "bot.list"
+						? bots
+						: method === "group.list"
+							? [
+									{
+										id: "design",
+										name: "设计组",
+										memberIds: ["hagen", "ruanqing"],
+										members: [
+											{ id: "hagen", name: "Hagen·统筹" },
+											{ id: "ruanqing", name: "阮青·画师" },
+										],
+										responder: { kind: "member", botId: "hagen" },
+										sessionId: null,
+										activity: { text: "已确认调研范围，下一步整理参考实现", working: false, updatedAt: 1 },
+									},
+								]
+							: null,
 				} as never
 			}
 		/>
@@ -74,7 +92,13 @@ const firstRun = (
 		data-panel="bot"
 		style={{ "--gui-side-w": "280px", height: 420 } as CSSProperties}
 	>
-		<BotLanePanel rpc={{ request: async (method: string) => (method === "bot.list" ? [] : null) } as never} />
+		<BotLanePanel
+			rpc={
+				{
+					request: async (method: string) => (method === "bot.list" || method === "group.list" ? [] : null),
+				} as never
+			}
+		/>
 	</div>
 );
 
@@ -85,7 +109,8 @@ const scenarios = {
 			await mount(panel, root);
 		},
 		async measure(body: ParentNode) {
-			const rows = Array.from(body.querySelectorAll(".gui-bot-row"));
+			// Bot rows only: the group row shares the two-line class but has no verbs.
+			const rows = Array.from(body.querySelectorAll(".gui-bot-row[data-bot-id]"));
 			const tiles = Array.from(body.querySelectorAll<HTMLElement>("[data-bot-tile]"));
 			// Start a real drag on a row so the tile zone arms. Chromium has a
 			// constructible `DataTransfer`; the fallback keeps the probe runnable
@@ -152,7 +177,7 @@ const scenarios = {
 			// A row carries ONE revealed trigger, not a bank of verbs. The probe
 			// forces the hover state so the trigger is measurable, and checks
 			// that nothing else on the row reads as a button.
-			const rows = Array.from(body.querySelectorAll<HTMLElement>(".gui-bot-row"));
+			const rows = Array.from(body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]"));
 			for (const row of rows) {
 				const more = row.querySelector<HTMLElement>(".gui-bot-row-more");
 				if (more) more.style.opacity = "1";
@@ -185,7 +210,9 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			// Open the first row's menu the way a person does, then measure the
 			// popup the host's floating helper portals into the root.
-			const row = body.querySelector<HTMLElement>(".gui-bot-row")!;
+			// A BOT row, not the group row: both share `.gui-bot-row` for their
+			// two-line shape, and only a bot carries the action trigger.
+			const row = body.querySelector<HTMLElement>(".gui-bot-row[data-bot-id]")!;
 			const trigger = row.querySelector<HTMLElement>("[data-bot-action='more']")!;
 			trigger.click();
 			await new Promise(resolve => setTimeout(resolve, 120));
@@ -225,7 +252,14 @@ const scenarios = {
 			];
 			await mount(
 				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}>
-					<BotLanePanel rpc={{ request: async (method: string) => (method === "bot.list" ? many : null) } as never} />
+					<BotLanePanel
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list" ? many : method === "group.list" ? [] : null,
+							} as never
+						}
+					/>
 				</div>,
 				root,
 			);
@@ -259,21 +293,28 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const empty = body.querySelector(".gui-bot-first");
 			const action = body.querySelector("[data-bot-action='create-first']");
+			const mark = body.querySelector(".gui-bot-first-mark");
+			const links = body.querySelectorAll(".gui-bot-first-link");
+			const panel = body.querySelector(".gui-side-panel");
+			// Centred means the block's own children sit on the panel's centre
+			// line — a left-aligned notice inside this width is the failure.
+			const panelBox = panel?.getBoundingClientRect();
+			const titleBox = body.querySelector(".gui-bot-first-title")?.getBoundingClientRect();
+			const centred = panelBox && titleBox ? Math.abs((titleBox.left + titleBox.right) / 2 - (panelBox.left + panelBox.right) / 2) < 6 : false;
 			return {
 				elements: { empty: readElement(empty), action: readElement(action) },
-				title: body.querySelector(".gui-side-panel-empty-title")?.textContent ?? "",
-				paragraphs: body.querySelectorAll(".gui-side-panel-empty-desc").length,
-				hintIsAccent:
-					getComputedStyle(body.querySelector(".gui-bot-first-hint") ?? document.body).color !==
-					getComputedStyle(body.querySelector(".gui-side-panel-empty-desc") ?? document.body).color,
+				title: body.querySelector(".gui-bot-first-title")?.textContent ?? "",
+				hasMark: mark !== null,
+				secondaryLinks: links.length,
+				centred,
 			};
 		},
 		expect: {
 			// Both paragraphs and the action must be inside the pane, and the
 			// action must be reachable — an intro that explains a bot but cannot
 			// make one leaves the person where they started.
-			action: { "box.h": { min: 20 }, "box.w": { min: 60 } },
-			empty: { "box.h": { min: 150 } },
+			action: { "box.h": { min: 20 }, "box.w": { min: 100 } },
+			empty: { "box.h": { min: 240 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

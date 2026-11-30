@@ -40,7 +40,8 @@ import {
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
-import { pickBotSession } from "../bots/session-lookup";
+import { renderBotPersona } from "../bots/persona";
+import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
 import { type BotIdentity, readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
@@ -54,6 +55,8 @@ import type { FileSlashCommand } from "../extensibility/slash-commands";
 import { FileIndexService } from "../file-index";
 import { GoalContinuationController } from "../goals/continuation-controller";
 import { goalFromModeData } from "../goals/state";
+import { groupDecider } from "../groups/decider";
+import { type GroupIdentity, groupWorkspaceDir, readGroup } from "../groups/store";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
@@ -80,7 +83,6 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
-import { renderBotPersona } from "../bots/persona";
 import { summarySidecarPath } from "./summary-sidecar";
 import { workspaceKindOf } from "./workspace-session-kind";
 
@@ -1126,6 +1128,8 @@ export class DaemonSessionHost {
 	 *  lands after adopt + upsert + header patch, so concurrent creates for one
 	 *  bot must share the first promise or they mint two sessions. */
 	readonly #botCreates = new Map<string, Promise<{ sessionId: string }>>();
+	/** 并发创建去重：同一次双击只该建一条房间时间线。 */
+	readonly #groupCreates = new Map<string, Promise<{ sessionId: string }>>();
 	/** Serializes top-level session bootstraps. Two concurrent createAgentSession
 	 *  calls share the process-global AgentRegistry and its single-writer model
 	 *  registry / MCP caches, and the second one's pre-registration would race
@@ -1622,10 +1626,16 @@ export class DaemonSessionHost {
 		projectMetadata?: Record<string, unknown>;
 		/** bot 车道：带 id 时一个 bot 只有一条连续对话，重复创建返回既有会话。 */
 		botId?: string;
+		/** 群聊：带 id 时一个房间只有一条共享时间线，重复创建返回既有会话。 */
+		groupId?: string;
 		/** The RPC's extra roots, applied by the daemon after creation. Declared
 		 *  here so the bot lane can refuse them instead of discarding them. */
 		additionalDirectories?: unknown;
 	}): Promise<{ sessionId: string }> {
+		if (params.botId !== undefined && params.groupId !== undefined) {
+			throw new Error("A session belongs to one lane: pass botId or groupId, not both");
+		}
+		if (params.groupId !== undefined) return this.#createGroupSession(params, params.groupId);
 		// A plain session has no identity to dedupe against.
 		if (!params.botId) return this.#createSessionNow(params, null);
 		// The bot identity owns its session: resolve it before anything is
@@ -1660,9 +1670,40 @@ export class DaemonSessionHost {
 		return pending;
 	}
 
+	/**
+	 * 一个房间只有一条共享时间线。
+	 *
+	 * 与 bot 会话同一条纪律：先解析身份再建任何东西（未知房间不留下半成品），
+	 * 拿到既有会话就返回它，并发创建共享同一个 in-flight promise。区别在于房间
+	 * 没有预设、模型或人格可继承——那些属于成员，而成员各自在自己的会话里跑。
+	 */
+	async #createGroupSession(
+		params: Parameters<DaemonSessionHost["createSession"]>[0],
+		groupId: string,
+	): Promise<{ sessionId: string }> {
+		const group = readGroup(groupId, this.agentDir());
+		if (!group) throw new Error(`Unknown group: ${groupId}`);
+		// The room owns its folder and its timeline; a caller-supplied cwd would
+		// put the shared transcript somewhere the room does not control.
+		if (params.cwd !== undefined) {
+			throw new Error(`Room ${group.id} works in its own folder; do not pass cwd`);
+		}
+		if (params.additionalDirectories !== undefined) {
+			throw new Error(`Room ${group.id} owns its folder; do not pass additionalDirectories`);
+		}
+		const existing = this.findGroupSession(group.id);
+		if (existing) return { sessionId: existing };
+		const inFlight = this.#groupCreates.get(group.id);
+		if (inFlight) return inFlight;
+		const pending = this.#createSessionNow(params, null, group).finally(() => this.#groupCreates.delete(group.id));
+		this.#groupCreates.set(group.id, pending);
+		return pending;
+	}
+
 	async #createSessionNow(
 		params: Parameters<DaemonSessionHost["createSession"]>[0],
 		bot: BotIdentity | null,
+		group: GroupIdentity | null = null,
 	): Promise<{ sessionId: string }> {
 		// Reject invalid creation metadata BEFORE the (seconds-long) session
 		// bootstrap: the RPC must fail fast with the semantic message, not
@@ -1677,6 +1718,13 @@ export class DaemonSessionHost {
 			// the create path's job (an explicit workspace must already exist).
 			if (!bot.workspace?.trim()) fs.mkdirSync(workspace.path, { recursive: true });
 			cwd = workspace.path;
+		} else if (group) {
+			// A room works where its own workspace says, or in a folder derived
+			// from its id — never in the member bots' folders, which would put the
+			// shared transcript inside one member's identity.
+			const workspace = group.workspace?.trim();
+			cwd = workspace ? path.resolve(workspace) : groupWorkspaceDir(group.id, this.agentDir());
+			if (!workspace) fs.mkdirSync(cwd, { recursive: true });
 		} else {
 			cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
 		}
@@ -1808,6 +1856,8 @@ export class DaemonSessionHost {
 		// persist re-injects them from the column.
 		if (bot) {
 			this.persistHeaderPatch(live.sessionId, { kind: "bot", owner: { kind: "bot", id: bot.id } });
+		} else if (group) {
+			this.persistHeaderPatch(live.sessionId, { kind: "group", owner: { kind: "group", id: group.id } });
 		}
 		return { sessionId: live.sessionId };
 	}
@@ -1865,6 +1915,64 @@ export class DaemonSessionHost {
 			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
 			botId,
 		);
+	}
+
+	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
+	 *
+	 *  判据与 bot 同一条——owner 标记，不是目录。房间会话与 bot 会话的区别只在
+	 *  owner 的 kind，两者共用 session-lookup 的实现。 */
+	findGroupSession(groupId: string): string | null {
+		const owners = new Map<string, SessionOwner | null>();
+		for (const [id, live] of this.#sessions) {
+			const header = live.view.snapshot().header as { owner?: SessionOwner };
+			owners.set(id, header?.owner ?? null);
+		}
+		for (const row of this.#store.list()) {
+			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
+		}
+		return pickGroupSession(
+			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
+			groupId,
+		);
+	}
+
+	/** 房间最后说了什么，用于列表预览。与 botActivity 同源同形。 */
+	groupActivity(groupId: string): { text: string; working: boolean; updatedAt: number } | null {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return null;
+		const live = this.#sessions.get(sessionId);
+		const agentSession = live?.agentSession as { isStreaming?: boolean } | undefined;
+		const working = live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false);
+		const messages = this.#store.messagesFor(sessionId, 20, true);
+		let text = "";
+		let updatedAt = 0;
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index] as { role?: string; content?: unknown; timestamp?: number } | undefined;
+			if (!message || message.role !== "assistant") continue;
+			const flat = typeof message.content === "string" ? message.content : "";
+			if (!flat.trim()) continue;
+			text = flat.replace(/\s+/g, " ").trim().slice(0, 160);
+			updatedAt = message.timestamp ?? 0;
+			break;
+		}
+		return text || working ? { text, working, updatedAt } : null;
+	}
+
+	/**
+	 * 决策服务：`auto` 规则问它「这条消息该谁答」。
+	 *
+	 * 这里只有「有没有配决策服务」这一个判断；具体问谁、怎么问属于
+	 * `groups/decider.ts`。没配就返回 null，GroupService 自己回落到房间的
+	 * fallback —— 群聊不因为决策服务缺席而停摆。
+	 */
+	async decideGroupResponder(input: {
+		group: GroupIdentity;
+		members: { id: string; name: string }[];
+		text: string;
+	}): Promise<string | null> {
+		const decider = groupDecider();
+		if (!decider) return null;
+		return decider.chooseResponder(input);
 	}
 
 	/**

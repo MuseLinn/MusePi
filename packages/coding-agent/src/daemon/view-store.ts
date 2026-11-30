@@ -369,19 +369,24 @@ export class ViewStore {
 		// the persisted value or the first agent event would drop the kind.
 		let kind: SessionKind = "coding";
 		let owner: SessionOwner | null = null;
-		if ("kind" in headerObj && (headerObj.kind === "coding" || headerObj.kind === "bot")) {
+		if (
+			"kind" in headerObj &&
+			(headerObj.kind === "coding" || headerObj.kind === "bot" || headerObj.kind === "group")
+		) {
 			kind = headerObj.kind;
 		} else {
 			const prev = this.#db.query("SELECT kind FROM sessions WHERE session_id = ?").get(sessionId) as
 				| { kind: string | null }
 				| undefined;
-			if (prev?.kind === "bot" || prev?.kind === "coding") kind = prev.kind;
+			if (prev?.kind === "bot" || prev?.kind === "coding" || prev?.kind === "group") kind = prev.kind;
 		}
 		const rawOwner = headerObj.owner;
 		if (
 			typeof rawOwner === "object" &&
 			rawOwner !== null &&
-			((rawOwner as { kind?: unknown }).kind === "project" || (rawOwner as { kind?: unknown }).kind === "bot") &&
+			((rawOwner as { kind?: unknown }).kind === "project" ||
+				(rawOwner as { kind?: unknown }).kind === "bot" ||
+				(rawOwner as { kind?: unknown }).kind === "group") &&
 			typeof (rawOwner as { id?: unknown }).id === "string"
 		) {
 			owner = rawOwner as SessionOwner;
@@ -673,7 +678,7 @@ export class ViewStore {
 				agentPreset: r.mode_id ?? null,
 				projectMetadata,
 				mcpServers,
-				kind: r.kind === "bot" ? "bot" : "coding",
+				kind: r.kind === "bot" || r.kind === "group" ? r.kind : "coding",
 				owner: (() => {
 					if (!r.owner) return null;
 					try {

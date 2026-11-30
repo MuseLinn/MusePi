@@ -123,6 +123,41 @@ lang: zh-CN
 
 该服务不广播任何东西。需要展示 bot 列表的表面自行轮询，而这条通道唯一横切其它面的读取——`session.list` 行上的名字——按自己的缓存读取 store。
 
+## 群聊
+
+群聊是一组 bot 共享一条时间线，不是一个带额外成员的 bot。每个成员在自己的会话里跑，人格、模型、工作目录都还是它自己的；房间持有的是大家一起看的那一段对话。
+
+`SessionKind` 增加 `"group"`，`owner` 指向房间，于是房间的时间线与 bot 的用同一条 owner 规则查找（`bots/session-lookup.ts` 里一个实现服务两者——它们问的是同一个问题）。房间有自己的工作目录 `<agentDir>/workspace/<id>`；把共享 transcript 放进某个成员的目录会让它被归到那个成员名下。
+
+### 谁回答
+
+`group.route` 按这个顺序决定：
+
+1. **文本里的 @** —— 一个名字就那个人答；多个名字、或 `@所有人`/`@everyone`，整个房间答。
+2. **房间的规则** —— `member`（指定一个）、`everyone`、`mentions`（只有被叫到才答）、`auto`。
+
+`auto` 是唯一需要决策服务的规则：它问「这条消息该谁答」，拿回一个成员 id。其余三条都是纯函数，所以没有配置决策服务时房间依然完整可用。`auto` 拿不到可用答案时——没有服务、超时、抛错、或返回的不是成员——回落到 `fallbackBotId`，再回落到第一个成员。房间不会为了等一个判断而停摆。
+
+存下来的应答规则如果指向一个后来离开房间的 bot，会在读取时被重新解析（`responderOf`），所以移除成员不会留下一个由「不在房间里的人」统治的房间。
+
+### 决策服务
+
+`MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` 指向一个网关；`MUSEPI_DECIDER_API` 选 `systemone`（JEV 自有格式）或 `decisions`（OpenAI Decisions），`MUSEPI_DECIDER_MODEL` 指定模型。密钥永远不会以明文 `http` 发给远端主机。
+
+它刻意不进入 `KnownApi`：那个列表里每一项都是产出消息的流式对话协议，而决策模型回答的是一个概率分布。当成对话模型接进去，会在模型选择器里多出一个根本不能对话的条目。
+
+### 群聊 RPC
+
+| 方法 | 参数 | 结果 |
+| --- | --- | --- |
+| `group.list` | `{}` | `GroupListView[]`（身份 + 解析出的成员 + 会话 + 活动） |
+| `group.get` | `{ id }` | `GroupIdentity` 或 `null` |
+| `group.upsert` | 一个 `GroupIdentity` 形状的对象 | `{ ok: true }` |
+| `group.delete` | `{ id }` | `{ ok: boolean }` |
+| `group.route` | `{ id, text, picked? }` | `RouteResult` |
+
+`group.upsert` 与 `bot.upsert` 一样是整份替换。它拒绝不是 bot 的成员（指向幽灵的房间永远路由不出去）、没有成员的房间、以及指向非成员的应答规则。
+
 ## 桌面通道
 
 内置 `bot-lane` 插件贡献 `bot` 目的地（`panelId: "bot"`，标签键 `rail bots`）与 `sidebar.panel.bot` 槽位。它的面板列出 bot、保持一个选中、打开 bot 的对话（`session.create { botId }`）、重命名（先 `bot.get` 再带整份身份 `bot.upsert`）、置顶，以及设为主 bot。列表每 15 秒轮询一次，因为 daemon 什么都不广播。插件如何贡献目的地本身见 `docs/extensions-dev.md`。

@@ -8,7 +8,11 @@ import type { SessionHeader, SessionKind, SessionOwner } from "@musepi/pi-wire";
 import { botNameForListing } from "../bots/store";
 
 export function sessionKindOf(header: Pick<SessionHeader, "kind"> | null | undefined): SessionKind {
-	return header?.kind === "bot" ? "bot" : "coding";
+	// A bot or a group session is what the header says; anything else (including
+	// a header predating the lanes) is a coding session. Listing the two kinds
+	// that are NOT coding keeps a third from silently reading as `coding`.
+	const kind = header?.kind;
+	return kind === "bot" || kind === "group" ? kind : "coding";
 }
 
 /** The lane a header records, from either marker it can carry.

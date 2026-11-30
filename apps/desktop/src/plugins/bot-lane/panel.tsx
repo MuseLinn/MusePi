@@ -176,6 +176,51 @@ export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "m
 	return pinned ? false : null;
 }
 
+/** 一个群聊房间，按 `group.list` 的形状。 */
+export interface GroupRow {
+	id: string;
+	name: string;
+	memberIds: string[];
+	members: Array<{ id: string; name: string }>;
+	responder:
+		| { kind: "member"; botId: string }
+		| { kind: "everyone" }
+		| { kind: "mentions" }
+		| { kind: "auto"; fallbackBotId?: string };
+	bulletin?: string;
+	pinned?: boolean;
+	sessionId: string | null;
+	activity?: { text: string; working: boolean; updatedAt: number } | null;
+}
+
+/** Create a room over the given bots and open it. */
+export async function createGroupBot(
+	rcp: BotRpc,
+	name: string,
+	memberIds: readonly string[],
+	taken: readonly string[],
+): Promise<string> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A group needs a name.");
+	if (memberIds.length === 0) throw new Error("A group needs at least one bot.");
+	const base =
+		trimmed
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[.-]+|-+$/g, "")
+			.slice(0, 40) || "group";
+	let id = base;
+	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
+	await rcp.request("group.upsert", { id, name: trimmed, memberIds: [...memberIds] });
+	return id;
+}
+
+/** A room's one shared conversation. Idempotent, like a bot's. */
+export async function startGroupChat(rcp: BotRpc, groupId: string): Promise<string> {
+	const result = await rcp.request<{ sessionId: string }>("session.create", { groupId });
+	return result.sessionId;
+}
+
 /**
  * Working bots first, then the main bot, then pinned ones, each run keeping the
  * daemon's order.
@@ -233,6 +278,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [menu, setMenu] = useState<{ bot: BotRow; anchor?: HTMLElement; point?: MenuPoint } | null>(null);
 	/** The bot whose settings dialog is open; null when closed. */
 	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
+	/** The rooms this lane shows, read on the same poll as the bots. */
+	const [groups, setGroups] = useState<GroupRow[]>([]);
 	/** Set once the panel has chosen a default, so a later poll that briefly
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
@@ -249,6 +296,17 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 		let alive = true;
 		const load = (): void => {
+			// Rooms are read on the same cadence: they are part of this lane's
+			// list, and a second interval would let the two halves disagree.
+			void rpc
+				.request<GroupRow[]>("group.list", {})
+				.then(list => {
+					if (alive) setGroups(Array.isArray(list) ? list : []);
+				})
+				.catch(() => {
+					// An older daemon without the route leaves the lane's bots
+					// intact; the group half simply stays empty.
+				});
 			void rpc
 				.request<BotRow[]>("bot.list", {})
 				.then(list => {
@@ -594,6 +652,78 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 	}, [rpc, bots, busy, prompt, onOpenSession]);
 
+	/**
+	 * Create a room over every bot the lane currently shows, named after them.
+	 *
+	 * The reference opens a picker first; a lane with two bots does not need one,
+	 * and the picker is a dialog this panel would have to own. Naming from the
+	 * members is what the reference's `newRoomName` does — a person who wants a
+	 * different name can rename it from the room's own settings later.
+	 */
+	const createGroup = useCallback(async (): Promise<void> => {
+		if (!rpc || busy) return;
+		const members = bots ?? [];
+		if (members.length < 2) {
+			pushActionToast({ kind: "error", message: t("agents.groupsCreateNeedsTwo") });
+			return;
+		}
+		setBusy(true);
+		try {
+			const defaultName = members
+				.slice(0, 3)
+				.map(bot => bot.name)
+				.join("、");
+			const name = await prompt({
+				title: t("agents.groupsCreate"),
+				defaultValue: defaultName,
+				placeholder: t("agents.groupNamePlaceholder"),
+			});
+			const trimmed = name?.trim();
+			if (!trimmed) return;
+			const id = await createGroupBot(
+				rpc,
+				trimmed,
+				members.map(bot => bot.id),
+				groups.map(group => group.id),
+			);
+			setGroups(await rpc.request<GroupRow[]>("group.list", {}));
+			const sessionId = await startGroupChat(rpc, id);
+			if (onOpenSession) onOpenSession(sessionId);
+			else setStartedBotId(null);
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bots, busy, prompt, groups, onOpenSession]);
+
+	/** A room's rule in words, for a row with nothing said in it yet. */
+	const groupRouteLabel = useCallback((group: GroupRow): string => {
+		const responder = group.responder;
+		if (responder.kind === "everyone") return t("agents.groupsRoutedAll");
+		if (responder.kind === "mentions") return t("agents.groupsRoutedMentions");
+		if (responder.kind === "auto") return t("agents.groupsRoutedAuto");
+		const name = group.members.find(member => member.id === responder.botId)?.name;
+		return name ? t("agents.groupsRoutedTo", { name }) : t("agents.botsNoActivity");
+	}, []);
+
+	/** Open a room's one shared conversation. */
+	const openGroup = useCallback(
+		async (group: GroupRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const sessionId = await startGroupChat(rpc, group.id);
+				if (onOpenSession) onOpenSession(sessionId);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.groupsStartFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
+	);
+
 	const renderBody = (): ReactNode => {
 		// A failed read with no rows at all is the only error state worth
 		// replacing the list with; a failed refresh leaves the rows in place.
@@ -620,27 +750,52 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			);
 		}
 		if (bots.length === 0) {
-			// The first run is the only moment the lane has to explain itself:
-			// an empty list says "no bots" and nothing else, while the person
-			// has never seen what a bot IS or that the first one becomes the
-			// default. The reference clients put a whole onboarding walk in
-			// front of this screen; one paragraph and the action that ends the
-			// state are what this lane can honestly carry, since it owns no
-			// navigation of its own.
+			// The reference's first-run screen, and the shape matters: a large
+			// mark, one heading, one line saying what a bot IS, the primary
+			// action, then quieter secondary routes. A left-aligned paragraph in
+			// a 260px column reads as a notice someone forgot to dismiss; the
+			// centred block reads as a door.
 			return (
-				<div className="gui-side-panel-empty gui-bot-first" role="status">
-					<div className="gui-side-panel-empty-title">{t("agents.botsFirstTitle")}</div>
-					<div className="gui-side-panel-empty-desc">{t("agents.botsFirstBody")}</div>
-					<div className="gui-side-panel-empty-desc gui-bot-first-hint">{t("agents.botsFirstMain")}</div>
+				<div className="gui-bot-first" role="status">
+					<span className="gui-bot-first-mark" aria-hidden="true">
+						{/* A bot face, not a generic sparkle: the thing being created
+						 *  is an identity with a face, and this is the only screen
+						 *  that has one to show before any exists. */}
+						<PunkAvatar size={64} seed="bot-first-run" />
+					</span>
+					<div className="gui-bot-first-title">{t("agents.botsFirstTitle")}</div>
+					<div className="gui-bot-first-body">{t("agents.botsFirstBody")}</div>
 					<button
 						type="button"
-						className="gui-btn gui-btn--small mt-2 self-start"
+						className="gui-btn gui-btn-primary gui-bot-first-action"
 						data-bot-action="create-first"
 						disabled={rpc === null || rpc === undefined || busy}
 						onClick={() => void create()}
 					>
+						<span aria-hidden="true">＋</span>
 						{t("agents.botsCreate")}
 					</button>
+					<div className="gui-bot-first-links">
+						<button
+							type="button"
+							className="gui-bot-first-link"
+							data-bot-action="create-advanced"
+							disabled={rpc === null || rpc === undefined || busy}
+							onClick={() => void create()}
+						>
+							{t("agents.botsFirstAdvanced")}
+						</button>
+						<button
+							type="button"
+							className="gui-bot-first-link"
+							data-bot-action="create-group"
+							disabled={rpc === null || rpc === undefined || busy}
+							onClick={() => void createGroup()}
+						>
+							{t("agents.groupsCreate")}
+						</button>
+					</div>
+					<div className="gui-bot-first-hint">{t("agents.botsFirstMain")}</div>
 				</div>
 			);
 		}
@@ -741,6 +896,53 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						</div>
 					)}
 				</div>
+				{/* Rooms read as their own section, above the bots: a room is not a
+				 *  bot with extra members, it is a different thing to open — one
+				 *  shared timeline rather than one identity's conversation. */}
+				{groups.length > 0 && (
+					<div className="gui-side-panel-section" role="group" aria-label={t("agents.groupsTitle")}>
+						<div className="gui-side-panel-section-title">
+							<span>{t("agents.groupsTitle")}</span>
+							<span className="gui-side-panel-count">{groups.length}</span>
+						</div>
+						{groups.map(group => (
+							<div
+								key={group.id}
+								role="button"
+								tabIndex={0}
+								data-group-id={group.id}
+								className="gui-side-panel-row gui-bot-row"
+								title={group.activity?.text ?? group.name}
+								onClick={() => void openGroup(group)}
+								onKeyDown={event => {
+									if (event.key !== "Enter" && event.key !== " ") return;
+									event.preventDefault();
+									void openGroup(group);
+								}}
+							>
+								{/* Face stack: the room is its members, and the stack says
+								 *  so at a glance without listing every name. */}
+								<span className="gui-group-faces" aria-hidden="true">
+									{group.members.slice(0, 3).map(member => (
+										<span key={member.id} className="gui-group-face">
+											<PunkAvatar size={20} seed={member.id} />
+										</span>
+									))}
+								</span>
+								<span className="gui-bot-row-text">
+									<span className="gui-bot-row-name">{group.name}</span>
+									<span className="gui-bot-row-activity">
+										{group.activity === null || group.activity === undefined
+											? groupRouteLabel(group)
+											: group.activity.working
+												? t("agents.botsWorking")
+												: group.activity.text}
+									</span>
+								</span>
+							</div>
+						))}
+					</div>
+				)}
 				<div
 					className={`gui-side-panel-section${dropZone === "list" ? " gui-bot-list--over" : ""}`}
 					role="tablist"

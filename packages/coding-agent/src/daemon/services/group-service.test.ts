@@ -1,0 +1,141 @@
+import { describe, expect, it } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writeBot } from "../../bots/store";
+import { GroupService, type GroupServiceDeps } from "./group-service";
+
+/** A temp agent dir seeded with the bots a room needs. */
+function seeded(): string {
+	const agentDir = mkdtempSync(join(tmpdir(), "groupsvc-"));
+	for (const [id, name] of [
+		["hagen", "Hagen"],
+		["leo", "Leo"],
+		["dan", "蛋总"],
+	] as const) {
+		writeBot({ id, name }, agentDir);
+	}
+	return agentDir;
+}
+
+function fakeDeps(overrides: Partial<GroupServiceDeps> = {}): GroupServiceDeps {
+	return {
+		groupSession: () => null,
+		deleteSession: async () => {},
+		...overrides,
+	};
+}
+
+describe("GroupService", () => {
+	it("lists a room with its members, their current names and its session", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir, fakeDeps({ groupSession: () => "session-1" }));
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+
+		const [room] = service.list();
+		// Member names are resolved at listing time: a bot renamed after the room
+		// was written shows its new name without rewriting `group.json`.
+		expect(room?.members).toEqual([
+			{ id: "hagen", name: "Hagen" },
+			{ id: "leo", name: "Leo" },
+		]);
+		expect(room?.sessionId).toBe("session-1");
+		expect(room?.responder).toEqual({ kind: "member", botId: "hagen" });
+	});
+
+	it("refuses a member that is not a bot, and a room with no members", () => {
+		const service = new GroupService(seeded());
+		expect(() => service.upsert({ id: "x", name: "X", memberIds: ["nobody"] })).toThrow(/unknown bot "nobody"/);
+		expect(() => service.upsert({ id: "x", name: "X", memberIds: [] })).toThrow(/at least one member/);
+	});
+
+	it("refuses a responder pointing at a non-member", () => {
+		const service = new GroupService(seeded());
+		// The room would otherwise be ruled by someone who never speaks in it.
+		expect(() =>
+			service.upsert({ id: "x", name: "X", memberIds: ["hagen"], responder: { kind: "member", botId: "dan" } }),
+		).toThrow(/not in the room/);
+	});
+
+	it("dedupes members so one bot cannot appear twice", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir);
+		service.upsert({ id: "x", name: "X", memberIds: ["hagen", "hagen", "leo"] });
+		expect(service.get({ id: "x" })?.memberIds).toEqual(["hagen", "leo"]);
+	});
+
+	it("routes deterministically without any decision service", async () => {
+		const service = new GroupService(seeded());
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		expect(await service.route({ id: "design", text: "@Leo 看一下" })).toEqual({
+			kind: "member",
+			botId: "leo",
+			reason: "mentioned",
+		});
+	});
+
+	it("falls back when `auto` has no decider, and to the decider's pick when it has one", async () => {
+		const agentDir = seeded();
+		const silent = new GroupService(agentDir);
+		silent.upsert({
+			id: "auto",
+			name: "Auto",
+			memberIds: ["hagen", "leo"],
+			responder: { kind: "auto", fallbackBotId: "leo" },
+		});
+		// No decider configured: the room still answers, via its fallback.
+		expect(await silent.route({ id: "auto", text: "你怎么看" })).toEqual({
+			kind: "member",
+			botId: "leo",
+			reason: "fallback",
+		});
+
+		const deciding = new GroupService(agentDir, fakeDeps({ decide: async () => "hagen" }));
+		expect(await deciding.route({ id: "auto", text: "你怎么看" })).toEqual({
+			kind: "member",
+			botId: "hagen",
+			reason: "mentioned",
+		});
+	});
+
+	it("survives a decider that throws, and one that names a stranger", async () => {
+		const agentDir = seeded();
+		const room = {
+			id: "auto",
+			name: "Auto",
+			memberIds: ["hagen", "leo"],
+			responder: { kind: "auto" as const, fallbackBotId: "leo" },
+		};
+		for (const decide of [
+			async () => {
+				throw new Error("decider down");
+			},
+			async () => "stranger",
+		]) {
+			const service = new GroupService(agentDir, fakeDeps({ decide }));
+			service.upsert(room);
+			// Both are "no usable answer" to the room: fall back, do not stall.
+			expect(await service.route({ id: "auto", text: "在吗" })).toEqual({
+				kind: "member",
+				botId: "leo",
+				reason: "fallback",
+			});
+		}
+	});
+
+	it("tears down the room's session on delete, and reports an absent room", async () => {
+		const agentDir = seeded();
+		const deleted: string[] = [];
+		const service = new GroupService(
+			agentDir,
+			fakeDeps({ groupSession: () => "session-9", deleteSession: async id => void deleted.push(id) }),
+		);
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen"] });
+
+		expect(await service.delete({ id: "design" })).toEqual({ ok: true });
+		expect(deleted).toEqual(["session-9"]);
+		expect(service.get({ id: "design" })).toBeNull();
+		// A row another window already removed is an answer, not an error.
+		expect(await service.delete({ id: "design" })).toEqual({ ok: false });
+	});
+});
