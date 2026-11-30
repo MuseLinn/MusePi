@@ -341,14 +341,22 @@ describe("BotLanePanel mounted", () => {
 		// Fake timers here would freeze the real sleeps `flush` uses to settle
 		// React, so the interval is driven directly: capture the callback the
 		// panel registers, run it, and assert the list it re-reads.
+		// EVERY timer is captured, not just the last one. The panel renders idle
+		// agent avatars, and an idle orb registers its own 4s breathing timer —
+		// so "the last interval created" is the avatar's, not the poll's. That
+		// made this test assert 15_000 against 4_000 forever, which read as a
+		// broken poll while the poll was correct. The poll is now found by its
+		// cadence.
+		const POLL_MS = 15_000;
 		const realSetInterval = globalThis.setInterval;
-		const scheduled: Array<() => void> = [];
-		let intervalMs = 0;
+		const timers: Array<{ fn: () => void; ms: number; handle: number }> = [];
+		let nextHandle = 1;
 		globalThis.setInterval = ((fn: () => void, ms?: number) => {
-			scheduled.push(fn);
-			intervalMs = ms ?? 0;
-			return 0 as unknown as ReturnType<typeof setInterval>;
+			const handle = nextHandle++;
+			timers.push({ fn, ms: ms ?? 0, handle });
+			return handle as unknown as ReturnType<typeof setInterval>;
 		}) as typeof setInterval;
+		const pollTimer = () => timers.find(timer => timer.ms === POLL_MS);
 		try {
 			const { rpc, calls } = botRpc([]);
 			const listCalls = (): number => calls.filter(call => call.method === "bot.list").length;
@@ -357,13 +365,14 @@ describe("BotLanePanel mounted", () => {
 			expect(listCalls()).toBe(1);
 			// The same cadence the other list panels poll at; a silent daemon
 			// broadcast is exactly what this interval stands in for.
-			expect(intervalMs).toBe(15_000);
-			expect(scheduled.length).toBe(1);
+			// Exactly one poll, and it is the 15s one; the avatar's 4s timer is a
+			// different concern and must not be counted as a second poll.
+			expect(timers.filter(timer => timer.ms === POLL_MS).length).toBe(1);
 
 			// Another window creates a bot; nothing is broadcast, so only the
 			// next poll can surface it.
 			rpc.list = [fullIdentity()];
-			await act(async () => scheduled[0]!());
+			await act(async () => pollTimer()!.fn());
 			await flush();
 			expect(listCalls()).toBe(2);
 			expect(ids(container)).toEqual(["marvin"]);
@@ -381,7 +390,9 @@ describe("BotLanePanel mounted", () => {
 				globalThis.clearInterval = realClearInterval;
 			}
 			mounted.delete(root);
-			expect(cleared).toEqual([0]);
+			// The POLL's handle was cleared — not "the one handle", which was the
+			// avatar's by the time this ran.
+			expect(cleared).toContain(pollTimer()!.handle);
 		} finally {
 			globalThis.setInterval = realSetInterval;
 		}
