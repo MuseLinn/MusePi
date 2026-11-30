@@ -6,6 +6,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **消息排版可以选了**：设置 → 外观 → 消息里新增四项——气泡/平铺两种布局、气泡宽度、平铺时的正文宽度、是否显示思考过程。气泡把每条消息放进圆角表面，平铺让它按栏宽排开；bot 与房间对话默认气泡，因为几个人的声音各有形状才分得清。
+  - EN: Message layout is configurable now: Settings → Appearance → Messages has four new options — bubble or flat layout, bubble width, text width when flat, and whether to show thinking. Bubble puts each message in a rounded surface; flat runs it edge to edge across the column. Bot and room conversations start on bubble, because several voices need their own shape to be told apart.
 - **决策网关可以直接在设置里填**：`groups.deciderEndpoint` 此前只有一个设置项、没有任何读取方——填了也不会生效。现在它真的会被用到，并且优先于环境变量（在那里设过的人期望这台机器用它，而不是 shell 里恰好导出的值）；密钥仍从环境变量读，因为凭证不该写进纯文本的设置文件。设置页的说明也把这一点写清楚了。
   - EN: A decision gateway can be set in the app now. `groups.deciderEndpoint` used to be a setting with no reader — filling it in changed nothing. It is honoured now, and it wins over the environment variable, because someone who set it on that screen expects this machine to use it rather than whatever the shell exported. The key still comes from the environment, because a credential does not belong in a plain-text settings file; the settings description says so.
 - **私聊改在 bot 自己的对话里发起**：此前私聊显示在左侧的 bot 列表里，和群聊并列——但两个人的对话不是一个舰队成员，参考客户端也是把它做成对话里的一个按钮。现在 bot 自己的聊天头上有一个「和另一个 bot 私聊」的入口，选一个对方就打开这一对的共享对话；同一对人无论从谁那边发起都落在同一条时间线上。左侧列表只列真正的群聊。

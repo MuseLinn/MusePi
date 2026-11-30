@@ -596,6 +596,53 @@ export const SETTINGS_SCHEMA = {
 				"Pair a second model (assigned to the 'advisor' role) that passively reviews each turn and injects notes.",
 		},
 	},
+	"chat.messageLayout": {
+		type: "string",
+		default: "bubble",
+		enum: ["bubble", "flat"],
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Message layout",
+			description:
+				"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
+		},
+	},
+	"chat.bubbleWidth": {
+		type: "number",
+		default: 78,
+		minimum: 40,
+		maximum: 100,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Bubble width",
+			description: "How much of the column a bubble may take, in percent.",
+		},
+	},
+	"chat.flatWidth": {
+		type: "number",
+		default: 88,
+		minimum: 40,
+		maximum: 100,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Text width",
+			description: "How much of the column flat text may take, in percent. Used when the layout is flat.",
+		},
+	},
+	"chat.showThinking": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Show thinking",
+			description:
+				"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.",
+		},
+	},
 	"groups.deciderModel": {
 		type: "string",
 		default: "",
