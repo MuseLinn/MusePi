@@ -1659,17 +1659,31 @@ export function ContextPanel({
 			// A room's capsule opens the ROOM, not an agent: there is no single
 			// identity to describe, and what a person wants here are the room's own
 			// facts — its members, its notice, who answers, its shared list.
-			room ? (
-				<RoomSettingsPane
-					rpc={rpc}
-					room={room}
-					onClose={() => onViewChange?.(null)}
-					onSaved={next => {
-						// The chat's own room state is the source here; a pane write is
-						// already persisted, so the next group.list poll agrees.
-						onRoomSaved?.(next);
-					}}
-				/>
+			// `room !== undefined` is the LANE test, not a data test: the chat passes
+			// `undefined` for a workbench session and a value (possibly null while
+			// the list is loading) for a room. Reading `room ? … : …` instead made a
+			// room whose list had not arrived fall through to the AGENT pane, which
+			// would describe a single identity that a shared timeline does not have.
+			room !== undefined ? (
+				room ? (
+					<RoomSettingsPane
+						rpc={rpc}
+						room={room}
+						onClose={() => onViewChange?.(null)}
+						onSaved={next => {
+							// The chat's own room state is the source here; a pane write is
+							// already persisted, so the next group.list poll agrees.
+							onRoomSaved?.(next);
+						}}
+					/>
+				) : (
+					<div className="gui-pane-tab-empty">
+						<span className="gui-pane-tab-empty-icon">
+							<Icon name="notification-3" />
+						</span>
+						<span>{t("agents.groupsSettingsUnavailable")}</span>
+					</div>
+				)
 			) : snap?.sessionId ? (
 				<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
 					<AgentInfoPane

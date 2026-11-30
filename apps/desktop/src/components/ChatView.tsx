@@ -4646,7 +4646,11 @@ export function ChatView({
 								// A room's capsule opens the room's own settings: there is no
 								// single agent identity to describe, and its facts are what a
 								// person looks for while reading the shared timeline.
-								room,
+								// `undefined` says "not a room"; a value (null included) says
+								// "a room, data may still be arriving". The panel needs the
+								// distinction to avoid describing a shared timeline as one
+								// agent while the room list loads.
+								room: roomId ? room : undefined,
 								onRoomSaved: setRoom,
 								open: rightPanelOpen && !focusMode,
 								openRequest: openFileReq,

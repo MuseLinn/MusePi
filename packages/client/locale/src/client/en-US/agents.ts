@@ -106,6 +106,7 @@ export const agents = {
 	"agents.directMessage": "Private chat with another bot",
 	"agents.directMessageSelf": "Me",
 	"agents.groupsSettings": "Group settings",
+	"agents.groupsSettingsUnavailable": "The room is not available right now",
 	"agents.groupsFieldName": "Name",
 	"agents.groupsFieldBulletin": "Notice",
 	"agents.groupsFieldBulletinHint": "Shared instructions every member reads before speaking…",
