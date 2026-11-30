@@ -133,8 +133,10 @@ export function hasUnreadRoom(
 	return hasUnread(room, store, ROOM_SEEN_PREFIX);
 }
 
-/** Record that this client has now read the bot. */
-export function markSeen(
+/** Record that this client has now read the bot. Not exported: the only callers
+ *  are this panel's own open paths, and knip reads an unused `export` as a
+ *  symbol promised to somebody who never imports it. */
+function markSeen(
 	ownerId: string,
 	store: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
 	prefix: string = BOT_SEEN_PREFIX,
