@@ -85,6 +85,7 @@ export const agents = {
 	"agents.botsStartFailed": "无法开始对话",
 	"agents.botsSaveFailed": "无法保存 bot",
 	"agents.botsCreatedHint": "对话已就绪，可在「会话」中打开",
+	"agents.groupsCreatedHint": "群聊已创建，可在「会话」中打开",
 	"agents.botsDelete": "删除",
 	"agents.botsDeleteConfirm": "删除「{name}」？",
 	"agents.botsDeleteBody": "它的对话与身份说明会一起删除，工作目录里的文件会保留。",

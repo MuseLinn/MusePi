@@ -88,6 +88,7 @@ export const agents = {
 	"agents.botsStartFailed": "Could not start the chat",
 	"agents.botsSaveFailed": "Could not save the bot",
 	"agents.botsCreatedHint": "The conversation is ready — open it from Sessions",
+	"agents.groupsCreatedHint": "The room is ready — open it from Sessions",
 	"agents.botsDelete": "Delete",
 	"agents.botsDeleteConfirm": "Delete {name}?",
 	"agents.botsDeleteBody": "Its conversation and persona notes are deleted; files in its workspace are kept.",

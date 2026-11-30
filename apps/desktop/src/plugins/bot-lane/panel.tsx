@@ -372,9 +372,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [reloadToken, setReloadToken] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	/** The bot whose conversation was just created, while no host navigation
-	 *  exists to open it. A flag keyed by id, not a timestamp. */
-	const [startedBotId, setStartedBotId] = useState<string | null>(null);
+	/** The identity whose conversation was just created, while no host navigation
+	 *  exists to open it. A flag keyed by id, not a timestamp — and it names the
+	 *  KIND, because a room's sentence is not a bot's: "the conversation is
+	 *  ready" under a room the person just built out of three members says
+	 *  nothing about what they made. */
+	const [startedId, setStartedId] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
 	const [query, setQuery] = useState("");
 	/** The bot currently being dragged, so the source row can dim and the two
 	 *  drop zones can highlight only while a drag is real. */
@@ -543,7 +546,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		async (target: BotRow): Promise<void> => {
 			if (!rpc || busy) return;
 			setBusy(true);
-			setStartedBotId(null);
+			setStartedId(null);
 			try {
 				const sessionId = await startBotChat(rpc, target.id);
 				// Read only once the conversation is actually open. Marking before
@@ -552,7 +555,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				markSeen(target.id);
 				setSeenTick(tick => tick + 1);
 				if (onOpenSession) onOpenSession(sessionId);
-				else setStartedBotId(target.id);
+				else setStartedId({ kind: "bot", id: target.id });
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
 			} finally {
@@ -695,7 +698,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				setSelectedId(copy.id);
 				const sessionId = await startBotChat(rpc, copy.id);
 				if (onOpenSession) onOpenSession(sessionId);
-				else setStartedBotId(copy.id);
+				else setStartedId({ kind: "bot", id: copy.id });
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -866,10 +869,10 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			// A new bot is opened, not just selected: the reference announces a
 			// new bot by opening its chat, and a created-but-unopened bot leaves
 			// the person on the list wondering whether it worked.
-			setStartedBotId(null);
+			setStartedId(null);
 			const sessionId = await startBotChat(rpc, id);
 			if (onOpenSession) onOpenSession(sessionId);
-			else setStartedBotId(id);
+			else setStartedId({ kind: "bot", id });
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 		} finally {
@@ -923,7 +926,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				setGroups(Array.isArray(rooms) ? rooms : []);
 				const sessionId = await startGroupChat(rpc, id);
 				if (onOpenSession) onOpenSession(sessionId);
-				else setStartedBotId(null);
+				else setStartedId({ kind: "group", id });
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -1685,9 +1688,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session
 				 * exists now, and 首页 owns the session list that opens it. */}
-				{startedBotId !== null && (
-					<div className="gui-side-panel-empty" role="status" data-bot-created-hint>
-						<div className="gui-side-panel-empty-desc">{t("agents.botsCreatedHint")}</div>
+				{startedId !== null && (
+					<div className="gui-side-panel-empty" role="status" data-bot-created-hint={startedId.kind}>
+						<div className="gui-side-panel-empty-desc">
+							{t(startedId.kind === "group" ? "agents.groupsCreatedHint" : "agents.botsCreatedHint")}
+						</div>
 					</div>
 				)}
 			</div>
