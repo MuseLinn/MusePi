@@ -92,10 +92,10 @@ describe("BotIntro", () => {
 		// A first-run screen left hanging over an ongoing chat would be a notice
 		// nobody dismissed.
 		const afterFirst = await mount(<BotIntro rpc={rpc} bot={bot} hasMessages />);
-		expect(afterFirst.querySelector(".gui-bot-intro")).toBeNull();
+		expect(afterFirst.querySelector(".gui-bot-intro") === null).toBe(true);
 		// A project session draws its own empty state; this must not leak in.
 		const elsewhere = await mount(<BotIntro rpc={rpc} bot={null} hasMessages={false} />);
-		expect(elsewhere.querySelector(".gui-bot-intro")).toBeNull();
+		expect(elsewhere.querySelector(".gui-bot-intro") === null).toBe(true);
 	});
 
 	it("keeps the action quiet until there is something to save", async () => {

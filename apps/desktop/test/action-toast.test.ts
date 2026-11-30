@@ -214,7 +214,7 @@ describe("ActionToastStack", () => {
 		const toast = toastElement();
 		// The live card wears the SAME face as a note in the bell: headline over
 		// body, in the shared `.gui-notification-face` row.
-		expect(toast.querySelector(".gui-notification-face")).not.toBeNull();
+		expect(toast.querySelector(".gui-notification-face") !== null).toBe(true);
 		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("保存失败");
 		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("请检查文件权限后重试");
 		expect(toast.querySelector(".gui-action-toast-details")?.textContent).toBe("EPERM: operation not permitted");
@@ -323,7 +323,7 @@ describe("ActionToastStack", () => {
 		expect(stack.getAttribute("aria-live")).toBe("polite");
 
 		act(() => void pushActionToast({ message: "info" }));
-		expect(toastElement().getAttribute("role")).toBeNull();
+		expect(toastElement().getAttribute("role") === null).toBe(true);
 		act(() => void pushActionToast({ kind: "error", message: "bad" }));
 		const error = document.querySelector(".gui-action-toast--error") as HTMLElement;
 		expect(error.getAttribute("role")).toBe("alert");

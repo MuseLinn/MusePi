@@ -142,6 +142,6 @@ describe("BotDirectMessageButton", () => {
 		);
 		// A lone bot has no one to private-message, so the entry is absent rather
 		// than disabled.
-		expect(container.querySelector("[data-bot-action='direct-message']")).toBeNull();
+		expect(container.querySelector("[data-bot-action='direct-message']") === null).toBe(true);
 	});
 });

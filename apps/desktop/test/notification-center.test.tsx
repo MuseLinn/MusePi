@@ -299,7 +299,7 @@ describe("NotificationCenter", () => {
 		// An open stack is named BY ITS SOURCE above the head card, and the
 		// group's two controls live there — not below the last note.
 		const head = document.querySelector(".gui-notification-stack-head");
-		expect(head).not.toBeNull();
+		expect(head !== null).toBe(true);
 		// `session:retry` names the daemon feature that raised the notes, which is
 		// a real author; a dedupe key or a message body is not, and reading one as
 		// an author is what put a whole sentence in this row.

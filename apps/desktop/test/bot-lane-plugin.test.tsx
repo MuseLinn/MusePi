@@ -664,7 +664,7 @@ describe("marking a bot read", () => {
 			failed.querySelector<HTMLElement>("[data-bot-id='hagen']")?.click();
 		});
 		await flush(4);
-		expect(localStorage.getItem("musepi-bot-seen:hagen")).toBeNull();
+		expect(localStorage.getItem("musepi-bot-seen:hagen") === null).toBe(true);
 
 		const working = {
 			request: async (method: string) => {
@@ -679,7 +679,7 @@ describe("marking a bot read", () => {
 			opened.querySelector<HTMLElement>("[data-bot-id='hagen']")?.click();
 		});
 		await flush(4);
-		expect(localStorage.getItem("musepi-bot-seen:hagen")).not.toBeNull();
+		expect(localStorage.getItem("musepi-bot-seen:hagen") !== null).toBe(true);
 	});
 });
 
@@ -848,15 +848,15 @@ describe("drag drops", () => {
 	it("is a no-op for a drop that would change nothing", () => {
 		// Already pinned and dropped on the tile row; already in the list and
 		// dropped back into it. A write here would be a round trip with no effect.
-		expect(dropPinChange("tiles", { pinned: true })).toBeNull();
-		expect(dropPinChange("list", { pinned: false })).toBeNull();
+		expect(dropPinChange("tiles", { pinned: true }) === null).toBe(true);
+		expect(dropPinChange("list", { pinned: false }) === null).toBe(true);
 	});
 
 	it("refuses both directions for the main bot", () => {
 		// It is drawn as a tile whether or not it is pinned, so a drop on it
 		// could only look like it silently failed.
-		expect(dropPinChange("tiles", { main: true, pinned: false })).toBeNull();
-		expect(dropPinChange("list", { main: true, pinned: true })).toBeNull();
+		expect(dropPinChange("tiles", { main: true, pinned: false }) === null).toBe(true);
+		expect(dropPinChange("list", { main: true, pinned: true }) === null).toBe(true);
 	});
 });
 
@@ -1395,6 +1395,6 @@ describe("group actions", () => {
 		expect(calls.filter(call => call.method === "group.delete")).toEqual([
 			{ method: "group.delete", params: { id: "design" } },
 		]);
-		expect(container.querySelector("[data-group-id='design']")).toBeNull();
+		expect(container.querySelector("[data-group-id='design']") === null).toBe(true);
 	});
 });

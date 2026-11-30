@@ -249,7 +249,7 @@ describe("NotificationInbox", () => {
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
 		await settle();
 		const jump = document.querySelector<HTMLButtonElement>(".gui-notification-detail-jump");
-		expect(jump).not.toBeNull();
+		expect(jump !== null).toBe(true);
 		const opened: string[] = [];
 		const listener = (event: Event): void => {
 			const id = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
@@ -272,7 +272,7 @@ describe("NotificationInbox", () => {
 		await settle();
 		// A button that lands on whichever chat happens to be open looks like it
 		// worked; absent is the honest state.
-		expect(document.querySelector(".gui-notification-detail-jump")).toBeNull();
+		expect(document.querySelector(".gui-notification-detail-jump") === null).toBe(true);
 	});
 
 	test("the detail's hand-off asks the shell for the chat and stages the prompt", async () => {
@@ -348,7 +348,7 @@ describe("a scheduled run's detail", () => {
 		await settle();
 		const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-detail-jump"));
 		const openTask = buttons.find(node => node.textContent?.includes("Task Center"));
-		expect(openTask).toBeDefined();
+		expect(openTask !== undefined).toBe(true);
 		const opened: string[] = [];
 		const listener = (event: Event): void => {
 			const id = (event as CustomEvent<{ id?: string }>).detail?.id;
