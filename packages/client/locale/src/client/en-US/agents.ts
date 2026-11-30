@@ -34,7 +34,6 @@ export const agents = {
 	// Bot lane second-tier panel: list, start chat, rename failure notices.
 	"agents.botsTitle": "Bots",
 	"agents.botsLoading": "Loading bots…",
-	"agents.botsEmpty": "No bots yet",
 	"agents.botsLoadFailed": "Could not load bots",
 	"agents.botsNoActivity": "No messages yet",
 	"agents.botsWorking": "Working…",
@@ -48,7 +47,6 @@ export const agents = {
 	"agents.botsCreate": "New bot",
 	"agents.botsDefaultName": "Bot",
 	"agents.botsNamePlaceholder": "Name it",
-	"agents.botsStartChat": "Start chat",
 	"agents.botsStartFailed": "Could not start the chat",
 	"agents.botsSaveFailed": "Could not save the bot",
 	"agents.botsCreatedHint": "The conversation is ready — open it from Sessions",

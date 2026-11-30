@@ -32,7 +32,6 @@ export const agents = {
 	// bot 车道的二级面板：列表、开始对话、重命名失败提示。
 	"agents.botsTitle": "Bot",
 	"agents.botsLoading": "正在加载 bot…",
-	"agents.botsEmpty": "还没有 bot",
 	"agents.botsLoadFailed": "bot 列表加载失败",
 	"agents.botsNoActivity": "还没说过话",
 	"agents.botsWorking": "正在工作…",
@@ -46,7 +45,6 @@ export const agents = {
 	"agents.botsCreate": "新建 bot",
 	"agents.botsDefaultName": "Bot",
 	"agents.botsNamePlaceholder": "给它起个名字",
-	"agents.botsStartChat": "开始对话",
 	"agents.botsStartFailed": "无法开始对话",
 	"agents.botsSaveFailed": "无法保存 bot",
 	"agents.botsCreatedHint": "对话已就绪，可在「会话」中打开",

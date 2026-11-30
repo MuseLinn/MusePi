@@ -300,7 +300,7 @@ describe("BotLanePanel mounted", () => {
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		expect(container.querySelectorAll("[data-bot-id]").length).toBe(0);
 		// Locale-independent: assert the key's own resolution, not one language.
-		expect(container.textContent).toContain(t("agents.botsEmpty"));
+		expect(container.textContent).toContain(t("agents.botsFirstTitle"));
 	});
 
 	it("polls the list, so a bot created elsewhere appears without a restart", async () => {
