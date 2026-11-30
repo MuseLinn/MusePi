@@ -7726,4 +7726,25 @@ export const settings = {
 	"settings.connectionLoopbackPlaceholder": "ws://127.0.0.1:{port}",
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.",
+	"Message layout": "Message layout",
+	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
+		"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
+	"Bubble width": "Bubble width",
+	"How much of the column a bubble may take, in percent.": "How much of the column a bubble may take, in percent.",
+	"Text width": "Text width",
+	"How much of the column flat text may take, in percent. Used when the layout is flat.":
+		"How much of the column flat text may take, in percent. Used when the layout is flat.",
+	"Show thinking": "Show thinking",
+	"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.":
+		"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.",
+	"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.":
+		"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
+	"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.":
+		"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.",
+	"Session Intent Summaries": "Session Intent Summaries",
+	"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it":
+		"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it",
+	"Summary Model": "Summary Model",
+	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
+		"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
 } as const satisfies Record<SettingsKey, string>;

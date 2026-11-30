@@ -159,7 +159,7 @@ const scenarios = {
 					third: readElement(rows[2] ?? null),
 					mainTile: readElement(tiles[0] ?? null),
 				mainTileFace: readElement(tiles[0]?.querySelector("[data-bot-face]") ?? null),
-				rowFace: readElement(rows.find(row => row.dataset.botId === "fangxu")?.querySelector("[data-bot-face]") ?? null),
+				rowFace: readElement(rows.find(row => (row as HTMLElement).dataset.botId === "fangxu")?.querySelector("[data-bot-face]") ?? null),
 					dropSlot: readElement(slot),
 					groupRow: readElement(body.querySelector(".gui-bot-row[data-group-id]")),
 					groupFaces: readElement(body.querySelector(".gui-group-faces")),

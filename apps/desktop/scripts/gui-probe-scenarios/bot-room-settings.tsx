@@ -301,8 +301,8 @@ const scenarios = {
 			const hint = dialog?.querySelector<HTMLElement>("[data-rule-hint='dm']");
 			return {
 				elements: {
-					dialog: readElement(dialog),
-					hint: readElement(hint),
+					dialog: readElement(dialog ?? null),
+					hint: readElement(hint ?? null),
 				},
 				// The segmented control is gone in a two-person room…
 				rules: dialog?.querySelectorAll("[data-rule]").length ?? -1,

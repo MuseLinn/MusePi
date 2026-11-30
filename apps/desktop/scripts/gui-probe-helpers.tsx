@@ -27,8 +27,13 @@ export interface GuiScenario {
 	capture?: string;
 	render(root: HTMLElement): Promise<void>;
 	measure?(body: ParentNode): Promise<Record<string, unknown>> | Record<string, unknown>;
-	/** `elements` keys, each with exact values or `{min|max}` bounds. */
-	expect?: Record<string, Record<string, unknown>>;
+	/**
+	 * A key names an `elements` entry (each with exact values or `{min|max}`
+	 * bounds), or a top-level value the scenario measured — a recorded RPC call
+	 * list is not an element, and requiring it to look like one made behaviour
+	 * unassertable. The runtime prefers `elements` on a name collision.
+	 */
+	expect?: Record<string, Record<string, unknown> | unknown[] | string | number | boolean | null>;
 }
 
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

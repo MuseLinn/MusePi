@@ -127,7 +127,7 @@ describe("session lane over RPC", () => {
 			id: string;
 			kind: string;
 			owner: { kind: string; id: string };
-			agentRole: { id: string; name?: string };
+			agentRole: { id: string; name?: string; ownerId?: string };
 		}>;
 		expect(list.find(r => r.id === created.sessionId)).toMatchObject({
 			kind: "bot",

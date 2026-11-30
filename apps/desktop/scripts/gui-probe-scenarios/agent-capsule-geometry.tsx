@@ -40,8 +40,8 @@ const scenarios = {
 			const avatarBox = avatar?.getBoundingClientRect();
 			return {
 				elements: {
-					pill: readElement(pill),
-					avatar: readElement(avatar),
+					pill: readElement(pill ?? null),
+					avatar: readElement(avatar ?? null),
 				},
 				// The pill's own height is the layout contract: the band reserves 52
 				// and the pill sits at top: 6, so 40 keeps the outer focus ring inside.
