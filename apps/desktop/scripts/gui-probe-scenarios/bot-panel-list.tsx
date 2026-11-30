@@ -443,6 +443,38 @@ const scenarios = {
 			search: { "box.h": { min: 18 } },
 		},
 	},
+	// Unread is a fact about the reader: one bot was read after its reply, the
+	// other was not, and a bot that never spoke carries no dot at all.
+	"bot-panel-unread": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			const rows = [
+				{ id: "read", name: "已读的", activity: { text: "刚说完", working: false, updatedAt: 1_000 } },
+				{ id: "fresh", name: "有新消息的", activity: { text: "刚回了一条", working: false, updatedAt: 9_000 } },
+				{ id: "quiet", name: "没说过话的", activity: null, purpose: "整理资料" },
+			];
+			localStorage.setItem("musepi-bot-seen:read", "2000");
+			await mount(
+				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 480 } as CSSProperties}>
+					<BotLanePanel
+						rpc={{ request: async (method: string) => (method === "bot.list" ? rows : method === "group.list" ? [] : null) } as never}
+					/>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const rows = [...body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]")];
+			const dotted = (id: string): boolean =>
+				rows.find(row => row.dataset.botId === id)?.querySelector(".gui-bot-row-unread") !== null;
+			return {
+				dotRead: dotted("read"),
+				dotFresh: dotted("fresh"),
+				dotQuiet: dotted("quiet"),
+				dotCount: body.querySelectorAll(".gui-bot-row-unread").length,
+			};
+		},
+	},
 	"bot-panel-first-run": {
 		capture: ".gui-side-keeper",
 		async render(root: HTMLElement) {

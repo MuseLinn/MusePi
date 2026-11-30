@@ -971,6 +971,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 /* Pinned is a state of the row, so the star sits at the trailing edge and
  * takes no width from the name. */
+/* A dot, not a badge: unread is a state, and a number on a conversation that
+ * has no count reads as a score. The colour is the accent so it reads as
+ * "something for you" rather than as an error. */
+.gui-bot-row-unread {
+	width: 6px;
+	height: 6px;
+	flex-shrink: 0;
+	border-radius: 999px;
+	background: var(--color-accent);
+}
+
 .gui-bot-row-pin {
 	flex-shrink: 0;
 	color: var(--color-accent);

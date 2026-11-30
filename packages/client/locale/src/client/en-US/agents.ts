@@ -37,6 +37,7 @@ export const agents = {
 	"agents.botsLoadFailed": "Could not load bots",
 	"agents.botsNoActivity": "No messages yet",
 	"agents.botsWorking": "Working…",
+	"agents.botsUnread": "Unread",
 	"agents.botsSearch": "Search bots",
 	"agents.botsPinned": "Pinned bots",
 	"agents.botsPin": "Pin",

@@ -35,6 +35,7 @@ export const agents = {
 	"agents.botsLoadFailed": "bot 列表加载失败",
 	"agents.botsNoActivity": "还没说过话",
 	"agents.botsWorking": "正在工作…",
+	"agents.botsUnread": "有未读",
 	"agents.botsSearch": "搜索 bot",
 	"agents.botsPinned": "置顶的 bot",
 	"agents.botsPin": "置顶",

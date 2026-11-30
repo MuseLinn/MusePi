@@ -16,9 +16,11 @@ import BotLanePanel, {
 	createBot,
 	dropPinChange,
 	duplicateBot,
+	hasUnread,
 	pinFirst,
 	renameBot,
 	rowSubtitle,
+	seenAt,
 	startBotChat,
 	suggestBotName,
 	tiledBots,
@@ -564,6 +566,34 @@ describe("a row's second line", () => {
 		expect(rowSubtitle({ activity: null, purpose: "keeps notes" })).toBe("keeps notes");
 		// Nothing at all: empty, so the caller decides what to say.
 		expect(rowSubtitle({ activity: null })).toBe("");
+	});
+});
+
+describe("unread", () => {
+	const store = (entries: Record<string, string>) => ({
+		getItem: (key: string) => entries[key] ?? null,
+	});
+
+	it("counts a reply newer than the last read", () => {
+		const bot = { id: "hagen", activity: { text: "done", working: false, updatedAt: 5_000 } };
+		expect(hasUnread(bot, store({ "musepi-bot-seen:hagen": "4000" }))).toBe(true);
+		// Read after it arrived: nothing new.
+		expect(hasUnread(bot, store({ "musepi-bot-seen:hagen": "5000" }))).toBe(false);
+	});
+
+	it("says nothing for a bot that never spoke, or one this client never read", () => {
+		// No activity is not "unread": there is nothing to have missed.
+		expect(hasUnread({ id: "hagen", activity: null }, store({}))).toBe(false);
+		// Never opened: every reply counts as unread, which is what a first run
+		// should show.
+		expect(hasUnread({ id: "hagen", activity: { text: "x", working: false, updatedAt: 10 } }, store({}))).toBe(true);
+	});
+
+	it("treats an unreadable store as no history rather than throwing", () => {
+		const bot = { id: "hagen", activity: { text: "x", working: false, updatedAt: 10 } };
+		// A store that returns junk must not make the row lie about being read.
+		expect(hasUnread(bot, store({ "musepi-bot-seen:hagen": "not-a-number" }))).toBe(true);
+		expect(seenAt("hagen", store({ "musepi-bot-seen:hagen": "not-a-number" }))).toBe(0);
 	});
 });
 

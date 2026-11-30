@@ -51,6 +51,52 @@ export interface BotRow extends BotIdentity {
 	purpose?: string;
 }
 
+/** Where a client records the last time it looked at a bot. */
+const SEEN_KEY = "musepi-bot-seen:";
+
+/** A storage that can answer one key; `localStorage` in the app, a map in a
+ *  test. Read-only here: marking is a separate call. */
+export interface SeenStore {
+	getItem(key: string): string | null;
+}
+
+/** When this client last opened the bot, or 0 when it never has. */
+export function seenAt(
+	botId: string,
+	store: SeenStore | null = typeof localStorage === "undefined" ? null : localStorage,
+): number {
+	const raw = store?.getItem(`${SEEN_KEY}${botId}`);
+	const value = Number(raw);
+	return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * Whether a bot has said something this client has not looked at.
+ *
+ * Unread is a fact about the READER, not about the bot, so it lives on the
+ * client: the same bot can be read on the phone and still be new on the desktop,
+ * and that is correct rather than a disagreement. The bot's identity stays what
+ * the person wrote — a read marker has no business in `bot.json`.
+ */
+export function hasUnread(bot: Pick<BotRow, "id" | "activity">, store?: SeenStore | null): boolean {
+	const at = bot.activity?.updatedAt;
+	if (typeof at !== "number" || at <= 0) return false;
+	return at > seenAt(bot.id, store);
+}
+
+/** Record that this client has now read the bot. */
+export function markSeen(
+	botId: string,
+	store: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+): void {
+	try {
+		store?.setItem(`${SEEN_KEY}${botId}`, String(Date.now()));
+	} catch {
+		// A full or blocked store is not worth failing an open over: the dot
+		// simply stays until the next successful write.
+	}
+}
+
 /** The row's second line: what it is doing, else what it is for, else nothing
  *  to say yet. */
 export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
@@ -301,6 +347,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [creatingGroup, setCreatingGroup] = useState(false);
 	/** The room whose settings dialog is open; null when closed. */
 	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
+	/** Bumped when a bot is marked read, so the dot recomputes without waiting
+	 *  for the poll. */
+	const [seenTick, setSeenTick] = useState(0);
 	/** Set once the panel has chosen a default, so a later poll that briefly
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
@@ -409,6 +458,16 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		});
 	}, [groups, query]);
 
+	/** Bots this client has not looked at since their last reply. Computed once
+	 *  per list or read-mark change, not per row on every render. */
+	const unread = useMemo(() => {
+		const ids = new Set<string>();
+		for (const bot of bots ?? []) if (hasUnread(bot)) ids.add(bot.id);
+		return ids;
+		// `seenTick` is the dependency that makes a read dot disappear: the
+		// stored timestamp is not React state.
+	}, [bots, seenTick]);
+
 	const selected = useMemo<BotRow | null>(
 		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
 		[bots, selectedId],
@@ -428,6 +487,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(true);
 			setStartedBotId(null);
 			try {
+				// Opening is reading: the dot clears on the gesture that opened it,
+				// not on the next poll — a dot that lingers after the click reads as
+				// a failed gesture.
+				markSeen(target.id);
+				setSeenTick(tick => tick + 1);
 				const sessionId = await startBotChat(rpc, target.id);
 				if (onOpenSession) onOpenSession(sessionId);
 				else setStartedBotId(target.id);
@@ -1238,6 +1302,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									</svg>
 								</button>
 							</span>
+							{/* Unread: something arrived that this client has not looked
+							 *  at. A dot rather than a count — the row is one line, and
+							 *  "how many" is not a question a conversation can answer. */}
+							{unread.has(bot.id) ? (
+								<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
+							) : null}
 							{/* A pinned row carries its star even when nothing hovers,
 							 *  because the order is pinned and the mark explains why. */}
 							{bot.pinned === true ? (
