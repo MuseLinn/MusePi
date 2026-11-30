@@ -121,6 +121,9 @@ export interface SessionInfoSeatInput {
 	focusMode: boolean;
 	/** The user asked for the float seat on a narrow row. */
 	floatRequested: boolean;
+	/** The open session's lane. A bot or room conversation has no workspace
+	 *  to report (branch, files, diff), so the card has nothing to say. */
+	lane?: "workbench" | "bot";
 }
 
 export interface SessionInfoSeat {
@@ -150,6 +153,12 @@ export interface SessionInfoSeat {
  * where tool cards wrapped one character per line.
  */
 export function sessionInfoSeat(input: SessionInfoSeatInput): SessionInfoSeat {
+	// In the bot lane the card is absent, not merely closed: its facts are about
+	// a coding workspace, and offering a toggle onto an empty card is worse than
+	// not offering it.
+	if (input.lane === "bot") {
+		return { roomy: false, roomyBesidePanel: false, dock: false, float: false, visible: false, narrow: true };
+	}
 	const rowWidth = input.rowWidth;
 	const roomy = rowWidth !== null && rowWidth >= SESSION_INFO_DOCK_MIN_ROW_PX;
 	const roomyBesidePanel =

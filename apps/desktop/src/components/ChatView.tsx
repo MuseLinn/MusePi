@@ -3260,6 +3260,7 @@ export function ChatView({
 		setSessionInfoFloatRequested(false);
 	}, [sessionInfoSessionId]);
 	const sessionInfoSeatState = sessionInfoSeat({
+		lane: toolLaneOf(agentRole),
 		rowWidth: chatRowWidth,
 		panelRowWidth: sessionInfoPanelRowWidth,
 		panelOpen: rightPanelOpen && !focusMode,
@@ -3546,29 +3547,33 @@ export function ChatView({
 														</span>
 													</button>
 												)}
-												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。 */}
-												<div className="gui-surface-mode" role="tablist">
-													<button
-														type="button"
-														role="tab"
-														aria-selected={viewMode === "chat"}
-														className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("chat")}
-													>
-														<Icon name="chat-history" className="h-3 w-3" />
-														{t("transcript.surfaceChat")}
-													</button>
-													<button
-														type="button"
-														role="tab"
-														aria-selected={viewMode === "canvas"}
-														className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("canvas")}
-													>
-														<Icon name="apps-2-ai" className="h-3 w-3" />
-														{t("transcript.surfaceCanvas")}
-													</button>
-												</div>
+												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
+												 *  bot 与房间会话是单线对话：没有分支可画，也没有 leaf 可切，
+												 *  所以切换器在这里没有第二个选项。 */}
+												{toolLaneOf(agentRole) === "bot" ? null : (
+													<div className="gui-surface-mode" role="tablist">
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "chat"}
+															className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("chat")}
+														>
+															<Icon name="chat-history" className="h-3 w-3" />
+															{t("transcript.surfaceChat")}
+														</button>
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "canvas"}
+															className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("canvas")}
+														>
+															<Icon name="apps-2-ai" className="h-3 w-3" />
+															{t("transcript.surfaceCanvas")}
+														</button>
+													</div>
+												)}
 											</div>
 											{/* Agent identity capsule — the conversation's ONE agent avatar,
 											 * centered inside the band the scroller reserves for the
@@ -4483,6 +4488,7 @@ export function ChatView({
 					 * to exist precisely when the panel does not. */}
 					{!mini && (
 						<RightRail
+							lane={toolLaneOf(agentRole)}
 							sessionId={store?.sessionId ?? null}
 							cwd={store?.cwd ?? project ?? ""}
 							rpc={rpc}

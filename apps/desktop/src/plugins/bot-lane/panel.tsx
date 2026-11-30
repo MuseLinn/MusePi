@@ -193,6 +193,8 @@ export interface GroupRow {
 	dm?: boolean;
 	sessionId: string | null;
 	activity?: { text: string; working: boolean; updatedAt: number } | null;
+	/** The member talking right now, so the row can say who it is. */
+	busyBotId?: string | null;
 }
 
 /** Create a room over the given bots and open it. */
@@ -277,7 +279,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
 	 *  it, a right-click supplies a point. */
-	const [menu, setMenu] = useState<{ bot: BotRow; anchor?: HTMLElement; point?: MenuPoint } | null>(null);
+	const [menu, setMenu] = useState<
+		| { bot: BotRow; anchor?: HTMLElement; point?: MenuPoint }
+		| { group: GroupRow; anchor?: HTMLElement; point?: MenuPoint }
+		| null
+	>(null);
 	/** The bot whose settings dialog is open; null when closed. */
 	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
 	/** The rooms this lane shows, read on the same poll as the bots. */
@@ -532,6 +538,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 * per-row instance would keep four closed menus mounted per visible bot.
 	 */
 	const menuAnchor = menu?.point ?? menu?.anchor ?? null;
+	const menuBot = menu !== null && "bot" in menu ? menu.bot : null;
+	const menuGroup = menu !== null && "group" in menu ? menu.group : null;
 	const menuApi = useFloatingMenu(
 		menu !== null,
 		open => {
@@ -698,6 +706,34 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(false);
 		}
 	}, [rpc, bots, busy, prompt, groups, onOpenSession]);
+
+	/**
+	 * Delete a room after asking.
+	 *
+	 * The confirm names what goes (the shared timeline) and what stays (every
+	 * member bot and its own conversation) — deleting a room must not look like
+	 * deleting the bots in it.
+	 */
+	const removeGroup = useCallback(
+		async (target: GroupRow): Promise<void> => {
+			if (!rpc || busy) return;
+			const ok = await confirm(t("agents.groupsDeleteConfirm", { name: target.name }), t("agents.groupsDelete"), {
+				destructive: true,
+				body: t("agents.groupsDeleteBody"),
+			});
+			if (!ok) return;
+			setBusy(true);
+			try {
+				await rpc.request("group.delete", { id: target.id });
+				setGroups(previous => previous.filter(group => group.id !== target.id));
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, confirm],
+	);
 
 	/** A room's rule in words, for a row with nothing said in it yet. */
 	const groupRouteLabel = useCallback((group: GroupRow): string => {
@@ -901,56 +937,103 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				{/* Rooms read as their own section, above the bots: a room is not a
 				 *  bot with extra members, it is a different thing to open — one
 				 *  shared timeline rather than one identity's conversation. */}
-				{groups.length > 0 && (
+				{/* Rooms are listed; a DIRECT room is not. A two-bot chat belongs to
+				 *  the pair's own conversation — the reference surfaces it as a chip
+				 *  inside the chat, not as a row in the fleet list — so listing it
+				 *  here would make the lane claim something that is not a fleet
+				 *  member. */}
+				{groups.filter(group => group.dm !== true).length > 0 && (
 					<div className="gui-side-panel-section" role="group" aria-label={t("agents.groupsTitle")}>
 						<div className="gui-side-panel-section-title">
 							<span>{t("agents.groupsTitle")}</span>
-							<span className="gui-side-panel-count">{groups.length}</span>
+							<span className="gui-side-panel-count">{groups.filter(group => group.dm !== true).length}</span>
 						</div>
-						{groups.map(group => (
-							<div
-								key={group.id}
-								role="button"
-								tabIndex={0}
-								data-group-id={group.id}
-								className="gui-side-panel-row gui-bot-row"
-								title={group.activity?.text ?? group.name}
-								onClick={() => void openGroup(group)}
-								onKeyDown={event => {
-									if (event.key !== "Enter" && event.key !== " ") return;
-									event.preventDefault();
-									void openGroup(group);
-								}}
-							>
-								{/* Face stack: the room is its members, and the stack says
-								 *  so at a glance without listing every name. */}
-								<span className="gui-group-faces" aria-hidden="true">
-									{group.members.slice(0, 3).map(member => (
-										<span key={member.id} className="gui-group-face">
-											<PunkAvatar size={20} seed={member.id} />
+						{groups
+							.filter(group => group.dm !== true)
+							.map(group => (
+								<div
+									key={group.id}
+									role="button"
+									tabIndex={0}
+									data-group-id={group.id}
+									className="gui-side-panel-row gui-bot-row"
+									title={group.activity?.text ?? group.name}
+									onClick={() => void openGroup(group)}
+									onKeyDown={event => {
+										if (event.key !== "Enter" && event.key !== " ") return;
+										event.preventDefault();
+										void openGroup(group);
+									}}
+									onContextMenu={event => {
+										event.preventDefault();
+										setMenu({ group, point: { x: event.clientX, y: event.clientY } });
+									}}
+								>
+									{/* Face stack: the room is its members, and the stack says
+									 *  so at a glance without listing every name. */}
+									<span className="gui-group-faces" aria-hidden="true">
+										{group.members.slice(0, 3).map(member => (
+											<span key={member.id} className="gui-group-face">
+												<PunkAvatar size={20} seed={member.id} />
+											</span>
+										))}
+									</span>
+									<span className="gui-bot-row-text">
+										<span className="gui-bot-row-name">
+											{group.name}
+											{/* A direct chat is marked, not separate: it is the
+											 *  same room entity with two members, and the mark
+											 *  is what tells a person which one is private. */}
+											{group.dm === true ? (
+												<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
+											) : null}
 										</span>
-									))}
-								</span>
-								<span className="gui-bot-row-text">
-									<span className="gui-bot-row-name">
-										{group.name}
-										{/* A direct chat is marked, not separate: it is the
-										 *  same room entity with two members, and the mark
-										 *  is what tells a person which one is private. */}
-										{group.dm === true ? (
-											<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
-										) : null}
+										{/* A room carries the same single trigger a bot does: the
+										 *  lane keeps one shape for "this row has actions". */}
+										<span
+											className="gui-bot-row-more"
+											data-open={menuGroup?.id === group.id ? "true" : undefined}
+										>
+											<button
+												type="button"
+												className="gui-bot-row-verb"
+												data-group-action="more"
+												aria-haspopup="menu"
+												aria-expanded={menuGroup?.id === group.id}
+												aria-label={t("agents.botsMoreActions")}
+												title={t("agents.botsMoreActions")}
+												disabled={rpc === null || rpc === undefined || busy}
+												onClick={event => {
+													event.stopPropagation();
+													const trigger = event.currentTarget;
+													setMenu(previous =>
+														previous !== null && "group" in previous && previous.group.id === group.id
+															? null
+															: { group, anchor: trigger },
+													);
+												}}
+											>
+												<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+													<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+													<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+													<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+												</svg>
+											</button>
+										</span>
+										<span className="gui-bot-row-activity">
+											{group.busyBotId
+												? t("agents.groupsSpeaking", {
+														name: group.members.find(member => member.id === group.busyBotId)?.name ?? "",
+													})
+												: group.activity === null || group.activity === undefined
+													? groupRouteLabel(group)
+													: group.activity.working
+														? t("agents.botsWorking")
+														: group.activity.text}
+										</span>
 									</span>
-									<span className="gui-bot-row-activity">
-										{group.activity === null || group.activity === undefined
-											? groupRouteLabel(group)
-											: group.activity.working
-												? t("agents.botsWorking")
-												: group.activity.text}
-									</span>
-								</span>
-							</div>
-						))}
+								</div>
+							))}
 					</div>
 				)}
 				<div
@@ -1019,13 +1102,13 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							 *  themselves live in a floating menu; a row carrying four
 							 *  inline verbs read as a toolbar, which is the shape this lane
 							 *  exists to avoid. */}
-							<span className="gui-bot-row-more" data-open={menu?.bot.id === bot.id ? "true" : undefined}>
+							<span className="gui-bot-row-more" data-open={menuBot?.id === bot.id ? "true" : undefined}>
 								<button
 									type="button"
 									className="gui-bot-row-verb"
 									data-bot-action="more"
 									aria-haspopup="menu"
-									aria-expanded={menu?.bot.id === bot.id}
+									aria-expanded={menuBot?.id === bot.id}
 									aria-label={t("agents.botsMoreActions")}
 									title={t("agents.botsMoreActions")}
 									disabled={rpc === null || rpc === undefined || busy}
@@ -1036,7 +1119,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 										// nulled once dispatch ends, so reading it inside the updater
 										// left the menu without an anchor, and it never positioned.
 										const trigger = event.currentTarget;
-										setMenu(previous => (previous?.bot.id === bot.id ? null : { bot, anchor: trigger }));
+										setMenu(previous =>
+											previous !== null && "bot" in previous && previous.bot.id === bot.id
+												? null
+												: { bot, anchor: trigger },
+										);
 									}}
 								>
 									<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
@@ -1102,84 +1189,6 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					/>
 				</div>
 			)}
-			{/* One menu for the lane, portal-placed by the host's floating-menu
-			 *  helper: the panel's own `overflow: hidden` would clip it, and the
-			 *  helper already owns the "one popup open" rule and the viewport flip. */}
-			{menu !== null
-				? menuApi.renderMenu(
-						<>
-							<button
-								type="button"
-								className="gui-menu-item"
-								data-bot-action="menu-pin"
-								onClick={() => {
-									const target = menu.bot;
-									setMenu(null);
-									void setPinned(target, target.pinned !== true);
-								}}
-							>
-								{menu.bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
-							</button>
-							<button
-								type="button"
-								className="gui-menu-item"
-								data-bot-action="menu-main"
-								onClick={() => {
-									const target = menu.bot;
-									setMenu(null);
-									void setMain(target, target.main !== true);
-								}}
-							>
-								{menu.bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-							</button>
-							<button
-								type="button"
-								className="gui-menu-item"
-								data-bot-action="menu-settings"
-								onClick={() => {
-									const target = menu.bot;
-									setMenu(null);
-									setSettingsFor(target);
-								}}
-							>
-								{t("agents.botsSettings")}
-							</button>
-							<button
-								type="button"
-								className="gui-menu-item"
-								data-bot-action="menu-rename"
-								onClick={() => {
-									const target = menu.bot;
-									setMenu(null);
-									void rename(target);
-								}}
-							>
-								{t("settings.rename")}
-							</button>
-							{/* The main bot offers no delete, the reference's rule:
-							 *  the bot the lane opens by default is not removed by
-							 *  reflex. The item is absent rather than disabled, so the
-							 *  menu never explains a refusal nobody asked for. */}
-							{menu.bot.main === true ? null : (
-								<>
-									<div className="gui-bot-menu-sep" />
-									<button
-										type="button"
-										className="gui-menu-item gui-menu-item--danger"
-										data-bot-action="menu-delete"
-										onClick={() => {
-											const target = menu.bot;
-											setMenu(null);
-											void remove(target);
-										}}
-									>
-										{t("agents.botsDelete")}
-									</button>
-								</>
-							)}
-						</>,
-					)
-				: null}
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
@@ -1188,11 +1197,119 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				onSaved={identity => {
 					// The list is polled, so the dialog's own write is applied here
 					// to avoid a visible lag before the row catches up.
-					setBots(
-						previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null,
-					);
+					setBots(previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null);
 				}}
 			/>
+			{/* One menu for the lane, portal-placed by the host's floating-menu
+			 *  helper: the panel's own `overflow: hidden` would clip it, and the
+			 *  helper already owns the "one popup open" rule and the viewport flip. */}
+			{/* One menu for the lane, portal-placed by the host's floating-menu
+			 *  helper: the panel's own `overflow: hidden` would clip it, and the
+			 *  helper already owns the "one popup open" rule and the viewport flip.
+			 *  A room and a bot share the popup; their items differ. */}
+			{menu !== null
+				? menuApi.renderMenu(
+						menuBot !== null ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-pin"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void setPinned(target, target.pinned !== true);
+									}}
+								>
+									{menuBot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-main"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void setMain(target, target.main !== true);
+									}}
+								>
+									{menuBot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-settings"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										setSettingsFor(target);
+									}}
+								>
+									{t("agents.botsSettings")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-rename"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void rename(target);
+									}}
+								>
+									{t("settings.rename")}
+								</button>
+								{/* The main bot offers no delete, the reference's rule: the
+								 *  bot the lane opens by default is not removed by reflex. */}
+								{menuBot.main === true ? null : (
+									<>
+										<div className="gui-bot-menu-sep" />
+										<button
+											type="button"
+											className="gui-menu-item gui-menu-item--danger"
+											data-bot-action="menu-delete"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												void remove(target);
+											}}
+										>
+											{t("agents.botsDelete")}
+										</button>
+									</>
+								)}
+							</>
+						) : menuGroup !== null ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-open"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void openGroup(target);
+									}}
+								>
+									{t("agents.groupsOpen")}
+								</button>
+								<div className="gui-bot-menu-sep" />
+								<button
+									type="button"
+									className="gui-menu-item gui-menu-item--danger"
+									data-group-action="menu-delete"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void removeGroup(target);
+									}}
+								>
+									{t("agents.groupsDelete")}
+								</button>
+							</>
+						) : null,
+					)
+				: null}
 			<div className="gui-side-panel-scroll">
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session

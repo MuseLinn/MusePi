@@ -39,6 +39,10 @@ export interface SurfaceProps {
 	 *  visible while it has open tabs — a panel the user is working in must
 	 *  not vanish on a state change. */
 	openSurfaces?: ReadonlySet<string>;
+	/** Which lane the open session belongs to. A bot or room session is a
+	 *  conversation, not a workbench: several surfaces exist to inspect a
+	 *  coding session's workspace and have nothing to say there. */
+	lane?: "workbench" | "bot";
 }
 
 export type SurfaceGroup = "primary" | "secondary" | "tertiary";
@@ -264,8 +268,20 @@ export function surfaceRequiresSession(s: SurfaceDescriptor): boolean {
 
 /** 对于 has-content surface：有判定函数用它；否则退到"有打开的 tab 即可见"
  * —— 用户正在用的面板不因状态变化消失。会话级表面还要求当前有会话。 */
+/** Surfaces that only mean something for a workbench session.
+ *
+ * A bot or room conversation has no project workspace, no diff and no git
+ * branch of its own, so those panes would open onto an empty page that says
+ * nothing. Listing them here hides them from the rail in that lane, and the
+ * list is explicit rather than "everything except these" so a new surface
+ * shows up by default instead of disappearing. */
+const WORKBENCH_ONLY_SURFACES: ReadonlySet<SurfaceId> = new Set(["git", "pr", "diff", "trajectory"]);
+
 export function surfaceVisible(s: SurfaceDescriptor, ctx: SurfaceProps): boolean {
 	if (surfaceRequiresSession(s) && !ctx.sessionId) return false;
+	// In a bot or room conversation, the workspace-shaped panes are not hidden
+	// information — there is nothing to show.
+	if (ctx.lane === "bot" && WORKBENCH_ONLY_SURFACES.has(s.id)) return false;
 	if (s.availability === "always") return true;
 	if (s.hasContent) return s.hasContent(ctx);
 	return ctx.openSurfaces?.has(s.id) ?? false;

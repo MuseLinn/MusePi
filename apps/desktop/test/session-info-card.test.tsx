@@ -841,6 +841,21 @@ describe("sessionInfoSeat 三层宽度判定", () => {
 		expect(seat.visible).toBe(false);
 	});
 
+	it("bot 会话里卡片不存在，而不是只是收起", () => {
+		// 卡片的每个事实都关于代码工作区：分支、改动文件、diff。bot 会话是一段
+		// 对话，没有工作区可报，给一个打开后为空的开关比不给更糟。
+		const seat = sessionInfoSeat({ ...base, lane: "bot", floatRequested: true, open: true });
+		expect(seat.visible).toBe(false);
+		expect(seat.dock).toBe(false);
+		expect(seat.float).toBe(false);
+	});
+
+	it("workbench 会话不受影响", () => {
+		expect(sessionInfoSeat({ ...base, lane: "workbench" }).visible).toBe(true);
+		// 没有 lane（更旧的调用方）保持原行为，而不是静默隐藏。
+		expect(sessionInfoSeat(base).visible).toBe(true);
+	});
+
 	it("面板收起且行够宽：停靠列就是座位", () => {
 		const seat = sessionInfoSeat(base);
 		expect(seat.roomy).toBe(true);

@@ -882,6 +882,103 @@ describe("group lane", () => {
 		expect(opened).toEqual(["session-group"]);
 	});
 
+	it("names the member talking right now instead of the room's rule", async () => {
+		const { rpc } = laneRpc({ groups: [{ ...room, busyBotId: "b" }] });
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// "who is talking" outranks "what the rule is": the person wants to know
+		// whether the room is busy, not how it would route.
+		expect(container.querySelector<HTMLElement>("[data-group-id='design']")?.textContent).toContain(
+			t("agents.groupsSpeaking").replace("{name}", "B"),
+		);
+	});
+
+	it("shows the room's last line rather than its rule once someone spoke", async () => {
+		const { rpc } = laneRpc({
+			groups: [{ ...room, activity: { text: "已确认调研范围", working: false, updatedAt: 1 } }],
+		});
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		expect(container.querySelector<HTMLElement>("[data-group-id='design']")?.textContent).toContain("已确认调研范围");
+	});
+
+	it("survives a daemon without group.list", async () => {
+		// An older daemon has no rooms; the lane's bots must still render.
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "a" })];
+				throw new Error(`Unknown method: ${method}`);
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		expect(container.querySelectorAll("[data-bot-id]").length).toBeGreaterThan(0);
+	});
+	describe("first run", () => {
+		it("reads as a door, not a notice: mark, heading, body, action, secondary links", async () => {
+			const rpc = {
+				request: async (method: string) => (method === "bot.list" || method === "group.list" ? [] : null),
+			};
+			const container = await mount(<BotLanePanel rpc={rpc as never} />);
+			const first = container.querySelector<HTMLElement>(".gui-bot-first")!;
+			// The reference's shape: a large mark says what the thing is before any
+			// exists, and the secondary routes are text so there is one primary act.
+			expect(first.querySelector(".gui-bot-first-mark") !== null).toBe(true);
+			expect(first.querySelector(".gui-bot-first-title")?.textContent).toBe(t("agents.botsFirstTitle"));
+			expect(first.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
+			expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
+		});
+	});
+
+	it("keeps a two-bot room OUT of the lane, because it is not a fleet member", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "a" }), fullIdentity({ id: "b" })];
+				if (method === "group.list")
+					return [
+						{
+							id: "dm",
+							name: "A ↔ B",
+							memberIds: ["a", "b"],
+							members: [
+								{ id: "a", name: "A" },
+								{ id: "b", name: "B" },
+							],
+							responder: { kind: "member", botId: "a" },
+							dm: true,
+							sessionId: null,
+							activity: null,
+						},
+					];
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// A direct chat belongs to the pair's own conversation (the reference
+		// shows it as a chip inside the chat), so listing it in the fleet column
+		// would make the lane claim something that is not a fleet member.
+		expect(container.querySelector("[data-group-id='dm']")).toBeNull();
+	});
+
+	it("opens a room's shared conversation with groupId alone", async () => {
+		const { rpc, calls } = laneRpc({ groups: [room] });
+		const opened: string[] = [];
+		const container = await mount(<BotLanePanel rpc={rpc as never} onOpenSession={id => opened.push(id)} />);
+		await click(container.querySelector<HTMLElement>("[data-group-id='design']")!);
+		// The room's timeline is one session; the daemon refuses a `cwd` beside it.
+		expect(calls.filter(call => call.method === "session.create")).toEqual([
+			{ method: "session.create", params: { groupId: "design" } },
+		]);
+		expect(opened).toEqual(["session-group"]);
+	});
+
+	it("names the member talking right now instead of the room's rule", async () => {
+		const { rpc } = laneRpc({ groups: [{ ...room, busyBotId: "b" }] });
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		// "who is talking" outranks "what the rule is": the person wants to know
+		// whether the room is busy, not how it would route.
+		expect(container.querySelector<HTMLElement>("[data-group-id='design']")?.textContent).toContain(
+			t("agents.groupsSpeaking").replace("{name}", "B"),
+		);
+	});
+
 	it("shows the room's last line rather than its rule once someone spoke", async () => {
 		const { rpc } = laneRpc({
 			groups: [{ ...room, activity: { text: "已确认调研范围", working: false, updatedAt: 1 } }],
@@ -919,23 +1016,26 @@ describe("first run", () => {
 	});
 });
 
-describe("direct rooms in the lane", () => {
-	it("marks a two-bot room as a private chat without giving it a section", async () => {
+describe("direct rooms in the lane", () => {});
+
+describe("group actions", () => {
+	it("deletes a room from its menu, after asking", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
-			request: async (method: string) => {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
 				if (method === "bot.list") return [fullIdentity({ id: "a" }), fullIdentity({ id: "b" })];
 				if (method === "group.list")
 					return [
 						{
-							id: "dm",
-							name: "A ↔ B",
+							id: "design",
+							name: "设计组",
 							memberIds: ["a", "b"],
 							members: [
 								{ id: "a", name: "A" },
 								{ id: "b", name: "B" },
 							],
 							responder: { kind: "member", botId: "a" },
-							dm: true,
 							sessionId: null,
 							activity: null,
 						},
@@ -943,11 +1043,25 @@ describe("direct rooms in the lane", () => {
 				return { ok: true };
 			},
 		};
-		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		const row = container.querySelector<HTMLElement>("[data-group-id='dm']")!;
-		// It is the same room entity with two members, so it is marked rather
-		// than moved to a section of its own.
-		expect(row.querySelector(".gui-group-dm")?.textContent).toBe(t("agents.groupsDirect"));
-		expect(row.querySelectorAll(".gui-group-face").length).toBe(2);
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		await click(container.querySelector<HTMLElement>("[data-group-id='design'] [data-group-action='more']")!);
+		await flush(4);
+		await click(document.querySelector<HTMLElement>("[data-group-action='menu-delete']")!);
+		await flush(4);
+		// The confirm names what stays: the member bots and their conversations.
+		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.groupsDelete"),
+		);
+		expect(confirmButton !== undefined).toBe(true);
+		await click(confirmButton!);
+		await flush(30);
+		expect(calls.filter(call => call.method === "group.delete")).toEqual([
+			{ method: "group.delete", params: { id: "design" } },
+		]);
+		expect(container.querySelector("[data-group-id='design']")).toBeNull();
 	});
 });
