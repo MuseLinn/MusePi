@@ -1265,6 +1265,7 @@ export const settings = {
 	"settings.scheduledDateFull": "{month}/{day}/{year}",
 	"settings.scheduledNextRun": "{month}/{day} {time}",
 	"settings.scheduledLastError": "Last error",
+	"settings.scheduledLastResult": "Last result",
 	"settings.taskRunHistory": "Run history",
 	"settings.scheduledTzLocal": "Host timezone",
 	"settings.scheduledTasks": "Task Center",

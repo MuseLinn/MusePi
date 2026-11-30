@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { disintegrate } from "../../../lib/disintegrate";
 import { notificationPreview, notificationRelativeTime, originIcon } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
@@ -43,9 +43,13 @@ interface FeedRow {
 	stackFolding?: boolean;
 }
 
-/** Stable grouping identity: a note's source, per day. */
+/** Stable grouping identity: a producer's `group` when it set one, else the
+ *  note's source, per day. A schedule groups its own runs even though every run
+ *  is a distinct note with its own source; a note that names neither never
+ *  stacks, because there is nothing to group it by. */
 function stackKeyOf(group: NotificationDayGroup, entry: NotificationHistoryEntry): string | null {
-	return entry.source ? `${group}:${entry.source}` : null;
+	const identity = entry.group ?? entry.source;
+	return identity ? `${group}:${identity}` : null;
 }
 
 /** Localized kind name, the stack's label when the source names no sender. */
@@ -100,16 +104,19 @@ function stackLabelOf(entry: NotificationHistoryEntry): string {
 		if (feature === "compaction") return t("shell.notificationSourceCompaction");
 		return kindLabelOf(entry);
 	}
+	// A scheduled run's source is `cron:<task>:<run>`: the tail is an id, not a
+	// name. The sender is the origin itself, which is what the reader calls it.
+	if (head === "cron") return t("shell.notificationOriginCron");
 	return kindLabelOf(entry);
 }
 
 /**
- * Flatten one day into rows, collapsing notes that share a source.
+ * Flatten one day into rows, collapsing notes that share a grouping identity.
  *
  * A collapsed stack renders as its NEWEST note (the head) with a count; opening
- * it pushes the rest underneath as children. A note without a source never
- * stacks — there is nothing to group it by, and guessing would merge unrelated
- * notices.
+ * it pushes the rest underneath as children. A note with neither a `group` nor
+ * a source never stacks — there is nothing to group it by, and guessing would
+ * merge unrelated notices.
  */
 function stackRows(
 	group: NotificationDayGroup,

@@ -75,3 +75,62 @@ describe("task-center selection", () => {
 		expect(host!.querySelector(".gui-scheduled-detail-title")?.textContent).toBe("Alpha");
 	});
 });
+
+describe("the task detail", () => {
+	test("shows what the last run said", async () => {
+		// The daemon records the run's last words on the task; without a reader
+		// here the only place to find them was the run's conversation.
+		const said = {
+			...task("t1", "Morning queue check"),
+			state: {
+				createdAt: Date.now(),
+				lastStatus: "success" as const,
+				lastRunAt: Date.now() - 60_000,
+				lastResult: "queue is empty",
+			},
+		};
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "cron.list") return { tasks: [said], runs: [] };
+				if (method === "cron.runs") return { runs: [] };
+				return {};
+			},
+		};
+		mount(
+			createElement(ScheduledTasksPage, {
+				rpc: rpc as never,
+				onBack: () => {},
+				initialTaskId: "t1",
+			}),
+		);
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		expect(host!.textContent).toContain("queue is empty");
+	});
+
+	test("shows no result block for a task whose run said nothing", async () => {
+		const silent = {
+			...task("t2", "Quiet"),
+			state: { createdAt: Date.now(), lastStatus: "success" as const, lastRunAt: Date.now() },
+		};
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "cron.list") return { tasks: [silent], runs: [] };
+				if (method === "cron.runs") return { runs: [] };
+				return {};
+			},
+		};
+		mount(
+			createElement(ScheduledTasksPage, {
+				rpc: rpc as never,
+				onBack: () => {},
+				initialTaskId: "t2",
+			}),
+		);
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		expect(host!.textContent).not.toContain("Last result");
+	});
+});

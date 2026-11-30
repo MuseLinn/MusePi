@@ -157,6 +157,7 @@ import {
 } from "./lib/connection/targets";
 import { useHostCatalog } from "./lib/connection/use-host-catalog";
 import { defaultWslRunner } from "./lib/connection/wsl";
+import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
 import {
 	daemonMethodProbeParams,
 	isMissingDaemonExtensionError,
@@ -182,7 +183,7 @@ import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "./lib/rpc";
-import { isSettledRun, scheduledRunNote } from "./lib/scheduled-note";
+import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
@@ -1384,20 +1385,15 @@ function AppInner(): ReactNode {
 	// open while switching to the session that produced it.
 	const [notificationsOpen, setNotificationsOpen] = useState(false);
 	// Cron-run notifications: poll cron.list while the app is up; a run that
-	// finishes fires the standard completion/error notification + pet bubble,
-	// and the sidebar 定时任务 button glows for a while (visible without any
-	// notification permission).
+	// settles leaves a note in the notification center and a pet bubble, and the
+	// sidebar 定时任务 button glows for a while (visible without any notification
+	// permission).
 	const [cronGlow, setCronGlow] = useState(false);
-	const cronNotifiedRef = useRef<Set<string>>(new Set());
+	const cronSeenAtRef = useRef<number | undefined>(readCronSeenAt());
 	const cronGlowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
-		// First poll is a baseline: cron.list returns up to 20 historical runs,
-		// and toasting them replays stale failures on every app start. Terminal
-		// runs are seeded into the notified set without dispatching; in-flight
-		// runs stay unseeded so their terminal transition still notifies.
-		let cronBaselineDone = false;
 		const poll = (): void => {
 			void rpc
 				.request<{
@@ -1407,6 +1403,7 @@ function AppInner(): ReactNode {
 						taskId: string;
 						status: string;
 						startedAt: number;
+						finishedAt?: number;
 						error?: string;
 						/** What the run last said, recorded by the daemon. */
 						summary?: string;
@@ -1416,15 +1413,18 @@ function AppInner(): ReactNode {
 				}>("cron.list", {})
 				.then(res => {
 					if (!alive) return;
-					const baseline = !cronBaselineDone;
-					cronBaselineDone = true;
+					// The mark is persisted, so a run that settled while the app was
+					// closed is still news on the next launch — once per task, since
+					// several runs of one routine share a deck. The first observation
+					// of a profile adopts what is already there instead of replaying it.
+					const observation = observeCronRuns(res?.runs ?? [], cronSeenAtRef.current, Date.now());
+					cronSeenAtRef.current = observation.mark;
+					saveCronSeenAt(observation.mark);
+					if (observation.fresh.length === 0) return;
 					// Notify with the task's NAME, not its id — "cron-abc finished"
 					// tells the user nothing.
 					const nameById = new Map((res?.tasks ?? []).map(t => [t.id, t.name]));
-					for (const run of res?.runs ?? []) {
-						if (!isSettledRun(run.status) || cronNotifiedRef.current.has(run.id)) continue;
-						cronNotifiedRef.current.add(run.id);
-						if (baseline) continue;
+					for (const run of observation.fresh) {
 						const taskName = nameById.get(run.taskId) ?? run.taskId ?? t("settings.scheduledTasks");
 						// One note per run, not the shared "completion" toast: the note
 						// says which routine ran and what it said, groups by task, and
@@ -1438,7 +1438,9 @@ function AppInner(): ReactNode {
 								error: run.error,
 								summary: run.summary,
 								sessionId: run.sessionId,
-								fallbackTitle: t("settings.scheduledTasks"),
+								// A title, not a place: an unnamed task's note reads
+								// "Scheduled task", the same word the origin filter uses.
+								fallbackTitle: t("shell.notificationOriginCron"),
 								fallbackBody: t("tools.scheduledTasksCompleted"),
 							}),
 						);
@@ -1447,11 +1449,11 @@ function AppInner(): ReactNode {
 						} else {
 							dispatchCompanionActivity("completed", `${t("tools.scheduledTasksCompleted")}: ${taskName}`);
 						}
-						// Glow the sidebar 定时任务 button for 20s.
-						setCronGlow(true);
-						if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
-						cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);
 					}
+					// Glow the sidebar 定时任务 button for 20s.
+					setCronGlow(true);
+					if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
+					cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);
 				})
 				.catch(() => {});
 		};

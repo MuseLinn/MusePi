@@ -63,6 +63,8 @@ interface CronTask {
 		lastStatus?: "idle" | "running" | "success" | "error";
 		lastError?: string;
 		lastSessionId?: string;
+		/** What the most recent run last said, recorded by the daemon. */
+		lastResult?: string;
 		nextRunAt?: number;
 	};
 }
@@ -548,6 +550,17 @@ export function ScheduledTasksPage({
 											{t("settings.scheduledLastError")}
 										</span>
 										<p className="gui-scheduled-detail-error-text">{selected.state.lastError}</p>
+									</div>
+								)}
+								{/* What the routine said last, so the answer is readable here
+								 * instead of only in its conversation. Absent when the run
+								 * ended on a tool call — then there is nothing to quote. */}
+								{selected.state.lastResult && (
+									<div className="gui-scheduled-detail-prompt">
+										<span className="gui-scheduled-detail-status-key">
+											{t("settings.scheduledLastResult")}
+										</span>
+										<p className="gui-scheduled-detail-prompt-text">{selected.state.lastResult}</p>
 									</div>
 								)}
 								<div className="gui-scheduled-detail-enabled">

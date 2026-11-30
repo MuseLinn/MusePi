@@ -156,3 +156,29 @@ describe("a scheduled run records what it did", () => {
 		expect(task?.state.lastResult).toBeUndefined();
 	});
 });
+
+describe("the read whitelist", () => {
+	test("a restart keeps the last result instead of dropping it", async () => {
+		// `sanitizeCronTask` is what a reload reads through; a field missing from
+		// it survives in the file and vanishes on the next launch, which is the
+		// silent half of every whitelist omission.
+		const { loadCronTasks, saveCronTasks } = await import("../../src/daemon/crons");
+		saveCronTasks([
+			{
+				id: "kept",
+				name: "kept",
+				enabled: true,
+				schedule: { kind: "daily", time: "09:00" },
+				prompt: "check the queue",
+				cwd: process.cwd(),
+				state: {
+					createdAt: Date.now(),
+					lastStatus: "success",
+					lastResult: "queue is empty",
+				},
+			},
+		]);
+		const [task] = loadCronTasks();
+		expect(task?.state.lastResult).toBe("queue is empty");
+	});
+});

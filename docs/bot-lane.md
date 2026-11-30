@@ -328,7 +328,7 @@ The `schedule_task` tool defaults to `target: "this_chat"`: "check the queue eve
 
 The task center's editor exposes the same choice as a "Results go to" field below the working folder. It offers `new_once` and `new`, and adds `session` only for a task already pinned to one: while a task is being created the editor does not know which chat is open, so offering "this conversation" there would write a destination it cannot name. A destination picked in the editor is written through `mergeCronTask` like every other field, so it crosses the same read paths.
 
-A finished run keeps its own headline: the daemon records the last text the run produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), and the next run clears it before starting. That text is what the notification's body is; the conversation keeps the whole turn.
+A finished run keeps its own headline: the daemon records the last text the run produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), and the next run clears it before starting. That text is what the notification's body is, and the task's detail shows it as 上次结果; the conversation keeps the whole turn.
 
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 

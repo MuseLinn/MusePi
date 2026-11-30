@@ -1200,6 +1200,7 @@ export const settings = {
 	"settings.scheduledDateFull": "{year}年{month}月{day}日",
 	"settings.scheduledNextRun": "{month}月{day}日 {time}",
 	"settings.scheduledLastError": "失败原因",
+	"settings.scheduledLastResult": "上次结果",
 	"settings.taskRunHistory": "运行历史",
 	"settings.scheduledTzLocal": "主机时区",
 	"settings.scheduledTasks": "任务中心",
