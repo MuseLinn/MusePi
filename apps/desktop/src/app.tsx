@@ -1,5 +1,6 @@
 import {
 	getLocaleSnapshot,
+	isSessionArchived,
 	setLocale,
 	setPromptSuggestion,
 	subscribeLocale,
@@ -1547,7 +1548,13 @@ function AppInner(): ReactNode {
 		// A note that names its conversation opens THAT one. The shell owns which
 		// session is focused, so the bell hands the id over rather than switching
 		// by itself.
+		//
+		// Archiving is a local list edit, not a deletion: an archived session still
+		// exists, so opening it from a note has to lift the archive first. Without
+		// that the jump appears to do nothing, because the sidebar keeps the row
+		// out of sight.
 		const unsubscribeNoticeSession = subscribeNotificationSessionRequest(sessionId => {
+			if (isSessionArchived(sessionId)) unarchiveSession(sessionId);
 			void openSessionRef.current(sessionId);
 		});
 		return () => {
