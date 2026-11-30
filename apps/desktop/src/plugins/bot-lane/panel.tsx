@@ -7,7 +7,7 @@ import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
-import { RoomSettingsDialog } from "./room-settings";
+import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
 
 /**
@@ -1192,17 +1192,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					/>
 				</div>
 			)}
-			<RoomSettingsDialog
-				rpc={rpc ?? null}
-				room={roomSettingsFor}
-				open={roomSettingsFor !== null}
-				onClose={() => setRoomSettingsFor(null)}
-				onSaved={next => {
-					// The list is polled; apply the room's own write here so the row
-					// does not lag behind the dialog that just closed.
-					setGroups(previous => previous.map(group => (group.id === next.id ? { ...group, ...next } : group)));
-				}}
-			/>
+			{roomSettingsFor !== null ? (
+				<RoomSettingsPane
+					rpc={rpc ?? null}
+					room={roomSettingsFor}
+					onClose={() => setRoomSettingsFor(null)}
+					onSaved={next => {
+						// The list is polled; apply the room's own write here so the row
+						// does not lag behind the dialog that just closed.
+						setGroups(previous => previous.map(group => (group.id === next.id ? { ...group, ...next } : group)));
+					}}
+				/>
+			) : null}
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}

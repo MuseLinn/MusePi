@@ -8,7 +8,7 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { RoomSettingsDialog } from "../../src/plugins/bot-lane/room-settings";
+import { RoomSettingsPane } from "../../src/plugins/bot-lane/room-settings";
 
 const room = {
 	id: "design",
@@ -23,9 +23,20 @@ const room = {
 	responder: { kind: "member" as const, botId: "hagen" },
 };
 
+// The pane fills its slot the way the chat surface's right-panel row gives it
+// one: no dialog frame, no backdrop, a 288px column beside the conversation.
 const host = (
-	<div style={{ width: 900, height: 760, background: "var(--color-background)" } as CSSProperties}>
-		<RoomSettingsDialog rpc={{ request: async () => room } as never} room={room} open onClose={() => {}} />
+	<div
+		style={{
+			display: "flex",
+			justifyContent: "flex-end",
+			width: 760,
+			height: 720,
+			background: "var(--color-background)",
+			padding: 12,
+		} as CSSProperties}
+	>
+		<RoomSettingsPane rpc={{ request: async () => room } as never} room={room} onClose={() => {}} />
 	</div>
 );
 
@@ -35,14 +46,14 @@ const scenarios = {
 			await mount(host, root);
 		},
 		async measure(body: ParentNode) {
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings");
+			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
 			const rules = dialog ? [...dialog.querySelectorAll<HTMLElement>("[data-rule]")] : [];
 			const selected = rules.find(rule => rule.getAttribute("aria-checked") === "true");
 			const picker = dialog?.querySelector<HTMLSelectElement>("select");
 			return {
 				elements: {
 					dialog: readElement(dialog),
-					notice: readElement(dialog?.querySelector(".gui-bot-settings-textarea") ?? null),
+					notice: readElement(dialog?.querySelector(".gui-room-settings-textarea") ?? null),
 					firstRule: readElement(rules[0] ?? null),
 				},
 				rules: rules.map(rule => rule.dataset.rule ?? ""),
@@ -50,7 +61,8 @@ const scenarios = {
 				// The member rule names a bot, so a picker must be present with the
 				// room's own members as its options.
 				pickerOptions: picker ? [...picker.options].map(option => option.value) : [],
-				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-bot-settings-textarea")?.value ?? "").slice(0, 12),
+				pickerHeight: picker ? Math.round(picker.getBoundingClientRect().height) : 0,
+				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-room-settings-textarea")?.value ?? "").slice(0, 12),
 			};
 		},
 		expect: {

@@ -1,18 +1,19 @@
 /**
- * A room's settings — the fields the lane's menu can reach.
+ * A room's settings, as a RIGHT PANE — not a dialog.
  *
- * The lane lists rooms by name and preview, so everything a room also holds has
- * no place in a 260px column: the shared notice every member reads before
- * speaking, and the rule that decides who answers. Without this dialog those
- * were creatable only at creation time and unchangeable afterwards.
+ * Both references present room settings in a side panel that stays open beside
+ * the conversation (OpenMausBot's `RoomPanel`, DS Bot's 320px details pane),
+ * and the shape matters: a room's settings are something you glance at and
+ * change while the conversation is still on screen. A modal covers the very
+ * thing you are configuring, and every field becomes a round trip.
  *
- * Writes follow the same whole-identity rule as a bot's: read `group.get`,
- * spread it, change one field. `group.upsert` REPLACES the record, so a partial
- * write would drop the member list.
+ * Layout follows the reference: a hero (the members' faces, the room's name and
+ * member count), then the room's own fields — notice, who answers — as flat
+ * rows. No tabs: three fields in two tabs is chrome for the sake of symmetry.
  */
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { DialogFrame } from "../../components/DialogFrame";
+import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
@@ -35,7 +36,6 @@ export interface RoomSettingsValue {
 	pinned?: boolean;
 }
 
-/** Which rule is selected, keyed by its kind — `member` and `auto` carry a bot. */
 type ResponderKind = Responder["kind"];
 
 function errorText(error: unknown): string {
@@ -65,21 +65,25 @@ export function responderFor(kind: ResponderKind, members: readonly { id: string
 		case "auto":
 			return fallbackBotId ? { kind: "auto", fallbackBotId } : { kind: "auto" };
 		default:
-			// `member` needs an address; the first member is the default answer.
 			return { kind: "member", botId: fallback ?? "" };
 	}
 }
 
-export function RoomSettingsDialog({
+/**
+ * The room's settings pane.
+ *
+ * Rendered INSIDE the chat surface's right-panel row, so it must be a column
+ * that fills its slot — no fixed width of its own, no backdrop, and a close
+ * affordance in its own header because there is no modal to dismiss.
+ */
+export function RoomSettingsPane({
 	rpc,
 	room,
-	open,
 	onClose,
 	onSaved,
 }: {
 	rpc: Rpc | null;
 	room: RoomSettingsValue | null;
-	open: boolean;
 	onClose(): void;
 	onSaved?(next: RoomSettingsValue): void;
 }): ReactNode {
@@ -88,8 +92,6 @@ export function RoomSettingsDialog({
 	const [responder, setResponder] = useState<Responder>(room?.responder ?? { kind: "member", botId: "" });
 	const [busy, setBusy] = useState(false);
 
-	// Re-seed on the room, not on `open`: a dialog that keeps the previous room's
-	// values while animating in writes them to the wrong room on save.
 	useEffect(() => {
 		setName(room?.name ?? "");
 		setBulletin(room?.bulletin ?? "");
@@ -115,25 +117,19 @@ export function RoomSettingsDialog({
 		}
 		setBusy(true);
 		try {
-			// Read first, then write the whole identity: the room's members are
-			// not on this form, and an upsert would otherwise clear them.
+			// Read first, then write the whole identity: the room's members are not
+			// on this form, and an upsert would otherwise clear them.
 			const current = await rpc.request<RoomSettingsValue | null>("group.get", { id: room.id });
 			if (current === null) throw new Error(`group.get returned no room for "${room.id}"`);
-			const next: RoomSettingsValue = {
-				...current,
-				name: trimmed,
-				bulletin,
-				responder,
-			};
+			const next: RoomSettingsValue = { ...current, name: trimmed, bulletin, responder };
 			await rpc.request("group.upsert", next);
 			onSaved?.(next);
-			onClose();
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, room, busy, name, bulletin, responder, onSaved, onClose]);
+	}, [rpc, room, busy, name, bulletin, responder, onSaved]);
 
 	const kinds: Array<{ kind: ResponderKind; label: string; hint: string }> = [
 		{ kind: "member", label: t("agents.groupsRuleMember"), hint: t("agents.groupsRuleMemberHint") },
@@ -143,71 +139,95 @@ export function RoomSettingsDialog({
 	];
 
 	return (
-		<DialogFrame
-			open={open}
-			onClose={onClose}
-			label={t("agents.groupsSettings")}
-			className="gui-dialog--bot-settings"
-		>
-			<div className="gui-bot-settings">
-				<div className="gui-bot-settings-hero">
-					<span className="gui-bot-settings-who">
-						<span className="gui-bot-settings-name">{name || room?.name || t("agents.groupsSettings")}</span>
-						<span className="gui-bot-settings-sub">
-							{t("agents.groupsMemberCount", { count: String(members.length) })}
-						</span>
+		<aside className="gui-pane-right gui-pane-right--inner gui-room-settings" aria-label={t("agents.groupsSettings")}>
+			{/* The pane's own header: there is no modal to dismiss, so the close
+			 *  control lives here, beside the title the pane is about. */}
+			<div className="gui-room-settings-head">
+				<span className="gui-room-settings-title">{t("agents.groupsSettings")}</span>
+				<button
+					type="button"
+					className="gui-room-settings-close"
+					aria-label={t("settings.close")}
+					onClick={onClose}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							d="M6 6l12 12M18 6L6 18"
+							stroke="currentColor"
+							strokeWidth="1.8"
+							strokeLinecap="round"
+							fill="none"
+						/>
+					</svg>
+				</button>
+			</div>
+
+			<div className="gui-room-settings-body">
+				{/* Hero: the room IS its members, so it opens with their faces and
+				 *  the name, the reference's shape. */}
+				<div className="gui-room-settings-hero">
+					<span className="gui-room-settings-faces" aria-hidden="true">
+						{members.slice(0, 3).map(member => (
+							<span key={member.id} className="gui-room-settings-face">
+								<PunkAvatar size={34} seed={member.id} />
+							</span>
+						))}
+					</span>
+					<span className="gui-room-settings-name">{name || room?.name || t("agents.groupsSettings")}</span>
+					<span className="gui-room-settings-sub">
+						{t("agents.groupsMemberCount", { count: String(members.length) })}
 					</span>
 				</div>
 
-				<label className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.groupsFieldName")}</span>
+				<label className="gui-room-settings-row">
+					<span className="gui-room-settings-label">{t("agents.groupsFieldName")}</span>
 					<input
-						className="gui-bot-settings-input"
+						className="gui-room-settings-input"
 						value={name}
 						onChange={event => setName(event.target.value)}
 						maxLength={60}
 					/>
 				</label>
 
-				<label className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.groupsFieldBulletin")}</span>
+				<label className="gui-room-settings-row">
+					<span className="gui-room-settings-label">{t("agents.groupsFieldBulletin")}</span>
 					<textarea
-						className="gui-bot-settings-textarea"
+						className="gui-room-settings-textarea"
 						value={bulletin}
 						onChange={event => setBulletin(event.target.value)}
 						rows={4}
 						maxLength={4000}
 						placeholder={t("agents.groupsFieldBulletinHint")}
 					/>
-					{/* Every member reads it before speaking: the room's one shared
-					 *  instruction, not a per-member persona. */}
-					<span className="gui-bot-settings-hint">{t("agents.groupsFieldBulletinNote")}</span>
+					<span className="gui-room-settings-hint">{t("agents.groupsFieldBulletinNote")}</span>
 				</label>
 
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.groupsFieldWho")}</span>
-					<div className="gui-bot-settings-tabs" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
+				{/* Rules as a vertical list: four choices in a 288px pane wrap badly
+				 *  as chips, and the list reads as the room's one setting. */}
+				<div className="gui-room-settings-row">
+					<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
+					<div className="gui-room-settings-rules" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
 						{kinds.map(entry => (
 							<button
 								key={entry.kind}
 								type="button"
 								role="radio"
 								aria-checked={responder.kind === entry.kind}
-								className={`gui-bot-settings-tab${responder.kind === entry.kind ? " gui-bot-settings-tab--active" : ""}`}
+								className={`gui-room-settings-rule${responder.kind === entry.kind ? " gui-room-settings-rule--on" : ""}`}
 								data-rule={entry.kind}
-								title={entry.hint}
 								onClick={() => setResponder(responderFor(entry.kind, members, responder))}
 							>
-								{entry.label}
+								<span className="gui-room-settings-rule-mark" aria-hidden="true" />
+								<span className="gui-room-settings-rule-copy">
+									<span className="gui-room-settings-rule-label">{entry.label}</span>
+									<span className="gui-room-settings-rule-hint">{entry.hint}</span>
+								</span>
 							</button>
 						))}
 					</div>
-					{/* Which bot, for the two rules that name one. A picker rather than
-					 *  free text: the daemon refuses an id outside the room, and typing
-					 *  one is a way to get that refusal. */}
-					{responder.kind === "member" || responder.kind === "auto" ? (
+					{(responder.kind === "member" || responder.kind === "auto") && (
 						<select
-							className="gui-bot-settings-input"
+							className="gui-room-settings-input"
 							value={responder.kind === "member" ? responder.botId : (responder.fallbackBotId ?? "")}
 							aria-label={t("agents.groupsFieldWhoBot")}
 							onChange={event => {
@@ -225,26 +245,25 @@ export function RoomSettingsDialog({
 								</option>
 							))}
 						</select>
-					) : null}
-					<span className="gui-bot-settings-hint">
-						{kinds.find(entry => entry.kind === responder.kind)?.hint ?? ""}
-					</span>
-				</div>
-
-				<div className="gui-bot-settings-actions">
-					<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
-						{t("settings.cancel")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn-primary"
-						onClick={() => void save()}
-						disabled={busy || !dirty}
-					>
-						{t("settings.confirm")}
-					</button>
+					)}
 				</div>
 			</div>
-		</DialogFrame>
+
+			{/* The actions stay at the pane's foot: a settings pane is read top to
+			 *  bottom, and the commit belongs at the end of that walk. */}
+			<div className="gui-room-settings-actions">
+				<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
+					{t("settings.cancel")}
+				</button>
+				<button
+					type="button"
+					className="gui-btn gui-btn-primary"
+					onClick={() => void save()}
+					disabled={busy || !dirty}
+				>
+					{t("settings.confirm")}
+				</button>
+			</div>
+		</aside>
 	);
 }

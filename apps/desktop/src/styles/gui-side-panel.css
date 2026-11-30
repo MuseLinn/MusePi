@@ -1845,3 +1845,248 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
 }
+
+/* ── A room's settings, as a right pane ─────────────────────────────────
+ * The references put room settings in a side panel that stays open beside the
+ * conversation, not in a modal: the fields are something you glance at while
+ * the room is still on screen. The pane therefore takes the chat surface's own
+ * right-panel geometry (`gui-pane-right--inner`, 288px) and supplies only what
+ * a pane needs beyond it: a head with its own close, a scrolling body, and a
+ * foot that keeps the commit where the walk ends. */
+.gui-room-settings {
+	overflow: clip;
+}
+
+.gui-room-settings-head {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 10px 6px 14px;
+}
+
+.gui-room-settings-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 20px;
+}
+
+.gui-room-settings-close {
+	display: flex;
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-room-settings-close:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-room-settings-close svg {
+	width: 13px;
+	height: 13px;
+}
+
+.gui-room-settings-body {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 14px;
+	/* The body is the scroller: the pane itself must never scroll (its own
+	 * `overflow: clip` exists for that), so every row keeps its natural height
+	 * and the whole column moves. */
+	overflow-y: auto;
+	padding: 4px 14px 14px;
+}
+
+/* Rows keep their natural height inside the scroller; a flex child in an
+ * overflowing column shrinks by default, which is what squashed the picker. */
+.gui-room-settings-body > * {
+	flex-shrink: 0;
+}
+
+/* The hero opens the pane the way the reference's does: the room IS its
+ * members, so it leads with their faces rather than a form field. */
+.gui-room-settings-hero {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: 3px;
+	padding: 4px 0 2px;
+	text-align: center;
+}
+
+.gui-room-settings-faces {
+	display: flex;
+	margin-bottom: 4px;
+}
+
+.gui-room-settings-face {
+	display: flex;
+	width: 34px;
+	height: 34px;
+	flex-shrink: 0;
+	border-radius: var(--radius-md);
+	background: var(--color-surface, var(--color-panel));
+	overflow: hidden;
+}
+
+.gui-room-settings-face img {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-room-settings-face + .gui-room-settings-face {
+	margin-left: -10px;
+}
+
+.gui-room-settings-name {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 22px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-room-settings-sub {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+.gui-room-settings-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-room-settings-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-room-settings-input,
+.gui-room-settings-textarea {
+	width: 100%;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-room-settings-input {
+	height: 30px;
+	flex-shrink: 0;
+	padding: 0 9px;
+}
+
+.gui-room-settings-textarea {
+	padding: 7px 9px;
+	line-height: 19px;
+	resize: vertical;
+}
+
+.gui-room-settings-input:focus-visible,
+.gui-room-settings-textarea:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-settings-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* The rules as a vertical list: four chips wrap badly in 288px, and the list
+ * reads as the room's single most important setting. */
+.gui-room-settings-rules {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-room-settings-rule {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-room-settings-rule:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-room-settings-rule--on {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+
+/* A dot, not a chevron: the list is one choice among four, and a radio mark
+ * says that where a disclosure arrow says "more below". */
+.gui-room-settings-rule-mark {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+	margin-top: 3px;
+	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 45%, transparent);
+	border-radius: 999px;
+}
+
+.gui-room-settings-rule--on .gui-room-settings-rule-mark {
+	border-color: var(--color-accent);
+	background: radial-gradient(circle, var(--color-accent) 0 3px, transparent 3.5px);
+}
+
+.gui-room-settings-rule-copy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-rule-label {
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
+.gui-room-settings-rule-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 15px;
+}
+
+.gui-room-settings-actions {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 8px 14px 12px;
+	border-top: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+}

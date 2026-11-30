@@ -144,7 +144,9 @@ Members run one after another, not in parallel: a room is one timeline, and two 
 
 ### Room settings
 
-A room's name, its shared notice and its answering rule are editable after creation, from the row's menu. The notice is the room's one shared instruction — every member reads it before speaking — which is why it is not folded into any member's persona.
+A room's name, its shared notice and its answering rule are editable after creation, from the row's menu — in a **right pane**, not a dialog. Both references present room settings beside the conversation (OpenMausBot's `RoomPanel`, DS Bot's 320px details pane), and the shape is the point: settings you glance at and change while the room is still on screen. A modal covers the thing being configured and makes every field a round trip.
+
+The pane opens with the room's hero — the members' faces, the name, the member count — then its fields as flat rows, with the four rules as a vertical list rather than chips (four chips wrap badly in 288px). The notice is the room's one shared instruction — every member reads it before speaking — which is why it is not folded into any member's persona.
 
 Saving reads the room first and writes the whole identity, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
 
