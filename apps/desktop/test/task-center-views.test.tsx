@@ -134,3 +134,31 @@ describe("the task detail", () => {
 		expect(host!.textContent).not.toContain("Last result");
 	});
 });
+
+describe("the task editor", () => {
+	test("offers the silent switch beside enabled", async () => {
+		// A routine that reports every run turns the notification center into a
+		// ticker; the switch is where that is turned off, and it must be reachable
+		// without opening the task's conversation.
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "cron.list") return { tasks: [], runs: [] };
+				return {};
+			},
+		};
+		mount(createElement(ScheduledTasksPage, { rpc: rpc as never, onBack: () => {} }));
+		await act(async () => {
+			for (let index = 0; index < 4; index++) await Bun.sleep(10);
+		});
+		await act(async () => {
+			const { emitTaskNavAction } = await import("../src/lib/scheduled-task-nav");
+			emitTaskNavAction({ type: "new" });
+		});
+		await act(async () => {
+			for (let index = 0; index < 6; index++) await Bun.sleep(10);
+		});
+		const labels = Array.from(document.querySelectorAll(".gui-cron-enabled span")).map(node => node.textContent);
+		expect(labels).toContain("Silent");
+		expect(labels).toContain("Enabled");
+	});
+});

@@ -818,6 +818,12 @@
 	border-top: 1px solid rgba(128, 128, 128, 0.15);
 	flex-shrink: 0;
 }
+.gui-cron-form-toggles {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
 .gui-cron-enabled {
 	display: flex;
 	align-items: center;

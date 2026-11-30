@@ -1278,20 +1278,24 @@ function CronEditor({
 				</div>
 			</div>
 			<div className="gui-cron-form-foot">
-				<label className="gui-cron-enabled">
-					<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
-					<span>{t("settings.scheduledEnabled")}</span>
-				</label>
-				{/* A routine that reports every run turns the notification center
-				 *  into a ticker; silencing keeps the run and drops the announcement. */}
-				<label className="gui-cron-enabled" title={t("settings.scheduledSilentHint")}>
-					<input
-						type="checkbox"
-						checked={draft.silent === true}
-						onChange={e => patch({ silent: e.target.checked || undefined })}
-					/>
-					<span>{t("settings.scheduledSilent")}</span>
-				</label>
+				{/* The two switches are one group, not three things spread across the
+				 *  footer: the actions are the other end of the same row. */}
+				<div className="gui-cron-form-toggles">
+					<label className="gui-cron-enabled">
+						<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
+						<span>{t("settings.scheduledEnabled")}</span>
+					</label>
+					{/* A routine that reports every run turns the notification center
+					 *  into a ticker; silencing keeps the run and drops the announcement. */}
+					<label className="gui-cron-enabled" title={t("settings.scheduledSilentHint")}>
+						<input
+							type="checkbox"
+							checked={draft.silent === true}
+							onChange={e => patch({ silent: e.target.checked || undefined })}
+						/>
+						<span>{t("settings.scheduledSilent")}</span>
+					</label>
+				</div>
 				<div className="gui-cron-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel}>
 						{t("settings.cancel")}
