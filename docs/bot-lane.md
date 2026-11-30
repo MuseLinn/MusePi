@@ -150,6 +150,15 @@ The pane opens with the room's hero — the members' faces, the name, the member
 
 Saving reads the room first and writes the whole identity, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
 
+### Membership
+
+The settings pane also manages who is in the room, right after the hero — the room IS who is in it, so that is the first thing to change. Two rules:
+
+- **A current member the roster no longer lists is still shown.** A deleted or stale bot that is still a member must stay removable; dropping it from the list would leave the room holding it forever.
+- **A tick is a draft, not a write.** Membership commits with Save, so the room never sits in a zero-member state — a room with no members cannot route at all.
+
+Saving re-derives a `member` responder whose bot was just removed, so the file never carries a pointer at someone who left.
+
 ### A room's faces
 
 A room's header capsule shows its members as a face stack, and the member count decides the arrangement: one face at full size, two side by side, three in a fan with the middle one raised, and four or more as `3 + N`. The badge is not a fallback — four 22px faces in a 40px slot are three pixels each and carry no identity, where `+5` is information.
