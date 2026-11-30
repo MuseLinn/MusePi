@@ -93,7 +93,6 @@ export const shell = {
 	"shell.notificationOriginArtifact": "Artifact",
 	"shell.notificationOriginFile": "File",
 	"shell.notificationOriginVoice": "Voice",
-	"shell.notificationOriginPet": "Companion",
 	"shell.notificationOriginApp": "App",
 	"shell.notificationOriginUpdate": "Update",
 	"shell.notificationPriorityCritical": "Critical",

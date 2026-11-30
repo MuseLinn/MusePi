@@ -91,7 +91,6 @@ export const shell = {
 	"shell.notificationOriginArtifact": "产物",
 	"shell.notificationOriginFile": "文件",
 	"shell.notificationOriginVoice": "语音",
-	"shell.notificationOriginPet": "桌宠",
 	"shell.notificationOriginApp": "应用",
 	"shell.notificationOriginUpdate": "更新",
 	"shell.notificationPriorityCritical": "紧急",

@@ -99,7 +99,6 @@ describe("origin axis", () => {
 	test("the dedupe prefix names the origin every producer already writes", () => {
 		expect(originFromKey("session:retry")).toBe("session");
 		expect(originFromKey("connector:github:outcome")).toBe("connector");
-		expect(originFromKey("pet:file-upload")).toBe("pet");
 		expect(originFromKey("craon:x")).toBe("session"); // unknown → the fallback
 	});
 
@@ -107,6 +106,9 @@ describe("origin axis", () => {
 		// These name a feature, not a category, so they must not become origins.
 		expect(originFromKey("notice:reload-failed")).toBe("app");
 		expect(originFromKey("capability-center:install")).toBe("app");
+		// The companion's upload failure keys on `pet:`, but the companion is not
+		// a notification source: it has its own bubble window for its activity.
+		expect(originFromKey("pet:file-upload")).toBe("app");
 		expect(originFromKey("dictation:off")).toBe("voice");
 		expect(originFromKey("mcp:server")).toBe("connector");
 	});

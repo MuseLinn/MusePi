@@ -69,7 +69,6 @@ const ORIGIN_LABEL: Record<NotificationOrigin, () => string> = {
 	artifact: () => t("shell.notificationOriginArtifact"),
 	file: () => t("shell.notificationOriginFile"),
 	voice: () => t("shell.notificationOriginVoice"),
-	pet: () => t("shell.notificationOriginPet"),
 	app: () => t("shell.notificationOriginApp"),
 	update: () => t("shell.notificationOriginUpdate"),
 };
@@ -103,8 +102,6 @@ export function originIcon(origin: NotificationOrigin): IconName {
 			return "file-text";
 		case "voice":
 			return "mic";
-		case "pet":
-			return "heart";
 		case "update":
 			return "download";
 		case "app":

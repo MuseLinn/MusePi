@@ -20,7 +20,6 @@ export const NOTIFICATION_ORIGINS = [
 	"artifact",
 	"file",
 	"voice",
-	"pet",
 	"app",
 	"update",
 ] as const;
@@ -46,10 +45,16 @@ export function isNotificationSeverity(value: unknown): value is NotificationSev
 /**
  * Recover the origin from the dedupe prefix every producer already writes.
  *
- * 54 call sites raise toasts and most never passed an origin, but their keys
- * already carry it (`session:retry`, `connector:<id>:outcome`, `pet:file-upload`).
- * Reading the prefix is what lets one migration cover them instead of editing
- * every call site and still missing the ones that pass no key at all.
+ * Most call sites never passed an origin, but their keys already carry it
+ * (`session:retry`, `connector:<id>:outcome`). Reading the prefix is what lets
+ * one migration cover them instead of editing every call site and still
+ * missing the ones that pass no key at all.
+ *
+ * A prefix that names an INTERNAL channel is not an origin. `pet:` is the
+ * companion's file-upload dedupe key; the note it raises is an ordinary
+ * app-level failure, and the companion shows its own activity cards in its own
+ * window — surfacing "desktop pet" as a notification source would invent a
+ * category no reader asked a question about.
  *
  * A key that carries no origin (`message:<body>`, a bare session id, a caller's
  * own opaque tag) falls back to `session`: a note the app raises about its own
@@ -74,6 +79,10 @@ export function originFromKey(key: string | undefined, fallback: NotificationOri
 		case "dictation":
 		case "voice":
 			return "voice";
+		// `pet:` keys the companion's own upload failure, not a notification
+		// source; the companion has its own bubble window for its activity.
+		case "pet":
+			return "app";
 		case "archive":
 			return "session";
 		case "mcp":
