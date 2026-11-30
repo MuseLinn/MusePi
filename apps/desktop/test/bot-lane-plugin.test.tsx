@@ -172,7 +172,7 @@ describe("bot-lane plugin", () => {
 		const pluginRoot = path.join(root, "plugins", "bot-lane");
 		try {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
-			for (const file of ["index.ts", "panel.tsx", "settings.tsx", "package.json"]) {
+			for (const file of ["index.ts", "panel.tsx", "settings.tsx", "room-settings.tsx", "package.json"]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
 			}
 			const { manifestPath } = await buildPlugins({

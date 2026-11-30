@@ -7,6 +7,7 @@ import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
+import { RoomSettingsDialog } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
 
 /**
@@ -288,6 +289,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
 	/** The rooms this lane shows, read on the same poll as the bots. */
 	const [groups, setGroups] = useState<GroupRow[]>([]);
+	/** The room whose settings dialog is open; null when closed. */
+	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
 	/** Set once the panel has chosen a default, so a later poll that briefly
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
@@ -1189,6 +1192,17 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					/>
 				</div>
 			)}
+			<RoomSettingsDialog
+				rpc={rpc ?? null}
+				room={roomSettingsFor}
+				open={roomSettingsFor !== null}
+				onClose={() => setRoomSettingsFor(null)}
+				onSaved={next => {
+					// The list is polled; apply the room's own write here so the row
+					// does not lag behind the dialog that just closed.
+					setGroups(previous => previous.map(group => (group.id === next.id ? { ...group, ...next } : group)));
+				}}
+			/>
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
@@ -1197,7 +1211,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				onSaved={identity => {
 					// The list is polled, so the dialog's own write is applied here
 					// to avoid a visible lag before the row catches up.
-					setBots(previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null);
+					setBots(
+						previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null,
+					);
 				}}
 			/>
 			{/* One menu for the lane, portal-placed by the host's floating-menu
@@ -1292,6 +1308,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									}}
 								>
 									{t("agents.groupsOpen")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-settings"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										setRoomSettingsFor(target);
+									}}
+								>
+									{t("agents.groupsSettings")}
 								</button>
 								<div className="gui-bot-menu-sep" />
 								<button

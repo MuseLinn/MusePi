@@ -1,0 +1,61 @@
+import "./happy-dom-shim";
+import { describe, expect, it } from "bun:test";
+import { type RoomSettingsValue, responderFor, withRoomChange } from "../src/plugins/bot-lane/room-settings";
+
+/**
+ * The room settings' two decisions worth pinning: a write must keep the parts
+ * of the room the form never shows, and a rule change must resolve to a
+ * responder the daemon will accept.
+ */
+
+const room: RoomSettingsValue = {
+	id: "design",
+	name: "设计组",
+	memberIds: ["hagen", "leo"],
+	members: [
+		{ id: "hagen", name: "Hagen" },
+		{ id: "leo", name: "Leo" },
+	],
+	bulletin: "只在工作日回",
+	responder: { kind: "member", botId: "hagen" },
+};
+
+describe("withRoomChange", () => {
+	it("keeps the members and the rest of the room when one field changes", () => {
+		// `group.upsert` replaces the record: a write that projected the form's
+		// fields would clear `memberIds`, and a room without members cannot route.
+		const next = withRoomChange(room, { name: "新名字" });
+		expect(next.memberIds).toEqual(["hagen", "leo"]);
+		expect(next.bulletin).toBe("只在工作日回");
+		expect(next.name).toBe("新名字");
+	});
+});
+
+describe("responderFor", () => {
+	const members = room.members ?? [];
+
+	it("names the first member when switching to a rule that needs a bot", () => {
+		// A `member` rule without an address is refused by the daemon, so the
+		// switch must produce one.
+		expect(responderFor("member", members, { kind: "everyone" })).toEqual({ kind: "member", botId: "hagen" });
+	});
+
+	it("keeps the bot the room already had", () => {
+		expect(responderFor("member", members, { kind: "member", botId: "leo" })).toEqual({
+			kind: "member",
+			botId: "leo",
+		});
+	});
+
+	it("carries the fallback into `auto`, because that is what answers on a miss", () => {
+		expect(responderFor("auto", members, { kind: "member", botId: "leo" })).toEqual({
+			kind: "auto",
+			fallbackBotId: "leo",
+		});
+	});
+
+	it("needs no address for the two rules that name nobody", () => {
+		expect(responderFor("everyone", members)).toEqual({ kind: "everyone" });
+		expect(responderFor("mentions", members)).toEqual({ kind: "mentions" });
+	});
+});
