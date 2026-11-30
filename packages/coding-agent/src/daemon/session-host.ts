@@ -2055,8 +2055,13 @@ export class DaemonSessionHost {
 		// The room's own session is the model host: its registry and credentials
 		// are already resolved, and a decision is one prompt — no session of its
 		// own is worth minting for it.
+		// The endpoint comes from the room's own settings so a configured gateway
+		// is what this machine uses; the key stays on the environment, because it
+		// is a credential and the settings file is plain text.
+		const settings = this.#settingsForGroupRoom(input.group.id);
 		const decider = groupDecider(process.env, {
 			model: prompt => this.#decideWithRoomModel(prompt, input.group.id),
+			...(settings ? { endpoint: settings } : {}),
 		});
 		if (!decider) return null;
 		return decider.chooseResponder(input);
@@ -2070,6 +2075,16 @@ export class DaemonSessionHost {
 	 * reason to create one (creating a session to decide who answers the first
 	 * message would open the room before the message does).
 	 */
+	/** The configured decision endpoint, read from the room's own session. */
+	#settingsForGroupRoom(groupId: string): string | undefined {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return undefined;
+		const live = this.get(sessionId);
+		const settings = live?.agentSession?.settings as { get?: (key: string) => unknown } | undefined;
+		const value = settings?.get?.("groups.deciderEndpoint");
+		return typeof value === "string" && value.trim() ? value.trim() : undefined;
+	}
+
 	async #decideWithRoomModel(prompt: string, groupId: string): Promise<string | null> {
 		const sessionId = this.findGroupSession(groupId);
 		if (!sessionId) return null;

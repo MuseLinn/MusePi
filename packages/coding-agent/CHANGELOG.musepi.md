@@ -6,6 +6,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **决策网关可以直接在设置里填**：`groups.deciderEndpoint` 此前只有一个设置项、没有任何读取方——填了也不会生效。现在它真的会被用到，并且优先于环境变量（在那里设过的人期望这台机器用它，而不是 shell 里恰好导出的值）；密钥仍从环境变量读，因为凭证不该写进纯文本的设置文件。设置页的说明也把这一点写清楚了。
+  - EN: A decision gateway can be set in the app now. `groups.deciderEndpoint` used to be a setting with no reader — filling it in changed nothing. It is honoured now, and it wins over the environment variable, because someone who set it on that screen expects this machine to use it rather than whatever the shell exported. The key still comes from the environment, because a credential does not belong in a plain-text settings file; the settings description says so.
 - **私聊改在 bot 自己的对话里发起**：此前私聊显示在左侧的 bot 列表里，和群聊并列——但两个人的对话不是一个舰队成员，参考客户端也是把它做成对话里的一个按钮。现在 bot 自己的聊天头上有一个「和另一个 bot 私聊」的入口，选一个对方就打开这一对的共享对话；同一对人无论从谁那边发起都落在同一条时间线上。左侧列表只列真正的群聊。
   - EN: A private chat now starts inside a bot's own conversation. It used to appear in the left bot list beside the groups, but a two-person chat is not a fleet member — the reference clients make it a button inside the conversation. A bot's own chat now carries a "private chat with another bot" entry; picking a peer opens the pair's shared conversation, and the same pair lands on one timeline whichever side starts it. The left list only lists real groups.
 - **群聊能真的对话了，bot 之间也能私聊**：此前群聊只能建、能列出、能算出该谁回答，但发一句话没有人真的回。现在一句话会先写进房间的时间线，再由被选中的 bot 在自己的会话里跑一轮，把回答写回房间——所以每个 bot 还是用自己的名字、性格和模型说话，房间只是大家共同看到的那一段。成员逐个回答而不是同时，因为两条回复同时写会互相穿插；一个 bot 失败不会让房间失去其他人的回答。bot 之间的一对一私聊不是新东西，就是只有两个成员、标了私聊的房间，路由固定为「对方回答」，不需要任何规则。

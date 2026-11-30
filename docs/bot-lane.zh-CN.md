@@ -156,7 +156,7 @@ lang: zh-CN
 
 ### 决策服务
 
-`MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` 指向一个网关；`MUSEPI_DECIDER_API` 选 `systemone`（JEV 自有格式）或 `decisions`（OpenAI Decisions），`MUSEPI_DECIDER_MODEL` 指定模型。密钥永远不会以明文 `http` 发给远端主机。
+网关可以在设置里配（`groups.deciderEndpoint`），也可以在环境变量里配（`MUSEPI_DECIDER_URL`）；设置里的优先，因为在那里设过的人期望这台机器用它，而不是 shell 恰好导出的值。密钥两种情况下都由 `MUSEPI_DECIDER_KEY` 提供——凭证不该写进纯文本的设置文件——`MUSEPI_DECIDER_API` 选 `systemone`（JEV 自有格式）或 `decisions`（OpenAI Decisions）。密钥永远不会以明文 `http` 发给远端主机；回环地址的 `http` 允许，因为密钥没有离开这台机器。
 
 普通模型也能做决策，而且这是多数房间实际走的路径：`groups.deciderModel` 指定一个，留空则用房间自己的模型。那是一次受约束的 `completeSimple` 调用——「只回一个成员 id」——不额外花钱，因为它走应用已经在用的 provider 栈。任何读得懂房间语言的模型都能路由，所以 `auto` 在全新安装、没有配置网关时就能用。
 

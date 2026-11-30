@@ -155,7 +155,7 @@ A stored responder that points at someone who has since left the room is re-reso
 
 ### The decision service
 
-`MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` point at a gateway; `MUSEPI_DECIDER_API` selects `systemone` (Jev's own body) or `decisions` (OpenAI Decisions), and `MUSEPI_DECIDER_MODEL` names the model. A key is never sent over plain `http` to a remote host.
+A gateway can be configured in settings (`groups.deciderEndpoint`) or on the environment (`MUSEPI_DECIDER_URL`); the settings value wins, because a person who set it on that screen expects this machine to use it rather than whatever the shell exported. `MUSEPI_DECIDER_KEY` supplies the credential either way — a secret does not belong in a plain-text settings file — and `MUSEPI_DECIDER_API` selects `systemone` (Jev's own body) or `decisions` (OpenAI Decisions). A key is never sent over plain `http` to a remote host; loopback `http` is allowed, because the key never leaves the machine.
 
 A plain model can decide too, and that is the path most rooms take: `groups.deciderModel` names one, and with it empty the room's own model is asked instead. It is one constrained `completeSimple` call — "reply with one member id and nothing else" — which costs nothing extra because it runs through the provider stack the app already uses. Any model that reads the room's language can route, so `auto` works on a fresh install with no gateway configured.
 

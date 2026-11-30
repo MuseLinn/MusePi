@@ -190,11 +190,19 @@ export function modelDecider(complete: (prompt: string) => Promise<string | null
  */
 export function groupDecider(
 	env: NodeJS.ProcessEnv = process.env,
-	options: { model?: (prompt: string) => Promise<string | null> } = {},
+	options: {
+		model?: (prompt: string) => Promise<string | null>;
+		/** A gateway URL from settings. Configured in the app, so it wins over the
+		 *  environment: a person who set it on this screen expects THIS machine to
+		 *  use it, not whatever the shell happened to export. */
+		endpoint?: string;
+		/** A key for that endpoint, from the secret store. */
+		key?: string;
+	} = {},
 ): GroupDecider | null {
-	const endpoint = env.MUSEPI_DECIDER_URL?.trim();
+	const endpoint = options.endpoint?.trim() || env.MUSEPI_DECIDER_URL?.trim();
 	if (endpoint) {
-		const key = env.MUSEPI_DECIDER_KEY?.trim() ?? "";
+		const key = options.key?.trim() || (env.MUSEPI_DECIDER_KEY?.trim() ?? "");
 		if (key) {
 			let url: URL;
 			try {

@@ -615,7 +615,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Groups",
 			label: "Room decision endpoint",
 			description:
-				"Optional gateway speaking JEV /systemone or OpenAI /decisions. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
+				"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
 		},
 	},
 	"prewalk.enabled": {

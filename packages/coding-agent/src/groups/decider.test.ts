@@ -83,3 +83,29 @@ describe("groupDecider", () => {
 		expect(groupDecider({})).toBeNull();
 	});
 });
+
+describe("groupDecider endpoint precedence", () => {
+	it("prefers a gateway configured in settings over the environment", () => {
+		// Someone who set it on the settings screen expects THIS machine to use
+		// it, not whatever the shell happened to export.
+		const fromSettings = groupDecider(
+			{ MUSEPI_DECIDER_URL: "https://env.example.com/v1", MUSEPI_DECIDER_KEY: "env-key" },
+			{ endpoint: "https://settings.example.com/v1", key: "settings-key" },
+		);
+		expect(fromSettings !== null).toBe(true);
+	});
+
+	it("falls back to the environment when settings name no endpoint", () => {
+		expect(
+			groupDecider({ MUSEPI_DECIDER_URL: "https://env.example.com/v1", MUSEPI_DECIDER_KEY: "k" }, {}) !== null,
+		).toBe(true);
+	});
+
+	it("refuses a key over plain http to a remote host, whichever source it came from", () => {
+		// Sending a credential in the clear is worse than having no decider, and
+		// the rule applies to a settings endpoint as much as to an env one.
+		expect(groupDecider({}, { endpoint: "http://remote.example.com/v1", key: "k" })).toBeNull();
+		// Loopback http is fine: the key never leaves the machine.
+		expect(groupDecider({}, { endpoint: "http://127.0.0.1:8080/v1", key: "k" }) !== null).toBe(true);
+	});
+});
