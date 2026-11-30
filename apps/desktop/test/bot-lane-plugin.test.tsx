@@ -700,6 +700,37 @@ describe("duplicating a bot", () => {
 		// would be a second place that knows the store's grammar.
 		expect(calls).toEqual([{ method: "bot.duplicate", params: { id: "marvin" } }]);
 	});
+
+	it("opens the copy from the row menu, not just asks for it", async () => {
+		// `duplicateBot` is one call; the GESTURE is three — duplicate, re-read
+		// the list, then open the copy's conversation. A test of the first alone
+		// passes even if the copy is never opened, which is the half a person
+		// notices: they would be left staring at a row they cannot tell apart
+		// from the original.
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			list: [fullIdentity()],
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return rpc.list;
+				if (method === "group.list") return [];
+				if (method === "bot.duplicate") return { id: "marvin-2", name: "Marvin copy" };
+				if (method === "session.create") return { sessionId: "session-copy" };
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		await chooseMenuAction(container, "marvin", "menu-duplicate");
+		await flush(8);
+
+		const duplicateAt = calls.findIndex(call => call.method === "bot.duplicate");
+		const openAt = calls.findIndex(
+			call => call.method === "session.create" && (call.params as { botId?: string }).botId === "marvin-2",
+		);
+		expect(duplicateAt).toBeGreaterThanOrEqual(0);
+		// The copy is opened, and only after it exists.
+		expect(openAt).toBeGreaterThan(duplicateAt);
+	});
 });
 
 describe("hidden bots", () => {
