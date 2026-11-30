@@ -64,6 +64,8 @@ export interface ActionToast {
 	/** The conversation that raised it, when the note came from one. This is what
 	 *  a "go to chat" jump needs; a note raised outside a conversation has none. */
 	sessionId?: string;
+	/** Producer-specific ids a surface can act on (a schedule's task id). */
+	meta?: Readonly<Record<string, string>>;
 }
 
 /** Long enough to read and click, short enough not to stack up. */
@@ -137,6 +139,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 		silenced: next.silenced,
 		i18n: next.i18n,
 		sessionId: next.sessionId,
+		meta: next.meta,
 		// History requires a headline even when the toast was message-only; the
 		// views translate this placeholder, so a reader sees their language.
 		title: next.title ?? UNTITLED_NOTE_TITLE,

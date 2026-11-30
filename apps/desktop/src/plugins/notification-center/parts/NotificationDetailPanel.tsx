@@ -20,6 +20,7 @@ export function NotificationDetailPanel({
 	onDelete,
 	onFixWithAgent,
 	onOpenSession,
+	onOpenScheduledTask,
 	closeRef,
 }: {
 	entry: NotificationHistoryEntry;
@@ -30,6 +31,8 @@ export function NotificationDetailPanel({
 	onFixWithAgent(entry: NotificationHistoryEntry): void;
 	/** Open the conversation that raised this note. */
 	onOpenSession(sessionId: string): void;
+	/** Open the task center on the routine that raised this note. */
+	onOpenScheduledTask(taskId: string): void;
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -126,6 +129,19 @@ export function NotificationDetailPanel({
 				)}
 			</div>
 			<footer className="gui-notification-detail-foot">
+				{/* The task, when the note names one: the schedule, its next run and
+				 *  its history live there, and the conversation is only where one
+				 *  occurrence happened to run. */}
+				{entry.meta?.taskId && (
+					<button
+						type="button"
+						className="gui-notification-detail-jump"
+						onClick={() => onOpenScheduledTask(entry.meta?.taskId as string)}
+					>
+						<Icon name="timer" className="h-3.5 w-3.5" />
+						{t("shell.notificationOpenTask")}
+					</button>
+				)}
 				{/* The jump is offered ONLY when the note names a conversation: a
 				 *  button that lands on whichever chat happens to be open is worse
 				 *  than no button, because it looks like it worked. */}

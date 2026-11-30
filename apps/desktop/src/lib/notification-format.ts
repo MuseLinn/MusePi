@@ -113,7 +113,15 @@ export function originIcon(origin: NotificationOrigin): IconName {
 	}
 }
 
-/** The one-line preview of a body: Markdown stripped, whitespace collapsed. */
+/** How much of a body the one-line preview shows. A routine's answer can be a
+ *  whole report; the row is a line, and the detail renders the original in
+ *  full, so the excerpt is capped here rather than by clipping a long text node. */
+const PREVIEW_MAX = 240;
+
+/** The one-line preview of a body: Markdown stripped, whitespace collapsed,
+ *  capped. */
 export function notificationPreview(message: string): string {
-	return stripMarkdown(message);
+	const flat = stripMarkdown(message);
+	if (flat.length <= PREVIEW_MAX) return flat;
+	return `${flat.slice(0, PREVIEW_MAX).trimEnd()}…`;
 }

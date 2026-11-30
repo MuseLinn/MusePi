@@ -190,6 +190,22 @@ describe("mergeCronTask", () => {
 		expect(merged.state.nextRunAt).toBeGreaterThan(NOW);
 	});
 
+	test("create carries the silent flag, and its absence stays absent", () => {
+		const base: CronTask = {
+			id: "",
+			name: "n",
+			enabled: true,
+			schedule: { kind: "daily", time: "09:00" },
+			prompt: "p",
+			cwd: "",
+			state: { createdAt: 0 },
+		};
+		expect(mergeCronTask(undefined, { ...base, silent: true }, NOW, "/def").silent).toBe(true);
+		// Absent rather than false: a record that never had the field must not
+		// gain one on every save.
+		expect(mergeCronTask(undefined, base, NOW, "/def").silent).toBeUndefined();
+	});
+
 	test("edit spread-merges and clears nextRunAt when disabled", () => {
 		const existing: CronTask = {
 			id: "t1",

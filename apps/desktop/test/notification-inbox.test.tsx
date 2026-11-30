@@ -328,3 +328,65 @@ describe("a scheduled run in the inbox", () => {
 		expect(rows[0]?.textContent).toContain("queue is empty");
 	});
 });
+
+describe("a scheduled run's detail", () => {
+	test("offers the task center on the routine it came from", async () => {
+		// The note names a task, not just a conversation: the schedule, its next
+		// run and its history live in the task center, and one occurrence's
+		// conversation is not the whole of it.
+		await act(async () => {
+			record(1, {
+				kind: "success",
+				title: "Morning queue check",
+				message: "queue is empty",
+				origin: "cron",
+				meta: { taskId: "task-1" },
+			});
+		});
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-detail-jump"));
+		const openTask = buttons.find(node => node.textContent?.includes("Task Center"));
+		expect(openTask).toBeDefined();
+		const opened: string[] = [];
+		const listener = (event: Event): void => {
+			const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+			if (id) opened.push(id);
+		};
+		window.addEventListener("musepi-open-scheduled-task", listener);
+		try {
+			await act(async () => openTask!.click());
+			await settle();
+		} finally {
+			window.removeEventListener("musepi-open-scheduled-task", listener);
+		}
+		expect(opened).toEqual(["task-1"]);
+	});
+
+	test("offers no task button for a note that names none", async () => {
+		await act(async () => record(1, { kind: "error", message: "boom" }));
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-detail-jump"));
+		expect(buttons.some(node => node.textContent?.includes("Task Center"))).toBe(false);
+	});
+});
+
+describe("a long body", () => {
+	test("is excerpted in the row and whole in the detail", async () => {
+		// A routine's answer can be a whole report. The row is a line, so it shows
+		// an excerpt; the detail is where the rest is read, and it must not be the
+		// excerpt that is stored.
+		const long = "finding: ".repeat(150);
+		await act(async () => record(1, { message: long }));
+		await render();
+		const row = document.querySelector(".gui-notification-message");
+		expect(row?.textContent?.length ?? 0).toBeLessThan(300);
+		expect(row?.textContent?.endsWith("…")).toBe(true);
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		expect(document.querySelector(".gui-notification-detail-message")?.textContent).toBe(long);
+	});
+});

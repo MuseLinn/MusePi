@@ -22,9 +22,11 @@ import {
 } from "../crons";
 import type { DaemonService } from "./types";
 
-/** How much of a run's own answer the task record keeps. The conversation holds
- *  the whole turn; this is the headline a notification shows without opening it. */
-const MAX_RESULT_SUMMARY = 2_000;
+/** How much of a run's own answer the task record keeps. A routine's report can
+ *  be long; the conversation holds the whole turn, and this is what the note and
+ *  the task detail show without opening it. The note's row is an excerpt, so a
+ *  long value costs storage rather than layout. */
+const MAX_RESULT_SUMMARY = 8_000;
 
 /**
  * The text a run's final assistant message carries.

@@ -1140,6 +1140,8 @@ export const settings = {
 	"settings.scheduledThinkingHigh": "高",
 	"settings.scheduledTimezone": "时区",
 	"settings.scheduledEnabled": "已启用",
+	"settings.scheduledSilent": "静音通知",
+	"settings.scheduledSilentHint": "任务照常运行，只是不再发通知",
 	"settings.scheduledFilterAll": "全部",
 	"settings.scheduledFilterStatus": "状态",
 	"settings.scheduledNoMatches": "没有匹配的任务",

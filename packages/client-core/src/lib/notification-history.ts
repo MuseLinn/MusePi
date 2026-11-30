@@ -69,6 +69,11 @@ export interface NotificationHistoryEntry {
 	/** The conversation that raised it. A "go to chat" jump needs it; a note
 	 *  raised outside any conversation has none, and then there is nowhere to go. */
 	sessionId?: string;
+	/** Producer-specific identifiers the reader's surface can act on — a
+	 *  schedule's task id, a job id. Bounded and string-only on read: a row is
+	 *  untrusted, and a view that resolves one of these must not be handed a
+	 *  nested object it would have to defend against. */
+	meta?: Readonly<Record<string, string>>;
 }
 
 export const NOTIFICATION_PRIORITIES = ["critical", "default", "passive"] as const;
@@ -131,6 +136,24 @@ function reviveActions(value: unknown): NotificationAction[] | undefined {
 		out.push(action);
 	}
 	return out.length > 0 ? out : undefined;
+}
+
+/** Producer-specific ids a surface can act on. Strings only, bounded: a row is
+ *  untrusted, and a view resolving one of these must not be handed a nested
+ *  object to defend against. */
+const MAX_META_KEYS = 8;
+const MAX_META_VALUE = 512;
+
+function reviveMeta(value: unknown): Readonly<Record<string, string>> | undefined {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+	const out: Record<string, string> = {};
+	for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+		if (Object.keys(out).length >= MAX_META_KEYS) break;
+		if (!key || key.length > 64) continue;
+		if (typeof raw !== "string" || !raw || raw.length > MAX_META_VALUE) continue;
+		out[key] = raw;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function reviveI18n(value: unknown): NotificationI18nRef | undefined {
@@ -216,6 +239,8 @@ function reviveEntry(value: unknown): NotificationHistoryEntry | null {
 	if (i18n) entry.i18n = i18n;
 	const sessionId = text(row.sessionId);
 	if (sessionId) entry.sessionId = sessionId;
+	const meta = reviveMeta(row.meta);
+	if (meta) entry.meta = meta;
 	return entry;
 }
 
@@ -296,6 +321,11 @@ export function recordNotificationHistory(input: NotificationHistoryInput): void
 		read: false,
 		priority: input.priority ?? "default",
 	};
+	// Re-checked on the way in as well as out: a plugin is not compiled against
+	// this type, and a nested value here would reach a view as an object.
+	const meta = reviveMeta(input.meta);
+	if (meta) entry.meta = meta;
+	else delete entry.meta;
 	entries = [entry, ...entries].slice(0, MAX_NOTIFICATION_HISTORY);
 	persist();
 	emit();

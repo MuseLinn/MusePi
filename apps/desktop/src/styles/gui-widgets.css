@@ -721,6 +721,10 @@
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
+	/* The outcome and what the run said each take their own line: a routine's
+	   answer is a sentence, not a badge, and squeezing it beside the status
+	   truncates every row at the same place. */
+	flex-wrap: wrap;
 }
 .gui-scheduled-run-when {
 	font-variant-numeric: tabular-nums;
@@ -729,12 +733,21 @@
 }
 .gui-scheduled-run-err {
 	min-width: 0;
-	flex: 1;
+	flex: 1 1 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: #e85a5a;
 	opacity: 0.85;
+}
+.gui-scheduled-run-said {
+	min-width: 0;
+	flex: 1 1 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	opacity: 0.62;
 }
 .gui-scheduled-detail-actions {
 	display: flex;

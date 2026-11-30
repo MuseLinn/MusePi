@@ -45,6 +45,8 @@ export interface ScheduledRunNote {
 	/** Unique per run: a note is that run, so a later run must not overwrite it. */
 	dedupeKey: string;
 	sessionId?: string;
+	/** The task's own id, so the detail can open it in the task center. */
+	meta: Readonly<Record<string, string>>;
 }
 
 /**
@@ -69,6 +71,10 @@ export function scheduledRunNote(run: ScheduledRunNoteInput): ScheduledRunNote {
 		channel: "cron",
 		group: `cron:${run.taskId}`,
 		dedupeKey: `cron:${run.taskId}:${run.runId}`,
+		// The task, not just its name: a reader who wants the schedule, its next
+		// run or its history needs the id to open it, and the group string is a
+		// deck identity rather than an address.
+		meta: { taskId: run.taskId },
 	};
 	// A failure keeps what the run managed to say: the error names what broke,
 	// the text names what it was doing when it broke.

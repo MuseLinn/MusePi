@@ -138,6 +138,10 @@ export interface CronTask {
 	target?: ScheduleTarget;
 	/** Values a `new`/`new_once` target uses when it creates a conversation. */
 	create?: ScheduleCreateSpec;
+	/** Do not announce this task's runs. The run still happens in its
+	 *  conversation; only the notification, the companion bubble and the rail's
+	 *  glow are skipped, so a chatty routine does not become a feed. */
+	silent?: boolean;
 	/**
 	 * @deprecated Legacy owner field, kept readable so an existing crons.json
 	 * keeps working. A record carrying it resolves to
@@ -251,6 +255,7 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 		thinkingLevel: ["default", "low", "medium", "high"].includes(o.thinkingLevel as string)
 			? (o.thinkingLevel as CronTask["thinkingLevel"])
 			: undefined,
+		silent: o.silent === true ? true : undefined,
 		state: (() => {
 			const st = (o.state ?? {}) as Record<string, unknown>;
 			return {
@@ -357,6 +362,9 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				// `undefined` rather than an absent key: the editor sends the whole
 				// task, and a create that dropped this would lose the owner.
 				botId: t.botId,
+				// Absent rather than false, so an existing record that never had
+				// the field does not gain one on every save.
+				silent: t.silent === true ? true : undefined,
 				state: { ...t.state, createdAt: now },
 			};
 	merged.state.nextRunAt = merged.enabled ? (computeNextRun(merged, now) ?? undefined) : undefined;

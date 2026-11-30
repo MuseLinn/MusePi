@@ -97,6 +97,7 @@ export const shell = {
 	"shell.notificationPriorityPassive": "低优先级",
 	"shell.notificationEdited": "已更新",
 	"shell.notificationGoToChat": "前往会话",
+	"shell.notificationOpenTask": "打开任务中心",
 	"shell.notificationOpenLink": "打开",
 	"shell.notificationKindInfo": "信息",
 	"shell.notificationKindSuccess": "成功",

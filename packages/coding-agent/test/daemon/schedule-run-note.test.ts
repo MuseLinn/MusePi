@@ -182,3 +182,36 @@ describe("the read whitelist", () => {
 		expect(task?.state.lastResult).toBe("queue is empty");
 	});
 });
+
+describe("the silent flag", () => {
+	test("survives a restart", async () => {
+		const { loadCronTasks, saveCronTasks } = await import("../../src/daemon/crons");
+		saveCronTasks([
+			{
+				id: "quiet",
+				name: "quiet",
+				enabled: true,
+				schedule: { kind: "daily", time: "09:00" },
+				prompt: "check the queue",
+				cwd: process.cwd(),
+				silent: true,
+				state: { createdAt: Date.now() },
+			},
+		]);
+		const [task] = loadCronTasks();
+		expect(task?.silent).toBe(true);
+	});
+});
+
+describe("a long answer", () => {
+	test("is kept whole up to the record cap, not cut at the note's excerpt", async () => {
+		const report = "line of the report\n".repeat(400); // ~7.6k
+		const live = liveSession(() => assistantSaid(report));
+		const service = new ScheduleService(depsFor(live));
+		addTask(service, "verbose");
+		service.runNow({ id: "verbose" });
+		const run = await settled(service, "verbose");
+		expect(run.summary?.length).toBeGreaterThan(4_000);
+		expect(run.summary?.length).toBeLessThanOrEqual(8_000);
+	});
+});

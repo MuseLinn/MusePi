@@ -1204,6 +1204,8 @@ export const settings = {
 	"settings.scheduledThinkingHigh": "High",
 	"settings.scheduledTimezone": "Timezone",
 	"settings.scheduledEnabled": "Enabled",
+	"settings.scheduledSilent": "Silent",
+	"settings.scheduledSilentHint": "The task still runs; it just does not announce",
 	"settings.scheduledFilterAll": "All",
 	"settings.scheduledFilterStatus": "Status",
 	"settings.scheduledNoMatches": "No matching tasks",

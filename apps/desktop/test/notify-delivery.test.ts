@@ -1,4 +1,9 @@
-import "./dom-shim"; // MUST be first — GUI libs capture `isBrowser` at import.
+// happy-dom, not the minimal shim: this file swaps `document` for a focus stub
+// and restores it afterwards, and restoring a minimal shim document over a real
+// one leaves every LATER file in a full run with fake elements — "the suite goes
+// red while every file passes alone", the exact failure define-global.ts warns
+// about.
+import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { defineGlobal } from "./define-global";
 import { settle } from "./settle-store";

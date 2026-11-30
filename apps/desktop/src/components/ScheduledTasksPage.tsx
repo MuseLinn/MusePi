@@ -53,6 +53,8 @@ interface CronTask {
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
 	botId?: string;
+	/** Do not announce this task's runs (the run still happens). */
+	silent?: boolean;
 	/** Where each run lands. Absent on an older record, which means `new`. */
 	target?: { kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
 	model?: string;
@@ -91,6 +93,8 @@ interface CronRun {
 	status: string;
 	error?: string;
 	sessionId?: string;
+	/** What the run last said, recorded by the daemon. */
+	summary?: string;
 }
 
 const TIMEZONES = [
@@ -590,6 +594,9 @@ export function ScheduledTasksPage({
 														{run.finishedAt ? ` · ${fmtDuration(run.finishedAt - run.startedAt)}` : ""}
 													</span>
 													{run.error && <span className="gui-scheduled-run-err">{run.error}</span>}
+													{/* One line of what the run said, so the history reads as a
+													 *  log of answers rather than a list of timestamps. */}
+													{run.summary && <span className="gui-scheduled-run-said">{run.summary}</span>}
 													{run.sessionId && onOpenSession && (
 														<button
 															type="button"
@@ -1274,6 +1281,16 @@ function CronEditor({
 				<label className="gui-cron-enabled">
 					<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
 					<span>{t("settings.scheduledEnabled")}</span>
+				</label>
+				{/* A routine that reports every run turns the notification center
+				 *  into a ticker; silencing keeps the run and drops the announcement. */}
+				<label className="gui-cron-enabled" title={t("settings.scheduledSilentHint")}>
+					<input
+						type="checkbox"
+						checked={draft.silent === true}
+						onChange={e => patch({ silent: e.target.checked || undefined })}
+					/>
+					<span>{t("settings.scheduledSilent")}</span>
 				</label>
 				<div className="gui-cron-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel}>

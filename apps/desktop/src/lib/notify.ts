@@ -375,6 +375,7 @@ export function dispatchScheduledRun(note: ScheduledRunNote): void {
 			channel: note.channel,
 			group: note.group,
 			sessionId: note.sessionId,
+			meta: note.meta,
 			ttlMs: unfocused ? Number.POSITIVE_INFINITY : undefined,
 		});
 	}

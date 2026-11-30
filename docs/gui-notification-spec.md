@@ -151,9 +151,13 @@ A failed run's body is the failure, and whatever it had said becomes `details`. 
 
 **What counts as news is a persisted mark, not a set of run ids.** An in-memory set answered "already told you" only while the window stayed open, so a routine that settled while the app was closed was absorbed by the next launch's first poll and never mentioned. The mark is a timestamp: anything that settled after it is news, whether the app was open at the time or not. The first observation of a profile has no mark and adopts what is already there instead of replaying a backlog. Several runs of one routine between two polls announce only the newest — the rest would stack into the same deck and say nothing new.
 
-The task center shows the same text as 上次结果 on the task's detail, so the answer is readable there without opening the conversation.
+The task center shows the same text as 上次结果 on the task's detail, and each run in its history carries one line of it, so the answer is readable there without opening the conversation.
 
-The body is the daemon's, not the renderer's guess: a run records the last assistant text it produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), capped at 2000 characters. A run that ended on a tool call has no text, and the note then says the routine completed instead of showing an empty card.
+**The note names its task, not just its conversation.** `meta.taskId` is what the detail's "Open in Task Center" button acts on: the schedule, its next run and its history live there, while the conversation is only where one occurrence happened to run. `meta` is a bounded string map — a stored row is untrusted, so a view resolving one of its ids is never handed a nested value.
+
+**A silent routine announces nothing.** The flag lives on the task (`CronTask.silent`), so it survives a restart and applies to runs already queued when it was set; the run itself still happens in its conversation. It is the per-task version of KiroCrew's `job.silent`, and it is what keeps an hourly routine from turning the center into a ticker.
+
+The body is the daemon's, not the renderer's guess: a run records the last assistant text it produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), capped at 8000 characters (the row shows a 240-character excerpt; the detail shows the rest). A run that ended on a tool call has no text, and the note then says the routine completed instead of showing an empty card.
 
 Its switch is its own — Settings → 通知与音效 → 定时任务 — and it has no template fields, because the copy is the run's own text. It is not the completion/error switch: a routine firing every hour is a different promise from a chat turn finishing. The sound follows the outcome; the switch does not.
 

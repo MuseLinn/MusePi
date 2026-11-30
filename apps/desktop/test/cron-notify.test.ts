@@ -70,3 +70,23 @@ describe("one poll", () => {
 		expect(observation.mark).toBe(2_000);
 	});
 });
+
+describe("a silent routine", () => {
+	test("is never news, even when it settled after the mark", () => {
+		// KiroCrew's `job.silent`: the run still happens in its conversation, and
+		// only the announcement is dropped. A chatty routine must not be able to
+		// turn the center into a ticker.
+		expect(runsSince([run("a", "quiet", 200)], 100, new Set(["quiet"]))).toEqual([]);
+	});
+
+	test("does not silence its neighbours", () => {
+		const fresh = runsSince([run("a", "quiet", 200), run("b", "loud", 210)], 100, new Set(["quiet"]));
+		expect(fresh.map(r => r.id)).toEqual(["b"]);
+	});
+
+	test("is skipped on the first observation too", () => {
+		const observation = observeCronRuns([run("a", "quiet", 200)], undefined, 1_000, new Set(["quiet"]));
+		expect(observation.fresh).toEqual([]);
+		expect(observation.mark).toBe(1_000);
+	});
+});

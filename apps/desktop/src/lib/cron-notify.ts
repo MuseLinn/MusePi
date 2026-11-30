@@ -22,6 +22,7 @@ export interface CronRunRow {
 }
 
 const SEEN_KEY = "musepi-cron-seen-at";
+const EMPTY_TASKS: ReadonlySet<string> = new Set();
 
 export function readCronSeenAt(): number | undefined {
 	try {
@@ -47,11 +48,17 @@ export function saveCronSeenAt(at: number): void {
  *
  * One run per task: several runs of one routine that landed between two polls
  * would stack into the same deck anyway, and only the newest still describes
- * what the routine says now.
+ * what the routine says now. A silent task is skipped entirely — it runs in its
+ * conversation and announces nothing.
  */
-export function runsSince<T extends CronRunRow>(runs: readonly T[], seenAt: number): T[] {
+export function runsSince<T extends CronRunRow>(
+	runs: readonly T[],
+	seenAt: number,
+	silentTasks: ReadonlySet<string> = EMPTY_TASKS,
+): T[] {
 	const newestByTask = new Map<string, T>();
 	for (const run of runs) {
+		if (silentTasks.has(run.taskId)) continue;
 		if (!isSettledRun(run.status)) continue;
 		const finished = run.finishedAt;
 		if (typeof finished !== "number" || !Number.isFinite(finished) || finished <= seenAt) continue;
@@ -73,7 +80,8 @@ export function observeCronRuns<T extends CronRunRow>(
 	runs: readonly T[],
 	seenAt: number | undefined,
 	now: number,
+	silentTasks: ReadonlySet<string> = EMPTY_TASKS,
 ): { fresh: T[]; mark: number } {
 	if (seenAt === undefined) return { fresh: [], mark: now };
-	return { fresh: runsSince(runs, seenAt), mark: now };
+	return { fresh: runsSince(runs, seenAt, silentTasks), mark: now };
 }

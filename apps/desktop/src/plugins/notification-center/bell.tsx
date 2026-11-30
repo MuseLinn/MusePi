@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { prefillComposer } from "../../lib/composer-prefill";
 import { openNotificationChat, openNotificationInbox, openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -253,6 +254,10 @@ function NotificationCenterBell(): ReactNode {
 								onOpenSession={sessionId => {
 									sheet.close();
 									openNotificationSession(sessionId);
+								}}
+								onOpenScheduledTask={taskId => {
+									sheet.close();
+									openScheduledTask(taskId);
 								}}
 							/>
 						</div>

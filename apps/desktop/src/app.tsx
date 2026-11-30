@@ -1397,7 +1397,7 @@ function AppInner(): ReactNode {
 		const poll = (): void => {
 			void rpc
 				.request<{
-					tasks?: { id: string; name?: string }[];
+					tasks?: { id: string; name?: string; silent?: boolean }[];
 					runs?: {
 						id: string;
 						taskId: string;
@@ -1417,7 +1417,10 @@ function AppInner(): ReactNode {
 					// closed is still news on the next launch — once per task, since
 					// several runs of one routine share a deck. The first observation
 					// of a profile adopts what is already there instead of replaying it.
-					const observation = observeCronRuns(res?.runs ?? [], cronSeenAtRef.current, Date.now());
+					// A silent routine still runs in its conversation; it just does not
+					// announce. The flag lives on the task, so it survives restarts.
+					const silentIds = new Set((res?.tasks ?? []).filter(t => t.silent === true).map(t => t.id));
+					const observation = observeCronRuns(res?.runs ?? [], cronSeenAtRef.current, Date.now(), silentIds);
 					cronSeenAtRef.current = observation.mark;
 					saveCronSeenAt(observation.mark);
 					if (observation.fresh.length === 0) return;

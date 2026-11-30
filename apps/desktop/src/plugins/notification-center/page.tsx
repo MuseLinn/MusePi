@@ -19,6 +19,7 @@ import { filterNotificationHistory, originLabel } from "../../lib/notification-f
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { Icon } from "../../vendor/oc-icons";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
@@ -242,6 +243,10 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 							onOpenSession={sessionId => {
 								onBack();
 								openNotificationSession(sessionId);
+							}}
+							onOpenScheduledTask={taskId => {
+								onBack();
+								openScheduledTask(taskId);
 							}}
 						/>
 					</div>
