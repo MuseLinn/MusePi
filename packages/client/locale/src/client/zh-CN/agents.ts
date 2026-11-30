@@ -102,6 +102,8 @@ export const agents = {
 	"agents.groupsRuleAuto": "自动判断",
 	"agents.groupsRuleAutoHint": "由决策模型判断谁回答，拿不到答案时回落到指定的 bot。",
 	"agents.groupsNameRequired": "群聊需要一个名字",
+	"agents.groupsNeedMember": "群聊至少需要一个 bot",
+	"agents.groupsMembersHint": "勾选的 bot 会在这个房间里回答。改动在点「确定」后生效。",
 	"agents.groupsCreate": "新建群聊",
 	"agents.groupsTitle": "群聊",
 	"agents.groupsEmpty": "还没有群聊",

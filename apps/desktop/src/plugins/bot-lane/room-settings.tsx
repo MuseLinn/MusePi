@@ -79,11 +79,16 @@ export function responderFor(kind: ResponderKind, members: readonly { id: string
 export function RoomSettingsPane({
 	rpc,
 	room,
+	bots = [],
 	onClose,
 	onSaved,
 }: {
 	rpc: Rpc | null;
 	room: RoomSettingsValue | null;
+	/** Every bot that could join, for the member list. A bot that is already a
+	 *  member stays listed even if it is no longer in this roster — a room must
+	 *  never hold a member the person cannot remove. */
+	bots?: ReadonlyArray<{ id: string; name: string }>;
 	onClose(): void;
 	onSaved?(next: RoomSettingsValue): void;
 }): ReactNode {
@@ -91,22 +96,42 @@ export function RoomSettingsPane({
 	const [bulletin, setBulletin] = useState(room?.bulletin ?? "");
 	const [responder, setResponder] = useState<Responder>(room?.responder ?? { kind: "member", botId: "" });
 	const [busy, setBusy] = useState(false);
+	/** The draft member set. Ticking one is not a write: a room that lost its
+	 *  last member mid-edit could not route, so the change commits with Save. */
+	const [picked, setPicked] = useState<Set<string>>(new Set(room?.memberIds ?? []));
 
 	useEffect(() => {
 		setName(room?.name ?? "");
 		setBulletin(room?.bulletin ?? "");
 		setResponder(room?.responder ?? { kind: "member", botId: room?.memberIds[0] ?? "" });
+		setPicked(new Set(room?.memberIds ?? []));
 	}, [room]);
 
-	const members = useMemo(() => room?.members ?? [], [room]);
+	/**
+	 * Who can be in the room.
+	 *
+	 * A current member that is no longer in `bots` (deleted, or from a stale
+	 * poll) still appears — otherwise the row would be un-tickable and the
+	 * member impossible to remove. The room's own resolved names win, so a bot
+	 * renamed after the room was written reads correctly here.
+	 */
+	const candidates = useMemo(() => {
+		const byId = new Map<string, { id: string; name: string }>();
+		for (const member of room?.members ?? []) byId.set(member.id, member);
+		for (const bot of bots) if (!byId.has(bot.id)) byId.set(bot.id, bot);
+		return [...byId.values()];
+	}, [bots, room]);
+	const members = useMemo(() => candidates.filter(candidate => picked.has(candidate.id)), [candidates, picked]);
 	const dirty = useMemo(() => {
 		if (!room) return false;
+		const sameMembers = picked.size === room.memberIds.length && room.memberIds.every(id => picked.has(id));
 		return (
 			name.trim() !== room.name ||
 			bulletin !== (room.bulletin ?? "") ||
+			!sameMembers ||
 			JSON.stringify(responder) !== JSON.stringify(room.responder ?? null)
 		);
-	}, [room, name, bulletin, responder]);
+	}, [room, name, bulletin, responder, picked]);
 
 	const save = useCallback(async (): Promise<void> => {
 		if (!rpc || !room || busy) return;
@@ -115,13 +140,35 @@ export function RoomSettingsPane({
 			pushActionToast({ kind: "error", message: t("agents.groupsNameRequired") });
 			return;
 		}
+		if (picked.size === 0) {
+			// The daemon refuses it too; saying so here explains the disabled state
+			// instead of letting Save fail with a route error.
+			pushActionToast({ kind: "error", message: t("agents.groupsNeedMember") });
+			return;
+		}
 		setBusy(true);
 		try {
 			// Read first, then write the whole identity: the room's members are not
 			// on this form, and an upsert would otherwise clear them.
 			const current = await rpc.request<RoomSettingsValue | null>("group.get", { id: room.id });
 			if (current === null) throw new Error(`group.get returned no room for "${room.id}"`);
-			const next: RoomSettingsValue = { ...current, name: trimmed, bulletin, responder };
+			// A responder that pointed at a member who was just removed would be
+			// re-resolved on read, but sending it would keep a stale pointer in the
+			// file; re-derive it from the surviving members instead.
+			const survivor = responder.kind === "member" ? responder.botId : undefined;
+			const nextResponder =
+				survivor && picked.has(survivor)
+					? responder
+					: survivor
+						? { kind: "member" as const, botId: [...picked][0] ?? "" }
+						: responder;
+			const next: RoomSettingsValue = {
+				...current,
+				name: trimmed,
+				bulletin,
+				responder: nextResponder,
+				memberIds: [...picked],
+			};
 			await rpc.request("group.upsert", next);
 			onSaved?.(next);
 		} catch (error) {
@@ -177,6 +224,55 @@ export function RoomSettingsPane({
 					<span className="gui-room-settings-sub">
 						{t("agents.groupsMemberCount", { count: String(members.length) })}
 					</span>
+				</div>
+
+				{/* Members come right after the hero, the reference's order: the room
+				 *  IS who is in it, so that is the first thing to change. */}
+				<div className="gui-room-settings-row">
+					<span className="gui-room-settings-label">{t("agents.groupMembers")}</span>
+					<div className="gui-room-settings-members" role="group" aria-label={t("agents.groupMembers")}>
+						{candidates.map(candidate => {
+							const on = picked.has(candidate.id);
+							return (
+								<button
+									key={candidate.id}
+									type="button"
+									role="checkbox"
+									aria-checked={on}
+									data-member={candidate.id}
+									className={`gui-room-settings-member${on ? " gui-room-settings-member--on" : ""}`}
+									onClick={() =>
+										setPicked(previous => {
+											const next = new Set(previous);
+											if (next.has(candidate.id)) next.delete(candidate.id);
+											else next.add(candidate.id);
+											return next;
+										})
+									}
+								>
+									<span className="gui-room-settings-member-face" aria-hidden="true">
+										<PunkAvatar size={22} seed={candidate.id} />
+									</span>
+									<span className="gui-room-settings-member-name">{candidate.name}</span>
+									<span className="gui-room-settings-member-mark" aria-hidden="true">
+										{on ? (
+											<svg viewBox="0 0 12 12">
+												<path
+													d="M2.5 6.2l2.3 2.3 4.7-4.9"
+													fill="none"
+													stroke="currentColor"
+													strokeWidth="1.8"
+													strokeLinecap="round"
+													strokeLinejoin="round"
+												/>
+											</svg>
+										) : null}
+									</span>
+								</button>
+							);
+						})}
+					</div>
+					<span className="gui-room-settings-hint">{t("agents.groupsMembersHint")}</span>
 				</div>
 
 				<label className="gui-room-settings-row">

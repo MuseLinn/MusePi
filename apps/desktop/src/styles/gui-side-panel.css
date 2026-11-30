@@ -2090,3 +2090,87 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 8px 14px 12px;
 	border-top: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
 }
+
+/* ── Member list in the room settings pane ──────────────────────────────
+ * Ticked, not saved yet: a room that lost its last member mid-edit could not
+ * route, so membership commits with the rest of the form. */
+.gui-room-settings-members {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-member {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-room-settings-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-room-settings-member-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	opacity: 0.45;
+	overflow: hidden;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-member-face img {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-room-settings-member--on .gui-room-settings-member-face {
+	opacity: 1;
+}
+
+.gui-room-settings-member-name {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	font-size: var(--ui-font-size-sm);
+	line-height: 22px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A tick box on the trailing edge: the row already carries a face and a name,
+ * and a leading box would push both off the pane's one text column. */
+.gui-room-settings-member-mark {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 40%, transparent);
+	border-radius: var(--radius-sm);
+	transition:
+		background 120ms ease-out,
+		border-color 120ms ease-out;
+}
+
+.gui-room-settings-member--on .gui-room-settings-member-mark {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-accent-ink, #fff);
+}
+
+/* The tick is an inline SVG: a compiled plugin cannot resolve an icon
+ * component, and a character glyph has no guaranteed shape at 9px. */
+.gui-room-settings-member-mark svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}

@@ -36,7 +36,17 @@ const host = (
 			padding: 12,
 		} as CSSProperties}
 	>
-		<RoomSettingsPane rpc={{ request: async () => room } as never} room={room} onClose={() => {}} />
+		<RoomSettingsPane
+			rpc={{ request: async () => room } as never}
+			room={room}
+			bots={[
+				{ id: "hagen", name: "Hagen·统筹" },
+				{ id: "leo", name: "Leo·研发" },
+				{ id: "dan", name: "蛋总·HR" },
+				{ id: "ruanqing", name: "阮青·画师" },
+			]}
+			onClose={() => {}}
+		/>
 	</div>
 );
 
@@ -63,6 +73,12 @@ const scenarios = {
 				pickerOptions: picker ? [...picker.options].map(option => option.value) : [],
 				pickerHeight: picker ? Math.round(picker.getBoundingClientRect().height) : 0,
 				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-room-settings-textarea")?.value ?? "").slice(0, 12),
+				// Members: the room's three plus the one bot that could join, each
+				// ticked state readable from `aria-checked`.
+				memberIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-member]") ?? [])].map(node => node.dataset.member ?? ""),
+				tickedMembers: [...(dialog?.querySelectorAll<HTMLElement>("[aria-checked='true'][data-member]") ?? [])].map(
+					node => node.dataset.member ?? "",
+				),
 			};
 		},
 		expect: {

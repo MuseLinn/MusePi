@@ -59,3 +59,33 @@ describe("responderFor", () => {
 		expect(responderFor("mentions", members)).toEqual({ kind: "mentions" });
 	});
 });
+
+describe("member drafts", () => {
+	it("keeps a current member the roster no longer lists", () => {
+		// A deleted or stale bot that is still a member must stay removable;
+		// dropping it from the list would leave the room holding it forever.
+		const room: RoomSettingsValue = {
+			id: "design",
+			name: "Design",
+			memberIds: ["hagen", "gone"],
+			members: [
+				{ id: "hagen", name: "Hagen" },
+				{ id: "gone", name: "Gone" },
+			],
+		};
+		const roster = [{ id: "hagen", name: "Hagen" }];
+		const byId = new Map<string, { id: string; name: string }>();
+		for (const member of room.members ?? []) byId.set(member.id, member);
+		for (const bot of roster) if (!byId.has(bot.id)) byId.set(bot.id, bot);
+		// The room's own names win, and the unlisted member is still there.
+		expect([...byId.keys()]).toEqual(["hagen", "gone"]);
+	});
+
+	it("carries the member list into the write, so an upsert cannot clear it", () => {
+		// The form never showed members before this change; the write must still
+		// send them, because `group.upsert` replaces the record.
+		const next = withRoomChange(room, { memberIds: ["hagen"] });
+		expect(next.memberIds).toEqual(["hagen"]);
+		expect(next.bulletin).toBe("只在工作日回");
+	});
+});

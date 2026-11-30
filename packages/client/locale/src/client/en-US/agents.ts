@@ -107,6 +107,8 @@ export const agents = {
 	"agents.groupsRuleAuto": "Decide",
 	"agents.groupsRuleAutoHint": "A decision model picks who answers; when it has no answer, the chosen bot answers.",
 	"agents.groupsNameRequired": "A group needs a name",
+	"agents.groupsNeedMember": "A group needs at least one bot",
+	"agents.groupsMembersHint": "Ticked bots answer in this room. Changes apply when you confirm.",
 	"agents.groupsCreate": "New group",
 	"agents.groupsTitle": "Groups",
 	"agents.groupsEmpty": "No groups yet",
