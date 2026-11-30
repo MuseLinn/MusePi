@@ -2317,6 +2317,9 @@ export const settings = {
 	"settings.notificationEventErrorDesc": "The agent or a tool reports an error",
 	"settings.notificationEventQuestion": "Agent asks",
 	"settings.notificationEventQuestionDesc": "The agent needs your answer or approval",
+	"settings.notificationEventCron": "Scheduled tasks",
+	"settings.notificationEventCronDesc":
+		"A task center routine finished a run; the title is the task's name and the body is what it last said",
 	"settings.notificationTemplates": "Notification templates",
 	"settings.editNotificationTemplates": "Customize templates",
 	"settings.hideNotificationTemplates": "Hide templates",

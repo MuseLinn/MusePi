@@ -150,6 +150,9 @@ export interface CronTask {
 		lastStatus?: CronStatus;
 		lastError?: string;
 		lastSessionId?: string;
+		/** The headline of the most recent run, so the task list can show what a
+		 *  routine last said without opening its conversation. */
+		lastResult?: string;
 		nextRunAt?: number;
 	};
 }
@@ -162,6 +165,9 @@ export interface CronRun {
 	status: CronStatus;
 	error?: string;
 	sessionId?: string;
+	/** What the run last said, capped. The note's body is this; the conversation
+	 *  keeps the whole turn. Absent when the turn ended on a tool call. */
+	summary?: string;
 }
 
 const MAX_PROMPT = 20_000;
@@ -253,6 +259,7 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				lastStatus: typeof st.lastStatus === "string" ? (st.lastStatus as CronStatus) : undefined,
 				lastError: typeof st.lastError === "string" ? (st.lastError as string) : undefined,
 				lastSessionId: typeof st.lastSessionId === "string" ? (st.lastSessionId as string) : undefined,
+				lastResult: typeof st.lastResult === "string" ? (st.lastResult as string) : undefined,
 				nextRunAt: typeof st.nextRunAt === "number" ? (st.nextRunAt as number) : undefined,
 			};
 		})(),

@@ -1,0 +1,158 @@
+/**
+ * A run's own outcome, as the task record keeps it.
+ *
+ * Two contracts, both of which failed silently before this suite existed:
+ *
+ *  1. **A run reaches its session at all.** The session the daemon creates is
+ *     re-read by id before the prompt is sent; a version of this file sent the
+ *     prompt through a session handle that was never assigned, so every run
+ *     ended as `error: "session not adopted"` — no turn, no result, and the
+ *     only trace was a run row saying the schedule failed.
+ *  2. **What the run said survives.** The notification's body is the run's
+ *     last words; without them the note reads "something finished" and the
+ *     reader has to open the conversation to learn what happened.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { ScheduleLiveSession, ScheduleServiceDeps } from "../../src/daemon/services/schedule-service";
+import { ScheduleService } from "../../src/daemon/services/schedule-service";
+import type { AgentSessionEvent } from "../../src/session/agent-session-events";
+import { isolateConfigRootForTest, restoreConfigRootForTest } from "../helpers/isolate-agent-dir";
+
+let isolated: string;
+beforeAll(async () => {
+	isolated = await isolateConfigRootForTest("schedule-run-");
+});
+afterAll(async () => {
+	await restoreConfigRootForTest(isolated);
+});
+
+type Listener = (event: AgentSessionEvent) => void;
+
+/** One live session whose turn ends however the test says it does. */
+function liveSession(end: () => AgentSessionEvent): ScheduleLiveSession & { prompts: string[] } {
+	const listeners = new Set<Listener>();
+	const prompts: string[] = [];
+	return {
+		prompts,
+		agentSession: {
+			subscribe(listener: Listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			async sendUserMessage(text: string) {
+				prompts.push(text);
+				const event = end();
+				for (const listener of [...listeners]) listener(event);
+			},
+		},
+	};
+}
+
+function depsFor(live: ScheduleLiveSession | undefined): ScheduleServiceDeps {
+	return {
+		createSession: async () => ({ sessionId: "session-1" }),
+		get: () => live,
+		deleteSession: async () => {},
+		onCronsChanged: () => {},
+	};
+}
+
+const assistantSaid = (text: string): AgentSessionEvent =>
+	({
+		type: "agent_end",
+		messages: [{ role: "assistant", content: [{ type: "text", text }], stopReason: "stop" }],
+	}) as unknown as AgentSessionEvent;
+
+const assistantFailed = (error: string, said?: string): AgentSessionEvent =>
+	({
+		type: "agent_end",
+		messages: [
+			{
+				role: "assistant",
+				content: said ? [{ type: "text", text: said }] : [],
+				stopReason: "error",
+				errorMessage: error,
+			},
+		],
+	}) as unknown as AgentSessionEvent;
+
+/** `runNow` is fire-and-forget; wait for the run row to settle. */
+async function settled(service: ScheduleService, taskId: string) {
+	for (let attempt = 0; attempt < 200; attempt++) {
+		const [run] = service.runs({ id: taskId, limit: 1 }).runs;
+		if (run && run.status !== "running") return run;
+		await new Promise(resolve => setTimeout(resolve, 5));
+	}
+	throw new Error("the run never settled");
+}
+
+function addTask(service: ScheduleService, id: string): void {
+	service.upsert({
+		task: {
+			id,
+			name: id,
+			enabled: true,
+			schedule: { kind: "daily", time: "09:00" },
+			prompt: "check the queue",
+			cwd: process.cwd(),
+			state: { createdAt: Date.now() },
+		},
+	});
+}
+
+describe("a scheduled run records what it did", () => {
+	test("a successful run reaches its session and keeps what it said", async () => {
+		const live = liveSession(() => assistantSaid("queue is empty"));
+		const service = new ScheduleService(depsFor(live));
+		addTask(service, "morning-check");
+
+		service.runNow({ id: "morning-check" });
+		const run = await settled(service, "morning-check");
+
+		// The regression: a run that never reached its session reported "session
+		// not adopted" and never sent the prompt.
+		expect(run.status).toBe("success");
+		expect(live.prompts).toEqual(["check the queue"]);
+		expect(run.summary).toBe("queue is empty");
+
+		const [task] = service.list().tasks;
+		expect(task?.state.lastStatus).toBe("success");
+		expect(task?.state.lastResult).toBe("queue is empty");
+		expect(task?.state.lastSessionId).toBe("session-1");
+	});
+
+	test("a failed run keeps the error and what it had said", async () => {
+		const live = liveSession(() => assistantFailed("model refused", "still checking"));
+		const service = new ScheduleService(depsFor(live));
+		addTask(service, "doomed");
+
+		service.runNow({ id: "doomed" });
+		const run = await settled(service, "doomed");
+
+		expect(run.status).toBe("error");
+		expect(run.error).toBe("model refused");
+		expect(run.summary).toBe("still checking");
+
+		const [task] = service.list().tasks;
+		expect(task?.state.lastError).toBe("model refused");
+		expect(task?.state.lastResult).toBe("still checking");
+	});
+
+	test("a run that says nothing keeps no stale answer from the run before", async () => {
+		// A turn that ends on a tool call has no text. The previous run's answer
+		// must not survive as if it were this one's.
+		let call = 0;
+		const live = liveSession(() => (call++ === 0 ? assistantSaid("first answer") : assistantFailed("boom")));
+		const service = new ScheduleService(depsFor(live));
+		addTask(service, "twice");
+
+		service.runNow({ id: "twice" });
+		await settled(service, "twice");
+		service.runNow({ id: "twice" });
+		await settled(service, "twice");
+
+		const [task] = service.list().tasks;
+		expect(task?.state.lastStatus).toBe("error");
+		expect(task?.state.lastResult).toBeUndefined();
+	});
+});

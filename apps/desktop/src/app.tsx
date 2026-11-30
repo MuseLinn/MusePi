@@ -174,7 +174,7 @@ import { applyGlass, applyGlassMaterial } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
-import { dispatchNotification } from "./lib/notify";
+import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
@@ -182,6 +182,7 @@ import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "./lib/rpc";
+import { isSettledRun, scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
@@ -1407,6 +1408,10 @@ function AppInner(): ReactNode {
 						status: string;
 						startedAt: number;
 						error?: string;
+						/** What the run last said, recorded by the daemon. */
+						summary?: string;
+						/** The conversation it landed in, for the note's jump. */
+						sessionId?: string;
 					}[];
 				}>("cron.list", {})
 				.then(res => {
@@ -1417,21 +1422,29 @@ function AppInner(): ReactNode {
 					// tells the user nothing.
 					const nameById = new Map((res?.tasks ?? []).map(t => [t.id, t.name]));
 					for (const run of res?.runs ?? []) {
-						if (run.status === "running" || cronNotifiedRef.current.has(run.id)) continue;
+						if (!isSettledRun(run.status) || cronNotifiedRef.current.has(run.id)) continue;
 						cronNotifiedRef.current.add(run.id);
 						if (baseline) continue;
 						const taskName = nameById.get(run.taskId) ?? run.taskId ?? t("settings.scheduledTasks");
+						// One note per run, not the shared "completion" toast: the note
+						// says which routine ran and what it said, groups by task, and
+						// carries the conversation so its detail can open it.
+						dispatchScheduledRun(
+							scheduledRunNote({
+								taskId: run.taskId,
+								taskName: nameById.get(run.taskId),
+								runId: run.id,
+								status: run.status,
+								error: run.error,
+								summary: run.summary,
+								sessionId: run.sessionId,
+								fallbackTitle: t("settings.scheduledTasks"),
+								fallbackBody: t("tools.scheduledTasksCompleted"),
+							}),
+						);
 						if (run.status === "error") {
-							dispatchNotification("error", {
-								lastMessage: `${taskName}${run.error ? ` · ${run.error}` : ""}`,
-							});
 							dispatchCompanionActivity("error", `${taskName}${run.error ? ` · ${run.error}` : ""}`);
 						} else {
-							dispatchNotification("completion", {
-								agentName: taskName,
-								modelName: t("settings.scheduledTasks"),
-								lastMessage: taskName,
-							});
 							dispatchCompanionActivity("completed", `${t("tools.scheduledTasksCompleted")}: ${taskName}`);
 						}
 						// Glow the sidebar 定时任务 button for 20s.

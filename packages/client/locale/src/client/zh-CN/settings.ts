@@ -2208,6 +2208,8 @@ export const settings = {
 	"settings.notificationEventErrorDesc": "智能体或工具报错时",
 	"settings.notificationEventQuestion": "智能体提问",
 	"settings.notificationEventQuestionDesc": "智能体需要你回答或审批时",
+	"settings.notificationEventCron": "定时任务",
+	"settings.notificationEventCronDesc": "任务中心的定时任务跑完一次时；标题是任务名，正文是它最后说的话",
 	"settings.notificationTemplates": "通知模板",
 	"settings.editNotificationTemplates": "自定义通知文案",
 	"settings.hideNotificationTemplates": "收起通知文案",

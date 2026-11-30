@@ -21,6 +21,7 @@ import {
 	sendTestNotification,
 	setInAppToastEnabled,
 	setNotifySoundEnabled,
+	TEMPLATED_EVENTS,
 } from "../../lib/notify";
 import {
 	inQuietHours,
@@ -42,18 +43,20 @@ import { Icon } from "../../vendor/oc-icons";
 
 /** Sfx/notification event labels are keyed per event id; the ids come from
  *  SFX_EVENTS / NOTIFY_EVENTS, so both lookups are closed over that set. */
-const NOTIFY_EVENT_KEY: Record<string, TranslationKey> = {
+export const NOTIFY_EVENT_KEY: Record<string, TranslationKey> = {
 	completion: "settings.notificationEventCompletion",
 	subtask: "settings.notificationEventSubtask",
 	error: "settings.notificationEventError",
 	question: "settings.notificationEventQuestion",
+	cron: "settings.notificationEventCron",
 };
 
-const NOTIFY_EVENT_DESC_KEY: Record<string, TranslationKey> = {
+export const NOTIFY_EVENT_DESC_KEY: Record<string, TranslationKey> = {
 	completion: "settings.notificationEventCompletionDesc",
 	subtask: "settings.notificationEventSubtaskDesc",
 	error: "settings.notificationEventErrorDesc",
 	question: "settings.notificationEventQuestionDesc",
+	cron: "settings.notificationEventCronDesc",
 };
 
 const SFX_EVENT_KEY: Record<string, TranslationKey> = {
@@ -419,7 +422,7 @@ export default function NotificationsSettingsPage({ rpc }: SlotComponentProps): 
 							))}
 						</div>
 						<div className="gui-notify-tpl-grid">
-							{NOTIFY_EVENTS.map(ev => (
+							{TEMPLATED_EVENTS.map(ev => (
 								<div key={ev} className="gui-notify-tpl-group">
 									<div className="gui-notify-tpl-name">{t(NOTIFY_EVENT_KEY[ev] ?? ev)}</div>
 									<div>

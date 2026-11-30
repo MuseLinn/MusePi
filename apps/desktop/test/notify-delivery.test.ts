@@ -37,14 +37,18 @@ function restoreGlobals(): void {
 	defineGlobal("window", savedWindow);
 }
 
+import { clearNotificationHistory, listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import {
 	buildNotification,
+	dispatchScheduledRun,
 	type FocusReport,
+	saveEventPrefs,
 	saveNotifyTemplates,
 	sendTestNotification,
 	shouldNotify,
 } from "../src/lib/notify";
+import { scheduledRunNote } from "../src/lib/scheduled-note";
 import { GuiSessionStore } from "../src/lib/session-store";
 
 /**
@@ -186,5 +190,98 @@ describe("test notification", () => {
 		localStorage.setItem("musepi-gui-notify-toast", "0");
 		await sendTestNotification();
 		expect(getToasts().some(toast => toast.dedupeKey === "notify:test")).toBe(false);
+	});
+});
+
+describe("a scheduled run's notification", () => {
+	beforeEach(() => {
+		installGlobals();
+		shown.length = 0;
+		prefs(true, false);
+		globals.document = { hidden: false, hasFocus: () => false };
+		for (const toast of [...getToasts()]) dismissActionToast(toast.id);
+		clearNotificationHistory();
+		localStorage.setItem("musepi-gui-notify-toast", "1");
+	});
+	afterEach(() => {
+		for (const toast of [...getToasts()]) dismissActionToast(toast.id);
+		clearNotificationHistory();
+		restoreGlobals();
+	});
+
+	it("lands in the center as a cron note, not as an app completion", () => {
+		dispatchScheduledRun(
+			scheduledRunNote({
+				taskId: "task-1",
+				taskName: "Morning queue check",
+				runId: "run-1",
+				status: "success",
+				summary: "queue is empty",
+				sessionId: "session-1",
+				fallbackTitle: "Task Center",
+				fallbackBody: "Scheduled task completed",
+			}),
+		);
+		const [note] = listNotificationHistory();
+		expect(note?.origin).toBe("cron");
+		expect(note?.title).toBe("Morning queue check");
+		expect(note?.message).toBe("queue is empty");
+		expect(note?.group).toBe("cron:task-1");
+		// The detail panel's "go to chat" reads this; without it the note names
+		// a routine but not the place its work lives.
+		expect(note?.sessionId).toBe("session-1");
+	});
+
+	it("reports the outcome to the system as well", () => {
+		dispatchScheduledRun(
+			scheduledRunNote({
+				taskId: "task-2",
+				taskName: "Nightly",
+				runId: "run-9",
+				status: "error",
+				error: "model refused",
+				fallbackTitle: "Task Center",
+				fallbackBody: "Scheduled task completed",
+			}),
+		);
+		expect(shown.at(-1)?.title).toBe("Nightly");
+		expect(shown.at(-1)?.body).toBe("model refused");
+	});
+
+	it("keeps one row per run instead of replacing the previous one", () => {
+		for (const runId of ["run-a", "run-b"]) {
+			dispatchScheduledRun(
+				scheduledRunNote({
+					taskId: "task-3",
+					taskName: "Hourly",
+					runId,
+					status: "success",
+					summary: runId,
+					fallbackTitle: "Task Center",
+					fallbackBody: "Scheduled task completed",
+				}),
+			);
+		}
+		const mine = listNotificationHistory().filter(note => note.group === "cron:task-3");
+		expect(mine.map(note => note.message).sort()).toEqual(["run-a", "run-b"]);
+	});
+
+	it("follows its own switch, not the chat completion one", () => {
+		// A reader who silences routines has not asked to silence chat turns,
+		// and the reverse: the two switches are independent.
+		saveEventPrefs({ completion: true, subtask: true, error: true, question: true, cron: false });
+		dispatchScheduledRun(
+			scheduledRunNote({
+				taskId: "task-4",
+				taskName: "Muted",
+				runId: "run-1",
+				status: "success",
+				summary: "quiet",
+				fallbackTitle: "Task Center",
+				fallbackBody: "Scheduled task completed",
+			}),
+		);
+		expect(listNotificationHistory()).toHaveLength(0);
+		saveEventPrefs({ completion: true, subtask: true, error: true, question: true, cron: true });
 	});
 });

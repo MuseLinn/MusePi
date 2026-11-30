@@ -22,6 +22,30 @@ import {
 } from "../crons";
 import type { DaemonService } from "./types";
 
+/** How much of a run's own answer the task record keeps. The conversation holds
+ *  the whole turn; this is the headline a notification shows without opening it. */
+const MAX_RESULT_SUMMARY = 2_000;
+
+/**
+ * The text a run's final assistant message carries.
+ *
+ * The event's messages are a union, so the shape is checked rather than
+ * asserted: a turn that ended on a tool call has no text at all, and that is a
+ * normal outcome, not an error.
+ */
+function assistantText(message: unknown): string {
+	if (!message || typeof message !== "object") return "";
+	const content = (message as { content?: unknown }).content;
+	if (!Array.isArray(content)) return "";
+	const parts: string[] = [];
+	for (const part of content) {
+		if (!part || typeof part !== "object") continue;
+		const block = part as { type?: unknown; text?: unknown };
+		if (block.type === "text" && typeof block.text === "string") parts.push(block.text);
+	}
+	return parts.join("\n").trim();
+}
+
 /**
  * ScheduleService — 定时任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
  *
@@ -200,6 +224,9 @@ export class ScheduleService implements DaemonService {
 		task.state.lastRunAt = startedAt;
 		task.state.lastStatus = "running";
 		task.state.lastError = undefined;
+		// Cleared with the error: a run that has not finished yet must not keep
+		// showing the previous run's answer as if it were this one's.
+		task.state.lastResult = undefined;
 		task.state.nextRunAt = computeNextRun(task, startedAt) ?? undefined;
 		saveCronTasks(this.#cronTasks);
 		this.#deps.onCronsChanged();
@@ -211,17 +238,23 @@ export class ScheduleService implements DaemonService {
 			// workspace, the preset and the model — so a task that named a bot
 			// would otherwise fail on its own stored `cwd`.
 			const { sessionId } = await this.#sessionFor(task);
+			live = this.#deps.get(sessionId);
 			if (!live) throw new Error("session not adopted");
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
 			saveCronTasks(this.#cronTasks);
-			const finish = (status: CronStatus, error?: string): void => {
+			const finish = (status: CronStatus, error?: string, summary?: string): void => {
 				if (run.finishedAt !== undefined) return; // already settled (abort raced agent_end)
 				run.status = status;
 				run.finishedAt = Date.now();
 				run.error = error;
+				// What the run said, so a reader who only sees the note learns the
+				// outcome instead of having to open the conversation to find out.
+				// The turn itself is the record; this is its headline.
+				run.summary = summary;
 				task.state.lastStatus = status;
 				task.state.lastError = error;
+				task.state.lastResult = summary;
 				saveCronRuns(this.#cronRuns);
 				saveCronTasks(this.#cronTasks);
 				this.#cronStarting.delete(task.id);
@@ -235,10 +268,14 @@ export class ScheduleService implements DaemonService {
 				// — including toolUse chain terminations — completed normally.
 				const lastAssistant = [...e.messages].reverse().find(m => m.role === "assistant");
 				const stop = lastAssistant?.stopReason;
+				// The last thing the run said, capped the way the note's body is:
+				// a routine's answer is often one line, and a long report is the
+				// conversation's job to hold, not the task record's.
+				const said = assistantText(lastAssistant).slice(0, MAX_RESULT_SUMMARY);
 				if (stop === "aborted" || stop === "error") {
-					finish("error", lastAssistant?.errorMessage || `agent run ${stop}`);
+					finish("error", lastAssistant?.errorMessage || `agent run ${stop}`, said || undefined);
 				} else {
-					finish("success");
+					finish("success", undefined, said || undefined);
 				}
 			});
 			await live.agentSession.sendUserMessage(task.prompt);

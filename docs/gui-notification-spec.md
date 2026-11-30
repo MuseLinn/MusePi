@@ -136,6 +136,23 @@ The prompt has three parts, and only the last one is localized (`lib/notificatio
 
 A keyed note's identity is `notice:<key>`, so `notice_dismiss` retracts exactly the note its `notice` published. The tools ship in `packages/coding-agent/src/plugins/interaction/notifications/` and degrade to a plain `notify` on a host with no rich surface; a host that has no bell at all simply shows the notification the way it shows any other.
 
+### Scheduled runs
+
+A finished routine publishes one note per run, built by `apps/desktop/src/lib/scheduled-note.ts` from the run row the task center already polls. Four fields make it readable later, and a note missing any of them reads as "something finished":
+
+| Field | Value | Why |
+| --- | --- | --- |
+| `title` | the task's name | the routine, not the app |
+| `message` | what the run last said | the outcome without opening the conversation |
+| `group` | `cron:<task id>` | one task's runs stack; two tasks never share a deck |
+| `source` | `cron:<task id>:<run id>` | a later run is a new row, never a replacement |
+
+A failed run's body is the failure, and whatever it had said becomes `details`. The note carries the run's `sessionId`, so the detail's "go to chat" opens the conversation the run landed in.
+
+The body is the daemon's, not the renderer's guess: a run records the last assistant text it produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), capped at 2000 characters. A run that ended on a tool call has no text, and the note then says the routine completed instead of showing an empty card.
+
+Its switch is its own — Settings → 通知与音效 → 定时任务 — and it has no template fields, because the copy is the run's own text. It is not the completion/error switch: a routine firing every hour is a different promise from a chat turn finishing. The sound follows the outcome; the switch does not.
+
 ## 7. History and inbox
 
 Beside the visible stack sits a history: the same note, readable after it leaves, openable in full, and still there after a restart.

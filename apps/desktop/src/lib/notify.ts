@@ -10,16 +10,31 @@
  */
 
 import { type ActionToastKind, pushActionToast } from "./action-toast";
+import type { ScheduledRunNote } from "./scheduled-note";
 import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "./sfx";
 
-const EVENTS = ["completion", "subtask", "error", "question"] as const;
+/**
+ * Notification events (Settings → 通知与音效).
+ *
+ * `cron` is a switch of its own rather than riding `completion`/`error`: a
+ * routine firing every hour is a different promise from a chat turn finishing,
+ * and the reference centre gives a scheduled job its own channel for exactly
+ * that reason. Its copy is the run's own text, so it has no template fields —
+ * the settings page lists the switch and leaves it out of the template grid.
+ */
+const EVENTS = ["completion", "subtask", "error", "question", "cron"] as const;
 export type NotifyEvent = (typeof EVENTS)[number];
+/** The events that carry editable copy. `cron` is excluded by construction. */
+export type TemplatedEvent = Exclude<NotifyEvent, "cron">;
 export const NOTIFY_EVENTS: readonly NotifyEvent[] = EVENTS;
+export const TEMPLATED_EVENTS: readonly TemplatedEvent[] = ["completion", "subtask", "error", "question"];
 
 export interface NotifyTemplate {
 	title: string;
 	message: string;
 }
+/** Every event has an entry so `renderNotification` can index by event; the
+ *  cron one is never rendered from a template, and the settings grid skips it. */
 export type NotifyTemplates = Record<NotifyEvent, NotifyTemplate>;
 
 const NOTIFY_KEY = "musepi-gui-notify";
@@ -36,12 +51,16 @@ const DEFAULT_EN: NotifyTemplates = {
 	subtask: { title: "{agent_name} is ready", message: "{model_name} completed the task" },
 	error: { title: "Tool error", message: "{last_message}" },
 	question: { title: "Input needed", message: "{last_message}" },
+	// Never rendered: a routine's note carries the run's own text. Present so the
+	// record stays total and a future template cannot land on a missing key.
+	cron: { title: "", message: "" },
 };
 const DEFAULT_ZH: NotifyTemplates = {
 	completion: { title: "{agent_name} 已完成", message: "{model_name} 已完成任务" },
 	subtask: { title: "{agent_name} 已完成", message: "{model_name} 已完成任务" },
 	error: { title: "工具错误", message: "{last_message}" },
 	question: { title: "需要输入", message: "{last_message}" },
+	cron: { title: "", message: "" },
 };
 
 function isZh(): boolean {
@@ -117,6 +136,9 @@ const TOAST_KIND: Record<NotifyEvent, ActionToastKind> = {
 	subtask: "success",
 	error: "error",
 	question: "warning",
+	// Only reached if a cron note ever went through this path; a scheduled run
+	// sets its own kind from its outcome.
+	cron: "info",
 };
 
 /** Notification events reuse the shared sound palette. */
@@ -125,6 +147,7 @@ const NOTIFY_SFX: Record<NotifyEvent, SfxEvent> = {
 	subtask: "subtask",
 	error: "error",
 	question: "question",
+	cron: "complete",
 };
 
 /** The palette event a desktop notification uses. */
@@ -158,6 +181,7 @@ export function loadNotifyTemplates(): NotifyTemplates {
 		subtask: { title: "", message: "" },
 		error: { title: "", message: "" },
 		question: { title: "", message: "" },
+		cron: { title: "", message: "" },
 	};
 	try {
 		const raw = localStorage.getItem(TEMPLATES_KEY);
@@ -317,14 +341,63 @@ export function dispatchNotification(event: NotifyEvent, ctx: NotifyContext, opt
 	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
 	const callerSilent = options?.silent === true;
 	if (!callerSilent && !systemSound) sfxFor(NOTIFY_SFX[event]);
-	const notificationSilent = callerSilent || !systemSound;
+	deliverDesktopNotification(event, content, callerSilent || !systemSound);
+}
+
+/**
+ * One finished scheduled run, as its own note.
+ *
+ * Deliberately not `dispatchNotification("completion", …)`: that path stamps
+ * one dedupe key (`notify:completion`) shared by every session in the app, so
+ * a routine's result replaced the previous one in the center and its origin
+ * read as "app". The note built by `scheduled-note.ts` carries the task's name,
+ * what the run said, and the conversation it landed in, and groups by task.
+ *
+ * It has its own switch (Settings → 通知与音效 → 定时任务) because a routine
+ * firing every hour is a different promise from a chat turn finishing. The
+ * switch gates the note; the sound follows the outcome.
+ */
+export function dispatchScheduledRun(note: ScheduledRunNote): void {
+	// One switch for every routine, not the chat completion/error ones: a
+	// schedule firing hourly is its own promise, and a reader who silences it
+	// does not mean "silence my chats too".
+	const event: NotifyEvent = "cron";
+	const content = { title: note.title, body: note.message };
+	const unfocused = documentUnfocused(ambientDocument());
+	if (notifyEnabled() && eventEnabled(event) && inAppToastEnabled()) {
+		pushActionToast({
+			kind: note.kind,
+			title: note.title,
+			message: note.message,
+			details: note.details,
+			dedupeKey: note.dedupeKey,
+			origin: note.origin,
+			channel: note.channel,
+			group: note.group,
+			sessionId: note.sessionId,
+			ttlMs: unfocused ? Number.POSITIVE_INFINITY : undefined,
+		});
+	}
+	// The cue follows the outcome, not the switch: one toggle, two sounds.
+	const cue: SfxEvent = note.kind === "error" ? "error" : "complete";
+	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
+	if (!systemSound) sfxFor(cue);
+	deliverDesktopNotification(event, content, !systemSound);
+}
+
+/** The system-notification half, shared by every dispatch site above. */
+function deliverDesktopNotification(
+	event: NotifyEvent,
+	content: { title: string; body: string },
+	silent: boolean,
+): void {
 	if (typeof window === "undefined") return;
 	const built = shouldNotify(event) ? content : null;
 	if (!built) return;
 	const notifier = electronNotifier();
 	if (notifier?.showNotification) {
 		void notifier
-			.showNotification(built.title, built.body, { silent: notificationSilent })
+			.showNotification(built.title, built.body, { silent })
 			.then(result => {
 				if (result?.ok === false) {
 					console.warn("[notify] notification disabled:", result.reason);
@@ -339,7 +412,7 @@ export function dispatchNotification(event: NotifyEvent, ctx: NotifyContext, opt
 	const Notifier = window.Notification;
 	if (Notifier?.permission !== "granted") return;
 	try {
-		new Notifier(built.title, { body: built.body, tag: `omp-${event}`, silent: notificationSilent });
+		new Notifier(built.title, { body: built.body, tag: `omp-${event}`, silent });
 	} catch {
 		// permission revoked mid-flight
 	}

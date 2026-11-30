@@ -52,3 +52,26 @@ describe("ui-account-notifications Cordis plugin", () => {
 		expect(items.some(item => item.id === "ext:notifications")).toBe(false);
 	});
 });
+
+describe("the notification switches", () => {
+	it("names every switch, including the scheduled-task one", async () => {
+		const { NOTIFY_EVENT_KEY, NOTIFY_EVENT_DESC_KEY } = await import("../src/plugins/ui-account-notifications/page");
+		const { NOTIFY_EVENTS } = await import("../src/lib/notify");
+		// A switch with no label renders its raw id ("cron") in a Chinese UI,
+		// which is the failure this map's presence prevents.
+		for (const ev of NOTIFY_EVENTS) {
+			expect(NOTIFY_EVENT_KEY[ev], `${ev} label`).toBeTruthy();
+			expect(NOTIFY_EVENT_DESC_KEY[ev], `${ev} description`).toBeTruthy();
+		}
+		expect(NOTIFY_EVENTS).toContain("cron");
+	});
+
+	it("has copy for the scheduled-task switch in both locales", async () => {
+		const zh = (await import("@musepi/client-locale/src/client/zh-CN/settings")).settings;
+		const en = (await import("@musepi/client-locale/src/client/en-US/settings")).settings;
+		for (const key of ["settings.notificationEventCron", "settings.notificationEventCronDesc"]) {
+			expect((zh as Record<string, string>)[key], `zh ${key}`).toBeTruthy();
+			expect((en as Record<string, string>)[key], `en ${key}`).toBeTruthy();
+		}
+	});
+});
