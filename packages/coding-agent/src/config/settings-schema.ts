@@ -651,7 +651,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Groups",
 			label: "Room decision model",
 			description:
-				"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.",
+				"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
 		},
 	},
 	"groups.deciderEndpoint": {

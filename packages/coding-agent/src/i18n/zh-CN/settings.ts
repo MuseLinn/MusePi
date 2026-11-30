@@ -2603,8 +2603,8 @@ export const settings = {
 		"bot 的对话读起来是一段聊天，所以它的步骤默认收起。想看它做了什么就打开；失败的调用无论哪种情况都会显示。",
 	"Room decision model": "房间决策模型",
 	"Room decision endpoint": "房间决策端点",
-	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":
-		"房间规则设为「自动判断」时，用它来决定由哪个 bot 回答。留空则用 MUSEPI_DECIDER_URL 指定的决策端点；填了模型就走常规供应商链路，所以应用能对话的任意模型都能用来做这个判断。",
+	"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.":
+		"房间规则设为「自动判断」时，用它来决定由哪个 bot 回答。留空就用房间自己的那个模型来判断；如果你有决策网关，也可以改为填下面的端点。这里填了模型则优先于两者。",
 	"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.":
 		"可选的决策网关，支持 JEV /systemone 或 OpenAI /decisions 协议。密钥从 MUSEPI_DECIDER_KEY 读取，因为凭证不该写进纯文本的设置文件。留空则改用上面的模型来判断——确定性规则（点名、全员、指定 bot）两种都不需要。",
 	"Enable async bash commands and background task execution": "启用异步 bash 命令和后台任务执行",

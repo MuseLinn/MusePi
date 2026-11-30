@@ -2145,7 +2145,11 @@ export class DaemonSessionHost {
 		if (!sessionId) return null;
 		const live = this.get(sessionId) ?? (await this.activate(sessionId).catch(() => undefined));
 		const session = live?.agentSession as
-			| { modelRegistry?: unknown; settings?: unknown; getModelString?: () => string | null }
+			| {
+					modelRegistry?: unknown;
+					settings?: unknown;
+					model?: unknown;
+			  }
 			| undefined;
 		if (!session?.modelRegistry || !session.settings) return null;
 		const { decideGroupRoute } = await import("../groups/model-decide");
@@ -2154,6 +2158,10 @@ export class DaemonSessionHost {
 			registry: session.modelRegistry as never,
 			settings: session.settings as never,
 			sessionId,
+			// The room's own model, so an unconfigured `auto` room still decides:
+			// `pickDeciderModel` falls back to it, and without it every room with
+			// no `groups.deciderModel` set would silently abstain on every message.
+			...(session.model ? { currentModel: session.model as never } : {}),
 		});
 	}
 
