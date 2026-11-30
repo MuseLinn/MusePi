@@ -139,8 +139,9 @@ describe("session lane over RPC", () => {
 		});
 
 		// The bot's readable name is resolved daemon-side into the row, so a
-		// polling client never fetches it per session.
-		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({ id: "bot", name: "Marvin" });
+		// polling client never fetches it per session. Its id travels with the
+		// name: a surface acting on the bot needs an address, not a label.
+		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({ id: "bot", name: "Marvin", ownerId: "marvin" });
 		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
 	}, 30000);
 
@@ -170,10 +171,11 @@ describe("session lane over RPC", () => {
 		const list = (await call("session.list", {})) as Array<{
 			id: string;
 			kind: string;
-			agentRole: { id: string; name?: string };
+			agentRole: { id: string; name?: string; ownerId?: string };
 		}>;
 		expect(list.find(r => r.id === good.sessionId)?.kind).toBe("bot");
-		expect(list.find(r => r.id === good.sessionId)?.agentRole).toEqual({ id: "bot" });
+		// The lane and the address survive; only the readable name is dropped.
+		expect(list.find(r => r.id === good.sessionId)?.agentRole).toEqual({ id: "bot", ownerId: "../escape" });
 		// The rest of the listing is untouched.
 		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
 	}, 30000);
@@ -185,20 +187,20 @@ describe("session lane over RPC", () => {
 
 		const roleOf = async () => {
 			const rows = (await call("session.list", { sessionId: created.sessionId })) as Array<{
-				agentRole: { id: string; name?: string };
+				agentRole: { id: string; name?: string; ownerId?: string };
 			}>;
 			return rows[0]?.agentRole;
 		};
-		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod", ownerId: "zaphod" });
 
 		writeBot({ id: "zaphod", name: "Zaphod Beeblebrox" }, agentDir);
 		// Inside the TTL the listing still carries the old name, which is the
 		// documented trade: a rename reaches the sidebar one cache window later.
-		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod" });
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod", ownerId: "zaphod" });
 
 		// The cache TTL is a few seconds; past it the next poll is a fresh read.
 		await Bun.sleep(3_100);
-		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod Beeblebrox" });
+		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod Beeblebrox", ownerId: "zaphod" });
 	}, 30000);
 
 	it("does not backfill a bot's identity directory as an implicit project", async () => {

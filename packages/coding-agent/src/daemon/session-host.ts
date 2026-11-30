@@ -1915,7 +1915,7 @@ export class DaemonSessionHost {
 		let updatedAt = 0;
 		for (let index = messages.length - 1; index >= 0; index -= 1) {
 			const message = messages[index];
-			if (!message || message.role !== "assistant") continue;
+			if (message?.role !== "assistant") continue;
 			const flat = message.content.replace(/\s+/g, " ").trim();
 			if (flat.length === 0) continue;
 			text = flat;
@@ -1975,7 +1975,7 @@ export class DaemonSessionHost {
 		let updatedAt = 0;
 		for (let index = messages.length - 1; index >= 0; index -= 1) {
 			const message = messages[index] as { role?: string; content?: unknown; timestamp?: number } | undefined;
-			if (!message || message.role !== "assistant") continue;
+			if (message?.role !== "assistant") continue;
 			const flat = typeof message.content === "string" ? message.content : "";
 			if (!flat.trim()) continue;
 			text = flat.replace(/\s+/g, " ").trim().slice(0, 160);
@@ -2074,12 +2074,13 @@ export class DaemonSessionHost {
 		// `message_start` is the arm that routes a custom-role message into the
 		// custom-message table. An id of its own keeps two lines written in the
 		// same millisecond from sharing a key.
+		roomEntrySeq += 1;
 		live.view.apply({
 			type: "message_start",
 			message: {
 				role: "custom",
 				customType: "room-message",
-				id: `room-${roomSessionId}-${(roomEntrySeq += 1)}`,
+				id: `room-${roomSessionId}-${roomEntrySeq}`,
 				parentId: null,
 				timestamp: Date.now(),
 				content: message.text,

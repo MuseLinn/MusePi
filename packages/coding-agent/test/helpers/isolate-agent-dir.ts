@@ -2,6 +2,7 @@ import * as fsp from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { resetModelCacheForTests } from "@musepi/pi-catalog/model-cache";
+import { resetSettingsForTest } from "@musepi/pi-coding-agent/config/settings";
 import { AgentStorage } from "@musepi/pi-coding-agent/session/agent-storage";
 import { HistoryStorage } from "@musepi/pi-coding-agent/session/history-storage";
 import { resetSessionTitleIndexForTests } from "@musepi/pi-coding-agent/session/title-index";
@@ -100,6 +101,11 @@ export async function isolateAgentDirForTest(prefix: string): Promise<string> {
 	}
 	const dir = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
 	setAgentDir(dir);
+	// Drop the cached Settings singleton: it froze the PREVIOUS agent dir at
+	// construction, and `Settings.init` hands the same instance to the next
+	// daemon in this process. Without this, a suite whose second case isolates a
+	// fresh dir still reads bots from the first case's tree.
+	resetSettingsForTest();
 	return dir;
 }
 
