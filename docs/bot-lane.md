@@ -108,17 +108,31 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 | `bot.list` | `{}` | `BotIdentity[]`, sorted by id |
 | `bot.get` | `{ id }` | `BotIdentity \| null` |
 | `bot.upsert` | one `BotIdentity`-shaped object | `{ ok: true }` |
+| `bot.pin` | `{ id, pinned }` | `{ ok: true, pinned }` |
+| `bot.main` | `{ id, main }` | `{ ok: true, main }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
+
+`bot.pin` and `bot.main` are separate routes rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the two gestures never interact.
+
+`bot.main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
 
 The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
 
 ## The desktop lane
 
-The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one row selected, starts the selected bot's conversation (`session.create { botId }`) and renames it (`bot.get` then `bot.upsert` with the whole identity). The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.
+The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one selected, opens a bot's conversation (`session.create { botId }`), renames it (`bot.get` then `bot.upsert` with the whole identity), pins it and marks it main. The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.
 
-Two gaps are current, not planned:
+The list is drawn the way the reference clients draw theirs:
 
-- **No create or delete affordance.** A bot is created through `bot.upsert` and removed through `bot.delete`; the panel offers only start and rename, so a fresh profile shows an empty lane until a bot is written through the RPC.
+- **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a `◎` mark, then the pinned ones with a `★`. A bot that is both appears once, as the main tile.
+- **The tile row is the pinned zone.** Dragging a row into it pins; dragging a tile out of it, onto the list, unpins. While such a drop is in flight the dragged bot previews itself in the tile row, in the box it will take.
+- **The row verbs are the keyboard route to the same two states**, so nothing is reachable only by dragging.
+- **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
+- **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
+
+Remaining gap:
+
+- **No delete affordance.** A bot is removed through `bot.delete`; the panel creates, renames, pins and promotes, but offers no delete, so removing one means calling the RPC.
 
 There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
 

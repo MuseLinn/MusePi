@@ -109,18 +109,31 @@ lang: zh-CN
 | `bot.list` | `{}` | `BotIdentity[]`，按 id 排序 |
 | `bot.get` | `{ id }` | `BotIdentity \| null` |
 | `bot.upsert` | 一个 `BotIdentity` 形状的对象 | `{ ok: true }` |
+| `bot.pin` | `{ id, pinned }` | `{ ok: true, pinned }` |
+| `bot.main` | `{ id, main }` | `{ ok: true, main }` |
 | `bot.delete` | `{ id }` | `{ ok: boolean }` |
+
+`bot.pin` 与 `bot.main` 是独立路由而不是 `bot.upsert` 上的字段，因为 upsert 是整份替换：一次没有重发旗标的重命名会把它悄悄清掉。upsert 反过来会把盘上已有的旗标带过去，两个手势因此互不牵连。
+
+`bot.main` 标记面板默认进入的那个 bot。全库至多一个：设置它会在同一次写入里清掉其它 bot 的标记，任何客户端都观察不到两个主 bot。清一个不存在的 id 会成功（面板可能清掉另一个窗口已经删掉的标记），设一个不存在的 id 会失败。
 
 该服务不广播任何东西。需要展示 bot 列表的表面自行轮询，而这条通道唯一横切其它面的读取——`session.list` 行上的名字——按自己的缓存读取 store。
 
 ## 桌面通道
 
-内置 `bot-lane` 插件贡献 `bot` 目的地（`panelId: "bot"`，标签键 `rail bots`）与 `sidebar.panel.bot` 槽位。它的面板列出 bot、保持一行选中、启动选中 bot 的对话（`session.create { botId }`）并重命名它（先 `bot.get` 再带整份身份 `bot.upsert`）。列表每 15 秒轮询一次，因为 daemon 什么都不广播。插件如何贡献目的地本身见 `docs/extensions-dev.md`。
+内置 `bot-lane` 插件贡献 `bot` 目的地（`panelId: "bot"`，标签键 `rail bots`）与 `sidebar.panel.bot` 槽位。它的面板列出 bot、保持一个选中、打开 bot 的对话（`session.create { botId }`）、重命名（先 `bot.get` 再带整份身份 `bot.upsert`）、置顶，以及设为主 bot。列表每 15 秒轮询一次，因为 daemon 什么都不广播。插件如何贡献目的地本身见 `docs/extensions-dev.md`。
 
-两处缺口是现状，不是计划：
+列表按参考客户端的画法呈现：
 
-- **面板本体还画不出来。** 目的地出现在 rail 上且可选中，但 `gui-side-panel.css` 只把 `home`、`scheduled`、`capability` 三个 pane 提升为可见宽度，`app.tsx` 也只挂载了 scheduled 与 capability 两处贡献——bot 的贡献被取回却从未挂载。
-- **没有创建与删除入口。** bot 通过 `bot.upsert` 创建、通过 `bot.delete` 删除；面板只提供启动与重命名，所以全新配置里这条通道是空的，直到有人直接经 RPC 写入一个 bot。
+- **列表上方的磁贴装的是会去点的 bot。** 主 bot 在最前，带 `◎`；置顶的随后，带 `★`。既是主 bot 又置顶的只出现一次，作为主磁贴。
+- **磁贴区就是置顶区。** 把行拖进去即置顶；把磁贴拖出来、落到列表上即取消置顶。这样的一次投放进行中，被拖的 bot 会在磁贴区里预览自己将要占的那一格。
+- **行内的动作按钮是同两个状态的键盘通路**，所以没有任何操作只能靠拖拽完成。
+- **选中即打开。** 一个 bot 只有一条对话，点击行或磁贴就启动（或续上）它；没有单独的「开始对话」控件。
+- **面板首次有行时落在主 bot 上**：那个 bot 被选中而不被打开，因为要这条通道不等于要一次对话。
+
+仍然存在的缺口：
+
+- **没有删除入口。** bot 通过 `bot.delete` 删除；面板提供创建、重命名、置顶与设为主 bot，但不提供删除，所以移除一个 bot 需要调用 RPC。
 
 这条目的地没有内建回退：停用插件或编译失败时那一行随之消失。已选中的插件目的地仍保持选中，于是外壳继续认为存在二级面板，而插槽回退到首页 pane，直到用户另选一个目的地。已经打开的 bot 会话是普通会话，仍可从「首页」目的地的会话列表进入。
 
