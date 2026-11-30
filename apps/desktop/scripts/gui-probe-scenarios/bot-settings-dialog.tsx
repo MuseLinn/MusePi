@@ -133,6 +133,16 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			return measureDialog(body);
 		},
+		expect: {
+			// The contract this scenario exists for: the main bot carries NO hide
+			// switch, because hiding the bot the lane opens on would leave the lane
+			// opening on nothing. The daemon refuses it; the dialog must not offer
+			// it. Measured as `null` — the attribute is absent, not false.
+			hideSwitch: null,
+			// The rest of the form is unchanged: it is still a full identity card.
+			dialog: { "box.w": { min: 300 } },
+			placement: { "box.w": { min: 200 } },
+		},
 	},
 	// The same contract the room's pane is held to: pressing a routine control
 	// has to reach the daemon. Without this the bot dialog could keep a button
