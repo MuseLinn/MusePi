@@ -1112,8 +1112,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						>
 							<span className="gui-bot-tile-face" data-bot-face={bot.id}>
 								<AgentAvatar
-									state={bot.activity?.working === true ? "working" : "waiting"}
-									size={60}
+									state={bot.activity?.working === true ? "working" : "listening"}
+									size={64}
 									seed={bot.id}
 								/>
 							</span>
@@ -1125,10 +1125,10 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							{unread.has(bot.id) ? (
 								<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
 							) : null}
-							{/* The mark says WHY this one is up here: a crown for the
-							 *  default bot, a pin for a bookmark. Both are states, so
-							 *  they stay visible without hovering — only the main
-							 *  tile's crown is load-bearing enough to draw. */}
+							{/* One mark, on one tile. Being in this row already IS the
+							 *  pin — a star on every pinned tile repeats what the row
+							 *  says — so only the main bot's role is drawn, as the
+							 *  reference's chief badge. */}
 							{bot.main === true ? (
 								<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
 									{/* The crown sits ON the face, bottom-right, the
@@ -1142,11 +1142,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 										<path d="M5 21h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
 									</svg>
 								</span>
-							) : (
-								<span className="gui-bot-tile-badge" aria-hidden="true">
-									★
-								</span>
-							)}
+							) : null}
 						</button>
 					))}
 					{/* The dragged bot PREVIEWS itself in this row while a pin would
@@ -1158,15 +1154,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
 							<span className="gui-bot-tile-face">
 								<AgentAvatar
-									state={drag.activity?.working === true ? "working" : "waiting"}
-									size={60}
+									state={drag.activity?.working === true ? "working" : "listening"}
+									size={64}
 									seed={drag.id}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
-							<span className="gui-bot-tile-badge" aria-hidden="true">
-								★
-							</span>
 						</div>
 					)}
 				</div>
@@ -1203,19 +1196,19 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									setMenu({ group, point: { x: event.clientX, y: event.clientY } });
 								}}
 							>
-								{/* Face stack: the room is its members, and the stack says
-								 *  so at a glance without listing every name. */}
-								<span className="gui-group-faces" aria-hidden="true">
-									{group.members.slice(0, 3).map(member => (
-										<span key={member.id} className="gui-group-face">
-											<AgentAvatar
-												state={group.busyBotId === member.id ? "working" : "waiting"}
-												size={20}
-												seed={member.id}
-											/>
-										</span>
-									))}
-								</span>
+									{/* Face stack: the room is its members, and the stack says
+									 *  so at a glance without listing every name. */}
+									<span className="gui-group-faces" aria-hidden="true">
+										{group.members.slice(0, 3).map(member => (
+											<span key={member.id} className="gui-group-face">
+												<AgentAvatar
+													state={group.busyBotId === member.id ? "working" : "listening"}
+													size={20}
+													seed={member.id}
+												/>
+											</span>
+										))}
+									</span>
 								<span className="gui-bot-row-text">
 									<span className="gui-bot-row-name">
 										{group.name}
@@ -1287,20 +1280,23 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					data-bot-zone="list"
 					{...zoneProps("list")}
 				>
-					<div className="gui-side-panel-section-title">
-						<span>{t("agents.botsTitle")}</span>
-						{/* Counted from what is DRAWN, not from the stored list: the
-						 *  field above narrows both, and a heading saying "3" over no
-						 *  rows reads as a panel that failed to load. */}
-						<span className="gui-side-panel-count">{ordered.length}</span>
-					</div>
+					{/* Counted from what is DRAWN, not from the stored list: the field
+					 *  above narrows both, and every tiled bot is drawn above instead
+					 *  of here — a heading saying "4" over no rows reads as a panel
+					 *  that failed to load. With nothing left to list, the heading
+					 *  goes too; the section itself stays as the unpin drop target. */}
+					{rows.length > 0 && (
+						<div className="gui-side-panel-section-title">
+							<span>{t("agents.botsTitle")}</span>
+							<span className="gui-side-panel-count">{rows.length}</span>
+						</div>
+					)}
 					{rows.map(bot => (
 						<div
 							key={bot.id}
 							role="tab"
 							tabIndex={0}
 							data-bot-id={bot.id}
-							data-pinned={bot.pinned === true ? "true" : undefined}
 							aria-selected={bot.id === selectedId}
 							className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
 							title={bot.activity?.text}
@@ -1336,8 +1332,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							 *  face as well. */}
 							<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
 								<AgentAvatar
-									state={bot.activity?.working === true ? "working" : "waiting"}
-									size={28}
+									state={bot.activity?.working === true ? "working" : "listening"}
+									size={32}
 									seed={bot.id}
 								/>
 							</span>
@@ -1390,13 +1386,6 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							 *  "how many" is not a question a conversation can answer. */}
 							{unread.has(bot.id) ? (
 								<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
-							) : null}
-							{/* A pinned row carries its star even when nothing hovers,
-							 *  because the order is pinned and the mark explains why. */}
-							{bot.pinned === true ? (
-								<span className="gui-bot-row-pin" aria-hidden="true">
-									★
-								</span>
 							) : null}
 						</div>
 					))}

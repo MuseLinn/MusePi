@@ -174,7 +174,12 @@ const scenarios = {
 				})(),
 				tileLefts: tiles.map(tile => Math.round(tile.getBoundingClientRect().left)),
 				mainTileIsMain: tiles[0]?.dataset.botTile === "main",
+				// The crown is the row's only badge: being in this row already IS
+				// the pin, so a star on every pinned tile would repeat the row.
 				tilesWithBadge: tiles.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
+				badgesOutsideMainTile: tiles
+					.filter(tile => tile.dataset.botTile !== "main")
+					.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
 				firstHasFace: rows[0]?.querySelector(".gui-bot-row-face") !== null,
 				firstHasActivity: (rows[0]?.querySelector(".gui-bot-row-activity")?.textContent ?? "").length > 0,
 				// A bot that never spoke shows its purpose, so the line is never a
@@ -182,8 +187,6 @@ const scenarios = {
 				idleRowSubtitle:
 					[...rows].find(row => row.getAttribute("data-bot-id") === "dan")?.querySelector(".gui-bot-row-activity")
 						?.textContent ?? null,
-				firstPinned: rows[0]?.querySelector(".gui-bot-row-pin") !== null,
-				thirdPinned: rows[2]?.querySelector(".gui-bot-row-pin") !== null,
 				searchPresent: body.querySelector(".gui-side-panel-search") !== null,
 				dropSlotText: slot?.textContent ?? "",
 				// The two section headings' counts must describe what is DRAWN.
@@ -228,10 +231,10 @@ const scenarios = {
 			// three together are what "one list" means; see `nameLefts` and
 			// `nameFonts` in the measurements.
 			groupRow: { "box.h": { min: 44, max: 52 } },
-			// The same slot as a bot's single 28px face, so the two kinds of row
+			// The same slot as a bot's single 32px face, so the two kinds of row
 			// start their text on one line. Wider was the old 44px slot, which put
 			// a room's name 16px right of every bot's.
-			groupFaces: { "box.w": { min: 26, max: 30 } },
+			groupFaces: { "box.w": { min: 30, max: 34 } },
 			// A tile fills its column, so its width follows the pane: three
 			// columns in a 280px pane means ~77px, not the reference's 95.
 			mainTile: { "box.w": { min: 70 }, "box.h": { min: 88 } },

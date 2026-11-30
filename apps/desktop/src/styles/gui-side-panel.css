@@ -619,11 +619,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	white-space: nowrap;
 }
 
-/* The pin mark sits ON the tile, so the gesture that created this section is
- * visible where its result is. The main bot's mark takes the accent because it
- * answers a different question ("this is the default") than a pin does. */
-/* Unread on a tile: the same dot as a row's, in the one corner neither the
- * crown (bottom-right) nor the pin star (top-right) occupies. */
+/* Unread on a tile: the same dot as a row's, kept clear of the main bot's
+ * crown at the face's bottom-right. */
 .gui-bot-tile-unread {
 	position: absolute;
 	top: 8px;
@@ -644,9 +641,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* The main bot's mark is the reference's chief badge: an orange disc at the
- * face's bottom-right corner, carrying the crown in white. It is a different
- * KIND of mark from the pin's corner star — a role on the identity, not a
- * bookmark on the tile. */
+ * face's bottom-right corner, carrying the crown in white. It is the row's only
+ * badge — the row itself already says which tiles are pinned. */
 .gui-bot-tile-badge--main {
 	top: auto;
 	right: calc(var(--gui-bot-tile-face) / 2 - 14px);
@@ -936,8 +932,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-row-face {
 	display: flex;
 	flex-shrink: 0;
-	width: 28px;
-	height: 28px;
+	width: 32px;
+	height: 32px;
 	border-radius: var(--radius-sm);
 	overflow: hidden;
 }
@@ -988,13 +984,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex-shrink: 0;
 	border-radius: 999px;
 	background: var(--color-accent);
-}
-
-.gui-bot-row-pin {
-	flex-shrink: 0;
-	color: var(--color-accent);
-	font-size: 11px;
-	line-height: 1;
 }
 
 /* Search narrows the list; it is not an action, so it sits on the panel's own
@@ -1508,11 +1497,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * Overlapping circles say that in 28px; a list of names would not fit. */
 .gui-group-faces {
 	display: flex;
-	/* The SAME slot as a bot's single face (28px): a room and a bot are rows of
+	/* The SAME slot as a bot's single face (32px): a room and a bot are rows of
 	 * one list, so their names must start on one line. The first face is whole
 	 * and the rest tuck under it, which is how three 20px faces read as one
 	 * object inside a slot that is narrower than 20 + 12 + 12. */
-	width: 28px;
+	width: 32px;
 	flex-shrink: 0;
 	align-items: center;
 }
@@ -1527,14 +1516,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow: hidden;
 }
 
-/* The faces FILL the slot rather than sitting inside it: a bot's face is 28px
- * and a room's stack occupies the same 28px, so the two names start on one
- * line. The first face is the full 28px; the rest tuck under it at 20px and
+/* The faces FILL the slot rather than sitting inside it: a bot's face is 32px
+ * and a room's stack occupies the same 32px, so the two names start on one
+ * line. The first face is the full 32px; the rest tuck under it at 20px and
  * are clipped by the slot's own edge, which is what makes three members read
  * as a stack instead of a queue. */
 .gui-group-faces > .gui-group-face:first-child {
-	width: 28px;
-	height: 28px;
+	width: 32px;
+	height: 32px;
 }
 
 /* Overlap rather than gap, and on top of each other rather than in a row: the
