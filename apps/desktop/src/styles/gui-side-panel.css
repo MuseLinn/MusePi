@@ -540,6 +540,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * must not push the list — the reason the lane is open — off the pane. */
 	max-height: 40vh;
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 }
 
 
@@ -746,7 +749,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 15px;
 }
 
-.gui-bot-add:hover {
+.gui-bot-add:hover:not(:disabled) {
 	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
 	color: var(--color-text);
 }
@@ -1730,6 +1733,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-dialog--bot-settings .gui-bot-settings {
 	min-height: 0;
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 }
 
 /* ── Persona editor ─────────────────────────────────────────────────────
@@ -1821,6 +1827,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	max-height: 280px;
 	flex-direction: column;
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 	padding: 4px;
 	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
 	border-radius: var(--radius-lg);
@@ -1980,6 +1989,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * `overflow: clip` exists for that), so every row keeps its natural height
 	 * and the whole column moves. */
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 	padding: 4px 14px 14px;
 }
 
@@ -2587,7 +2599,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 		color 120ms ease-out;
 }
 
-.gui-room-settings-routine-action:hover {
+.gui-room-settings-routine-action:hover:not(:disabled) {
 	opacity: 1;
 	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 	color: var(--color-text);
@@ -2648,6 +2660,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex-direction: column;
 	gap: 12px;
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 	padding: 4px 2px 2px;
 }
 
@@ -2708,6 +2723,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 1px;
 	max-height: 260px;
 	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
 }
 
 .gui-room-create-member {

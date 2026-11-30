@@ -147,7 +147,7 @@ describe("bot-lane plugin", () => {
 
 	it("declares a moduleUrl so the build compiles the panel into the manifest", () => {
 		const row = parseDeclaredSlots(INDEX_SOURCE).find(entry => entry.slot === "sidebar.panel.bot");
-		expect(row).toBeDefined();
+		expect(row !== undefined).toBe(true);
 		expect(row?.moduleUrl).toBe("./panel.tsx");
 	});
 
@@ -793,7 +793,7 @@ describe("the search field", () => {
 			},
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		expect(container.querySelector(".gui-side-panel-search")).not.toBeNull();
+		expect(container.querySelector(".gui-side-panel-search") !== null).toBe(true);
 	});
 });
 
@@ -892,7 +892,7 @@ describe("BotLanePanel main bot landing", () => {
 		const tiles = [...container.querySelectorAll<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id]")];
 		expect(tiles.map(tile => tile.dataset.botId)).toEqual(["chief"]);
 		// The row list is what is left; a main bot must not also be a row.
-		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']")).toBeNull();
+		expect(container.querySelector(".gui-side-panel-section [data-bot-id='chief']") === null).toBe(true);
 	});
 });
 
@@ -1000,7 +1000,7 @@ describe("BotLanePanel delete and first run", () => {
 		// row is still there after opening it: a delete is a confirmed write,
 		// never a click that removes something before the daemon agrees.
 		await chooseMenuAction(container, "b", "menu-delete");
-		expect(container.querySelector("[data-bot-id='b']")).not.toBeNull();
+		expect(container.querySelector("[data-bot-id='b']") !== null).toBe(true);
 		// The confirm dialog is portalled to the body, not nested in the panel.
 		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
 			button => button.textContent?.trim() === t("agents.botsDelete"),
@@ -1013,7 +1013,7 @@ describe("BotLanePanel delete and first run", () => {
 		expect(calls.filter(call => call.method === "bot.delete")).toEqual([
 			{ method: "bot.delete", params: { id: "b" } },
 		]);
-		expect(container.querySelector("[data-bot-id='b']")).toBeNull();
+		expect(container.querySelector("[data-bot-id='b']") === null).toBe(true);
 	});
 
 	it("hides the delete action on the main bot", async () => {
@@ -1023,7 +1023,7 @@ describe("BotLanePanel delete and first run", () => {
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		// It is drawn as a tile, so there is no row verb list to read at all.
-		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']")).toBeNull();
+		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") === null).toBe(true);
 	});
 
 	it("introduces the concept when the lane has no bots", async () => {
@@ -1162,7 +1162,7 @@ describe("BotSettingsDialog", () => {
 			</PromptProvider>,
 		);
 		const pin = container.ownerDocument.querySelector<HTMLElement>("[data-bot-pinned]");
-		expect(pin).not.toBeNull();
+		expect(pin !== null).toBe(true);
 		await click(pin!);
 		// Its own route, with only the flag: a whole-identity write here would
 		// make placing a bot a chance to clear its model or its folder.
@@ -1331,7 +1331,7 @@ describe("group lane", () => {
 		// A direct chat belongs to the pair's own conversation (the reference
 		// shows it as a chip inside the chat), so listing it in the fleet column
 		// would make the lane claim something that is not a fleet member.
-		expect(container.querySelector("[data-group-id='dm']")).toBeNull();
+		expect(container.querySelector("[data-group-id='dm']") === null).toBe(true);
 	});
 });
 
