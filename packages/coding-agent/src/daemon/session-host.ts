@@ -1810,6 +1810,36 @@ export class DaemonSessionHost {
 	 *
 	 *  公开给 bot 身份面复用：`bot.delete` 必须删掉这条会话，而"哪条会话属于
 	 *  这个 bot"只有这一个判据。 */
+	/**
+	 * What a bot last did, for its row in the panel.
+	 *
+	 * Read from the same store `session.list` reads, so the preview and the
+	 * conversation cannot disagree. The LAST assistant message is the answer to
+	 * "what did it say"; a live turn has none yet, so it reports the working
+	 * state instead of an older reply that would read as stale.
+	 */
+	botActivity(botId: string): { text: string; working: boolean; updatedAt: number } | null {
+		const sessionId = this.findBotSession(botId);
+		if (!sessionId) return null;
+		const live = this.#sessions.get(sessionId);
+		const agentSession = live?.agentSession as { isStreaming?: boolean } | undefined;
+		const working = live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false);
+		const messages = this.#store.messagesFor(sessionId, 20, true);
+		let text = "";
+		let updatedAt = 0;
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index];
+			if (!message || message.role !== "assistant") continue;
+			const flat = message.content.replace(/\s+/g, " ").trim();
+			if (flat.length === 0) continue;
+			text = flat;
+			updatedAt = typeof message.timestamp === "number" ? message.timestamp : 0;
+			break;
+		}
+		if (!text && !working) return null;
+		return { text: text.slice(0, 120), working, updatedAt };
+	}
+
 	findBotSession(botId: string): string | null {
 		// The live snapshot header carries the owner only when the SDK wrote it;
 		// the persisted row is the authority for a session whose live view has

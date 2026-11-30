@@ -258,20 +258,17 @@ describe("BotLanePanel mounted", () => {
 	const ids = (container: HTMLElement): string[] =>
 		[...container.querySelectorAll<HTMLElement>("[data-bot-id]")].map(row => row.dataset.botId ?? "");
 
-	it("lists bots and starts the selected bot's chat through the host's open action", async () => {
+	it("opens a bot's conversation when its row is clicked, with no second verb", async () => {
 		const { rpc, calls } = botRpc([fullIdentity(), fullIdentity({ id: "trillian", name: "Trillian" })]);
 		const opened: string[] = [];
 		const container = await mount(<BotLanePanel rpc={rpc as never} onOpenSession={id => opened.push(id)} />);
 
 		expect(ids(container)).toEqual(["marvin", "trillian"]);
-
-		const start = container.querySelector<HTMLElement>("[data-bot-action='start']")!;
-		// No bot selected yet: the action is inert rather than creating a random one.
-		expect(start.hasAttribute("disabled")).toBe(true);
+		// There is one conversation per bot, so selecting the bot IS opening it.
+		// A separate "start chat" control would ask the user to pick twice.
+		expect(container.querySelector("[data-bot-action='start']") === null).toBe(true);
 
 		await click(container.querySelector<HTMLElement>("[data-bot-id='trillian']")!);
-		expect(start.hasAttribute("disabled")).toBe(false);
-		await click(start);
 
 		expect(calls.filter(call => call.method === "session.create")).toEqual([
 			{ method: "session.create", params: { botId: "trillian" } },
@@ -283,7 +280,6 @@ describe("BotLanePanel mounted", () => {
 		const { rpc } = botRpc([fullIdentity()]);
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		await click(container.querySelector<HTMLElement>("[data-bot-id='marvin']")!);
-		await click(container.querySelector<HTMLElement>("[data-bot-action='start']")!);
 		// A slot mount receives only `rpc`, so the panel must say where the
 		// created conversation went instead of silently doing nothing.
 		expect(container.querySelector("[data-bot-created-hint]") !== null).toBe(true);
@@ -383,6 +379,16 @@ describe("pinning", () => {
 
 	it("puts pinned bots first and keeps the host order inside each run", () => {
 		expect(pinFirst(bots).map(bot => bot.id)).toEqual(["b", "d", "a", "c"]);
+	});
+
+	it("floats a working bot above a pinned one, because it is why the panel is open", () => {
+		const rows = [
+			...bots,
+			{ id: "w", name: "W", activity: { text: "writing", working: true, updatedAt: 9 } },
+			{ id: "wp", name: "WP", pinned: true, activity: { text: "busy", working: true, updatedAt: 8 } },
+		];
+		// Working run keeps the host order, then the pinned run, then the rest.
+		expect(pinFirst(rows).map(bot => bot.id)).toEqual(["w", "wp", "b", "d", "a", "c"]);
 	});
 
 	it("returns the host order unchanged when nothing is pinned", () => {

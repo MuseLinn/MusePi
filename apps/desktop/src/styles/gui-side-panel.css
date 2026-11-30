@@ -508,6 +508,167 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
+/* ── Icon actions ───────────────────────────────────────────────────────
+ * A verb that fits in one glyph carries one. A text button per verb above a
+ * list makes the pane read as a toolbar, which is what the reference clients
+ * avoid: the primary action keeps its label, everything else is an icon with
+ * an accessible name. */
+/* ── Pinned bots: tiles above the list ──────────────────────────────────
+ * 95×92 with a 60px face, the reference's pinned-bot tile. A star on a row
+ * says "pinned"; a tile shows the same bot big enough to aim at without
+ * reading, which is what a pin is for. */
+.gui-bot-tiles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 0 var(--gui-side-panel-inset) 8px;
+}
+
+.gui-bot-tile {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	width: 95px;
+	height: 92px;
+	padding: 8px 6px 6px;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--color-text);
+	cursor: pointer;
+}
+
+.gui-bot-tile:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
+}
+
+.gui-bot-tile-face {
+	display: flex;
+	width: 60px;
+	height: 60px;
+	flex-shrink: 0;
+	/* A ROUNDED SQUARE, not a circle: the pixel face is drawn edge to edge in
+	 * a square canvas, so a circular clip cuts the outer columns of the art
+	 * and the face reads as damaged. */
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.gui-bot-tile-name {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The pin mark sits ON the tile, so the gesture that created this section is
+ * visible where its result is. */
+.gui-bot-tile-pin {
+	position: absolute;
+	top: 6px;
+	right: 8px;
+	color: var(--color-accent);
+	font-size: 10px;
+	line-height: 1;
+}
+
+/* The head holds one glyph, so it aligns to the trailing edge like a toolbar. */
+.gui-bot-head {
+	flex-direction: row;
+	justify-content: flex-end;
+}
+
+.gui-bot-head-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* The primary action keeps the row's width; the glyph takes a fixed 28px. */
+.gui-bot-head-row .gui-side-panel-primary {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-bot-add {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 17px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.gui-bot-add:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-add:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* Row verbs appear on hover or keyboard focus only. `:focus-visible` rather
+ * than `:focus-within`: a pointer click leaves focus on the button it hit, and
+ * a `:focus-within` rule could then never clear. */
+.gui-bot-row-verbs {
+	display: flex;
+	flex-shrink: 0;
+	gap: 1px;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-bot-row:hover .gui-bot-row-verbs,
+.gui-bot-row:focus-visible .gui-bot-row-verbs,
+.gui-bot-row-verbs:focus-within {
+	opacity: 1;
+}
+
+.gui-bot-row-verb {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.gui-bot-row-verb:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-row-verb[aria-pressed="true"] {
+	color: var(--color-accent);
+}
+
+/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
+ * library, so the row carries a character at the same size a 13px icon takes. */
+.gui-side-panel-search-mark {
+	flex-shrink: 0;
+	font-size: 13px;
+	line-height: 1;
+}
+
 .gui-side-panel-search input {
 	flex: 1;
 	min-width: 0;
@@ -610,6 +771,112 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-side-panel-row--active:hover {
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-accent);
+}
+
+/* ── The bot lane's rows ────────────────────────────────────────────────
+ * A bot row carries an identity, not just a label: a face, the name, and what
+ * it last did. That is two lines where every other panel's row is one, so the
+ * height comes from this block rather than the shared 32px token — raising the
+ * token would change the task center and the capability list too. */
+.gui-bot-row {
+	height: auto;
+	min-height: 44px;
+	padding: 6px 8px;
+	gap: 10px;
+	align-items: center;
+}
+
+.gui-bot-row-face {
+	display: flex;
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-bot-row-text {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 1px;
+	align-items: flex-start;
+}
+
+.gui-bot-row-name {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The preview is supporting text, so it takes the muted ink rather than a
+ * second size: two sizes in a 28px row read as unrelated lines. */
+.gui-bot-row-activity {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-side-panel-row--active .gui-bot-row-activity {
+	color: color-mix(in oklab, var(--color-accent) 72%, transparent);
+}
+
+/* Pinned is a state of the row, so the star sits at the trailing edge and
+ * takes no width from the name. */
+.gui-bot-row-pin {
+	flex-shrink: 0;
+	color: var(--color-accent);
+	font-size: 11px;
+	line-height: 1;
+}
+
+/* Search narrows the list; it is not an action, so it sits on the panel's own
+ * inset and takes the control height rather than a row's. */
+.gui-side-panel-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	/* A flex CHILD of the panel column: without `flex: 0 0 auto` it takes the
+	 * column's free space and renders as a 370px grey block. The height is a
+	 * control height, never a share of the pane. */
+	flex: 0 0 auto;
+	margin: 0 var(--gui-side-panel-inset) 6px;
+	height: var(--gui-side-panel-control-h);
+	padding: 0 8px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+	color: var(--color-text-muted);
+}
+
+/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
+ * library, so the row carries a character at the same size a 13px icon takes. */
+.gui-side-panel-search-mark {
+	flex-shrink: 0;
+	font-size: 13px;
+	line-height: 1;
+}
+
+.gui-side-panel-search input {
+	min-width: 0;
+	flex: 1;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	outline: none;
+}
+
+.gui-side-panel-search input::placeholder {
+	color: var(--color-text-muted);
 }
 
 .gui-side-panel-row-label {

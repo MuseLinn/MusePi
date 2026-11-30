@@ -64,6 +64,9 @@ export interface BotServiceDeps {
 	 *  Refuses a streaming session — deleting under a live turn is the host's
 	 *  rule, not a second check here. */
 	deleteSession(sessionId: string): Promise<void>;
+	/** One-line activity for the panel's rows: the bot's last message, or what
+	 *  its session is doing right now. Absent = the list shows no preview. */
+	botActivity?(botId: string): { text: string; working: boolean; updatedAt: number } | null;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -72,6 +75,11 @@ const IDENTITY_ONLY: BotServiceDeps = {
 	botSession: () => null,
 	deleteSession: async () => {},
 };
+
+/** One row of the panel: the identity plus what it last did. */
+export interface BotListView extends BotIdentity {
+	activity: { text: string; working: boolean; updatedAt: number } | null;
+}
 
 /** Validate at the RPC boundary: a bad id is a request error naming the route
  *  and carrying the store's own hint (`invalidBotIdMessage`), not a stack trace
@@ -128,8 +136,13 @@ export class BotService implements DaemonService {
 		return typeof this.#agentDir === "function" ? this.#agentDir() : this.#agentDir;
 	}
 
-	list(): BotIdentity[] {
-		return listBots(this.#dir());
+	/** Identities plus their activity, so a row can show what the bot last did
+	 *  without a second round trip per bot. */
+	list(): BotListView[] {
+		return listBots(this.#dir()).map(identity => ({
+			...identity,
+			activity: this.#deps.botActivity?.(identity.id) ?? null,
+		}));
 	}
 
 	get(params: { id?: unknown } = {}): BotIdentity | null {

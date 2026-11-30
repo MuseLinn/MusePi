@@ -2,6 +2,7 @@ import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
 import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as scrollbarSkins from "../plugins/ui-theme/skins";
+import * as avatars from "../components/avatar-presets";
 import * as actionToast from "./action-toast";
 import * as capabilityNav from "./capability-nav";
 import * as fileWorkspace from "./file-workspace";
@@ -15,6 +16,7 @@ import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
 import * as useFloatingMenu from "./use-floating-menu";
+import * as viewTransition from "./view-transition";
 import * as voice from "./voice";
 
 /**
@@ -39,6 +41,8 @@ const hostModules = {
 	"floating-menu": useFloatingMenu,
 	"update-ux": updateUx,
 	tooltips: tooltips,
+	avatars,
+	"view-transition": viewTransition,
 	"monaco-runtime": monacoRuntime,
 	"monaco-lsp": monacoLsp,
 	voice: voice,

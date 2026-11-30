@@ -1,7 +1,9 @@
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
+import { withViewTransition } from "../../lib/view-transition";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
@@ -33,6 +35,12 @@ import type { SlotComponentProps } from "../../lib/slot-host";
 
 /** No push channel: the same cadence other list panels use for a fallback poll. */
 const BOT_LIST_POLL_MS = 15_000;
+
+/** One row as the daemon sends it: the identity plus what it last did. */
+export interface BotRow extends BotIdentity {
+	/** The bot's last reply, or null when it has never spoken and is idle. */
+	activity?: { text: string; working: boolean; updatedAt: number } | null;
+}
 
 /** The RPC surface this panel needs; structural so a test mounts no client. */
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
@@ -102,24 +110,28 @@ export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promi
 }
 
 /**
- * Pinned bots first, each run keeping the daemon's order.
+ * Working bots first, then pinned ones, each run keeping the daemon's order.
  *
- * A stable partition, not a sort: the host already orders by recency and
- * re-sorting would move a bot the user just touched. Pinning answers "which do
- * I reach for", which is a different question from "which changed".
+ * A stable partition chain, not a sort: the host already orders by recency and
+ * re-sorting would move a bot the user just touched. "Working" outranks
+ * "pinned" because it is a fact about NOW — a bot mid-turn is why the person
+ * opened this panel — while a pin is a preference about which bot they reach
+ * for. The reference clients float active bots for the same reason.
  */
-export function pinFirst(bots: readonly BotIdentity[]): BotIdentity[] {
-	const pinned: BotIdentity[] = [];
-	const rest: BotIdentity[] = [];
+export function pinFirst(bots: readonly BotRow[]): BotRow[] {
+	const working: BotRow[] = [];
+	const pinned: BotRow[] = [];
+	const rest: BotRow[] = [];
 	for (const bot of bots) {
-		if (bot.pinned === true) pinned.push(bot);
+		if (bot.activity?.working === true) working.push(bot);
+		else if (bot.pinned === true) pinned.push(bot);
 		else rest.push(bot);
 	}
-	return [...pinned, ...rest];
+	return [...working, ...pinned, ...rest];
 }
 
 export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
-	const [bots, setBots] = useState<BotIdentity[] | null>(null);
+	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -127,6 +139,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	/** The bot whose conversation was just created, while no host navigation
 	 *  exists to open it. A flag keyed by id, not a timestamp. */
 	const [startedBotId, setStartedBotId] = useState<string | null>(null);
+	const [query, setQuery] = useState("");
 	const { prompt } = usePrompt();
 
 	// One poll loop owns the list: the first read and every refresh share the
@@ -140,7 +153,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		let alive = true;
 		const load = (): void => {
 			void rpc
-				.request<BotIdentity[]>("bot.list", {})
+				.request<BotRow[]>("bot.list", {})
 				.then(list => {
 					if (!alive) return;
 					setBots(Array.isArray(list) ? list : []);
@@ -170,40 +183,67 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		if (!bots.some(bot => bot.id === selectedId)) setSelectedId(null);
 	}, [bots, selectedId]);
 
-	const selected = useMemo(() => (bots ?? []).find(bot => bot.id === selectedId) ?? null, [bots, selectedId]);
+	/** The rows the search keeps. Matching the activity too, not only the name:
+	 *  "which bot was working on the parser" is a question the list should
+	 *  answer, and the preview is the only field that carries it. */
+	const visible = useMemo<BotRow[]>(() => {
+		const rows = bots ?? [];
+		const needle = query.trim().toLowerCase();
+		if (needle === "") return rows;
+		return rows.filter(bot => {
+			const activity = bot.activity?.text.toLowerCase() ?? "";
+			return bot.name.toLowerCase().includes(needle) || activity.includes(needle);
+		});
+	}, [bots, query]);
 
-	const start = useCallback(async (): Promise<void> => {
-		if (!rpc || selected === null || busy) return;
-		setBusy(true);
-		setStartedBotId(null);
-		try {
-			const sessionId = await startBotChat(rpc, selected.id);
-			if (onOpenSession) onOpenSession(sessionId);
-			else setStartedBotId(selected.id);
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, selected, busy, onOpenSession]);
+	const selected = useMemo<BotRow | null>(
+		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
+		[bots, selectedId],
+	);
 
-	const rename = useCallback(async (): Promise<void> => {
-		if (!rpc || selected === null || busy) return;
+	/**
+	 * Open a bot: selecting it IS the gesture.
+	 *
+	 * There is no separate "start chat" verb because there is only one
+	 * conversation per bot — the reference clients open the bot and the chat is
+	 * what you get. `session.create { botId }` is idempotent, so tapping the bot
+	 * you are already in returns the same session instead of minting another.
+	 */
+	const openBot = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			setStartedBotId(null);
+			try {
+				const sessionId = await startBotChat(rpc, target.id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedBotId(target.id);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
+	);
+
+	const rename = useCallback(async (target: BotRow): Promise<void> => {
+		if (!rpc || busy) return;
 		// Arm the guard BEFORE the dialog: a second click while the prompt is
 		// open would otherwise stack a second dialog on the same identity.
 		setBusy(true);
 		try {
-			const name = await prompt({ title: t("settings.rename"), defaultValue: selected.name });
+			const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
 			const trimmed = name?.trim();
-			if (!trimmed || trimmed === selected.name) return;
-			await renameBot(rpc, selected.id, trimmed);
-			setBots(previous => previous?.map(bot => (bot.id === selected.id ? { ...bot, name: trimmed } : bot)) ?? null);
+			if (!trimmed || trimmed === target.name) return;
+			await renameBot(rpc, target.id, trimmed);
+			setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, name: trimmed } : bot)) ?? null);
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, selected, busy, prompt]);
+	}, [rpc, busy, prompt]);
 
 	/**
 	 * Toggle the pin.
@@ -212,19 +252,35 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 * is handed, so routing this through the identity would make every pin a
 	 * full replace and every rename a chance to drop the flag.
 	 */
-	const togglePin = useCallback(async (): Promise<void> => {
-		if (!rpc || selected === null || busy) return;
-		setBusy(true);
-		try {
-			const pinned = selected.pinned !== true;
-			await pinBot(rpc, selected.id, pinned);
-			setBots(previous => previous?.map(bot => (bot.id === selected.id ? { ...bot, pinned } : bot)) ?? null);
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, selected, busy]);
+	const pin = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const pinned = target.pinned !== true;
+				await pinBot(rpc, target.id, pinned);
+				// The face is the same object before and after, so the browser can
+				// carry it from the row's 28px slot to the tile's 60px one instead
+				// of swapping two pictures. Named only for the gesture that moves
+				// it: a name left on the element would make an unrelated list
+				// change animate as if the bot had been pinned.
+				const face = document.querySelector<HTMLElement>(`[data-bot-face="${target.id}"]`);
+				const name = `bot-face-${target.id}`;
+				face?.style.setProperty("view-transition-name", name);
+				withViewTransition(
+					() => {
+						setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
+					},
+					{ onFinished: () => face?.style.removeProperty("view-transition-name") },
+				);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
 
 	const create = useCallback(async (): Promise<void> => {
 		if (!rpc || busy) return;
@@ -283,30 +339,130 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				</div>
 			);
 		}
+		const ordered = pinFirst(visible);
+		const tiles = ordered.filter(bot => bot.pinned === true);
+		const rows = ordered.filter(bot => bot.pinned !== true);
 		return (
-			<div className="gui-side-panel-section" role="tablist" aria-label={t("agents.botsTitle")}>
+			<>
+				{/* Pinned bots as tiles above the list, the reference's shape: a
+				 *  large face in a 95×92 tile says "these are the ones I reach
+				 *  for" far faster than a star on a row, and it keeps them out of
+				 *  the list's own order. The pin mark sits on the tile so the
+				 *  gesture that put it there is visible. */}
+				{tiles.length > 0 && (
+					<div className="gui-bot-tiles" role="group" aria-label={t("agents.botsPinned")}>
+						{tiles.map(bot => (
+							<button
+								key={bot.id}
+								type="button"
+								className="gui-bot-tile"
+								data-bot-id={bot.id}
+								data-bot-tile="true"
+								title={bot.name}
+								aria-label={bot.name}
+								onClick={() => {
+									setSelectedId(bot.id);
+									void openBot(bot);
+								}}
+							>
+								<span className="gui-bot-tile-face" data-bot-face={bot.id}>
+									<PunkAvatar size={60} seed={bot.id} />
+								</span>
+								<span className="gui-bot-tile-name">{bot.name}</span>
+								<span className="gui-bot-tile-pin" aria-hidden="true">
+									★
+								</span>
+							</button>
+						))}
+					</div>
+				)}
+				<div className="gui-side-panel-section" role="tablist" aria-label={t("agents.botsTitle")}>
 				<div className="gui-side-panel-section-title">
 					<span>{t("agents.botsTitle")}</span>
 					<span className="gui-side-panel-count">{bots.length}</span>
 				</div>
-				{pinFirst(bots).map(bot => (
+				{rows.map(bot => (
 					<button
 						key={bot.id}
 						type="button"
 						role="tab"
 						data-bot-id={bot.id}
+						data-pinned={bot.pinned === true ? "true" : undefined}
 						aria-selected={bot.id === selectedId}
-						className={`gui-side-panel-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}`}
+						className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}`}
+						title={bot.activity?.text}
 						onClick={() => {
 							setSelectedId(bot.id);
-							setStartedBotId(null);
+							void openBot(bot);
 						}}
 					>
-						<span className="gui-side-panel-row-dot" data-pinned={bot.pinned === true ? "true" : undefined} />
-						<span className="gui-side-panel-row-label">{bot.name}</span>
+						{/* The face is the bot's identity, the way a project row's
+						 *  name is: two bots called "Assistant" are told apart by it,
+						 *  not by their labels. Seeded on the id so it never moves. */}
+						<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
+							<PunkAvatar size={28} seed={bot.id} />
+						</span>
+						<span className="gui-bot-row-text">
+							<span className="gui-bot-row-name">{bot.name}</span>
+							{/* What it last did, one line, truncated: the reference's
+							 *  rows answer "which bot do I want" before opening one. */}
+							<span className="gui-bot-row-activity">
+								{bot.activity === null || bot.activity === undefined
+									? t("agents.botsNoActivity")
+									: bot.activity.working
+										? t("agents.botsWorking")
+										: bot.activity.text}
+							</span>
+						</span>
+						{/* Row verbs, revealed on hover or keyboard focus: the
+						 *  reference keeps a bot row to two lines and puts its
+						 *  actions here rather than in a toolbar above the list.
+						 *  A pinned row's star stays visible always, because it is
+						 *  a state of the row, not an action to take. */}
+						<span className="gui-bot-row-verbs">
+							<button
+								type="button"
+								className="gui-bot-row-verb"
+								data-bot-action="pin"
+								aria-pressed={bot.pinned === true}
+								aria-label={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								title={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								disabled={rpc === null || rpc === undefined || busy}
+								onClick={event => {
+									event.stopPropagation();
+									setSelectedId(bot.id);
+									void pin(bot);
+								}}
+							>
+								{bot.pinned === true ? "★" : "☆"}
+							</button>
+							<button
+								type="button"
+								className="gui-bot-row-verb"
+								data-bot-action="rename"
+								aria-label={t("settings.rename")}
+								title={t("settings.rename")}
+								disabled={rpc === null || rpc === undefined || busy}
+								onClick={event => {
+									event.stopPropagation();
+									setSelectedId(bot.id);
+									void rename(bot);
+								}}
+							>
+								✎
+							</button>
+						</span>
+						{/* A pinned row carries its star even when nothing hovers,
+						 *  because the order is pinned and the mark explains why. */}
+						{bot.pinned === true ? (
+							<span className="gui-bot-row-pin" aria-hidden="true">
+								★
+							</span>
+						) : null}
 					</button>
 				))}
-			</div>
+				</div>
+			</>
 		);
 	};
 
@@ -316,50 +472,42 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			aria-label={t("agents.botsTitle")}
 		>
 			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
-			<div className="gui-side-panel-head">
+			{/* No primary button: selecting a bot IS opening its conversation, so
+			 *  a "start chat" verb would ask the user to pick twice. The head
+			 *  keeps one action — create — and the list carries the rest. */}
+			<div className="gui-side-panel-head gui-bot-head">
 				<button
 					type="button"
-					className="gui-side-panel-primary"
-					data-bot-action="start"
-					disabled={rpc === null || rpc === undefined || selected === null || busy}
-					onClick={() => void start()}
+					className="gui-bot-add"
+					data-bot-action="create"
+					aria-label={t("agents.botsCreate")}
+					title={t("agents.botsCreate")}
+					disabled={rpc === null || rpc === undefined || busy}
+					onClick={() => void create()}
 				>
-					{t("agents.botsStartChat")}
+					+
 				</button>
-				<div className="gui-side-panel-tools">
-					{/* Creating is a tools-row action, not the primary button: the
-					 *  primary starts the conversation for the bot under the
-					 *  cursor, which is what a returning user came for. */}
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						data-bot-action="create"
-						disabled={rpc === null || rpc === undefined || busy}
-						onClick={() => void create()}
-					>
-						{t("agents.botsCreate")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						data-bot-action="pin"
-						aria-pressed={selected?.pinned === true}
-						disabled={rpc === null || rpc === undefined || selected === null || busy}
-						onClick={() => void togglePin()}
-					>
-						{selected?.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						data-bot-action="rename"
-						disabled={rpc === null || rpc === undefined || selected === null || busy}
-						onClick={() => void rename()}
-					>
-						{t("settings.rename")}
-					</button>
-				</div>
 			</div>
+			{/* Search sits below the actions and above the list, like the task
+			 *  center's filter row: it narrows what is already there rather than
+			 *  being another action. Hidden when there is nothing to search. */}
+			{(bots ?? []).length > 1 && (
+				<div className="gui-side-panel-search">
+					{/* A glyph, not an icon component: a compiled plugin cannot resolve
+					 *  `lucide-react`, and the sibling panels forward host components
+					 *  rather than drawing their own chrome. */}
+					<span className="gui-side-panel-search-mark" aria-hidden="true">
+						⌕
+					</span>
+					<input
+						type="search"
+						value={query}
+						onChange={event => setQuery(event.target.value)}
+						placeholder={t("agents.botsSearch")}
+						aria-label={t("agents.botsSearch")}
+					/>
+				</div>
+			)}
 			<div className="gui-side-panel-scroll">
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session

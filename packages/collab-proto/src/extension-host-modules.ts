@@ -40,6 +40,13 @@ export const EXTENSION_HOST_MODULES = [
 	 *  host must render the SAME component module (one copy of its hooks and
 	 *  state wiring), and the artifact must not re-bundle it. */
 	{ key: "composer", path: "components/Composer" },
+	/** Identity avatars: a compiled panel shows the same face the shell does,
+	 *  seeded the same way, instead of bundling a second generator. */
+	{ key: "avatars", path: "components/avatar-presets" },
+	/** Shared-element transitions: a compiled panel that morphs an element must
+	 *  run through the shell's one suppression and lifecycle helper, not a
+	 *  bundled copy that fights it. */
+	{ key: "view-transition", path: "lib/view-transition" },
 	{ key: "monaco-runtime", path: "lib/monaco-runtime" },
 	{ key: "monaco-lsp", path: "lib/monaco-lsp" },
 	{ key: "voice", path: "lib/voice" },

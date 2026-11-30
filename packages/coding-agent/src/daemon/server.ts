@@ -763,6 +763,7 @@ export class DaemonServer {
 			new BotService(() => this.#host.agentDir(), {
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+				botActivity: botId => this.#host.botActivity(botId),
 			}),
 		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——

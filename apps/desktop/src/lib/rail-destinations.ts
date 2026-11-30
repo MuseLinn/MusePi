@@ -11,7 +11,7 @@
 import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` reads stroke-centreline geometry, so a
 // component cannot be passed (it throws during the first render).
-import { Bot as BotNode, BotMessageSquare } from "lucide";
+import { BotMessageSquare, Bot as BotNode } from "lucide";
 import type { RailItem } from "../components/AppRail";
 import type { IconName } from "../vendor/oc-icons/icons";
 import { iconSpriteData } from "../vendor/oc-icons/sprite";
