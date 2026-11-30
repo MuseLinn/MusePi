@@ -797,7 +797,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					groups.map(group => group.id),
 				);
 				setCreatingGroup(false);
-				setGroups(await rpc.request<GroupRow[]>("group.list", {}));
+				// Same guard as the poll: a daemon that answers something else must
+				// not leave a non-array in state, where `groups.filter` would throw
+				// on the next render.
+				const rooms = await rpc.request<GroupRow[]>("group.list", {});
+				setGroups(Array.isArray(rooms) ? rooms : []);
 				const sessionId = await startGroupChat(rpc, id);
 				if (onOpenSession) onOpenSession(sessionId);
 				else setStartedBotId(null);
