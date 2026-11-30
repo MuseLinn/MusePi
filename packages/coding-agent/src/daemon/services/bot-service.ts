@@ -187,11 +187,16 @@ export class BotService implements DaemonService {
 		const identity = toUpsertIdentity("bot.upsert", params, agentDir);
 		// Boolean marks belong to `bot.flags`, so an upsert carries the
 		// stored ones over instead of clearing them: this route REPLACES the
-		// identity's own fields, and a rename that dropped the star (or the main
-		// mark) would make two gestures silently interact.
+		// identity's own fields, and a rename that dropped a star (or the main
+		// mark, or "put away") would make two gestures silently interact.
 		const stored = readBot(identity.id, agentDir);
 		if (stored?.pinned === true) identity.pinned = true;
 		if (stored?.main === true) identity.main = true;
+		// `hidden` is the third flag of the same file and needs the same carry
+		// over: hidden is a way to shorten the lane, not a mark the identity's
+		// own fields express, so a rename or a model change must not pull the
+		// bot back into the list as a side effect.
+		if (stored?.hidden === true) identity.hidden = true;
 		writeBot(identity, agentDir);
 		return { ok: true };
 	}

@@ -198,6 +198,25 @@ describe("BotService flags", () => {
 		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
 	});
 
+	it("keeps a put-away bot out of the list across an identity write", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "shy", name: "Shy", preset: "chat" });
+		service.flags({ id: "shy", hidden: true });
+
+		// Renaming and re-modelling are whole-identity writes. `hidden` is a
+		// third flag in the same file, so it has to be carried over like the
+		// others — otherwise editing a description silently un-hides the bot and
+		// puts it back in a list the person had deliberately shortened.
+		const current = service.get({ id: "shy" })!;
+		service.upsert({ ...current, name: "Shy Renamed", model: "mock/mock-model" });
+
+		const after = service.get({ id: "shy" });
+		expect(after?.name).toBe("Shy Renamed");
+		expect(after?.model).toBe("mock/mock-model");
+		expect(after?.hidden).toBe(true);
+	});
+
 	it("refuses a non-boolean and an unknown bot", () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
 		service.upsert({ id: "marvin", name: "Marvin" });
