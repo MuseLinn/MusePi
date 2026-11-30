@@ -42,7 +42,7 @@ import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
-import { type BotIdentity, readBot, resolveBotWorkspace } from "../bots/store";
+import { type BotIdentity, botNameForListing, readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -1959,6 +1959,88 @@ export class DaemonSessionHost {
 	}
 
 	/**
+	 * 房间轮次：让一个成员在自己的会话里跑一轮，返回它说的话。
+	 *
+	 * 「自己的会话」是 A 方案的实质：成员的人格、模型、工作目录、工具权限全都
+	 * 还是它自己的，房间只接收它说的话。若改成在房间会话里直接跑，切换成员就要
+	 * 中途换模型与人格，而人格是会话级注入的——一条 transcript 里会混进两个人的
+	 * 说明。
+	 *
+	 * 等待这一轮结束，因为房间要按顺序写回发言；并发会让两条回复互相穿插。
+	 * 成员的回复从它自己的会话 transcript 里取最后一条 assistant 文本，而不是
+	 * 靠事件流旁听：旁听要管理订阅生命周期，而会话本身就是权威。
+	 */
+	async runRoomMemberTurn(input: {
+		botId: string;
+		groupId: string;
+		roomSessionId: string;
+		text: string;
+	}): Promise<string | null> {
+		// The member's own session, created on first use — same idempotent
+		// contract the bot lane relies on.
+		const { sessionId } = await this.createSession({ botId: input.botId });
+		const live = this.get(sessionId) ?? (await this.activate(sessionId));
+		if (!live) throw new Error(`bot ${input.botId} has no session to speak in`);
+		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
+		const baseline = typeof before?.seq === "number" ? before.seq : 0;
+		// The room's context travels with the prompt: a member answers in its own
+		// voice but must know what the room is and who else is in it.
+		const room = readGroup(input.groupId, this.agentDir());
+		const context = room
+			? [
+					`[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
+					...(room.bulletin ? [`房间说明：${room.bulletin}`] : []),
+					"",
+				].join(String.fromCharCode(10))
+			: "";
+		await live.agentSession.sendUserMessage(`${context}${input.text}`);
+		// sendUserMessage resolves when the turn settles, so the newest assistant
+		// text after `baseline` is this turn's answer.
+		const messages = this.#store.messagesFor(sessionId, 50, true);
+		let reply = "";
+		for (const entry of messages) {
+			const message = entry as unknown as { seq?: number; role?: string; content?: unknown };
+			if (typeof message.seq !== "number" || message.seq <= baseline) continue;
+			if (message.role !== "assistant") continue;
+			const flat = typeof message.content === "string" ? message.content : "";
+			if (flat.trim()) reply = flat.trim();
+		}
+		return reply || null;
+	}
+
+	/**
+	 * 往房间时间线写一条消息。
+	 *
+	 * `sendCustomMessage` 而不是 `sendUserMessage`：后者会触发一轮模型调用，
+	 * 而这里只是「把已经发生的事记下来」。房间本身不该为一句话跑一次模型。
+	 */
+	async appendRoomMessage(
+		roomSessionId: string,
+		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+	): Promise<void> {
+		const live = this.get(roomSessionId) ?? (await this.activate(roomSessionId));
+		if (!live) throw new Error("the room has no session to write to");
+		const name =
+			message.speaker.kind === "bot"
+				? (botNameForListing(message.speaker.botId, this.agentDir()) ?? message.speaker.botId)
+				: "";
+		await live.agentSession.sendCustomMessage(
+			{
+				customType: "room-message",
+				content: message.text,
+				display: true,
+				details: {
+					speakerKind: message.speaker.kind,
+					...(message.speaker.kind === "bot" ? { botId: message.speaker.botId } : {}),
+					name,
+				},
+			},
+			// No turn: this is a record, not a prompt.
+			{ triggerTurn: false },
+		);
+	}
+
+	/**
 	 * 决策服务：`auto` 规则问它「这条消息该谁答」。
 	 *
 	 * 这里只有「有没有配决策服务」这一个判断；具体问谁、怎么问属于
@@ -1970,9 +2052,39 @@ export class DaemonSessionHost {
 		members: { id: string; name: string }[];
 		text: string;
 	}): Promise<string | null> {
-		const decider = groupDecider();
+		// The room's own session is the model host: its registry and credentials
+		// are already resolved, and a decision is one prompt — no session of its
+		// own is worth minting for it.
+		const decider = groupDecider(process.env, {
+			model: prompt => this.#decideWithRoomModel(prompt, input.group.id),
+		});
 		if (!decider) return null;
 		return decider.chooseResponder(input);
+	}
+
+	/**
+	 * One decision prompt through the room's model stack.
+	 *
+	 * A room has a session the moment it has been opened; before that there is
+	 * nothing to route yet, so a missing session is "no answer" rather than a
+	 * reason to create one (creating a session to decide who answers the first
+	 * message would open the room before the message does).
+	 */
+	async #decideWithRoomModel(prompt: string, groupId: string): Promise<string | null> {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return null;
+		const live = this.get(sessionId) ?? (await this.activate(sessionId).catch(() => undefined));
+		const session = live?.agentSession as
+			| { modelRegistry?: unknown; settings?: unknown; getModelString?: () => string | null }
+			| undefined;
+		if (!session?.modelRegistry || !session.settings) return null;
+		const { decideGroupRoute } = await import("../groups/model-decide");
+		return decideGroupRoute({
+			prompt,
+			registry: session.modelRegistry as never,
+			settings: session.settings as never,
+			sessionId,
+		});
 	}
 
 	/**

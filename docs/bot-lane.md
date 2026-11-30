@@ -128,6 +128,16 @@ A group is a set of bots sharing one timeline — not a bot with extra members. 
 
 `SessionKind` gains `"group"`, and `owner` names the room, so a room's timeline is found by the same owner rule as a bot's (`groups/session-lookup.ts` — one lookup for both, because they ask the same question). A room has one workspace of its own, `<agentDir>/workspace/<id>`; putting the shared transcript inside a member's folder would file it under that member.
 
+### Speaking in a room
+
+`group.send` runs a turn: the person's line is written to the room's timeline first, then the routed member (or members) take a turn **in their own session** and their replies are written back. That is the whole point of the design — a member answers in its own voice, with its own model, tools and folder, and the room holds what everyone read.
+
+Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
+
+### Direct messages
+
+A DM is not a separate entity: it is a room with exactly two members and `dm: true`. `group.upsert` refuses a `dm` flag on any other member count, because a two-person chat with three people is a mislabelled group. Routing in a DM is fixed — the other member answers, and `@`-mentions or rules would only be ways to get it wrong — so a direct chat needs no rule and no decider at all.
+
 ### Who answers
 
 `group.route` decides, in this order:
@@ -143,7 +153,9 @@ A stored responder that points at someone who has since left the room is re-reso
 
 `MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` point at a gateway; `MUSEPI_DECIDER_API` selects `systemone` (Jev's own body) or `decisions` (OpenAI Decisions), and `MUSEPI_DECIDER_MODEL` names the model. A key is never sent over plain `http` to a remote host.
 
-It is deliberately not part of `KnownApi`: every entry there is a streaming chat protocol that produces messages, while a decider answers a question with a probability distribution. Wiring it in as a chat model would put an entry in the model picker that cannot hold a conversation.
+A plain model can decide too, and that is the path most rooms take: `groups.deciderModel` names one, and with it empty the room's own model is asked instead. It is one constrained `completeSimple` call — "reply with one member id and nothing else" — which costs nothing extra because it runs through the provider stack the app already uses. Any model that reads the room's language can route, so `auto` works on a fresh install with no gateway configured.
+
+The gateway is used when it is configured, because it is faster and returns calibrated probabilities; the model is the fallback that makes `auto` usable out of the box. Neither is part of `KnownApi`: every entry there is a streaming chat protocol that produces messages, while a decider answers a question. Wiring it in as a chat model would put an entry in the model picker that cannot hold a conversation.
 
 ### Group RPC
 
@@ -154,6 +166,7 @@ It is deliberately not part of `KnownApi`: every entry there is a streaming chat
 | `group.upsert` | one `GroupIdentity`-shaped object | `{ ok: true }` |
 | `group.delete` | `{ id }` | `{ ok: boolean }` |
 | `group.route` | `{ id, text, picked? }` | `RouteResult` |
+| `group.send` | `{ id, text, picked? }` | `{ spoke, failed, skipped? }` |
 
 `group.upsert` replaces the whole identity, like `bot.upsert`. It refuses a member that is not a bot (a room pointing at a ghost can never route), a room with no members, and a responder that is not a member.
 

@@ -78,10 +78,12 @@ export const agents = {
 	"agents.botsDeleteMain": "主 bot 不能删除。先把另一个 bot 设为主 bot。",
 	"agents.botsFirstAdvanced": "高级",
 	"agents.groupsCreateNeedsTwo": "群聊至少需要两个 bot",
+	"agents.groupsDirect": "私聊",
 	"agents.groupsCreate": "新建群聊",
 	"agents.groupsTitle": "群聊",
 	"agents.groupsEmpty": "还没有群聊",
-	"agents.groupsEmptyBody": "群聊让几个 bot 在同一个房间里协作：每句话由一个人回答，其余人看得见。每个 bot 保持自己的性格和模型。",
+	"agents.groupsEmptyBody":
+		"群聊让几个 bot 在同一个房间里协作：每句话由一个人回答，其余人看得见。每个 bot 保持自己的性格和模型。",
 	"agents.groupsMemberCount": "{count} 个 bot",
 	"agents.groupsRoutedTo": "{name} 回答",
 	"agents.groupsRoutedAll": "全员回答",

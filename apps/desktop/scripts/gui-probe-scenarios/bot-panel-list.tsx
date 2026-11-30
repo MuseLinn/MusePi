@@ -77,6 +77,19 @@ const panel = (
 										sessionId: null,
 										activity: { text: "已确认调研范围，下一步整理参考实现", working: false, updatedAt: 1 },
 									},
+									{
+										id: "dm",
+										name: "Hagen ↔ 阮青",
+										memberIds: ["hagen", "ruanqing"],
+										members: [
+											{ id: "hagen", name: "Hagen·统筹" },
+											{ id: "ruanqing", name: "阮青·画师" },
+										],
+										responder: { kind: "member", botId: "ruanqing" },
+										dm: true,
+										sessionId: null,
+										activity: null,
+									},
 								]
 							: null,
 				} as never

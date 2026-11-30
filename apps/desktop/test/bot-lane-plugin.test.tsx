@@ -918,3 +918,36 @@ describe("first run", () => {
 		expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
 	});
 });
+
+describe("direct rooms in the lane", () => {
+	it("marks a two-bot room as a private chat without giving it a section", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "a" }), fullIdentity({ id: "b" })];
+				if (method === "group.list")
+					return [
+						{
+							id: "dm",
+							name: "A ↔ B",
+							memberIds: ["a", "b"],
+							members: [
+								{ id: "a", name: "A" },
+								{ id: "b", name: "B" },
+							],
+							responder: { kind: "member", botId: "a" },
+							dm: true,
+							sessionId: null,
+							activity: null,
+						},
+					];
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const row = container.querySelector<HTMLElement>("[data-group-id='dm']")!;
+		// It is the same room entity with two members, so it is marked rather
+		// than moved to a section of its own.
+		expect(row.querySelector(".gui-group-dm")?.textContent).toBe(t("agents.groupsDirect"));
+		expect(row.querySelectorAll(".gui-group-face").length).toBe(2);
+	});
+});

@@ -8,7 +8,7 @@
  * 唯一需要外部决策服务的分支，且它 **只在确定性规则没有答案时** 才会被问到，
  * 所以决策服务不可用时群聊退化成一个完全可用的房间，而不是一个坏掉的房间。
  */
-import { type GroupIdentity, type GroupResponder, responderOf } from "./store";
+import { type GroupIdentity, type GroupResponder, isDirectRoom, responderOf } from "./store";
 
 /** 一个可选中的成员；名字是 @ 的匹配对象。 */
 export interface RouteMember {
@@ -18,11 +18,13 @@ export interface RouteMember {
 
 /** 路由的输入：房间、成员、这条消息、以及界面里已经选中的 @ 对象。 */
 export interface RouteInput {
-	group: Pick<GroupIdentity, "memberIds" | "responder">;
+	group: Pick<GroupIdentity, "memberIds" | "responder" | "dm">;
 	members: readonly RouteMember[];
 	text: string;
 	/** 界面里通过 @ 列表明确选中的人；优先于文本解析。 */
 	picked?: readonly string[];
+	/** 这条消息是以哪个成员的身份说的；私聊房间据此找到对方。 */
+	speakingAs?: string;
 }
 
 /** 路由的结果：谁回答，以及为什么（界面上要说清原因）。 */
@@ -79,6 +81,16 @@ export function tagsEveryone(text: string): boolean {
 export function routeMessage(input: RouteInput): RouteResult | { kind: "auto"; fallbackBotId?: string } {
 	const available = input.members.filter(member => input.group.memberIds.includes(member.id));
 	if (available.length === 0) return { kind: "none", reason: "no-member" };
+
+	// A direct room has exactly one answer: the member who is NOT the speaker.
+	// Checked before any parsing, so naming the other side does not redirect a
+	// two-person chat to whoever was addressed. `speakingAs` names the member
+	// whose turn this is; without it (the person typing) the room's first
+	// member answers, which is what a two-person room means anyway.
+	if (isDirectRoom(input.group as GroupIdentity)) {
+		const peer = input.speakingAs ? available.find(member => member.id !== input.speakingAs) : available[0];
+		if (peer) return { kind: "member", botId: peer.id, reason: "default" };
+	}
 
 	// Explicit picks from the @ list win: the person already named them.
 	const picked = (input.picked ?? []).filter(id => available.some(member => member.id === id));

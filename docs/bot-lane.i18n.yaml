@@ -1,5 +1,5 @@
 # Consistency record for bot-lane.md / bot-lane.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/bot-lane
-bot-lane.md: 78a02fdc2888302224066b4a6cfc3bf5fa5ab8b6
-bot-lane.zh-CN.md: 0afb81e509ba6884723d4c8bcc84162440564128
+bot-lane.md: 2f779b9c0c28cbf9bb911d3be6a046f49329d296
+bot-lane.zh-CN.md: 03df286fd5b4bebdc20456fd8d6eb3d2fb735750

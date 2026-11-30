@@ -189,6 +189,8 @@ export interface GroupRow {
 		| { kind: "auto"; fallbackBotId?: string };
 	bulletin?: string;
 	pinned?: boolean;
+	/** Two-bot direct chat: same entity, different heading in the lane. */
+	dm?: boolean;
 	sessionId: string | null;
 	activity?: { text: string; working: boolean; updatedAt: number } | null;
 }
@@ -930,7 +932,15 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									))}
 								</span>
 								<span className="gui-bot-row-text">
-									<span className="gui-bot-row-name">{group.name}</span>
+									<span className="gui-bot-row-name">
+										{group.name}
+										{/* A direct chat is marked, not separate: it is the
+										 *  same room entity with two members, and the mark
+										 *  is what tells a person which one is private. */}
+										{group.dm === true ? (
+											<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
+										) : null}
+									</span>
 									<span className="gui-bot-row-activity">
 										{group.activity === null || group.activity === undefined
 											? groupRouteLabel(group)

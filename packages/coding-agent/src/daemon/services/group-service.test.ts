@@ -139,3 +139,23 @@ describe("GroupService", () => {
 		expect(await service.delete({ id: "design" })).toEqual({ ok: false });
 	});
 });
+
+describe("GroupService direct rooms", () => {
+	it("accepts a two-member room as a direct chat, and refuses any other size", () => {
+		const service = new GroupService(seeded());
+		service.upsert({ id: "dm", name: "Hagen ↔ Leo", memberIds: ["hagen", "leo"], dm: true });
+		expect(service.get({ id: "dm" })?.dm).toBe(true);
+		// A `dm` flag on three bots is a mislabelled group, not a two-person chat.
+		expect(() =>
+			service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo", "dan"], dm: true }),
+		).toThrow(/exactly two members/);
+	});
+
+	it("lists a direct room's resolved members so the UI can name the peer", () => {
+		const service = new GroupService(seeded());
+		service.upsert({ id: "dm", name: "Hagen ↔ Leo", memberIds: ["hagen", "leo"], dm: true });
+		const [room] = service.list();
+		expect(room?.dm).toBe(true);
+		expect(room?.members.map(member => member.id)).toEqual(["hagen", "leo"]);
+	});
+});

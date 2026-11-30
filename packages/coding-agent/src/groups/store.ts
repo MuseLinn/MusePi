@@ -39,6 +39,14 @@ export interface GroupIdentity {
 	/** 房间自己的工作目录；缺席 = 不设，成员各用自己的。 */
 	workspace?: string;
 	pinned?: boolean;
+	/**
+	 * 两个 bot 之间的一对一私聊。
+	 *
+	 * 私聊不是一个新实体：它就是成员恰好两个的房间，只是路由固定、界面上单独
+	 * 归组。参考实现同样如此（`dm: true` 的房间），因为「两个人说话」和「几个
+	 * 人说话」在数据上是同一件事，分成两套会让任务、未读、归档各写一遍。
+	 */
+	dm?: boolean;
 }
 
 const GROUP_FILE = "group.json";
@@ -74,6 +82,22 @@ function groupDir(id: string, agentDir: string): string {
  * 值不能原样用 —— 它会变成一个永远没人回答的房间。解析在这里收口：指向房间
  * 外的人就退回第一个成员，`auto` 的回落目标同理。
  */
+/**
+ * 两个 bot 之间的私聊房间。
+ *
+ * 私聊里没有「谁回答」的问题：房间里只有对方，所以答案永远是它。这也意味着
+ * 私聊不需要任何路由规则、不需要决策服务，`responder` 存了也不会被用到。
+ */
+export function isDirectRoom(group: Pick<GroupIdentity, "dm" | "memberIds">): boolean {
+	return group.dm === true && group.memberIds.length === 2;
+}
+
+/** 私聊房间里「对方」是谁；不是私聊、或成员不在房间里时返回 null。 */
+export function directPeer(group: Pick<GroupIdentity, "dm" | "memberIds">, self: string): string | null {
+	if (!isDirectRoom(group)) return null;
+	return group.memberIds.find(id => id !== self) ?? null;
+}
+
 export function responderOf(group: GroupIdentity): GroupResponder {
 	const members = group.memberIds;
 	const stored = group.responder;
@@ -106,6 +130,7 @@ function pickGroup(group: GroupIdentity): GroupIdentity {
 	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
 	if (group.workspace !== undefined) picked.workspace = group.workspace;
 	if (group.pinned === true) picked.pinned = true;
+	if (group.dm === true) picked.dm = true;
 	return picked;
 }
 
@@ -155,6 +180,7 @@ function toGroup(value: Record<string, unknown>): GroupIdentity | null {
 	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
 	if (typeof value.workspace === "string") group.workspace = value.workspace;
 	if (value.pinned === true) group.pinned = true;
+	if (value.dm === true) group.dm = true;
 	return group;
 }
 

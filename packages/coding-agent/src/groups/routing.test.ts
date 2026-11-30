@@ -121,3 +121,36 @@ describe("resolveAutoChoice", () => {
 		});
 	});
 });
+
+describe("direct rooms", () => {
+	const dm = { memberIds: ["hagen", "leo"], dm: true as const };
+	// Only the two members are resolvable, as a real direct room's would be.
+	const pair = members.filter(member => member.id === "hagen" || member.id === "leo");
+
+	it("always answers with the other member, whatever the text says", () => {
+		// A direct room has one possible answer; @-mention or rule would only be
+		// a way to get it wrong.
+		// `speakingAs` names whose turn it is; the other member answers.
+		expect(routeMessage({ group: dm, members: pair, text: "@Hagen 在吗", speakingAs: "hagen" })).toEqual({
+			kind: "member",
+			botId: "leo",
+			reason: "default",
+		});
+		// No `speakingAs` (the person typed): a two-person room answers with its
+		// first member, which is the only other party there is.
+		expect(routeMessage({ group: dm, members: pair, text: "随便聊聊" })).toEqual({
+			kind: "member",
+			botId: "hagen",
+			reason: "default",
+		});
+	});
+
+	it("is not a direct room when the member count is not two", () => {
+		// A `dm` flag on a three-bot room is a mislabel, not a two-person chat.
+		expect(routeMessage({ group: { memberIds: ["hagen", "leo", "dan"], dm: true }, members, text: "在吗" })).toEqual({
+			kind: "member",
+			botId: "hagen",
+			reason: "default",
+		});
+	});
+});

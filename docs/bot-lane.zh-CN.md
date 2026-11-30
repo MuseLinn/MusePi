@@ -129,6 +129,16 @@ lang: zh-CN
 
 `SessionKind` 增加 `"group"`，`owner` 指向房间，于是房间的时间线与 bot 的用同一条 owner 规则查找（`bots/session-lookup.ts` 里一个实现服务两者——它们问的是同一个问题）。房间有自己的工作目录 `<agentDir>/workspace/<id>`；把共享 transcript 放进某个成员的目录会让它被归到那个成员名下。
 
+### 在房间里说话
+
+`group.send` 跑一轮：先把人的话写进房间时间线，再由路由选中的成员（们）**在自己的会话里**跑一轮，把它说的话写回房间。这正是这个设计的全部意义——成员用自己的声音、自己的模型、工具和目录回答，房间持有大家一起看的那段。
+
+成员逐个跑，不并发：房间是一条时间线，两条回复同时写会互相穿插，读起来像两个人在抢话。一个成员失败不会让房间失去其他人的回答；失败被报出来，这一轮继续。跑完没有任何文字（只有工具调用）的成员不留一行，而不是留一个空气泡。
+
+### 私聊
+
+私聊不是一个新实体：它是成员恰好两个、且标了 `dm: true` 的房间。`group.upsert` 拒绝在其它成员数量上标 `dm`，因为三个人的「一对一」是标错的分组。私聊里的路由是固定的——对方回答，@ 或规则只会成为弄错的方式——所以私聊既不需要规则也不需要决策服务。
+
 ### 谁回答
 
 `group.route` 按这个顺序决定：
@@ -144,7 +154,9 @@ lang: zh-CN
 
 `MUSEPI_DECIDER_URL` + `MUSEPI_DECIDER_KEY` 指向一个网关；`MUSEPI_DECIDER_API` 选 `systemone`（JEV 自有格式）或 `decisions`（OpenAI Decisions），`MUSEPI_DECIDER_MODEL` 指定模型。密钥永远不会以明文 `http` 发给远端主机。
 
-它刻意不进入 `KnownApi`：那个列表里每一项都是产出消息的流式对话协议，而决策模型回答的是一个概率分布。当成对话模型接进去，会在模型选择器里多出一个根本不能对话的条目。
+普通模型也能做决策，而且这是多数房间实际走的路径：`groups.deciderModel` 指定一个，留空则用房间自己的模型。那是一次受约束的 `completeSimple` 调用——「只回一个成员 id」——不额外花钱，因为它走应用已经在用的 provider 栈。任何读得懂房间语言的模型都能路由，所以 `auto` 在全新安装、没有配置网关时就能用。
+
+配了网关就用网关，因为它更快、返回的是校准过的概率；模型是让 `auto` 开箱可用的那一层。两者都不进入 `KnownApi`：那个列表里每一项都是产出消息的流式对话协议，而决策模型回答的是一个问题。当成对话模型接进去，会在模型选择器里多出一个根本不能对话的条目。
 
 ### 群聊 RPC
 
@@ -155,6 +167,7 @@ lang: zh-CN
 | `group.upsert` | 一个 `GroupIdentity` 形状的对象 | `{ ok: true }` |
 | `group.delete` | `{ id }` | `{ ok: boolean }` |
 | `group.route` | `{ id, text, picked? }` | `RouteResult` |
+| `group.send` | `{ id, text, picked? }` | `{ spoke, failed, skipped? }` |
 
 `group.upsert` 与 `bot.upsert` 一样是整份替换。它拒绝不是 bot 的成员（指向幽灵的房间永远路由不出去）、没有成员的房间、以及指向非成员的应答规则。
 

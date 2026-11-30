@@ -1714,3 +1714,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
+
+/* A direct chat is a room with two members; the mark says which one is private
+ * without giving it a section of its own. */
+.gui-group-dm {
+	margin-left: 6px;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 15px;
+	vertical-align: 1px;
+}

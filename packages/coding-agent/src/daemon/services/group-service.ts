@@ -19,6 +19,7 @@
  */
 import { getAgentDir } from "@musepi/pi-utils";
 import { type BotIdentity, listBots, readBot } from "../../bots/store";
+import { type RoomTurnResult, runRoomTurn } from "../../groups/room-turn";
 import { type RouteMember, type RouteResult, resolveAutoChoice, routeMessage } from "../../groups/routing";
 import {
 	deleteGroup,
@@ -47,6 +48,20 @@ export interface GroupServiceDeps {
 	 * 不是成员就会被 {@link resolveAutoChoice} 换掉，所以实现方不需要自己校验。
 	 */
 	decide?(input: { group: GroupIdentity; members: RouteMember[]; text: string }): Promise<string | null>;
+	/** 房间的共享会话；没有就建一条。 */
+	roomSession?(groupId: string): Promise<string>;
+	/** 让一个成员在自己的会话里跑一轮，返回它说的话。 */
+	runMemberTurn?(input: {
+		botId: string;
+		groupId: string;
+		roomSessionId: string;
+		text: string;
+	}): Promise<string | null>;
+	/** 把一条消息写进房间时间线。 */
+	appendRoomMessage?(
+		roomSessionId: string,
+		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+	): Promise<void>;
 }
 
 const IDENTITY_ONLY: GroupServiceDeps = {
@@ -103,6 +118,12 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, bots: 
 		identity.workspace = params.workspace;
 	}
 	if (params.pinned === true) identity.pinned = true;
+	if (params.dm === true) {
+		// A direct room is a room of exactly two; anything else would be a
+		// mislabelled group, and the UI files it under a different heading.
+		if (memberIds.length !== 2) throw new Error(`${route}: a direct room needs exactly two members`);
+		identity.dm = true;
+	}
 	return identity;
 }
 
@@ -114,6 +135,7 @@ export class GroupService implements DaemonService {
 		"group.upsert": "upsert",
 		"group.delete": "delete",
 		"group.route": "route",
+		"group.send": "send",
 	} as const;
 
 	readonly #agentDir: string | (() => string);
@@ -166,6 +188,42 @@ export class GroupService implements DaemonService {
 		if (sessionId) await this.#deps.deleteSession(sessionId);
 		deleteGroup(groupId, agentDir);
 		return { ok: true };
+	}
+
+	/**
+	 * 人说了一句话：写进房间时间线，再让路由选中的成员各自跑一轮。
+	 *
+	 * 编排本身在 `groups/room-turn.ts`（纯编排、可单测），这里只把宿主的三个
+	 * 能力接上。没有接线时明确报错而不是静默返回空——一个「什么都没发生」的
+	 * 房间比一个报错的房间更难查。
+	 */
+	async send(params: { id?: unknown; text?: unknown; picked?: unknown } = {}): Promise<RoomTurnResult> {
+		const groupId = assertGroupId("group.send", params.id);
+		if (typeof params.text !== "string" || !params.text.trim()) throw new Error("group.send: text required");
+		const { roomSession, runMemberTurn, appendRoomMessage } = this.#deps;
+		if (!roomSession || !runMemberTurn || !appendRoomMessage) {
+			throw new Error("group.send: this host cannot run room turns");
+		}
+		const agentDir = this.#dir();
+		const group = readGroup(groupId, agentDir);
+		if (!group) throw new Error(`group.send: unknown group "${groupId}"`);
+		return runRoomTurn(
+			{
+				roomSession,
+				runMemberTurn,
+				appendRoomMessage,
+				route: (id, text) => this.route({ id, text, picked: params.picked }),
+				memberIds: async id => readGroup(id, agentDir)?.memberIds ?? [],
+				memberName: (id, botId) => readBot(botId, agentDir)?.name ?? null,
+			},
+			{
+				groupId,
+				text: params.text,
+				...(Array.isArray(params.picked)
+					? { picked: params.picked.filter((e): e is string => typeof e === "string") }
+					: {}),
+			},
+		);
 	}
 
 	/**

@@ -130,26 +130,88 @@ function httpDecider(endpoint: URL, api: "systemone" | "decisions", model: strin
 }
 
 /**
+ * 用普通模型当决策者：把「选谁回答」变成一个受约束的文本问题。
+ *
+ * 这比只支持决策网关更有用——任何应用已经能对话的模型都能当决策者，不需要
+ * 额外的网关与密钥。代价是它比 JEV 的 `/decisions` 慢一点（一次完整的对话
+ * 往返），所以它排在网关之后：配了网关就用网关，没配才用模型。
+ *
+ * 答案的解析只认房间成员的名字或 id，其余一律视为弃权——模型偶尔会回一句
+ * 「我觉得 Hagen 更合适」而不是一个 id，那种回答不能拿来用。
+ */
+export function modelDecider(complete: (prompt: string) => Promise<string | null>): GroupDecider {
+	return {
+		async chooseResponder(question) {
+			const names = question.members
+				.map((member, index) => `${index + 1}. ${member.name} (id: ${member.id})`)
+				.join(String.fromCharCode(10));
+			const prompt = [
+				`You are routing a message in a group chat room called "${question.group.name}".`,
+				question.group.bulletin ? `Room note: ${question.group.bulletin}` : "",
+				"Members:",
+				names,
+				"",
+				`Message: ${question.text}`,
+				"",
+				"Which single member should answer? Reply with ONLY that member's id from the list above, and nothing else. If the message needs no answer, reply NONE.",
+			]
+				.filter(Boolean)
+				.join(String.fromCharCode(10));
+			let answer: string | null = null;
+			try {
+				answer = await complete(prompt);
+			} catch {
+				return null;
+			}
+			if (!answer) return null;
+			const flat = answer.trim();
+			// The id is the honest answer; a bare name is accepted because a model
+			// answers with what it read, and a name is unambiguous inside a room.
+			for (const member of question.members) {
+				if (flat === member.id || flat === member.name) return member.id;
+			}
+			// Some models wrap the id in a sentence; an exact token anywhere still
+			// means it chose that member. Plain substring search, not a regex: the
+			// id is already constrained to letters, digits, dot, dash and underscore.
+			for (const member of question.members) {
+				if (flat.includes(member.id)) return member.id;
+			}
+			return null;
+		},
+	};
+}
+
+/**
  * 当前配置的决策服务，或 `null`。
  *
  * 读环境变量而不是设置项：这是一个运维侧的接入（一个 URL 和一个密钥），
  * 把它做成设置项就要进 UI、要迁移、要本地化，而它目前只服务 `auto` 这一条
  * 规则。等它真的被默认启用时再搬家。
  */
-export function groupDecider(env: NodeJS.ProcessEnv = process.env): GroupDecider | null {
+export function groupDecider(
+	env: NodeJS.ProcessEnv = process.env,
+	options: { model?: (prompt: string) => Promise<string | null> } = {},
+): GroupDecider | null {
 	const endpoint = env.MUSEPI_DECIDER_URL?.trim();
-	if (!endpoint) return null;
-	const key = env.MUSEPI_DECIDER_KEY?.trim() ?? "";
-	if (!key) return null;
-	let url: URL;
-	try {
-		url = new URL(endpoint);
-	} catch {
-		return null;
+	if (endpoint) {
+		const key = env.MUSEPI_DECIDER_KEY?.trim() ?? "";
+		if (key) {
+			let url: URL;
+			try {
+				url = new URL(endpoint);
+			} catch {
+				return options.model ? modelDecider(options.model) : null;
+			}
+			// A key must never be sent over plain http to a remote host.
+			if (url.protocol === "https:" || url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+				const api = env.MUSEPI_DECIDER_API === "decisions" ? "decisions" : "systemone";
+				const model = env.MUSEPI_DECIDER_MODEL?.trim() || "jev";
+				return httpDecider(url, api, model, key);
+			}
+		}
 	}
-	// A key must never be sent over plain http to a remote host.
-	if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return null;
-	const api = env.MUSEPI_DECIDER_API === "decisions" ? "decisions" : "systemone";
-	const model = env.MUSEPI_DECIDER_MODEL?.trim() || "jev";
-	return httpDecider(url, api, model, key);
+	// No gateway configured: a plain model is a perfectly good decider, and it
+	// costs the person nothing extra — it runs through the same provider stack
+	// the app already talks to.
+	return options.model ? modelDecider(options.model) : null;
 }

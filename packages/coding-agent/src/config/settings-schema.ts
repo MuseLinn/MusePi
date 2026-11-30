@@ -596,6 +596,28 @@ export const SETTINGS_SCHEMA = {
 				"Pair a second model (assigned to the 'advisor' role) that passively reviews each turn and injects notes.",
 		},
 	},
+	"groups.deciderModel": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "model",
+			group: "Groups",
+			label: "Room decision model",
+			description:
+				"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.",
+		},
+	},
+	"groups.deciderEndpoint": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "model",
+			group: "Groups",
+			label: "Room decision endpoint",
+			description:
+				"Optional gateway speaking JEV /systemone or OpenAI /decisions. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
+		},
+	},
 	"prewalk.enabled": {
 		type: "boolean",
 		default: false,

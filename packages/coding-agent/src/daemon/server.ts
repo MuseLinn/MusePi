@@ -775,6 +775,9 @@ export class DaemonServer {
 				groupActivity: groupId => this.#host.groupActivity(groupId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				decide: async input => this.#host.decideGroupResponder(input),
+				roomSession: async groupId => (await this.#host.createSession({ groupId })).sessionId,
+				runMemberTurn: input => this.#host.runRoomMemberTurn(input),
+				appendRoomMessage: (sessionId, message) => this.#host.appendRoomMessage(sessionId, message),
 			}),
 		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
@@ -6992,6 +6995,11 @@ export class DaemonServer {
 			}
 			case "group.delete": {
 				return this.#services.get<GroupService>("groups").delete((params ?? {}) as { id?: unknown });
+			}
+			case "group.send": {
+				return this.#services.get<GroupService>("groups").send(
+					(params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown },
+				);
 			}
 			case "group.route": {
 				return this.#services.get<GroupService>("groups").route(
