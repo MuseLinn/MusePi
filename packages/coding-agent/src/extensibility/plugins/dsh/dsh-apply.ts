@@ -8,10 +8,9 @@
  * folds, so a bundle's rows become a composition a caller can act on — mount,
  * report, or diff — instead of a description of rows nothing will use.
  *
- * The order is DSH's (`deepseek-harness/packages/boot/app-boot/src/profile-context.ts:63-74`):
- * bundle layers first (in the order the profile lists its bundles), then the
- * profile's own patch file, then the home patch, then launch overlays. Later
- * layers win.
+ * The order is fixed, and later layers win: bundle layers first (in the order
+ * the profile lists its bundles), then the profile's own patch file, then the
+ * home patch, then launch overlays.
  *
  * What is still NOT done here, and is reported rather than faked:
  *
