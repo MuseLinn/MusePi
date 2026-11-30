@@ -22,6 +22,7 @@ const room = {
 	bulletin: "只在工作日回复。跨模块的改动先找 Hagen 编排。",
 	responder: { kind: "member" as const, botId: "hagen" },
 	hidden: true,
+	busyBotId: "leo",
 	todos: [
 		{ id: "t1", text: "整理 r15 的配色改动", createdAt: 1 },
 		{ id: "t2", text: "把发布说明补齐", createdAt: 2 },
@@ -96,6 +97,9 @@ const scenarios = {
 				// through. Measured by state rather than by order alone, because a
 				// list that only LOOKS sorted would still put a ticked item above
 				// an open one when the person is scanning for work.
+				// Who is talking, read from the roster: the same fact the lane's row
+				// shows, and the roster is where the whole room is visible.
+				busyMember: dialog?.querySelector<HTMLElement>(".gui-room-settings-member-busy")?.textContent ?? null,
 				todoRows: [...(dialog?.querySelectorAll<HTMLElement>("[data-todo-id]") ?? [])].map(node => ({
 					id: node.dataset.todoId ?? "",
 					done: node.classList.contains("gui-room-settings-todo--done"),

@@ -240,6 +240,8 @@ The gateway is used when it is configured, because it is faster and returns cali
 
 A room can carry a list of items: `GroupIdentity.todos`, one array of `{ id, text, done?, createdAt }`. It belongs to the **room**, not to a member — members work in their own sessions and only the room's timeline is shared, so a list stored in a member's folder would be one bot's private notes wearing the room's name.
 
+The roster names who is talking right now beside the member, because the settings pane is the one place that shows the whole room and a person reading it wants to know what it is doing, not only who is in it.
+
 Every change goes through one route, `group.todo`, with an action: `add`, `check`, `remove`, `clear`. One route rather than four because all of them rewrite the same record; four would each read the list before the previous write landed and drop items under two fast clicks. `check` carries an explicit `done` rather than toggling, so two panes showing the same row can each say what they saw. `clear` drops completed items only — a bulk delete is not a gesture a list this small needs — and `remove` of an item that is already gone is an answer, not an error.
 
 The list is edited in the room's settings pane, beside the notice and the answering rule: it is one of the room's facts, and a list you consult while talking has to stay on screen. Open items sort first and completed ones go last, struck through rather than hidden, so a mistaken tick is visible and reversible.

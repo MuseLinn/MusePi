@@ -37,6 +37,9 @@ export interface RoomSettingsValue {
 	hidden?: boolean;
 	/** The room's shared list. Owned by the room, edited through `group.todo`. */
 	todos?: RoomTodo[];
+	/** The member talking right now, so the roster says who is busy rather
+	 *  than only who is a member. */
+	busyBotId?: string | null;
 }
 
 /** One item of the room's shared list. */
@@ -318,6 +321,12 @@ export function RoomSettingsPane({
 										<PunkAvatar size={22} seed={candidate.id} />
 									</span>
 									<span className="gui-room-settings-member-name">{candidate.name}</span>
+									{/* Who is talking right now. The list row already says it; the
+									 *  roster is where you look to see the whole room, so the
+									 *  same fact has to be readable here too. */}
+									{room?.busyBotId === candidate.id ? (
+										<span className="gui-room-settings-member-busy">{t("agents.botsWorking")}</span>
+									) : null}
 									<span className="gui-room-settings-member-mark" aria-hidden="true">
 										{on ? (
 											<svg viewBox="0 0 12 12">
