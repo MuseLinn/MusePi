@@ -80,8 +80,8 @@ export function railItemFrom(destination: RailDestinationDescriptor, decoration:
  * it means (swap the surface, reveal the panel) — the item carries no knowledge
  * of the surface behind it. The wire `morphIcon` pair travels as two icon NAMES
  * and is resolved through {@link MORPH_ICONS}: a morph needs stroke-centreline
- * geometry (`MorphIcon`), which the OpenChamber sprite — all fill shapes —
- * cannot supply, so only host-known names become a pair.
+ * geometry (`MorphIcon`), and the sprite is made of fill shapes, so only
+ * host-known names become a pair.
  */
 export function railItemsFrom(
 	destinations: readonly RailDestinationDescriptor[],
