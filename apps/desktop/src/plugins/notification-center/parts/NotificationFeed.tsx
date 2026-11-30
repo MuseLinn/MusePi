@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { disintegrate } from "../../../lib/disintegrate";
 import { notificationPreview, notificationRelativeTime, originIcon } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
@@ -283,9 +283,99 @@ export function NotificationFeed({
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
 
+	/**
+	 * Animate a group's height across a fold.
+	 *
+	 * CSS alone could not do this here (both native routes were measured: a
+	 * `grid-template-rows` transition did not interpolate against the implicit
+	 * track, and a per-row `max-height` finished in one frame because the content
+	 * clamps it). So the list is measured before and after: the old height is
+	 * written, the flag that enables the transition is set, and the next frame
+	 * writes the new height and drops the flag — leaving the row free to size
+	 * itself for the rest of its life.
+	 */
+	const listRefs = useRef(new Map<string, HTMLUListElement>()).current;
+	/** The height an exiting list is animating from, keyed by group. */
+	const running = useRef(new Map<string, Animation>()).current;
+
+	/**
+	 * Animate a group's height across a fold with the Web Animations API.
+	 *
+	 * Two CSS routes were measured and neither held here: a
+	 * `grid-template-rows: 0fr → 1fr` transition did not interpolate against the
+	 * implicit track (the list snapped 75px → 106px in one frame), and a per-row
+	 * `max-height` completed in a single frame because the content clamps it.
+	 * Driving the height explicitly avoids both: the from/to values are real
+	 * numbers, and the animation owns the property for its lifetime instead of
+	 * racing a transition against React's commit.
+	 *
+	 * The element is measured NOW, before the state change, and the animation is
+	 * started AFTER it — so the "to" height describes the new content.
+	 */
+	/** A stack key is `<day>:<source>`; the list that holds it is keyed by the
+	 *  day alone. Both the measurement and the animation address the LIST, so
+	 *  every lookup has to go through this. */
+	const groupOf = (stackKey: string): string => stackKey.split(":", 1)[0] ?? stackKey;
+
+	const measure = (stackKey: string): number | null => {
+		const list = listRefs.get(groupOf(stackKey));
+		return list ? list.getBoundingClientRect().height : null;
+	};
+
+	/**
+	 * The height the list WILL have once its members are shown.
+	 *
+	 * The members are in the DOM only while the group is open, so their heights
+	 * are read from the collapsed card's own siblings in the stack: every member
+	 * is the same row shape, and the list's padding is zero. A group of N notes
+	 * therefore opens to the head plus (N - 1) member rows and the gaps between
+	 * them.
+	 */
+	const measureOpened = (stackKey: string): number | null => {
+		const list = listRefs.get(groupOf(stackKey));
+		if (!list) return null;
+		const items = Array.from(list.children) as HTMLElement[];
+		if (items.length === 0) return null;
+		// The collapsed group renders ONE row; the others are the missing height.
+		const count = list.dataset.stackCount ? Number(list.dataset.stackCount) : items.length;
+		if (!Number.isFinite(count) || count <= 1) return list.getBoundingClientRect().height;
+		const row = items[0] as HTMLElement;
+		const rowBox = row.getBoundingClientRect();
+		const gap = Number.parseFloat(getComputedStyle(row).marginBottom) || 0;
+		return rowBox.height + (count - 1) * (rowBox.height + gap);
+	};
+
+	const animateHeight = (stackKey: string, from: number | null, to: number | null): void => {
+		if (from === null || to === null) return;
+		const key = groupOf(stackKey);
+		const list = listRefs.get(key);
+		if (!list) return;
+		running.get(key)?.cancel();
+		if (Math.abs(to - from) < 1) return;
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+		const still = reduce || document.documentElement.classList.contains("gui-motion-off");
+		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+			duration: still ? 0 : 200,
+			easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+		});
+		running.set(key, animation);
+		animation.onfinish = () => {
+			// Release the property so the list can size itself afterwards.
+			animation.cancel();
+			if (running.get(key) === animation) running.delete(key);
+		};
+	};
+
 	/** Open one group, keeping every other group's state. */
 	const expand = (key: string): void => {
+		// Both heights are known before the commit: the list is on screen at its
+		// collapsed height, and the opened height is what it reports with the
+		// members rendered. Measuring the "to" after the commit is what made every
+		// earlier attempt a no-op — by then it already equaled "from".
+		const from = measure(key);
+		const to = measureOpened(key);
 		setExpanded(previous => new Set(previous).add(key));
+		requestAnimationFrame(() => animateHeight(key, from, to));
 	};
 
 	/** Fold one group back to its head. */
@@ -296,7 +386,14 @@ export function NotificationFeed({
 	 * the jump a reader saw as "the text twitches".
 	 */
 	const collapse = (key: string): void => {
+		// Folding: the group is open now, and will be the head's height after.
+		const from = measure(key);
+		const head = measureOpened(key);
+		const list = listRefs.get(key);
+		const firstRow = list?.firstElementChild as HTMLElement | undefined;
+		const to = firstRow ? firstRow.getBoundingClientRect().height : head;
 		setClosing(previous => (previous === key ? previous : key));
+		requestAnimationFrame(() => animateHeight(key, from, to));
 		window.setTimeout(() => {
 			setExpanded(previous => {
 				const next = new Set(previous);
@@ -362,7 +459,15 @@ export function NotificationFeed({
 				{groups.map(({ group, entries: rows }) => (
 					<li key={group} className="gui-notification-group">
 						<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
-						<ul className="gui-notification-group-rows">
+						<ul
+							ref={node => {
+								if (node) listRefs.set(group, node);
+								else listRefs.delete(group);
+							}}
+							data-stack-count={rows.length > 1 ? rows.length : undefined}
+							className="gui-notification-group-rows"
+							data-folding={closing === group ? "true" : undefined}
+						>
 							{stackRows(group, rows, expanded, closing).map(row => {
 								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackFolding } = row;
 								const unread = !entry.read;
@@ -374,6 +479,7 @@ export function NotificationFeed({
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
 										data-folding={stackFolding ? "true" : undefined}
+										data-member={isChild ? "true" : undefined}
 									>
 										{/* The open group's own header sits ABOVE its newest
 										 *  card, the way macOS names the app a stack came from.

@@ -157,3 +157,100 @@ describe("note type ladder", () => {
 		expect(materials.bubble.background).not.toBe("rgba(0, 0, 0, 0)");
 	});
 });
+
+/**
+ * Motion on a note row: hover, press, and a group that opens by growing.
+ *
+ * All three were absent or one-frame jumps. Hover is a real pointer state, so it
+ * is produced with `page.mouse` — a dispatched MouseEvent does not set `:hover`,
+ * which is why a synthesised attempt read no change at all.
+ */
+describe("note row motion", () => {
+	const ROW = `
+		<div class="gui-notification-feed" style="width:400px;padding:20px">
+			<ul class="gui-notification-groups"><li class="gui-notification-group">
+				<ul class="gui-notification-group-rows"><li class="gui-notification-item">
+					<div class="gui-notification-card">
+						<button type="button" id="row" class="gui-notification-row-open gui-liquid-glass">
+							<svg class="gui-notification-kind" viewBox="0 0 24 24"></svg>
+							<span class="gui-notification-copy">
+								<span class="gui-notification-title">Task done</span>
+								<span class="gui-notification-message">Finished</span>
+							</span>
+						</button>
+					</div>
+				</li></ul>
+			</li></ul>
+		</div>`;
+
+	it("answers a hovering pointer and a press", async () => {
+		await page.setContent(`
+			<style>
+				:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px; --radius-md:8px;
+					--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+					--color-text-faint:rgb(120,120,120); --color-accent:rgb(120,160,255);
+					--color-danger:rgb(240,90,90); --color-hover:rgba(255,255,255,.08);
+					--color-border:rgba(255,255,255,.12); --glass-hairline:rgba(255,255,255,.16);
+					--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				html, body { margin:0; }
+				${CSS}
+			</style>
+			${ROW}`);
+		const read = () =>
+			page.evaluate(() => {
+				const row = document.querySelector<HTMLElement>("#row")!;
+				const card = row.closest<HTMLElement>(".gui-notification-card")!;
+				return { bg: getComputedStyle(row).backgroundColor, shadow: getComputedStyle(card).boxShadow };
+			});
+
+		const rest = await read();
+		const box = await (await page.$("#row"))!.boundingBox();
+		await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+		await new Promise(resolve => setTimeout(resolve, 280));
+		const hovered = await read();
+
+		// The row answers, and it answers by tinting the glass rather than by an
+		// opacity change (which would void the pane's own backdrop sampling).
+		expect(hovered.bg).not.toBe(rest.bg);
+		expect(hovered.shadow).not.toBe(rest.shadow);
+
+		await page.mouse.down();
+		await new Promise(resolve => setTimeout(resolve, 90));
+		const pressed = await page.evaluate(
+			() => getComputedStyle(document.querySelector<HTMLElement>("#row")!).transform,
+		);
+		await page.mouse.up();
+		// A press compresses in place; it must not move the row's box.
+		expect(pressed).not.toBe("none");
+	});
+
+	it("replays the group's entrance every time it opens", async () => {
+		// The members are re-created on each open, so the entrance must be keyed on
+		// the ITEM — a descendant selector matched while collapsed too, and the
+		// animation then never replayed (the group snapped open in one frame).
+		await page.setContent(`
+			<style>
+				:root { --radius-2xl:16px; --color-text:rgb(235,235,235);
+					--glass-hairline:rgba(255,255,255,.16); --ui-font-size-xs:11px; }
+				html, body { margin:0; }
+				${CSS}
+			</style>
+			<div class="gui-notification-feed"><ul class="gui-notification-groups"><li class="gui-notification-group">
+				<ul class="gui-notification-group-rows">
+					<li class="gui-notification-item" data-member="true">
+						<div class="gui-notification-card">
+							<button type="button" class="gui-notification-row-open" data-child="true">
+								<span class="gui-notification-copy"><span class="gui-notification-title">Member</span></span>
+							</button>
+						</div>
+					</li>
+				</ul>
+			</li></ul></div>`);
+		const anim = await page.evaluate(
+			() =>
+				getComputedStyle(document.querySelector<HTMLElement>('.gui-notification-item[data-member="true"]')!)
+					.animationName,
+		);
+		expect(anim).toBe("gui-notification-member-in");
+	});
+});

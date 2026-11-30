@@ -271,7 +271,7 @@ describe("notification stack fold motion", () => {
 			</div>
 		</div>
 		<ul>
-			<li class="gui-notification-item">
+			<li class="gui-notification-item" data-member="true">
 				<div class="gui-notification-card">
 					<button type="button" class="gui-notification-row-open gui-liquid-glass" data-child="true"><span class="gui-notification-copy"><span class="gui-notification-title">Member</span></span></button>
 				</div>
@@ -366,9 +366,9 @@ describe("notification stack fold motion", () => {
 			};
 			return {
 				head: of(".gui-notification-stack-head"),
-				memberItem: of(
-					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
-				),
+				// Keyed on the item's own marker, not a descendant: the `:has()`
+				// form matched while collapsed too, so the entrance never replayed.
+				memberItem: of('.gui-notification-item[data-member="true"]'),
 				edges: of(".gui-notification-stack-edges"),
 			};
 		});
@@ -396,9 +396,7 @@ describe("notification stack fold motion", () => {
 			};
 			return {
 				head: of(".gui-notification-stack-head"),
-				memberItem: of(
-					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
-				),
+				memberItem: of('.gui-notification-item[data-member="true"]'),
 				edges: of(".gui-notification-stack-edges"),
 			};
 		});

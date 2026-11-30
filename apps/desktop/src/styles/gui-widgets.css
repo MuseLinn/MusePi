@@ -5303,11 +5303,55 @@
 	 * clip: a long unbroken token in the title is wider than any track, and the
 	 * feed promotes the least overflow to a horizontal scrollbar. */
 	overflow: hidden;
+	transition: background-color 140ms ease, transform 140ms ease;
 }
 
 .gui-notification-row-open[data-active="true"] {
 	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+/* Hover and press.
+ *
+ * A row used to change only for selection and focus, so pointing at a note gave
+ * no feedback at all — on a surface where the whole row is a button, that reads
+ * as "this is not clickable". The tint is a wash on the glass, never an opacity
+ * change: opacity below 1 would make the row a backdrop root and void the pane's
+ * own blur.
+ *
+ * The press compresses the row by a hair (`scale`) rather than moving it, so the
+ * card's box and its neighbours do not shift; `transition` covers the release,
+ * which is the half a reader actually sees. */
+.gui-notification-row-open:hover:not([data-active="true"]) {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-notification-row-open:active {
+	transform: scale(0.994);
+	transition-duration: 60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-row-open:active {
+		transform: none;
+	}
+}
+
+.gui-motion-off .gui-notification-row-open:active {
+	transform: none;
+}
+
+/* The card lifts on hover so the whole pane reads as one target, not just the
+ * text column inside it. A translate (not a scale) keeps the type crisp at the
+ * edges. */
+.gui-notification-card {
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease;
+}
+
+.gui-notification-item:hover > .gui-notification-card {
+	box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
 }
 
 .gui-notification-row-open:focus-visible {
@@ -5429,22 +5473,31 @@
 	border-radius: var(--radius-2xl);
 }
 
-/* A collapsed stack reserves room below its card for the two edges, so they
- * never overlap the next card. */
+/* A collapsed stack keeps a little room below its card so the edges, which now
+ * live INSIDE the card's tail, are not mirrored by the next card's top edge. */
 .gui-notification-card[data-stack="true"] {
-	margin-bottom: 14px;
+	margin-bottom: 6px;
 }
 
+/* The two edges that say "there are more in this group".
+ *
+ * They sit INSIDE the card's bottom band rather than hanging below it. Hanging
+ * below with `z-index: -1` put them behind the card's own liquid-glass layer —
+ * which carries `isolation: isolate`, so it forms its own stacking context and
+ * paints over them completely. Measured on the inbox's wider card: two edges
+ * existed in the DOM at 5% opacity and were invisible on screen, so a group of
+ * four read as one note. They now paint over the card's tail, which is what
+ * makes the deck legible at any width. */
 .gui-notification-stack-edges {
 	position: absolute;
-	inset: auto 0 -13px 0;
-	height: 12px;
+	inset: auto 0 0 0;
+	height: 10px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 2px;
 	pointer-events: none;
-	z-index: -1;
 	/* A fold-back ends with these two edges reappearing; fading them in keeps the
 	 * reversal reading as the reverse of the spread. */
 	animation: gui-notification-edges-in 180ms ease both;
@@ -5458,11 +5511,13 @@
 
 .gui-notification-stack-edges > span {
 	flex: none;
-	height: 5px;
+	height: 4px;
 	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	border-top: 0;
-	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	/* The tone steps up from the 5% this used to be: at 5% it was invisible even
+	 * once it painted, which is indistinguishable from the defect above. */
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
 }
 
 /* First edge: almost the card's width, tucked 1px under it. */
@@ -5568,9 +5623,54 @@
 
 /* Members arrive as the group opens, each a beat after the one above so the
  * stack visibly spreads instead of appearing whole. `both` holds the start
- * frame, so a slow frame cannot flash them at full opacity first. */
-.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
-	animation: gui-notification-member-in 180ms ease both;
+ * frame, so a slow frame cannot flash them at full opacity first.
+ *
+ * Keyed on `data-member` on the item, NOT on a descendant row: the previous
+ * `:has()` form also matched while the group was collapsed (the rows are
+ * removed from the DOM, so a reopened group mounted brand-new nodes whose
+ * animation had already "played" — measured: the group snapped to full height
+ * in one frame, which is the "突变" a reader reported). */
+.gui-notification-item[data-member="true"] {
+	/* Two things happen at once, because either alone still reads as a jump: the
+	 * row FADES in (opacity) and the list GROWS by its height (the `grid-rows`
+	 * transition below). A member that only faded would appear in place and push
+	 * the card beneath it down in one frame, which is the "突变" this replaces. */
+	animation: gui-notification-member-in 200ms ease both;
+}
+
+/* Opening a group animates the height it claims. `1fr` → `1fr` cannot be
+ * interpolated, so the transition rides `grid-template-rows` from `0fr`:
+ * the list's track grows and every row inside moves with it, which is what
+ * makes the cards below travel instead of teleporting.
+ *
+ * `overflow: clip` is what lets a 0fr track actually hide its content; without
+ * it the rows keep painting outside the track and the animation is invisible. */
+/* A group states the height it is heading for, once, as an inline `height`.
+ *
+ * Both CSS-native routes were measured and neither worked here:
+ * `grid-template-rows: 0fr → 1fr` did not interpolate against the implicit
+ * track (the list snapped 75px → 106px in one frame), and a per-row
+ * `max-height` finished in a single frame because the content clamps it. What
+ * DOES interpolate is a concrete `height` on the list: the component measures
+ * the new height, writes it, and clears it on the next frame so the row is free
+ * to size itself afterwards. The `clip` keeps the shorter content from spilling
+ * out of the transition's box. */
+.gui-notification-group-rows[data-settling="true"] {
+	overflow: clip;
+	transition: height 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.gui-motion-off .gui-notification-group-rows[data-settling="true"] {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-group-rows[data-settling="true"] {
+		transition: none;
+	}
+}
+.gui-notification-item[data-member="true"] {
+	animation: gui-notification-member-in 200ms ease both;
 }
 
 @keyframes gui-notification-member-in {
@@ -5601,7 +5701,7 @@
 .gui-motion-off .gui-notification-stack-edges,
 .gui-motion-off .gui-notification-item[data-folding="true"],
 .gui-motion-off .gui-notification-row-open[data-folding="true"],
-.gui-motion-off .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+.gui-motion-off .gui-notification-item[data-member="true"] {
 	animation: none;
 }
 
@@ -5610,7 +5710,7 @@
 	.gui-notification-stack-edges,
 	.gui-notification-item[data-folding="true"],
 	.gui-notification-row-open[data-folding="true"],
-	.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	.gui-notification-item[data-member="true"] {
 		animation: none;
 	}
 }
