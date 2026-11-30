@@ -1,0 +1,282 @@
+/**
+ * A bot's settings — the identity fields the panel's menu can reach.
+ *
+ * The lane's list answers "which bot", so it carries only what that question
+ * needs: a face, a name, what it last did. Everything an identity also holds —
+ * the model it runs on, the preset that shapes it, the folder it works in — has
+ * no place in a 260px column, and without this dialog those fields had no UI at
+ * all: they were writable through `bot.upsert` and unreachable from the app.
+ *
+ * Writes go through the same whole-identity rule the rename path follows: read
+ * `bot.get`, spread it, change one field. A partial upsert would clear every
+ * field it omitted, which is why nothing here builds an object from scratch.
+ */
+import { t } from "@musepi/client-core";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { PunkAvatar } from "../../components/avatar-presets";
+import { DialogFrame } from "../../components/DialogFrame";
+import { pushActionToast } from "../../lib/action-toast";
+import { usePrompt } from "../../lib/prompt-dialog";
+import type { SlotComponentProps } from "../../lib/slot-host";
+
+type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+
+/** One model as `models.list` reports it; only the fields this dialog shows. */
+interface ModelRow {
+	/** `provider/id`, the identity's own model grammar. */
+	id: string;
+	label?: string;
+}
+
+/** One preset as `presets.list` reports it. */
+interface PresetRow {
+	id: string;
+	name?: string;
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** The daemon's model list, flattened to the `provider/id` strings a bot stores.
+ *
+ * `models.list` groups by provider; the picker wants one flat list, and the
+ * identity wants exactly the string the picker shows. Deriving both from one
+ * read is what keeps the two from disagreeing about a model's spelling.
+ */
+export function modelChoices(
+	groups: ReadonlyArray<{ provider: string; models: ReadonlyArray<{ id: string; label?: string }> }>,
+): ModelRow[] {
+	const rows: ModelRow[] = [];
+	for (const group of groups) {
+		for (const model of group.models)
+			rows.push({ id: `${group.provider}/${model.id}`, label: model.label ?? model.id });
+	}
+	return rows;
+}
+
+/**
+ * Commit one field's change over the current identity.
+ *
+ * The whole identity is read first. `bot.upsert` replaces the record, so
+ * sending `{ id, model }` would drop the avatar, the color, the preset and the
+ * workspace — a settings dialog that silently deletes the rest of the bot is
+ * worse than one that cannot edit it at all.
+ */
+async function saveIdentity(rpc: BotRpc, botId: string, patch: Partial<BotIdentity>): Promise<BotIdentity> {
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
+	if (current === null) throw new Error(`bot.get returned no identity for "${botId}"`);
+	const next = { ...current, ...patch };
+	await rpc.request("bot.upsert", next);
+	return next;
+}
+
+export interface BotSettingsDialogProps {
+	rpc: BotRpc | null;
+	bot: BotIdentity | null;
+	open: boolean;
+	onClose(): void;
+	/** The identity as written, so the list can show the change without a poll. */
+	onSaved?(identity: BotIdentity): void;
+}
+
+export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSettingsDialogProps): ReactNode {
+	const [name, setName] = useState(bot?.name ?? "");
+	const [model, setModel] = useState(bot?.model ?? "");
+	const [preset, setPreset] = useState(bot?.preset ?? "");
+	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	const [models, setModels] = useState<ModelRow[]>([]);
+	const [presets, setPresets] = useState<PresetRow[]>([]);
+	const [busy, setBusy] = useState(false);
+	const { prompt } = usePrompt();
+
+	// Re-seed on the identity, not on `open`: a dialog that keeps the previous
+	// bot's values while animating in writes them to the wrong bot on save.
+	useEffect(() => {
+		setName(bot?.name ?? "");
+		setModel(bot?.model ?? "");
+		setPreset(bot?.preset ?? "");
+		setWorkspace(bot?.workspace ?? "");
+	}, [bot]);
+
+	// Both lists are read once per open, not per row: they are global catalogs
+	// and a bot dialog never changes them, so a second read would be latency
+	// with no information.
+	useEffect(() => {
+		if (!open || !rpc) return;
+		let alive = true;
+		void rpc
+			.request<Array<{ provider: string; models: Array<{ id: string; label?: string }> }>>("models.list", {})
+			.then(groups => {
+				if (alive) setModels(modelChoices(Array.isArray(groups) ? groups : []));
+			})
+			.catch(() => {
+				// A model list that cannot be read leaves the text field usable:
+				// the value is a string, and the identity is the authority on it.
+			});
+		void rpc
+			.request<PresetRow[]>("presets.list", {})
+			.then(list => {
+				if (alive) setPresets(Array.isArray(list) ? list : []);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc]);
+
+	const dirty = useMemo(() => {
+		if (!bot) return false;
+		return (
+			name.trim() !== bot.name ||
+			(model.trim() || "") !== (bot.model ?? "") ||
+			(preset.trim() || "") !== (bot.preset ?? "") ||
+			(workspace.trim() || "") !== (bot.workspace ?? "")
+		);
+	}, [bot, name, model, preset, workspace]);
+
+	const save = useCallback(async (): Promise<void> => {
+		if (!rpc || !bot || busy) return;
+		const trimmed = name.trim();
+		if (!trimmed) {
+			pushActionToast({ kind: "error", message: t("agents.botsSettingsNameRequired") });
+			return;
+		}
+		setBusy(true);
+		try {
+			const next = await saveIdentity(rpc, bot.id, {
+				name: trimmed,
+				// Empty means "unset", and the store writes only real values —
+				// clearing a field is how a bot returns to the default model.
+				model: model.trim() || undefined,
+				preset: preset.trim() || undefined,
+				workspace: workspace.trim() || undefined,
+			});
+			onSaved?.(next);
+			onClose();
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bot, busy, name, model, preset, workspace, onSaved, onClose]);
+
+	const pickWorkspace = useCallback(async (): Promise<void> => {
+		const value = await prompt({
+			title: t("agents.botsWorkspace"),
+			defaultValue: workspace,
+			placeholder: t("agents.botsWorkspacePlaceholder"),
+		});
+		if (value !== null) setWorkspace(value.trim());
+	}, [prompt, workspace]);
+
+	return (
+		<DialogFrame open={open} onClose={onClose} label={t("agents.botsSettings")} className="gui-dialog--bot-settings">
+			<div className="gui-bot-settings">
+				{/* The identity is a face before it is a form: the same 60px tile the
+				 *  pinned row draws, so the dialog is recognisably about THAT bot
+				 *  and not about "a bot". */}
+				<div className="gui-bot-settings-hero">
+					<span className="gui-bot-settings-face">
+						<PunkAvatar size={56} seed={bot?.id ?? "bot"} />
+					</span>
+					<div className="gui-bot-settings-who">
+						<span className="gui-bot-settings-name">{name || bot?.name || t("agents.botsSettings")}</span>
+						<span className="gui-bot-settings-sub">
+							{[
+								bot?.main === true ? t("agents.botsMain") : null,
+								bot?.pinned === true ? t("agents.botsPinned") : null,
+							]
+								.filter(Boolean)
+								.join(" · ") || t("agents.botsSettingsSub")}
+						</span>
+					</div>
+				</div>
+
+				<label className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsFieldName")}</span>
+					<input
+						className="gui-bot-settings-input"
+						value={name}
+						onChange={event => setName(event.target.value)}
+						maxLength={40}
+						placeholder={t("agents.botsNamePlaceholder")}
+					/>
+				</label>
+
+				<label className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
+					{/* A datalist, not a select: the identity's grammar is any
+					 *  `provider/id:effort` string, and a model the daemon has not
+					 *  listed (a role alias like `@smol`) is still a legal value. A
+					 *  closed list would refuse the very aliases the app supports. */}
+					<input
+						className="gui-bot-settings-input"
+						list="gui-bot-model-choices"
+						value={model}
+						onChange={event => setModel(event.target.value)}
+						placeholder={t("agents.botsModelPlaceholder")}
+					/>
+					<datalist id="gui-bot-model-choices">
+						{models.map(row => (
+							<option key={row.id} value={row.id}>
+								{row.label}
+							</option>
+						))}
+					</datalist>
+					<span className="gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
+				</label>
+
+				<label className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
+					<input
+						className="gui-bot-settings-input"
+						list="gui-bot-preset-choices"
+						value={preset}
+						onChange={event => setPreset(event.target.value)}
+						placeholder={t("agents.botsPresetPlaceholder")}
+					/>
+					<datalist id="gui-bot-preset-choices">
+						{presets.map(row => (
+							<option key={row.id} value={row.id}>
+								{row.name ?? row.id}
+							</option>
+						))}
+					</datalist>
+					<span className="gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
+				</label>
+
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
+					<div className="gui-bot-settings-inline">
+						<input
+							className="gui-bot-settings-input"
+							value={workspace}
+							onChange={event => setWorkspace(event.target.value)}
+							placeholder={t("agents.botsWorkspacePlaceholder")}
+						/>
+						<button type="button" className="gui-btn gui-btn--small" onClick={() => void pickWorkspace()}>
+							{t("agents.botsWorkspacePick")}
+						</button>
+					</div>
+					<span className="gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+				</div>
+
+				<div className="gui-bot-settings-actions">
+					<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
+						{t("settings.cancel")}
+					</button>
+					<button
+						type="button"
+						className="gui-btn gui-btn-primary"
+						onClick={() => void save()}
+						disabled={busy || !dirty}
+					>
+						{t("settings.confirm")}
+					</button>
+				</div>
+			</div>
+		</DialogFrame>
+	);
+}

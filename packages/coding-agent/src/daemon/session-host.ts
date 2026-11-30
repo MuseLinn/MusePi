@@ -1682,6 +1682,12 @@ export class DaemonSessionHost {
 		}
 		// An empty bot preset is "no preset", so it must not shadow the caller's.
 		const agentPreset = bot ? bot.preset?.trim() || params.agentPreset : params.agentPreset;
+		// The bot's own model overrides the caller's. A bot is an identity with a
+		// fixed model — that is what makes two bots comparable — so the identity
+		// wins over a pattern the caller happened to pass. It rides the header too
+		// (see the persist below), so a re-activated session keeps that model
+		// instead of falling back to the app default.
+		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
 		const parentId = params.forkOf && this.#sessions.has(params.forkOf) ? params.forkOf : null;
 		// Lazy import keeps daemon startup cheap; createAgentSession owns the
 		// full agent runtime bootstrap (settings, extensions, storage).
@@ -1743,7 +1749,7 @@ export class DaemonSessionHost {
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
-				...(params.modelPattern ? { modelPattern: params.modelPattern } : {}),
+				...(modelPattern ? { modelPattern } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
@@ -1781,6 +1787,9 @@ export class DaemonSessionHost {
 		// load() 依赖该行已存在)。
 		this.#store.upsert(live.sessionId, live.view.snapshot(), parentId);
 		if (params.memoryMode) this.persistHeaderPatch(live.sessionId, { memoryMode: params.memoryMode });
+		// A bot's model is part of its identity: keep it on the header so a
+		// re-activated session is the same model, not the app default.
+		if (bot?.model?.trim()) this.persistHeaderPatch(live.sessionId, { model: bot.model.trim() });
 		if (agentPreset) {
 			live.agentPreset = agentPreset;
 			this.persistHeaderPatch(live.sessionId, { agentPreset });

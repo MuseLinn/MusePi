@@ -1434,3 +1434,132 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	margin: 4px 6px;
 	background: var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
 }
+
+/* ── A bot's settings dialog ────────────────────────────────────────────
+ * The list answers "which bot", so it holds a face, a name and a line of
+ * activity; everything else an identity carries has no room in a 260px
+ * column and lives here. One column of labelled fields, the way the
+ * settings pages read — a two-column form in a 420px dialog squeezes the
+ * inputs and the hints into each other. */
+.gui-dialog--bot-settings {
+	width: min(440px, calc(100vw - 48px));
+}
+
+.gui-bot-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 4px 2px 2px;
+}
+
+/* The identity is a face before it is a form: the same 56px tile the pinned
+ * row draws says "this is about THAT bot" at a glance. */
+.gui-bot-settings-hero {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-bottom: 2px;
+}
+
+.gui-bot-settings-face {
+	display: flex;
+	width: 56px;
+	height: 56px;
+	flex-shrink: 0;
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.gui-bot-settings-face img {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-bot-settings-who {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-bot-settings-name {
+	overflow: hidden;
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-settings-sub {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+.gui-bot-settings-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-bot-settings-inline {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-bot-settings-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-bot-settings-input {
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-settings-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+/* Supporting text is smaller than the label and never competes with it: a
+ * hint at the label's size turns each field into two headings. */
+.gui-bot-settings-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+.gui-bot-settings-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
+}
+
+/* The shared `.gui-dialog` is a FIXED 420px tall, which is right for the
+ * centred confirm/prompt it was built for. A settings form is taller than that
+ * and varies with its hints, so this one sizes to its content and scrolls only
+ * when the window itself is short — a fixed height would clip the action row,
+ * which is the one thing a dialog must never hide. */
+.gui-dialog--bot-settings {
+	height: auto;
+	max-height: min(640px, calc(100vh - 64px));
+}
+
+.gui-dialog--bot-settings .gui-bot-settings {
+	min-height: 0;
+	overflow-y: auto;
+}

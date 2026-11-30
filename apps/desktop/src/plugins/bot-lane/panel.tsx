@@ -7,6 +7,7 @@ import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
+import { BotSettingsDialog } from "./settings";
 
 /**
  * `sidebar.panel.bot` slot entry — the bot lane's second-tier panel.
@@ -66,7 +67,7 @@ export async function startBotChat(rpc: BotRpc, botId: string): Promise<string> 
  *
  * `bot.upsert` writes exactly the fields it is handed, so the current identity
  * is read first and the new name is applied over it. A partial upsert here
- * would clear `avatar`, `color`, `preset`, `model`, `memoryBank` and
+ * would clear `avatar`, `color`, `preset`, `model` and
  * `workspace` with no error — hence the spread of the whole `bot.get` result,
  * never a projection.
  */
@@ -230,6 +231,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
 	 *  it, a right-click supplies a point. */
 	const [menu, setMenu] = useState<{ bot: BotRow; anchor?: HTMLElement; point?: MenuPoint } | null>(null);
+	/** The bot whose settings dialog is open; null when closed. */
+	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
 	/** Set once the panel has chosen a default, so a later poll that briefly
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
@@ -920,6 +923,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							<button
 								type="button"
 								className="gui-menu-item"
+								data-bot-action="menu-settings"
+								onClick={() => {
+									const target = menu.bot;
+									setMenu(null);
+									setSettingsFor(target);
+								}}
+							>
+								{t("agents.botsSettings")}
+							</button>
+							<button
+								type="button"
+								className="gui-menu-item"
 								data-bot-action="menu-rename"
 								onClick={() => {
 									const target = menu.bot;
@@ -953,6 +968,19 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						</>,
 					)
 				: null}
+			<BotSettingsDialog
+				rpc={rpc ?? null}
+				bot={settingsFor}
+				open={settingsFor !== null}
+				onClose={() => setSettingsFor(null)}
+				onSaved={identity => {
+					// The list is polled, so the dialog's own write is applied here
+					// to avoid a visible lag before the row catches up.
+					setBots(
+						previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null,
+					);
+				}}
+			/>
 			<div className="gui-side-panel-scroll">
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session

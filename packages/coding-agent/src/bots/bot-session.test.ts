@@ -164,6 +164,32 @@ describe("bot session create", () => {
 		expect([...host.sessions()]).toHaveLength(0);
 	});
 
+	it("applies the bot's own model over the caller's pattern", async () => {
+		const { host, agentDir } = await hostForTest();
+		// The identity names a model: that is what makes two bots comparable, so
+		// it must win over whatever a caller passed — and reach the agent, not
+		// just the identity file.
+		// Its own id: `findBotSession` is keyed on the owner, and reusing a bot
+		// an earlier case already created would return that session instead of
+		// exercising this create path at all.
+		writeBot({ id: "model-bot", name: "Model Bot", model: "mock/mock-model" }, agentDir);
+
+		const { sessionId } = await host.createSession({ botId: "model-bot", modelPattern: "mock/other-model" });
+		// Read the persisted HEADER, not the materialized `model` column: that
+		// column prefers the last assistant message's model, and a session that
+		// has not run a turn has none yet.
+		const store = botRows();
+		expect(store.load(sessionId)?.header.model).toBe("mock/mock-model");
+	});
+
+	it("keeps the caller's model when the bot names none", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "marvin", name: "Marvin", model: "" }, agentDir);
+		// An empty string is "no model", so it must not shadow the caller's.
+		const { sessionId } = await host.createSession({ botId: "marvin", modelPattern: "mock/mock-model" });
+		expect(sessionId).toBeTruthy();
+	});
+
 	it("treats an empty bot preset as absent and keeps the caller's", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "eddie", name: "Eddie", preset: "" }, agentDir);

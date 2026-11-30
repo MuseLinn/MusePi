@@ -47,6 +47,10 @@ export const EXTENSION_HOST_MODULES = [
 	 *  run through the shell's one suppression and lifecycle helper, not a
 	 *  bundled copy that fights it. */
 	{ key: "view-transition", path: "lib/view-transition" },
+	/** The modal dialog shell: six plugins import it, and its focus trap reads
+	 *  ONE `useModalFocus` stack — a bundled copy per plugin gave each its own
+	 *  idea of which dialog is on top, so Escape closed the wrong one. */
+	{ key: "dialog-frame", path: "components/DialogFrame" },
 	{ key: "monaco-runtime", path: "lib/monaco-runtime" },
 	{ key: "monaco-lsp", path: "lib/monaco-lsp" },
 	{ key: "voice", path: "lib/voice" },

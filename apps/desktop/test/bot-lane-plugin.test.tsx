@@ -22,6 +22,7 @@ import BotLanePanel, {
 	suggestBotName,
 	tiledBots,
 } from "../src/plugins/bot-lane/panel";
+import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
 
 /**
  * The bot lane is a plugin-owned destination with no built-in fallback: the
@@ -171,7 +172,7 @@ describe("bot-lane plugin", () => {
 		const pluginRoot = path.join(root, "plugins", "bot-lane");
 		try {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
-			for (const file of ["index.ts", "panel.tsx", "package.json"]) {
+			for (const file of ["index.ts", "panel.tsx", "settings.tsx", "package.json"]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
 			}
 			const { manifestPath } = await buildPlugins({
@@ -727,5 +728,103 @@ describe("BotLanePanel create", () => {
 			{ method: "session.create", params: { botId: "bot" } },
 		]);
 		expect(opened).toEqual(["session-new"]);
+	});
+});
+
+describe("BotSettingsDialog", () => {
+	function settingsRpc() {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const current: BotIdentity = {
+			id: "marvin",
+			name: "Marvin",
+			preset: "chat",
+			model: "mock/old-model",
+			workspace: "/tmp/marvin",
+			pinned: true,
+		};
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return current;
+				if (method === "models.list") return [{ provider: "mock", models: [{ id: "new-model", label: "New" }] }];
+				if (method === "presets.list") return [{ id: "chat", name: "Chat" }];
+				return { ok: true };
+			},
+		};
+		return { rpc, calls, current };
+	}
+
+	it("shows every identity field the list has no room for", async () => {
+		const { rpc } = settingsRpc();
+		const container = await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ model: "mock/old-model" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		// The dialog exists because the lane's rows cannot carry these; a field
+		// missing here has no UI at all, since `bot.upsert` is the only write.
+		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
+		expect(labels).toEqual([
+			t("agents.botsFieldName"),
+			t("agents.botsFieldModel"),
+			t("agents.botsFieldPreset"),
+			t("agents.botsWorkspace"),
+		]);
+		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
+	});
+
+	it("writes the WHOLE identity, so saving one field cannot drop the others", async () => {
+		const { rpc, calls } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ model: "mock/old-model" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const inputs = [...document.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")];
+		await typeInto(inputs[1]!, "mock/new-model");
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(6);
+
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({
+			id: "marvin",
+			name: "Marvin",
+			model: "mock/new-model",
+			// The fields this dialog never showed must survive the write: a
+			// partial upsert would have deleted the preset and the workspace.
+			preset: "value-preset",
+			workspace: "value-workspace",
+			pinned: true,
+		});
+	});
+
+	it("will not save a nameless bot", async () => {
+		const { rpc, calls } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity()} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const inputs = [...document.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")];
+		await typeInto(inputs[0]!, "   ");
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.upsert")).toEqual([]);
 	});
 });

@@ -1,5 +1,6 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
+import * as dialogFrame from "../components/DialogFrame";
 import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as scrollbarSkins from "../plugins/ui-theme/skins";
 import * as avatars from "../components/avatar-presets";
@@ -43,6 +44,7 @@ const hostModules = {
 	tooltips: tooltips,
 	avatars,
 	"view-transition": viewTransition,
+	"dialog-frame": dialogFrame,
 	"monaco-runtime": monacoRuntime,
 	"monaco-lsp": monacoLsp,
 	voice: voice,
