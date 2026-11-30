@@ -286,7 +286,7 @@ function captureSelector(source: string, scenario: string): string {
 /** Evaluate a scenario's own expectations against its measurement. */
 function checkExpectations(
 	expectations: Record<string, Record<string, unknown>> | null,
-	measured: { elements?: Record<string, Record<string, unknown>> } & Record<string, unknown> | null,
+	measured: ({ elements?: Record<string, Record<string, unknown>> } & Record<string, unknown>) | null,
 ): string[] {
 	if (!expectations || !measured) return [];
 	const failures = [];

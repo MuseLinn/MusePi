@@ -141,7 +141,11 @@ describe("session lane over RPC", () => {
 		// The bot's readable name is resolved daemon-side into the row, so a
 		// polling client never fetches it per session. Its id travels with the
 		// name: a surface acting on the bot needs an address, not a label.
-		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({ id: "bot", name: "Marvin", ownerId: "marvin" });
+		expect(list.find(r => r.id === created.sessionId)?.agentRole).toEqual({
+			id: "bot",
+			name: "Marvin",
+			ownerId: "marvin",
+		});
 		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
 	}, 30000);
 

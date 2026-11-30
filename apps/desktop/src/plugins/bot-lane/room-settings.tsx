@@ -491,49 +491,49 @@ export function RoomSettingsPane({
 						</span>
 					</div>
 				) : (
-				<div className="gui-room-settings-row">
-					<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
-					<div className="gui-room-settings-seg" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
-						{kinds.map(entry => (
-							<button
-								key={entry.kind}
-								type="button"
-								role="radio"
-								aria-checked={responder.kind === entry.kind}
-								className={`gui-room-settings-seg-btn${responder.kind === entry.kind ? " gui-room-settings-seg-btn--on" : ""}`}
-								data-rule={entry.kind}
-								title={entry.hint}
-								onClick={() => setResponder(responderFor(entry.kind, members, responder))}
-							>
-								{entry.label}
-							</button>
-						))}
-					</div>
-					<span className="gui-room-settings-hint" data-rule-hint={responder.kind}>
-						{kinds.find(entry => entry.kind === responder.kind)?.hint ?? ""}
-					</span>
-					{(responder.kind === "member" || responder.kind === "auto") && (
-						<select
-							className="gui-room-settings-input"
-							value={responder.kind === "member" ? responder.botId : (responder.fallbackBotId ?? "")}
-							aria-label={t("agents.groupsFieldWhoBot")}
-							onChange={event => {
-								const botId = event.target.value;
-								setResponder(
-									responder.kind === "member"
-										? { kind: "member", botId }
-										: { kind: "auto", fallbackBotId: botId },
-								);
-							}}
-						>
-							{members.map(member => (
-								<option key={member.id} value={member.id}>
-									{member.name}
-								</option>
+					<div className="gui-room-settings-row">
+						<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
+						<div className="gui-room-settings-seg" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
+							{kinds.map(entry => (
+								<button
+									key={entry.kind}
+									type="button"
+									role="radio"
+									aria-checked={responder.kind === entry.kind}
+									className={`gui-room-settings-seg-btn${responder.kind === entry.kind ? " gui-room-settings-seg-btn--on" : ""}`}
+									data-rule={entry.kind}
+									title={entry.hint}
+									onClick={() => setResponder(responderFor(entry.kind, members, responder))}
+								>
+									{entry.label}
+								</button>
 							))}
-						</select>
-					)}
-				</div>
+						</div>
+						<span className="gui-room-settings-hint" data-rule-hint={responder.kind}>
+							{kinds.find(entry => entry.kind === responder.kind)?.hint ?? ""}
+						</span>
+						{(responder.kind === "member" || responder.kind === "auto") && (
+							<select
+								className="gui-room-settings-input"
+								value={responder.kind === "member" ? responder.botId : (responder.fallbackBotId ?? "")}
+								aria-label={t("agents.groupsFieldWhoBot")}
+								onChange={event => {
+									const botId = event.target.value;
+									setResponder(
+										responder.kind === "member"
+											? { kind: "member", botId }
+											: { kind: "auto", fallbackBotId: botId },
+									);
+								}}
+							>
+								{members.map(member => (
+									<option key={member.id} value={member.id}>
+										{member.name}
+									</option>
+								))}
+							</select>
+						)}
+					</div>
 				)}
 
 				{/* The shared list sits with the room's other facts because it IS one:

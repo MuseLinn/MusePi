@@ -1211,19 +1211,19 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									setMenu({ group, point: { x: event.clientX, y: event.clientY } });
 								}}
 							>
-									{/* Face stack: the room is its members, and the stack says
-									 *  so at a glance without listing every name. */}
-									<span className="gui-group-faces" aria-hidden="true">
-										{group.members.slice(0, 3).map(member => (
-											<span key={member.id} className="gui-group-face">
-												<AgentAvatar
-													state={group.busyBotId === member.id ? "working" : "listening"}
-													size={20}
-													seed={member.id}
-												/>
-											</span>
-										))}
-									</span>
+								{/* Face stack: the room is its members, and the stack says
+								 *  so at a glance without listing every name. */}
+								<span className="gui-group-faces" aria-hidden="true">
+									{group.members.slice(0, 3).map(member => (
+										<span key={member.id} className="gui-group-face">
+											<AgentAvatar
+												state={group.busyBotId === member.id ? "working" : "listening"}
+												size={20}
+												seed={member.id}
+											/>
+										</span>
+									))}
+								</span>
 								<span className="gui-bot-row-text">
 									<span className="gui-bot-row-name">
 										{group.name}

@@ -140,7 +140,9 @@ export function RoutineList({
 									aria-checked={routine.enabled}
 									disabled={busy}
 									title={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
-									aria-label={routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
+									aria-label={
+										routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")
+									}
 									onClick={() => onToggle(routine, !routine.enabled)}
 								>
 									<span className="gui-room-settings-routine-knob" aria-hidden="true" />
