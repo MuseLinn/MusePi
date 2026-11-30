@@ -58,6 +58,16 @@ export interface CronTask {
 	model?: string;
 	/** Task-level thinking effort; unset → session default. */
 	thinkingLevel?: "default" | "low" | "medium" | "high";
+	/**
+	 * The bot this task belongs to, if any.
+	 *
+	 * A task with a bot runs in THAT bot's one continuous conversation, so a
+	 * routine reads as the bot doing its own work on a schedule rather than as
+	 * an anonymous session appearing from nowhere — and it speaks with the
+	 * bot's name, persona, model and working folder. Unset keeps the original
+	 * behaviour: a fresh session bound to `cwd`.
+	 */
+	botId?: string;
 	state: {
 		createdAt: number;
 		lastRunAt?: number;
@@ -152,6 +162,10 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 		prompt: o.prompt,
 		cwd: typeof o.cwd === "string" ? o.cwd : process.cwd(),
 		model: typeof o.model === "string" && o.model ? o.model : undefined,
+		// This whitelist is what a restart reads back through, so an owner
+		// dropped here would turn a bot's routine into an anonymous session
+		// after the first restart — silently, and only on a reloaded profile.
+		botId: typeof o.botId === "string" && o.botId ? o.botId : undefined,
 		thinkingLevel: ["default", "low", "medium", "high"].includes(o.thinkingLevel as string)
 			? (o.thinkingLevel as CronTask["thinkingLevel"])
 			: undefined,
@@ -236,6 +250,9 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				cwd: t.cwd || defaultCwd,
 				model: t.model,
 				thinkingLevel: t.thinkingLevel,
+				// `undefined` rather than an absent key: the editor sends the whole
+				// task, and a create that dropped this would lose the owner.
+				botId: t.botId,
 				state: { ...t.state, createdAt: now },
 			};
 	merged.state.nextRunAt = merged.enabled ? (computeNextRun(merged, now) ?? undefined) : undefined;

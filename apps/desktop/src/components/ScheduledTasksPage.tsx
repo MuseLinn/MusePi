@@ -50,6 +50,8 @@ interface CronTask {
 	schedule: CronSchedule;
 	prompt: string;
 	cwd: string;
+	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
+	botId?: string;
 	model?: string;
 	thinkingLevel?: "default" | "low" | "medium" | "high";
 	state: {
@@ -185,6 +187,9 @@ export function ScheduledTasksPage({
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [deleteTarget, setDeleteTarget] = useState<CronTask | null>(null);
 	const [busy, setBusy] = useState(false);
+	/** Bot id → name, for the panel's owner headings. Read here because this is
+	 *  where the RPC lives; the panel is a projection of this page. */
+	const [botNames, setBotNames] = useState<Record<string, string>>({});
 	const aliveRef = useRef(true);
 	// DialogFrame keeps the dialog mounted through its exit animation —
 	// hold the last non-null task so the closing frame still has content
@@ -207,6 +212,32 @@ export function ScheduledTasksPage({
 				if (r?.runs) setRuns(r.runs);
 			})
 			.catch(() => {});
+	}, [rpc]);
+
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		// No generic argument: this page's `rpc` prop is the narrow host shape,
+		// not the full client, so the answer is narrowed here instead.
+		void rpc
+			.request("bot.list", {})
+			.then(raw => {
+				if (!alive) return;
+				const list = (Array.isArray(raw) ? raw : []) as Array<{ id?: unknown; name?: unknown }>;
+				setBotNames(
+					Object.fromEntries(
+						list.flatMap(bot =>
+							typeof bot.id === "string" && typeof bot.name === "string" ? [[bot.id, bot.name]] : [],
+						),
+					),
+				);
+			})
+			// A daemon without bot RPCs leaves ids in the headings: still the
+			// right grouping, just not yet the display name.
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
 	}, [rpc]);
 
 	useEffect(() => {
@@ -298,12 +329,14 @@ export function ScheduledTasksPage({
 				enabled: task.enabled,
 				cwd: task.cwd,
 				lastStatus: task.state?.lastStatus,
+				...(task.botId ? { botId: task.botId } : {}),
 			})),
+			botNames,
 			selectedId,
 			view,
 			busy,
 		});
-	}, [tasks, selectedId, view, busy]);
+	}, [tasks, botNames, selectedId, view, busy]);
 	useEffect(
 		() =>
 			subscribeTaskNavAction(action => {

@@ -259,6 +259,22 @@ The model is the one field that must also reach the runtime: a bot's `model` ove
 
 There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
 
+## Routines a bot runs on a schedule
+
+A scheduled task can belong to a bot: `CronTask.botId`. The distinction is not cosmetic — an unowned task fires in a fresh anonymous session bound to its `cwd`, while an owned one runs a turn in that bot's **one continuous conversation**, so a routine reads as the bot doing its own work and speaks with its name, persona, model and working folder.
+
+Three places carry the owner, and each is easy to leave out on its own:
+
+| Place | What breaks without it |
+| --- | --- |
+| `mergeCronTask` (write) | a task created from the editor loses its owner |
+| `sanitizeCronTask` (read whitelist) | the owner survives the file but vanishes on the next launch — a routine silently becomes anonymous |
+| the run path | a bot-owned task sends `botId` **alone**; the host refuses a caller-supplied `cwd` beside it, so passing the task's stored folder would fail the run on its own field |
+
+The `schedule_task` tool bridge carries the requesting session's bot too, so "check the queue every morning" said inside a bot's conversation creates that bot's routine rather than an anonymous one.
+
+The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
+
 ## Guest clients
 
 Mobile and web guests do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A guest that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.

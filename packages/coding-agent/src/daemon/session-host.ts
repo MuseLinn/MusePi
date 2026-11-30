@@ -1217,9 +1217,13 @@ export class DaemonSessionHost {
 	 *  The provider receives the requesting session's workspace (issue #30):
 	 *  a long-lived daemon's `process.cwd()` is its launch directory (the
 	 *  install path / home), so defaulting tasks to it silently detached
-	 *  them from the project the user was actually working in. */
-	#scheduledTaskProvider: ((sessionCwd: string) => ScheduledTaskHandle) | null = null;
-	setScheduledTaskProvider(provider: (sessionCwd: string) => ScheduledTaskHandle): void {
+	 *  them from the project the user was actually working in.
+	 *
+	 *  It also receives the bot the session belongs to, when it has one: a task
+	 *  scheduled from a bot's own conversation is that bot's routine, and one
+	 *  created without that attribution would fire as an anonymous session. */
+	#scheduledTaskProvider: ((sessionCwd: string, botId?: string) => ScheduledTaskHandle) | null = null;
+	setScheduledTaskProvider(provider: (sessionCwd: string, botId?: string) => ScheduledTaskHandle): void {
 		this.#scheduledTaskProvider = provider;
 	}
 	/** Same injection chain as scheduled tasks: the daemon owns the plugin
@@ -1780,7 +1784,7 @@ export class DaemonSessionHost {
 					...this.#pluginManagerTools(cwd),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(cwd) ?? undefined,
+				scheduledTasks: this.#scheduledTaskProvider?.(cwd, params.botId) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(cwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);

@@ -170,6 +170,9 @@ export interface GroupRow {
 		| { kind: "auto"; fallbackBotId?: string };
 	bulletin?: string;
 	pinned?: boolean;
+	/** Put away from the list; still returned by `group.list` so the search
+	 *  finds it. */
+	hidden?: boolean;
 	/** Two-bot direct chat: same entity, different heading in the lane. */
 	dm?: boolean;
 	sessionId: string | null;

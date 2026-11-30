@@ -50,10 +50,14 @@ export interface ScheduleLiveSession {
 }
 
 export interface ScheduleServiceDeps {
+	/** `botId`, when the task belongs to a bot, resolves to that bot's ONE
+	 *  continuous conversation — the same idempotent contract the bot lane
+	 *  relies on, so a routine adds a turn rather than minting a session. */
 	createSession(opts: {
 		cwd?: string;
 		modelPattern?: string;
 		thinkingLevel?: ConfiguredThinkingLevel;
+		botId?: string;
 	}): Promise<{ sessionId: string }>;
 	get(sessionId: string): ScheduleLiveSession | undefined;
 	deleteSession(sessionId: string): Promise<void>;
@@ -147,14 +151,21 @@ export class ScheduleService implements DaemonService {
 		this.#deps.onCronsChanged();
 		let live: ScheduleLiveSession | undefined;
 		try {
-			const { sessionId } = await this.#deps.createSession({
-				cwd: task.cwd || undefined,
-				modelPattern: task.model || undefined,
-				thinkingLevel:
-					task.thinkingLevel && task.thinkingLevel !== "default"
-						? (task.thinkingLevel as unknown as ConfiguredThinkingLevel)
-						: undefined,
-			});
+			// A task owned by a bot runs IN that bot: same conversation, same
+			// persona, same working folder. The other options are not sent beside
+			// `botId` because the host refuses them there — the identity owns the
+			// workspace, the preset and the model — so a task that named a bot
+			// would otherwise fail on its own stored `cwd`.
+			const { sessionId } = task.botId
+				? await this.#deps.createSession({ botId: task.botId })
+				: await this.#deps.createSession({
+						cwd: task.cwd || undefined,
+						modelPattern: task.model || undefined,
+						thinkingLevel:
+							task.thinkingLevel && task.thinkingLevel !== "default"
+								? (task.thinkingLevel as unknown as ConfiguredThinkingLevel)
+								: undefined,
+					});
 			live = this.#deps.get(sessionId);
 			if (!live) throw new Error("session not adopted");
 			run.sessionId = sessionId;
@@ -220,7 +231,7 @@ export class ScheduleService implements DaemonService {
 	/** Bridge handed to the `schedule_task` tool on every session create.
 	 *  `sessionCwd` is that session's workspace, which owns every `cwd` this
 	 *  handle defaults — never the daemon's own launch directory (issue #30). */
-	taskHandle(sessionCwd: string): ScheduledTaskHandle {
+	taskHandle(sessionCwd: string, botId?: string): ScheduledTaskHandle {
 		// Resolve once, cross-platform-normalised: the GUI records projects
 		// with native separators, so a task stored as `D:/x` would never
 		// group under `D:\x` (issue #30, part 2).
@@ -240,6 +251,10 @@ export class ScheduleService implements DaemonService {
 					schedule: input.schedule,
 					prompt: input.prompt,
 					cwd: resolveCwd(input.cwd),
+					// A task created from a bot's conversation is that bot's
+					// routine. Without the owner it would fire in a fresh anonymous
+					// session, which is the thing this attribution exists to avoid.
+					...(botId ? { botId } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
 					state: { createdAt: Date.now() },

@@ -43,7 +43,10 @@ function readDictionary(dir: string): Map<string, string> {
 	const files = readDirTs(abs);
 	for (const file of files) {
 		const text = fs.readFileSync(file, "utf8");
-		const lines = text.split("\n");
+		// Split on either ending: the TUI dictionary is written with CRLF, and a
+		// trailing `\r` makes KEY_LINE's `$` anchor fail — which silently made
+		// the whole dictionary invisible, so every TUI string read as untranslated.
+		const lines = text.split(/\r?\n/);
 		for (let i = 0; i < lines.length; i++) {
 			const m = KEY_LINE.exec(lines[i]);
 			if (!m) continue;

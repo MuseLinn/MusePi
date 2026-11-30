@@ -50,20 +50,40 @@ export function ScheduledTasksPanel({
 		});
 	}, [nav.tasks, query, filter]);
 
+	/**
+	 * Tasks group by OWNER: a bot's routines are the bot's, so they sit under
+	 * its name rather than under whatever folder it happens to work in. A bot
+	 * uses one folder everywhere, and listing it twice — once as "Hagen", once
+	 * as that folder's path — would read as two unrelated places.
+	 *
+	 * Everything else keeps project grouping by cwd, which is how the task
+	 * center has always worked.
+	 */
 	const groups = useMemo(() => {
-		const byCwd = new Map<string, typeof visible>();
+		const byKey = new Map<string, { key: string; botId?: string; cwd: string; tasks: typeof visible }>();
 		for (const task of visible) {
-			const key = task.cwd.trim() || "~";
-			const list = byCwd.get(key) ?? [];
-			list.push(task);
-			byCwd.set(key, list);
+			const botId = task.botId?.trim();
+			const key = botId ? `bot:${botId}` : `cwd:${task.cwd.trim() || "~"}`;
+			const bucket = byKey.get(key) ?? { key, botId: botId || undefined, cwd: task.cwd.trim() || "~", tasks: [] };
+			bucket.tasks.push(task);
+			byKey.set(key, bucket);
 		}
-		return [...byCwd.entries()]
-			.sort(([a], [b]) => (a === "~" ? -1 : b === "~" ? 1 : a.localeCompare(b)))
-			.map(([cwd, tasks]) => ({ cwd, tasks: [...tasks].sort((a, b) => a.name.localeCompare(b.name)) }));
+		return (
+			[...byKey.values()]
+				// Bots first, then folders, each alphabetical; the bare `~` bucket
+				// stays at the end of the folder run as before.
+				.sort((a, b) => {
+					if (a.botId !== undefined && b.botId === undefined) return -1;
+					if (a.botId === undefined && b.botId !== undefined) return 1;
+					if (a.cwd === "~") return b.cwd === "~" ? 0 : 1;
+					if (b.cwd === "~") return -1;
+					return a.cwd.localeCompare(b.cwd);
+				})
+				.map(group => ({ ...group, tasks: [...group.tasks].sort((a, b) => a.name.localeCompare(b.name)) }))
+		);
 	}, [visible]);
-	const labels = useMemo(() => projectLabels(groups.map(group => group.cwd)), [groups]);
-
+	const folderGroups = groups.filter(group => group.botId === undefined);
+	const labels = useMemo(() => projectLabels(folderGroups.map(group => group.cwd)), [folderGroups]);
 	return (
 		<aside
 			className={`gui-pane-side gui-pane-side--immersive gui-scheduled-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden${collapsed ? " gui-pane-side--collapsed" : ""}`}
@@ -122,10 +142,21 @@ export function ScheduledTasksPanel({
 					</div>
 				) : (
 					groups.map(group => (
-						<div key={group.cwd} className="gui-side-panel-section">
+						<div key={group.key} className="gui-side-panel-section">
 							<div className="gui-side-panel-section-title">
-								<Icon name="folder-3" className="h-3.5 w-3.5 shrink-0" />
-								<span title={group.cwd}>{labels.get(group.cwd) ?? group.cwd}</span>
+								{/* A bot heading carries the bot's mark, a folder heading a
+								 *  folder: the two kinds of owner are told apart by the glyph
+								 *  before the name is read. */}
+								{group.botId ? (
+									<Icon name="robot-2" className="h-3.5 w-3.5 shrink-0" />
+								) : (
+									<Icon name="folder-3" className="h-3.5 w-3.5 shrink-0" />
+								)}
+								<span title={group.botId ? (nav.botNames[group.botId] ?? group.botId) : group.cwd}>
+									{group.botId
+										? (nav.botNames[group.botId] ?? group.botId)
+										: (labels.get(group.cwd) ?? group.cwd)}
+								</span>
 								<span className="gui-side-panel-count">{group.tasks.length}</span>
 							</div>
 							{group.tasks.map(task => (

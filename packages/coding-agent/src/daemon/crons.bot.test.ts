@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { isolateConfigRootForTest, restoreConfigRootForTest } from "../../test/helpers/isolate-agent-dir";
+import { type CronTask, loadCronTasks, saveCronTasks } from "./crons";
+
+/**
+ * A scheduled task can belong to a bot.
+ *
+ * The distinction is not cosmetic: a task without an owner fires in a fresh
+ * anonymous session, while an owned one runs a turn in that bot's ONE
+ * continuous conversation — its persona, model and working folder included.
+ * Two things have to hold for that to be true after a restart, and they are
+ * easy to break independently:
+ *
+ *  1. the write path must carry `botId` (`mergeCronTask`), and
+ *  2. the READ whitelist (`sanitizeCronTask`) must accept it back, or the
+ *     owner vanishes on the next launch and the routine silently becomes
+ *     anonymous.
+ *
+ * The store is a file under the config root, so every case isolates that root:
+ * a suite writing the real `~/.musepi/crons.json` is how "deleted tasks come
+ * back" happens.
+ */
+
+const isolated: string[] = [];
+afterEach(async () => {
+	while (isolated.length > 0) await restoreConfigRootForTest(isolated.pop()!);
+});
+
+async function freshConfigRoot(): Promise<void> {
+	isolated.push(await isolateConfigRootForTest("crons-bot-"));
+}
+
+const task = (overrides: Partial<CronTask> = {}): CronTask => ({
+	id: "cron-1",
+	name: "Morning sweep",
+	enabled: true,
+	schedule: { kind: "daily", time: "09:00" },
+	prompt: "check the queue",
+	cwd: "/tmp/elsewhere",
+	state: { createdAt: 1 },
+	...overrides,
+});
+
+describe("a scheduled task's bot owner", () => {
+	it("survives a save and a reload", async () => {
+		await freshConfigRoot();
+		saveCronTasks([task({ botId: "hagen" })]);
+		// The reload goes through `sanitizeCronTask`, which is a whitelist: a
+		// field missing from it is lost on the next launch even though the file
+		// on disk still contains it.
+		expect(loadCronTasks()).toEqual([expect.objectContaining({ id: "cron-1", botId: "hagen" })]);
+	});
+
+	it("stays absent for a task that never had one", async () => {
+		await freshConfigRoot();
+		saveCronTasks([task()]);
+		const [loaded] = loadCronTasks();
+		// Absent rather than an empty string: "" would be a bot id the daemon
+		// would then try to resolve, and fail on, at run time.
+		expect(loaded && "botId" in loaded ? loaded.botId : undefined).toBeUndefined();
+	});
+
+	it("keeps a bot-owned task's own cwd in the file, even though the run ignores it", async () => {
+		// The editor still stores what it shows. The run path sends `botId`
+		// alone because the host refuses a caller-supplied cwd beside it — the
+		// identity owns the workspace — so this field is display, not routing.
+		await freshConfigRoot();
+		saveCronTasks([task({ botId: "hagen", cwd: "/tmp/project" })]);
+		expect(loadCronTasks()[0]?.cwd).toBe("/tmp/project");
+	});
+});

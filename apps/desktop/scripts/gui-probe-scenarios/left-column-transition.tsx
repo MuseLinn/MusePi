@@ -125,6 +125,7 @@ const scenarios = {
 					{ id: "nightly", name: "Nightly build", enabled: true, cwd: "/work/demo" },
 					{ id: "report", name: "Weekly report", enabled: false, cwd: "/work/demo" },
 				],
+				botNames: {},
 				selectedId: "nightly",
 				view: "tasks",
 				busy: false,

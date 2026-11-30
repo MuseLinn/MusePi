@@ -690,7 +690,7 @@ export class DaemonServer {
 
 	constructor(host: DaemonSessionHost, options: { workspaceRegistry?: WorkspaceRegistry } = {}) {
 		host.setCollabToolProvider(() => this.#collabToolHandle());
-		host.setScheduledTaskProvider(sessionCwd => this.scheduledTaskHandle(sessionCwd));
+		host.setScheduledTaskProvider((sessionCwd, botId) => this.scheduledTaskHandle(sessionCwd, botId));
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
@@ -1714,8 +1714,8 @@ export class DaemonServer {
 	 */
 	/** Bridge handed to the `schedule_task` tool on every session create
 	 *  (P1 第十刀：实现归 ScheduleService，此处为薄委托）。 */
-	scheduledTaskHandle(sessionCwd: string): ScheduledTaskHandle {
-		return this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd);
+	scheduledTaskHandle(sessionCwd: string, botId?: string): ScheduledTaskHandle {
+		return this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd, botId);
 	}
 
 	/**
