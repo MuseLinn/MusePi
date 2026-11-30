@@ -123,9 +123,6 @@ export const agents = {
 	"agents.groupsMembersHint": "Ticked bots answer here. Applies on confirm.",
 	"agents.groupsCreate": "New group",
 	"agents.groupsTitle": "Groups",
-	"agents.groupsEmpty": "No groups yet",
-	"agents.groupsEmptyBody":
-		"A group puts several bots in one room: each message is answered by one of them and the rest can see it. Every bot keeps its own character and model.",
 	"agents.groupsMemberCount": "{count} bots",
 	"agents.groupsHide": "Hide from the list",
 	"agents.groupsHideHint": "Search still finds it.",
@@ -134,7 +131,6 @@ export const agents = {
 	"agents.groupsRoutedMentions": "Answers only when mentioned",
 	"agents.groupsRoutedAuto": "Picks who answers",
 	"agents.groupNameFromMembers": "Leave empty to name it after the members",
-	"agents.groupNamePlaceholder": "Name this room",
 	"agents.groupRoutines": "Routines",
 	"agents.botRoutinesEmpty": "This bot has no routines yet.",
 	"agents.groupRoutinesEmpty": "None of this room's bots has a routine yet.",

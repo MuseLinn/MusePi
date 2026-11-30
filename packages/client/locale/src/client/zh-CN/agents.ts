@@ -119,9 +119,6 @@ export const agents = {
 	"agents.groupsMembersHint": "勾选即加入，点「确定」后生效。",
 	"agents.groupsCreate": "新建群聊",
 	"agents.groupsTitle": "群聊",
-	"agents.groupsEmpty": "还没有群聊",
-	"agents.groupsEmptyBody":
-		"群聊让几个 bot 在同一个房间里协作：每句话由一个人回答，其余人看得见。每个 bot 保持自己的性格和模型。",
 	"agents.groupsMemberCount": "{count} 个 bot",
 	"agents.groupsHide": "从列表中隐藏",
 	"agents.groupsHideHint": "搜索仍然能找到它。",
@@ -130,7 +127,6 @@ export const agents = {
 	"agents.groupsRoutedMentions": "有人 @ 才回答",
 	"agents.groupsRoutedAuto": "自动判断谁回答",
 	"agents.groupNameFromMembers": "留空即按成员命名",
-	"agents.groupNamePlaceholder": "给这个房间起个名字",
 	"agents.groupRoutines": "例行任务",
 	"agents.botRoutinesEmpty": "这个 bot 还没有例行任务。",
 	"agents.groupRoutinesEmpty": "房间里还没有 bot 设定例行任务。",
