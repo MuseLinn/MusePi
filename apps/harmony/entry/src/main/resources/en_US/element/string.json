@@ -105,6 +105,10 @@
       "value": "Bots"
     },
     {
+      "name": "sessions_group_group",
+      "value": "Groups"
+    },
+    {
       "name": "sessions_none",
       "value": "No sessions yet"
     },

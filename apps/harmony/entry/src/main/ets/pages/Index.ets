@@ -1898,10 +1898,13 @@ struct Index {
 		// sit under "running" beside a project folder. Inside each lane the
 		// running/recent split still applies — a busy bot is still a bot.
 		const botRows: HarmonySessionRow[] = [];
+		const groupRows: HarmonySessionRow[] = [];
 		const projectRows: HarmonySessionRow[] = [];
 		for (const row of rows) {
 			if (row.lane === 'bot') {
 				botRows.push(row);
+			} else if (row.lane === 'group') {
+				groupRows.push(row);
 			} else {
 				projectRows.push(row);
 			}
@@ -1915,6 +1918,12 @@ struct Index {
 			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [] });
 		}
 		this.pushWorkingSplit(groups, botRows);
+		// A room's timeline belongs to several bots at once, so it cannot sit
+		// under one of them: it carries its own heading after the bot lane.
+		if (groupRows.length > 0) {
+			groups.push({ header: $r('app.string.sessions_group_group'), rows: [] });
+		}
+		this.pushWorkingSplit(groups, groupRows);
 		return groups;
 	}
 

@@ -28,6 +28,7 @@
 		{ "name": "sessions_group_running", "value": "正在运行" },
 		{ "name": "sessions_group_recent", "value": "最近" },
 		{ "name": "sessions_group_bot", "value": "Bot" },
+		{ "name": "sessions_group_group", "value": "群聊" },
 		{ "name": "sessions_none", "value": "还没有会话" },
 		{ "name": "sessions_connect_hint", "value": "先连接电脑" },
 		{ "name": "connect_title", "value": "继续电脑上的工作" },
