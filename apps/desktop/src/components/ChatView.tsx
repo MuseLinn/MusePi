@@ -141,6 +141,7 @@ import type { ReminderRow } from "./RemindersPanel";
 import { Reveal } from "./Reveal";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
+import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
 import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -3311,22 +3312,31 @@ export function ChatView({
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
+	/** The room itself, so its settings pane opens from this conversation rather
+	 *  than only from the lane: the panel needs the notice, the answering rule
+	 *  and the shared list, not just the faces the capsule draws. */
+	const [room, setRoom] = useState<RoomSettingsValue | null>(null);
 	useEffect(() => {
 		if (!roomId || !rpc) {
 			setRoomMembers([]);
+			setRoom(null);
 			return;
 		}
 		let alive = true;
 		void rpc
-			.request<Array<{ id: string; dm?: boolean; members?: Array<{ id: string; name: string }> }>>("group.list", {})
+			.request<RoomSettingsValue[]>("group.list", {})
 			.then(list => {
 				if (!alive) return;
-				const room = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
-				setRoomMembers(room?.members ?? []);
-				setRoomIsDirect(room?.dm === true);
+				const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+				setRoom(found ?? null);
+				setRoomMembers(found?.members ?? []);
+				setRoomIsDirect(found?.dm === true);
 			})
 			.catch(() => {
-				if (alive) setRoomMembers([]);
+				if (alive) {
+					setRoomMembers([]);
+					setRoom(null);
+				}
 			});
 		return () => {
 			alive = false;
@@ -4633,6 +4643,11 @@ export function ChatView({
 								rpc,
 								cwd: store?.cwd ?? project ?? "",
 								sessionTitle: sessionTitle ?? null,
+								// A room's capsule opens the room's own settings: there is no
+								// single agent identity to describe, and its facts are what a
+								// person looks for while reading the shared timeline.
+								room,
+								onRoomSaved: setRoom,
 								open: rightPanelOpen && !focusMode,
 								openRequest: openFileReq,
 								browserOpenRequest: openBrowserReq,
