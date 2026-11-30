@@ -1,4 +1,5 @@
 import { t, useLocale } from "@musepi/client-core";
+import { originFromKey } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -11,7 +12,7 @@ import {
 	subscribeActionToasts,
 	ttlFor,
 } from "../lib/action-toast";
-import { notificationRelativeTime } from "../lib/notification-format";
+import { notificationRelativeTime, originIcon } from "../lib/notification-format";
 import { Icon } from "../vendor/oc-icons";
 
 /** The headline a toast wears when its producer supplied none: the kind, spelled
@@ -85,18 +86,14 @@ function ActionToastItem({
 			data-stack-index={stackIndex}
 		>
 			<div className="gui-notification-face">
+				{/* The glyph names the ORIGIN, the tint carries the severity — the
+				 *  same split the bell's rows use, so a note reads identically live
+				 *  and an hour later. */}
 				<Icon
-					name={
-						toast.kind === "success"
-							? "check"
-							: isError
-								? "error-warning"
-								: toast.kind === "warning"
-									? "alert"
-									: "information"
-					}
+					name={originIcon(originFromKey(toast.dedupeKey, "app"))}
 					className="gui-notification-kind"
 					data-kind={toast.kind}
+					data-origin={originFromKey(toast.dedupeKey, "app")}
 				/>
 				<span className="gui-notification-copy">
 					<span className="gui-notification-title">{headline}</span>

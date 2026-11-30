@@ -34,7 +34,7 @@ describe("toast → history", () => {
 		});
 		const entry = listNotificationHistory()[0];
 		expect(entry?.id).toBe(id);
-		expect(entry?.kind).toBe("error");
+		expect(entry?.severity).toBe("error");
 		expect(entry?.title).toBe("Reload failed");
 		expect(entry?.message).toBe("The session could not be reloaded");
 		expect(entry?.details).toBe("TypeError: cannot read properties of undefined");
@@ -56,7 +56,7 @@ describe("toast → history", () => {
 		if (!action || !("toast" in action)) throw new Error("expected a toast");
 		pushActionToast(action.toast);
 		const entry = listNotificationHistory()[0];
-		expect(entry?.kind).toBe("error");
+		expect(entry?.severity).toBe("error");
 		expect(entry?.message).toContain("429");
 		expect(entry?.source).toBe("session:retry");
 	});

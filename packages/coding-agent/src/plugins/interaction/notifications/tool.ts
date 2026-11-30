@@ -9,8 +9,12 @@ const sendSchema = type({
 	title: type("string").describe("one-line headline; no markdown, no trailing period"),
 	message: type("string").describe("the body a reader needs after the toast is gone"),
 	"details?": type("string").describe("technical context: stack, path, reason code"),
-	"level?": type("'info'|'warning'|'error'").describe("defaults to info"),
+	"level?": type("'info'|'warning'|'error'").describe("severity; defaults to info"),
 	"key?": type("string").describe("stable identity so dismiss_notification can retract it later"),
+	"priority?": type("'critical'|'default'|'passive'").describe(
+		"urgency, independent of level: critical pins and announces, passive dims",
+	),
+	"url?": type("string").describe("an in-app route to open (/sessions, /notifications); never an external URL"),
 });
 
 export type SendNotificationParams = typeof sendSchema.infer;
@@ -21,6 +25,7 @@ export interface SendNotificationDetails {
 	title: string;
 	level: "info" | "warning" | "error";
 	key?: string;
+	priority?: "critical" | "default" | "passive";
 	meta?: OutputMeta;
 }
 
@@ -61,12 +66,23 @@ export class SendNotificationTool implements AgentTool<typeof sendSchema, SendNo
 			message: params.message,
 			details: params.details,
 			key: params.key,
+			// The tool speaks as the agent. A priority it names is passed through;
+			// the origin is not its to claim — the host derives it from the key, so
+			// a note cannot present itself as coming from a scheduled job.
+			origin: "agent",
+			priority: params.priority,
+			url: params.url,
 		};
 		// A host with the rich surface publishes the whole note; any other host
 		// still shows the headline + body through its plain notify.
 		if (ui?.notifyRich) ui.notifyRich(notice);
 		else ui?.notify(params.message, level);
-		return toolResult<SendNotificationDetails>({ title: params.title, level, key: params.key })
+		return toolResult<SendNotificationDetails>({
+			title: params.title,
+			level,
+			key: params.key,
+			priority: params.priority,
+		})
 			.text(
 				params.key
 					? "Notification published. Retract it with dismiss_notification once the condition is over."

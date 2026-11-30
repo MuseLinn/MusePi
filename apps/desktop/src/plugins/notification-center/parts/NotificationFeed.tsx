@@ -3,12 +3,12 @@ import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/clie
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { disintegrate } from "../../../lib/disintegrate";
-import { notificationRelativeTime } from "../../../lib/notification-format";
+import { notificationPreview, notificationRelativeTime, originIcon } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { Icon, type IconName } from "../../../vendor/oc-icons";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
-const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
+const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {
 	info: "information",
 	success: "check",
 	warning: "alert",
@@ -50,7 +50,7 @@ function stackKeyOf(group: NotificationDayGroup, entry: NotificationHistoryEntry
 
 /** Localized kind name, the stack's label when the source names no sender. */
 function kindLabelOf(entry: NotificationHistoryEntry): string {
-	switch (entry.kind) {
+	switch (entry.severity) {
 		case "success":
 			return t("shell.notificationKindSuccess");
 		case "warning":
@@ -396,7 +396,8 @@ export function NotificationFeed({
 											<button
 												type="button"
 												className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
-												data-kind={entry.kind}
+												data-kind={entry.severity}
+												data-origin={entry.origin}
 												data-active={active ? "true" : undefined}
 												data-child={isChild ? "true" : undefined}
 												data-folding={stackFolding ? "true" : undefined}
@@ -421,18 +422,28 @@ export function NotificationFeed({
 													onSelect(entry);
 												}}
 											>
-												<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" />
+												{/* The glyph carries the note's ORIGIN — what raised it — because
+												 *  that is the question a reader has when scanning a list. The
+												 *  severity is still visible as the glyph's tint, which is what
+												 *  makes a failure stand out without hiding where it came from. */}
+												<Icon name={originIcon(entry.origin)} className="gui-notification-kind" />
 												<span className="gui-notification-copy">
-													{/* The headline, translated when it is the store's
-													 *  placeholder: a note that arrived without one still reads
-													 *  in the reader's language rather than showing an English
-													 *  word inside a Chinese feed. */}
 													<span className="gui-notification-title">
 														{entry.title === UNTITLED_NOTE_TITLE
 															? t("shell.notificationUntitled")
 															: entry.title}
+														{entry.replaced && (
+															<span className="gui-notification-edited">
+																{t("shell.notificationEdited")}
+															</span>
+														)}
 													</span>
-													<span className="gui-notification-message">{entry.message}</span>
+													{/* The body is Markdown from whoever raised the note, so the
+													 *  preview flattens it: markers in a two-line card read as
+													 *  noise, and the detail still shows the original. */}
+													<span className="gui-notification-message">
+														{notificationPreview(entry.message)}
+													</span>
 												</span>
 												<span className="gui-notification-trailing">
 													{/* Only the head carries the count: a pill on every child

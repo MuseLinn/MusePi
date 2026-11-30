@@ -6,6 +6,7 @@ import {
 	markAllNotificationHistoryRead,
 	markNotificationHistoryRead,
 	markNotificationHistoryUnread,
+	NOTIFICATION_ORIGINS,
 	recordNotificationHistory,
 	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,
@@ -41,13 +42,16 @@ describe("notification history store", () => {
 		});
 		expect(listNotificationHistory()[0]).toEqual({
 			id: 1,
-			kind: "error",
+			// `kind` on the way in is severity; the row splits the axes.
+			severity: "error",
+			origin: "session",
 			title: "Reload failed",
 			message: "The session could not be reloaded",
 			details: "TypeError: boom",
 			source: "session:notice:daemon",
 			createdAt: 10,
 			read: false,
+			priority: "default",
 		});
 	});
 
@@ -77,8 +81,19 @@ describe("notification history store", () => {
 	test("persists every mutation under one versioned key", () => {
 		recordNotificationHistory({ id: 3, kind: "success", message: "saved", createdAt: 30 });
 		markNotificationHistoryRead(3);
-		expect(persisted().version).toBe(1);
-		expect(persisted().entries).toEqual([{ id: 3, kind: "success", message: "saved", createdAt: 30, read: true }]);
+		expect(persisted().version).toBe(2);
+		expect(persisted().entries).toEqual([
+			{
+				id: 3,
+				severity: "success",
+				origin: "session",
+				priority: "default",
+				title: "Notification",
+				message: "saved",
+				createdAt: 30,
+				read: true,
+			},
+		]);
 		markAllNotificationHistoryRead();
 		clearNotificationHistory();
 		expect(persisted().entries).toEqual([]);
@@ -129,10 +144,14 @@ describe("notification history persistence edge cases", () => {
 		expect(fresh.listNotificationHistory()).toEqual([
 			{
 				id: 4,
-				kind: "warning",
+				severity: "warning",
+				origin: "session",
+				priority: "default",
 				title: "Notification",
 				message: "good",
-				createdAt: 4,
+				// A bare 4 is a SECONDS epoch: the loader normalises units, so the
+				// stored value lands at 4000 ms rather than 1970.
+				createdAt: 4000,
 				read: true,
 				details: "ctx",
 				source: "s",
@@ -165,5 +184,90 @@ describe("notification history persistence edge cases", () => {
 		} finally {
 			localStorage.setItem = original;
 		}
+	});
+});
+
+describe("notification history v2 contract", () => {
+	test("splits origin from severity, deriving the origin from the dedupe key", () => {
+		recordNotificationHistory({
+			id: 1,
+			kind: "warning",
+			message: "connector needs attention",
+			source: "connector:github:outcome",
+			createdAt: Date.now(),
+		});
+		const entry = listNotificationHistory()[0]!;
+		// Severity stays what the caller said; origin names where to look.
+		expect(entry.severity).toBe("warning");
+		expect(entry.origin).toBe("connector");
+	});
+
+	test("an explicit origin wins over the key", () => {
+		recordNotificationHistory({
+			id: 2,
+			kind: "info",
+			message: "m",
+			source: "session:retry",
+			origin: "cron",
+			createdAt: Date.now(),
+		});
+		expect(listNotificationHistory()[0]?.origin).toBe("cron");
+	});
+
+	test("carries the routing fields through", () => {
+		recordNotificationHistory({
+			id: 3,
+			kind: "error",
+			message: "boom",
+			createdAt: Date.now(),
+			priority: "critical",
+			group: "deploy",
+			url: "/notifications",
+			actions: [{ id: "open", label: "Open", url: "/notifications" }],
+			channel: "slack",
+			silenced: true,
+			i18n: { id: "turn_limit", params: { n: 3 } },
+		});
+		const entry = listNotificationHistory()[0]!;
+		expect(entry.priority).toBe("critical");
+		expect(entry.group).toBe("deploy");
+		expect(entry.url).toBe("/notifications");
+		expect(entry.actions).toEqual([{ id: "open", label: "Open", url: "/notifications" }]);
+		expect(entry.channel).toBe("slack");
+		expect(entry.silenced).toBe(true);
+		expect(entry.i18n).toEqual({ id: "turn_limit", params: { n: 3 } });
+	});
+
+	test("migrates a v1 payload instead of discarding it", async () => {
+		// A reader's history must survive the build that split the axes.
+		localStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				version: 1,
+				entries: [
+					{ id: 7, kind: "error", title: "Old", message: "from v1", source: "session:compaction", createdAt: 1 },
+				],
+			}),
+		);
+		const fresh = await import(`./notification-history?v1=${Date.now()}`);
+		const entry = fresh.listNotificationHistory()[0]!;
+		expect(entry.severity).toBe("error");
+		expect(entry.origin).toBe("session");
+		expect(entry.title).toBe("Old");
+		// A bare small integer is a SECONDS epoch, so it normalises to 1000 ms
+		// rather than being read as 1970 and discarded.
+		expect(entry.createdAt).toBe(1000);
+	});
+
+	test("keeps an unknown origin out of the type", () => {
+		// A hand-edited payload cannot smuggle a new category in.
+		recordNotificationHistory({
+			id: 8,
+			kind: "info",
+			message: "m",
+			origin: "not-a-real-origin" as never,
+			createdAt: Date.now(),
+		});
+		expect(NOTIFICATION_ORIGINS).toContain(listNotificationHistory()[0]?.origin as never);
 	});
 });

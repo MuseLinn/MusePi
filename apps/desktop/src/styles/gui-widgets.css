@@ -5711,6 +5711,74 @@
 	will-change: transform, opacity;
 }
 
+/* Origin + severity in the detail meta row: the origin names the source, the
+ * severity pill keeps its tint. Two axes, two chips — a reader asking "what is
+ * this" and "is it urgent" gets each answered once. */
+.gui-notification-detail-origin {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--glass-hairline);
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.gui-notification-detail-priority[data-priority="critical"] {
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+	color: var(--color-danger);
+	font-weight: 600;
+}
+
+.gui-notification-detail-priority[data-priority="passive"],
+.gui-notification-detail-edited {
+	color: var(--color-text-faint);
+	font-style: italic;
+}
+
+/* The "updated" marker inside a headline: a replaced note says so, so a reader
+ * who saw the previous wording is not misled by the change. */
+.gui-notification-edited {
+	margin-left: 6px;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	font-style: italic;
+	font-weight: 400;
+}
+
+/* A note's deep link and inline actions, under its body. */
+.gui-notification-detail-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.gui-notification-detail-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 10px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-full);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	text-decoration: none;
+}
+
+.gui-notification-detail-link:hover {
+	background: var(--color-hover);
+}
+
+.gui-notification-detail-action-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
 /* ── Detail panel ─────────────────────────────────────────────────────── */
 
 .gui-notification-detail {

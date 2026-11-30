@@ -2293,7 +2293,18 @@ export class AgentSession {
 	/** A notice a producer can retract: `key` names it, and `dismissNotice`
 	 *  removes it from every surface once its condition is over. */
 	emitRichNotice(
-		notice: { level: "info" | "warning" | "error"; title?: string; message: string; details?: string; key?: string },
+		notice: {
+			level: "info" | "warning" | "error";
+			title?: string;
+			message: string;
+			details?: string;
+			key?: string;
+			origin?: string;
+			priority?: "critical" | "default" | "passive";
+			group?: string;
+			url?: string;
+			actions?: { id: string; label: string; url?: string }[];
+		},
 		source?: string,
 	): void {
 		this.#emit({ type: "notice", ...notice, source });

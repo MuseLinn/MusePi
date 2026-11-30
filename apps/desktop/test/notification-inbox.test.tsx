@@ -93,8 +93,10 @@ describe("NotificationInbox", () => {
 		await render();
 		// A page is visited; reading is per row, as in the bell.
 		expect(unreadNotificationHistoryCount()).toBe(3);
-		expect(statLabels()).toEqual(["Total", "Unread", "Error", "Warning", "Info"]);
-		expect(statValues()).toEqual(["3", "3", "1", "1", "1"]);
+		// The summary counts by ORIGIN, not severity: "what has been talking to
+		// me" is the question a reader has looking at a long history.
+		expect(statLabels()).toEqual(["Total", "Unread", "Session"]);
+		expect(statValues()).toEqual(["3", "3", "3"]);
 	});
 
 	test("searches title, message and details", async () => {
@@ -207,16 +209,18 @@ describe("NotificationInbox", () => {
 			Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip")).find(
 				node => node.textContent === label,
 			)!;
-		// One chip per kind present, plus "All", which starts pressed.
-		expect(document.querySelectorAll(".gui-notification-filter-chip").length).toBe(3);
+		// One chip per ORIGIN present, plus "All", which starts pressed. The three
+		// notes below come from one origin (a session) and differ only in
+		// severity, so there is one chip besides All.
+		expect(document.querySelectorAll(".gui-notification-filter-chip").length).toBe(2);
 		expect(chip("All").getAttribute("aria-pressed")).toBe("true");
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
-		await act(async () => chip("Error").click());
+		await act(async () => chip("Session").click());
 		await settle();
-		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
-		expect(chip("Error").getAttribute("aria-pressed")).toBe("true");
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
+		expect(chip("Session").getAttribute("aria-pressed")).toBe("true");
 		// Pressing the active chip again releases it, so a filter is never a trap.
-		await act(async () => chip("Error").click());
+		await act(async () => chip("Session").click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
 	});

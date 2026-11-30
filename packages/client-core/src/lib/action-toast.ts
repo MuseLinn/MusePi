@@ -1,4 +1,5 @@
 import { recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
+import type { NotificationAction, NotificationI18nRef, NotificationOrigin, NotificationPriority } from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -39,6 +40,22 @@ export interface ActionToast {
 	onCancel?(): void;
 	/** Epoch ms; Infinity while paused or for persistent errors. */
 	expiresAt: number;
+	/** WHO raised it. Defaults to the dedupe key's prefix, then to `session`. */
+	origin?: NotificationOrigin;
+	/** Urgency tier, independent of `kind` (which is severity). */
+	priority?: NotificationPriority;
+	/** Notes sharing this collapse together in the feed regardless of source. */
+	group?: string;
+	/** In-app deep link the note offers. */
+	url?: string;
+	/** Inline buttons the note offers. */
+	actions?: readonly NotificationAction[];
+	/** The publishing channel (a chat, a webhook, a schedule). */
+	channel?: string;
+	/** Suppressed by its channel's mute setting: readable, never announced. */
+	silenced?: boolean;
+	/** Locale-resolved copy for a note the app itself wrote. */
+	i18n?: NotificationI18nRef;
 }
 
 /** Long enough to read and click, short enough not to stack up. */
@@ -103,6 +120,14 @@ export function pushActionToast(toast: ActionToastInput): number {
 	recordNotificationHistory({
 		id,
 		kind,
+		origin: next.origin,
+		priority: next.priority,
+		group: next.group,
+		url: next.url,
+		actions: next.actions,
+		channel: next.channel,
+		silenced: next.silenced,
+		i18n: next.i18n,
 		// History requires a headline even when the toast was message-only; the
 		// views translate this placeholder, so a reader sees their language.
 		title: next.title ?? UNTITLED_NOTE_TITLE,

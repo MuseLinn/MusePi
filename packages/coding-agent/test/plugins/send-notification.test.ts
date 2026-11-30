@@ -34,6 +34,8 @@ describe("send_notification", () => {
 			undefined,
 			{ uiContext: h.uiContext },
 		);
+		// `origin` is the agent's own — the tool cannot present a note as coming
+		// from a scheduled job — and the priority is absent because none was asked.
 		expect(h.notices).toEqual([
 			{
 				level: "error",
@@ -41,8 +43,33 @@ describe("send_notification", () => {
 				message: "3 tests failed",
 				details: "at foo.test.ts:12",
 				key: "build",
+				origin: "agent",
+				priority: undefined,
+				url: undefined,
 			},
 		]);
+	});
+
+	test("carries a declared priority and an in-app link", async () => {
+		const h = host();
+		const tool = new SendNotificationTool();
+		await tool.execute(
+			"call-priority",
+			{
+				title: "Gateway down",
+				message: "requests are failing",
+				level: "error",
+				priority: "critical",
+				url: "/notifications",
+			},
+			undefined,
+			undefined,
+			{ uiContext: h.uiContext },
+		);
+		const notice = h.notices[0] as { priority?: string; url?: string; origin?: string };
+		expect(notice.priority).toBe("critical");
+		expect(notice.url).toBe("/notifications");
+		expect(notice.origin).toBe("agent");
 	});
 
 	test("defaults to info and tells the model to retract a keyed note", async () => {

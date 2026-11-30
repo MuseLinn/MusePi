@@ -340,6 +340,17 @@ export interface ExtensionUIContext {
 		message: string;
 		details?: string;
 		key?: string;
+		/** WHO raised it, when the producer can say. Hosts that know the origin
+		 *  from the key leave it out and derive it themselves. */
+		origin?: string;
+		/** Urgency tier, independent of `level` (which is severity). */
+		priority?: "critical" | "default" | "passive";
+		/** Notes sharing this collapse together in the feed. */
+		group?: string;
+		/** In-app deep link the note offers; hosts validate it before use. */
+		url?: string;
+		/** Inline buttons the note offers. */
+		actions?: { id: string; label: string; url?: string }[];
 	}): void;
 
 	/** Retract a notice published with `notifyRich(…, { key })`. */

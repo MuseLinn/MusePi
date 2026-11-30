@@ -140,7 +140,21 @@ A keyed note's identity is `notice:<key>`, so `notice_dismiss` retracts exactly 
 
 Beside the visible stack sits a history: the same note, readable after it leaves, openable in full, and still there after a restart.
 
-**Store** (`packages/client-core/src/lib/notification-history.ts`), written from the same place as the stack: `pushActionToast` records history after it updates the visible list, so every existing producer is covered without changing. An entry is `{ id, kind, title?, message, details?, source?, createdAt, read }` — `details` is the technical context the toast could not hold, `source` is the dedupe key that says who raised it.
+**Two axes, not one.** A note's `origin` names WHO raised it (session, agent, cron, hook, task, approval, connector, artifact, file, voice, pet, app, update); its `severity` says how much attention it is owed (info, success, warning, error). They answer different questions — where to look for the cause, and whether it can wait — so they are separate fields. The reference centre folds both into one `kind` and adds `priority`; splitting them here is deliberate, because a "warning from a connector" must not have to choose which half of itself to lose. The row glyph carries the **origin** (the scanning question), its tint carries the **severity**.
+
+**Store** (`packages/client-core/src/lib/notification-history.ts`), written from the same place as the stack: `pushActionToast` records history after it updates the visible list, so every existing producer is covered without changing. An entry is `{ id, origin, severity, title?, message, details?, source?, createdAt, read, priority, group?, url?, actions?, channel?, silenced?, replaced?, i18n? }` — `details` is the technical context the toast could not hold, `source` is the dedupe key that says who raised it, `group` collapses notes together regardless of source, and `url` / `actions` are the in-app deep link and inline buttons.
+
+**Origin is derived, never guessed twice.** Most producers never passed an origin, but their dedupe keys already carry one (`session:retry`, `connector:<id>:outcome`, `pet:file-upload`), so `originFromKey` reads the prefix and maps the few feature-shaped ones (`notice:`, `capability-center:`, `dictation:`, `mcp:`) to the origin they belong to. A key with no prefix falls back to `session`: a note the app raises about its own work is raised from a session, and saying so is more useful than a category meaning "unknown".
+
+**Inputs are normalised once, on the way in** (`packages/client-core/src/lib/notification-format.ts`):
+
+| Reader | Contract |
+| --- | --- |
+| `parseTimestamp` | Accepts seconds, milliseconds, microseconds and nanoseconds — the unit is chosen by digit count of the ORIGINAL value — plus numeric strings and ISO dates. Anything before 2020 is refused rather than rendered as 1970. |
+| `stripMarkdown` | The one-line preview: images keep their alt text, links their label, code keeps its literal contents, paragraphs join with `·`. It never throws on a non-string body, because a persisted row is untrusted. |
+| `safeInternalUrl` | A deep link is accepted only as an in-app route: no scheme, no `//host`, no backslash (WHATWG rewrites `\` to `/`), no control characters. |
+
+The detail panel shows the ORIGINAL message (Markdown and all); only the preview is flattened.
 
 | Export | Contract |
 | --- | --- |

@@ -6,6 +6,7 @@ import {
 	markNotificationHistoryRead,
 	markNotificationHistoryUnread,
 	type NotificationHistoryEntry,
+	type NotificationOrigin,
 	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,
 	unreadNotificationHistoryCount,
@@ -14,7 +15,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { filterNotificationHistory } from "../../lib/notification-format";
+import { filterNotificationHistory, originLabel } from "../../lib/notification-format";
 import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { Icon } from "../../vendor/oc-icons";
@@ -66,20 +67,25 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
 	}, [entries, selectedId]);
 
+	/** Volume per origin and per severity: the two axes a reader sorts by. */
 	const counts = useMemo(() => {
-		const byKind = { info: 0, success: 0, warning: 0, error: 0 };
-		for (const entry of entries) byKind[entry.kind] += 1;
-		return byKind;
+		const byOrigin = new Map<NotificationOrigin, number>();
+		const bySeverity = new Map<NotificationHistoryEntry["severity"], number>();
+		for (const entry of entries) {
+			byOrigin.set(entry.origin, (byOrigin.get(entry.origin) ?? 0) + 1);
+			bySeverity.set(entry.severity, (bySeverity.get(entry.severity) ?? 0) + 1);
+		}
+		return { byOrigin, bySeverity };
 	}, [entries]);
 
 	const visible = useMemo(() => filterNotificationHistory(entries, query), [entries, query]);
-	/** Kind filter, `null` meaning every kind. KiroCrew's inbox carries one so a
-	 *  reader can drop the cron chatter without a search term; the counts beside
-	 *  it come from the same pass that builds the summary. */
-	const [kindFilter, setKindFilter] = useState<NotificationHistoryEntry["kind"] | null>(null);
+	/** Origin filter, `null` meaning every origin. A reader drops the cron
+	 *  chatter without inventing a search term; the counts beside it come from
+	 *  the same pass that builds the summary. */
+	const [originFilter, setOriginFilter] = useState<NotificationOrigin | null>(null);
 	const filtered = useMemo(
-		() => (kindFilter === null ? visible : visible.filter(entry => entry.kind === kindFilter)),
-		[visible, kindFilter],
+		() => (originFilter === null ? visible : visible.filter(entry => entry.origin === originFilter)),
+		[visible, originFilter],
 	);
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 	const grouped = useMemo(() => groupNotificationHistory(filtered, now), [filtered, now]);
@@ -105,14 +111,11 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 		});
 	};
 
-	const kindLabel = (kind: NotificationHistoryEntry["kind"]): string =>
-		kind === "error"
-			? t("shell.notificationKindError")
-			: kind === "warning"
-				? t("shell.notificationKindWarning")
-				: kind === "success"
-					? t("shell.notificationKindSuccess")
-					: t("shell.notificationKindInfo");
+	/** Origins present, most frequent first, so the busiest source leads. */
+	const originChips = useMemo(
+		() => [...counts.byOrigin.entries()].sort((left, right) => right[1] - left[1]),
+		[counts],
+	);
 
 	return (
 		<div ref={rootRef} className="gui-notification-page">
@@ -133,14 +136,15 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 					<span className="gui-notification-stat-label">{t("shell.notificationSummaryUnread")}</span>
 					<span className="gui-notification-stat-value">{unread}</span>
 				</div>
-				{(["error", "warning", "success", "info"] as const)
-					.filter(kind => counts[kind] > 0)
-					.map(kind => (
-						<div key={kind} className="gui-notification-stat" data-kind={kind}>
-							<span className="gui-notification-stat-label">{kindLabel(kind)}</span>
-							<span className="gui-notification-stat-value">{counts[kind]}</span>
-						</div>
-					))}
+				{/* One card per origin present, busiest first: the summary answers
+				 *  "what has been talking to me", which is the question a reader has
+				 *  looking at a hundred notes. */}
+				{originChips.map(([origin, count]) => (
+					<div key={origin} className="gui-notification-stat" data-origin={origin}>
+						<span className="gui-notification-stat-label">{originLabel(origin)}</span>
+						<span className="gui-notification-stat-value">{count}</span>
+					</div>
+				))}
 			</div>
 
 			<div className="gui-notification-page-toolbar">
@@ -154,31 +158,29 @@ export function NotificationInbox({ onBack }: { onBack(): void }): ReactNode {
 						onChange={event => setQuery(event.target.value)}
 					/>
 				</label>
-				{/* Kind filter: the inbox is where a long history piles up, so it
-				 *  needs a way to drop one kind without inventing a search term. */}
+				{/* Origin filter: the inbox is where a long history piles up, so it
+				 *  needs a way to drop one source without inventing a search term. */}
 				<div className="gui-notification-filter" role="group" aria-label={t("shell.notificationFilterAll")}>
 					<button
 						type="button"
 						className="gui-notification-filter-chip"
-						aria-pressed={kindFilter === null}
-						onClick={() => setKindFilter(null)}
+						aria-pressed={originFilter === null}
+						onClick={() => setOriginFilter(null)}
 					>
 						{t("shell.notificationFilterAll")}
 					</button>
-					{(["error", "warning", "success", "info"] as const)
-						.filter(kind => counts[kind] > 0)
-						.map(kind => (
-							<button
-								key={kind}
-								type="button"
-								className="gui-notification-filter-chip"
-								data-kind={kind}
-								aria-pressed={kindFilter === kind}
-								onClick={() => setKindFilter(current => (current === kind ? null : kind))}
-							>
-								{kindLabel(kind)}
-							</button>
-						))}
+					{originChips.map(([origin]) => (
+						<button
+							key={origin}
+							type="button"
+							className="gui-notification-filter-chip"
+							data-origin={origin}
+							aria-pressed={originFilter === origin}
+							onClick={() => setOriginFilter(current => (current === origin ? null : origin))}
+						>
+							{originLabel(origin)}
+						</button>
+					))}
 				</div>
 				<button
 					type="button"

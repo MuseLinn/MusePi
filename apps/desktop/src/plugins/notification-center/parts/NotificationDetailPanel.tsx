@@ -2,22 +2,8 @@ import { t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { fullNotificationStamp } from "../../../lib/notification-format";
-import { Icon, type IconName } from "../../../vendor/oc-icons";
-
-const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
-	info: "information",
-	success: "check",
-	warning: "alert",
-	error: "error-warning",
-};
-
-const KIND_LABEL: Record<NotificationHistoryEntry["kind"], () => string> = {
-	info: () => t("shell.notificationKindInfo"),
-	success: () => t("shell.notificationKindSuccess"),
-	warning: () => t("shell.notificationKindWarning"),
-	error: () => t("shell.notificationKindError"),
-};
+import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
+import { Icon } from "../../../vendor/oc-icons";
 
 /**
  * One note, in full: what it said, the technical context the toast could not
@@ -53,7 +39,14 @@ export function NotificationDetailPanel({
 	return (
 		<section className="gui-notification-detail" aria-label={t("shell.notificationDetail")}>
 			<header className="gui-notification-detail-head">
-				<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" data-kind={entry.kind} />
+				{/* The glyph names the origin; the severity is the tint and the pill
+				 *  below, so the header answers "what raised this" and "how bad". */}
+				<Icon
+					name={originIcon(entry.origin)}
+					className="gui-notification-kind"
+					data-kind={entry.severity}
+					data-origin={entry.origin}
+				/>
 				<div className="gui-notification-detail-title">{entry.title || entry.message}</div>
 				<button
 					ref={closeRef}
@@ -67,7 +60,20 @@ export function NotificationDetailPanel({
 				</button>
 			</header>
 			<div className="gui-notification-detail-meta">
-				<span className="gui-notification-detail-kind">{KIND_LABEL[entry.kind]()}</span>
+				<span className="gui-notification-detail-origin" data-origin={entry.origin}>
+					{originLabel(entry.origin)}
+				</span>
+				<span className="gui-notification-detail-kind" data-kind={entry.severity}>
+					{severityLabel(entry.severity)}
+				</span>
+				{entry.priority !== "default" && (
+					<span className="gui-notification-detail-priority" data-priority={entry.priority}>
+						{entry.priority === "critical"
+							? t("shell.notificationPriorityCritical")
+							: t("shell.notificationPriorityPassive")}
+					</span>
+				)}
+				{entry.replaced && <span className="gui-notification-detail-edited">{t("shell.notificationEdited")}</span>}
 				<time dateTime={new Date(entry.createdAt).toISOString()}>
 					{fullNotificationStamp(entry.createdAt, locale)}
 				</time>
@@ -82,6 +88,27 @@ export function NotificationDetailPanel({
 			</div>
 			<div ref={bodyRef} className="gui-notification-detail-body">
 				<div className="gui-notification-detail-message">{entry.message}</div>
+				{(entry.url || entry.actions?.length) && (
+					<div className="gui-notification-detail-actions">
+						{entry.url && (
+							<a className="gui-notification-detail-link" href={entry.url}>
+								<Icon name="external-link" className="h-3.5 w-3.5" />
+								{t("shell.notificationOpenLink")}
+							</a>
+						)}
+						{entry.actions?.map(action =>
+							action.url ? (
+								<a key={action.id} className="gui-notification-detail-link" href={action.url}>
+									{action.label}
+								</a>
+							) : (
+								<span key={action.id} className="gui-notification-detail-action-label">
+									{action.label}
+								</span>
+							),
+						)}
+					</div>
+				)}
 				{entry.details && (
 					<div className="gui-notification-detail-details">
 						<div className="gui-notification-detail-details-label">{t("shell.notificationDetails")}</div>

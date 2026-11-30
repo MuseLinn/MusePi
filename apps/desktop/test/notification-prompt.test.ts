@@ -3,7 +3,8 @@ import { notificationPrompt, UNTRUSTED_NOTE } from "../src/lib/notification-prom
 
 describe("notificationPrompt", () => {
 	const entry = {
-		kind: "error",
+		origin: "session",
+		severity: "error",
 		title: "Reload failed",
 		message: "The session could not be reloaded",
 		details: "TypeError: cannot read properties of undefined",
@@ -14,7 +15,8 @@ describe("notificationPrompt", () => {
 	test("carries everything the reader can see", () => {
 		const text = notificationPrompt(entry, "Read this and tell me what to do.");
 		expect(text).toContain("- Title: Reload failed");
-		expect(text).toContain("- Kind: error");
+		expect(text).toContain("- Origin: session");
+		expect(text).toContain("- Severity: error");
 		expect(text).toContain("- Source: session:notice:daemon");
 		expect(text).toContain("- Time: 2026-11-29T04:30:00.000Z");
 		expect(text).toContain("The session could not be reloaded");

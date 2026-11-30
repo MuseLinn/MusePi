@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core/src/i18n";
+import { NOTIFICATION_ORIGINS, type NotificationOrigin } from "@musepi/client-core/src/lib/notification-origin";
 import type { ActionToastInput } from "./action-toast";
 
 /** The agent events that should surface as in-app notices. */
@@ -14,6 +15,15 @@ export type SessionNoticeEvent =
 			details?: string;
 			/** Stable identity a producer can retract with `notice_dismiss`. */
 			key?: string;
+			/** WHO raised it, when the producer said. A note the agent publishes
+			 *  names itself; omitting it lets the key decide. */
+			origin?: string;
+			/** Urgency tier, independent of the level. */
+			priority?: "critical" | "default" | "passive";
+			/** In-app deep link the note offers. */
+			url?: string;
+			/** Inline buttons the note offers. */
+			actions?: { id: string; label: string; url?: string }[];
 	  }
 	| { type: "notice_dismiss"; key: string }
 	| { type: "auto_retry_start"; attempt: number; maxAttempts: number; errorMessage: string }
@@ -46,6 +56,16 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeA
 					// A producer-supplied key wins: it is what `notice_dismiss`
 					// retracts. Otherwise the source stays the dedupe identity.
 					dedupeKey: event.key ? `notice:${event.key}` : `session:notice:${event.source ?? "daemon"}`,
+					// Validated, not cast: the event payload crosses a process boundary,
+					// so a category this build does not know must fall through to the
+					// key's own inference rather than reach the store as an icon-less
+					// string.
+					origin: NOTIFICATION_ORIGINS.includes(event.origin as NotificationOrigin)
+						? (event.origin as NotificationOrigin)
+						: undefined,
+					priority: event.priority,
+					url: event.url,
+					actions: event.actions,
 				},
 			};
 		case "notice_dismiss":
