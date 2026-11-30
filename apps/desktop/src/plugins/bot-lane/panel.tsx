@@ -521,12 +521,12 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(true);
 			setStartedBotId(null);
 			try {
-				// Opening is reading: the dot clears on the gesture that opened it,
-				// not on the next poll — a dot that lingers after the click reads as
-				// a failed gesture.
+				const sessionId = await startBotChat(rpc, target.id);
+				// Read only once the conversation is actually open. Marking before
+				// the await would clear the dot on a failed open, losing the one
+				// fact the dot carried: there is a reply you have not seen.
 				markSeen(target.id);
 				setSeenTick(tick => tick + 1);
-				const sessionId = await startBotChat(rpc, target.id);
 				if (onOpenSession) onOpenSession(sessionId);
 				else setStartedBotId(target.id);
 			} catch (error) {
@@ -956,9 +956,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			if (!rpc || busy) return;
 			setBusy(true);
 			try {
+				const sessionId = await startGroupChat(rpc, group.id);
+				// Same rule as a bot: the mark follows a conversation that opened,
+				// not a gesture that was attempted.
 				markSeen(group.id, undefined, ROOM_SEEN_PREFIX);
 				setSeenTick(tick => tick + 1);
-				const sessionId = await startGroupChat(rpc, group.id);
 				if (onOpenSession) onOpenSession(sessionId);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.groupsStartFailed"), details: errorText(error) });

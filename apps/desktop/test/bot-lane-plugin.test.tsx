@@ -1,5 +1,5 @@
 import "./happy-dom-shim";
-import { afterEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -630,6 +630,45 @@ describe("unread", () => {
 		// A store that returns junk must not make the row lie about being read.
 		expect(hasUnread(bot, store({ "musepi-bot-seen:hagen": "not-a-number" }))).toBe(true);
 		expect(seenAt("hagen", store({ "musepi-bot-seen:hagen": "not-a-number" }))).toBe(0);
+	});
+});
+
+describe("marking a bot read", () => {
+	beforeEach(() => localStorage.clear());
+
+	it("marks only when the conversation actually opened", async () => {
+		const bots = [{ id: "hagen", name: "Hagen", activity: { text: "done", working: false, updatedAt: 5_000 } }];
+		// The daemon refuses to start the chat: nothing was read, so the dot must
+		// survive. Marking before the await would lose it on a failed open.
+		const failing = {
+			request: async (method: string) => {
+				if (method === "bot.list") return bots;
+				if (method === "group.list") return [];
+				if (method === "session.create") throw new Error("daemon busy");
+				return null;
+			},
+		};
+		const failed = await mount(<BotLanePanel rpc={failing as never} />);
+		await act(async () => {
+			failed.querySelector<HTMLElement>("[data-bot-id='hagen']")?.click();
+		});
+		await flush(4);
+		expect(localStorage.getItem("musepi-bot-seen:hagen")).toBeNull();
+
+		const working = {
+			request: async (method: string) => {
+				if (method === "bot.list") return bots;
+				if (method === "group.list") return [];
+				if (method === "session.create") return { sessionId: "s1" };
+				return null;
+			},
+		};
+		const opened = await mount(<BotLanePanel rpc={working as never} />);
+		await act(async () => {
+			opened.querySelector<HTMLElement>("[data-bot-id='hagen']")?.click();
+		});
+		await flush(4);
+		expect(localStorage.getItem("musepi-bot-seen:hagen")).not.toBeNull();
 	});
 });
 
