@@ -2385,6 +2385,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: transparent;
 	color: var(--color-accent);
 	cursor: pointer;
+	/* The tick fills in rather than snapping: it is the confirmation of a
+	 * gesture, and the fill is what says "that landed". */
+	transition:
+		background-color 120ms ease-out,
+		border-color 120ms ease-out;
 }
 
 .gui-room-settings-todo-check svg {
@@ -2405,6 +2410,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-size: var(--ui-font-size-sm);
 	line-height: 19px;
 	overflow-wrap: anywhere;
+	transition: color 120ms ease-out;
 }
 
 /* Completed items recede rather than disappear: a person who ticked something

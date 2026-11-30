@@ -1,6 +1,11 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
-import { type RoomSettingsValue, responderFor, withRoomChange } from "../src/plugins/bot-lane/room-settings";
+import {
+	type RoomSettingsValue,
+	responderFor,
+	todoElementFor,
+	withRoomChange,
+} from "../src/plugins/bot-lane/room-settings";
 
 /**
  * The room settings' two decisions worth pinning: a write must keep the parts
@@ -124,5 +129,18 @@ describe("the shared to-do list", () => {
 		);
 		expect(next.todos?.map(todo => todo.id)).toEqual(["t1", "t2"]);
 		expect(next.todos?.[1]?.done).toBe(true);
+	});
+});
+
+describe("todoElementFor", () => {
+	it("finds a row whose id would break a selector string", () => {
+		// Ids come from `group.json`, which a person can hand-edit. A selector
+		// built by interpolation throws on a quote, and the throw would be caught
+		// by the caller's try — turning a tick into a toast with nothing applied.
+		const host = document.createElement("div");
+		host.innerHTML = `<div data-todo-id='weird"id[1]'></div><div data-todo-id="plain"></div>`;
+		expect(todoElementFor(host, 'weird"id[1]')?.dataset.todoId).toBe('weird"id[1]');
+		expect(todoElementFor(host, "plain")?.dataset.todoId).toBe("plain");
+		expect(todoElementFor(host, "missing")).toBeNull();
 	});
 });

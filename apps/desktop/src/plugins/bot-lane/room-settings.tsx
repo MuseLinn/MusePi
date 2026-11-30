@@ -16,6 +16,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import type { SlotComponentProps } from "../../lib/slot-host";
+import { withViewTransition } from "../../lib/view-transition";
 
 type Rpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -65,6 +66,22 @@ function errorText(error: unknown): string {
  */
 export function withRoomChange(room: RoomSettingsValue, patch: Partial<RoomSettingsValue>): RoomSettingsValue {
 	return { ...room, ...patch };
+}
+
+/**
+ * The rendered row for one item, looked up by ATTRIBUTE rather than by a
+ * selector string.
+ *
+ * `querySelector('[data-todo-id="…"]')` would throw on an id containing a quote
+ * or bracket — and ids come from `group.json`, which a person can hand-edit.
+ * A throw here would be caught by the caller's try and turn a tick into a toast,
+ * so the lookup walks the list instead.
+ */
+export function todoElementFor(root: ParentNode, todoId: string): HTMLElement | null {
+	for (const node of root.querySelectorAll<HTMLElement>("[data-todo-id]")) {
+		if (node.dataset.todoId === todoId) return node;
+	}
+	return null;
 }
 
 /** The responder the daemon will store for a chosen kind. */
@@ -228,7 +245,20 @@ export function RoomSettingsPane({
 			setBusy(true);
 			try {
 				const result = await rpc.request<{ todos: RoomTodo[] }>("group.todo", { id: room.id, ...params });
-				setTodos(Array.isArray(result.todos) ? result.todos : []);
+				const next = Array.isArray(result.todos) ? result.todos : [];
+				// Ticking an item moves it: the list sorts open items first, so the
+				// row travels to the bottom. Naming the row for the old snapshot is
+				// what lets the browser carry it there instead of teleporting — the
+				// same shared-element machinery the pin gesture uses.
+				const el = params.action === "check" && params.todoId ? todoElementFor(document, params.todoId) : null;
+				const name = params.todoId ? `room-todo-${params.todoId}` : "";
+				if (el && name) el.style.setProperty("view-transition-name", name);
+				const commit = (): void => setTodos(next);
+				if (el && name) {
+					withViewTransition(commit, { onFinished: () => el.style.removeProperty("view-transition-name") });
+				} else {
+					commit();
+				}
 				if (params.action === "add") setDraftTodo("");
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
