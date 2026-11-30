@@ -290,6 +290,47 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden };
 }
 
+/**
+ * 复制一个 bot：身份字段与三份人格说明照抄，换一个 id。
+ *
+ * 不复制的是**记忆与工作目录**：记忆是这次对话的产物，副本应当从干净状态
+ * 开始（参考实现的说法是 “fresh memory”）；工作目录若指向用户自己的项目，
+ * 两个 bot 同时改同一个目录正是要避免的事，所以副本回到自己的默认目录。
+ *
+ * 三份人格在同一个调用里写完，因为「有身份、没人格」的中间态一旦被别的窗口
+ * 读到，就是一个刚建好就失忆的 bot。
+ */
+export function duplicateBot(
+	sourceId: string,
+	newId: string,
+	newName: string,
+	agentDir: string = getAgentDir(),
+): BotIdentity {
+	const source = readBot(sourceId, agentDir);
+	if (!source) throw new Error(`unknown bot "${sourceId}"`);
+	if (!isValidBotId(newId)) throw new Error(invalidBotIdMessage(newId));
+	if (readBot(newId, agentDir)) throw new Error(`bot "${newId}" already exists`);
+	const copy: BotIdentity = {
+		...(source as BotIdentity),
+		id: newId,
+		name: newName,
+		// Identity flags belong to the original: a copy is not the main bot, not
+		// pinned, and not hidden — it just appeared, so it must be findable.
+		pinned: undefined,
+		main: undefined,
+		hidden: undefined,
+		// A copied workspace path would put two bots in one folder.
+		workspace: undefined,
+	};
+	writeBot(copy, agentDir);
+	const persona = readBotPersona(sourceId, agentDir);
+	for (const part of ["identity", "soul", "user"] as const) {
+		const text = persona[part];
+		if (text) writeBotPersonaPart(newId, part, text, agentDir);
+	}
+	return readBot(newId, agentDir) ?? copy;
+}
+
 /** 读三份人格 markdown；每份独立，缺哪份哪份是空串。 */
 export function readBotPersona(
 	id: string,

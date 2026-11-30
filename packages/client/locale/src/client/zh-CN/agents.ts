@@ -49,6 +49,8 @@ export const agents = {
 	"agents.botIntroSave": "保存",
 	"agents.botIntroHint": "会存成这个 bot 的身份说明，影响之后的每一次对话。随时可以在 bot 设置里改。",
 	"agents.botsPinHint": "排在其他 bot 之前。",
+	"agents.botsDuplicate": "复制一份",
+	"agents.botsDuplicateHint": "复制同样的身份和人格说明，记忆是全新的。",
 	"agents.botsHide": "从列表中隐藏",
 	"agents.botsHideHint": "搜索仍然能找到它。",
 	"agents.botsUnhide": "在列表中显示",

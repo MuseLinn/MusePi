@@ -6979,6 +6979,9 @@ export class DaemonServer {
 					.get<BotService>("bots")
 					.flags((params ?? {}) as { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown });
 			}
+			case "bot.duplicate": {
+				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
+			}
 			case "bot.persona": {
 				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
 			}
@@ -7005,17 +7008,15 @@ export class DaemonServer {
 					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
 			}
 			case "group.todo": {
-				return this.#services
-					.get<GroupService>("groups")
-					.todo(
-						(params ?? {}) as {
-							id?: unknown;
-							action?: unknown;
-							text?: unknown;
-							todoId?: unknown;
-							done?: unknown;
-						},
-					);
+				return this.#services.get<GroupService>("groups").todo(
+					(params ?? {}) as {
+						id?: unknown;
+						action?: unknown;
+						text?: unknown;
+						todoId?: unknown;
+						done?: unknown;
+					},
+				);
 			}
 			case "group.route": {
 				return this.#services

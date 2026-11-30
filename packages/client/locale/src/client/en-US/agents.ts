@@ -52,6 +52,8 @@ export const agents = {
 	"agents.botIntroHint":
 		"Saved as this bot's identity note, which shapes every conversation. Edit it any time in Bot settings.",
 	"agents.botsPinHint": "Kept above the others.",
+	"agents.botsDuplicate": "Duplicate",
+	"agents.botsDuplicateHint": "A copy with the same identity and notes, and a fresh memory.",
 	"agents.botsHide": "Hide from the list",
 	"agents.botsHideHint": "Search still finds it.",
 	"agents.botsUnhide": "Show in the list",

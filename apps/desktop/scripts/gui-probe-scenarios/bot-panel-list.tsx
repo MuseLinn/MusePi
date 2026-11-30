@@ -289,6 +289,10 @@ const scenarios = {
 					last: readElement(items.at(-1) ?? null),
 				},
 				items: items.map(item => item.dataset.botAction ?? ""),
+				// The menu's own order, which is also its grouping: placement and
+				// identity first, then the destructive action after a separator.
+				// Duplicate sits with the identity actions, not next to delete.
+				itemLabels: items.map(item => item.textContent ?? ""),
 				labels: items.map(item => item.textContent ?? ""),
 				hasSeparator: menu?.querySelector(".gui-bot-menu-sep") !== null,
 				// The menu is portalled to `#root`, which the probe uses as the

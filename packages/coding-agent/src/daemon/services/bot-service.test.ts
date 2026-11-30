@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderBotPersona } from "../../bots/persona";
-import { botsDir, readBot, writeBot } from "../../bots/store";
+import { botsDir, readBot, readBotPersona, writeBot, writeBotPersonaPart } from "../../bots/store";
 import { BotService, type BotServiceDeps } from "./bot-service";
 
 /** A temp agent dir; `MUSEPI_BOT_WORKSPACE` is cleared so the default
@@ -334,5 +334,59 @@ describe("BotService persona", () => {
 		expect(() => service.personaWrite({ id: "marvin", part: "notes", text: "x" })).toThrow(/part must be/);
 		expect(() => service.personaWrite({ id: "marvin", part: "soul", text: 42 })).toThrow(/text must be a string/);
 		expect(() => service.persona({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService duplicate", () => {
+	it("copies the identity and persona but no marks and no workspace", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/one" });
+		writeBotPersonaPart("marvin", "identity", "负责发布说明", agentDir);
+		writeBotPersonaPart("marvin", "soul", "先确认再动手", agentDir);
+		service.flags({ id: "marvin", pinned: true });
+		// A workspace on the original: the copy must not inherit it, because two
+		// bots editing one folder is the contention the lane exists to avoid.
+		writeBot({ ...readBot("marvin", agentDir)!, workspace: "/tmp/project" }, agentDir);
+
+		const copy = service.duplicate({ id: "marvin" });
+		expect(copy.id).not.toBe("marvin");
+		expect(copy.name).toBe("Marvin copy");
+		expect(copy.preset).toBe("chat");
+		expect(copy.model).toBe("mock/one");
+		// Marks belong to the original: a copy that arrived pinned or hidden
+		// would be a bot the person never placed.
+		expect(copy.pinned).toBeUndefined();
+		expect(copy.hidden).toBeUndefined();
+		expect(copy.workspace).toBeUndefined();
+		// The persona travels: that IS what makes the copy the same kind of bot.
+		expect(readBotPersona(copy.id, agentDir)).toEqual({
+			identity: "负责发布说明",
+			soul: "先确认再动手",
+			user: "",
+		});
+		// And the original is untouched.
+		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, workspace: "/tmp/project" });
+	});
+
+	it("gives the copy a free id instead of overwriting", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const first = service.duplicate({ id: "marvin" });
+		const second = service.duplicate({ id: "marvin" });
+		expect(new Set([first.id, second.id]).size).toBe(2);
+		// Three bots, and the original still there.
+		expect(
+			service
+				.list()
+				.map(bot => bot.id)
+				.sort(),
+		).toEqual([first.id, "marvin", second.id].sort());
+	});
+
+	it("refuses an unknown source", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
 	});
 });

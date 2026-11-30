@@ -15,6 +15,7 @@ import { apply, name } from "../src/plugins/bot-lane/index";
 import BotLanePanel, {
 	createBot,
 	dropPinChange,
+	duplicateBot,
 	pinFirst,
 	renameBot,
 	startBotChat,
@@ -483,6 +484,25 @@ describe("main bot", () => {
 		};
 		await setMainBot(rpc as never, "m", true);
 		expect(calls).toEqual([{ method: "bot.flags", params: { id: "m", main: true } }]);
+	});
+});
+
+describe("duplicating a bot", () => {
+	it("asks the daemon for the copy and opens it", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.duplicate") return { id: "marvin-2", name: "Marvin copy" };
+				if (method === "session.create") return { sessionId: "session-copy" };
+				return { ok: true };
+			},
+		};
+		const copy = await duplicateBot(rpc as never, "marvin");
+		expect(copy.id).toBe("marvin-2");
+		// Only the source: the daemon derives the id, because a client-side id
+		// would be a second place that knows the store's grammar.
+		expect(calls).toEqual([{ method: "bot.duplicate", params: { id: "marvin" } }]);
 	});
 });
 

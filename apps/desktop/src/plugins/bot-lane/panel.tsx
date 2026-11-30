@@ -123,6 +123,17 @@ export function suggestBotName(existing: readonly Pick<BotRow, "name">[]): strin
 }
 
 /**
+ * Copy a bot: same identity and persona, a new id, fresh memory.
+ *
+ * The daemon derives the id and refuses to overwrite, so this sends only the
+ * source and a name — a client-side id would be a second place that knows the
+ * store's grammar.
+ */
+export async function duplicateBot(rpc: BotRpc, botId: string): Promise<BotIdentity> {
+	return rpc.request<BotIdentity>("bot.duplicate", { id: botId });
+}
+
+/**
  * Delete a bot: its identity and its conversation.
  *
  * The daemon leaves the workspace alone — a bot may point it at a real project —
@@ -527,6 +538,33 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			}
 		},
 		[rpc, busy],
+	);
+
+	/**
+	 * Duplicate a bot and open the copy.
+	 *
+	 * Opening it is the reference's behaviour and the useful one: a copy nobody
+	 * is taken to is a row the person has to go find, and they cannot tell it
+	 * apart from the original until they read two names.
+	 */
+	const duplicate = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const copy = await duplicateBot(rpc, target.id);
+				setReloadToken(token => token + 1);
+				setSelectedId(copy.id);
+				const sessionId = await startBotChat(rpc, copy.id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedBotId(copy.id);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
 	);
 
 	/**
@@ -1290,20 +1328,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								>
 									{menuBot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
 								</button>
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-settings"
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										setSettingsFor(target);
-									}}
-								>
-									{t("agents.botsSettings")}
-								</button>
-								{/* The main bot offers no hide, the reference's rule: hiding
-								 *  it would leave the lane opening on nothing. */}
+								{/* Placement actions stay together — the same pair the settings
+								 *  dialog groups under "In the list". The main bot offers no
+								 *  hide: it is how the lane opens. */}
 								{menuBot.main === true ? null : (
 									<button
 										type="button"
@@ -1320,6 +1347,31 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 										{menuBot.hidden === true ? t("agents.botsUnhide") : t("agents.botsHide")}
 									</button>
 								)}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-settings"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										setSettingsFor(target);
+									}}
+								>
+									{t("agents.botsSettings")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-duplicate"
+									title={t("agents.botsDuplicateHint")}
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void duplicate(target);
+									}}
+								>
+									{t("agents.botsDuplicate")}
+								</button>
 								<button
 									type="button"
 									className="gui-menu-item"

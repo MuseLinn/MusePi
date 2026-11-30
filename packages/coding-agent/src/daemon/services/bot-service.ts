@@ -48,6 +48,7 @@ import {
 	type BotFlags,
 	type BotIdentity,
 	deleteBot,
+	duplicateBot,
 	invalidBotIdMessage,
 	isValidBotId,
 	listBots,
@@ -126,6 +127,7 @@ export class BotService implements DaemonService {
 		"bot.get": "get",
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
+		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
 		"bot.delete": "delete",
@@ -241,6 +243,36 @@ export class BotService implements DaemonService {
 		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
 		writeBotPersonaPart(botId, part, params.text, agentDir);
 		return { ok: true };
+	}
+
+	/**
+	 * Copy a bot: same identity fields and persona, a new id, fresh memory.
+	 *
+	 * The copy does NOT inherit the workspace: a shared folder would put two
+	 * bots editing the same files, which is the contention the lane exists to
+	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
+	 * would be a bot the person did not place.
+	 */
+	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity {
+		const botId = assertBotId("bot.duplicate", params.id);
+		const agentDir = this.#dir();
+		const source = readBot(botId, agentDir);
+		if (!source) throw new Error(`bot.duplicate: unknown bot "${botId}"`);
+		const name = typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		// A free id derived from the new name, with a numeric suffix on collision.
+		const base =
+			name
+				.toLowerCase()
+				.replace(/[^a-z0-9._-]+/g, "-")
+				.replace(/^[.-]+|-+$/g, "")
+				.slice(0, 40) || "bot";
+		let newId = base;
+		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
+		try {
+			return duplicateBot(botId, newId, name, agentDir);
+		} catch (error) {
+			throw new Error(`bot.duplicate: ${error instanceof Error ? error.message : String(error)}`);
+		}
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {
