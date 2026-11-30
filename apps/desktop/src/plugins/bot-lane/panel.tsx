@@ -3,9 +3,9 @@ import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
-import { withViewTransition } from "../../lib/view-transition";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
+import { withViewTransition } from "../../lib/view-transition";
 
 /**
  * `sidebar.panel.bot` slot entry — the bot lane's second-tier panel.
@@ -297,23 +297,26 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		[rpc, busy, onOpenSession],
 	);
 
-	const rename = useCallback(async (target: BotRow): Promise<void> => {
-		if (!rpc || busy) return;
-		// Arm the guard BEFORE the dialog: a second click while the prompt is
-		// open would otherwise stack a second dialog on the same identity.
-		setBusy(true);
-		try {
-			const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
-			const trimmed = name?.trim();
-			if (!trimmed || trimmed === target.name) return;
-			await renameBot(rpc, target.id, trimmed);
-			setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, name: trimmed } : bot)) ?? null);
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, busy, prompt]);
+	const rename = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			// Arm the guard BEFORE the dialog: a second click while the prompt is
+			// open would otherwise stack a second dialog on the same identity.
+			setBusy(true);
+			try {
+				const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
+				const trimmed = name?.trim();
+				if (!trimmed || trimmed === target.name) return;
+				await renameBot(rpc, target.id, trimmed);
+				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, name: trimmed } : bot)) ?? null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, prompt],
+	);
 
 	/**
 	 * Set the pin to an explicit value.
@@ -367,7 +370,10 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			setBusy(true);
 			try {
 				await setMainBot(rpc, target.id, main);
-				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, main } : { ...bot, main: undefined })) ?? null);
+				setBots(
+					previous =>
+						previous?.map(bot => (bot.id === target.id ? { ...bot, main } : { ...bot, main: undefined })) ?? null,
+				);
 				// Another bot's mark was cleared on disk; only a re-read knows which.
 				setReloadToken(token => token + 1);
 			} catch (error) {
@@ -587,116 +593,116 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					data-bot-zone="list"
 					{...zoneProps("list")}
 				>
-				<div className="gui-side-panel-section-title">
-					<span>{t("agents.botsTitle")}</span>
-					<span className="gui-side-panel-count">{bots.length}</span>
-				</div>
-				{rows.map(bot => (
-					<div
-						key={bot.id}
-						role="tab"
-						tabIndex={0}
-						data-bot-id={bot.id}
-						data-pinned={bot.pinned === true ? "true" : undefined}
-						aria-selected={bot.id === selectedId}
-						className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
-						title={bot.activity?.text}
-						{...dragProps(bot)}
-						onClick={() => {
-							setSelectedId(bot.id);
-							void openBot(bot);
-						}}
-						// A div cannot lean on the browser's own activation, so the
-						// two keys that activate a button are handled here — the row
-						// behaves as the tab it claims to be.
-						onKeyDown={event => {
-							if (event.key !== "Enter" && event.key !== " ") return;
-							event.preventDefault();
-							setSelectedId(bot.id);
-							void openBot(bot);
-						}}
-					>
-						{/* The face is the bot's identity, the way a project row's
-						 *  name is: two bots called "Assistant" are told apart by it,
-						 *  not by their labels. Seeded on the id so it never moves. */}
-						<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
-							<PunkAvatar size={28} seed={bot.id} />
-						</span>
-						<span className="gui-bot-row-text">
-							<span className="gui-bot-row-name">{bot.name}</span>
-							{/* What it last did, one line, truncated: the reference's
-							 *  rows answer "which bot do I want" before opening one. */}
-							<span className="gui-bot-row-activity">
-								{bot.activity === null || bot.activity === undefined
-									? t("agents.botsNoActivity")
-									: bot.activity.working
-										? t("agents.botsWorking")
-										: bot.activity.text}
-							</span>
-						</span>
-						{/* Row verbs, revealed on hover or keyboard focus: the
-						 *  reference keeps a bot row to two lines and puts its
-						 *  actions here rather than in a toolbar above the list.
-						 *  They are also the keyboard route to both drag zones, so
-						 *  the gesture is never the only way to pin or promote. */}
-						<span className="gui-bot-row-verbs">
-							<button
-								type="button"
-								className="gui-bot-row-verb"
-								data-bot-action="pin"
-								aria-pressed={bot.pinned === true}
-								aria-label={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
-								title={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
-								disabled={rpc === null || rpc === undefined || busy}
-								onClick={event => {
-									event.stopPropagation();
-									setSelectedId(bot.id);
-									void setPinned(bot, bot.pinned !== true);
-								}}
-							>
-								{bot.pinned === true ? "★" : "☆"}
-							</button>
-							<button
-								type="button"
-								className="gui-bot-row-verb"
-								data-bot-action="main"
-								aria-pressed={bot.main === true}
-								aria-label={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-								title={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-								disabled={rpc === null || rpc === undefined || busy}
-								onClick={event => {
-									event.stopPropagation();
-									setSelectedId(bot.id);
-									void setMain(bot, bot.main !== true);
-								}}
-							>
-								◎
-							</button>
-							<button
-								type="button"
-								className="gui-bot-row-verb"
-								data-bot-action="rename"
-								aria-label={t("settings.rename")}
-								title={t("settings.rename")}
-								disabled={rpc === null || rpc === undefined || busy}
-								onClick={event => {
-									event.stopPropagation();
-									setSelectedId(bot.id);
-									void rename(bot);
-								}}
-							>
-								✎
-							</button>
-						</span>
-						{/* A pinned row carries its star even when nothing hovers,
-						 *  because the order is pinned and the mark explains why. */}
-						{bot.pinned === true ? (
-							<span className="gui-bot-row-pin" aria-hidden="true">
-								★
-							</span>
-						) : null}
+					<div className="gui-side-panel-section-title">
+						<span>{t("agents.botsTitle")}</span>
+						<span className="gui-side-panel-count">{bots.length}</span>
 					</div>
-				))}
+					{rows.map(bot => (
+						<div
+							key={bot.id}
+							role="tab"
+							tabIndex={0}
+							data-bot-id={bot.id}
+							data-pinned={bot.pinned === true ? "true" : undefined}
+							aria-selected={bot.id === selectedId}
+							className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
+							title={bot.activity?.text}
+							{...dragProps(bot)}
+							onClick={() => {
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+							// A div cannot lean on the browser's own activation, so the
+							// two keys that activate a button are handled here — the row
+							// behaves as the tab it claims to be.
+							onKeyDown={event => {
+								if (event.key !== "Enter" && event.key !== " ") return;
+								event.preventDefault();
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+						>
+							{/* The face is the bot's identity, the way a project row's
+							 *  name is: two bots called "Assistant" are told apart by it,
+							 *  not by their labels. Seeded on the id so it never moves. */}
+							<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
+								<PunkAvatar size={28} seed={bot.id} />
+							</span>
+							<span className="gui-bot-row-text">
+								<span className="gui-bot-row-name">{bot.name}</span>
+								{/* What it last did, one line, truncated: the reference's
+								 *  rows answer "which bot do I want" before opening one. */}
+								<span className="gui-bot-row-activity">
+									{bot.activity === null || bot.activity === undefined
+										? t("agents.botsNoActivity")
+										: bot.activity.working
+											? t("agents.botsWorking")
+											: bot.activity.text}
+								</span>
+							</span>
+							{/* Row verbs, revealed on hover or keyboard focus: the
+							 *  reference keeps a bot row to two lines and puts its
+							 *  actions here rather than in a toolbar above the list.
+							 *  They are also the keyboard route to both drag zones, so
+							 *  the gesture is never the only way to pin or promote. */}
+							<span className="gui-bot-row-verbs">
+								<button
+									type="button"
+									className="gui-bot-row-verb"
+									data-bot-action="pin"
+									aria-pressed={bot.pinned === true}
+									aria-label={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+									title={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+									disabled={rpc === null || rpc === undefined || busy}
+									onClick={event => {
+										event.stopPropagation();
+										setSelectedId(bot.id);
+										void setPinned(bot, bot.pinned !== true);
+									}}
+								>
+									{bot.pinned === true ? "★" : "☆"}
+								</button>
+								<button
+									type="button"
+									className="gui-bot-row-verb"
+									data-bot-action="main"
+									aria-pressed={bot.main === true}
+									aria-label={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+									title={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+									disabled={rpc === null || rpc === undefined || busy}
+									onClick={event => {
+										event.stopPropagation();
+										setSelectedId(bot.id);
+										void setMain(bot, bot.main !== true);
+									}}
+								>
+									◎
+								</button>
+								<button
+									type="button"
+									className="gui-bot-row-verb"
+									data-bot-action="rename"
+									aria-label={t("settings.rename")}
+									title={t("settings.rename")}
+									disabled={rpc === null || rpc === undefined || busy}
+									onClick={event => {
+										event.stopPropagation();
+										setSelectedId(bot.id);
+										void rename(bot);
+									}}
+								>
+									✎
+								</button>
+							</span>
+							{/* A pinned row carries its star even when nothing hovers,
+							 *  because the order is pinned and the mark explains why. */}
+							{bot.pinned === true ? (
+								<span className="gui-bot-row-pin" aria-hidden="true">
+									★
+								</span>
+							) : null}
+						</div>
+					))}
 				</div>
 			</>
 		);
