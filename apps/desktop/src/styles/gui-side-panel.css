@@ -1778,14 +1778,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* ── A room's capsule faces ─────────────────────────────────────────────
- * A room is its members, so its capsule shows a stack of them where a bot's
- * shows one avatar. Overlapping instead of spaced: three 24px faces only fit
- * the capsule's avatar slot when they touch. */
+ * The count decides the arrangement, not a fixed stack clipped by width:
+ * 1 full size, 2 side by side, 3 in a fan, 4+ as `3 + N`. Four 22px faces in
+ * a 40px slot would be three pixels each, which carries no identity — the
+ * badge is information where a sliver is noise. */
 .gui-room-faces {
 	display: flex;
-	/* Three 24px faces overlapping by 9 is 54px; the capsule's avatar slot is
-	 * 28px, so the stack is allowed to be wider than one face — the pill's
-	 * padding absorbs it. Clipping it would cut the outer faces. */
 	align-items: center;
 	overflow: visible;
 }
@@ -1798,6 +1796,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	border-radius: var(--radius-sm);
 	background: var(--color-surface, var(--color-panel));
 	overflow: hidden;
+	transition: transform 120ms ease-out;
 }
 
 .gui-room-face img {
@@ -1805,16 +1804,30 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 100%;
 }
 
-/* Overlap by a quarter, not a third: at 9px the two faces read as one
- * smudged shape, and the point of the stack is that they are two. */
-.gui-room-face + .gui-room-face {
+/* A pair touches by a quarter so two read as a conversation, not one smudged
+ * picture; a fan only nudges, because its offsets do the grouping. */
+.gui-room-faces--pair .gui-room-face + .gui-room-face,
+.gui-room-faces--overflow .gui-room-face + .gui-room-face {
 	margin-left: -6px;
 }
 
-/* In a private chat a face is a link to that bot's own conversation, so it
- * takes the affordances of one: pointer, focus ring, and a slight lift on
- * hover. A group's faces are decorative and must NOT take these — a group is
- * not a shortcut to any one member. */
+.gui-room-faces--fan .gui-room-face + .gui-room-face {
+	margin-left: -4px;
+}
+
+/* The count badge speaks in the muted ink: it is a fact about the room, not
+ * a member with a face. */
+.gui-room-face--count {
+	width: auto;
+	min-width: 22px;
+	padding: 0 5px;
+	justify-content: center;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 22px;
+}
+
 .gui-room-face--link {
 	padding: 0;
 	border: 0;

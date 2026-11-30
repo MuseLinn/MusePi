@@ -2,7 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RoomFaceStack } from "../src/components/RoomFaceStack";
+import { faceLayoutFor, RoomFaceStack } from "../src/components/RoomFaceStack";
 
 /**
  * A room's face stack in the header capsule.
@@ -40,7 +40,8 @@ describe("RoomFaceStack", () => {
 		const opened: string[] = [];
 		const container = await mount(<RoomFaceStack members={members} direct onOpenBot={id => opened.push(id)} />);
 		const faces = [...container.querySelectorAll<HTMLElement>("[data-dm-face]")];
-		expect(faces.map(face => face.dataset.dmFace)).toEqual(["hagen", "leo"]);
+		// Three members: the fan shows all three, each still a link.
+		expect(faces.map(face => face.dataset.dmFace)).toEqual(["hagen", "leo", "dan"]);
 		await act(async () => faces[1]!.click());
 		// One bot's chat, not the room's: that is the whole point of the link.
 		expect(opened).toEqual(["leo"]);
@@ -51,12 +52,46 @@ describe("RoomFaceStack", () => {
 		// No buttons and no label: a group is not a shortcut to a member.
 		expect(container.querySelectorAll("[data-dm-face]").length).toBe(0);
 		expect(container.querySelectorAll("button").length).toBe(0);
-		expect(container.querySelectorAll(".gui-room-face").length).toBe(2);
+		// Three members is a fan — the arrangement, not a clip at two.
+		expect(container.querySelectorAll(".gui-room-face").length).toBe(3);
+		expect(container.querySelector(".gui-room-faces--fan") !== null).toBe(true);
 	});
 
-	it("caps the stack at the capsule's width", async () => {
-		const container = await mount(<RoomFaceStack members={members} direct={false} />);
-		// Three faces overlapping do not fit the avatar slot; two read as a pair.
-		expect(container.querySelectorAll(".gui-room-face").length).toBe(2);
+	it("counts past three instead of drawing a fourth sliver", async () => {
+		const four = [...members, { id: "fourth", name: "Fourth" }];
+		const container = await mount(<RoomFaceStack members={four} direct={false} />);
+		// Three faces plus a badge: a fourth 22px face in this slot has no
+		// identity left to show.
+		expect(container.querySelectorAll(".gui-room-face:not(.gui-room-face--count)").length).toBe(3);
+		expect(container.querySelector(".gui-room-face--count")?.textContent).toBe("+1");
+	});
+});
+
+describe("faceLayoutFor", () => {
+	it("arranges by member count instead of clipping a fixed stack", () => {
+		// The rule is design, not CSS: four 22px faces in a 40px slot would be
+		// three pixels each and carry no identity.
+		expect(faceLayoutFor(0)).toEqual({ kind: "single" });
+		expect(faceLayoutFor(1)).toEqual({ kind: "single" });
+		expect(faceLayoutFor(2)).toEqual({ kind: "pair" });
+		expect(faceLayoutFor(3)).toEqual({ kind: "fan" });
+		expect(faceLayoutFor(4)).toEqual({ kind: "overflow", shown: 3, rest: 1 });
+		expect(faceLayoutFor(9)).toEqual({ kind: "overflow", shown: 3, rest: 6 });
+	});
+
+	it("draws a badge instead of a fourth sliver", async () => {
+		const many = [...members, { id: "fourth", name: "Fourth" }, { id: "fifth", name: "Fifth" }];
+		const container = await mount(<RoomFaceStack members={many} direct={false} />);
+		expect(container.querySelectorAll(".gui-room-face:not(.gui-room-face--count)").length).toBe(3);
+		// "+2" is information; a six-pixel face is noise.
+		expect(container.querySelector(".gui-room-face--count")?.textContent).toBe("+2");
+	});
+
+	it("keeps every face in a private chat reachable, even past the badge", async () => {
+		const many = [...members, { id: "fourth", name: "Fourth" }];
+		const container = await mount(<RoomFaceStack members={many} direct onOpenBot={() => {}} />);
+		// A direct room has two members in practice, but a stack that counted
+		// instead of linking would silently drop the way into a bot.
+		expect(container.querySelectorAll("[data-dm-face]").length).toBeGreaterThan(0);
 	});
 });

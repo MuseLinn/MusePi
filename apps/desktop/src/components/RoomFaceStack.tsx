@@ -1,16 +1,22 @@
 /**
- * A room's face stack, in the header capsule.
+ * A room's faces, in the header capsule and anywhere a room needs a face.
  *
- * A single avatar would claim the room is one identity, which is the one thing
- * a room is not. In a private chat the faces are also the way IN to either bot:
- * clicking one opens that bot's own conversation, the reference's behaviour. A
- * group's faces stay decorative — a group is not a shortcut to any one member.
+ * HOW MANY is the design question, and the reference answers it per count
+ * rather than by clipping a fixed stack:
  *
- * Extracted from ChatView's header JSX on purpose: the inline version nested a
- * conditional per face inside a capsule that is already a button, and getting
- * the nesting right in place kept breaking the surrounding tree.
+ * - **1** — one face at full size; there is nothing to stack.
+ * - **2** — two faces side by side, touching by a quarter. A pair reads as a
+ *   conversation; more overlap reads as one smudged picture.
+ * - **3** — three in a fan, the middle one raised. A fan is what makes three
+ *   read as a group rather than a queue.
+ * - **4+** — the first three plus a `+N` badge. The badge is the honest answer:
+ *   four 22px faces in a 40px slot are three pixels each.
+ *
+ * In a private chat every face is also a way IN to that bot's own
+ * conversation; in a group the faces are decoration, because a group is not a
+ * shortcut to any one member.
  */
-import { type ReactNode, useCallback } from "react";
+import { type CSSProperties, type ReactNode, useCallback } from "react";
 import { PunkAvatar } from "./avatar-presets";
 
 export interface RoomFace {
@@ -18,37 +24,63 @@ export interface RoomFace {
 	name: string;
 }
 
+/** How many faces the capsule draws, and whether the rest are counted. */
+export type FaceLayout =
+	| { kind: "single" }
+	| { kind: "pair" }
+	| { kind: "fan" }
+	| { kind: "overflow"; shown: number; rest: number };
+
+/**
+ * The layout for a member count.
+ *
+ * Exported because the rule is the design decision, and it should be testable
+ * without a DOM: `4+` collapsing to `3 + N` is a fact about the room, not
+ * about CSS.
+ */
+export function faceLayoutFor(count: number): FaceLayout {
+	if (count <= 1) return { kind: "single" };
+	if (count === 2) return { kind: "pair" };
+	if (count === 3) return { kind: "fan" };
+	return { kind: "overflow", shown: 3, rest: count - 3 };
+}
+
+/** Per-slot geometry: a fan needs each face nudged up or down. */
+function faceOffset(index: number, total: number, fan: boolean): CSSProperties | undefined {
+	if (!fan) return undefined;
+	// The middle face rides highest; the outer two sit lower. Three levels, not
+	// a slope, so the trio reads as a group standing together.
+	if (total === 3) return { transform: `translateY(${index === 1 ? -2 : 1}px)` };
+	return undefined;
+}
+
 export function RoomFaceStack({
 	members,
 	direct,
 	onOpenBot,
-	max = 2,
-	size = 24,
+	size = 22,
 }: {
 	members: readonly RoomFace[];
 	/** A two-member room: its faces are links to those bots' own chats. */
 	direct: boolean;
 	/** Open a bot's own conversation. Only used when `direct` is true. */
 	onOpenBot?(botId: string): void;
-	/** How many faces fit the capsule before they stop being distinguishable. */
-	max?: number;
 	size?: number;
 }): ReactNode {
-	const open = useCallback(
-		(botId: string) => {
-			onOpenBot?.(botId);
-		},
-		[onOpenBot],
-	);
+	const open = useCallback((botId: string) => onOpenBot?.(botId), [onOpenBot]);
+	const layout = faceLayoutFor(members.length);
+	const shown = layout.kind === "overflow" ? members.slice(0, layout.shown) : members;
+	const fan = layout.kind === "fan";
 
 	return (
-		<span className="gui-room-faces" aria-hidden={direct ? undefined : "true"}>
-			{members.slice(0, max).map(member =>
+		<span className={`gui-room-faces gui-room-faces--${layout.kind}`} aria-hidden={direct ? undefined : "true"}>
+			{shown.map((member, index) =>
 				direct ? (
 					<button
 						key={member.id}
 						type="button"
 						className="gui-room-face gui-room-face--link"
+						style={faceOffset(index, shown.length, fan)}
 						data-dm-face={member.id}
 						aria-label={member.name}
 						title={member.name}
@@ -62,11 +94,23 @@ export function RoomFaceStack({
 						<PunkAvatar size={size} seed={member.id} />
 					</button>
 				) : (
-					<span key={member.id} className="gui-room-face">
+					<span
+						key={member.id}
+						className="gui-room-face"
+						style={faceOffset(index, shown.length, fan)}
+						title={member.name}
+					>
 						<PunkAvatar size={size} seed={member.id} />
 					</span>
 				),
 			)}
+			{/* The count, not a fourth six-pixel face: at this size a face carries
+			 *  no identity, and "+5" is information where a sliver is noise. */}
+			{layout.kind === "overflow" ? (
+				<span className="gui-room-face gui-room-face--count" title={members.map(m => m.name).join("、")}>
+					{`+${layout.rest}`}
+				</span>
+			) : null}
 		</span>
 	);
 }

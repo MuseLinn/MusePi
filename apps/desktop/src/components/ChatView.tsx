@@ -1034,6 +1034,9 @@ export function ChatView({
 		readOnly ? ADVISOR_AGENT_ROLE : DEFAULT_AGENT_ROLE,
 	);
 	const { role: agentRole, orb } = agentIdentity;
+	/** The room this session is a timeline for, or null. Read here (not near its
+	 *  first render use) so the send path above can route through `group.send`. */
+	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -1709,6 +1712,30 @@ export function ChatView({
 	const [jumpDockOpen, setJumpDockOpen] = useState(false);
 	// Any new prompt after a jump-back commits the new branch — the undo
 	// window closes (both branches stay on the tree).
+	/**
+	 * A room's own send: the daemon runs the turn.
+	 *
+	 * In a room the person is not prompting one agent — they are saying
+	 * something several bots can answer. `group.send` writes the line to the
+	 * shared timeline, routes it, and runs the chosen members; the room's
+	 * transcript then arrives through the normal session stream, so there is
+	 * nothing to echo optimistically here.
+	 */
+	const sendToRoom = useCallback(
+		async (text: string): Promise<boolean> => {
+			if (!rpc || !roomId) return false;
+			try {
+				await rpc.request("group.send", { id: roomId, text });
+				return true;
+			} catch {
+				// Fall through to the normal send: a room whose route failed must
+				// still be reachable, and the plain prompt at least lands.
+				return false;
+			}
+		},
+		[rpc, roomId],
+	);
+
 	const sendAndCloseJump = useCallback(
 		(
 			text: string,
@@ -1741,9 +1768,18 @@ export function ChatView({
 			// parented to `parentId` for exactly this reason).
 			setCurrentLeafKey(null);
 			setPinnedPathIds(null);
+			// A room routes the line instead of prompting one agent. Only for a
+			// plain prompt: a steer or follow-up is aimed at the turn already
+			// running, which a room does not have.
+			if (roomId && (deliverAs === undefined || deliverAs === "prompt")) {
+				void sendToRoom(text).then(handled => {
+					if (!handled) onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
+				});
+				return;
+			}
 			onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
 		},
-		[onSend, snap?.entries, currentLeafKey],
+		[onSend, snap?.entries, currentLeafKey, roomId, sendToRoom],
 	);
 
 	// 保存为图片 → the export dialog (options + live preview) owns the
@@ -3274,7 +3310,6 @@ export function ChatView({
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
-	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
 	useEffect(() => {
 		if (!roomId || !rpc) {
 			setRoomMembers([]);
