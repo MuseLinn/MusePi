@@ -17,7 +17,7 @@
  * shortcut to any one member.
  */
 import { type CSSProperties, type ReactNode, useCallback } from "react";
-import { PunkAvatar } from "./avatar-presets";
+import { AgentAvatar } from "./AgentAvatar";
 
 export interface RoomFace {
 	id: string;
@@ -91,7 +91,7 @@ export function RoomFaceStack({
 							open(member.id);
 						}}
 					>
-						<PunkAvatar size={size} seed={member.id} />
+						<AgentAvatar state="waiting" size={size} seed={member.id} />
 					</button>
 				) : (
 					<span
@@ -100,7 +100,7 @@ export function RoomFaceStack({
 						style={faceOffset(index, shown.length, fan)}
 						title={member.name}
 					>
-						<PunkAvatar size={size} seed={member.id} />
+						<AgentAvatar state="waiting" size={size} seed={member.id} />
 					</span>
 				),
 			)}

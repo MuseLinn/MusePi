@@ -524,7 +524,15 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * the same column, so rows line up left to right. */
 .gui-bot-tiles {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+	/* The column count is the tile count, capped at three (set from the panel as
+	 * `--tile-cols`). A fixed three-column grid left a lone tile in column one —
+	 * the row read as left-aligned when it should sit in the middle — while
+	 * `auto-fill` could not keep a wrapped row on the first row's columns.
+	 * With the count following the tiles, a short row shrinks to its own width
+	 * and centres, and a fourth tile still starts under the first column. */
+	grid-template-columns: repeat(var(--tile-cols, 3), minmax(0, 1fr));
+	width: min(100%, calc(var(--tile-cols, 3) * 96px + (var(--tile-cols, 3) - 1) * 4px));
+	margin-inline: auto;
 	gap: 12px 4px;
 	padding: 10px var(--gui-side-panel-inset) 16px;
 	justify-items: center;

@@ -1,7 +1,16 @@
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PunkAvatar } from "../../components/avatar-presets";
+import {
+	type CSSProperties,
+	type DragEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { AgentAvatar } from "../../components/AgentAvatar";
 import { pushActionToast } from "../../lib/action-toast";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
@@ -1008,7 +1017,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						{/* A bot face, not a generic sparkle: the thing being created
 						 *  is an identity with a face, and this is the only screen
 						 *  that has one to show before any exists. */}
-						<PunkAvatar size={64} seed="bot-first-run" />
+						<AgentAvatar state="waiting" size={64} seed="bot-first-run" />
 					</span>
 					<div className="gui-bot-first-title">{t("agents.botsFirstTitle")}</div>
 					<div className="gui-bot-first-body">{t("agents.botsFirstBody")}</div>
@@ -1069,6 +1078,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					role="group"
 					aria-label={t("agents.botsPinned")}
 					data-bot-zone="tiles"
+					// Column count follows the tiles, capped at three: a short row
+					// then centres as a block instead of hugging the left edge.
+					style={{ "--tile-cols": Math.min(3, Math.max(1, tiles.length || 3)) } as CSSProperties}
 					{...zoneProps("tiles")}
 				>
 					{tiles.map(bot => (
@@ -1099,7 +1111,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							}}
 						>
 							<span className="gui-bot-tile-face" data-bot-face={bot.id}>
-								<PunkAvatar size={60} seed={bot.id} />
+								<AgentAvatar
+									state={bot.activity?.working === true ? "working" : "waiting"}
+									size={60}
+									seed={bot.id}
+								/>
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
 							{/* The dot follows the bot, not the row: pinning one with unread
@@ -1141,7 +1157,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					{canPin && drag !== null && (
 						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
 							<span className="gui-bot-tile-face">
-								<PunkAvatar size={60} seed={drag.id} />
+								<AgentAvatar
+									state={drag.activity?.working === true ? "working" : "waiting"}
+									size={60}
+									seed={drag.id}
+								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
 							<span className="gui-bot-tile-badge" aria-hidden="true">
@@ -1188,7 +1208,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								<span className="gui-group-faces" aria-hidden="true">
 									{group.members.slice(0, 3).map(member => (
 										<span key={member.id} className="gui-group-face">
-											<PunkAvatar size={20} seed={member.id} />
+											<AgentAvatar
+												state={group.busyBotId === member.id ? "working" : "waiting"}
+												size={20}
+												seed={member.id}
+											/>
 										</span>
 									))}
 								</span>
@@ -1306,8 +1330,14 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							{/* The face is the bot's identity, the way a project row's
 							 *  name is: two bots called "Assistant" are told apart by it,
 							 *  not by their labels. Seeded on the id so it never moves. */}
+							{/* The same state-aware avatar the chat uses, so a bot's face
+							 *  in the lane and in its conversation are one object. */}
 							<span className="gui-bot-row-face" data-bot-face={bot.id} aria-hidden="true">
-								<PunkAvatar size={28} seed={bot.id} />
+								<AgentAvatar
+									state={bot.activity?.working === true ? "working" : "waiting"}
+									size={28}
+									seed={bot.id}
+								/>
 							</span>
 							<span className="gui-bot-row-text">
 								<span className="gui-bot-row-name">{bot.name}</span>

@@ -13,7 +13,7 @@
  */
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { PunkAvatar } from "../../components/avatar-presets";
+import { AgentAvatar } from "../../components/AgentAvatar";
 import { pushActionToast } from "../../lib/action-toast";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { withViewTransition } from "../../lib/view-transition";
@@ -339,7 +339,11 @@ export function RoomSettingsPane({
 					<span className="gui-room-settings-faces" aria-hidden="true">
 						{members.slice(0, 3).map(member => (
 							<span key={member.id} className="gui-room-settings-face">
-								<PunkAvatar size={34} seed={member.id} />
+								<AgentAvatar
+									state={room?.busyBotId === member.id ? "working" : "waiting"}
+									size={34}
+									seed={member.id}
+								/>
 							</span>
 						))}
 					</span>
@@ -374,7 +378,11 @@ export function RoomSettingsPane({
 									}
 								>
 									<span className="gui-room-settings-member-face" aria-hidden="true">
-										<PunkAvatar size={22} seed={candidate.id} />
+										<AgentAvatar
+											state={room?.busyBotId === candidate.id ? "working" : "waiting"}
+											size={22}
+											seed={candidate.id}
+										/>
 									</span>
 									<span className="gui-room-settings-member-name">{candidate.name}</span>
 									{/* Who is talking right now. The list row already says it; the

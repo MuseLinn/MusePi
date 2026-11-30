@@ -12,7 +12,7 @@
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
-import { PunkAvatar } from "./avatar-presets";
+import { AgentAvatar } from "./AgentAvatar";
 
 /** 一个可选作私聊对象的 bot。 */
 interface PeerBot {
@@ -173,7 +173,7 @@ export function BotDirectMessageButton({
 							onClick={() => void pick(peer)}
 						>
 							<span className="gui-dm-face" aria-hidden="true">
-								<PunkAvatar size={20} seed={peer.id} />
+								<AgentAvatar state="waiting" size={20} seed={peer.id} />
 							</span>
 							<span>{peer.name}</span>
 						</button>

@@ -43,6 +43,10 @@ export const EXTENSION_HOST_MODULES = [
 	/** Identity avatars: a compiled panel shows the same face the shell does,
 	 *  seeded the same way, instead of bundling a second generator. */
 	{ key: "avatars", path: "components/avatar-presets" },
+	/** The state-aware avatar: a panel that draws an agent's face needs the same
+	 *  component the chat uses, or a bot's expression in the lane would not
+	 *  follow its state in the conversation. */
+	{ key: "agent-avatar", path: "components/AgentAvatar" },
 	/** Shared-element transitions: a compiled panel that morphs an element must
 	 *  run through the shell's one suppression and lifecycle helper, not a
 	 *  bundled copy that fights it. */

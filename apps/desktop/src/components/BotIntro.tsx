@@ -26,7 +26,7 @@ import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import type { RpcClient } from "../lib/rpc";
-import { PunkAvatar } from "./avatar-presets";
+import { AgentAvatar } from "./AgentAvatar";
 
 /** What this component needs of a bot identity; structural so a test mounts
  *  it without the store. */
@@ -94,7 +94,7 @@ export function BotIntro({
 	return (
 		<div className="gui-bot-intro" data-bot-intro={bot.botId}>
 			<span className="gui-bot-intro-face" aria-hidden="true">
-				<PunkAvatar size={56} seed={bot.botId} />
+				<AgentAvatar state="waiting" size={56} seed={bot.botId} />
 			</span>
 			<div className="gui-bot-intro-title">{t("agents.botIntroTitle", { name: bot.name })}</div>
 			<div className="gui-bot-intro-body">{saved ? t("agents.botIntroSaved") : t("agents.botIntroBody")}</div>

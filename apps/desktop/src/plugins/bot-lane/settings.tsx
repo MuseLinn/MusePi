@@ -14,7 +14,7 @@
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { PunkAvatar } from "../../components/avatar-presets";
+import { AgentAvatar } from "../../components/AgentAvatar";
 import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
 import { usePrompt } from "../../lib/prompt-dialog";
@@ -279,7 +279,10 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 				 *  and not about "a bot". */}
 				<div className="gui-bot-settings-hero">
 					<span className="gui-bot-settings-face">
-						<PunkAvatar size={56} seed={bot?.id ?? "bot"} />
+						{/* The dialog has no live state for the bot: it is a settings
+						 *  form, not the conversation. "Waiting" is the calm face, which
+						 *  is what a settings screen should show. */}
+						<AgentAvatar state="waiting" size={56} seed={bot?.id ?? "bot"} />
 					</span>
 					<div className="gui-bot-settings-who">
 						<span className="gui-bot-settings-name">{name || bot?.name || t("agents.botsSettings")}</span>
