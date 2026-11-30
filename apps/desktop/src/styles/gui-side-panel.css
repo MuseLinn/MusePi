@@ -517,22 +517,24 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * 95×92 with a 60px face, the reference's pinned-bot tile. A star on a row
  * says "pinned"; a tile shows the same bot big enough to aim at without
  * reading, which is what a pin is for. */
-/* Geometry from the reference's tile grid: 95×92 tiles, 4px between columns,
- * 12px between rows, 10px above and 16px below, and the row CENTRED — two tiles
- * in a 258px pane read as a group when the slack is split, and as a ragged left
- * column when it is not. The tile count is small (main + pins), so the grid
- * wraps rather than scrolling on its own. */
+/* A COLUMN GRID, not a wrapped flex row: a flex row centres each line on its
+ * own, so a second line of two tiles sits off-centre from the three above it
+ * and the grid reads as ragged. `auto-fill` with an 80px floor resolves to
+ * three columns in a 280px pane and four in a wide one, and every tile snaps to
+ * the same column, so rows line up left to right. */
 .gui-bot-tiles {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
 	gap: 12px 4px;
 	padding: 10px var(--gui-side-panel-inset) 16px;
+	justify-items: center;
 	/* The reference caps the tile grid at 40vh and lets it scroll: many pins
 	 * must not push the list — the reason the lane is open — off the pane. */
 	max-height: 40vh;
 	overflow-y: auto;
 }
+
+
 
 /* No tiles and no drag: the row is a drop target with nothing to show. It stays
  * in the DOM — it is the only way to pin by dragging — but takes no space. */
@@ -542,7 +544,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 /* …except while a pinning drop is in flight, when the target has to exist. */
 .gui-bot-tiles--empty.gui-bot-tiles--armed {
-	display: flex;
+	display: grid;
 }
 
 .gui-bot-tile {
@@ -565,16 +567,36 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
 }
 
+/* A tile fills its column so the three per row are equal, up to the reference's
+ * 95px: a wider pane must not stretch one face out of proportion. Declared after
+ * the base rule because `width` otherwise resolves by source order. */
+.gui-bot-tile {
+	width: 100%;
+	max-width: 95px;
+}
+
 .gui-bot-tile-face {
 	display: flex;
-	width: 60px;
-	height: 60px;
+	/* The face follows the column: the grid resolves to three columns in a
+	 * normal pane (~77px), where a fixed 60px face plus the name overflows the
+	 * cell and the art gets squashed. A percentage width with `aspect-ratio`
+	 * makes it square at whatever the column is, and `max-width` keeps the
+	 * reference's 60px once the pane is wide enough for it. */
+	width: 100%;
+	max-width: 60px;
+	aspect-ratio: 1;
+	height: auto;
 	flex-shrink: 0;
 	/* A ROUNDED SQUARE, not a circle: the pixel face is drawn edge to edge in
 	 * a square canvas, so a circular clip cuts the outer columns of the art
 	 * and the face reads as damaged. */
 	border-radius: var(--radius-lg);
 	overflow: hidden;
+}
+
+.gui-bot-tile-face img {
+	width: 100%;
+	height: 100%;
 }
 
 .gui-bot-tile-name {
@@ -716,20 +738,23 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	cursor: default;
 }
 
-/* Row verbs appear on hover or keyboard focus only. `:focus-visible` rather
- * than `:focus-within`: a pointer click leaves focus on the button it hit, and
- * a `:focus-within` rule could then never clear. */
-.gui-bot-row-verbs {
+/* ONE trigger, not a row of verbs. The references keep a bot row free of
+ * buttons: OpenMausBot reveals a single "…" on hover and DS Bot uses a context
+ * menu. Four inline verbs made a two-line row read as a toolbar, which is the
+ * shape this lane is meant to avoid. `:focus-visible` rather than `:focus-within`
+ * for the row: a pointer click leaves focus on the trigger it hit, so a
+ * `:focus-within` rule could never clear. */
+.gui-bot-row-more {
 	display: flex;
 	flex-shrink: 0;
-	gap: 1px;
 	opacity: 0;
 	transition: opacity 120ms ease-out;
 }
 
-.gui-bot-row:hover .gui-bot-row-verbs,
-.gui-bot-row:focus-visible .gui-bot-row-verbs,
-.gui-bot-row-verbs:focus-within {
+.gui-bot-row:hover .gui-bot-row-more,
+.gui-bot-row:focus-visible .gui-bot-row-more,
+.gui-bot-row-more:focus-within,
+.gui-bot-row-more[data-open="true"] {
 	opacity: 1;
 }
 
@@ -1384,4 +1409,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-row-verb-icon {
 	width: 13px;
 	height: 13px;
+}
+
+/* ── The bot row's action menu ──────────────────────────────────────────
+ * One row per action, the host's own menu recipe: the same padding, radius and
+ * hover fill as every other floating menu in the shell. The row is what carries
+ * the action's state ("Pin" vs "Unpin"), so no item needs a check mark. */
+.gui-bot-menu {
+	min-width: 168px;
+}
+
+.gui-bot-menu .gui-menu-item--danger {
+	color: var(--color-danger, #d14343);
+}
+
+.gui-bot-menu .gui-menu-item--danger:hover {
+	background: color-mix(in oklab, var(--color-danger, #d14343) 14%, transparent);
+	color: var(--color-danger, #d14343);
+}
+
+/* The end of the list, the way a menu separates a destructive action from the
+ * reversible ones above it. */
+.gui-bot-menu-sep {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
 }

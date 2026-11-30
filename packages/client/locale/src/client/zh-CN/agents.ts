@@ -44,6 +44,7 @@ export const agents = {
 	"agents.botsUnsetMain": "取消主 bot",
 	"agents.botsCreate": "新建 bot",
 	"agents.botsDefaultName": "Bot",
+	"agents.botsMoreActions": "更多操作",
 	"agents.botsNamePlaceholder": "给它起个名字",
 	"agents.botsStartFailed": "无法开始对话",
 	"agents.botsSaveFailed": "无法保存 bot",

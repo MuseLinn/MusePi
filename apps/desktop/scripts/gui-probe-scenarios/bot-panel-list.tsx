@@ -116,6 +116,15 @@ const scenarios = {
 				},
 				rowCount: rows.length,
 				tileIds: tiles.map(tile => tile.dataset.botId ?? ""),
+				// Tiles per row, from their own tops: three in a 280px pane means
+				// the grid resolves to three columns and the second row starts
+				// under the first, left-aligned.
+				tilesPerRow: (() => {
+					const tops = tiles.map(tile => Math.round(tile.getBoundingClientRect().top));
+					const first = tops[0] ?? 0;
+					return tops.filter(top => Math.abs(top - first) < 1).length;
+				})(),
+				tileLefts: tiles.map(tile => Math.round(tile.getBoundingClientRect().left)),
 				mainTileIsMain: tiles[0]?.dataset.botTile === "main",
 				tilesWithBadge: tiles.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
 				firstHasFace: rows[0]?.querySelector(".gui-bot-row-face") !== null,
@@ -128,43 +137,118 @@ const scenarios = {
 		},
 		expect: {
 			first: { "box.h": { min: 40 } },
-			mainTile: { "box.w": { min: 90 }, "box.h": { min: 88 } },
-			// A real tile box: the drop previews the bot in the slot it takes.
-			dropSlot: { "box.w": { min: 90 }, "box.h": { min: 88 } },
+			// A tile fills its column, so its width follows the pane: three
+			// columns in a 280px pane means ~77px, not the reference's 95.
+			mainTile: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+			dropSlot: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 		},
 	},
-	"bot-panel-row-verbs": {
+	"bot-panel-row-menu": {
 		capture: ".gui-side-keeper",
 		async render(root: HTMLElement) {
 			await mount(panel, root);
 		},
 		async measure(body: ParentNode) {
-			// The verbs are hover-revealed, so the probe forces the state on the
-			// row rather than pretending a pointer is over it: the question is
-			// whether all four fit beside a two-line name, not how they appear.
+			// A row carries ONE revealed trigger, not a bank of verbs. The probe
+			// forces the hover state so the trigger is measurable, and checks
+			// that nothing else on the row reads as a button.
 			const rows = Array.from(body.querySelectorAll<HTMLElement>(".gui-bot-row"));
 			for (const row of rows) {
-				const verbs = row.querySelector<HTMLElement>(".gui-bot-row-verbs");
-				if (verbs) verbs.style.opacity = "1";
+				const more = row.querySelector<HTMLElement>(".gui-bot-row-more");
+				if (more) more.style.opacity = "1";
 			}
 			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 			const row = rows[0];
-			const verbs = row ? Array.from(row.querySelectorAll("[data-bot-action]")) : [];
+			const triggers = row ? Array.from(row.querySelectorAll("[data-bot-action]")) : [];
 			return {
 				elements: {
 					row: readElement(row ?? null),
-					firstVerb: readElement(verbs[0] ?? null),
-					lastVerb: readElement(verbs.at(-1) ?? null),
+					trigger: readElement(triggers[0] ?? null),
 				},
-				actions: verbs.map(verb => (verb as HTMLElement).dataset.botAction ?? ""),
+				actions: triggers.map(verb => (verb as HTMLElement).dataset.botAction ?? ""),
 				rowText: row?.querySelector(".gui-bot-row-name")?.textContent ?? "",
+				// The last 40px of the row: with one trigger, the name may use the
+				// space three buttons used to take.
+				nameWidth: Math.round(row?.querySelector<HTMLElement>(".gui-bot-row-name")?.getBoundingClientRect().width ?? 0),
 			};
 		},
 		expect: {
-			// A verb must stay a target: 22px is the shared row-verb box, and a
-			// squeezed one would mean the name took the space the actions need.
-			firstVerb: { "box.w": { min: 20 }, "box.h": { min: 20 } },
-			lastVerb: { "box.w": { min: 20 }, "box.h": { min: 20 } },
+			// A trigger must stay a target: 22px is the shared row-verb box.
+			trigger: { "box.w": { min: 20 }, "box.h": { min: 20 } },
+		},
+	},
+	"bot-panel-menu": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			await mount(panel, root);
+		},
+		async measure(body: ParentNode) {
+			// Open the first row's menu the way a person does, then measure the
+			// popup the host's floating helper portals into the root.
+			const row = body.querySelector<HTMLElement>(".gui-bot-row")!;
+			const trigger = row.querySelector<HTMLElement>("[data-bot-action='more']")!;
+			trigger.click();
+			await new Promise(resolve => setTimeout(resolve, 120));
+			const menu = document.querySelector<HTMLElement>(".gui-bot-menu");
+			const items = menu ? Array.from(menu.querySelectorAll<HTMLElement>("[data-bot-action]")) : [];
+			return {
+				elements: {
+					trigger: readElement(trigger),
+					menu: readElement(menu),
+					first: readElement(items[0] ?? null),
+					last: readElement(items.at(-1) ?? null),
+				},
+				items: items.map(item => item.dataset.botAction ?? ""),
+				labels: items.map(item => item.textContent ?? ""),
+				hasSeparator: menu?.querySelector(".gui-bot-menu-sep") !== null,
+				// The menu is portalled to `#root`, which the probe uses as the
+				// capture container: inside it here is expected, and the real shell
+				// puts it beside the pane so the pane's `overflow: hidden` cannot
+				// clip it. What matters is that it is not a child of the ROW.
+				insideRow: Boolean(row.contains(menu)),
+			};
+		},
+		expect: {
+			first: { "box.h": { min: 20 } },
+		},
+	},
+	"bot-panel-grid": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			// Four tiles: three on the first row, the fourth under the first —
+			// the grid contract, which a two-tile row cannot show.
+			const many = [
+				{ id: "chief", name: "Chief", main: true, activity: null },
+				{ id: "a", name: "Alpha", pinned: true, activity: null },
+				{ id: "b", name: "Beta", pinned: true, activity: null },
+				{ id: "c", name: "Gamma", pinned: true, activity: null },
+			];
+			await mount(
+				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}>
+					<BotLanePanel rpc={{ request: async (method: string) => (method === "bot.list" ? many : null) } as never} />
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const tiles = Array.from(body.querySelectorAll<HTMLElement>("[data-bot-tile]"));
+			const boxes = tiles.map(tile => tile.getBoundingClientRect());
+			const firstTop = boxes[0]?.top ?? 0;
+			const firstRow = boxes.filter(box => Math.abs(box.top - firstTop) < 1);
+			const secondRow = boxes.filter(box => box.top > firstTop + 1);
+			return {
+				elements: { first: readElement(tiles[0] ?? null), fourth: readElement(tiles[3] ?? null) },
+				tiles: boxes.length,
+				perRow: firstRow.length,
+				// The second row starts on the FIRST column: a centred flex row
+				// would start it at whatever offset balanced that line alone.
+				secondRowStartsAtFirstColumn: Math.round(secondRow[0]?.left ?? -1) === Math.round(firstRow[0]?.left ?? -2),
+				rowGap: secondRow[0] && firstRow[0] ? Math.round(secondRow[0].top - firstRow[0].bottom) : -1,
+			};
+		},
+		expect: {
+			first: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+			fourth: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 		},
 	},
 	"bot-panel-first-run": {

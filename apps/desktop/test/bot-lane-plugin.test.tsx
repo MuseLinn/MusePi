@@ -103,6 +103,26 @@ function fakeCtx() {
 	};
 }
 
+/** Open a row's action menu and click one of its items by its data attribute. */
+async function chooseMenuAction(container: HTMLElement, botId: string, action: string): Promise<void> {
+	const trigger = container.querySelector<HTMLElement>(`[data-bot-id='${botId}'] [data-bot-action='more']`);
+	if (!trigger) throw new Error(`no action trigger for ${botId}`);
+	await click(trigger);
+	await flush(4);
+	if (document.querySelectorAll(".gui-menu-popup").length === 0) {
+		throw new Error(
+			`trigger did not open a menu; disabled=${(trigger as HTMLButtonElement).disabled} expanded=${trigger.getAttribute("aria-expanded")} dialogs=${document.querySelectorAll(".gui-dialog").length} menuNode=${document.querySelectorAll("[aria-haspopup='menu']").length}`,
+		);
+	}
+	const item = document.querySelector<HTMLElement>(`[data-bot-action='${action}']`);
+	if (!item)
+		throw new Error(
+			`no menu item ${action}; popups=${document.querySelectorAll(".gui-menu-popup").length} expanded=${document.querySelectorAll("[aria-expanded='true']").length}`,
+		);
+	await click(item);
+	await flush(4);
+}
+
 describe("bot-lane plugin", () => {
 	it("registers one destination that owns its panel", () => {
 		const { ctx, destinations } = fakeCtx();
@@ -353,26 +373,28 @@ describe("BotLanePanel mounted", () => {
 		}
 	});
 
-	it("arms the rename guard before the dialog, so a second click cannot wipe what was typed", async () => {
+	it("holds the row busy while the rename prompt is open, so it cannot be reopened", async () => {
 		const { rpc } = botRpc([fullIdentity()]);
 		const container = await mount(
 			<PromptProvider>
 				<BotLanePanel rpc={rpc as never} />
 			</PromptProvider>,
 		);
-		await click(container.querySelector<HTMLElement>("[data-bot-id='marvin']")!);
-		const rename = container.querySelector<HTMLElement>("[data-bot-action='rename']")!;
 		const input = (): HTMLInputElement => document.querySelector<HTMLInputElement>(".gui-dialog input")!;
 
-		await click(rename);
+		await chooseMenuAction(container, "marvin", "menu-rename");
 		// The dialog animates in over two frames; let those settle before the
 		// interaction below, or their updates land inside a later act().
 		await flush(4);
 		expect(document.querySelectorAll(".gui-dialog").length).toBe(1);
-		// The prompt REPLACES an open one rather than stacking, so the visible
-		// damage of an unguarded second press is the typed name being reset.
 		await typeInto(input(), "Marvin 2");
-		await click(rename);
+
+		// The guard is `busy`: the rename holds it from the moment the prompt
+		// opens, so the row's trigger is disabled and a second press cannot
+		// reset what was typed. Asserted on the real control, not on a flag.
+		const trigger = container.querySelector<HTMLButtonElement>("[data-bot-id='marvin'] [data-bot-action='more']")!;
+		expect(trigger.disabled).toBe(true);
+		await click(trigger);
 		await flush(4);
 		expect(document.querySelectorAll(".gui-dialog").length).toBe(1);
 		expect(input().value).toBe("Marvin 2");
@@ -614,12 +636,11 @@ describe("BotLanePanel delete and first run", () => {
 				<BotLanePanel rpc={rpc as never} />
 			</PromptProvider>,
 		);
-		const del = container.querySelector<HTMLElement>("[data-bot-id='b'] [data-bot-action='delete']")!;
-		// The action exists but the row is still there: a delete is a confirmed
-		// write, never a click that removes something before the daemon agrees.
-		expect(del !== null).toBe(true);
-		await click(del);
-		await flush(4);
+		// Delete lives in the row's action menu, not as an inline verb, and the
+		// row is still there after opening it: a delete is a confirmed write,
+		// never a click that removes something before the daemon agrees.
+		await chooseMenuAction(container, "b", "menu-delete");
+		expect(container.querySelector("[data-bot-id='b']")).not.toBeNull();
 		// The confirm dialog is portalled to the body, not nested in the panel.
 		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
 			button => button.textContent?.trim() === t("agents.botsDelete"),
@@ -642,7 +663,7 @@ describe("BotLanePanel delete and first run", () => {
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		// It is drawn as a tile, so there is no row verb list to read at all.
-		expect(container.querySelector("[data-bot-action='delete']")).toBeNull();
+		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']")).toBeNull();
 	});
 
 	it("introduces the concept when the lane has no bots", async () => {

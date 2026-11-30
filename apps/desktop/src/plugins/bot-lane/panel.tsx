@@ -5,6 +5,7 @@ import { PunkAvatar } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
+import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
 
 /**
@@ -226,6 +227,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	/** Which zone the pointer is over, or null. A zone only lights up for a drop
 	 *  that would change something — see {@link dropPinChange}. */
 	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
+	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
+	 *  it, a right-click supplies a point. */
+	const [menu, setMenu] = useState<{ bot: BotRow; anchor?: HTMLElement; point?: MenuPoint } | null>(null);
 	/** Set once the panel has chosen a default, so a later poll that briefly
 	 *  lacks the main bot does not re-run the choice and yank the user away. */
 	const landed = useRef(false);
@@ -456,6 +460,28 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	);
 
 	/**
+	 * The lane's one action menu.
+	 *
+	 * The references keep a bot row free of buttons — OpenMausBot reveals a single
+	 * "…" and DS Bot opens a context menu — so the four actions that used to sit
+	 * inline live here instead. One menu for the whole lane, not one per row:
+	 * the host's floating-menu mutex already guarantees a single popup, and a
+	 * per-row instance would keep four closed menus mounted per visible bot.
+	 */
+	const menuAnchor = menu?.point ?? menu?.anchor ?? null;
+	const menuApi = useFloatingMenu(
+		menu !== null,
+		open => {
+			if (!open) setMenu(null);
+		},
+		{
+			className: "gui-menu-popup gui-bot-menu",
+			align: "right",
+			anchor: menuAnchor,
+		},
+	);
+
+	/**
 	 * Drag plumbing shared by the tiles and the rows.
 	 *
 	 * Both zones accept the same payload, and the zone decides the value — the
@@ -655,6 +681,17 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setSelectedId(bot.id);
 								void openBot(bot);
 							}}
+							onContextMenu={event => {
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+							}}
+							onKeyDown={event => {
+								if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, anchor: event.currentTarget });
+							}}
 						>
 							<span className="gui-bot-tile-face" data-bot-face={bot.id}>
 								<PunkAvatar size={60} seed={bot.id} />
@@ -736,6 +773,14 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setSelectedId(bot.id);
 								void openBot(bot);
 							}}
+							// Right-click is the reference's second route to the same
+							// actions (DS Bot's rows carry no buttons at all), and it
+							// works without revealing anything on hover.
+							onContextMenu={event => {
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+							}}
 						>
 							{/* The face is the bot's identity, the way a project row's
 							 *  name is: two bots called "Assistant" are told apart by it,
@@ -755,89 +800,36 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 											: bot.activity.text}
 								</span>
 							</span>
-							{/* Row verbs, revealed on hover or keyboard focus: the
-							 *  reference keeps a bot row to two lines and puts its
-							 *  actions here rather than in a toolbar above the list.
-							 *  They are also the keyboard route to both drag zones, so
-							 *  the gesture is never the only way to pin or promote. */}
-							<span className="gui-bot-row-verbs">
+							{/* ONE trigger, revealed on hover or keyboard focus. The actions
+							 *  themselves live in a floating menu; a row carrying four
+							 *  inline verbs read as a toolbar, which is the shape this lane
+							 *  exists to avoid. */}
+							<span className="gui-bot-row-more" data-open={menu?.bot.id === bot.id ? "true" : undefined}>
 								<button
 									type="button"
 									className="gui-bot-row-verb"
-									data-bot-action="pin"
-									aria-pressed={bot.pinned === true}
-									aria-label={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
-									title={bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+									data-bot-action="more"
+									aria-haspopup="menu"
+									aria-expanded={menu?.bot.id === bot.id}
+									aria-label={t("agents.botsMoreActions")}
+									title={t("agents.botsMoreActions")}
 									disabled={rpc === null || rpc === undefined || busy}
 									onClick={event => {
 										event.stopPropagation();
 										setSelectedId(bot.id);
-										void setPinned(bot, bot.pinned !== true);
+										// Capture the element BEFORE the update: `currentTarget` is
+										// nulled once dispatch ends, so reading it inside the updater
+										// left the menu without an anchor, and it never positioned.
+										const trigger = event.currentTarget;
+										setMenu(previous => (previous?.bot.id === bot.id ? null : { bot, anchor: trigger }));
 									}}
 								>
-									{bot.pinned === true ? "★" : "☆"}
+									<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+										<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+										<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+										<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+									</svg>
 								</button>
-								<button
-									type="button"
-									className="gui-bot-row-verb"
-									data-bot-action="main"
-									aria-pressed={bot.main === true}
-									aria-label={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-									title={bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
-									disabled={rpc === null || rpc === undefined || busy}
-									onClick={event => {
-										event.stopPropagation();
-										setSelectedId(bot.id);
-										void setMain(bot, bot.main !== true);
-									}}
-								>
-									◎
-								</button>
-								<button
-									type="button"
-									className="gui-bot-row-verb"
-									data-bot-action="rename"
-									aria-label={t("settings.rename")}
-									title={t("settings.rename")}
-									disabled={rpc === null || rpc === undefined || busy}
-									onClick={event => {
-										event.stopPropagation();
-										setSelectedId(bot.id);
-										void rename(bot);
-									}}
-								>
-									✎
-								</button>
-								{/* Delete is absent on the main bot, the reference's rule: the bot
-								 *  the lane opens by default is not a row someone removes by
-								 *  reflex. DS Bot hides the action for its main bot rather than
-								 *  explaining a refusal after the click. */}
-								{bot.main === true ? null : (
-									<button
-										type="button"
-										className="gui-bot-row-verb"
-										data-bot-action="delete"
-										aria-label={t("agents.botsDelete")}
-										title={t("agents.botsDelete")}
-										disabled={rpc === null || rpc === undefined || busy}
-										onClick={event => {
-											event.stopPropagation();
-											setSelectedId(bot.id);
-											void remove(bot);
-										}}
-									>
-										{/* The bin from the host sprite, inlined: a compiled plugin
-										 *  cannot reach `vendor/oc-icons` (its `<use>` resolves in
-										 *  the host's document), and the character form `⌫` has no
-										 *  glyph in the bundled fonts — it rendered as a tofu box. */}
-										<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
-											<path
-												d="M17 6H22V8H20V21C20 21.5523 19.5523 22 19 22H5C4.44772 22 4 21.5523 4 21V8H2V6H7V3C7 2.44772 7.44772 2 8 2H16C16.5523 2 17 2.44772 17 3V6ZM18 8H6V20H18V8ZM9 11H11V17H9V11ZM13 11H15V17H13V11ZM9 4V6H15V4H9Z"
-												fill="currentColor"
-											/>
-										</svg>
-									</button>
-								)}
 							</span>
 							{/* A pinned row carries its star even when nothing hovers,
 							 *  because the order is pinned and the mark explains why. */}
@@ -895,6 +887,72 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					/>
 				</div>
 			)}
+			{/* One menu for the lane, portal-placed by the host's floating-menu
+			 *  helper: the panel's own `overflow: hidden` would clip it, and the
+			 *  helper already owns the "one popup open" rule and the viewport flip. */}
+			{menu !== null
+				? menuApi.renderMenu(
+						<>
+							<button
+								type="button"
+								className="gui-menu-item"
+								data-bot-action="menu-pin"
+								onClick={() => {
+									const target = menu.bot;
+									setMenu(null);
+									void setPinned(target, target.pinned !== true);
+								}}
+							>
+								{menu.bot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+							</button>
+							<button
+								type="button"
+								className="gui-menu-item"
+								data-bot-action="menu-main"
+								onClick={() => {
+									const target = menu.bot;
+									setMenu(null);
+									void setMain(target, target.main !== true);
+								}}
+							>
+								{menu.bot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+							</button>
+							<button
+								type="button"
+								className="gui-menu-item"
+								data-bot-action="menu-rename"
+								onClick={() => {
+									const target = menu.bot;
+									setMenu(null);
+									void rename(target);
+								}}
+							>
+								{t("settings.rename")}
+							</button>
+							{/* The main bot offers no delete, the reference's rule:
+							 *  the bot the lane opens by default is not removed by
+							 *  reflex. The item is absent rather than disabled, so the
+							 *  menu never explains a refusal nobody asked for. */}
+							{menu.bot.main === true ? null : (
+								<>
+									<div className="gui-bot-menu-sep" />
+									<button
+										type="button"
+										className="gui-menu-item gui-menu-item--danger"
+										data-bot-action="menu-delete"
+										onClick={() => {
+											const target = menu.bot;
+											setMenu(null);
+											void remove(target);
+										}}
+									>
+										{t("agents.botsDelete")}
+									</button>
+								</>
+							)}
+						</>,
+					)
+				: null}
 			<div className="gui-side-panel-scroll">
 				{renderBody()}
 				{/* No host navigation (a slot mount receives only rpc): the session

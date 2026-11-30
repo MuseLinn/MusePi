@@ -46,6 +46,7 @@ export const agents = {
 	"agents.botsUnsetMain": "Clear main bot",
 	"agents.botsCreate": "New bot",
 	"agents.botsDefaultName": "Bot",
+	"agents.botsMoreActions": "More actions",
 	"agents.botsNamePlaceholder": "Name it",
 	"agents.botsStartFailed": "Could not start the chat",
 	"agents.botsSaveFailed": "Could not save the bot",
