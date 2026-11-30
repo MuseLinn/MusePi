@@ -2088,12 +2088,48 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 2px;
 }
 
-/* The rules as a vertical list: four chips wrap badly in 288px, and the list
- * reads as the room's single most important setting. */
-.gui-room-settings-rules {
-	display: flex;
-	flex-direction: column;
+/* Four rules as one row of equal segments: the choice is the whole row, and the
+ * chosen rule's sentence sits under it. A vertical list of four label+hint
+ * pairs spent eight lines explaining three rules nobody had picked. */
+.gui-room-settings-seg {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 2px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-room-settings-seg-btn {
+	min-width: 0;
+	padding: 5px 2px;
+	border: 0;
+	border-radius: calc(var(--radius-md) - 2px);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-room-settings-seg-btn:hover {
+	color: var(--color-text);
+}
+
+/* The selected segment is the surface, not an outline: a ring inside a 2px
+ * inset pill reads as a second border. */
+.gui-room-settings-seg-btn--on {
+	background: var(--color-surface, var(--color-panel));
+	color: var(--color-text);
+	font-weight: 500;
+	box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text) 12%, transparent);
 }
 
 .gui-room-settings-rule {

@@ -138,6 +138,8 @@ Four rules decide which member answers a line, and only the fourth needs anythin
 - **Only when mentioned** keeps the room silent otherwise.
 - **Let a model decide** asks a decision service; with no usable answer the room falls back to the chosen bot rather than stalling.
 
+The four rules are one segmented row with a single line under it describing the rule that is actually chosen — the reference's shape. Four rows each carrying their own sentence spent eight lines explaining three rules nobody had picked, which is the density problem a settings pane has to avoid: a person scanning for one setting should not have to read the others.
+
 The decision service is configured by two model-tab settings under the **Groups** heading, and either one alone is enough:
 
 | Setting | Meaning |

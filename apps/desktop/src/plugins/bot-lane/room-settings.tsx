@@ -424,32 +424,33 @@ export function RoomSettingsPane({
 						maxLength={4000}
 						placeholder={t("agents.groupsFieldBulletinHint")}
 					/>
-					<span className="gui-room-settings-hint">{t("agents.groupsFieldBulletinNote")}</span>
 				</label>
 
-				{/* Rules as a vertical list: four choices in a 288px pane wrap badly
-				 *  as chips, and the list reads as the room's one setting. */}
+				{/* Four rules as ONE segmented row plus the chosen rule's own line,
+				 *  the reference's shape. Four rows each carrying a sentence was
+				 *  eight lines of explanation for a single choice: three quarters
+				 *  of it described rules the person had not picked. */}
 				<div className="gui-room-settings-row">
 					<span className="gui-room-settings-label">{t("agents.groupsFieldWho")}</span>
-					<div className="gui-room-settings-rules" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
+					<div className="gui-room-settings-seg" role="radiogroup" aria-label={t("agents.groupsFieldWho")}>
 						{kinds.map(entry => (
 							<button
 								key={entry.kind}
 								type="button"
 								role="radio"
 								aria-checked={responder.kind === entry.kind}
-								className={`gui-room-settings-rule${responder.kind === entry.kind ? " gui-room-settings-rule--on" : ""}`}
+								className={`gui-room-settings-seg-btn${responder.kind === entry.kind ? " gui-room-settings-seg-btn--on" : ""}`}
 								data-rule={entry.kind}
+								title={entry.hint}
 								onClick={() => setResponder(responderFor(entry.kind, members, responder))}
 							>
-								<span className="gui-room-settings-rule-mark" aria-hidden="true" />
-								<span className="gui-room-settings-rule-copy">
-									<span className="gui-room-settings-rule-label">{entry.label}</span>
-									<span className="gui-room-settings-rule-hint">{entry.hint}</span>
-								</span>
+								{entry.label}
 							</button>
 						))}
 					</div>
+					<span className="gui-room-settings-hint" data-rule-hint={responder.kind}>
+						{kinds.find(entry => entry.kind === responder.kind)?.hint ?? ""}
+					</span>
 					{(responder.kind === "member" || responder.kind === "auto") && (
 						<select
 							className="gui-room-settings-input"
@@ -566,7 +567,6 @@ export function RoomSettingsPane({
 						maxLength={500}
 						disabled={busy}
 					/>
-					<span className="gui-room-settings-hint">{t("agents.groupTodosHint")}</span>
 				</div>
 
 				{/* The room's routines: its members' scheduled tasks, read from the
