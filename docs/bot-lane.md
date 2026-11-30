@@ -132,6 +132,10 @@ The list is drawn the way the reference clients draw theirs:
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 
+**A bot's settings** are a dialog, not a row: the lane's list answers "which bot", so it carries a face, a name and one line of activity, and everything else an identity holds — the model it runs on, the preset that shapes it, the folder it works in — has no room in a 260px column. Without that dialog those fields were writable through `bot.upsert` and unreachable from the app.
+
+The model is the one field that must also reach the runtime: a bot's `model` overrides any pattern the caller passes and rides the session header, so a re-activated session keeps the model it was created with instead of falling back to the app default. The name, model, preset and workspace all save as one write over the whole identity, because a partial upsert deletes every field it omits.
+
 **Delete** is the fourth row verb and asks first: the confirm says what goes (the conversation and the persona notes) and what stays (the workspace, which may be one of the person's own folders). The main bot offers no delete at all — the bot the lane opens by default is not removed by reflex, and the reference hides the action rather than refusing it after the click. A delete the host refuses (a streaming turn) leaves the row in place and reports why; the row disappears only after the daemon answers.
 
 **Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
