@@ -163,7 +163,9 @@ describe("GroupService direct rooms", () => {
 describe("GroupService speaking state", () => {
 	it("names the member currently answering, and clears it after the turn", async () => {
 		const agentDir = seeded();
-		let release: (() => void) | null = null;
+		// Assigned inside the turn below; TS cannot see through the closure, so
+		// the type is declared with a no-op default rather than as possibly-null.
+		let release: () => void = () => {};
 		const service = new GroupService(agentDir, {
 			groupSession: () => null,
 			deleteSession: async () => {},
@@ -184,7 +186,7 @@ describe("GroupService speaking state", () => {
 		await Bun.sleep(10);
 		expect(service.list()[0]?.busyBotId).toBe("leo");
 
-		release?.();
+		release();
 		await running;
 		// Nobody is speaking once the round is over.
 		expect(service.list()[0]?.busyBotId).toBeNull();

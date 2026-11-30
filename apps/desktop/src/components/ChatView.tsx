@@ -124,6 +124,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { ApprovalCard } from "./ApprovalCard";
 import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
+import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BtwFloatingCard } from "./BtwFloatingCard";
 import { ChatDropAnchor } from "./ChatDropAnchor";
 import { ChatFind, type FindHit } from "./ChatFind";
@@ -3259,6 +3260,36 @@ export function ChatView({
 		// does not carry over.
 		setSessionInfoFloatRequested(false);
 	}, [sessionInfoSessionId]);
+	/**
+	 * The other bots a private chat can be started with.
+	 *
+	 * One read per open of the bot lane's list — the same `bot.list` the panel
+	 * uses, so the picker cannot offer a bot that no longer exists. Kept out of
+	 * the render path when this session is not a bot's own chat.
+	 */
+	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
+	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
+	useEffect(() => {
+		if (!botPeerSession || !rpc) {
+			setOtherBots([]);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<Array<{ id: string; name: string }>>("bot.list", {})
+			.then(list => {
+				if (!alive) return;
+				setOtherBots(Array.isArray(list) ? list.map(bot => ({ id: bot.id, name: bot.name })) : []);
+			})
+			.catch(() => {
+				// An older daemon without bot.list simply offers no peers.
+				if (alive) setOtherBots([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [botPeerSession, rpc]);
+
 	const sessionInfoSeatState = sessionInfoSeat({
 		lane: toolLaneOf(agentRole),
 		rowWidth: chatRowWidth,
@@ -3635,6 +3666,18 @@ export function ChatView({
 													</span>
 												</button>
 											)}
+											{/* A bot's own chat is where a private chat with ANOTHER bot
+											 *  starts: the reference puts it here, as a chip beside
+											 *  the speaker, not as a row in the fleet list. Shown only
+											 *  while there is another bot to talk to. */}
+											{agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
+												<BotDirectMessageButton
+													rpc={rpc}
+													fromBotId={agentRole.ownerId}
+													others={otherBots}
+													onOpen={sessionId => onOpenSession?.(sessionId)}
+												/>
+											) : null}
 											{/* Message-tree navigation sits in the header row, left of the
 											 * session-info toggle. The old absolute button floated over
 											 * the first transcript row and stole its hover/quote pill.

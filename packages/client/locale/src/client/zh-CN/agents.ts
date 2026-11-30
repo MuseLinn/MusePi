@@ -84,6 +84,8 @@ export const agents = {
 	"agents.groupsDelete": "删除群聊",
 	"agents.groupsDeleteConfirm": "删除「{name}」？",
 	"agents.groupsDeleteBody": "房间里共享的那段对话会被删除；成员 bot 与它们各自的对话都保留。",
+	"agents.directMessage": "和另一个 bot 私聊",
+	"agents.directMessageSelf": "我",
 	"agents.groupsCreate": "新建群聊",
 	"agents.groupsTitle": "群聊",
 	"agents.groupsEmpty": "还没有群聊",

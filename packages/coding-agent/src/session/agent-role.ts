@@ -23,6 +23,9 @@ export interface AgentRole {
 	/** The lane's own agent name: a subagent's definition name
 	 *  (`session_init.agent`) or a bot's name. */
 	name?: string;
+	/** The bot's id, when this role is a bot. A name identifies it on screen;
+	 *  an id is what a surface needs to address it (message it, open settings). */
+	ownerId?: string;
 }
 
 /** The workbench lane's agent; also the fallback for a session with no role. */
@@ -42,6 +45,9 @@ export interface AgentRoleFacts {
 	bot?: boolean;
 	/** Bot name recorded by the bot lane. */
 	botName?: string;
+	/** The bot's id, when the row knows it: the address a surface needs to act
+	 *  on this bot (message it, open its settings), as opposed to its name. */
+	ownerId?: string;
 	/** Agent definition name recorded in `session_init`. */
 	agentName?: string;
 }
@@ -49,7 +55,13 @@ export interface AgentRoleFacts {
 export function agentRoleOf(facts?: AgentRoleFacts | null): AgentRole {
 	if (facts?.advisor === true) return { id: "advisor" };
 	if (facts?.bot === true) {
-		return facts.botName ? { id: "bot", name: facts.botName } : { id: "bot" };
+		// `ownerId` is the bot's id, not its display name: a surface that offers
+		// to message this bot needs an address, and the name is not one.
+		return {
+			id: "bot",
+			...(facts.botName ? { name: facts.botName } : {}),
+			...(facts.ownerId ? { ownerId: facts.ownerId } : {}),
+		};
 	}
 	if (facts?.subagent === true) {
 		return facts.agentName ? { id: "subagent", name: facts.agentName } : { id: "subagent" };

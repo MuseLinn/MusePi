@@ -1728,3 +1728,51 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 15px;
 	vertical-align: 1px;
 }
+
+/* ── Private chat entry, in a bot's own conversation ────────────────────
+ * Anchored to the header toggle it sits beside, so the picker opens right
+ * under the button that opened it rather than at the row's far edge. */
+.gui-dm-anchor {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+/* A small menu, not a panel: two or three peers, one line each. It floats over
+ * the transcript, so it casts a shadow and takes the menu surface. */
+.gui-dm-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 40;
+	display: flex;
+	min-width: 168px;
+	max-height: 280px;
+	flex-direction: column;
+	overflow-y: auto;
+	padding: 4px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised, var(--color-background));
+	box-shadow: 0 10px 30px color-mix(in oklab, #000 18%, transparent);
+}
+
+.gui-dm-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-dm-face {
+	display: flex;
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-dm-face img {
+	width: 100%;
+	height: 100%;
+}

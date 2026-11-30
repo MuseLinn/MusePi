@@ -138,6 +138,10 @@ Members run one after another, not in parallel: a room is one timeline, and two 
 
 A DM is not a separate entity: it is a room with exactly two members and `dm: true`. `group.upsert` refuses a `dm` flag on any other member count, because a two-person chat with three people is a mislabelled group. Routing in a DM is fixed — the other member answers, and `@`-mentions or rules would only be ways to get it wrong — so a direct chat needs no rule and no decider at all.
 
+**Where it starts.** A private chat is opened from inside a bot's own conversation, not from the lane: the lane lists the fleet, and a two-person chat is not a fleet member. The entry is a button beside the bot's identity capsule that offers the other bots; picking one finds or creates the pair's room and opens its timeline. The room id is derived from the two bot ids in sorted order (`dm-<a>-<b>`), so the same pair lands on one timeline whichever side starts it — a private chat that split in two would not be private.
+
+The lane therefore lists rooms but filters out `dm` ones. That is the one place a room is deliberately invisible: it belongs to the pair's conversation, which is where it is offered.
+
 ### Who answers
 
 `group.route` decides, in this order:

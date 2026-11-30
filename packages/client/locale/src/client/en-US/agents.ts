@@ -89,6 +89,8 @@ export const agents = {
 	"agents.groupsDelete": "Delete group",
 	"agents.groupsDeleteConfirm": "Delete {name}?",
 	"agents.groupsDeleteBody": "The conversation shared in this room is deleted; the member bots and their own conversations are kept.",
+	"agents.directMessage": "Private chat with another bot",
+	"agents.directMessageSelf": "Me",
 	"agents.groupsCreate": "New group",
 	"agents.groupsTitle": "Groups",
 	"agents.groupsEmpty": "No groups yet",

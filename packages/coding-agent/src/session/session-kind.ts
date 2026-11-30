@@ -43,9 +43,11 @@ export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | 
 export function botAgentFacts(
 	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
 	agentDir?: string,
-): { bot: true; botName?: string } | null {
+): { bot: true; botName?: string; ownerId?: string } | null {
 	const owner = header?.owner;
 	if (sessionKindOf(header) !== "bot" || owner?.kind !== "bot") return null;
 	const name = botNameForListing(owner.id, agentDir);
-	return name ? { bot: true, botName: name } : { bot: true };
+	// The id travels with the name: a surface that offers "message this bot"
+	// needs the address, and a name is not one.
+	return name ? { bot: true, botName: name, ownerId: owner.id } : { bot: true, ownerId: owner.id };
 }

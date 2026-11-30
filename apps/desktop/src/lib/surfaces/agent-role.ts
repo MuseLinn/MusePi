@@ -31,6 +31,9 @@ export interface AgentRole {
 	/** The lane's own agent name (`session_init.agent` for a subagent, the bot
 	 *  name for a bot), when the row has one. */
 	name?: string;
+	/** The bot's id, when this row is a bot. The address a surface needs to act
+	 *  on the bot — a name identifies it on screen, an id addresses it. */
+	ownerId?: string;
 }
 
 /** The workbench lane's agent; also the fallback for a session with no role. */
