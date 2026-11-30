@@ -140,6 +140,7 @@ import { MessageTreeButton } from "./MessageTree";
 import type { ReminderRow } from "./RemindersPanel";
 import { Reveal } from "./Reveal";
 import { RightRail } from "./RightRail";
+import { RoomFaceStack } from "./RoomFaceStack";
 import { SaveImageDialog } from "./SaveImageDialog";
 import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -3271,6 +3272,8 @@ export function ChatView({
 	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
 	/** A room's members, for its capsule: the room IS those faces. */
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
+	/** A two-member room: its faces are links to those bots' own chats. */
+	const [roomIsDirect, setRoomIsDirect] = useState(false);
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
 	useEffect(() => {
 		if (!roomId || !rpc) {
@@ -3279,11 +3282,12 @@ export function ChatView({
 		}
 		let alive = true;
 		void rpc
-			.request<Array<{ id: string; members?: Array<{ id: string; name: string }> }>>("group.list", {})
+			.request<Array<{ id: string; dm?: boolean; members?: Array<{ id: string; name: string }> }>>("group.list", {})
 			.then(list => {
 				if (!alive) return;
 				const room = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
 				setRoomMembers(room?.members ?? []);
+				setRoomIsDirect(room?.dm === true);
 			})
 			.catch(() => {
 				if (alive) setRoomMembers([]);
@@ -3336,6 +3340,25 @@ export function ChatView({
 			alive = false;
 		};
 	}, [rpc, agentRole]);
+
+	/**
+	 * Open a bot's own conversation from a private chat's face.
+	 *
+	 * `session.create { botId }` is idempotent — one conversation per bot — so
+	 * this resumes the bot's chat rather than minting a second one.
+	 */
+	const openBotChat = useCallback(
+		async (botId: string): Promise<void> => {
+			if (!rpc) return;
+			try {
+				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+				onOpenSession?.(sessionId);
+			} catch {
+				// A bot that no longer exists simply does not open; the chat stays.
+			}
+		},
+		[rpc, onOpenSession],
+	);
 
 	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
 	useEffect(() => {
@@ -3706,13 +3729,11 @@ export function ChatView({
 																// A room is its members: a stack of faces says
 																// that where a single avatar would claim the
 																// room is one identity.
-																<span className="gui-room-faces" aria-hidden="true">
-																	{roomMembers.slice(0, 2).map(member => (
-																		<span key={member.id} className="gui-room-face">
-																			<PunkAvatar size={24} seed={member.id} />
-																		</span>
-																	))}
-																</span>
+																<RoomFaceStack
+																	members={roomMembers}
+																	direct={roomIsDirect}
+																	onOpenBot={botId => void openBotChat(botId)}
+																/>
 															) : (
 																<AgentAvatar
 																	state={orb}

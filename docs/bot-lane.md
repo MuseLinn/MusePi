@@ -126,6 +126,8 @@ The service broadcasts nothing. A surface that shows the bot list polls it, and 
 
 Appearance → Messages carries four settings, matching the reference: **layout** (bubble or flat), **bubble width**, **text width** when flat, and **show thinking**. A bot or room conversation starts on bubble — several voices in one timeline need their own shape to be told apart — while the workbench keeps flat, which is what it always drew.
 
+The setting is about the **model's** reply, not the person's: what the person typed stays a bubble in both layouts, because that is their own line of speech and re-spacing the answers should not change it.
+
 The layout reaches the transcript as a `data-message-layout` attribute and a `--message-w` custom property on the transcript root, not as a prop on every row: the rows are memoized and virtualized, so a width change should restyle the column rather than remount every message body. The cap sits on the **message**, so the avatar track keeps its width in both layouts.
 
 ## Groups

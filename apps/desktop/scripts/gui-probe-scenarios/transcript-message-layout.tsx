@@ -77,12 +77,17 @@ const scenarios = {
 			const agentBody = body.querySelector<HTMLElement>(".tr-row--assistant .tr-body")!;
 			const prose = body.querySelector<HTMLElement>(".tr-row--assistant .tr-prose")!;
 			const styles = getComputedStyle(prose);
+			const userProse = body.querySelector<HTMLElement>(".tr-row--user .tr-prose")!;
+			const userStyles = getComputedStyle(userProse);
 			return {
 				elements: { agentBody: readElement(agentBody), prose: readElement(prose) },
 				layout: body.querySelector<HTMLElement>(".tr-root")!.dataset.messageLayout,
 				prosePadding: styles.paddingLeft,
 				proseHasSurface: styles.backgroundColor !== "rgba(0, 0, 0, 0)",
 				agentBodyWidth: Math.round(agentBody.getBoundingClientRect().width),
+				// The layout is the MODEL's shape only: what the person typed stays
+				// a bubble in both modes.
+				userStillBubble: userStyles.paddingLeft !== "0px" && userStyles.backgroundColor !== "rgba(0, 0, 0, 0)",
 			};
 		},
 		expect: {

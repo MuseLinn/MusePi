@@ -58,7 +58,74 @@ const capsule = (
 	</div>
 );
 
+/** A private chat: the same stack, but each face is a link to its bot. */
+const directCapsule = (
+	<div
+		className="gui-probe-room-host"
+		style={
+			{
+				width: 460,
+				height: 64,
+				position: "relative",
+				display: "flex",
+				alignItems: "center",
+				background: "var(--color-background)",
+				padding: "0 12px",
+			} as CSSProperties
+		}
+	>
+		<div className="gui-chat-head" style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}>
+			<button type="button" className="gui-agent-capsule" data-agent-role="group">
+				<span className="gui-agent-capsule-avatar">
+					<span className="gui-room-faces">
+						{members.map(member => (
+							<button
+								key={member.id}
+								type="button"
+								className="gui-room-face gui-room-face--link"
+								data-dm-face={member.id}
+								aria-label={member.name}
+							>
+								<PunkAvatar size={22} seed={member.id} />
+							</button>
+						))}
+					</span>
+				</span>
+				<span className="gui-agent-capsule-copy">
+					<span className="gui-agent-capsule-line">
+						<span className="gui-agent-capsule-name">Hagen ↔ 阮青</span>
+					</span>
+					<span className="gui-agent-capsule-meta">
+						<span className="gui-agent-capsule-dot" aria-hidden="true" />
+						<span className="gui-agent-capsule-status">空闲</span>
+					</span>
+				</span>
+			</button>
+		</div>
+	</div>
+);
+
 const scenarios = {
+	"bot-room-direct-capsule": {
+		capture: ".gui-probe-room-host",
+		async render(root: HTMLElement) {
+			await mount(directCapsule, root);
+			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+		},
+		async measure(body: ParentNode) {
+			const faces = Array.from(body.querySelectorAll<HTMLElement>("[data-dm-face]"));
+			return {
+				elements: { first: readElement(faces[0] ?? null) },
+				faceCount: faces.length,
+				// Each face is a real control here, not a picture.
+				areButtons: faces.every(face => face.tagName === "BUTTON"),
+				cursor: faces[0] ? getComputedStyle(faces[0]).cursor : "",
+			};
+		},
+		expect: {
+			first: { "box.w": { min: 16, max: 40 } },
+		},
+	},
 	"bot-room-capsule": {
 		capture: ".gui-probe-room-host",
 		async render(root: HTMLElement) {

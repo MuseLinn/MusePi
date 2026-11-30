@@ -8960,17 +8960,28 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
 
-/* A user's own line is the one that should read as "mine": the accent wash
- * and the right-aligned column already say so, and the bubble only needs to
- * follow that edge. */
-.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--user .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+/* A user's own line is ALWAYS a bubble, in both layouts.
+ *
+ * The layout setting is about how the MODEL's reply is drawn — that is the
+ * part whose shape is a reading preference. What the person typed is theirs,
+ * and it reads as one line of speech in either mode; making it flip to flat
+ * text would change their own message's identity when they only meant to
+ * re-space the answers. */
+.gui-transcript .tr-root .tr-row--user .tr-body {
+	max-width: calc(var(--message-w-user, 78) * 1%);
+}
+
+.gui-transcript .tr-root .tr-row--user .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
 }
 
-/* Flat: the text runs the column's own width, with no surface. Setting the
- * cap here (rather than only in bubble) is what makes the two layouts
- * genuinely different lengths instead of merely different corners. */
-.gui-transcript .tr-root[data-message-layout="flat"] .tr-body {
+/* Flat: only the MODEL's text runs the column at its own width with no
+ * surface. Setting the cap here (rather than only in bubble) is what makes
+ * the two layouts genuinely different lengths instead of merely different
+ * corners. */
+.gui-transcript .tr-root[data-message-layout="flat"] .tr-row--assistant .tr-body {
 	max-width: calc(var(--message-w, 88) * 1%);
 }
 

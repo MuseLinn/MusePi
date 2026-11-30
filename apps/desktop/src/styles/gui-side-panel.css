@@ -1810,3 +1810,25 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-room-face + .gui-room-face {
 	margin-left: -6px;
 }
+
+/* In a private chat a face is a link to that bot's own conversation, so it
+ * takes the affordances of one: pointer, focus ring, and a slight lift on
+ * hover. A group's faces are decorative and must NOT take these — a group is
+ * not a shortcut to any one member. */
+.gui-room-face--link {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.gui-room-face--link:hover {
+	transform: translateY(-1px);
+	opacity: 0.85;
+}
+
+.gui-room-face--link:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
