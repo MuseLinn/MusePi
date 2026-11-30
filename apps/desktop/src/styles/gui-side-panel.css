@@ -594,10 +594,28 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 1;
 }
 
+/* The main bot's mark is the reference's chief badge: an orange disc at the
+ * face's bottom-right corner, carrying the crown in white. It is a different
+ * KIND of mark from the pin's corner star — a role on the identity, not a
+ * bookmark on the tile. */
 .gui-bot-tile-badge--main {
-	color: var(--color-accent);
-	/* One step up from a pin: the main bot is a role, not a bookmark. */
-	font-size: 12px;
+	top: auto;
+	right: calc(var(--gui-bot-tile-face) / 2 - 14px);
+	bottom: 22px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	background: #e8993a;
+	color: #fff;
+	box-shadow: 0 0 0 2px var(--color-surface, var(--color-background));
+}
+
+.gui-bot-tile-badge--main svg {
+	width: 9px;
+	height: 9px;
 }
 
 /* A drop zone lights up only while a drag it would accept is in flight, so the
