@@ -39,6 +39,9 @@ import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
  */
 
 const PLUGIN_DIR = path.resolve(import.meta.dir, "../src/plugins/bot-lane");
+/** The shared components a plugin file may import (a host component must not
+ *  reach into a plugin, so the pane lives here and the plugin re-exports it). */
+const APP_SRC = path.resolve(import.meta.dir, "../src");
 const INDEX_SOURCE = fs.readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8");
 
 /**
@@ -176,6 +179,13 @@ describe("bot-lane plugin", () => {
 		const pluginRoot = path.join(root, "plugins", "bot-lane");
 		try {
 			await fs.mkdirSync(pluginRoot, { recursive: true });
+			// The pane and its routines list live with the host components now (the
+			// chat opens the same pane), so the fixture carries them at the path the
+			// re-exporting files resolve to: <root>/components/.
+			await fs.mkdirSync(path.join(root, "components"), { recursive: true });
+			for (const shared of ["RoomSettingsPane.tsx", "Routines.tsx"]) {
+				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
+			}
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
