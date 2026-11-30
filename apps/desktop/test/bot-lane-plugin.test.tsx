@@ -590,6 +590,16 @@ describe("unread", () => {
 		expect(hasUnread({ id: "hagen", activity: { text: "x", working: false, updatedAt: 10 } }, store({}))).toBe(true);
 	});
 
+	it("does not call a turn in progress unread", () => {
+		// "Working" is already said on the row; a dot would claim there is an
+		// answer waiting that does not exist yet.
+		const working = { id: "hagen", activity: { text: "", working: true, updatedAt: 9_000 } };
+		expect(hasUnread(working, store({ "musepi-bot-seen:hagen": "1000" }))).toBe(false);
+		// Once it settles, the same timestamps do count.
+		const settled = { id: "hagen", activity: { text: "done", working: false, updatedAt: 9_000 } };
+		expect(hasUnread(settled, store({ "musepi-bot-seen:hagen": "1000" }))).toBe(true);
+	});
+
 	it("keeps a room's read mark apart from a bot's", () => {
 		// A bot and a room can share an id in principle; one marking the other
 		// read would hide a real reply.

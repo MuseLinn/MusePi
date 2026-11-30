@@ -87,6 +87,9 @@ export function hasUnread(
 	store?: SeenStore | null,
 	prefix: string = BOT_SEEN_PREFIX,
 ): boolean {
+	// A turn in progress is not a reply to read: the row already says "working",
+	// and a dot beside it would claim there is an answer that does not exist yet.
+	if (owner.activity?.working === true) return false;
 	const at = owner.activity?.updatedAt;
 	if (typeof at !== "number" || at <= 0) return false;
 	return at > seenAt(owner.id, store, prefix);

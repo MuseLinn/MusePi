@@ -17,6 +17,9 @@ import { mount, readElement } from "../gui-probe-helpers";
 const bots = [
 	{ id: "chief", name: "主 bot", main: true, activity: { text: "刚整理完", working: false, updatedAt: 9_000 } },
 	{ id: "pinned", name: "置顶的", pinned: true, activity: { text: "刚回了一条", working: false, updatedAt: 9_000 } },
+	// Mid-turn: the tile says it is working and carries NO dot — there is no
+	// answer to have missed yet.
+	{ id: "busy", name: "正在工作", pinned: true, activity: { text: "", working: true, updatedAt: 9_000 } },
 ];
 
 const pane = (
@@ -54,6 +57,7 @@ export default {
 				// the pin star uses.
 				mainHasDot: tile("chief")?.querySelector(".gui-bot-tile-unread") !== null,
 				pinnedHasDot: tile("pinned")?.querySelector(".gui-bot-tile-unread") !== null,
+				busyHasDot: tile("busy")?.querySelector(".gui-bot-tile-unread") !== null,
 				// …and the tile must still be a tile: the face and the name are what
 				// make it one.
 				mainHasFace: tile("chief")?.querySelector(".gui-bot-tile-face") !== null,
