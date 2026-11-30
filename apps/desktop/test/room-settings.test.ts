@@ -1,8 +1,10 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
+	formatNextRun,
 	type RoomSettingsValue,
 	responderFor,
+	routinesForRoom,
 	todoElementFor,
 	withRoomChange,
 } from "../src/plugins/bot-lane/room-settings";
@@ -142,5 +144,37 @@ describe("todoElementFor", () => {
 		expect(todoElementFor(host, 'weird"id[1]')?.dataset.todoId).toBe('weird"id[1]');
 		expect(todoElementFor(host, "plain")?.dataset.todoId).toBe("plain");
 		expect(todoElementFor(host, "missing")).toBeNull();
+	});
+});
+
+describe("the room's routines", () => {
+	it("keeps a member's tasks and drops everyone else's", () => {
+		// Membership decides, not the folder: a bot may work in a project folder
+		// other bots share, so a cwd match would claim tasks that are not this
+		// room's. A task with no owner belongs to no room at all.
+		const tasks = [
+			{ id: "a", name: "daily sweep", enabled: true, botId: "hagen", state: { nextRunAt: 5 } },
+			{ id: "b", name: "weekly report", enabled: false, botId: "leo", state: {} },
+			{ id: "c", name: "someone else's", enabled: true, botId: "outsider", state: { nextRunAt: 9 } },
+			{ id: "d", name: "plain session", enabled: true, state: { nextRunAt: 9 } },
+		];
+		expect(routinesForRoom(tasks, ["hagen", "leo"]).map(r => r.id)).toEqual(["a", "b"]);
+	});
+
+	it("carries the paused state and the next run, and tolerates junk", () => {
+		const [paused] = routinesForRoom(
+			[{ id: "b", name: "weekly", enabled: false, botId: "hagen", state: { nextRunAt: "soon" } }],
+			["hagen"],
+		);
+		expect(paused).toEqual({ id: "b", name: "weekly", enabled: false, nextRunAt: undefined });
+	});
+
+	it("prints a next run in the task center's own shape", () => {
+		// Local time, zero-padded, `MM-DD HH:mm` — the same string the task
+		// center shows, so one routine does not read two ways in one app.
+		const at = new Date(2026, 11, 1, 9, 5).getTime();
+		expect(formatNextRun(at)).toBe("12-01 09:05");
+		// No time is not "now": an empty string leaves the row quiet.
+		expect(formatNextRun(undefined)).toBe("");
 	});
 });

@@ -246,6 +246,12 @@ Every change goes through one route, `group.todo`, with an action: `add`, `check
 
 The list is edited in the room's settings pane, beside the notice and the answering rule: it is one of the room's facts, and a list you consult while talking has to stay on screen. Open items sort first and completed ones go last, struck through rather than hidden, so a mistaken tick is visible and reversible. Because ticking MOVES a row, the row is named for the view transition before the list changes: the browser carries it to its new place instead of teleporting it, using the same shared-element machinery the pin gesture uses. The row is found by attribute, not by a selector built from its id — ids live in a file a person can hand-edit, and a quote in one would make an interpolated selector throw.
 
+## The room's routines
+
+A room's settings pane lists the scheduled tasks of its **members**. Membership decides, not the folder a task stores: a bot's routine belongs to the bot, and a bot may work in a real project folder that other bots share, so a folder match would claim tasks that are not this room's. A task with no owner belongs to no room — it is a plain scheduled session.
+
+The list is read-only. The task center owns editing, and a second editor over one store is how two surfaces start disagreeing about what is in it. A paused routine stays listed and recedes rather than disappearing: it still belongs to the room, it just will not fire.
+
 ## The desktop lane
 
 The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one selected, opens a bot's conversation (`session.create { botId }`), renames it (`bot.get` then `bot.upsert` with the whole identity), pins it and marks it main. The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.

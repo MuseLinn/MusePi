@@ -38,13 +38,30 @@ const host = (
 			display: "flex",
 			justifyContent: "flex-end",
 			width: 760,
-			height: 1320,
+			height: 720,
 			background: "var(--color-background)",
 			padding: 12,
 		} as CSSProperties}
 	>
 		<RoomSettingsPane
-			rpc={{ request: async () => room } as never}
+			rpc={
+				{
+					request: async (method: string) =>
+						method === "cron.list"
+							? {
+									tasks: [
+										// Two of this room's bots, one routine each, plus one
+										// from a bot OUTSIDE the room: the filter is membership,
+										// not "any routine that exists".
+										{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+										{ id: "r2", name: "周五出周报", enabled: false, botId: "hagen", state: {} },
+										{ id: "r3", name: "别人的任务", enabled: true, botId: "outsider", state: { nextRunAt: Date.now() } },
+									],
+									runs: [],
+								}
+							: room,
+				} as never
+			}
 			room={room}
 			bots={[
 				{ id: "hagen", name: "Hagen·统筹" },
@@ -61,6 +78,15 @@ const scenarios = {
 	"bot-room-settings": {
 		async render(root: HTMLElement) {
 			await mount(host, root);
+			// The pane is taller than any reasonable window, so the screenshot
+			// must show the BOTTOM of the form: the routines and the visibility
+			// switch live there, and a capture of the top proves nothing about
+			// them. Scrolling here does not affect the width/height assertions.
+			// A 720px pane forces the body to scroll, which is the real shape on a
+			// normal window; then park it at the end so the capture shows the
+			// routines and the visibility switch rather than the members.
+			const body = root.querySelector<HTMLElement>(".gui-room-settings-body");
+			if (body) body.scrollTop = body.scrollHeight;
 		},
 		async measure(body: ParentNode) {
 			const dialog = body.querySelector<HTMLElement>(".gui-room-settings");
@@ -100,6 +126,14 @@ const scenarios = {
 				// Who is talking, read from the roster: the same fact the lane's row
 				// shows, and the roster is where the whole room is visible.
 				busyMember: dialog?.querySelector<HTMLElement>(".gui-room-settings-member-busy")?.textContent ?? null,
+				// The room's routines: membership decides, so the outsider's task
+				// must not appear, and a paused one says so instead of a time.
+				routineIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-routine-id]") ?? [])].map(
+					node => node.dataset.routineId ?? "",
+				),
+				routineWhens: [...(dialog?.querySelectorAll<HTMLElement>(".gui-room-settings-routine-when") ?? [])].map(
+					node => node.textContent ?? "",
+				),
 				todoRows: [...(dialog?.querySelectorAll<HTMLElement>("[data-todo-id]") ?? [])].map(node => ({
 					id: node.dataset.todoId ?? "",
 					done: node.classList.contains("gui-room-settings-todo--done"),

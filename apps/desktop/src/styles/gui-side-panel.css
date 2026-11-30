@@ -2443,3 +2443,49 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-room-settings-todo-remove:hover {
 	color: var(--color-danger);
 }
+
+/* ── The room's routines ───────────────────────────────────────────────
+ * A read-only list: the task center owns editing, so these rows carry no
+ * control at all — a row that looks clickable and does nothing is worse than
+ * one that reads as a value. */
+.gui-room-settings-routines {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-routine {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 3px 2px;
+	border-radius: var(--radius-sm);
+}
+
+.gui-room-settings-routine:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+.gui-room-settings-routine-name {
+	min-width: 0;
+	flex: 1;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 19px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A paused routine recedes rather than disappearing: it still belongs to the
+ * room, it just will not fire. */
+.gui-room-settings-routine-name[data-enabled="false"] {
+	color: var(--color-text-muted);
+}
+
+.gui-room-settings-routine-when {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
