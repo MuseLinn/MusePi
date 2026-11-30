@@ -85,6 +85,25 @@ const IDENTITY_ONLY: BotServiceDeps = {
 /** One row of the panel: the identity plus what it last did. */
 export interface BotListView extends BotIdentity {
 	activity: { text: string; working: boolean; updatedAt: number } | null;
+	/**
+	 * One line of what the bot is for, taken from its identity note.
+	 *
+	 * The lane's rows answer "which bot do I want", and a bot that has never
+	 * spoken could only answer it with "no messages yet" — a placeholder where
+	 * the person's own sentence about the bot belongs. Truncated here rather
+	 * than in each client: the note is prompt material and may be long.
+	 */
+	purpose?: string;
+}
+
+/** First non-empty line of a note, trimmed to a row's worth. */
+function purposeLine(text: string): string | undefined {
+	for (const line of text.split(/\r?\n/)) {
+		const trimmed = line.trim();
+		if (!trimmed) continue;
+		return trimmed.length > 120 ? `${trimmed.slice(0, 119)}…` : trimmed;
+	}
+	return undefined;
 }
 
 /** Validate at the RPC boundary: a bad id is a request error naming the route
@@ -148,10 +167,15 @@ export class BotService implements DaemonService {
 	/** Identities plus their activity, so a row can show what the bot last did
 	 *  without a second round trip per bot. */
 	list(): BotListView[] {
-		return listBots(this.#dir()).map(identity => ({
-			...identity,
-			activity: this.#deps.botActivity?.(identity.id) ?? null,
-		}));
+		const agentDir = this.#dir();
+		return listBots(agentDir).map(identity => {
+			const purpose = purposeLine(readBotPersona(identity.id, agentDir).identity);
+			return {
+				...identity,
+				activity: this.#deps.botActivity?.(identity.id) ?? null,
+				...(purpose ? { purpose } : {}),
+			};
+		});
 	}
 
 	get(params: { id?: unknown } = {}): BotIdentity | null {

@@ -42,7 +42,9 @@ const bots = [
 		pinned: false,
 		activity: { text: "", working: true, updatedAt: 4 },
 	},
-	{ id: "dan", name: "蛋总·HR", pinned: false, activity: null },
+	// Never spoken, but it says what it is for: the row's second line is that
+	// sentence, not "no messages yet".
+	{ id: "dan", name: "蛋总·HR", pinned: false, activity: null, purpose: "招聘流程与入职材料" },
 ];
 
 /**
@@ -175,6 +177,10 @@ const scenarios = {
 				tilesWithBadge: tiles.filter(tile => tile.querySelector(".gui-bot-tile-badge") !== null).length,
 				firstHasFace: rows[0]?.querySelector(".gui-bot-row-face") !== null,
 				firstHasActivity: (rows[0]?.querySelector(".gui-bot-row-activity")?.textContent ?? "").length > 0,
+				// A bot that never spoke shows its purpose, so the line is never a
+				// placeholder when the person has described the bot.
+				idleRowSubtitle:
+					[...rows].find(row => row.dataset.botId === "dan")?.querySelector(".gui-bot-row-activity")?.textContent ?? null,
 				firstPinned: rows[0]?.querySelector(".gui-bot-row-pin") !== null,
 				thirdPinned: rows[2]?.querySelector(".gui-bot-row-pin") !== null,
 				searchPresent: body.querySelector(".gui-side-panel-search") !== null,

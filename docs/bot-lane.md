@@ -268,6 +268,7 @@ The list is drawn the way the reference clients draw theirs:
 - **A row carries one `…` trigger, not a bank of buttons.** The actions — pin, set as main, hide, rename, delete — live in the host's floating menu, which right-click reaches too. The references keep a bot row free of buttons; four inline verbs made a two-line row read as a toolbar.
 - **The menu is the keyboard route to the same states as dragging**, so nothing is reachable only by gesture.
 - **Tiles are a column grid, three per row in a normal pane.** A wrapped flex row centres each line independently, so a short second line drifts off the columns above it; `auto-fill` with a 76px floor keeps every tile on the same column and the face scales to the column rather than overflowing it.
+- **A row's second line is what the bot is doing, else what it is FOR.** `bot.list` carries a `purpose` taken from the first line of the bot's identity note (trimmed, capped at 120 characters). A bot that has never spoken used to read "no messages yet" — a placeholder where the person's own sentence belongs — so the row falls back to the purpose, and the search matches it: "which bot keeps the release notes" finds the one that says so, whether or not it has spoken.
 - **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
 - **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
 
@@ -321,6 +322,8 @@ Four places carry the destination, and each is easy to leave out on its own:
 The `schedule_task` tool defaults to `target: "this_chat"`: "check the queue every morning" said inside a conversation means "and tell me here", not "start a stranger conversation". `new_once` and `new` are the explicit opt-outs. The bridge therefore has to know **which conversation is asking**, so the host hands the service a lazy reader for the session id — by the time the tool runs, that session exists.
 
 The task center's editor exposes the same choice as a "Results go to" field below the working folder. It offers `new_once` and `new`, and adds `session` only for a task already pinned to one: while a task is being created the editor does not know which chat is open, so offering "this conversation" there would write a destination it cannot name. A destination picked in the editor is written through `mergeCronTask` like every other field, so it crosses the same read paths.
+
+A finished run keeps its own headline: the daemon records the last text the run produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), and the next run clears it before starting. That text is what the notification's body is; the conversation keeps the whole turn.
 
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 

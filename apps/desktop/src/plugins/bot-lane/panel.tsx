@@ -45,6 +45,19 @@ const BOT_LIST_POLL_MS = 15_000;
 export interface BotRow extends BotIdentity {
 	/** The bot's last reply, or null when it has never spoken and is idle. */
 	activity?: { text: string; working: boolean; updatedAt: number } | null;
+	/** One line of what it is for, from its identity note. The second line of
+	 *  a row that has nothing to report: a bot that has never spoken should say
+	 *  what it does, not that it has said nothing. */
+	purpose?: string;
+}
+
+/** The row's second line: what it is doing, else what it is for, else nothing
+ *  to say yet. */
+export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
+	if (bot.activity?.working === true) return t("agents.botsWorking");
+	const text = bot.activity?.text?.trim();
+	if (text) return text;
+	return bot.purpose?.trim() ?? "";
 }
 
 /** The RPC surface this panel needs; structural so a test mounts no client. */
@@ -370,8 +383,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		const needle = query.trim().toLowerCase();
 		if (needle === "") return rows.filter(bot => bot.hidden !== true);
 		return rows.filter(bot => {
-			const activity = bot.activity?.text.toLowerCase() ?? "";
-			return bot.name.toLowerCase().includes(needle) || activity.includes(needle);
+			// The subtitle is searched, not the raw activity: "which bot keeps
+			// the release notes" should find one that has never spoken but says
+			// so in its identity note.
+			const subtitle = rowSubtitle(bot).toLowerCase();
+			return bot.name.toLowerCase().includes(needle) || subtitle.includes(needle);
 		});
 	}, [bots, query]);
 
@@ -1177,14 +1193,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							<span className="gui-bot-row-text">
 								<span className="gui-bot-row-name">{bot.name}</span>
 								{/* What it last did, one line, truncated: the reference's
-								 *  rows answer "which bot do I want" before opening one. */}
-								<span className="gui-bot-row-activity">
-									{bot.activity === null || bot.activity === undefined
-										? t("agents.botsNoActivity")
-										: bot.activity.working
-											? t("agents.botsWorking")
-											: bot.activity.text}
-								</span>
+								 *  rows answer "which bot do I want" before opening one.
+								 *  A bot that has never spoken falls back to what it is
+								 *  FOR — "no messages yet" is a placeholder where the
+								 *  person's own sentence belongs. */}
+								<span className="gui-bot-row-activity">{rowSubtitle(bot) || t("agents.botsNoActivity")}</span>
 							</span>
 							{/* ONE trigger, revealed on hover or keyboard focus. The actions
 							 *  themselves live in a floating menu; a row carrying four

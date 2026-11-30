@@ -390,3 +390,36 @@ describe("BotService duplicate", () => {
 		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
 	});
 });
+
+describe("BotService listing a bot's purpose", () => {
+	it("carries the first line of the identity note, and nothing when blank", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "hagen", name: "Hagen" });
+		service.upsert({ id: "leo", name: "Leo" });
+		writeBotPersonaPart(
+			"hagen",
+			"identity",
+			`
+  keep the release notes current  
+second line`,
+			agentDir,
+		);
+		// A row's second line: the first non-empty line, trimmed, so a note that
+		// starts with a blank line still yields a sentence.
+		expect(service.list().find(bot => bot.id === "hagen")?.purpose).toBe("keep the release notes current");
+		// No note is "no purpose", not an empty string: the client falls back to
+		// its own placeholder only when the field is absent.
+		expect(service.list().find(bot => bot.id === "leo")?.purpose).toBeUndefined();
+	});
+
+	it("caps a long line so a row stays one line", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "hagen", name: "Hagen" });
+		writeBotPersonaPart("hagen", "identity", "x".repeat(200), agentDir);
+		const purpose = service.list()[0]?.purpose ?? "";
+		expect(purpose.length).toBe(120);
+		expect(purpose.endsWith("…")).toBe(true);
+	});
+});
