@@ -31,10 +31,39 @@ function row(count: number) {
 }
 
 const scenarios = {
-	"room-faces-1": { capture: ".gui-probe-faces", render: r => mount(row(1), r), measure: measure("single") },
-	"room-faces-2": { capture: ".gui-probe-faces", render: r => mount(row(2), r), measure: measure("pair") },
-	"room-faces-3": { capture: ".gui-probe-faces", render: r => mount(row(3), r), measure: measure("fan") },
-	"room-faces-5": { capture: ".gui-probe-faces", render: r => mount(row(5), r), measure: measure("overflow") },
+	// The arrangement is the design rule, and it was only ever photographed —
+	// these four scenarios measured the layout class and the face count but
+	// asserted nothing, so a regression (a fixed stack that clips, a missing
+	// count badge) would have looked identical in a screenshot. Each case now
+	// pins all three facts: which layout the count selects, how many faces are
+	// drawn, and whether the rest are counted.
+	"room-faces-1": {
+		capture: ".gui-probe-faces",
+		render: r => mount(row(1), r),
+		measure: measure("single"),
+		expect: { hasLayoutClass: true, faceCount: 1, badge: null },
+	},
+	"room-faces-2": {
+		capture: ".gui-probe-faces",
+		render: r => mount(row(2), r),
+		measure: measure("pair"),
+		expect: { hasLayoutClass: true, faceCount: 2, badge: null },
+	},
+	"room-faces-3": {
+		capture: ".gui-probe-faces",
+		render: r => mount(row(3), r),
+		measure: measure("fan"),
+		// Three in a fan needs no badge: every face is drawn.
+		expect: { hasLayoutClass: true, faceCount: 3, badge: null },
+	},
+	"room-faces-5": {
+		capture: ".gui-probe-faces",
+		render: r => mount(row(5), r),
+		measure: measure("overflow"),
+		// Four or more collapse to three faces plus the remainder. A missing
+		// badge would silently drop two members from the picture.
+		expect: { hasLayoutClass: true, faceCount: 3, badge: "+2" },
+	},
 	// A private chat's faces are BUTTONS that open that bot's own conversation.
 	// The shared stack renders them aria-hidden in a group, so this scenario is
 	// what proves the direct variant is still reachable by keyboard and named.
