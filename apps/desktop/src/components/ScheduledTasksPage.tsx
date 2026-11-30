@@ -4,6 +4,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../lib/appearance";
 import { pathBaseName, projectLabels } from "../lib/project-label";
+import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../lib/schedule-target";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
 import { Icon } from "../vendor/oc-icons";
@@ -52,6 +53,8 @@ interface CronTask {
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
 	botId?: string;
+	/** Where each run lands. Absent on an older record, which means `new`. */
+	target?: { kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
 	model?: string;
 	thinkingLevel?: "default" | "low" | "medium" | "high";
 	state: {
@@ -314,6 +317,11 @@ export function ScheduledTasksPage({
 			prompt: "",
 			cwd: "",
 			thinkingLevel: "default",
+			// A routine should build up somewhere rather than scatter across
+			// anonymous sessions nobody opens twice. The model-facing tool makes the
+			// same choice (it pins to the calling chat); the editor cannot know that
+			// chat, so it starts the task's own one.
+			target: { kind: "new_once" },
 			state: { createdAt: Date.now() },
 		});
 	}, []);
@@ -1217,6 +1225,33 @@ function CronEditor({
 							<div className="gui-widget-editor-field">
 								<span className="gui-widget-editor-label">{t("settings.scheduledCwd")}</span>
 								<CwdPicker value={draft.cwd} onChange={cwd => patch({ cwd })} />
+							</div>
+							{/* Where each run lands is a separate decision from when it runs.
+							 * A task pinned to one conversation accumulates there and the
+							 * reader can scroll back through it; `new` is for work with no
+							 * continuity. The bot case is not listed: it is a `session`
+							 * target the host resolves, not a fourth option. */}
+							<div className="gui-widget-editor-field">
+								<span className="gui-widget-editor-label">{t("settings.scheduledTarget")}</span>
+								<GuiSelect
+									className="gui-settings-select"
+									value={targetChoiceOf(draft.target)}
+									onChange={choice => {
+										const next = targetForChoice(choice as ScheduleTargetChoice, draft.target);
+										// `this_chat` with nothing to pin to is refused rather than
+										// written: a target that resolves to nothing would run
+										// somewhere the editor never showed.
+										if (!next) return;
+										patch({ target: next });
+									}}
+									options={[
+										{ value: "new_once", label: t("settings.scheduledTargetOnce") },
+										{ value: "new", label: t("settings.scheduledTargetNew") },
+										...(draft.target?.kind === "session"
+											? [{ value: "this_chat", label: t("settings.scheduledTargetSession") }]
+											: []),
+									]}
+								/>
 							</div>
 						</div>
 					</div>

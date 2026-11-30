@@ -23,6 +23,26 @@ export interface RoutineView {
 }
 
 /**
+ * The bot a task belongs to, read from `target` with the legacy field as a
+ * fallback.
+ *
+ * A task's destination is what makes it a bot's routine: `{ kind: "session",
+ * sessionId: "bot:<id>" }` is the bot case, and an older record still spells the
+ * same thing as `botId`. Both are read here so a migrated task does not silently
+ * leave the room's list, which is the failure mode a field rename invites.
+ */
+export function ownerOf(task: Record<string, unknown>): string {
+	const target = task.target as { kind?: unknown; sessionId?: unknown } | undefined;
+	if (target?.kind === "session" && typeof target.sessionId === "string") {
+		// Only the `bot:` form names a bot. A task pinned to an ordinary session is
+		// that session's work, not a bot's routine — rooms and bot settings ask
+		// "whose work is this", and a plain conversation answers "nobody's bot".
+		return target.sessionId.startsWith("bot:") ? target.sessionId.slice("bot:".length) : "";
+	}
+	return typeof task.botId === "string" ? task.botId : "";
+}
+
+/**
  * The routines a set of owners has.
  *
  * Ownership is the bot that runs the task, never the folder it stores: a bot may
@@ -34,7 +54,7 @@ export function routinesFor(tasks: readonly Record<string, unknown>[], ownerIds:
 	const owners = new Set(ownerIds);
 	const routines: RoutineView[] = [];
 	for (const task of tasks) {
-		const botId = typeof task.botId === "string" ? task.botId : "";
+		const botId = ownerOf(task);
 		if (!botId || !owners.has(botId)) continue;
 		const state = (task.state ?? {}) as { nextRunAt?: unknown };
 		routines.push({

@@ -314,6 +314,8 @@ Four places carry the destination, and each is easy to leave out on its own:
 
 The `schedule_task` tool defaults to `target: "this_chat"`: "check the queue every morning" said inside a conversation means "and tell me here", not "start a stranger conversation". `new_once` and `new` are the explicit opt-outs. The bridge therefore has to know **which conversation is asking**, so the host hands the service a lazy reader for the session id — by the time the tool runs, that session exists.
 
+The task center's editor exposes the same choice as a "Results go to" field below the working folder. It offers `new_once` and `new`, and adds `session` only for a task already pinned to one: while a task is being created the editor does not know which chat is open, so offering "this conversation" there would write a destination it cannot name. A destination picked in the editor is written through `mergeCronTask` like every other field, so it crosses the same read paths.
+
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 
 ## Guest clients
