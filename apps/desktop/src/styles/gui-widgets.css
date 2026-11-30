@@ -5674,6 +5674,29 @@
 	text-decoration: underline;
 }
 
+/* ── Disintegrate (destructive exit) ───────────────────────────────────────
+ * The dust layer is viewport-anchored and unclickable: the particles are
+ * children of a fixed full-screen box so no scroll container clips them, and
+ * the element itself is eroded by a mask the effect writes inline. Declared
+ * here rather than inline so the z-index and the `pointer-events` guarantee
+ * live in one place — a dust layer that ate clicks would be worse than no
+ * effect at all. */
+.gui-disintegrate-layer {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	pointer-events: none;
+	overflow: clip;
+}
+
+.gui-disintegrate-dust {
+	position: absolute;
+	display: block;
+	border-radius: var(--radius-full);
+	opacity: 0;
+	will-change: transform, opacity;
+}
+
 /* ── Detail panel ─────────────────────────────────────────────────────── */
 
 .gui-notification-detail {

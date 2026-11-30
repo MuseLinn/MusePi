@@ -210,6 +210,7 @@
 		"@tiptap/pm": "^3",
 		"@tiptap/react": "^3",
 		"@tiptap/starter-kit": "^3",
+		"animejs": "catalog:",
 		"chroma-js": "^3.2.0",
 		"docx": "^9.15.0",
 		"electron-updater": "6.4.1",

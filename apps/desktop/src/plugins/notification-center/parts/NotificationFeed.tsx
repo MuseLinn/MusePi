@@ -2,6 +2,7 @@ import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { disintegrate } from "../../../lib/disintegrate";
 import { notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { Icon, type IconName } from "../../../vendor/oc-icons";
@@ -307,6 +308,20 @@ export function NotificationFeed({
 	};
 
 	/**
+	 * Remove one note, letting its card turn to dust first.
+	 *
+	 * The element is passed in because only the DOM knows which box is leaving: a
+	 * stacked row's card and a plain row's card are the same node shape, while
+	 * the header above it is not. The state mutation waits for the exit, so the
+	 * card does not vanish from under the particles.
+	 */
+	const dismissWithExit = async (entry: NotificationHistoryEntry, element: HTMLElement | null): Promise<void> => {
+		const card = element?.closest<HTMLElement>(".gui-notification-card");
+		await disintegrate(card ?? element);
+		onDismiss(entry);
+	};
+
+	/**
 	 * Empty one group from its header, then fold it: the header it was pressed
 	 * on is about to unmount with the notes.
 	 */
@@ -439,7 +454,7 @@ export function NotificationFeed({
 											<button
 												type="button"
 												className="gui-notification-row-dismiss"
-												onClick={() => onDismiss(entry)}
+												onClick={event => void dismissWithExit(entry, event.currentTarget)}
 												aria-label={t("shell.notificationDelete")}
 												title={t("shell.notificationDelete")}
 											>
