@@ -597,7 +597,7 @@ export function UnifiedPluginsView({
 	const [busyId, setBusyId] = useState<string | null>(null);
 	// Search matches name, display name, id and description, case-insensitively.
 	const [query, setQuery] = useState("");
-	// 详情弹层（dsh 插件详情 parity；行点击打开,同一时刻至多一个）。
+	// 详情弹层：行点击打开，同一时刻至多一个。
 	const [detailId, setDetailId] = useState<string | null>(null);
 	// spec 安装弹层：marketplace 只覆盖已收录的包,自建/未发布的插件走这条。
 	const [installOpen, setInstallOpen] = useState(false);
@@ -692,7 +692,7 @@ export function UnifiedPluginsView({
 	// 与 ExtensionsCenter tab 计数同口径）。其余 kind（skill/tool/mcp/…）
 	// 在能力清单 tab 有完整 provider→kind→item 树，这里不重复。
 	const modules = useMemo(() => (data?.extensions ?? []).filter(isPluginLaneEntry), [data]);
-	// dsh 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
+	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	// 两个入口的官方清单不同层：能力中心只收 manage（可启停/可配置），
 	// 设置里的扩展与插件是完整库存（含只读单元与预设专用 persona）。
@@ -868,7 +868,7 @@ export function UnifiedPluginsView({
 
 	return (
 		<div className="gui-ext-plugins" data-variant={variant}>
-			{/* dsh 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
+			{/* 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
 			<div className="gui-ext-plugins-toolbar gui-liquid-glass">
 				<SearchField
 					className="gui-ext-plugins-search"
