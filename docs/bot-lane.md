@@ -291,17 +291,26 @@ There is no built-in fallback for the destination: disabling the plugin or faili
 
 ## Routines a bot runs on a schedule
 
-A scheduled task can belong to a bot: `CronTask.botId`. The distinction is not cosmetic — an unowned task fires in a fresh anonymous session bound to its `cwd`, while an owned one runs a turn in that bot's **one continuous conversation**, so a routine reads as the bot doing its own work and speaks with its name, persona, model and working folder.
+A task's **timing** and its **destination** are independent: `CronTask.schedule` decides when it fires, `CronTask.target` decides where each occurrence lands.
 
-Three places carry the owner, and each is easy to leave out on its own:
+| `target.kind` | Where each run goes |
+| --- | --- |
+| `session` | the same existing conversation — so it reads as one agent's ongoing work, and the reader can scroll back through everything the schedule has said |
+| `new_once` | one conversation on the first run, then that same one — the task accumulates without intruding on a conversation the reader started |
+| `new` | a fresh conversation every run — right for work that is genuinely independent per run |
+
+A bot's routine is the `session` case: the host resolves `botId` idempotently to that bot's **one continuous conversation**, so the routine speaks with its name, persona, model and working folder. The older `CronTask.botId` field still reads — `targetOf` resolves it to `{ kind: "session", sessionId: "bot:<id>" }`, so existing records behave exactly as before.
+
+Four places carry the destination, and each is easy to leave out on its own:
 
 | Place | What breaks without it |
 | --- | --- |
-| `mergeCronTask` (write) | a task created from the editor loses its owner |
-| `sanitizeCronTask` (read whitelist) | the owner survives the file but vanishes on the next launch — a routine silently becomes anonymous |
-| the run path | a bot-owned task sends `botId` **alone**; the host refuses a caller-supplied `cwd` beside it, so passing the task's stored folder would fail the run on its own field |
+| `mergeCronTask` (write) | a task created from the editor loses its destination and silently becomes anonymous |
+| `sanitizeCronTask` (read whitelist) | it survives the file but vanishes on the next launch |
+| `targetOf` / `createSpecOf` (read) | the runner and the validator read different things, so a migrated record and a fresh one disagree |
+| the run path | a bot target sends `botId` **alone**; the host refuses a caller-supplied `cwd` beside it, so passing the task's stored folder would fail the run on its own field |
 
-The `schedule_task` tool bridge carries the requesting session's bot too, so "check the queue every morning" said inside a bot's conversation creates that bot's routine rather than an anonymous one.
+The `schedule_task` tool defaults to `target: "this_chat"`: "check the queue every morning" said inside a conversation means "and tell me here", not "start a stranger conversation". `new_once` and `new` are the explicit opt-outs. The bridge therefore has to know **which conversation is asking**, so the host hands the service a lazy reader for the session id — by the time the tool runs, that session exists.
 
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 

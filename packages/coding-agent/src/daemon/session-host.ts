@@ -1222,8 +1222,19 @@ export class DaemonSessionHost {
 	 *  It also receives the bot the session belongs to, when it has one: a task
 	 *  scheduled from a bot's own conversation is that bot's routine, and one
 	 *  created without that attribution would fire as an anonymous session. */
-	#scheduledTaskProvider: ((sessionCwd: string, botId?: string) => ScheduledTaskHandle) | null = null;
-	setScheduledTaskProvider(provider: (sessionCwd: string, botId?: string) => ScheduledTaskHandle): void {
+	/** The provider is told WHICH conversation is asking, because a task's
+	 *  destination may be that conversation itself (`schedule_task` in a chat
+	 *  should report back to the chat that created it). */
+	#scheduledTaskProvider:
+		| ((sessionCwd: string, botId?: string, currentSessionId?: () => string | undefined) => ScheduledTaskHandle)
+		| null = null;
+	setScheduledTaskProvider(
+		provider: (
+			sessionCwd: string,
+			botId?: string,
+			currentSessionId?: () => string | undefined,
+		) => ScheduledTaskHandle,
+	): void {
 		this.#scheduledTaskProvider = provider;
 	}
 	/** Same injection chain as scheduled tasks: the daemon owns the plugin
@@ -1760,6 +1771,10 @@ export class DaemonSessionHost {
 		// per-session stream fan-out routes them here only. session.create
 		// mints the id inside createAgentSession, so bind it after adoption.
 		const sessionBus = new SessionScopedEventBus(this.#eventBus, "");
+		// The live session does not exist yet when the tool handle is built, so the
+		// handle reads it lazily: a schedule created in this chat reports back here.
+		const liveRef: { current?: { sessionId: string } } = {};
+
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd,
@@ -1784,7 +1799,11 @@ export class DaemonSessionHost {
 					...this.#pluginManagerTools(cwd),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(cwd, params.botId) ?? undefined,
+				// The live session does not exist yet at this point, so it is handed over
+				// as a reader: a schedule created in this chat reports back to it, and
+				// the id is only needed when the tool actually runs.
+				scheduledTasks:
+					this.#scheduledTaskProvider?.(cwd, params.botId, () => liveRef.current?.sessionId) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(cwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);
@@ -1818,6 +1837,7 @@ export class DaemonSessionHost {
 			pauseGate,
 			result.setConnectorRequests,
 		);
+		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
 		// Extension-contributed settings (registerSetting): merge every loaded
 		// extension's settings into the host-level cache AND the live session
@@ -2223,7 +2243,7 @@ export class DaemonSessionHost {
 					...this.#pluginManagerTools(cwd),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd) ?? undefined,
+				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd, undefined, () => sessionId) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(resumeCwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);

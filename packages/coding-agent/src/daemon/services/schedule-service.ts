@@ -8,12 +8,15 @@ import {
 	type CronStatus,
 	type CronTask,
 	computeNextRun,
+	createSpecOf,
 	loadCronRuns,
 	loadCronTasks,
 	mergeCronTask,
 	nextCronScheduleRuns,
+	type ScheduleTarget,
 	saveCronRuns,
 	saveCronTasks,
+	targetOf,
 	validateCronSchedule,
 	validateCronTask,
 } from "../crons";
@@ -130,6 +133,57 @@ export class ScheduleService implements DaemonService {
 		}
 	}
 
+	/**
+	 * The conversation this occurrence runs in, honouring the task's target.
+	 *
+	 * `session` reuses a conversation the reader may already be working in, so
+	 * an occurrence adds a turn rather than appearing from nowhere. `new_once`
+	 * mints one and records it on the target, so later occurrences return to the
+	 * same thread. `new` opens a fresh conversation each run — the original
+	 * behaviour, kept because some work genuinely has no continuity.
+	 *
+	 * A bot target is the `session` kind over that bot's one continuous
+	 * conversation: the host resolves `botId` idempotently, which is the contract
+	 * the bot lane relies on.
+	 */
+	async #sessionFor(task: CronTask): Promise<{ sessionId: string }> {
+		const target = targetOf(task);
+		const spec = createSpecOf(task);
+		const create = async (): Promise<{ sessionId: string }> =>
+			await this.#deps.createSession({
+				...(spec.cwd ? { cwd: spec.cwd } : {}),
+				...(spec.model ? { modelPattern: spec.model } : {}),
+				...(spec.thinkingLevel && spec.thinkingLevel !== "default"
+					? { thinkingLevel: spec.thinkingLevel as unknown as ConfiguredThinkingLevel }
+					: {}),
+				...(spec.botId ? { botId: spec.botId } : {}),
+			});
+
+		if (target.kind === "session") {
+			// `bot:` prefixes the legacy owner form; the host resolves a bot to its
+			// one continuous conversation, so no session id is required here.
+			if (target.sessionId.startsWith("bot:")) return await create();
+			// A named conversation that is still alive is reused as it is. If it is
+			// gone (closed, deleted), a run must not silently become a new thread the
+			// reader never sees — fall back to creating one and record that.
+			if (this.#deps.get(target.sessionId)) return { sessionId: target.sessionId };
+			return await create();
+		}
+
+		if (target.kind === "new_once") {
+			if (target.createdSessionId && this.#deps.get(target.createdSessionId)) {
+				return { sessionId: target.createdSessionId };
+			}
+			const created = await create();
+			// Record it on the task so every later occurrence returns here.
+			task.target = { kind: "new_once", createdSessionId: created.sessionId };
+			saveCronTasks(this.#cronTasks);
+			return created;
+		}
+
+		return await create();
+	}
+
 	/** Execute one scheduled task in a fresh session bound to its cwd. */
 	async #cronRun(task: CronTask): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
@@ -156,17 +210,7 @@ export class ScheduleService implements DaemonService {
 			// `botId` because the host refuses them there — the identity owns the
 			// workspace, the preset and the model — so a task that named a bot
 			// would otherwise fail on its own stored `cwd`.
-			const { sessionId } = task.botId
-				? await this.#deps.createSession({ botId: task.botId })
-				: await this.#deps.createSession({
-						cwd: task.cwd || undefined,
-						modelPattern: task.model || undefined,
-						thinkingLevel:
-							task.thinkingLevel && task.thinkingLevel !== "default"
-								? (task.thinkingLevel as unknown as ConfiguredThinkingLevel)
-								: undefined,
-					});
-			live = this.#deps.get(sessionId);
+			const { sessionId } = await this.#sessionFor(task);
 			if (!live) throw new Error("session not adopted");
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
@@ -231,7 +275,7 @@ export class ScheduleService implements DaemonService {
 	/** Bridge handed to the `schedule_task` tool on every session create.
 	 *  `sessionCwd` is that session's workspace, which owns every `cwd` this
 	 *  handle defaults — never the daemon's own launch directory (issue #30). */
-	taskHandle(sessionCwd: string, botId?: string): ScheduledTaskHandle {
+	taskHandle(sessionCwd: string, botId?: string, currentSessionId?: () => string | undefined): ScheduledTaskHandle {
 		// Resolve once, cross-platform-normalised: the GUI records projects
 		// with native separators, so a task stored as `D:/x` would never
 		// group under `D:\x` (issue #30, part 2).
@@ -244,6 +288,20 @@ export class ScheduleService implements DaemonService {
 		};
 		return {
 			upsert: async input => {
+				// A task created from a chat reports back to that chat by default: the
+				// obvious reading of "every day at 22:00" said to an agent is "and tell
+				// me here", not "start a stranger conversation". `new_once`/`new` are
+				// the explicit opt-outs.
+				const choice = input.target ?? "this_chat";
+				const callingSessionId = currentSessionId?.();
+				const target: ScheduleTarget | undefined =
+					choice === "this_chat"
+						? callingSessionId
+							? { kind: "session", sessionId: callingSessionId }
+							: botId
+								? { kind: "session", sessionId: `bot:${botId}` }
+								: undefined
+						: { kind: choice };
 				const candidate = {
 					id: input.id ?? "",
 					name: input.name,
@@ -255,6 +313,7 @@ export class ScheduleService implements DaemonService {
 					// routine. Without the owner it would fire in a fresh anonymous
 					// session, which is the thing this attribution exists to avoid.
 					...(botId ? { botId } : {}),
+					...(target ? { target } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
 					state: { createdAt: Date.now() },
