@@ -314,6 +314,24 @@ export async function pickDirectory(): Promise<string | null> {
 }
 
 /**
+ * Native file picker for a PAGE's own purpose (the bot import).
+ *
+ * Not `pickUploadFiles`: that one belongs to the managed browser's upload
+ * handshake and refuses unless a card is already waiting. Returns absolute
+ * paths, or an empty list when dismissed or when running outside Electron.
+ */
+export async function pickFile(input: { accept?: string[]; multiple?: boolean }): Promise<string[]> {
+	if (!isElectron()) return [];
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		const result = await electronAPI.openFiles?.(input);
+		return Array.isArray(result) ? result : [];
+	} catch {
+		return [];
+	}
+}
+
+/**
  * Native file picker for the in-app upload card. `accept` comes from the
  * page's input so the OS dialog filters the same types; the returned paths are
  * absolute (empty when canceled or running in a browser).

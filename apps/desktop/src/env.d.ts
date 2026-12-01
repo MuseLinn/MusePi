@@ -68,6 +68,9 @@ interface Window {
 			errors: string[];
 		}): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
 		openDirectory(): Promise<string | null>;
+		/** Native file picker for a page's own purpose; absolute paths, empty
+		 *  when dismissed. */
+		openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;
 		/** Relocate the app data root; resolves { ok:true, root } | { ok:false, error }. */
 		dataRootApply(picked: string): Promise<{ ok: true; root: string } | { ok: false; error: string }>;
 		copyText(text: string): Promise<boolean>;

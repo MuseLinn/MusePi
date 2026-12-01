@@ -44,6 +44,7 @@
  * surface that only edits `bot.json`.
  */
 import { getAgentDir } from "@musepi/pi-utils";
+import type { SessionPresencePhase } from "@musepi/pi-wire";
 import {
 	type BotFlags,
 	type BotIdentity,
@@ -71,8 +72,15 @@ export interface BotServiceDeps {
 	 *  rule, not a second check here. */
 	deleteSession(sessionId: string): Promise<void>;
 	/** One-line activity for the panel's rows: the bot's last message, or what
-	 *  its session is doing right now. Absent = the list shows no preview. */
-	botActivity?(botId: string): { text: string; working: boolean; updatedAt: number } | null;
+	 *  its session is doing right now. Absent = the list shows no preview.
+	 *
+	 *  `phase` and `tool` are the session's own presence, carried through
+	 *  unchanged: the row's face draws a different expression for "calling a
+	 *  tool" than for "waiting on your approval", and a boolean would have
+	 *  thrown that away at the one place it is authoritative. */
+	botActivity?(
+		botId: string,
+	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -84,7 +92,13 @@ const IDENTITY_ONLY: BotServiceDeps = {
 
 /** One row of the panel: the identity plus what it last did. */
 export interface BotListView extends BotIdentity {
-	activity: { text: string; working: boolean; updatedAt: number } | null;
+	activity: {
+		text: string;
+		working: boolean;
+		phase: SessionPresencePhase;
+		tool: string | null;
+		updatedAt: number;
+	} | null;
 	/**
 	 * One line of what the bot is for, taken from its identity note.
 	 *

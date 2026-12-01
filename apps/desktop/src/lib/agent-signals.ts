@@ -288,3 +288,51 @@ export function agentSignalsFromSnapshot(
 		justFinished: extras.justFinished,
 	};
 }
+
+/**
+ * Project the daemon's public presence contract onto the shared signals.
+ *
+ * The bot lane's rows hold a `SessionPresence`, not a full GUI snapshot: it is
+ * the only live state the daemon sends for a bot whose session this window does
+ * not stream. The richer avatar presets (Aora) answer from `AgentSignals`, so
+ * without this bridge they would fall back to the seven-state orb vocabulary and
+ * a bot parked on an approval would look exactly like one that is merely busy.
+ *
+ * Only the presence's own facts are projected — the phase, the active tool name
+ * and the two attention counts. Anything a snapshot would add (transcript,
+ * subagents, context, queue) is genuinely unknown here, and inventing a default
+ * would make the face claim something the daemon never said.
+ */
+export function agentSignalsFromPresence(
+	presence:
+		| {
+				phase?: string;
+				working?: boolean;
+				paused?: boolean;
+				activeTool?: string | null;
+				pendingApprovals?: number;
+				pendingQuestions?: number;
+		  }
+		| null
+		| undefined,
+	extras: AgentSignalExtras = {},
+): AgentSignals {
+	if (!presence) return { ...extras, phase: "idle", idleMs: 0 };
+	const approvals = presence.pendingApprovals ?? 0;
+	const questions = presence.pendingQuestions ?? 0;
+	const tool = presence.activeTool ?? null;
+	// The daemon's phase name and this module's are the same words for the same
+	// states; the cast is the contract, not a guess.
+	const phase = (presence.phase ?? "idle") as AgentPhase;
+	return {
+		...extras,
+		phase,
+		activity: tool ? activityVerbForTool(tool) : undefined,
+		toolName: tool,
+		approvals,
+		questions: extras.questions ?? questions,
+		awaitingInput: presence.paused === true || questions > 0,
+		working: presence.working === true,
+		streaming: phase === "streaming",
+	};
+}

@@ -13,11 +13,14 @@ import { PromptProvider } from "../src/lib/prompt-dialog";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
 import BotLanePanel, {
+	botFaceSignals,
+	botFaceState,
 	createBot,
 	dropPinChange,
 	duplicateBot,
 	hasUnread,
 	hasUnreadRoom,
+	identityFromImport,
 	pinFirst,
 	renameBot,
 	rowSubtitle,
@@ -588,6 +591,38 @@ describe("a row's second line", () => {
 		expect(rowSubtitle({ activity: null, purpose: "keeps notes" })).toBe("keeps notes");
 		// Nothing at all: empty, so the caller decides what to say.
 		expect(rowSubtitle({ activity: null })).toBe("");
+	});
+});
+
+describe("a row's face", () => {
+	// The mapping is the contract: a bot parked on an approval must not look
+	// like one that is simply busy, and an idle bot must not look like it is
+	// working. Asserted per phase rather than through one example, because a
+	// silent fallthrough to the default would look plausible in every case.
+	it("turns the daemon's phase into the orb that means the same thing", () => {
+		const face = (phase: string | undefined, working = false) =>
+			botFaceState({ text: "", working, phase, updatedAt: 1 });
+		expect(face("awaiting-approval", true)).toBe("waiting");
+		expect(face("awaiting-input", true)).toBe("waiting");
+		expect(face("paused", false)).toBe("waiting");
+		expect(face("streaming", true)).toBe("composing");
+		expect(face("tool", true)).toBe("searching");
+		expect(face("thinking", true)).toBe("working");
+		expect(face("idle", false)).toBe("listening");
+		// Rows from a daemon that predates `phase` fall back on the boolean.
+		expect(face(undefined, true)).toBe("working");
+		expect(face(undefined, false)).toBe("listening");
+	});
+
+	it("gives the richer presets the phase and the running tool", () => {
+		// Aora answers from signals, not from the seven-state orb: losing the
+		// tool name here would make every tool look like plain work.
+		const signals = botFaceSignals({ text: "x", working: true, phase: "tool", tool: "grep", updatedAt: 1 });
+		expect(signals.phase).toBe("tool");
+		expect(signals.activity).toBe("searching");
+		expect(signals.toolName).toBe("grep");
+		// A row with nothing to report is idle, not "unknown".
+		expect(botFaceSignals(null).phase).toBe("idle");
 	});
 });
 
@@ -1358,6 +1393,39 @@ describe("first run", () => {
 		expect(first.querySelector(".gui-bot-first-title")?.textContent).toBe(t("agents.botsFirstTitle"));
 		expect(first.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
 		expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
+		// The two secondary routes are the ones that CAN work with zero bots:
+		// 高级 opens the form, 从文件导入 reads a file. 新建群聊 used to sit here
+		// and could only ever refuse — nothing exists to put in a room.
+		expect(first.querySelector("[data-bot-action='create-advanced']") !== null).toBe(true);
+		expect(first.querySelector("[data-bot-action='import']") !== null).toBe(true);
+		expect(first.querySelector("[data-bot-action='create-group']") === null).toBe(true);
+	});
+});
+
+describe("bot import", () => {
+	// The id is minted, never taken from the file: importing a bot from another
+	// profile must not overwrite a bot that already exists here.
+	it("mints a free id and keeps only the fields an identity has", () => {
+		const { id, identity } = identityFromImport(
+			{
+				id: "hagen",
+				name: "Hagen·统筹",
+				model: "magpie/group/deepseek",
+				pinned: true,
+				main: true,
+				junk: "drop me",
+			},
+			["hagen"],
+		);
+		expect(id).not.toBe("hagen");
+		expect(identity).toEqual({ name: "Hagen·统筹", model: "magpie/group/deepseek", pinned: true });
+	});
+
+	it("accepts a wrapped export and refuses a file with no identity", () => {
+		expect(identityFromImport({ bot: { name: "Wrapped" } }, []).identity).toEqual({ name: "Wrapped" });
+		expect(() => identityFromImport({ model: "x" }, [])).toThrow();
+		expect(() => identityFromImport([1, 2], [])).toThrow();
+		expect(() => identityFromImport(null, [])).toThrow();
 	});
 });
 

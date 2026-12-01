@@ -12,10 +12,13 @@ import {
 } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { pushActionToast } from "../../lib/action-toast";
+import { type AgentSignals, agentSignalsFromPresence } from "../../lib/agent-signals";
+import { pickFile } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
+import type { OrbState } from "../../vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setMainBot } from "./flags";
 import { RoomSettingsPane } from "./room-settings";
@@ -67,12 +70,71 @@ function faceTransitionName(id: string): CSSProperties {
 
 /** One row as the daemon sends it: the identity plus what it last did. */
 export interface BotRow extends BotIdentity {
-	/** The bot's last reply, or null when it has never spoken and is idle. */
-	activity?: { text: string; working: boolean; updatedAt: number } | null;
+	/** The bot's last reply, or null when it has never spoken and is idle.
+	 *
+	 *  `phase` is the daemon's own presence phase (`session-presence.ts`) —
+	 *  the same vocabulary `session.list` serves. The row's face draws it, so
+	 *  "calling a tool" and "waiting for your approval" must not collapse into
+	 *  one boolean here: that is the only place the distinction would be lost.
+	 *  Absent on rows from a daemon that predates the field. */
+	activity?: { text: string; working: boolean; phase?: string; tool?: string | null; updatedAt: number } | null;
 	/** One line of what it is for, from its identity note. The second line of
 	 *  a row that has nothing to report: a bot that has never spoken should say
 	 *  what it does, not that it has said nothing. */
 	purpose?: string;
+}
+
+/**
+ * A row's face, from the phase the daemon reported.
+ *
+ * Two vocabularies, one rule each, because two renderers read it:
+ *  - the orb responds to seven — map the phase onto the orb that means the
+ *    same thing (`waiting` for a bot parked on the person, `searching` for a
+ *    tool that reads, `composing` for a reply being written);
+ *  - Aora answers from the full signals contract, which carries the phase and
+ *    the tool name unchanged, so it can say far more.
+ *
+ * Kept here rather than inline in the markup so a test can assert the mapping
+ * instead of trusting it: a face that silently stopped reflecting the phase
+ * looks exactly like a face that is working.
+ */
+export function botFaceState(activity: BotRow["activity"]): OrbState {
+	const phase = activity?.phase;
+	switch (phase) {
+		case "awaiting-approval":
+		case "awaiting-input":
+		case "paused":
+			return "waiting";
+		case "error":
+			return "solving";
+		case "streaming":
+		case "compacting":
+		case "finalizing":
+			return "composing";
+		case "tool":
+			return "searching";
+		case "thinking":
+		case "starting":
+			return "working";
+		default:
+			return activity?.working === true ? "working" : "listening";
+	}
+}
+
+/** The signals the richer presets render from — the same mapping the chat
+ *  header uses for a live session, fed from the row's presence instead. */
+export function botFaceSignals(activity: BotRow["activity"]): AgentSignals {
+	return agentSignalsFromPresence(
+		activity
+			? {
+					phase: activity.phase,
+					working: activity.working,
+					pendingApprovals: 0,
+					pendingQuestions: 0,
+					activeTool: activity.tool ?? null,
+				}
+			: null,
+	);
 }
 
 /** Where a client records the last time it looked at an owner's timeline. The
@@ -203,16 +265,79 @@ export async function renameBot(rpc: BotRpc, botId: string, name: string): Promi
 export async function createBot(rpc: BotRpc, name: string, taken: readonly string[]): Promise<string> {
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("A bot needs a name.");
+	const id = freeBotId(trimmed, taken);
+	await rpc.request("bot.upsert", { id, name: trimmed });
+	return id;
+}
+
+/** Slug a name into a free id, suffixing until it does not collide.
+ *
+ *  One rule for both entry points: a created bot and an imported one must land
+ *  on the same id grammar, or an import could mint a bot the create path would
+ *  have refused. */
+function freeBotId(name: string, taken: readonly string[]): string {
 	const base =
-		trimmed
+		name
 			.toLowerCase()
 			.replace(/[^a-z0-9._-]+/g, "-")
 			.replace(/^[.-]+|-+$/g, "")
 			.slice(0, 40) || "bot";
 	let id = base;
 	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
-	await rpc.request("bot.upsert", { id, name: trimmed });
 	return id;
+}
+
+/** The fields an imported file may set. Everything else is dropped: a file is
+ *  input, and an identity carries exactly what `bot.upsert` accepts. */
+const IMPORTABLE: ReadonlySet<string> = new Set([
+	"name",
+	"avatar",
+	"color",
+	"preset",
+	"model",
+	"workspace",
+	"pinned",
+	"hidden",
+]);
+
+/**
+ * A bot identity read from a file, ready to be written.
+ *
+ * Accepts either a bare identity (`{ name, model, … }`, what 导出 would write)
+ * or the whole `bot.upsert` request, so a hand-written file and an exported one
+ * both work. The id is not taken from the file: an imported identity must not
+ * be able to overwrite an existing bot, and the file's id may be from another
+ * profile — a fresh slug from the name is the safe reading of "import".
+ *
+ * `main` is deliberately not importable: there is at most one, and a file
+ * claiming it would silently re-order somebody's fleet.
+ */
+export function identityFromImport(
+	raw: unknown,
+	taken: readonly string[],
+): { id: string; identity: Record<string, unknown> } {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+		throw new Error("The file does not contain a bot.");
+	const source = raw as Record<string, unknown>;
+	// Tolerate a wrapped export: `{ bot: {...} }`.
+	const record =
+		source.bot !== null && typeof source.bot === "object" && !Array.isArray(source.bot)
+			? (source.bot as Record<string, unknown>)
+			: source;
+	const name = typeof record.name === "string" ? record.name.trim() : "";
+	if (!name) throw new Error("The file has no bot name.");
+	const identity: Record<string, unknown> = { name };
+	for (const key of IMPORTABLE) {
+		const value = record[key];
+		// Only the declared shapes: a `model: 42` would be accepted by JSON and
+		// then dropped by the store's own read-back, which reads as "imported".
+		if (key === "pinned" || key === "hidden") {
+			if (typeof value === "boolean") identity[key] = value;
+			continue;
+		}
+		if (typeof value === "string" && value.trim()) identity[key] = value.trim();
+	}
+	return { id: freeBotId(name, taken), identity };
 }
 
 /**
@@ -882,6 +1007,62 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 	}, [rpc, bots, busy, prompt, onOpenSession]);
 
+	/** Create a bot whose identity comes from the person's own fields.
+	 *
+	 *  The quick path (`create`) asks for a name and nothing else; this one
+	 *  opens the settings form on a fresh identity, so the model, preset and
+	 *  folder can be chosen before the first turn instead of after. The write
+	 *  happens through the same dialog every later edit uses. */
+	const createAdvanced = useCallback((): void => {
+		if (rpc === null || rpc === undefined || busy) return;
+		const draft = {
+			id: freeBotId(
+				suggestBotName(bots ?? []),
+				(bots ?? []).map(bot => bot.id),
+			),
+			name: suggestBotName(bots ?? []),
+		} satisfies BotIdentity;
+		setSettingsFor(draft);
+	}, [rpc, bots, busy]);
+
+	/**
+	 * Bring a bot in from a file.
+	 *
+	 * The reference's second route on the first-run screen. The file is the
+	 * person's own export or a hand-written identity; its id is not trusted (a
+	 * file from another profile would collide), so one is minted from the name.
+	 * Reading goes through `fs.read`, which is the daemon's own bounded text
+	 * read — the picker only chooses the path.
+	 */
+	const importBot = useCallback(async (): Promise<void> => {
+		if (rpc === null || rpc === undefined || busy) return;
+		const picked = await pickFile({ accept: ["json"], multiple: false });
+		const file = picked[0];
+		if (!file) return;
+		setBusy(true);
+		try {
+			const res = await rpc.request<{ content: string | null }>("fs.read", { path: file });
+			if (res?.content === null || res?.content === undefined) throw new Error(t("agents.botsImportUnreadable"));
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(res.content);
+			} catch {
+				throw new Error(t("agents.botsImportNotJson"));
+			}
+			const { id, identity } = identityFromImport(
+				parsed,
+				(bots ?? []).map(bot => bot.id),
+			);
+			await rpc.request("bot.upsert", { id, ...identity });
+			setReloadToken(token => token + 1);
+			setSelectedId(id);
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsImportFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bots, busy]);
+
 	/**
 	 * Create a room over every bot the lane currently shows, named after them.
 	 *
@@ -1054,18 +1235,22 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							className="gui-bot-first-link"
 							data-bot-action="create-advanced"
 							disabled={rpc === null || rpc === undefined || busy}
-							onClick={() => void create()}
+							onClick={() => void createAdvanced()}
 						>
 							{t("agents.botsFirstAdvanced")}
 						</button>
+						{/* Not 新建群聊: a room needs two members, and this screen
+						 *  exists precisely because there are none yet — the offer
+						 *  could only ever fail. The reference puts 从文件导入 here
+						 *  instead, the other way to get a first bot. */}
 						<button
 							type="button"
 							className="gui-bot-first-link"
-							data-bot-action="create-group"
+							data-bot-action="import"
 							disabled={rpc === null || rpc === undefined || busy}
-							onClick={() => openCreateGroup()}
+							onClick={() => void importBot()}
 						>
-							{t("agents.groupsCreate")}
+							{t("agents.botsImport")}
 						</button>
 					</div>
 					<div className="gui-bot-first-hint">{t("agents.botsFirstMain")}</div>
@@ -1129,7 +1314,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						>
 							<span className="gui-bot-tile-face" data-bot-face={bot.id} style={faceTransitionName(bot.id)}>
 								<AgentAvatar
-									state={bot.activity?.working === true ? "working" : "listening"}
+									state={botFaceState(bot.activity)}
+									signals={botFaceSignals(bot.activity)}
 									size={64}
 									seed={bot.id}
 								/>
@@ -1171,7 +1357,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
 							<span className="gui-bot-tile-face">
 								<AgentAvatar
-									state={drag.activity?.working === true ? "working" : "listening"}
+									state={botFaceState(drag.activity)}
+									signals={botFaceSignals(drag.activity)}
 									size={64}
 									seed={drag.id}
 								/>
@@ -1354,7 +1541,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								aria-hidden="true"
 							>
 								<AgentAvatar
-									state={bot.activity?.working === true ? "working" : "listening"}
+									state={botFaceState(bot.activity)}
+									signals={botFaceSignals(bot.activity)}
 									size={32}
 									seed={bot.id}
 								/>

@@ -31,6 +31,10 @@ export const EXTENSION_HOST_MODULES = [
 	{ key: "prompt-dialog", path: "lib/prompt-dialog" },
 	{ key: "managed-browser-host", path: "lib/managed-browser-host" },
 	{ key: "action-toast", path: "lib/action-toast" },
+	/** The preload bridge. A compiled panel that opens a native picker must use
+	 *  the shell's one Electron API object, not a bundled copy that assumes a
+	 *  different preload surface. */
+	{ key: "electron", path: "lib/electron" },
 	{ key: "file-workspace", path: "lib/file-workspace" },
 	{ key: "floating-menu", path: "lib/use-floating-menu" },
 	{ key: "update-ux", path: "lib/update-ux" },
@@ -47,6 +51,11 @@ export const EXTENSION_HOST_MODULES = [
 	 *  component the chat uses, or a bot's expression in the lane would not
 	 *  follow its state in the conversation. */
 	{ key: "agent-avatar", path: "components/AgentAvatar" },
+	/** The presence contract those avatars read. `AgentSignals` is the one
+	 *  vocabulary every renderer projects from, so a lane deriving it must bind
+	 *  this module rather than carry a second copy of the same projection —
+	 *  two copies would be two answers to "what does `tool` mean". */
+	{ key: "agent-signals", path: "lib/agent-signals" },
 	/** Shared-element transitions: a compiled panel that morphs an element must
 	 *  run through the shell's one suppression and lifecycle helper, not a
 	 *  bundled copy that fights it. */

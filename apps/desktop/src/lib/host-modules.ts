@@ -6,7 +6,9 @@ import * as avatars from "../components/avatar-presets";
 import * as dialogFrame from "../components/DialogFrame";
 import * as scrollbarSkins from "../plugins/ui-theme/skins";
 import * as actionToast from "./action-toast";
+import * as agentSignals from "./agent-signals";
 import * as capabilityNav from "./capability-nav";
+import * as electron from "./electron";
 import * as fileWorkspace from "./file-workspace";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
@@ -45,6 +47,8 @@ const hostModules = {
 	tooltips: tooltips,
 	avatars,
 	"agent-avatar": agentAvatar,
+	"agent-signals": agentSignals,
+	electron: electron,
 	"view-transition": viewTransition,
 	"dialog-frame": dialogFrame,
 	"monaco-runtime": monacoRuntime,

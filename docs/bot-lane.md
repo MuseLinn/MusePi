@@ -309,6 +309,10 @@ The create action sits in the panel's head beside New bot. It had no entry at al
 
 **The first run** is the lane's only chance to explain itself, so the empty state is not just "no bots": it says what a bot is, that it never joins a project's session group, and that the first one becomes the default, then offers the create action. The reference clients front this with a multi-screen onboarding; that flow belongs to the app's first launch, not to a lane.
 
+The two secondary routes are the ones that can actually work with zero bots: **Advanced** opens the settings form on a fresh identity, so the model, preset and folder are chosen before the first turn, and **Import from file** reads a bot the person already has. **New room** used to sit here and could only ever refuse — a room needs two members, and the screen exists because there are none — so it is gone from this state; the head's create action appears with the first bot.
+
+**Import** takes a bot's identity from a JSON file: either a bare identity (`{ name, model, … }`) or a whole `{ bot: { … } }` export. The id is never taken from the file — a file from another profile would otherwise overwrite a bot that already exists here — so one is minted from the name by the same slug rule the create path uses. `main` is not importable for the same reason there is only ever one. Only the fields an identity actually holds survive, and only in their declared types: a value the store would silently drop on read-back must not come out of an import looking accepted.
+
 There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
 
 ## Routines a bot runs on a schedule

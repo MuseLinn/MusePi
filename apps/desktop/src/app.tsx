@@ -3472,6 +3472,21 @@ function AppInner(): ReactNode {
 		},
 		[openSession],
 	);
+	/** A lane opening one of its own conversations leaves the lane first.
+	 *
+	 *  The lane's panel is a destination, and the conversation is the workbench:
+	 *  staying on the destination would swap the transcript in behind a docked
+	 *  lane and leave the rail claiming the lane is current while the column
+	 *  shows a session. Handing the opener the same path the sidebar uses keeps
+	 *  one definition of "open a session".
+	 */
+	const openSessionFromLane = useCallback(
+		(sessionId: string): void => {
+			setContributedDestinationId(null);
+			selectSession(sessionId);
+		},
+		[selectSession],
+	);
 	// Mini-chat: pop the row's session into the
 	// picture-in-picture mini window; on non-Electron hosts (browser dev)
 	// openMiniChat resolves false and we fall back to opening it in place.
@@ -5896,7 +5911,7 @@ function AppInner(): ReactNode {
 								// OPEN it: without this a lane like the bot column could only
 								// tell the user to go find the session. The host owns session
 								// switching, so it hands the pane the same opener the sidebar uses.
-								onOpenSession={sessionId => selectSession(sessionId)}
+								onOpenSession={openSessionFromLane}
 							/>
 						) : null}
 					</div>
@@ -6094,13 +6109,21 @@ function AppInner(): ReactNode {
 									// 关闭时看到的是「外壳模糊淡出 → 聊天列出现」,不是交叉淡入;
 									// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
 									// 内容布局,得不偿失。
+									// A contributed destination OWNS the column: its lane is the
+									// whole point of selecting it, so the workbench welcome /
+									// session surface must not stay behind the panel. The
+									// earlier predicate only listed the built-in pages, so a
+									// plugin lane docked its panel while the chat column kept
+									// the welcome composer — the one screen that reads as
+									// "nothing happened".
 									const chatKeeperHidden =
 										settingsOpen ||
 										boardOpen ||
 										scheduledOpen ||
 										capabilityOpen ||
 										prBoardOpen ||
-										notificationsOpen;
+										notificationsOpen ||
+										contributedDestinationId !== null;
 									return (
 										<>
 											<div

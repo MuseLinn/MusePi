@@ -35,6 +35,7 @@ import {
 	type SessionEntry,
 	type SessionKind,
 	type SessionOwner,
+	type SessionPresencePhase,
 	type SessionProjectionSnapshot,
 	type WireMessage,
 } from "@musepi/pi-wire";
@@ -83,6 +84,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
+import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
 import { workspaceKindOf } from "./workspace-session-kind";
 
@@ -1903,13 +1905,21 @@ export class DaemonSessionHost {
 	 * conversation cannot disagree. The LAST assistant message is the answer to
 	 * "what did it say"; a live turn has none yet, so it reports the working
 	 * state instead of an older reply that would read as stale.
+	 *
+	 * The phase comes from {@link deriveSessionPresence}, the same derivation
+	 * `session.list` and `session.presence` serve. The row's face draws the
+	 * session's real state — a bot parked on an approval must not animate like
+	 * one that is simply thinking — and having a second rule here is how the
+	 * two would drift apart.
 	 */
-	botActivity(botId: string): { text: string; working: boolean; updatedAt: number } | null {
+	botActivity(
+		botId: string,
+	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null {
 		const sessionId = this.findBotSession(botId);
 		if (!sessionId) return null;
 		const live = this.#sessions.get(sessionId);
-		const agentSession = live?.agentSession as { isStreaming?: boolean } | undefined;
-		const working = live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false);
+		const presence = deriveSessionPresence(live, { sessionId, updatedAt: new Date().toISOString() });
+		const working = presence.working;
 		const messages = this.#store.messagesFor(sessionId, 20, true);
 		let text = "";
 		let updatedAt = 0;
@@ -1923,7 +1933,13 @@ export class DaemonSessionHost {
 			break;
 		}
 		if (!text && !working) return null;
-		return { text: text.slice(0, 120), working, updatedAt };
+		return {
+			text: text.slice(0, 120),
+			working,
+			phase: presence.phase,
+			tool: presence.activeTool,
+			updatedAt,
+		};
 	}
 
 	findBotSession(botId: string): string | null {
