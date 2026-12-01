@@ -43,8 +43,10 @@ HarmonyOS 工具链，二者其一即可：
 
 ### 已验证 / 未验证
 
-- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 33 MB，rawfile 里带整份 web bundle），
-  ArkTS 零 error 零 warn。
+- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 35–36 MB，rawfile 里带整份 web bundle），
+  ArkTS 零 error 零 warn。这条命令会**先重建 `packages/client-core`** 再同步 rawfile：
+  它此前假设 `dist` 已是最新，于是打包时静默带上一版 bundle（实测 rawfile 里是上一版的
+  `bc5e1v6g.js`，而 dist 早已是 `1n6eqzjn.js`）——包能装能跑，只是跑的是旧代码。
 - ✅ 签名：`devecocli signature generate --type debug` 生成材料（存在 `~/.ohos/config/`，不入库），
   构建产出 `entry-default-signed.hap`。签名配置是**本机绑定**的，所以 `build-profile.json5`
   里的 `signingConfigs` 保持为空——自己出签名包前跑一次上面那条命令即可（材料会复用）。

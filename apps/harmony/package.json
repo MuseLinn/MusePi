@@ -6,6 +6,6 @@
 	"type": "module",
 	"scripts": {
 		"copy:web": "node scripts/copy-web-assets.js",
-		"build:hap": "node scripts/copy-web-assets.js && node scripts/build-hap.mjs"
+		"build:hap": "bun run --cwd ../../packages/client-core build && node scripts/copy-web-assets.js && node scripts/build-hap.mjs"
 	}
 }
