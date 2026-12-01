@@ -84,6 +84,12 @@ describe("bot session create", () => {
 		expect(fs.existsSync(workspace)).toBe(true);
 		expect(host.get(first.sessionId)?.cwd).toBe(workspace);
 
+		// The session's memory is the BOT's, not the folder's: two bots whose
+		// workspaces happen to be the same directory must not answer from one
+		// store. The scope rides the session, and the memory backend reads it
+		// when it derives the bank.
+		expect(host.get(first.sessionId)?.agentSession.getMemoryScope()).toBe("bot:marvin");
+
 		// The create path's persistHeaderPatch must land the lane in the stored
 		// HEADER as well as the column; a later streaming persist replays a
 		// header without kind/owner and re-injects them from the column.

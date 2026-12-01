@@ -1756,6 +1756,16 @@ export class DaemonSessionHost {
 		// (see the persist below), so a re-activated session keeps that model
 		// instead of falling back to the app default.
 		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
+		/**
+		 * What this session's memory belongs to.
+		 *
+		 * A bot's memory is the bot's and a room's is the room's — derived from
+		 * `cwd` instead, a bot whose workspace is one of the person's projects
+		 * answered from that project's store, and two bots sharing a folder
+		 * answered from each other's. The prefixed ids keep the identity banks in
+		 * their own namespace, so an identity can never collide with a directory.
+		 */
+		const memoryScope = bot ? `bot:${bot.id}` : group ? `group:${group.id}` : undefined;
 		const parentId = params.forkOf && this.#sessions.has(params.forkOf) ? params.forkOf : null;
 		// Lazy import keeps daemon startup cheap; createAgentSession owns the
 		// full agent runtime bootstrap (settings, extensions, storage).
@@ -1826,6 +1836,7 @@ export class DaemonSessionHost {
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(modelPattern ? { modelPattern } : {}),
+				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
@@ -2243,6 +2254,19 @@ export class DaemonSessionHost {
 		const resumeModeId =
 			sessionHeaderPreset(manager.getHeader()) ??
 			(typeof persistedModeId === "string" ? persistedModeId : undefined);
+		/**
+		 * A resumed bot or room must land on the same memory bank it created.
+		 *
+		 * Read from the persisted owner rather than recomputed from the current
+		 * identity table: the owner is what the session was filed under, and a
+		 * bot deleted since then must not have its surviving transcript silently
+		 * start reading the folder's memory instead.
+		 */
+		const persistedOwner = (persisted?.header as { owner?: { kind?: string; id?: string } } | undefined)?.owner;
+		const resumeMemoryScope =
+			persistedOwner?.kind === "bot" || persistedOwner?.kind === "group"
+				? `${persistedOwner.kind}:${persistedOwner.id ?? ""}`
+				: undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -2287,6 +2311,7 @@ export class DaemonSessionHost {
 				...(await desktopSessionPromptInputs(resumeCwd)),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
+				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

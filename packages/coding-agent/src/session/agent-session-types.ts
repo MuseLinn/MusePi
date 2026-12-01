@@ -287,6 +287,17 @@ export interface AgentSessionConfig {
 	agentId?: string;
 	/** Whether this is a top-level or subagent session. */
 	agentKind?: "main" | "sub";
+	/**
+	 * The memory bank this session reads and writes, when its facts belong to an
+	 * identity rather than to a folder.
+	 *
+	 * A bot's memory is the bot's, and a room's is the room's: deriving the bank
+	 * from `cwd` made a bot whose workspace points at a real project share that
+	 * project's memory, so two unrelated things answered from one store. The
+	 * daemon resolves this from the session's owner and hands it down; a project
+	 * session leaves it absent and keeps the folder-derived bank.
+	 */
+	memoryScope?: string;
 	/** Provider-facing session ID override. */
 	providerSessionId?: string;
 	/** Whether the provider prompt-cache key was explicit or fork-inherited. */

@@ -639,6 +639,15 @@ export interface CreateAgentSessionOptions {
 	parentMnemopiSessionState?: MnemopiSessionState;
 	/** Pre-allocated agent identity for IRC routing. Default: "Main" for top-level, parentTaskPrefix-derived for sub. */
 	agentId?: string;
+	/**
+	 * The memory bank this session's facts belong to, when they belong to an
+	 * identity (a bot, a room) rather than to the working folder.
+	 *
+	 * Absent on a project session, which keeps the cwd-derived bank. A caller
+	 * that knows the owner passes it so the daemon's own lane and the memory it
+	 * reads agree about what "this thing's memory" means.
+	 */
+	memoryScope?: string;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -4689,6 +4698,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			obfuscator,
 			agentId: resolvedAgentId,
 			agentKind,
+			...(options.memoryScope ? { memoryScope: options.memoryScope } : {}),
 			providerSessionId: options.providerSessionId,
 			providerPromptCacheKeySource,
 			parentEvalSessionId: options.parentEvalSessionId,

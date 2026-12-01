@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { computeMnemopiBankScope, extendRecallWithLegacyBanks } from "@musepi/pi-coding-agent/mnemopi/config";
+import {
+	computeMnemopiBankScope,
+	extendRecallWithLegacyBanks,
+	ownerBankScope,
+} from "@musepi/pi-coding-agent/mnemopi/config";
 import { removeWithRetries, TempDir } from "@musepi/pi-utils";
 
 // Set up a fixture filesystem we can reuse across the two regression
@@ -145,5 +149,41 @@ describe("extendRecallWithLegacyBanks edge cases", () => {
 		const out = extendRecallWithLegacyBanks(["active"], mainDbPath, path.join(rootDir.path(), "some", "cwd"));
 		expect(out).toContain("active");
 		expect(out).not.toContain("corrupt-C");
+	});
+});
+
+/**
+ * A session owned by an identity (a bot, a room) reads and writes its OWN
+ * bank, not the folder's.
+ *
+ * The folder was the only input before, so a bot whose workspace points at one
+ * of the person's projects answered from that project's memory — and two bots
+ * sharing a folder answered from each other's. The owner is the fact the lane
+ * already files sessions under, so it is the fact memory follows.
+ */
+describe("owner-scoped banks", () => {
+	it("puts an identity in its own namespace", () => {
+		const scope = ownerBankScope("bot:hagen");
+		expect(scope.retainBank).toBe("owner-bot-hagen");
+		// The shared bank stays readable: that is the team layer.
+		expect(scope.recallBanks).toEqual(["owner-bot-hagen", "default"]);
+	});
+
+	it("keeps a bot and a room apart even with the same name", () => {
+		// The kind is part of the id, so `bot:x` and `group:x` are two stores.
+		expect(ownerBankScope("bot:x").retainBank).not.toBe(ownerBankScope("group:x").retainBank);
+	});
+
+	it("never collides with a folder-derived bank", () => {
+		// Every identity bank carries the `owner-` prefix; a project bank does not.
+		const project = computeMnemopiBankScope(undefined, "/work/musepi", "per-project");
+		expect(ownerBankScope("bot:hagen").retainBank.startsWith("owner-")).toBe(true);
+		expect(project.retainBank.startsWith("owner-")).toBe(false);
+	});
+
+	it("honours a configured shared bank", () => {
+		const scope = ownerBankScope("bot:hagen", "team");
+		expect(scope.globalBank).toBe("team");
+		expect(scope.recallBanks).toEqual(["owner-bot-hagen", "team"]);
 	});
 });
