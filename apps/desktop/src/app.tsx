@@ -6109,12 +6109,13 @@ function AppInner(): ReactNode {
 									// 关闭时看到的是「外壳模糊淡出 → 聊天列出现」,不是交叉淡入;
 									// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
 									// 内容布局,得不偿失。
-									// A contributed destination OWNS the column: its lane is the
-									// whole point of selecting it, so the workbench welcome /
-									// session surface must not stay behind the panel. The
-									// earlier predicate only listed the built-in pages, so a
-									// plugin lane docked its panel while the chat column kept
-									// the welcome composer — the one screen that reads as
+									// A contributed destination owns the column only while it has
+									// nothing to show there. Once a conversation is open, the
+									// reference keeps the lane highlighted in the rail AND
+									// shows that conversation in the column — hiding it would
+									// make selecting a bot look like it closed the chat. With
+									// no session open, the workbench welcome composer must not
+									// stand in for the lane: that is the screen that reads as
 									// "nothing happened".
 									const chatKeeperHidden =
 										settingsOpen ||
@@ -6123,7 +6124,7 @@ function AppInner(): ReactNode {
 										capabilityOpen ||
 										prBoardOpen ||
 										notificationsOpen ||
-										contributedDestinationId !== null;
+										(contributedDestinationId !== null && selectedId === null);
 									return (
 										<>
 											<div
