@@ -106,7 +106,22 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin-bottom: 2px;
+	margin-bottom: 4px;
+}
+
+/* The person's own line is right-aligned, so its head follows the bubble's
+ * right edge instead of starting at the column's left — a name floating at the
+ * far side of the row would read as belonging to a different message. */
+.tr-row--user .tr-room-head {
+	justify-content: flex-end;
+	padding-inline-end: 4px;
+}
+
+/* A bot's line has no bubble of its own to separate the name from the sentence,
+ * so the gap below the head carries that job alone. The person's line gets it
+ * from the bubble's own top margin instead. */
+.tr-row:not(.tr-row--user) .tr-room-head {
+	margin-bottom: 6px;
 }
 
 /* The face is the bot's own avatar, injected by the host; it is sized here so
