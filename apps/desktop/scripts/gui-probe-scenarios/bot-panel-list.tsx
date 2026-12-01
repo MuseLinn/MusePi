@@ -381,6 +381,12 @@ const scenarios = {
 		expect: {
 			first: { "box.w": { min: 70 }, "box.h": { min: 88 } },
 			fourth: { "box.w": { min: 70 }, "box.h": { min: 88 } },
+			// The two facts this scenario exists for, and neither is visible in a
+			// screenshot without counting: at most three tiles share a row, and the
+			// fourth starts under the FIRST column rather than wherever a
+			// per-line centring would have put it.
+			perRow: 3,
+			secondRowStartsAtFirstColumn: true,
 		},
 	},
 	// A hidden bot and a hidden room are out of the plain list and back in it
