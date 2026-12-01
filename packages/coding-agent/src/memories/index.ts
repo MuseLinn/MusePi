@@ -1493,6 +1493,8 @@ export async function appendThreadNote(
 }
 /** Newest-first cap on retained lessons, bounding file growth by entry count. */
 const MAX_LEARNED_LESSONS = 100;
+/** Evicted lessons move here instead of vanishing; never injected. */
+const ARCHIVE_FILE = "archive.md";
 /** Per-field char caps so a single huge capture can't bloat learned.md. */
 const MAX_LEARNED_CONTENT_CHARS = 2000;
 const MAX_LEARNED_CONTEXT_CHARS = 400;
@@ -1609,13 +1611,45 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 	else out.splice(firstBullet, 0, line);
 	let lessonCount = 0;
 	for (const l of out) if (isLesson(l)) lessonCount++;
+	// Over the cap, the oldest lessons MOVE to `archive.md` rather than being
+	// dropped: a lesson that is still true should stay findable even after it
+	// stops loading every turn, and the archive is never injected.
+	const evicted: string[] = [];
 	for (let i = out.length - 1; i >= 0 && lessonCount > MAX_LEARNED_LESSONS; i--) {
 		if (isLesson(out[i])) {
+			evicted.unshift(out[i]);
 			out.splice(i, 1);
 			lessonCount--;
 		}
 	}
 	await Bun.write(filePath, `${out.join("\n")}\n`);
+	if (evicted.length > 0) await archiveLessons(filePath, evicted);
+}
+
+/**
+ * Move evicted lessons into the sibling `archive.md`.
+ *
+ * Written under the same directory as the lessons file so one memory root's
+ * history stays together. Best-effort: a failed archive must not undo a write
+ * that already succeeded, or the caller would lose the NEW lesson instead.
+ */
+async function archiveLessons(filePath: string, evicted: readonly string[]): Promise<void> {
+	const archive = path.join(path.dirname(filePath), ARCHIVE_FILE);
+	try {
+		let existing = "";
+		try {
+			existing = await Bun.file(archive).text();
+		} catch (error) {
+			if (!isEnoent(error)) throw error;
+		}
+		const body = existing.replace(/\n+$/, "");
+		const stamp = new Date().toISOString().slice(0, 10);
+		const moved = evicted.map(line => `${line.trimEnd()} _(archived ${stamp})_`);
+		await Bun.write(archive, `${body ? `${body}\n` : ""}${moved.join("\n")}\n`);
+	} catch {
+		// The lesson is already out of the live file; failing loudly here would
+		// report a successful store as failed.
+	}
 }
 
 /**
