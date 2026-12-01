@@ -12,9 +12,9 @@ import {
 	subscribeActionToasts,
 	ttlFor,
 } from "../lib/action-toast";
-import { notificationRelativeTime, originIcon } from "../lib/notification-format";
-import { openNotificationNote } from "../lib/notification-nav";
-import { Icon } from "../vendor/oc-icons";
+import { notificationRelativeTime } from "../lib/notification-format";
+import { openNotificationNote, subscribeNotificationSheetState } from "../lib/notification-nav";
+import { NotificationFace } from "./NotificationFace";
 
 /** The headline a toast wears when its producer supplied none: the kind, spelled
  *  once here so a message-only toast still reads as a two-line card. */
@@ -101,27 +101,17 @@ function ActionToastItem({
 					onDismiss(toast);
 				}}
 			>
-				{/* The glyph names the ORIGIN, the tint carries the severity — the
-				 *  same split the bell's rows use, so a note reads identically live
-				 *  and an hour later. */}
-				<Icon
-					name={originIcon(originFromKey(toast.dedupeKey, "app"))}
-					className="gui-notification-kind"
-					data-kind={toast.kind}
-					data-origin={originFromKey(toast.dedupeKey, "app")}
+				{/* The shared face: the same component the bell's rows render, so a
+				 *  live card and the row it becomes cannot drift apart. */}
+				<NotificationFace
+					origin={originFromKey(toast.dedupeKey, "app")}
+					kind={toast.kind}
+					title={headline}
+					message={toast.message}
+					details={toast.details}
+					time={stamp}
+					unread
 				/>
-				<span className="gui-notification-copy">
-					<span className="gui-notification-title">{headline}</span>
-					<span className="gui-notification-message">{toast.message}</span>
-					{toast.details && <span className="gui-action-toast-details">{toast.details}</span>}
-				</span>
-				{/* The same trailing column the bell's rows carry. A live card is
-				 *  the newest note there is, so its stamp reads "now" — the point
-				 *  is that the column exists, so the glyph, the copy and the stamp
-				 *  land at identical offsets on both surfaces. */}
-				<span className="gui-notification-trailing">
-					<span className="gui-notification-time">{stamp}</span>
-				</span>
 				{(toast.cancelLabel || toast.actionLabel) && (
 					<span className="gui-action-toast-actions">
 						{toast.cancelLabel && (
@@ -195,6 +185,8 @@ function ActionToastItem({
 export function ActionToastStack(): ReactNode {
 	const locale = useLocale();
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts);
+	const [sheetOpen, setSheetOpen] = useState(false);
+	useEffect(() => subscribeNotificationSheetState(setSheetOpen), []);
 	const [hovered, setHovered] = useState(false);
 	const [focused, setFocused] = useState(false);
 	const [leaving, setLeaving] = useState<readonly ActionToast[]>([]);
@@ -270,6 +262,13 @@ export function ActionToastStack(): ReactNode {
 	// expands it, and a single row is never a deck.
 	const deck = !paused && rows.length > 1;
 	const stackIndex = (toast: ActionToast): number => Math.max(0, rows.length - 1 - rows.indexOf(toast));
+
+	// The sheet is open, so the notes are on screen in the list: a card beside it
+	// would be the same note twice. The reference retires its pending banners on
+	// the same rule (popover open, or the inbox page). The rows are kept — they
+	// are still live and get their timers back when the sheet closes — only the
+	// rendering is withheld.
+	if (sheetOpen) return null;
 
 	return (
 		<div

@@ -2,9 +2,11 @@ import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { NotificationFace } from "../../../components/NotificationFace";
 import { disintegrate } from "../../../lib/disintegrate";
-import { notificationPreview, notificationRelativeTime, originIcon } from "../../../lib/notification-format";
+import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
+import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
 import { Icon, type IconName } from "../../../vendor/oc-icons";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
@@ -461,7 +463,9 @@ export function NotificationFeed({
 	}
 
 	return (
-		<div className="gui-notification-feed" data-variant={variant}>
+		// The list scrolls; its thumb stays hidden until it is actually scrolled.
+		// See `lib/scroll-reveal` for why the column is reserved even then.
+		<div className="gui-notification-feed" data-variant={variant} ref={revealScrollbarOnScroll}>
 			<ul ref={listRef} className="gui-notification-groups">
 				{groups.map(({ group, entries: rows }) => (
 					<li key={group} className="gui-notification-group">
@@ -535,45 +539,29 @@ export function NotificationFeed({
 													onSelect(entry);
 												}}
 											>
-												{/* The glyph carries the note's ORIGIN — what raised it — because
-												 *  that is the question a reader has when scanning a list. The
-												 *  severity is still visible as the glyph's tint, which is what
-												 *  makes a failure stand out without hiding where it came from. */}
-												<Icon name={originIcon(entry.origin)} className="gui-notification-kind" />
-												<span className="gui-notification-copy">
-													<span className="gui-notification-title">
-														{entry.title === UNTITLED_NOTE_TITLE
+												{/* The shared face — the same component a live card under
+												 *  the bell renders. `unread`/`count` move here so the two
+												 *  surfaces cannot disagree about what a note looks like. */}
+												<NotificationFace
+													origin={entry.origin}
+													kind={entry.severity}
+													title={
+														entry.title === UNTITLED_NOTE_TITLE
 															? t("shell.notificationUntitled")
-															: entry.title}
-														{entry.replaced && (
+															: entry.title
+													}
+													message={notificationPreview(entry.message)}
+													time={notificationRelativeTime(entry.createdAt, now, locale)}
+													unread={unread}
+													count={stackKey && stackCount > 1 && !isChild ? stackCount : undefined}
+													trailing={
+														entry.replaced ? (
 															<span className="gui-notification-edited">
 																{t("shell.notificationEdited")}
 															</span>
-														)}
-													</span>
-													{/* The body is Markdown from whoever raised the note, so the
-													 *  preview flattens it: markers in a two-line card read as
-													 *  noise, and the detail still shows the original. */}
-													<span className="gui-notification-message">
-														{notificationPreview(entry.message)}
-													</span>
-												</span>
-												<span className="gui-notification-trailing">
-													{/* Only the head carries the count: a pill on every child
-													 *  repeats the same number down the stack. */}
-													{stackKey && stackCount > 1 && !isChild && (
-														<span className="gui-notification-stack-count" aria-hidden="true">
-															{stackCount}
-														</span>
-													)}
-													<time
-														className="gui-notification-time"
-														dateTime={new Date(entry.createdAt).toISOString()}
-													>
-														{notificationRelativeTime(entry.createdAt, now, locale)}
-													</time>
-													{unread && <span className="gui-notification-unread-dot" aria-hidden="true" />}
-												</span>
+														) : undefined
+													}
+												/>
 											</button>
 											<button
 												type="button"
@@ -584,17 +572,20 @@ export function NotificationFeed({
 											>
 												<Icon name="close" className="h-3 w-3" />
 											</button>
-											{/* A collapsed stack shows the two card edges tucked
-											 *  under its head — the same "there is more" cue the
-											 *  toast deck uses. They nest, each narrower and lower,
-											 *  so the deck reads as depth rather than one stripe. */}
-											{collapsedStack && (
-												<span className="gui-notification-stack-edges" aria-hidden="true">
-													<span />
-													<span />
-												</span>
-											)}
 										</div>
+										{/* A collapsed stack shows two more shells BELOW its head —
+										 *  siblings of the card, not children of it. Inside the
+										 *  card the edges read as a stripe printed on its tail;
+										 *  below it they read as further cards, which is the
+										 *  reference centre's deck. Each is narrower than the one
+										 *  above and tucked under it, so only its own lower edge
+										 *  shows. */}
+										{collapsedStack && (
+											<span className="gui-notification-stack-edges" aria-hidden="true">
+												<span />
+												<span />
+											</span>
+										)}
 									</li>
 								);
 							})}

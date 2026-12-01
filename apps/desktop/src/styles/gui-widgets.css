@@ -4490,16 +4490,40 @@
  * stack reads as a macOS notification deck: the newest card at rest, the older
  * ones peeking below it as two thin glass edges, and a pointer or keyboard
  * focus inside expands the deck into the full column. */
+/* One card, two hosts.
+ *
+ * The bell's row and the live card under it are the same note, so they wear the
+ * same pane: same radius, same padding, same grid (the shared `NotificationFace`
+ * supplies the columns). Only what the HOST adds differs — this card carries its
+ * actions and a countdown ring, a row carries selection and its dismiss. The
+ * reference centre does exactly this: one `NotificationCard` imported by the
+ * banner and by the feed, because two look-alikes drift.
+ *
+ * The width is the bell's card width (`--gui-notification-list-w` minus the
+ * sheet's gutters), so a card that lands and the row it becomes are one column
+ * edge, not two cards of suspiciously similar size. */
 .gui-action-toast {
 	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
 	box-sizing: border-box;
-	width: 340px;
+	/* The SAME box the sheet's cards occupy, derived rather than guessed: the
+	 * sheet is `--gui-notification-list-w` wide, its column reserves `8px` on the
+	 * right, the groups add `4px` on each side, and the list reserves its
+	 * scrollbar gutter — so a row measures `list - 8 - 8 - gutter`. Before this,
+	 * the card took the raw list width and measured 21px wider than the row it
+	 * becomes; the two numbers are now the same expression. */
+	width: min(
+		calc(
+			var(--gui-notification-list-w, 400px) - 8px - 8px -
+				var(--mp-scrollbar-width, 5px)
+		),
+		calc(100vw - 32px)
+	);
 	max-width: calc(100vw - 32px);
 	max-height: var(--gui-action-toast-max-height);
-	padding: 12px 14px;
+	padding: 10px 12px;
 	border-radius: var(--radius-2xl);
 	color: var(--color-text);
 	pointer-events: auto;
@@ -4631,7 +4655,10 @@
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.45;
 }
-.gui-action-toast-details {
+/* Technical context under the body. The shared face owns this class, so the
+ * bell's rows and the live card paint it identically — the row does not carry
+ * one today, and that is a content difference, not a styling one. */
+.gui-notification-details-line {
 	margin-top: 4px;
 	color: var(--color-text-muted);
 	font-family: var(--font-mono, monospace);
@@ -5283,6 +5310,39 @@
 	 * cards were showing. Padding (not margin) so the scrollable area includes
 	 * it and the last card is still reachable. */
 	padding-bottom: 10px;
+	/* A scroll box that changes width while it is being animated is a bug the
+	 * user sees: folding a group open is a height animation, and a bar appearing
+	 * mid-fold narrowed the list for a frame — the cards jumped left, then back
+	 * when the bar went away. Both halves are needed:
+	 *
+	 *  - `stable` reserves the thumb's column whether or not the box overflows,
+	 *    so the bar appearing changes nothing about the content box;
+	 *  - the thumb is transparent at rest (the reveal rule below paints it), so
+	 *    the reserved column is never a visible empty strip.
+	 *
+	 * This is KiroCrew's rule (docs/decisions/2026-10-23-scrollbars-are-never-
+	 * always-visible.md): the column is always there, the thumb only while
+	 * scrolling. With `stable` the reservation is exact, so no pixel is guessed. */
+	scrollbar-gutter: stable;
+	/* The base sheet's thumb recipe is tuned for tall panes; here the bar is a
+	 * thin overlay inside the reserved column. */
+	--mp-scrollbar-width: 5px;
+}
+
+/* Hidden until the box is actually scrolled. `data-scrolling` is set by
+ * `lib/scroll-reveal`, which holds it for 800ms after the last scroll. */
+.gui-notification-feed::-webkit-scrollbar-thumb {
+	background-color: transparent;
+}
+
+.gui-notification-feed[data-scrolling]::-webkit-scrollbar-thumb {
+	background-color: var(--mp-scrollbar-tint);
+}
+
+@media (hover: hover) {
+	.gui-notification-feed[data-scrolling]::-webkit-scrollbar-thumb:hover {
+		background-color: var(--mp-scrollbar-tint-hover);
+	}
 }
 
 .gui-notification-feed--empty {
@@ -5540,37 +5600,39 @@
 	border-radius: var(--radius-2xl);
 }
 
-/* A collapsed stack keeps a little room below its card so the edges, which now
- * live INSIDE the card's tail, are not mirrored by the next card's top edge. */
-.gui-notification-card[data-stack="true"] {
-	margin-bottom: 6px;
+/* The card no longer carries the deck's edges inside it, so it needs no bottom
+ * room of its own: the shells below it take that space in the item's flow, and
+ * the list's own gap separates one item from the next. */
+.gui-notification-item[data-stack="true"] {
+	padding-bottom: 2px;
 }
 
-/* The two edges that say "there are more in this group".
+/* The two shells that say "there are more in this group".
  *
- * They sit INSIDE the card's bottom band rather than hanging below it. Hanging
- * below with `z-index: -1` put them behind the card's own liquid-glass layer —
- * which carries `isolation: isolate`, so it forms its own stacking context and
- * paints over them completely. Measured on the inbox's wider card: two edges
- * existed in the DOM at 5% opacity and were invisible on screen, so a group of
- * four read as one note. They now paint over the card's tail, which is what
- * makes the deck legible at any width. */
+ * They hang BELOW the head card as its siblings, never inside it: inside, they
+ * read as a stripe printed on the card's own tail rather than as more cards.
+ * Each is the head's near-twin — same radius, same hairline, a faded glass tint
+ * — made narrower and tucked under the one above, so it is the lower edge that
+ * shows. This is the reference centre's `mac` deck: two `Glass` panels at
+ * `-mt-1.5` and `mx-2` / `mx-4` under the head.
+ *
+ * Painting them over the head's tail (the old fix for the glass layer that used
+ * to hide them) is no longer needed: they are not inside the card's stacking
+ * context at all. */
 .gui-notification-stack-edges {
-	position: absolute;
-	inset: auto 0 0 0;
-	height: 10px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: flex-end;
+	/* Tucked under the card above: the shells overlap it by 1px each, so only
+	 * the part past its lower edge is visible. */
+	margin-top: -5px;
 	gap: 2px;
-	/* The deck's edges are the ONLY part of this card allowed outside its box,
-	 * so they are painted by the card rather than clipped by it: the list
-	 * clips horizontally, and an edge derived from a shadow would be cut there.
-	 * The bottom offset lives on the card's own padding, not on the feed. */
+	/* The card below clears them by its own margin; the shells sit in the item's
+	 * flow, so the list stays honest about its height and no absolute offset has
+	 * to be guessed. */
 	pointer-events: none;
-	/* A fold-back ends with these two edges reappearing; fading them in keeps the
-	 * reversal reading as the reverse of the spread. */
+	/* A fold-back ends with these two shells reappearing; fading them in keeps
+	 * the reversal reading as the reverse of the spread. */
 	animation: gui-notification-edges-in 180ms ease both;
 }
 
@@ -5582,21 +5644,25 @@
 
 .gui-notification-stack-edges > span {
 	flex: none;
-	height: 4px;
+	/* Tall enough to read as a card's lower edge rather than a divider line: the
+	 * reference's shells are 12px with a 6px tuck, which is what makes two of
+	 * them look like a deck instead of a border. */
+	height: 9px;
 	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	border-top: 0;
-	/* The tone steps up from the 5% this used to be: at 5% it was invisible even
-	 * once it painted, which is indistinguishable from the defect above. */
-	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	/* A faded step of the card's own glass, not a flat wash: the deck has to read
+	 * as the same material at lower opacity. `color` below 1 would void the
+	 * pane's backdrop sampling, so the tint is mixed instead. */
+	background: color-mix(in oklab, var(--glass-card-bg, transparent) 55%, transparent);
 }
 
-/* First edge: almost the card's width, tucked 1px under it. */
+/* First shell: almost the card's width, tucked 1px under it. */
 .gui-notification-stack-edges > span:first-child {
 	width: calc(100% - 16px);
 }
 
-/* Second edge: narrower and below, so the deck's silhouette steps inward. */
+/* Second shell: narrower and below, so the deck's silhouette steps inward. */
 .gui-notification-stack-edges > span:last-child {
 	width: calc(100% - 32px);
 }

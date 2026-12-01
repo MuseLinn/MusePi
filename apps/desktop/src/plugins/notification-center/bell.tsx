@@ -19,6 +19,7 @@ import {
 	openNotificationChat,
 	openNotificationInbox,
 	openNotificationSession,
+	publishNotificationSheetOpen,
 	subscribeNotificationNoteRequest,
 } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
@@ -81,6 +82,13 @@ function NotificationCenterBell(): ReactNode {
 	// A live card is the same note as the row it becomes, so clicking the card
 	// asks the bell to show THAT note — opening the sheet on it rather than a
 	// second, card-local detail the bell knows nothing about.
+	// A card and the row it becomes must never be on screen together: the live
+	// deck retires while this sheet is open, exactly as the reference retires its
+	// pending banner when the popover opens.
+	useEffect(() => {
+		publishNotificationSheetOpen(sheet.open);
+	}, [sheet.open]);
+
 	useEffect(
 		() =>
 			subscribeNotificationNoteRequest(id => {

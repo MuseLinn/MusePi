@@ -267,8 +267,8 @@ describe("notification stack fold motion", () => {
 			</div>
 			<div class="gui-notification-card" data-stack="true">
 				<button type="button" class="gui-notification-row-open gui-liquid-glass"><span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span></button>
-				<span class="gui-notification-stack-edges"><span></span><span></span></span>
 			</div>
+			<span class="gui-notification-stack-edges"><span></span><span></span></span>
 		</div>
 		<ul>
 			<li class="gui-notification-item" data-member="true">
@@ -553,5 +553,75 @@ describe("the card surfaces", () => {
 		});
 		expect(room!.pad).toBeGreaterThanOrEqual(10);
 		expect(room!.feedScroll).toBeLessThanOrEqual(room!.feedClient + 1);
+	});
+});
+
+describe("the list's scroll behaviour", () => {
+	it("shows no thumb at rest and does not change width when one appears", async () => {
+		await mountSheet();
+		const report = await page.evaluate(() => {
+			const feed = document.querySelector<HTMLElement>(".gui-notification-feed");
+			if (!feed) return null;
+			const style = getComputedStyle(feed);
+			const before = feed.clientWidth;
+			// Scroll it: the reveal attribute is what the stylesheet paints on.
+			feed.setAttribute("data-scrolling", "");
+			const during = feed.clientWidth;
+			const thumbAtRest = getComputedStyle(feed, "::-webkit-scrollbar-thumb").backgroundColor;
+			feed.removeAttribute("data-scrolling");
+			return {
+				gutter: style.scrollbarGutter,
+				widthStable: before === during,
+				before,
+				during,
+				// Chromium reports the transparent thumb as such only through the
+				// pseudo-element, which getComputedStyle resolves for a real element.
+				thumbAtRest,
+			};
+		});
+		// The column is always reserved, so revealing a thumb costs no width.
+		expect(report?.gutter).toBe("stable");
+		expect(report?.widthStable).toBe(true);
+		// Nothing is painted until the box is scrolled.
+		expect(report?.thumbAtRest === "rgba(0, 0, 0, 0)" || report?.thumbAtRest === "transparent").toBe(true);
+	});
+});
+
+describe("the collapsed deck's shells", () => {
+	it("sits BELOW the head card and steps inward", async () => {
+		// The defect this pins: the shells were children of the card, so they read
+		// as a stripe printed on its own tail rather than as further cards.
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px;
+				--color-text:rgb(235,235,235); --glass-hairline:rgba(255,255,255,.16);
+				--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; }
+				body { margin:0; } ${CSS}</style>
+			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
+				<ul class="gui-notification-group-rows"><li class="gui-notification-item" data-stack="true">
+					<div class="gui-notification-card" data-stack="true">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass">
+							<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
+						</button>
+					</div>
+					<span class="gui-notification-stack-edges"><span></span><span></span></span>
+				</li></ul>
+			</li></ul>`);
+		const report = await page.evaluate(() => {
+			const card = document.querySelector<HTMLElement>(".gui-notification-card");
+			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-edges > span")).map(
+				node => node.getBoundingClientRect(),
+			);
+			const box = card?.getBoundingClientRect();
+			return {
+				// Every shell's visible part starts at or below the card's own bottom,
+				// allowing the 5px tuck.
+				below: box ? shells.every(shell => shell.top >= box.bottom - 6) : false,
+				stepsIn: shells.length === 2 ? shells[0]!.width - shells[1]!.width : 0,
+				inside: card !== null && card!.querySelector(".gui-notification-stack-edges") !== null,
+			};
+		});
+		expect(report.inside).toBe(false);
+		expect(report.below).toBe(true);
+		expect(report.stepsIn).toBeGreaterThan(8);
 	});
 });

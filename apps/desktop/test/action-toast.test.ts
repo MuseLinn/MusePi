@@ -217,7 +217,7 @@ describe("ActionToastStack", () => {
 		expect(toast.querySelector(".gui-notification-face") !== null).toBe(true);
 		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("保存失败");
 		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("请检查文件权限后重试");
-		expect(toast.querySelector(".gui-action-toast-details")?.textContent).toBe("EPERM: operation not permitted");
+		expect(toast.querySelector(".gui-notification-details-line")?.textContent).toBe("EPERM: operation not permitted");
 
 		advance(WARNING_TOAST_TTL_MS);
 		expect(activeCount()).toBe(0);
@@ -387,5 +387,24 @@ describe("a live card is the note", () => {
 		expect(opened).toHaveLength(1);
 		expect(Number.isFinite(opened[0])).toBe(true);
 		expect(opened[0]).toBe(id);
+	});
+});
+
+describe("the deck and the sheet", () => {
+	test("no cards while the bell is open — the list is showing the same notes", () => {
+		// The reference retires pending banners the moment its popover opens, and
+		// for the same reason: two copies of one note on screen at once.
+		mountStack();
+		act(() => void pushActionToast({ message: "live" }));
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: true } }));
+		});
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(0);
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: false } }));
+		});
+		// Closing brings the still-live note back rather than dropping it.
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
 	});
 });
