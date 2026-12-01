@@ -598,6 +598,65 @@ const scenarios = {
 			empty: { "box.h": { min: 240 } },
 		},
 	},
+	// A pinned room sorts above the rest — the pin has to be visible on screen,
+	// not only in the store, or the menu item is a mark that changes nothing.
+	"bot-room-pinned": {
+		capture: ".gui-side-keeper",
+		async render(root: HTMLElement) {
+			const bots = [
+				{ id: "a", name: "Alpha", main: true, activity: null },
+				{ id: "b", name: "Beta", activity: null },
+			];
+			const room = (id: string, name: string, pinned: boolean, updatedAt: number) => ({
+				id,
+				name,
+				memberIds: ["a", "b"],
+				members: [
+					{ id: "a", name: "Alpha" },
+					{ id: "b", name: "Beta" },
+				],
+				responder: { kind: "member", botId: "a" },
+				sessionId: null,
+				activity: { text: "刚讨论完", working: false, updatedAt },
+				...(pinned ? { pinned: true } : {}),
+			});
+			// The pinned room is given the OLDER activity, so a list that merely
+			// sorted by recency would put it second.
+			await mount(
+				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}>
+					<BotLanePanel
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list"
+										? bots
+										: method === "group.list"
+											? [room("recent", "最近的组", false, 9_000), room("pinned", "置顶的组", true, 1_000)]
+											: null,
+							} as never
+						}
+					/>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 150));
+		},
+		async measure(body: ParentNode) {
+			const names = Array.from(body.querySelectorAll<HTMLElement>(".gui-bot-row-name")).map(
+				node => node.textContent?.trim() ?? "",
+			);
+			return {
+				rooms: body.querySelectorAll("[data-group-id]").length,
+				first: names[0] ?? "",
+				order: names,
+			};
+		},
+		expect: {
+			rooms: 2,
+			// The pinned room leads even though the other one spoke later.
+			first: "置顶的组",
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;
