@@ -71,11 +71,11 @@ function paneFacts(pane: HTMLElement) {
 	};
 }
 
-const scenario = (scale: number) => ({
+const scenario = (scale: number, width = 820) => ({
 	capture: ".gui-composer-frame",
 	async render(root: HTMLElement) {
 		ensureLiquidGlass();
-		await mount(shell(), root);
+		await mount(shell(width), root);
 		// Let the observer attach the pane's filter, then switch the bend off for
 		// the control run. The shipped scale is the band's, per pane.
 		await new Promise(resolve => setTimeout(resolve, 120));
@@ -106,6 +106,9 @@ const scenario = (scale: number) => ({
 					// clips the oversampled blur back to the pane's corners.
 					frostCount: pane.querySelectorAll(".gui-liquid-glass-frost").length,
 					warpOverflow: getComputedStyle(pane.querySelector(".gui-liquid-glass-warp") ?? pane).overflow,
+					// A composer wider than the viewport is the one failure a phone
+					// cannot work around: the send button ends up off-screen.
+					fitsViewport: rect.width <= window.innerWidth,
 				},
 			},
 		};
@@ -133,6 +136,13 @@ const scenarios = {
 	// the two screenshots isolates the refraction.
 	"composer-bend": { ...scenario(1), expect: EXPECT },
 	"composer-flat": scenario(0),
+	// The same pane at the width a phone gives it. `--width 390` alone does not
+	// cover this: the fixture used to hard-code 820, so a narrow run measured a
+	// desktop composer and passed.
+	"composer-phone": {
+		...scenario(1, 300),
+		expect: { result: { hasFilter: true, fitsViewport: true } },
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;
