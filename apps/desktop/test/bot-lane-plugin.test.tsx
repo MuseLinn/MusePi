@@ -29,6 +29,7 @@ import BotLanePanel, {
 	suggestBotName,
 	tiledBots,
 } from "../src/plugins/bot-lane/panel";
+import { pinRoom } from "../src/plugins/bot-lane/room-flags";
 import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
 
 /**
@@ -197,6 +198,7 @@ describe("bot-lane plugin", () => {
 				"routines.tsx",
 				"create-room.tsx",
 				"flags.ts",
+				"room-flags.ts",
 				"package.json",
 			]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
@@ -1402,10 +1404,54 @@ describe("first run", () => {
 	});
 });
 
+describe("room placement", () => {
+	// `group.upsert` replaces the whole record and a room has no flags route, so
+	// a pin that sent only `{ id, pinned }` would erase the responder, the
+	// bulletin and the shared to-do list on the first click.
+	it("reads the whole room first and changes only the pin", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown>) => {
+				calls.push({ method, params });
+				if (method === "group.get")
+					return {
+						id: "design",
+						name: "设计组",
+						memberIds: ["a", "b"],
+						responder: { kind: "member", botId: "a" },
+						bulletin: "先对齐再动手",
+						todos: [{ id: "t1", text: "画图标", done: false }],
+					};
+				return { ok: true };
+			},
+		};
+		await pinRoom(rpc as never, "design", true);
+		expect(calls.map(call => call.method)).toEqual(["group.get", "group.upsert"]);
+		const sent = calls[1]!.params;
+		expect(sent.pinned).toBe(true);
+		// Everything else survives the write.
+		expect(sent.responder).toEqual({ kind: "member", botId: "a" });
+		expect(sent.bulletin).toBe("先对齐再动手");
+		expect(sent.todos).toHaveLength(1);
+		expect(sent.memberIds).toEqual(["a", "b"]);
+	});
+
+	it("refuses a room that is gone instead of inventing one", async () => {
+		// `group.upsert` would happily create a room from whatever it is sent,
+		// so a stale click must stop before the write.
+		const writes: string[] = [];
+		const rpc = {
+			request: async (method: string) => {
+				writes.push(method);
+				return method === "group.get" ? null : { ok: true };
+			},
+		};
+		await expect(pinRoom(rpc as never, "gone", true)).rejects.toThrow();
+		expect(writes).toEqual(["group.get"]);
+	});
+});
+
 describe("the head's create menu", () => {
-	// 从文件导入 lived only on the first-run screen, so it vanished the moment a
-	// bot existed — the opposite of what an import is for. The reference's "+"
-	// is a menu; this pins that both routes are in it.
 	it("offers creating and importing from one button", async () => {
 		const rpc = {
 			request: async (method: string) =>

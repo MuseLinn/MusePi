@@ -107,6 +107,7 @@ export const agents = {
 	"agents.directMessage": "和另一个 bot 私聊",
 	"agents.directMessageSelf": "我",
 	"agents.groupsSettings": "群聊设置",
+	"agents.groupsSaveFailed": "无法保存群聊",
 	"agents.groupsSettingsUnavailable": "房间信息暂时读不到",
 	"agents.groupsDirectNeedsTwo": "私聊只能有两个人",
 	"agents.groupsFieldName": "名字",

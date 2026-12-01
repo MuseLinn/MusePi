@@ -21,6 +21,7 @@ import { withViewTransition } from "../../lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setMainBot } from "./flags";
+import { pinRoom } from "./room-flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
 
@@ -631,13 +632,16 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	 */
 	const rooms = useMemo<GroupRow[]>(() => {
 		const needle = query.trim().toLowerCase();
-		return groups.filter(group => {
+		// Pinned first, then the host's order: placing a room is the same act as
+		// placing a bot, and a pin that does not move the row would be a lie.
+		const kept = groups.filter(group => {
 			if (group.dm === true) return false;
 			if (needle === "") return group.hidden !== true;
 			const activity = group.activity?.text.toLowerCase() ?? "";
 			const members = group.members.map(member => member.name.toLowerCase()).join(" ");
 			return group.name.toLowerCase().includes(needle) || activity.includes(needle) || members.includes(needle);
 		});
+		return [...kept.filter(group => group.pinned === true), ...kept.filter(group => group.pinned !== true)];
 	}, [groups, query]);
 
 	/** Bots this client has not looked at since their last reply. Computed once
@@ -738,6 +742,25 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				});
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	const setRoomPinned = useCallback(
+		async (target: GroupRow, pinned: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.pinned === true) === pinned) return;
+			setBusy(true);
+			try {
+				await pinRoom(rpc, target.id, pinned);
+				withViewTransition(() => {
+					setGroups(previous => previous.map(group => (group.id === target.id ? { ...group, pinned } : group)));
+				});
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.groupsSaveFailed"), details: errorText(error) });
 			} finally {
 				setBusy(false);
 			}
@@ -1895,6 +1918,21 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									}}
 								>
 									{t("agents.groupsSettings")}
+								</button>
+								{/* A room is placed the same way a bot is: the reference
+								 *  pins one that is reached for, and `pinned` was already on
+								 *  the identity with no way to set it. */}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-pin"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void setRoomPinned(target, target.pinned !== true);
+									}}
+								>
+									{menuGroup.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
 								</button>
 								<div className="gui-bot-menu-sep" />
 								<button
