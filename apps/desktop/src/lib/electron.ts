@@ -88,6 +88,16 @@ export interface ElectronAPI {
 	/** Liveness of one candidate URL — see {@link probeDevServer}. */
 	probeDevServer?(url: string): Promise<{ status: number | null }>;
 	setCloseToTray?(value: boolean): Promise<boolean>;
+	/** Native file picker for a page's own purpose; absolute paths, empty when
+	 *  dismissed. Not the browser upload handshake — that one refuses unless a
+	 *  card is waiting for it. */
+	openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;
+	/** Write text to a person-chosen path (bot export). */
+	saveText?(input: { text: string; defaultName: string; accept?: string[] }): Promise<{
+		ok: boolean;
+		path?: string;
+		error?: string;
+	}>;
 	/** Runtime managed-browser preferences: applied to open tabs and to tabs
 	 *  created later (default zoom, UA, search engine, download policy). */
 	managedBrowserSetPreferences?(input: ManagedBrowserPreferences): Promise<{ ok: boolean }>;

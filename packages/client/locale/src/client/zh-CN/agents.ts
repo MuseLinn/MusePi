@@ -98,6 +98,7 @@ export const agents = {
 	"agents.botsDeleteBody": "它的对话与身份说明会一起删除，工作目录里的文件会保留。",
 	"agents.botsDeleteFailed": "无法删除 bot",
 	"agents.botsDeleteMain": "主 bot 不能删除。先把另一个 bot 设为主 bot。",
+	"agents.botsEmptySeeMain": "在右侧的空态里开始",
 	"agents.botsFirstAdvanced": "高级",
 	"agents.botsImport": "从文件导入",
 	"agents.botsExport": "导出为文件",

@@ -572,30 +572,24 @@ const scenarios = {
 			await mount(firstRun, root);
 		},
 		async measure(body: ParentNode) {
-			const empty = body.querySelector(".gui-bot-first");
+			// The panel only HINTS at the first run now: the full intro is a page
+			// in the main column, the way the reference's is. What the panel must
+			// still prove is that the door is reachable from here.
+			const hint = body.querySelector("[data-bot-empty-hint]");
 			const action = body.querySelector("[data-bot-action='create-first']");
-			const mark = body.querySelector(".gui-bot-first-mark");
-			const links = body.querySelectorAll(".gui-bot-first-link");
-			const panel = body.querySelector(".gui-side-panel");
-			// Centred means the block's own children sit on the panel's centre
-			// line — a left-aligned notice inside this width is the failure.
-			const panelBox = panel?.getBoundingClientRect();
-			const titleBox = body.querySelector(".gui-bot-first-title")?.getBoundingClientRect();
-			const centred = panelBox && titleBox ? Math.abs((titleBox.left + titleBox.right) / 2 - (panelBox.left + panelBox.right) / 2) < 6 : false;
 			return {
-				elements: { empty: readElement(empty), action: readElement(action) },
-				title: body.querySelector(".gui-bot-first-title")?.textContent ?? "",
-				hasMark: mark !== null,
-				secondaryLinks: links.length,
-				centred,
+				elements: { hint: readElement(hint), action: readElement(action) },
+				// No full intro in a 260px column: a mark, a big heading and three
+				// routes there read as a notice nobody dismisses.
+				fullIntroInPanel: body.querySelector(".gui-bot-firstrun") !== null,
+				hasHint: hint !== null,
+				hasAction: action !== null,
 			};
 		},
 		expect: {
-			// Both paragraphs and the action must be inside the pane, and the
-			// action must be reachable — an intro that explains a bot but cannot
-			// make one leaves the person where they started.
-			action: { "box.h": { min: 20 }, "box.w": { min: 100 } },
-			empty: { "box.h": { min: 240 } },
+			fullIntroInPanel: false,
+			hasHint: true,
+			hasAction: true,
 		},
 	},
 	// A pinned room sorts above the rest — the pin has to be visible on screen,

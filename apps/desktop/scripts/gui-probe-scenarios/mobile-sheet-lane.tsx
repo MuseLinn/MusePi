@@ -80,7 +80,7 @@ export default {
 			const picker = body.querySelector<HTMLElement>("[data-lane-picker='group']");
 			const chips = [...body.querySelectorAll<HTMLElement>("[data-lane-chip]")];
 			const on = chips.filter(chip => chip.getAttribute("aria-pressed") === "true");
-			const action = body.querySelector<HTMLElement>("[data-lane-picker-create='group']");
+			const action = body.querySelector<HTMLButtonElement>("[data-lane-picker-create='group']");
 			const actionBox = action?.getBoundingClientRect();
 			const chipBox = chips[0]?.getBoundingClientRect();
 			return {

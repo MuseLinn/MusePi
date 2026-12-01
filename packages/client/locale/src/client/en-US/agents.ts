@@ -101,6 +101,7 @@ export const agents = {
 	"agents.botsDeleteBody": "Its conversation and persona notes are deleted; files in its workspace are kept.",
 	"agents.botsDeleteFailed": "Could not delete the bot",
 	"agents.botsDeleteMain": "The main bot cannot be deleted. Make another bot the main one first.",
+	"agents.botsEmptySeeMain": "Start from the empty state on the right",
 	"agents.botsFirstAdvanced": "Advanced",
 	"agents.botsImport": "Import from file",
 	"agents.botsExport": "Export to a file",

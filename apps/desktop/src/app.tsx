@@ -58,6 +58,7 @@ import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
 import type { AskAnswer, AskRequest } from "./components/AskCard";
 import { BoardPage } from "./components/BoardPage";
+import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { CapabilitySidePanel } from "./components/CapabilitySidePanel";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
@@ -5558,6 +5559,12 @@ function AppInner(): ReactNode {
 			onSelect: () => {
 				closeSettings();
 				viewSwapRef.current("chat");
+				// Leaving a plugin lane is part of going home: `viewSwap` clears
+				// the latched destination only when it swaps a BUILT-IN page, and
+				// the lane is not one — without this the rail kept the bot lane
+				// selected and the column kept the lane's empty state, so 会话
+				// appeared to do nothing at all.
+				setContributedDestinationId(null);
 				revealSidePanel();
 			},
 		},
@@ -6143,7 +6150,19 @@ function AppInner(): ReactNode {
 													{chatSurface}
 												</div>
 											</div>
-											{leavingView === "board" ? (
+											{contributedDestinationId === "bot" && selectedId === null ? (
+												/* The lane's first run belongs to the COLUMN, the way the
+												 * reference's is a page: a 260px panel can hold a hint but
+												 * not a mark, a sentence about what a bot is, and its
+												 * routes. `selectedId === null` keeps a conversation
+												 * visible the moment one is open. */
+												<ChatSurfaceShell>
+													<BotLaneFirstRun
+														rpc={rpc}
+														onCreated={sessionId => void openSession(sessionId)}
+													/>
+												</ChatSurfaceShell>
+											) : leavingView === "board" ? (
 												/* Leaving board → chat: the board surface stays
 												 * mounted for its blur-out, then chat enters. */
 												<div className="gui-view-leave">

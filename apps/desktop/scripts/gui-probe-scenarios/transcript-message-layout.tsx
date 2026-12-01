@@ -36,7 +36,9 @@ const scenarios = {
 	"transcript-bubble": {
 		capture: ".gui-transcript",
 		async render(root: HTMLElement) {
-			await mount(transcript("bubble", 78), root);
+			// 45, not the 78 default: a cap that ignores the variable is invisible
+			// at the fallback, so the fixture has to differ from it.
+			await mount(transcript("bubble", 45), root);
 			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 		},
 		async measure(body: ParentNode) {
@@ -59,12 +61,23 @@ const scenarios = {
 				agentBodyWidth: Math.round(agentBody.getBoundingClientRect().width),
 				userBodyWidth: Math.round(userBody.getBoundingClientRect().width),
 				gutterWidth: Math.round(gutter.getBoundingClientRect().width),
+				// Capping the body's width without moving the box left the bubble
+				// at its track's start with a hole of empty track beside it — the
+				// reported "big blank area next to my own message".
+				userBubbleHugsRight: (() => {
+					const row = userBody.parentElement!.getBoundingClientRect();
+					const bubble = userProse.getBoundingClientRect();
+					return Math.round(row.right - bubble.right) <= 40;
+				})(),
 			};
 		},
 		expect: {
 			// Bubble: a real surface and rounded corners.
 			prose: { "box.h": { min: 20 } },
 			agentBody: { "box.w": { min: 100 } },
+			// The bubble's right edge is the row's right edge. A capped body that
+			// keeps its track's start leaves the hole this asserts against.
+			userBubbleHugsRight: true,
 		},
 	},
 	"transcript-flat": {

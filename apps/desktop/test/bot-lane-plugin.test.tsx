@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { PromptProvider } from "../src/lib/prompt-dialog";
+import { BotLaneFirstRun } from "../src/components/BotLaneFirstRun";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
 import BotLanePanel, {
@@ -1075,14 +1076,18 @@ describe("BotLanePanel delete and first run", () => {
 		expect(container.querySelector("[data-bot-id='chief'] [data-bot-action='more']") === null).toBe(true);
 	});
 
-	it("introduces the concept when the lane has no bots", async () => {
+	it("points at the column's first run when the lane has no bots", async () => {
 		const rpc = { request: async (method: string) => (method === "bot.list" ? [] : { ok: true }) };
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		// The empty state is the only screen that can explain what a bot is and
-		// that the first one becomes the default.
-		expect(container.textContent).toContain(t("agents.botsFirstTitle"));
-		expect(container.textContent).toContain(t("agents.botsFirstMain"));
+		// The full intro is a PAGE in the main column (`BotLaneFirstRun`); a
+		// 260px panel only says where the door is. What the panel still owns is
+		// that the door is reachable from here.
+		expect(container.querySelector("[data-bot-empty-hint]") !== null).toBe(true);
+		expect(container.textContent).toContain(t("agents.botsEmptySeeMain"));
 		expect(container.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
+		// …and it is NOT the page: a mark, a heading and three routes in this
+		// column read as a notice nobody dismisses.
+		expect(container.querySelector(".gui-bot-firstrun") === null).toBe(true);
 	});
 });
 
@@ -1389,23 +1394,21 @@ describe("group lane", () => {
 
 describe("first run", () => {
 	it("reads as a door, not a notice: mark, heading, body, action, secondary links", async () => {
-		const rpc = {
-			request: async (method: string) => (method === "bot.list" || method === "group.list" ? [] : null),
-		};
-		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		const first = container.querySelector<HTMLElement>(".gui-bot-first")!;
+		// The page itself, mounted where it lives now (the main column). The
+		// panel test above covers the hint that points here.
+		const container = await mount(
+			<BotLaneFirstRun rpc={{ request: async () => [] } as never} onCreated={() => {}} />,
+		);
+		const first = container.querySelector<HTMLElement>(".gui-bot-firstrun")!;
 		// The reference's shape: a large mark says what the thing is before any
-		// exists, and the secondary routes are text so there is one primary act.
-		expect(first.querySelector(".gui-bot-first-mark") !== null).toBe(true);
-		expect(first.querySelector(".gui-bot-first-title")?.textContent).toBe(t("agents.botsFirstTitle"));
-		expect(first.querySelector("[data-bot-action='create-first']") !== null).toBe(true);
-		expect(first.querySelectorAll(".gui-bot-first-link").length).toBe(2);
-		// The two secondary routes are the ones that CAN work with zero bots:
-		// 高级 opens the form, 从文件导入 reads a file. 新建群聊 used to sit here
-		// and could only ever refuse — nothing exists to put in a room.
-		expect(first.querySelector("[data-bot-action='create-advanced']") !== null).toBe(true);
-		expect(first.querySelector("[data-bot-action='import']") !== null).toBe(true);
-		expect(first.querySelector("[data-bot-action='create-group']") === null).toBe(true);
+		// exists, and the secondary route is text so there is one primary act.
+		expect(first.querySelectorAll("svg, canvas, .gui-bot-firstrun-mark").length > 0).toBe(true);
+		expect(first.querySelector(".gui-bot-firstrun-title")?.textContent).toBe(t("agents.botsFirstTitle"));
+		expect(first.querySelector("[data-bot-firstrun-action='create']") !== null).toBe(true);
+		// 从文件导入 is the other way to get a first bot; 新建群聊 is not offered
+		// here because a room needs two members and this page exists with none.
+		expect(first.querySelector("[data-bot-firstrun-action='import']") !== null).toBe(true);
+		expect(first.textContent).toContain(t("agents.botsFirstMain"));
 	});
 });
 

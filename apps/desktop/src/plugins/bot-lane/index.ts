@@ -53,7 +53,10 @@ export function apply(ctx: BotLanePluginApi): void {
 		// dropped and the static `icon` stands.
 		morphIcon: { idle: "bot", current: "bot" },
 		panelId: "bot",
-		order: 50,
+		// Directly under 会话: the lane is a second list of conversations, so it
+		// belongs beside the first one rather than after the page destinations
+		// (tasks / board / capability), which are places, not conversations.
+		order: 5,
 	});
 	ctx.slots.register({
 		slot: "sidebar.panel.bot",

@@ -1292,56 +1292,23 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			);
 		}
 		if (bots.length === 0) {
-			// The reference's first-run screen, and the shape matters: a large
-			// mark, one heading, one line saying what a bot IS, the primary
-			// action, then quieter secondary routes. A left-aligned paragraph in
-			// a 260px column reads as a notice someone forgot to dismiss; the
-			// centred block reads as a door.
+			// A column this narrow only says WHERE it is short — the reference's
+			// first-run screen is a full column with a face, a sentence and the
+			// primary action, and pointing at it from here is honest about which
+			// surface owns the door.
 			return (
-				<div className="gui-bot-first" role="status">
-					<span className="gui-bot-first-mark" aria-hidden="true">
-						{/* A bot face, not a generic sparkle: the thing being created
-						 *  is an identity with a face, and this is the only screen
-						 *  that has one to show before any exists. */}
-						<AgentAvatar state="listening" size={64} seed="bot-first-run" />
-					</span>
-					<div className="gui-bot-first-title">{t("agents.botsFirstTitle")}</div>
-					<div className="gui-bot-first-body">{t("agents.botsFirstBody")}</div>
+				<div className="gui-bot-first-compact" role="status" data-bot-empty-hint>
+					<span className="gui-bot-first-compact-title">{t("agents.botsFirstTitle")}</span>
+					<span className="gui-bot-first-compact-body">{t("agents.botsEmptySeeMain")}</span>
 					<button
 						type="button"
-						className="gui-btn gui-btn-primary gui-bot-first-action"
+						className="gui-btn gui-btn--small"
 						data-bot-action="create-first"
 						disabled={rpc === null || rpc === undefined || busy}
 						onClick={() => void create()}
 					>
-						<span aria-hidden="true">＋</span>
 						{t("agents.botsCreate")}
 					</button>
-					<div className="gui-bot-first-links">
-						<button
-							type="button"
-							className="gui-bot-first-link"
-							data-bot-action="create-advanced"
-							disabled={rpc === null || rpc === undefined || busy}
-							onClick={() => void createAdvanced()}
-						>
-							{t("agents.botsFirstAdvanced")}
-						</button>
-						{/* Not 新建群聊: a room needs two members, and this screen
-						 *  exists precisely because there are none yet — the offer
-						 *  could only ever fail. The reference puts 从文件导入 here
-						 *  instead, the other way to get a first bot. */}
-						<button
-							type="button"
-							className="gui-bot-first-link"
-							data-bot-action="import"
-							disabled={rpc === null || rpc === undefined || busy}
-							onClick={() => void importBot()}
-						>
-							{t("agents.botsImport")}
-						</button>
-					</div>
-					<div className="gui-bot-first-hint">{t("agents.botsFirstMain")}</div>
 				</div>
 			);
 		}

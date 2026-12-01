@@ -1426,6 +1426,108 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	text-align: center;
 }
 
+/* ── The lane's first run, in the column ───────────────────────────────
+ * The reference's first-run screen is a page: a mark, one sentence about what
+ * a bot is, the primary action, then a quieter route. Centred and roomy,
+ * because it is the only screen with room to explain itself. */
+.gui-bot-firstrun {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0;
+	flex: 1;
+	padding: 48px 24px;
+	text-align: center;
+}
+
+.gui-bot-firstrun-mark {
+	display: flex;
+	width: 72px;
+	height: 72px;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 18px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-bot-firstrun-title {
+	margin: 0 0 10px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 26px;
+}
+
+.gui-bot-firstrun-body {
+	max-width: 380px;
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 22px;
+}
+
+.gui-bot-firstrun-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 168px;
+	margin-top: 22px;
+}
+
+.gui-bot-firstrun-links {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 12px;
+}
+
+.gui-bot-firstrun-link {
+	padding: 2px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-firstrun-link:hover,
+.gui-bot-firstrun-link:focus-visible {
+	color: var(--color-text);
+}
+
+.gui-bot-firstrun-hint {
+	max-width: 340px;
+	margin: 18px 0 0;
+	color: color-mix(in oklab, var(--color-accent) 80%, transparent);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+}
+.gui-bot-first-compact {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 28px 16px;
+	text-align: center;
+}
+
+.gui-bot-first-compact-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+}
+
+.gui-bot-first-compact-body {
+	max-width: 220px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+}
+
 .gui-bot-first-mark {
 	display: flex;
 	width: 64px;
