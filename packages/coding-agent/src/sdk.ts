@@ -3610,10 +3610,20 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				restrictToolNames || normalizeMemoryMode(sessionManager.getHeader()?.memoryMode) === "temporary"
 					? undefined
 					: await resolveMemoryBackend(settings);
+			// `session` is declared with a definite-assignment assertion and is only
+			// constructed much later in this function, so at this point it is still
+			// `undefined` at runtime while its TYPE says otherwise. Reading it here
+			// threw `undefined is not an object (evaluating 'session.getMemoryScope')`,
+			// which aborted every session create — a phone pairing and landing on a
+			// new session hit it immediately. The backend accepts an absent session
+			// (it is an optional parameter), and a memory bank derived from the
+			// folder is the correct answer for a session that does not exist yet:
+			// the identity scope only starts mattering once the session is built.
+			const memoryScope = session?.getMemoryScope?.();
 			const memoryInstructions = memoryBackend
 				? await memoryBackend.buildDeveloperInstructions(
 						agentDir,
-						memoryDirectoryFor(settings.getCwd(), session.getMemoryScope()),
+						memoryDirectoryFor(settings.getCwd(), memoryScope),
 						settings,
 						session,
 					)
