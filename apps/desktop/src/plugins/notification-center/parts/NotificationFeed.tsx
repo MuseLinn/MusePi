@@ -305,6 +305,26 @@ export function NotificationFeed({
 	 * itself for the rest of its life.
 	 */
 	const listRefs = useRef(new Map<string, HTMLUListElement>()).current;
+	/** Every row's box before a fold, keyed by the row's own identity. */
+	const flipBefore = useRef(new Map<string, DOMRect>()).current;
+	/**
+	 * Record where the rows are NOW, before a state change moves them.
+	 *
+	 * A fold's members mount in the same commit, so by the time an effect runs the
+	 * rows have already been laid out at their final offsets. The capture has to
+	 * happen at the moment the reader decides, on the frame they are still
+	 * looking at — which is the same reason the reference measures its vector
+	 * before a card leaves rather than after.
+	 */
+	const captureRows = (groupKey: string): void => {
+		flipBefore.clear();
+		const list = listRefs.get(groupOf(groupKey));
+		if (!list) return;
+		for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+			const key = row.dataset.flipKey;
+			if (key) flipBefore.set(key, row.getBoundingClientRect());
+		}
+	};
 	/** The height an exiting list is animating from, keyed by group. */
 	const running = useRef(new Map<string, Animation>()).current;
 
@@ -355,6 +375,17 @@ export function NotificationFeed({
 		return rowBox.height + (count - 1) * (rowBox.height + gap);
 	};
 
+	/**
+	 * Animate a fold's height, and carry everything BELOW it along.
+	 *
+	 * The height animation alone does not do that: the members mount in the same
+	 * commit, so the list's rows are already laid out at their final offsets
+	 * before the transform starts — measured, the card under the group was at its
+	 * end position 90ms in, which is the snap a reader sees. So this is a FLIP
+	 * over the whole list: every row's box is captured before the change, and
+	 * after it each row that moved is animated FROM where it was. The list height
+	 * and the rows therefore travel on one clock instead of two.
+	 */
 	const animateHeight = (stackKey: string, from: number | null, to: number | null): void => {
 		if (from === null || to === null) return;
 		const key = groupOf(stackKey);
@@ -364,10 +395,17 @@ export function NotificationFeed({
 		if (Math.abs(to - from) < 1) return;
 		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 		const still = reduce || document.documentElement.classList.contains("gui-motion-off");
-		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-			duration: still ? 0 : 200,
-			easing: "cubic-bezier(0.32, 0.72, 0, 1)",
-		});
+		const duration = still ? 0 : 200;
+		const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
+		// FLIP: each row's current box against the one captured before the commit.
+		for (const [rowKey, before] of flipBefore) {
+			const element = list.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(rowKey)}"]`);
+			if (!element) continue;
+			const dy = before.top - element.getBoundingClientRect().top;
+			if (Math.abs(dy) < 0.5) continue;
+			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
+		}
+		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration, easing });
 		running.set(key, animation);
 		animation.onfinish = () => {
 			// Release the property so the list can size itself afterwards.
@@ -384,6 +422,7 @@ export function NotificationFeed({
 		// earlier attempt a no-op — by then it already equaled "from".
 		const from = measure(key);
 		const to = measureOpened(key);
+		captureRows(key);
 		setExpanded(previous => new Set(previous).add(key));
 		requestAnimationFrame(() => animateHeight(key, from, to));
 	};
@@ -402,6 +441,7 @@ export function NotificationFeed({
 		const list = listRefs.get(key);
 		const firstRow = list?.firstElementChild as HTMLElement | undefined;
 		const to = firstRow ? firstRow.getBoundingClientRect().height : head;
+		captureRows(key);
 		setClosing(previous => (previous === key ? previous : key));
 		requestAnimationFrame(() => animateHeight(key, from, to));
 		window.setTimeout(() => {
@@ -489,6 +529,7 @@ export function NotificationFeed({
 								return (
 									<li
 										key={entry.id}
+										data-flip-key={stackKey ? `${stackKey}#${entry.id}` : undefined}
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
 										data-folding={stackFolding ? "true" : undefined}

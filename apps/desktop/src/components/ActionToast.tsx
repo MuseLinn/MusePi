@@ -1,7 +1,7 @@
 import { t, useLocale } from "@musepi/client-core";
 import { originFromKey } from "@musepi/client-core/src/lib/notification-history";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ActionToast,
 	dismissActionToast,
@@ -53,6 +53,7 @@ function ActionToastItem({
 	paused,
 	stackIndex,
 	exitVector,
+	cardRef,
 	onDismiss,
 	locale,
 }: {
@@ -63,6 +64,8 @@ function ActionToastItem({
 	stackIndex: number;
 	/** Where this card travels as it leaves: the bell, in viewport pixels. */
 	exitVector?: { dx: number; dy: number };
+	/** Register the card's box so the deck can FLIP it across a layout change. */
+	cardRef?(element: HTMLDivElement | null): void;
 	onDismiss(toast: ActionToast): void;
 	/** Locale for the arrival stamp; the stack reads it once for every row. */
 	locale: string;
@@ -83,6 +86,7 @@ function ActionToastItem({
 
 	return (
 		<div
+			ref={cardRef}
 			className={className}
 			role={isError ? "alert" : undefined}
 			aria-live={isError ? "assertive" : undefined}
@@ -310,6 +314,41 @@ export function ActionToastStack(): ReactNode {
 		if (!previous || previous.id < toast.id) closingByKey.set(key, toast);
 	}
 	const rows = [...toasts, ...closingByKey.values()].sort((a, b) => a.id - b.id);
+	/**
+	 * FLIP for the deck.
+	 *
+	 * A collapsed deck pins its older cards with `position: absolute` (that is
+	 * what lets two shells sit inside the head's own box). Expanding returns them
+	 * to normal flow — and `position` is not interpolable, so the cards landed in
+	 * one frame. Measured: every card was already at its final offset 90ms in.
+	 *
+	 * The fix is the one the reference gets from framer-motion's `layout`:
+	 * capture every card's box before the change, then animate each one FROM
+	 * where it was TO where it is now. The layout still jumps in one frame; the
+	 * animation is what covers it, which is all `layout` does as well.
+	 */
+	const cardRefs = useRef(new Map<number, HTMLElement>());
+	const lastRects = useRef(new Map<number, DOMRect>());
+	const animateDeckChange = useCallback((from: Map<number, DOMRect>): void => {
+		if (typeof window === "undefined") return;
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
+		for (const [id, element] of cardRefs.current) {
+			const before = from.get(id);
+			if (!before) continue;
+			const after = element.getBoundingClientRect();
+			const dy = before.top - after.top;
+			const scaleBy = before.width > 0 ? before.width / after.width : 1;
+			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
+			element.animate(
+				[
+					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin: "50% 0" },
+					{ transform: "none", transformOrigin: "50% 0" },
+				],
+				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+			);
+		}
+	}, []);
 	// The deck folds NEWEST-first: `rows` is oldest-first, so the distance from
 	// the head is measured off the end. A pointer or focus inside the stack
 	// expands it, and a single row is never a deck.
@@ -321,6 +360,19 @@ export function ActionToastStack(): ReactNode {
 	// the same rule (popover open, or the inbox page). The rows are kept — they
 	// are still live and get their timers back when the sheet closes — only the
 	// rendering is withheld.
+	// Declared BEFORE the capture below so it reads the previous commit's boxes:
+	// effects run in declaration order, and the capture would otherwise have
+	// overwritten them with the post-change rects.
+	useLayoutEffect(() => {
+		animateDeckChange(lastRects.current);
+	}, [deck, rows.length, animateDeckChange]);
+
+	useLayoutEffect(() => {
+		const next = new Map<number, DOMRect>();
+		for (const [id, element] of cardRefs.current) next.set(id, element.getBoundingClientRect());
+		lastRects.current = next;
+	});
+
 	if (sheetOpen) return null;
 
 	return (
@@ -346,6 +398,10 @@ export function ActionToastStack(): ReactNode {
 					paused={paused}
 					stackIndex={stackIndex(toast)}
 					exitVector={exitVectors.current.get(toast.id)}
+					cardRef={element => {
+						if (element) cardRefs.current.set(toast.id, element);
+						else cardRefs.current.delete(toast.id);
+					}}
 					onDismiss={dismiss}
 					locale={locale}
 				/>

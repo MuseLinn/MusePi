@@ -408,6 +408,63 @@ const scenarios = {
 			deck: { "box.w": { min: 370, max: 390 } },
 		},
 	},
+	"notifications-deck-motion": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			clearNotificationHistory();
+			pushActionToast({ kind: "info", title: "One", message: "First card" });
+			pushActionToast({ kind: "warning", title: "Two", message: "Second card" });
+			pushActionToast({ kind: "error", title: "Three", message: "Third card" });
+			await mount(
+				<div className="gui-chat-col" style={{ width: 900, height: 460 }}>
+					<div className="gui-toast-deck">
+						<ActionToastStack />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(320);
+		},
+		async measure(body: ParentNode) {
+			// Sample the deck's geometry WHILE it expands. A deck expressed by
+			// `position: absolute` cannot animate back into flow — those two values
+			// do not interpolate — so a snap shows up as "the same box at 0ms and
+			// 220ms, with the final layout reached in one frame".
+			const tops = (): number[] =>
+				Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast")).map(card =>
+					Math.round(card.getBoundingClientRect().top),
+				);
+			const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
+			const collapsed = tops();
+			stack?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			const at0 = tops();
+			await sleep(90);
+			const at90 = tops();
+			await sleep(180);
+			const at270 = tops();
+			return {
+				elements: {
+					deck: Object.assign(readElement(stack ?? null) ?? {}, {
+					// Interpolated positions at 90ms that match neither endpoint.
+					animated: at90.filter((top, i) => top !== at0[i] && top !== at270[i]).length,
+				}),
+				},
+				collapsed,
+				at0,
+				at90,
+				at270,
+				// An interpolating deck differs at 90ms from both ends; a snapping one
+				// is already final at 0ms, which is what this measured before FLIP.
+			};
+		},
+		expect: {
+			// Ranges live on an element row: the runner only compares scalars for
+			// exact equality.
+			// Every card in the deck must be mid-flight at 90ms: one snapping card
+			// among three is still a visible snap.
+			deck: { animated: { min: 3, max: 3 } },
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

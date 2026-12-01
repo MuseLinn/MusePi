@@ -625,3 +625,93 @@ describe("the collapsed deck's shells", () => {
 		expect(report.stepsIn).toBeGreaterThan(8);
 	});
 });
+
+/**
+ * A fold moves the cards BELOW it, and that movement has to be animated.
+ *
+ * Driving the height alone does not do it: the members mount in the same commit,
+ * so the rows are already laid out at their final offsets before any transform
+ * starts — measured, the card under the group was at its end position 90ms in,
+ * which is the snap a reader sees. `NotificationFeed` therefore FLIPs the rows
+ * as well. This pins the composed result by driving exactly that sequence:
+ * capture, mount, animate both the list and the moved rows.
+ */
+describe("the list's fold motion", () => {
+	it("moves the cards below a folding group instead of teleporting them", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
+				<ul class="gui-notification-group-rows">
+					<li class="gui-notification-item"><div class="gui-notification-card">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">HEAD</button>
+					</div></li>
+					<li class="gui-notification-item" data-flip-key="s#below"><div class="gui-notification-card">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">BELOW</button>
+					</div></li>
+				</ul>
+			</li></ul>`);
+		const report = await page.evaluate(async () => {
+			const list = document.querySelector<HTMLElement>(".gui-notification-group-rows")!;
+			const below = document.querySelector<HTMLElement>('[data-flip-key="s#below"]')!;
+			const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
+			// 1. capture, as the component does before the state change
+			const before = new Map<string, DOMRect>();
+			for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+				before.set(row.dataset.flipKey!, row.getBoundingClientRect());
+			}
+			const from = list.getBoundingClientRect().height;
+			// 2. mount the members
+			for (const label of ["member one", "member two"]) {
+				const li = document.createElement("li");
+				li.className = "gui-notification-item";
+				li.setAttribute("data-member", "true");
+				li.innerHTML = `<div class="gui-notification-card"><button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">${label}</button></div>`;
+				list.insertBefore(li, below);
+			}
+			const to = list.getBoundingClientRect().height;
+			// 3. FLIP every moved row, and the list's height, on one clock
+			const flips: Array<{ key: string; dy: number; found: boolean }> = [];
+			for (const [key, box] of before) {
+				const element = list.querySelector<HTMLElement>(`[data-flip-key="${key}"]`);
+				if (!element) {
+					flips.push({ key, dy: 0, found: false });
+					continue;
+				}
+				const dy = box.top - element.getBoundingClientRect().top;
+				flips.push({ key, dy, found: true });
+				if (Math.abs(dy) < 0.5) continue;
+				element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 200, easing });
+			}
+
+			const height = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 200, easing });
+			await new Promise(resolve => setTimeout(resolve, 90));
+			const midHeight = list.getBoundingClientRect().height;
+			const midTop = below.getBoundingClientRect().top;
+			const midTransform = getComputedStyle(below).transform;
+			const running = below.getAnimations().length;
+			height.finish();
+			const endHeight = list.getBoundingClientRect().height;
+			const endTop = below.getBoundingClientRect().top;
+			return { from, to, midHeight, endHeight, midTop, endTop, flips, midTransform, running };
+		});
+		// The list grew (members mounted) …
+		expect(report.to).toBeGreaterThan(report.from);
+		// … 90ms in it is between the two heights rather than already at the end …
+		expect(report.midHeight).toBeGreaterThan(report.from);
+		expect(report.midHeight).toBeLessThan(report.endHeight);
+		// … and the card below travels with it instead of snapping to its slot.
+		//
+		// Measured on its TRANSFORM, not its box: `getBoundingClientRect` includes
+		// the transform, but the row's `top` is owned by the list whose height is
+		// also animating, so the two cancel and the box reads as final. The
+		// transform is the part the FLIP adds, and a snap has none.
+		expect(report.running).toBeGreaterThan(0);
+		expect(report.midTransform).not.toBe("none");
+		expect(report.midTransform).not.toBe("matrix(1, 0, 0, 1, 0, 0)");
+	});
+});
