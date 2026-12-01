@@ -45,7 +45,7 @@
  * value is `{ render(root), measure?(body), expect?, capture? }`. See
  * `scripts/gui-probe-scenarios/` for worked examples.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,12 +65,16 @@ const flag = (name: string, fallback: string): string => {
 const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !argv[index - 1]?.startsWith("--"));
 if (!scenarioFile) {
 	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--out DIR] [--json]",
+		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--out DIR] [--json]",
 	);
 	process.exit(2);
 }
 const themes = flag("--theme", "light,dark").split(",");
 const width = Number(flag("--width", "900"));
+// Height matters for the same reason width does: a phone has ~640 usable px in
+// landscape and 844 in portrait, and a fixed 1100 hid every short-viewport
+// failure (a sheet whose footer sits under the fold, a bar with no room).
+const height = Number(flag("--height", "1100"));
 const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
 const jsonOnly = argv.includes("--json");
 
@@ -105,11 +109,18 @@ function stylesheetText() {
 	// column of full-width cards instead of a 240px stack.
 	const imageStackCss = join(REPO_ROOT, "packages/client-core/src/components/transcript/image-card-stack.css");
 	const dictation = join(STYLES, "dictation.css");
+	// The shared UI primitives ship their own sheets, imported by the component
+	// files rather than by any page entry — so a scenario that renders a
+	// `SearchField` measured a bare `<label>`: no pill, no border, the magnifier
+	// sitting above the input. Every sheet under that package is appended.
+	const primitiveSheets = readdirSync(join(REPO_ROOT, "packages/client/ui-primitives/src/client"))
+		.filter(file => file.endsWith(".css"))
+		.map(file => join(REPO_ROOT, "packages/client/ui-primitives/src/client", file));
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup.
 	const petWindow = join(STYLES, "pet-window.css");
-	const extra = [transcript, shellCss, imageStackCss, dictation, petWindow]
+	const extra = [transcript, shellCss, imageStackCss, ...primitiveSheets, dictation, petWindow]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
 		.join("\n");
@@ -426,7 +437,7 @@ try {
 			const phone = width < 600;
 			await page.setViewport({
 				width: width + 60,
-				height: 1100,
+				height,
 				deviceScaleFactor: 2,
 				...(phone ? { isMobile: true, hasTouch: true } : {}),
 			});

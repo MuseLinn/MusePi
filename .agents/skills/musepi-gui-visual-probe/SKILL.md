@@ -33,7 +33,7 @@ MUSEPI_GUI_PROBE_KEEP=1 rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx>
 
 输出每个主题一张 PNG（默认 `.tmp/gui-probe/`）加一段测量 JSON，失败项以 `✗` 标出并以非零码退出。
 
-`--width` 是**全局**的：它同时决定 `#root` 的最大宽度和 `page.setViewport({ width: width + 60 })`。所以"手机三档宽度"要跑三次独立进程，并把 `--out` 分开，否则后一次会覆盖前一次的截图：
+`--width` 是**全局**的：它同时决定 `#root` 的最大宽度和 `page.setViewport({ width: width + 60 })`。`--height` 同理（默认 1100）——手机的真实可用高度是 844 到 640 甚至更短，**固定 1100 会把「页脚被挤出视口」「底部栏没位置」这类问题全部藏起来**，短屏必须单独跑。所以"手机多档尺寸"要跑多次独立进程，并把 `--out` 分开，否则后一次会覆盖前一次的截图：
 
 ```bash
 cd apps/desktop
@@ -46,7 +46,7 @@ done
 移动端与桌面端共用 `packages/client-core`，不是另一套实现，所以同一套探针直接可用。差别只在三处：
 
 - **宽度**：`--width 360` 是最窄的真实机型（小屏安卓），390/430 覆盖主流 iPhone。先跑 360，它最先暴露挤压。
-- **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。新增手机端 sheet 时记得同步加。
+- **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。新增手机端 sheet 时记得同步加。**共享组件自带的 css（如 `packages/client/ui-primitives/src/client/SearchField.css`）是由组件文件 import 的，探针已整个目录拼进去**——漏掉时组件会渲染成裸标签（搜索框没有边框和圆角、放大镜压在输入框上方），看起来完全像布局 bug。断言里加一条「这个控件真的被样式化了」（`borderTopWidth > 0`）能立刻分辨。
 - **触摸**：`--width < 600` 时探针会开启 `isMobile` + `hasTouch`，因为面板按 `pointer: coarse` 分支。这一点很要紧——在此之前窄屏跑的是「手机宽度的桌面窗口」，所有触摸规则（44px 触控高度等）一次都没被测到。断言里判断指针类型用 `matchMedia("(pointer: coarse)").matches`，别把 44px 写死成全局期望，否则桌面宽度的场景会红。
 - **外壳差异**：`isNativeShell()` / `isHarmonyShell()` 在探针里恒为 false，所以「此设备无法显示本地通知」「立即扫描」这类**只有在 Capacitor/ArkWeb 外壳里才成立**的分支会走另一条路。截图里看到这些降级态是**预期**，不是缺陷；反之，如果某个功能只在外壳里存在，探针就证明不了它，必须在真机上另验。
 

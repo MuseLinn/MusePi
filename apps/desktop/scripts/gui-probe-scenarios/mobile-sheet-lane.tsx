@@ -170,6 +170,17 @@ export default {
 				// picker must stay closed until pressed.
 				hasCreateGroupAction: body.querySelector("[data-lane-action='create-group']") !== null,
 				pickerClosedByDefault: body.querySelector("[data-lane-picker='group']") === null,
+				// The search pill must actually be STYLED. Its sheet is imported by
+				// the component rather than by a page entry, so a probe that misses
+				// it renders a bare label: no border, no fill, and the magnifier
+				// stacked above the input. That reads exactly like a layout bug —
+				// it was chased as one before the missing sheet was found.
+				searchIsStyled: (() => {
+					const search = body.querySelector<HTMLElement>(".gui-search");
+					if (!search) return false;
+					const style = getComputedStyle(search);
+					return parseFloat(style.borderTopWidth) > 0 && style.borderRadius !== "0px";
+				})(),
 				firstRowHeight: height,
 				sessionRowHeight: sessionHeight,
 			};
@@ -183,6 +194,7 @@ export default {
 			hasDeleteAction: true,
 			hasCreateGroupAction: true,
 			pickerClosedByDefault: true,
+			searchIsStyled: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
