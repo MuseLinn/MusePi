@@ -83,7 +83,7 @@ export const sharpshooterBackend: MemoryBackend = {
 			releaseSharpshooterSession(session);
 			const disposeScheduler = startSharpshooterScheduler({
 				agentDir,
-				cwd: session.sessionManager.getCwd(),
+				cwd: options.memoryDirectory ?? session.sessionManager.getCwd(),
 				settings,
 				modelRegistry,
 				sessionId: session.sessionId,

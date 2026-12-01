@@ -137,6 +137,15 @@ export interface MemoryBackendStartOptions {
 	taskDepth: number;
 	parentHindsightSessionState?: HindsightSessionState;
 	parentMnemopiSessionState?: MnemopiSessionState;
+	/**
+	 * The directory this session's memory belongs to.
+	 *
+	 * A project session's memory is about its folder, so this is the working
+	 * directory. A bot or a room is an identity, so this is a stable virtual
+	 * path for that identity instead — see `memoryDirectory.ts` for why every
+	 * backend derives its store from this one value.
+	 */
+	memoryDirectory?: string;
 }
 
 /** A successful recall, including an empty result, staged until user-turn delivery. */

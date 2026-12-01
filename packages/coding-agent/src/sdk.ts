@@ -152,6 +152,7 @@ import {
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "./mcp/startup-events";
 import { clearMemoryToolDeveloperInstructionsCache } from "./memories";
 import { createSessionMemoryRuntimeContext, resolveMemoryBackend } from "./memory-backend";
+import { memoryDirectoryFor } from "./memory-backend/memory-directory";
 import { MEMORY_BACKEND_TOOL_NAMES } from "./memory-backend/tool-names";
 import type { MnemopiSessionState } from "./mnemopi/state";
 import { applyPendingMagicKeywords } from "./modes/magic-keyword-registry";
@@ -3610,7 +3611,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					? undefined
 					: await resolveMemoryBackend(settings);
 			const memoryInstructions = memoryBackend
-				? await memoryBackend.buildDeveloperInstructions(agentDir, settings.getCwd(), settings, session)
+				? await memoryBackend.buildDeveloperInstructions(
+						agentDir,
+						memoryDirectoryFor(settings.getCwd(), session.getMemoryScope()),
+						settings,
+						session,
+					)
 				: undefined;
 
 			// Runtime appendices no longer compose the base append prompt: the
@@ -5012,6 +5018,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				taskDepth,
 				parentHindsightSessionState: options.parentHindsightSessionState,
 				parentMnemopiSessionState: options.parentMnemopiSessionState,
+				memoryDirectory: memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope()),
 			});
 		};
 

@@ -23,6 +23,10 @@ export interface MnemopiBackendConfig {
 	retainBank?: string;
 	recallBanks?: readonly string[];
 	scoping?: MnemopiScoping;
+	/** The bank belongs to an identity (a bot, a room) rather than to a folder.
+	 *  Such a session always keeps the shared bank open as a write target, so
+	 *  `retain scope: global` reaches the team layer. */
+	ownerScoped?: boolean;
 	autoRecall: boolean;
 	autoRetain: boolean;
 	polyphonicRecall: boolean;
@@ -78,6 +82,7 @@ export function loadMnemopiConfig(settings: Settings, agentDir: string, memorySc
 		retainBank: scope.retainBank,
 		recallBanks,
 		scoping,
+		...(memoryScope?.trim() ? { ownerScoped: true } : {}),
 		autoRecall: readMnemopiBool(settings, "mnemopi.autoRecall"),
 		autoRetain: readMnemopiBool(settings, "mnemopi.autoRetain"),
 		polyphonicRecall: readMnemopiBool(settings, "mnemopi.polyphonicRecall"),

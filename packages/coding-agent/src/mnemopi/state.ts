@@ -962,7 +962,13 @@ function createScopedResources(config: MnemopiBackendConfig): MnemopiScopedResou
 	};
 	const retain = open(banks.retainBank);
 	const recall = banks.recallBanks.map(open);
-	const global = banks.scoping === "per-project-tagged" ? open(banks.globalBank) : undefined;
+	// An owner-scoped session (a bot, a room) always has the shared bank open as
+	// a WRITE target too: that bank is the team layer, and `retain scope: global`
+	// is how a fact marked for everyone gets there. A per-project session keeps
+	// the stricter rule — its scoping decides, because for a folder the shared
+	// bank is a different project's territory, not a team.
+	const global =
+		banks.scoping === "per-project-tagged" || config.ownerScoped === true ? open(banks.globalBank) : undefined;
 	return {
 		retain,
 		recall,

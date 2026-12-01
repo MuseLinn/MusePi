@@ -191,8 +191,15 @@ const memoryToolDeveloperInstructionsBySession = new WeakMap<
 >();
 const memoryToolDeveloperInstructionsByRoot = new Map<string, MemoryToolDeveloperInstructionsSnapshot | undefined>();
 
-function getMemoryInstructionRoot(agentDir: string, settings: Settings): string {
-	return getMemoryRoot(agentDir, settings.getCwd());
+/**
+ * The memory root this session reads and writes.
+ *
+ * A project session's memory is about its folder. A bot or a room is an
+ * identity, so its memory is its own — the caller passes that identity's
+ * directory instead, and nothing else about the backend changes.
+ */
+function getMemoryInstructionRoot(agentDir: string, settings: Settings, memoryDirectory?: string): string {
+	return getMemoryRoot(agentDir, memoryDirectory ?? settings.getCwd());
 }
 
 function getMemoryInstructionSessionFile(session: MemoryInstructionSession): string | undefined {
@@ -202,10 +209,11 @@ function getMemoryInstructionSessionFile(session: MemoryInstructionSession): str
 async function readMemoryToolDeveloperInstructionsSnapshot(
 	agentDir: string,
 	settings: Settings,
+	memoryDirectory?: string,
 ): Promise<MemoryToolDeveloperInstructionsSnapshot | undefined> {
 	const cfg = loadMemoryConfig(settings);
 	if (!cfg.enabled) return undefined;
-	const memoryRoot = getMemoryInstructionRoot(agentDir, settings);
+	const memoryRoot = getMemoryInstructionRoot(agentDir, settings, memoryDirectory);
 
 	let summary = "";
 	try {
@@ -277,11 +285,12 @@ function cacheMemoryToolDeveloperInstructions(
 	snapshot: MemoryToolDeveloperInstructionsSnapshot | undefined,
 	settings: Settings,
 	agentDir: string,
+	memoryDirectory?: string,
 ): string | undefined {
 	const value = renderMemoryToolDeveloperInstructionsSnapshot(snapshot, settings);
 	memoryToolDeveloperInstructionsBySession.set(session, {
 		sessionFile,
-		root: getMemoryInstructionRoot(agentDir, settings),
+		root: getMemoryInstructionRoot(agentDir, settings, memoryDirectory),
 		snapshot,
 		value,
 	});
@@ -335,23 +344,29 @@ export async function buildMemoryToolDeveloperInstructions(
 	agentDir: string,
 	settings: Settings,
 	session?: MemoryInstructionSession,
+	/** The identity's memory directory when the session belongs to one. */
+	memoryDirectory?: string,
 ): Promise<string | undefined> {
 	if (!session) {
-		const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings);
-		memoryToolDeveloperInstructionsByRoot.set(getMemoryInstructionRoot(agentDir, settings), snapshot);
+		const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings, memoryDirectory);
+		memoryToolDeveloperInstructionsByRoot.set(
+			getMemoryInstructionRoot(agentDir, settings, memoryDirectory),
+			snapshot,
+		);
 		return renderMemoryToolDeveloperInstructionsSnapshot(snapshot, settings);
 	}
 
 	const sessionFile = getMemoryInstructionSessionFile(session);
 	const cached = memoryToolDeveloperInstructionsBySession.get(session);
+	const root = getMemoryInstructionRoot(agentDir, settings, memoryDirectory);
 	// The root is part of the hit test, so re-pointing this session at another
 	// workspace re-reads instead of serving the previous project's snapshot (#41).
-	if (cached && cached.sessionFile === sessionFile && cached.root === getMemoryInstructionRoot(agentDir, settings)) {
+	if (cached && cached.sessionFile === sessionFile && cached.root === root) {
 		return cached.value;
 	}
 
-	const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings);
-	return cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir);
+	const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings, memoryDirectory);
+	return cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir, memoryDirectory);
 }
 
 /**

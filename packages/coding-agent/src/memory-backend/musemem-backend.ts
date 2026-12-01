@@ -84,8 +84,11 @@ export const musememBackend: MemoryBackend = {
 	start(options) {
 		startMemoryStartupTask(options);
 	},
-	async buildDeveloperInstructions(agentDir, _cwd, settings, session) {
-		return buildMemoryToolDeveloperInstructions(agentDir, settings, session);
+	async buildDeveloperInstructions(agentDir, cwd, settings, session) {
+		// `cwd` here is already the identity's memory directory when the session
+		// belongs to one (see `memory-directory.ts`), so the backend needs no
+		// scope of its own.
+		return buildMemoryToolDeveloperInstructions(agentDir, settings, session, cwd);
 	},
 	async clear(agentDir, cwd, session) {
 		// Drop the session's cached snapshot first, then wipe disk state;
