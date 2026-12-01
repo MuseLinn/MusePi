@@ -371,45 +371,42 @@ export function SessionsSheet({
 			const key = `${identity.kind}:${identity.id}`;
 			const pending = pendingRemoval === key;
 			return (
-				<button
+				<div
 					key={key}
-					type="button"
 					className={`ss-item ss-item--lane${pending ? " ss-item--confirming" : ""}`}
 					data-lane-identity={key}
-					aria-label={pending ? t("agents.botsDeleteConfirm", { name: identity.name }) : t("agents.botsDelete")}
-					onClick={() => {
-						setPendingRemoval(null);
-						if (identity.kind === "bot") onOpenBot?.(identity.id);
-						else onOpenGroup?.(identity.id);
-					}}
-					onContextMenu={event => {
-						event.preventDefault();
-						if (!onDeleteBot || !onDeleteGroup) return;
-						setPendingRemoval(key);
-					}}
 				>
-					{/* The dot every row carries. Idle here by definition: nothing has
-					 *  happened in a conversation that does not exist yet. */}
-					<span className="ss-item-status" aria-hidden>
-						<span className="ss-item-dot" aria-hidden />
-					</span>
-					<span className="ss-item-body">
-						<span className="ss-item-title">{identity.name}</span>
-						<span className="ss-item-cwd">
-							{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+					<button
+						type="button"
+						className="ss-item-main"
+						aria-label={t("agents.botDirectOpen", { name: identity.name })}
+						onClick={() => {
+							setPendingRemoval(null);
+							if (identity.kind === "bot") onOpenBot?.(identity.id);
+							else onOpenGroup?.(identity.id);
+						}}
+					>
+						{/* The dot every row carries. Idle here by definition: nothing has
+						 *  happened in a conversation that does not exist yet. */}
+						<span className="ss-item-status" aria-hidden>
+							<span className="ss-item-dot" aria-hidden />
 						</span>
-					</span>
+						<span className="ss-item-body">
+							<span className="ss-item-title">{identity.name}</span>
+							<span className="ss-item-cwd">
+								{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+							</span>
+						</span>
+					</button>
 					{onDeleteBot && onDeleteGroup ? (
-						<span
-							role="button"
-							tabIndex={0}
+						<button
+							type="button"
 							className="ss-lane-delete"
 							data-lane-delete={pending ? "confirm" : "ask"}
 							aria-label={
 								pending ? t("agents.botsDeleteConfirm", { name: identity.name }) : t("agents.botsDelete")
 							}
-							onClick={event => {
-								event.stopPropagation();
+							onClick={() => {
 								if (!pending) {
 									setPendingRemoval(key);
 									haptic(30);
@@ -419,17 +416,11 @@ export function SessionsSheet({
 								if (identity.kind === "bot") onDeleteBot(identity.id);
 								else onDeleteGroup(identity.id);
 							}}
-							onKeyDown={event => {
-								if (event.key !== "Enter" && event.key !== " ") return;
-								event.preventDefault();
-								event.stopPropagation();
-								event.currentTarget.click();
-							}}
 						>
 							{pending ? t("settings.confirmDelete") : "✕"}
-						</span>
+						</button>
 					) : null}
-				</button>
+				</div>
 			);
 		});
 

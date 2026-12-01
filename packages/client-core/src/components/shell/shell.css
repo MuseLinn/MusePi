@@ -4605,8 +4605,39 @@
 }
 
 /* An identity with no session yet: the same box as a conversation row, so the
- * sheet stays ONE list of things to open. Only the second line differs — it
- * says what kind of thing this is, where a conversation shows its path. */
+ * sheet stays ONE list of things to open. */
+.ss-item--lane {
+	/* The delete control is a SIBLING of the main target, not a child of it:
+	 * HTML forbids interactive descendants of `<button>`, and Chromium sent a
+	 * click on a nested control to the outer row — its confirmation could never
+	 * open. Two real buttons, one row. */
+	padding: 0;
+	gap: 0;
+}
+
+.ss-item--lane .ss-item-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1;
+	min-width: 0;
+	min-height: 56px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	touch-action: pan-y;
+}
+
+.ss-item--lane .ss-item-main:hover,
+.ss-item--lane .ss-item-main:focus-visible {
+	background: var(--bg-inset);
+}
+
 .ss-item--lane .ss-item-cwd {
 	font-style: normal;
 	opacity: 0.8;

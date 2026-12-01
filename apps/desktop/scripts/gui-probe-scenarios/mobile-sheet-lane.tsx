@@ -34,6 +34,7 @@ const SESSIONS: WorkspaceSessionInfo[] = [
 const LANE = [
 	{ id: "spoken", name: "已说过话的 bot", kind: "bot" as const },
 	{ id: "quiet", name: "还没说过话的 bot", kind: "bot" as const },
+	{ id: "leo", name: "Leo·研发", kind: "bot" as const },
 	{ id: "design", name: "设计组", kind: "group" as const },
 ];
 
@@ -60,6 +61,76 @@ const sheet = (identities = LANE): ReactNode => (
 );
 
 export default {
+	// The picker OPEN, with one member chosen: the closed state proves nothing
+	// about the chips, the disabled action or what "not enough members" looks
+	// like — those only exist once it is expanded.
+	"mobile-sheet-picker": {
+		capture: ".ss-card",
+		async render(root: HTMLElement) {
+			await mount(sheet(), root);
+			await new Promise(resolve => setTimeout(resolve, 200));
+			const open = document.querySelector<HTMLElement>("[data-lane-action='create-group']");
+			open?.click();
+			await new Promise(resolve => setTimeout(resolve, 150));
+			const chip = document.querySelector<HTMLElement>("[data-lane-chip='quiet']");
+			chip?.click();
+			await new Promise(resolve => setTimeout(resolve, 150));
+		},
+		async measure(body: ParentNode) {
+			const picker = body.querySelector<HTMLElement>("[data-lane-picker='group']");
+			const chips = [...body.querySelectorAll<HTMLElement>("[data-lane-chip]")];
+			const on = chips.filter(chip => chip.getAttribute("aria-pressed") === "true");
+			const action = body.querySelector<HTMLElement>("[data-lane-picker-create='group']");
+			const actionBox = action?.getBoundingClientRect();
+			const chipBox = chips[0]?.getBoundingClientRect();
+			return {
+				elements: { picker: readElement(picker), action: readElement(action), chip: readElement(chips[0] ?? null) },
+				chips: chips.length,
+				picked: on.map(chip => chip.dataset.laneChip ?? ""),
+				// One member is not enough: the daemon refuses fewer than two, and the
+				// action must say so instead of failing after the press.
+				actionDisabled: action?.disabled === true,
+				// A chip must be a real target, not a hairline.
+				chipIsTappable: (chipBox?.height ?? 0) >= 24,
+				actionIsReachable: (actionBox?.height ?? 0) >= 32,
+			};
+		},
+		expect: {
+			chips: 3,
+			picked: ["quiet"],
+			actionDisabled: true,
+			chipIsTappable: true,
+			actionIsReachable: true,
+		},
+	},
+	// The delete control AFTER its first press: it must be visibly asking, not
+	// merely narrower — a confirmation nobody can see is a trap.
+	"mobile-sheet-remove-confirm": {
+		capture: ".ss-card",
+		async render(root: HTMLElement) {
+			await mount(sheet(), root);
+			await new Promise(resolve => setTimeout(resolve, 200));
+			document.querySelector<HTMLElement>("[data-lane-delete='ask']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 150));
+		},
+		async measure(body: ParentNode) {
+			const confirm = body.querySelector<HTMLElement>("[data-lane-delete='confirm']");
+			const box = confirm?.getBoundingClientRect();
+			return {
+				elements: { confirm: readElement(confirm) },
+				// Exactly ONE control entered the asking state: the press must be
+				// about that row, not every row at once.
+				askingCount: body.querySelectorAll("[data-lane-delete='confirm']").length,
+				label: (confirm?.textContent ?? "").trim(),
+				// It grew: a glyph became a word, which is what makes it readable.
+				isWideEnough: (box?.width ?? 0) >= 40,
+			};
+		},
+		expect: {
+			askingCount: 1,
+			isWideEnough: true,
+		},
+	},
 	"mobile-sheet-lane": {
 		capture: ".ss-card",
 		async render(root: HTMLElement) {
@@ -104,8 +175,8 @@ export default {
 			};
 		},
 		expect: {
-			identities: ["bot:quiet", "group:design"],
-			rows: 2,
+			identities: ["bot:quiet", "bot:leo", "group:design"],
+			rows: 3,
 			matchesSessionRow: true,
 			noDuplicateHeadings: true,
 			hasCreateAction: true,
