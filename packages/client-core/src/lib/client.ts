@@ -451,12 +451,18 @@ export class GuestClient {
 	}
 
 	#handleOpen(): void {
-		// A reconnect must re-ask for the session it was reading, but only AFTER
-		// the host admits this peer: a `workspace-select` sent alongside `hello`
-		// races the admission, the host drops it, and the guest keeps a focused
-		// id while nothing streams. Flag it here and send it on the welcome.
-		this.#refocusOnWelcome = this.#everConnected && this.#focusedSessionId !== null;
 		this.#socket.send({ t: "hello", proto: COLLAB_PROTO, name: this.#name, writeToken: this.#writeToken });
+		// A workspace-mode host answers `hello` with the DIRECTORY only; a
+		// welcome arrives solely after `workspace-select`. So a reconnecting
+		// guest that just re-greets gets the directory and nothing else — the
+		// screen stays on "Reconnecting…" while the host believes the guest is
+		// connected. Measured on a device: inbound frames after a drop were all
+		// 119-byte control frames, repeating, with no welcome among them.
+		//
+		// Re-arm the focus so the directory frame below re-asks. It is sent from
+		// the `workspace` handler, not here, because the host only admits this
+		// peer once it has processed our `hello`.
+		this.#refocusOnWelcome = this.#everConnected && this.#focusedSessionId !== null;
 		this.#phase = this.#everConnected ? "reconnecting" : "waiting";
 		this.#everConnected = true;
 		this.#commit();
@@ -577,9 +583,6 @@ export class GuestClient {
 				// fell back to the draft with an empty transcript. Measured on a
 				// device with airplane mode: back online, title "New session", turn
 				// still present on the host.
-				if (this.#refocusOnWelcome && this.#focusedSessionId !== null) {
-					this.#socket.send({ t: "workspace-select", sessionId: this.#focusedSessionId });
-				}
 				this.#refocusOnWelcome = false;
 				this.#welcomed = true;
 				this.#clearWelcomeTimer();
@@ -720,6 +723,10 @@ export class GuestClient {
 				if (this.#focusedSessionId === null) {
 					this.#clearApprovals();
 					this.#phase = "workspace";
+				} else if (this.#refocusOnWelcome) {
+					// The host has now processed our hello, so a select lands.
+					this.#refocusOnWelcome = false;
+					this.#socket.send({ t: "workspace-select", sessionId: this.#focusedSessionId });
 				}
 				// Workspace mode never sends a welcome until a session is
 				// focused — cancel the hello timeout or guests time out on

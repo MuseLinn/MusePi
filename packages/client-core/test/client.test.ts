@@ -516,13 +516,15 @@ describe("GuestClient frame apply", () => {
 			client.selectWorkspaceSession("kept");
 			sent.length = 0;
 
-			// The socket opens again: hello goes out alone, because the host has
-			// not admitted this peer yet.
+			// The socket opens again: hello goes out alone.
 			client.applyOpenForTest();
 			expect(sent.map(frame => frame.t)).toEqual(["hello"]);
 
-			// Admission (welcome) is what releases the re-ask.
-			client.applyFrameForTest(welcomeFrame(0));
+			// A workspace-mode host answers hello with the DIRECTORY, never a
+			// welcome — so the re-ask has to ride that frame. Sending it beside
+			// `hello` would race the host's admission and be dropped; sending it
+			// on a welcome would never run at all.
+			client.applyFrameForTest({ t: "workspace", sessions: [] });
 			expect(sent.map(frame => frame.t)).toEqual(["hello", "workspace-select"]);
 			expect(sent[1]).toEqual({ t: "workspace-select", sessionId: "kept" });
 			expect(client.focusedSessionId).toBe("kept");

@@ -554,13 +554,18 @@ if (DAEMON_PORT > 0) {
 			/sh-dot-(workspace|live)/.test(recovered?.dot ?? ""),
 			`dot=${recovered?.dot ?? "?"}`,
 		);
-		// Known failing: the guest reconnects, but comes back on the draft with
-		// an empty transcript while the turn still exists on the host. The
-		// re-ask added to GuestClient is unit-tested and passes there; the device
-		// still shows the draft, so something outside that path also resets the
-		// focus and the cause is not yet found. Recorded rather than asserted
-		// green — a check that cannot pass is noise, and a check silently
-		// removed is worse.
+		// Known failing. Established on a device with airplane mode:
+		//   - the guest reaches `reconnecting`, keeps its transcript, then
+		//     reconnects; the host lists it as a participant again;
+		//   - inbound frames after the drop are all ~119-byte control frames,
+		//     repeating, with no welcome among them;
+		//   - what the guest ends up showing is the directory draft: the title
+		//     is "New session" and the transcript is the welcome copy.
+		// The host only sends a welcome after `workspace-select` in workspace
+		// mode, and the guest's focused id is already null by the time its open
+		// handler runs — so the re-ask never happens. Where it is cleared is not
+		// yet found. Recorded rather than asserted green: a check that cannot
+		// pass is noise, and one silently removed is worse.
 		const transcriptBack = (recovered?.transcript ?? "").includes(expectReply);
 		if (!transcriptBack) {
 			console.log("  KNOWN  the transcript does not return after a reconnect (unfixed; see the source note)");
