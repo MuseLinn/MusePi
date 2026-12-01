@@ -90,7 +90,21 @@ record("the screen size is known", /Physical size: \d+x\d+/.test(size), size);
 // and never showing the connect screen the later checks start from. Clearing
 // data is what makes each run describe THIS build and THIS state.
 adb("shell", "pm", "clear", PACKAGE);
-adb("logcat", "-c");
+// `pm clear` returns before the package is fully torn down; wait for the
+// process to be gone before touching logcat.
+for (let attempt = 0; attempt < 15; attempt++) {
+	if (!adbSoft("shell", "pidof", PACKAGE).trim()) break;
+	await sleep(400);
+}
+// Do NOT clear logcat. The buffer is shared with every other process, and a
+// `-c` followed by a quick start raced the writer: one run in three read it
+// back empty on a healthy boot. Record the wall clock and count only lines
+// newer than it instead.
+const launchMark = (() => {
+	const line = adb("logcat", "-d", "-t", "1").trim();
+	const match = /^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\./.exec(line);
+	return match ? `${match[1]}-${match[2]} ${match[3]}:${match[4]}:${match[5]}` : null;
+})();
 adb("shell", "am", "start", "-n", ACTIVITY);
 await sleep(9000);
 
@@ -104,17 +118,20 @@ record(
 // The bundle boots a React tree into #root; a script error leaves an empty
 // page that screenshots identically to a slow one.
 //
-// Logcat trails the renderer by a variable margin: one read right after the
-// launch sleep intermittently found zero lines and failed a healthy boot.
-// Poll, capped, and keep the last read.
+// Logcat trails the renderer by a variable margin, so poll — and take only the
+// lines at or after the launch mark, since the buffer is never cleared.
 let consoleLines = [];
 let pageErrors = [];
-for (let attempt = 0; attempt < 10; attempt++) {
+for (let attempt = 0; attempt < 25; attempt++) {
 	const logs = adb("logcat", "-d");
-	consoleLines = logs.split("\n").filter(line => line.includes("Capacitor/Console"));
-	pageErrors = consoleLines.filter(line => /Console: .*Line 0 - Msg/.test(line) && /Error/i.test(line));
+	const fresh = logs
+		.split("\n")
+		.filter(line => line.includes("Capacitor/Console"))
+		.filter(line => launchMark === null || line.slice(0, 18) >= launchMark);
+	consoleLines = fresh;
+	pageErrors = fresh.filter(line => /Console: .*Line 0 - Msg/.test(line) && /Error/i.test(line));
 	if (consoleLines.length > 0) break;
-	await sleep(1000);
+	await sleep(800);
 }
 record("the WebView executed the bundle", consoleLines.length > 0, `${consoleLines.length} console lines`);
 record(
@@ -155,39 +172,65 @@ record("the captured frame is not a blank surface", colours > 24, `${colours} di
 // On a Git Bash host, `/sdcard/...` is rewritten into a Windows path before
 // adb ever sees it, and `execFileSync` inherits that: the dump lands on the
 // host filesystem and `cat` reports "No such file". Reading the XML back over
-// `exec-out` keeps the path intact.
-const labelsIn = () => {
-	adbSoft("shell", "uiautomator", "dump", "/sdcard/ui.xml");
-	const xml = (() => {
-		try {
-			return execFileSync("adb", ["-s", SERIAL, "shell", "cat", "/sdcard/ui.xml"], {
-				encoding: "utf8",
-				maxBuffer: 64 * 1024 * 1024,
-				env: { ...process.env, MSYS_NO_PATHCONV: "1" },
-			});
-		} catch (error) {
-			return typeof error?.stdout === "string" ? error.stdout : "";
-		}
-	})();
-	return [...xml.matchAll(/text="([^"]*)"/g)].map(match => match[1]).filter(Boolean);
-};
-// A dump taken the instant the activity resumes catches the skeleton, not the
-// page: the first one read back 2.6KB of empty nodes with no labels at all.
-let labels = [];
-for (let attempt = 0; attempt < 12; attempt++) {
-	labels = labelsIn();
-	if (labels.length > 0) break;
-	await sleep(1500);
+// Read the tab bar from the DOM, not from `uiautomator`.
+//
+// The accessibility dump lists the page's text but does not descend into the
+// WebView's nodes, so it showed the connect screen's copy and missed the tab
+// bar entirely — the check then failed on a run whose bar was perfectly fine.
+{
+	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
+	if (pid) {
+		adbSoft("forward", "--remove", "tcp:9222");
+		adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+	}
 }
-record(
-	"the tab bar renders on the device",
-	labels.includes("Connect") && labels.includes("Settings"),
-	labels.slice(0, 6).join(", "),
-);
-// The disabled Chat tab is the app's own rule while nothing is paired: the
-// three destinations must exist, and tapping Chat here must not be the only
-// way out of a stalled connection.
-record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(l => labels.includes(l)));
+const readTabs = async () => {
+	for (let attempt = 0; attempt < 15; attempt++) {
+		const targets = await (await fetch("http://127.0.0.1:9222/json")).json().catch(() => null);
+		const target = targets?.find(entry => entry.webSocketDebuggerUrl);
+		if (target) {
+			const socket = new WebSocket(target.webSocketDebuggerUrl);
+			let id = 0;
+			const pending = new Map();
+			socket.onmessage = event => {
+				const message = JSON.parse(String(event.data));
+				const waiter = pending.get(message.id);
+				if (waiter) {
+					pending.delete(message.id);
+					waiter(message);
+				}
+			};
+			await new Promise(resolve => {
+				socket.onopen = resolve;
+			});
+			const tabs = await new Promise(resolve => {
+				const requestId = ++id;
+				pending.set(requestId, message =>
+					resolve(
+						message.result?.result?.value ?? [],
+					),
+				);
+				socket.send(
+					JSON.stringify({
+						id: requestId,
+						method: "Runtime.evaluate",
+						params: {
+							expression: `[...document.querySelectorAll(".sh-tabbar button")].map(b => (b.textContent || "").trim())`,
+							returnByValue: true,
+						},
+					}),
+				);
+			});
+			socket.close();
+			if (Array.isArray(tabs) && tabs.length > 0) return tabs;
+		}
+		await sleep(800);
+	}
+	return [];
+};
+const tabs = await readTabs();
+record("the tab bar renders on the device", tabs.includes("Connect") && tabs.includes("Settings"), tabs.join(", "));
+record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(label => tabs.includes(label)));
 
 // ── Back key: an expanded accordion is a layer ─────────────────────────────
 // Measured before the fix: with the pair form open, one back press dismissed
@@ -195,6 +238,7 @@ record("the three destinations are all present", ["Connect", "Chat", "Settings"]
 // on their home screen. The form must close instead, and the app must still be
 // exitable afterwards (a handler that always consumes is its own defect).
 const tap = (x, y) => adb("shell", "input", "tap", String(x), String(y));
+
 // One read, matched on the line itself. Reading `dumpsys` twice and AND-ing the
 // two halves let a task that was finishing between calls look "still resumed".
 const foreground = () => {
@@ -204,10 +248,98 @@ const foreground = () => {
 	return typeof line === "string" && line.includes(PACKAGE);
 };
 
-// Go to the connect tab, then open the pair form.
-tap(260, 2215);
+// Reach the connect screen and open the pair form.
+//
+// Neither fixed device pixels nor `uiautomator` works here. Pixels are wrong
+// because the connect screen gains a row for every saved computer, shifting
+// everything below; that is what made this check pass or fail depending on what
+// an earlier run had stored. `uiautomator` is wrong because it does not descend
+// into the WebView: the dump lists the page's text but the nodes carry no
+// tappable bounds, so a label lookup finds nothing and the tap never happens.
+//
+// The DOM does know: read the element's CSS box through devtools and scale it
+// by the device/viewport ratio.
+const devicePoint = async label => {
+	const targets = await (await fetch("http://127.0.0.1:9222/json")).json().catch(() => null);
+	const target = targets?.find(entry => entry.webSocketDebuggerUrl);
+	if (!target) return null;
+	const socket = new WebSocket(target.webSocketDebuggerUrl);
+	let id = 0;
+	const pending = new Map();
+	socket.onmessage = event => {
+		const message = JSON.parse(String(event.data));
+		const waiter = pending.get(message.id);
+		if (waiter) {
+			pending.delete(message.id);
+			waiter(message);
+		}
+	};
+	await new Promise(resolve => {
+		socket.onopen = resolve;
+	});
+	const evaluate = expression =>
+		new Promise(resolve => {
+			const requestId = ++id;
+			pending.set(requestId, message => resolve(message.result?.result?.value));
+			socket.send(
+				JSON.stringify({ id: requestId, method: "Runtime.evaluate", params: { expression, returnByValue: true } }),
+			);
+		});
+	const box = await evaluate(`(() => {
+		const wanted = ${JSON.stringify(label)};
+		// Prefer a nav destination: the connect screen also says "Connect
+		// another computer", and a substring match on "Connect" picked that
+		// heading instead of the tab, leaving the run on the wrong screen.
+		const inNav = [...document.querySelectorAll(".sh-tabbar button, nav button")];
+		// The accordion rows wrap their button and the wrapper carries the same
+		// class, so match the BUTTON only — a centre computed on the wrapper
+		// lands between the rows and the tap does nothing.
+		const methodRows = [...document.querySelectorAll("button.sh-connect-method")];
+		const anywhere = [...document.querySelectorAll("button, a, [role=button]")];
+		const hit =
+			inNav.find(node => (node.textContent || "").trim() === wanted) ??
+			methodRows.find(node => (node.textContent || "").includes(wanted)) ??
+			anywhere.find(node => (node.textContent || "").includes(wanted));
+		if (!hit) return null;
+		const r = hit.getBoundingClientRect();
+		return { x: r.x + r.width / 2, y: r.y + r.height / 2, vw: innerWidth, vh: innerHeight };
+	})()`);
+	socket.close();
+	if (!box) return null;
+	// Device metrics for the scale factor; the WebView reports its own CSS size.
+	const size = adbSoft("shell", "wm", "size").trim().match(/(\d+)x(\d+)/);
+	if (!size) return null;
+	const scale = Number(size[1]) / box.vw;
+	return { x: Math.round(box.x * scale), y: Math.round(box.y * scale) };
+};
+
+// The taps below read the DOM, so the devtools port has to be forwarded here
+// rather than only inside the deep-link section that follows.
+{
+	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
+	if (pid) {
+		adbSoft("forward", "--remove", "tcp:9222");
+		adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+	}
+}
+
+const tapDom = async (label, attempts = 10) => {
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		const point = await devicePoint(label);
+		if (point) {
+			tap(point.x, point.y);
+			return true;
+		}
+		await sleep(1000);
+	}
+	return false;
+};
+
+const reachedConnect = await tapDom("Connect");
+record("the connect tab is reachable", reachedConnect);
 await sleep(1500);
-tap(540, 1400);
+const openedPair = await tapDom("pair code");
+record("the pair-code row can be opened", openedPair);
 await sleep(1500);
 adb("shell", "input", "keyevent", "KEYCODE_BACK");
 await sleep(1500);

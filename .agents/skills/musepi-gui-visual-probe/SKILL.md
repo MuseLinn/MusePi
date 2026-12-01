@@ -171,6 +171,19 @@ bun apps/desktop/scripts/verify-mobile-android.mjs
 
 **截图里"发虚"或"颜色不对"先别改代码，放大原图再判断。** 整图缩小到 1000px 时的重采样会让某一行字看起来模糊，放大到原始像素后完全正常——本会话因此误报过一次「字重跳变」，实际只有一种字重。放大取证的写法：`ReadMediaFile` 带 `region`（原始像素坐标）。
 
+**点击 WebView 里的元素：走 DOM，别用 `uiautomator`，也别写死像素。**
+
+- `uiautomator dump` **不进入 WebView**：它能读到页面的文字，但节点没有可点的 bounds，按标签找坐标会返回空，于是"点击"根本没发生，而检查却继续往下跑。
+- 写死设备像素会在多一行时整体错位：连接页每保存一台电脑就多一行，`tap(540, 1400)` 于是落在 Pair 按钮下方，点空了。这条正是设备套件时好时坏的真凶。
+- 正确做法：连 WebView devtools，读元素的 `getBoundingClientRect()`，再按 `设备宽 / innerWidth` 缩放。底部 tab 用 `nav button` 精确匹配（页面上还有 "Connect another computer" 这种含同样字样的标题）。
+
+```js
+const scale = Number(wmSize[1]) / box.vw;
+adb("shell", "input", "tap", String(Math.round(box.x * scale)), String(Math.round(box.y * scale)));
+```
+
+**logcat 不要 `-c` 后立刻 start。** 缓冲区是全进程共享的，清空与启动竞争会让健康的启动读到 0 行。改为记录启动时刻，只统计之后的行。
+
 **设备脚本的稳定性：一次通过不算数。** `verify-mobile-android.mjs` 的带 `--daemon-port` 套件会在 22/22 和 20/22 之间摆动，同一条基线在连续运行里也时好时坏——**每一项检查都依赖前一项留下的 App 状态**（深链把它切到已连接、`pm clear` 重置、飞行模式重载 WebView）。看到一次绿就当成证据，是本会话最大的方法论错误。要修这条，正确做法是每项检查前显式重置到已知状态并等待可见证据（连接页出现、状态点为 workspace），而不是继续调 `sleep` 的秒数——固定时长在负载变化的模拟器上永远靠运气。
 
 判定门槛用「不同字节数」不能太严：一张正常深色截图的 PNG 头可能只有 256 个不同字节值，所以阈值设 24 左右即可，配合上面的「连续两帧相同才截图」才不会误判。
