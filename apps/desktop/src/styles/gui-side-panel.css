@@ -589,12 +589,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-tile-face {
 	display: flex;
 	/* The face follows the column: the grid resolves to three columns in a
-	 * normal pane (~77px), and a fixed 60px face plus its name overflows the
-	 * cell. The box takes whatever the column gives up to the reference's 60px,
-	 * and the ART is scaled rather than clipped — a pixel face is drawn edge to
-	 * edge, so cutting it (or stretching one axis) damages it. */
+	 * normal pane (~77px), and a fixed face plus its name overflows the cell.
+	 * The box takes whatever the column gives up to 64px — the size the orb
+	 * engine draws a tuned design at, so a smaller cap would cut the outer
+	 * ring — and the ART is scaled rather than clipped: a pixel face is drawn
+	 * edge to edge, so cutting it (or stretching one axis) damages it. */
 	width: 100%;
-	max-width: 60px;
+	max-width: 64px;
 	aspect-ratio: 1;
 	height: auto;
 	flex-shrink: 0;
