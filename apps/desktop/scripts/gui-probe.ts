@@ -419,7 +419,17 @@ try {
 			writeFileSync(join(workDir, pageFile), pageHtml(theme, bootName, scenario));
 
 			const page = await browser.newPage();
-			await page.setViewport({ width: width + 60, height: 1100, deviceScaleFactor: 2 });
+			// Narrow runs emulate a phone, not a narrow desktop window: the sheets
+			// branch on `pointer: coarse`, so a 360px viewport with a fine pointer
+			// measured the desktop branch at a phone's width — and the touch rules
+			// (44px hit areas) were never exercised at all.
+			const phone = width < 600;
+			await page.setViewport({
+				width: width + 60,
+				height: 1100,
+				deviceScaleFactor: 2,
+				...(phone ? { isMobile: true, hasTouch: true } : {}),
+			});
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(String(error)));
 			page.on("console", message => {

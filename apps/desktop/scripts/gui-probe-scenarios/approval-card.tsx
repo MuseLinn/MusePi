@@ -68,6 +68,28 @@ export default {
 				// The three actions share one row; a wrapped row would put Deny on a
 				// second line, away from the decision it belongs to.
 				actions: readElement(body.querySelector(SELECTORS.actions)),
+				// On a touch surface the decision buttons must clear the 44px floor.
+				// The probe emulates a phone below 600px, so this is the coarse-
+				// pointer branch; at desktop widths it is trivially true.
+				shortestAction: Math.round(
+					Math.min(
+						...[...body.querySelectorAll<HTMLElement>(".gui-approval-actions .gui-btn")].map(
+							node => node.getBoundingClientRect().height,
+						),
+					),
+				),
+				// Boolean, because the floor depends on the pointer: 44 on a touch
+				// surface, the desktop height otherwise. The probe emulates a phone
+				// below 600px, so the narrow run is what actually exercises this.
+				actionsMeetTouchFloor: (() => {
+					const coarse = window.matchMedia("(pointer: coarse)").matches;
+					const shortest = Math.min(
+						...[...body.querySelectorAll<HTMLElement>(".gui-approval-actions .gui-btn")].map(
+							node => node.getBoundingClientRect().height,
+						),
+					);
+					return shortest >= (coarse ? 44 : 20);
+				})(),
 			};
 		},
 		expect: {
@@ -82,9 +104,12 @@ export default {
 			reason: { display: "block", "box.h": { min: 12, max: 40 } },
 			// All three actions stay on one row with a real hit area each.
 			actions: { display: "flex", "box.h": { max: 60 } },
-			approve: { "box.h": { min: 20, max: 40 }, "box.w": { min: 40 } },
-			quiet: { "box.h": { min: 20, max: 40 }, "box.w": { min: 80 } },
-			deny: { "box.h": { min: 20, max: 40 }, "box.w": { min: 40 } },
+			approve: { "box.h": { min: 20, max: 44 }, "box.w": { min: 40 } },
+			quiet: { "box.h": { min: 20, max: 44 }, "box.w": { min: 80 } },
+			deny: { "box.h": { min: 20, max: 44 }, "box.w": { min: 40 } },
+			// A fingertip, not a mouse pointer: the probe is in touch emulation
+			// below 600px, where the coarse-pointer rule raises these to 44.
+			actionsMeetTouchFloor: true,
 		},
 	},
 

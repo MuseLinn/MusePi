@@ -47,6 +47,7 @@ done
 
 - **宽度**：`--width 360` 是最窄的真实机型（小屏安卓），390/430 覆盖主流 iPhone。先跑 360，它最先暴露挤压。
 - **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。新增手机端 sheet 时记得同步加。
+- **触摸**：`--width < 600` 时探针会开启 `isMobile` + `hasTouch`，因为面板按 `pointer: coarse` 分支。这一点很要紧——在此之前窄屏跑的是「手机宽度的桌面窗口」，所有触摸规则（44px 触控高度等）一次都没被测到。断言里判断指针类型用 `matchMedia("(pointer: coarse)").matches`，别把 44px 写死成全局期望，否则桌面宽度的场景会红。
 - **外壳差异**：`isNativeShell()` / `isHarmonyShell()` 在探针里恒为 false，所以「此设备无法显示本地通知」「立即扫描」这类**只有在 Capacitor/ArkWeb 外壳里才成立**的分支会走另一条路。截图里看到这些降级态是**预期**，不是缺陷；反之，如果某个功能只在外壳里存在，探针就证明不了它，必须在真机上另验。
 
 推荐断言的几条（都对应真实缺陷，不是覆盖率）：

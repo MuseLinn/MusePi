@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机上批准或拒绝不再要点两次才准**：审批按钮原先是 32px 高，比指尖的标准低一截，而这恰好是手机上最不能点错的一组控件。触摸设备上现在至少 44px；这一行本来就允许换行，所以只多花一点高度、不牺牲宽度。顺带补上的还有验证工具本身：窄屏探针此前并不模拟触摸，于是所有「粗指针」规则一次都没被跑到——它此前测的是「手机宽度的桌面窗口」。
+  - EN: Approving or denying on a phone no longer takes a careful aim. The approval buttons were 32px tall, well under a fingertip, on the one row where a mis-tap matters most. Touch surfaces get 44px now; the row already wraps rather than shrinks, so it costs a little height and no width. The probe grew too: narrow runs did not emulate touch, so every coarse-pointer rule was untested — it had been measuring "a desktop window that happens to be phone-wide".
+
 - **通知的展开与收起不再跳一下**：两处同类的跳变，都是"布局变了但没有任何属性可以插值"。实时卡堆折叠时用 `position: absolute` 把旧卡钉住，展开回到普通流——`position` 不可插值，实测 90ms 时卡片已经在终点位置上；现在改为 FLIP（点开那一帧记下每张卡的盒子，之后从原位补间）。通知列表只驱动自身高度也不够：折叠组的成员在同一个 commit 里挂载，下方的行早已按最终位置排好，同样实测 90ms 到达终点；现在整张列表一起 FLIP，与高度动画走同一个时钟。参考实现靠 framer-motion 的 `layout` 得到同一效果，机制一样、实现不同（这里没有引入动画库）。
   - EN: Opening and closing a notification no longer jumps. Both snaps were the same kind: a layout change no property can interpolate. A collapsed live deck pins its older cards with `position: absolute` and expanding returns them to flow — `position` does not interpolate, and the cards measured at their final offsets 90ms in; the deck is FLIPed now (each card's box is captured on the frame the reader clicks, then animated from where it was). The list had the same defect with a different cause: driving its height does not carry the rows below a folding group, because the members mount in the same commit and are already laid out at their final offsets — measured, the card under the group was at its end position 90ms in. The whole list is FLIPed now, on the same clock as the height. The reference reaches the same behaviour through framer-motion's `layout`: same mechanism, different implementation, since no animation library is pulled in here.
 

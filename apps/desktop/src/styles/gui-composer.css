@@ -4634,6 +4634,14 @@ button.gui-stats-pill {
 		width: 38px;
 		height: 38px;
 	}
+
+	/* Approving or denying an agent action is the one decision a phone must get
+	 * right, and the desktop button is 32px — a third of a fingertip below the
+	 * 44px floor. The row wraps rather than shrinks, so a taller button costs a
+	 * little height and no width. */
+	.gui-approval-actions .gui-btn {
+		min-height: 44px;
+	}
 }
 
 /* Per-model compaction thresholds: rows instead of a JSON blob. Each row is
