@@ -1017,6 +1017,30 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
  * A plain render helper, not a component: a hidden body must surface as `null`
  * so the caller can skip the row's wrapper entirely.
  */
+/**
+ * Who a room line came from.
+ *
+ * The daemon writes `speakerKind`, `botId` and the bot's `name` into the entry's
+ * `details`; this reads them back. Kept apart from the renderer so the shape can
+ * be tested without building a transcript: a room line with no attribution is
+ * the failure a reader notices, and it is a data question, not a styling one.
+ */
+export function roomSpeakerOf(details: unknown): {
+	kind: "person" | "bot";
+	name: string;
+	botId: string;
+} {
+	const info =
+		details !== null && typeof details === "object"
+			? (details as { speakerKind?: unknown; name?: unknown; botId?: unknown })
+			: {};
+	return {
+		kind: info.speakerKind === "person" ? "person" : "bot",
+		name: typeof info.name === "string" ? info.name.trim() : "",
+		botId: typeof info.botId === "string" ? info.botId : "",
+	};
+}
+
 function renderCustomMessage({
 	customType,
 	content,
@@ -1048,6 +1072,19 @@ function renderCustomMessage({
 				: t("settings.unnamedDevice");
 		return (
 			<Row kind="user" gutter={<span className="tr-badge">{from}</span>} title={timestamp}>
+				<MsgContent content={content} onPreviewImage={onPreviewImage} />
+			</Row>
+		);
+	}
+	if (customType === "room-message") {
+		const speaker = roomSpeakerOf(details);
+		return (
+			<Row kind={speaker.kind === "person" ? "user" : "custom"} gutter="" title={timestamp}>
+				{speaker.name ? (
+					<span className="tr-room-speaker" data-speaker-kind={speaker.kind}>
+						{speaker.name}
+					</span>
+				) : null}
 				<MsgContent content={content} onPreviewImage={onPreviewImage} />
 			</Row>
 		);

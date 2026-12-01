@@ -99,6 +99,24 @@
 	color: var(--accent);
 }
 
+/* A room's line names its speaker above the body. Several identities share one
+ * timeline, so the name is the row's only way to say who answered; it reads as a
+ * quiet label rather than a heading — the body is still what the eye lands on. */
+.tr-room-speaker {
+	display: block;
+	margin-bottom: 2px;
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+/* The person's own line keeps the accent its gutter already carries, so "I said
+ * this" is still distinguishable from "a bot said this" in a shared timeline. */
+.tr-room-speaker[data-speaker-kind="person"] {
+	color: var(--accent);
+}
+
 .tr-body {
 	min-width: 0;
 	/* Stretch the grid track: `.tr-body` is the second column of `.tr-row`'s
