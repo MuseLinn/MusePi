@@ -4952,6 +4952,21 @@ export class DaemonServer {
 							const { sessionId } = await this.#host.createSession({ groupId });
 							return sessionId;
 						},
+						// Creating an identity from a phone. The service does the
+						// validating, so a guest cannot write a bot the desktop would
+						// have refused — there is one shape check, not two.
+						upsertBot: async (identity: Record<string, unknown>) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.upsert: bot service unavailable");
+							service.upsert(identity);
+							return String(identity.id ?? "");
+						},
+						upsertGroup: async (identity: Record<string, unknown>) => {
+							const service = this.#services.get<GroupService>("groups");
+							if (!service) throw new Error("group.upsert: group service unavailable");
+							service.upsert(identity);
+							return String(identity.id ?? "");
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a

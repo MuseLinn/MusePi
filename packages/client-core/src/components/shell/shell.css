@@ -4536,10 +4536,39 @@
  * label weight and colour rather than introducing a third label style, so a
  * reader who knows the desktop list reads this one the same way. */
 .ss-lane-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 	margin: 12px 12px 4px;
 	font-size: var(--ui-font-size-sm);
 	font-weight: 500;
 	color: var(--fg-muted);
+}
+
+/* The lane's one action, at the trailing edge of its heading: a heading is
+ * where a person looks for "what else can I do with these", and a glyph keeps
+ * the list to one primary action. */
+.ss-lane-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: -4px -4px -4px 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ss-lane-action:hover,
+.ss-lane-action:focus-visible {
+	background: var(--bg-inset);
+	color: var(--fg);
 }
 
 .ss-item {

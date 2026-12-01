@@ -4,7 +4,8 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { orphanIdentities, SessionsSheet } from "../src/components/shell/SessionsSheet";
+import { bodyNames, orphanIdentities, SessionsSheet, suggestedBotName } from "../src/components/shell/SessionsSheet";
+import { t } from "../src/i18n/index.js";
 import type { SessionClient } from "../src/lib/client";
 
 // The closing-stage assertions below need a real effect-driven render
@@ -376,5 +377,30 @@ describe("lane identities without a session", () => {
 		// a row that would fail when pressed.
 		expect(orphanIdentities(undefined, [])).toEqual([]);
 		expect(orphanIdentities([], [])).toEqual([]);
+	});
+});
+
+/**
+ * Making a bot from the phone.
+ *
+ * The reference's app can do it; a guest could otherwise only work with bots
+ * that already existed on the desktop. The name is pre-filled so one press is
+ * enough — an empty dialog turns a tap into a typing task.
+ */
+describe("creating a bot from the sheet", () => {
+	it("picks a free default name", () => {
+		expect(suggestedBotName([])).toBe(t("agents.botsDefaultName"));
+		expect(suggestedBotName([t("agents.botsDefaultName")])).toBe(`${t("agents.botsDefaultName")} 2`);
+		expect(suggestedBotName([t("agents.botsDefaultName"), `${t("agents.botsDefaultName")} 2`])).toBe(
+			`${t("agents.botsDefaultName")} 3`,
+		);
+	});
+
+	it("names the new bot from the lane's own list", () => {
+		// Two bots already called "Bot": the new one must not collide.
+		expect(bodyNames([{ id: "a", name: t("agents.botsDefaultName"), kind: "bot" }])).toEqual([
+			t("agents.botsDefaultName"),
+		]);
+		expect(bodyNames(undefined)).toEqual([]);
 	});
 });

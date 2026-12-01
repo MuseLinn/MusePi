@@ -170,6 +170,9 @@ export interface CollabWorkspaceContext {
 	/** Create (or resume) a bot's one conversation, or a room's timeline. */
 	openBotChat?(botId: string): Promise<string>;
 	openGroupChat?(groupId: string): Promise<string>;
+	/** Create or update an identity — the phone's only way to make a bot. */
+	upsertBot?(identity: Record<string, unknown>): Promise<string>;
+	upsertGroup?(identity: Record<string, unknown>): Promise<string>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -970,6 +973,8 @@ export class CollabHost {
 		// create one merely by opening it.
 		"bot.open": true,
 		"group.open": true,
+		"bot.upsert": true,
+		"group.upsert": true,
 	};
 
 	/**
@@ -1142,6 +1147,17 @@ export class CollabHost {
 				const { groupId } = p as { groupId?: string };
 				if (!groupId) throw new Error("group.open: groupId required");
 				return { sessionId: await this.#ctx.workspace.openGroupChat(groupId) };
+			}
+			// Creating an identity, from a phone. The reference's app can make a
+			// bot; without this route a guest could only work with bots that were
+			// made on the desktop first.
+			case "bot.upsert": {
+				if (!this.#ctx.workspace?.upsertBot) throw new Error("bot.upsert: workspace mode required");
+				return { id: await this.#ctx.workspace.upsertBot(p) };
+			}
+			case "group.upsert": {
+				if (!this.#ctx.workspace?.upsertGroup) throw new Error("group.upsert: workspace mode required");
+				return { id: await this.#ctx.workspace.upsertGroup(p) };
 			}
 			case "session.delete": {
 				if (!this.#ctx.workspace?.deleteWorkspaceSession) {

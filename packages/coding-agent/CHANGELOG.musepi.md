@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机上可以新建 bot 了**：此前来宾只能打开已经存在的 bot——参考实现的手机应用本身就能创建。现在访客通道补上 `bot.upsert` / `group.upsert`（写操作，只读链接会被拒绝），会话列表的「Bot」标题右侧也有一个「＋」，点一下就按一个不重名的默认名字建好并直接进入对话——名字先填好，因为一个空对话框会把一次点击变成一次打字。
+  - EN: A bot can be created from a phone. Guests could previously only open bots that already existed, while the reference's phone app creates them itself. The guest channel now carries `bot.upsert` and `group.upsert` (writes, so a read-only link is refused), and the "Bots" heading in the session sheet has a "+" that makes one under a free default name and opens its conversation — the name is pre-filled, because an empty dialog turns one tap into a typing task.
+
 - **手机上能真正用起 bot 了**：远控的访客通道此前没有一条 bot 或群聊路由——手机能看到 bot 的会话，却没法新建 bot、打开私聊或开始群聊，因为访客走的是另一套白名单 RPC，而不是 daemon 那套。现在补上了 `bot.list` / `group.list` / `bot.open` / `group.open`；打开会话算写操作，只读链接会被拒绝（否则点一下就凭空造出一个会话）。会话列表里也会列出**还没有说过话的 bot**——否则在手机上一个新 bot 根本不存在，而它恰恰是最需要被找到的那个。
   - EN: Bots are actually usable from a phone now. The guest channel had no bot or room routes at all — a phone could see a bot's session and still not create a bot, open a private chat or start a room, because a guest speaks its own whitelisted RPC rather than the daemon's. `bot.list`, `group.list`, `bot.open` and `group.open` are there now; opening a conversation counts as a write, so a read-only link is refused (otherwise a tap would conjure a session). The session list also shows bots that have **never spoken** — on a phone such a bot simply did not exist, and it is the one most worth finding.
 

@@ -390,3 +390,67 @@ describe("collab guest rpc: the bot lane", () => {
 		}
 	});
 });
+
+/**
+ * Making a bot from a phone.
+ *
+ * The reference's app can create a bot; without this route a guest could only
+ * work with identities that already existed on the desktop. The service does
+ * the validating, so the guest and the desktop cannot disagree about what a
+ * valid bot is.
+ */
+describe("collab guest rpc: creating identities", () => {
+	async function hostWithUpsert(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("passes the identity through and answers its id", async () => {
+		const written: Array<Record<string, unknown>> = [];
+		const laneHost = await hostWithUpsert({
+			upsertBot: async (identity: Record<string, unknown>) => {
+				written.push(identity);
+				return String(identity.id);
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.upsert", { id: "marvin", name: "Marvin" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { id: string }).id).toBe("marvin");
+			expect(written).toEqual([{ id: "marvin", name: "Marvin" }]);
+		} finally {
+			await laneHost.stop("upsert test done");
+		}
+	});
+
+	it("refuses to create on a read-only link", async () => {
+		let writes = 0;
+		const laneHost = await hostWithUpsert({
+			upsertBot: async () => {
+				writes += 1;
+				return "x";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.upsert", { id: "marvin", name: "Marvin" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			// The write must not have reached the provider.
+			expect(writes).toBe(0);
+		} finally {
+			await laneHost.stop("upsert test done");
+		}
+	});
+});

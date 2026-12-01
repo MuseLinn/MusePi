@@ -51,6 +51,29 @@ export interface LaneIdentity {
 	kind: "bot" | "group";
 }
 
+/** Names already taken on this host, for picking a free default. */
+export function bodyNames(identities: readonly LaneIdentity[] | undefined): string[] {
+	return (identities ?? []).map(identity => identity.name);
+}
+
+/**
+ * A free default name, so making a bot is one press.
+ *
+ * The reference pre-fills "Bot", "Bot 2", … and lets the person rename later;
+ * a dialog that starts empty turns a one-tap action into a typing task. The
+ * base comes from the locale because it is shown in an editable field.
+ */
+export function suggestedBotName(taken: readonly string[]): string {
+	const base = t("agents.botsDefaultName");
+	const lower = new Set(taken.map(name => name.trim().toLowerCase()));
+	if (!lower.has(base.toLowerCase())) return base;
+	for (let index = 2; index < 100; index += 1) {
+		const candidate = `${base} ${index}`;
+		if (!lower.has(candidate.toLowerCase())) return candidate;
+	}
+	return `${base} ${Date.now()}`;
+}
+
 /**
  * Identities that no session row already stands for.
  *
@@ -85,6 +108,7 @@ export function SessionsSheet({
 	laneIdentities,
 	onOpenBot,
 	onOpenGroup,
+	onCreateBot,
 }: {
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
@@ -106,6 +130,8 @@ export function SessionsSheet({
 	laneIdentities?: readonly LaneIdentity[];
 	onOpenBot?(botId: string): void;
 	onOpenGroup?(groupId: string): void;
+	/** Create a bot from the phone. Absent when the host offers no lane. */
+	onCreateBot?(name: string): void;
 }): ReactNode {
 	const [dragY, setDragY] = useState(0);
 	// True while a finger owns the card: the inline transition must stay off so
@@ -410,7 +436,25 @@ export function SessionsSheet({
 					{/* Bots after the project sessions, under their own heading: the
 					 *  sheet is a switcher, so one flat list would make a bot look
 					 *  like a project folder. The heading is omitted when empty. */}
-					{lanes.bot.length > 0 && <p className="ss-lane-title">{t("agents.botsTitle")}</p>}
+					{(lanes.bot.length > 0 || orphansOf("bot").length > 0 || onCreateBot) && (
+						<p className="ss-lane-title">
+							<span>{t("agents.botsTitle")}</span>
+							{/* The reference's phone app can make a bot. Without this the
+							 *  guest could only work with bots made on the desktop. */}
+							{onCreateBot ? (
+								<button
+									type="button"
+									className="ss-lane-action"
+									data-lane-action="create-bot"
+									onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
+									aria-label={t("agents.botsCreate")}
+									title={t("agents.botsCreate")}
+								>
+									＋
+								</button>
+							) : null}
+						</p>
+					)}
 					{lanes.bot.map(session => renderRow(session))}
 					{/* A bot that has never spoken has no session, so the directory
 					 *  frame cannot carry it — and on a phone this sheet is the only

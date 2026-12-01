@@ -535,6 +535,28 @@ export function HeaderBar({
 							if (res?.sessionId) onSelectSession(res.sessionId);
 						});
 					}}
+					onCreateBot={name => {
+						setSheetOpen(false);
+						// The daemon's own id grammar decides the id, but a guest needs
+						// one to send, so it is slugged here from the same name the
+						// desktop would have used.
+						const id =
+							name
+								.toLowerCase()
+								.replace(/[^a-z0-9._-]+/g, "-")
+								.replace(/^[.-]+|-+$/g, "")
+								.slice(0, 40) || "bot";
+						void client
+							.rpc<{ id?: string }>("bot.upsert", { id, name })
+							.then(res => {
+								const botId = res?.id ?? id;
+								return client.rpc<{ sessionId?: string }>("bot.open", { botId });
+							})
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {});
+					}}
 				/>
 			)}
 			{(mobile || narrow) && (

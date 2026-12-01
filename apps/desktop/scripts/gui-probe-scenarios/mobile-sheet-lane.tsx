@@ -51,6 +51,7 @@ const sheet = (identities = LANE): ReactNode => (
 			laneIdentities={identities}
 			onOpenBot={() => {}}
 			onOpenGroup={() => {}}
+			onCreateBot={() => {}}
 		/>
 	</div>
 );
@@ -86,6 +87,9 @@ export default {
 				matchesSessionRow: sessionHeight > 0 && Math.abs(height - sessionHeight) <= 4,
 				headings,
 				noDuplicateHeadings: new Set(headings).size === headings.length,
+				// The lane's one action: a phone must be able to make a bot, not only
+				// open ones that already exist.
+				hasCreateAction: body.querySelector("[data-lane-action='create-bot']") !== null,
 				firstRowHeight: height,
 				sessionRowHeight: sessionHeight,
 			};
@@ -95,6 +99,7 @@ export default {
 			rows: 2,
 			matchesSessionRow: true,
 			noDuplicateHeadings: true,
+			hasCreateAction: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
