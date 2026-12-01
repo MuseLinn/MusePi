@@ -1402,6 +1402,26 @@ describe("first run", () => {
 	});
 });
 
+describe("the head's create menu", () => {
+	// 从文件导入 lived only on the first-run screen, so it vanished the moment a
+	// bot existed — the opposite of what an import is for. The reference's "+"
+	// is a menu; this pins that both routes are in it.
+	it("offers creating and importing from one button", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "a", name: "A", pinned: true })] : [],
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const add = container.querySelector<HTMLElement>("[data-bot-action='create']")!;
+		expect(add.getAttribute("aria-haspopup")).toBe("menu");
+		await click(add);
+		await flush(2);
+		// The menu portals to the body, so it is found there, not in the panel.
+		expect(document.querySelector("[data-bot-action='menu-create']") !== null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-import']") !== null).toBe(true);
+	});
+});
+
 describe("bot import", () => {
 	// The id is minted, never taken from the file: importing a bot from another
 	// profile must not overwrite a bot that already exists here.

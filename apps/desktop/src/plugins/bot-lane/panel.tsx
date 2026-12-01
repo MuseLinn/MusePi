@@ -517,6 +517,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const [menu, setMenu] = useState<
 		| { bot: BotRow; anchor?: HTMLElement; point?: MenuPoint }
 		| { group: GroupRow; anchor?: HTMLElement; point?: MenuPoint }
+		/** The head's "+": every way to get a bot, in one place. */
+		| { create: true; anchor?: HTMLElement; point?: MenuPoint }
 		| null
 	>(null);
 	/** The bot whose settings dialog is open; null when closed. */
@@ -885,6 +887,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 	const menuAnchor = menu?.point ?? menu?.anchor ?? null;
 	const menuBot = menu !== null && "bot" in menu ? menu.bot : null;
 	const menuGroup = menu !== null && "group" in menu ? menu.group : null;
+	const menuCreate = menu !== null && "create" in menu;
 	const menuApi = useFloatingMenu(
 		menu !== null,
 		open => {
@@ -1620,8 +1623,19 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					data-bot-action="create"
 					aria-label={t("agents.botsCreate")}
 					title={t("agents.botsCreate")}
+					aria-haspopup="menu"
+					aria-expanded={menuCreate}
 					disabled={rpc === null || rpc === undefined || busy}
-					onClick={() => void create()}
+					onClick={event => {
+						// One "+" that opens the ways to get a bot, the reference's
+						// shape. Putting 从文件导入 only on the first-run screen left it
+						// unreachable the moment a bot existed, which is the opposite of
+						// what an import is for.
+						const trigger = event.currentTarget;
+						setMenu(previous =>
+							previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
+						);
+					}}
 				>
 					+
 				</button>
@@ -1729,7 +1743,32 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			 *  A room and a bot share the popup; their items differ. */}
 			{menu !== null
 				? menuApi.renderMenu(
-						menuBot !== null ? (
+						menuCreate ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-create"
+									onClick={() => {
+										setMenu(null);
+										void create();
+									}}
+								>
+									{t("agents.botsCreate")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-import"
+									onClick={() => {
+										setMenu(null);
+										void importBot();
+									}}
+								>
+									{t("agents.botsImport")}
+								</button>
+							</>
+						) : menuBot !== null ? (
 							<>
 								<button
 									type="button"
