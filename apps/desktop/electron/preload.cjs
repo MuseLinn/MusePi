@@ -94,6 +94,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	 *  `accept`, absolute paths, empty when dismissed. Not the browser upload
 	 *  handshake — that one refuses unless a card is waiting for it. */
 	openFiles: (input) => ipcRenderer.invoke("dialog-open-files", input),
+	/** Write text to a path the person picks (bot export). Resolves
+	 *  `{ ok, path?, error? }`; `ok: false` also covers a dismissed dialog. */
+	saveText: (input) => ipcRenderer.invoke("dialog-save-text", input),
 	/** Reveal a directory in the OS file manager (路径来自 daemon 报告)。 */
 	openPath: (dirPath) => ipcRenderer.invoke("shell-open-path", dirPath),
 	/** Clipboard write (openchamber copy-path action). */

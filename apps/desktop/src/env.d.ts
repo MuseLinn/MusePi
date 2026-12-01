@@ -71,6 +71,12 @@ interface Window {
 		/** Native file picker for a page's own purpose; absolute paths, empty
 		 *  when dismissed. */
 		openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;
+		/** Write text to a person-chosen path; `ok:false` covers a dismissal. */
+		saveText?(input: { text: string; defaultName: string; accept?: string[] }): Promise<{
+			ok: boolean;
+			path?: string;
+			error?: string;
+		}>;
 		/** Relocate the app data root; resolves { ok:true, root } | { ok:false, error }. */
 		dataRootApply(picked: string): Promise<{ ok: true; root: string } | { ok: false; error: string }>;
 		copyText(text: string): Promise<boolean>;

@@ -13,7 +13,7 @@ import {
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { pushActionToast } from "../../lib/action-toast";
 import { type AgentSignals, agentSignalsFromPresence } from "../../lib/agent-signals";
-import { pickFile } from "../../lib/electron";
+import { pickFile, saveText } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
@@ -263,6 +263,41 @@ export async function renameBot(rpc: BotRpc, botId: string, name: string): Promi
  * slug is folded to that shape; a collision takes a numeric suffix. A name that
  * slugs to nothing (all emoji, say) falls back to the lane's own prefix.
  */
+/**
+ * A bot's identity as an importable file.
+ *
+ * The same shape {@link identityFromImport} reads back, so an export followed
+ * by an import is a round trip. `main` is deliberately absent — it is not
+ * importable, so carrying it in the file would promise something the import
+ * will drop. The id goes in for readability only; import mints a fresh one.
+ */
+export function exportPayload(bot: BotRow): Record<string, unknown> {
+	// `bot` wrapper, the shape a person is most likely to open and read: the
+	// import accepts both, and a keyed object says what the file is.
+	return {
+		bot: {
+			name: bot.name,
+			...(bot.avatar ? { avatar: bot.avatar } : {}),
+			...(bot.color ? { color: bot.color } : {}),
+			...(bot.preset ? { preset: bot.preset } : {}),
+			...(bot.model ? { model: bot.model } : {}),
+			...(bot.workspace ? { workspace: bot.workspace } : {}),
+			...(bot.pinned === true ? { pinned: true } : {}),
+		},
+	};
+}
+
+/** The name an export lands under: the bot's own name, slugged. */
+export function exportFileName(bot: Pick<BotRow, "id" | "name">): string {
+	const slug = bot.name
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9._-]+/g, "-")
+		.replace(/^[.-]+|-+$/g, "")
+		.slice(0, 40);
+	return `${slug || bot.id}.json`;
+}
+
 export async function createBot(rpc: BotRpc, name: string, taken: readonly string[]): Promise<string> {
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("A bot needs a name.");
@@ -1089,6 +1124,33 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		}
 	}, [rpc, bots, busy]);
 
+	/** Take this bot back out as a file — the mirror of {@link importBot}.
+	 *
+	 *  The identity is read first rather than taken from the row: the row is a
+	 *  list projection (it also carries activity and purpose), and an export has
+	 *  to be exactly what an import will accept. */
+	const exportBot = useCallback(
+		async (bot: BotRow): Promise<void> => {
+			if (rpc === null || rpc === undefined) return;
+			try {
+				const current = await rpc.request<BotIdentity | null>("bot.get", { id: bot.id });
+				if (current === null || current === undefined) throw new Error(t("agents.botsExportMissing"));
+				const result = await saveText({
+					text: JSON.stringify(exportPayload({ ...bot, ...current }), null, "\t").concat("\n"),
+					defaultName: exportFileName(current),
+					accept: ["json"],
+				});
+				// A dismissed dialog is not a failure: nothing was wrong, the person
+				// chose not to save.
+				if (result.ok) pushActionToast({ kind: "success", message: t("agents.botsExported") });
+				else if (result.error) throw new Error(result.error);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsExportFailed"), details: errorText(error) });
+			}
+		},
+		[rpc],
+	);
+
 	/**
 	 * Create a room over every bot the lane currently shows, named after them.
 	 *
@@ -1836,6 +1898,20 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 										{menuBot.hidden === true ? t("agents.botsUnhide") : t("agents.botsHide")}
 									</button>
 								)}
+								{/* The mirror of 从文件导入: a bot could come in and never go
+								 *  out. It sits with the other identity facts, above settings. */}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-export"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void exportBot(target);
+									}}
+								>
+									{t("agents.botsExport")}
+								</button>
 								<button
 									type="button"
 									className="gui-menu-item"

@@ -332,6 +332,26 @@ export async function pickFile(input: { accept?: string[]; multiple?: boolean })
 }
 
 /**
+ * Write text to a path the person picks (bot export). The mirror of
+ * {@link pickFile}: both are the page's own purpose, not the browser's upload
+ * handshake. `ok: false` covers a dismissed dialog as well as a write failure,
+ * so a caller that only cares "did it land" needs one check.
+ */
+export async function saveText(input: {
+	text: string;
+	defaultName: string;
+	accept?: string[];
+}): Promise<{ ok: boolean; path?: string; error?: string }> {
+	if (!isElectron()) return { ok: false };
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		return (await electronAPI.saveText?.(input)) ?? { ok: false };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+/**
  * Native file picker for the in-app upload card. `accept` comes from the
  * page's input so the OS dialog filters the same types; the returned paths are
  * absolute (empty when canceled or running in a browser).

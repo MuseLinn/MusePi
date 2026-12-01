@@ -18,6 +18,8 @@ import BotLanePanel, {
 	createBot,
 	dropPinChange,
 	duplicateBot,
+	exportFileName,
+	exportPayload,
 	hasUnread,
 	hasUnreadRoom,
 	identityFromImport,
@@ -1492,6 +1494,40 @@ describe("bot import", () => {
 		expect(() => identityFromImport({ model: "x" }, [])).toThrow();
 		expect(() => identityFromImport([1, 2], [])).toThrow();
 		expect(() => identityFromImport(null, [])).toThrow();
+	});
+
+	// Export is the mirror of import: an identity that went in must come back out
+	// in the same shape, or the round trip silently loses fields.
+	it("writes back exactly what an import accepts", () => {
+		const payload = exportPayload({
+			id: "hagen",
+			name: "Hagen·统筹",
+			model: "magpie/group/deepseek",
+			pinned: true,
+			main: true,
+			hidden: true,
+			activity: { text: "hi", working: false, updatedAt: 1 },
+			purpose: "keeps notes",
+		});
+		const read = identityFromImport(payload, []);
+		expect(read.identity).toEqual({
+			name: "Hagen·统筹",
+			model: "magpie/group/deepseek",
+			pinned: true,
+		});
+		// `main` and `hidden` never travel: import refuses them, so exporting
+		// them would promise something the other side drops. Asserted on the
+		// PAYLOAD, not on the import result — the reader filters them anyway, so
+		// only the written file can prove they were left out.
+		expect(payload.bot).not.toHaveProperty("main");
+		expect(payload.bot).not.toHaveProperty("hidden");
+		expect(payload.bot).not.toHaveProperty("activity");
+		expect(payload.bot).not.toHaveProperty("purpose");
+	});
+
+	it("names the file after the bot, and falls back to the id", () => {
+		expect(exportFileName({ id: "hagen", name: "Hagen·统筹" })).toBe("hagen.json");
+		expect(exportFileName({ id: "bot-2", name: "  " })).toBe("bot-2.json");
 	});
 });
 

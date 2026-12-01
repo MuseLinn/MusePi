@@ -4850,6 +4850,32 @@ ipcMain.handle("dialog-open-files", async (_event, input) => {
 	return result.filePaths.filter(filePath => path.isAbsolute(filePath));
 });
 
+// The mirror of `dialog-open-files`: save text the renderer produced.
+//
+// A bot's import had no counterpart, so a bot could be brought in and never
+// taken out — the asymmetry that makes an import feel half-built. The text is
+// written by the main process because the renderer has no filesystem, and the
+// save path comes from the OS dialog so nothing is written without the person
+// choosing where.
+ipcMain.handle("dialog-save-text", async (_event, input) => {
+	const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+	if (!win) return { ok: false };
+	const spec = input && typeof input === "object" ? input : {};
+	if (typeof spec.text !== "string" || typeof spec.defaultName !== "string") return { ok: false };
+	const accept = Array.isArray(spec.accept) ? spec.accept.filter(name => typeof name === "string") : [];
+	const result = await dialog.showSaveDialog(win, {
+		defaultPath: spec.defaultName,
+		...(accept.length > 0 ? { filters: [{ name: "Files", extensions: accept }] } : {}),
+	});
+	if (result.canceled || !result.filePath) return { ok: false };
+	try {
+		fs.writeFileSync(result.filePath, spec.text, "utf8");
+		return { ok: true, path: result.filePath };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+});
+
 // ── Startup ───────────────────────────────────────────────────────────────
 
 app.whenReady().then(async () => {
