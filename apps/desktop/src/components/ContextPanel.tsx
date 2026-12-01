@@ -436,7 +436,7 @@ export function ContextPanel({
 	onAddProvider,
 	cwd: cwdOverride,
 	sessionTitle = null,
-	room = null,
+	room,
 	onRoomSaved,
 }: {
 	/** 无会话时的目录（欢迎页右栏）：会话内仍以 `snap.state.cwd` 为准。 */
