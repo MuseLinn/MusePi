@@ -30,7 +30,7 @@ import { AccentToggle } from "./AccentToggle";
 import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { phaseLabel } from "./phase-label";
-import { SessionsSheet } from "./SessionsSheet";
+import { type LaneIdentity, SessionsSheet } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
@@ -180,6 +180,29 @@ export function HeaderBar({
 	// native shells, including when the workspace has no sessions yet.
 	const canSwitch = activePanel !== "settings" && sessions != null && (mobile || narrow || sessions.length > 0);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	/** The lane's identities, so the sheet can show a bot that has no session. */
+	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	// Read once per open of the sheet: the guest has no push channel for the
+	// lane, and this is cheap enough that a poll would be worse than a read.
+	useEffect(() => {
+		if (!sheetOpen) return;
+		let alive = true;
+		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
+			([bots, groups]) => {
+				if (!alive) return;
+				const list = (rows: unknown, kind: "bot" | "group"): LaneIdentity[] =>
+					Array.isArray(rows)
+						? (rows as Array<{ id?: unknown; name?: unknown; hidden?: unknown; dm?: unknown }>)
+								.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
+								.map(row => ({ id: String(row.id), name: String(row.name ?? row.id), kind }))
+						: [];
+				setLaneIdentities([...list(bots, "bot"), ...list(groups, "group")]);
+			},
+		);
+		return () => {
+			alive = false;
+		};
+	}, [sheetOpen, client]);
 	// HarmonyOS draws the switcher natively (system sheet + List): the page
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
@@ -498,6 +521,19 @@ export function HeaderBar({
 					onOpenHosts={() => {
 						setSheetOpen(false);
 						setHostManagerOpen(true);
+					}}
+					laneIdentities={laneIdentities}
+					onOpenBot={botId => {
+						setSheetOpen(false);
+						void client.rpc<{ sessionId?: string }>("bot.open", { botId }).then(res => {
+							if (res?.sessionId) onSelectSession(res.sessionId);
+						});
+					}}
+					onOpenGroup={groupId => {
+						setSheetOpen(false);
+						void client.rpc<{ sessionId?: string }>("group.open", { groupId }).then(res => {
+							if (res?.sessionId) onSelectSession(res.sessionId);
+						});
 					}}
 				/>
 			)}

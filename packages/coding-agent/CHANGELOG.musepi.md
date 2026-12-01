@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机上能真正用起 bot 了**：远控的访客通道此前没有一条 bot 或群聊路由——手机能看到 bot 的会话，却没法新建 bot、打开私聊或开始群聊，因为访客走的是另一套白名单 RPC，而不是 daemon 那套。现在补上了 `bot.list` / `group.list` / `bot.open` / `group.open`；打开会话算写操作，只读链接会被拒绝（否则点一下就凭空造出一个会话）。会话列表里也会列出**还没有说过话的 bot**——否则在手机上一个新 bot 根本不存在，而它恰恰是最需要被找到的那个。
+  - EN: Bots are actually usable from a phone now. The guest channel had no bot or room routes at all — a phone could see a bot's session and still not create a bot, open a private chat or start a room, because a guest speaks its own whitelisted RPC rather than the daemon's. `bot.list`, `group.list`, `bot.open` and `group.open` are there now; opening a conversation counts as a write, so a read-only link is refused (otherwise a tap would conjure a session). The session list also shows bots that have **never spoken** — on a phone such a bot simply did not exist, and it is the one most worth finding.
+
 - **默认记忆后端也会在每轮之前想起相关的事**：Mnemopi 与 Hindsight 早就会按当前消息检索记忆，而默认的 MuseMem 只会把固定的摘要塞进系统提示——后来记下的事实，除非刚好挤进那个位置，否则永远不会被想起来。现在它会在每轮开始前检索自己记下的条目，把相关的几条挂到这一轮里；不相关的、或者问题太短的时候就不放。这些内容只作用于当前这一轮，不会污染之后的问题。
   - EN: The default memory backend now recalls relevant facts before each turn. Mnemopi and Hindsight already searched by the current message, while MuseMem only injected a fixed summary — so a fact written later was never recalled unless it happened to fit there. It now searches its own notes before the turn and attaches the few that match, and stays silent when nothing matches or the question is too short to mean anything. The text applies to this turn only, so it cannot poison a later question.
 

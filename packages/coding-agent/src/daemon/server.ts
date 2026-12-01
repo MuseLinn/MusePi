@@ -4937,6 +4937,21 @@ export class DaemonServer {
 							// near-miss string silently degrades to a generic abort.
 							await live.agentSession.abort({ reason: USER_INTERRUPT_LABEL });
 						},
+						// The lane, for guests. Same service the RPC surface uses, so a
+						// phone and the desktop never answer "which bots are there"
+						// differently; opening one goes through the same create path as
+						// the lane's own panel, which is idempotent per bot/room.
+						listBots: async () => (this.#services.get<BotService>("bots")?.list() ?? []).map(bot => ({ ...bot })),
+						listGroups: async () =>
+							(this.#services.get<GroupService>("groups")?.list() ?? []).map(group => ({ ...group })),
+						openBotChat: async (botId: string) => {
+							const { sessionId } = await this.#host.createSession({ botId });
+							return sessionId;
+						},
+						openGroupChat: async (groupId: string) => {
+							const { sessionId } = await this.#host.createSession({ groupId });
+							return sessionId;
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a

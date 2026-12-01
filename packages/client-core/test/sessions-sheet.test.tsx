@@ -4,7 +4,7 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SessionsSheet } from "../src/components/shell/SessionsSheet";
+import { orphanIdentities, SessionsSheet } from "../src/components/shell/SessionsSheet";
 import type { SessionClient } from "../src/lib/client";
 
 // The closing-stage assertions below need a real effect-driven render
@@ -332,5 +332,49 @@ describe("SessionsSheet always-mounted close path", () => {
 			await act(async () => root.unmount());
 			host.remove();
 		}
+	});
+});
+
+/**
+ * A bot nobody has talked to still has to appear.
+ *
+ * The directory frame carries sessions, not identities, so a phone cannot see a
+ * bot until it speaks — and on a phone the sheet is the only place to find one.
+ * The orphan rows fill exactly that gap; a bot that already has a session must
+ * not be listed twice.
+ */
+describe("lane identities without a session", () => {
+	const identity = (id: string, kind: "bot" | "group" = "bot") => ({ id, name: id, kind });
+
+	it("keeps only the identities no session row already stands for", () => {
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "s1",
+				title: null,
+				cwd: null,
+				messageCount: 1,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "bot",
+				owner: { kind: "bot", id: "spoken" },
+				updatedAt: 1,
+			},
+		];
+		expect(orphanIdentities([identity("spoken"), identity("quiet")], sessions)).toEqual([identity("quiet")]);
+	});
+
+	it("shows every identity when nothing has run yet", () => {
+		expect(orphanIdentities([identity("a"), identity("g", "group")], [])).toEqual([
+			identity("a"),
+			identity("g", "group"),
+		]);
+	});
+
+	it("says nothing when the host offers no lane", () => {
+		// An older host has no bot.list: an empty list is the honest answer, not
+		// a row that would fail when pressed.
+		expect(orphanIdentities(undefined, [])).toEqual([]);
+		expect(orphanIdentities([], [])).toEqual([]);
 	});
 });

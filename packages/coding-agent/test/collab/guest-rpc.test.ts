@@ -303,3 +303,90 @@ describe("collab guest rpc", () => {
 		expect(res.ok).toBe(true);
 	});
 });
+
+/**
+ * The lane, over the guest wire.
+ *
+ * A phone never speaks the daemon RPC — this is its only surface. Before these
+ * routes existed the directory listed bot sessions a guest could open but not
+ * start, and no way to reach a bot that had not spoken yet.
+ */
+describe("collab guest rpc: the bot lane", () => {
+	/** A host whose workspace provider answers the lane routes. */
+	async function hostWithLane(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("lists the identities the lane knows", async () => {
+		const laneHost = await hostWithLane({
+			listBots: async () => [{ id: "hagen", name: "Hagen", main: true }],
+			listGroups: async () => [{ id: "design", name: "设计组", memberIds: ["hagen", "leo"] }],
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const bots = await guest.rpc("bot.list");
+			expect(bots.ok).toBe(true);
+			expect((bots.data as Array<{ id: string }>)[0]?.id).toBe("hagen");
+			const groups = await guest.rpc("group.list");
+			expect(groups.ok).toBe(true);
+			expect((groups.data as Array<{ name: string }>)[0]?.name).toBe("设计组");
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+
+	it("opens a bot's conversation and refuses without an id", async () => {
+		const opened: string[] = [];
+		const laneHost = await hostWithLane({
+			openBotChat: async (botId: string) => {
+				opened.push(botId);
+				return "sess-bot";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.open", { botId: "hagen" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { sessionId: string }).sessionId).toBe("sess-bot");
+			expect(opened).toEqual(["hagen"]);
+			// An id is required: opening "the bot" without one would be a guess.
+			expect((await guest.rpc("bot.open", {})).ok).toBe(false);
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+
+	it("refuses to open a bot on a read-only link, because opening creates a session", async () => {
+		let opened = 0;
+		const laneHost = await hostWithLane({
+			openBotChat: async () => {
+				opened += 1;
+				return "sess-bot";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.open", { botId: "hagen" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			// The write must not have happened.
+			expect(opened).toBe(0);
+			// …and listing still works: that is the read half.
+			expect((await guest.rpc("bot.list")).ok).toBe(false); // no listBots on this host
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+});

@@ -4575,6 +4575,18 @@
 	color: var(--accent);
 }
 
+/* An identity with no session yet: the row is real and pressable, but quieter
+ * than a conversation — its second line names what it is rather than carrying
+ * a path, and nothing has been said in it. */
+.ss-item--lane {
+	background: transparent;
+}
+
+.ss-item--lane .ss-item-cwd {
+	font-style: normal;
+	opacity: 0.8;
+}
+
 .ss-item-status {
 	flex: none;
 	display: inline-flex;

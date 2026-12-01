@@ -44,6 +44,34 @@ export function filterSessions(
 	);
 }
 
+/** One identity the guest can reach, whether or not it has a session yet. */
+export interface LaneIdentity {
+	id: string;
+	name: string;
+	kind: "bot" | "group";
+}
+
+/**
+ * Identities that no session row already stands for.
+ *
+ * A bot appears as a session row once it has spoken; before that only its
+ * identity exists. Showing both would double the row for every bot that has
+ * ever run, so the session's own `owner` is what decides — never the name,
+ * which a person can change.
+ */
+export function orphanIdentities(
+	identities: readonly LaneIdentity[] | undefined,
+	sessions: readonly WorkspaceSessionInfo[],
+): LaneIdentity[] {
+	if (!identities || identities.length === 0) return [];
+	const seen = new Set<string>();
+	for (const session of sessions) {
+		const owner = session.owner;
+		if (owner) seen.add(`${owner.kind}:${owner.id}`);
+	}
+	return identities.filter(identity => !seen.has(`${identity.kind}:${identity.id}`));
+}
+
 export function SessionsSheet({
 	client,
 	sessions,
@@ -54,6 +82,9 @@ export function SessionsSheet({
 	onNewSession,
 	onOpenSettings,
 	onOpenHosts,
+	laneIdentities,
+	onOpenBot,
+	onOpenGroup,
 }: {
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
@@ -64,6 +95,17 @@ export function SessionsSheet({
 	onNewSession?(): void;
 	onOpenSettings?(): void;
 	onOpenHosts?(): void;
+	/**
+	 * The lane's identities that have NO session yet.
+	 *
+	 * The directory frame only carries sessions, so a bot nobody has talked to
+	 * is invisible on a phone — the one surface that cannot ask `bot.list`
+	 * itself. These rows are appended under their own heading and open the
+	 * conversation the same way a session row does.
+	 */
+	laneIdentities?: readonly LaneIdentity[];
+	onOpenBot?(botId: string): void;
+	onOpenGroup?(groupId: string): void;
 }): ReactNode {
 	const [dragY, setDragY] = useState(0);
 	// True while a finger owns the card: the inline transition must stay off so
@@ -344,6 +386,38 @@ export function SessionsSheet({
 					 *  from the others. */}
 					{lanes.group.length > 0 && <p className="ss-lane-title">{t("agents.groupsTitle")}</p>}
 					{lanes.group.map(session => renderRow(session))}
+					{/* Identities with no session yet, under the same headings: on a
+					 *  phone this is the only place a bot that has not spoken can be
+					 *  found at all, because the directory frame carries sessions. */}
+					{(() => {
+						const orphans = orphanIdentities(laneIdentities, filtered);
+						if (orphans.length === 0) return null;
+						return (
+							<>
+								<p className="ss-lane-title">{t("agents.botsTitle")}</p>
+								{orphans.map(identity => (
+									<button
+										key={`${identity.kind}:${identity.id}`}
+										type="button"
+										className="ss-item ss-item--lane"
+										data-lane-identity={`${identity.kind}:${identity.id}`}
+										onClick={() => {
+											if (identity.kind === "bot") onOpenBot?.(identity.id);
+											else onOpenGroup?.(identity.id);
+										}}
+									>
+										<span className="ss-item-status" aria-hidden />
+										<span className="ss-item-body">
+											<span className="ss-item-title">{identity.name}</span>
+											<span className="ss-item-cwd">
+												{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+											</span>
+										</span>
+									</button>
+								))}
+							</>
+						);
+					})()}
 				</div>
 				{surface && (
 					<div className="ss-footer">

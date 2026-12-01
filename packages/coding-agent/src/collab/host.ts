@@ -156,6 +156,20 @@ export interface CollabWorkspaceContext {
 	renameWorkspaceSession?(sessionId: string, title: string): Promise<void>;
 	/** Stop the running agent turn in a session. */
 	abortWorkspaceSession?(sessionId: string): Promise<void>;
+	/**
+	 * The lane's identities, for a client that has no `bot.list`.
+	 *
+	 * A phone never speaks the daemon RPC; it speaks this one, so without these
+	 * a guest could see bot sessions in the directory and still be unable to
+	 * create a bot, open a private chat, or start a room — the three things the
+	 * reference's phone app does. Read-only shapes are the same rows the daemon
+	 * serves, so nothing new has to be invented here.
+	 */
+	listBots?(): Promise<Array<Record<string, unknown>>>;
+	listGroups?(): Promise<Array<Record<string, unknown>>>;
+	/** Create (or resume) a bot's one conversation, or a room's timeline. */
+	openBotChat?(botId: string): Promise<string>;
+	openGroupChat?(groupId: string): Promise<string>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -951,6 +965,11 @@ export class CollabHost {
 		"session.queuedPop": true,
 		"session.queuedReorder": true,
 		"session.queuedSend": true,
+		// Opening a bot's or a room's conversation starts (or resumes) a
+		// session, which is a write on the host — a read-only link must not
+		// create one merely by opening it.
+		"bot.open": true,
+		"group.open": true,
 	};
 
 	/**
@@ -1100,6 +1119,29 @@ export class CollabHost {
 				}
 				const sessionId = await this.#ctx.workspace.createWorkspaceSession();
 				return { sessionId };
+			}
+			// The lane's identities. A phone has no daemon RPC, so these are its
+			// only way to list, open and start bots and rooms; without them the
+			// directory showed bot sessions that the guest could not act on.
+			case "bot.list": {
+				if (!this.#ctx.workspace?.listBots) throw new Error("bot.list: workspace mode required");
+				return this.#ctx.workspace.listBots();
+			}
+			case "group.list": {
+				if (!this.#ctx.workspace?.listGroups) throw new Error("group.list: workspace mode required");
+				return this.#ctx.workspace.listGroups();
+			}
+			case "bot.open": {
+				if (!this.#ctx.workspace?.openBotChat) throw new Error("bot.open: workspace mode required");
+				const { botId } = p as { botId?: string };
+				if (!botId) throw new Error("bot.open: botId required");
+				return { sessionId: await this.#ctx.workspace.openBotChat(botId) };
+			}
+			case "group.open": {
+				if (!this.#ctx.workspace?.openGroupChat) throw new Error("group.open: workspace mode required");
+				const { groupId } = p as { groupId?: string };
+				if (!groupId) throw new Error("group.open: groupId required");
+				return { sessionId: await this.#ctx.workspace.openGroupChat(groupId) };
 			}
 			case "session.delete": {
 				if (!this.#ctx.workspace?.deleteWorkspaceSession) {
