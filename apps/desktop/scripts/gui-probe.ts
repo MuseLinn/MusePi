@@ -96,12 +96,16 @@ function stylesheetText() {
 	// The transcript sheet is imported by main.tsx outside gui.css, so a scenario
 	// that renders transcript components needs it appended explicitly.
 	const transcript = join(REPO_ROOT, "packages/client-core/src/components/transcript/transcript.css");
+	// The mobile shell's sheets (session directory, composer cards) live in their
+	// own sheet too, imported by the shell entry outside gui.css — a scenario
+	// that renders one measures unstyled markup without it.
+	const shellCss = join(REPO_ROOT, "packages/client-core/src/components/shell/shell.css");
 	const dictation = join(STYLES, "dictation.css");
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup.
 	const petWindow = join(STYLES, "pet-window.css");
-	const extra = [transcript, dictation, petWindow]
+	const extra = [transcript, shellCss, dictation, petWindow]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
 		.join("\n");

@@ -4575,16 +4575,18 @@
 	color: var(--accent);
 }
 
-/* An identity with no session yet: the row is real and pressable, but quieter
- * than a conversation — its second line names what it is rather than carrying
- * a path, and nothing has been said in it. */
-.ss-item--lane {
-	background: transparent;
-}
-
+/* An identity with no session yet: the same box as a conversation row, so the
+ * sheet stays ONE list of things to open. Only the second line differs — it
+ * says what kind of thing this is, where a conversation shows its path. */
 .ss-item--lane .ss-item-cwd {
 	font-style: normal;
 	opacity: 0.8;
+}
+
+/* The dot is inert: nothing has happened in a conversation that does not
+ * exist. Dimming it says "no activity" without a second marker. */
+.ss-item--lane .ss-item-dot {
+	opacity: 0.35;
 }
 
 .ss-item-status {

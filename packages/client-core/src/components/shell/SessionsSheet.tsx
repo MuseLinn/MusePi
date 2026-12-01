@@ -317,6 +317,37 @@ export function SessionsSheet({
 		/>
 	);
 
+	/** The identities of one kind that no session row stands for. */
+	const orphansOf = (kind: "bot" | "group"): LaneIdentity[] =>
+		orphanIdentities(laneIdentities, filtered).filter(identity => identity.kind === kind);
+
+	/** Those rows, shaped like a conversation row: same box, same press. */
+	const orphanRows = (kind: "bot" | "group"): ReactNode =>
+		orphansOf(kind).map(identity => (
+			<button
+				key={`${identity.kind}:${identity.id}`}
+				type="button"
+				className="ss-item ss-item--lane"
+				data-lane-identity={`${identity.kind}:${identity.id}`}
+				onClick={() => {
+					if (identity.kind === "bot") onOpenBot?.(identity.id);
+					else onOpenGroup?.(identity.id);
+				}}
+			>
+				{/* The dot every row carries. Idle here by definition: nothing has
+				 *  happened in a conversation that does not exist yet. */}
+				<span className="ss-item-status" aria-hidden>
+					<span className="ss-item-dot" aria-hidden />
+				</span>
+				<span className="ss-item-body">
+					<span className="ss-item-title">{identity.name}</span>
+					<span className="ss-item-cwd">
+						{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+					</span>
+				</span>
+			</button>
+		));
+
 	const sheet = (
 		<div className={`ss-backdrop${stage === "closing" ? " ss-closing" : ""}`} role="presentation" onClick={onClose}>
 			<div
@@ -381,43 +412,19 @@ export function SessionsSheet({
 					 *  like a project folder. The heading is omitted when empty. */}
 					{lanes.bot.length > 0 && <p className="ss-lane-title">{t("agents.botsTitle")}</p>}
 					{lanes.bot.map(session => renderRow(session))}
+					{/* A bot that has never spoken has no session, so the directory
+					 *  frame cannot carry it — and on a phone this sheet is the only
+					 *  place to find one. It joins the SAME lane rather than a second
+					 *  heading: two "Bots" titles read as two different lists. */}
+					{orphanRows("bot")}
 					{/* A room's shared timeline is its own heading: it belongs to
 					 *  several bots at once, so filing it under one would hide it
 					 *  from the others. */}
-					{lanes.group.length > 0 && <p className="ss-lane-title">{t("agents.groupsTitle")}</p>}
+					{(lanes.group.length > 0 || orphansOf("group").length > 0) && (
+						<p className="ss-lane-title">{t("agents.groupsTitle")}</p>
+					)}
 					{lanes.group.map(session => renderRow(session))}
-					{/* Identities with no session yet, under the same headings: on a
-					 *  phone this is the only place a bot that has not spoken can be
-					 *  found at all, because the directory frame carries sessions. */}
-					{(() => {
-						const orphans = orphanIdentities(laneIdentities, filtered);
-						if (orphans.length === 0) return null;
-						return (
-							<>
-								<p className="ss-lane-title">{t("agents.botsTitle")}</p>
-								{orphans.map(identity => (
-									<button
-										key={`${identity.kind}:${identity.id}`}
-										type="button"
-										className="ss-item ss-item--lane"
-										data-lane-identity={`${identity.kind}:${identity.id}`}
-										onClick={() => {
-											if (identity.kind === "bot") onOpenBot?.(identity.id);
-											else onOpenGroup?.(identity.id);
-										}}
-									>
-										<span className="ss-item-status" aria-hidden />
-										<span className="ss-item-body">
-											<span className="ss-item-title">{identity.name}</span>
-											<span className="ss-item-cwd">
-												{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
-											</span>
-										</span>
-									</button>
-								))}
-							</>
-						);
-					})()}
+					{orphanRows("group")}
 				</div>
 				{surface && (
 					<div className="ss-footer">
