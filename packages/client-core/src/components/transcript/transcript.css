@@ -102,9 +102,26 @@
 /* A room's line names its speaker above the body. Several identities share one
  * timeline, so the name is the row's only way to say who answered; it reads as a
  * quiet label rather than a heading — the body is still what the eye lands on. */
+.tr-room-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 2px;
+}
+
+/* The face is the bot's own avatar, injected by the host; it is sized here so
+ * every room line agrees with every other one. */
+.tr-room-face {
+	display: flex;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
 .tr-room-speaker {
 	display: block;
-	margin-bottom: 2px;
 	color: var(--fg-muted);
 	font-size: var(--ui-font-size-xs);
 	font-weight: 500;

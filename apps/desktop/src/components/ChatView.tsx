@@ -4212,6 +4212,19 @@ export function ChatView({
 																			/>
 																		) : undefined
 																	}
+																	/* A room line's face: the same avatar the lane
+																	 * draws for that bot, seeded on its id. The
+																	 * transcript has none of its own, so the host
+																	 * supplies it — and only a shared timeline asks,
+																	 * because only there must several voices be told
+																	 * apart within one column. */
+																	roomAvatar={
+																		roomId && showAvatars
+																			? botId => (
+																					<AgentAvatar state="listening" size={20} seed={botId} />
+																				)
+																			: undefined
+																	}
 																	tailDetail={tailDetailNode}
 																	onOpenTrace={setTurnTrace}
 																	approvals={snap?.approvals.length ?? 0}

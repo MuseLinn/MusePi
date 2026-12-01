@@ -249,6 +249,11 @@ export interface TranscriptProps {
 	 *  without one (mobile, the subagent panel); the row then drops the avatar
 	 *  instead of reserving an empty column. */
 	tailAvatar?: ReactNode;
+	/** A room line's face, by bot id. Injected by the host for the same reason
+	 *  `tailAvatar` is: the transcript has no avatar of its own, and a shared
+	 *  timeline's lines are told apart by their speaker's face as much as by the
+	 *  name above them. Omitted leaves the line name-only. */
+	roomAvatar?(botId: string): ReactNode;
 	/** The expandable body under the tail presence: what this turn is running.
 	 *  Omitted means the row is not a button. */
 	tailDetail?: ReactNode;
@@ -792,6 +797,9 @@ interface EntryRowProps {
 	results: ReadonlyMap<string, ToolResultMessage>;
 	active: ReadonlyMap<string, ActiveTool>;
 	host?: ToolRenderHost;
+	/** A room line's face, by bot id — injected by the host, like the transcript's
+	 *  own `tailAvatar`. Omitted leaves the line name-only. */
+	roomAvatar?(botId: string): ReactNode;
 	userGutter?: ReactNode;
 	agentGutter?: ReactNode;
 	/** True when this row is the live-streaming assistant message. */
@@ -1051,6 +1059,7 @@ function renderCustomMessage({
 	advisorOpen = false,
 	onToggleAdvisor,
 	ircContinued = false,
+	roomAvatar,
 }: {
 	customType: string;
 	content: CustomMessageEntry["content"];
@@ -1064,6 +1073,8 @@ function renderCustomMessage({
 	/** This IRC row continues the previous row's agent pair: the route header
 	 *  is already on screen, so the row renders its body only. */
 	ircContinued?: boolean;
+	/** The speaker's face for a room line, injected by the host. */
+	roomAvatar?(botId: string): ReactNode;
 }): ReactNode {
 	if (customType === "collab-prompt") {
 		const from =
@@ -1080,9 +1091,14 @@ function renderCustomMessage({
 		const speaker = roomSpeakerOf(details);
 		return (
 			<Row kind={speaker.kind === "person" ? "user" : "custom"} gutter="" title={timestamp}>
-				{speaker.name ? (
-					<span className="tr-room-speaker" data-speaker-kind={speaker.kind}>
-						{speaker.name}
+				{speaker.name || (speaker.kind === "bot" && speaker.botId && roomAvatar) ? (
+					<span className="tr-room-head" data-speaker-kind={speaker.kind}>
+						{speaker.kind === "bot" && speaker.botId && roomAvatar ? (
+							<span className="tr-room-face" aria-hidden="true">
+								{roomAvatar(speaker.botId)}
+							</span>
+						) : null}
+						{speaker.name ? <span className="tr-room-speaker">{speaker.name}</span> : null}
 					</span>
 				) : null}
 				<MsgContent content={content} onPreviewImage={onPreviewImage} />
@@ -1301,6 +1317,7 @@ const EntryRow = memo(function EntryRow({
 	results,
 	active,
 	host,
+	roomAvatar,
 	userGutter,
 	agentGutter,
 	userPlain = false,
@@ -1361,6 +1378,7 @@ const EntryRow = memo(function EntryRow({
 						advisorOpen,
 						onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 						ircContinued,
+						roomAvatar,
 					});
 				}
 				// A turn that produced no reply at all is a fact about the request, not
@@ -1472,6 +1490,7 @@ const EntryRow = memo(function EntryRow({
 					advisorOpen,
 					onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 					ircContinued,
+					roomAvatar,
 				});
 			case "compaction":
 				return (
@@ -1528,6 +1547,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		roundDurations,
 		thinkingLevel,
 		tailAvatar,
+		roomAvatar,
 		tailDetail,
 		approvals = 0,
 		paused = false,
@@ -2943,6 +2963,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							results={results}
 							active={activeTools}
 							host={host}
+							roomAvatar={roomAvatar}
 							userGutter={userGutter}
 							agentGutter={rowOwnsOrb ? agentGutter : ""}
 							userPlain={userPlain}
