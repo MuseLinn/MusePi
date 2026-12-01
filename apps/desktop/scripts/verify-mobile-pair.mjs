@@ -105,6 +105,15 @@ async function mintCode() {
 		ws.onerror = () => rej(new Error(`daemon not reachable on :${DAEMON_PORT}`));
 	});
 	const started = await call("collab.start", { mode: "workspace" });
+	// Bots the lane must show. They have never spoken, which is exactly the
+	// case the sheet exists for — a bot with a session is already reachable
+	// through the session list.
+	for (const bot of [
+		{ id: "e2e-alpha", name: "Alpha", color: "#d97706" },
+		{ id: "e2e-beta", name: "Beta", color: "#2563eb" },
+	]) {
+		await call("bot.upsert", bot).catch(() => {});
+	}
 	const pair = await call("collab.pair.generate", {});
 	ws.close();
 	return { webLink: started.webLink, link: started.link, code: pair.code, lanPort: pair.lanPort };
@@ -302,6 +311,45 @@ try {
 		}
 
 		await page.screenshot({ path: resolve(SHOTS, "03-paired.png"), fullPage: false });
+
+		// ── The bot lane, on the phone ──────────────────────────────────────
+		// The sheet is the only place a phone can reach a bot at all: the
+		// directory frame carries sessions, not identities. It must list bots
+		// that have never spoken, and it must be reachable — a title that
+		// silently degrades to a plain span (which it did whenever the
+		// workspace list was null) leaves the whole lane unreachable with no
+		// error anywhere.
+		if (paired) {
+			const sheetOpened = await page.evaluate(() => {
+				const trigger = document.querySelector(".sh-title-btn");
+				if (!trigger) return false;
+				trigger.click();
+				return true;
+			});
+			record("the session sheet is reachable from the header", sheetOpened);
+
+			// The lane is fetched when the sheet opens, so the rows arrive one
+			// RPC later; reading immediately measured the empty first paint.
+			const lane = await waitFor(
+				async () => {
+					const probe = await page.evaluate(() => ({
+						rows: document.querySelectorAll("[data-lane-identity]").length,
+						avatars: document.querySelectorAll(".ss-item-avatar").length,
+						createBot: document.querySelectorAll("[data-lane-action=create-bot]").length,
+					}));
+					return probe.rows > 0 ? probe : null;
+				},
+				"the lane rows",
+				15_000,
+			).catch(() => ({ rows: 0, avatars: 0, createBot: 0 }));
+			record(
+				"the lane lists bots that have never spoken",
+				lane.rows > 0,
+				`rows=${lane.rows} avatars=${lane.avatars}`,
+			);
+			record("a bot can be created from the phone", lane.createBot > 0);
+			await page.screenshot({ path: resolve(SHOTS, "04-bot-lane.png") });
+		}
 	}
 
 	// ── The guest page the phone actually loads ─────────────────────────────
