@@ -428,6 +428,20 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 		}, []),
 	);
 
+	// An expanded accordion is a layer too. Measured on a device: with the pair
+	// form open, one back press dismissed the keyboard and the NEXT one exited
+	// the app — the form vanished with the press meant to close it, and a person
+	// mid-pairing landed on their home screen. Below the scanner (95) because
+	// the scanner is a full overlay opened from this card.
+	useBackLayer(
+		30,
+		openMethod !== null,
+		useCallback(() => {
+			setOpenMethod(null);
+			return true;
+		}, []),
+	);
+
 	const onScanResult = (value: string): void => {
 		setScanning(false);
 		connect(value, name.trim() || t("settings.myPhone"));

@@ -171,6 +171,18 @@ bun apps/desktop/scripts/verify-mobile-android.mjs
 
 判定门槛用「不同字节数」不能太严：一张正常深色截图的 PNG 头可能只有 256 个不同字节值，所以阈值设 24 左右即可，配合上面的「连续两帧相同才截图」才不会误判。
 
+**更强的一层证据：连进 WebView 的 devtools。** debug 包会开放 `@webview_devtools_remote_<pid>`，转发后就能直接查 DOM、算几何、注入样式做对照，比截图可靠得多：
+
+```bash
+PID=$(adb shell pidof com.musepi.mobile)
+adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
+curl -s http://127.0.0.1:9222/json    # 拿 webSocketDebuggerUrl
+```
+
+用它量出过截图看不出来的问题：键盘弹起时底部栏停在 820–881，而键盘从 623 开始——截图里它只是"不见了"，devtools 里能证明它仍在 DOM 中、只是被盖住。判断「有没有被劫持/有没有让位」这类问题，一律走这条路。
+
+**返回键的断言要成对**：「某层被关掉」和「之后仍能退出」缺一不可——只验前者，一个永远返回 `true` 的处理器也能通过。
+
 ## 收尾
 
 - 截图与测量是过程证据，默认写到 `.tmp/`，**不要提交**。

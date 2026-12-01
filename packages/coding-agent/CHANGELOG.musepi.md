@@ -273,6 +273,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **手机上的返回键不再在配对途中把人踢出应用**：展开的配对码/链接表单此前不算一层，所以第一次返回关掉键盘后，第二次直接退出到桌面——正在输入配对码的人就这样被丢出应用。现在返回先收起表单，再按才退出。
+  - EN: The back key no longer throws you out of the app mid-pairing. An expanded pair-code or link form was not a layer, so the first press dismissed the keyboard and the next one exited to the home screen — anyone typing a code was simply dropped. Back now closes the form first, and a second press still exits.
+
+
 - **新建会话不再在创建完成前就崩掉**：`session` 用确定赋值断言声明（类型上「一定有」），实际要到函数后段才构造，而记忆指令在它之前就读取了它——于是每次 `session.create` 都抛 `undefined is not an object (evaluating 'session.getMemoryScope')`。手机配对成功后一落到新会话就断开，桌面端新建会话同样失败。后端本就接受「会话尚不存在」，此时按目录推导记忆库；身份作用域要等会话建好之后才有意义。
   - EN: Creating a session no longer dies before the session exists. `session` is declared with a definite-assignment assertion (the type says it is always there) but is only constructed later in the same function, and the memory instructions read it first — so every `session.create` threw `undefined is not an object (evaluating 'session.getMemoryScope')`: a phone that paired successfully dropped the moment it landed on a new session, and the desktop's new-session action failed the same way. The backend already accepts an absent session, so the folder-derived memory bank is used until one exists; the identity scope only starts mattering after construction.
 

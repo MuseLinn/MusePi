@@ -177,6 +177,43 @@ record(
 // way out of a stalled connection.
 record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(l => labels.includes(l)));
 
+// ── Back key: an expanded accordion is a layer ─────────────────────────────
+// Measured before the fix: with the pair form open, one back press dismissed
+// the keyboard and the next one EXITED the app — a person mid-pairing landed
+// on their home screen. The form must close instead, and the app must still be
+// exitable afterwards (a handler that always consumes is its own defect).
+const tap = (x, y) => adb("shell", "input", "tap", String(x), String(y));
+// One read, matched on the line itself. Reading `dumpsys` twice and AND-ing the
+// two halves let a task that was finishing between calls look "still resumed".
+const foreground = () => {
+	const line = adbSoft("shell", "dumpsys", "activity", "activities")
+		.split(String.fromCharCode(10))
+		.find(text => text.includes("topResumedActivity"));
+	return typeof line === "string" && line.includes(PACKAGE);
+};
+
+// Go to the connect tab, then open the pair form.
+tap(260, 2215);
+await sleep(1500);
+tap(540, 1400);
+await sleep(1500);
+adb("shell", "input", "keyevent", "KEYCODE_BACK");
+await sleep(1500);
+record("back closes the pair form instead of leaving the app", foreground());
+
+adb("shell", "input", "keyevent", "KEYCODE_BACK");
+// Android takes a moment to actually finish the task; sampling once caught the
+// activity still RESUMED while it was on its way out and failed a correct run.
+await sleep(1000);
+const stillForeground = await (async () => {
+	for (let attempt = 0; attempt < 8; attempt++) {
+		if (!foreground()) return false;
+		await sleep(500);
+	}
+	return true;
+})();
+record("a second back still exits, so the key is not hijacked", !stillForeground);
+
 const failed = checks.filter(check => !check.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 console.log(`shots: ${SHOTS}`);
