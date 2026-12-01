@@ -171,6 +171,8 @@ export class GuestClient {
 	#reqSeq = 0;
 	#rpcSeq = 0;
 	#everConnected = false;
+	/** Set by a reconnect, consumed on the next welcome (see #handleOpen). */
+	#refocusOnWelcome = false;
 	#welcomed = false;
 	#welcomeTimer: Timer | null = null;
 	#snapshotProgressTimer: Timer | null = null;
@@ -439,11 +441,21 @@ export class GuestClient {
 	}
 
 	/** Test seam: apply a synthetic host frame through the real apply path. */
+	/** Test seam: run the socket-open path without a real socket. */
+	applyOpenForTest(): void {
+		this.#handleOpen();
+	}
+
 	applyFrameForTest(frame: HostFrame): void {
 		this.#applyFrameSafe(frame);
 	}
 
 	#handleOpen(): void {
+		// A reconnect must re-ask for the session it was reading, but only AFTER
+		// the host admits this peer: a `workspace-select` sent alongside `hello`
+		// races the admission, the host drops it, and the guest keeps a focused
+		// id while nothing streams. Flag it here and send it on the welcome.
+		this.#refocusOnWelcome = this.#everConnected && this.#focusedSessionId !== null;
 		this.#socket.send({ t: "hello", proto: COLLAB_PROTO, name: this.#name, writeToken: this.#writeToken });
 		this.#phase = this.#everConnected ? "reconnecting" : "waiting";
 		this.#everConnected = true;
@@ -558,6 +570,17 @@ export class GuestClient {
 				this.#readOnly = frame.readOnly === true;
 				this.#clearUiRequests();
 				this.#clearApprovals();
+				// A reconnect must re-ask for the session it was reading, and only
+				// AFTER the host has admitted this peer — a `workspace-select` sent
+				// alongside `hello` races the admission, so the host dropped it and
+				// the guest kept a focused id while nothing streamed: the screen
+				// fell back to the draft with an empty transcript. Measured on a
+				// device with airplane mode: back online, title "New session", turn
+				// still present on the host.
+				if (this.#refocusOnWelcome && this.#focusedSessionId !== null) {
+					this.#socket.send({ t: "workspace-select", sessionId: this.#focusedSessionId });
+				}
+				this.#refocusOnWelcome = false;
 				this.#welcomed = true;
 				this.#clearWelcomeTimer();
 				if (frame.entryCount === 0) {
@@ -683,10 +706,18 @@ export class GuestClient {
 			case "workspace":
 				this.#workspace = frame.sessions;
 				// Directory refreshes also arrive while a session is focused or
-				// hydrating. Keep that selection: only reconnects and an existing
-				// directory focus return to the workspace draft.
-				if (this.#phase === "reconnecting" || this.#focusedSessionId === null) {
-					this.#focusedSessionId = null;
+				// hydrating. Keep that selection; only a directory focus (nothing
+				// selected) returns to the workspace draft.
+				//
+				// Reconnecting used to clear it too, and the host re-sends this
+				// frame on every hello — so any network drop put the guest back on
+				// the draft while the conversation it was reading still existed on
+				// the host. Measured on a device with airplane mode: the state went
+				// `reconnecting` → `workspace`, the title read "New session" and the
+				// transcript was the welcome copy, while `session.list` on the host
+				// still held the turn. The focus is exactly what a reconnect needs
+				// to KEEP.
+				if (this.#focusedSessionId === null) {
 					this.#clearApprovals();
 					this.#phase = "workspace";
 				}
