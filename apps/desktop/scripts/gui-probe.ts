@@ -142,13 +142,29 @@ function findChrome() {
  * loopback is the standard fix and costs one listener.
  */
 function serveWorkDir(dir: string): { url: string; stop: () => void } {
+	// Brand assets are linked as `./public/<name>` from components (the lockup
+	// mark, the orb mark), and the real files live in client-core's public dir
+	// because the web build copies them to the site root. Without this mount
+	// every capture of a branded surface shows a broken image, which reviewers
+	// then have to mentally skip — and a genuinely broken mark would hide
+	// among them.
+	const publicRoot = join(REPO_ROOT, "packages", "client-core", "public");
 	const server = Bun.serve({
 		port: 0,
 		fetch(request: Request): Response {
 			const pathname = decodeURIComponent(new URL(request.url).pathname);
-			const file = join(dir, pathname);
-			if (!file.startsWith(dir)) return new Response("forbidden", { status: 403 });
-			if (!existsSync(file)) return new Response("not found", { status: 404 });
+			const local = join(dir, pathname);
+			// Try the work dir first, then the brand assets. A `join` of a
+			// rooted pathname always lands inside `dir`, so the containment
+			// check alone does not distinguish the two roots.
+			const asset = join(publicRoot, pathname.replace(/^\/public\//, ""));
+			const file =
+				local.startsWith(dir) && existsSync(local)
+					? local
+					: asset.startsWith(publicRoot) && existsSync(asset)
+						? asset
+						: null;
+			if (file === null) return new Response("not found", { status: 404 });
 			// An explicit type matters: without it the browser will not treat the
 			// response as a module script, and that failure is silent too.
 			const type =
@@ -158,7 +174,11 @@ function serveWorkDir(dir: string): { url: string; stop: () => void } {
 						? "text/css"
 						: file.endsWith(".html")
 							? "text/html"
-							: "application/octet-stream";
+							: file.endsWith(".svg")
+								? "image/svg+xml"
+								: file.endsWith(".png")
+									? "image/png"
+									: "application/octet-stream";
 			return new Response(readFileSync(file), { headers: { "content-type": `${type}; charset=utf-8` } });
 		},
 	});

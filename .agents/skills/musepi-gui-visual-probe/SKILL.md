@@ -33,6 +33,35 @@ MUSEPI_GUI_PROBE_KEEP=1 rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx>
 
 输出每个主题一张 PNG（默认 `.tmp/gui-probe/`）加一段测量 JSON，失败项以 `✗` 标出并以非零码退出。
 
+`--width` 是**全局**的：它同时决定 `#root` 的最大宽度和 `page.setViewport({ width: width + 60 })`。所以"手机三档宽度"要跑三次独立进程，并把 `--out` 分开，否则后一次会覆盖前一次的截图：
+
+```bash
+cd apps/desktop
+for w in 360 390 430; do
+  rtk bun scripts/gui-probe.ts scripts/gui-probe-scenarios/mobile-connect.tsx --width $w --out .tmp/gui-probe/w$w
+done
+```
+
+## 验证移动端界面
+
+移动端与桌面端共用 `packages/client-core`，不是另一套实现，所以同一套探针直接可用。差别只在三处：
+
+- **宽度**：`--width 360` 是最窄的真实机型（小屏安卓），390/430 覆盖主流 iPhone。先跑 360，它最先暴露挤压。
+- **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。新增手机端 sheet 时记得同步加。
+- **外壳差异**：`isNativeShell()` / `isHarmonyShell()` 在探针里恒为 false，所以「此设备无法显示本地通知」「立即扫描」这类**只有在 Capacitor/ArkWeb 外壳里才成立**的分支会走另一条路。截图里看到这些降级态是**预期**，不是缺陷；反之，如果某个功能只在外壳里存在，探针就证明不了它，必须在真机上另验。
+
+推荐断言的几条（都对应真实缺陷，不是覆盖率）：
+
+| 断言 | 防的是什么 |
+| --- | --- |
+| `noHorizontalOverflow` | 手机页面能横向拖动 = 先于一切就坏了 |
+| 入口数量 ≥ 2 | 相机被拒的人仍要能配对；只剩一条路就是断头路 |
+| 行高 ≥ 44 | 手指点的是行，不是链接 |
+| 分区无空标题 | 一块没标题的控件区读起来就是没做完 |
+| 首行在视口内 | 短屏（360×640）首屏看不到主操作 |
+
+`portal` 到 `document.body` 的浮层（如 `SessionsSheet`）宽度由**视口**决定，包在一个 `width: 430` 的 div 里测不到——那种场景必须用 `--width` 控制，而不是外层盒子。
+
 ## 写一个场景
 
 场景文件默认导出一个以名字为键的对象，每个值三项：
