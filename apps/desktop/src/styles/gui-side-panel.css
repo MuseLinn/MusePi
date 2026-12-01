@@ -1488,7 +1488,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	cursor: pointer;
 }
 
-.gui-bot-first-link:hover {
+.gui-bot-first-link:hover,
+/* The hover reveal's contract: a link that answers the pointer must also show
+ * itself when reached by keyboard. Without this the two secondary routes were
+ * invisible to tab navigation — the outline is the shared focus ring. */
+.gui-bot-first-link:focus-visible {
 	color: var(--color-text);
 }
 
