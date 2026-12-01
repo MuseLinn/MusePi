@@ -367,6 +367,66 @@ if (DAEMON_PORT > 0) {
 		Boolean(composed?.toast),
 		(composed?.toast ?? "").slice(0, 90),
 	);
+
+	// ── A whole turn: phone → model → phone ─────────────────────────────────
+	// Requiring the reply text is what separates "the frame left the app" from
+	// "a turn actually ran". Needs a daemon whose model resolves (see the fake
+	// provider in the smoke harness); skipped when no expectation is supplied.
+	const expectReply = flag("--expect-reply", "");
+	if (expectReply) {
+		const roundTrip = await (async () => {
+			const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
+			const target = targets.find(entry => entry.webSocketDebuggerUrl);
+			if (!target) return null;
+			const socket = new WebSocket(target.webSocketDebuggerUrl);
+			let id = 0;
+			const pending = new Map();
+			socket.onmessage = event => {
+				const message = JSON.parse(String(event.data));
+				const waiter = pending.get(message.id);
+				if (waiter) {
+					pending.delete(message.id);
+					waiter(message);
+				}
+			};
+			await new Promise(resolve => {
+				socket.onopen = resolve;
+			});
+			const command = (method, params = {}) =>
+				new Promise(resolve => {
+					const requestId = ++id;
+					pending.set(requestId, resolve);
+					socket.send(JSON.stringify({ id: requestId, method, params }));
+				});
+			const evaluate = async expression => {
+				const reply = await command("Runtime.evaluate", { expression, returnByValue: true });
+				return reply.result?.result?.value;
+			};
+			await command("Runtime.enable");
+			await evaluate("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
+			await command("Input.insertText", { text: "ping" });
+			await new Promise(resolve => setTimeout(resolve, 600));
+			await evaluate("document.querySelector('.sh-composer-send')?.click()");
+			// A turn is a model call plus a stream; give it room, then read the
+			// transcript rather than a toast (success shows up there).
+			for (let attempt = 0; attempt < 20; attempt++) {
+				await sleep(1000);
+				const text = await evaluate("document.querySelector('.tr-root')?.innerText ?? ''");
+				if (text.includes(expectReply)) {
+					socket.close();
+					return { text };
+				}
+			}
+			const text = await evaluate("document.querySelector('.tr-root')?.innerText ?? ''");
+			socket.close();
+			return { text };
+		})();
+		record(
+			"a full turn round-trips: phone → model → phone",
+			(roundTrip?.text ?? "").includes(expectReply),
+			(roundTrip?.text ?? "").replace(/\s+/g, " ").slice(0, 90),
+		);
+	}
 	await adbSoft("forward", "--remove", "tcp:9222");
 }
 
