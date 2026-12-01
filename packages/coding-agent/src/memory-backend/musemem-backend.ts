@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getAgentDbPath } from "@musepi/pi-utils";
 import {
+	appendThreadNote,
 	buildMemoryToolDeveloperInstructions,
 	clearGlobalMemoryData,
 	clearMemoryData,
@@ -105,6 +106,18 @@ export const musememBackend: MemoryBackend = {
 		enqueueMemoryConsolidation(agentDir, cwd);
 	},
 	async save(context, input) {
+		// A conversation's own notes live in the identity's memory root, keyed by
+		// the session file, and are written before the project path so a thread
+		// fact never lands in the shared store by accident.
+		if (input.scope === "thread") {
+			const sessionFile = context.session?.sessionManager.getSessionFile();
+			if (!sessionFile) {
+				return { backend: "musemem", stored: 0, message: "This conversation has no file to keep notes beside." };
+			}
+			const written = await appendThreadNote(context.agentDir, context.cwd, sessionFile, input);
+			if (written.stored > 0) clearMemoryToolDeveloperInstructionsCache(context.session);
+			return { backend: "musemem", ...written };
+		}
 		const result = await saveLearnedLesson(context.agentDir, context.cwd, input);
 		// The injected instructions read `learned.md`; drop this session's cached
 		// snapshot so the next prompt rebuild carries the new lesson instead of

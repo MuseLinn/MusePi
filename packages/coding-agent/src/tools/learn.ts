@@ -14,8 +14,8 @@ import { toolIsRegistered } from "./tool-ownership";
 const learnSchema = type({
 	memory: type("string").describe("the durable, self-contained lesson to remember (what, when, why)"),
 	"context?": type("string").describe("optional source context for the lesson"),
-	"scope?": type("'project' | 'global'").describe(
-		"storage scope; defaults to project. global stores a lesson every project recalls, and is only accepted when the active backend and its settings offer one",
+	"scope?": type("'project' | 'thread' | 'global'").describe(
+		"storage scope; defaults to project. thread keeps the note in THIS conversation only — for facts about one matter that must not load into another; global stores a lesson every project recalls, and is only accepted when the active backend and its settings offer one",
 	),
 	"skill?": type({
 		action: "'create' | 'update'",
@@ -60,6 +60,21 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 	async execute(toolCallId: string, params: LearnParams): Promise<AgentToolResult> {
 		// 1) Persist or queue the lesson to long-term memory (mirrors MemoryRetainTool).
 		const backend = this.session.settings.get("memory.backend");
+		// A conversation's own notes are a file beside the memory root, which only
+		// the MuseMem backend owns. Reporting "stored" when another backend cannot
+		// place the note would be a silent lie about where the fact went.
+		if (params.scope === "thread" && !isMusememBackendId(backend)) {
+			return {
+				content: [
+					{
+						type: "text",
+						text: `This conversation's own notes need the MuseMem memory backend; ${backend} has no per-conversation store. Retry with scope "project" to keep this lesson where the current backend can hold it.`,
+					},
+				],
+				isError: true,
+				details: { scopeUnavailable: true, backend },
+			};
+		}
 		if (params.scope === "global" && !isGlobalMemoryScopeAvailable(this.session)) {
 			return {
 				content: [
@@ -105,7 +120,12 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 			}
 		} else if (isMusememBackendId(backend)) {
 			const result = await musememBackend.save?.(
-				{ agentDir: this.session.settings.getAgentDir(), cwd: this.session.settings.getCwd() },
+				{
+					agentDir: this.session.settings.getAgentDir(),
+					cwd: this.session.settings.getCwd(),
+					// The thread scope needs the session's own file to key the note.
+					session: this.session as never,
+				},
 				{
 					content: params.memory,
 					context: params.context,
@@ -123,7 +143,7 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 				throw new Error("Hindsight backend is not initialised for this session.");
 			}
 			await state.enqueueRetain(toolCallId, [
-				{ content: params.memory, context: params.context, scope: params.scope },
+				{ content: params.memory, context: params.context, scope: params.scope === "global" ? "global" : "project" },
 			]);
 			memoryMessage = "Lesson queued for retention";
 		}

@@ -94,8 +94,13 @@ export interface MemoryBackendSaveInput {
 	 * Where the item is stored. Backends without a cross-project destination
 	 * ignore the field; the `learn` tool only offers `global` when
 	 * {@link isGlobalMemoryScopeAvailable} agrees.
+	 *
+	 * `thread` keeps the item in the OPEN conversation's own notes — the facts
+	 * of one matter, invisible to every other conversation. A bot serving many
+	 * clients needs the distinction: "this client prefers invoices in EUR" is
+	 * useless, and wrong, inside another client's turn.
 	 */
-	scope?: "project" | "global";
+	scope?: "project" | "thread" | "global";
 }
 
 export interface MemoryBackendSaveResult {

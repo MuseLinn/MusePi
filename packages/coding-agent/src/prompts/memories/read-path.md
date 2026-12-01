@@ -8,6 +8,10 @@ Rules:
 5. Memory disagreement with repo state/user instruction → stale; corrected behavior, then update/regenerate memory artifacts.
 6. Confidence only after repository verification; memory alone NEVER sufficient proof.
 7. Cross-project lessons load under `memory://global/learned.md`; project lessons above take precedence.
+{{#if thread}}
+This conversation's own notes (about this matter only; other conversations do not see them):
+{{thread}}
+{{/if}}
 {{#if memory_summary}}
 Memory summary:
 {{memory_summary}}
