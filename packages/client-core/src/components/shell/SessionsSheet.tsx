@@ -393,9 +393,10 @@ export function SessionsSheet({
 						</span>
 						<span className="ss-item-body">
 							<span className="ss-item-title">{identity.name}</span>
-							<span className="ss-item-cwd">
-								{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
-							</span>
+							{/* No subtitle: this row sits under a heading that already
+							 *  says "Bot" (or the room heading), and an identity with no
+							 *  conversation has nothing else to report. Repeating the
+							 *  heading on every row was pure noise on a phone. */}
 						</span>
 					</button>
 					{onDeleteBot && onDeleteGroup ? (

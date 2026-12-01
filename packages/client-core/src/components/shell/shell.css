@@ -4657,14 +4657,26 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 24px;
-	height: 24px;
-	padding: 0 6px;
+	/* Matches the row's own button reset. Without this the delete control
+	 * inherited the sheet's generic button surface and read as a white tile
+	 * pinned to every bot row — the heaviest thing on a phone sheet whose
+	 * whole job is to be quiet. */
+	min-width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
 	border-radius: var(--radius-sm);
+	background: transparent;
 	color: var(--fg-muted);
 	font-size: 13px;
 	line-height: 1;
 	cursor: pointer;
+}
+
+.ss-lane-delete:hover,
+.ss-lane-delete:focus-visible {
+	color: var(--fg);
+	background: var(--color-surface-hover);
 }
 
 .ss-item--confirming .ss-lane-delete {
