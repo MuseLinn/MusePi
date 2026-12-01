@@ -192,9 +192,16 @@ export function HeaderBar({
 				if (!alive) return;
 				const list = (rows: unknown, kind: "bot" | "group"): LaneIdentity[] =>
 					Array.isArray(rows)
-						? (rows as Array<{ id?: unknown; name?: unknown; hidden?: unknown; dm?: unknown }>)
+						? (rows as Array<{ id?: unknown; name?: unknown; hidden?: unknown; dm?: unknown; color?: unknown }>)
 								.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
-								.map(row => ({ id: String(row.id), name: String(row.name ?? row.id), kind }))
+								.map(row => ({
+									id: String(row.id),
+									name: String(row.name ?? row.id),
+									kind,
+									// The phone draws no orb, so the colour is the only
+									// thing that distinguishes one bot from another.
+									...(typeof row.color === "string" && row.color ? { color: row.color } : {}),
+								}))
 						: [];
 				setLaneIdentities([...list(bots, "bot"), ...list(groups, "group")]);
 			},

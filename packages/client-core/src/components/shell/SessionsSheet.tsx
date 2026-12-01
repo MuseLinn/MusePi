@@ -49,6 +49,10 @@ export interface LaneIdentity {
 	id: string;
 	name: string;
 	kind: "bot" | "group";
+	/** The identity's own colour, when it has one. A phone has no orb kit to
+	 *  draw (that lives in the desktop app), so a coloured disc is what tells
+	 *  two bots apart at a glance. */
+	color?: string;
 }
 
 /** Names already taken on this host, for picking a free default. */
@@ -386,11 +390,20 @@ export function SessionsSheet({
 							else onOpenGroup?.(identity.id);
 						}}
 					>
-						{/* The dot every row carries. Idle here by definition: nothing has
-						 *  happened in a conversation that does not exist yet. */}
-						<span className="ss-item-status" aria-hidden>
-							<span className="ss-item-dot" aria-hidden />
-						</span>
+						{/* A bot with a colour gets a disc of it, with the first
+						 *  character as its mark. The plain status dot stays for
+						 *  identities without one (and for rooms), because a row
+						 *  that suddenly has no leading mark reads as a different
+						 *  kind of row. */}
+						{identity.kind === "bot" && identity.color ? (
+							<span className="ss-item-avatar" style={{ background: identity.color }} aria-hidden>
+								{[...identity.name][0] ?? "?"}
+							</span>
+						) : (
+							<span className="ss-item-status" aria-hidden>
+								<span className="ss-item-dot" aria-hidden />
+							</span>
+						)}
 						<span className="ss-item-body">
 							<span className="ss-item-title">{identity.name}</span>
 							{/* No subtitle: this row sits under a heading that already
@@ -478,11 +491,23 @@ export function SessionsSheet({
 					/>
 				)}
 				<div className="ss-list">
-					{filtered.length === 0 && (
-						<p className="ss-empty">
-							{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
-						</p>
-					)}
+					{/* "No sessions yet" only speaks for an actually empty sheet. With
+					 *  bots or a room listed below it, the message sat above real
+					 *  content and read as a contradiction. Both counts matter: a
+					 *  bot can appear as a session row (`lanes`) or as an identity
+					 *  that has never spoken (`orphansOf`). A search that matched
+					 *  nothing still says so, because every section is filtered by
+					 *  the same query. */}
+					{filtered.length === 0 &&
+						(query.trim().length > 0 ||
+							(lanes.bot.length === 0 &&
+								lanes.group.length === 0 &&
+								orphansOf("bot").length === 0 &&
+								orphansOf("group").length === 0)) && (
+							<p className="ss-empty">
+								{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
+							</p>
+						)}
 					{lanes.project.map(session => renderRow(session))}
 					{/* Bots after the project sessions, under their own heading: the
 					 *  sheet is a switcher, so one flat list would make a bot look

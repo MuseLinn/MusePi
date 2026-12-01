@@ -4679,6 +4679,25 @@
 	background: var(--color-surface-hover);
 }
 
+/* An identity's own colour as a small disc. The first character is the mark:
+ * a phone has no orb kit, and a coloured dot alone would not say which bot
+ * the row is about. */
+.ss-item-avatar {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	text-transform: uppercase;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
 .ss-item--confirming .ss-lane-delete {
 	color: var(--danger, #c0392b);
 	font-weight: 600;
