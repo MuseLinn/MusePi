@@ -6,6 +6,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **打字时底部栏不再被键盘压住**：手机底部的悬浮导航是 `position: fixed; bottom: 10px`，软键盘一弹出就整条被盖在按键下面——真机实测它停在 820–881，而键盘从 623 就开始，整整 258px 既看不见也点不到。键盘打开时它现在让位，收起后回来。
+  - EN: The bottom bar no longer sits behind the keyboard. The phone's floating navigation is `position: fixed; bottom: 10px`, so an open soft keyboard covers it entirely — measured on a device it sat at 820–881 while the keys began at 623: 258px that could be neither seen nor tapped. It steps aside while the keyboard is up and comes back when it closes.
+
+
 - **手机上批准或拒绝不再要点两次才准**：审批按钮原先是 32px 高，比指尖的标准低一截，而这恰好是手机上最不能点错的一组控件。触摸设备上现在至少 44px；这一行本来就允许换行，所以只多花一点高度、不牺牲宽度。顺带补上的还有验证工具本身：窄屏探针此前并不模拟触摸，于是所有「粗指针」规则一次都没被跑到——它此前测的是「手机宽度的桌面窗口」。
   - EN: Approving or denying on a phone no longer takes a careful aim. The approval buttons were 32px tall, well under a fingertip, on the one row where a mis-tap matters most. Touch surfaces get 44px now; the row already wraps rather than shrinks, so it costs a little height and no width. The probe grew too: narrow runs did not emulate touch, so every coarse-pointer rule was untested — it had been measuring "a desktop window that happens to be phone-wide".
 

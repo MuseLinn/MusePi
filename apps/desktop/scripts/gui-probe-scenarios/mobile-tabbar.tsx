@@ -32,6 +32,16 @@ export default {
 			const rect = bar?.getBoundingClientRect();
 			const viewport = window.innerWidth;
 			const active = items.find(item => item.matches(".sh-tabbar-item--active"));
+			// With the soft keyboard up the bar is `bottom: 10px` inside a region
+			// the IME now owns. Measured on a real device: 820..881 with the keys
+			// starting at 623 — 258px of unreachable pill. Simulate that state and
+			// require the bar to leave, rather than trusting the rule to read well.
+			const root = document.documentElement;
+			const before = root.classList.contains("sh-ime-open");
+			root.classList.add("sh-ime-open");
+			const barWhileTyping = bar ? getComputedStyle(bar).display : "";
+			if (!before) root.classList.remove("sh-ime-open");
+			const barAfterTyping = bar ? getComputedStyle(bar).display : "";
 			const disabledStyle = disabled[0] ? getComputedStyle(disabled[0]) : null;
 			return {
 				elements: { bar: readElement(bar), firstItem: readElement(items[0] ?? null) },
@@ -48,6 +58,10 @@ export default {
 				// Unavailable has to look unavailable: same geometry, dimmer ink.
 				disabledIsDimmed: disabledStyle ? Number(disabledStyle.opacity) < 0.8 : false,
 				activeTab: active?.textContent?.trim() ?? "",
+				// Hidden while typing, back afterwards: a permanently hidden bar
+				// would strand the phone on the screen it was typing into.
+				barLeavesForKeyboard: barWhileTyping === "none",
+				barReturnsAfterKeyboard: barAfterTyping !== "none",
 			};
 		},
 		expect: {
@@ -57,6 +71,11 @@ export default {
 			disabledTabs: 1,
 			disabledIsDimmed: true,
 			activeTab: "连接",
+			// The bar is `position: fixed; bottom: 10px`, so a keyboard covers it
+			// completely: measured on a real device it sat at 820..881 while the
+			// keys began at 623. It must step out of the way, and come back.
+			barLeavesForKeyboard: true,
+			barReturnsAfterKeyboard: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

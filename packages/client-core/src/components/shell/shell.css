@@ -7201,6 +7201,16 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	padding-bottom: 0;
 }
 
+/* The bar itself has to go. It is `position: fixed; bottom: 10px`, so with the
+ * IME up it sits behind the keys — the reserved strip was already released
+ * above, but the pill kept painting into a region the keyboard owns. Hiding it
+ * is also what the platform does: Android's own bottom navigation is covered
+ * while typing, and a partially visible pill under the keyboard reads as a
+ * rendering fault rather than a decision. */
+.sh-ime-open .sh-tabbar {
+	display: none;
+}
+
 .sh-ime-open.sh-has-tabbar .sh-connect {
 	padding-bottom: calc(16px + var(--mp-keyboard-inset, 0px));
 }
