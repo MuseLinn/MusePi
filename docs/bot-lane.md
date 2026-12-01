@@ -197,7 +197,9 @@ Saving re-derives a `member` responder whose bot was just removed, so the file n
 
 A room's header capsule shows its members as a face stack, and the member count decides the arrangement: one face at full size, two side by side, three in a fan with the middle one raised, and four or more as `3 + N`. The badge is not a fallback — four 22px faces in a 40px slot are three pixels each and carry no identity, where `+5` is information.
 
-The rule lives in `faceLayoutFor` beside the component, not in CSS, because it is a design decision that should be assertable without a DOM. In a private chat each face is also a link to that bot's own conversation; in a group the faces are decoration, since a group is not a shortcut to any one member.
+The rule lives in `faceLayoutFor` beside the component, not in CSS, because it is a design decision that should be assertable without a DOM. In a private chat each face is also a link to that bot's own conversation — and its name says so ("Open the chat with …"), because a button labelled only with a name tells the reader nothing about what pressing it does, and that face is the way back to either bot; in a group the faces are decoration, since a group is not a shortcut to any one member.
+
+**Inside the timeline**, each line says who said it: the speaker's name above the body, with that bot's own face beside it. The daemon has always written `speakerKind`, `botId` and the name into the entry's `details`; the transcript reads them back through `roomSpeakerOf`, which is a plain function so the shape can be tested without building a transcript. The person's own line keeps the accent and draws no face — there is no roster entry to draw, and a generic silhouette would read as a third bot.
 
 ### Direct messages
 
