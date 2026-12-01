@@ -8,6 +8,7 @@ import {
 	isInsideFold,
 	type RoundFold,
 } from "./round-collapse";
+import { classifyTranscriptRow } from "./row-kinds";
 
 /** Minimal EntryBase fields shared by every SessionEntry. */
 const base = { parentId: null, timestamp: "0" };
@@ -779,5 +780,56 @@ describe("artifacts survive the hidden-tool path bots use by default", () => {
 			assistantText("here"),
 		];
 		expect([...artifactRowSet(entries)]).toContain(1);
+	});
+});
+
+/**
+ * A reply is not always plain text.
+ *
+ * The model can answer with prose AND an image in one assistant message, and
+ * the transcript renders both in place. The fold must therefore treat "has a
+ * text block" as "this row is the reply" and keep the WHOLE row — a rule that
+ * kept only the text would silently drop the picture, which is the one thing
+ * the person asked for.
+ */
+describe("a reply that mixes text and media", () => {
+	const mixedReply = () =>
+		withId({
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "text", text: "这是结果" },
+					{ type: "image", data: "Zm9v", mimeType: "image/png" },
+				],
+				timestamp: 2,
+			},
+		});
+
+	test("a text-plus-image row counts as the reply, not as work", () => {
+		const entries = [userMsg(), assistantToolCall("c1", "read"), mixedReply()];
+		expect(classifyTranscriptRow(entries[2]!)).toBe("assistantText");
+	});
+
+	test("closing the round never hides that row", () => {
+		const entries = [userMsg(), assistantToolCall("c1", "read"), mixedReply()];
+		const folds = buildRoundFolds(entries, false);
+		// The reply row is outside the hidden span…
+		expect(isInsideFold(folds, 3)).toBe(false);
+		expect(folds[0]!.exempt).not.toContain(3);
+	});
+
+	test("a picture-only assistant row is NOT the reply", () => {
+		// No text block: this is process (a generator's raw output), so it stays
+		// with the work unless its own result carries the picture.
+		const pictureOnly = withId({
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [{ type: "image", data: "Zm9v", mimeType: "image/png" }],
+				timestamp: 2,
+			},
+		});
+		expect(classifyTranscriptRow(pictureOnly)).toBe("work");
 	});
 });
