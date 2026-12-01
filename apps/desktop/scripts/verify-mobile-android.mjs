@@ -114,11 +114,24 @@ adbSoft("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS"
 adb("shell", "am", "start", "-n", ACTIVITY);
 await sleep(9000);
 
-const top = adb("shell", "dumpsys", "activity", "activities");
-record(
-	"the app is the resumed activity",
-	top.includes(`topResumedActivity=ActivityRecord`) && top.includes(PACKAGE),
-);
+// Same reason as everywhere else in this file: a single read at a fixed moment
+// describes one instant. The activity can still be starting when the sleep
+// ends, and the check then failed a launch that was merely early.
+const foregroundNow = () => {
+	const line = adbSoft("shell", "dumpsys", "activity", "activities")
+		.split(String.fromCharCode(10))
+		.find(text => text.includes("topResumedActivity"));
+	return typeof line === "string" && line.includes(PACKAGE);
+};
+let resumed = false;
+for (let attempt = 0; attempt < 12; attempt++) {
+	if (foregroundNow()) {
+		resumed = true;
+		break;
+	}
+	await sleep(1000);
+}
+record("the app is the resumed activity", resumed);
 
 // ── The WebView actually painted ───────────────────────────────────────────
 // The bundle boots a React tree into #root; a script error leaves an empty
@@ -307,15 +320,6 @@ record("the three destinations are all present", ["Connect", "Chat", "Settings"]
 // exitable afterwards (a handler that always consumes is its own defect).
 const tap = (x, y) => adb("shell", "input", "tap", String(x), String(y));
 
-// One read, matched on the line itself. Reading `dumpsys` twice and AND-ing the
-// two halves let a task that was finishing between calls look "still resumed".
-const foreground = () => {
-	const line = adbSoft("shell", "dumpsys", "activity", "activities")
-		.split(String.fromCharCode(10))
-		.find(text => text.includes("topResumedActivity"));
-	return typeof line === "string" && line.includes(PACKAGE);
-};
-
 // Reach the connect screen and open the pair form.
 //
 // Neither fixed device pixels nor `uiautomator` works here. Pixels are wrong
@@ -385,7 +389,7 @@ record("the pair-code row can be opened", openedPair);
 await sleep(1500);
 adb("shell", "input", "keyevent", "KEYCODE_BACK");
 await sleep(1500);
-record("back closes the pair form instead of leaving the app", foreground());
+record("back closes the pair form instead of leaving the app", foregroundNow());
 
 adb("shell", "input", "keyevent", "KEYCODE_BACK");
 // Android takes a moment to actually finish the task; sampling once caught the
@@ -393,7 +397,7 @@ adb("shell", "input", "keyevent", "KEYCODE_BACK");
 await sleep(1000);
 const stillForeground = await (async () => {
 	for (let attempt = 0; attempt < 8; attempt++) {
-		if (!foreground()) return false;
+		if (!foregroundNow()) return false;
 		await sleep(500);
 	}
 	return true;
@@ -493,7 +497,7 @@ if (DAEMON_PORT > 0) {
 	// share already waiting.
 	adb("shell", "am", "force-stop", PACKAGE);
 	await sleep(1500);
-	const stopped = !foreground();
+	const stopped = !foregroundNow();
 	record("the app is fully stopped before the launch", stopped, stopped ? "" : "still resumed");
 
 	adb(
