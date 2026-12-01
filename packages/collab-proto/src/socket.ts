@@ -90,6 +90,8 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	readonly #opts: CollabSocketOptions;
 	#ws: WebSocket | null = null;
 	#retryTimer: Timer | undefined;
+	/** Browser `online` listener while a retry is pending (see #armOnlineRetry). */
+	#onlineHandler: (() => void) | null = null;
 	#backpressureDrainTimer: Timer | undefined;
 	#attempt = 0;
 	/** Terminal state: intentional close or fatal failure. Cleared by connect(). */
@@ -292,9 +294,42 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			if (this.#closed) return;
 			this.#openSocket();
 		}, delay);
+		// Backoff exists to spare a host that is down, not to punish a phone
+		// whose radio just came back. The ceiling is 30s, so after a few drops a
+		// guest waits half a minute while the network is already fine. Retry on
+		// the browser's own restore signal and reset the ladder.
+		//
+		// This is a robustness improvement, not a fix for an observed defect:
+		// the drop it addresses could not be reproduced here, because toggling
+		// an emulator's radio with `svc wifi` does not change the WebView's
+		// network state (`online`/`offline` never fire), and a real share stop
+		// ends the guest terminally rather than entering backoff.
+		this.#armOnlineRetry();
+	}
+
+	/** Retry as soon as the platform says the network is back. */
+	#armOnlineRetry(): void {
+		if (this.#onlineHandler !== null) return;
+		if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+		const handler = (): void => {
+			if (this.#closed || this.#retryTimer === undefined) return;
+			clearTimeout(this.#retryTimer);
+			this.#retryTimer = undefined;
+			this.#attempt = 0;
+			this.#openSocket();
+		};
+		this.#onlineHandler = handler;
+		window.addEventListener("online", handler);
+	}
+
+	#disarmOnlineRetry(): void {
+		if (this.#onlineHandler === null) return;
+		window.removeEventListener("online", this.#onlineHandler);
+		this.#onlineHandler = null;
 	}
 
 	#clearRetry(): void {
+		this.#disarmOnlineRetry();
 		if (this.#retryTimer !== undefined) {
 			clearTimeout(this.#retryTimer);
 			this.#retryTimer = undefined;
