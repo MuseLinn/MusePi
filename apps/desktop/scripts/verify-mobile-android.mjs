@@ -103,9 +103,19 @@ record(
 // ── The WebView actually painted ───────────────────────────────────────────
 // The bundle boots a React tree into #root; a script error leaves an empty
 // page that screenshots identically to a slow one.
-const logs = adb("logcat", "-d");
-const consoleLines = logs.split("\n").filter(line => line.includes("Capacitor/Console"));
-const pageErrors = consoleLines.filter(line => /Console: .*Line 0 - Msg/.test(line) && /Error/i.test(line));
+//
+// Logcat trails the renderer by a variable margin: one read right after the
+// launch sleep intermittently found zero lines and failed a healthy boot.
+// Poll, capped, and keep the last read.
+let consoleLines = [];
+let pageErrors = [];
+for (let attempt = 0; attempt < 10; attempt++) {
+	const logs = adb("logcat", "-d");
+	consoleLines = logs.split("\n").filter(line => line.includes("Capacitor/Console"));
+	pageErrors = consoleLines.filter(line => /Console: .*Line 0 - Msg/.test(line) && /Error/i.test(line));
+	if (consoleLines.length > 0) break;
+	await sleep(1000);
+}
 record("the WebView executed the bundle", consoleLines.length > 0, `${consoleLines.length} console lines`);
 record(
 	"no uncaught page error on boot",
@@ -554,7 +564,19 @@ if (DAEMON_PORT > 0) {
 			/sh-dot-(workspace|live)/.test(recovered?.dot ?? ""),
 			`dot=${recovered?.dot ?? "?"}`,
 		);
-		// Known failing. Established on a device with airplane mode:
+		// Known failing, root cause now located. Probe trace across one drop,
+		// in millisecond order:
+		//   PROBE_OPEN  true  <session id>   — the socket reconnects, focus kept
+		//   PROBE_CONNECT wss://…            — App.connect() runs anyway
+		//   PROBE_CLOSE                      — connect() closes the old client
+		//   PROBE_END   closed               — that close ends it
+		//   PROBE_OPEN  false null           — a NEW client, focus gone
+		// So the loss is `connect()` replacing a client that was already
+		// reconnecting, not anything inside the reconnect path. `recover()`
+		// guards on `phase !== "ended"`, so something had already set `ended`
+		// in that window; finding that writer is the remaining work.
+		//
+		// Earlier findings, still true:
 		//   - the guest reaches `reconnecting`, keeps its transcript, then
 		//     reconnects; the host lists it as a participant again;
 		//   - inbound frames after the drop are all ~119-byte control frames,
