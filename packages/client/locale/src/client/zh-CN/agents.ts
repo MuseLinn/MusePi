@@ -94,6 +94,7 @@ export const agents = {
 	"agents.botsFirstAdvanced": "高级",
 	"agents.groupsCreateNeedsTwo": "群聊至少需要两个 bot",
 	"agents.groupsDirect": "私聊",
+	"agents.botDirectOpen": "打开与 {name} 的对话",
 	"agents.groupsSpeaking": "{name} 正在说…",
 	"agents.groupsOpen": "打开群聊",
 	"agents.groupsDelete": "删除群聊",

@@ -6,6 +6,7 @@
  * clips: four 22px faces in a 40px slot are three pixels each and carry no
  * identity at all.
  */
+import { t } from "@musepi/client-core";
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
@@ -120,7 +121,9 @@ const scenarios = {
 			first: { "box.w": { min: 16 }, "box.h": { min: 16 } },
 			groupHidden: null,
 			linkCount: 2,
-			labels: ["Hagen", "Leo"],
+			// The face is a way in, so its name says what pressing it does — naming
+			// only the bot left the gesture undiscoverable.
+			labels: [t("agents.botDirectOpen", { name: "Hagen" }), t("agents.botDirectOpen", { name: "Leo" })],
 			opened: "[\"leo\"]",
 		},
 	},

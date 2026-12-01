@@ -16,6 +16,7 @@
  * conversation; in a group the faces are decoration, because a group is not a
  * shortcut to any one member.
  */
+import { t } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useCallback } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 
@@ -85,8 +86,11 @@ export function RoomFaceStack({
 						className="gui-room-face gui-room-face--link"
 						style={faceOffset(index, shown.length, fan)}
 						data-dm-face={member.id}
-						aria-label={member.name}
-						title={member.name}
+						// The face is a way IN, not decoration: naming only the bot
+						// leaves the gesture undiscoverable — a face that does nothing
+						// when pressed is indistinguishable from one that opens the bot.
+						aria-label={t("agents.botDirectOpen", { name: member.name })}
+						title={t("agents.botDirectOpen", { name: member.name })}
 						onClick={event => {
 							// The capsule is itself a button; this click must not also
 							// toggle the agent panel behind it.

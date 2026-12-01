@@ -97,6 +97,7 @@ export const agents = {
 	"agents.botsFirstAdvanced": "Advanced",
 	"agents.groupsCreateNeedsTwo": "A group needs at least two bots",
 	"agents.groupsDirect": "DM",
+	"agents.botDirectOpen": "Open the chat with {name}",
 	"agents.groupsSpeaking": "{name} is talking…",
 	"agents.groupsOpen": "Open group",
 	"agents.groupsDelete": "Delete group",
