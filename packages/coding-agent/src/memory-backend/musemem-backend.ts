@@ -10,14 +10,87 @@ import {
 	enqueueMemoryConsolidation,
 	getGlobalMemoryRoot,
 	getMemoryRoot,
+	loadMemoryConfig,
+	readLearnedLessons,
 	saveLearnedLesson,
 	startMemoryStartupTask,
 } from "../memories";
+import { memoryDirectoryFor } from "./memory-directory";
 import type { MemoryBackend } from "./types";
 
 const SUMMARY_FILE = "memory_summary.md";
 const LONG_TERM_FILE = "MEMORY.md";
 const LESSONS_FILE = "learned.md";
+
+/** Most lessons one turn carries; more is a wall, not a hint. */
+const RECALL_MAX_LESSONS = 4;
+
+/**
+ * Words too common to mean anything.
+ *
+ * Without this a question containing "the" recalls every lesson that also
+ * contains "the", which is most of them — recall would then be the whole file
+ * with a ranking no one asked for.
+ */
+const RECALL_STOPWORDS = new Set([
+	"the",
+	"and",
+	"for",
+	"with",
+	"that",
+	"this",
+	"from",
+	"have",
+	"what",
+	"when",
+	"where",
+	"which",
+	"your",
+	"you",
+	"are",
+	"was",
+	"were",
+	"how",
+	"why",
+	"does",
+	"did",
+	"can",
+	"should",
+	"would",
+	"about",
+	"into",
+	"they",
+	"them",
+	"there",
+	"here",
+	"就",
+	"的",
+	"是",
+	"在",
+	"我",
+	"你",
+	"他",
+	"和",
+	"了",
+	"吗",
+	"怎么",
+	"什么",
+]);
+
+/**
+ * The words worth searching for in a message.
+ *
+ * Split on anything that is not a letter or digit so CJK text (which has no
+ * spaces) is still cut into runs of characters rather than one giant token.
+ * Very short fragments are dropped: a two-character run matches half the file.
+ */
+function recallWords(text: string): Set<string> {
+	const words = new Set<string>();
+	for (const token of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+		if (token.length >= 2 && !RECALL_STOPWORDS.has(token)) words.add(token);
+	}
+	return words;
+}
 
 interface ArtifactFacts {
 	exists: boolean;
@@ -82,6 +155,55 @@ function summarize(facts: ArtifactFacts): string {
  */
 export const musememBackend: MemoryBackend = {
 	id: "musemem",
+	/**
+	 * Recall before the turn, from the same files that were injected at start.
+	 *
+	 * MuseMem's summary is already in the system prompt, so what is worth
+	 * recalling is the LESSONS — the facts the bot wrote down later, which the
+	 * fixed prompt block may not have had room for. The search is literal word
+	 * matching over the file, deliberately dumb: this backend keeps plain
+	 * markdown, and a semantic index is what the other backends are for.
+	 *
+	 * The recall lands in `context`, which rides THIS turn only, so it cannot
+	 * poison a later prompt with facts that were relevant to one question.
+	 */
+	async beforeAgentStartPrompt(session, promptText) {
+		const query = promptText.trim();
+		// One or two characters match most of the file and say nothing.
+		if (query.length < 4) return undefined;
+		const config = loadMemoryConfig(session.settings);
+		if (!config.enabled) return undefined;
+		const agentDir = session.settings.getAgentDir();
+		const cwd = memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope());
+		const root = getMemoryRoot(agentDir, cwd);
+		const lines = (await readLearnedLessons(root))
+			.split("\n")
+			.map(line => line.trim())
+			.filter(line => line.startsWith("- "));
+		if (lines.length === 0) return undefined;
+		const words = recallWords(query);
+		if (words.size === 0) return undefined;
+		const scored: Array<{ line: string; hits: number }> = [];
+		for (const line of lines) {
+			const lowered = line.toLowerCase();
+			let hits = 0;
+			for (const word of words) if (lowered.includes(word)) hits += 1;
+			if (hits > 0) scored.push({ line, hits });
+		}
+		if (scored.length === 0) return undefined;
+		scored.sort((a, b) => b.hits - a.hits);
+		const picked = scored.slice(0, RECALL_MAX_LESSONS);
+		const text = picked.map(entry => entry.line).join("\n");
+		if (!text.trim()) return undefined;
+		const block = [
+			"Facts you wrote down earlier that this question may concern (your own notes; verify before relying on them):",
+			text,
+		].join("\n");
+		return {
+			context: block,
+			commit: () => true,
+		};
+	},
 	start(options) {
 		startMemoryStartupTask(options);
 	},

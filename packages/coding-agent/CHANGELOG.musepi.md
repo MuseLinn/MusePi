@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **默认记忆后端也会在每轮之前想起相关的事**：Mnemopi 与 Hindsight 早就会按当前消息检索记忆，而默认的 MuseMem 只会把固定的摘要塞进系统提示——后来记下的事实，除非刚好挤进那个位置，否则永远不会被想起来。现在它会在每轮开始前检索自己记下的条目，把相关的几条挂到这一轮里；不相关的、或者问题太短的时候就不放。这些内容只作用于当前这一轮，不会污染之后的问题。
+  - EN: The default memory backend now recalls relevant facts before each turn. Mnemopi and Hindsight already searched by the current message, while MuseMem only injected a fixed summary — so a fact written later was never recalled unless it happened to fit there. It now searches its own notes before the turn and attaches the few that match, and stays silent when nothing matches or the question is too short to mean anything. The text applies to this turn only, so it cannot poison a later question.
+
 - **bot 设置里能看到它记住了什么**：新增「记忆」分区，用一条刻度显示提示词预算用掉了多少（四分之三起转琥珀、满了转红），下面列出记忆文件与各自的体积，点开就在原处预览——只读，因为这些文件由 bot 自己写，这里再放一个编辑器就是第二个写入者。后端没有可浏览存储时明说，而不是显示成「什么都没记住」。
   - EN: A bot's settings now show what it remembers. A new Memory section carries a gauge for how much of the prompt budget is spent (amber from four fifths, red at the ceiling), lists the memory files with their sizes, and previews one in place on click — read-only, because the bot writes those files and an editor here would be a second writer racing it. A backend with nothing browsable says so instead of looking like a bot that remembers nothing.
 - **对话可以只记住自己那件事**：一个 bot 服务多个客户时，此前所有事实都写在同一个地方、每次对话都会读到。「learn」新增 `thread` 作用域，把笔记写进这段对话自己的文件，只在它里面载入；另一个对话看不到，这是这个作用域存在的全部意义。笔记的载入同时受行数与字节限制，一段粘贴的转录不会撑爆提示词。
