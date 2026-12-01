@@ -35,6 +35,9 @@ export const EXTENSION_HOST_MODULES = [
 	 *  the shell's one Electron API object, not a bundled copy that assumes a
 	 *  different preload surface. */
 	{ key: "electron", path: "lib/electron" },
+	/** The motion preference: the shell, the companion window and every avatar
+	 *  resolve it, and a settings toggle has to reach all three at once. */
+	{ key: "motion-pref", path: "lib/motion-pref" },
 	{ key: "file-workspace", path: "lib/file-workspace" },
 	{ key: "floating-menu", path: "lib/use-floating-menu" },
 	{ key: "update-ux", path: "lib/update-ux" },

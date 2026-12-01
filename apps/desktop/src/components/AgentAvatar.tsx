@@ -90,12 +90,24 @@ export function AgentAvatar({
 		pokeTimer.current = window.setTimeout(() => setPoked(false), AVATAR_POKE_HOLD_MS);
 	};
 	const [cycleIndex, setCycleIndex] = useState(0);
-	let motionOff = false;
-	try {
-		motionOff = localStorage.getItem("musepi-gui-motion") === "off";
-	} catch {
-		// storage unavailable — keep cycling on
-	}
+	/** Whether the app's motion preference is off.
+	 *
+	 *  Read from `html.gui-motion-off`, not from localStorage: that class is
+	 *  the single place the preference is resolved (storage value plus the
+	 *  system's `prefers-reduced-motion`), and reading it here means a switch
+	 *  in 设置 → 外观 reaches every mounted avatar on the same paint. A
+	 *  one-time `localStorage.getItem` left the idle cycle running after the
+	 *  person turned motion off, and could not see the system preference at
+	 *  all. `MutationObserver` on the root attribute is what makes it live. */
+	const [motionOff, setMotionOff] = useState(false);
+	useEffect(() => {
+		const root = document.documentElement;
+		const read = (): void => setMotionOff(root.classList.contains("gui-motion-off"));
+		read();
+		const observer = new MutationObserver(read);
+		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+		return () => observer.disconnect();
+	}, []);
 	// Signal/state-bound presets opt out of the idle cycle: the pet's mood
 	// binding (THINKING_ORB_TO_SPRITE_MOOD in avatar-presets.tsx) and Aora's
 	// signal projection are authoritative — a scripted cycle would fake work

@@ -175,6 +175,7 @@ import { applyGlass, applyGlassMaterial } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
+import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
@@ -641,9 +642,7 @@ function AppInner(): ReactNode {
 			// Desktop shell: mirror the toggle + theme onto the native window
 			// material (light scheme → bright vibrancy, dark → under-window).
 			applyGlassMaterial(glassEnabled);
-			const motion = localStorage.getItem("musepi-gui-motion");
-			if (motion === "off") document.documentElement.classList.add("gui-motion-off");
-			else document.documentElement.classList.remove("gui-motion-off");
+			applyMotionPreference(readMotionPreference());
 			if (localStorage.getItem("musepi-gui-images") === "0") document.documentElement.classList.add("gui-no-images");
 			else document.documentElement.classList.remove("gui-no-images");
 			// Chat display prefs (settings → 聊天): applied as root classes so the

@@ -97,6 +97,7 @@ import {
 import { PET_CHANGED_EVENT } from "../../lib/companion-events";
 import { applyGlassMaterial } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
+import { applyMotionPreference } from "../../lib/motion-pref";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
 import { useFloatingMenu } from "../../lib/use-floating-menu";
@@ -677,7 +678,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						onChange={m => {
 							setMotion(m);
 							localStorage.setItem("musepi-gui-motion", m);
-							document.documentElement.classList.toggle("gui-motion-off", m === "off");
+							// One rule for the preference (`lib/motion-pref.ts`): only `full`
+							// counts as on, so `reduced` stops decorative loops the way its
+							// own copy promises.
+							applyMotionPreference(m);
 						}}
 					/>
 				</div>

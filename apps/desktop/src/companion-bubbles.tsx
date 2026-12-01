@@ -48,6 +48,7 @@ import {
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
 } from "./lib/companion";
+import { motionIsOff, rootMotionIsOff } from "./lib/motion-pref";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
 
 interface CompanionBubblesBridge {
@@ -488,11 +489,13 @@ export function CompanionBubbles(): ReactNode {
 		const doc = document.documentElement;
 		const applyScheme = (): void => {
 			let pref: "system" | "light" | "dark" = "system";
-			let motionOff = false;
+			// Off if EITHER the shared preference says so or the root already
+			// carries the class: the class is what every stylesheet gates on, so
+			// following it cannot drift from what is on screen.
+			const motionOff = rootMotionIsOff() || motionIsOff();
 			try {
 				const v = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const);
 				if (v !== null) pref = v;
-				motionOff = localStorage.getItem("musepi-gui-motion") === "off";
 			} catch {
 				/* storage unavailable — follow the system */
 			}

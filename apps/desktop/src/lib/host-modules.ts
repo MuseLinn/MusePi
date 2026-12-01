@@ -13,6 +13,7 @@ import * as fileWorkspace from "./file-workspace";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
+import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "./prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
@@ -52,6 +53,7 @@ const hostModules = {
 	"view-transition": viewTransition,
 	"dialog-frame": dialogFrame,
 	"monaco-runtime": monacoRuntime,
+	"motion-pref": motionPref,
 	"monaco-lsp": monacoLsp,
 	voice: voice,
 	"panel-maximize": panelMaximize,
