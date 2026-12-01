@@ -100,12 +100,16 @@ function stylesheetText() {
 	// own sheet too, imported by the shell entry outside gui.css — a scenario
 	// that renders one measures unstyled markup without it.
 	const shellCss = join(REPO_ROOT, "packages/client-core/src/components/shell/shell.css");
+	// The multi-image card stack is its own sheet too, and it is the only place
+	// a message's pictures are positioned — without it four images render as a
+	// column of full-width cards instead of a 240px stack.
+	const imageStackCss = join(REPO_ROOT, "packages/client-core/src/components/transcript/image-card-stack.css");
 	const dictation = join(STYLES, "dictation.css");
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup.
 	const petWindow = join(STYLES, "pet-window.css");
-	const extra = [transcript, shellCss, dictation, petWindow]
+	const extra = [transcript, shellCss, imageStackCss, dictation, petWindow]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
 		.join("\n");
