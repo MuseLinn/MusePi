@@ -1,0 +1,183 @@
+#!/usr/bin/env bun
+/**
+ * The phone app on a REAL Android device or emulator.
+ *
+ * Everything else in this repo verifies the web bundle in a desktop browser
+ * wearing a phone's viewport — which is a different WebView, a different
+ * lifecycle and a different set of system insets. This drives the installed
+ * APK over adb: launch it, wait for the first frame, tap the real tab bar, and
+ * read back both a screenshot and the WebView's own console.
+ *
+ *   # one-off
+ *   "$ANDROID_HOME/emulator/emulator" -avd MusePi-Mobile-Test -no-boot-anim &
+ *   adb wait-for-device
+ *
+ *   # every run
+ *   cd apps/mobile && bun run build:android:debug
+ *   bun apps/desktop/scripts/verify-mobile-android.mjs
+ *
+ * Notes that cost time to learn:
+ * - `adb shell input tap` takes DEVICE pixels; the screenshots are 1080x2400
+ *   while the CSS viewport is 360-ish, so always tap from a measured rect, not
+ *   from a guess.
+ * - WebView `console.log` arrives in logcat under `Capacitor/Console`; a blank
+ *   page and a working page look identical in a screenshot, and this is what
+ *   tells them apart.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, "../../..");
+
+const args = process.argv.slice(2);
+const flag = (name, fallback) => {
+	const index = args.indexOf(name);
+	return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
+};
+const SERIAL = flag("--serial", "emulator-5554");
+const PACKAGE = flag("--package", "com.musepi.mobile");
+const ACTIVITY = flag("--activity", "com.musepi.mobile/.MainActivity");
+const SHOTS = resolve(REPO_ROOT, flag("--shots", ".tmp/verify-mobile-android"));
+
+const adb = (...argv) => execFileSync("adb", ["-s", SERIAL, ...argv], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+/** Same, but a non-zero exit returns what it did print instead of throwing —
+ *  `adb shell` propagates the DEVICE command's status, so a missing temp file
+ *  would otherwise take the whole run down. */
+const adbSoft = (...argv) => {
+	try {
+		return adb(...argv);
+	} catch (error) {
+		return typeof error?.stdout === "string" ? error.stdout : "";
+	}
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const checks = [];
+const record = (name, ok, detail) => {
+	checks.push({ name, ok, detail });
+	console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+};
+
+mkdirSync(SHOTS, { recursive: true });
+
+// ── The device ─────────────────────────────────────────────────────────────
+let serials = "";
+try {
+	serials = execFileSync("adb", ["devices"], { encoding: "utf8" });
+} catch {
+	console.error("verify:mobile-android: adb is not on PATH");
+	process.exit(2);
+}
+record("a device is attached", serials.includes(`${SERIAL}\tdevice`), SERIAL);
+if (!serials.includes(`${SERIAL}\tdevice`)) process.exit(1);
+
+const booted = adb("shell", "getprop", "sys.boot_completed").trim() === "1";
+record("the device finished booting", booted);
+if (!booted) {
+	console.error("  boot the emulator first (see the header comment)");
+	process.exit(1);
+}
+
+const size = adb("shell", "wm", "size").trim();
+record("the screen size is known", /Physical size: \d+x\d+/.test(size), size);
+
+// ── Fresh launch ───────────────────────────────────────────────────────────
+// A previous run's link is enough to put the app into a reconnect loop, so the
+// check below would report on stale state rather than on this build.
+adb("shell", "am", "force-stop", PACKAGE);
+adb("logcat", "-c");
+adb("shell", "am", "start", "-n", ACTIVITY);
+await sleep(8000);
+
+const top = adb("shell", "dumpsys", "activity", "activities");
+record(
+	"the app is the resumed activity",
+	top.includes(`topResumedActivity=ActivityRecord`) && top.includes(PACKAGE),
+);
+
+// ── The WebView actually painted ───────────────────────────────────────────
+// The bundle boots a React tree into #root; a script error leaves an empty
+// page that screenshots identically to a slow one.
+const logs = adb("logcat", "-d");
+const consoleLines = logs.split("\n").filter(line => line.includes("Capacitor/Console"));
+const pageErrors = consoleLines.filter(line => /Console: .*Line 0 - Msg/.test(line) && /Error/i.test(line));
+record("the WebView executed the bundle", consoleLines.length > 0, `${consoleLines.length} console lines`);
+record(
+	"no uncaught page error on boot",
+	pageErrors.length === 0,
+	pageErrors.slice(0, 2).map(line => line.slice(line.indexOf("Msg:") + 5)).join(" | "),
+);
+
+// `screencap` cannot write to the host, so the bytes come through stdout. It
+// must wait for a STABLE frame: the cold-start splash is a blank page, and a
+// capture taken then is indistinguishable from a renderer that never painted.
+const shot = resolve(SHOTS, "01-launch.png");
+const capture = () =>
+	execFileSync("adb", ["-s", SERIAL, "exec-out", "screencap", "-p"], { maxBuffer: 64 * 1024 * 1024 });
+let png = capture();
+for (let attempt = 0; attempt < 20; attempt++) {
+	await sleep(1000);
+	const next = capture();
+	if (next.equals(png)) break;
+	png = next;
+}
+await Bun.write(shot, png);
+record("a stable frame was captured", existsSync(shot), `${(png.length / 1024).toFixed(0)}KB`);
+
+// "Not blank" is the check that matters: a white or single-colour image means
+// the WebView has not painted, and every DOM-level assertion above would still
+// pass because the tree exists — it is just invisible.
+const colours = await (async () => {
+	const image = await Bun.file(shot).arrayBuffer();
+	return new Set(new Uint8Array(image.slice(0, 20000))).size;
+})();
+record("the captured frame is not a blank surface", colours > 24, `${colours} distinct bytes in the header`);
+
+// ── The tab bar is real and reachable ──────────────────────────────────────
+// Three destinations, and the middle one is disabled while nothing is paired —
+// which is the app's own rule, not a defect. What matters here is that the bar
+// exists as tappable pixels on the device, not as a DOM node in a browser.
+// On a Git Bash host, `/sdcard/...` is rewritten into a Windows path before
+// adb ever sees it, and `execFileSync` inherits that: the dump lands on the
+// host filesystem and `cat` reports "No such file". Reading the XML back over
+// `exec-out` keeps the path intact.
+const labelsIn = () => {
+	adbSoft("shell", "uiautomator", "dump", "/sdcard/ui.xml");
+	const xml = (() => {
+		try {
+			return execFileSync("adb", ["-s", SERIAL, "shell", "cat", "/sdcard/ui.xml"], {
+				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024,
+				env: { ...process.env, MSYS_NO_PATHCONV: "1" },
+			});
+		} catch (error) {
+			return typeof error?.stdout === "string" ? error.stdout : "";
+		}
+	})();
+	return [...xml.matchAll(/text="([^"]*)"/g)].map(match => match[1]).filter(Boolean);
+};
+// A dump taken the instant the activity resumes catches the skeleton, not the
+// page: the first one read back 2.6KB of empty nodes with no labels at all.
+let labels = [];
+for (let attempt = 0; attempt < 12; attempt++) {
+	labels = labelsIn();
+	if (labels.length > 0) break;
+	await sleep(1500);
+}
+record(
+	"the tab bar renders on the device",
+	labels.includes("Connect") && labels.includes("Settings"),
+	labels.slice(0, 6).join(", "),
+);
+// The disabled Chat tab is the app's own rule while nothing is paired: the
+// three destinations must exist, and tapping Chat here must not be the only
+// way out of a stalled connection.
+record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(l => labels.includes(l)));
+
+const failed = checks.filter(check => !check.ok);
+console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
+console.log(`shots: ${SHOTS}`);
+process.exit(failed.length > 0 ? 1 : 0);

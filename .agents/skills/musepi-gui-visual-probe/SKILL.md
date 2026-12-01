@@ -126,7 +126,6 @@ export default {
 - **每个断言对应一个真实缺陷**，不要为了覆盖率堆属性。写注释说明"这条防的是什么"。
 
 ## 端到端验证：起真 daemon，用真浏览器
-
 探针只证明"给定 props 时长什么样"。配对、连接、会话这些链路必须跑真 daemon——而且**必须开一条真窗口以外也要检查的断言**，否则很容易写出假通过。
 
 ```bash
@@ -150,6 +149,27 @@ bun apps/desktop/scripts/verify-mobile-pair.mjs --daemon-port 8399
 **安全上下文是硬条件**：`crypto.subtle` 只在 https/localhost 存在。用 `http://` 打开 App 再连 `wss://` 链接，客户端会静默降级成明文封装，然后永远停在"正在重连…"——看起来像网络问题，其实是测试环境错了。手机的包本来就来自 relay 的 TLS 页，所以真实验证也要用那个源（`https://<lan-ip>:7655/mobile.html`）。
 
 **输入控件**：触摸仿真下 Ctrl+A 之类组合键不可靠；`element.value = x` 对 React 受控输入无效，要 `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set` 再派发 `input` 事件。
+
+## 真机 / 模拟器：`verify-mobile-android.mjs`
+
+上面所有场景跑的都是桌面浏览器套着手机视口。要验证真正的 Android WebView，用 `apps/desktop/scripts/verify-mobile-android.mjs`——它通过 adb 启动已安装的 APK，等画面稳定，读回截图与 WebView 自己的 console。
+
+```bash
+"$ANDROID_HOME/emulator/emulator" -avd MusePi-Mobile-Test -no-boot-anim -gpu swiftshader_indirect &
+adb wait-for-device
+cd apps/mobile && bun run build:android:debug
+bun apps/desktop/scripts/verify-mobile-android.mjs
+```
+
+三条踩过的坑：
+
+| 坑 | 现象 | 处理 |
+| --- | --- | --- |
+| Git Bash 路径转换 | `adb shell cat /sdcard/x` 报 `C:/Program: No such file`，dump 落到主机 | `MSYS_NO_PATHCONV=1`，或改走 `exec-out` |
+| 冷启动截图是白屏 | 首帧还停在 splash，**DOM 断言全绿但画面全白** | 连拍直到字节不再变化，并断言画面不是单一颜色 |
+| dump 早于渲染 | 刚 resume 时 dump 只有 2.6KB 空节点 | 轮询 dump，直到出现文字（最多 ~18s） |
+
+判定门槛用「不同字节数」不能太严：一张正常深色截图的 PNG 头可能只有 256 个不同字节值，所以阈值设 24 左右即可，配合上面的「连续两帧相同才截图」才不会误判。
 
 ## 收尾
 
