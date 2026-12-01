@@ -181,6 +181,18 @@ export default {
 					const style = getComputedStyle(search);
 					return parseFloat(style.borderTopWidth) > 0 && style.borderRadius !== "0px";
 				})(),
+				// Every row's title must share one weight. Only the ACTIVE row is
+				// allowed to differ, so a heavier inactive row would read as
+				// selected when nothing is — which on a dark surface looks like a
+				// rendering fault rather than emphasis.
+				titleWeights: [
+					...new Set(
+						rows.map(row => {
+							const title = row.querySelector<HTMLElement>(".ss-item-title");
+							return title ? getComputedStyle(title).fontWeight : "";
+						}),
+					),
+				],
 				firstRowHeight: height,
 				sessionRowHeight: sessionHeight,
 			};
@@ -193,6 +205,10 @@ export default {
 			hasCreateAction: true,
 			hasDeleteAction: true,
 			hasCreateGroupAction: true,
+			// One weight across the lane's inactive rows. (A one-off report of a
+			// "blurry" title turned out to be downscale resampling, not a weight
+			// jump — this pins the property that would have caused one.)
+			titleWeights: ["500"],
 			pickerClosedByDefault: true,
 			searchIsStyled: true,
 		},
