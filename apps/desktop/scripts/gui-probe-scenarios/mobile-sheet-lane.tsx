@@ -52,6 +52,8 @@ const sheet = (identities = LANE): ReactNode => (
 			onOpenBot={() => {}}
 			onOpenGroup={() => {}}
 			onCreateBot={() => {}}
+			onDeleteBot={() => {}}
+			onDeleteGroup={() => {}}
 		/>
 	</div>
 );
@@ -90,6 +92,8 @@ export default {
 				// The lane's one action: a phone must be able to make a bot, not only
 				// open ones that already exist.
 				hasCreateAction: body.querySelector("[data-lane-action='create-bot']") !== null,
+				// …and to remove one it made by mistake. The control asks first.
+				hasDeleteAction: body.querySelector("[data-lane-delete='ask']") !== null,
 				firstRowHeight: height,
 				sessionRowHeight: sessionHeight,
 			};
@@ -100,6 +104,7 @@ export default {
 			matchesSessionRow: true,
 			noDuplicateHeadings: true,
 			hasCreateAction: true,
+			hasDeleteAction: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

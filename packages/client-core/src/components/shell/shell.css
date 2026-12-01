@@ -4618,6 +4618,29 @@
 	opacity: 0.35;
 }
 
+/* Removing an identity lives at the row's trailing edge and asks first: a
+ * phone has no hover, so a swipe row (rename + delete) would promise a rename
+ * that an identity with no conversation cannot honour. */
+.ss-lane-delete {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	color: var(--fg-muted);
+	font-size: 13px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ss-item--confirming .ss-lane-delete {
+	color: var(--danger, #c0392b);
+	font-weight: 600;
+}
+
 .ss-item-status {
 	flex: none;
 	display: inline-flex;

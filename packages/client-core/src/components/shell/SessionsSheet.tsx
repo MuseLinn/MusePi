@@ -109,6 +109,8 @@ export function SessionsSheet({
 	onOpenBot,
 	onOpenGroup,
 	onCreateBot,
+	onDeleteBot,
+	onDeleteGroup,
 }: {
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
@@ -132,7 +134,12 @@ export function SessionsSheet({
 	onOpenGroup?(groupId: string): void;
 	/** Create a bot from the phone. Absent when the host offers no lane. */
 	onCreateBot?(name: string): void;
+	/** Remove an identity. Absent when the host refuses guest deletion. */
+	onDeleteBot?(botId: string): void;
+	onDeleteGroup?(groupId: string): void;
 }): ReactNode {
+	/** The identity awaiting a second press before it is removed. */
+	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
 	const [dragY, setDragY] = useState(0);
 	// True while a finger owns the card: the inline transition must stay off so
 	// the card tracks the finger exactly, and come back for the settle.
@@ -347,32 +354,76 @@ export function SessionsSheet({
 	const orphansOf = (kind: "bot" | "group"): LaneIdentity[] =>
 		orphanIdentities(laneIdentities, filtered).filter(identity => identity.kind === kind);
 
-	/** Those rows, shaped like a conversation row: same box, same press. */
+	/** Those rows, shaped like a conversation row: same box, same press.
+	 *
+	 *  A long press asks before removing: a swipe row would promise rename and
+	 *  delete, and an identity with no conversation has no title to rename. */
 	const orphanRows = (kind: "bot" | "group"): ReactNode =>
-		orphansOf(kind).map(identity => (
-			<button
-				key={`${identity.kind}:${identity.id}`}
-				type="button"
-				className="ss-item ss-item--lane"
-				data-lane-identity={`${identity.kind}:${identity.id}`}
-				onClick={() => {
-					if (identity.kind === "bot") onOpenBot?.(identity.id);
-					else onOpenGroup?.(identity.id);
-				}}
-			>
-				{/* The dot every row carries. Idle here by definition: nothing has
-				 *  happened in a conversation that does not exist yet. */}
-				<span className="ss-item-status" aria-hidden>
-					<span className="ss-item-dot" aria-hidden />
-				</span>
-				<span className="ss-item-body">
-					<span className="ss-item-title">{identity.name}</span>
-					<span className="ss-item-cwd">
-						{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+		orphansOf(kind).map(identity => {
+			const key = `${identity.kind}:${identity.id}`;
+			const pending = pendingRemoval === key;
+			return (
+				<button
+					key={key}
+					type="button"
+					className={`ss-item ss-item--lane${pending ? " ss-item--confirming" : ""}`}
+					data-lane-identity={key}
+					aria-label={pending ? t("agents.botsDeleteConfirm", { name: identity.name }) : t("agents.botsDelete")}
+					onClick={() => {
+						setPendingRemoval(null);
+						if (identity.kind === "bot") onOpenBot?.(identity.id);
+						else onOpenGroup?.(identity.id);
+					}}
+					onContextMenu={event => {
+						event.preventDefault();
+						if (!onDeleteBot || !onDeleteGroup) return;
+						setPendingRemoval(key);
+					}}
+				>
+					{/* The dot every row carries. Idle here by definition: nothing has
+					 *  happened in a conversation that does not exist yet. */}
+					<span className="ss-item-status" aria-hidden>
+						<span className="ss-item-dot" aria-hidden />
 					</span>
-				</span>
-			</button>
-		));
+					<span className="ss-item-body">
+						<span className="ss-item-title">{identity.name}</span>
+						<span className="ss-item-cwd">
+							{identity.kind === "group" ? t("agents.groupsTitle") : t("agents.botsTitle")}
+						</span>
+					</span>
+					{onDeleteBot && onDeleteGroup ? (
+						<span
+							role="button"
+							tabIndex={0}
+							className="ss-lane-delete"
+							data-lane-delete={pending ? "confirm" : "ask"}
+							aria-label={
+								pending ? t("agents.botsDeleteConfirm", { name: identity.name }) : t("agents.botsDelete")
+							}
+							onClick={event => {
+								event.stopPropagation();
+								if (!pending) {
+									setPendingRemoval(key);
+									haptic(30);
+									return;
+								}
+								setPendingRemoval(null);
+								if (identity.kind === "bot") onDeleteBot(identity.id);
+								else onDeleteGroup(identity.id);
+							}}
+							onKeyDown={event => {
+								if (event.key !== "Enter" && event.key !== " ") return;
+								event.preventDefault();
+								event.stopPropagation();
+								event.currentTarget.click();
+							}}
+						>
+							{pending ? t("settings.confirmDelete") : "✕"}
+						</span>
+					) : null}
+				</button>
+			);
+		});
 
 	const sheet = (
 		<div className={`ss-backdrop${stage === "closing" ? " ss-closing" : ""}`} role="presentation" onClick={onClose}>

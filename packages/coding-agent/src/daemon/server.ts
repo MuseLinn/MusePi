@@ -4967,6 +4967,18 @@ export class DaemonServer {
 							service.upsert(identity);
 							return String(identity.id ?? "");
 						},
+						// Removal goes through the services too, so the rules that
+						// protect a running turn are the same ones the desktop meets.
+						deleteBot: async (botId: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.delete: bot service unavailable");
+							return (await service.delete({ id: botId })).ok;
+						},
+						deleteGroup: async (groupId: string) => {
+							const service = this.#services.get<GroupService>("groups");
+							if (!service) throw new Error("group.delete: group service unavailable");
+							return (await service.delete({ id: groupId })).ok;
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a

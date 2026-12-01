@@ -173,6 +173,9 @@ export interface CollabWorkspaceContext {
 	/** Create or update an identity — the phone's only way to make a bot. */
 	upsertBot?(identity: Record<string, unknown>): Promise<string>;
 	upsertGroup?(identity: Record<string, unknown>): Promise<string>;
+	/** Remove an identity. The daemon's own rule decides what may go. */
+	deleteBot?(botId: string): Promise<boolean>;
+	deleteGroup?(groupId: string): Promise<boolean>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -975,6 +978,8 @@ export class CollabHost {
 		"group.open": true,
 		"bot.upsert": true,
 		"group.upsert": true,
+		"bot.delete": true,
+		"group.delete": true,
 	};
 
 	/**
@@ -1158,6 +1163,21 @@ export class CollabHost {
 			case "group.upsert": {
 				if (!this.#ctx.workspace?.upsertGroup) throw new Error("group.upsert: workspace mode required");
 				return { id: await this.#ctx.workspace.upsertGroup(p) };
+			}
+			// Removing an identity. The daemon refuses what it must (a running
+			// turn, a missing id); this only forwards, so a guest and the desktop
+			// cannot disagree about what is allowed to go.
+			case "bot.delete": {
+				if (!this.#ctx.workspace?.deleteBot) throw new Error("bot.delete: workspace mode required");
+				const { botId } = p as { botId?: string };
+				if (!botId) throw new Error("bot.delete: botId required");
+				return { ok: await this.#ctx.workspace.deleteBot(botId) };
+			}
+			case "group.delete": {
+				if (!this.#ctx.workspace?.deleteGroup) throw new Error("group.delete: workspace mode required");
+				const { groupId } = p as { groupId?: string };
+				if (!groupId) throw new Error("group.delete: groupId required");
+				return { ok: await this.#ctx.workspace.deleteGroup(groupId) };
 			}
 			case "session.delete": {
 				if (!this.#ctx.workspace?.deleteWorkspaceSession) {

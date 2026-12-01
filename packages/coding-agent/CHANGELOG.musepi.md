@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机上也能删掉建错的 bot 和群聊了**：此前只能在手机上创建，删不掉——建错一个就得到桌面上处理。现在每条还没有对话的身份行尾部都有一个「✕」，点一下变成确认，再点才真的删除；只读链接在触达服务之前就被拒绝，而「这一轮还在跑」这类规则仍由 daemon 自己判断，手机与桌面不会给出不同答案。
+  - EN: A bot or room made by mistake can be removed from the phone. Creation had arrived without deletion, so a typo meant going back to the desktop. Each identity row that has no conversation yet now carries a "✕" at its trailing edge: the first press asks, the second removes. A read-only link is refused before the service is touched, and rules like "a turn is still running" stay the daemon's own, so the phone and the desktop never disagree.
+
 - **手机上可以新建 bot 了**：此前来宾只能打开已经存在的 bot——参考实现的手机应用本身就能创建。现在访客通道补上 `bot.upsert` / `group.upsert`（写操作，只读链接会被拒绝），会话列表的「Bot」标题右侧也有一个「＋」，点一下就按一个不重名的默认名字建好并直接进入对话——名字先填好，因为一个空对话框会把一次点击变成一次打字。
   - EN: A bot can be created from a phone. Guests could previously only open bots that already existed, while the reference's phone app creates them itself. The guest channel now carries `bot.upsert` and `group.upsert` (writes, so a read-only link is refused), and the "Bots" heading in the session sheet has a "+" that makes one under a free default name and opens its conversation — the name is pre-filled, because an empty dialog turns one tap into a typing task.
 

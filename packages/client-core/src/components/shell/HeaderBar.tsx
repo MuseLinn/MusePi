@@ -557,6 +557,14 @@ export function HeaderBar({
 							})
 							.catch(() => {});
 					}}
+					onDeleteBot={botId => {
+						// The list is re-read on the next open, so the row leaves by
+						// itself; a daemon refusal (a running turn) leaves it in place.
+						void client.rpc("bot.delete", { botId }).catch(() => {});
+					}}
+					onDeleteGroup={groupId => {
+						void client.rpc("group.delete", { groupId }).catch(() => {});
+					}}
 				/>
 			)}
 			{(mobile || narrow) && (

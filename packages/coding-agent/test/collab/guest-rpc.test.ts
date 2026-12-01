@@ -454,3 +454,67 @@ describe("collab guest rpc: creating identities", () => {
 		}
 	});
 });
+
+/**
+ * Removing an identity from a phone.
+ *
+ * The daemon owns the rules (a running turn refuses, an unknown id is not an
+ * error), so this route only forwards — a guest and the desktop must not
+ * disagree about what may go.
+ */
+describe("collab guest rpc: removing identities", () => {
+	async function hostWithDelete(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("forwards the id and answers whether it went", async () => {
+		const asked: string[] = [];
+		const laneHost = await hostWithDelete({
+			deleteBot: async (botId: string) => {
+				asked.push(botId);
+				return true;
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.delete", { botId: "marvin" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { ok: boolean }).ok).toBe(true);
+			expect(asked).toEqual(["marvin"]);
+			// An id is required: deleting "the bot" without one would be a guess.
+			expect((await guest.rpc("bot.delete", {})).ok).toBe(false);
+		} finally {
+			await laneHost.stop("delete test done");
+		}
+	});
+
+	it("refuses on a read-only link", async () => {
+		let deletes = 0;
+		const laneHost = await hostWithDelete({
+			deleteBot: async () => {
+				deletes += 1;
+				return true;
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.delete", { botId: "marvin" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			expect(deletes).toBe(0);
+		} finally {
+			await laneHost.stop("delete test done");
+		}
+	});
+});
