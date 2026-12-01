@@ -171,6 +171,10 @@ bun apps/desktop/scripts/verify-mobile-android.mjs
 
 **截图里"发虚"或"颜色不对"先别改代码，放大原图再判断。** 整图缩小到 1000px 时的重采样会让某一行字看起来模糊，放大到原始像素后完全正常——本会话因此误报过一次「字重跳变」，实际只有一种字重。放大取证的写法：`ReadMediaFile` 带 `region`（原始像素坐标）。
 
+**每一个 devtools 读取都必须有超时。** 设备端会在两种情况下接受 socket 但永不回复：系统权限对话框盖住页面之后，以及 WebView 重载之后。此时手写的 `await new Promise(r => socket.onopen = r)` 会永久挂起——设备看起来完全健康（我遇到的是一次停了十分钟、零输出，而 App 其实在前台正常渲染）。收敛成一个 `evaluateInPage(expr, timeoutMs)`，超时返回 `null`，调用点按 `null` 处理。
+
+**`pm clear` 会重置通知权限。** App 首次连上宿主时弹 `GrantPermissionsActivity`——一个系统 Activity 盖住整屏，此后所有点击都落在权限弹窗上，脚本静默卡死。启动前先 `adb shell pm grant <pkg> android.permission.POST_NOTIFICATIONS`。
+
 **点击 WebView 里的元素：走 DOM，别用 `uiautomator`，也别写死像素。**
 
 - `uiautomator dump` **不进入 WebView**：它能读到页面的文字，但节点没有可点的 bounds，按标签找坐标会返回空，于是"点击"根本没发生，而检查却继续往下跑。

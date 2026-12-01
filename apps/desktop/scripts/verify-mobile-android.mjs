@@ -105,6 +105,12 @@ const launchMark = (() => {
 	const match = /^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\./.exec(line);
 	return match ? `${match[1]}-${match[2]} ${match[3]}:${match[4]}:${match[5]}` : null;
 })();
+// Grant the notification permission up front. `pm clear` resets it, and the
+// app asks on the first live connection — the dialog then covers the screen
+// with a system activity, so every later tap lands on the permission sheet and
+// the run stalls with no visible cause (found exactly that way: the device sat
+// on GrantPermissionsActivity for seven minutes).
+adbSoft("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS");
 adb("shell", "am", "start", "-n", ACTIVITY);
 await sleep(9000);
 
@@ -172,6 +178,102 @@ record("the captured frame is not a blank surface", colours > 24, `${colours} di
 // On a Git Bash host, `/sdcard/...` is rewritten into a Windows path before
 // adb ever sees it, and `execFileSync` inherits that: the dump lands on the
 // host filesystem and `cat` reports "No such file". Reading the XML back over
+/**
+ * Evaluate one expression in the app's WebView and return its value.
+ *
+ * Every devtools read in this file used to hand-roll a WebSocket, await
+ * `onopen` with no timeout and await the reply with no timeout. When the
+ * device's devtools endpoint accepted the socket but never answered — which it
+ * does after a permission dialog or a WebView reload — the whole run hung with
+ * no output, and the device looked perfectly healthy (it sat like that for ten
+ * minutes). One helper, bounded, returns null instead.
+ */
+/**
+ * Send one CDP command to the app's WebView and return its reply.
+ *
+ * Same bounded contract as `evaluateInPage`, but for the few calls that are not
+ * `Runtime.evaluate` — `Input.insertText` in particular, which a synthetic DOM
+ * event cannot substitute for when the target is CodeMirror.
+ */
+const cdpCommand = async (method, params = {}, timeoutMs = 8_000) => {
+	const targets = await fetch("http://127.0.0.1:9222/json")
+		.then(response => response.json())
+		.catch(() => null);
+	const target = targets?.find(entry => entry.webSocketDebuggerUrl);
+	if (!target) return null;
+
+	return await new Promise(resolve => {
+		let settled = false;
+		const finish = value => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			try {
+				socket.close();
+			} catch {
+				// already closing
+			}
+			resolve(value);
+		};
+		const timer = setTimeout(() => finish(null), timeoutMs);
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
+		socket.onmessage = event => {
+			try {
+				finish(JSON.parse(String(event.data)).result ?? null);
+			} catch {
+				finish(null);
+			}
+		};
+		socket.onerror = () => finish(null);
+		socket.onclose = () => finish(null);
+	});
+};
+
+const evaluateInPage = async (expression, timeoutMs = 8_000) => {
+	const targets = await fetch("http://127.0.0.1:9222/json")
+		.then(response => response.json())
+		.catch(() => null);
+	const target = targets?.find(entry => entry.webSocketDebuggerUrl);
+	if (!target) return null;
+
+	return await new Promise(resolve => {
+		let settled = false;
+		const finish = value => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			try {
+				socket.close();
+			} catch {
+				// already closing
+			}
+			resolve(value);
+		};
+		const timer = setTimeout(() => finish(null), timeoutMs);
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		socket.onopen = () => {
+			socket.send(
+				JSON.stringify({
+					id: 1,
+					method: "Runtime.evaluate",
+					params: { expression, returnByValue: true },
+				}),
+			);
+		};
+		socket.onmessage = event => {
+			try {
+				const message = JSON.parse(String(event.data));
+				finish(message.result?.result?.value ?? null);
+			} catch {
+				finish(null);
+			}
+		};
+		socket.onerror = () => finish(null);
+		socket.onclose = () => finish(null);
+	});
+};
+
 // Read the tab bar from the DOM, not from `uiautomator`.
 //
 // The accessibility dump lists the page's text but does not descend into the
@@ -184,51 +286,17 @@ record("the captured frame is not a blank surface", colours > 24, `${colours} di
 		adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
 	}
 }
-const readTabs = async () => {
-	for (let attempt = 0; attempt < 15; attempt++) {
-		const targets = await (await fetch("http://127.0.0.1:9222/json")).json().catch(() => null);
-		const target = targets?.find(entry => entry.webSocketDebuggerUrl);
-		if (target) {
-			const socket = new WebSocket(target.webSocketDebuggerUrl);
-			let id = 0;
-			const pending = new Map();
-			socket.onmessage = event => {
-				const message = JSON.parse(String(event.data));
-				const waiter = pending.get(message.id);
-				if (waiter) {
-					pending.delete(message.id);
-					waiter(message);
-				}
-			};
-			await new Promise(resolve => {
-				socket.onopen = resolve;
-			});
-			const tabs = await new Promise(resolve => {
-				const requestId = ++id;
-				pending.set(requestId, message =>
-					resolve(
-						message.result?.result?.value ?? [],
-					),
-				);
-				socket.send(
-					JSON.stringify({
-						id: requestId,
-						method: "Runtime.evaluate",
-						params: {
-							expression: `[...document.querySelectorAll(".sh-tabbar button")].map(b => (b.textContent || "").trim())`,
-							returnByValue: true,
-						},
-					}),
-				);
-			});
-			socket.close();
-			if (Array.isArray(tabs) && tabs.length > 0) return tabs;
-		}
-		await sleep(800);
+let tabs = [];
+for (let attempt = 0; attempt < 15; attempt++) {
+	const value = await evaluateInPage(
+		`[...document.querySelectorAll(".sh-tabbar button")].map(b => (b.textContent || "").trim())`,
+	);
+	if (Array.isArray(value) && value.length > 0) {
+		tabs = value;
+		break;
 	}
-	return [];
-};
-const tabs = await readTabs();
+	await sleep(800);
+}
 record("the tab bar renders on the device", tabs.includes("Connect") && tabs.includes("Settings"), tabs.join(", "));
 record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(label => tabs.includes(label)));
 
@@ -260,32 +328,7 @@ const foreground = () => {
 // The DOM does know: read the element's CSS box through devtools and scale it
 // by the device/viewport ratio.
 const devicePoint = async label => {
-	const targets = await (await fetch("http://127.0.0.1:9222/json")).json().catch(() => null);
-	const target = targets?.find(entry => entry.webSocketDebuggerUrl);
-	if (!target) return null;
-	const socket = new WebSocket(target.webSocketDebuggerUrl);
-	let id = 0;
-	const pending = new Map();
-	socket.onmessage = event => {
-		const message = JSON.parse(String(event.data));
-		const waiter = pending.get(message.id);
-		if (waiter) {
-			pending.delete(message.id);
-			waiter(message);
-		}
-	};
-	await new Promise(resolve => {
-		socket.onopen = resolve;
-	});
-	const evaluate = expression =>
-		new Promise(resolve => {
-			const requestId = ++id;
-			pending.set(requestId, message => resolve(message.result?.result?.value));
-			socket.send(
-				JSON.stringify({ id: requestId, method: "Runtime.evaluate", params: { expression, returnByValue: true } }),
-			);
-		});
-	const box = await evaluate(`(() => {
+	const box = await evaluateInPage(`(() => {
 		const wanted = ${JSON.stringify(label)};
 		// Prefer a nav destination: the connect screen also says "Connect
 		// another computer", and a substring match on "Connect" picked that
@@ -304,7 +347,6 @@ const devicePoint = async label => {
 		const r = hit.getBoundingClientRect();
 		return { x: r.x + r.width / 2, y: r.y + r.height / 2, vw: innerWidth, vh: innerHeight };
 	})()`);
-	socket.close();
 	if (!box) return null;
 	// Device metrics for the scale factor; the WebView reports its own CSS size.
 	const size = adbSoft("shell", "wm", "size").trim().match(/(\d+)x(\d+)/);
@@ -365,37 +407,10 @@ record("a second back still exits, so the key is not hijacked", !stillForeground
 // Skipped unless a daemon port is given, so the default run stays standalone.
 /** Read the app's state point and transcript through devtools. */
 const readStatePoint = async () => {
-	const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-	const target = targets.find(entry => entry.webSocketDebuggerUrl);
-	if (!target) return null;
-	const socket = new WebSocket(target.webSocketDebuggerUrl);
-	let id = 0;
-	const pending = new Map();
-	socket.onmessage = event => {
-		const message = JSON.parse(String(event.data));
-		const waiter = pending.get(message.id);
-		if (waiter) {
-			pending.delete(message.id);
-			waiter(message);
-		}
-	};
-	await new Promise(resolve => {
-		socket.onopen = resolve;
-	});
-	const evaluate = expression =>
-		new Promise(resolve => {
-			const requestId = ++id;
-			pending.set(requestId, message => resolve(message.result?.result?.value));
-			socket.send(
-				JSON.stringify({ id: requestId, method: "Runtime.evaluate", params: { expression, returnByValue: true } }),
-			);
-		});
-	const state = {
-		dot: await evaluate("document.querySelector('.sh-dot')?.className ?? ''"),
-		transcript: await evaluate("document.querySelector('.tr-root')?.innerText ?? ''"),
-	};
-	socket.close();
-	return state;
+	const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
+	if (dot === null) return null;
+	const transcript = await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''");
+	return { dot, transcript: transcript ?? "" };
 };
 const DAEMON_PORT = Number(flag("--daemon-port", "0"));
 if (DAEMON_PORT > 0) {
@@ -446,44 +461,25 @@ if (DAEMON_PORT > 0) {
 	// The WebView's own state is the proof: a forged or stale link leaves the
 	// dot at `reconnecting`, which looks identical to a live session in a
 	// screenshot.
-	const state = await (async () => {
-		const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-		const target = targets.find(entry => entry.webSocketDebuggerUrl);
-		if (!target) return null;
-		const socket = new WebSocket(target.webSocketDebuggerUrl);
-		let id = 0;
-		const pending = new Map();
-		socket.onmessage = event => {
-			const message = JSON.parse(String(event.data));
-			const waiter = pending.get(message.id);
-			if (waiter) {
-				pending.delete(message.id);
-				waiter(message);
-			}
-		};
-		await new Promise(resolve => {
-			socket.onopen = resolve;
-		});
-		const evaluate = expression =>
-			new Promise(resolve => {
-				const requestId = ++id;
-				pending.set(requestId, message => resolve(message.result?.result?.value));
-				socket.send(
-					JSON.stringify({
-						id: requestId,
-						method: "Runtime.evaluate",
-						params: { expression, returnByValue: true },
-					}),
-				);
-			});
-		const result = {
-			dot: await evaluate("document.querySelector('.sh-dot')?.className ?? ''"),
-			secure: await evaluate("window.isSecureContext === true"),
-			plaintextBanner: await evaluate("!!document.querySelector('[class*=plaintext]')"),
-		};
-		socket.close();
-		return result;
-	})();
+	//
+	// Reading it once was the last fixed-timing assumption in this file: a
+	// cold start has to boot the page, pick up the stashed intent, connect and
+	// settle, and how long that takes varies. Poll until it leaves the
+	// connecting states, then record what it landed on.
+	const readDeepLinkState = async () => {
+		const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
+		if (dot === null) return null;
+		const secure = await evaluateInPage("window.isSecureContext === true");
+		const plaintextBanner = await evaluateInPage("!!document.querySelector('[class*=plaintext]')");
+		return { dot, secure, plaintextBanner };
+	};
+
+	let state = null;
+	for (let attempt = 0; attempt < 25; attempt++) {
+		state = await readDeepLinkState().catch(() => null);
+		if (state && !/sh-dot-(connecting|waiting|reconnecting)/.test(state.dot)) break;
+		await sleep(1000);
+	}
 
 	record("the deep link lands the phone on a live session", /sh-dot-(workspace|live)/.test(state?.dot ?? ""), state?.dot);
 	// The link is `wss://`, so a browser without `crypto.subtle` would silently
@@ -514,36 +510,7 @@ if (DAEMON_PORT > 0) {
 	const coldPid = adbSoft("shell", "pidof", PACKAGE).trim();
 	adbSoft("forward", "--remove", "tcp:9222");
 	adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${coldPid}`);
-	const coldState = await (async () => {
-		const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-		const target = targets.find(entry => entry.webSocketDebuggerUrl);
-		if (!target) return null;
-		const socket = new WebSocket(target.webSocketDebuggerUrl);
-		let id = 0;
-		const pending = new Map();
-		socket.onmessage = event => {
-			const message = JSON.parse(String(event.data));
-			const waiter = pending.get(message.id);
-			if (waiter) {
-				pending.delete(message.id);
-				waiter(message);
-			}
-		};
-		await new Promise(resolve => {
-			socket.onopen = resolve;
-		});
-		const evaluate = expression =>
-			new Promise(resolve => {
-				const requestId = ++id;
-				pending.set(requestId, message => resolve(message.result?.result?.value));
-				socket.send(
-					JSON.stringify({ id: requestId, method: "Runtime.evaluate", params: { expression, returnByValue: true } }),
-				);
-			});
-		const dot = await evaluate("document.querySelector('.sh-dot')?.className ?? ''");
-		socket.close();
-		return { dot };
-	})();
+	const coldState = { dot: await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''") };
 	record(
 		"a cold start from the link still joins",
 		/sh-dot-(workspace|live)/.test(coldState?.dot ?? ""),
@@ -557,43 +524,15 @@ if (DAEMON_PORT > 0) {
 	// then reads the toast, because a daemon that refuses the prompt says so
 	// there rather than throwing.
 	const composed = await (async () => {
-		const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-		const target = targets.find(entry => entry.webSocketDebuggerUrl);
-		if (!target) return null;
-		const socket = new WebSocket(target.webSocketDebuggerUrl);
-		let id = 0;
-		const pending = new Map();
-		socket.onmessage = event => {
-			const message = JSON.parse(String(event.data));
-			const waiter = pending.get(message.id);
-			if (waiter) {
-				pending.delete(message.id);
-				waiter(message);
-			}
-		};
-		await new Promise(resolve => {
-			socket.onopen = resolve;
-		});
-		const command = (method, params = {}) =>
-			new Promise(resolve => {
-				const requestId = ++id;
-				pending.set(requestId, resolve);
-				socket.send(JSON.stringify({ id: requestId, method, params }));
-			});
-		const evaluate = async expression => {
-			const reply = await command("Runtime.evaluate", { expression, returnByValue: true });
-			return reply.result?.result?.value;
-		};
-		await command("Runtime.enable");
-		await evaluate("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
-		await command("Input.insertText", { text: "smoke from the phone" });
+		await cdpCommand("Runtime.enable");
+		await evaluateInPage("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
+		await cdpCommand("Input.insertText", { text: "smoke from the phone" });
 		await new Promise(resolve => setTimeout(resolve, 500));
-		const typed = await evaluate("document.querySelector('.cm-content')?.innerText ?? ''");
-		await evaluate("document.querySelector('.sh-composer-send')?.click()");
+		const typed = await evaluateInPage("document.querySelector('.cm-content')?.innerText ?? ''");
+		await evaluateInPage("document.querySelector('.sh-composer-send')?.click()");
 		await new Promise(resolve => setTimeout(resolve, 2500));
-		const toast = await evaluate("document.querySelector('.sh-toast-msg')?.textContent ?? ''");
-		socket.close();
-		return { typed, toast };
+		const toast = await evaluateInPage("document.querySelector('.sh-toast-msg')?.textContent ?? ''");
+		return { typed: typed ?? "", toast: toast ?? "" };
 	})();
 
 	record("the composer accepts text from the device", (composed?.typed ?? "").includes("smoke from the phone"));
@@ -613,50 +552,19 @@ if (DAEMON_PORT > 0) {
 	const expectReply = flag("--expect-reply", "");
 	if (expectReply) {
 		const roundTrip = await (async () => {
-			const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
-			const target = targets.find(entry => entry.webSocketDebuggerUrl);
-			if (!target) return null;
-			const socket = new WebSocket(target.webSocketDebuggerUrl);
-			let id = 0;
-			const pending = new Map();
-			socket.onmessage = event => {
-				const message = JSON.parse(String(event.data));
-				const waiter = pending.get(message.id);
-				if (waiter) {
-					pending.delete(message.id);
-					waiter(message);
-				}
-			};
-			await new Promise(resolve => {
-				socket.onopen = resolve;
-			});
-			const command = (method, params = {}) =>
-				new Promise(resolve => {
-					const requestId = ++id;
-					pending.set(requestId, resolve);
-					socket.send(JSON.stringify({ id: requestId, method, params }));
-				});
-			const evaluate = async expression => {
-				const reply = await command("Runtime.evaluate", { expression, returnByValue: true });
-				return reply.result?.result?.value;
-			};
-			await command("Runtime.enable");
-			await evaluate("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
-			await command("Input.insertText", { text: "ping" });
+			await cdpCommand("Runtime.enable");
+			await evaluateInPage("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
+			await cdpCommand("Input.insertText", { text: "ping" });
 			await new Promise(resolve => setTimeout(resolve, 600));
-			await evaluate("document.querySelector('.sh-composer-send')?.click()");
+			await evaluateInPage("document.querySelector('.sh-composer-send')?.click()");
 			// A turn is a model call plus a stream; give it room, then read the
 			// transcript rather than a toast (success shows up there).
+			let text = "";
 			for (let attempt = 0; attempt < 20; attempt++) {
 				await sleep(1000);
-				const text = await evaluate("document.querySelector('.tr-root')?.innerText ?? ''");
-				if (text.includes(expectReply)) {
-					socket.close();
-					return { text };
-				}
+				text = (await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''")) ?? "";
+				if (text.includes(expectReply)) break;
 			}
-			const text = await evaluate("document.querySelector('.tr-root')?.innerText ?? ''");
-			socket.close();
 			return { text };
 		})();
 		record(
