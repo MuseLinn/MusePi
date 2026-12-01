@@ -143,6 +143,19 @@ describe("tunnel reachability probe", () => {
 		}
 	});
 
+	// The two cases above replace `fetch`, so they prove the wrapper's shape but
+	// not the ONE thing `verifyReachable` exists for: telling a working host
+	// from a dead one on the real network. A probe that resolved unconditionally
+	// would pass both of them. This walks the real fetch both ways — a resolved
+	// `.invalid` host is the exact failure this guards, and DNS reserves that TLD
+	// for it.
+	it("tells a real host from a dead one through the real network", async () => {
+		await expect(probeTunnelReachable("https://one.one.one.one", 20_000)).resolves.toBeUndefined();
+		await expect(
+			probeTunnelReachable("https://definitely-not-a-real-host-xyzzy9.invalid", 8_000),
+		).rejects.toBeInstanceOf(TunnelUnreachableError);
+	}, 40_000);
+
 	it("startCloudflaredTunnel rejects instead of reporting a ready-but-dead tunnel", async () => {
 		const original = globalThis.fetch;
 		globalThis.fetch = (async () => {
