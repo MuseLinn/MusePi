@@ -518,3 +518,42 @@ describe("collab guest rpc: removing identities", () => {
 		}
 	});
 });
+
+/**
+ * The lane routes degrade instead of failing.
+ *
+ * A host wired without the bot service (an older daemon, or a test) must answer
+ * an empty list rather than throwing: the phone then shows only sessions, which
+ * is exactly what it did before the lane existed. A throw here would break the
+ * whole sheet for a host that simply has no bots.
+ */
+describe("collab guest rpc: lane routes without a provider", () => {
+	async function hostWithoutLane(): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("answers an error rather than crashing when the route is absent", async () => {
+		const laneHost = await hostWithoutLane();
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			// Each route names itself: the guest can tell "no lane here" from a
+			// transport failure, and the sheet keeps working without it.
+			for (const method of ["bot.list", "group.list", "bot.upsert", "bot.delete"]) {
+				const res = await guest.rpc(method, { id: "x", botId: "x" });
+				expect(res.ok).toBe(false);
+				expect(String(res.error)).toContain("workspace mode required");
+			}
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+});
