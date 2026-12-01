@@ -2337,10 +2337,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	text-align: center;
 }
 
+/* 64, matching the orb drawn inside: the engine's mark is one of three tuned
+ * designs (20 / 32 / 64), and a slot one step smaller CLIPS the art rather than
+ * scaling it — the dot grid would lose its outer ring. */
 .gui-bot-intro-face {
 	display: flex;
-	width: 56px;
-	height: 56px;
+	width: 64px;
+	height: 64px;
 	border-radius: var(--radius-lg);
 	overflow: hidden;
 }

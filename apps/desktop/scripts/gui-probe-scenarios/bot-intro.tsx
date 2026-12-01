@@ -70,6 +70,10 @@ const scenarios = {
 			// A sentence needs room; 160 is two short words.
 			field: { "box.w": { min: 160 }, "box.h": { min: 26 } },
 			action: { "box.h": { min: 24 } },
+			// The mark is the orb at one of the engine's tuned sizes (64). A
+			// smaller box would be a different design rendered into it, which reads
+			// as a denser, off-scale orb rather than a smaller one.
+			face: { "box.w": { min: 64 }, "box.h": { min: 64 } },
 		},
 	},
 	// A conversation that already has lines is not a first run: the block must
