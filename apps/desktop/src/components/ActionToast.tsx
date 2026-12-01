@@ -13,6 +13,7 @@ import {
 	ttlFor,
 } from "../lib/action-toast";
 import { notificationRelativeTime, originIcon } from "../lib/notification-format";
+import { openNotificationNote } from "../lib/notification-nav";
 import { Icon } from "../vendor/oc-icons";
 
 /** The headline a toast wears when its producer supplied none: the kind, spelled
@@ -84,8 +85,22 @@ function ActionToastItem({
 			aria-atomic={isError ? "true" : undefined}
 			data-paused={paused ? "true" : undefined}
 			data-stack-index={stackIndex}
+			// The card and the history row it becomes are one note: this is the id
+			// that says which. A card without it could only be dismissed.
+			data-toast-id={toast.id}
 		>
-			<div className="gui-notification-face">
+			{/* The card IS the note: pressing its face opens that note in the bell,
+			 *  where it stays readable. The bell is the one place a note is read in
+			 *  full, so "show me this one" must not open a second, card-local
+			 *  detail the list knows nothing about. */}
+			<button
+				type="button"
+				className="gui-notification-face gui-notification-face--live"
+				onClick={() => {
+					openNotificationNote(toast.id);
+					onDismiss(toast);
+				}}
+			>
 				{/* The glyph names the ORIGIN, the tint carries the severity — the
 				 *  same split the bell's rows use, so a note reads identically live
 				 *  and an hour later. */}
@@ -135,7 +150,7 @@ function ActionToastItem({
 						)}
 					</span>
 				)}
-			</div>
+			</button>
 			<button
 				type="button"
 				className="gui-action-toast-close"
@@ -168,12 +183,14 @@ function ActionToastItem({
 }
 
 /**
- * Unified bottom-right stack for local actions and application notices.
+ * The live notice deck: cards under the bell, right-aligned with it.
  *
- * Every row keeps its full height: a stack that collapses sibling rows to
- * slivers hides messages the user has not read yet, and the store already caps
- * the stack at three rows. Hover or keyboard focus inside the stack freezes
- * every dismissal timer so a toast cannot expire under the pointer.
+ * It is the same note the bell lists — one store, one face — and it is the same
+ * deck the bell renders: a collapsed stack is the cards themselves shrunk about
+ * their top centre (`data-stack-index`), so expanding grows a card back into
+ * place instead of fading two stripes out. A pointer or keyboard focus inside
+ * expands it; the timers freeze while it is held, so a toast cannot expire
+ * under the pointer.
  */
 export function ActionToastStack(): ReactNode {
 	const locale = useLocale();

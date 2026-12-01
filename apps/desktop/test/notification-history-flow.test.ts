@@ -70,3 +70,42 @@ describe("toast → history", () => {
 		expect(history[1]?.message).toBe("Retrying…");
 	});
 });
+
+describe("ids across a restart", () => {
+	test("a stored history's ids are not handed out again", () => {
+		// The defect: the toast counter started at 0 every launch while history
+		// persists, so the first note of a new session took id 1 — an id the
+		// stored history already owned — and the store refused it as a duplicate.
+		// The note painted as a toast and never reached the bell, which is why the
+		// two surfaces looked like two systems.
+		const KEY = "musepi-notification-history";
+		window.localStorage.setItem(
+			KEY,
+			JSON.stringify({
+				version: 2,
+				entries: [
+					{ id: 7, kind: "info", message: "older", createdAt: Date.now(), read: false },
+					{ id: 3, kind: "info", message: "oldest", createdAt: Date.now(), read: false },
+				],
+			}),
+		);
+		// A fresh module instance is what a relaunch is: the module state, the
+		// counter included, is created again against the stored history.
+		const load = (): typeof import("@musepi/client-core/src/lib/notification-history") & {
+			nextNotificationHistoryId(): number;
+		} =>
+			// `require` bypasses the module cache only via the query suffix below.
+			require(`@musepi/client-core/src/lib/notification-history?restart=${Math.random()}`);
+		const revived = load();
+		const id = revived.nextNotificationHistoryId();
+		expect(id).toBeGreaterThan(7);
+		revived.recordNotificationHistory({
+			id,
+			kind: "error",
+			title: "After a restart",
+			message: "should be kept",
+			createdAt: Date.now(),
+		} as never);
+		expect(revived.listNotificationHistory().some(entry => entry.message === "should be kept")).toBe(true);
+	});
+});

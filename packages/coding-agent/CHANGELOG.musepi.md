@@ -6,6 +6,15 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **重启后的头几条通知不再凭空消失**：toast 的编号是模块级计数器、每次启动从 1 重新开始，而历史是持久化的、用同一个号码当主键并拒绝重复——于是新会话的第一条通知会撞上旧记录里已有的编号被静默丢弃：它画在角上，却永远进不了铃铛。现在编号从已存历史的最大值续起，一条通知从出现到留在收件箱用的是同一个号码。
+  - EN: The first notifications after a restart no longer vanish. The toast id came from a module-level counter that restarted at 1 on every launch, while history persists and keys on that same number — and the store refuses a duplicate — so a new session's first note took an id an older row already owned and was dropped in silence: it painted in the corner and never reached the bell. Ids now continue from the stored maximum, so one note keeps one number from arrival to inbox.
+
+- **实时通知卡和铃铛里的那一行现在是同一样东西，点击即可打开**：卡片此前只能关掉，没有"去铃铛里看我"的路径，两处因此读起来像两套系统。现在卡片本体是按钮，点它会把铃铛打开到这一条（同一次读取、同一个编号），卡片的堆叠也改成参考实现那样由卡片自身缩放层叠——展开是把卡片长回来，而不是两片装饰淡出。
+  - EN: A live notice card and the row it becomes are the same note, and pressing it opens that note. A card could only be dismissed before, so the two surfaces read as two systems. The card's face is a button now: pressing it opens the bell on that note — same id, read once — and the deck is the cards themselves receding as the reference does it, so expanding grows a card back rather than fading two decorations out.
+
+- **通知卡的悬停不再被裁掉一半，堆叠的两条边也不再被切**：列表是滚动容器，卡片上向外投的阴影只能在裁剪框里画，下半截在卡片边缘就没了，剩下的一半读起来是一块脏渍而不是浮起。悬停改成卡片内的 `inset` 描边——裁不到、不占布局、说的是同一件事。折叠的堆叠在最后一张卡片上时，它的两条边会被列表底边切掉，列表现在为它留了 10px。
+  - EN: A card's hover lift is no longer cut in half, and a collapsed deck's edges are no longer shaved. The list is a scroll container, so an outward shadow could only be painted inside a clipping box: its lower half ended at the card's own edge and the rest read as a smudge rather than a lift. The lift is an inset ring now — unclippable, costing no layout, saying the same thing. A collapsed deck's two edges were also clipped by the list's bottom when it sat on the last card; the list reserves 10px for them.
+
 - **群聊和私聊里能看出每句话是谁说的了**：同一个时间线里有好几个身份，此前每条消息都是没有署名的气泡——只能靠读内容猜是谁答的。daemon 一直记着发言人的 kind、id 和名字，客户端却从没读过。现在每条房间消息上方显示发言人名字，并带上这个 bot 自己的头像；人自己说的话仍用强调色，与 bot 区分开。人的那一行不画头像——花名册里没有他，画一个通用剪影会读成第三个 bot。
   - EN: A room's lines say who said them. Several identities share one timeline, and every line used to be an unattributed bubble — the reader had to infer the speaker from the content. The daemon had always recorded the speaker's kind, id and name; no client read it. Each room line now shows the speaker's name above it with that bot's own avatar, and the person's own line keeps the accent so it stays distinguishable. The person's line draws no face: there is no roster entry for them, and a generic silhouette would read as a third bot.
 - **私聊的头像说明了自己能点**：私聊胶囊里两个 bot 的头像本来就是入口，点一下就能打开那个 bot 自己的对话，但按钮的名字和悬停提示只写了 bot 的名字——屏幕上没有任何东西告诉你按下去会发生什么，返回另一个 bot 的路径因此一直不可发现。现在它读作「打开与 {name} 的对话」。

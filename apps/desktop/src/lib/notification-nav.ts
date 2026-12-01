@@ -47,6 +47,26 @@ export function subscribeNotificationSessionRequest(listener: (sessionId: string
 	return () => window.removeEventListener(OPEN_NOTIFICATION_SESSION_EVENT, handler);
 }
 
+/** Open the bell on ONE note. A live card and the history row it becomes are the
+ *  same note, so clicking the card is "show me this in the bell" rather than a
+ *  second, card-local detail the bell does not know about. */
+export const OPEN_NOTIFICATION_NOTE_EVENT = "musepi-open-notification-note";
+
+export function openNotificationNote(id: number): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_NOTIFICATION_NOTE_EVENT, { detail: { id } }));
+}
+
+export function subscribeNotificationNoteRequest(listener: (id: number) => void): () => void {
+	if (typeof window === "undefined") return () => {};
+	const handler = (event: Event): void => {
+		const id = (event as CustomEvent<{ id?: number }>).detail?.id;
+		if (typeof id === "number" && Number.isFinite(id)) listener(id);
+	};
+	window.addEventListener(OPEN_NOTIFICATION_NOTE_EVENT, handler);
+	return () => window.removeEventListener(OPEN_NOTIFICATION_NOTE_EVENT, handler);
+}
+
 export function subscribeNotificationChatRequest(listener: () => void): () => void {
 	if (typeof window === "undefined") return () => {};
 	const handler = (): void => listener();

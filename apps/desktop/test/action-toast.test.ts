@@ -329,3 +329,63 @@ describe("ActionToastStack", () => {
 		expect(error.getAttribute("role")).toBe("alert");
 	});
 });
+
+describe("the deck's shape", () => {
+	test("a collapsed deck scales the cards behind the head instead of faking edges", () => {
+		// KiroCrew's deck is the CARDS themselves shrunk about the top centre
+		// (scale 1 / .98 / .96 at 0 / 4 / 8px); the old one drew two 10px stripes
+		// below the head, which is a decoration rather than a card the user can
+		// watch expand.
+		mountStack();
+		act(() => void pushActionToast({ message: "first" }));
+		act(() => void pushActionToast({ message: "second" }));
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		expect(stack.dataset.deck).toBe("true");
+		const cards = [...document.querySelectorAll<HTMLElement>(".gui-action-toast")];
+		// Oldest first in the DOM; the deck index counts from the head.
+		expect(cards.map(card => card.dataset.stackIndex)).toEqual(["1", "0"]);
+		// Every card stays a card: the deck is expressed by scale/translate, which
+		// only CSS can apply, so what a DOM test can pin is that each row is still
+		// its own element with its own box rather than a 10px stripe.
+		expect(cards.every(card => card.querySelector(".gui-notification-face") !== null)).toBe(true);
+	});
+
+	test("hovering expands the deck back to full cards", () => {
+		mountStack();
+		act(() => void pushActionToast({ message: "first" }));
+		act(() => void pushActionToast({ message: "second" }));
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		act(() => {
+			// React maps onMouseEnter onto the delegated `mouseover`, so that is
+			// the event the handler actually listens for.
+			stack.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck")).toBeNull();
+	});
+});
+
+describe("a live card is the note", () => {
+	test("pressing its face asks the bell to show that note", () => {
+		// The two surfaces were two systems partly because a card could only be
+		// dismissed: it had no way to become the note in the list. The card and the
+		// row share an id, so the card names the note and the bell opens on it.
+		mountStack();
+		act(() => void pushActionToast({ kind: "error", title: "Reload failed", message: "boom" }));
+		const card = toastElement();
+		const id = Number(card.dataset.toastId);
+		const opened: number[] = [];
+		const listener = (event: Event): void => {
+			const value = (event as CustomEvent<{ id?: number }>).detail?.id;
+			if (typeof value === "number") opened.push(value);
+		};
+		window.addEventListener("musepi-open-notification-note", listener);
+		try {
+			act(() => card.querySelector<HTMLButtonElement>(".gui-notification-face--live")?.click());
+		} finally {
+			window.removeEventListener("musepi-open-notification-note", listener);
+		}
+		expect(opened).toHaveLength(1);
+		expect(Number.isFinite(opened[0])).toBe(true);
+		expect(opened[0]).toBe(id);
+	});
+});

@@ -94,6 +94,28 @@ const KINDS: ReadonlySet<string> = new Set(["info", "success", "warning", "error
 export const UNTITLED_NOTE_TITLE = "Notification";
 
 let entries: readonly NotificationHistoryEntry[] = load();
+
+/**
+ * The id the next toast/history row takes.
+ *
+ * It is PERSISTED-derived, not a process counter: history survives a restart,
+ * so a counter that starts at 0 again hands the new session's first note id 1 —
+ * which an existing row already owns. `recordNotificationHistory` refuses a
+ * duplicate id, so that note was dropped in silence: it painted as a toast and
+ * never reached the bell. Seeding from the stored maximum is what makes "the
+ * first notification after a restart" survive at all.
+ *
+ * Kept above every live id as well: a row recorded while the app runs must not
+ * collide with a toast that is still on screen.
+ */
+let lastId = entries.reduce((max, entry) => Math.max(max, entry.id), 0);
+
+/** Allocate the next id. The only allocator: a second counter elsewhere is how
+ *  the two surfaces started disagreeing about what a note is. */
+export function nextNotificationHistoryId(): number {
+	lastId += 1;
+	return lastId;
+}
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -305,6 +327,9 @@ export type NotificationHistoryInput = Omit<
 
 export function recordNotificationHistory(input: NotificationHistoryInput): void {
 	if (entries.some(entry => entry.id === input.id)) return;
+	// A row written by a caller that allocated its own id still advances the
+	// allocator, so the next one cannot land on top of it.
+	if (input.id > lastId) lastId = input.id;
 	const source = input.source;
 	const { kind, title, ...rest } = input;
 	// An origin from a caller is trusted only when it names a real category: the

@@ -313,15 +313,43 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const deck = body.querySelector<HTMLElement>(".gui-action-toasts");
+			const cards = Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast"));
+			const boxes = cards.map(card => {
+				const box = card.getBoundingClientRect();
+				const style = getComputedStyle(card);
+				return {
+					index: card.dataset.stackIndex ?? null,
+					// A collapsed deck is the CARDS shrunk about their top centre, so
+					// what has to be true is that each older card is narrower than the
+					// head and still its own box — not a 10px stripe.
+					width: Math.round(box.width),
+					top: Math.round(box.top),
+					transform: style.transform === "none" ? null : style.transform,
+					faceVisible: getComputedStyle(
+						card.querySelector(".gui-notification-face") ?? card,
+					).visibility,
+				};
+			});
+			const head = boxes.find(box => box.index === "0");
 			return {
 				elements: {
 					deck: readElement(deck),
 					first: readElement(body.querySelector(".gui-action-toast")),
 					badge: readElement(body.querySelector(".gui-notification-badge")),
+					// The collapsed deck, measured: each deeper card narrower than the
+					// head and pulled under it, with its face out of view.
+					boxes,
+					peekBelowHead:
+						head && boxes.length > 1 ? Math.round(Math.max(...boxes.map(b => b.top)) - head.top) : null,
 				},
-				rowCount: body.querySelectorAll(".gui-action-toast").length,
+				rowCount: cards.length,
 				deckState: deck ? { deck: deck.getAttribute("data-deck"), rows: deck.children.length } : null,
 			};
+		},
+		expect: {
+			// The head card keeps its full width, so the deck's recess is the older
+			// cards shrinking rather than the head being clipped.
+			first: { "box.w": { min: 300, max: 340 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -4,7 +4,7 @@ import type {
 	NotificationOrigin,
 	NotificationPriority,
 } from "./notification-history";
-import { recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
+import { nextNotificationHistoryId, recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -82,7 +82,6 @@ export function ttlFor(kind: ActionToastKind): number {
 }
 
 let toasts: readonly ActionToast[] = [];
-let seq = 0;
 
 const listeners = new Set<() => void>();
 const pausedRemaining = new Map<number, number>();
@@ -103,7 +102,11 @@ export type ActionToastInput = Omit<ActionToast, "id" | "expiresAt" | "kind"> & 
 
 /** Show a toast. Repeated sources replace their earlier content. */
 export function pushActionToast(toast: ActionToastInput): number {
-	const id = ++seq;
+	// The id is the HISTORY's, not a counter owned here: the note it becomes
+	// keeps this id, and a counter that restarts at 0 hands the first note after
+	// a restart an id the stored history already owns — which the store refuses
+	// as a duplicate, so the note never reached the bell.
+	const id = nextNotificationHistoryId();
 	const kind = toast.kind ?? "info";
 	const dedupeKey = toast.dedupeKey ?? `message:${toast.message}`;
 	const { ttlMs, ...rest } = toast;

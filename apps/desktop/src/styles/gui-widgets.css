@@ -4505,29 +4505,62 @@
 	pointer-events: auto;
 }
 
-/* The deck: only the newest card shows its body; the ones below it collapse to
- * a glass edge. `data-stack-index` is the row's distance from the head. */
+/* The deck is the CARDS, not a decoration under them.
+ *
+ * KiroCrew's banner expresses a stack as the cards themselves shrinking about
+ * the top centre (scale 1 / .98 / .96 at y 0 / 4 / 8) — the thing peeking out
+ * is a card, and expanding is that card growing back rather than two stripes
+ * fading out. The old rule replaced every older card with a 10px absolutely
+ * positioned strip, so there was no card to grow and the fold had to be a
+ * separate animation that could only ever be approximate.
+ *
+ * Layout: the head stays in flow and owns the column's height; the older cards
+ * are pinned to the same box and pushed down by their own offset, so they peek
+ * below the head's lower edge. The container reserves that offset as bottom
+ * padding — without it the peek is clipped by whatever box follows. */
+.gui-action-toasts[data-deck="true"] {
+	position: relative;
+	padding-bottom: 12px;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast {
+	transform-origin: 50% 0;
+	transition:
+		transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+		opacity 160ms ease;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="0"] {
+	position: relative;
+	z-index: 30;
+}
+
+/* Still a card, just mostly hidden: its face is removed from view and the box
+ * is pinned under the head, so what shows is the card's own lower edge. Never
+ * `opacity: 0` — that would make the card a backdrop root and void the glass
+ * pane's blur instead of merely tucking it away. */
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"],
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
 	position: absolute;
+	top: 0;
 	right: 0;
-	overflow: hidden;
-	content-visibility: hidden;
 	pointer-events: none;
+	cursor: default;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] > *,
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] > * {
+	visibility: hidden;
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
-	bottom: -6px;
-	left: 6px;
-	width: calc(340px - 12px);
-	height: 10px;
+	z-index: 20;
+	transform: translateY(4px) scale(0.98);
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
-	bottom: -12px;
-	left: 12px;
-	width: calc(340px - 24px);
-	height: 10px;
+	z-index: 10;
+	transform: translateY(8px) scale(0.96);
 }
 
 /* Exit: the row stays mounted for the keyframe's 180 ms. */
@@ -5244,6 +5277,12 @@
 	 * able to widen this list. */
 	overflow-x: clip;
 	overscroll-behavior: contain;
+	/* Margin for the collapsed deck's two edges, which are the one thing a card
+	 * paints outside its own box. Without it the last card's deck is flush with
+	 * the clip edge and the lower edge is half cut — the "shaved shadow" the
+	 * cards were showing. Padding (not margin) so the scrollable area includes
+	 * it and the last card is still reachable. */
+	padding-bottom: 10px;
 }
 
 .gui-notification-feed--empty {
@@ -5369,8 +5408,17 @@
 		box-shadow 140ms ease;
 }
 
+/* The lift is an INSET ring, not an outward shadow.
+ *
+ * The list is a scroll container (`overflow-y: auto` computes `overflow-x: auto`
+ * too), so an outward shadow on a card was painted inside a clipping box: its
+ * lower half was cut off at the card's own edge and the blur that survived read
+ * as a smudge rather than a lift. Growing an inset ring cannot be clipped,
+ * cannot change layout, and says the same thing: this card is under the
+ * pointer. KiroCrew reaches for the same shape — its glass panes carry a
+ * `0 0 18px` rest shadow and an inset accent/hairline when raised. */
 .gui-notification-item:hover > .gui-notification-card {
-	box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 14%, transparent);
 }
 
 .gui-notification-row-open:focus-visible {
@@ -5516,6 +5564,10 @@
 	align-items: center;
 	justify-content: flex-end;
 	gap: 2px;
+	/* The deck's edges are the ONLY part of this card allowed outside its box,
+	 * so they are painted by the card rather than clipped by it: the list
+	 * clips horizontally, and an edge derived from a shadow would be cut there.
+	 * The bottom offset lives on the card's own padding, not on the feed. */
 	pointer-events: none;
 	/* A fold-back ends with these two edges reappearing; fading them in keeps the
 	 * reversal reading as the reverse of the spread. */
@@ -6327,6 +6379,25 @@
 	grid-template-columns: 16px minmax(0, 1fr) auto;
 	align-items: start;
 	gap: 8px;
+}
+
+/* The face is now a button (pressing it opens the note in the bell), so it has
+ * to shed the control chrome a `<button>` brings: a live card must keep looking
+ * exactly like the row it becomes, not like a raised control. */
+.gui-action-toast > .gui-notification-face--live {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-action-toast > .gui-notification-face--live:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-md);
 }
 
 /* The live card's buttons sit under the copy, across the whole face: as a grid

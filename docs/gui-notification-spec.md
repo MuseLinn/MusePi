@@ -185,6 +185,12 @@ The detail panel shows the ORIGINAL message (Markdown and all); only the preview
 
 **Every press answers.** A row tints on hover and compresses by a hair on press (`scale(0.994)`); the tint is a wash on the glass rather than an opacity change, which would void the pane's own backdrop sampling. Selection and focus are separate states on top of these.
 
+**The lift is inset.** Raising a card with an outward shadow could only paint inside the list's clipping box: the lower half ended at the card's own edge and the remainder read as a smudge. The hover ring is `inset 0 0 0 1px` — unclippable, no layout cost, same signal. KiroCrew's panes reach for the same shape (`0 0 18px` at rest, an inset hairline when raised).
+
+**A collapsed deck reserves its own room.** The two edges sit inside the card's tail, so a deck on the LAST card would have them shaved by the list's bottom edge; the list carries 10px of bottom padding for exactly that case.
+
+**The live card is the note.** A card's face is a button that opens the bell on that note — the same id, read once. Card and row are one thing seen twice, which is also why the deck is the cards themselves (below) rather than a decoration beside them.
+
 **A fold animates its height.** Neither CSS route worked here, both measured: a `grid-template-rows: 0fr → 1fr` transition did not interpolate against the implicit track (the list snapped 75px → 106px in one frame), and a per-row `max-height` finished in a single frame because the content clamps it. The list's height is therefore driven with the Web Animations API from numbers measured before and after the commit. A member's entrance is keyed on the ITEM (`data-member`), not on a descendant selector: the `:has()` form matched while collapsed too, so reopening re-created the rows with their animation already spent — which is the snap this replaces.
 
 **A note that came from a conversation can go back to it.** The detail offers "Go to chat" only when the note carries a `sessionId`, and the jump opens THAT conversation rather than whichever chat is currently open — the store that received the event is already the session's store, so the id needs no new field on the wire. A note raised outside any conversation has no id, and then no button is shown: a jump that lands somewhere plausible but wrong looks like it worked, which is worse than its absence.

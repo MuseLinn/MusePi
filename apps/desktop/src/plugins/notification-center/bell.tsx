@@ -15,7 +15,12 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { openNotificationChat, openNotificationInbox, openNotificationSession } from "../../lib/notification-nav";
+import {
+	openNotificationChat,
+	openNotificationInbox,
+	openNotificationSession,
+	subscribeNotificationNoteRequest,
+} from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
@@ -72,6 +77,19 @@ function NotificationCenterBell(): ReactNode {
 	useEffect(() => {
 		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
 	}, [entries, selectedId]);
+
+	// A live card is the same note as the row it becomes, so clicking the card
+	// asks the bell to show THAT note — opening the sheet on it rather than a
+	// second, card-local detail the bell knows nothing about.
+	useEffect(
+		() =>
+			subscribeNotificationNoteRequest(id => {
+				setSelectedId(id);
+				markNotificationHistoryRead(id);
+				sheet.show();
+			}),
+		[sheet],
+	);
 
 	// Publish the bell's own right inset, so the notice deck aligns to the bell
 	// rather than to the window edge. The bell is the header's last control

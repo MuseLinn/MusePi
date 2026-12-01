@@ -520,3 +520,38 @@ describe("notification list width under an open detail", () => {
 		for (const width of result.samples) expect(width).toBeGreaterThanOrEqual(result.closed);
 	});
 });
+
+describe("the card surfaces", () => {
+	it("draws the hover lift inside the card, so no clip can shave it", async () => {
+		// The list is a scroll container, so an outward shadow on a card could only
+		// ever paint inside a clipping box: half of it vanished at the card's own
+		// edge and the rest read as a smudge. Measured on the real stylesheet: the
+		// rule that raises a card must declare an INSET shadow, which cannot be
+		// clipped and costs no layout.
+		const rule = CSS.slice(CSS.indexOf(".gui-notification-item:hover"));
+		const declaration = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
+		expect(declaration).toContain("inset");
+		expect(declaration).not.toContain("box-shadow: 0 2px");
+	});
+
+	it("reserves room under the last card for a collapsed deck's edges", async () => {
+		await mountSheet();
+		const room = await page.evaluate(() => {
+			const feed = document.querySelector<HTMLElement>(".gui-notification-feed");
+			if (!feed) return null;
+			const pad = Number.parseFloat(getComputedStyle(feed).paddingBottom);
+			const last = feed.querySelector<HTMLElement>(".gui-notification-group-rows > :last-child");
+			const edges = last?.querySelector<HTMLElement>(".gui-notification-stack-edges");
+			return {
+				pad,
+				// The composed case: the feed must never clip the deck's own edge
+				// when the last card is a collapsed stack.
+				hasEdges: edges !== null && edges !== undefined,
+				feedScroll: feed.scrollWidth,
+				feedClient: feed.clientWidth,
+			};
+		});
+		expect(room!.pad).toBeGreaterThanOrEqual(10);
+		expect(room!.feedScroll).toBeLessThanOrEqual(room!.feedClient + 1);
+	});
+});

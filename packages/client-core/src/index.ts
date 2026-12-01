@@ -208,6 +208,7 @@ export {
 	markNotificationHistoryRead,
 	markNotificationHistoryUnread,
 	type NotificationHistoryEntry,
+	nextNotificationHistoryId,
 	recordNotificationHistory,
 	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,

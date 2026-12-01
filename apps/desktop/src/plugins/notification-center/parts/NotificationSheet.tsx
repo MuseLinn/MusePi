@@ -196,6 +196,9 @@ export function useNotificationSheet(): {
 	open: boolean;
 	closing: boolean;
 	toggle(): void;
+	/** Open it, whether it is closed or mid-close. A request to show a note is
+	 *  not a toggle: pressing it twice must not hide the note it named. */
+	show(): void;
 	close(): void;
 } {
 	const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
@@ -205,6 +208,11 @@ export function useNotificationSheet(): {
 		if (phaseRef.current !== "open") return;
 		phaseRef.current = "closing";
 		setPhase("closing");
+	};
+	const show = (): void => {
+		if (phaseRef.current === "open") return;
+		phaseRef.current = "open";
+		setPhase("open");
 	};
 	const toggle = (): void => {
 		if (phaseRef.current === "closed") {
@@ -235,7 +243,7 @@ export function useNotificationSheet(): {
 			window.clearTimeout(backstop);
 		};
 	}, [phase]);
-	return { open: phase === "open", closing: phase === "closing", toggle, close };
+	return { open: phase === "open", closing: phase === "closing", toggle, show, close };
 }
 
 /** The sheet's head card: title row, search, and the inbox entry. */
