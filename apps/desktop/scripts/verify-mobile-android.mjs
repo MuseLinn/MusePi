@@ -311,6 +311,62 @@ if (DAEMON_PORT > 0) {
 	// The link is `wss://`, so a browser without `crypto.subtle` would silently
 	// fall back to plaintext sealing and never join — the banner would say so.
 	record("the join is encrypted, not degraded", state?.secure === true && state?.plaintextBanner === false);
+
+	// ── The phone can reach the composer ────────────────────────────────────
+	// A joined session is not a usable one: the composer has to accept text and
+	// hand it to the daemon. This drives the real CodeMirror surface through
+	// CDP keystrokes (a synthetic `input` event never reaches its state) and
+	// then reads the toast, because a daemon that refuses the prompt says so
+	// there rather than throwing.
+	const composed = await (async () => {
+		const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
+		const target = targets.find(entry => entry.webSocketDebuggerUrl);
+		if (!target) return null;
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		let id = 0;
+		const pending = new Map();
+		socket.onmessage = event => {
+			const message = JSON.parse(String(event.data));
+			const waiter = pending.get(message.id);
+			if (waiter) {
+				pending.delete(message.id);
+				waiter(message);
+			}
+		};
+		await new Promise(resolve => {
+			socket.onopen = resolve;
+		});
+		const command = (method, params = {}) =>
+			new Promise(resolve => {
+				const requestId = ++id;
+				pending.set(requestId, resolve);
+				socket.send(JSON.stringify({ id: requestId, method, params }));
+			});
+		const evaluate = async expression => {
+			const reply = await command("Runtime.evaluate", { expression, returnByValue: true });
+			return reply.result?.result?.value;
+		};
+		await command("Runtime.enable");
+		await evaluate("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
+		await command("Input.insertText", { text: "smoke from the phone" });
+		await new Promise(resolve => setTimeout(resolve, 500));
+		const typed = await evaluate("document.querySelector('.cm-content')?.innerText ?? ''");
+		await evaluate("document.querySelector('.sh-composer-send')?.click()");
+		await new Promise(resolve => setTimeout(resolve, 2500));
+		const toast = await evaluate("document.querySelector('.sh-toast-msg')?.textContent ?? ''");
+		socket.close();
+		return { typed, toast };
+	})();
+
+	record("the composer accepts text from the device", (composed?.typed ?? "").includes("smoke from the phone"));
+	// Either the turn runs, or the daemon names why it cannot (no model in this
+	// fixture). Both prove the submit reached the host — silence would mean the
+	// button did nothing, which is the failure this guards.
+	record(
+		"submitting reaches the host and reports back",
+		Boolean(composed?.toast),
+		(composed?.toast ?? "").slice(0, 90),
+	);
 	await adbSoft("forward", "--remove", "tcp:9222");
 }
 
