@@ -147,6 +147,7 @@ export {
 export {
 	bindTranslationNamespace,
 	getLocaleSnapshot,
+	hasTranslation,
 	type NamespacedTranslator,
 	type ParamsOf,
 	registerTranslationNamespace,

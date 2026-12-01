@@ -2,6 +2,7 @@ import { t } from "@musepi/client-core";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
+import { noteCopy } from "../../../lib/note-copy";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
 import { Icon } from "../../../vendor/oc-icons";
 
@@ -36,6 +37,9 @@ export function NotificationDetailPanel({
 	closeRef?: React.RefObject<HTMLButtonElement | null>;
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
+	// The reader's language, resolved once per note: a producer that sent an id
+	// gets its catalog copy here, and everything else keeps its own text.
+	const copy = noteCopy(entry);
 	// A different note is a different page: start at the top instead of keeping
 	// the previous note's scroll offset.
 	useEffect(() => {
@@ -53,7 +57,7 @@ export function NotificationDetailPanel({
 					data-kind={entry.severity}
 					data-origin={entry.origin}
 				/>
-				<div className="gui-notification-detail-title">{entry.title || entry.message}</div>
+				<div className="gui-notification-detail-title">{copy.title || copy.message}</div>
 				<button
 					ref={closeRef}
 					type="button"
@@ -93,7 +97,7 @@ export function NotificationDetailPanel({
 				</button>
 			</div>
 			<div ref={bodyRef} className="gui-notification-detail-body">
-				<div className="gui-notification-detail-message">{entry.message}</div>
+				<div className="gui-notification-detail-message">{copy.message}</div>
 				{(entry.url || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
 						{entry.url && (

@@ -128,6 +128,12 @@ The prompt has three parts, and only the last one is localized (`lib/notificatio
 2. a fenced `notification` block of factual fields (title, kind, time, source) plus the body and details, with credentials redacted *before* the fence is sized so the fence fits the bytes that ship;
 3. the request, which is `shell.notificationAskAgent` from the catalog — the one sentence a person reads.
 
+**A note's copy is resolved, not stored twice.** A producer that is the app itself sends `i18n{id, params}` instead of a finished sentence, so one note reads in whatever language the reader is using while the stored English stays the fallback. The catalog carries the title under `<id>` and the body under `<id>.body` — one id for the whole note, the shape the reference uses (`SYSTEM_NOTE_TITLE_KEY` / `SYSTEM_NOTE_BODY_KEY` keyed by the same value), and the shape the field has always had, so no producer needs a new one. `lib/note-copy.ts` resolves it for the row, the live card and the detail; **a missing entry keeps the producer's own half** rather than showing a key, and the check is `hasTranslation` rather than "does the result look like the key" — `translate` strips a namespace before its last lookup, so an unknown `note.unknown` comes back as `"unknown"`.
+
+**Priority is not decoration.** The two axes exist so urgency can act on its own: a `critical` note never counts down (and shows no countdown ring, which would promise a deadline it does not have), a `passive` one takes the plain lifetime even when its severity would earn a warning's extra time and recedes through colour (never `opacity`, which would void its glass).
+
+**A leaving card flies into the bell.** The vector is measured while the card is still on screen and handed to the exit keyframe as `--gui-toast-exit-x/y`; the card shrinks to 15% along it. That is the reference's `computeExitDelta` + `scale 0.15`, and it is what makes a dismissal read as "this note went where it lives" instead of "it faded".
+
 **Headlines are required.** The history entry and `send_notification` both require a `title`; the reference centre does the same (`NotificationPayload.validate()` rejects a blank one). A row written before that rule, or by a producer that omitted it, is repaired to the `UNTITLED_NOTE_TITLE` placeholder on read rather than dropped, and the feed translates that exact placeholder — losing a reader's notification is worse than a dull heading.
 
 ### Model-published notes

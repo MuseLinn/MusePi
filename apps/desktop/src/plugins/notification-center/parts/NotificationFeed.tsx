@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NotificationFace } from "../../../components/NotificationFace";
 import { disintegrate } from "../../../lib/disintegrate";
+import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
@@ -483,6 +484,7 @@ export function NotificationFeed({
 								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackFolding } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
+								const copy = noteCopy(entry);
 								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
 								return (
 									<li
@@ -545,12 +547,14 @@ export function NotificationFeed({
 												<NotificationFace
 													origin={entry.origin}
 													kind={entry.severity}
+													// The copy in the reader's language when the producer sent an
+													// id this build knows; its own text otherwise.
 													title={
-														entry.title === UNTITLED_NOTE_TITLE
+														copy.title === UNTITLED_NOTE_TITLE
 															? t("shell.notificationUntitled")
-															: entry.title
+															: copy.title
 													}
-													message={notificationPreview(entry.message)}
+													message={notificationPreview(copy.message)}
 													time={notificationRelativeTime(entry.createdAt, now, locale)}
 													unread={unread}
 													count={stackKey && stackCount > 1 && !isChild ? stackCount : undefined}

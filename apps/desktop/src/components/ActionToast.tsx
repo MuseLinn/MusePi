@@ -1,6 +1,6 @@
 import { t, useLocale } from "@musepi/client-core";
 import { originFromKey } from "@musepi/client-core/src/lib/notification-history";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ActionToast,
@@ -32,7 +32,8 @@ function kindHeadline(kind: ActionToast["kind"]): string {
 }
 
 /** Matches the exit keyframe; the row stays mounted for this long. */
-const EXIT_MS = 180;
+/** The exit keyframe's duration, matched to `gui-action-toast-out`. */
+const EXIT_MS = 240;
 
 /**
  * One live card: the same note face the sheet's rows wear — kind glyph,
@@ -51,6 +52,7 @@ function ActionToastItem({
 	closing,
 	paused,
 	stackIndex,
+	exitVector,
 	onDismiss,
 	locale,
 }: {
@@ -59,6 +61,8 @@ function ActionToastItem({
 	paused: boolean;
 	/** Distance from the deck's head; older rows collapse to a glass edge. */
 	stackIndex: number;
+	/** Where this card travels as it leaves: the bell, in viewport pixels. */
+	exitVector?: { dx: number; dy: number };
 	onDismiss(toast: ActionToast): void;
 	/** Locale for the arrival stamp; the stack reads it once for every row. */
 	locale: string;
@@ -88,6 +92,19 @@ function ActionToastItem({
 			// The card and the history row it becomes are one note: this is the id
 			// that says which. A card without it could only be dismissed.
 			data-toast-id={toast.id}
+			// Urgency is a separate axis from severity: a `passive` note is one
+			// that needs no attention, and it recedes; `critical` pins.
+			data-priority={toast.priority ?? "default"}
+			// The exit keyframe reads these: a card flies to the bell, which is why
+			// a dismissal reads as "this went where it lives" rather than "it faded".
+			style={
+				closing && exitVector
+					? ({
+							"--gui-toast-exit-x": `${exitVector.dx}px`,
+							"--gui-toast-exit-y": `${exitVector.dy}px`,
+						} as CSSProperties)
+					: undefined
+			}
 		>
 			{/* The card IS the note: pressing its face opens that note in the bell,
 			 *  where it stays readable. The bell is the one place a note is read in
@@ -148,12 +165,15 @@ function ActionToastItem({
 				title={t("settings.dismiss")}
 				aria-label={t("settings.dismiss")}
 			>
-				{!isError && (
+				{/* The ring states a deadline, so a card that never expires has none:
+				 *  a critical note and an error both stay until dismissed, and a ring
+				 *  counting down beside them would promise something untrue. */}
+				{!isError && Number.isFinite(ttlFor(toast.kind, toast.priority)) && (
 					<svg
 						className="gui-toast-ring"
 						viewBox="0 0 24 24"
 						aria-hidden="true"
-						style={{ animationDuration: `${ttlFor(toast.kind)}ms` }}
+						style={{ animationDuration: `${ttlFor(toast.kind, toast.priority)}ms` }}
 					>
 						<circle
 							cx="12"
@@ -193,15 +213,48 @@ export function ActionToastStack(): ReactNode {
 	const exitTimers = useRef(new Set<number>());
 	const paused = hovered || focused;
 
-	const dismiss = useCallback((toast: ActionToast): void => {
-		setLeaving(previous => (previous.some(item => item.id === toast.id) ? previous : [...previous, toast]));
-		dismissActionToast(toast.id);
-		const timer = window.setTimeout(() => {
-			exitTimers.current.delete(timer);
-			setLeaving(previous => previous.filter(item => item.id !== toast.id));
-		}, EXIT_MS);
-		exitTimers.current.add(timer);
+	/**
+	 * Where a leaving card travels: the viewport vector from the deck's own right
+	 * edge to the bell's centre.
+	 *
+	 * The reference measures the same delta off the card and the bell and shrinks
+	 * the card into the bell, so a dismissal reads as "this note went where it
+	 * lives" rather than "it faded". Read from the published anchor rather than
+	 * the DOM so the deck does not need a handle on the bell — and the fallback
+	 * keeps a card sane before the first measurement.
+	 */
+	const exitVectors = useRef(new Map<number, { dx: number; dy: number }>());
+	const measureExitVector = useCallback((): { dx: number; dy: number } => {
+		if (typeof document === "undefined") return { dx: 0, dy: 0 };
+		const root = document.documentElement;
+		const inset = Number.parseFloat(getComputedStyle(root).getPropertyValue("--gui-notification-anchor-right")) || 0;
+		const anchorY = Number.parseFloat(getComputedStyle(root).getPropertyValue("--gui-notification-anchor-y")) || 0;
+		const deck = document.querySelector<HTMLElement>(".gui-action-toasts");
+		const box = deck?.getBoundingClientRect();
+		if (!box) return { dx: 0, dy: 0 };
+		return {
+			dx: window.innerWidth - inset - box.right,
+			dy: anchorY - box.top,
+		};
 	}, []);
+
+	const dismiss = useCallback(
+		(toast: ActionToast): void => {
+			// The vector is measured NOW, while the card is still on screen: after
+			// the state change the deck has already started moving, and the
+			// reference makes the same point for the same reason.
+			exitVectors.current.set(toast.id, measureExitVector());
+			setLeaving(previous => (previous.some(item => item.id === toast.id) ? previous : [...previous, toast]));
+			dismissActionToast(toast.id);
+			const timer = window.setTimeout(() => {
+				exitTimers.current.delete(timer);
+				exitVectors.current.delete(toast.id);
+				setLeaving(previous => previous.filter(item => item.id !== toast.id));
+			}, EXIT_MS);
+			exitTimers.current.add(timer);
+		},
+		[measureExitVector],
+	);
 
 	useEffect(() => {
 		return () => {
@@ -292,6 +345,7 @@ export function ActionToastStack(): ReactNode {
 					closing={!activeIds.has(toast.id)}
 					paused={paused}
 					stackIndex={stackIndex(toast)}
+					exitVector={exitVectors.current.get(toast.id)}
 					onDismiss={dismiss}
 					locale={locale}
 				/>

@@ -75,9 +75,23 @@ export const WARNING_TOAST_TTL_MS = 8000;
 /** Bound the visible corner; persistent errors do not crowd out newer errors. */
 export const MAX_ACTION_TOASTS = 3;
 
-/** Lifetime for one kind; errors stay until dismissed. */
-export function ttlFor(kind: ActionToastKind): number {
+/**
+ * Lifetime for one toast.
+ *
+ * Severity decides the ordinary case; urgency overrides it in both directions,
+ * which is what the two axes are for. A `critical` note is the structured
+ * needs-the-user signal, so it does not count down at all — the reference keeps
+ * it out of its auto-hide sweep for exactly this reason; a `passive` one is a
+ * note that landed in the list and needs no attention, so it takes the plain
+ * lifetime even when its severity would have earned a warning's extra time.
+ *
+ * `error` still stays until dismissed, and a `critical` error is the same card:
+ * both are "do not take this away from me".
+ */
+export function ttlFor(kind: ActionToastKind, priority: NotificationPriority = "default"): number {
+	if (priority === "critical") return Number.POSITIVE_INFINITY;
 	if (kind === "error") return Number.POSITIVE_INFINITY;
+	if (priority === "passive") return ACTION_TOAST_TTL_MS;
 	return kind === "warning" ? WARNING_TOAST_TTL_MS : ACTION_TOAST_TTL_MS;
 }
 
@@ -115,7 +129,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 		...rest,
 		kind,
 		id,
-		expiresAt: createdAt + (ttlMs ?? ttlFor(kind)),
+		expiresAt: createdAt + (ttlMs ?? ttlFor(kind, toast.priority ?? "default")),
 	};
 	const retained = toasts.filter(previous => {
 		const previousKey = previous.dedupeKey ?? `message:${previous.message}`;

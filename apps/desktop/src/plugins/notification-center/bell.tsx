@@ -110,6 +110,13 @@ function NotificationCenterBell(): ReactNode {
 			const rect = trigger.getBoundingClientRect();
 			const inset = Math.max(0, window.innerWidth - rect.right);
 			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
+			// The bell's centre, in viewport coordinates: a dismissing card flies
+			// HERE. The deck already knows the inset; the height is the half it
+			// cannot derive, so both are published together and stay one source.
+			document.documentElement.style.setProperty(
+				"--gui-notification-anchor-y",
+				`${Math.round(rect.top + rect.height / 2)}px`,
+			);
 		};
 		publish();
 		window.addEventListener("resize", publish);
@@ -119,6 +126,7 @@ function NotificationCenterBell(): ReactNode {
 			window.removeEventListener("resize", publish);
 			observer?.disconnect();
 			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
+			document.documentElement.style.removeProperty("--gui-notification-anchor-y");
 		};
 	}, []);
 

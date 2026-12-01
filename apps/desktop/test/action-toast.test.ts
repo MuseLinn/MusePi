@@ -6,6 +6,7 @@ import {
 	dismissActionToast,
 	getToasts,
 	pushActionToast,
+	ttlFor,
 	WARNING_TOAST_TTL_MS,
 } from "@musepi/client-core/src/lib/action-toast";
 import { act, createElement } from "react";
@@ -254,7 +255,7 @@ describe("ActionToastStack", () => {
 		act(() => void pushActionToast({ message: "bye" }));
 		closeFirst();
 		expect(rows()).toHaveLength(1);
-		advance(179);
+		advance(239);
 		expect(rows()).toHaveLength(1);
 		advance(1);
 		expect(rows()).toHaveLength(0);
@@ -271,7 +272,9 @@ describe("ActionToastStack", () => {
 		expect(cancelled).toBe(1);
 		expect(activeCount()).toBe(0);
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(0);
 	});
 
@@ -300,7 +303,9 @@ describe("ActionToastStack", () => {
 		closeFirst();
 		act(() => void pushActionToast({ message: "已归档会话" }));
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(1);
 	});
 
@@ -312,7 +317,9 @@ describe("ActionToastStack", () => {
 		act(() => void pushActionToast({ message: "已归档会话" }));
 		closeFirst();
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(0);
 	});
 
@@ -406,5 +413,33 @@ describe("the deck and the sheet", () => {
 		});
 		// Closing brings the still-live note back rather than dropping it.
 		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+	});
+});
+
+describe("urgency", () => {
+	test("a critical note never counts down", () => {
+		// The reference keeps critical notes out of its auto-hide sweep: the two
+		// axes exist so "needs the user" can outrank "is a warning".
+		expect(ttlFor("info", "critical")).toBe(Number.POSITIVE_INFINITY);
+		expect(ttlFor("warning", "critical")).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	test("a passive note takes the plain lifetime, whatever its severity", () => {
+		// It landed in the list and needs no attention, so a warning's extra
+		// reading time would be time nobody spends on it.
+		expect(ttlFor("warning", "passive")).toBe(ACTION_TOAST_TTL_MS);
+	});
+
+	test("severity still decides the ordinary case", () => {
+		expect(ttlFor("warning")).toBe(WARNING_TOAST_TTL_MS);
+		expect(ttlFor("info")).toBe(ACTION_TOAST_TTL_MS);
+		expect(ttlFor("error")).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	test("a card that never expires shows no countdown ring", () => {
+		mountStack();
+		act(() => void pushActionToast({ kind: "warning", message: "pinned", priority: "critical" }));
+		expect(toastElement().querySelector(".gui-toast-ring")).toBeNull();
+		expect(toastElement().dataset.priority).toBe("critical");
 	});
 });

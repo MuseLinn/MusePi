@@ -4587,16 +4587,34 @@
 	transform: translateY(8px) scale(0.96);
 }
 
+/* A passive note is one the reader was never meant to look up from their work
+ * for: it is in the list, it is not news. It recedes through COLOUR, never
+ * `opacity` — opacity below 1 makes the pane a backdrop root and voids its own
+ * blur, so the page would print through it unblurred. */
+.gui-action-toast[data-priority="passive"] .gui-notification-title,
+.gui-action-toast[data-priority="passive"] .gui-notification-message {
+	color: var(--color-text-muted);
+}
+
 /* Exit: the row stays mounted for the keyframe's 180 ms. */
 .gui-action-toast--closing {
 	pointer-events: none;
-	animation: gui-action-toast-out 180ms ease-in both;
+	animation: gui-action-toast-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
+/* A leaving card travels INTO the bell, not into the void.
+ *
+ * The reference measures the vector from the card's own corner to the bell's
+ * centre and shrinks the card along it (`scale 0.15`), which is what makes a
+ * dismissal read as "this note went where it lives" instead of "it faded". The
+ * vector is handed in as `--gui-toast-exit-x/y` by the host, which measures it
+ * while the card is still on screen; the fallbacks keep a card sane when the
+ * bell has not measured itself yet (a deck rendered in a test harness). */
 @keyframes gui-action-toast-out {
 	to {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translate(var(--gui-toast-exit-x, 0), var(--gui-toast-exit-y, 6px)) scale(0.15);
+		transform-origin: 100% 0;
 	}
 }
 
