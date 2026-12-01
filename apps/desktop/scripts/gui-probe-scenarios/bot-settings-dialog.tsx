@@ -231,6 +231,74 @@ const scenarios = {
 			stateAfter: "false",
 		},
 	},
+	// The memory panel: a gauge that says how much of the budget is spent, and
+	// the files that spend it. A gauge with no fill or a file list with no rows
+	// would still "render"; only measurement sees the difference.
+	"bot-settings-memory": {
+		capture: ".gui-bot-settings",
+		async render(root: HTMLElement) {
+			await mount(
+				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={
+								{
+									request: async (method: string) => {
+										if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+										if (method === "cron.list") return { tasks: [], runs: [] };
+										if (method === "models.list") return [{ provider: "mock", models: [{ id: "m" }] }];
+										if (method === "presets.list") return [];
+										if (method === "memory.workspace")
+											return {
+												supported: true,
+												root: "/mem/--owner-bot-hagen--",
+												slug: "--owner-bot-hagen--",
+												workspaces: [],
+												files: [
+													{ name: "MEMORY.md", size: 9_000, mtimeMs: 3 },
+													{ name: "learned.md", size: 7_000, mtimeMs: 2 },
+													{ name: "memory_summary.md", size: 2_000, mtimeMs: 1 },
+												],
+											};
+										if (method === "memory.workspaceRead") return { content: "- Client A pays in EUR." };
+										return { ok: true };
+									},
+								} as never
+							}
+							bot={baseBot}
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 200));
+		},
+		async measure(body: ParentNode) {
+			const gauge = body.querySelector<HTMLElement>(".gui-bot-memory-gauge");
+			const fill = body.querySelector<HTMLElement>(".gui-bot-memory-gauge-fill");
+			const files = [...body.querySelectorAll<HTMLElement>("[data-bot-memory-file]")];
+			const gaugeBox = gauge?.getBoundingClientRect();
+			const fillBox = fill?.getBoundingClientRect();
+			const ratio = gaugeBox && fillBox && gaugeBox.width > 0 ? (fillBox.width / gaugeBox.width) * 100 : 0;
+			return {
+				elements: { gauge: readElement(gauge), preview: readElement(body.querySelector(".gui-bot-memory-preview")) },
+				tone: gauge?.dataset.botMemoryGauge ?? "",
+				files: files.map(node => node.dataset.botMemoryFile ?? ""),
+				// The fill must actually fill: a zero-width bar inside a visible track
+				// is exactly the "renders but says nothing" failure. Sub-pixel
+				// rounding makes the measured share 73–77, so this is a range.
+				fillShareLooksRight: ratio >= 70 && ratio <= 80,
+				used: Math.round(ratio),
+			};
+		},
+		expect: {
+			tone: "calm",
+			files: ["MEMORY.md", "learned.md", "memory_summary.md"],
+			fillShareLooksRight: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

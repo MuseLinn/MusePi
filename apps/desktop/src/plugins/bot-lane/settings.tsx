@@ -31,6 +31,46 @@ interface ModelRow {
 	label?: string;
 }
 
+/** One memory file as `memory.workspace` reports it. */
+interface BotMemoryFile {
+	name: string;
+	size: number;
+	mtimeMs: number;
+}
+
+/** What this bot remembers. */
+interface BotMemoryView {
+	supported: boolean;
+	root: string;
+	slug: string;
+	workspaces: string[];
+	files: BotMemoryFile[];
+}
+
+/** The gauge's tone at a given share: calm, watch, or at the ceiling. */
+function gaugeToneFor(percent: number): "calm" | "watch" | "full" {
+	if (percent >= 100) return "full";
+	if (percent >= 80) return "watch";
+	return "calm";
+}
+
+/**
+ * The number the gauge is a share of.
+ *
+ * It is the prompt budget, not a disk quota: what matters to a person is how
+ * much of the memory block is being spent on every turn, and past this point
+ * the reference's own rule starts moving entries out. Kept as one constant so
+ * the bar and its label cannot disagree.
+ */
+const BOT_MEMORY_BUDGET_BYTES = 24 * 1024;
+
+/** Human-readable byte count — the gauge's neighbour, same units as settings. */
+function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /** One preset as `presets.list` reports it. */
 interface PresetRow {
 	id: string;
@@ -101,6 +141,11 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	 *  pausing and running are the two facts a person acts on from here, and
 	 *  both ride the routes the task center already uses. */
 	const [routines, setRoutines] = useState<RoutineView[]>([]);
+	/** What this bot remembers: the memory root's files. `null` while loading,
+	 *  and `supported: false` when the active backend keeps no browsable store. */
+	const [memory, setMemory] = useState<BotMemoryView | null>(null);
+	/** The memory file open in the inline preview; `text: null` while reading. */
+	const [memoryPreview, setMemoryPreview] = useState<{ name: string; text: string | null } | null>(null);
 	/** A routine write is in flight. Separate from `busy` (the identity's own
 	 *  save): toggling a switch must not disable the whole dialog's Save. */
 	const [routineBusy, setRoutineBusy] = useState(false);
@@ -162,6 +207,29 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		};
 	}, [open, rpc, bot]);
 
+	// What this bot remembers. Read by ID rather than by folder: the daemon
+	// resolves it through the same rule the runtime writes with, so the panel
+	// cannot show a different store from the one the bot fills.
+	useEffect(() => {
+		if (!open || !rpc || !bot) return;
+		let alive = true;
+		setMemory(null);
+		void rpc
+			.request<BotMemoryView>("memory.workspace", { botId: bot.id })
+			.then(read => {
+				if (alive) setMemory(read);
+			})
+			// A backend with no browsable store answers `supported: false`; a
+			// daemon without the route leaves it as "unavailable" rather than
+			// claiming the bot remembers nothing.
+			.catch(() => {
+				if (alive) setMemory({ supported: false, root: "", slug: "", workspaces: [], files: [] });
+			});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc, bot]);
+
 	// Both lists are read once per open, not per row: they are global catalogs
 	// and a bot dialog never changes them, so a second read would be latency
 	// with no information.
@@ -197,6 +265,34 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			(workspace.trim() || "") !== (bot.workspace ?? "")
 		);
 	}, [bot, name, model, preset, workspace]);
+
+	/** How much of the memory budget is spent, and the gauge's tone at that
+	 *  share. Derived once from the file sizes so the row cannot disagree with
+	 *  the bar it draws. */
+	const memoryBytes = useMemo(() => (memory?.files ?? []).reduce((sum, file) => sum + file.size, 0), [memory]);
+	const gaugePercent = Math.min(100, Math.round((memoryBytes / BOT_MEMORY_BUDGET_BYTES) * 100));
+	const gaugeTone = gaugeToneFor(gaugePercent);
+
+	/** Open one memory file INLINE, read through the daemon's own bounded reader.
+	 *  Read-only on purpose: the bot writes these files, and an editor here would
+	 *  be a second writer racing it. */
+	const revealMemoryFile = useCallback(
+		async (fileName: string): Promise<void> => {
+			if (!rpc || !bot) return;
+			setMemoryPreview({ name: fileName, text: null });
+			try {
+				const read = await rpc.request<{ content: string | null }>("memory.workspaceRead", {
+					botId: bot.id,
+					name: fileName,
+				});
+				setMemoryPreview({ name: fileName, text: read?.content ?? "" });
+			} catch (error) {
+				setMemoryPreview(null);
+				pushActionToast({ kind: "error", message: t("agents.botsMemoryFileFailed"), details: errorText(error) });
+			}
+		},
+		[rpc, bot],
+	);
 
 	/** The open persona part, written on its own route so the other two stand. */
 	const savePersonaPart = useCallback(
@@ -412,6 +508,66 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 						rows={5}
 					/>
 					<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
+				</div>
+
+				{/* What this bot remembers, the reference's Memory panel in the same
+				 *  card language as everything else here. Read-only on purpose: the
+				 *  bot writes these files itself, and an editor in this dialog would
+				 *  be a second writer racing it. The gauge is the one number a person
+				 *  acts on — it says how much of the budget is spent, and the list
+				 *  below says which files are doing it. */}
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsMemory")}</span>
+					{memory === null ? (
+						<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+					) : memory.supported === false ? (
+						<span className="gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
+					) : (memory.files ?? []).length === 0 ? (
+						<span className="gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
+					) : (
+						<>
+							<div
+								className="gui-bot-memory-gauge"
+								data-bot-memory-gauge={gaugeTone}
+								role="img"
+								aria-label={t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
+							>
+								<span className="gui-bot-memory-gauge-fill" style={{ width: `${gaugePercent}%` }} />
+							</div>
+							<span className="gui-bot-settings-hint">
+								{t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
+							</span>
+							<div className="gui-bot-memory-files">
+								{(memory.files ?? []).map(file => (
+									<button
+										key={file.name}
+										type="button"
+										className="gui-bot-memory-file"
+										data-bot-memory-file={file.name}
+										data-open={memoryPreview?.name === file.name ? "true" : undefined}
+										aria-expanded={memoryPreview?.name === file.name}
+										onClick={() => void revealMemoryFile(file.name)}
+										disabled={busy}
+									>
+										<span className="gui-bot-memory-file-name">{file.name}</span>
+										<span className="gui-bot-memory-file-size">{formatBytes(file.size)}</span>
+									</button>
+								))}
+							</div>
+							{memoryPreview ? (
+								<div className="gui-bot-memory-preview" data-bot-memory-preview={memoryPreview.name}>
+									<span className="gui-bot-memory-preview-name">{memoryPreview.name}</span>
+									{memoryPreview.text === null ? (
+										<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+									) : (
+										<pre className="gui-bot-memory-preview-body">
+											{memoryPreview.text.trim() || t("agents.botsMemoryFileEmpty")}
+										</pre>
+									)}
+								</div>
+							) : null}
+						</>
+					)}
 				</div>
 
 				{/* The lane's placement facts, as one group: a pin and a hide are the

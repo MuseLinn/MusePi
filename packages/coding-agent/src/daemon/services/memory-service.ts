@@ -160,10 +160,46 @@ export class MemoryService implements DaemonService {
 		// 设置 → 记忆的工作区记忆卡:记忆根下的
 		// 各工作区目录 + 选中工作区的 .md 记忆文件列表(mtime 降序)。
 		// 目录缺失时列出空集(该工作区还没有记忆产物)。
-		const p = (params ?? {}) as { cwd?: unknown; slug?: unknown };
+		const p = (params ?? {}) as { cwd?: unknown; slug?: unknown; botId?: unknown };
+		// A bot's memory is its identity's, so the panel asks by id rather than by
+		// folder: `memoryDirectoryFor` is the same rule the runtime uses, which is
+		// what keeps the panel and the agent looking at one store.
+		if (typeof p.botId === "string" && p.botId.trim()) {
+			const workspace = await this.#ownerWorkspace(`bot:${p.botId.trim()}`, p.slug);
+			if (!workspace) return { root: "", slug: "", workspaces: [], files: [], supported: false };
+			return this.#listMemoryDir(workspace);
+		}
 		const workspace = await this.#workspaceDir(p);
 		if (!workspace) return { root: "", slug: "", workspaces: [], files: [], supported: false };
-		const { rootDir, slug, dir } = workspace;
+		return this.#listMemoryDir(workspace);
+	}
+
+	/**
+	 * The memory directory of an identity, for the panel.
+	 *
+	 * Read-only and resolved through the same `memoryDirectoryFor` the runtime
+	 * uses: a panel that computed the path itself would drift from where `learn`
+	 * actually wrote.
+	 */
+	async #ownerWorkspace(scope: string, slug: unknown): Promise<{ rootDir: string; slug: string; dir: string } | null> {
+		const settings = this.host.settings();
+		if (!settings) return null;
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const { memoryDirectoryFor } = await import("../../memory-backend/memory-directory");
+		const backend = await resolveMemoryBackend(settings);
+		const agentDir = getAgentDir();
+		const dir = backend.workspaceDir?.(agentDir, memoryDirectoryFor(this.host.cwd(), scope));
+		if (!dir) return null;
+		const rootDir = path.dirname(dir);
+		const resolved =
+			typeof slug === "string" && slug.startsWith("--") && slug.endsWith("--") && !slug.includes("..")
+				? slug
+				: path.basename(dir);
+		return { rootDir, slug: resolved, dir: path.join(rootDir, resolved) };
+	}
+
+	/** The directory listing the panel renders (shared by both entry points). */
+	#listMemoryDir({ rootDir, slug, dir }: { rootDir: string; slug: string; dir: string }): unknown {
 		const workspaces: string[] = [];
 		try {
 			for (const e of fs.readdirSync(rootDir, { withFileTypes: true })) {
@@ -189,8 +225,11 @@ export class MemoryService implements DaemonService {
 	async workspaceRead(params: unknown): Promise<unknown> {
 		// 读取一个记忆 .md 供面板内查看。name 只接受根内裸文件名,
 		// 上限 512KB(面板阅读用,不是编辑器)。
-		const p = (params ?? {}) as { cwd?: unknown; slug?: unknown; name?: unknown };
-		const workspace = await this.#workspaceDir(p);
+		const p = (params ?? {}) as { cwd?: unknown; slug?: unknown; name?: unknown; botId?: unknown };
+		const workspace =
+			typeof p.botId === "string" && p.botId.trim()
+				? await this.#ownerWorkspace(`bot:${p.botId.trim()}`, p.slug)
+				: await this.#workspaceDir(p);
 		if (!workspace) throw new Error("the active memory backend has no browsable workspace");
 		const { dir } = workspace;
 		const name = typeof p.name === "string" ? p.name : "";

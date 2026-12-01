@@ -1801,6 +1801,105 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 
+/* ── Memory: a gauge and the files that spend it ────────────────────────
+ * The reference's Memory panel, in this card's own language: one bar, one
+ * sentence, then the files. The bar is the only number a person acts on, so
+ * it comes first and the list answers "what is in there". */
+.gui-bot-memory-gauge {
+	position: relative;
+	height: 4px;
+	margin-top: 2px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text-muted) 16%, transparent);
+	overflow: hidden;
+}
+
+.gui-bot-memory-gauge-fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	border-radius: inherit;
+	background: color-mix(in oklab, var(--color-accent) 70%, transparent);
+	transition: width 180ms var(--spring);
+}
+
+/* Amber at four fifths, red at the ceiling: the same two thresholds the
+ * reference uses, and the reason the tone lives on the container rather than
+ * on the fill (one rule per state instead of one per state per element). */
+.gui-bot-memory-gauge[data-bot-memory-gauge="watch"] .gui-bot-memory-gauge-fill {
+	background: color-mix(in oklab, oklch(0.78 0.14 78) 85%, transparent);
+}
+
+.gui-bot-memory-gauge[data-bot-memory-gauge="full"] .gui-bot-memory-gauge-fill {
+	background: color-mix(in oklab, oklch(0.62 0.19 26) 90%, transparent);
+}
+
+.gui-bot-memory-files {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 6px;
+}
+
+.gui-bot-memory-file {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-memory-file:hover,
+.gui-bot-memory-file:focus-visible,
+.gui-bot-memory-file[data-open="true"] {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-memory-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-memory-file-size {
+	flex-shrink: 0;
+	color: color-mix(in oklab, var(--color-text-muted) 80%, transparent);
+}
+
+.gui-bot-memory-preview {
+	margin-top: 6px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 7%, transparent);
+}
+
+.gui-bot-memory-preview-name {
+	display: block;
+	margin-bottom: 4px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-bot-memory-preview-body {
+	max-height: 180px;
+	margin: 0;
+	overflow: auto;
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
 /* A direct chat is a room with two members; the mark says which one is private
  * without giving it a section of its own. */
 .gui-group-dm {

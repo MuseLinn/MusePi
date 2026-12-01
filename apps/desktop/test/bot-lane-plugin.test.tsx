@@ -1183,6 +1183,9 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			t("agents.botsPersona"),
+			// What the bot remembers: the reference's Memory panel, read-only
+			// because the bot is the writer.
+			t("agents.botsMemory"),
 			// Placement is one heading over two switches, not two more fields:
 			// the switches write on their own, so placing a bot never means
 			// re-saving the model or the folder with it.

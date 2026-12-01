@@ -143,7 +143,11 @@ export class LearnTool implements AgentTool<typeof learnSchema> {
 				throw new Error("Hindsight backend is not initialised for this session.");
 			}
 			await state.enqueueRetain(toolCallId, [
-				{ content: params.memory, context: params.context, scope: params.scope === "global" ? "global" : "project" },
+				{
+					content: params.memory,
+					context: params.context,
+					scope: params.scope === "global" ? "global" : "project",
+				},
 			]);
 			memoryMessage = "Lesson queued for retention";
 		}
