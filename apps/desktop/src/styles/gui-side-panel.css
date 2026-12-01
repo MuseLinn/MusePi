@@ -775,7 +775,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-bot-row:hover .gui-bot-row-more,
 .gui-bot-row:focus-visible .gui-bot-row-more,
-.gui-bot-row-more:focus-within,
+/* `:has(:focus-visible)`, not `:focus-within`: the revealed control must appear
+ * for someone navigating with the keyboard, and `:focus-within` also fires for
+ * a pointer click on the row — which left the trigger stuck visible after the
+ * menu closed. */
+.gui-bot-row-more:has(:focus-visible),
 .gui-bot-row-more[data-open="true"] {
 	opacity: 1;
 }
