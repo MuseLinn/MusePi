@@ -1091,11 +1091,41 @@ function rejectHttp(socket: import("node:net").Socket, status: number, message: 
  * response path uses this: a client is free to ignore the response and never
  * close, and the relay must not keep a connection (and a per-address slot) for
  * it.
+ *
+ * The timer is a *hang* guard, not a transfer deadline. A fixed 100 ms was
+ * both: the guest bundle is a 9 MB script, and on a phone's Wi-Fi that takes
+ * far longer than 100 ms to leave the socket's buffer, so the guard fired
+ * mid-write, the client saw fewer bytes than `content-length` promised, and
+ * the page reported `ERR_CONTENT_LENGTH_MISMATCH` with nothing rendered. The
+ * idle window below extends while the socket is still flushing, so a slow
+ * link finishes and a vanished client is still released.
  */
+const END_IDLE_MS = 10_000;
+
 function endSocket(socket: import("node:net").Socket, payload: Uint8Array | string): void {
+	let idle: ReturnType<typeof setTimeout> | undefined;
+	const arm = (): void => {
+		if (idle) clearTimeout(idle);
+		idle = setTimeout(() => socket.destroy(), END_IDLE_MS);
+		idle.unref?.();
+	};
+	// `drain` fires whenever the buffer empties, so a slow but live transfer
+	// keeps re-arming; `finish` means the payload is out and the peer may take
+	// its time to FIN.
+	socket.on("drain", arm);
+	socket.on("finish", () => {
+		if (idle) clearTimeout(idle);
+		// Once everything is written, closing is safe; keep the short linger so
+		// a peer that never reads its side does not pin the connection.
+		const linger = setTimeout(() => socket.destroy(), END_LINGER_MS);
+		linger.unref?.();
+	});
+	socket.on("error", () => {
+		if (idle) clearTimeout(idle);
+		socket.destroy();
+	});
+	arm();
 	socket.end(payload);
-	const linger = setTimeout(() => socket.destroy(), END_LINGER_MS);
-	linger.unref?.();
 }
 
 function acceptKey(key: string): string {

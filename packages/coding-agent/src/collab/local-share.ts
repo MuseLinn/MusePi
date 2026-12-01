@@ -93,6 +93,33 @@ function isUnroutable(addr: string): boolean {
 	return false;
 }
 
+/** Adapter names that belong to a VM, container or tunnel rather than to the
+ *  machine's own network. Their addresses exist, but only inside that virtual
+ *  network — a phone in the same room cannot dial them. Matched case
+ *  insensitively against the OS's interface name. */
+function isVirtualAdapter(name: string): boolean {
+	const lower = name.toLowerCase();
+	return VIRTUAL_ADAPTER_HINTS.some(hint => lower.includes(hint));
+}
+
+const VIRTUAL_ADAPTER_HINTS = [
+	"vethernet", // Hyper-V host vSwitch (WSL2, Docker Desktop, Windows Sandbox)
+	"wsl", // typed WSL adapter names
+	"vmware",
+	"virtualbox",
+	"vbox",
+	"docker",
+	"br-", // docker bridge
+	"veth", // container veth pair
+	"virbr", // libvirt bridge
+	"utun", // macOS tunnel
+	"tap",
+	"tun",
+	"zerotier",
+	"hamachi",
+	"npcap", // packet capture loopback adapter
+];
+
 export interface LanInterface {
 	name: string;
 	address: string;
@@ -103,15 +130,48 @@ export interface LanInterface {
  * link-local (169.254/16) are excluded; RFC 1918 private addresses rank
  * first, so VPN/VM/docker NICs that surface a public or odd address do not
  * shadow the real LAN interface.
+ *
+ * Within the private addresses, a virtual adapter must not outrank the
+ * physical one. A Windows host running WSL has `vEthernet (WSL)` at
+ * 172.21.x and the Wi-Fi at 172.27.x — both RFC 1918, both "private", so the
+ * old single-key sort left them tied and the first one the OS happened to
+ * list won. That address is reachable only from inside the VM, so a phone
+ * paired with it dials a host that does not exist on its network: the share
+ * looks live on the desktop and is dead on the phone. Ranking physical
+ * adapters ahead of known virtual ones is what makes the link usable.
  */
 export function listLanIpv4(): LanInterface[] {
 	const entries = Object.entries(networkInterfaces()).flatMap(([name, infos]) =>
 		(infos ?? []).map(info => ({ name, address: info.address, family: info.family, internal: info.internal })),
 	);
-	return entries
-		.filter(i => i.family === "IPv4" && !i.internal && !isLinkLocal(i.address) && !isUnroutable(i.address))
-		.map(i => ({ name: i.name, address: i.address }))
-		.sort((a, b) => Number(isRfc1918(b.address)) - Number(isRfc1918(a.address)));
+	return rankLanIpv4(
+		entries
+			.filter(i => i.family === "IPv4" && !i.internal && !isLinkLocal(i.address) && !isUnroutable(i.address))
+			.map(i => ({ name: i.name, address: i.address })),
+	);
+}
+
+/** Order already-routable NIC addresses best-first. See `listLanIpv4` for why
+ *  a private-address check alone is not enough. Unroutable special-purpose
+ *  ranges are dropped here too, so the ranking is the whole contract and a
+ *  caller cannot accidentally promote a benchmark address above a real one. */
+export function rankLanIpv4<T extends LanInterface>(addresses: T[]): T[] {
+	return addresses
+		.filter(entry => !isUnroutable(entry.address) && !isLinkLocal(entry.address))
+		.sort((a, b) => {
+			// 1. Private before anything else.
+			const byPrivate = Number(isRfc1918(b.address)) - Number(isRfc1918(a.address));
+			if (byPrivate !== 0) return byPrivate;
+			// 2. Physical adapters before virtual ones.
+			const byVirtual = Number(isVirtualAdapter(a.name)) - Number(isVirtualAdapter(b.name));
+			if (byVirtual !== 0) return byVirtual;
+			// 3. An address with a real gateway implication beats a /32 tunnel:
+			//    a Tailscale 100.64/10 node routes only inside its own tailnet,
+			//    so it must not shadow a Wi-Fi NIC that the same room can see.
+			const byTailscale = Number(isTailscaleIpv4(a.address)) - Number(isTailscaleIpv4(b.address));
+			if (byTailscale !== 0) return byTailscale;
+			return a.address.localeCompare(b.address);
+		});
 }
 
 /** First LAN IPv4 (private preferred), or null when the host has none. */
