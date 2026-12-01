@@ -43,7 +43,6 @@ done
 ```
 
 ## 验证移动端界面
-
 移动端与桌面端共用 `packages/client-core`，不是另一套实现，所以同一套探针直接可用。差别只在三处：
 
 - **宽度**：`--width 360` 是最窄的真实机型（小屏安卓），390/430 覆盖主流 iPhone。先跑 360，它最先暴露挤压。
@@ -120,6 +119,32 @@ export default {
 - **用区间断高度、宽度**，不要钉死像素：文案换行会改变盒子。
 - **断言"存在唯一"用计数**（`querySelectorAll(...).length`），不要靠 `expect(node).toBeNull()`——渲染树序列化会让失败耗时到像超时，仓库有 `scripts/check-dom-assertions.ts` 专门拦这个。
 - **每个断言对应一个真实缺陷**，不要为了覆盖率堆属性。写注释说明"这条防的是什么"。
+
+## 端到端验证：起真 daemon，用真浏览器
+
+探针只证明"给定 props 时长什么样"。配对、连接、会话这些链路必须跑真 daemon——而且**必须开一条真窗口以外也要检查的断言**，否则很容易写出假通过。
+
+```bash
+# 1. 隔离 daemon（永远不要用用户的）：两个 env 都要设
+PI_CODING_AGENT_DIR=$PWD/.tmp/e2e/agent \
+MUSEPI_DAEMON_DIR=$PWD/.tmp/e2e/daemon \
+  bun packages/coding-agent/src/musepi.ts serve --port 8399
+
+# 2. 驱动真浏览器
+bun apps/desktop/scripts/verify-mobile-pair.mjs --daemon-port 8399
+```
+
+**三条硬教训**（每条都曾让脚本"通过"但功能是坏的）：
+
+| 假通过 | 真相 | 怎么防 |
+| --- | --- | --- |
+| 断言"连接页消失" | 页面空白，卡片先卸载 | 同时断言外壳存在 **且** `body.innerText` 非空 |
+| 断言"有 tab bar 就算连上" | tab bar 在连接页本来就在 | 断言状态点 `.sh-dot-workspace/-live` |
+| 只断言请求没报错 | 9 MB 脚本被截断，页面全白 | 断言 `#root` 有子节点 + 截图里能读到内容 |
+
+**安全上下文是硬条件**：`crypto.subtle` 只在 https/localhost 存在。用 `http://` 打开 App 再连 `wss://` 链接，客户端会静默降级成明文封装，然后永远停在"正在重连…"——看起来像网络问题，其实是测试环境错了。手机的包本来就来自 relay 的 TLS 页，所以真实验证也要用那个源（`https://<lan-ip>:7655/mobile.html`）。
+
+**输入控件**：触摸仿真下 Ctrl+A 之类组合键不可靠；`element.value = x` 对 React 受控输入无效，要 `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set` 再派发 `input` 事件。
 
 ## 收尾
 
