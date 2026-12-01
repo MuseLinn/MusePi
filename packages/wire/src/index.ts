@@ -1188,6 +1188,16 @@ export interface WorkspaceSessionInfo {
 	kind?: SessionKind;
 	/** 归属：缺失 = 客户端按 cwd 归到项目。 */
 	owner?: SessionOwner;
+	/**
+	 * The owner's readable name — a bot's own name, or a room's.
+	 *
+	 * Sent because every client that renders a lane needs it and none of them
+	 * can look it up: a phone has no `bot.list`, and a card is the only thing it
+	 * receives. A rename then reaches those clients on the next push instead of
+	 * leaving the row on a stale name. Absent for a project session, and for a
+	 * bot whose identity has since been deleted.
+	 */
+	ownerName?: string;
 	updatedAt: number;
 }
 

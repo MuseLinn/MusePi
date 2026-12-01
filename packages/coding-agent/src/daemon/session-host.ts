@@ -86,7 +86,7 @@ import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-s
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
-import { workspaceKindOf } from "./workspace-session-kind";
+import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
 
 /** Stable per-project notes filename (cwd hash). */
 async function hashProjectPath(cwd: string): Promise<string> {
@@ -3049,6 +3049,13 @@ export class DaemonSessionHost {
 			const agentSession = live?.agentSession as
 				| { isStreaming?: boolean; sessionName?: string; cwd?: string }
 				| undefined;
+			// A card's lane is its owner, and a phone cannot look the owner's name up:
+			// it has no `bot.list`. Reading it here (the same cached reader
+			// `session.list` uses) puts the name on the one artifact every client gets.
+			const ownerName = ownerDisplayName(row.owner, {
+				botName: botId => botNameForListing(botId, this.agentDir()),
+				groupName: groupId => readGroup(groupId, this.agentDir())?.name ?? null,
+			});
 			out.push({
 				id: row.sessionId,
 				title:
@@ -3065,6 +3072,7 @@ export class DaemonSessionHost {
 				paused: live?.pauseGate.paused === true,
 				live: live !== undefined,
 				...workspaceKindOf(row),
+				...(ownerName ? { ownerName } : {}),
 				updatedAt: row.updatedAt,
 			});
 		}

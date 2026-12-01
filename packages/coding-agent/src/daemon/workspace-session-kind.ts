@@ -13,3 +13,24 @@ export function workspaceKindOf(row: { kind: SessionKind; owner: SessionOwner | 
 } {
 	return { kind: row.kind, owner: row.owner ?? undefined };
 }
+
+/**
+ * 归属的可读名，随卡片一起下发。
+ *
+ * 手机和网页没有任何一条能查身份的 RPC：它们手里只有这张卡片，而一行 bot
+ * 会话如果只显示自动标题，几个 bot 就只剩「新会话」这类看不出是谁的名字。
+ * 名字由 host 读一次(true 的改名因此在下一次推送就能到达)，读不到就留空
+ * ——客户端据此回退到标题，而不是显示一个空白的名字位。
+ */
+export function ownerDisplayName(
+	owner: SessionOwner | null | undefined,
+	lookup: {
+		botName(botId: string): string | null;
+		groupName(groupId: string): string | null;
+	},
+): string | undefined {
+	if (!owner || owner.kind === "project") return undefined;
+	const name = owner.kind === "bot" ? lookup.botName(owner.id) : lookup.groupName(owner.id);
+	const trimmed = name?.trim();
+	return trimmed ? trimmed : undefined;
+}

@@ -220,6 +220,54 @@ describe("SessionsSheet always-mounted close path", () => {
 		}
 	});
 
+	it("leads a lane row with the bot's name, not the transcript's first line", async () => {
+		// A phone has no bot.list: the card is all it gets. Two bots would both
+		// read 新会话 if the row only showed the auto title, and the reader could
+		// not tell which one they are about to open.
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "b1",
+				title: "整理一下调研结论",
+				cwd: "/Users/me/.musepi/agent/bots/marvin",
+				messageCount: 4,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "bot",
+				owner: { kind: "bot", id: "marvin" },
+				ownerName: "Marvin",
+				updatedAt: 1_751_791_200_000,
+			},
+		];
+		try {
+			await act(async () => {
+				root.render(
+					<SessionsSheet
+						client={fakeClient()}
+						sessions={sessions}
+						currentId="b1"
+						onSelect={() => {}}
+						open
+						onClose={() => {}}
+					/>,
+				);
+			});
+			const title = document.querySelector(".ss-item-title")?.textContent ?? "";
+			const second = document.querySelector(".ss-item-cwd")?.textContent ?? "";
+			expect(title).toBe("Marvin");
+			// The transcript's own title moves to the second line, where a
+			// project row keeps its path — a bot's folder path says nothing.
+			expect(second).toBe("整理一下调研结论");
+			expect(second.includes("/bots/")).toBe(false);
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+		}
+	});
+
 	it("keeps draft, host management and settings reachable from an empty mobile directory", async () => {
 		window.Capacitor = { isNativePlatform: () => true };
 		const actions: string[] = [];

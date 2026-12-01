@@ -610,12 +610,27 @@ function SwipeableRow({
 						)}
 					</span>
 					<span className="ss-item-body">
-						<span className="ss-item-title">{session.title ?? t("transcript.untitledSession")}</span>
-						{session.cwd && (
+						<span className="ss-item-title">
+							{/* A lane row leads with the identity, not the transcript's
+							 *  first line: several bots would otherwise all read 新会话,
+							 *  and which one this is belongs at the top. The session's own
+							 *  title stays as the second line, where a project row keeps
+							 *  its path. */}
+							{session.owner && session.ownerName
+								? session.ownerName
+								: (session.title ?? t("transcript.untitledSession"))}
+						</span>
+						{session.owner && session.ownerName ? (
+							session.title ? (
+								<span className="ss-item-cwd" title={session.title}>
+									{session.title}
+								</span>
+							) : null
+						) : session.cwd ? (
 							<span className="ss-item-cwd" title={session.cwd}>
 								{shortenPath(session.cwd)}
 							</span>
-						)}
+						) : null}
 					</span>
 					<span className="ss-item-meta">
 						<span className="ss-item-count">
