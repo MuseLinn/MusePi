@@ -10,10 +10,14 @@ import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
 /** The smallest transcript that exercises the rules: one agent row, one user
- *  row, each with a gutter and a body. */
+ *  row, each with a gutter and a body.
+ *
+ *  The container follows its parent instead of a fixed 620px. A hard-coded
+ *  width made `--width 390` measure a desktop-sized transcript and say it was
+ *  fine — the one width a phone actually has was never exercised. */
 function transcript(layout: "bubble" | "flat", width: number) {
 	return (
-		<div className="gui-transcript" style={{ width: 620, padding: "12px 20px" }}>
+		<div className="gui-transcript" style={{ width: "100%", padding: "12px 20px" }}>
 			<div className="tr-root" data-message-layout={layout} style={{ ["--message-w" as string]: String(width) }}>
 				<div className="tr-row tr-row--assistant">
 					<div className="tr-gutter" />
@@ -69,6 +73,17 @@ const scenarios = {
 					const bubble = userProse.getBoundingClientRect();
 					return Math.round(row.right - bubble.right) <= 40;
 				})(),
+				// A phone transcript that can be panned sideways is broken before
+				// it is anything else. This holds at every `--width`, which is the
+				// point: the container used to be pinned at 620px, so the narrow
+				// case was never measured at all.
+				noHorizontalOverflow: (() => {
+					// Against the VIEWPORT, not against the element's own box: a
+					// container wider than the phone compares equal to itself and
+					// would report "no overflow" while the page scrolls sideways.
+					const box = body.querySelector<HTMLElement>(".gui-transcript")!;
+					return box.getBoundingClientRect().width <= window.innerWidth;
+				})(),
 			};
 		},
 		expect: {
@@ -78,6 +93,7 @@ const scenarios = {
 			// The bubble's right edge is the row's right edge. A capped body that
 			// keeps its track's start leaves the hole this asserts against.
 			userBubbleHugsRight: true,
+			noHorizontalOverflow: true,
 		},
 	},
 	"transcript-flat": {
@@ -101,11 +117,21 @@ const scenarios = {
 				// The layout is the MODEL's shape only: what the person typed stays
 				// a bubble in both modes.
 				userStillBubble: userStyles.paddingLeft !== "0px" && userStyles.backgroundColor !== "rgba(0, 0, 0, 0)",
+				// Flat drops the agent's surface, not the container's width: a
+				// phone still must not pan sideways.
+				noHorizontalOverflow: (() => {
+					// Against the VIEWPORT, not against the element's own box: a
+					// container wider than the phone compares equal to itself and
+					// would report "no overflow" while the page scrolls sideways.
+					const box = body.querySelector<HTMLElement>(".gui-transcript")!;
+					return box.getBoundingClientRect().width <= window.innerWidth;
+				})(),
 			};
 		},
 		expect: {
 			prose: { "box.h": { min: 16 } },
 			agentBody: { "box.w": { min: 100 } },
+			noHorizontalOverflow: true,
 			// Flat changes only the MODEL's shape. The person's own line keeps its
 			// bubble — measured, but until now not asserted, so a regression that
 			// flattened user text too would have looked like a correct screenshot.
