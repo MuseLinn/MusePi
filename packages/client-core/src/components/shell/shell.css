@@ -5757,6 +5757,19 @@
 	align-items: center;
 	gap: 6px;
 	padding-right: 6px;
+	/* Hidden until the row is actually swiped. It sits behind the row's own
+	 * content, and the row's background is a translucent card wash — so an
+	 * inactive pair showed THROUGH it on a phone, where the narrow row puts the
+	 * action buttons and the timestamp in the same place (the reported
+	 * overlapping "重命名 / 删除 / 3 条消息 / 1112 天前"). */
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out;
+}
+
+.ss-swipe-actions[data-open="true"] {
+	opacity: 1;
+	pointer-events: auto;
 }
 
 .ss-swipe-btn {

@@ -757,7 +757,7 @@ function SwipeableRow({
 
 	return (
 		<div className="ss-swipe">
-			<div className="ss-swipe-actions" aria-hidden={!open} inert={!open}>
+			<div className="ss-swipe-actions" data-open={open ? "true" : undefined} aria-hidden={!open} inert={!open}>
 				<button
 					type="button"
 					tabIndex={open ? 0 : -1}
