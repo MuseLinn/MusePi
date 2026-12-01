@@ -214,6 +214,106 @@ const stillForeground = await (async () => {
 })();
 record("a second back still exits, so the key is not hijacked", !stillForeground);
 
+// ── Deep link: the phone actually joins the host ───────────────────────────
+// `musepi://connect?link=...` is what a QR scan, a notification tap and a
+// shared link all land on, and it is the only path that proves the device can
+// reach a real host — the rest of this file only proves the app renders.
+// Skipped unless a daemon port is given, so the default run stays standalone.
+const DAEMON_PORT = Number(flag("--daemon-port", "0"));
+if (DAEMON_PORT > 0) {
+	const link = await (async () => {
+		const socket = new WebSocket(`ws://127.0.0.1:${DAEMON_PORT}`);
+		const pending = new Map();
+		let seq = 0;
+		socket.onmessage = event => {
+			const message = JSON.parse(String(event.data));
+			const waiter = pending.get(message.id);
+			if (!waiter) return;
+			pending.delete(message.id);
+			message.error ? waiter.reject(new Error(message.error.message)) : waiter.resolve(message.result);
+		};
+		await new Promise((resolve, reject) => {
+			socket.onopen = resolve;
+			socket.onerror = () => reject(new Error(`daemon not reachable on :${DAEMON_PORT}`));
+		});
+		const call = (method, params = {}) =>
+			new Promise((resolve, reject) => {
+				const id = ++seq;
+				pending.set(id, { resolve, reject });
+				socket.send(JSON.stringify({ id, method, params }));
+			});
+		const started = await call("collab.start", { mode: "workspace" });
+		socket.close();
+		return started.link;
+	})();
+
+	record("the daemon minted a share link", typeof link === "string" && link.startsWith("ws://"));
+	adb(
+		"shell",
+		"am",
+		"start",
+		"-a",
+		"android.intent.action.VIEW",
+		"-d",
+		`musepi://connect?link=${encodeURIComponent(link)}`,
+	);
+	await sleep(9000);
+
+	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
+	// `--remove` exits non-zero when no forward is registered, which is the
+	// normal case on a clean run; cleaning up must not end the verification.
+	adbSoft("forward", "--remove", "tcp:9222");
+	adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+
+	// The WebView's own state is the proof: a forged or stale link leaves the
+	// dot at `reconnecting`, which looks identical to a live session in a
+	// screenshot.
+	const state = await (async () => {
+		const targets = await (await fetch("http://127.0.0.1:9222/json")).json();
+		const target = targets.find(entry => entry.webSocketDebuggerUrl);
+		if (!target) return null;
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		let id = 0;
+		const pending = new Map();
+		socket.onmessage = event => {
+			const message = JSON.parse(String(event.data));
+			const waiter = pending.get(message.id);
+			if (waiter) {
+				pending.delete(message.id);
+				waiter(message);
+			}
+		};
+		await new Promise(resolve => {
+			socket.onopen = resolve;
+		});
+		const evaluate = expression =>
+			new Promise(resolve => {
+				const requestId = ++id;
+				pending.set(requestId, message => resolve(message.result?.result?.value));
+				socket.send(
+					JSON.stringify({
+						id: requestId,
+						method: "Runtime.evaluate",
+						params: { expression, returnByValue: true },
+					}),
+				);
+			});
+		const result = {
+			dot: await evaluate("document.querySelector('.sh-dot')?.className ?? ''"),
+			secure: await evaluate("window.isSecureContext === true"),
+			plaintextBanner: await evaluate("!!document.querySelector('[class*=plaintext]')"),
+		};
+		socket.close();
+		return result;
+	})();
+
+	record("the deep link lands the phone on a live session", /sh-dot-(workspace|live)/.test(state?.dot ?? ""), state?.dot);
+	// The link is `wss://`, so a browser without `crypto.subtle` would silently
+	// fall back to plaintext sealing and never join — the banner would say so.
+	record("the join is encrypted, not degraded", state?.secure === true && state?.plaintextBanner === false);
+	await adbSoft("forward", "--remove", "tcp:9222");
+}
+
 const failed = checks.filter(check => !check.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 console.log(`shots: ${SHOTS}`);

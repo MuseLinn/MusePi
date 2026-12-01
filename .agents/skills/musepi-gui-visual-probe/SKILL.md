@@ -183,6 +183,8 @@ curl -s http://127.0.0.1:9222/json    # 拿 webSocketDebuggerUrl
 
 **返回键的断言要成对**：「某层被关掉」和「之后仍能退出」缺一不可——只验前者，一个永远返回 `true` 的处理器也能通过。
 
+**接真宿主：`--daemon-port`。** `musepi://connect?link=...` 是扫码、通知点击、分享链接共同的落点，也是唯一能证明「这台设备真的连上了一台宿主」的路径——其余检查只能证明界面渲染了。带上 `--daemon-port <port>` 时脚本会起分享、发 intent、再用 devtools 读状态点：截图里 `Reconnecting…` 和已连接长得几乎一样，只有 `.sh-dot-workspace` 是证据。同时断言 `isSecureContext` 且无明文横幅，因为 `wss://` 链接在缺少 `crypto.subtle` 时会**静默降级成明文**，然后永远连不上。
+
 ## 收尾
 
 - 截图与测量是过程证据，默认写到 `.tmp/`，**不要提交**。
