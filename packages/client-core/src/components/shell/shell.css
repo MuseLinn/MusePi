@@ -4641,6 +4641,52 @@
 	font-weight: 600;
 }
 
+/* The room picker: chips under the heading, then one action. A room is a
+ * CHOICE of members, so it opens a picker instead of creating one blind, and
+ * the action stays disabled until the daemon's own minimum is met. */
+.ss-lane-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 4px 12px 8px;
+}
+
+.ss-lane-chip {
+	padding: 6px 10px;
+	border: 1px solid var(--border, rgb(0 0 0 / 12%));
+	border-radius: 999px;
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.ss-lane-chip--on {
+	border-color: transparent;
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	color: var(--accent);
+}
+
+.ss-lane-picker-create {
+	flex-basis: 100%;
+	min-height: 36px;
+	margin-top: 2px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: var(--accent);
+	color: var(--bg);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.ss-lane-picker-create:disabled {
+	background: color-mix(in oklab, var(--fg-muted) 18%, transparent);
+	color: var(--fg-muted);
+	cursor: default;
+}
+
 .ss-item-status {
 	flex: none;
 	display: inline-flex;

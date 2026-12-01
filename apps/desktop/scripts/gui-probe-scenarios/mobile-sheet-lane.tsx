@@ -52,6 +52,7 @@ const sheet = (identities = LANE): ReactNode => (
 			onOpenBot={() => {}}
 			onOpenGroup={() => {}}
 			onCreateBot={() => {}}
+			onCreateGroup={() => {}}
 			onDeleteBot={() => {}}
 			onDeleteGroup={() => {}}
 		/>
@@ -94,6 +95,10 @@ export default {
 				hasCreateAction: body.querySelector("[data-lane-action='create-bot']") !== null,
 				// …and to remove one it made by mistake. The control asks first.
 				hasDeleteAction: body.querySelector("[data-lane-delete='ask']") !== null,
+				// A room is a choice of members: the action must exist, and the
+				// picker must stay closed until pressed.
+				hasCreateGroupAction: body.querySelector("[data-lane-action='create-group']") !== null,
+				pickerClosedByDefault: body.querySelector("[data-lane-picker='group']") === null,
 				firstRowHeight: height,
 				sessionRowHeight: sessionHeight,
 			};
@@ -105,6 +110,8 @@ export default {
 			noDuplicateHeadings: true,
 			hasCreateAction: true,
 			hasDeleteAction: true,
+			hasCreateGroupAction: true,
+			pickerClosedByDefault: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

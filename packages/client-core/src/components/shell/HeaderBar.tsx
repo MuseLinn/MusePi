@@ -565,6 +565,24 @@ export function HeaderBar({
 					onDeleteGroup={groupId => {
 						void client.rpc("group.delete", { groupId }).catch(() => {});
 					}}
+					onCreateGroup={(name, memberIds) => {
+						setSheetOpen(false);
+						// The daemon validates the member list (two at minimum, and a
+						// room needs real bots), so this only names it and opens it.
+						const id =
+							name
+								.toLowerCase()
+								.replace(/[^a-z0-9._-]+/g, "-")
+								.replace(/^[.-]+|-+$/g, "")
+								.slice(0, 40) || "room";
+						void client
+							.rpc("group.upsert", { id, name, memberIds })
+							.then(() => client.rpc<{ sessionId?: string }>("group.open", { groupId: id }))
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {});
+					}}
 				/>
 			)}
 			{(mobile || narrow) && (

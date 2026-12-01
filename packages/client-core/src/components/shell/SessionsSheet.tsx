@@ -109,6 +109,7 @@ export function SessionsSheet({
 	onOpenBot,
 	onOpenGroup,
 	onCreateBot,
+	onCreateGroup,
 	onDeleteBot,
 	onDeleteGroup,
 }: {
@@ -134,12 +135,16 @@ export function SessionsSheet({
 	onOpenGroup?(groupId: string): void;
 	/** Create a bot from the phone. Absent when the host offers no lane. */
 	onCreateBot?(name: string): void;
+	/** Create a room from chosen members. A room needs at least two. */
+	onCreateGroup?(name: string, memberIds: readonly string[]): void;
 	/** Remove an identity. Absent when the host refuses guest deletion. */
 	onDeleteBot?(botId: string): void;
 	onDeleteGroup?(groupId: string): void;
 }): ReactNode {
 	/** The identity awaiting a second press before it is removed. */
 	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+	/** The room being assembled: member ids picked so far, or null when closed. */
+	const [picking, setPicking] = useState<readonly string[] | null>(null);
 	const [dragY, setDragY] = useState(0);
 	// True while a finger owns the card: the inline transition must stay off so
 	// the card tracks the finger exactly, and come back for the settle.
@@ -350,6 +355,9 @@ export function SessionsSheet({
 		/>
 	);
 
+	/** The bots a room can be built from. */
+	const bots = (laneIdentities ?? []).filter(identity => identity.kind === "bot");
+
 	/** The identities of one kind that no session row stands for. */
 	const orphansOf = (kind: "bot" | "group"): LaneIdentity[] =>
 		orphanIdentities(laneIdentities, filtered).filter(identity => identity.kind === kind);
@@ -515,9 +523,62 @@ export function SessionsSheet({
 					{/* A room's shared timeline is its own heading: it belongs to
 					 *  several bots at once, so filing it under one would hide it
 					 *  from the others. */}
-					{(lanes.group.length > 0 || orphansOf("group").length > 0) && (
-						<p className="ss-lane-title">{t("agents.groupsTitle")}</p>
+					{(lanes.group.length > 0 || orphansOf("group").length > 0 || onCreateGroup) && (
+						<p className="ss-lane-title">
+							<span>{t("agents.groupsTitle")}</span>
+							{/* A room is a choice of members, so the action opens a picker
+							 *  rather than creating one blind. */}
+							{onCreateGroup && bots.length >= 2 ? (
+								<button
+									type="button"
+									className="ss-lane-action"
+									data-lane-action="create-group"
+									onClick={() => setPicking(picking === null ? [] : null)}
+									aria-label={t("agents.groupsCreate")}
+									aria-expanded={picking !== null}
+									title={t("agents.groupsCreate")}
+								>
+									＋
+								</button>
+							) : null}
+						</p>
 					)}
+					{picking !== null && onCreateGroup ? (
+						<div className="ss-lane-picker" data-lane-picker="group">
+							{bots.map(bot => {
+								const picked = picking.includes(bot.id);
+								return (
+									<button
+										key={bot.id}
+										type="button"
+										className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
+										data-lane-chip={bot.id}
+										aria-pressed={picked}
+										onClick={() =>
+											setPicking(picked ? picking.filter(id => id !== bot.id) : [...picking, bot.id])
+										}
+									>
+										{bot.name}
+									</button>
+								);
+							})}
+							<button
+								type="button"
+								className="ss-lane-picker-create"
+								data-lane-picker-create="group"
+								// The daemon refuses a room of fewer than two, so the button
+								// says so before the press rather than after the error.
+								disabled={picking.length < 2}
+								onClick={() => {
+									const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
+									onCreateGroup(chosen.join("、"), picking);
+									setPicking(null);
+								}}
+							>
+								{picking.length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
+							</button>
+						</div>
+					) : null}
 					{lanes.group.map(session => renderRow(session))}
 					{orphanRows("group")}
 				</div>

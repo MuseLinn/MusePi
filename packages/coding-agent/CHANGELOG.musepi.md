@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机上可以建群聊了**：房间此前只能建了删除、不能新建——参考实现的手机应用可以在会话里开一个房间。现在「群聊」标题右侧有一个「＋」，点开变成成员胶囊列表：勾中的 bot 会高亮，底部按钮在少于两个时显示「群聊至少需要两个 bot」并保持禁用，凑够两个才真的创建并进入这个房间。群聊是一条共享时间线而不是某个 bot 的对话，所以它必须是选出来的，不能猜。
+  - EN: A room can be started from a phone. Rooms could be removed but never created there, while the reference's app opens one from the session list. The "Rooms" heading now carries a "+" that turns into a row of member chips: picked bots light up, the action at the bottom reads "a group needs at least two bots" and stays disabled until that minimum is met, and only then does it create the room and open it. A room is one shared timeline rather than one bot's conversation, so it has to be chosen rather than guessed.
+
 - **手机上也能删掉建错的 bot 和群聊了**：此前只能在手机上创建，删不掉——建错一个就得到桌面上处理。现在每条还没有对话的身份行尾部都有一个「✕」，点一下变成确认，再点才真的删除；只读链接在触达服务之前就被拒绝，而「这一轮还在跑」这类规则仍由 daemon 自己判断，手机与桌面不会给出不同答案。
   - EN: A bot or room made by mistake can be removed from the phone. Creation had arrived without deletion, so a typo meant going back to the desktop. Each identity row that has no conversation yet now carries a "✕" at its trailing edge: the first press asks, the second removes. A read-only link is refused before the service is touched, and rules like "a turn is still running" stay the daemon's own, so the phone and the desktop never disagree.
 
