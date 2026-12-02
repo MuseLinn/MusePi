@@ -136,6 +136,62 @@ const scenarios = {
 		},
 		expect: { floorOk: true },
 	},
+	// The session header: the strip every session opens on.
+	//
+	// This was a real blind spot. The touch sweep mounted the settings page and
+	// the tab bar, so the header's own controls were never measured — and the
+	// header is where a phone's back and menu buttons live. Reverting those to
+	// their old 40px left every scenario green, which is what this scenario
+	// exists to prevent.
+	"mobile-touch-header": {
+		rootClasses: ["sh-has-tabbar"],
+		async render(root: HTMLElement) {
+			await mount(
+				<header className="sh-header">
+					<button type="button" className="sh-btn sh-btn-icon" aria-label="back">
+						←
+					</button>
+					<span className="sh-title">Session</span>
+					<span className="sh-header-right">
+						<button type="button" className="sh-btn sh-btn-icon" aria-label="sessions">
+							▦
+						</button>
+						<button type="button" className="sh-btn sh-btn-icon" aria-label="new">
+							✎
+						</button>
+						<button type="button" className="sh-btn sh-btn-icon" aria-label="pane">
+							◫
+						</button>
+					</span>
+				</header>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 200));
+		},
+		async measure(body: ParentNode) {
+			const small = tooSmall(body);
+			const buttons = [...body.querySelectorAll<HTMLElement>(".sh-header .sh-btn-icon")];
+			const sizes = buttons.map(node => {
+				const rect = node.getBoundingClientRect();
+				return { w: Math.round(rect.width), h: Math.round(rect.height) };
+			});
+			return {
+				elements: { first: readElement(buttons[0] ?? null) },
+				controls: interactive(body).length,
+				// A header with no tools would pass "nothing is too small", so the
+				// count is part of the assertion.
+				headerButtons: buttons.length,
+				sizes,
+				tooSmall: small.length,
+				offenders: small,
+				floorOk: small.length === 0,
+			};
+		},
+		expect: {
+			headerButtons: { min: 4 },
+			floorOk: true,
+		},
+	},
 	// Landscape: the same settings page on a short, wide window.
 	//
 	// Portrait and landscape fail in opposite directions, so one scenario cannot
