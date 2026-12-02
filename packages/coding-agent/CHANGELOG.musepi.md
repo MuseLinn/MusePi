@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **新建 bot 的「确定」按钮不再永远是灰的**：上一个改动让新建直接打开身份表单，但那个表单的提交按钮是按「与已保存的身份有差异」来启用的——草稿没有可比的旧值，于是按钮永远不可点，新建流程实际上走不完。现在草稿只要有名字就能提交，编辑已有 bot 时仍然只在真的改过之后才启用。
+  - EN: The confirm button on a new bot's form is no longer permanently grey. The previous change opened the identity form directly for create, but that form enables its commit only when the fields differ from the stored identity — a draft has nothing to differ from, so the button never became clickable and creating could not finish. A draft now commits once it has a name; editing an existing bot still only enables after a real change.
+
 - **新建 bot 变成「先填好、再开始」，而不是只问一个名字**：此前的「新建」是一个只有名字的输入框，和「重命名」长得一模一样——模型、预设、目录、头像全都要建完之后再进设置改一遍，而参考实现是建的时候就把这个 bot 是什么定下来。现在「新建」直接打开身份表单：名字已经填好（按一次回车就建），其余留空也能建；保存后立刻进入它的对话，第一个 bot 还会自动成为主 bot。填到一半取消不会留下半个 bot。
   - EN: Creating a bot is now "fill it in, then start" rather than "type a name". The old create was a name-only input identical to rename, so model, preset, folder and face all needed a second trip through settings, while the reference settles what a bot is at the moment it is made. Create now opens the identity form with the name pre-filled (one Enter creates it) and everything else optional; saving opens the bot's conversation, and the first bot becomes the main one. Cancelling leaves nothing half-written.
 
