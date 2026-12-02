@@ -78,10 +78,21 @@ function applyScrollEdgeState(el: HTMLElement, options?: ScrollEdgeOptions): Scr
 		},
 		options,
 	);
-	el.dataset.topScroll = String(state.top);
-	el.dataset.bottomScroll = String(state.bottom);
-	el.dataset.leftScroll = String(state.left);
-	el.dataset.rightScroll = String(state.right);
+	// Write only what changed. These attributes drive CSS edge shadows, and the
+	// observer that feeds this runs on every subtree mutation — so a streaming
+	// reply measured 136 times wrote 544 attribute updates for a state that had
+	// not moved. Each write invalidates style for the element, and the reply is
+	// the tallest element on the page. Measured during streaming on a device:
+	// 466 attribute mutations per 7s window, all four per measurement.
+	const next = {
+		topScroll: String(state.top),
+		bottomScroll: String(state.bottom),
+		leftScroll: String(state.left),
+		rightScroll: String(state.right),
+	};
+	for (const [key, value] of Object.entries(next)) {
+		if (el.dataset[key] !== value) el.dataset[key] = value;
+	}
 	return state;
 }
 
