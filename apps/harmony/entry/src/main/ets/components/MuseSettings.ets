@@ -15,6 +15,7 @@ import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
+import { inkOn, readableOn } from '../common/contrast';
 
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
@@ -349,11 +350,7 @@ export struct MuseSettings {
 
 	/** Ink that stays readable on an arbitrary swatch (the check mark). */
 	private inkOn(hex: string): string {
-		const rgb = hex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6 ? '#1A171F' : '#FFFFFF';
+		return inkOn(hex);
 	}
 
 	/* ---- colour + type tokens ------------------------------------------- */
@@ -789,7 +786,11 @@ export struct MuseSettings {
 				Text(tile)
 					.fontSize(15)
 					.fontWeight(FontWeight.Bold)
-					.fontColor(this.accentColor())
+					// The glyph sits on its own low-alpha accent tile, so the
+					// plain accent measured 3.4:1 there. Darkened along the same
+					// hue instead of replaced with grey: the tile is what tells
+					// sections apart at a glance.
+					.fontColor(readableOn(this.accentColor(), this.themeDark ? '#0E0F12' : '#F6F4F1'))
 					.textAlign(TextAlign.Center)
 					.width(34)
 					.height(34)

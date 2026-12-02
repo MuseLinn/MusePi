@@ -309,7 +309,13 @@ export function App(): ReactNode {
 			<>
 				{/* key on the destination so every tab switch replays the enter
 				 * beat — without it the two screens swapped instantly. */}
-				<div className="sh-tab-scene" key={mobileTab}>
+				{/* `data-surface` here too: the disconnected screens are not inside
+				 *  `.sh-app` (that wrapper is the Session's), so every rule scoped
+				 *  to `.sh-app[data-surface="mobile"]` — the whole mobile surface
+				 *  ladder — silently skipped the connect screen. Measured on a
+				 *  HarmonyOS device: `.sh-app` count was 0 while the connect card
+				 *  was on screen. */}
+				<div className="sh-tab-scene" key={mobileTab} data-surface={mobileSurface ? "mobile" : undefined}>
 					{mobileTab === "settings" ? (
 						<div className="sh-tab-page">
 							{/* Saved computers work offline: `connect` is the same

@@ -17,6 +17,7 @@ import {
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
+import { inkOn } from '../common/contrast';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -1081,7 +1082,7 @@ struct Index {
 	sessionPane() {
 		Column() {
 			Row({ space: 8 }) {
-				Image($r('app.media.app_icon')).width(26).height(26).borderRadius(8)
+				Image($r('app.media.brand_32')).width(26).height(26)
 				Column({ space: 2 }) {
 					Text($r('app.string.app_name'))
 						.fontSize(15)
@@ -1444,11 +1445,7 @@ struct Index {
 	}
 
 	private inkOnAccent(): ResourceColor {
-		const rgb = this.accentHex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.58 ? '#1A171F' : '#FFFFFF';
+		return inkOn(this.accentHex);
 	}
 
 	/** The material mask follows the PAGE's scheme, not the system's: an app
@@ -1552,17 +1549,12 @@ struct Index {
 		return this.themeDark ? '#2A3140' : '#E2D9CB';
 	}
 
-	/** Ink on the accent-coloured action button. Picked by luminance so a light
-	 *  preset (jade, gold) keeps dark text and a dark one keeps white —
+	/** Ink on the accent-coloured action button, chosen by measured contrast so
+	 *  a light preset (jade, gold) keeps dark text and a dark one keeps white —
 	 *  hard-coding it by scheme inverted the label whenever the user changed
 	 *  accent without changing the theme. */
 	private sheetActionFg(): ResourceColor {
-		const rgb = this.accentHex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-		return luminance > 0.58 ? '#1A171F' : '#FFFFFF';
+		return inkOn(this.accentHex);
 	}
 
 	/* ---- connect-page palette (same tokens as the settings page) ------- */
@@ -1591,6 +1583,14 @@ struct Index {
 
 	private cardBg(): ResourceColor {
 		return this.themeDark ? '#17181C' : '#FFFFFF';
+	}
+
+	/** Base for the small chips that sit directly on the page (offline notice,
+	 *  the header's round affordance). A shadowless THIN material renders
+	 *  nothing over a flat page colour on the device this was measured on, so
+	 *  these surfaces carry their own tint and let the material add the rest. */
+	private chipBg(): ResourceColor {
+		return this.themeDark ? '#1C1D22' : '#EFEBE6';
 	}
 
 	private hairline(): ResourceColor {
@@ -2288,10 +2288,13 @@ struct Index {
 	connectRow() {
 		Column() {
 			Row({ space: 12 }) {
-				Image($r('app.media.app_icon'))
+				// The brand mark is a 1024px SVG with the master artwork embedded
+				// as a base64 PNG — ArkUI does not rasterise that, so the header
+				// drew nothing at all. This is the same artwork pre-rasterised at
+				// the size the header draws it.
+				Image($r('app.media.brand_42'))
 					.width(42)
 					.height(42)
-					.borderRadius(12)
 				Text($r('app.string.app_name'))
 					.fontSize(20)
 					.fontWeight(FontWeight.Bold)
@@ -2306,7 +2309,9 @@ struct Index {
 				.width(40)
 				.height(40)
 				.type(ButtonType.Circle)
-				.backgroundColor(this.apiLevel < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0F000000') : Color.Transparent)
+				// The settings affordance sits on the page, not on a card, so it
+				// needs a base of its own: the material alone paints nothing here.
+				.backgroundColor(this.chipBg())
 				.systemMaterial(this.surfaceMaterial())
 				.accessibilityText($r('app.string.connect_settings_a11y'))
 				.onClick(() => {
@@ -2314,6 +2319,9 @@ struct Index {
 				})
 			}
 			.width('100%')
+			// The mark is the first thing on the page; without this it sat flush
+			// against the window edge while every card below insets by 20.
+			.padding({ left: 20, right: 20 })
 
 			Scroll() {
 				Column({ space: 14 }) {
@@ -2366,7 +2374,7 @@ struct Index {
 							.width('100%')
 							.padding(12)
 							.borderRadius(10)
-							.backgroundColor(this.apiLevel < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0F000000') : Color.Transparent)
+							.backgroundColor(this.chipBg())
 							.systemMaterial(this.surfaceMaterial())
 						}
 						// Primary action: scanning is the main way in — one
@@ -2388,8 +2396,14 @@ struct Index {
 						.height(52)
 						.type(ButtonType.Normal)
 						.borderRadius(14)
-						.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-						.systemMaterial(this.accentMaterialStrong())
+						// A filled brand action, not glass. The immersive material
+						// tints by alpha over whatever is behind it — measured on
+						// device, a 45% accent tint over the light page produced a
+						// button indistinguishable from the page (the fill vanished
+						// entirely once the label was corrected to dark ink). Glass
+						// is for surfaces that float over content; the one primary
+						// action is the place where the accent is the surface.
+						.backgroundColor(this.tabSelectedColor())
 						.stateStyles({
 							pressed: {
 								.scale({ x: 0.97, y: 0.97 })
@@ -2465,10 +2479,9 @@ struct Index {
 			Column({ space: 0 }) {
 				ForEach(this.connectHosts, (row: ConnectHostRow) => {
 					Row({ space: 12 }) {
-						Image($r('app.media.app_icon'))
+						Image($r('app.media.brand_32'))
 							.width(28)
 							.height(28)
-							.borderRadius(8)
 						Column({ space: 2 }) {
 							Text(row.label)
 								.fontSize(16)
@@ -2505,7 +2518,7 @@ struct Index {
 			}
 			.width('100%')
 			.borderRadius(14)
-			.backgroundColor(this.apiLevel < 26 ? this.cardBg() : Color.Transparent)
+			.backgroundColor(this.cardBg())
 			.systemMaterial(this.surfaceMaterial())
 			.padding({ top: 2, bottom: 2 })
 		}
@@ -2525,7 +2538,7 @@ struct Index {
 		}
 		.width('100%')
 		.borderRadius(14)
-		.backgroundColor(this.apiLevel < 26 ? this.cardBg() : Color.Transparent)
+		.backgroundColor(this.cardBg())
 		.systemMaterial(this.surfaceMaterial())
 		.padding({ top: 2, bottom: 2 })
 	}
