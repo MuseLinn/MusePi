@@ -540,7 +540,11 @@ export function SessionsSheet({
 					{/* A room's shared timeline is its own heading: it belongs to
 					 *  several bots at once, so filing it under one would hide it
 					 *  from the others. */}
-					{(lanes.group.length > 0 || orphansOf("group").length > 0 || onCreateGroup) && (
+					{/* A heading with no action and no rows is a dead control: with
+					 *  fewer than two bots the "+" cannot open the picker, so the title
+					 *  promised something the sheet could not do. It appears only when
+					 *  there is a room to show or a room that could be made. */}
+					{(lanes.group.length > 0 || orphansOf("group").length > 0 || (onCreateGroup && bots.length >= 2)) && (
 						<p className="ss-lane-title">
 							<span>{t("agents.groupsTitle")}</span>
 							{/* A room is a choice of members, so the action opens a picker

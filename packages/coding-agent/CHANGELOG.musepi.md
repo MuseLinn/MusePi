@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **会话面板的最后一行不再被底部导航压住**：手机上那块悬浮导航是 `position: fixed`，而面板只给系统安全区留了距离，没给导航留——于是「群聊」这一节正好落在胶囊底下，半个字看不见，看着像渲染坏了。面板现在按样式表里早就写好的约定预留导航高度。顺带：「群聊」标题在没有可用动作时不再出现——少于两个 bot 时那个 ＋ 本来就点不了，标题却还在，读起来像个能点却点不动的东西。
+  - EN: The session sheet's last row is no longer covered by the bottom navigation. That pill is `position: fixed`, and the sheet reserved only the system safe area, not the pill — so the "group chats" section sat underneath it with half its text cut off, which reads as broken rendering. The sheet now reserves the bar's height, as the stylesheet's existing rule requires. The "group chats" heading also stops appearing when it has no usable action: with fewer than two bots its "+" could not open the picker, yet the heading still promised it could.
+
 - **新建 bot 的「确定」按钮不再永远是灰的**：上一个改动让新建直接打开身份表单，但那个表单的提交按钮是按「与已保存的身份有差异」来启用的——草稿没有可比的旧值，于是按钮永远不可点，新建流程实际上走不完。现在草稿只要有名字就能提交，编辑已有 bot 时仍然只在真的改过之后才启用。
   - EN: The confirm button on a new bot's form is no longer permanently grey. The previous change opened the identity form directly for create, but that form enables its commit only when the fields differ from the stored identity — a draft has nothing to differ from, so the button never became clickable and creating could not finish. A draft now commits once it has a name; editing an existing bot still only enables after a real change.
 

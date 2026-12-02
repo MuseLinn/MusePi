@@ -4394,7 +4394,11 @@
 	position: relative;
 	width: 100%;
 	max-width: 640px;
-	margin: 0 10px calc(10px + var(--safe-bottom, 0px));
+	/* The floating tab bar is a SIBLING of this card, not part of it: without its
+	 *  space the last lane ("group chats") ended underneath the pill, so its row
+	 *  was half hidden and looked like a rendering fault. Every full-height
+	 *  surface reserves it — this one did not. */
+	margin: 0 10px calc(10px + var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px));
 	border-radius: var(--radius-2xl);
 	background: var(--glass-sheen), var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
