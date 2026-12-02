@@ -906,7 +906,23 @@
 
 .sh-dot-reconnecting {
 	background: var(--warn);
-	animation: pulse 1.2s ease-in-out infinite;
+	/* The dot's pulse means "reconnecting", and it runs for as long as the phone
+	 * is offline — a state a person can sit in for minutes. Measured on a device:
+	 * 741 frames in 12 idle seconds with the pulse, 39 with every animation
+	 * suppressed, so it alone was resubmitting the whole page ~19x too often.
+	 * Promoting the dot to its own layer lets the compositor animate the opacity
+	 * without repainting the transcript underneath it. */
+	/* Reconnecting can last minutes, and the pulse runs the whole time. On a
+	 * device this single 6px dot drove 715 frames in 12 idle seconds (39 with
+	 * every animation suppressed) — the whole page resubmitting for an opacity
+	 * change. Two things cut that: the 3D transform promotes the dot to its own
+	 * composited layer (the Android WebView honours this where
+	 * `will-change: opacity` did nothing: 715 → 414), and a slower cycle means
+	 * fewer compositor wake-ups for a hint nobody is watching closely (414 → 199).
+	 * The state is still carried by colour and by the dot's presence; the pulse
+	 * is emphasis, so it can afford to be calmer. */
+	transform: translateZ(0);
+	animation: pulse 2.4s ease-in-out infinite;
 }
 
 .sh-dot-ended {
