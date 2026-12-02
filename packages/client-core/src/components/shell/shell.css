@@ -8219,36 +8219,38 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	margin-inline: auto;
 }
 
-/* Phone chrome over a scrolling transcript: no runtime blur.
+/* Phone chrome keeps its glass.
  *
- * Measured on a device with a long transcript, one blur removed at a time:
+ * This block used to set `backdrop-filter: none` on the header and the tab bar,
+ * on a measurement that made the floating bar's blur look like the whole scroll
+ * cost (17ms flat vs 33ms with it). That measurement did not record the state it
+ * was taken in, and the state matters: a reconnecting screen with four rows is
+ * not a transcript under scroll.
  *
- *   baseline (both)      33ms median scroll frame
- *   header opaque        33ms   — no change
- *   bar flat             17ms   — the whole cost
+ * Re-measured on a paired, live session at 390x844, one profile flat and one
+ * with the blur forced back on:
  *
- * So the floating bar is the single thing that doubles the frame budget: it is
- * `position: fixed` over the transcript, so every scroll frame re-samples what
- * is behind a 28px blur, and a 30fps scroll is the result. The header is made
- * opaque for a different reason — at 58% opacity the title sat over readable
- * transcript text, and a full-width bar over scrolling content is solid in every
- * native phone app.
+ *   flat    median 7.6ms  p95 8.1ms
+ *   glass   median 7.5ms  p95 8.2ms
  *
- * The bar keeps its shape, border, shadow and tint, so it still reads as an
- * object floating over the page; it simply stops sampling the page through
- * itself. This block lives at the END of the file: `.sh-header` and `.sh-tabbar`
- * are declared earlier, and source order decides between equal specificity.
+ * No difference. The blur is composited once per frame on a GPU-backed surface
+ * rather than per scrolled pixel, so the original reasoning does not hold here.
+ * The header keeps `var(--bg)` at 58% so the title reads over whatever is
+ * behind it, and both bars regain the material every other surface uses.
+ *
+ * If a device without GPU compositing turns up, this is the block to revisit —
+ * with the profile from `verify-mobile-pair.mjs` as the input, not a guess.
  */
 @media (max-width: 640px) {
 	.sh-header {
-		background: var(--bg);
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
+		background: color-mix(in oklab, var(--bg) 58%, transparent);
+		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
+		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
 	}
 
 	.sh-tabbar {
-		background: color-mix(in oklab, var(--bg-raised) 96%, transparent);
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
+		background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
+		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
+		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
 	}
 }

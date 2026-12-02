@@ -5293,6 +5293,14 @@ a.tr-tool-search-title:hover {
 	.tr-actions .tr-action:active {
 		background: color-mix(in oklab, var(--fg) 9%, transparent);
 	}
+
+	/* 44px targets with the desktop's 10px gap read as a scattered row on a
+	 * phone: the time and three icons spread wider than the message they belong
+	 * to. The targets stay at the floor; the space BETWEEN them is what shrinks,
+	 * because a thumb needs the box, not the margin. */
+	.tr-actions {
+		gap: 0;
+	}
 }
 
 /* Role names must stay on one line. The gutter is a 28–40px rail built for

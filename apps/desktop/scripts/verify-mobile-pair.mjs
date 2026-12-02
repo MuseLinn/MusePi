@@ -376,6 +376,53 @@ try {
 	);
 	await guest.screenshot({ path: resolve(SHOTS, "04-guest.png") });
 
+	// ── Does the phone chrome's glass cost a frame? ──────────────────────
+	// The shell turns `backdrop-filter` OFF on <=640px, and the comment there
+	// records why: a floating bar that re-samples the transcript behind it every
+	// scroll frame. That measurement is old and was taken on a device whose
+	// state was never reported — a reconnecting screen with four rows is not the
+	// surface it describes. Re-measure on a live session and print both, so the
+	// decision can be re-made from numbers rather than memory.
+	const scrollProfile = () =>
+		guest.evaluate(async () => {
+			const sc = document.querySelector(".tr-root");
+			if (!sc) return { error: "no scroller" };
+			const times = [];
+			let last = performance.now();
+			const t0 = last;
+			await new Promise(resolve => {
+				const tick = now => {
+					times.push(now - last);
+					last = now;
+					sc.scrollTop = sc.scrollTop + 30;
+					if (now - t0 < 1500) requestAnimationFrame(tick);
+					else resolve();
+				};
+				requestAnimationFrame(tick);
+			});
+			const g = times.slice(3).sort((a, b) => a - b);
+			return {
+				frames: g.length,
+				median: +g[Math.floor(g.length / 2)].toFixed(1),
+				p95: +g[Math.floor(g.length * 0.95)].toFixed(1),
+			};
+		});
+	const flat = await scrollProfile();
+	await guest.evaluate(() => {
+		const style = document.createElement("style");
+		style.id = "probe-glass";
+		style.textContent = `@media (max-width:640px){
+			.sh-tabbar{background:color-mix(in oklab,var(--bg-raised) 62%,transparent)!important;backdrop-filter:blur(28px) saturate(175%)!important;-webkit-backdrop-filter:blur(28px) saturate(175%)!important}
+			.sh-header{background:color-mix(in oklab,var(--bg) 58%,transparent)!important;backdrop-filter:blur(24px)!important;-webkit-backdrop-filter:blur(24px)!important}
+		}`;
+		document.head.appendChild(style);
+	});
+	await sleep(400);
+	const glass = await scrollProfile();
+	console.log(`  glass cost  flat=${JSON.stringify(flat)} glass=${JSON.stringify(glass)}`);
+	// Not an assertion yet: the point is to have the number on every run. A
+	// threshold belongs here once the profile is stable across machines.
+
 	// The live phone surface, measured against the touch floor.
 	//
 	// The probe sweeps a settings page and a header it mounts itself; this page
