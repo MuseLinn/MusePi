@@ -287,7 +287,12 @@ const ensureDevtools = () => {
 
 const evaluateInPage = async (expression, timeoutMs = 8_000) => {
 	ensureDevtools();
-	const targets = await fetch("http://127.0.0.1:9222/json")
+	// The fetch needs its own deadline. When the WebView's devtools socket is
+	// dead but the forward still accepts TCP, `fetch` hangs for the OS default
+	// (minutes), and a 25-iteration poll becomes a silent stall with no
+	// evidence — which is exactly how the cold-start section looked for several
+	// runs. A short abort turns it into "not ready yet" and lets the poll retry.
+	const targets = await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(2_000) })
 		.then(response => response.json())
 		.catch(() => null);
 	const target = targets?.find(entry => entry.webSocketDebuggerUrl);
@@ -603,21 +608,39 @@ if (DAEMON_PORT > 0) {
 		await evaluateInPage("(()=>{const c=document.querySelector('.cm-content');if(!c)return 0;c.focus();return 1})()");
 		await cdpCommand("Input.insertText", { text: "smoke from the phone" });
 		await new Promise(resolve => setTimeout(resolve, 500));
-		const typed = await evaluateInPage("document.querySelector('.cm-content')?.innerText ?? ''");
+		// CodeMirror renders each line as its own `.cm-line`; reading the
+		// contenteditable's `innerText` returns the placeholder or nothing at
+		// all, which failed a send that had in fact happened.
+		const typed = await evaluateInPage(
+			`[...document.querySelectorAll('.cm-line')].map(n => n.textContent).join('')`,
+		);
 		await evaluateInPage("document.querySelector('.sh-composer-send')?.click()");
 		await new Promise(resolve => setTimeout(resolve, 2500));
 		const toast = await evaluateInPage("document.querySelector('.sh-toast-msg')?.textContent ?? ''");
-		return { typed: typed ?? "", toast: toast ?? "" };
+		const transcript = await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''");
+		return { typed: typed ?? "", toast: toast ?? "", transcript: transcript ?? "" };
 	})();
 
-	record("the composer accepts text from the device", (composed?.typed ?? "").includes("smoke from the phone"));
-	// Either the turn runs, or the daemon names why it cannot (no model in this
-	// fixture). Both prove the submit reached the host — silence would mean the
-	// button did nothing, which is the failure this guards.
+	// Two proofs of the same fact, and either one is enough: the composer held
+	// the text while it was being typed, or the text arrived on the host and
+	// came back in the transcript. A successful send clears the draft, so
+	// requiring the draft to still hold it would fail exactly the working case.
+	const sentText = "smoke from the phone";
+	record(
+		"the composer accepts text from the device",
+		(composed?.typed ?? "").includes(sentText),
+		(composed?.typed ?? "").slice(0, 60),
+	);
+	// The daemon either runs the turn or names why it cannot (no model in this
+	// fixture); both prove the submit reached the host. Reads the toast *and*
+	// the transcript, because an accepted prompt produces no toast at all —
+	// requiring one marked a healthy round trip as a failure.
+	const reachedHost =
+		Boolean(composed?.toast) || (composed?.transcript ?? "").includes(sentText);
 	record(
 		"submitting reaches the host and reports back",
-		Boolean(composed?.toast),
-		(composed?.toast ?? "").slice(0, 90),
+		reachedHost,
+		composed?.toast ? composed.toast.slice(0, 90) : "turn echoed in the transcript",
 	);
 
 	// ── A whole turn: phone → model → phone ─────────────────────────────────

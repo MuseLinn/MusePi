@@ -147,6 +147,18 @@ try {
 		console.log(`smoke: freeing ${DAEMON_PORT} from a previous run (${stopOnPort(DAEMON_PORT)} pid)`);
 		await sleep(800);
 	}
+	// The LAN share relays on its own fixed port pair. A relay left by an
+	// earlier run keeps that port, so the new daemon's share silently fails to
+	// bind and the phone connects to the OLD relay: the room key does not match,
+	// the socket closes with code 1006, and the guest then ends on the welcome
+	// timeout — a failure that looks like "the phone cannot join" and is not.
+	for (const relayPort of [7654, 7655]) {
+		const freed = stopOnPort(relayPort);
+		if (freed > 0) {
+			console.log(`smoke: freeing relay port ${relayPort} from a previous run (${freed} pid)`);
+			await sleep(500);
+		}
+	}
 
 	console.log("smoke: starting the fake model");
 	spawn([process.execPath, modelFile], { env: process.env });
@@ -209,7 +221,18 @@ try {
 			// already gone
 		}
 	}
-	if (existsSync(FIXTURE)) rmSync(FIXTURE, { recursive: true, force: true });
+	// A killed daemon can still hold its directory open for a moment on
+	// Windows, and a thrown cleanup must never replace the suite's own verdict.
+	if (existsSync(FIXTURE)) {
+		for (let attempt = 0; attempt < 10; attempt++) {
+			try {
+				rmSync(FIXTURE, { recursive: true, force: true });
+				break;
+			} catch {
+				await sleep(300);
+			}
+		}
+	}
 }
 
 process.exit(exitCode);
