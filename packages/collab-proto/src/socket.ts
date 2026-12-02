@@ -35,13 +35,20 @@ function onlineHost(): {
 	addEventListener(type: "online", listener: () => void): void;
 	removeEventListener(type: "online", listener: () => void): void;
 } | null {
-	const host = (globalThis as { addEventListener?: unknown }).addEventListener;
-	if (typeof host !== "function") return null;
-	const candidate = globalThis as unknown as {
-		addEventListener(type: string, listener: () => void): void;
-		removeEventListener(type: string, listener: () => void): void;
+	// The global `window` is what a browser and every host install; read it
+	// through `globalThis` so no DOM type declaration is needed at compile time
+	// while the runtime object is still the one the platform provides.
+	const candidate = (globalThis as { window?: unknown }).window;
+	if (candidate === undefined || candidate === null) return null;
+	const host = candidate as {
+		addEventListener?: unknown;
+		removeEventListener?: unknown;
 	};
-	return candidate;
+	if (typeof host.addEventListener !== "function" || typeof host.removeEventListener !== "function") return null;
+	return host as {
+		addEventListener(type: "online", listener: () => void): void;
+		removeEventListener(type: "online", listener: () => void): void;
+	};
 }
 
 /** Relay contract: the room closed because its host dropped. */
