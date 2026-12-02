@@ -1725,6 +1725,51 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 100%;
 }
 
+/* Face + tint editor: one row, because they answer one question — how this bot
+   is told apart. The swatch is a native colour input, so it keeps the platform
+   picker instead of inventing a second palette to maintain. */
+.gui-bot-settings-face-row {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-bot-settings-face-row .gui-bot-settings-face {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-md);
+}
+
+.gui-bot-settings-color {
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 1px solid var(--border-secondary);
+	border-radius: var(--radius-md);
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-settings-clear {
+	flex-shrink: 0;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--text-tertiary);
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.gui-bot-settings-clear:hover,
+.gui-bot-settings-clear:focus-visible {
+	background: var(--surface-hover);
+	color: var(--text-secondary);
+}
+
 .gui-bot-settings-who {
 	display: flex;
 	min-width: 0;

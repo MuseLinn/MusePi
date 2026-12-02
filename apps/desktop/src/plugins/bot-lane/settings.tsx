@@ -137,6 +137,10 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	/** The identity's face. `avatar` is a short string the daemon stores and the
+	 *  lane renders (a built-in face id, or an image URL); `color` tints it. */
+	const [avatar, setAvatar] = useState(bot?.avatar ?? "");
+	const [color, setColor] = useState(bot?.color ?? "");
 	/** The routines that belong to this bot. Editing stays in the task center;
 	 *  pausing and running are the two facts a person acts on from here, and
 	 *  both ride the routes the task center already uses. */
@@ -166,6 +170,8 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
+		setAvatar(bot?.avatar ?? "");
+		setColor(bot?.color ?? "");
 		setHidden(bot?.hidden === true);
 		setPinned(bot?.pinned === true);
 	}, [bot]);
@@ -262,9 +268,11 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			name.trim() !== bot.name ||
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
-			(workspace.trim() || "") !== (bot.workspace ?? "")
+			(workspace.trim() || "") !== (bot.workspace ?? "") ||
+			(avatar.trim() || "") !== (bot.avatar ?? "") ||
+			(color.trim() || "") !== (bot.color ?? "")
 		);
-	}, [bot, name, model, preset, workspace]);
+	}, [bot, name, model, preset, workspace, avatar, color]);
 
 	/** How much of the memory budget is spent, and the gauge's tone at that
 	 *  share. Derived once from the file sizes so the row cannot disagree with
@@ -326,6 +334,8 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 				model: model.trim() || undefined,
 				preset: preset.trim() || undefined,
 				workspace: workspace.trim() || undefined,
+				avatar: avatar.trim() || undefined,
+				color: color.trim() || undefined,
 			});
 			onSaved?.(next);
 			onClose();
@@ -334,7 +344,7 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bot, busy, name, model, preset, workspace, onSaved, onClose]);
+	}, [rpc, bot, busy, name, model, preset, workspace, avatar, color, onSaved, onClose]);
 
 	/**
 	 * Flip one placement flag.
@@ -407,6 +417,44 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 						placeholder={t("agents.botsNamePlaceholder")}
 					/>
 				</label>
+
+				{/* Face and tint as one row: they are the same decision — how this
+				 *  bot is told apart at a glance — and the lane paints both from the
+				 *  identity, so an edit here shows up without any extra wiring. */}
+				<div className="gui-bot-settings-row">
+					<span className="gui-bot-settings-label">{t("agents.botsAvatar")}</span>
+					<div className="gui-bot-settings-face-row">
+						<span className="gui-bot-settings-face" style={color.trim() ? { color: color.trim() } : undefined}>
+							<AgentAvatar state="listening" size={40} seed={avatar.trim() || bot?.id || "bot"} />
+						</span>
+						<input
+							className="gui-bot-settings-input"
+							value={avatar}
+							onChange={event => setAvatar(event.target.value)}
+							maxLength={200}
+							placeholder={t("agents.botsNamePlaceholder")}
+						/>
+						<input
+							className="gui-bot-settings-color"
+							type="color"
+							aria-label={t("agents.botsColor")}
+							value={color.trim() || "#6b7280"}
+							onChange={event => setColor(event.target.value)}
+						/>
+						{avatar.trim() || color.trim() ? (
+							<button
+								type="button"
+								className="gui-bot-settings-clear"
+								onClick={() => {
+									setAvatar("");
+									setColor("");
+								}}
+							>
+								{t("agents.botsAvatarClear")}
+							</button>
+						) : null}
+					</div>
+				</div>
 
 				<label className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>

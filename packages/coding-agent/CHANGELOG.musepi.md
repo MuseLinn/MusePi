@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **bot 终于可以换一张脸了**：身份里一直有 `avatar` 与 `color` 两个字段，`bot.upsert` 也一直接受它们，但**没有任何界面把它们写进去，也没有任何地方读出来**——bot 的脸始终是 `id` 推出来的那一张，于是「换个头像」这件事在界面上根本不存在。现在 bot 设置里多了一行「头像」：填一个脸的名字、选一个颜色，左侧立即显示改后的样子；清空即回到按 id 生成的原脸。列表磁贴、列表行、置顶区、群聊成员头像走的是同一条规则，所以改一处，到处都对。
+  - EN: A bot can change its face. The identity has carried `avatar` and `color` all along and `bot.upsert` always accepted them, but nothing wrote them and nothing read them — a bot's face was always the one derived from its `id`, so "change the avatar" did not exist in the interface at all. Bot settings now has an Avatar row: name a face, pick a colour, and the preview updates immediately; clearing it returns to the id-derived face. Tiles, rows, the pinned zone and room member stacks all read the same rule, so one edit shows up everywhere.
+
 - **手机断线时终于能说清「为什么断」**：此前客端进入 `ended` 后，界面上只剩状态点和一条无法追溯的文案，结束原因本身只存在于一条 i18n 字符串里——真机上只能看到一个 `sh-dot-ended`，判断不了是 welcome 超时、快照没传完，还是 socket 根本没建起来。现在客端在 socket 关闭与自身结束时各打一条 debug 日志（传输层原始原因、当前阶段、聚焦会话），设备验证脚本在失败时把它们贴进检查详情，一条 `adb logcat -d | grep "collab:"` 就能拿到答案。
   - EN: A phone that drops can now say why. Once the guest entered `ended` the screen kept only a status dot and an untraceable line, while the reason itself lived in one i18n string — on a device all a run could report was `sh-dot-ended`, with no way to tell a welcome timeout from an unfinished snapshot or a socket that never opened. The guest now logs the transport's own close reason and its own end (phase and focused session) at debug level, and the device suite quotes them in a failing check, so `adb logcat -d | grep "collab:"` is the answer.
 
