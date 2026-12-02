@@ -471,6 +471,15 @@ export class GuestClient {
 	#handleClose(reason: string, willReconnect: boolean): void {
 		this.#clearSnapshotProgressTimer();
 		if (this.#phase === "ended") return;
+		// The transport's own reason, before translation: a cold start that
+		// ends is usually a socket that never opened or a relay that dropped
+		// the first frame, and both show up only here. One STRING, not an
+		// object — Capacitor's console bridge stringifies arguments, so an
+		// object arrives on the device as `[object Object]` and the reason is
+		// lost exactly where it is needed.
+		console.debug(
+			`collab: socket closed reason=${reason} willReconnect=${willReconnect} phase=${this.#phase} focused=${this.#focusedSessionId ?? "none"}`,
+		);
 		if (willReconnect) {
 			this.#phase = "reconnecting";
 			this.#commit();
@@ -494,6 +503,15 @@ export class GuestClient {
 
 	#end(reason: string): void {
 		if (this.#phase === "ended") return;
+		// A guest that ends is the one thing a device run cannot otherwise see:
+		// the shell simply stops rendering the transcript, and the reason lives
+		// only in an i18n string. One line here is what turns "the phone was
+		// blank" into "the snapshot never finished". Debug-level, so a normal
+		// session stays quiet, and a single STRING because Capacitor's console
+		// bridge flattens objects to `[object Object]`.
+		console.debug(
+			`collab: ended reason=${reason} phase=${this.#phase} focused=${this.#focusedSessionId ?? "none"} welcomed=${this.#welcomed}`,
+		);
 		this.#clearWelcomeTimer();
 		this.#clearSnapshotProgressTimer();
 		this.#phase = "ended";

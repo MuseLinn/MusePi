@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **手机断线时终于能说清「为什么断」**：此前客端进入 `ended` 后，界面上只剩状态点和一条无法追溯的文案，结束原因本身只存在于一条 i18n 字符串里——真机上只能看到一个 `sh-dot-ended`，判断不了是 welcome 超时、快照没传完，还是 socket 根本没建起来。现在客端在 socket 关闭与自身结束时各打一条 debug 日志（传输层原始原因、当前阶段、聚焦会话），设备验证脚本在失败时把它们贴进检查详情，一条 `adb logcat -d | grep "collab:"` 就能拿到答案。
+  - EN: A phone that drops can now say why. Once the guest entered `ended` the screen kept only a status dot and an untraceable line, while the reason itself lived in one i18n string — on a device all a run could report was `sh-dot-ended`, with no way to tell a welcome timeout from an unfinished snapshot or a socket that never opened. The guest now logs the transport's own close reason and its own end (phase and focused session) at debug level, and the device suite quotes them in a failing check, so `adb logcat -d | grep "collab:"` is the answer.
+
 - **手机上的返回键不再在配对途中把人踢出应用**：展开的配对码/链接表单此前不算一层，所以第一次返回关掉键盘后，第二次直接退出到桌面——正在输入配对码的人就这样被丢出应用。现在返回先收起表单，再按才退出。
   - EN: The back key no longer throws you out of the app mid-pairing. An expanded pair-code or link form was not a layer, so the first press dismissed the keyboard and the next one exited to the home screen — anyone typing a code was simply dropped. Back now closes the form first, and a second press still exits.
 
