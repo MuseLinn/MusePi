@@ -43,6 +43,8 @@ const SHOTS = flag("--shots", ".tmp/smoke-android");
 const MODEL_PORT = Number(flag("--model-port", "9588"));
 const DAEMON_PORT = Number(flag("--daemon-port", "9361"));
 const FIXTURE = resolve(REPO_ROOT, ".tmp/smoke-android-fixture");
+/** Rebuild and install the app before running, so the suite tests THIS tree. */
+const INSTALL = args.includes("--install");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -69,6 +71,24 @@ async function portOpen(port) {
  * legitimate way to check something, and failing here would break that. What
  * must not happen is reading a stale screenshot as evidence about new code.
  */
+/**
+ * Run a preflight step, showing its output only when it fails.
+ *
+ * `inherit` on a gradle build buries the suite's verdict under hundreds of
+ * UP-TO-DATE lines; `ignore` loses the reason a failure happened. Capturing
+ * both and replaying them on a non-zero exit gives one readable run and a
+ * diagnosable failure.
+ */
+function runQuiet(label, command) {
+	console.log(label);
+	const result = Bun.spawnSync(command, { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" });
+	if ((result.exitCode ?? 1) === 0) return;
+	const output = `${result.stdout?.toString() ?? ""}${result.stderr?.toString() ?? ""}`.trim();
+	console.error(`${label} failed (exit ${result.exitCode ?? "?"})`);
+	if (output) console.error(output.split("\n").slice(-40).join("\n"));
+	throw new Error(`${label} failed`);
+}
+
 function reportBundleAge() {
 	const assetDir = resolve(REPO_ROOT, "apps/mobile/android/app/src/main/assets/public");
 	let assetMtime = 0;
@@ -107,7 +127,7 @@ function reportBundleAge() {
 	const ageMinutes = Math.round((assetMtime - installedAtMs) / 60_000);
 	if (assetMtime > installedAtMs + 60_000) {
 		console.log(
-			`smoke: WARNING the installed APK is ${ageMinutes} min older than apps/mobile/android/app/src/main/assets/public — screenshots describe the OLD build. Re-run apps/mobile/android:run to test this tree.`,
+			`smoke: WARNING the installed APK is ${ageMinutes} min older than apps/mobile/android/app/src/main/assets/public — screenshots describe the OLD build. Re-run with --install to test this tree.`,
 		);
 	} else {
 		console.log("smoke: installed APK is at least as new as the shipped assets");
@@ -214,12 +234,20 @@ try {
 		}
 	}
 
-	// The suite tests whatever APK is already on the device, and never installs
-	// one. That cost a wrong verdict: an emulator ran a bundle built before a
-	// CSS fix, a screenshot looked broken, and the fix was blamed while the
-	// device was simply old. Report the device's install time against the
-	// shipped asset directory so "the screen is wrong" can be told apart from
-	// "the screen is stale".
+	// The suite drives whatever APK is on the device. Without `--install` that
+	// can be an older build, which already produced one wrong verdict: a
+	// screenshot looked broken, the fix was blamed, and the emulator was simply
+	// running a bundle from hours earlier. With `--install` the app is rebuilt
+	// from this tree first, so the asserted behaviour and the observed pixels
+	// are the same code.
+	if (INSTALL) {
+		// Each step is quiet unless it fails, then its whole log is printed. The
+		// gradle output is a few hundred lines of "UP-TO-DATE" and the suite's own
+		// checks are what this run is here to show; a step that fails is the one
+		// case where its log matters.
+		runQuiet("smoke: building the app", ["bun", "run", "--cwd", "apps/mobile", "build:android:debug"]);
+		runQuiet("smoke: installing the app", ["bun", "run", "--cwd", "apps/mobile", "android:install"]);
+	}
 	reportBundleAge();
 
 	console.log("smoke: starting the fake model");
