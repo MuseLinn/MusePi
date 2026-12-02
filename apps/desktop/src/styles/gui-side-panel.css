@@ -2854,7 +2854,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-intro-input {
 	min-width: 0;
 	flex: 1;
-	height: 32px;
+	/* 40 rather than 32: this is the one field on a brand-new bot's screen, and
+	 * on a phone it is the first thing a person touches. 32 matched the small
+	 * button beside it and left both under the floor; 40 keeps the pair aligned
+	 * and clears it. */
+	height: 40px;
 	padding: 0 10px;
 	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
 	border-radius: var(--radius-md);
