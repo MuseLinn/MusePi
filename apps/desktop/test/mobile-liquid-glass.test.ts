@@ -51,7 +51,7 @@ describe("the mobile entry loads the shared liquid-glass material", () => {
 
 		const material = await read();
 		// @guard: revert packages/client-core/src/mobile.tsx:6 |
-		// @guard: test the mobile entry cannot drop the shared material sheet
+		// @guard: test paints the pane and its fallback from the real mobile import graph
 		expect(material.background).not.toBe("rgba(0, 0, 0, 0)");
 		expect(material.isolation).toBe("isolate");
 		expect(material.shadow).toContain("18px");

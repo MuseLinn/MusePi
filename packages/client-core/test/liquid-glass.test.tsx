@@ -29,7 +29,7 @@ describe("liquid-glass runtime", () => {
 		await new Promise(resolve => setTimeout(resolve, 20));
 
 		// @guard: revert packages/client-core/src/lib/liquid-glass.ts:362 | if (node instanceof HTMLElement && false && !panes.has(node)) {
-		// @guard: test a directly mounted pane receives its warp and frost layers
+		// @guard: test arms a pane that is itself the newly mounted node
 		expect(pane.querySelectorAll(".gui-liquid-glass-warp").length).toBe(1);
 		expect(pane.querySelectorAll(".gui-liquid-glass-frost").length).toBe(1);
 	});
