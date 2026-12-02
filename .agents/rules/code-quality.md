@@ -14,6 +14,17 @@ Load for TypeScript, Bun, shared utilities, logging, and TUI rendering work.
 - Model prompts live in static `.md` files with Handlebars for dynamic content. Import with `with { type: "text" }`; never assemble prompts in code.
 - New built-in capabilities follow the seam contract in `.agents/rules/architecture.md` (six fields, inspection anchor, overlay-controlled default).
 
+## Naming and module boundaries
+
+A file's name states its one responsibility, and the exported names derive from it. These are checked by review, not by a script.
+
+- **A module whose only export is a hook is named `use-<domain>.ts`.** `use-connection.ts` → `useConnection`, one file, one hook, nothing else.
+- **A module that mixes a hook with data may keep its domain name**, and that is the common case (`theme.ts`, `tts.ts`, `connection-health.ts`). Splitting those is churn unless the hook is the module's only reason to exist; what must not happen is a `use-`-named file that also exports constants, because then the name stops predicting the contents. The rule is about the name telling the truth, not about forcing a split.
+- **One domain per module, named for the domain not the technique.** `scene-morph`, `connection-health`, `session-archive` are domains; `helpers`, `utils`, `misc`, `common` are not names, they are deferrals. If a module needs "and" to describe it, it is two modules.
+- **`lib/` holds reusable primitives, `components/` holds render.** A primitive never imports a component. Cross-cutting state goes in a hook or a store, never in a component that other components reach into.
+- **Name the shape, not the history.** `GuestCreds`, not `Creds`; `collabLink`, not `link` when a second link kind exists in the same scope. A rename that only shortens is not an improvement.
+- **Prop names state the receiver's question**, and callbacks read `on<Event>` (`onSelectSession`, `onLeave`). A boolean prop is `is`/`has`/`can`, never a bare noun.
+
 ## Central utilities
 
 Before writing a helper, search `packages/coding-agent/src/utils/`, `@musepi/pi-utils`, `@musepi/pi-tui`, and adjacent domain modules. Extend the central owner rather than forking behavior.

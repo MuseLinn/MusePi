@@ -275,6 +275,7 @@ const cdpCommand = async (method, params = {}, timeoutMs = 8_000) => {
  * makes the poll recover instead of waiting for nothing.
  */
 let forwardedPid = "";
+let devtoolsReadyAt = 0;
 const ensureDevtools = () => {
 	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
 	if (!pid) return false;
@@ -282,11 +283,20 @@ const ensureDevtools = () => {
 	adbSoft("forward", "--remove", "tcp:9222");
 	adbSoft("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
 	forwardedPid = pid;
+	// The forward exists the moment `adb forward` returns, but the WebView
+	// answers `GET /json` only after re-establishing its inspector socket.
+	// Measured: the request right after a fresh forward was connection-reset,
+	// the next one 200. Without this wait the first reads of a run all fail
+	// while the page is perfectly healthy — which read as "the tab bar never
+	// rendered" on a build that rendered it fine.
+	devtoolsReadyAt = Date.now() + 1_500;
 	return true;
 };
 
 const evaluateInPage = async (expression, timeoutMs = 8_000) => {
 	ensureDevtools();
+	const settle = devtoolsReadyAt - Date.now();
+	if (settle > 0) await sleep(settle);
 	// The fetch needs its own deadline. When the WebView's devtools socket is
 	// dead but the forward still accepts TCP, `fetch` hangs for the OS default
 	// (minutes), and a 25-iteration poll becomes a silent stall with no
