@@ -412,7 +412,8 @@ record("a second back still exits, so the key is not hijacked", !stillForeground
 /** Read the app's state point and transcript through devtools. */
 const readStatePoint = async () => {
 	const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
-	if (dot === null) return null;
+	// Absent means "not rendered yet" — see the same guard in readDeepLinkState.
+	if (!dot) return null;
 	const transcript = await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''");
 	return { dot, transcript: transcript ?? "" };
 };
@@ -472,7 +473,12 @@ if (DAEMON_PORT > 0) {
 	// connecting states, then record what it landed on.
 	const readDeepLinkState = async () => {
 		const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
-		if (dot === null) return null;
+		// An ABSENT dot is "not ready yet", not "ready and not live". The
+		// expression returns "" when the element is missing, so returning null
+		// only on `=== null` never fired: the poll took {} as a settled answer,
+		// matched none of the connecting phases, and broke out on the first
+		// iteration — failing a join that was still rendering.
+		if (!dot || dot === null) return null;
 		const secure = await evaluateInPage("window.isSecureContext === true");
 		const plaintextBanner = await evaluateInPage("!!document.querySelector('[class*=plaintext]')");
 		return { dot, secure, plaintextBanner };
@@ -509,12 +515,24 @@ if (DAEMON_PORT > 0) {
 		"-d",
 		`musepi://connect?link=${encodeURIComponent(link)}`,
 	);
-	await sleep(11_000);
+	await sleep(6000);
 
-	const coldPid = adbSoft("shell", "pidof", PACKAGE).trim();
-	adbSoft("forward", "--remove", "tcp:9222");
-	adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${coldPid}`);
-	const coldState = { dot: await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''") };
+	// Poll, for the same reason as every other check here: a cold start has to
+	// boot the page, read the stashed intent and settle, and 11 fixed seconds
+	// measured short often enough that the run looked broken while the app was
+	// already on the session.
+	let coldState = { dot: "" };
+	for (let attempt = 0; attempt < 20; attempt++) {
+		const coldPid = adbSoft("shell", "pidof", PACKAGE).trim();
+		if (coldPid) {
+			adbSoft("forward", "--remove", "tcp:9222");
+			adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${coldPid}`);
+			const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
+			if (dot) coldState = { dot };
+			if (/sh-dot-(workspace|live)/.test(coldState.dot)) break;
+		}
+		await sleep(1500);
+	}
 	record(
 		"a cold start from the link still joins",
 		/sh-dot-(workspace|live)/.test(coldState?.dot ?? ""),
