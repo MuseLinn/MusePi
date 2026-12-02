@@ -253,7 +253,10 @@ function MobileComputers({
 							</span>
 							<span className="sh-mobile-computer-copy">
 								<span className="sh-mobile-computer-name">
-									{host.label}
+									{/* The label needs its own box: truncation belongs to the text,
+									 *  not to the row, or the badge beside it is what gets
+									 *  clipped when space runs out. */}
+									<span className="sh-mobile-computer-label">{host.label}</span>
 									{isCurrent && <span className="sh-mobile-computer-cur">{t("settings.current")}</span>}
 								</span>
 								{address !== "" && <span className="sh-mobile-computer-addr">{addressLabel(address)}</span>}

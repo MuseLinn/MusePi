@@ -622,7 +622,15 @@ export class CollabHost {
 			this.#socket?.send({ t: "error", message: failReason ?? `Cannot stream session ${sessionId} live` }, fromPeer);
 			return;
 		}
-		this.#ctx.session.emitNotice("info", `Collab focus switched to session ${sessionId}`, "collab");
+		// The host's own notice names the session the way its owner does. A raw id
+		// told the desktop user nothing, and the guest saw it as a toast: a UUID in
+		// the middle of the screen is noise, not status.
+		const switchedName = this.#ctx.sessionManager.getSessionName()?.trim();
+		this.#ctx.session.emitNotice(
+			"info",
+			switchedName ? `Collab focus switched to "${switchedName}"` : "Collab focus switched to another session",
+			"collab",
+		);
 		// Re-welcome every guest onto the focused session's transcript.
 		for (const [peerId, peer] of this.#peers) {
 			this.#sendWelcome(peerId, peer.canWrite);

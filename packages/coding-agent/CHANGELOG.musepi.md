@@ -273,6 +273,12 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **远控切换会话时，提示里不再出现一串机器编号**：手机上收到过「Collab focus switched to session 01a234e4-ecac-70dc-8fd7-8719599229e2」——那串 UUID 对宿主的人同样是噪声，既不是标题也不是它记得的名字。现在提示用这个会话自己的名字；取不到名字时说「另一个会话」，而不是退回编号。
+  - EN: Switching a shared session no longer shows a machine id. A phone received "Collab focus switched to session 01a234e4-ecac-70dc-8fd7-8719599229e2" — a UUID is noise for the host's own user too, being neither the title nor any name they would recognise. The notice uses the session's own name now, and says "another session" when there is no name rather than falling back to the id.
+
+- **设置里表示「当前电脑」的徽章不再被挤没**：那一行是「名字 / 当前 / 操作按钮」横向排布，而行容器整体裁切溢出，于是空间不够时先被裁掉的是最后那个子元素——徽章。窄屏实测它被盖住了 99%，只剩一点边。现在名字自己负责省略，徽章保住宽度。
+  - EN: The "current" badge next to a saved computer no longer gets squeezed out of existence. That row lays out name, badge and actions horizontally under `overflow: hidden`, so when space ran short the LAST child was clipped — the badge. Measured on a narrow screen it was 99% covered, leaving a sliver. The name now carries its own ellipsis box and the badge keeps its width.
+
 - **窄屏设置里「语言」不再竖排成两行**：320px 宽时，右边的语言切换需要自己的宽度，而左边的标签没有声明不可压缩，于是「语言」被挤成每行一个字，看起来像一个竖写的词。标签现在保住自己那一行，切换控件让位——这是任何设置了标签与控件并排的地方共用的规则。
   - EN: "Language" no longer stacks vertically in a narrow window. At 320px the switch beside it claimed the width it needed while the label declared no shrink, so the two-character label broke into one character per line and read as a vertical word. The label now keeps its line and the control yields — a rule that applies to every row with a label beside a control.
 
