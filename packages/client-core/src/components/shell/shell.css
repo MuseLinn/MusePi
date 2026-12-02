@@ -1840,6 +1840,25 @@
 	box-shadow: var(--shadow-overlay);
 }
 
+/* The transient banners (connecting / joining / reconnecting) are a short
+ * phrase, so the base rule keeps them centred at the top. On a phone that
+ * centred strip lands directly on the session title — measured on an emulator:
+ * "Reconnecting…" sat across the word "Session" and the header's own tools.
+ * The ended banner already docks above the tab bar for the same reason; these
+ * do too, which also puts them in thumb reach instead of under the status bar. */
+.sh-has-tabbar .sh-banner:not(.sh-banner--ended) {
+	top: auto;
+	left: 12px;
+	right: 12px;
+	bottom: calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 96px) + 8px);
+	transform: none;
+	max-width: none;
+	justify-content: flex-start;
+	padding: 8px 12px;
+	border-radius: var(--radius-2xl);
+	font-size: var(--ui-font-size-sm);
+}
+
 .sh-banner--ended .sh-banner-dot {
 	background: var(--err);
 	animation: none;
