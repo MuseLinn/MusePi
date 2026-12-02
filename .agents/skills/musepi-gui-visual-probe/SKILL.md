@@ -224,6 +224,14 @@ bun apps/desktop/scripts/smoke-mobile-android.mjs --shots .tmp/smoke-android
 
 它自己清端口、建一次性 `agent/` + `daemon/`、起假模型、轮询等 daemon 就绪、跑套件、`finally` 里全清掉。**手工复现时也走这个**——否则排查的是环境噪声。
 
+**CDP 的 `Network.emulateNetworkConditions` 不会断开已建立的 WebSocket。** 想用它模拟"断网再恢复"是无效的：页面全程显示 `workspace`，`collab:` 一行日志都不出。要真的断，只能在设备上开飞行模式（见下），或者停掉 relay 进程。
+
+**`adb forward` 绑定的是进程 pid。** 应用被 `force-stop` 后重新拉起，旧的 `localabstract:webview_devtools_remote_<旧pid>` 仍然接受 TCP 连接但永不回包，于是每次 DOM 读取都等满超时——25 次轮询就是几分钟的静默。正确做法是每次读取前 `pidof` 比对，pid 变了就重建转发。
+
+**devtools 的 `fetch` 必须自带超时。** WebView 在内存压力下会让 `/json` 挂在半空（连 `/json/version` 也返回空），`fetch` 默认等系统超时。`AbortSignal.timeout(2_000)` 把"挂住"变成"下一轮再试"。
+
+**relay 的 7654/7655 也要清。** 套件只清 daemon 端口是不够的：上一轮遗留的 relay 占着这对端口时，新 daemon 的 share 静默绑定失败，手机连进**旧房间**，表现为 `connection lost (code 1006)` 之后 `Your computer didn't respond in time`。这看起来完全像"手机连不上宿主"，实际是端口没释放。
+
 **客端结束原因要看 logcat。** 状态点只会停在 `sh-dot-ended`，原因原本只存在于一条 i18n 文案里。`client.ts` 现在在 `#handleClose` / `#end` 各打一条 `console.debug("collab: …")`，Capacitor 会把它镜像进 logcat；套件在 `ended` 时自动把最后两条贴到失败详情里：
 
 ```bash
