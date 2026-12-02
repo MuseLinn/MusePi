@@ -225,8 +225,15 @@ try {
 	stage("render");
 	await entry.render(root);
 	stage("rendered");
-	// Point 2: the app owns data-theme and rewrites it on mount.
+	// Point 2: the app owns data-theme and rewrites it on mount. BOTH knobs are
+	// re-asserted: tokens.css matches the light palette on EITHER one, and the
+	// theme module resolves "system" against the headless browser's own light
+	// preference. Setting only [data-theme] left [data-color-scheme=light]
+	// behind, so a "dark" run measured the light palette and reported a contrast
+	// failure that existed only inside this harness.
 	document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
+	document.documentElement.setAttribute("data-color-scheme", ${JSON.stringify(theme)});
+	document.documentElement.style.colorScheme = ${JSON.stringify(theme)};
 	document.documentElement.setAttribute("data-platform", ${JSON.stringify(process.platform)});
 	await new Promise(r => setTimeout(r, 250));
 	stage("measure");
@@ -349,8 +356,22 @@ function checkExpectations(
 				continue;
 			}
 			// A plain value: compare structurally, since arrays and objects are the
-			// point here (a list of calls, the parameters each one carried).
+			// point here (a list of calls, the parameters each one carried). A
+			// measured number may also be asserted as a bound — a stage height is
+			// "at least readable", not one exact pixel that a font change breaks.
 			const got = measured[key];
+			const isBound =
+				typeof spec === "object" && spec !== null && !Array.isArray(spec) && ("max" in spec || "min" in spec);
+			if (isBound) {
+				if (typeof got !== "number") {
+					failures.push(`${key}: not a number (${JSON.stringify(got)})`);
+					continue;
+				}
+				const bound = spec as { max?: number; min?: number };
+				if (bound.max !== undefined && got > bound.max) failures.push(`${key}: ${got} exceeds ${bound.max}`);
+				if (bound.min !== undefined && got < bound.min) failures.push(`${key}: ${got} below ${bound.min}`);
+				continue;
+			}
 			const ok =
 				typeof spec === "object" && spec !== null ? JSON.stringify(got) === JSON.stringify(spec) : got === spec;
 			if (!ok) failures.push(`${key}: expected ${JSON.stringify(spec)}, got ${JSON.stringify(got)}`);

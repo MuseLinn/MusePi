@@ -1184,6 +1184,9 @@ describe("BotSettingsDialog", () => {
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([
 			t("agents.botsFieldName"),
+			// The face: a grid of preset cards rather than a typed id, so it gets
+			// a label of its own above them.
+			t("agents.botsAvatar"),
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),

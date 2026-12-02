@@ -65,6 +65,8 @@ export const agents = {
 	"agents.botsSettingsSub": "Bot",
 	"agents.botsAvatar": "Avatar",
 	"agents.botsAvatarClear": "Clear avatar",
+	"agents.botsAvatarSeed": "Face variation",
+	"agents.botsAvatarSeedHint": "One face can still look different: any text here decides which one it is.",
 	"agents.botsColor": "Colour",
 	"agents.botsSettingsNameRequired": "A bot needs a name",
 	"agents.botsFieldName": "Name",

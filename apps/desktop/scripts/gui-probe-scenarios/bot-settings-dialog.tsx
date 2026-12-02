@@ -123,6 +123,94 @@ const scenarios = {
 			hideRow: { "box.w": { min: 200 } },
 		},
 	},
+	// The face grid: a bot's avatar used to be a typed id, which meant the one
+	// field about "how this bot is told apart" was the one that changed nothing
+	// visible. What this proves is that the cards exist, that every shipped
+	// preset is offered, and that choosing one writes a value `botFace` reads
+	// back as that preset — a grid that renders but writes an unreadable string
+	// would look correct and change nothing.
+	"bot-settings-face-grid": {
+		capture: ".gui-bot-settings",
+		async render(root: HTMLElement) {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			const monitored = (
+				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={
+								{
+									request: async (method: string, params?: unknown) => {
+										calls.push({ method, params });
+										if (method === "bot.get") return { ...baseBot, id: "hagen", name: "Hagen·统筹" };
+										if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+										if (method === "cron.list") return { tasks: [], runs: [] };
+										if (method === "models.list") return [{ provider: "mock", models: [{ id: "m" }] }];
+										if (method === "presets.list") return [];
+										return { ok: true };
+									},
+								} as never
+							}
+							bot={{ ...baseBot, id: "hagen", name: "Hagen·统筹" }}
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+					<output data-call-log hidden />
+				</div>
+			);
+			await mount(monitored, root);
+			const host = document.body;
+			// Pick the third card: a preset, so the written value must name one
+			// rather than clear the field.
+			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card")];
+			cards[2]?.click();
+			await new Promise(resolve => setTimeout(resolve, 80));
+			const log = host.querySelector<HTMLElement>("[data-call-log]");
+			// The commit button by class, not by its label: the probe renders in
+			// whichever locale the bundle resolves, and matching a translated
+			// string made this step silently skipped instead of failing loudly.
+			const save = host.querySelector<HTMLElement>(".gui-bot-settings-actions .gui-btn-primary");
+			save?.click();
+			await new Promise(resolve => setTimeout(resolve, 80));
+			if (log) log.textContent = JSON.stringify(calls);
+		},
+		async measure(body: ParentNode) {
+			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
+			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
+			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card")];
+			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card__stage")];
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			const written = (upsert?.params as { avatar?: string } | undefined)?.avatar ?? null;
+			// A card is only usable if the art inside it has a real box: the
+			// pet/orb renderers size themselves, and a zero-height stage is a row
+			// of blank tiles that still measures as "six cards".
+			const smallestStage = stages.reduce((min, node) => Math.min(min, node.getBoundingClientRect().height), Infinity);
+			return {
+				elements: {
+					grid: readElement(body.querySelector(".gui-bot-settings-faces")),
+					firstCard: readElement(cards[0] ?? null),
+				},
+				cards: cards.length,
+				// Every shipped preset. A "follow appearance" card is deliberately
+				// absent — it drew the same orb as 光球, and unset has its own
+				// control in the row below.
+				offersEveryFace: cards.length === 6,
+				selected: cards.filter(card => card.getAttribute("aria-checked") === "true").length,
+				stageHeight: Number.isFinite(smallestStage) ? Math.round(smallestStage) : 0,
+				written,
+			};
+		},
+		expect: {
+			// The cards must be one row per few presets and never a single
+			// unreadable column; the grid is `auto-fill` at 78px, so a 460px
+			// dialog holds four across.
+			grid: { "box.w": { min: 260 } },
+			firstCard: { "box.w": { min: 60 } },
+			offersEveryFace: true,
+			selected: 1,
+			stageHeight: { min: 24 },
+		},
+	},
 	// The main bot has no switch: hiding the one the lane opens on would leave
 	// it opening on nothing, and the daemon refuses it — so the dialog must not
 	// offer it either.

@@ -11,8 +11,10 @@ import {
 	useState,
 } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
+import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
 import { type AgentSignals, agentSignalsFromPresence } from "../../lib/agent-signals";
+import { type BotFace, botFace } from "../../lib/bot-face";
 import { pickFile, saveText } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
@@ -88,15 +90,17 @@ export interface BotRow extends BotIdentity {
 /**
  * Which face a bot draws.
  *
- * `AgentAvatar` derives its picture from `seed`, so the identity's chosen face
- * has to BE the seed — passing `id` here made `BotIdentity.avatar` a field
- * nothing ever read, and a person who set one saw no change at all. The id
- * remains the fallback, which keeps every bot that never chose a face exactly
- * as it looked before.
+ * The identity's `avatar` names a face (`preset` or `preset:seed`); the id is
+ * the seed when it names none, which keeps every bot written before faces were
+ * selectable exactly as it looked. {@link botFace} owns the grammar so the lane,
+ * the room capsule and the settings preview cannot read it three ways.
  */
-function faceSeed(bot: { id: string; avatar?: string }): string {
-	return bot.avatar?.trim() || bot.id;
+function faceOf(bot: { id: string; avatar?: string }): BotFace {
+	return botFace(bot, FACE_IDS);
 }
+
+/** The face ids this build can draw — the presets the avatar engine ships. */
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /**
  * A row's face, from the phase the daemon reported.
@@ -1346,7 +1350,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									state={botFaceState(bot.activity)}
 									signals={botFaceSignals(bot.activity)}
 									size={64}
-									seed={faceSeed(bot)}
+									preset={faceOf(bot).preset}
+									seed={faceOf(bot).seed}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
@@ -1389,7 +1394,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									state={botFaceState(drag.activity)}
 									signals={botFaceSignals(drag.activity)}
 									size={64}
-									seed={faceSeed(drag)}
+									preset={faceOf(drag).preset}
+									seed={faceOf(drag).seed}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
@@ -1437,7 +1443,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 											<AgentAvatar
 												state={group.busyBotId === member.id ? "working" : "listening"}
 												size={20}
-												seed={faceSeed(member)}
+												preset={faceOf(member).preset}
+												seed={faceOf(member).seed}
 											/>
 										</span>
 									))}
@@ -1573,7 +1580,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									state={botFaceState(bot.activity)}
 									signals={botFaceSignals(bot.activity)}
 									size={32}
-									seed={faceSeed(bot)}
+									preset={faceOf(bot).preset}
+									seed={faceOf(bot).seed}
 								/>
 							</span>
 							<span className="gui-bot-row-text">

@@ -59,6 +59,11 @@ export const EXTENSION_HOST_MODULES = [
 	 *  this module rather than carry a second copy of the same projection —
 	 *  two copies would be two answers to "what does `tool` mean". */
 	{ key: "agent-signals", path: "lib/agent-signals" },
+	/** How an identity's `avatar` string resolves to a face. The lane, the room
+	 *  capsule and the settings preview all draw the same bot, so they must all
+	 *  read the one grammar; a bundled copy per surface would let a bot look
+	 *  like two different bots on two screens. */
+	{ key: "bot-face", path: "lib/bot-face" },
 	/** Shared-element transitions: a compiled panel that morphs an element must
 	 *  run through the shell's one suppression and lifecycle helper, not a
 	 *  bundled copy that fights it. */

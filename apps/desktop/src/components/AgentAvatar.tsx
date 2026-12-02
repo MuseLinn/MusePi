@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AgentSignals } from "../lib/agent-signals";
 import { USER_AVATAR_EVENT } from "../lib/user-avatar";
 import type { OrbState } from "../vendor/thinking-orbs";
-import { AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
+import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
 
 /**
  * Agent avatar — a thinking-orb by default whose animation reflects the
@@ -36,6 +36,7 @@ export function AgentAvatar({
 	size = 20,
 	seed,
 	signals,
+	preset: pinnedPreset,
 }: {
 	state?: OrbState;
 	/** Rendered box in px. Presets receive the number as-is (a literal union
@@ -47,6 +48,15 @@ export function AgentAvatar({
 	/** The shared presence contract. Presets that declare `renderSignals`
 	 *  (Aora) render from this instead of the compact OrbState. */
 	signals?: AgentSignals;
+	/** The face this call site draws, overriding the app-wide choice.
+	 *
+	 *  An identity that carries its own face (a bot's `avatar`) cannot use the
+	 *  global `musepi-gui-avatar` preference: that key is one person's taste
+	 *  for the assistant, and reading it here made every bot render the same
+	 *  shape no matter what its identity said. An unknown id falls back to the
+	 *  global preset, so a bot saved with a preset this build no longer ships
+	 *  keeps looking like everything else instead of turning into a blank box. */
+	preset?: string;
 }): ReactNode {
 	const [presetId, setPresetId] = useState(() => {
 		try {
@@ -108,11 +118,15 @@ export function AgentAvatar({
 		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
 		return () => observer.disconnect();
 	}, []);
+	// An explicit face wins only when this build ships it; otherwise the global
+	// choice stands, so an identity written by a newer build still renders.
+	const resolvedPresetId = pinnedPreset && AVATAR_PRESETS.some(p => p.id === pinnedPreset) ? pinnedPreset : presetId;
+	const preset = avatarPreset(resolvedPresetId);
 	// Signal/state-bound presets opt out of the idle cycle: the pet's mood
 	// binding (THINKING_ORB_TO_SPRITE_MOOD in avatar-presets.tsx) and Aora's
 	// signal projection are authoritative — a scripted cycle would fake work
 	// states (searching/shaping) while the session is simply idle.
-	const cycling = state === "listening" && !motionOff && presetId !== "pet" && presetId !== "aora";
+	const cycling = state === "listening" && !motionOff && resolvedPresetId !== "pet" && resolvedPresetId !== "aora";
 	useEffect(() => {
 		if (!cycling) return;
 		let id = window.setInterval(() => setCycleIndex(i => (i + 1) % IDLE_CYCLE.length), CYCLE_MS);
@@ -128,7 +142,6 @@ export function AgentAvatar({
 			document.removeEventListener("visibilitychange", onVis);
 		};
 	}, [cycling]);
-	const preset = avatarPreset(presetId);
 	const active = cycling ? IDLE_CYCLE[cycleIndex % IDLE_CYCLE.length] : state;
 	// Signal-driven presets (Aora) render the richer contract when the call
 	// site has it; every other preset, and every legacy call site, keeps the

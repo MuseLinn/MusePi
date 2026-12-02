@@ -1735,6 +1735,27 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* Face + tint editor: one row, because they answer one question — how this bot
    is told apart. The swatch is a native colour input, so it keeps the platform
    picker instead of inventing a second palette to maintain. */
+/* The face grid: the same preset cards 设置 → 外观 draws, restated narrower.
+   The bot dialog is ~460px at its widest, so six cards need two rows rather
+   than one, and the art stage shrinks to keep the name legible. */
+.gui-bot-settings-faces {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+	gap: 6px;
+	margin: 2px 0 4px;
+}
+
+.gui-bot-settings-faces .gui-avatar-card {
+	gap: 4px;
+	padding: 8px 4px;
+	border-radius: var(--radius-lg);
+}
+
+.gui-bot-settings-faces .gui-avatar-card__stage {
+	width: 34px;
+	height: 30px;
+}
+
 .gui-bot-settings-face-row {
 	display: flex;
 	min-width: 0;
@@ -1808,7 +1829,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 10px 12px;
 	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface, var(--color-surface)) 60%, transparent);
+	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
+	   in the light palette, so under a dark theme the card stayed white while its
+	   text stayed light — the form was close to unreadable. `sunken` is defined
+	   per theme (`--bg-inset`), so one rule serves both. */
+	background: var(--color-surface-sunken);
 }
 
 .gui-bot-settings-inline {
@@ -1850,7 +1875,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 18px;
 }
 
-.gui-bot-settings-input {
+.gui-bot-settings-input,
+/* The face's seed field: same control, its own name because it is not one of
+   the identity's text fields — the avatar grid above writes the preset, and
+   this only varies the individual within it. */
+.gui-bot-settings-seed {
 	width: 100%;
 	height: 32px;
 	padding: 0 10px;
@@ -1862,7 +1891,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	font-size: var(--ui-font-size-sm);
 }
 
-.gui-bot-settings-input:focus-visible {
+.gui-bot-settings-input:focus-visible,
+.gui-bot-settings-seed:focus-visible {
 	outline: none;
 	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
@@ -2326,7 +2356,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 10px 12px;
 	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface, var(--color-surface)) 60%, transparent);
+	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
+	   in the light palette, so under a dark theme the card stayed white while its
+	   text stayed light — the form was close to unreadable. `sunken` is defined
+	   per theme (`--bg-inset`), so one rule serves both. */
+	background: var(--color-surface-sunken);
 }
 
 .gui-room-settings-label {

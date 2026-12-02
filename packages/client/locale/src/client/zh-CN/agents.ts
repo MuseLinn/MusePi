@@ -62,6 +62,8 @@ export const agents = {
 	"agents.botsSettingsSub": "Bot",
 	"agents.botsAvatar": "头像",
 	"agents.botsAvatarClear": "清除头像",
+	"agents.botsAvatarSeed": "脸的变化",
+	"agents.botsAvatarSeedHint": "同一个脸也能长得不一样：填一段任意文字，它会决定这张脸的样子。",
 	"agents.botsColor": "颜色",
 	"agents.botsSettingsNameRequired": "名字不能为空",
 	"agents.botsFieldName": "名字",

@@ -11,12 +11,14 @@
  * `bot.get`, spread it, change one field. A partial upsert would clear every
  * field it omitted, which is why nothing here builds an object from scratch.
  */
-import { t } from "@musepi/client-core";
+import { t, tLoose } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
+import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
+import { botFace } from "../../lib/bot-face";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { writeBotFlags } from "./flags";
@@ -154,10 +156,22 @@ export function BotSettingsDialog({
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
-	/** The identity's face. `avatar` is a short string the daemon stores and the
-	 *  lane renders (a built-in face id, or an image URL); `color` tints it. */
+	/** The identity's face: a preset id, optionally followed by `:seed`.
+	 *  {@link botFace} reads it, the same way the lane and the room capsule do,
+	 *  so the preview here cannot disagree with what the list draws. */
 	const [avatar, setAvatar] = useState(bot?.avatar ?? "");
 	const [color, setColor] = useState(bot?.color ?? "");
+	/** The face the grid highlights and the seed field edits. Derived, not
+	 *  stored: `avatar` is the one value written, and a second copy would drift
+	 *  from it the moment either is cleared. */
+	const face = useMemo(
+		() =>
+			botFace(
+				{ id: bot?.id ?? "bot", avatar },
+				AVATAR_PRESETS.map(option => option.id),
+			),
+		[avatar, bot?.id],
+	);
 	/** The routines that belong to this bot. Editing stays in the task center;
 	 *  pausing and running are the two facts a person acts on from here, and
 	 *  both ride the routes the task center already uses. */
@@ -439,28 +453,70 @@ export function BotSettingsDialog({
 					/>
 				</label>
 
-				{/* Face and tint as one row: they are the same decision — how this
-				 *  bot is told apart at a glance — and the lane paints both from the
-				 *  identity, so an edit here shows up without any extra wiring. */}
+				{/* Face and tint: one decision — how this bot is told apart — and the
+				 *  lane paints both from the identity, so an edit here shows up
+				 *  without any extra wiring. The faces are the same preset cards
+				 *  设置 → 外观 uses, so the two surfaces read as one system; the
+				 *  value written is the preset id (plus a custom seed when one was
+				 *  already set), which is what {@link botFace} reads back. */}
 				<div className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.botsAvatar")}</span>
+					{/* No separate "follow appearance" card: it would draw the same orb
+					 *  as the 光球 preset, so the two tiles are indistinguishable and
+					 *  the grid offers a choice that is not one. Unset is reached by
+					 *  清除头像, which already sits in the row below. */}
+					<div className="gui-bot-settings-faces" role="radiogroup" aria-label={t("agents.botsAvatar")}>
+						{AVATAR_PRESETS.map(option => {
+							const selected = face.preset === option.id;
+							return (
+								<button
+									key={option.id}
+									type="button"
+									role="radio"
+									aria-checked={selected}
+									className={`gui-avatar-card${selected ? " gui-avatar-card--active" : ""}`}
+									onClick={() =>
+										setAvatar(face.seed === (bot?.id ?? "") ? option.id : `${option.id}:${face.seed}`)
+									}
+								>
+									<span className="gui-avatar-card__stage">{option.render("listening", 32, face.seed)}</span>
+									<span className="gui-avatar-card__name">
+										{tLoose(option.labelKey)}
+										{selected && (
+											<span className="gui-avatar-card__check" aria-hidden="true">
+												✓
+											</span>
+										)}
+									</span>
+								</button>
+							);
+						})}
+					</div>
+					{/* One line under the grid: the tint, the variation field, and the
+					 *  reset. The hint moved to the field's own tooltip — at this
+					 *  width it wrapped to three lines and pushed the input into a
+					 *  column of stray words. */}
 					<div className="gui-bot-settings-face-row">
-						<span className="gui-bot-settings-face" style={color.trim() ? { color: color.trim() } : undefined}>
-							<AgentAvatar state="listening" size={40} seed={avatar.trim() || bot?.id || "bot"} />
-						</span>
-						<input
-							className="gui-bot-settings-input"
-							value={avatar}
-							onChange={event => setAvatar(event.target.value)}
-							maxLength={200}
-							placeholder={t("agents.botsNamePlaceholder")}
-						/>
 						<input
 							className="gui-bot-settings-color"
 							type="color"
 							aria-label={t("agents.botsColor")}
+							title={t("agents.botsColor")}
 							value={color.trim() || "#6b7280"}
 							onChange={event => setColor(event.target.value)}
+						/>
+						<input
+							className="gui-bot-settings-seed"
+							value={face.seed}
+							onChange={event => {
+								const seed = event.target.value.trim();
+								if (face.preset === undefined) setAvatar(seed);
+								else setAvatar(seed ? `${face.preset}:${seed}` : face.preset);
+							}}
+							maxLength={200}
+							placeholder={bot?.id || "bot"}
+							aria-label={t("agents.botsAvatarSeed")}
+							title={t("agents.botsAvatarSeedHint")}
 						/>
 						{avatar.trim() || color.trim() ? (
 							<button
