@@ -565,7 +565,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	align-items: center;
 	gap: 4px;
 	width: 95px;
-	height: 92px;
+	/* Height follows the content, not a fixed box.
+	 *
+	 * The tile is a 64px face, a 4px gap, a 16px name line and 14px of padding —
+	 * 98px — under a `height: 92px`. The name was simply clipped: measured at a
+	 * phone width, "Hagen·统筹" and "阮青·画师" each showed only their top half,
+	 * with the next row's dashed slot peeking through. A minimum keeps the
+	 * reference's rhythm without ever cutting text. */
+	min-height: 92px;
 	padding: 8px 6px 6px;
 	border: 0;
 	border-radius: var(--radius-xl);
