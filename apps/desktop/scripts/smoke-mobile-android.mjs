@@ -23,7 +23,7 @@
  *                                                      [--shots .tmp/smoke-android]
  *                                                      [--skip-device]
  */
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +36,8 @@ const flag = (name, fallback) => {
 };
 
 const SERIAL = flag("--serial", "emulator-5554");
+/** The package the suite drives; also what the staleness check inspects. */
+const APP_ID = "com.musepi.mobile";
 const REPLY = flag("--reply", "reply-smoke");
 const SHOTS = flag("--shots", ".tmp/smoke-android");
 const MODEL_PORT = Number(flag("--model-port", "9588"));
@@ -57,6 +59,58 @@ async function portOpen(port) {
 		return true;
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Print how old the installed app is, next to the assets it would ship from.
+ *
+ * A warning, not a failure: re-running against an installed build is a
+ * legitimate way to check something, and failing here would break that. What
+ * must not happen is reading a stale screenshot as evidence about new code.
+ */
+function reportBundleAge() {
+	const assetDir = resolve(REPO_ROOT, "apps/mobile/android/app/src/main/assets/public");
+	let assetMtime = 0;
+	try {
+		assetMtime = statSync(assetDir).mtimeMs;
+	} catch {
+		// No built assets: the check has nothing to compare against.
+	}
+	// Compare EPOCHS, never formatted dates. `dumpsys` prints lastUpdateTime in
+	// the device's own timezone (GMT on this emulator) while the host stat is
+	// local, so the two strings differ by the offset and the comparison called a
+	// fresh install stale. The device clock itself is accurate, so asking it for
+	// the seconds since epoch and subtracting the age it reports is exact.
+	const skew = (() => {
+		const hostNow = Math.floor(Date.now() / 1000);
+		const deviceNow = Number(
+			Bun.spawnSync(["adb", "-s", SERIAL, "shell", "date", "+%s"], { stdout: "pipe", stderr: "ignore" })
+				.stdout?.toString()
+				.trim(),
+		);
+		return Number.isFinite(deviceNow) && deviceNow > 0 ? deviceNow - hostNow : 0;
+	})();
+	const installed = Bun.spawnSync(["adb", "-s", SERIAL, "shell", "dumpsys", "package", APP_ID], {
+		stdout: "pipe",
+		stderr: "ignore",
+	});
+	const text = installed.stdout?.toString() ?? "";
+	const match = /lastUpdateTime=(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/.exec(text);
+	if (match === null || assetMtime === 0) {
+		console.log("smoke: could not compare the installed build with the shipped assets");
+		return;
+	}
+	// Interpret the device-local timestamp as if it were UTC, then correct by the
+	// measured skew: that removes both the timezone offset and any clock drift.
+	const installedAtMs = Date.parse(match[1].replace(" ", "T") + "Z") - skew * 1000;
+	const ageMinutes = Math.round((assetMtime - installedAtMs) / 60_000);
+	if (assetMtime > installedAtMs + 60_000) {
+		console.log(
+			`smoke: WARNING the installed APK is ${ageMinutes} min older than apps/mobile/android/app/src/main/assets/public — screenshots describe the OLD build. Re-run apps/mobile/android:run to test this tree.`,
+		);
+	} else {
+		console.log("smoke: installed APK is at least as new as the shipped assets");
 	}
 }
 
@@ -159,6 +213,14 @@ try {
 			await sleep(500);
 		}
 	}
+
+	// The suite tests whatever APK is already on the device, and never installs
+	// one. That cost a wrong verdict: an emulator ran a bundle built before a
+	// CSS fix, a screenshot looked broken, and the fix was blamed while the
+	// device was simply old. Report the device's install time against the
+	// shipped asset directory so "the screen is wrong" can be told apart from
+	// "the screen is stale".
+	reportBundleAge();
 
 	console.log("smoke: starting the fake model");
 	spawn([process.execPath, modelFile], { env: process.env });
