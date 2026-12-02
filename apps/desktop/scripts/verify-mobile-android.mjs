@@ -712,36 +712,23 @@ if (DAEMON_PORT > 0) {
 			/sh-dot-(workspace|live)/.test(recovered?.dot ?? ""),
 			`dot=${recovered?.dot ?? "?"} — ${recovered?.hint ?? ""}`,
 		);
-		// Known failing, root cause now located. Probe trace across one drop,
-		// in millisecond order:
-		//   PROBE_OPEN  true  <session id>   — the socket reconnects, focus kept
-		//   PROBE_CONNECT wss://…            — App.connect() runs anyway
-		//   PROBE_CLOSE                      — connect() closes the old client
-		//   PROBE_END   closed               — that close ends it
-		//   PROBE_OPEN  false null           — a NEW client, focus gone
-		// So the loss is `connect()` replacing a client that was already
-		// reconnecting, not anything inside the reconnect path. `recover()`
-		// guards on `phase !== "ended"`, so something had already set `ended`
-		// in that window; finding that writer is the remaining work.
+		// The transcript must come back with the connection. This used to be a
+		// KNOWN-failing note rather than an assertion, because the guest ended
+		// the moment the network returned: `connect()` was reached both from the
+		// socket's retry and from the platform's `online` event, and the arriving
+		// `online` replaced the client that was already reconnecting — `setClient`
+		// closes the previous one, and a closed guest ends in `reconnecting` with
+		// no way out.
 		//
-		// Earlier findings, still true:
-		//   - the guest reaches `reconnecting`, keeps its transcript, then
-		//     reconnects; the host lists it as a participant again;
-		//   - inbound frames after the drop are all ~119-byte control frames,
-		//     repeating, with no welcome among them;
-		//   - what the guest ends up showing is the directory draft: the title
-		//     is "New session" and the transcript is the welcome copy.
-		// The host only sends a welcome after `workspace-select` in workspace
-		// mode, and the guest's focused id is already null by the time its open
-		// handler runs — so the re-ask never happens. Where it is cleared is not
-		// yet found. Recorded rather than asserted green: a check that cannot
-		// pass is noise, and one silently removed is worse.
-		const transcriptBack = (recovered?.transcript ?? "").includes(expectReply);
-		if (!transcriptBack) {
-			console.log("  KNOWN  the transcript does not return after a reconnect (unfixed; see the source note)");
-		} else {
-			record("the transcript is still there afterwards", true);
-		}
+		// The fix moved into `lib/use-connection`: connecting to a target that is
+		// still alive is a no-op. Measured on a device, the state now walks
+		// `reconnecting → live` and this transcript is intact, so it is asserted
+		// like every other check instead of being excused.
+		record(
+			"the transcript is still there afterwards",
+			(recovered?.transcript ?? "").includes(expectReply),
+			(recovered?.transcript ?? "").replace(/\s+/g, " ").slice(0, 60),
+		);
 	}
 	await adbSoft("forward", "--remove", "tcp:9222");
 }
