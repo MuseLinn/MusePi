@@ -376,6 +376,47 @@ try {
 	);
 	await guest.screenshot({ path: resolve(SHOTS, "04-guest.png") });
 
+	// The live phone surface, measured against the touch floor.
+	//
+	// The probe sweeps a settings page and a header it mounts itself; this page
+	// is the real thing — a paired session with a composer — and until now
+	// nothing measured it. A control under the floor here is the one a person
+	// actually reaches for while talking to their computer.
+	const touch = await guest.evaluate(() => {
+		const FLOOR = 44;
+		const SEG_FLOOR = 40;
+		const nodes = [
+			...document.querySelectorAll(
+				"button, [role='button'], [role='tab'], [role='switch'], [role='radiogroup'], a[href], input, select, textarea",
+			),
+		];
+		const small = [];
+		let counted = 0;
+		for (const node of nodes) {
+			const rect = node.getBoundingClientRect();
+			if (rect.width <= 0 || rect.height <= 0) continue;
+			counted += 1;
+			const isSegItem = node.classList.contains("gui-seg-item");
+			const floor = isSegItem ? SEG_FLOOR : FLOOR;
+			if (rect.width < FLOOR || rect.height < floor) {
+				small.push({
+					cls: String(node.className ?? "").split(/\s+/).slice(0, 2).join("."),
+					w: Math.round(rect.width),
+					h: Math.round(rect.height),
+				});
+			}
+		}
+		return { counted, small };
+	});
+	record(
+		"every control on the paired screen clears the touch floor",
+		touch.small.length === 0,
+		touch.small.slice(0, 4).map(entry => `${entry.cls} ${entry.w}x${entry.h}`).join(" | "),
+	);
+	// A page that measured nothing would pass the check above for the wrong
+	// reason, so the count is asserted too.
+	record("the paired screen actually has controls", touch.counted >= 5, `${touch.counted} controls`);
+
 	// ── Uncovered by this run ──────────────────────────────────────────────
 	// The guest page still asks for the host's join link even when it was
 	// opened from that very link (its guide shows the connect card first).

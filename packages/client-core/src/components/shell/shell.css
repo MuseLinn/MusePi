@@ -7095,7 +7095,11 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 	.sh-composer-suggest .sh-suggest-chip {
 		flex: none;
-		min-height: 36px;
+		/* 44, not 36: these are the starters a person taps before typing, on the
+		 * narrow layout where every other control is already at the floor. 36px
+		 * was the last desktop-sized target left on the phone's main screen —
+		 * measured on a paired device, not inferred. */
+		min-height: 44px;
 	}
 }
 
