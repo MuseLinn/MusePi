@@ -39,10 +39,10 @@ const paneFor = (bot: typeof baseBot) => (
 									}
 								: method === "bot.persona"
 								? { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" }
-								: method === "models.list"
-								? [{ provider: "mock", models: [{ id: "mock-model", label: "Mock Model" }] }]
+								: method === "models.listAvailable"
+								? [{ id: "mock-model", name: "Mock Model", provider: "mock", providerLabel: "Mock" }]
 								: method === "presets.list"
-									? [{ id: "work", name: "Work" }]
+									? { modes: [{ id: "work", label: "Work" }] }
 									: { ok: true },
 					} as never
 				}
@@ -144,7 +144,7 @@ const scenarios = {
 										if (method === "bot.get") return { ...baseBot, id: "hagen", name: "Hagen·统筹" };
 										if (method === "bot.persona") return { identity: "", soul: "", user: "" };
 										if (method === "cron.list") return { tasks: [], runs: [] };
-										if (method === "models.list") return [{ provider: "mock", models: [{ id: "m" }] }];
+										if (method === "models.listAvailable") return [{ id: "m", name: "M", provider: "mock" }];
 										if (method === "presets.list") return [];
 										return { ok: true };
 									},
@@ -232,6 +232,174 @@ const scenarios = {
 			placement: { "box.w": { min: 200 } },
 		},
 	},
+	// The model and preset fields are pickers, not text boxes. This proves the
+	// three things a picker is for: the closed trigger names the stored value,
+	// opening lists the catalog grouped by provider, and choosing a row writes
+	// exactly that identity (`provider/id`) into `bot.upsert` — not a label.
+	"bot-settings-catalog-pickers": {
+		capture: ".gui-bot-settings",
+		async render(root: HTMLElement) {
+			const calls: Array<{ method: string; params: unknown }> = [];
+			const monitored = (
+				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={
+								{
+									request: async (method: string, params?: unknown) => {
+										calls.push({ method, params });
+										if (method === "bot.get") return { ...baseBot, model: "mock/old-model", preset: "work" };
+										if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+										if (method === "cron.list") return { tasks: [], runs: [] };
+										if (method === "models.listAvailable")
+											return [
+												{ id: "old-model", name: "Old Model", provider: "mock", providerLabel: "Mock" },
+												{ id: "new-model", name: "New Model", provider: "mock", providerLabel: "Mock" },
+												{ id: "flash", name: "Flash", provider: "other", providerLabel: "Other" },
+											];
+										if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
+										return { ok: true };
+									},
+								} as never
+							}
+							bot={{ ...baseBot, model: "mock/old-model", preset: "work" }}
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+					<output data-call-log hidden />
+				</div>
+			);
+			await mount(monitored, root);
+			const host = document.body;
+			const log = host.querySelector<HTMLElement>("[data-call-log]");
+			const pick = async (row: string): Promise<void> => {
+				await new Promise(resolve => setTimeout(resolve, 90));
+				host.querySelector<HTMLElement>(`[data-bot-picker-kind='option'][data-bot-picker-value='${row}']`)?.click();
+				await new Promise(resolve => setTimeout(resolve, 90));
+			};
+			// Closed state first: the trigger must already name the stored model.
+			const trigger = host.querySelector<HTMLElement>("[data-bot-picker='model']");
+			const closedExpanded = trigger?.getAttribute("aria-expanded") ?? "missing";
+			const closedLabel = trigger?.textContent ?? "";
+			// Open it, then pick a model from another provider.
+			trigger?.click();
+			await new Promise(resolve => setTimeout(resolve, 140));
+			const openState = {
+				expanded: host.querySelector<HTMLElement>("[data-bot-picker='model']")?.getAttribute("aria-expanded"),
+				groups: [...host.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(node => node.textContent ?? ""),
+				rows: host.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']").length,
+			};
+			await pick("other/flash");
+			const save = host.querySelector<HTMLElement>(".gui-bot-settings-actions .gui-btn-primary");
+			save?.click();
+			await new Promise(resolve => setTimeout(resolve, 120));
+			if (log) {
+				log.textContent = JSON.stringify({
+					calls,
+					closedExpanded,
+					closedLabel,
+					openState,
+				});
+			}
+		},
+		async measure(body: ParentNode) {
+			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "{}";
+			const parsed = JSON.parse(raw || "{}") as {
+				calls?: Array<{ method: string; params: unknown }>;
+				closedExpanded?: string;
+				closedLabel?: string;
+				openState?: { expanded?: string | null; groups?: string[]; rows?: number };
+			};
+			const upsert = parsed.calls?.find(call => call.method === "bot.upsert");
+			return {
+				elements: {
+					modelTrigger: readElement(body.querySelector("[data-bot-picker='model']")),
+					presetTrigger: readElement(body.querySelector("[data-bot-picker='preset']")),
+				},
+				closedExpanded: parsed.closedExpanded ?? "",
+				closedNamesTheStoredModel: (parsed.closedLabel ?? "").includes("Old Model"),
+				openExpanded: parsed.openState?.expanded ?? "",
+				openGroups: parsed.openState?.groups ?? [],
+				openRows: parsed.openState?.rows ?? 0,
+				// The exact identity written: the row's value, not its label.
+				writtenModel: (upsert?.params as { model?: string } | undefined)?.model ?? null,
+				// Whole-identity rule still holds with the new control.
+				writtenPreset: (upsert?.params as { preset?: string } | undefined)?.preset ?? null,
+			};
+		},
+		expect: {
+			// 32px control, the same height as every other field in the card.
+			modelTrigger: { "box.w": { min: 200 }, "box.h": { min: 28 } },
+			closedExpanded: "false",
+			closedNamesTheStoredModel: true,
+			openExpanded: "true",
+			// Grouped by provider label, not a flat alphabet.
+			openGroups: ["Mock", "Other"],
+			openRows: 3,
+			writtenModel: "other/flash",
+			writtenPreset: "work",
+		},
+	},
+	// The list itself, left open so the capture shows what a person sees while
+	// choosing: two provider groups, the stored row marked, and the search
+	// field holding the keyboard. A picker that only ever appears in
+	// screenshots as a closed trigger has not been looked at.
+	"bot-settings-catalog-picker-open": {
+		capture: ".gui-bot-settings",
+		// The open STATE is proven by measurement below, not by the picture: any
+		// Puppeteer capture overrides device metrics (`captureBeyondViewport`),
+		// which fires `resize`, and `useFloatingMenu` closes every menu on
+		// resize — correct in the app, where a moved anchor invalidates the
+		// placement. So the frame is captured after the harness's own resize has
+		// dismissed the list; the measurements were taken before it, and they
+		// assert the layer existed, was grouped, had the stored row selected and
+		// held focus in its search field. A screenshot showing the closed
+		// trigger is what remains truthful about the frame itself.
+		//
+		// The runner scans only the first 400 characters after the key for
+		// `capture`, so it must stay at the top of the scenario.
+		async render(root: HTMLElement) {
+			// The bot's model must exist in this scenario's catalog, or the stored
+			// value renders as the "unnamed by the catalog" row instead of a
+			// selected catalog row — a different state, covered by unit tests.
+			await mount(paneFor({ ...baseBot, preset: "work" }), root);
+			const host = document.body;
+			host.querySelector<HTMLElement>("[data-bot-picker='model']")?.click();
+			// The two-phase enter is two rAF hops before `--entered` paints the
+			// panel at opacity 1; headless Chromium ticks rAF slowly, so a short
+			// wait measured (and captured) the panel mid-fade at opacity 0.
+			await new Promise(resolve => setTimeout(resolve, 900));
+		},
+		async measure(body: ParentNode) {
+			const panel = body.querySelector<HTMLElement>(".gui-bot-picker-panel");
+			const options = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")];
+			const selected = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option'][aria-selected='true']")];
+			const search = body.querySelector<HTMLInputElement>(".gui-bot-picker-input");
+			return {
+				elements: {
+					panel: readElement(panel),
+					firstOption: readElement(options[0] ?? null),
+					search: readElement(search),
+				},
+				groups: [...body.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(node => node.textContent ?? ""),
+				// Exactly one catalog row is marked, and it is the stored model.
+				selected: selected.map(node => node.dataset.botPickerValue ?? ""),
+				// The search field is where the keyboard lands, so typing narrows
+				// without a pointer detour.
+				searchFocused: document.activeElement === search,
+			};
+		},
+		expect: {
+			// A usable list, not a sliver: the panel is wider than its trigger's
+			// content column and tall enough for several rows.
+			panel: { "box.w": { min: 240 }, "box.h": { min: 120 } },
+			firstOption: { "box.h": { min: 24 } },
+			groups: ["Mock"],
+			selected: ["mock/mock-model"],
+			searchFocused: true,
+		},
+	},
 	// The same contract the room's pane is held to: pressing a routine control
 	// has to reach the daemon. Without this the bot dialog could keep a button
 	// that renders and does nothing, and only the room's copy would notice.
@@ -264,10 +432,10 @@ const scenarios = {
 										if (method === "bot.persona") {
 											return { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" };
 										}
-										if (method === "models.list") {
-											return [{ provider: "mock", models: [{ id: "mock-model", label: "Mock Model" }] }];
+										if (method === "models.listAvailable") {
+											return [{ id: "mock-model", name: "Mock Model", provider: "mock" }];
 										}
-										if (method === "presets.list") return [{ id: "work", name: "Work" }];
+										if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 										return { ok: true };
 									},
 								} as never
@@ -334,7 +502,7 @@ const scenarios = {
 									request: async (method: string) => {
 										if (method === "bot.persona") return { identity: "", soul: "", user: "" };
 										if (method === "cron.list") return { tasks: [], runs: [] };
-										if (method === "models.list") return [{ provider: "mock", models: [{ id: "m" }] }];
+										if (method === "models.listAvailable") return [{ id: "m", name: "M", provider: "mock" }];
 										if (method === "presets.list") return [];
 										if (method === "memory.workspace")
 											return {

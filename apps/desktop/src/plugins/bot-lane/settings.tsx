@@ -22,13 +22,23 @@ import { botFace } from "../../lib/bot-face";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { writeBotFlags } from "./flags";
+import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
 
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
 
-/** One model as `models.list` reports it; only the fields this dialog shows. */
+/** One model as `models.listAvailable` reports it. */
 interface ModelRow {
-	/** `provider/id`, the identity's own model grammar. */
+	/** The model's own id, without its provider. */
+	id: string;
+	name?: string;
+	provider: string;
+	/** Human name of the provider; falls back to the id. */
+	providerLabel?: string;
+}
+
+/** One preset as `presets.list` reports it under `modes`. */
+interface PresetRow {
 	id: string;
 	label?: string;
 }
@@ -73,12 +83,6 @@ function formatBytes(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** One preset as `presets.list` reports it. */
-interface PresetRow {
-	id: string;
-	name?: string;
-}
-
 /** The three persona notes as the daemon stores them. */
 interface BotPersona {
 	identity: string;
@@ -92,21 +96,29 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** The daemon's model list, flattened to the `provider/id` strings a bot stores.
+/** The daemon's model list, as the picker's rows.
  *
- * `models.list` groups by provider; the picker wants one flat list, and the
- * identity wants exactly the string the picker shows. Deriving both from one
- * read is what keeps the two from disagreeing about a model's spelling.
+ * `models.listAvailable` answers flat rows carrying `provider`, so the identity
+ * string (`provider/id`, what `session-host` hands the resolver) and the label
+ * are derived from the same row. Grouping is by provider name, not id, because
+ * a catalog id like `mock` rarely reads as the product's name.
  */
-function modelChoices(
-	groups: ReadonlyArray<{ provider: string; models: ReadonlyArray<{ id: string; label?: string }> }>,
-): ModelRow[] {
-	const rows: ModelRow[] = [];
-	for (const group of groups) {
-		for (const model of group.models)
-			rows.push({ id: `${group.provider}/${model.id}`, label: model.label ?? model.id });
-	}
-	return rows;
+function modelChoices(models: readonly ModelRow[]): BotChoiceOption[] {
+	return models
+		.filter(model => typeof model?.id === "string" && model.id !== "")
+		.map(model => ({
+			value: `${model.provider}/${model.id}`,
+			label: model.name ?? model.id,
+			group: model.providerLabel || model.provider,
+		}));
+}
+
+/** The presets, as the picker's rows. A preset has no provider, so it is one
+ *  flat group; the daemon's label falls back to the id. */
+function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
+	return presets
+		.filter(preset => typeof preset?.id === "string" && preset.id !== "")
+		.map(preset => ({ value: preset.id, label: preset.label ?? preset.id }));
 }
 
 /**
@@ -189,8 +201,8 @@ export function BotSettingsDialog({
 	const [pinned, setPinned] = useState(bot?.pinned === true);
 	const [persona, setPersona] = useState<BotPersona>({ identity: "", soul: "", user: "" });
 	const [personaPart, setPersonaPart] = useState<PersonaPart>("soul");
-	const [models, setModels] = useState<ModelRow[]>([]);
-	const [presets, setPresets] = useState<PresetRow[]>([]);
+	const [models, setModels] = useState<BotChoiceOption[]>([]);
+	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
 	const [busy, setBusy] = useState(false);
 	const { prompt } = usePrompt();
 
@@ -270,22 +282,31 @@ export function BotSettingsDialog({
 	// Both lists are read once per open, not per row: they are global catalogs
 	// and a bot dialog never changes them, so a second read would be latency
 	// with no information.
+	//
+	// `models.listAvailable` rather than `models.list`: the latter answers a
+	// LIVE session's models and is keyed by `sessionId`, and the dialog has no
+	// session — the registry catalog is what a bot's fixed identity should name.
 	useEffect(() => {
 		if (!open || !rpc) return;
 		let alive = true;
 		void rpc
-			.request<Array<{ provider: string; models: Array<{ id: string; label?: string }> }>>("models.list", {})
-			.then(groups => {
-				if (alive) setModels(modelChoices(Array.isArray(groups) ? groups : []));
+			.request<ModelRow[]>("models.listAvailable", {})
+			.then(list => {
+				if (alive) setModels(modelChoices(Array.isArray(list) ? list : []));
 			})
 			.catch(() => {
-				// A model list that cannot be read leaves the text field usable:
-				// the value is a string, and the identity is the authority on it.
+				// A catalog that cannot be read leaves the stored value visible in
+				// the trigger and the field unwritable — better than a picker that
+				// offers an empty list and looks like "no models exist".
 			});
 		void rpc
-			.request<PresetRow[]>("presets.list", {})
-			.then(list => {
-				if (alive) setPresets(Array.isArray(list) ? list : []);
+			.request<{ modes?: PresetRow[] } | PresetRow[] | null>("presets.list", {})
+			.then(reply => {
+				if (!alive) return;
+				// The route answers `{ modes }`; the bare array is accepted so a
+				// caller with an older daemon (or a test double) still populates.
+				const list = Array.isArray(reply) ? reply : (reply?.modes ?? []);
+				setPresets(presetChoices(list));
 			})
 			.catch(() => {});
 		return () => {
@@ -533,47 +554,40 @@ export function BotSettingsDialog({
 					</div>
 				</div>
 
-				<label className="gui-bot-settings-row">
+				<div className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
-					{/* A datalist, not a select: the identity's grammar is any
-					 *  `provider/id:effort` string, and a model the daemon has not
-					 *  listed (a role alias like `@smol`) is still a legal value. A
-					 *  closed list would refuse the very aliases the app supports. */}
-					<input
-						className="gui-bot-settings-input"
-						list="gui-bot-model-choices"
+					{/* The catalog is the list; the trigger shows the stored value
+					 *  even when no row names it, so a bot whose model was retired
+					 *  reads as configured rather than blank. */}
+					<BotChoicePicker
+						field="model"
 						value={model}
-						onChange={event => setModel(event.target.value)}
+						options={models}
+						onChange={setModel}
+						inheritLabel={t("agents.botsModelInherit")}
 						placeholder={t("agents.botsModelPlaceholder")}
+						searchPlaceholder={t("agents.botsModelSearch")}
+						emptyLabel={t("agents.botsModelEmpty")}
+						ariaLabel={t("agents.botsFieldModel")}
 					/>
-					<datalist id="gui-bot-model-choices">
-						{models.map(row => (
-							<option key={row.id} value={row.id}>
-								{row.label}
-							</option>
-						))}
-					</datalist>
 					<span className="gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
-				</label>
+				</div>
 
-				<label className="gui-bot-settings-row">
+				<div className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
-					<input
-						className="gui-bot-settings-input"
-						list="gui-bot-preset-choices"
+					<BotChoicePicker
+						field="preset"
 						value={preset}
-						onChange={event => setPreset(event.target.value)}
+						options={presets}
+						onChange={setPreset}
+						inheritLabel={t("agents.botsPresetInherit")}
 						placeholder={t("agents.botsPresetPlaceholder")}
+						searchPlaceholder={t("agents.botsPresetSearch")}
+						emptyLabel={t("agents.botsPresetEmpty")}
+						ariaLabel={t("agents.botsFieldPreset")}
 					/>
-					<datalist id="gui-bot-preset-choices">
-						{presets.map(row => (
-							<option key={row.id} value={row.id}>
-								{row.name ?? row.id}
-							</option>
-						))}
-					</datalist>
 					<span className="gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
-				</label>
+				</div>
 
 				<div className="gui-bot-settings-row">
 					<span className="gui-bot-settings-label">{t("agents.botsWorkspace")}</span>

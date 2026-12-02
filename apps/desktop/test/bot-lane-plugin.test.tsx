@@ -13,6 +13,7 @@ import { BotLaneFirstRun } from "../src/components/BotLaneFirstRun";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
+import { type BotChoiceOption, BotChoicePicker } from "../src/plugins/bot-lane/model-picker";
 import BotLanePanel, {
 	botFaceSignals,
 	botFaceState,
@@ -193,10 +194,19 @@ describe("bot-lane plugin", () => {
 			for (const shared of ["RoomSettingsPane.tsx", "Routines.tsx"]) {
 				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
 			}
+			// Pure helpers are bundled rather than shared through the host module
+			// table, so the fixture needs their files: a missing one fails the
+			// compile exactly as it would in the real build.
+			await fs.mkdirSync(path.join(root, "lib"), { recursive: true });
+			await fs.copyFileSync(
+				path.join(APP_SRC, "lib", "fuzzy-model-match.ts"),
+				path.join(root, "lib", "fuzzy-model-match.ts"),
+			);
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
 				"settings.tsx",
+				"model-picker.tsx",
 				"room-settings.tsx",
 				"routines.tsx",
 				"create-room.tsx",
@@ -1159,8 +1169,12 @@ describe("BotSettingsDialog", () => {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				if (method === "bot.get") return current;
-				if (method === "models.list") return [{ provider: "mock", models: [{ id: "new-model", label: "New" }] }];
-				if (method === "presets.list") return [{ id: "chat", name: "Chat" }];
+				// The real route is flat rows with `provider`; the dialog derives
+				// `provider/id` from them. A grouped fixture would let the picker
+				// pass while the daemon's own shape went unread.
+				if (method === "models.listAvailable")
+					return [{ id: "new-model", name: "New", provider: "mock", providerLabel: "Mock" }];
+				if (method === "presets.list") return { modes: [{ id: "chat", label: "Chat" }] };
 				return { ok: true };
 			},
 		};
@@ -1202,7 +1216,13 @@ describe("BotSettingsDialog", () => {
 			// but adds no input — see the input count below.
 			t("agents.groupRoutines"),
 		]);
-		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(4);
+		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(2);
+		// Model and preset are pickers, not text boxes: each is a trigger holding
+		// the identity's stored value, which is the whole point — a bot's model is
+		// a catalog identity, so the field must not accept a typed spelling.
+		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset"]);
 	});
 
 	it("offers pin and hide as switches that write on their own", async () => {
@@ -1244,8 +1264,13 @@ describe("BotSettingsDialog", () => {
 				/>
 			</PromptProvider>,
 		);
-		const inputs = [...document.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")];
-		await typeInto(inputs[1]!, "mock/new-model");
+		// Picking a row, not typing: the value written is the row's identity,
+		// which is the contract the old free-text field could not hold.
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='model']")!);
+		await flush(4);
+		const row = document.querySelector<HTMLElement>("[data-bot-picker-value='mock/new-model']");
+		expect(row !== null).toBe(true);
+		await click(row!);
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("settings.confirm"),
 		)!;
@@ -1280,6 +1305,130 @@ describe("BotSettingsDialog", () => {
 		await click(save);
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.upsert")).toEqual([]);
+	});
+});
+
+describe("bot settings pickers", () => {
+	const options: BotChoiceOption[] = [
+		{ value: "mock/alpha", label: "Alpha", group: "Mock" },
+		{ value: "mock/beta", label: "Beta", group: "Mock" },
+		{ value: "other/gamma", label: "Gamma", group: "Other" },
+	];
+
+	async function mountPicker(value: string, onChange: (next: string) => void = () => {}) {
+		const container = await mount(
+			<BotChoicePicker
+				field="model"
+				value={value}
+				options={options}
+				onChange={onChange}
+				inheritLabel="Follow the default"
+				placeholder="Default model"
+				searchPlaceholder="Search models…"
+				emptyLabel="No matching models"
+				ariaLabel="Model"
+			/>,
+		);
+		return container;
+	}
+
+	const openTrigger = async (): Promise<void> => {
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='model']")!);
+		await flush(4);
+	};
+
+	it("writes the row's identity exactly, group and label left behind", async () => {
+		const written: string[] = [];
+		await mountPicker("mock/alpha", next => written.push(next));
+		await openTrigger();
+		// The label says "Gamma"; the value written must be the identity the
+		// daemon resolves, or the bot would be configured with a display name.
+		const row = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")].find(node =>
+			node.textContent?.includes("Gamma"),
+		)!;
+		await click(row);
+		expect(written).toEqual(["other/gamma"]);
+		// The popup keeps its exit fade mounted for ~130ms; closing is proven
+		// once that has played out, not on the click frame.
+		await flush(20);
+		expect(document.querySelector("[data-bot-picker-kind='option']") === null).toBe(true);
+	});
+
+	it("clears to inherit through the row that names the default", async () => {
+		const written: string[] = [];
+		await mountPicker("mock/alpha", next => written.push(next));
+		await openTrigger();
+		const inherit = document.querySelector<HTMLElement>("[data-bot-picker-kind='inherit']");
+		expect(inherit?.textContent).toContain("Follow the default");
+		await click(inherit!);
+		expect(written).toEqual([""]);
+	});
+
+	it("keeps a stored value the catalog no longer lists, rather than blanking it", async () => {
+		const written: string[] = [];
+		const container = await mountPicker("mock/retired-model", next => written.push(next));
+		// The trigger still names it: a retired model must not look like an
+		// unconfigured bot.
+		expect(container.querySelector<HTMLElement>("[data-bot-picker='model']")?.textContent).toContain(
+			"mock/retired-model",
+		);
+		await openTrigger();
+		const current = document.querySelector<HTMLElement>("[data-bot-picker-kind='current']");
+		expect(current?.getAttribute("aria-selected")).toBe("true");
+		// Choosing it again is a no-op: the save must not rewrite it.
+		await click(current!);
+		expect(written).toEqual([]);
+	});
+
+	it("narrows by the search text and says so when nothing matches", async () => {
+		await mountPicker("mock/alpha");
+		await openTrigger();
+		const search = document.querySelector<HTMLInputElement>(".gui-bot-picker-input")!;
+		await typeInto(search, "gamma");
+		const rows = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")];
+		expect(rows.map(node => node.textContent)).toEqual(["Gamma"]);
+		await typeInto(search, "zzz-nothing");
+		expect(document.querySelector(".gui-bot-picker-empty")?.textContent).toBe("No matching models");
+	});
+
+	it("closes the list on Escape without reaching the dialog behind it", async () => {
+		await mountPicker("mock/alpha");
+		await openTrigger();
+		expect(document.querySelector(".gui-bot-picker-list") !== null).toBe(true);
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await flush(18);
+		expect(document.querySelector(".gui-bot-picker-list") === null).toBe(true);
+	});
+});
+
+describe("bot settings pickers in the dialog", () => {
+	it("offers the catalog the daemon actually answers with", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ model: "mock/alpha" });
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				if (method === "cron.list") return { tasks: [], runs: [] };
+				if (method === "models.listAvailable")
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock Provider" }];
+				if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ model: "mock/alpha" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		await flush(4);
+		await click(document.querySelector<HTMLElement>("[data-bot-picker='model']")!);
+		await flush(4);
+		// The route is `models.listAvailable` (flat rows) and `presets.list`
+		// (`{ modes }`); a grouped or bare-array read left both lists empty and
+		// the fields read as free text with useless hints.
+		expect(document.querySelector("[data-bot-picker-value='mock/alpha']") !== null).toBe(true);
+		expect(document.body.textContent).toContain("Mock Provider");
 	});
 });
 

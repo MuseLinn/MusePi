@@ -1906,6 +1906,170 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
+/* ── Catalog pickers: model and preset ─────────────────────────────────
+ * A bot's model and preset are identities the daemon already named, so the
+ * fields are pickers, not text boxes: the trigger is the same control height
+ * as the other inputs, and the list is the shared floating layer (portal,
+ * flip/shift, outside-click, Escape) with this panel's own internal layout.
+ * The panel owns no surface — `.gui-menu-popup` is the one glass card — so
+ * everything below is spacing and type only. */
+.gui-bot-picker {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-picker-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-picker-trigger:hover:not(:disabled) {
+	background: var(--surface-hover);
+}
+
+.gui-bot-picker-trigger:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-bot-picker-trigger:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.gui-bot-picker-text {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* An unset field still reads as a choice ("Default model"), not as an empty
+ * box someone forgot to fill. */
+.gui-bot-picker-text--empty {
+	color: var(--color-text-muted);
+}
+
+.gui-bot-picker-chev {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	opacity: 0.6;
+}
+
+.gui-bot-picker-body {
+	display: flex;
+	flex-direction: column;
+	width: 280px;
+	max-width: calc(100vw - 32px);
+}
+
+.gui-bot-picker-search {
+	padding: 6px 8px;
+}
+
+.gui-bot-picker-input {
+	width: 100%;
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-picker-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+}
+
+/* A long catalog scrolls inside the panel; `contain` keeps the wheel from
+ * chaining to the dialog behind the portal. */
+.gui-bot-picker-list {
+	display: flex;
+	flex-direction: column;
+	max-height: 260px;
+	padding: 0 4px 4px;
+	overflow-y: auto;
+	/* Rows truncate their own label, so nothing in this list may widen it. */
+	overflow-x: clip;
+	overscroll-behavior: contain;
+}
+
+.gui-bot-picker-group {
+	padding: 6px 8px 2px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+}
+
+.gui-bot-picker-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-picker-option:hover,
+.gui-bot-picker-option--hl {
+	background: var(--glass-hover-strong);
+	color: var(--color-text);
+}
+
+.gui-bot-picker-option--selected {
+	color: var(--color-accent);
+	background: var(--glass-active);
+}
+
+.gui-bot-picker-label {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-picker-check {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+}
+
+.gui-bot-picker-empty {
+	padding: 10px 8px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	text-align: center;
+}
+
 .gui-bot-settings-actions {
 	display: flex;
 	justify-content: flex-end;
