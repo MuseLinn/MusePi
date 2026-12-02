@@ -1,0 +1,86 @@
+/* Fold posture rules for the HarmonyOS shell.
+ *
+ * `app.tsx` already publishes the posture as `data-harmony-fold`
+ * (`folded` / `expanded` / `half` / `dual`) from the native side, but nothing
+ * consumed it: the layout branched on width alone, so a half-folded device —
+ * held like a small laptop — got the same arrangement as an unfolded one and
+ * the composer ended up on the hinge. These rules are the consumers.
+ *
+ * Postures and what each one actually changes:
+ *
+ *  folded   — the outer screen. Narrow by width already; nothing extra.
+ *  expanded — the inner screen. Room for the rail as a column (mobile.css has
+ *             the >=840px rule), so nothing extra either.
+ *  half     — the hinge is horizontal and the device sits like a laptop. The
+ *             top half is the viewing pane, the bottom is where the hands are.
+ *             The composer moves to the lower pane and the transcript gets a
+ *             scroll container that stops at the fold, so typing never covers
+ *             the reply being read.
+ *  dual     — two hinges or a foldable PC. There is no universal split, so the
+ *             rule is only the one that is never wrong: nothing may straddle
+ *             the seam, which is enforced by keeping every surface full-bleed
+ *             rather than centred across the whole width.
+ *
+ * All four are attribute-scoped, so the desktop and Android web builds match
+ * none of them.
+ */
+
+/* ---- half: laptop mode ------------------------------------------------ */
+
+/* The transcript owns the upper pane. `min-height: 0` is what lets a flex
+ * child actually scroll instead of growing past the fold. */
+.sh-app[data-harmony-fold="half"] {
+	display: flex;
+	flex-direction: column;
+}
+
+.sh-app[data-harmony-fold="half"] .sh-main {
+	min-height: 0;
+	flex: 1 1 auto;
+}
+
+/* Keep the last message clear of the hinge: the composer is below it, and a
+ * reply that ends exactly at the crease reads as cut off.
+ *
+ * This pads the SCROLL CONTAINER, not `.sh-transcript`: the shell's wrapper has
+ * no vertical padding of its own (the row padding lives on `.tr-root`), so a
+ * rule here is the only one that reaches the message without stacking a second
+ * inset on top of the transcript's own. */
+.sh-app[data-harmony-fold="half"] .tr-root {
+	padding-bottom: 40px;
+}
+
+/* The composer is a shelf, not a floating card: in laptop mode it is the
+ * bottom half's content, so it spans the pane and loses the pill margins that
+ * would make it look like an overlay stuck to the hinge. */
+.sh-app[data-harmony-fold="half"] .sh-composer {
+	border-radius: 0;
+	margin-inline: 0;
+}
+
+/* ---- dual: never straddle the seam ------------------------------------ */
+
+/* A centred, max-width transcript is the desktop arrangement. On two panels it
+ * puts half of every line on each side of the hinge, which is the one thing
+ * that is always wrong. Left-aligned full-bleed keeps each pane readable on
+ * its own, whichever way the app is held. */
+.sh-app[data-harmony-fold="dual"] .sh-transcript {
+	max-width: none;
+	margin: 0;
+}
+
+/* The tab bar and rail stay on one pane rather than centred across both: a
+ * floating bar centred on a dual-screen device sits on the hinge. */
+.sh-app[data-harmony-fold="dual"] .sh-tabbar {
+	inset-inline-start: 12px;
+	transform: none;
+}
+
+/* ---- expanded: use the room ------------------------------------------- */
+
+/* An unfolded inner screen is wide enough that a phone-width transcript
+ * becomes a narrow ribbon down the middle. Widen the reading measure, but not
+ * to full bleed — a 90-character line is still worse than 70. */
+.sh-app[data-harmony-fold="expanded"] .sh-transcript {
+	max-width: 56rem;
+}

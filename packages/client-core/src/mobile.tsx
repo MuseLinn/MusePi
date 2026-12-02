@@ -8,6 +8,7 @@ import "./styles/composer-editor.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import "./styles/mobile.css";
+import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
 import "./i18n";
 import {
