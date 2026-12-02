@@ -729,6 +729,44 @@ if (DAEMON_PORT > 0) {
 			(roundTrip?.text ?? "").replace(/\s+/g, " ").slice(0, 90),
 		);
 
+		// ── Every control on screen after a real turn ───────────────────────
+		// The probe sweeps pages it mounts itself; this is the device, on a
+		// conversation that actually has messages in it — the state where the
+		// per-message actions and the composer's own controls are present. A
+		// control under the floor here is one a thumb misses while reading.
+		const touch = await evaluateInPage(`
+			(() => {
+				const FLOOR = 44;
+				const SEG_FLOOR = 40;
+				const nodes = [...document.querySelectorAll(
+					"button, [role='button'], [role='tab'], [role='switch'], [role='radiogroup'], a[href], input, select, textarea"
+				)];
+				const small = [];
+				let counted = 0;
+				for (const node of nodes) {
+					const rect = node.getBoundingClientRect();
+					if (rect.width <= 0 || rect.height <= 0) continue;
+					counted += 1;
+					const floor = node.classList.contains("gui-seg-item") ? SEG_FLOOR : FLOOR;
+					if (rect.width < FLOOR || rect.height < floor) {
+						small.push({
+							cls: String(node.className ?? "").split(String.fromCharCode(32)).slice(0, 2).join("."),
+							w: Math.round(rect.width),
+							h: Math.round(rect.height),
+						});
+					}
+				}
+				return { counted, small };
+			})()
+		`);
+		const touchReport = touch && typeof touch === "object" ? touch : { counted: 0, small: [] };
+		record(
+			"every control clears the touch floor once messages exist",
+			Array.isArray(touchReport.small) && touchReport.small.length === 0,
+			(touchReport.small ?? []).slice(0, 4).map(entry => `${entry.cls} ${entry.w}x${entry.h}`).join(" | "),
+		);
+		record("the conversation screen has controls to measure", (touchReport.counted ?? 0) >= 5, `${touchReport.counted ?? 0} controls`);
+
 		// ── A real network drop, then recovery ──────────────────────────────
 		// `svc wifi` does NOT reach the WebView on this emulator — `online` and
 		// `offline` fire zero times and the page keeps fetching the host — so a

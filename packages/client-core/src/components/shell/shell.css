@@ -7790,6 +7790,14 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 	.sh-mt-seg {
 		padding: 0 8px;
+		/* 44, not 26: this is the model picker inside the composer — the control
+		 * a person touches right before sending. At 26px tall and 29px wide it
+		 * was the smallest target on the screen, measured on a device after a
+		 * real turn. The height is dropped only to make room for the label; the
+		 * tap area must not be. */
+		min-height: 44px;
+		min-width: 44px;
+		justify-content: center;
 	}
 
 	.sh-mt-seg > svg + span {
