@@ -4421,8 +4421,17 @@
  * the difference, and the safe-area margin no longer double-counts the IME. */
 @media (max-width: 599px) {
 	.ss-card {
-		max-height: calc(100dvh - var(--mp-keyboard-inset, 0px) - 24px);
-		margin-bottom: calc(10px + max(0px, var(--safe-bottom, 0px) - var(--mp-keyboard-inset, 0px)));
+		/* The cap has to count the floating tab bar too, or on a short screen the
+		 * card grows INTO it: the list then ends under the pill and its last rows
+		 * are unreachable rather than merely tight. The keyboard inset and the
+		 * bar are mutually exclusive in practice, so taking the larger is right. */
+		max-height: calc(
+			100dvh - var(--mp-keyboard-inset, 0px) - max(var(--sh-tabbar-space, 0px), 0px) - 24px
+		);
+		margin-bottom: calc(
+			10px + max(0px, var(--safe-bottom, 0px) - var(--mp-keyboard-inset, 0px)) +
+				var(--sh-tabbar-space, 0px)
+		);
 		display: flex;
 		flex-direction: column;
 	}
