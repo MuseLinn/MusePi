@@ -1750,6 +1750,9 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
+				// A bot that is not in the list has not been written yet: this dialog
+				// is the create step, and its commit button must be live.
+				draft={settingsFor !== null && !(bots ?? []).some(bot => bot.id === settingsFor.id)}
 				open={settingsFor !== null}
 				onClose={() => setSettingsFor(null)}
 				onSaved={identity => {

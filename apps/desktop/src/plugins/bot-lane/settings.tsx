@@ -130,13 +130,26 @@ async function saveIdentity(rpc: BotRpc, botId: string, patch: Partial<BotIdenti
 export interface BotSettingsDialogProps {
 	rpc: BotRpc | null;
 	bot: BotIdentity | null;
+	/** The identity has not been written yet: this dialog IS the create step.
+	 *  An explicit flag, because a draft and a stored identity are the same
+	 *  shape — inferring it from a missing field would break on the first
+	 *  optional field the store starts omitting. */
+	draft?: boolean;
 	open: boolean;
 	onClose(): void;
 	/** The identity as written, so the list can show the change without a poll. */
 	onSaved?(identity: BotIdentity): void;
 }
 
-export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSettingsDialogProps): ReactNode {
+export function BotSettingsDialog({
+	rpc,
+	bot,
+	draft = false,
+	open,
+	onClose,
+	onSaved,
+}: BotSettingsDialogProps): ReactNode {
+	const isDraft = draft;
 	const [name, setName] = useState(bot?.name ?? "");
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
@@ -268,6 +281,10 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 
 	const dirty = useMemo(() => {
 		if (!bot) return false;
+		// A draft has nothing to be "different from", so the diff below is empty
+		// by construction and the commit button stayed disabled — the create form
+		// could not be submitted at all. Its only requirement is a name.
+		if (isDraft) return name.trim().length > 0;
 		return (
 			name.trim() !== bot.name ||
 			(model.trim() || "") !== (bot.model ?? "") ||
@@ -276,7 +293,7 @@ export function BotSettingsDialog({ rpc, bot, open, onClose, onSaved }: BotSetti
 			(avatar.trim() || "") !== (bot.avatar ?? "") ||
 			(color.trim() || "") !== (bot.color ?? "")
 		);
-	}, [bot, name, model, preset, workspace, avatar, color]);
+	}, [bot, isDraft, name, model, preset, workspace, avatar, color]);
 
 	/** How much of the memory budget is spent, and the gauge's tone at that
 	 *  share. Derived once from the file sizes so the row cannot disagree with
