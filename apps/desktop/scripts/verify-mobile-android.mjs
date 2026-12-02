@@ -163,7 +163,10 @@ record("the app is the resumed activity", resumed);
 let consoleLines = [];
 let pageErrors = [];
 for (let attempt = 0; attempt < 25; attempt++) {
-	const logs = adb("logcat", "-d");
+	// `adbSoft`: this buffer can hold the kernel ring, and `adb logcat -d`
+	// exits non-zero on a truncated/corrupt read — a check must not die on a
+	// diagnostic read, it must read "no console lines yet".
+	const logs = adbSoft("logcat", "-d");
 	const fresh = logs
 		.split("\n")
 		.filter(line => line.includes("Capacitor/Console"))
