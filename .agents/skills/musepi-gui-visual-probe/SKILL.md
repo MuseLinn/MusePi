@@ -292,6 +292,24 @@ const inner = await page.evaluate(() => window.innerWidth);   // 应等于 --wid
 
 **尺寸断言只测高度会放过这种错误。** 一行 85px 宽、56px 高仍然「够高」，所以探针此前全绿。宽度要和高度一起断言——塌成一列的卡片正是靠 `firstRowWidth` 才暴露。
 
+### 空闲重绘：先量「有没有动画」，再量「多少帧」
+
+`dumpsys gfxinfo` 的帧数只有在**知道当时有没有循环动画**时才可解释。本会话连续踩了两次：
+
+- 12 秒 **741** 帧，页面上有一个 `pulse` 在跑；
+- 关掉全部动画 → 12 秒 **39** 帧；
+- 再一次 12 秒 **731** 帧，但 `document.getAnimations()` 里**没有**无限动画——因为那一刻刚好处在「已连接」而不是「重连中」。
+
+正确的做法是把两者一起读：
+
+```js
+// 同一时刻：帧数 + 正在运行的动画
+adb shell dumpsys gfxinfo <pkg> reset; sleep 12; adb shell dumpsys gfxinfo <pkg>
+await page.evaluate(() => document.getAnimations().filter(a => a.playState === "running").map(a => a.animationName));
+```
+
+**状态类无限动画要按「会持续多久」设计**：一个表示「重连中」的 6px 圆点可以在屏幕上待几分钟。给它 `transform: translateZ(0)` 独立成合成层（Android WebView 不认 `will-change: opacity`），并把周期放慢——实测 741 → 215 帧。同一元素若有第二种写法（这里是 `.sh-dot-reconnecting` 与 `.sh-banner-dot`），必须一起改，否则只改一半。
+
 ### 先确认模拟器有没有 GPU，再谈帧率
 
 `MusePi-Mobile-Test` 这个 AVD 的 `config.ini` 里是 **`hw.gpu.enabled = no`**，于是系统用 **SwiftShader 纯软件渲染**：
