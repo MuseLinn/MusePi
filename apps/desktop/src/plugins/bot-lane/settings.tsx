@@ -535,7 +535,10 @@ export function BotSettingsDialog({
 								else setAvatar(seed ? `${face.preset}:${seed}` : face.preset);
 							}}
 							maxLength={200}
-							placeholder={bot?.id || "bot"}
+							// The bot's own id is the seed it already uses, so the
+							// placeholder shows the live value rather than a word; the
+							// fallback is copy and goes through the locale.
+							placeholder={bot?.id || t("agents.botsDefaultName")}
 							aria-label={t("agents.botsAvatarSeed")}
 							title={t("agents.botsAvatarSeedHint")}
 						/>

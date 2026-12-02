@@ -8,6 +8,7 @@ import * as scrollbarSkins from "../plugins/ui-theme/skins";
 import * as actionToast from "./action-toast";
 import * as agentSignals from "./agent-signals";
 import * as botFace from "./bot-face";
+import * as botIdentity from "./bot-identity";
 import * as capabilityNav from "./capability-nav";
 import * as electron from "./electron";
 import * as fileWorkspace from "./file-workspace";
@@ -51,6 +52,7 @@ const hostModules = {
 	"agent-avatar": agentAvatar,
 	"agent-signals": agentSignals,
 	"bot-face": botFace,
+	"bot-identity": botIdentity,
 	electron: electron,
 	"view-transition": viewTransition,
 	"dialog-frame": dialogFrame,

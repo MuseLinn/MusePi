@@ -22,10 +22,10 @@
 
 /** How long the thumb stays after the last scroll, matching macOS's overlay bar
  *  — long enough to grab. */
-export const SCROLL_REVEAL_LINGER_MS = 800;
+const SCROLL_REVEAL_LINGER_MS = 800;
 
 /** The attribute the stylesheet keys the visible-thumb rule on. */
-export const SCROLLING_ATTR = "data-scrolling";
+const SCROLLING_ATTR = "data-scrolling";
 
 /**
  * Mark `element` while it scrolls, so its thumb paints.

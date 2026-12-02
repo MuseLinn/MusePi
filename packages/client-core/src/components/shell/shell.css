@@ -6914,7 +6914,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	bottom: 3px;
 	left: 3px;
 	width: calc((100% - 6px) / var(--seg-count));
-	border-radius: calc(var(--radius-lg) - 1px);
+	border-radius: var(--radius-lg);
 }
 
 /* The language pair hugs its labels; a two-stop control stretched to the full

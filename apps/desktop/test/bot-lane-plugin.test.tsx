@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { BotLaneFirstRun } from "../src/components/BotLaneFirstRun";
+import { identityFromImport } from "../src/lib/bot-identity";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
 import { apply, name } from "../src/plugins/bot-lane/index";
@@ -24,7 +25,6 @@ import BotLanePanel, {
 	exportPayload,
 	hasUnread,
 	hasUnreadRoom,
-	identityFromImport,
 	pinFirst,
 	renameBot,
 	rowSubtitle,

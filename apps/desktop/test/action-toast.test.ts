@@ -367,7 +367,7 @@ describe("the deck's shape", () => {
 			// the event the handler actually listens for.
 			stack.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 		});
-		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck")).toBeNull();
+		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck") === null).toBe(true);
 	});
 });
 
@@ -439,7 +439,7 @@ describe("urgency", () => {
 	test("a card that never expires shows no countdown ring", () => {
 		mountStack();
 		act(() => void pushActionToast({ kind: "warning", message: "pinned", priority: "critical" }));
-		expect(toastElement().querySelector(".gui-toast-ring")).toBeNull();
+		expect(toastElement().querySelector(".gui-toast-ring") === null).toBe(true);
 		expect(toastElement().dataset.priority).toBe("critical");
 	});
 });

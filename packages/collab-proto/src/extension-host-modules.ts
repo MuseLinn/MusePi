@@ -64,6 +64,10 @@ export const EXTENSION_HOST_MODULES = [
 	 *  read the one grammar; a bundled copy per surface would let a bot look
 	 *  like two different bots on two screens. */
 	{ key: "bot-face", path: "lib/bot-face" },
+	/** Bot identity import/export grammar: the lane, the first-run page and the
+	 *  settings dialog all read files through it, and a bundled copy per surface
+	 *  would let one entry point accept a file another rejects. */
+	{ key: "bot-identity", path: "lib/bot-identity" },
 	/** Shared-element transitions: a compiled panel that morphs an element must
 	 *  run through the shell's one suppression and lifecycle helper, not a
 	 *  bundled copy that fights it. */

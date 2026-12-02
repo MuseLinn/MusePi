@@ -13,22 +13,10 @@ import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useCallback, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
+import { freeBotId, identityFromImport } from "../lib/bot-identity";
 import { pickFile } from "../lib/electron";
 import type { RpcClient } from "../lib/rpc";
 import { AgentAvatar } from "./AgentAvatar";
-
-/** A free id for a name, matching the create path's own slug rule. */
-function freeBotId(name: string, taken: readonly string[]): string {
-	const base =
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9._-]+/g, "-")
-			.replace(/^[.-]+|-+$/g, "")
-			.slice(0, 40) || "bot";
-	let id = base;
-	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
-	return id;
-}
 
 /** A free default name, so making the first bot is one press. */
 function freeName(taken: readonly string[]): string {
@@ -40,50 +28,6 @@ function freeName(taken: readonly string[]): string {
 		if (!lower.has(candidate.toLowerCase())) return candidate;
 	}
 	return `${base} ${Date.now()}`;
-}
-
-/** The fields an imported file may set; everything else is dropped. */
-const IMPORTABLE: ReadonlySet<string> = new Set([
-	"name",
-	"avatar",
-	"color",
-	"preset",
-	"model",
-	"workspace",
-	"pinned",
-	"hidden",
-]);
-
-/**
- * Read one exported identity into something `bot.upsert` accepts.
- *
- * The id is never taken from the file: a file from another profile would
- * otherwise overwrite a bot that already exists here. `main` is not importable
- * because there is only ever one.
- */
-export function identityFromImport(
-	raw: unknown,
-	taken: readonly string[],
-): { id: string; identity: Record<string, unknown> } {
-	if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-		throw new Error("The file does not contain a bot.");
-	const source = raw as Record<string, unknown>;
-	const record =
-		source.bot !== null && typeof source.bot === "object" && !Array.isArray(source.bot)
-			? (source.bot as Record<string, unknown>)
-			: source;
-	const name = typeof record.name === "string" ? record.name.trim() : "";
-	if (!name) throw new Error("The file has no bot name.");
-	const identity: Record<string, unknown> = { name };
-	for (const key of IMPORTABLE) {
-		const value = record[key];
-		if (key === "pinned" || key === "hidden") {
-			if (typeof value === "boolean") identity[key] = value;
-			continue;
-		}
-		if (typeof value === "string" && value.trim()) identity[key] = value.trim();
-	}
-	return { id: freeBotId(name, taken), identity };
 }
 
 export function BotLaneFirstRun({

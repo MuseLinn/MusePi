@@ -50,9 +50,7 @@ describe("a note's copy", () => {
 
 	test("passes only strings and numbers to the translator", () => {
 		// A stored row is untrusted; a nested value would render as an object.
-		const copy = noteCopy(
-			entry({ i18n: { id: "note.test", params: { count: 2, nested: { a: 1 } as never } } }),
-		);
+		const copy = noteCopy(entry({ i18n: { id: "note.test", params: { count: 2, nested: { a: 1 } as never } } }));
 		expect(copy.message).toBe("正文 2 条");
 	});
 });

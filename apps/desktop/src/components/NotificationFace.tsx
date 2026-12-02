@@ -20,7 +20,7 @@ import { originIcon } from "../lib/notification-format";
 import { Icon } from "../vendor/oc-icons";
 
 /** Severity tint applied to the glyph; the glyph SHAPE names the origin. */
-export type NotificationFaceKind = "info" | "success" | "warning" | "error";
+type NotificationFaceKind = "info" | "success" | "warning" | "error";
 
 export interface NotificationFaceProps {
 	/** What raised it. The glyph's shape says this; its tint says severity. */
