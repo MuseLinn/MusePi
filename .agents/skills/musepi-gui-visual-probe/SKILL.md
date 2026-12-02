@@ -46,8 +46,9 @@ done
 移动端与桌面端共用 `packages/client-core`，不是另一套实现，所以同一套探针直接可用。差别只在三处：
 
 - **宽度**：`--width 360` 是最窄的真实机型（小屏安卓），390/430 覆盖主流 iPhone。先跑 360，它最先暴露挤压。
-- **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。新增手机端 sheet 时记得同步加。**共享组件自带的 css（如 `packages/client/ui-primitives/src/client/SearchField.css`）是由组件文件 import 的，探针已整个目录拼进去**——漏掉时组件会渲染成裸标签（搜索框没有边框和圆角、放大镜压在输入框上方），看起来完全像布局 bug。断言里加一条「这个控件真的被样式化了」（`borderTopWidth > 0`）能立刻分辨。
+- **样式表**：手机外壳的样式在 `packages/client-core/src/components/shell/shell.css`，由 shell 入口单独引入；探针已把它拼进 `extra`。**`mobile.css` 与 `fold-posture.css` 也必须拼进去**——它们只被 `client-core/src/mobile.tsx` 引入，任何页面入口都不会带进来，漏掉时窄屏场景量的是桌面规则而照样全绿。这两个曾长期缺失：手机上头部按钮实测 40px、行内按钮 36px，全部低于触控门槛，却没有任何场景报红。新增手机端 sheet 时同样要加。**共享组件自带的 css（如 `packages/client/ui-primitives/src/client/SearchField.css`）是由组件文件 import 的，探针已整个目录拼进去**——漏掉时组件会渲染成裸标签（搜索框没有边框和圆角、放大镜压在输入框上方），看起来完全像布局 bug。断言里加一条「这个控件真的被样式化了」（`borderTopWidth > 0`）能立刻分辨。
 - **触摸**：`--width < 600` 时探针会开启 `isMobile` + `hasTouch`，因为面板按 `pointer: coarse` 分支。这一点很要紧——在此之前窄屏跑的是「手机宽度的桌面窗口」，所有触摸规则（44px 触控高度等）一次都没被测到。断言里判断指针类型用 `matchMedia("(pointer: coarse)").matches`，别把 44px 写死成全局期望，否则桌面宽度的场景会红。
+- **根节点类**：手机外壳不是组件 prop——`app.tsx` 按 `useMobileSurface()` 把 `sh-has-tabbar` 挂到 `<html>` 上，`shell.css` 里几乎所有手机规则都以它为前缀。场景不声明 `rootClasses: ["sh-has-tabbar"]` 时这些规则一条都不匹配，量到的是桌面排版；设置页就因此「全部通过」过一次，实际同页三个分段控件是三种尺寸。写手机场景时先问：我测的这条规则前缀是什么？
 - **外壳差异**：`isNativeShell()` / `isHarmonyShell()` 在探针里恒为 false，所以「此设备无法显示本地通知」「立即扫描」这类**只有在 Capacitor/ArkWeb 外壳里才成立**的分支会走另一条路。截图里看到这些降级态是**预期**，不是缺陷；反之，如果某个功能只在外壳里存在，探针就证明不了它，必须在真机上另验。
 
 推荐断言的几条（都对应真实缺陷，不是覆盖率）：
@@ -100,6 +101,33 @@ export default {
 ```
 
 `measure()` 拿到的 `body` 是**整个文档**——`DialogFrame` 的弹窗 portal 到 `document.body`，查挂载容器会什么都找不到。
+
+## 方向与形态：横屏不是竖屏放大
+
+竖屏和横屏坏的方向相反，一个场景覆盖不了两边：
+
+- **竖屏**怕挤：内容比视口高时要能滚（滚动容器在 `.sh-tab-page`，不在 `.sh-mobile-settings`），点控要够大。
+- **横屏**怕空：视口 904px 宽、371px 高时，只按竖屏思路写的一列内容只占 **36%** 宽度，人还要把一列内容滚过三分之一的高度。这不是「能看」，是浪费。
+
+所以横屏场景必须量**宽度占比**，不能只量「没溢出」：
+
+```ts
+widthShare: pageBox.width / window.innerWidth   // 实测 36% 是缺陷，修后 65%
+```
+
+它也会暴露内边距叠加：`.sh-tab-page` 和 `.sh-mobile-settings` 各留 16px，竖屏是对的，横屏是双重留白。发现这类问题先查**同一方向有几层容器在加边距**。
+
+**断言要按方向开关。** 同一个场景在竖屏视口下跑横屏契约，红了只说明问错了问题。用 `...isLandscapeWindow() ? {...} : {}` 让期望条件化，而不是让竖屏跑出一个「失败」。
+
+**折叠形态同理，但触发条件不是宽度。** 鸿蒙把 `folded` / `expanded` / `half` / `dual` 写到 `data-harmony-fold` 上，四个形态的断言各自独立；`half` 的重点是「输入区落到下半屏」和「正文不贴着折痕」，用 `flex-direction: column` 与滚动容器的 `padding-bottom` 来验。写死一个数值会把正常基线（正文自带 24px 内边距）误判成 bug——先量基线，再量叠加。
+
+## 触控密度：扫全部，别抽查
+
+「这个按钮 48px」不是证据，「页面上所有可点元素都 ≥ 门槛」才是。写一个遍历 `button, [role='button'], [role='tab'], [role='switch'], a[href], input, select, textarea` 的函数，过滤掉零尺寸的，然后**在失败时列出类名**——只报一个数量，等于让下一个人重新找一遍。
+
+一个例外必须显式编码：**分段控件里的每一格不是独立目标**，手指点在整条 48px 轨道上。所以 `.gui-seg-item` 用 40 的下限，轨道本身按 44 验。把例外写成命名的常量加注释，而不是悄悄放宽全局阈值。
+
+**这条扫描必须做反向自检**：故意塞一个 36px 按钮，确认它真的被抓到。永远为绿的检查比没有检查更糟。
 
 ## 交互态怎么验
 
