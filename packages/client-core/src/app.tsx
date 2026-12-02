@@ -543,7 +543,13 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 	// that window instead. The new-session draft is the one genuinely empty
 	// state: it keeps the greeting.
 	const draftSession = workspace !== null && focusedSessionId === null;
-	const hydrating = entries.length === 0 && stream === null && !draftSession && phase !== "live";
+	// "Hydrating" means a snapshot is still arriving. An ENDED connection is not
+	// hydrating — nothing more is coming — yet the old test excluded only `live`,
+	// so a guest that timed out sat on a pulsing skeleton forever: the screen said
+	// "Loading session…" while the notice underneath said the host never
+	// answered. Measured on a device: 6 skeleton rows still animating, phase
+	// `ended`. The notice owns that state; the skeleton must stop claiming work.
+	const hydrating = entries.length === 0 && stream === null && !draftSession && phase !== "live" && phase !== "ended";
 	const emptySlot = mobileSurface ? hydrating ? <TranscriptSkeleton /> : <WelcomeHint /> : undefined;
 	// Revert (撤回) is a session-tree operation: branchAt moves the leaf IN
 	// PLACE at the target node (TUI /tree parity) — the old leaf and its

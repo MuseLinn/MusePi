@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **连不上时不再永远停在「加载中」**：骨架屏的判断只排除了「已连上」，没排除「已断开」——于是超时断线之后，屏幕一边写着「你的电脑没有响应」，一边继续显示一屏跳动的占位条，永远不结束。它现在只用于真的还在等快照的那段窗口；断开后由提示接管。真机实测：同一台设备从 `ended` 状态下 6 条占位动画、30fps 空转，变为 0 条、稳定 60fps。
+  - EN: A failed connection no longer stays on "Loading session…" forever. The skeleton was shown whenever the phase was not `live`, which includes `ended` — so after a timeout the screen said your computer did not respond while a full screen of placeholder bars kept pulsing, indefinitely. It now covers only the window where a snapshot is genuinely still arriving; once the link ends the notice owns the state. Measured on a device: the same `ended` state went from six animating placeholder rows at 30fps to none at a steady 60fps.
+
 - **远控切换会话时，提示里不再出现一串机器编号**：手机上收到过「Collab focus switched to session 01a234e4-ecac-70dc-8fd7-8719599229e2」——那串 UUID 对宿主的人同样是噪声，既不是标题也不是它记得的名字。现在提示用这个会话自己的名字；取不到名字时说「另一个会话」，而不是退回编号。
   - EN: Switching a shared session no longer shows a machine id. A phone received "Collab focus switched to session 01a234e4-ecac-70dc-8fd7-8719599229e2" — a UUID is noise for the host's own user too, being neither the title nor any name they would recognise. The notice uses the session's own name now, and says "another session" when there is no name rather than falling back to the id.
 
