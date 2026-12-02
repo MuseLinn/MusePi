@@ -6866,6 +6866,65 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	max-width: none;
 }
 
+/* Mobile segmented controls: one height for every picker on the phone.
+ *
+ * The base item is `padding: 4px 8px` — a desktop toolbar size, ~30px tall.
+ * On the settings page beside 58px rows that made 主题, 界面字体大小 and 语言
+ * three visibly different sizes of the same control, and left every segment
+ * under the touch floor. One rule here fixes all of them, because they are all
+ * `.gui-seg` and only the phone shell is in scope.
+ *
+ * 48px is the same floor the tab bar and header use, so the page has one
+ * control height rather than a ladder. */
+.sh-has-tabbar .gui-seg {
+	min-height: 48px;
+	padding: 3px;
+	max-width: none;
+}
+
+.sh-has-tabbar .gui-seg-item {
+	min-height: 42px;
+	padding: 0 12px;
+	font-size: var(--ui-font-size-sm, 13px);
+}
+
+/* Icon segments: equal columns, not fixed boxes.
+ *
+ * The base icon variant is `width: 30px; height: 28px; flex: 0 0 auto` — a
+ * 32px header rhythm from the desktop toolbar. Inside a 48px mobile track it
+ * leaves the glyphs bunched at the left with a wide empty gap after them, and
+ * the selection thumb (which divides the track by segment count) no longer
+ * lines up with the item under it. Equal flex columns make the icons, the
+ * thumb and the neighbouring two-stop controls share one geometry. */
+.sh-has-tabbar .gui-seg--icon .gui-seg-item {
+	flex: 1 1 0;
+	width: auto;
+	min-width: 48px;
+	height: 42px;
+	padding: 0;
+}
+
+/* The selected pill must match the groove it slides in. The base thumb insets
+ * itself by 2px and uses `--radius-lg`, which at 48px height leaves a squarer
+ * highlight than the 3px-padded track — visible as a square chip sitting in a
+ * rounded groove. Re-derive both numbers from the mobile padding so the two
+ * cannot disagree. */
+.sh-has-tabbar .gui-seg-thumb {
+	top: 3px;
+	bottom: 3px;
+	left: 3px;
+	width: calc((100% - 6px) / var(--seg-count));
+	border-radius: calc(var(--radius-lg) - 1px);
+}
+
+/* The language pair hugs its labels; a two-stop control stretched to the full
+ * row width puts 90px of empty pill around two short words. */
+.sh-has-tabbar .sh-mobile-language {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 176px;
+}
+
 .sh-mobile-settings-section .sh-host-switcher {
 	display: block;
 	margin-top: 12px;

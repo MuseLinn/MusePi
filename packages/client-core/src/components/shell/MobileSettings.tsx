@@ -635,7 +635,7 @@ export function MobileSettings({
 			<section className="sh-mobile-settings-section" aria-labelledby="mobile-appearance-title">
 				<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
 				<div className="sh-setting-group">
-					<div className="sh-mobile-setting-row">
+					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 						<span className="sh-setting-label">{t("settings.theme")}</span>
 						<ThemeToggle />
 					</div>
@@ -647,7 +647,7 @@ export function MobileSettings({
 						<span className="sh-setting-label">{t("settings.interfaceFontSize")}</span>
 						<InterfaceFontSizeControl />
 					</div>
-					<div className="sh-mobile-setting-row">
+					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 						<span className="sh-setting-label">{t("settings.language")}</span>
 						<MobileLanguageControl />
 					</div>

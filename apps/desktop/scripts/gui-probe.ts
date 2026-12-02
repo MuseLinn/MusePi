@@ -242,6 +242,10 @@ try {
 	const entry = (scenarios?.scenarios ?? scenarios)?.[scenarioName];
 	if (!entry) throw new Error("unknown scenario: " + scenarioName);
 	stage("render");
+	// The shell's root classes, before the render: a mobile rule scoped under
+	// sh-has-tabbar cannot match otherwise, and the scenario would measure the
+	// desktop arrangement while claiming to be a phone.
+	for (const cls of entry.rootClasses ?? []) document.documentElement.classList.add(cls);
 	await entry.render(root);
 	stage("rendered");
 	// Point 2: the app owns data-theme and rewrites it on mount. BOTH knobs are

@@ -25,6 +25,23 @@ import { mount, readElement } from "../gui-probe-helpers";
 const TOUCH_FLOOR = 44;
 
 /**
+ * The floor for a control inside a pill track.
+ *
+ * A segmented item is not its own target: the tap lands in a 48px track and the
+ * item fills it minus the groove's inset. The outer `.gui-seg` is measured as
+ * its own control, so requiring 44 of the inner item would demand a 50px track
+ * for no gain — the finger's target is the track. 40 is the honest floor behind
+ * that reasoning: below it the item stops being a comfortable slice of a
+ * 48px bar.
+ */
+const SEG_ITEM_FLOOR = 40;
+
+/** Is this control a slice of a segmented track? */
+function insideSegment(node: HTMLElement): boolean {
+	return node.classList.contains("gui-seg-item");
+}
+
+/**
  * Every element a finger can act on, excluding decorative wrappers.
  *
  * `<a>` is included only when it has an href — a bare anchor used as a layout
@@ -53,13 +70,17 @@ function tooSmall(body: ParentNode): Array<{ tag: string; cls: string; w: number
 				label: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 24),
 			};
 		})
-		.filter(entry => entry.w < TOUCH_FLOOR || entry.h < TOUCH_FLOOR);
+		.filter(entry => {
+			const floor = entry.tag === "button" && entry.cls.includes("gui-seg-item") ? SEG_ITEM_FLOOR : TOUCH_FLOOR;
+			return entry.w < Math.min(floor, TOUCH_FLOOR) || entry.h < floor;
+		});
 }
 
 const scenarios = {
 	// The settings tab: the densest screen on a phone, and the one a person
 	// lands on right after a failed pairing.
 	"mobile-touch-settings": {
+		rootClasses: ["sh-has-tabbar"],
 		// No `capture`: the settings page is taller than the viewport, and an
 		// element capture of #root clips the rows this scenario is about.
 		async render(root: HTMLElement) {
@@ -88,6 +109,7 @@ const scenarios = {
 	// floor, or the bar reads as a different system of controls.
 	"mobile-touch-tabbar": {
 		capture: ".sh-tabbar",
+		rootClasses: ["sh-has-tabbar"],
 		async render(root: HTMLElement) {
 			await mount(
 				<div style={{ height: "640px", display: "grid", alignContent: "end" }}>

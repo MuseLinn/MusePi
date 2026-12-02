@@ -12,6 +12,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 
 export default {
 	"mobile-tabbar": {
+		rootClasses: ["sh-has-tabbar"],
 		// The bar is fixed to the viewport's bottom edge, so a capture of #root
 		// misses it entirely and the page shot is 640px of empty space.
 		capture: ".sh-tabbar",

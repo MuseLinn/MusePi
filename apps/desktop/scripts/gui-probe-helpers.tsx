@@ -25,6 +25,17 @@ import { createRoot } from "react-dom/client";
 export interface GuiScenario {
 	/** Crop the screenshot to this selector; the whole page when omitted. */
 	capture?: string;
+	/**
+	 * Root classes the page shell would carry, e.g. `sh-has-tabbar`.
+	 *
+	 * The phone shell is not a component prop — `app.tsx` toggles these on
+	 * `<html>` from `useMobileSurface()`, and every mobile-only rule in shell.css
+	 * is scoped under them. A scenario that mounts a mobile component without
+	 * them measures the DESKTOP rules and passes while the shipped phone surface
+	 * is wrong, which is exactly what happened to the settings page. Declaring
+	 * the classes here is the scenario saying "this is the surface I mean".
+	 */
+	rootClasses?: readonly string[];
 	render(root: HTMLElement): Promise<void>;
 	measure?(body: ParentNode): Promise<Record<string, unknown>> | Record<string, unknown>;
 	/**

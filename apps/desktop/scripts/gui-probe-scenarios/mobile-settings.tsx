@@ -12,6 +12,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 
 export default {
 	"mobile-settings": {
+		rootClasses: ["sh-has-tabbar"],
 		async render(root: HTMLElement) {
 			// No client and no phase: the disconnected case, which is the one that
 			// must not render a hole where the session controls would be.
