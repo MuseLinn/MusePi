@@ -1038,65 +1038,26 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		[bots, draggingId, setPinned],
 	);
 
-	const create = useCallback(async (): Promise<void> => {
-		if (!rpc || busy) return;
-		setBusy(true);
-		try {
-			// A free name is pre-filled so creating is one Enter press, the
-			// reference's flow: the dialog is where a person renames, not where
-			// they must invent a name before anything exists.
-			const name = await prompt({
-				title: t("agents.botsCreate"),
-				defaultValue: suggestBotName(bots ?? []),
-				placeholder: t("agents.botsNamePlaceholder"),
-			});
-			// An empty answer means cancel, like every other prompt in the app.
-			const trimmed = name?.trim();
-			if (!trimmed) return;
-			const id = await createBot(
-				rpc,
-				trimmed,
-				(bots ?? []).map(bot => bot.id),
-			);
-			// The first bot becomes the main one: the lane otherwise opens on an
-			// arbitrary row, and a person who just made their only bot has
-			// already decided which one they reach for.
-			if ((bots ?? []).length === 0) await setMainBot(rpc, id, true).catch(() => {});
-			// The poll would pick it up within its interval; a reload makes the
-			// new row appear under the cursor immediately, since the identity
-			// was just written by this gesture.
-			setReloadToken(token => token + 1);
-			setSelectedId(id);
-			// A new bot is opened, not just selected: the reference announces a
-			// new bot by opening its chat, and a created-but-unopened bot leaves
-			// the person on the list wondering whether it worked.
-			setStartedId(null);
-			const sessionId = await startBotChat(rpc, id);
-			if (onOpenSession) onOpenSession(sessionId);
-			else setStartedId({ kind: "bot", id });
-		} catch (error) {
-			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-		} finally {
-			setBusy(false);
-		}
-	}, [rpc, bots, busy, prompt, onOpenSession]);
-
-	/** Create a bot whose identity comes from the person's own fields.
+	/**
+	 * New bot: open the identity form on a fresh draft.
 	 *
-	 *  The quick path (`create`) asks for a name and nothing else; this one
-	 *  opens the settings form on a fresh identity, so the model, preset and
-	 *  folder can be chosen before the first turn instead of after. The write
-	 *  happens through the same dialog every later edit uses. */
-	const createAdvanced = useCallback((): void => {
+	 * It used to ask for a name and nothing else, which made "new bot" and
+	 * "rename" the same one-line prompt and left model, preset, folder and face
+	 * to a second trip through settings. The reference announces a bot by
+	 * opening it, and a bot's face is part of what it is — so the form IS the
+	 * create step: the name is pre-filled (one Enter creates), everything else
+	 * is optional, and the dialog's own save writes the identity.
+	 */
+	const create = useCallback((): void => {
 		if (rpc === null || rpc === undefined || busy) return;
-		const draft = {
+		const name = suggestBotName(bots ?? []);
+		setSettingsFor({
 			id: freeBotId(
-				suggestBotName(bots ?? []),
+				name,
 				(bots ?? []).map(bot => bot.id),
 			),
-			name: suggestBotName(bots ?? []),
-		} satisfies BotIdentity;
-		setSettingsFor(draft);
+			name,
+		} satisfies BotIdentity);
 	}, [rpc, bots, busy]);
 
 	/**
@@ -1793,10 +1754,28 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 				onClose={() => setSettingsFor(null)}
 				onSaved={identity => {
 					// The list is polled, so the dialog's own write is applied here
-					// to avoid a visible lag before the row catches up.
-					setBots(
-						previous => previous?.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot)) ?? null,
-					);
+					// to avoid a visible lag before the row catches up. A row that
+					// was not in the list yet is a bot the dialog just created.
+					setBots(previous => {
+						if (!previous) return previous;
+						const known = previous.some(bot => bot.id === identity.id);
+						return known
+							? previous.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot))
+							: [...previous, { ...identity, activity: null }];
+					});
+					// A bot that did not exist before this save is a creation, and the
+					// reference announces one by opening it; the first bot also
+					// becomes the main one, since its owner has already chosen it.
+					if (!(bots ?? []).some(bot => bot.id === identity.id) && rpc) {
+						if ((bots ?? []).length === 0) void setMainBot(rpc, identity.id, true).catch(() => {});
+						setReloadToken(token => token + 1);
+						setSelectedId(identity.id);
+						setStartedId(null);
+						void startBotChat(rpc, identity.id).then(sessionId => {
+							if (onOpenSession) onOpenSession(sessionId);
+							else setStartedId({ kind: "bot", id: identity.id });
+						});
+					}
 				}}
 			/>
 			{/* One menu for the lane, portal-placed by the host's floating-menu

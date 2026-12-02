@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **新建 bot 变成「先填好、再开始」，而不是只问一个名字**：此前的「新建」是一个只有名字的输入框，和「重命名」长得一模一样——模型、预设、目录、头像全都要建完之后再进设置改一遍，而参考实现是建的时候就把这个 bot 是什么定下来。现在「新建」直接打开身份表单：名字已经填好（按一次回车就建），其余留空也能建；保存后立刻进入它的对话，第一个 bot 还会自动成为主 bot。填到一半取消不会留下半个 bot。
+  - EN: Creating a bot is now "fill it in, then start" rather than "type a name". The old create was a name-only input identical to rename, so model, preset, folder and face all needed a second trip through settings, while the reference settles what a bot is at the moment it is made. Create now opens the identity form with the name pre-filled (one Enter creates it) and everything else optional; saving opens the bot's conversation, and the first bot becomes the main one. Cancelling leaves nothing half-written.
+
 - **bot 终于可以换一张脸了**：身份里一直有 `avatar` 与 `color` 两个字段，`bot.upsert` 也一直接受它们，但**没有任何界面把它们写进去，也没有任何地方读出来**——bot 的脸始终是 `id` 推出来的那一张，于是「换个头像」这件事在界面上根本不存在。现在 bot 设置里多了一行「头像」：填一个脸的名字、选一个颜色，左侧立即显示改后的样子；清空即回到按 id 生成的原脸。列表磁贴、列表行、置顶区、群聊成员头像走的是同一条规则，所以改一处，到处都对。
   - EN: A bot can change its face. The identity has carried `avatar` and `color` all along and `bot.upsert` always accepted them, but nothing wrote them and nothing read them — a bot's face was always the one derived from its `id`, so "change the avatar" did not exist in the interface at all. Bot settings now has an Avatar row: name a face, pick a colour, and the preview updates immediately; clearing it returns to the id-derived face. Tiles, rows, the pinned zone and room member stacks all read the same rule, so one edit shows up everywhere.
 

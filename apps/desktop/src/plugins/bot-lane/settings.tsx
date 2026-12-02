@@ -116,9 +116,13 @@ function modelChoices(
  * worse than one that cannot edit it at all.
  */
 async function saveIdentity(rpc: BotRpc, botId: string, patch: Partial<BotIdentity>): Promise<BotIdentity> {
-	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
-	if (current === null) throw new Error(`bot.get returned no identity for "${botId}"`);
-	const next = { ...current, ...patch };
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId }).catch(() => null);
+	// A bot that does not exist yet is the create flow, not an error: the dialog
+	// is opened on a draft and this write is what brings it into being. Merging
+	// over a null still preserves every field the draft filled in, and one code
+	// path serves both create and edit — the alternative was a second writer
+	// that could disagree with this one about which fields are optional.
+	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
 	await rpc.request("bot.upsert", next);
 	return next;
 }
