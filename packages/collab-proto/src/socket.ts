@@ -22,6 +22,27 @@ const FATAL_CLOSE_REASONS: Record<number, string> = {
 	4029: "room is full",
 	1001: "sharing stopped",
 };
+/**
+ * The object that dispatches `online`/`offline`, or null outside a browser.
+ *
+ * Typed structurally rather than as `window`: this package is compiled by its
+ * consumers too, and `packages/tsconfig.workspace.json` does not include the
+ * full DOM lib — so a bare `window` reference failed the host's type check
+ * while being perfectly valid at runtime behind its own guard. Naming only the
+ * two members used keeps the dependency explicit and the type portable.
+ */
+function onlineHost(): {
+	addEventListener(type: "online", listener: () => void): void;
+	removeEventListener(type: "online", listener: () => void): void;
+} | null {
+	const host = (globalThis as { addEventListener?: unknown }).addEventListener;
+	if (typeof host !== "function") return null;
+	const candidate = globalThis as unknown as {
+		addEventListener(type: string, listener: () => void): void;
+		removeEventListener(type: string, listener: () => void): void;
+	};
+	return candidate;
+}
 
 /** Relay contract: the room closed because its host dropped. */
 export const CLOSE_ROOM_CLOSED = 4001;
@@ -310,7 +331,8 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	/** Retry as soon as the platform says the network is back. */
 	#armOnlineRetry(): void {
 		if (this.#onlineHandler !== null) return;
-		if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+		const host = onlineHost();
+		if (host === null) return;
 		const handler = (): void => {
 			if (this.#closed || this.#retryTimer === undefined) return;
 			clearTimeout(this.#retryTimer);
@@ -319,12 +341,12 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			this.#openSocket();
 		};
 		this.#onlineHandler = handler;
-		window.addEventListener("online", handler);
+		host.addEventListener("online", handler);
 	}
 
 	#disarmOnlineRetry(): void {
 		if (this.#onlineHandler === null) return;
-		window.removeEventListener("online", this.#onlineHandler);
+		onlineHost()?.removeEventListener("online", this.#onlineHandler);
 		this.#onlineHandler = null;
 	}
 
