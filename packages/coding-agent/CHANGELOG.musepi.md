@@ -6,6 +6,26 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **bot 的头像可以真正换掉了**：`avatar` 字段一直存在，面板也照着它画，但头像组件只读全局的「Agent 头像样式」，所以给 bot 选头像最多换掉同一张脸的不同变体，永远换不掉脸型本身。现在身份里写的是「脸型」或「脸型:种子」，面板、群聊成员头像和设置里的预览都按它画；设置页也从一行手填的字符串换成了真实的脸型网格。
+  - EN: A bot's avatar can actually be changed now. The `avatar` field existed and the lane painted from it, but the avatar component only read the app-wide "Agent avatar style", so choosing one for a bot could at most swap a variant of the same face and never the face itself. An identity now carries "face" or "face:seed", which the lane, the room's member faces and the settings preview all draw from; the settings row is a real grid of faces instead of a typed string.
+
+- **模型和预设改成真正的选择器**：此前是一个可以随便填的文本框。参考实现里这两项都是列表——按供应商分组、可搜索、当前值显示成选中的一行。现在同样如此，而且一个目录里已经不存在的旧值仍会原样显示并保持选中，不会因为删掉一个预设就让 bot 看起来没配置。
+  - EN: Model and preset are real pickers. They were free text fields before, while the reference clients present both as lists — grouped by provider, searchable, the current value shown as the selected row. They are lists here too, and a stored value the catalog no longer lists still shows as itself and stays selected, so deleting a preset never makes an existing bot look unconfigured.
+
+- **横屏的手机不再只用到三分之一的宽度**：竖屏给设置页留了两层各 16px 的内边距，这在 390px 宽时是对的；横屏时同一套内边距让内容只占 904px 视口里的 297px，人要滚着一列内容走过三分之一的高度。横屏现在去掉重复的那层内边距并排成两列，宽度利用率从 36% 回到 65%，竖屏不受影响。
+  - EN: A landscape phone no longer uses a third of its width. Portrait pads the settings page twice — 16px from the tab page and another 16 from the settings block — which is right at 390px and wrong at 904, where the content measured 297px while the user scrolled one column past a third of the height. Landscape drops the duplicated padding and lays the sections out in two columns: width use goes from 36% back to 65%, and portrait is untouched.
+
+- **折叠屏的形态终于会改变布局了**：鸿蒙一直在把 `folded` / `expanded` / `half` / `dual` 推到页面上，但没有一条规则读它，于是半折的设备得到的是展开后的排版，输入框正好落在折痕上。现在半折会把输入区放到下半屏、让正文不贴着折痕，展开会放宽阅读宽度，双屏则拒绝把内容居中跨过铰链。
+  - EN: A foldable's posture changes the layout now. HarmonyOS has been pushing `folded` / `expanded` / `half` / `dual` to the page and nothing read it, so a half-folded device got the unfolded arrangement and the composer landed on the hinge. Half-fold now puts the input in the lower pane and keeps the reply clear of the crease, expanded widens the reading measure, and dual refuses to centre content across the hinge.
+
+- **重连中的提示不再盖住会话标题**：真机上那条固定在状态栏下方的横幅，正好横写在「会话」两个字和头部按钮上。会话已结束的提示早已改为停在底部栏上方，现在重连、连接中也一样，顺带更靠近拇指。
+  - EN: The reconnect notice no longer covers the session title. On a device, the strip fixed just under the status bar drew across the word "Session" and the header tools. The ended-session notice already docked above the tab bar; connecting and reconnecting dock there too now, which also puts them nearer the thumb.
+
+- **手机上的控件统一到同一个高度**：同一页上的三个选择器原本是三种尺寸——基础分段控件是 30px 的桌面工具栏尺寸，图标变体把每一格钉死在 30×28，语言那一行又比邻居矮。现在它们共用 48px 的轨道和一套滑块几何；强调色的小圆点也不再被挤小（320px 宽时它们曾被压到 43px，且最后一个比第一个更紧）。
+  - EN: Phone controls share one height. Three pickers on the same page rendered at three sizes: the base segment is a 30px desktop toolbar control, the icon variant pinned each glyph to a fixed box, and the language row was shorter than its neighbours. They now share a 48px track and one thumb geometry, and the accent swatches no longer shrink — at 320px they were squeezed to 43px with the last one tighter than the first.
+
+### 改进
+
 - **打字时底部栏不再被键盘压住**：手机底部的悬浮导航是 `position: fixed; bottom: 10px`，软键盘一弹出就整条被盖在按键下面——真机实测它停在 820–881，而键盘从 623 就开始，整整 258px 既看不见也点不到。键盘打开时它现在让位，收起后回来。
   - EN: The bottom bar no longer sits behind the keyboard. The phone's floating navigation is `position: fixed; bottom: 10px`, so an open soft keyboard covers it entirely — measured on a device it sat at 820–881 while the keys began at 623: 258px that could be neither seen nor tapped. It steps aside while the keyboard is up and comes back when it closes.
 
