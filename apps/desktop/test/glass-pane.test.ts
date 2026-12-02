@@ -34,6 +34,7 @@ const LAYOUT_TOKENS = fs.readFileSync(
 
 const CASCADE = [
 	path.join(CORE, "tokens.css"),
+	path.join(CORE, "liquid-glass.css"),
 	path.join(STYLES, "gui-base.css"),
 	path.join(STYLES, "gui-composer.css"),
 ]

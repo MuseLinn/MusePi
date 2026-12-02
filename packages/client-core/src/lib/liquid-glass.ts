@@ -4,16 +4,15 @@
 // pane's rim, which is what reads as 磨砂毛玻璃 instead of liquid glass. The
 // recipe ported here (no runtime dependency):
 //
-//   1. A dedicated warp layer (::before, see .gui-liquid-glass in
-//      gui-base.css) carries the backdrop-filter chain, ending in an SVG
-//      displacement filter. The element's own content (text, controls) sits on
+//   1. A dedicated `.gui-liquid-glass-warp` child (see styles/liquid-glass.css)
+//      carries the backdrop-filter chain, ending in an SVG displacement filter. The element's own content (text, controls) sits on
 //      the normal layer and stays sharp; only the backdrop sample gets bent.
 //   2. feDisplacementMap needs a displacement map: R = 128 + dx,
 //      B = 128 + dy, neutral grey (128) = no displacement. A map is rasterised
 //      per pane shape (size, radius) in pixel space on a square 256×256
 //      canvas — a rounded-rect field that is zero across the interior and
 //      bends along the true surface normal inside the rim band.
-//   3. The warp layer is `::before` under the pane's `isolation: isolate`. The
+//   3. The warp layer sits under the pane's `isolation: isolate`. The
 //      isolation is load-bearing: a negative-z layer without it paints behind
 //      the page's own backdrop and the whole material disappears.
 //
@@ -138,7 +137,7 @@ function buildMapUrl(
 	// map column a few pane pixels inside, and the bend there was a tenth of
 	// the band's strength.
 	// The map covers the OVERSAMPLED blur box: the warp layer is larger than
-	// the pane by `inset` on every side (see gui-base.css), and the pane's
+	// the pane by `inset` on every side (see liquid-glass.css), and the pane's
 	// rounded rect sits centred inside it, so the rim still lands on the pane's
 	// outline rather than on the enlarged box.
 	const boxW = width + inset * 2;
@@ -234,7 +233,7 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 	const svgNS = "http://www.w3.org/2000/svg";
 
 	// Oversampling inset for the frost box, in px: it is 2×blur larger than the
-	// pane on every side (gui-base.css) so Chromium's under-blurred far edge
+	// pane on every side (liquid-glass.css) so Chromium's under-blurred far edge
 	// falls outside the warp's clip. Read from the frost layer, which is where
 	// the chain lives, and fall back to the global glass token before it mounts.
 	const blurPx = (): number => {
@@ -360,6 +359,9 @@ function detachPane(pane: HTMLElement, entry: PaneEntry): void {
  *  unmount (surfaces, chips, cards and the composer all come and go). */
 function watch(root: SVGElement): void {
 	const attach = (node: ParentNode): void => {
+		if (node instanceof HTMLElement && node.matches(PANE_SELECTOR) && !panes.has(node)) {
+			panes.set(node, watchPane(node, root));
+		}
 		for (const pane of node.querySelectorAll<HTMLElement>(PANE_SELECTOR)) {
 			if (panes.has(pane)) continue;
 			panes.set(pane, watchPane(pane, root));

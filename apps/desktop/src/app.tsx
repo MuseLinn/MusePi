@@ -1,4 +1,5 @@
 import {
+	ensureLiquidGlass,
 	getLocaleSnapshot,
 	isSessionArchived,
 	setLocale,
@@ -174,7 +175,6 @@ import { escapeStopsTurn } from "./lib/escape-stop";
 import { invalidateGitStatuses } from "./lib/git-status-cache";
 import { applyGlass, applyGlassMaterial } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
-import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
 import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
 import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";

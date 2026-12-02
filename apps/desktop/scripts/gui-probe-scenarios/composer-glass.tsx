@@ -9,7 +9,7 @@
  * (Chromium drops a non-square feImage here), and the region equal to the pane.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { ensureLiquidGlass } from "../../src/lib/liquid-glass";
+import { ensureLiquidGlass } from "@musepi/client-core";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

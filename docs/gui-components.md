@@ -28,7 +28,7 @@ English | [中文](gui-components.zh-CN.md)
 | --- | --- | --- |
 | `--bg-*` / `--fg-*` | Theme surface and foreground | Derived from the active theme; all 18 presets and both schemes follow |
 | `--border-*` / `--glass-hairline*` | Dividers, card hairlines | One ladder for the glass system; do not invent another |
-| `--glass-*` | L1 cards / L2 floats / L3 interaction states; floating panes add lit bands, dark sides and a half-pixel outer hairline | Values in `tokens.css`; L1/L2 skins in `gui-glass.css`, the liquid-glass pane in `gui-base.css` |
+| `--glass-*` | L1 cards / L2 floats / L3 interaction states; floating panes add lit bands, dark sides and a half-pixel outer hairline | Values in `tokens.css`; L1/L2 skins in `gui-glass.css`, the liquid-glass pane in `packages/client-core/src/styles/liquid-glass.css` |
 | `--accent-*` | Accent family | Theme hue or an explicit override |
 | `--radius-*` | Six-step radius ladder | **Literals are banned**; enforced by `scripts/check-radius-tokens.ts` |
 | `--space-*` | 4px spacing rhythm | |
@@ -40,7 +40,7 @@ English | [中文](gui-components.zh-CN.md)
 
 ## Glass pane (`gui-liquid-glass`)
 
-The floating pane is one primitive. `gui-base.css` paints it, `tokens.css` owns the values, and a host opts in with `class="gui-liquid-glass"` plus its radius and layout. It declares **no** `background`, `border`, `box-shadow`, blur or glow layer of its own; a component that restates the material is a defect, and a third copy means the primitive was bypassed.
+The floating pane is one primitive. `packages/client-core/src/styles/liquid-glass.css` paints it, `tokens.css` owns the values, and a host opts in with `class="gui-liquid-glass"` plus its radius and layout. It declares **no** `background`, `border`, `box-shadow`, blur or glow layer of its own; a component that restates the material is a defect, and a third copy means the primitive was bypassed.
 
 | Layer | Token | Dark | Light |
 | --- | --- | --- | --- |
@@ -51,12 +51,12 @@ The floating pane is one primitive. `gui-base.css` paints it, `tokens.css` owns 
 | Lift | `--glass-pane-shadow` | 18px, 30% | 18px, 6% |
 | Spill length | `--glass-pane-spill` | radius × 1.5 (default 18px) | same |
 
-- **Anatomy.** `::before` carries the backdrop blur and SVG warp; `::after` paints the spill (2px plateau + flare), lit bands, side lines and outer hairlines. Every edge tapers through the arcs; nothing runs around the corners.
+- **Anatomy.** A real warp/frost child carries blur and displacement; `::after` paints the spill (2px plateau + flare), lit bands, side lines and outer hairlines. Every edge tapers through the arcs; nothing runs around the corners.
 - **States.** Focus changes nothing. An interactive or hue-tinted pane swaps `--glass-pane-tint` (hue variants also `--glass-pane-band`) on the host. A thicker surface overrides only the tint — the recap row sets 84% to stay readable over moving text.
 - **Thickness.** Tint alpha and blur move together; never raise one alone. There is no public step ladder yet — add one to the token family before a call site picks a number.
 - **Fallbacks.** The tint, edges and lift paint without `backdrop-filter`, so the pane stays delimited; win32/linux take the blur from the window material. Reduced transparency keeps the solid surface and edges.
-- **Consumers.** Tint-free composers, top-bar capsules, settings preview and session recap; capability toolbars keep the class with fill, shadow and `::after` zeroed.
-- **Contract.** `apps/desktop/test/glass-pane.test.ts` reads the real Chromium cascade: one tint, lit bands, dark sides, spill above the warp, light polarity, one offset-free shadow.
+- **Consumers.** Desktop composers, capsules, previews and recap; Android/PWA tabs. HarmonyOS tabs stay native. Capability toolbars zero the fill, shadow and `::after`.
+- **Contract.** `glass-pane.test.ts` covers desktop; `mobile-liquid-glass.test.ts` covers mobile imports and reduced transparency; client-core's `liquid-glass.test.tsx` covers mounting. The mobile scenario measures both schemes in Chromium.
 - **Decision record.** `docs/adr/0005-floating-glass-pane.md` holds rationale and rejected alternatives; this section states the contract.
 
 ## UI capability packages

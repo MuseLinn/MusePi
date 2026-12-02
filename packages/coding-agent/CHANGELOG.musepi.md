@@ -6,6 +6,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **手机底栏与桌面共用同一套液态玻璃了**：Android 和移动 PWA 的悬浮底栏现在直接使用共享的 tint、亮带、暗线、模糊与边缘折射，不再自己另配一份材质；开启「减少透明效果」时保留实色表面与边缘。鸿蒙继续使用原生 ArkUI 底栏，不会叠出第二条导航。桌面材质也仍走同一份共享实现，直接挂载的玻璃面板同样会补上折射层。
+  - EN: The phone tab bar now shares the desktop's liquid glass. Android and the mobile PWA use the same tint, lit edges, dark sides, blur and rim refraction instead of a separate recipe; reduced transparency keeps an opaque surface and its edges. HarmonyOS retains its native ArkUI tab bar, so no second navigation bar appears. Desktop uses the same shared implementation too, and panes mounted directly now receive their refraction layer as well.
+
 - **bot 的头像可以真正换掉了**：`avatar` 字段一直存在，面板也照着它画，但头像组件只读全局的「Agent 头像样式」，所以给 bot 选头像最多换掉同一张脸的不同变体，永远换不掉脸型本身。现在身份里写的是「脸型」或「脸型:种子」，面板、群聊成员头像和设置里的预览都按它画；设置页也从一行手填的字符串换成了真实的脸型网格。
   - EN: A bot's avatar can actually be changed now. The `avatar` field existed and the lane painted from it, but the avatar component only read the app-wide "Agent avatar style", so choosing one for a bot could at most swap a variant of the same face and never the face itself. An identity now carries "face" or "face:seed", which the lane, the room's member faces and the settings preview all draw from; the settings row is a real grid of faces instead of a typed string.
 

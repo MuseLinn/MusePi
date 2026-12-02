@@ -28,7 +28,7 @@ export function MobileTabBar({
 	if (isHarmonyShell()) return null;
 
 	return (
-		<nav className="sh-tabbar" aria-label={t("shell.tabNavigation")}>
+		<nav className="sh-tabbar gui-liquid-glass" aria-label={t("shell.tabNavigation")}>
 			<button
 				type="button"
 				className={itemClass("connect")}

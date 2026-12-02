@@ -199,6 +199,7 @@ export {
 	relTime,
 	shortenPath,
 } from "./lib/format";
+export { ensureLiquidGlass } from "./lib/liquid-glass";
 export * from "./lib/modal-focus";
 export { motionDisabled } from "./lib/motion-tokens";
 export {

@@ -7306,15 +7306,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	align-items: center;
 	gap: 4px;
 	padding: 6px;
-	border: 0.5px solid var(--glass-border, var(--border));
-	border-top-color: color-mix(in oklab, var(--fg) 18%, transparent);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
-	backdrop-filter: blur(28px) saturate(170%);
-	-webkit-backdrop-filter: blur(28px) saturate(170%);
-	box-shadow:
-		0 18px 40px oklch(0 0 0 / 34%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .sh-tabbar-item {
@@ -8219,37 +8211,11 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	margin-inline: auto;
 }
 
-/* Phone chrome keeps its glass.
- *
- * This block used to set `backdrop-filter: none` on the header and the tab bar,
- * on a measurement that made the floating bar's blur look like the whole scroll
- * cost (17ms flat vs 33ms with it). That measurement did not record the state it
- * was taken in, and the state matters: a reconnecting screen with four rows is
- * not a transcript under scroll.
- *
- * Re-measured on a paired, live session at 390x844, one profile flat and one
- * with the blur forced back on:
- *
- *   flat    median 7.6ms  p95 8.1ms
- *   glass   median 7.5ms  p95 8.2ms
- *
- * No difference. The blur is composited once per frame on a GPU-backed surface
- * rather than per scrolled pixel, so the original reasoning does not hold here.
- * The header keeps `var(--bg)` at 58% so the title reads over whatever is
- * behind it, and both bars regain the material every other surface uses.
- *
- * If a device without GPU compositing turns up, this is the block to revisit —
- * with the profile from `verify-mobile-pair.mjs` as the input, not a guess.
- */
+/* Phone chrome keeps its glass. The floating tab bar consumes the shared
+ * liquid-glass primitive; the header retains its own continuous band. */
 @media (max-width: 640px) {
 	.sh-header {
 		background: color-mix(in oklab, var(--bg) 58%, transparent);
-		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
-		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
-	}
-
-	.sh-tabbar {
-		background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
 		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
 		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
 	}
