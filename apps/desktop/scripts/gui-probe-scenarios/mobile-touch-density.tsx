@@ -55,7 +55,17 @@ function insideSegment(node: HTMLElement): boolean {
  * siblings makes the row jump when it becomes available.
  */
 function interactive(body: ParentNode): HTMLElement[] {
-	const all = [...body.querySelectorAll<HTMLElement>("button, [role='button'], [role='tab'], [role='switch'], a[href], input, select, textarea")];
+	// `[role='radiogroup']` is here for the segmented track. Its items are
+	// buttons and are measured, but the TRACK is the control a finger lands on,
+	// and a track shrunk to 30px squeezes every item inside it while each item
+	// still clears its own (lower) floor. Without this the sweep reported a
+	// clean page for a picker half its intended height — the comment above the
+	// segment floor already claimed the track was measured, which it was not.
+	const all = [
+		...body.querySelectorAll<HTMLElement>(
+			"button, [role='button'], [role='tab'], [role='switch'], [role='radiogroup'], a[href], input, select, textarea",
+		),
+	];
 	return all.filter(node => {
 		const rect = node.getBoundingClientRect();
 		return rect.width > 0 && rect.height > 0;
