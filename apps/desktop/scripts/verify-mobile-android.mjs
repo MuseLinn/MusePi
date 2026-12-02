@@ -74,6 +74,27 @@ try {
 record("a device is attached", serials.includes(`${SERIAL}\tdevice`), SERIAL);
 if (!serials.includes(`${SERIAL}\tdevice`)) process.exit(1);
 
+// Start from a known network state. A drop test at the end turns airplane mode
+// ON, and a run that dies before turning it back off leaves the emulator
+// offline — every later join then fails with `connection lost (code 1006)`,
+// with `Network is unreachable` from the device itself. That looked exactly
+// like a product defect for several passes. Clear it here, and restore the
+// previous state on exit.
+const airplaneWasOn = adbSoft("shell", "settings", "get", "global", "airplane_mode_on").trim() === "1";
+if (airplaneWasOn) {
+	adbSoft("shell", "cmd", "connectivity", "airplane-mode", "disable");
+	await sleep(2000);
+}
+const restoreNetwork = () => {
+	if (!airplaneWasOn) return;
+	adbSoft("shell", "cmd", "connectivity", "airplane-mode", "enable");
+};
+process.on("exit", restoreNetwork);
+process.on("SIGINT", () => {
+	restoreNetwork();
+	process.exit(130);
+});
+
 const booted = adb("shell", "getprop", "sys.boot_completed").trim() === "1";
 record("the device finished booting", booted);
 if (!booted) {
@@ -243,7 +264,29 @@ const cdpCommand = async (method, params = {}, timeoutMs = 8_000) => {
 	});
 };
 
+/**
+ * Point `tcp:9222` at the WebView of the CURRENT app process.
+ *
+ * `adb forward` binds to a pid-named socket, so every time the app is stopped
+ * and relaunched — `am force-stop` in the cold-start section, or a crash — the
+ * old forward points at a socket that no longer exists. Reads then accept the
+ * TCP connection and never answer, so each one burned its full timeout and a
+ * 25-iteration poll took minutes with no output. Re-resolving on pid change
+ * makes the poll recover instead of waiting for nothing.
+ */
+let forwardedPid = "";
+const ensureDevtools = () => {
+	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
+	if (!pid) return false;
+	if (pid === forwardedPid) return true;
+	adbSoft("forward", "--remove", "tcp:9222");
+	adbSoft("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+	forwardedPid = pid;
+	return true;
+};
+
 const evaluateInPage = async (expression, timeoutMs = 8_000) => {
+	ensureDevtools();
 	const targets = await fetch("http://127.0.0.1:9222/json")
 		.then(response => response.json())
 		.catch(() => null);
@@ -292,13 +335,8 @@ const evaluateInPage = async (expression, timeoutMs = 8_000) => {
 // The accessibility dump lists the page's text but does not descend into the
 // WebView's nodes, so it showed the connect screen's copy and missed the tab
 // bar entirely — the check then failed on a run whose bar was perfectly fine.
-{
-	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
-	if (pid) {
-		adbSoft("forward", "--remove", "tcp:9222");
-		adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
-	}
-}
+// The devtools port is forwarded by `evaluateInPage` itself, which re-points it
+// whenever the app's pid changes — see `ensureDevtools`.
 let tabs = [];
 for (let attempt = 0; attempt < 15; attempt++) {
 	const value = await evaluateInPage(
@@ -359,16 +397,6 @@ const devicePoint = async label => {
 	return { x: Math.round(box.x * scale), y: Math.round(box.y * scale) };
 };
 
-// The taps below read the DOM, so the devtools port has to be forwarded here
-// rather than only inside the deep-link section that follows.
-{
-	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
-	if (pid) {
-		adbSoft("forward", "--remove", "tcp:9222");
-		adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
-	}
-}
-
 const tapDom = async (label, attempts = 10) => {
 	for (let attempt = 0; attempt < attempts; attempt++) {
 		const point = await devicePoint(label);
@@ -415,7 +443,24 @@ const readStatePoint = async () => {
 	// Absent means "not rendered yet" — see the same guard in readDeepLinkState.
 	if (!dot) return null;
 	const transcript = await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''");
-	return { dot, transcript: transcript ?? "" };
+	return { dot, transcript: transcript ?? "", hint: await endHint() };
+};
+// A guest that ends renders nothing that says why: the reason is consumed by
+// the shell's own error state, so a run could only report `sh-dot-ended`. The
+// client now logs the transport close and its own end reason at debug level,
+// and Capacitor mirrors console output into logcat — so the last such line is
+// the diagnosis, already on the device.
+const endHint = async () => {
+	const lines = adbSoft("logcat", "-d")
+		.split("\n")
+		.filter(line => line.includes("Capacitor/Console") && line.includes("collab:"))
+		.slice(-2);
+	if (lines.length > 0) return lines.map(line => line.slice(line.indexOf("Msg:") + 5)).join(" ⟵ ").slice(0, 160);
+	// Fall back to the visible shell: it names its own reason on screen.
+	const text = await evaluateInPage(
+		`[...document.querySelectorAll("[class*=empty],[class*=error],[class*=notice]")].map(n=>n.innerText).join(" | ").slice(0,140)`,
+	);
+	return typeof text === "string" ? text : "";
 };
 const DAEMON_PORT = Number(flag("--daemon-port", "0"));
 if (DAEMON_PORT > 0) {
@@ -457,12 +502,6 @@ if (DAEMON_PORT > 0) {
 	);
 	await sleep(9000);
 
-	const pid = adbSoft("shell", "pidof", PACKAGE).trim();
-	// `--remove` exits non-zero when no forward is registered, which is the
-	// normal case on a clean run; cleaning up must not end the verification.
-	adbSoft("forward", "--remove", "tcp:9222");
-	adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
-
 	// The WebView's own state is the proof: a forged or stale link leaves the
 	// dot at `reconnecting`, which looks identical to a live session in a
 	// screenshot.
@@ -472,16 +511,28 @@ if (DAEMON_PORT > 0) {
 	// settle, and how long that takes varies. Poll until it leaves the
 	// connecting states, then record what it landed on.
 	const readDeepLinkState = async () => {
-		const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
+		// One expression for everything: three separate devtools round-trips
+		// meant a single slow read returned null for one field while the others
+		// answered, and the failure then looked like "the join was not
+		// encrypted" with no way to tell which read timed out.
+		const raw = await evaluateInPage(`JSON.stringify({
+			dot: document.querySelector('.sh-dot')?.className ?? '',
+			secure: window.isSecureContext === true,
+			toast: [...document.querySelectorAll('[class*=plaintext]')].map(n => n.className).join(','),
+		})`);
+		if (typeof raw !== "string") return null;
+		let parsed;
+		try {
+			parsed = JSON.parse(raw);
+		} catch {
+			return null;
+		}
 		// An ABSENT dot is "not ready yet", not "ready and not live". The
-		// expression returns "" when the element is missing, so returning null
-		// only on `=== null` never fired: the poll took {} as a settled answer,
-		// matched none of the connecting phases, and broke out on the first
-		// iteration — failing a join that was still rendering.
-		if (!dot || dot === null) return null;
-		const secure = await evaluateInPage("window.isSecureContext === true");
-		const plaintextBanner = await evaluateInPage("!!document.querySelector('[class*=plaintext]')");
-		return { dot, secure, plaintextBanner };
+		// expression yields "" when the element is missing; treating that as an
+		// answer matched none of the connecting phases and broke out of the poll
+		// on the first iteration, failing a join that was still rendering.
+		if (!parsed.dot) return null;
+		return { ...parsed, plaintextBanner: parsed.toast.includes("plaintext") };
 	};
 
 	let state = null;
@@ -491,10 +542,14 @@ if (DAEMON_PORT > 0) {
 		await sleep(1000);
 	}
 
-	record("the deep link lands the phone on a live session", /sh-dot-(workspace|live)/.test(state?.dot ?? ""), state?.dot);
+	record("the deep link lands the phone on a live session", /sh-dot-(workspace|live)/.test(state?.dot ?? ""), state?.dot ?? "");
 	// The link is `wss://`, so a browser without `crypto.subtle` would silently
 	// fall back to plaintext sealing and never join — the banner would say so.
-	record("the join is encrypted, not degraded", state?.secure === true && state?.plaintextBanner === false);
+	record(
+		"the join is encrypted, not degraded",
+		state?.secure === true && state?.plaintextBanner === false,
+		`secure=${state?.secure} banner=${state?.plaintextBanner === true ? state?.toast : "none"}`,
+	);
 
 	// ── Cold start: the link is what LAUNCHES the app ───────────────────────
 	// Different from the run above, where the app was already alive. Android
@@ -523,20 +578,18 @@ if (DAEMON_PORT > 0) {
 	// already on the session.
 	let coldState = { dot: "" };
 	for (let attempt = 0; attempt < 20; attempt++) {
-		const coldPid = adbSoft("shell", "pidof", PACKAGE).trim();
-		if (coldPid) {
-			adbSoft("forward", "--remove", "tcp:9222");
-			adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${coldPid}`);
-			const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
-			if (dot) coldState = { dot };
-			if (/sh-dot-(workspace|live)/.test(coldState.dot)) break;
-		}
+		// `evaluateInPage` re-points the forward at the current pid, so a
+		// relaunched app is picked up on the next iteration instead of reading a
+		// socket that died with the previous process.
+		const dot = await evaluateInPage("document.querySelector('.sh-dot')?.className ?? ''");
+		if (dot) coldState = { dot };
+		if (/sh-dot-(workspace|live)/.test(coldState.dot)) break;
 		await sleep(1500);
 	}
 	record(
 		"a cold start from the link still joins",
 		/sh-dot-(workspace|live)/.test(coldState?.dot ?? ""),
-		coldState?.dot,
+		`${coldState?.dot ?? ""}${/ended/.test(coldState?.dot ?? "") ? ` — ${await endHint()}` : ""}`,
 	);
 
 	// ── The phone can reach the composer ────────────────────────────────────
@@ -607,7 +660,7 @@ if (DAEMON_PORT > 0) {
 		record(
 			"the conversation survives the drop",
 			(duringDrop?.transcript ?? "").includes(expectReply),
-			`dot=${duringDrop?.dot ?? "?"}`,
+			`dot=${duringDrop?.dot ?? "?"} — ${duringDrop?.hint ?? ""}`,
 		);
 
 		adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
@@ -624,7 +677,7 @@ if (DAEMON_PORT > 0) {
 		record(
 			"the guest reconnects on its own once the network returns",
 			/sh-dot-(workspace|live)/.test(recovered?.dot ?? ""),
-			`dot=${recovered?.dot ?? "?"}`,
+			`dot=${recovered?.dot ?? "?"} — ${recovered?.hint ?? ""}`,
 		);
 		// Known failing, root cause now located. Probe trace across one drop,
 		// in millisecond order:

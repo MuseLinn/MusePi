@@ -35,7 +35,8 @@
 		"fmt": "biome format --write .",
 		"pack": "bun run build && electron-builder --mac dir && codesign --force --deep --sign - release/mac-arm64/MusePi.app",
 		"pack:dir": "electron-builder --mac dir && codesign --force --deep --sign - release/mac-arm64/MusePi.app",
-		"pack:win": "electron-builder --win dir"
+		"pack:win": "electron-builder --win dir",
+		"smoke:mobile-android": "bun scripts/smoke-mobile-android.mjs"
 	},
 	"devDependencies": {
 		"@babel/parser": "catalog:",

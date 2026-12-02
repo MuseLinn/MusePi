@@ -1,0 +1,215 @@
+#!/usr/bin/env bun
+/**
+ * Run the Android device suite against a disposable daemon.
+ *
+ * The suite needs a host whose model resolves, and three things went wrong
+ * repeatedly when that host was started by hand:
+ *
+ *  - an earlier daemon was still bound to the LAN-share port (7654), so
+ *    `collab.start` failed inside a socket handler and the run died with a
+ *    stack trace instead of a check;
+ *  - the daemon's own timeout expired mid-run, and the next check failed with
+ *    "daemon not reachable" — indistinguishable from a broken app;
+ *  - the fixture directories leaked between runs, so a stale session list
+ *    changed what the phone rendered.
+ *
+ * This owns all of that: fresh directories, free ports, a fake model that
+ * answers with a known string, readiness polling instead of a sleep, and a
+ * teardown that always runs.
+ *
+ * Usage:
+ *   bun apps/desktop/scripts/smoke-mobile-android.mjs [--serial emulator-5554]
+ *                                                      [--reply reply-smoke]
+ *                                                      [--shots .tmp/smoke-android]
+ *                                                      [--skip-device]
+ */
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const REPO_ROOT = resolve(HERE, "../../..");
+const args = process.argv.slice(2);
+const flag = (name, fallback) => {
+	const index = args.indexOf(name);
+	return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
+};
+
+const SERIAL = flag("--serial", "emulator-5554");
+const REPLY = flag("--reply", "reply-smoke");
+const SHOTS = flag("--shots", ".tmp/smoke-android");
+const MODEL_PORT = Number(flag("--model-port", "9588"));
+const DAEMON_PORT = Number(flag("--daemon-port", "9361"));
+const FIXTURE = resolve(REPO_ROOT, ".tmp/smoke-android-fixture");
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** Port already in use means a previous run leaked; fail loud, do not guess. */
+async function portOpen(port) {
+	try {
+		const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+		await new Promise((res, rej) => {
+			socket.onopen = res;
+			socket.onerror = () => rej(new Error("closed"));
+			setTimeout(() => rej(new Error("timeout")), 1200);
+		});
+		socket.close();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function stopOnPort(port) {
+	// Windows: find the pid listening on the port and end it. A leaked daemon
+	// from an earlier run is the single most common cause of a red suite.
+	const out = Bun.spawnSync(["cmd", "/c", `netstat -ano | findstr :${port}`], { stdout: "pipe" });
+	const pids = new Set(
+		String(out.stdout)
+			.split("\n")
+			.map(line => line.trim().split(/\s+/).at(-1))
+			.filter(pid => pid && /^\d+$/.test(pid)),
+	);
+	for (const pid of pids) Bun.spawnSync(["cmd", "/c", `taskkill /PID ${pid} /F`], { stdout: "ignore", stderr: "ignore" });
+	return pids.size;
+}
+
+rmSync(FIXTURE, { recursive: true, force: true });
+mkdirSync(resolve(FIXTURE, "agent"), { recursive: true });
+mkdirSync(resolve(FIXTURE, "daemon"), { recursive: true });
+
+// ── Fake model: answers every completion with a fixed string ───────────────
+const modelFile = resolve(FIXTURE, "fake-model.mjs");
+await Bun.write(
+	modelFile,
+	`const TEXT = ${JSON.stringify(REPLY)};
+const server = Bun.serve({
+	port: ${MODEL_PORT},
+	hostname: "127.0.0.1",
+	async fetch(request) {
+		const url = new URL(request.url);
+		if (!url.pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 });
+		const body = await request.json().catch(() => ({}));
+		const model = body.model ?? "fake-model";
+		const chunk = (delta, finish) => JSON.stringify({
+			id: "fake", object: "chat.completion.chunk", created: 1, model,
+			choices: [{ index: 0, delta, finish_reason: finish ?? null }],
+		});
+		const stream = new ReadableStream({
+			start(controller) {
+				const encoder = new TextEncoder();
+				for (const frame of [chunk({ role: "assistant", content: TEXT }), chunk({}, "stop")]) {
+					controller.enqueue(encoder.encode(\`data: \${frame}\\n\\n\`));
+				}
+				controller.enqueue(encoder.encode("data: [DONE]\\n\\n"));
+				controller.close();
+			},
+		});
+		return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+	},
+});
+console.log(\`fake model on \${server.port}\`);
+`,
+);
+await Bun.write(
+	resolve(FIXTURE, "agent", "models.yml"),
+	`providers:
+  fake:
+    baseUrl: http://127.0.0.1:${MODEL_PORT}/v1
+    apiKey: k
+    api: openai-completions
+    models:
+      - id: fake-model
+        name: Fake
+        reasoning: false
+        input: [text]
+        supportsTools: true
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+        contextWindow: 128000
+        maxTokens: 4096
+`,
+);
+
+const children = [];
+const spawn = (command, options) => {
+	const child = Bun.spawn(command, { ...options, stdout: "pipe", stderr: "pipe" });
+	children.push(child);
+	return child;
+};
+
+let exitCode = 1;
+try {
+	if (await portOpen(MODEL_PORT)) {
+		console.log(`smoke: freeing ${MODEL_PORT} from a previous run (${stopOnPort(MODEL_PORT)} pid)`);
+		await sleep(800);
+	}
+	if (await portOpen(DAEMON_PORT)) {
+		console.log(`smoke: freeing ${DAEMON_PORT} from a previous run (${stopOnPort(DAEMON_PORT)} pid)`);
+		await sleep(800);
+	}
+
+	console.log("smoke: starting the fake model");
+	spawn([process.execPath, modelFile], { env: process.env });
+	for (let attempt = 0; attempt < 40; attempt++) {
+		if (await portOpen(MODEL_PORT)) break;
+		await sleep(250);
+	}
+
+	console.log("smoke: starting the daemon");
+	spawn(
+		[
+			process.execPath,
+			resolve(REPO_ROOT, "packages/coding-agent/src/musepi.ts"),
+			"serve",
+			"--port",
+			String(DAEMON_PORT),
+		],
+		{
+			env: {
+				...process.env,
+				PI_CODING_AGENT_DIR: resolve(FIXTURE, "agent"),
+				MUSEPI_DAEMON_DIR: resolve(FIXTURE, "daemon"),
+			},
+			cwd: REPO_ROOT,
+		},
+	);
+	// The daemon prints "browser GUI: ws://…" only after it can serve RPC.
+	let ready = false;
+	for (let attempt = 0; attempt < 120; attempt++) {
+		if (await portOpen(DAEMON_PORT)) {
+			ready = true;
+			break;
+		}
+		await sleep(500);
+	}
+	if (!ready) throw new Error(`daemon never listened on ${DAEMON_PORT}`);
+
+	console.log(`smoke: running the device suite against :${DAEMON_PORT}`);
+	const suite = Bun.spawnSync(
+		[
+			process.execPath,
+			resolve(REPO_ROOT, "apps/desktop/scripts/verify-mobile-android.mjs"),
+			"--serial",
+			SERIAL,
+			"--daemon-port",
+			String(DAEMON_PORT),
+			"--expect-reply",
+			REPLY,
+			"--shots",
+			SHOTS,
+		],
+		{ cwd: REPO_ROOT, stdout: "inherit", stderr: "inherit" },
+	);
+	exitCode = suite.exitCode ?? 1;
+} finally {
+	for (const child of children) {
+		try {
+			child.kill();
+		} catch {
+			// already gone
+		}
+	}
+	if (existsSync(FIXTURE)) rmSync(FIXTURE, { recursive: true, force: true });
+}
+
+process.exit(exitCode);
