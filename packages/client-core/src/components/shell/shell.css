@@ -1847,10 +1847,12 @@
  * The ended banner already docks above the tab bar for the same reason; these
  * do too, which also puts them in thumb reach instead of under the status bar. */
 .sh-has-tabbar .sh-banner:not(.sh-banner--ended) {
-	top: auto;
-	left: 12px;
-	right: 12px;
-	bottom: calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 96px) + 8px);
+	/* Only `bottom` may be set. With `position: fixed`, declaring BOTH `top` and
+	 * `bottom` makes the top edge win and the bottom is ignored — `top: auto`
+	 * alone did not clear it here, which is how the strip kept drawing at y=32
+	 * on the emulator while its computed `bottom` read 352px. Sizing from the
+	 * two inline edges and the bottom edge leaves no `top` to compete. */
+	inset: auto 12px calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 96px) + 8px) 12px;
 	transform: none;
 	max-width: none;
 	justify-content: flex-start;
