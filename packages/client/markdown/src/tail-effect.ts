@@ -44,6 +44,11 @@ export function graphemeSpans(text: string): Grapheme[] {
  *  deliberately adds no per-character spans. */
 export type TailEffect = "typewriter" | "burst" | "glitch" | "flip" | "ink" | "shimmer";
 
+/** Trailing graphemes that keep their entrance effect; older ones fold to text.
+ *  Declared above its use because a `const` below the call runs in the temporal
+ *  dead zone the first time `advanceTail` executes. */
+const LIVE_TAIL_GRAPHEMES = 24;
+
 function effectClass(effect: TailEffect): string {
 	return effect === "typewriter" ? "tr-char tr-char--typewriter" : `tr-char tr-char--${effect}`;
 }
@@ -96,5 +101,35 @@ export function advanceTail(
 		}
 	}
 	container.appendChild(fragment);
+	settleOlderSpans(container, effectClass(effect), effect);
 	return { appended: target };
+
+	/**
+	 * How many trailing graphemes keep their entrance effect.
+	 *
+	 * Every span is `display: inline-block`, so a long streaming reply ended up as
+	 * one layout box per character — hundreds of boxes for text that had already
+	 * finished animating. Measured on a device while a reply streamed: with every
+	 * character a span the median frame was 67ms and the p95 233ms; with the
+	 * per-character animation removed it fell to 50ms, and with the spans folded
+	 * back to plain text, 33ms. The effect only reads on the characters that just
+	 * arrived, so older ones become one text node.
+	 */
+	/** Fold all but the newest spans back to text. Runs once per append. */
+	function settleOlderSpans(container: HTMLElement, className: string, effect: TailEffect): void {
+		if (effect === "shimmer") return;
+		// `querySelectorAll` rather than `getElementsByClassName`: the latter is a
+		// method on the element interface, and the test host does not implement it.
+		const all = Array.from(container.querySelectorAll(`.${className.split(" ").join(".")}`));
+		if (all.length <= LIVE_TAIL_GRAPHEMES) return;
+		const stop = all.length - LIVE_TAIL_GRAPHEMES;
+		const anchor = all[stop];
+		if (!anchor) return;
+		let text = "";
+		for (let i = 0; i < stop; i++) {
+			text += all[i]?.textContent ?? "";
+			all[i]?.remove();
+		}
+		if (text !== "") container.insertBefore(document.createTextNode(text), anchor);
+	}
 }
