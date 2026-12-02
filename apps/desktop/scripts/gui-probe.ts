@@ -241,7 +241,14 @@ try {
 }
 
 function pageHtml(theme: string, bootName: string, scenario: string): string {
+	// The viewport meta is what makes `--width 390` mean 390 CSS pixels. Without
+	// it a page emulating a phone lays out at the 980px default and the screen is
+	// then scaled down for display: measured at `--width 390`, `innerWidth` was
+	// 980, so `(min-width: 840px)` matched and the three connection methods
+	// rendered side by side on a phone. Every narrow scenario was measuring a
+	// desktop layout shown small.
 	return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>${stylesheetText()}</style>
 <style>
   /* Point 4: a bare page has no inherited colour. */
@@ -436,6 +443,9 @@ try {
 			// (44px hit areas) were never exercised at all.
 			const phone = width < 600;
 			await page.setViewport({
+				// `+60`: scenarios are cropped to their own element, and the gutter
+				// keeps a card's shadow from being clipped. The viewport meta above
+				// makes this the CSS width, so 390 becomes 450 here as intended.
 				width: width + 60,
 				height,
 				deviceScaleFactor: 2,

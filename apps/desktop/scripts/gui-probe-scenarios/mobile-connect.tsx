@@ -14,7 +14,10 @@ import { mount, readElement } from "../gui-probe-helpers";
 export default {
 	"mobile-connect": {
 		async render(root: HTMLElement) {
-			await mount(<ConnectScreen defaultName="我的手机" onConnect={() => {}} />, root);
+			// `error: null` is the healthy screen this scenario measures; the
+			// prop is required because a failed auto-connect renders its reason
+			// in the same card.
+			await mount(<ConnectScreen defaultName="我的手机" error={null} onConnect={() => {}} />, root);
 			await new Promise(resolve => setTimeout(resolve, 300));
 		},
 		async measure(body: ParentNode) {
@@ -39,6 +42,21 @@ export default {
 				touchHeight: Math.round(rect?.height ?? 0),
 				touchHeightOk: (rect?.height ?? 0) >= 44,
 				firstRowInView: (rect?.top ?? -1) >= 0 && (rect?.top ?? Infinity) < window.innerHeight,
+				// A row must also be WIDE. Height alone passed a layout where the
+				// card collapsed to a narrow strip and every label stacked one
+				// character per line: the row was still 56px tall.
+				firstRowWidth: Math.round(rect?.width ?? 0),
+				cardWidth: Math.round(body.querySelector<HTMLElement>(".sh-connect-card")?.getBoundingClientRect().width ?? 0),
+				screenWidth: Math.round(screen?.clientWidth ?? 0),
+				sectionsWidth: Math.round(body.querySelector<HTMLElement>(".sh-connect-methods")?.getBoundingClientRect().width ?? 0),
+				cardDisplay: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).display,
+				cardFlexDir: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).flexDirection,
+				cardPad: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).padding,
+				gridCols: getComputedStyle(body.querySelector(".sh-connect-methods") ?? document.body).gridTemplateColumns,
+				methodsDisplay: getComputedStyle(body.querySelector(".sh-connect-methods") ?? document.body).display,
+				innerWidth: window.innerWidth,
+				matches840: window.matchMedia("(min-width: 840px)").matches,
+				rowColors: rows.slice(0,3).map(r => { const cs = getComputedStyle(r); const t = r.querySelector(".sh-connect-method-title"); return { cls: r.className.split(" ").join("."), color: cs.color, opacity: cs.opacity, titleColor: t ? getComputedStyle(t).color : null, disabled: r instanceof HTMLButtonElement ? r.disabled : null, ariaDisabled: r.getAttribute("aria-disabled") }; }),
 			};
 		},
 		expect: {
