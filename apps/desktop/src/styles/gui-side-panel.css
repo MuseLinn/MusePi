@@ -1984,9 +1984,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 6px 8px;
 }
 
+/* 32px, matching the trigger it replaces: the search field opens over a row
+ * the person just pressed, and a shorter field made the panel appear to shift
+ * upward by four pixels the moment it opened. */
 .gui-bot-picker-input {
 	width: 100%;
-	height: 28px;
+	height: 32px;
 	padding: 0 8px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-md);
@@ -2022,12 +2025,15 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
+/* A 30px row is a desktop list item. On the 32px grid this panel sits on, it
+ * also left the selected row visually thinner than the trigger above it. */
 .gui-bot-picker-option {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	padding: 6px 8px;
+	min-height: 32px;
+	padding: 5px 8px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
