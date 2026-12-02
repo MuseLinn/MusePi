@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **手机上滚动长对话不再掉帧**：顶部栏和底部悬浮导航都带实时模糊，而它们悬在滚动的转录之上，于是每个滚动帧都要重新采样背后的内容。真机逐项实测：两处都在时中位帧耗时 33ms（约 30fps）；只把底栏改成实色，立刻回到 17ms（60fps）；只改顶栏则毫无变化。现在手机上底栏保留形状、描边、阴影与色调，只是不再把背后的内容"透过自己"重新采样；顶栏改为实色——58% 不透明度下标题本来就压在可读的正文上。
+  - EN: Scrolling a long conversation on a phone no longer drops frames. The header and the floating navigation both carried a live blur while sitting over the scrolling transcript, so every scroll frame re-sampled what was behind them. Measured on a device one at a time: with both, the median scroll frame was 33ms (about 30fps); making only the bar flat returned it to 17ms (60fps); changing only the header did nothing. On a phone the bar keeps its shape, border, shadow and tint and simply stops sampling the page through itself, and the header is solid — at 58% opacity the title sat over readable transcript text anyway.
+
 - **连不上时不再永远停在「加载中」**：骨架屏的判断只排除了「已连上」，没排除「已断开」——于是超时断线之后，屏幕一边写着「你的电脑没有响应」，一边继续显示一屏跳动的占位条，永远不结束。它现在只用于真的还在等快照的那段窗口；断开后由提示接管。真机实测：同一台设备从 `ended` 状态下 6 条占位动画、30fps 空转，变为 0 条、稳定 60fps。
   - EN: A failed connection no longer stays on "Loading session…" forever. The skeleton was shown whenever the phase was not `live`, which includes `ended` — so after a timeout the screen said your computer did not respond while a full screen of placeholder bars kept pulsing, indefinitely. It now covers only the window where a snapshot is genuinely still arriving; once the link ends the notice owns the state. Measured on a device: the same `ended` state went from six animating placeholder rows at 30fps to none at a steady 60fps.
 
