@@ -242,6 +242,26 @@ adb logcat -d | grep "Capacitor/Console" | grep "collab:"
 
 **桌面浏览器复现同一路径更快。** 不必先碰模拟器：用 390×844 手机视口连真实 daemon 的 `webLink` 的 `mobile.html`，从 workspace draft 发一条 `ping`，能立刻判断问题在协议层还是 WebView 层。`verify-mobile-pair.mjs` 已经把这套（配码、手机视口、真 daemon、真实客户端 bundle）做好了，15 项全绿。
 
+## 移动端重叠审计：先量，再判断
+
+看截图判断「这里压住了」很容易错，本会话错过两次：一次拿**容器**和它的**子元素**比（父子永远重叠），一次把**悬停才出现的 tooltip** 当成错位标签。凡是怀疑遮挡，先跑：
+
+```bash
+bun run --cwd apps/desktop audit:mobile-overlap --daemon-port <port>
+# 默认 390x844 / 360x740 / 320x568，每个视口出截图与 audit-<w>x<h>.json
+```
+
+它只比较满足全部条件的两个元素：**可见**（非零盒子、非 `visibility:hidden`、非 `opacity:0`）、**互不包含**、**同一层叠父级**（`offsetParent` 相同）。命中即真重叠，并按「被覆盖面积 / 较小元素面积」给比例——2px 相碰与整个控件被盖住不是一回事。
+
+刻意排除的三类（都属于设计如此，不是缺陷）：占位符与输入面、`aria-hidden` 装饰层、tooltip / 模态遮罩 / 浮动底栏。**这个名单要随界面增长**：新加一类全屏浮层时，把它加进 `intentional()`，否则下次跑会报一堆假的。
+
+**多视口必须每轮重建共享**：`collab.start` 在 workspace 模式会**复用**已有共享，而配对码用一次就失效，于是第二个视口永远进不去（表现为 `waitForSelector` 超时）。每轮先 `collab.stop` 再 `collab.start`。
+
+**浏览器能报、审计器报不了的两类**，只能看截图且要看**真实像素**：
+
+- 文字被挤断（320px 下「语言」竖排成两行）：横向挤压发生在**同一个元素内部**，没有两个盒子相撞。
+- 内容滚到一半自然露出的行：`.sh-panel` 底部 492、底栏顶部 496，那 4px 说明它是对的；判断「有没有被盖住」要看**滚动容器的 bottom 与底栏的 top**，不是看截图里露出的半行字。
+
 ## 鸿蒙（HarmonyOS）
 
 **`devecocli` 提供完整的设备验证能力**，等价于 Android 侧的 CDP：

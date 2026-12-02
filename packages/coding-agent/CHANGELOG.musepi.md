@@ -273,6 +273,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **窄屏设置里「语言」不再竖排成两行**：320px 宽时，右边的语言切换需要自己的宽度，而左边的标签没有声明不可压缩，于是「语言」被挤成每行一个字，看起来像一个竖写的词。标签现在保住自己那一行，切换控件让位——这是任何设置了标签与控件并排的地方共用的规则。
+  - EN: "Language" no longer stacks vertically in a narrow window. At 320px the switch beside it claimed the width it needed while the label declared no shrink, so the two-character label broke into one character per line and read as a vertical word. The label now keeps its line and the control yields — a rule that applies to every row with a label beside a control.
+
 - **会话面板的最后一行不再被底部导航压住**：手机上那块悬浮导航是 `position: fixed`，而面板只给系统安全区留了距离，没给导航留——于是「群聊」这一节正好落在胶囊底下，半个字看不见，看着像渲染坏了。面板现在按样式表里早就写好的约定预留导航高度。顺带：「群聊」标题在没有可用动作时不再出现——少于两个 bot 时那个 ＋ 本来就点不了，标题却还在，读起来像个能点却点不动的东西。矮屏（如 320×568）上还有一层：卡片的最高高度没把导航算进去，于是列表会长到导航底下、最后几行点不到；现在这个上限也扣掉了导航。
   - EN: The session sheet's last row is no longer covered by the bottom navigation. That pill is `position: fixed`, and the sheet reserved only the system safe area, not the pill — so the "group chats" section sat underneath it with half its text cut off, which reads as broken rendering. The sheet now reserves the bar's height, as the stylesheet's existing rule requires. The "group chats" heading also stops appearing when it has no usable action: with fewer than two bots its "+" could not open the picker, yet the heading still promised it could. On a short screen (320×568) there was a second layer: the card's height cap did not count the bar, so the list grew underneath it and its last rows could not be reached — the cap now subtracts the bar as well.
 

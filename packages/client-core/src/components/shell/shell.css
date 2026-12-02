@@ -6425,6 +6425,11 @@
 }
 
 .sh-setting-label {
+	/* A label is the row's subject and must keep its line: at 320px the
+	 * segmented control beside it took the width it needed, and "语言" broke into
+	 * one character per line — a two-glyph label rendered as a vertical word. */
+	flex: 0 0 auto;
+	white-space: nowrap;
 	font-weight: 500;
 	line-height: 1.3;
 	letter-spacing: 0.005em;

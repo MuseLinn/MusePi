@@ -284,6 +284,41 @@ for (const viewport of VIEWPORTS) {
 					.map(row => `${row.a} ∩ ${row.b} ${row.covered * 100}%`)
 					.join(" | "),
 	);
+	// ── Scene 3: settings open ─────────────────────────────────────────────
+	// Settings is the other full-height surface: a scrolling panel of rows with
+	// a sticky action area, and the same fixed bar underneath. A row that ends
+	// under the pill is unusable in exactly the way the sheet's last lane was.
+	await page.evaluate(() => document.querySelector(".sh-title-btn")?.click());
+	await sleep(450);
+	const settingsOpened = await page.evaluate(() => {
+		const tab = [...document.querySelectorAll(".sh-tabbar-item")].find(item =>
+			/设置|settings/i.test(item.textContent ?? ""),
+		);
+		tab?.click();
+		return Boolean(tab);
+	});
+	await sleep(700);
+	const settingsVisible = (await page.$(".sh-settings, .mp-settings, [class*=settings]")) !== null;
+	await page.mouse.move(2, 2);
+	const settings = settingsVisible ? await page.evaluate(AUDIT) : [];
+	await page.screenshot({ path: resolve(SHOTS, `03-settings-${viewport.label}.png`) });
+	const settingsSerious = serious(settings);
+
+	record(
+		`${viewport.label}: the settings view opens`,
+		settingsOpened && settingsVisible,
+		settingsOpened ? (settingsVisible ? "" : "no settings surface rendered") : "no settings tab",
+	);
+	record(
+		`${viewport.label}: settings rows clear the tab bar`,
+		settingsSerious.length === 0,
+		settingsSerious.length === 0
+			? `${settings.length} contact(s), none covering a control`
+			: settingsSerious
+					.slice(0, 3)
+					.map(row => `${row.a} ∩ ${row.b} ${row.covered * 100}%`)
+					.join(" | "),
+	);
 	record(
 		`${viewport.label}: no uncaught page errors`,
 		pageErrors.length === 0,
@@ -292,7 +327,7 @@ for (const viewport of VIEWPORTS) {
 
 	writeFileSync(
 		resolve(SHOTS, `audit-${viewport.label}.json`),
-		JSON.stringify({ viewport: viewport.label, opened, main, sheet }, null, 2),
+		JSON.stringify({ viewport: viewport.label, opened, main, sheet, settingsOpened, settings }, null, 2),
 	);
 	await page.close();
 }
