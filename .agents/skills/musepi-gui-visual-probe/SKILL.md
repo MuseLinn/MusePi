@@ -262,6 +262,24 @@ bun run --cwd apps/desktop audit:mobile-overlap --daemon-port <port>
 - 文字被挤断（320px 下「语言」竖排成两行）：横向挤压发生在**同一个元素内部**，没有两个盒子相撞。
 - 内容滚到一半自然露出的行：`.sh-panel` 底部 492、底栏顶部 496，那 4px 说明它是对的；判断「有没有被盖住」要看**滚动容器的 bottom 与底栏的 top**，不是看截图里露出的半行字。
 
+### 能耗与流畅：用真实数字说话
+
+「动效流畅、能耗优秀」不能靠看代码或数 `@keyframes` 判断。设备上两个命令就够：
+
+```bash
+# 系统层的帧统计（含 GPU）
+adb shell dumpsys gfxinfo com.musepi.mobile
+# 页面内的真实帧间隔与仍在运行的动画
+#   document.getAnimations() + requestAnimationFrame 采样 3 秒
+```
+
+本会话靠这两步定位到一个真缺陷：断线后界面卡在骨架屏，`document.getAnimations()` 返回 6 条 `sh-skeleton-pulse`（无限循环），采样稳定 30fps。原因是骨架屏的判据只排除了 `live`、没排除 `ended`——**一个"永不结束的加载态"同时是可用性缺陷和耗电缺陷**。修完后同一状态 0 条动画、稳定 60fps。
+
+两条经验：
+
+- **`getAnimations()` 比截图诚实**：截图看不出「这屏在空转」，动画列表 + 帧间隔能。
+- **先分清是应用还是模拟器慢**：同一台设备上系统启动器也有 62% janky、中位 46ms；只跟**同一设备上的基线**比，别拿绝对帧率下结论。
+
 ### 视觉审计的两个坑
 
 **一个浏览器跑多个视口会在下一个视口崩溃。** 症状是 `TypeError: Illegal invocation`，位置总是在 `page.evaluate`，而且只在**第二个视口的第一步**出现。原因是共用的浏览器里，`page.close()` 之后仍有 CDP 调用在途，它的回调落到下一个视口的执行上下文上。每个视口独立 `puppeteer.launch()` 后消失——这不是业务代码的问题，别去改被测页面。
