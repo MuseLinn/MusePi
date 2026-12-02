@@ -1,0 +1,114 @@
+/**
+ * Every control on the phone's screens, measured against the touch floor.
+ *
+ * The other mobile scenarios each measure one thing they were written for (the
+ * tab bar floats, the settings page does not overflow). None of them answers
+ * the question a phone actually asks: can a thumb hit this? A control that is
+ * 32px tall passes every layout assertion and still fails in the hand.
+ *
+ * So this sweeps every interactive element the mounted screen renders and
+ * reports the ones under the floor. The floor is 44 here rather than 48: iOS
+ * HIG is 44pt and a few deliberate exceptions (a 44px swatch inside a 58px
+ * row) are correct at that size, while anything smaller is a desktop control
+ * that leaked into the phone shell.
+ *
+ * Widths 320 / 390 / 430 cover the narrowest phone still in use, the current
+ * baseline, and a large phone — the three places a fixed `width: 40px` rule
+ * behaves differently from a flex one.
+ */
+import { MobileSettings } from "@musepi/client-core/src/components/shell/MobileSettings";
+import { MobileTabBar, type MobileTab } from "@musepi/client-core/src/components/shell/MobileTabBar";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readElement } from "../gui-probe-helpers";
+
+/** The platform floor this sweep enforces, in CSS px. */
+const TOUCH_FLOOR = 44;
+
+/**
+ * Every element a finger can act on, excluding decorative wrappers.
+ *
+ * `<a>` is included only when it has an href — a bare anchor used as a layout
+ * box is not a target. Disabled controls are included: they are still drawn at
+ * a size, and a disabled control that is a different size from its enabled
+ * siblings makes the row jump when it becomes available.
+ */
+function interactive(body: ParentNode): HTMLElement[] {
+	const all = [...body.querySelectorAll<HTMLElement>("button, [role='button'], [role='tab'], [role='switch'], a[href], input, select, textarea")];
+	return all.filter(node => {
+		const rect = node.getBoundingClientRect();
+		return rect.width > 0 && rect.height > 0;
+	});
+}
+
+/** The controls under the floor, with enough detail to find them again. */
+function tooSmall(body: ParentNode): Array<{ tag: string; cls: string; w: number; h: number; label: string }> {
+	return interactive(body)
+		.map(node => {
+			const rect = node.getBoundingClientRect();
+			return {
+				tag: node.tagName.toLowerCase(),
+				cls: (node.className ?? "").toString().split(/\s+/).filter(Boolean).slice(0, 2).join("."),
+				w: Math.round(rect.width),
+				h: Math.round(rect.height),
+				label: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 24),
+			};
+		})
+		.filter(entry => entry.w < TOUCH_FLOOR || entry.h < TOUCH_FLOOR);
+}
+
+const scenarios = {
+	// The settings tab: the densest screen on a phone, and the one a person
+	// lands on right after a failed pairing.
+	"mobile-touch-settings": {
+		// No `capture`: the settings page is taller than the viewport, and an
+		// element capture of #root clips the rows this scenario is about.
+		async render(root: HTMLElement) {
+			await mount(<MobileSettings />, root);
+			await new Promise(resolve => setTimeout(resolve, 300));
+		},
+		async measure(body: ParentNode) {
+			const small = tooSmall(body);
+			return {
+				elements: { screen: readElement(body.querySelector(".sh-mobile-settings")) },
+				controls: interactive(body).length,
+				tooSmall: small.length,
+				// Named, not just counted: a count of 3 says nothing about which
+				// three rules to fix, and this list is what the next change reads.
+				offenders: small,
+				floorOk: small.length === 0,
+			};
+		},
+		expect: {
+			// The contract. A number here would let a regression hide behind an
+			// unchanged count, so the assertion is "none".
+			floorOk: true,
+		},
+	},
+	// The tab bar beside the content it floats over: the two must share a
+	// floor, or the bar reads as a different system of controls.
+	"mobile-touch-tabbar": {
+		capture: ".sh-tabbar",
+		async render(root: HTMLElement) {
+			await mount(
+				<div style={{ height: "640px", display: "grid", alignContent: "end" }}>
+					<MobileTabBar active={"connect" as MobileTab} chatAvailable onChange={() => {}} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			const small = tooSmall(body);
+			return {
+				elements: { bar: readElement(body.querySelector(".sh-tabbar")) },
+				controls: interactive(body).length,
+				tooSmall: small.length,
+				offenders: small,
+				floorOk: small.length === 0,
+			};
+		},
+		expect: { floorOk: true },
+	},
+} satisfies Record<string, GuiScenario>;
+
+export default scenarios;

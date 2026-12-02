@@ -109,6 +109,16 @@ function stylesheetText() {
 	// column of full-width cards instead of a 240px stack.
 	const imageStackCss = join(REPO_ROOT, "packages/client-core/src/components/transcript/image-card-stack.css");
 	const dictation = join(STYLES, "dictation.css");
+	// The mobile entry's own sheet. `mobile.css` is imported by
+	// `packages/client-core/src/mobile.tsx` and by no page entry, so without it a
+	// phone scenario renders the DESKTOP shell and measures 32-40px controls the
+	// mobile rules do not govern — a green run would prove nothing about the
+	// shipped phone surface. Loading it on a desktop scenario is harmless: every
+	// rule in it is scoped under a phone width or `[data-surface="mobile"]`.
+	const mobileCss = join(REPO_ROOT, "packages/client-core/src/styles/mobile.css");
+	// Fold postures are their own sheet, same reasoning: imported by the mobile
+	// entry, matched only through `data-harmony-fold`.
+	const foldPostureCss = join(REPO_ROOT, "packages/client-core/src/styles/fold-posture.css");
 	// The shared UI primitives ship their own sheets, imported by the component
 	// files rather than by any page entry — so a scenario that renders a
 	// `SearchField` measured a bare `<label>`: no pill, no border, the magnifier
@@ -120,7 +130,16 @@ function stylesheetText() {
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup.
 	const petWindow = join(STYLES, "pet-window.css");
-	const extra = [transcript, shellCss, imageStackCss, ...primitiveSheets, dictation, petWindow]
+	const extra = [
+		transcript,
+		shellCss,
+		imageStackCss,
+		...primitiveSheets,
+		dictation,
+		petWindow,
+		mobileCss,
+		foldPostureCss,
+	]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
 		.join("\n");

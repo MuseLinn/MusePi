@@ -6745,9 +6745,14 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	white-space: nowrap;
 }
 
+/* 44, not 36: this is the edit/remove pair on a saved computer — the two
+ * controls a person presses while setting up pairing, on the one screen where
+ * a mis-tap deletes the row they came to fix. 36px is a desktop icon-button
+ * size and sits under both platform floors (Android 48dp, iOS 44pt); 44 clears
+ * the iOS floor and leaves the row's 60px height intact. */
 .sh-mobile-computer-act {
-	width: 36px;
-	height: 36px;
+	width: 44px;
+	height: 44px;
 	flex: 0 0 auto;
 	color: var(--fg-muted);
 }
@@ -6925,14 +6930,19 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	display: none;
 }
 
-/* Mobile header tools: 40px circles with a translucent fill, no border.
+/* Mobile header tools: 48px circles with a translucent fill, no border.
  * The shared `.sh-btn` is a bordered rounded rectangle sized for a desktop
  * toolbar; beside a floating pill tab bar that read as a second, squarer
- * system of controls in the same screen. */
+ * system of controls in the same screen.
+ *
+ * 48, not 40: HarmonyOS's @cross-device-app-dev/touch-target-size recommends
+ * 48vp (Android's Material floor is 48dp too). A 40px circle beside a 48px
+ * tab bar also made the header read as the less important of the two rows,
+ * when it holds the back and menu buttons a thumb reaches for first. */
 .sh-has-tabbar .sh-header .sh-btn-icon {
-	width: 40px;
-	height: 40px;
-	min-height: 40px;
+	width: 48px;
+	height: 48px;
+	min-height: 48px;
 	justify-content: center;
 	padding: 0;
 	border: 0;
