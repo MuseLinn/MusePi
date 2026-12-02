@@ -349,7 +349,106 @@ try {
 			);
 			record("a bot can be created from the phone", lane.createBot > 0);
 			await page.screenshot({ path: resolve(SHOTS, "04-bot-lane.png") });
+		
+	// ── Every panel, opened at phone width ───────────────────────────────
+	// The panels are reachable from the header's menu, and nothing has ever
+	// rendered them at a phone's width. This records what each one looks like
+	// and whether it overflows, so a "the phone feels thin" report can be
+	// answered with a list rather than an opinion. Set PANEL_AUDIT=1 to write
+	// the screenshots; the measurements print either way.
+	{
+		// Read the menu first, then drive the audit from what it actually holds.
+		// A positional mapping broke as soon as the menu legitimately dropped an
+		// empty entry: every later panel was measured under the wrong name.
+		const menuLabels = await page.evaluate(async () => {
+			const wait = ms => new Promise(r => setTimeout(r, ms));
+			const icons = [...document.querySelectorAll(".sh-header button.sh-btn-icon")];
+			const trigger = icons.find(n => /panel|面板/i.test(n.getAttribute("aria-label") ?? n.title ?? "")) ?? icons[0];
+			if (!trigger) return [];
+			trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			for (let step = 0; step < 12; step++) {
+				await wait(150);
+				const items = [...document.querySelectorAll(".sh-panel-menu-item")];
+				if (items.length > 0) {
+					const labels = items.map(n => n.textContent.trim());
+					// close again so the first panel open starts from a clean state
+					trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+					return labels;
+				}
+			}
+			return [];
+		});
+		console.log(`  panel menu: ${JSON.stringify(menuLabels)}`);
+		const PANELS = menuLabels.map((label, index) => ({ label, index }));
+		for (const { label, index } of PANELS) {
+				const opened = await page.evaluate(async index => {
+				const wait = ms => new Promise(r => setTimeout(r, ms));
+				const labelsOf = () => [...document.querySelectorAll("button")].map(n => n.getAttribute("aria-label") ?? n.title ?? "").filter(Boolean);
+				// Match the trigger by SHAPE, not by its label: the aria-label is
+				// translated (「面板」 in zh-CN), so an English match found nothing and
+				// every panel reported "not opened" while the menu worked fine.
+				const report = { labels: labelsOf(), menuItems: 0, clicked: false };
+				const icons = [...document.querySelectorAll(".sh-header button.sh-btn-icon")];
+				const trigger = icons.find(n => /panel|面板/i.test(n.getAttribute("aria-label") ?? n.title ?? "")) ?? icons[0];
+				if (!trigger) return report;
+				trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+				report.clicked = true;
+				for (let step = 0; step < 12; step++) {
+					await wait(150);
+					const all = [...document.querySelectorAll(".sh-panel-menu-item")];
+					report.menuItems = all.length;
+					// The menu's items are translated as well, so the audit maps a
+					// stable index to the label it reports; the order is the one the
+					// header defines (PANEL_MENU_GROUPS).
+					// HeaderBar defines three GROUPS —
+					//   [board, scheduled, files, dock], [marketplace, voice], [settings]
+					// — and querySelectorAll flattens them into that order. An
+					// earlier list here followed the buttons' definition order
+					// instead, so "marketplace" selected the dock slot and reported
+					// an empty panel: the measurement was wrong, not the panel.
+					const item = all[index];
+					if (!item) continue;
+					item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+					// Let the panel mount AND settle before the caller measures or
+					// screenshots. The sheet above the menu also closes on this
+					// click, and capturing before it finishes leaves the sheet in
+					// the shot while the measurement reads the panel underneath.
+					await wait(2600);
+					report.opened = index;
+					report.itemCount = all.length;
+					report.itemTexts = all.map(n => n.textContent.trim());
+					return report;
+				}
+				return report;
+			}, index);
+			if (!opened.opened) console.log(`  ${label}: labels=${JSON.stringify(opened.labels)} clicked=${opened.clicked} items=${opened.menuItems}`);
+			const measured = await page.evaluate(() => {
+				const panel = document.querySelector(".sh-panel");
+				if (!panel) return { error: "no panel" };
+				const box = panel.getBoundingClientRect();
+				const style = getComputedStyle(panel);
+				const shell = document.querySelector(".mp-grid-shell");
+				return {
+					w: Math.round(box.width),
+					h: Math.round(box.height),
+					overflowX: panel.scrollWidth > panel.clientWidth + 1,
+					textLength: (panel.textContent ?? "").trim().length,
+					firstChild: String(panel.children[0]?.className ?? "").slice(0, 40),
+					// Distinguish "rendered empty" from "never mounted": the shell
+					// is the marketplace's own root, and its absence means the
+					// panel branch did not run at all.
+					shell: shell ? { w: Math.round(shell.getBoundingClientRect().width), text: (shell.innerText ?? "").slice(0, 60) } : null,
+					panelCount: document.querySelectorAll(".sh-panel > *").length,
+				};
+			});
+			console.log(`  panel ${label.padEnd(14)} ${opened ? "" : "(not opened) "}${JSON.stringify(measured)}`);
+			if (process.env.PANEL_AUDIT === "1" && opened) {
+				await page.screenshot({ path: resolve(SHOTS, `panel-${label.replace(/\s+/g, "-")}.png`) });
+			}
 		}
+	}
+
+}
 	}
 
 	// ── The guest page the phone actually loads ─────────────────────────────

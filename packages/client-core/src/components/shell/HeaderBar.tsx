@@ -275,6 +275,24 @@ export function HeaderBar({
 		setPanelMenuOpen(false);
 	};
 
+	/**
+	 * The menu without entries that would open an empty pane.
+	 *
+	 * `dock` renders `panel.tab.dock` through the compat slot host, which returns
+	 * null when no extension has contributed to that slot — so on a stock
+	 * install the item opened a blank screen. Measured on a phone: `panelCount`
+	 * 0 for that entry while every other panel had one child. A menu entry that
+	 * does nothing is worse than a missing one, so a group is dropped when
+	 * nothing in it survives.
+	 */
+	const visiblePanelGroups = (): typeof PANEL_MENU_GROUPS => {
+		const host = (globalThis as { MusePiCompatHost?: { getForSlot(slot: string): unknown[] } }).MusePiCompatHost;
+		const hasSlot = (slot: string): boolean => (host?.getForSlot(slot) ?? []).length > 0;
+		return PANEL_MENU_GROUPS.map(group =>
+			group.filter(entry => (entry.panel === "dock" ? hasSlot("panel.tab.dock") : true)),
+		).filter(group => group.length > 0);
+	};
+
 	return (
 		<header className="sh-header">
 			<div className="sh-header-left">
@@ -378,7 +396,7 @@ export function HeaderBar({
 										aria-label={t("general.panels")}
 									>
 										<div className="sh-switcher-title">{t("general.panels")}</div>
-										{PANEL_MENU_GROUPS.map((group, groupIndex) => (
+										{visiblePanelGroups().map((group, groupIndex) => (
 											<div
 												key={groupIndex}
 												className={
