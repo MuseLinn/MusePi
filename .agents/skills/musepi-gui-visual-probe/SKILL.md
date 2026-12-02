@@ -263,7 +263,13 @@ cd apps/harmony && bun run verify:system -- --device 127.0.0.1:5557   # 4/4，�
 **签名是鸿蒙唯一的硬门槛，且不能绕过。** `devecocli signature generate` 需要登录华为账号；设备只接受由**该应用开发者私钥**签的包。`~/.ohos/config` 里的开发者 profile（`.p7b`）已经 `bundle-name = com.musepi.mobile`、`device-ids` 含本机模拟器 UDID，但对应 `.p12` 的口令在 DevEco 加密凭据库里，不在仓库里。`apps/harmony/scripts/sign-hap.mjs` 的两条路径：
 
 - `HARMONY_STORE_PASSWORD=… bun run sign:hap -- --device …` 复用本机材料（设备接受）；
-- 不设口令则回落到 SDK 的 `OpenHarmony.p12` 演示链（`sign-profile` 必须先补 `-extCfgFile {"buildType":"debug"}`，别名是 `openharmony application profile debug`，`sign-app` 要 leaf→CA→root 三级链）。这条路**能签通但华为签名设备会拒绝**，脚本会打印这句话。
+- 不设口令则脚本直接说明缺什么并退出。
+
+**SDK 自带的 `OpenHarmony.p12` 不是替代品**（我实测过，别再走这条弯路）：`sign-profile`
+能签通（别名要用 `openharmony application profile debug`，并补 `-extCfgFile {"buildType":"debug"}`），
+但 `sign-app` 一定失败，因为 `openharmony application release` 这张应用证书是**自签**的
+（`keytool -list -v` 里所有者等于签发者），没有可校验的证书链。模仿它的三级 `.cer` 也没用。
+只有华为签发给该开发者的证书才能装上设备。
 
 ## 收尾
 

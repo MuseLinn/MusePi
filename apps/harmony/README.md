@@ -53,11 +53,12 @@ HarmonyOS 工具链，二者其一即可：
 - ✅ 模拟器（2026-11-11，API 26 / HarmonyOS 7.0.0，phone 镜像）：构建 → 签名 → 安装 → 启动 →
   connect → 会话主链路通过；`devecocli device app install <绝对路径> --device <serial>` 用绝对
   Windows 路径，相对路径会报 `install file path invalid`。
-- ✅ **离线签名**：`bun run sign:hap -- --device <serial>`。`devecocli signature generate`
-  需要登录华为账号，但 `~/.ohos/config` 里已有首次签名留下的开发者 profile（`.p7b`，
-  `bundle-name` 就是本应用、`device-ids` 含目标设备）。开发者私钥口令不在仓库里，
-  用 `HARMONY_STORE_PASSWORD` 传入；没有口令时脚本回落到 SDK 的 OpenHarmony 演示链
-  （能证明可签，但华为签名设备会拒绝），并明确打印这一点。
+- ⚠️ **签名**：`bun run sign:hap -- --device <serial>`。设备只接受由**本应用开发者证书**
+  签的 HAP，而这份材料（`~/.ohos/config/*.p12` + `*.p7b`，其中 `bundle-name` 就是本应用、
+  `device-ids` 含本机模拟器 UDID）的口令由 DevEco 的加密凭据库保管，不在仓库里：
+  用 `HARMONY_STORE_PASSWORD` 传入即可签。没有口令时脚本直接说明缺什么并退出。
+  **SDK 自带的 `OpenHarmony.p12` 不能替代**——它的应用证书是自签的（所有者等于签发者），
+  `sign-app` 找不到可校验的证书链。要生成新材料需 `devecocli auth login`（华为开发者账号）。
 - ✅ **设备级 UI 校验**：`bun run verify:system -- --device <serial>`（4/4：布局树、窗口尺寸、
   选择器、截图），不需要装包，任何机器只要有模拟器就能跑。`verify:shell` 校验已安装应用的
   原生外壳，需要签名后的 HAP。`devecocli ui` 提供 `layout/find/click/swipe/screenshot`，

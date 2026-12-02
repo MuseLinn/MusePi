@@ -172,93 +172,29 @@ if (storePassword && existsSync(ohosConfig)) {
 	}
 }
 
-// ── Path 2: the SDK demo material ──────────────────────────────────────────
+// ── No usable material: say what is missing, and why the SDK's own is not it
+//
+// The SDK ships `OpenHarmony.p12`, an unsigned debug profile template and
+// `hap-sign-tool`, which looks like enough for an account-free signature. It is
+// not: the key alias `openharmony application release` holds a SELF-SIGNED
+// certificate (owner equals issuer), so there is no chain to verify and
+// `sign-app` rejects it with "verify certificate chain failed". Only a
+// certificate Huawei issued to this developer chains to a root a device trusts.
 if (!used) {
-	const password = "123456";
-	const keystore = join(libDir, "OpenHarmony.p12");
-	const template = JSON.parse(readFileSync(join(libDir, "UnsgnedDebugProfileTemplate.json"), "utf8"));
-	template["bundle-info"]["bundle-name"] = name;
-	template["debug-info"]["device-ids"] = [udid];
-	const now = Math.floor(Date.now() / 1000);
-	// The shipped template expired in 2024; a local debug profile is valid for a
-	// year from the moment it is made.
-	template.validity = { "not-before": now - 3600, "not-after": now + 365 * 24 * 3600 };
-	const profileJson = join(outDir, `${name}-debug-profile.json`);
-	writeFileSync(profileJson, JSON.stringify(template, null, 2));
-	const extCfg = join(outDir, "ext.json");
-	writeFileSync(extCfg, JSON.stringify({ buildType: "debug" }));
-
-	const signedProfile = join(outDir, `${name}-debug-profile.p7b`);
-	java([
-		"sign-profile",
-		"-mode",
-		"localSign",
-		"-keyAlias",
-		"openharmony application profile debug",
-		"-keyPwd",
-		password,
-		"-profileCertFile",
-		join(libDir, "OpenHarmonyProfileDebug.pem"),
-		"-inFile",
-		profileJson,
-		"-signAlg",
-		"SHA256withECDSA",
-		"-keystoreFile",
-		keystore,
-		"-keystorePwd",
-		password,
-		"-outFile",
-		signedProfile,
-		"-extCfgFile",
-		extCfg,
-	]);
-
-	// Leaf → CA → Root, which is the order `sign-app` verifies.
-	const leaf = join(outDir, "demo-leaf.cer");
-	execFileSync(
-		"keytool",
-		[
-			"-exportcert", "-rfc", "-alias", "openharmony application release",
-			"-keystore", keystore, "-storepass", password, "-file", leaf,
-		],
-		{ stdio: ["ignore", "ignore", "ignore"] },
-	);
-	const ca = join(outDir, "demo-ca.pem");
-	const caText = execFileSync(
-		"keytool",
-		["-list", "-rfc", "-alias", "openharmony application ca", "-keystore", keystore, "-storepass", password],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-	);
-	const caBlocks = caText.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
-	// Drop the header lines `keytool -list -rfc` prints before the first block.
-	writeFileSync(ca, `${caBlocks.join("\n")}\n`);
-	const chain = join(outDir, "demo-chain.cer");
-	writeFileSync(chain, `${readFileSync(leaf, "utf8")}\n${caBlocks.join("\n")}\n`);
-
-	java([
-		"sign-app",
-		"-mode",
-		"localSign",
-		"-keyAlias",
-		"openharmony application release",
-		"-keyPwd",
-		password,
-		"-appCertFile",
-		chain,
-		"-profileFile",
-		signedProfile,
-		"-inFile",
-		unsignedHap,
-		"-signAlg",
-		"SHA256withECDSA",
-		"-keystoreFile",
-		keystore,
-		"-keystorePwd",
-		password,
-		"-outFile",
-		signedHap,
-	]);
-	used = "the SDK demo material — NOT accepted by a Huawei-signed device";
+	console.error(`sign-hap: no usable signing material for ${name}`);
+	console.error("");
+	console.error("  A device only installs a HAP signed with the certificate issued to");
+	console.error("  this developer. That material already exists on this machine:");
+	console.error(`    ${join(homedir(), ".ohos", "config")}/*.p12 + *.p7b`);
+	console.error("  Its password lives in DevEco's encrypted credential store, not in the");
+	console.error("  repository, so pass it in:");
+	console.error("");
+	console.error("    HARMONY_STORE_PASSWORD=… bun run sign:hap -- --device <serial>");
+	console.error("");
+	console.error("  The SDK's OpenHarmony.p12 cannot stand in: its app key is self-signed,");
+	console.error("  so sign-app has no chain to verify. Generating fresh material needs");
+	console.error("  `devecocli auth login` with a Huawei developer account.");
+	process.exit(2);
 }
 
 console.log(`sign-hap: signed ${name} for ${device} (udid ${udid.slice(0, 12)}…) via ${used}`);
