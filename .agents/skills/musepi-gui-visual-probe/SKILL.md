@@ -262,6 +262,12 @@ bun run --cwd apps/desktop audit:mobile-overlap --daemon-port <port>
 - 文字被挤断（320px 下「语言」竖排成两行）：横向挤压发生在**同一个元素内部**，没有两个盒子相撞。
 - 内容滚到一半自然露出的行：`.sh-panel` 底部 492、底栏顶部 496，那 4px 说明它是对的；判断「有没有被盖住」要看**滚动容器的 bottom 与底栏的 top**，不是看截图里露出的半行字。
 
+### 视觉审计的两个坑
+
+**一个浏览器跑多个视口会在下一个视口崩溃。** 症状是 `TypeError: Illegal invocation`，位置总是在 `page.evaluate`，而且只在**第二个视口的第一步**出现。原因是共用的浏览器里，`page.close()` 之后仍有 CDP 调用在途，它的回调落到下一个视口的执行上下文上。每个视口独立 `puppeteer.launch()` 后消失——这不是业务代码的问题，别去改被测页面。
+
+**`Illegal invocation` 也可能是元素被摘除。** toast 自动消失、列表重渲染都会让遍历中的节点失效，再取 `getBoundingClientRect` 就抛。所以逐对比较要各自 `try/catch` 跳过，一处抛出不该终止整轮。
+
 ## 鸿蒙（HarmonyOS）
 
 **`devecocli` 提供完整的设备验证能力**，等价于 Android 侧的 CDP：
