@@ -280,6 +280,22 @@ adb shell dumpsys gfxinfo com.musepi.mobile
 - **`getAnimations()` 比截图诚实**：截图看不出「这屏在空转」，动画列表 + 帧间隔能。
 - **先分清是应用还是模拟器慢**：同一台设备上系统启动器也有 62% janky、中位 46ms；只跟**同一设备上的基线**比，别拿绝对帧率下结论。
 
+### 滚动卡顿：一次只去掉一个可疑项
+
+滚动是唯一会持续重绘的交互，也是 `backdrop-filter` 最贵的地方。**别一次关掉所有模糊**，那样只得到「关了就好」，不知道是哪一处：
+
+```js
+// 逐项注入、每次都重测同样的滚动脚本
+{ baseline: "", "no header blur": ".sh-header{backdrop-filter:none!important}", "no tabbar blur": ".sh-tabbar{backdrop-filter:none!important}" }
+```
+
+本会话用这张表定位到：两处都在 33ms，只关顶栏仍是 33ms，只关底栏 17ms —— 瓶颈是**固定定位的底栏**在滚动时重采样。把顶栏也改掉对性能毫无帮助（那是可读性问题），只有一条结论站得住。
+
+两条附带教训：
+
+- **同优先级规则写在原定义之前会被覆盖**。改完必须回页面读 `getComputedStyle().backdropFilter` 验证，别信 diff。
+- **`position: fixed` + 模糊 = 每帧重采样**。悬浮元素越靠近滚动内容越贵；手机上这类装饰应当换成实色，保留形状、描边与阴影即可维持层次。
+
 ### 视觉审计的两个坑
 
 **一个浏览器跑多个视口会在下一个视口崩溃。** 症状是 `TypeError: Illegal invocation`，位置总是在 `page.evaluate`，而且只在**第二个视口的第一步**出现。原因是共用的浏览器里，`page.close()` 之后仍有 CDP 调用在途，它的回调落到下一个视口的执行上下文上。每个视口独立 `puppeteer.launch()` 后消失——这不是业务代码的问题，别去改被测页面。
