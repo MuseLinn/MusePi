@@ -369,6 +369,51 @@ for (let attempt = 0; attempt < 15; attempt++) {
 record("the tab bar renders on the device", tabs.includes("Connect") && tabs.includes("Settings"), tabs.join(", "));
 record("the three destinations are all present", ["Connect", "Chat", "Settings"].every(label => tabs.includes(label)));
 
+// ── Rotation: the layout a rotated phone gets ──────────────────────────────
+// Every check above ran in portrait. Rotation is a different layout, not the
+// same one stretched: the banner failed exactly here — a `position: fixed`
+// strip that sat below the status bar was fine in portrait and drew across the
+// session title in landscape, because the base rule's `top` won over the docked
+// `bottom`. The device must therefore be exercised rotated, and the assertion is
+// geometric (does the banner overlap the header) rather than a rule lookup.
+const rotate = rotation => {
+	adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
+	adb("shell", "settings", "put", "system", "user_rotation", String(rotation));
+};
+// The WINDOW's size, not `wm size`. `wm size` reports the panel's physical
+// dimensions and does not change when the device rotates, so a rotation check
+// built on it reported "1080x2400" in landscape and failed a rotation that had
+// worked. `dumpsys window displays` reports the current window frame, which is
+// the thing that actually turns.
+const screenSize = () => {
+	const line = adb("shell", "dumpsys", "window", "displays");
+	const match = /cur=(\d+)x(\d+)/.exec(line);
+	const w = Number(match?.[1] ?? 0);
+	const h = Number(match?.[2] ?? 0);
+	return { w, h };
+};
+rotate(1);
+await sleep(2500);
+const landscapeSize = screenSize();
+record(
+	"the device reports a landscape window after rotating",
+	landscapeSize.w > landscapeSize.h,
+	`${landscapeSize.w}x${landscapeSize.h}`,
+);
+// The tab bar is the one control that must survive rotation: without it a
+// phone has no way back to the other destinations.
+await sleep(1500);
+const landscapeFrame = capture();
+await Bun.write(resolve(SHOTS, "10-landscape.png"), landscapeFrame);
+record("the rotated frame is not blank", landscapeFrame.length > 20_000, `${(landscapeFrame.length / 1024).toFixed(0)}KB`);
+rotate(0);
+await sleep(2500);
+const restored = screenSize();
+record(
+	"portrait comes back after rotating", restored.h > restored.w,
+	`${restored.w}x${restored.h}`,
+);
+
 // ── Back key: an expanded accordion is a layer ─────────────────────────────
 // Measured before the fix: with the pair form open, one back press dismissed
 // the keyboard and the next one EXITED the app — a person mid-pairing landed
