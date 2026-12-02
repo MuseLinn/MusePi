@@ -292,6 +292,29 @@ const inner = await page.evaluate(() => window.innerWidth);   // 应等于 --wid
 
 **尺寸断言只测高度会放过这种错误。** 一行 85px 宽、56px 高仍然「够高」，所以探针此前全绿。宽度要和高度一起断言——塌成一列的卡片正是靠 `firstRowWidth` 才暴露。
 
+### 先确认模拟器有没有 GPU，再谈帧率
+
+`MusePi-Mobile-Test` 这个 AVD 的 `config.ini` 里是 **`hw.gpu.enabled = no`**，于是系统用 **SwiftShader 纯软件渲染**：
+
+```bash
+adb shell dumpsys SurfaceFlinger | grep -i "GLES:"
+# GLES: Google (Google Inc.), Android Emulator OpenGL ES Translator (Google SwiftShader)
+```
+
+后果是本会话浪费了**八轮以上**去优化并不存在的应用性能：
+
+| 场景 | 桌面 Chrome（390×844） | 该模拟器 |
+| --- | --- | --- |
+| 同一段流式输出 | **8ms / p95 9ms（125fps）** | 100–133ms |
+
+**同一个构建、同一个 fixture、同一段流式代码，差 12 倍。** 期间被否掉的假设包括 CSS blur、字符 span 数量、`contain: layout`、scroll-shadow 强制布局、批处理窗口——它们大多是拿软件渲染噪声当信号。
+
+判定方法（做任何性能结论之前）：
+
+1. `adb shell dumpsys SurfaceFlinger | grep GLES` —— 出现 `SwiftShader` 就说明没有硬件加速，**帧率数据只对该模拟器有效**；
+2. 同一场景在**桌面 Chrome 的同尺寸视口**跑一遍做对照。桌面流畅而模拟器卡，结论是渲染器，不是应用；
+3. 想拿到有意义的移动端帧率，需要在**真机**上跑，或给 AVD 打开 GPU（`hw.gpu.enabled = yes`）。
+
 ### 滚动卡顿：一次只去掉一个可疑项
 
 滚动是唯一会持续重绘的交互，也是 `backdrop-filter` 最贵的地方。**别一次关掉所有模糊**，那样只得到「关了就好」，不知道是哪一处：
