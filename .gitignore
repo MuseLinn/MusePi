@@ -176,3 +176,4 @@ packages/coding-agent/src/plugins/**/lib/
 
 # Superpowers brainstorm mockups and session state
 .superpowers/
+/.openbitfun/search/flashgrep-index/
