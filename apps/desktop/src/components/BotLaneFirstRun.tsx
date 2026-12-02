@@ -16,6 +16,7 @@ import { pushActionToast } from "../lib/action-toast";
 import { freeBotId, identityFromImport } from "../lib/bot-identity";
 import { pickFile } from "../lib/electron";
 import type { RpcClient } from "../lib/rpc";
+import { BotSettingsDialog } from "../plugins/bot-lane/settings";
 import { AgentAvatar } from "./AgentAvatar";
 
 /** A free default name, so making the first bot is one press. */
@@ -40,20 +41,27 @@ export function BotLaneFirstRun({
 }): ReactNode {
 	const [busy, setBusy] = useState(false);
 
-	const create = useCallback(async (): Promise<void> => {
+	/**
+	 * New bot opens the identity form — the same one the lane's panel opens.
+	 *
+	 * It used to create a bot under a free default name and jump straight into
+	 * its conversation, while the panel asked first. Two doors to one action
+	 * behaved differently, and the one on the main page skipped the only moment
+	 * a person decides what the bot IS. One form, one behaviour.
+	 */
+	const [draft, setDraft] = useState<{ id: string; name: string } | null>(null);
+	const openDraft = useCallback(async (): Promise<void> => {
 		if (!rpc || busy) return;
 		setBusy(true);
 		try {
 			const existing = await rpc.request<BotIdentity[]>("bot.list", {});
-			const taken = (existing ?? []).map(bot => bot.name);
-			const name = freeName(taken);
+			const takenNames = (existing ?? []).map(bot => bot.name);
+			const name = freeName(takenNames);
 			const id = freeBotId(
 				name,
 				(existing ?? []).map(bot => bot.id),
 			);
-			await rpc.request("bot.upsert", { id, name });
-			const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: id });
-			onCreated(sessionId);
+			setDraft({ id, name });
 		} catch (error) {
 			pushActionToast({
 				kind: "error",
@@ -63,7 +71,7 @@ export function BotLaneFirstRun({
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, busy, onCreated]);
+	}, [rpc, busy]);
 
 	const importBot = useCallback(async (): Promise<void> => {
 		if (!rpc || busy) return;
@@ -114,7 +122,7 @@ export function BotLaneFirstRun({
 				className="gui-btn gui-btn-primary gui-bot-firstrun-action"
 				data-bot-firstrun-action="create"
 				disabled={rpc === null || busy}
-				onClick={() => void create()}
+				onClick={() => void openDraft()}
 			>
 				<span aria-hidden="true">＋</span>
 				{t("agents.botsCreate")}
@@ -131,6 +139,24 @@ export function BotLaneFirstRun({
 				</button>
 			</div>
 			<p className="gui-bot-firstrun-hint">{t("agents.botsFirstMain")}</p>
+			<BotSettingsDialog
+				rpc={rpc}
+				bot={draft as never}
+				draft={draft !== null}
+				open={draft !== null}
+				onClose={() => setDraft(null)}
+				onSaved={identity => {
+					setDraft(null);
+					// Opening the conversation is the form's own outcome: the bot
+					// exists now, and "created" means ready to talk to.
+					if (identity?.id) {
+						void rpc
+							?.request<{ sessionId: string }>("session.create", { botId: identity.id })
+							.then(result => onCreated(result.sessionId))
+							.catch(() => {});
+					}
+				}}
+			/>
 		</div>
 	);
 }

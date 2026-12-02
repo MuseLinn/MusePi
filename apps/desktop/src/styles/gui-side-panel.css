@@ -2093,6 +2093,18 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	max-height: min(640px, calc(100vh - 64px));
 }
 
+/* The morph wrapper sits between the dialog and this form, and it is
+ * `display: block` for every other dialog so child margins keep collapsing.
+ * Block ignores the parent's flex constraint, so the form grew to its content
+ * (measured 1339px inside a 640px box) and its own `overflow-y: auto` never
+ * engaged — the action row was unreachable with the wheel. Making this
+ * wrapper a column flex container passes the height limit down. */
+.gui-dialog--bot-settings > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .gui-dialog--bot-settings .gui-bot-settings {
 	min-height: 0;
 	overflow-y: auto;

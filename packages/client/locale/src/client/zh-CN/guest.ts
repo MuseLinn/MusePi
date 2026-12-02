@@ -43,6 +43,7 @@ export const guest = {
 	"guest.marketplaceSegmentInstalled": "已装",
 	"guest.marketplaceSegmentCatalog": "目录",
 	"guest.marketplaceSegmentSources": "自定义源",
+	"guest.marketplaceHostOnly": "插件市场只能在电脑端打开：手机通过远程连接访问时，如实装与卸载插件需要在电脑上完成。",
 	"guest.marketplaceNoInstalled": "还没有安装插件。",
 	"guest.marketplaceSourcesEmpty": "还没有自定义源。",
 	"guest.marketplaceSourcePlaceholder": "Git URL、GitHub 仓库或本地路径",

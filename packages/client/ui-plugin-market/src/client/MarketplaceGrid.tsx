@@ -453,7 +453,17 @@ export function MarketplaceGrid({
 			)}
 
 			{showCatalogControls && fetchError !== null && (
-				<p className="mp-error">Failed to load plugins: {fetchError}</p>
+				<p className="mp-error">
+					{/* An unknown method is not a failure of the catalog: a guest on a
+					 * remote link speaks a whitelisted RPC, and the marketplace is a
+					 * daemon-side service a guest cannot reach. Measured on a phone,
+					 * that surfaced as "unknown rpc method" — a raw transport string
+					 * on a screen with nothing the person could do about it. The
+					 * explanation replaces it; any other error keeps its detail. */}
+					{/unknown rpc method/i.test(fetchError)
+						? t("guest.marketplaceHostOnly")
+						: `Failed to load plugins: ${fetchError}`}
+				</p>
 			)}
 
 			{segment === "sources" ? (

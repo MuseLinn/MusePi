@@ -528,6 +528,12 @@ export function BotSettingsDialog({
 						/>
 						<input
 							className="gui-bot-settings-seed"
+							// The colour swatch to its left and this field to its right
+							// read as one unnamed row under the face grid, so the field
+							// looked like a second name box. It is the face's variation
+							// seed, so the label says so.
+							aria-label={t("agents.botsAvatarSeed")}
+							placeholder={t("agents.botsAvatarSeed")}
 							value={face.seed}
 							onChange={event => {
 								const seed = event.target.value.trim();
@@ -535,11 +541,6 @@ export function BotSettingsDialog({
 								else setAvatar(seed ? `${face.preset}:${seed}` : face.preset);
 							}}
 							maxLength={200}
-							// The bot's own id is the seed it already uses, so the
-							// placeholder shows the live value rather than a word; the
-							// fallback is copy and goes through the locale.
-							placeholder={bot?.id || t("agents.botsDefaultName")}
-							aria-label={t("agents.botsAvatarSeed")}
 							title={t("agents.botsAvatarSeedHint")}
 						/>
 						{avatar.trim() || color.trim() ? (
