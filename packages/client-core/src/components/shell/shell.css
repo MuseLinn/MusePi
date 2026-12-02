@@ -6773,9 +6773,20 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	margin: -4px 0 -4px -8px;
 }
 
-/* 44px hit area around a 30px dot: the visual is small, the target is not. */
+/* 44px hit area around a 30px dot: the visual is small, the target is not.
+ *
+ * `flex: 0 0 auto` because five fixed-width targets in a 4px-gap row do not fit
+ * a 320px phone: the row shrank them to 43px and the last swatch sat a pixel
+ * tighter than the first. A target that shrinks is not a target, so the row
+ * wraps instead — the buttons keep their size and the group takes a second
+ * line only where the width genuinely runs out. */
+.sh-accent-swatches {
+	flex-wrap: wrap;
+}
+
 .sh-accent-swatch-btn {
 	display: grid;
+	flex: 0 0 auto;
 	width: 44px;
 	height: 44px;
 	place-items: center;
@@ -6864,6 +6875,39 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 .sh-mobile-font-size {
 	max-width: none;
+}
+
+/* Landscape phones (and any short, wide window) on the settings tab.
+ *
+ * Portrait pads twice — `.sh-tab-page` 16px each side and `.sh-mobile-settings`
+ * another 16 — which is right on a 390px column and wrong on a 900px one: the
+ * content measured 297px inside a 904px viewport, using a third of the screen
+ * while the user scrolled a single column past a third of the height. Landscape
+ * has the opposite problem from portrait, so it gets the opposite answer:
+ * reclaim the duplicated padding and use the width for two columns.
+ */
+@media (orientation: landscape) and (max-height: 560px) {
+	.sh-has-tabbar .sh-tab-page {
+		padding-inline: 0;
+	}
+
+	.sh-has-tabbar .sh-tab-page .sh-mobile-settings {
+		width: 100%;
+		max-width: 920px;
+		padding-inline: 20px;
+		/* Two columns, so a 371px-tall viewport shows half as much scrolling. */
+		columns: 2;
+		column-gap: 20px;
+	}
+
+	/* A section must not be split across the two columns: a settings group
+	 * halves its meaning when its rows land on opposite sides. */
+	.sh-has-tabbar .sh-tab-page .sh-mobile-settings-section {
+		break-inside: avoid;
+		/* `columns` ignores margin-collapse rules, so the gap has to be a real
+		 * bottom margin or the sections touch. */
+		margin-bottom: 18px;
+	}
 }
 
 /* Mobile segmented controls: one height for every picker on the phone.

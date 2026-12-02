@@ -36,6 +36,11 @@ const TOUCH_FLOOR = 44;
  */
 const SEG_ITEM_FLOOR = 40;
 
+/** True when the probe window is wider than it is tall. */
+function isLandscapeWindow(): boolean {
+	return window.innerWidth > window.innerHeight;
+}
+
 /** Is this control a slice of a segmented track? */
 function insideSegment(node: HTMLElement): boolean {
 	return node.classList.contains("gui-seg-item");
@@ -130,6 +135,58 @@ const scenarios = {
 			};
 		},
 		expect: { floorOk: true },
+	},
+	// Landscape: the same settings page on a short, wide window.
+	//
+	// Portrait and landscape fail in opposite directions, so one scenario cannot
+	// cover both. Here the question is whether the width is used at all — a
+	// single 480px column inside a 900px viewport leaves two thirds of the
+	// screen empty while the person scrolls.
+	"mobile-touch-settings-landscape": {
+		rootClasses: ["sh-has-tabbar"],
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="sh-tab-page">
+					<MobileSettings />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 300));
+		},
+		async measure(body: ParentNode) {
+			const small = tooSmall(body);
+			const page = body.querySelector<HTMLElement>(".sh-tab-page");
+			const settings = body.querySelector<HTMLElement>(".sh-mobile-settings");
+			const pageBox = page?.getBoundingClientRect();
+			const settingsBox = settings?.getBoundingClientRect();
+			return {
+				elements: { page: readElement(page), settings: readElement(settings) },
+				controls: interactive(body).length,
+				tooSmall: small.length,
+				offenders: small,
+				floorOk: small.length === 0,
+				// Share of the window the settings actually occupy. Portrait
+				// measures ~73%; landscape before the fix measured 36%.
+				widthShare: pageBox && window.innerWidth > 0 ? Math.round((pageBox.width / window.innerWidth) * 100) : 0,
+				// Two columns means the sections sit side by side; measured by the
+				// settings block being wider than a single column ever was.
+				settingsWidth: settingsBox ? Math.round(settingsBox.width) : 0,
+			};
+		},
+		// Asserted only when the window really is a landscape one. Running this
+		// scenario at 390x780 would ask a portrait screen to satisfy a landscape
+		// contract, and a red result there would say nothing about the shipped
+		// orientation — it would just be the wrong question.
+		expect: {
+			floorOk: true,
+			...isLandscapeWindow()
+				? {
+						// The width is the point: a third of the screen is the defect.
+						widthShare: { min: 60 },
+						settingsWidth: { min: 480 },
+					}
+				: {},
+		},
 	},
 } satisfies Record<string, GuiScenario>;
 
