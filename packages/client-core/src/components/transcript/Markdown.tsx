@@ -542,6 +542,16 @@ export interface StreamingRenderState {
 	/** Whether that surface publishes diagnostics at all (see `Markdown`'s
 	 *  `repair`); a cached reply body must not be reused on a silent surface. */
 	uiRepair: boolean;
+	/** Where the boundary scan last stopped, and the inline-marker state at that
+	 *  point. Both grow monotonically with `text`, so the next append resumes
+	 *  instead of rescanning the tail from `tailStart`.
+	 *
+	 *  Without this every token re-walked the whole tail: `streamingBoundaryAt`
+	 *  re-checks fence and inline balance by scanning `text.slice(0, i)` for each
+	 *  newline, so a tail with N lines cost O(N²) per append. Measured during
+	 *  streaming on a device, a single commit spent ~41ms of script time. */
+	scannedTo?: number;
+	markers?: InlineMarkerState;
 }
 
 /** Are emphasis, links, inline code and autolinks closed before `s` ends?
@@ -556,6 +566,84 @@ export interface StreamingRenderState {
  *  that errs toward "unbalanced" — which only delays a weak cut, never
  *  mis-parses. Backtick runs count as code spans because those CAN span a
  *  newline; an open one must block the cut. */
+/** Everything `inlineMarkersBalanced` tracks, so a growing tail can continue
+ *  from where the last scan stopped instead of re-reading its whole prefix. */
+export interface InlineMarkerState {
+	ticks: number;
+	run: number;
+	runStack: number[];
+	brackets: number;
+	parens: number;
+	angle: number;
+	/** Offset already consumed. */
+	at: number;
+}
+
+export function emptyInlineMarkerState(): InlineMarkerState {
+	return { ticks: 0, run: 0, runStack: [], brackets: 0, parens: 0, angle: 0, at: 0 };
+}
+
+/** True when `state` currently reads as balanced. */
+export function inlineMarkerStateBalanced(state: InlineMarkerState): boolean {
+	return (
+		state.runStack.length === 0 &&
+		state.brackets === 0 &&
+		state.parens === 0 &&
+		state.angle === 0 &&
+		state.ticks % 2 === 0
+	);
+}
+
+/** Advance `state` over `s` starting at `state.at`. Mutates and returns it. */
+export function advanceInlineMarkers(state: InlineMarkerState, s: string): InlineMarkerState {
+	const closeRun = (): void => {
+		if (state.run === 0) return;
+		const top = state.runStack[state.runStack.length - 1];
+		if (top === state.run) state.runStack.pop();
+		else state.runStack.push(state.run);
+		state.run = 0;
+	};
+	for (let i = state.at; i < s.length; i++) {
+		const c = s[i];
+		if (c === "\\") {
+			i++;
+			continue;
+		}
+		switch (c) {
+			case "`":
+				state.ticks++;
+				continue;
+			case "*":
+			case "_":
+				state.run++;
+				continue;
+			case "[":
+				state.brackets++;
+				continue;
+			case "]":
+				state.brackets--;
+				continue;
+			case "(":
+				state.parens++;
+				continue;
+			case ")":
+				state.parens--;
+				continue;
+			case "<":
+				state.angle++;
+				continue;
+			case ">":
+				state.angle--;
+				continue;
+			default:
+				closeRun();
+		}
+	}
+	state.at = s.length;
+	closeRun();
+	return state;
+}
+
 export function inlineMarkersBalanced(s: string): boolean {
 	let ticks = 0;
 	let run = 0;
@@ -615,15 +703,24 @@ export function inlineMarkersBalanced(s: string): boolean {
  *  balanced and inline markers are closed so the split cannot break emphasis,
  *  a link, or an open code span. Returns the end offset of the block (the cut
  *  itself is included) or null when the position is not a cut. */
-function streamingBoundaryAt(text: string, i: number): { end: number; weak: boolean } | null {
-	if (text[i] !== "\n") return null;
-	if (text[i + 1] === "\n") {
+const NEWLINE = String.fromCharCode(10);
+
+function streamingBoundaryAt(
+	text: string,
+	i: number,
+	markers?: InlineMarkerState,
+): { end: number; weak: boolean } | null {
+	if (text[i] !== NEWLINE) return null;
+	if (text[i + 1] === NEWLINE) {
 		if (!fencesBalanced(text.slice(0, i + 2))) return null;
 		return { end: i + 2, weak: false };
 	}
 	const prefix = text.slice(0, i + 1);
 	if (!fencesBalanced(prefix)) return null;
-	if (!inlineMarkersBalanced(prefix)) return null;
+	// A caller scanning a growing tail passes the state it already advanced, so
+	// the inline-balance question is an O(1) read rather than a rescan of the
+	// whole prefix.
+	if (markers ? !inlineMarkerStateBalanced(markers) : !inlineMarkersBalanced(prefix)) return null;
 	return { end: i + 1, weak: true };
 }
 
@@ -718,8 +815,21 @@ export function renderStreamingMarkdown(
 			// text is not re-animated.
 			const blocks = prev.blocks;
 			let tailStart = prev.tailStart ?? 0;
+			// Resume the boundary scan instead of restarting it. `streamingBoundaryAt`
+			// re-derives fence/inline balance by scanning `text.slice(0, i)` at every
+			// newline, so a tail with N lines cost O(N^2) per append. The marker state
+			// carries the scan forward, so only the new delta is read.
+			const markers = prev.markers
+				? { ...prev.markers, runStack: [...prev.markers.runStack] }
+				: emptyInlineMarkerState();
+			if (markers.at < tailStart || markers.at > text.length) {
+				Object.assign(markers, emptyInlineMarkerState());
+				markers.at = tailStart;
+			}
 			for (let i = tailStart; i < text.length; i++) {
-				const b = streamingBoundaryAt(text, i);
+				if (text[i] !== "\n") continue;
+				advanceInlineMarkers(markers, text.slice(0, i + 1));
+				const b = streamingBoundaryAt(text, i, markers);
 				if (b === null) continue;
 				blocks.push({
 					start: tailStart,
@@ -730,10 +840,11 @@ export function renderStreamingMarkdown(
 				tailStart = b.end;
 				if (!b.weak) i += 1; // skip the second \n of a blank-line cut
 			}
+			advanceInlineMarkers(markers, text);
 			return {
 				html: blocks.map(b => b.html).join(""),
 				tail: text.slice(tailStart),
-				state: { text, blocks, tailStart, uiSettled, uiRepair },
+				state: { text, blocks, tailStart, uiSettled, uiRepair, scannedTo: text.length, markers },
 			};
 		}
 		// First streaming frame / non-append growth: parse once, split into
