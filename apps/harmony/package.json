@@ -6,6 +6,9 @@
 	"type": "module",
 	"scripts": {
 		"copy:web": "node scripts/copy-web-assets.js",
-		"build:hap": "bun run --cwd ../../packages/client-core build && node scripts/copy-web-assets.js && node scripts/build-hap.mjs"
+		"build:hap": "bun run --cwd ../../packages/client-core build && node scripts/copy-web-assets.js && node scripts/build-hap.mjs",
+		"sign:hap": "node scripts/sign-hap.mjs",
+		"verify:system": "node scripts/verify-harmony.mjs --stage system",
+		"verify:shell": "node scripts/verify-harmony.mjs --stage shell"
 	}
 }

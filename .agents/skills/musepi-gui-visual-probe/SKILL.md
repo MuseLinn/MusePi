@@ -208,6 +208,63 @@ curl -s http://127.0.0.1:9222/json    # 拿 webSocketDebuggerUrl
 
 **接真宿主：`--daemon-port`。** `musepi://connect?link=...` 是扫码、通知点击、分享链接共同的落点，也是唯一能证明「这台设备真的连上了一台宿主」的路径——其余检查只能证明界面渲染了。带上 `--daemon-port <port>` 时脚本会起分享、发 intent、再用 devtools 读状态点：截图里 `Reconnecting…` 和已连接长得几乎一样，只有 `.sh-dot-workspace` 是证据。同时断言 `isSecureContext` 且无明文横幅，因为 `wss://` 链接在缺少 `crypto.subtle` 时会**静默降级成明文**，然后永远连不上。
 
+### 别手工起 daemon：用 `smoke-mobile-android.mjs`
+
+带宿主的套件有三次失败不是产品缺陷，而是脚手架：
+
+| 现象 | 真因 |
+| --- | --- |
+| `EADDRINUSE 0.0.0.0:7654`，栈里是 socket handler | 上一轮遗留的 daemon 还占着 LAN share 的默认端口 |
+| 后半段 `daemon not reachable on :93xx` | 手工起的 daemon `timeout` 到点，正好落在套件中途 |
+| 会话列表里有上一轮的 bot | fixture 目录跨轮复用 |
+
+```bash
+bun apps/desktop/scripts/smoke-mobile-android.mjs --shots .tmp/smoke-android
+```
+
+它自己清端口、建一次性 `agent/` + `daemon/`、起假模型、轮询等 daemon 就绪、跑套件、`finally` 里全清掉。**手工复现时也走这个**——否则排查的是环境噪声。
+
+**客端结束原因要看 logcat。** 状态点只会停在 `sh-dot-ended`，原因原本只存在于一条 i18n 文案里。`client.ts` 现在在 `#handleClose` / `#end` 各打一条 `console.debug("collab: …")`，Capacitor 会把它镜像进 logcat；套件在 `ended` 时自动把最后两条贴到失败详情里：
+
+```bash
+adb logcat -d | grep "Capacitor/Console" | grep "collab:"
+```
+
+**冷启动 deep link 是间歇失败，不是稳定失败。** 同一条 `musepi://connect?link=` 两次手动复现，一次 `workspace`、一次 `ended`。因此「跑一次绿」不能证明修好了——至少要连续两次，并且失败时读上面那条日志区分「welcome 超时」与「socket 没开」。
+
+**桌面浏览器复现同一路径更快。** 不必先碰模拟器：用 390×844 手机视口连真实 daemon 的 `webLink` 的 `mobile.html`，从 workspace draft 发一条 `ping`，能立刻判断问题在协议层还是 WebView 层。`verify-mobile-pair.mjs` 已经把这套（配码、手机视口、真 daemon、真实客户端 bundle）做好了，15 项全绿。
+
+## 鸿蒙（HarmonyOS）
+
+**`devecocli` 提供完整的设备验证能力**，等价于 Android 侧的 CDP：
+
+```bash
+devecocli emulator list            # 本机已有 MusePiPhone / MusePiFold
+devecocli emulator start MusePiPhone
+devecocli device list              # 127.0.0.1:5557
+devecocli ui layout --device …     # ArkUI 节点树，含 bounds
+devecocli ui find "type=Text" --device … --format json
+devecocli ui screenshot --device … --path out.png
+devecocli ui click/swipe/text …    # 输入注入
+```
+
+`apps/harmony/scripts/verify-harmony.mjs` 把上面收成断言：
+
+```bash
+cd apps/harmony && bun run verify:system -- --device 127.0.0.1:5557   # 4/4，不需要装包
+```
+
+三条踩过的坑：
+
+- **`execFileSync("devecocli", …)` 报 `ENOENT`**：它是 `.cmd` shim，必须经 `cmd /c`（脚本里已处理）。
+- **`ui find` 默认返回单个对象而不是数组**，`--all` 才是数组；输出尾部还有一行版本提示，解析要从第一个 `{` 切到最后一个 `}`。
+- **`ui layout` 只锁屏也能读**：所以 `--stage system` 在任何有模拟器的机器上都能跑，可以先把工具链问题与 App 问题分开。
+
+**签名是鸿蒙唯一的硬门槛，且不能绕过。** `devecocli signature generate` 需要登录华为账号；设备只接受由**该应用开发者私钥**签的包。`~/.ohos/config` 里的开发者 profile（`.p7b`）已经 `bundle-name = com.musepi.mobile`、`device-ids` 含本机模拟器 UDID，但对应 `.p12` 的口令在 DevEco 加密凭据库里，不在仓库里。`apps/harmony/scripts/sign-hap.mjs` 的两条路径：
+
+- `HARMONY_STORE_PASSWORD=… bun run sign:hap -- --device …` 复用本机材料（设备接受）；
+- 不设口令则回落到 SDK 的 `OpenHarmony.p12` 演示链（`sign-profile` 必须先补 `-extCfgFile {"buildType":"debug"}`，别名是 `openharmony application profile debug`，`sign-app` 要 leaf→CA→root 三级链）。这条路**能签通但华为签名设备会拒绝**，脚本会打印这句话。
+
 ## 收尾
 
 - 截图与测量是过程证据，默认写到 `.tmp/`，**不要提交**。
