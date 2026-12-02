@@ -44,6 +44,24 @@ if (!DEVICE) {
 }
 mkdirSync(SHOTS, { recursive: true });
 
+// A device that is not running is the environment, not a failing shell. Without
+// this guard every check reported FAIL — four red lines that read as "the shell
+// regressed" when the emulator had simply been shut down, which is exactly the
+// mistake this suite exists to prevent.
+{
+	const listed = execFileSync(
+		process.platform === "win32" ? "cmd" : "sh",
+		process.platform === "win32" ? ["/c", "devecocli device list"] : ["-c", "devecocli device list"],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+	);
+	if (!listed.includes(DEVICE)) {
+		console.error(`verify-harmony: ${DEVICE} is not connected`);
+		console.error("  start one with: devecocli emulator start MusePiPhone");
+		console.error("  then re-run; nothing was tested, so nothing has failed.");
+		process.exit(2);
+	}
+}
+
 const checks = [];
 const record = (name, ok, detail) => {
 	checks.push({ name, ok, detail });
