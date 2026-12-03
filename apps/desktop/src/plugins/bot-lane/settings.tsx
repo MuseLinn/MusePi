@@ -552,7 +552,10 @@ export function BotSettingsDialog({
 									setColorTouched(true);
 									const nextColor = randomTint(resolvedColor);
 									const nextPreset = randomPreset(faceIds, face.preset);
-									const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
+									const nextStyle = randomStyleFor(
+										nextPreset,
+										nextPreset === face.preset ? face.style : undefined,
+									);
 									setColor(nextColor);
 									setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
 								}}
@@ -576,7 +579,9 @@ export function BotSettingsDialog({
 							emptyLabel={t("agents.botsModelEmpty")}
 							ariaLabel={t("agents.botsFieldModel")}
 						/>
-						{!isDraft ? <span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span> : null}
+						{!isDraft ? (
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
+						) : null}
 					</div>
 
 					<div className="gui-field gui-bot-settings-row">
@@ -592,7 +597,9 @@ export function BotSettingsDialog({
 							emptyLabel={t("agents.botsPresetEmpty")}
 							ariaLabel={t("agents.botsFieldPreset")}
 						/>
-						{!isDraft ? <span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPresetHint")}</span> : null}
+						{!isDraft ? (
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
+						) : null}
 					</div>
 
 					{!isDraft && (
@@ -677,7 +684,9 @@ export function BotSettingsDialog({
 								{memory === null ? (
 									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
 								) : memory.supported === false ? (
-									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
+									<span className="gui-field-hint gui-bot-settings-hint">
+										{t("agents.botsMemoryUnsupported")}
+									</span>
 								) : (memory.files ?? []).length === 0 ? (
 									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
 								) : (
@@ -714,7 +723,9 @@ export function BotSettingsDialog({
 											<div className="gui-bot-memory-preview" data-bot-memory-preview={memoryPreview.name}>
 												<span className="gui-bot-memory-preview-name">{memoryPreview.name}</span>
 												{memoryPreview.text === null ? (
-													<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+													<span className="gui-field-hint gui-bot-settings-hint">
+														{t("agents.botsMemoryLoading")}
+													</span>
 												) : (
 													<pre className="gui-bot-memory-preview-body">
 														{memoryPreview.text.trim() || t("agents.botsMemoryFileEmpty")}
@@ -759,7 +770,9 @@ export function BotSettingsDialog({
 									<div className="gui-bot-settings-switchrow">
 										<span className="gui-bot-settings-switchcopy">
 											<span className="gui-bot-settings-switchlabel">{t("agents.botsHide")}</span>
-											<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+											<span className="gui-field-hint gui-bot-settings-hint">
+												{t("agents.botsHideHint")}
+											</span>
 										</span>
 										<button
 											type="button"

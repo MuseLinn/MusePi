@@ -2308,11 +2308,16 @@ export class DaemonSessionHost {
 				customTools: [
 					...this.#extensionManagerTools(),
 					...this.#dynamicPluginTools(),
-					...this.#pluginManagerTools(cwd),
+					...this.#pluginManagerTools(resumeCwd),
 					...this.#botProfileTools(persistedOwner?.kind === "bot" ? persistedOwner.id : undefined),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd, undefined, () => sessionId) ?? undefined,
+				scheduledTasks:
+					this.#scheduledTaskProvider?.(
+						resumeCwd,
+						persistedOwner?.kind === "bot" ? persistedOwner.id : undefined,
+						() => sessionId,
+					) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(resumeCwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);
@@ -2328,7 +2333,12 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await desktopSessionPromptInputs(resumeCwd)),
+				// A bot's persona is appended at create time; rebuild it the same
+				// way on reactivate or the identity would silently drop after idle
+				// close or a daemon restart.
+				...(await (persistedOwner?.kind === "bot"
+					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir())
+					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),

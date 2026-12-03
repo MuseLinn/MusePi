@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { BotManagePages, type BotManagePage } from "../src/components/bot-manage/BotManagePages";
+import { BotManagePages } from "../src/components/bot-manage/BotManagePages";
 import { BotManageSheet } from "../src/components/bot-manage/BotManageSheet";
-import type { SessionClient } from "../src/lib/client";
 import { t } from "../src/i18n/index.js";
+import type { SessionClient } from "../src/lib/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,7 +42,7 @@ async function flush(frames = 6): Promise<void> {
 }
 
 describe("BotManageSheet", () => {
-	it("portals a card over the chat and lists memory as a Manage row, not a file dump", async () => {
+	it("portals a card over the chat and lists memory as a count row, not a file dump", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		const root = createRoot(host);
@@ -56,7 +56,8 @@ describe("BotManageSheet", () => {
 			expect(document.querySelector("[data-bot-manage-sheet]")).not.toBeNull();
 			expect(card?.textContent).toContain("Hagen");
 			expect(card?.textContent).toContain(t("agents.botsMemory"));
-			expect(card?.textContent).toContain(t("agents.botManageManage"));
+			expect(card?.textContent).toContain(t("agents.botsPersona"));
+			expect(card?.querySelector("[data-bot-manage-persona]")).not.toBeNull();
 			expect(card?.textContent).not.toContain("MEMORY.md");
 			const memory = document.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
 			await act(async () => memory?.click());
@@ -109,9 +110,7 @@ describe("BotManagePages settings page", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(
-					<BotManagePages bot={bot} rpc={rpc} page={{ id: "settings" }} onNavigate={() => {}} />,
-				);
+				root.render(<BotManagePages bot={bot} rpc={rpc} page={{ id: "settings" }} onNavigate={() => {}} />);
 			});
 			await flush();
 			expect(host.querySelector("[data-bot-manage-page='settings']")).not.toBeNull();

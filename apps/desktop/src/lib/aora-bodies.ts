@@ -79,5 +79,3 @@ export const AORA_BODY_IDS = [
 	"lump",
 	"fluff",
 ] as const;
-
-export type AoraBodyId = (typeof AORA_BODY_IDS)[number];

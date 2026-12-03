@@ -2,11 +2,11 @@
 
 MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)与 `/changelog` 展示。
 
+<!-- 0.8.0 draft notes stay under [Unreleased] until Hagen publishes.
+     Do not retitle this section as a released [0.8.0], and do not change
+     the website v0.7.9 badge, until then. -->
+
 ## [Unreleased]
-
-### 0.8.0 草案（尚未打 tag、尚未发布）
-
-Hagen 审阅并发布前，不要把本节改成已发布的 `[0.8.0]`，也不要改网站上的 `v0.7.9` 徽章。
 
 ### 改进
 
@@ -18,6 +18,9 @@ Hagen 审阅并发布前，不要把本节改成已发布的 `[0.8.0]`，也不�
 
 - **bot 管理改成分页，手机和窄屏变成盖在对话上的 sheet**：详情首页只放摘要行（模型、预设、目录）和资料库入口（记忆 / 知识库 / 例行事项显示数量并推入下一页），不再把文件堆在首页上，粒度对齐 DS-Bot 和 OpenMausBot。宽桌面仍停靠右栏；紧凑或中等宽度从右侧栏打开同一块表面作为底部 sheet；手机在当前会话属于某个 bot 时从顶栏 Bot 按钮打开。访客宿主转发已有的 memory / notes / persona / flags RPC，没有新后端。没有发明会话附件库、运行时检查器或 Usage 页。
   - EN: Bot manage is now a paged details home, and on a phone or narrow window it is a sheet over the chat. The home keeps summary rows (model, preset, folder) and Library entries (Memory / Knowledge / Routines show a count and push a page) instead of dumping files on the home, matching DS-Bot and OpenMausBot granularity. Wide desktop still docks the right column; compact and medium widths open the same surface as a bottom sheet from the right rail; the phone opens it from the header Bot button when the focused session is owned by a bot. The guest host forwards the existing memory, notes, persona and flags RPCs; there is no new backend. A thread-artifact library, a runtime inspector and a Usage page were not invented.
+
+- **重新打开 bot 会话时人格不再丢失**：创建时人格会追加到系统提示，但会话空闲关闭或 daemon 重启后再激活，只重建了桌面界面说明，没有再读 bot 的 IDENTITY / SOUL / USER。现在按创建时同一条路径补回人格，例行任务的 bot 归属和插件管理工具的工作目录也一并按身份恢复。
+  - EN: A bot keeps its persona when its session is reopened. Creation already appended the identity files to the system prompt, but after an idle close or a daemon restart the activate path only rebuilt the desktop interface note and dropped IDENTITY / SOUL / USER. It now uses the same path as create. Scheduled-task ownership and plugin-manager tools also follow the bot's workspace again on resume.
 
 ### 改进
 

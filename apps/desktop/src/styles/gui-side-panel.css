@@ -3440,6 +3440,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	gap: 4px;
 	max-height: 88px;
 	overflow-y: auto;
+	overflow-x: clip;
 	scrollbar-gutter: stable;
 	padding: 2px 0;
 }
@@ -3528,7 +3529,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-bot-color-tool[data-bot-look-random] .gui-bot-color-tool-fill {
-	background: color-mix(in oklab, var(--color-text) 16%, var(--color-background, var(--bg, canvas)));
+	background: color-mix(in oklab, var(--color-text) 16%, var(--color-bg));
 }
 
 .gui-bot-color-tool svg {

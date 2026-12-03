@@ -121,7 +121,7 @@ A failed call is shown either way. That rule lives in `toolRowHidden` and is not
 
 `bot.flags` is its own route rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the gestures never interact. All three marks share one route because they are three fields of one `bot.json` — a route per flag would have each write read the other two's older value and overwrite it. Every field is optional and an omitted one is left alone.
 
-`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
+`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session is created or reactivated. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
 
 `main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
 
@@ -366,9 +366,9 @@ Because a bot is not a folder, its shared bank is also a WRITE target: `retain s
 
 ## The right-hand manage pane
 
-A bot conversation no longer keeps the coding-session inspector in the right column. The manage surface is a **paged details home** (the same IA as DS-Bot's manage sheets and OpenMausBot's details tab): the face, model, preset and working folder sit on the home as summary rows; a **Library** section then offers Memory, Knowledge and Routines as rows that show a count and push a page. Files and note bodies are not listed on the home.
+A bot conversation no longer keeps the coding-session inspector in the right column. The manage surface is a **paged details home** (the same IA as DS-Bot's manage sheets and OpenMausBot's details tab): the face, model, preset, working folder and persona sit on the home as summary rows; a **Library** section then offers Memory, Knowledge and Routines as rows that show a count and push a page. Persona is a labeled row that opens settings (the desktop dialog, or the in-sheet settings page). Files and note bodies are not listed on the home.
 
-- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The home row shows how many files there are and a Manage action; the memory page lists those files (the same ones Bot settings can preview) and opens a preview.
+- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The home row shows how many files there are; the memory page lists those files (the same ones Bot settings can preview) and opens a preview.
 - **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. The knowledge page lists notes; on desktop, "Open the knowledge library" still switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
 - **Routines** lists `cron.list` tasks for this bot (or its `bot:<id>` session). There is no invented Usage page or thread-artifact library.
 

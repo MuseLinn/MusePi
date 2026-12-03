@@ -11,5 +11,3 @@
  * the square / hex / house silhouettes.
  */
 export const PET_BODY_IDS = ["sphere", "capsule", "bean", "tablet", "cloud", "clover", "heart"] as const;
-
-export type PetBodyId = (typeof PET_BODY_IDS)[number];

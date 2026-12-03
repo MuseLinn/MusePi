@@ -16,9 +16,9 @@ import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag
 import { haptic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import {
-	BotManagePages,
 	type BotManageIdentity,
 	type BotManagePage,
+	BotManagePages,
 	botManageTitle,
 	parentManagePage,
 } from "./BotManagePages";

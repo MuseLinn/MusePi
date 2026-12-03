@@ -8,7 +8,7 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
-import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Sparkles } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Sparkles, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -86,7 +86,10 @@ export function parentManagePage(page: BotManagePage): BotManagePage {
 }
 
 function noteTitle(note: KnowledgeNote): string {
-	const line = (note.body ?? "").trim().split(/\r?\n/).find(part => part.trim());
+	const line = (note.body ?? "")
+		.trim()
+		.split(/\r?\n/)
+		.find(part => part.trim());
 	return line?.replace(/^#+\s*/, "").trim() || note.id;
 }
 
@@ -445,7 +448,9 @@ export function BotManagePages({
 						{routines.map(routine => (
 							<li key={routine.id} className="bm-row bm-row--static">
 								<span className="bm-row-label">{routine.name}</span>
-								{routine.enabled ? null : <span className="bm-row-value">{t("agents.groupRoutinesPaused")}</span>}
+								{routine.enabled ? null : (
+									<span className="bm-row-value">{t("agents.groupRoutinesPaused")}</span>
+								)}
 							</li>
 						))}
 					</ul>
@@ -601,24 +606,30 @@ export function BotManagePages({
 					<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
 				</div>
 			</section>
-			{personaTeaser ? (
-				<p className="bm-teaser">{personaTeaser}</p>
-			) : (
-				<button
-					type="button"
-					className="bm-teaser-btn"
-					onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
-				>
-					{t("agents.botManagePersonaEmpty")}
-				</button>
-			)}
+			<button
+				type="button"
+				className="bm-row"
+				data-bot-manage-persona=""
+				onClick={() => (onOpenSettings ? onOpenSettings() : onNavigate({ id: "settings" }))}
+			>
+				<User size={16} className="bm-row-icon" aria-hidden />
+				<span className="bm-row-label">{t("agents.botsPersona")}</span>
+				<span className="bm-row-value" title={personaTeaser || undefined}>
+					{personaTeaser || t("agents.botManagePersonaEmpty")}
+				</span>
+				<ChevronRight size={16} aria-hidden className="bm-row-go" />
+			</button>
 			<section className="bm-section" data-bot-manage-library="">
 				<div className="bm-section-label">{t("agents.botManageLibrary")}</div>
-				<button type="button" className="bm-row" data-bot-manage-memory="" onClick={() => onNavigate({ id: "memory" })}>
+				<button
+					type="button"
+					className="bm-row"
+					data-bot-manage-memory=""
+					onClick={() => onNavigate({ id: "memory" })}
+				>
 					<Brain size={16} className="bm-row-icon" aria-hidden />
 					<span className="bm-row-label">{t("agents.botsMemory")}</span>
 					<span className="bm-row-value">{memoryValue()}</span>
-					<span className="bm-row-manage">{t("agents.botManageManage")}</span>
 					<ChevronRight size={16} aria-hidden className="bm-row-go" />
 				</button>
 				<button

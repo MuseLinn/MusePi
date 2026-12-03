@@ -1714,7 +1714,12 @@ export function ContextPanel({
 				// identity still loading or a bot that has been deleted.
 				bot ? (
 					<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
-						<BotManagePane rpc={rpc} bot={bot} onSaved={onBotSaved} onOpenKnowledge={() => onViewChange?.("notes")} />
+						<BotManagePane
+							rpc={rpc}
+							bot={bot}
+							onSaved={onBotSaved}
+							onOpenKnowledge={() => onViewChange?.("notes")}
+						/>
 					</FadeScroll>
 				) : (
 					<div className="gui-pane-tab-empty">
@@ -2240,287 +2245,291 @@ export function ContextPanel({
 				document.getElementById("transcript.root") ?? document.body,
 			)}
 			{wrapPanel(
-			<aside
-				ref={panelRef}
-				className={panelClass}
-				data-bot-manage-sheet-card={sheetOpen ? "" : undefined}
-				style={sheetOpen || maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
-				onClick={sheetOpen ? event => event.stopPropagation() : undefined}
-			>
-				{sheetOpen ? (
-					<div className="ss-drag">
-						<div className="ss-grabber" aria-hidden />
-						<div className="ss-card-head">
-							<span className="ss-close" aria-hidden />
-							<h2 className="ss-card-title">{bot?.name ?? t("agents.botManageOpen")}</h2>
-							<button
-								type="button"
-								className="ss-close"
-								onClick={() => onCollapsePanel?.()}
-								title={t("settings.close")}
-							>
-								<X size={15} />
-							</button>
+				<aside
+					ref={panelRef}
+					className={panelClass}
+					data-bot-manage-sheet-card={sheetOpen ? "" : undefined}
+					style={sheetOpen || maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
+					onClick={sheetOpen ? event => event.stopPropagation() : undefined}
+				>
+					{sheetOpen ? (
+						<div className="ss-drag">
+							<div className="ss-grabber" aria-hidden />
+							<div className="ss-card-head">
+								<span className="ss-close" aria-hidden />
+								<h2 className="ss-card-title">{bot?.name ?? t("agents.botManageOpen")}</h2>
+								<button
+									type="button"
+									className="ss-close"
+									onClick={() => onCollapsePanel?.()}
+									title={t("settings.close")}
+								>
+									<X size={15} />
+								</button>
+							</div>
 						</div>
-					</div>
-				) : maximized ? null : (
-					widthSeam
-				)}
-				<div className="flex h-full min-h-0 w-full flex-col">
-					{panelTabs.split ? (
-						<DndContext
-							sensors={splitSensors}
-							collisionDetection={panelDropCollision}
-							modifiers={[restrictToXAxis]}
-							onDragStart={e => setStripDragId(String(e.active.id))}
-							onDragEnd={e => {
-								setStripDragId(null);
-								onSplitDragEnd(e);
-							}}
-							onDragCancel={() => setStripDragId(null)}
-						>
-							<div className="gui-pane-columns">
-								{([0, 1] as const).map(col => {
-									const colTabs = tabsCol(col);
-									const colTab = tabForColumn(col);
-									return (
-										<Fragment key={col}>
-											{col === 1 && (
-												<PanelSplitDivider ratio={splitRatio} onChange={panelTabs.setSplitRatio} />
-											)}
-											<PanelColumnZone column={col} share={col === 0 ? splitRatio : 1 - splitRatio}>
-												{/* dsh TabStrip parity: chips, the add
-												 * control and the chrome share ONE row —
-												 * no separate control line, the strip
-												 * never wraps. Surface-wide chrome
-												 * (merge / maximize) rides the second
-												 * column's end, the layout's corner. */}
-												<PanelHead
-													strip={
-														<SurfaceTabStripSortable
-															tabs={colTabs.map(t => ({
-																...surfaceTabVisual(t),
-																id: t.id,
-																title: t.label,
-																dirty: t.dirty,
-																preview: t.preview,
-															}))}
-															activeId={colTab?.id ?? null}
-															closeLabel={t("general.closeTab")}
-															onActivate={activateTab}
-															onClose={closeTabWithGuard}
-															onPin={pinTab}
-															onReorder={panelTabs.reorder}
-															onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
-														/>
-													}
-													tools={
-														<>
-															<button
-																type="button"
-																title={t("general.newTab")}
-																aria-label={t("general.newTab")}
-																className="gui-pane-tool"
-																onClick={e => setAddMenu({ column: col, x: e.clientX, y: e.clientY })}
-															>
-																<Icon name="add" className="h-3.5 w-3.5" />
-															</button>
-															{col === 1 && (
-																<>
-																	<button
-																		type="button"
-																		title={t("settings.mergePanel")}
-																		aria-label={t("settings.mergePanel")}
-																		className="gui-pane-tool"
-																		onClick={() => panelTabs.setSplit(false)}
-																	>
-																		<MorphIcon
-																			icon={panelTabs.split ? PanelLeftIconData : Columns2IconData}
-																			size={14}
-																			spring="snappy"
-																			reducedMotion="user"
-																			className="h-3.5 w-3.5"
-																		/>
-																	</button>
-																	<button
-																		type="button"
-																		title={
-																			maximized
-																				? t("settings.restorePanel")
-																				: t("settings.maximizePanel")
-																		}
-																		aria-label={
-																			maximized
-																				? t("settings.restorePanel")
-																				: t("settings.maximizePanel")
-																		}
-																		aria-pressed={maximized}
-																		data-panel-maximize
-																		className="gui-pane-tool"
-																		onPointerDown={event => event.stopPropagation()}
-																	>
-																		<MorphIcon
-																			icon={maximized ? Minimize2IconData : Maximize2IconData}
-																			size={14}
-																			spring="snappy"
-																			reducedMotion="user"
-																			className="h-3.5 w-3.5"
-																		/>
-																	</button>
-																</>
-															)}
-														</>
-													}
-												/>
-												{colTab === null ? (
-													<div className="gui-pane-tab-empty">
-														<span className="gui-pane-tab-empty-icon">
-															<Icon name="layout-column" />
-														</span>
-														<p className="gui-pane-tab-empty-title">{t("settings.dropTabsHere")}</p>
-													</div>
-												) : (
-													renderPanelBody(colTab.surface, colTab)
-												)}
-											</PanelColumnZone>
-										</Fragment>
-									);
-								})}
-							</div>
-						</DndContext>
-					) : (
-						<DndContext
-							sensors={splitSensors}
-							collisionDetection={panelDropCollision}
-							modifiers={[restrictToXAxis]}
-							onDragStart={e => setStripDragId(String(e.active.id))}
-							onDragEnd={onStripDragEnd}
-							onDragCancel={() => setStripDragId(null)}
-						>
-							{/* Tab strip row (tab-primary, docs §3.3.2): the strip replaces
-							 * the old title bar — the active tab IS the title. The strip
-							 * shares ONE DndContext with the body's split drop zone: a tab
-							 * dragged onto the right half splits the panel (dsh dock-zone
-							 * parity) instead of needing the toggle first. */}
-							<PanelHead
-								strip={
-									panelTabs.tabs.length > 0 ? (
-										<SurfaceTabStripSortable
-											tabs={panelTabs.tabs.map(t => ({
-												...surfaceTabVisual(t),
-												preview: t.preview,
-												id: t.id,
-												title: t.label,
-												dirty: t.dirty,
-											}))}
-											activeId={panelTabs.activeId}
-											closeLabel={t("general.closeTab")}
-											onActivate={activateTab}
-											onClose={closeTabWithGuard}
-											onPin={pinTab}
-											onReorder={panelTabs.reorder}
-											onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
-										/>
-									) : null
-								}
-								tools={
-									<>
-										{/* `+` opens the surface picker (dsh add-control
-										 *  parity): every primary surface is launchable
-										 *  from the strip. The old browser-only direct
-										 *  button read as dead UI on every other surface
-										 *  (user 2026-09-22). */}
-										<button
-											type="button"
-											title={t("general.newTab")}
-											aria-label={t("general.newTab")}
-											className="gui-pane-tool"
-											onClick={e => setAddMenu({ column: 0, x: e.clientX, y: e.clientY })}
-										>
-											<Icon name="add" className="h-3.5 w-3.5" />
-										</button>
-										<button
-											type="button"
-											title={t("settings.splitPanel")}
-											aria-label={t("settings.splitPanel")}
-											className="gui-pane-tool"
-											onClick={() => panelTabs.setSplit(true)}
-										>
-											<MorphIcon
-												icon={panelTabs.split ? PanelLeftIconData : Columns2IconData}
-												size={14}
-												spring="snappy"
-												reducedMotion="user"
-												className="h-3.5 w-3.5"
-											/>
-										</button>
-										<button
-											type="button"
-											title={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
-											aria-label={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
-											aria-pressed={maximized}
-											data-panel-maximize
-											className="gui-pane-tool"
-											onPointerDown={event => event.stopPropagation()}
-										>
-											<MorphIcon
-												icon={maximized ? Minimize2IconData : Maximize2IconData}
-												size={14}
-												spring="snappy"
-												reducedMotion="user"
-												className="h-3.5 w-3.5"
-											/>
-										</button>
-									</>
-								}
-							/>
-							<div className="gui-pane-body-wrap">
-								{panelTabs.tabs.length === 0 ? (
-									/* Zero tabs → empty-state navigation page (Kimi "从这里开始"
-									 * parity): the rail's primary surfaces as launchable entries.
-									 * Session-scoped ones stay listed but disabled before a
-									 * session exists, with the reason as the hint. */
-									<PanelTabsEmptyState
-										heading={t("general.startHere")}
-										items={primarySurfaces.map(s => {
-											const launchable = surfaceLaunchable(s);
-											return {
-												id: s.id,
-												label: t(s.label as TranslationKey),
-												icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
-												disabled: !launchable,
-												hint: launchable ? undefined : t("general.sessionRequired"),
-												onSelect: () => (s.id === "browser" ? openBrowserPanel() : onViewChange(s.id)),
-											};
-										})}
-									/>
-								) : (
-									renderPanelBody(view, activePanelTab)
-								)}
-								<PanelSplitZone active={stripDragId !== null} />
-							</div>
-						</DndContext>
+					) : maximized ? null : (
+						widthSeam
 					)}
-				</div>
-				{/* Subagent trajectory detail (transcript-driven drill-down): an
-				 * in-pane layer, always mounted so the slide plays both ways —
-				 * the dock wrapper's --open class drives it (MessageTree
-				 * parity). It never leaves the pane's stacking context, and
-				 * while it is open the view is the agents surface, so the
-				 * managed-browser page host has no slot to project onto. */}
-				<div className={`gui-agent-dock${dockOpen ? " gui-agent-dock--open" : ""}`}>
-					<SubagentPanel
-						agent={agent}
-						open={dockOpen}
-						rpc={rpc}
-						progress={agentProgress}
-						host={agentHost}
-						parentSessionId={snap?.sessionId ?? null}
-						onOpenSession={onOpenSession}
-						onClose={() => onAgentSelect(null)}
-					/>
-				</div>
-			</aside>,
+					<div className="flex h-full min-h-0 w-full flex-col">
+						{panelTabs.split ? (
+							<DndContext
+								sensors={splitSensors}
+								collisionDetection={panelDropCollision}
+								modifiers={[restrictToXAxis]}
+								onDragStart={e => setStripDragId(String(e.active.id))}
+								onDragEnd={e => {
+									setStripDragId(null);
+									onSplitDragEnd(e);
+								}}
+								onDragCancel={() => setStripDragId(null)}
+							>
+								<div className="gui-pane-columns">
+									{([0, 1] as const).map(col => {
+										const colTabs = tabsCol(col);
+										const colTab = tabForColumn(col);
+										return (
+											<Fragment key={col}>
+												{col === 1 && (
+													<PanelSplitDivider ratio={splitRatio} onChange={panelTabs.setSplitRatio} />
+												)}
+												<PanelColumnZone column={col} share={col === 0 ? splitRatio : 1 - splitRatio}>
+													{/* dsh TabStrip parity: chips, the add
+													 * control and the chrome share ONE row —
+													 * no separate control line, the strip
+													 * never wraps. Surface-wide chrome
+													 * (merge / maximize) rides the second
+													 * column's end, the layout's corner. */}
+													<PanelHead
+														strip={
+															<SurfaceTabStripSortable
+																tabs={colTabs.map(t => ({
+																	...surfaceTabVisual(t),
+																	id: t.id,
+																	title: t.label,
+																	dirty: t.dirty,
+																	preview: t.preview,
+																}))}
+																activeId={colTab?.id ?? null}
+																closeLabel={t("general.closeTab")}
+																onActivate={activateTab}
+																onClose={closeTabWithGuard}
+																onPin={pinTab}
+																onReorder={panelTabs.reorder}
+																onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
+															/>
+														}
+														tools={
+															<>
+																<button
+																	type="button"
+																	title={t("general.newTab")}
+																	aria-label={t("general.newTab")}
+																	className="gui-pane-tool"
+																	onClick={e =>
+																		setAddMenu({ column: col, x: e.clientX, y: e.clientY })
+																	}
+																>
+																	<Icon name="add" className="h-3.5 w-3.5" />
+																</button>
+																{col === 1 && (
+																	<>
+																		<button
+																			type="button"
+																			title={t("settings.mergePanel")}
+																			aria-label={t("settings.mergePanel")}
+																			className="gui-pane-tool"
+																			onClick={() => panelTabs.setSplit(false)}
+																		>
+																			<MorphIcon
+																				icon={
+																					panelTabs.split ? PanelLeftIconData : Columns2IconData
+																				}
+																				size={14}
+																				spring="snappy"
+																				reducedMotion="user"
+																				className="h-3.5 w-3.5"
+																			/>
+																		</button>
+																		<button
+																			type="button"
+																			title={
+																				maximized
+																					? t("settings.restorePanel")
+																					: t("settings.maximizePanel")
+																			}
+																			aria-label={
+																				maximized
+																					? t("settings.restorePanel")
+																					: t("settings.maximizePanel")
+																			}
+																			aria-pressed={maximized}
+																			data-panel-maximize
+																			className="gui-pane-tool"
+																			onPointerDown={event => event.stopPropagation()}
+																		>
+																			<MorphIcon
+																				icon={maximized ? Minimize2IconData : Maximize2IconData}
+																				size={14}
+																				spring="snappy"
+																				reducedMotion="user"
+																				className="h-3.5 w-3.5"
+																			/>
+																		</button>
+																	</>
+																)}
+															</>
+														}
+													/>
+													{colTab === null ? (
+														<div className="gui-pane-tab-empty">
+															<span className="gui-pane-tab-empty-icon">
+																<Icon name="layout-column" />
+															</span>
+															<p className="gui-pane-tab-empty-title">{t("settings.dropTabsHere")}</p>
+														</div>
+													) : (
+														renderPanelBody(colTab.surface, colTab)
+													)}
+												</PanelColumnZone>
+											</Fragment>
+										);
+									})}
+								</div>
+							</DndContext>
+						) : (
+							<DndContext
+								sensors={splitSensors}
+								collisionDetection={panelDropCollision}
+								modifiers={[restrictToXAxis]}
+								onDragStart={e => setStripDragId(String(e.active.id))}
+								onDragEnd={onStripDragEnd}
+								onDragCancel={() => setStripDragId(null)}
+							>
+								{/* Tab strip row (tab-primary, docs §3.3.2): the strip replaces
+								 * the old title bar — the active tab IS the title. The strip
+								 * shares ONE DndContext with the body's split drop zone: a tab
+								 * dragged onto the right half splits the panel (dsh dock-zone
+								 * parity) instead of needing the toggle first. */}
+								<PanelHead
+									strip={
+										panelTabs.tabs.length > 0 ? (
+											<SurfaceTabStripSortable
+												tabs={panelTabs.tabs.map(t => ({
+													...surfaceTabVisual(t),
+													preview: t.preview,
+													id: t.id,
+													title: t.label,
+													dirty: t.dirty,
+												}))}
+												activeId={panelTabs.activeId}
+												closeLabel={t("general.closeTab")}
+												onActivate={activateTab}
+												onClose={closeTabWithGuard}
+												onPin={pinTab}
+												onReorder={panelTabs.reorder}
+												onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
+											/>
+										) : null
+									}
+									tools={
+										<>
+											{/* `+` opens the surface picker (dsh add-control
+											 *  parity): every primary surface is launchable
+											 *  from the strip. The old browser-only direct
+											 *  button read as dead UI on every other surface
+											 *  (user 2026-09-22). */}
+											<button
+												type="button"
+												title={t("general.newTab")}
+												aria-label={t("general.newTab")}
+												className="gui-pane-tool"
+												onClick={e => setAddMenu({ column: 0, x: e.clientX, y: e.clientY })}
+											>
+												<Icon name="add" className="h-3.5 w-3.5" />
+											</button>
+											<button
+												type="button"
+												title={t("settings.splitPanel")}
+												aria-label={t("settings.splitPanel")}
+												className="gui-pane-tool"
+												onClick={() => panelTabs.setSplit(true)}
+											>
+												<MorphIcon
+													icon={panelTabs.split ? PanelLeftIconData : Columns2IconData}
+													size={14}
+													spring="snappy"
+													reducedMotion="user"
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+											<button
+												type="button"
+												title={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
+												aria-label={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
+												aria-pressed={maximized}
+												data-panel-maximize
+												className="gui-pane-tool"
+												onPointerDown={event => event.stopPropagation()}
+											>
+												<MorphIcon
+													icon={maximized ? Minimize2IconData : Maximize2IconData}
+													size={14}
+													spring="snappy"
+													reducedMotion="user"
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+										</>
+									}
+								/>
+								<div className="gui-pane-body-wrap">
+									{panelTabs.tabs.length === 0 ? (
+										/* Zero tabs → empty-state navigation page (Kimi "从这里开始"
+										 * parity): the rail's primary surfaces as launchable entries.
+										 * Session-scoped ones stay listed but disabled before a
+										 * session exists, with the reason as the hint. */
+										<PanelTabsEmptyState
+											heading={t("general.startHere")}
+											items={primarySurfaces.map(s => {
+												const launchable = surfaceLaunchable(s);
+												return {
+													id: s.id,
+													label: t(s.label as TranslationKey),
+													icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
+													disabled: !launchable,
+													hint: launchable ? undefined : t("general.sessionRequired"),
+													onSelect: () => (s.id === "browser" ? openBrowserPanel() : onViewChange(s.id)),
+												};
+											})}
+										/>
+									) : (
+										renderPanelBody(view, activePanelTab)
+									)}
+									<PanelSplitZone active={stripDragId !== null} />
+								</div>
+							</DndContext>
+						)}
+					</div>
+					{/* Subagent trajectory detail (transcript-driven drill-down): an
+					 * in-pane layer, always mounted so the slide plays both ways —
+					 * the dock wrapper's --open class drives it (MessageTree
+					 * parity). It never leaves the pane's stacking context, and
+					 * while it is open the view is the agents surface, so the
+					 * managed-browser page host has no slot to project onto. */}
+					<div className={`gui-agent-dock${dockOpen ? " gui-agent-dock--open" : ""}`}>
+						<SubagentPanel
+							agent={agent}
+							open={dockOpen}
+							rpc={rpc}
+							progress={agentProgress}
+							host={agentHost}
+							parentSessionId={snap?.sessionId ?? null}
+							onOpenSession={onOpenSession}
+							onClose={() => onAgentSelect(null)}
+						/>
+					</div>
+				</aside>,
 			)}
 		</>
 	);

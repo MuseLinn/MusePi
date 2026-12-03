@@ -82,11 +82,7 @@ function stubAnchor(rect: { left: number; top: number; right: number; bottom: nu
 }
 
 /** Renders an open menu for `anchor` using `side`; returns the portalled wrapper. */
-function renderMenu(
-	side: "bottom" | "left",
-	anchor: HTMLElement,
-	options: { flip?: boolean } = {},
-): HTMLDivElement {
+function renderMenu(side: "bottom" | "left", anchor: HTMLElement, options: { flip?: boolean } = {}): HTMLDivElement {
 	const host = document.createElement("div");
 	host.id = "root";
 	document.body.appendChild(host);

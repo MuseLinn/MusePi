@@ -1221,10 +1221,10 @@ describe("BotSettingsDialog", () => {
 		// Both use the shared `.gui-input` control, not a handwritten settings class.
 		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(2);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
-		expect(container.ownerDocument.querySelector("input[type='color']")).toBeNull();
+		expect(container.ownerDocument.querySelector("input[type='color']") === null).toBe(true);
 		// Look lives on the manage-pane avatar, not on this form.
 		expect(container.ownerDocument.querySelectorAll("[data-bot-tint]").length).toBe(0);
-		expect(container.ownerDocument.querySelector(".gui-bot-look")).toBeNull();
+		expect(container.ownerDocument.querySelector(".gui-bot-look") === null).toBe(true);
 		// Model and preset are pickers, not text boxes: each is a trigger holding
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
@@ -1232,7 +1232,6 @@ describe("BotSettingsDialog", () => {
 		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset"]);
 		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset"]);
 	});
-
 
 	it("keeps look editing off the settings form and uses the shared field language", async () => {
 		const { rpc } = settingsRpc();
@@ -1242,8 +1241,8 @@ describe("BotSettingsDialog", () => {
 			</PromptProvider>,
 		);
 		const doc = document;
-		expect(doc.querySelector(".gui-bot-look")).toBeNull();
-		expect(doc.querySelector("[data-bot-tint]")).toBeNull();
+		expect(doc.querySelector(".gui-bot-look") === null).toBe(true);
+		expect(doc.querySelector("[data-bot-tint]") === null).toBe(true);
 		expect(doc.querySelector(".gui-bot-settings-hero")).toBeTruthy();
 		expect(doc.querySelector("[data-bot-persona]")).toBeTruthy();
 		expect(doc.querySelector("[data-bot-persona]")?.classList.contains("gui-input")).toBe(true);
@@ -1255,8 +1254,8 @@ describe("BotSettingsDialog", () => {
 			),
 		).toBe(true);
 		expect(doc.querySelector(".gui-bot-settings-row.gui-field")).toBeTruthy();
-		const confirm = [...doc.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
-			button => button.classList.contains("gui-btn-primary"),
+		const confirm = [...doc.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(button =>
+			button.classList.contains("gui-btn-primary"),
 		);
 		expect(confirm).toBeTruthy();
 	});
@@ -1362,8 +1361,8 @@ describe("BotSettingsDialog", () => {
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
-		expect(document.querySelector(".gui-bot-settings-name")).toBeNull();
-		expect(document.querySelector("input[type='color']")).toBeNull();
+		expect(document.querySelector(".gui-bot-settings-name") === null).toBe(true);
+		expect(document.querySelector("input[type='color']") === null).toBe(true);
 		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(12);
 		expect(document.querySelector(".gui-bot-look")).toBeTruthy();
 		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);

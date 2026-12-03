@@ -14,7 +14,7 @@ import {
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { isBotHeader } from "../session/session-kind";
-import { botWorkspaceDir, writeBot } from "./store";
+import { botsDir, botWorkspaceDir, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
@@ -266,6 +266,29 @@ describe("bot session delete", () => {
 		// The workspace outlives the session: deleting a bot's conversation must
 		// not delete the folder its files were kept in.
 		expect(fs.existsSync(workspace)).toBe(true);
+	});
+});
+
+describe("bot session resume", () => {
+	it("keeps the bot persona on the prompt after a fresh host reactivates the session", async () => {
+		const { host, agentDir } = await hostForTest();
+		// A fresh id: the per-process journal store outlives each test.
+		writeBot({ id: "persona-resume", name: "Resumer" }, agentDir);
+		const dir = path.join(botsDir(agentDir), "persona-resume");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "SOUL.md"), "Dry and precise unique marker 7f3c.");
+
+		const { sessionId } = await host.createSession({
+			botId: "persona-resume",
+			modelPattern: "mock/mock-model",
+		});
+		const created = host.get(sessionId)?.agentSession.systemPrompt.join("\n") ?? "";
+		expect(created).toContain("Dry and precise unique marker 7f3c.");
+
+		const restarted = new DaemonSessionHost();
+		cleanups.push(() => restarted.dispose());
+		const live = await restarted.activate(sessionId);
+		expect(live.agentSession.systemPrompt.join("\n")).toContain("Dry and precise unique marker 7f3c.");
 	});
 });
 

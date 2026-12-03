@@ -14,8 +14,8 @@
 
 import { t } from "@musepi/client-core";
 import {
-	BotManagePages,
 	type BotManagePage,
+	BotManagePages,
 	type BotManageRpc,
 	botManageTitle,
 	parentManagePage,

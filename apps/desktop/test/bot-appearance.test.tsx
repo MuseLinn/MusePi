@@ -44,7 +44,7 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		expect(container.querySelector("input[type='color']")).toBeNull();
+		expect(container.querySelector("input[type='color']") === null).toBe(true);
 		const dots = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-tint]")];
 		expect(dots).toHaveLength(12);
 		expect(dots[0]?.getAttribute("aria-checked")).toBe("true");
@@ -165,8 +165,8 @@ describe("BotAppearancePicker", () => {
 		expect(palette).toBeTruthy();
 		expect(tools?.contains(random)).toBe(true);
 		expect(tools?.contains(palette)).toBe(true);
-		expect(random?.closest(".gui-bot-look-actions")).toBeNull();
-		expect(container.querySelector(".gui-bot-look-actions")).toBeNull();
+		expect(random?.closest(".gui-bot-look-actions") === null).toBe(true);
+		expect(container.querySelector(".gui-bot-look-actions") === null).toBe(true);
 		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);
 		expect(palette?.classList.contains("gui-bot-color-tool")).toBe(true);
 		expect(random?.classList.contains("gui-bot-color")).toBe(true);
@@ -193,9 +193,7 @@ describe("BotAppearancePicker", () => {
 		expect(randomStyle.width).toBe("20px");
 		// Not a raised glass chip: no float fill, no inset rim shadow on the button.
 		expect(randomStyle.backgroundImage).toBe("none");
-		expect(["rgba(0, 0, 0, 0)", "rgba(0,0,0,0)", "transparent", "none", ""]).toContain(
-			randomStyle.backgroundColor,
-		);
+		expect(["rgba(0, 0, 0, 0)", "rgba(0,0,0,0)", "transparent", "none", ""]).toContain(randomStyle.backgroundColor);
 		expect(["none", ""]).toContain(randomStyle.boxShadow);
 	});
 
@@ -214,7 +212,7 @@ describe("BotAppearancePicker", () => {
 		);
 		const actions = container.querySelector(".gui-bot-look-actions");
 		expect(actions).toBeTruthy();
-		expect(actions?.querySelector("[data-bot-look-random]")).toBeNull();
+		expect(actions?.querySelector("[data-bot-look-random]") === null).toBe(true);
 		expect(actions?.querySelector("[data-bot-look-reset]")).toBeTruthy();
 		expect(actions?.querySelector("[data-bot-look-done]")).toBeTruthy();
 		expect(container.querySelector(".gui-bot-colors-tools [data-bot-look-random]")).toBeTruthy();
@@ -236,7 +234,7 @@ describe("BotAppearancePicker", () => {
 		}
 		const container = await mount(<Harness />);
 		expect(container.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed")).toBe("true");
-		expect(container.querySelector("[data-bot-tint].gui-bot-color--active")).toBeNull();
+		expect(container.querySelector("[data-bot-tint].gui-bot-color--active") === null).toBe(true);
 		const shellBefore =
 			container
 				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
