@@ -52,13 +52,76 @@ const scenarios = {
 		},
 		measure(body) {
 			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const tools = dialog?.querySelector(".gui-bot-colors-tools");
 			return {
 				elements: {
 					dialog: readElement(dialog),
 					hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
 					name: readElement(dialog?.querySelector(".gui-bot-settings-name-input") ?? null),
 					dots: dialog?.querySelectorAll("[data-bot-tint]").length ?? 0,
+					randomInTools: tools?.querySelectorAll("[data-bot-look-random]").length ?? 0,
+					paletteInTools: tools?.querySelectorAll("[data-bot-color-custom]").length ?? 0,
+					randomRow: dialog?.querySelectorAll(".gui-bot-look-actions [data-bot-look-random]").length ?? 0,
 					squareSwatch: dialog?.querySelectorAll("input[type='color']").length ?? 0,
+				},
+			};
+		},
+	},
+	"create bot dialog palette": {
+		capture: "viewport",
+		async render(root) {
+			await mount(
+				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={rpc}
+							bot={{ id: "draft-bot", name: "" }}
+							draft
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+				</div>,
+				root,
+			);
+			const input = document.querySelector<HTMLInputElement>(".gui-bot-settings-name-input");
+			if (input) {
+				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+				setter?.call(input, "Hagen");
+				input.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			await sleep(150);
+			document.querySelector<HTMLElement>('[data-bot-face-id="pet"]')?.click();
+			await sleep(100);
+			document.querySelector<HTMLElement>('[data-bot-tint="#2563eb"]')?.click();
+			document.querySelector<HTMLElement>('[data-bot-pet-body="heart"]')?.click();
+			await sleep(150);
+			document.querySelector<HTMLElement>("[data-bot-color-custom]")?.click();
+			for (let i = 0; i < 30; i++) {
+				if (document.querySelector(".gui-menu-popup--entered")) break;
+				await sleep(50);
+			}
+			// Native HEX value tracking does not update React state in this
+			// probe; the shared panel's jade preset is a reliable onChange path
+			// (same as the appearance unit test).
+			document.querySelector<HTMLElement>('.gui-cp-preset[title="#44b782"]')?.click();
+			await sleep(250);
+			return undefined;
+		},
+		measure(body) {
+			const picker = body.querySelector<HTMLElement>(".gui-color-picker") ?? document.querySelector(".gui-color-picker");
+			const popup = body.querySelector<HTMLElement>(".gui-menu-popup") ?? document.querySelector(".gui-menu-popup");
+			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const style = popup ? getComputedStyle(popup) : null;
+			return {
+				elements: {
+					picker: readElement(picker),
+					popup: readElement(popup),
+					hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
+					customPressed: dialog?.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed") ?? "",
+					popupClass: popup?.className ?? "",
+					popupOpacity: style?.opacity ?? "",
+					popupZ: style?.zIndex ?? "",
 				},
 			};
 		},

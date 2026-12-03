@@ -542,9 +542,16 @@ try {
 				expectations: Record<string, Record<string, unknown>> | null;
 			};
 			const shot = join(outDir, `${scenario}-${theme}.png`);
-			const target = await page.$(captureSelector(source, scenario));
-			if (target) await target.screenshot({ path: shot });
-			else await page.screenshot({ path: shot });
+			const selector = captureSelector(source, scenario);
+			// `viewport` captures the page as painted, including position:fixed
+			// portals (menus, color pickers). Element screenshots of html/body
+			// drop those layers.
+			if (selector === "viewport") await page.screenshot({ path: shot });
+			else {
+				const target = await page.$(selector);
+				if (target) await target.screenshot({ path: shot });
+				else await page.screenshot({ path: shot });
+			}
 			const failures = [...checkExpectations(expectations, measured), ...errors];
 			if (failures.length > 0) exitCode = 1;
 			results.push({ scenario, theme, measured, shot, failures });

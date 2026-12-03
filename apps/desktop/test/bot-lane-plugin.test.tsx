@@ -191,7 +191,7 @@ describe("bot-lane plugin", () => {
 			// chat opens the same pane), so the fixture carries them at the path the
 			// re-exporting files resolve to: <root>/components/.
 			await fs.mkdirSync(path.join(root, "components"), { recursive: true });
-			for (const shared of ["RoomSettingsPane.tsx", "Routines.tsx"]) {
+			for (const shared of ["RoomSettingsPane.tsx", "Routines.tsx", "ColorPicker.tsx"]) {
 				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
 			}
 			// Pure helpers are bundled rather than shared through the host module

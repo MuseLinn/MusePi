@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act } from "react";
+import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BOT_TINTS } from "../src/lib/bot-tints";
 import { BotAppearancePicker } from "../src/plugins/bot-lane/appearance";
@@ -143,5 +143,100 @@ describe("BotAppearancePicker", () => {
 		const ringHue = Number(/([\d.]+)deg/.exec(ring)?.[1]);
 		expect(ringHue).toBeGreaterThan(200);
 		expect(ringHue).toBeLessThan(300);
+	});
+
+	it("places circular Random and palette controls to the right of the colour dots", async () => {
+		const container = await mount(
+			<BotAppearancePicker
+				preset="orbs"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		const random = container.querySelector<HTMLButtonElement>("[data-bot-look-random]");
+		const palette = container.querySelector<HTMLButtonElement>("[data-bot-color-custom]");
+		const tools = container.querySelector(".gui-bot-colors-tools");
+		expect(random).toBeTruthy();
+		expect(palette).toBeTruthy();
+		expect(tools?.contains(random)).toBe(true);
+		expect(tools?.contains(palette)).toBe(true);
+		expect(random?.closest(".gui-bot-look-actions")).toBeNull();
+		expect(container.querySelector(".gui-bot-look-actions")).toBeNull();
+		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);
+		expect(palette?.classList.contains("gui-bot-color-tool")).toBe(true);
+		expect(random?.getAttribute("aria-label")).toBeTruthy();
+		expect(palette?.getAttribute("aria-label")).toBeTruthy();
+		expect(random?.querySelector("svg")).toBeTruthy();
+		expect(palette?.querySelector("svg")).toBeTruthy();
+	});
+
+	it("keeps Reset and Done in the action row and does not leave a Random hole there", async () => {
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+				onReset={() => {}}
+				onDone={() => {}}
+			/>,
+		);
+		const actions = container.querySelector(".gui-bot-look-actions");
+		expect(actions).toBeTruthy();
+		expect(actions?.querySelector("[data-bot-look-random]")).toBeNull();
+		expect(actions?.querySelector("[data-bot-look-reset]")).toBeTruthy();
+		expect(actions?.querySelector("[data-bot-look-done]")).toBeTruthy();
+		expect(container.querySelector(".gui-bot-colors-tools [data-bot-look-random]")).toBeTruthy();
+	});
+
+	it("opens the reused accent ColorPickerPanel and applies a custom hex as the live tint", async () => {
+		function Harness(): ReactNode {
+			const [color, setColor] = useState("#4f46e5");
+			return (
+				<BotAppearancePicker
+					preset="pet"
+					seed="hagen"
+					color={color}
+					onPickPreset={() => {}}
+					onPickColor={setColor}
+					onRandom={() => {}}
+				/>
+			);
+		}
+		const container = await mount(<Harness />);
+		expect(container.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed")).toBe("true");
+		expect(container.querySelector("[data-bot-tint].gui-bot-color--active")).toBeNull();
+		const shellBefore =
+			container
+				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
+		expect(shellBefore).toMatch(/^oklch\(/);
+		const hueBefore = Number(/([\d.]+)deg/.exec(shellBefore)?.[1]);
+		// #4f46e5 is indigo (~266°). Champagne gold is ~80°.
+		expect(hueBefore).toBeGreaterThan(200);
+		expect(hueBefore).toBeLessThan(310);
+
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-color-custom]")?.click());
+		await flush(4);
+		const picker = document.querySelector(".gui-color-picker");
+		expect(picker).toBeTruthy();
+		const jade = picker?.querySelector<HTMLButtonElement>('.gui-cp-preset[title="#44b782"]');
+		expect(jade).toBeTruthy();
+		await act(async () => jade?.click());
+		await flush(2);
+		const shell =
+			container
+				.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet')
+				?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
+		const hue = Number(/([\d.]+)deg/.exec(shell)?.[1]);
+		// Jade #44b782 is green (~150°), still far from champagne gold.
+		expect(hue).toBeGreaterThan(120);
+		expect(hue).toBeLessThan(180);
+		expect(container.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed")).toBe("true");
 	});
 });
