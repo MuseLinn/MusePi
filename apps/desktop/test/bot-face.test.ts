@@ -45,6 +45,19 @@ describe("botFace", () => {
 		expect(botFace({ id: "marvin", avatar: "retired-face:x" }, KNOWN)).toEqual({ seed: "retired-face:x" });
 	});
 
+	test("aora/shape names a concrete Aora body and keeps the id as the seed", () => {
+		expect(botFace({ id: "marvin", avatar: "aora/blob" }, KNOWN)).toEqual({
+			preset: "aora",
+			style: "blob",
+			seed: "marvin",
+		});
+		expect(botFace({ id: "marvin", avatar: "aora/blob:notes" }, KNOWN)).toEqual({
+			preset: "aora",
+			style: "blob",
+			seed: "notes",
+		});
+	});
+
 	test("the id is the seed when the chosen face carries none", () => {
 		// Two bots on the same face must still be told apart by their own seed.
 		const a = botFace({ id: "a", avatar: "hex" }, KNOWN);

@@ -27,4 +27,10 @@ describe("bot tints", () => {
 		expect(encodeBotAvatar(undefined, "hagen", "hagen")).toBe("");
 		expect(encodeBotAvatar(undefined, "notes", "hagen")).toBe("notes");
 	});
+
+	it("writes an Aora body as aora/shape, and only adds a seed when it is not the id", () => {
+		expect(encodeBotAvatar("aora", "hagen", "hagen", "blob")).toBe("aora/blob");
+		expect(encodeBotAvatar("aora", "notes", "hagen", "blob")).toBe("aora/blob:notes");
+		expect(encodeBotAvatar("aora", "hagen", "hagen")).toBe("aora");
+	});
 });

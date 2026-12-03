@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import type { AgentSignals } from "../lib/agent-signals";
 import { USER_AVATAR_EVENT } from "../lib/user-avatar";
 import type { OrbState } from "../vendor/thinking-orbs";
-import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
+import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
 
 /**
  * Agent avatar — a thinking-orb by default whose animation reflects the
@@ -37,6 +37,8 @@ export function AgentAvatar({
 	seed,
 	signals,
 	preset: pinnedPreset,
+	tint,
+	style: aoraStyle,
 }: {
 	state?: OrbState;
 	/** Rendered box in px. Presets receive the number as-is (a literal union
@@ -57,6 +59,10 @@ export function AgentAvatar({
 	 *  global preset, so a bot saved with a preset this build no longer ships
 	 *  keeps looking like everything else instead of turning into a blank box. */
 	preset?: string;
+	/** CSS hex painted into the orb or Aora body, not a box around the face. */
+	tint?: string;
+	/** Concrete Aora body shape, when the identity picked one. */
+	style?: string;
 }): ReactNode {
 	const [presetId, setPresetId] = useState(() => {
 		try {
@@ -146,8 +152,9 @@ export function AgentAvatar({
 	// Signal-driven presets (Aora) render the richer contract when the call
 	// site has it; every other preset, and every legacy call site, keeps the
 	// compact OrbState path.
+	const look: AvatarLook | undefined = tint || aoraStyle ? { tint, style: aoraStyle } : undefined;
 	const draw = (s: OrbState): ReactNode => {
-		if (!preset.renderSignals) return preset.render(s, size, seed);
+		if (!preset.renderSignals) return preset.render(s, size, seed, look);
 		// No live signals (toolbar, previews) still renders honestly: the compact
 		// orb state is the base, the gesture is layered on top.
 		const base = signals ?? ORB_TO_SIGNALS[s];
@@ -156,13 +163,15 @@ export function AgentAvatar({
 			: hovered
 				? { ...base, interaction: "hover" }
 				: base;
-		return preset.renderSignals(merged, size, seed);
+		return preset.renderSignals(merged, size, seed, look);
 	};
+	const tintStyle = tint ? ({ "--bot-tint": tint, "--accent": tint, color: tint } as CSSProperties) : undefined;
 	return (
 		<span
 			className="gui-agent-avatar"
 			role="img"
 			aria-label={`agent ${state}`}
+			style={tintStyle}
 			onPointerEnter={() => setHovered(true)}
 			onPointerLeave={() => setHovered(false)}
 			// Only presets with a signal renderer (Aora) take the poke here; the

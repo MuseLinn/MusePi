@@ -113,7 +113,14 @@ export function BotIntro({
 				 *  the surface around it. The face follows the identity, not just
 				 *  the id-as-seed, so a look chosen in the create dialog is the
 				 *  same look that greets the first message. */}
-				<AgentAvatar state="listening" size={64} seed={face.seed} preset={face.preset} />
+				<AgentAvatar
+					state="listening"
+					size={64}
+					seed={face.seed}
+					preset={face.preset}
+					style={face.style}
+					tint={bot.color}
+				/>
 			</span>
 			<div className="gui-bot-intro-title">{t("agents.botIntroTitle", { name: bot.name })}</div>
 			<div className="gui-bot-intro-body">{saved ? t("agents.botIntroSaved") : t("agents.botIntroBody")}</div>

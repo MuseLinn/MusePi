@@ -1,5 +1,5 @@
 import "@aora-bot/react/styles.css";
-import { agentColor, agentFace, agentShape, CharacterMark } from "@aora-bot/react";
+import { agentColor, agentFace, agentShape, CharacterMark, isListedShape, type ShapeId } from "@aora-bot/react";
 import type { ReactNode } from "react";
 import type { AgentSignals } from "../lib/agent-signals";
 import { aoraStateFromSignals } from "../lib/aora-state";
@@ -10,6 +10,10 @@ export interface AoraAvatarProps {
 	size: number;
 	still?: boolean;
 	className?: string;
+	/** Recolour the body itself (fill / accent), not a frame around it. */
+	tint?: string;
+	/** Concrete Aora body shape; when omitted, the seed still picks one. */
+	shape?: string;
 }
 
 /**
@@ -17,9 +21,19 @@ export interface AoraAvatarProps {
  * of Aora's states for the avatar surface; the seed fixes the body so the same
  * session keeps the same character.
  */
-export function AoraAvatar({ signals, seed = "musepi", size, still, className }: AoraAvatarProps): ReactNode {
+export function AoraAvatar({
+	signals,
+	seed = "musepi",
+	size,
+	still,
+	className,
+	tint,
+	shape,
+}: AoraAvatarProps): ReactNode {
 	const state = aoraStateFromSignals(signals ?? {}, "avatar");
 	const agent = { id: seed };
+	const body = shape && isListedShape(shape) ? (shape as ShapeId) : agentShape(agent);
+	const ink = tint?.trim() ? { flat: tint.trim() } : undefined;
 	return (
 		<span
 			className={className ? `gui-aora-avatar ${className}` : "gui-aora-avatar"}
@@ -27,8 +41,9 @@ export function AoraAvatar({ signals, seed = "musepi", size, still, className }:
 			style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: size, height: size }}
 		>
 			<CharacterMark
-				shape={agentShape(agent)}
-				color={agentColor(agent)}
+				shape={body}
+				color={ink ? undefined : agentColor(agent)}
+				ink={ink}
 				face={agentFace(agent)}
 				state={state}
 				sizePx={size}

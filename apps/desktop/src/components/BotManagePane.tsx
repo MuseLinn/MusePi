@@ -14,10 +14,12 @@
  * uses `gui-agent-info-head` so the capsule morph finds
  * `.gui-agent-info-head > .gui-agent-avatar`.
  */
+
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
+import { AORA_BODY_IDS } from "../lib/aora-bodies";
 import { botFace } from "../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomTint, tintFromText } from "../lib/bot-tints";
 import type { RpcClient } from "../lib/rpc";
@@ -94,12 +96,15 @@ export function BotManagePane({
 	};
 
 	const pickPreset = (id: string): void => {
-		void writeLook({ avatar: encodeBotAvatar(id, face.seed, bot.id), color: tintColor });
+		void writeLook({
+			avatar: encodeBotAvatar(id, face.seed, bot.id, id === "aora" ? face.style : undefined),
+			color: tintColor,
+		});
 	};
 
 	const pickColor = (hex: string): void => {
 		void writeLook({
-			avatar: encodeBotAvatar(face.preset, face.seed, bot.id),
+			avatar: encodeBotAvatar(face.preset, face.seed, bot.id, face.style),
 			color: hex,
 		});
 	};
@@ -107,8 +112,9 @@ export function BotManagePane({
 	const shuffle = (): void => {
 		const nextPreset = randomPreset(FACE_IDS, face.preset);
 		const nextColor = randomTint(tintColor);
+		const nextStyle = nextPreset === "aora" ? randomPreset(AORA_BODY_IDS, face.style) : undefined;
 		void writeLook({
-			avatar: encodeBotAvatar(nextPreset, face.seed, bot.id),
+			avatar: encodeBotAvatar(nextPreset, face.seed, bot.id, nextStyle),
 			color: nextColor,
 		});
 	};
@@ -135,7 +141,14 @@ export function BotManagePane({
 				}}
 				onKeyDown={onHeadKey}
 			>
-				<AgentAvatar state="listening" size={72} seed={face.seed} preset={face.preset} />
+				<AgentAvatar
+					state="listening"
+					size={72}
+					seed={face.seed}
+					preset={face.preset}
+					style={face.style}
+					tint={tintColor}
+				/>
 				<div className="gui-agent-info-identity">
 					<span className="gui-agent-info-name" title={bot.name}>
 						{bot.name}
@@ -147,9 +160,13 @@ export function BotManagePane({
 			{appearOpen ? (
 				<BotAppearancePicker
 					preset={face.preset}
+					style={face.style}
 					seed={face.seed}
 					color={tintColor}
 					onPickPreset={pickPreset}
+					onPickStyle={id =>
+						void writeLook({ avatar: encodeBotAvatar("aora", face.seed, bot.id, id), color: tintColor })
+					}
 					onPickColor={pickColor}
 					onRandom={shuffle}
 					onReset={() => void writeLook(snapshot.current)}

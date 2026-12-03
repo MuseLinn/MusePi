@@ -11,6 +11,7 @@
  * `bot.get`, spread it, change one field. A partial upsert would clear every
  * field it omitted, which is why nothing here builds an object from scratch.
  */
+
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +19,7 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
+import { AORA_BODY_IDS } from "../../lib/aora-bodies";
 import { botFace } from "../../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomTint, tintFromText } from "../../lib/bot-tints";
 import { usePrompt } from "../../lib/prompt-dialog";
@@ -331,6 +333,7 @@ export function BotSettingsDialog({
 		face.preset || (isDraft ? AVATAR_PRESETS[0]?.id : undefined),
 		previewSeed,
 		fallbackId,
+		face.style,
 	);
 
 	const dirty = useMemo(() => {
@@ -484,7 +487,14 @@ export function BotSettingsDialog({
 				 *  left the hero disagreeing with the grid beneath it. */}
 				<div className="gui-bot-settings-hero">
 					<span className="gui-bot-settings-face" style={heroTint}>
-						<AgentAvatar state="listening" size={72} seed={previewSeed} preset={face.preset} />
+						<AgentAvatar
+							state="listening"
+							size={72}
+							seed={previewSeed}
+							preset={face.preset}
+							style={face.style}
+							tint={resolvedColor}
+						/>
 					</span>
 					<input
 						className="gui-bot-settings-input gui-bot-settings-name-input"
@@ -526,9 +536,13 @@ export function BotSettingsDialog({
 					 *  already set), which is what {@link botFace} reads back. */}
 					<BotAppearancePicker
 						preset={face.preset}
+						style={face.style}
 						seed={previewSeed}
 						color={resolvedColor}
-						onPickPreset={id => setAvatar(encodeBotAvatar(id, previewSeed, fallbackId))}
+						onPickPreset={id =>
+							setAvatar(encodeBotAvatar(id, previewSeed, fallbackId, id === "aora" ? face.style : undefined))
+						}
+						onPickStyle={id => setAvatar(encodeBotAvatar("aora", previewSeed, fallbackId, id))}
 						onPickColor={hex => {
 							setColorTouched(true);
 							setColor(hex);
@@ -537,8 +551,9 @@ export function BotSettingsDialog({
 							setColorTouched(true);
 							const nextColor = randomTint(resolvedColor);
 							const nextPreset = randomPreset(faceIds, face.preset);
+							const nextStyle = nextPreset === "aora" ? randomPreset(AORA_BODY_IDS, face.style) : undefined;
 							setColor(nextColor);
-							setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId));
+							setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
 						}}
 					/>
 

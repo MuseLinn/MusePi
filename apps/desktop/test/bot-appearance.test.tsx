@@ -50,4 +50,41 @@ describe("BotAppearancePicker", () => {
 		await flush(2);
 		expect(colors).toEqual([BOT_TINTS[1]]);
 	});
+
+	it("offers concrete Aora body styles once that family is selected", async () => {
+		const picked: string[] = [];
+		const container = await mount(
+			<BotAppearancePicker
+				preset="aora"
+				style="blob"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickStyle={id => picked.push(id)}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		const shapes = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-aora-shape]")];
+		expect(shapes.length).toBeGreaterThan(8);
+		expect(container.querySelector("[data-bot-aora-shape='blob']")?.getAttribute("aria-checked")).toBe("true");
+		const next = shapes.find(button => button.dataset.botAoraShape === "mochi") ?? shapes[1];
+		await act(async () => next?.click());
+		await flush(2);
+		expect(picked.length).toBe(1);
+	});
+
+	it("hides the Aora style grid on a non-Aora family", async () => {
+		const container = await mount(
+			<BotAppearancePicker
+				preset="orbs"
+				seed="hagen"
+				color={BOT_TINTS[0]!}
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		expect(container.querySelectorAll("[data-bot-aora-shape]")).toHaveLength(0);
+	});
 });

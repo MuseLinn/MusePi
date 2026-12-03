@@ -628,9 +628,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * and the face reads as damaged. */
 	border-radius: var(--radius-lg);
 	overflow: hidden;
-	/* The identity's tint is a ring around the art. box-shadow is not
-	 * clipped by overflow:hidden on this same box, so the ring stays visible. */
-	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
+	/* Tint is painted into the art itself (orb ink, Aora fill). A coloured
+	 * box around the tile was the old signal and read as a frame, not a look. */
 }
 
 .gui-bot-tile-face img {
@@ -992,11 +991,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-row-face {
 	display: flex;
 	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
 	width: 32px;
 	height: 32px;
-	border-radius: var(--radius-sm);
 	overflow: hidden;
-	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
 }
 
 .gui-bot-row-text {
@@ -1775,12 +1774,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-bot-settings-face {
 	display: flex;
-	width: 56px;
-	height: 56px;
+	width: 72px;
+	height: 72px;
 	flex-shrink: 0;
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
+	align-items: center;
+	justify-content: center;
 }
 
 .gui-bot-settings-face img {
@@ -2901,9 +2899,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	width: 64px;
 	height: 64px;
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
+	align-items: center;
+	justify-content: center;
 }
 
 .gui-bot-manage-actions {
@@ -2914,8 +2911,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-bot-manage .gui-agent-info-head > .gui-agent-avatar {
-	border-radius: var(--radius-lg);
-	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
+	/* The face stands on the surface with no coloured frame. */
 }
 
 .gui-bot-intro-title {
@@ -3483,6 +3479,45 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	border-color: var(--color-text);
 }
 
+
+.gui-bot-look-styles {
+	display: grid;
+	grid-template-columns: repeat(6, 32px);
+	justify-content: center;
+	gap: 6px;
+	max-height: 148px;
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	padding: 2px 0 4px;
+}
+
+.gui-bot-look-style {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-look-style:hover,
+.gui-bot-look-style--active {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+.gui-bot-look-style--active {
+	box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-text) 28%, transparent);
+}
+
+.gui-bot-look-style-stage {
+	display: flex;
+	pointer-events: none;
+}
+
 .gui-bot-look-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -3506,9 +3541,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-bot-manage-head:hover .gui-agent-avatar,
 .gui-bot-manage-head:focus-visible .gui-agent-avatar {
-	box-shadow:
-		0 0 0 2px var(--color-background),
-		0 0 0 4px var(--bot-tint, var(--color-text));
+	/* A quiet affordance that the face is clickable, without a tinted box. */
+	opacity: 0.86;
 }
 
 .gui-bot-manage-head:focus-visible {

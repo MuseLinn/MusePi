@@ -23,7 +23,7 @@ const scenarios = {
 		capture: ".gui-dialog--bot-create, .gui-dialog--bot-settings, .gui-dialog",
 		async render(root) {
 			await mount(
-				<div style={{ width: 900, height: 800, background: "var(--color-background)" } as CSSProperties}>
+				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
 					<PromptProvider>
 						<BotSettingsDialog
 							rpc={rpc}
@@ -42,7 +42,12 @@ const scenarios = {
 				setter?.call(input, "Hagen");
 				input.dispatchEvent(new Event("input", { bubbles: true }));
 			}
-			await sleep(200);
+			await sleep(150);
+			document.querySelector<HTMLElement>('[data-bot-face-id="aora"]')?.click();
+			await sleep(150);
+			document.querySelector<HTMLElement>('[data-bot-tint="#2563eb"]')?.click();
+			document.querySelector<HTMLElement>('[data-bot-aora-shape="blob"]')?.click();
+			await sleep(250);
 			return undefined;
 		},
 		measure(body) {

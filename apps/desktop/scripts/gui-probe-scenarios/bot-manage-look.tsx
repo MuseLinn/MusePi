@@ -11,7 +11,7 @@ import { PromptProvider } from "../../src/lib/prompt-dialog";
 const bot = {
 	id: "hagen",
 	name: "Hagen",
-	avatar: "punk:notes",
+	avatar: "aora/blob",
 	color: "#2563eb",
 	model: "mock/alpha",
 	preset: "work",
@@ -33,7 +33,7 @@ const rpc = {
 } as never;
 
 const pane = (
-	<div style={{ width: 380, height: 800, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+	<div style={{ width: 380, height: 900, background: "var(--color-background)", padding: 12 } as CSSProperties}>
 		<PromptProvider>
 			<BotManagePane rpc={rpc} bot={bot} />
 		</PromptProvider>

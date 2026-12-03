@@ -30,15 +30,24 @@ export function avatarPresetId(): string {
 	}
 }
 
+/** Live look a host can pass into a preset: a tint for the art itself, and
+ *  (for Aora) a concrete body shape. */
+export interface AvatarLook {
+	/** CSS hex painted into the orb / Aora body / accent glyphs. */
+	tint?: string;
+	/** Aora body shape id, when the person picked one instead of the seed's. */
+	style?: string;
+}
+
 export interface AvatarPresetDef {
 	id: string;
 	labelKey: string;
-	render(state: OrbState, size: number, seed?: string): ReactNode;
+	render(state: OrbState, size: number, seed?: string, look?: AvatarLook): ReactNode;
 	/** Presets that render from the shared `AgentSignals` contract (richer than
 	 *  OrbState) declare this. When the call site supplies signals, this wins
 	 *  over `render`; `render` stays the OrbState fallback for previews and
 	 *  legacy call sites. */
-	renderSignals?(signals: AgentSignals, size: number, seed?: string): ReactNode;
+	renderSignals?(signals: AgentSignals, size: number, seed?: string, look?: AvatarLook): ReactNode;
 }
 
 /** Hexagon glyph: slow ring rotation while working, gentle breathing
@@ -322,7 +331,9 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "orbs",
 		labelKey: "avatar orbs",
-		render: (state, size) => <ThinkingOrb state={state} size={size as 20 | 32 | 64} theme="auto" />,
+		render: (state, size, _seed, look) => (
+			<ThinkingOrb state={state} size={size as 20 | 32 | 64} theme="auto" tint={look?.tint} />
+		),
 	},
 	{
 		id: "pet",
@@ -335,8 +346,12 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "aora",
 		labelKey: "avatar aora",
-		render: (state, size, seed) => <AoraAvatar signals={ORB_TO_SIGNALS[state]} size={size} seed={seed} />,
-		renderSignals: (signals, size, seed) => <AoraAvatar signals={signals} size={size} seed={seed} />,
+		render: (state, size, seed, look) => (
+			<AoraAvatar signals={ORB_TO_SIGNALS[state]} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+		),
+		renderSignals: (signals, size, seed, look) => (
+			<AoraAvatar signals={signals} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+		),
 	},
 ];
 

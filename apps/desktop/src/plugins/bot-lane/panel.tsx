@@ -403,7 +403,7 @@ interface GroupRow {
 	id: string;
 	name: string;
 	memberIds: string[];
-	members: Array<{ id: string; name: string; avatar?: string }>;
+	members: Array<{ id: string; name: string; avatar?: string; color?: string }>;
 	responder:
 		| { kind: "member"; botId: string }
 		| { kind: "everyone" }
@@ -1296,6 +1296,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									size={64}
 									preset={faceOf(bot).preset}
 									seed={faceOf(bot).seed}
+									style={faceOf(bot).style}
+									tint={bot.color}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
@@ -1340,6 +1342,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									size={64}
 									preset={faceOf(drag).preset}
 									seed={faceOf(drag).seed}
+									style={faceOf(drag).style}
+									tint={drag.color}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
@@ -1389,6 +1393,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 												size={20}
 												preset={faceOf(member).preset}
 												seed={faceOf(member).seed}
+												style={faceOf(member).style}
+												tint={member.color}
 											/>
 										</span>
 									))}
@@ -1526,6 +1532,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									size={32}
 									preset={faceOf(bot).preset}
 									seed={faceOf(bot).seed}
+									style={faceOf(bot).style}
+									tint={bot.color}
 								/>
 							</span>
 							<span className="gui-bot-row-text">

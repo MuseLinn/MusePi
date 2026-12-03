@@ -68,12 +68,15 @@ export function randomPreset(known: readonly string[], avoid?: string): string {
 }
 
 /**
- * The identity's `avatar` token: `preset`, or `preset:seed` when the seed is
- * not just the bot's own id (the default). An empty preset with a custom seed
- * writes the seed alone, which is how older identities already behave.
+ * The identity's `avatar` token: `preset`, `preset:seed` when the seed is
+ * not just the bot's own id, or `aora/shape` (and `aora/shape:seed`) when a
+ * concrete Aora body was picked. An empty preset with a custom seed writes
+ * the seed alone, which is how older identities already behave.
  */
-export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string): string {
+export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string, style?: string): string {
 	const trimmedSeed = seed.trim();
-	if (!preset) return trimmedSeed && trimmedSeed !== fallbackId ? trimmedSeed : "";
-	return !trimmedSeed || trimmedSeed === fallbackId ? preset : `${preset}:${trimmedSeed}`;
+	const seedPart = !trimmedSeed || trimmedSeed === fallbackId ? "" : `:${trimmedSeed}`;
+	if (preset === "aora" && style?.trim()) return `aora/${style.trim()}${seedPart}`;
+	if (!preset) return seedPart ? trimmedSeed : "";
+	return `${preset}${seedPart}`;
 }
