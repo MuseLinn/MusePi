@@ -19,6 +19,7 @@ import {
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
+import { PairError, resolvePairCode } from '../common/pair-code';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -209,7 +210,7 @@ struct Index {
 	/** Foldable form (`unknown|folded|expanded|half|dual`), published by EntryAbility. */
 	@StorageLink('foldForm') @Watch('onFoldFormChanged') foldForm: string = 'unknown';
 	/** Resolved page scheme — drives the native window background + bar icons. */
-	@StorageLink('themeDark') themeDark: boolean = true;
+	@StorageLink('themeDark') @Watch('onThemeDarkChanged') themeDark: boolean = true;
 	/** Soft-keyboard height in px (0 = no IME), published by EntryAbility. */
 	@StorageLink('imeHeightPx') @Watch('onImeChanged') imeHeightPx: number = 0;
 	private badgeCount: number = 0;
@@ -221,6 +222,10 @@ struct Index {
 	private liveViewStarted: boolean = false;
 	/** Layer depth mirrored from the page (`harmonyNative.setBackDepth`). */
 	private backDepth: number = 0;
+	/** The Web component has finished its first load. `runJavaScript` before
+	 *  that throws 17100001 (controller not associated) and kills the process,
+	 *  so every push checks this first. */
+	private webReady: boolean = false;
 	/** Main window, used for the system-bar style after a theme flip. */
 	private hostWindow: window.Window | null = null;
 	/**
@@ -293,6 +298,13 @@ struct Index {
 	@State connectSkipped: boolean = false;
 	@State connectOffline: boolean = false;
 	@State connectError: string = '';
+	/** Pair resolution in flight — the button shows its disabled state and a
+	 *  second tap cannot open a second socket. */
+	@State pairBusy: boolean = false;
+	/** Scheme the open sheet was built under. A sheet resolves its material
+	 *  once, on creation, so a theme flip while it is up leaves a light panel
+	 *  over a dark page; comparing against this lets the watcher close it. */
+	private sheetSchemeDark: boolean = true;
 	/** Saved computers of the native connect page, pushed by the page. */
 	@State connectHosts: ConnectHostRow[] = [];
 	private tabsController: TabsController = new TabsController();
@@ -322,6 +334,12 @@ struct Index {
 			PrefsStore.init(prefsCtx);
 			this.themeDark = PrefsStore.get('theme', 'system') === 'dark' ||
 				(PrefsStore.get('theme', 'system') === 'system' && this.themeDark);
+			// The shell is the single writer of the theme, so it must also be the
+			// one that tells the SYSTEM about it. Without this the app booted in
+			// dark while `prefers-color-scheme` still answered light: every
+			// ArkUI surface (sheets especially, which resolve their material at
+			// creation) rendered its light variant over a dark page.
+			this.applyAppColorMode(this.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
 			try {
@@ -385,8 +403,34 @@ struct Index {
 		this.pushDeepLink(uri);
 	}
 
-	/** OS scheme changed while the app was running — let the page follow it. */
+	/**
+	 * The page's resolved scheme changed.
+	 *
+	 * A sheet resolves its material and background once, when it is created:
+	 * an open sheet keeps the colours it was born with. Rather than leave a
+	 * light panel over a dark page, close it — the values the user typed are
+	 * kept in state, so reopening is not a loss, and the sheet they reopen
+	 * takes the new scheme.
+	 */
+	onThemeDarkChanged(): void {
+		if (this.sheetVisible && this.sheetSchemeDark !== this.themeDark) {
+			this.sheetVisible = false;
+		}
+		this.sheetSchemeDark = this.themeDark;
+	}
+
+	/**
+	 * OS scheme changed while the app was running — let the page follow it.
+	 *
+	 * This fires during boot too (EntryAbility publishes the mode before the
+	 * page exists), and touching the controller before its Web component is
+	 * associated throws `17100001` and takes the process down. `webReady` is
+	 * set by `onPageEnd`; before that there is nothing to tell.
+	 */
 	onSystemColorModeChanged(): void {
+		if (!this.webReady) {
+			return;
+		}
 		const mode = this.systemColorMode === 'light' ? 'light' : 'dark';
 		this.controller.runJavaScript(`window.__harmonyColorMode && window.__harmonyColorMode("${mode}")`)
 			.catch(() => {});
@@ -1713,6 +1757,12 @@ struct Index {
 		}
 		return new uiMaterial.ImmersiveMaterial({
 			style: uiMaterial.ImmersiveStyle.THICK,
+			// Without a tint the material takes the SYSTEM surface colour, and
+			// the app pins that to the page scheme — but a sheet created before
+			// a theme flip keeps the colour it was born with, which is how a
+			// white sheet ended up over a dark page. The tint is derived from
+			// `themeDark` so the sheet is right the moment it opens.
+			materialColor: this.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
 			interactive: false,
 			applyShadow: true,
 		});
@@ -1720,6 +1770,7 @@ struct Index {
 
 	/** Page → native: open the pair-code sheet. */
 	openPairSheet(): void {
+		this.sheetSchemeDark = this.themeDark;
 		this.pairCode = '';
 		this.pairHost = AppStorage.get<string>('lastPairHost') ?? '';
 		this.sheetKind = 'pair';
@@ -1730,6 +1781,7 @@ struct Index {
 	 *  The form is a one-shot hand-off: reusing the previous link would look
 	 *  like a pre-filled suggestion and made a mistyped link reappear. */
 	openLinkSheet(): void {
+		this.sheetSchemeDark = this.themeDark;
 		this.linkUrl = '';
 		this.linkName = '';
 		this.sheetKind = 'link';
@@ -2155,20 +2207,45 @@ struct Index {
 		return this.themeDark ? '#9A9AA2' : '#767676';
 	}
 
-	private submitPairSheet(): void {
+	/**
+	 * Resolve the pair code here, then hand only the resulting LINK to the page.
+	 *
+	 * Pairing is one WebSocket round trip, so running it natively removes a
+	 * WebView hop and a JSON hand-off for what is a single socket call. The
+	 * page still owns the session: it receives the link the same way a pasted
+	 * one arrives (`__musepiConnectLink`), which keeps one connect path.
+	 */
+	private async submitPairSheet(): Promise<void> {
 		const code = this.pairCode.trim();
 		const host = this.pairHost.trim();
-		if (code === '' || host === '') {
+		if (code === '' || host === '' || this.pairBusy) {
 			return;
 		}
 		AppStorage.setOrCreate('lastPairHost', host);
-		const js = `window.__musepiPair && window.__musepiPair(${JSON.stringify(code)}, ${JSON.stringify(host)})`;
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] pair push failed: ${JSON.stringify(e)}`);
-		});
-		// Stays open: the page answers a bad code by reporting it through
-		// `setConnectInfo`, and only calls `harmonyNative.closeConnectSheet()`
-		// once the submission was accepted.
+		this.pairBusy = true;
+		this.connectError = '';
+		try {
+			const link = await resolvePairCode(code, host);
+			this.pairBusy = false;
+			const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(link)}, "")`;
+			this.controller.runJavaScript(js).catch((e: BusinessError) => {
+				console.warn(`[musepi] pair link push failed: ${JSON.stringify(e)}`);
+			});
+		} catch (e) {
+			this.pairBusy = false;
+			// The native resolver owns its own copy of the failure text for the
+			// cases it can name; anything else falls through to the page, which
+			// has the localized strings.
+			const message = e instanceof PairError ? e.message : '';
+			if (message !== '') {
+				this.connectError = message;
+			} else {
+				const js = `window.__musepiPair && window.__musepiPair(${JSON.stringify(code)}, ${JSON.stringify(host)})`;
+				this.controller.runJavaScript(js).catch((err: BusinessError) => {
+					console.warn(`[musepi] pair push failed: ${JSON.stringify(err)}`);
+				});
+			}
+		}
 	}
 
 	private submitLinkSheet(): void {
@@ -2213,13 +2290,21 @@ struct Index {
 					.onChange((v: string) => {
 						this.pairHost = v;
 					})
-				Button($r('app.string.action_pair'))
-					.width('100%')
-					.height(50)
-					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-					.systemMaterial(this.accentMaterial(true))
-					.fontColor(this.sheetActionFg())
+				// Drawn, not a Button: a Button inside a material-backed sheet has
+				// its fill composited through that material, and the accent
+				// arrived at 122,100,61 instead of 217,164,65 (label 2.68:1).
+				// A Stack paints the fill as its own layer, so the sheet's
+				// surface stops reaching it.
+				Stack() {
+					Text($r('app.string.action_pair'))
+						.fontSize(16)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sheetActionFg())
+				}
+				.width('100%')
+				.height(50)
+				.borderRadius(25)
+				.backgroundColor(this.tabSelectedColor())
 					.stateStyles({
 						pressed: {
 							.scale({ x: 0.97, y: 0.97 })
@@ -2227,9 +2312,9 @@ struct Index {
 						},
 					})
 					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-					.enabled(this.pairCode.trim().length === 6 && this.pairHost.trim() !== '')
+					.enabled(this.pairCode.trim().length === 6 && this.pairHost.trim() !== '' && !this.pairBusy)
 					.onClick(() => {
-						this.submitPairSheet();
+						void this.submitPairSheet();
 					})
 			} else {
 				TextInput({ placeholder: $r('app.string.sheet_link_hint'), text: this.linkUrl })
@@ -2248,13 +2333,16 @@ struct Index {
 					.onChange((v: string) => {
 						this.linkName = v;
 					})
-				Button($r('app.string.action_connect'))
-					.width('100%')
-					.height(50)
-					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-					.systemMaterial(this.accentMaterial(true))
-					.fontColor(this.sheetActionFg())
+				Stack() {
+					Text($r('app.string.action_connect'))
+						.fontSize(16)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sheetActionFg())
+				}
+				.width('100%')
+				.height(50)
+				.borderRadius(25)
+				.backgroundColor(this.tabSelectedColor())
 					.stateStyles({
 						pressed: {
 							.scale({ x: 0.97, y: 0.97 })
@@ -2633,6 +2721,10 @@ struct Index {
 			options.enableHoverMode = true;
 			options.hoverModeArea = HoverModeAreaType.BOTTOM_SCREEN;
 		}
+		// The form has two text fields and a button. Without this the bottom
+		// sheet stays at its resting height and the keyboard covers the fields
+		// themselves — the user types into an input they cannot see.
+		options.keyboardAvoidMode = SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE;
 		return options;
 	}
 
@@ -2938,6 +3030,7 @@ struct Index {
 						this.grantWebCapture(request, resources, needsCamera, needsMic);
 					})
 					.onPageEnd(() => {
+						this.webReady = true;
 						// Cold-start link stashed before the page mounted its handler.
 						// Drained through `consumeDeepLink()` rather than re-read: the
 						// page has normally taken it while mounting, so only a link
