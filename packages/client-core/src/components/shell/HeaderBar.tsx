@@ -3,6 +3,7 @@ import {
 	ArrowLeft,
 	AudioLines,
 	CalendarClock,
+	CircleUser,
 	FolderGit2,
 	LayoutDashboard,
 	LogOut,
@@ -30,6 +31,8 @@ import { AccentToggle } from "./AccentToggle";
 import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { phaseLabel } from "./phase-label";
+import { BotManageSheet } from "../bot-manage/BotManageSheet";
+import type { BotManageIdentity } from "../bot-manage/BotManagePages";
 import { type LaneIdentity, SessionsSheet } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
@@ -180,6 +183,10 @@ export function HeaderBar({
 	// native shells, including when the workspace has no sessions yet.
 	const canSwitch = activePanel !== "settings" && sessions != null && (mobile || narrow || sessions.length > 0);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	const [manageOpen, setManageOpen] = useState(false);
+	const [manageBot, setManageBot] = useState<BotManageIdentity | null>(null);
+	const currentSession = sessions?.find(session => session.id === focusedSessionId);
+	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
 	// Read once per open of the sheet: the guest has no push channel for the
@@ -210,6 +217,29 @@ export function HeaderBar({
 			alive = false;
 		};
 	}, [sheetOpen, client]);
+	// The manage sheet needs the identity, not just the session card: model,
+	// folder and colour live on bot.list, which a header already knows how to ask.
+	useEffect(() => {
+		if (!currentBotId) {
+			setManageOpen(false);
+			setManageBot(null);
+			return;
+		}
+		let alive = true;
+		void client
+			.rpc<BotManageIdentity[]>("bot.list")
+			.then(list => {
+				if (!alive) return;
+				const found = Array.isArray(list) ? list.find(row => row.id === currentBotId) : undefined;
+				setManageBot(found ?? { id: currentBotId, name: currentSession?.ownerName ?? currentBotId });
+			})
+			.catch(() => {
+				if (alive) setManageBot({ id: currentBotId, name: currentSession?.ownerName ?? currentBotId });
+			});
+		return () => {
+			alive = false;
+		};
+	}, [client, currentBotId, currentSession?.ownerName]);
 	// HarmonyOS draws the switcher natively (system sheet + List): the page
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
@@ -472,6 +502,22 @@ export function HeaderBar({
 							<SquarePen size={16} />
 						</button>
 					)}
+				{(mobile || narrow) && currentBotId && activePanel === null && (
+					<button
+						type="button"
+						className={`sh-btn sh-btn-icon${manageOpen ? " sh-btn-on" : ""}`}
+						data-bot-manage-open=""
+						onClick={() => {
+							setSheetOpen(false);
+							setManageOpen(open => !open);
+						}}
+						title={t("agents.botManageOpen")}
+						aria-label={t("agents.botManageOpen")}
+						aria-expanded={manageOpen}
+					>
+						<CircleUser size={16} />
+					</button>
+				)}
 				{!mobile && !narrow && (
 					<>
 						<button
@@ -608,6 +654,16 @@ export function HeaderBar({
 							})
 							.catch(() => {});
 					}}
+				/>
+			)}
+			{manageBot && (
+				<BotManageSheet
+					client={client}
+					bot={manageBot}
+					open={manageOpen}
+					onClose={() => setManageOpen(false)}
+					readOnly={readOnly}
+					onSaved={next => setManageBot(next)}
 				/>
 			)}
 			{(mobile || narrow) && (

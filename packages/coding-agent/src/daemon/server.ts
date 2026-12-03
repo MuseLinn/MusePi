@@ -4981,6 +4981,36 @@ export class DaemonServer {
 							if (!service) throw new Error("group.delete: group service unavailable");
 							return (await service.delete({ id: groupId })).ok;
 						},
+						listMemory: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<MemoryService>("memory");
+							if (!service) throw new Error("memory.workspace: memory service unavailable");
+							return service.workspace(params);
+						},
+						readMemory: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<MemoryService>("memory");
+							if (!service) throw new Error("memory.workspaceRead: memory service unavailable");
+							return service.workspaceRead(params);
+						},
+						listNotes: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<KnowledgeService>("knowledge");
+							if (!service) throw new Error("notes.list: knowledge service unavailable");
+							return service.notes(params);
+						},
+						readPersona: async (botId: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.persona: bot service unavailable");
+							return service.persona({ id: botId });
+						},
+						writePersona: async (botId: string, part: string, text: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.personaWrite: bot service unavailable");
+							return service.personaWrite({ id: botId, part, text });
+						},
+						setBotFlags: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.flags: bot service unavailable");
+							return service.flags(params);
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a

@@ -176,6 +176,17 @@ export interface CollabWorkspaceContext {
 	/** Remove an identity. The daemon's own rule decides what may go. */
 	deleteBot?(botId: string): Promise<boolean>;
 	deleteGroup?(groupId: string): Promise<boolean>;
+	/**
+	 * The manage surface's reads and writes, forwarded from the same services
+	 * the desktop pane already calls. A phone has no daemon RPC, so without
+	 * these the sheet could only show a name.
+	 */
+	listMemory?(params: Record<string, unknown>): Promise<unknown>;
+	readMemory?(params: Record<string, unknown>): Promise<unknown>;
+	listNotes?(params: Record<string, unknown>): Promise<unknown>;
+	readPersona?(botId: string): Promise<{ identity: string; soul: string; user: string }>;
+	writePersona?(botId: string, part: string, text: string): Promise<{ ok: true }>;
+	setBotFlags?(params: Record<string, unknown>): Promise<unknown>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -988,6 +999,8 @@ export class CollabHost {
 		"group.upsert": true,
 		"bot.delete": true,
 		"group.delete": true,
+		"bot.personaWrite": true,
+		"bot.flags": true,
 	};
 
 	/**
@@ -1186,6 +1199,38 @@ export class CollabHost {
 				const { groupId } = p as { groupId?: string };
 				if (!groupId) throw new Error("group.delete: groupId required");
 				return { ok: await this.#ctx.workspace.deleteGroup(groupId) };
+			}
+			// The manage sheet's library and settings: same methods the desktop
+			// pane already uses, so a phone and the desktop cannot disagree.
+			case "memory.workspace": {
+				if (!this.#ctx.workspace?.listMemory) throw new Error("memory.workspace: workspace mode required");
+				return this.#ctx.workspace.listMemory(p);
+			}
+			case "memory.workspaceRead": {
+				if (!this.#ctx.workspace?.readMemory) throw new Error("memory.workspaceRead: workspace mode required");
+				return this.#ctx.workspace.readMemory(p);
+			}
+			case "notes.list": {
+				if (!this.#ctx.workspace?.listNotes) throw new Error("notes.list: workspace mode required");
+				return this.#ctx.workspace.listNotes(p);
+			}
+			case "bot.persona": {
+				if (!this.#ctx.workspace?.readPersona) throw new Error("bot.persona: workspace mode required");
+				const { id } = p as { id?: string };
+				if (!id) throw new Error("bot.persona: id required");
+				return this.#ctx.workspace.readPersona(id);
+			}
+			case "bot.personaWrite": {
+				if (!this.#ctx.workspace?.writePersona) throw new Error("bot.personaWrite: workspace mode required");
+				const { id, part, text } = p as { id?: string; part?: string; text?: string };
+				if (!id) throw new Error("bot.personaWrite: id required");
+				if (!part) throw new Error("bot.personaWrite: part required");
+				if (typeof text !== "string") throw new Error("bot.personaWrite: text must be a string");
+				return this.#ctx.workspace.writePersona(id, part, text);
+			}
+			case "bot.flags": {
+				if (!this.#ctx.workspace?.setBotFlags) throw new Error("bot.flags: workspace mode required");
+				return this.#ctx.workspace.setBotFlags(p);
 			}
 			case "session.delete": {
 				if (!this.#ctx.workspace?.deleteWorkspaceSession) {

@@ -366,12 +366,13 @@ Because a bot is not a folder, its shared bank is also a WRITE target: `retain s
 
 ## The right-hand manage pane
 
-A bot conversation no longer keeps the coding-session inspector in the right column. The pane shows the bot's face (click it to change the look), its model, preset and working folder, then a **Library** block:
+A bot conversation no longer keeps the coding-session inspector in the right column. The manage surface is a **paged details home** (the same IA as DS-Bot's manage sheets and OpenMausBot's details tab): the face, model, preset and working folder sit on the home as summary rows; a **Library** section then offers Memory, Knowledge and Routines as rows that show a count and push a page. Files and note bodies are not listed on the home.
 
-- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The files listed here are the same ones Bot settings can preview.
-- **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. Opening the library switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
+- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The home row shows how many files there are and a Manage action; the memory page lists those files (the same ones Bot settings can preview) and opens a preview.
+- **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. The knowledge page lists notes; on desktop, "Open the knowledge library" still switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
+- **Routines** lists `cron.list` tasks for this bot (or its `bot:<id>` session). There is no invented Usage page or thread-artifact library.
 
-Persona, placement and routines stay in Bot settings, so the pane stays a glanceable summary rather than a second settings kit.
+Existing bots change look from the manage-pane avatar (the face/aora picker). Persona, placement, folder edits and — on the guest sheet — colour swatches live in Bot settings (the existing desktop dialog, or an in-sheet settings page on the phone). The home is not a second settings kit.
 
-On a desktop window the pane is the docked right column. The mobile companion (guest client) does not yet present this same surface as a modal sheet: session switching is already a bottom sheet (`SessionsSheet`), and subagent details use `AgentDrawer`. Bringing bot manage, memory and knowledge to a phone sheet is still an open 0.8.0 gap (DS-Bot's manage screens are page sheets over the chat; OpenMausBot's bot panel is a library tab plus details).
+On a wide desktop window the pane is still the docked right column, now paged the same way. On a compact or medium desktop window, a bot chat portals that surface as a bottom sheet over the chat (`SessionsSheet` chrome: grabber, backdrop, drag-to-dismiss); the right-rail toggle is how you open it. The mobile companion opens the same shared pages from the header Bot control (`CircleUser`) when the focused session is owned by a bot. The collab guest host forwards the existing memory, notes, persona and flags RPCs so those pages are real, not desktop-only stubs. Named gaps that were not invented: OpenMausBot-style conversation artifacts, a runtime/computer inspector, a native guest folder browser, and a Usage page.
 

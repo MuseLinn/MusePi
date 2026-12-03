@@ -19,6 +19,7 @@ import {
 	t,
 } from "@musepi/client-core";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { AgentSnapshot, ContextUsageProjection, PdfQuoteAnchor, WireMessage } from "@musepi/pi-wire";
 import {
@@ -27,6 +28,7 @@ import {
 	Minimize2 as Minimize2IconData,
 	PanelLeft as PanelLeftIconData,
 } from "lucide";
+import { X } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import {
 	Fragment,
@@ -1164,7 +1166,15 @@ export function ContextPanel({
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
-	const panelClass = `gui-pane-right gui-pane-right--inner${open ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${className ? ` ${className}` : ""}`;
+	const layout = useShellLayout();
+	// A compact or medium window cannot keep a docked bot column beside the
+	// chat. The same pane becomes a SessionsSheet-style card over the transcript,
+	// opened from the right rail.
+	const asSheet = layout !== "wide" && bot !== undefined;
+	const sheetOpen = asSheet && open;
+	const panelClass = sheetOpen
+		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
+		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${className ? ` ${className}` : ""}`;
 	// The width seam only exists while the panel is DOCKED. Maximized, the
 	// panel floats over the very card the seam is shared with, so the card's
 	// right edge sits under the panel and the "seam" is a line inside it —
@@ -2014,6 +2024,32 @@ export function ContextPanel({
 		};
 	};
 
+	useEffect(() => {
+		if (!sheetOpen) return;
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			onCollapsePanel?.();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [sheetOpen, onCollapsePanel]);
+
+	const wrapPanel = (node: ReactNode): ReactNode =>
+		sheetOpen
+			? createPortal(
+					<div
+						className="ss-backdrop"
+						role="presentation"
+						data-bot-manage-sheet=""
+						onClick={() => onCollapsePanel?.()}
+					>
+						{node}
+					</div>,
+					document.body,
+				)
+			: node;
+
 	return (
 		<>
 			{/* Surface-tab context menu (right-click on a panel tab): close /
@@ -2203,12 +2239,33 @@ export function ContextPanel({
 				/>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}
+			{wrapPanel(
 			<aside
 				ref={panelRef}
 				className={panelClass}
-				style={maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
+				data-bot-manage-sheet-card={sheetOpen ? "" : undefined}
+				style={sheetOpen || maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
+				onClick={sheetOpen ? event => event.stopPropagation() : undefined}
 			>
-				{maximized ? null : widthSeam}
+				{sheetOpen ? (
+					<div className="ss-drag">
+						<div className="ss-grabber" aria-hidden />
+						<div className="ss-card-head">
+							<span className="ss-close" aria-hidden />
+							<h2 className="ss-card-title">{bot?.name ?? t("agents.botManageOpen")}</h2>
+							<button
+								type="button"
+								className="ss-close"
+								onClick={() => onCollapsePanel?.()}
+								title={t("settings.close")}
+							>
+								<X size={15} />
+							</button>
+						</div>
+					</div>
+				) : maximized ? null : (
+					widthSeam
+				)}
 				<div className="flex h-full min-h-0 w-full flex-col">
 					{panelTabs.split ? (
 						<DndContext
@@ -2463,7 +2520,8 @@ export function ContextPanel({
 						onClose={() => onAgentSelect(null)}
 					/>
 				</div>
-			</aside>
+			</aside>,
+			)}
 		</>
 	);
 }

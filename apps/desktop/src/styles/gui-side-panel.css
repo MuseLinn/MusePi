@@ -3632,3 +3632,24 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-manage-library .gui-btn {
 	align-self: flex-start;
 }
+
+.bm-pane-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 0 8px;
+}
+
+/* Narrow/desktop sheet chrome: cap height; width follows SessionsSheet (.ss-card). */
+.gui-bot-manage-sheet.ss-card {
+	display: flex;
+	flex-direction: column;
+	min-height: min(70vh, 560px);
+	max-height: min(85vh, 720px);
+	height: auto;
+}
+
+.gui-bot-manage-sheet.ss-card > .flex.h-full {
+	min-height: 0;
+	overflow: auto;
+}

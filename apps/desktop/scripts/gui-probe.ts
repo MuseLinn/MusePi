@@ -25,7 +25,8 @@
  *     symptom is "the scenario never finished" and the cause is invisible.
  *     Loopback HTTP with an explicit `text/javascript` content type is what
  *     works, and the boot script is a file too: an inline module next to a
- *     1.4MB inline stylesheet is not reliably executed either.
+ *     1.4MB inline stylesheet is not reliably executed either, so the
+ *     concatenated sheets are written to probe.css and linked, same as the boot script.
  *  6. **Reading computed values beats reading the image.** "The card looks
  *     tall" is a guess; `height: 271.625px` beside `flex: 1 1 0%` is the cause.
  *     Every scenario returns measurements, and screenshots are evidence beside
@@ -284,7 +285,7 @@ function pageHtml(theme: string, bootName: string, scenario: string): string {
 	// desktop layout shown small.
 	return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>${stylesheetText()}</style>
+<link rel="stylesheet" href="./probe.css">
 <style>
   /* Point 4: a bare page has no inherited colour. */
   html { color: var(--color-text); }
@@ -464,6 +465,7 @@ if (scenarios.length === 0) {
 }
 
 const workDir = mkdtempSync(join(tmpdir(), "musepi-gui-probe-"));
+writeFileSync(join(workDir, "probe.css"), stylesheetText());
 mkdirSync(outDir, { recursive: true });
 let exitCode = 0;
 let server: { url: string; stop: () => void } | undefined;

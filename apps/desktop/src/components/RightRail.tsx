@@ -502,7 +502,14 @@ export function RightRail({
 					type="button"
 					className="gui-right-rail-btn gui-right-rail-collapse"
 					data-collapsed={rightPanelOpen ? "false" : "true"}
-					aria-label={rightPanelOpen ? t("general.collapseRightPanel") : t("general.expandRightPanel")}
+					data-bot-manage-open={lane === "bot" ? "" : undefined}
+					aria-label={
+						lane === "bot"
+							? t("agents.botManageOpen")
+							: rightPanelOpen
+								? t("general.collapseRightPanel")
+								: t("general.expandRightPanel")
+					}
 					onPointerEnter={event => setCollapseAnchor(event.currentTarget)}
 					onPointerLeave={event => {
 						const left = event.currentTarget;

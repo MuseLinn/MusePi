@@ -16,6 +16,9 @@ Hagen 审阅并发布前，不要把本节改成已发布的 `[0.8.0]`，也不�
 - **bot 右侧面板补上了记忆和知识库**：管理栏原先只有面孔、模型、预设、目录和进入设置的入口。现在有一块资料库：记忆文件来自身份作用域的 `memory.workspace`，知识库笔记来自工作目录上已有的 `notes.list`（与 `knowledge` 工具和笔记标签页同一套）。「打开知识库」切到现成的笔记标签，不另做一套编辑器。人格、放置和例行事项仍在设置对话框里。
   - EN: The bot's right-hand pane now lists memory and the knowledge library. It used to show only the face, model, preset, folder and a way into settings. The library block shows identity-scoped memory files from `memory.workspace` and knowledge notes from `notes.list` on the working folder — the same store the `knowledge` tool and the Notes tab already use. "Open the knowledge library" switches to that existing tab rather than inventing a second editor. Persona, placement and routines stay in the settings dialog.
 
+- **bot 管理改成分页，手机和窄屏变成盖在对话上的 sheet**：详情首页只放摘要行（模型、预设、目录）和资料库入口（记忆 / 知识库 / 例行事项显示数量并推入下一页），不再把文件堆在首页上，粒度对齐 DS-Bot 和 OpenMausBot。宽桌面仍停靠右栏；紧凑或中等宽度从右侧栏打开同一块表面作为底部 sheet；手机在当前会话属于某个 bot 时从顶栏 Bot 按钮打开。访客宿主转发已有的 memory / notes / persona / flags RPC，没有新后端。没有发明会话附件库、运行时检查器或 Usage 页。
+  - EN: Bot manage is now a paged details home, and on a phone or narrow window it is a sheet over the chat. The home keeps summary rows (model, preset, folder) and Library entries (Memory / Knowledge / Routines show a count and push a page) instead of dumping files on the home, matching DS-Bot and OpenMausBot granularity. Wide desktop still docks the right column; compact and medium widths open the same surface as a bottom sheet from the right rail; the phone opens it from the header Bot button when the focused session is owned by a bot. The guest host forwards the existing memory, notes, persona and flags RPCs; there is no new backend. A thread-artifact library, a runtime inspector and a Usage page were not invented.
+
 ### 改进
 
 - **手机底栏与桌面共用同一套液态玻璃了**：Android 和移动 PWA 的悬浮底栏现在直接使用共享的 tint、亮带、暗线、模糊与边缘折射，不再自己另配一份材质；开启「减少透明效果」时保留实色表面与边缘。鸿蒙继续使用原生 ArkUI 底栏，不会叠出第二条导航。桌面材质也仍走同一份共享实现，直接挂载的玻璃面板同样会补上折射层。

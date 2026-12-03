@@ -101,7 +101,18 @@ describe("BotManagePane", () => {
 		expect(calls).toContain("memory.workspace");
 		expect(calls).toContain("notes.list");
 		expect(container.querySelector("[data-bot-manage-library]")).not.toBeNull();
+		// The home is a details list: files live on the Memory and Knowledge pages.
+		expect(container.textContent).not.toContain("MEMORY.md");
+		expect(container.textContent).toContain("Manage");
+		const memory = container.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
+		await act(async () => memory?.click());
+		await flush();
 		expect(container.textContent).toContain("MEMORY.md");
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-manage-back]")?.click());
+		await flush();
+		const knowledge = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]");
+		await act(async () => knowledge?.click());
+		await flush();
 		expect(container.textContent).toContain("Brief");
 		const open = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge-open]");
 		expect(open).not.toBeNull();
