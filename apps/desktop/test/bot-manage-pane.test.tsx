@@ -3,12 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BotManagePane } from "../src/components/BotManagePane";
-
-/**
- * The right-hand management surface for an open bot: the identity the
- * coding inspector was showing in its place, without growing a second
- * settings editor in the column.
- */
+import { BOT_TINTS } from "../src/lib/bot-tints";
 
 const mounted = new Set<Root>();
 
@@ -34,23 +29,22 @@ async function mount(ui: React.ReactNode): Promise<HTMLElement> {
 	return container;
 }
 
-describe("BotManagePane", () => {
-	const bot = {
-		id: "hagen",
-		name: "Hagen",
-		avatar: "punk:notes",
-		color: "#4f7cff",
-		model: "mock/alpha",
-		preset: "helpful",
-		workspace: "/tmp/hagen",
-		main: true,
-	};
+const bot = {
+	id: "hagen",
+	name: "Hagen",
+	avatar: "punk:notes",
+	color: "#4f7cff",
+	model: "mock/alpha",
+	preset: "helpful",
+	workspace: "/tmp/hagen",
+	main: true,
+};
 
+describe("BotManagePane", () => {
 	it("shows the bot's face, name and identity facts", async () => {
 		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
 		const root = container.querySelector("[data-bot-manage]");
 		expect(root?.getAttribute("data-bot-manage")).toBe("hagen");
-		// The capsule morph looks for this exact pair; a new class would break it.
 		expect(container.querySelector(".gui-agent-info-head > .gui-agent-avatar")).not.toBeNull();
 		expect(container.querySelector("[data-bot-face]")?.getAttribute("data-bot-face")).toBe("punk");
 		expect(container.textContent).toContain("Hagen");
@@ -58,6 +52,31 @@ describe("BotManagePane", () => {
 		expect(container.textContent).toContain("helpful");
 		expect(container.textContent).toContain("/tmp/hagen");
 		expect(container.querySelector(".gui-agent-info-head")?.getAttribute("style") ?? "").toContain("#4f7cff");
+		expect(container.querySelector("[data-bot-look]")).toBeNull();
+	});
+
+	it("opens an inline appearance editor when the avatar is clicked", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot };
+				return { ...bot, ...(params as object) };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={bot} />);
+		const toggle = container.querySelector<HTMLElement>("[data-bot-appear-toggle]");
+		expect(toggle).not.toBeNull();
+		await act(async () => toggle?.click());
+		await flush();
+		expect(container.querySelector("[data-bot-look]")).not.toBeNull();
+		expect(container.querySelector("input[type='color']")).toBeNull();
+		expect(container.querySelectorAll("[data-bot-tint]")).toHaveLength(12);
+		const next = container.querySelector<HTMLButtonElement>(`[data-bot-tint='${BOT_TINTS[0]}']`);
+		await act(async () => next?.click());
+		await flush(8);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen", color: BOT_TINTS[0] });
 	});
 
 	it("opens the existing settings dialog from the pane, not a second editor", async () => {

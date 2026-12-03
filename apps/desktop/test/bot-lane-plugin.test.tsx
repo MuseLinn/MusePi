@@ -202,10 +202,12 @@ describe("bot-lane plugin", () => {
 				path.join(APP_SRC, "lib", "fuzzy-model-match.ts"),
 				path.join(root, "lib", "fuzzy-model-match.ts"),
 			);
+			await fs.copyFileSync(path.join(APP_SRC, "lib", "bot-tints.ts"), path.join(root, "lib", "bot-tints.ts"));
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
 				"settings.tsx",
+				"appearance.tsx",
 				"model-picker.tsx",
 				"room-settings.tsx",
 				"routines.tsx",
@@ -1198,10 +1200,6 @@ describe("BotSettingsDialog", () => {
 		// missing here has no UI at all, since `bot.upsert` is the only write.
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
 		expect(labels).toEqual([
-			t("agents.botsFieldName"),
-			// The face: a grid of preset cards rather than a typed id, so it gets
-			// a label of its own above them.
-			t("agents.botsAvatar"),
 			t("agents.botsFieldModel"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
@@ -1217,7 +1215,11 @@ describe("BotSettingsDialog", () => {
 			// but adds no input — see the input count below.
 			t("agents.groupRoutines"),
 		]);
+		// Name lives once, under the live preview; workspace is the other text field.
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(2);
+		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
+		expect(container.ownerDocument.querySelector("input[type='color']")).toBeNull();
+		expect(container.ownerDocument.querySelectorAll("[data-bot-tint]").length).toBe(12);
 		// Model and preset are pickers, not text boxes: each is a trigger holding
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
@@ -1324,14 +1326,11 @@ describe("BotSettingsDialog", () => {
 		const dialog = document.querySelector<HTMLElement>(".gui-dialog--bot-create, .gui-dialog--bot-settings");
 		expect(dialog?.getAttribute("aria-label")).toBe(t("agents.botsCreate"));
 		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
-		expect(labels).toEqual([
-			t("agents.botsFieldName"),
-			t("agents.botsAvatar"),
-			t("agents.botsFieldModel"),
-			t("agents.botsFieldPreset"),
-			t("agents.botsWorkspace"),
-			t("agents.botsPersona"),
-		]);
+		expect(labels).toEqual([t("agents.botsFieldModel"), t("agents.botsFieldPreset")]);
+		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
+		expect(document.querySelector(".gui-bot-settings-name")).toBeNull();
+		expect(document.querySelector("input[type='color']")).toBeNull();
+		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(12);
 		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("agents.botsCreateConfirm"),

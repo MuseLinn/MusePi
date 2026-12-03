@@ -125,7 +125,8 @@ const scenarios = {
 			opened: ["session-from-create"],
 			formOpen: false,
 			// The suggested name is the store's own default for a first bot.
-			upserted: { name: "Bot", id: "bot" },
+			// The face defaults to the first shipped preset and a name-derived tint.
+			upserted: { name: "Bot", avatar: "orbs", color: "#a16207", id: "bot" },
 		},
 	},
 } satisfies Record<string, GuiScenario>;
