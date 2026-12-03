@@ -337,7 +337,14 @@ async function rebuildPrimaryStateOnScopeChange(session: AgentSession): Promise<
 		return;
 	}
 
-	const next = computeBankScope(config, memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope()));
+	// Optional: tests and other session-like hosts may omit getMemoryScope.
+	// memoryDirectoryFor treats an absent scope as "use cwd". A throw here is
+	// swallowed by schedulePrimaryStateRebuild, which used to leave the live
+	// bank pinned to the value from session start (issue #1902).
+	const next = computeBankScope(
+		config,
+		memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope?.()),
+	);
 	if (bankScopesEqual(next, current)) return;
 
 	// Preserve the banksSet so we don't re-PUT banks we've already confirmed.
@@ -346,7 +353,7 @@ async function rebuildPrimaryStateOnScopeChange(session: AgentSession): Promise<
 		settings,
 		current.banksSet,
 		current.agentDir,
-		memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope()),
+		memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope?.()),
 	);
 }
 

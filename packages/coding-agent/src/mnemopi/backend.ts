@@ -97,7 +97,7 @@ export const mnemopiBackend: MemoryBackend = {
 				agentDir,
 				modelRegistry,
 				sessionId,
-				session.getMemoryScope(),
+				session.getMemoryScope?.(),
 			);
 			await Promise.all([loadMnemopi(), loadMnemopiCore()]);
 			const state = await installMnemopiState(session, config);
@@ -133,7 +133,7 @@ export const mnemopiBackend: MemoryBackend = {
 		await previous?.dispose({ consolidate: false });
 		const config =
 			previous?.config ??
-			(session ? loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope()) : undefined);
+			(session ? loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope?.()) : undefined);
 		if (!config) return;
 		await loadMnemopiCore();
 		// Close the cached default Mnemopi instance so its SQLite handle doesn't
@@ -163,7 +163,7 @@ export const mnemopiBackend: MemoryBackend = {
 					agentDir,
 					session.modelRegistry,
 					session.sessionId,
-					session.getMemoryScope(),
+					session.getMemoryScope?.(),
 				);
 				await Promise.all([loadMnemopi(), loadMnemopiCore()]);
 				state = await installMnemopiState(session, config);
@@ -189,7 +189,7 @@ export const mnemopiBackend: MemoryBackend = {
 		const state = getMnemopiSessionState(session);
 		const config =
 			state?.config ??
-			(session ? loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope()) : undefined);
+			(session ? loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope?.()) : undefined);
 		if (!config) return undefined;
 		const [{ inspectDatabase }] = await Promise.all([loadMnemopiDiagnose(), loadMnemopiCore()]);
 		const banks = getMnemopiScopedBanks(config);
@@ -319,7 +319,7 @@ function createStatsTargets(
 		};
 	}
 	if (!session) return { targets: [], owned: [] };
-	const config = loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope());
+	const config = loadMnemopiConfig(session.settings, agentDir, session.getMemoryScope?.());
 	const targets = getMnemopiScopedBanks(config).map(bank => ({
 		bank,
 		memory: createStatsMemory(config, bank),
