@@ -1,5 +1,7 @@
 import {
+	ensureLiquidGlass,
 	getLocaleSnapshot,
+	isSessionArchived,
 	setLocale,
 	setPromptSuggestion,
 	subscribeLocale,
@@ -30,10 +32,15 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActionToastStack } from "./components/ActionToast";
 import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "./lib/companion-events";
-import { subscribeNotificationChatRequest, subscribeNotificationInboxRequest } from "./lib/notification-nav";
+import {
+	subscribeNotificationChatRequest,
+	subscribeNotificationInboxRequest,
+	subscribeNotificationSessionRequest,
+} from "./lib/notification-nav";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import "./components/Composer";
+import type { ExtensionDestination } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
@@ -52,6 +59,7 @@ import { AnnouncementOverlay } from "./components/AnnouncementOverlay";
 import { AppRail, RailCommunityLinks, type RailItem, UserAccountButton } from "./components/AppRail";
 import type { AskAnswer, AskRequest } from "./components/AskCard";
 import { BoardPage } from "./components/BoardPage";
+import { BotLaneFirstRun } from "./components/BotLaneFirstRun";
 import { CapabilitySidePanel } from "./components/CapabilitySidePanel";
 import { ChatBootPlaceholder } from "./components/ChatBootPlaceholder";
 import { CommandPalette } from "./components/CommandPalette";
@@ -151,6 +159,7 @@ import {
 } from "./lib/connection/targets";
 import { useHostCatalog } from "./lib/connection/use-host-catalog";
 import { defaultWslRunner } from "./lib/connection/wsl";
+import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
 import {
 	daemonMethodProbeParams,
 	isMissingDaemonExtensionError,
@@ -166,15 +175,17 @@ import { escapeStopsTurn } from "./lib/escape-stop";
 import { invalidateGitStatuses } from "./lib/git-status-cache";
 import { applyGlass, applyGlassMaterial } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
-import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { watchManagedBrowserBridge } from "./lib/managed-browser-bridge";
-import { dispatchNotification } from "./lib/notify";
+import { applyMotionPreference, readMotionPreference } from "./lib/motion-pref";
+import { dispatchNotification, dispatchScheduledRun } from "./lib/notify";
 import { installPanelMaximizeController } from "./lib/panel-maximize";
 import { PromptProvider, useConfirm } from "./lib/prompt-dialog";
+import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
 import { ExpectedDisconnects, RpcClient, type StreamEvent } from "./lib/rpc";
+import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
@@ -220,6 +231,7 @@ import {
 	SlotComponentHost,
 	SlotComponentMount,
 	selectSidebarPanelComponent,
+	useExtensionDestinations,
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
@@ -631,9 +643,7 @@ function AppInner(): ReactNode {
 			// Desktop shell: mirror the toggle + theme onto the native window
 			// material (light scheme → bright vibrancy, dark → under-window).
 			applyGlassMaterial(glassEnabled);
-			const motion = localStorage.getItem("musepi-gui-motion");
-			if (motion === "off") document.documentElement.classList.add("gui-motion-off");
-			else document.documentElement.classList.remove("gui-motion-off");
+			applyMotionPreference(readMotionPreference());
 			if (localStorage.getItem("musepi-gui-images") === "0") document.documentElement.classList.add("gui-no-images");
 			else document.documentElement.classList.remove("gui-no-images");
 			// Chat display prefs (settings → 聊天): applied as root classes so the
@@ -1363,68 +1373,90 @@ function AppInner(): ReactNode {
 	/** The capability center owns the same slot with its own Cordis contribution
 	 *  (`sidebar.panel.capability`); the built-in panel is the offline fallback. */
 	const capabilityPanelContribution = selectSidebarPanelComponent(sidebarPanels, "capability");
+	/** Destinations a plugin contributed (`extensions.list.destinations`). An
+	 *  older daemon omits the field, which reads as no contributions. */
+	const contributedDestinations = useExtensionDestinations(rpc);
+	/** The plugin destination the user selected, if any. Its own panel is the
+	 *  surface — a plugin destination has no page of its own. */
+	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(null);
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
 	// Notifications page: the bell's "open inbox" and the rail's entry both land
 	// here. A shell destination rather than a modal, so a reader can keep a note
 	// open while switching to the session that produced it.
 	const [notificationsOpen, setNotificationsOpen] = useState(false);
 	// Cron-run notifications: poll cron.list while the app is up; a run that
-	// finishes fires the standard completion/error notification + pet bubble,
-	// and the sidebar 定时任务 button glows for a while (visible without any
-	// notification permission).
+	// settles leaves a note in the notification center and a pet bubble, and the
+	// sidebar 定时任务 button glows for a while (visible without any notification
+	// permission).
 	const [cronGlow, setCronGlow] = useState(false);
-	const cronNotifiedRef = useRef<Set<string>>(new Set());
+	const cronSeenAtRef = useRef<number | undefined>(readCronSeenAt());
 	const cronGlowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
-		// First poll is a baseline: cron.list returns up to 20 historical runs,
-		// and toasting them replays stale failures on every app start. Terminal
-		// runs are seeded into the notified set without dispatching; in-flight
-		// runs stay unseeded so their terminal transition still notifies.
-		let cronBaselineDone = false;
 		const poll = (): void => {
 			void rpc
 				.request<{
-					tasks?: { id: string; name?: string }[];
+					tasks?: { id: string; name?: string; silent?: boolean }[];
 					runs?: {
 						id: string;
 						taskId: string;
 						status: string;
 						startedAt: number;
+						finishedAt?: number;
 						error?: string;
+						/** What the run last said, recorded by the daemon. */
+						summary?: string;
+						/** The conversation it landed in, for the note's jump. */
+						sessionId?: string;
 					}[];
 				}>("cron.list", {})
 				.then(res => {
 					if (!alive) return;
-					const baseline = !cronBaselineDone;
-					cronBaselineDone = true;
+					// The mark is persisted, so a run that settled while the app was
+					// closed is still news on the next launch — once per task, since
+					// several runs of one routine share a deck. The first observation
+					// of a profile adopts what is already there instead of replaying it.
+					// A silent routine still runs in its conversation; it just does not
+					// announce. The flag lives on the task, so it survives restarts.
+					const silentIds = new Set((res?.tasks ?? []).filter(t => t.silent === true).map(t => t.id));
+					const observation = observeCronRuns(res?.runs ?? [], cronSeenAtRef.current, Date.now(), silentIds);
+					cronSeenAtRef.current = observation.mark;
+					saveCronSeenAt(observation.mark);
+					if (observation.fresh.length === 0) return;
 					// Notify with the task's NAME, not its id — "cron-abc finished"
 					// tells the user nothing.
 					const nameById = new Map((res?.tasks ?? []).map(t => [t.id, t.name]));
-					for (const run of res?.runs ?? []) {
-						if (run.status === "running" || cronNotifiedRef.current.has(run.id)) continue;
-						cronNotifiedRef.current.add(run.id);
-						if (baseline) continue;
+					for (const run of observation.fresh) {
 						const taskName = nameById.get(run.taskId) ?? run.taskId ?? t("settings.scheduledTasks");
+						// One note per run, not the shared "completion" toast: the note
+						// says which routine ran and what it said, groups by task, and
+						// carries the conversation so its detail can open it.
+						dispatchScheduledRun(
+							scheduledRunNote({
+								taskId: run.taskId,
+								taskName: nameById.get(run.taskId),
+								runId: run.id,
+								status: run.status,
+								error: run.error,
+								summary: run.summary,
+								sessionId: run.sessionId,
+								// A title, not a place: an unnamed task's note reads
+								// "Scheduled task", the same word the origin filter uses.
+								fallbackTitle: t("shell.notificationOriginCron"),
+								fallbackBody: t("tools.scheduledTasksCompleted"),
+							}),
+						);
 						if (run.status === "error") {
-							dispatchNotification("error", {
-								lastMessage: `${taskName}${run.error ? ` · ${run.error}` : ""}`,
-							});
 							dispatchCompanionActivity("error", `${taskName}${run.error ? ` · ${run.error}` : ""}`);
 						} else {
-							dispatchNotification("completion", {
-								agentName: taskName,
-								modelName: t("settings.scheduledTasks"),
-								lastMessage: taskName,
-							});
 							dispatchCompanionActivity("completed", `${t("tools.scheduledTasksCompleted")}: ${taskName}`);
 						}
-						// Glow the sidebar 定时任务 button for 20s.
-						setCronGlow(true);
-						if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
-						cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);
 					}
+					// Glow the sidebar 定时任务 button for 20s.
+					setCronGlow(true);
+					if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
+					cronGlowTimerRef.current = setTimeout(() => alive && setCronGlow(false), 20_000);
 				})
 				.catch(() => {});
 		};
@@ -1531,9 +1563,22 @@ function AppInner(): ReactNode {
 		// A note's "fix with agent" hands its text to the composer and asks for
 		// the chat surface; the shell owns which session that is.
 		const unsubscribeNoticeChat = subscribeNotificationChatRequest(() => viewSwapRef.current("chat"));
+		// A note that names its conversation opens THAT one. The shell owns which
+		// session is focused, so the bell hands the id over rather than switching
+		// by itself.
+		//
+		// Archiving is a local list edit, not a deletion: an archived session still
+		// exists, so opening it from a note has to lift the archive first. Without
+		// that the jump appears to do nothing, because the sidebar keeps the row
+		// out of sight.
+		const unsubscribeNoticeSession = subscribeNotificationSessionRequest(sessionId => {
+			if (isSessionArchived(sessionId)) unarchiveSession(sessionId);
+			void openSessionRef.current(sessionId);
+		});
 		return () => {
 			unsubscribeNotices();
 			unsubscribeNoticeChat();
+			unsubscribeNoticeSession();
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
@@ -1565,6 +1610,9 @@ function AppInner(): ReactNode {
 			// (a DOM event that reached an `onX={openSettings}` prop).
 			const target = typeof section === "string" && section.length > 0 ? section : undefined;
 			setSettingsRow(null);
+			// Settings takes the surface from every destination, including a
+			// plugin one (its own page never renders behind the shell).
+			setContributedDestinationId(null);
 			if (settingsOpen) return;
 			// Blur the current surface out first (leavingView keeps it mounted).
 			setLeavingView(
@@ -1629,6 +1677,10 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (to !== "chat") closeSettings();
+		// Any swap out of the plugin lane clears its latched destination, or the
+		// helper surface would keep owning the chat column after a jump to a
+		// built-in page.
+		setContributedDestinationId(null);
 		setLeavingView(from);
 		if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
 		swapTimerRef.current = setTimeout(() => {
@@ -1676,8 +1728,9 @@ function AppInner(): ReactNode {
 	const scheduledPanelVisible = scheduledActive && !settingsActive;
 	const capabilityPanelVisible = capabilityActive && !settingsActive;
 	/** A destination with a real second-tier panel keeps the fold control and
-	 *  the resize handle; board / PR still own a single-column surface. */
-	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible;
+	 *  the resize handle; board / PR still own a single-column surface. A plugin
+	 *  destination's panel fills that slot too, so it counts as one. */
+	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible || contributedDestinationId !== null;
 	// A floating panel is only meaningful while the docked one is closed.
 	// Clearing the state here (not in a render branch) keeps hook order stable.
 	const peekEligible = railPeekEligible({
@@ -1693,22 +1746,48 @@ function AppInner(): ReactNode {
 		}
 	}, [peekEligible]);
 	/** `data-panel` is the single CSS authority for which mounted pane shows:
-	 *  docked destination, or the one panel whose rail button is hovered. */
+	 *  docked destination, or the one panel whose rail button is hovered.
+	 *
+	 *  The docked id is the ACTIVE destination's own `panelId`, never a
+	 *  host-side white list — so a built-in and a plugin destination resolve
+	 *  their pane by the same descriptor field. `railDestinations`, built later
+	 *  from those descriptors, is the rail's copy of the same answer. */
+	const activeContributed = contributedDestinations.find(destination => destination.id === contributedDestinationId);
+	const activeDestinationPanelId = settingsActive
+		? null
+		: activeContributed
+			? (activeContributed.panelId ?? null)
+			: scheduledActive
+				? "scheduled"
+				: capabilityActive
+					? "capability"
+					: boardOpen || prBoardOpen || notificationsOpen
+						? null
+						: "home";
+	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
+	/** One contributed pane slot: whatever `data-panel` resolves to, when that
+	 *  id is not one of the three built-ins. Selecting a destination whose
+	 *  plugin is disabled resolves nothing and the slot stays empty. */
+	const contributedPanelContribution =
+		activeDestinationPanelId !== null &&
+		activeDestinationPanelId !== "home" &&
+		activeDestinationPanelId !== "scheduled" &&
+		activeDestinationPanelId !== "capability"
+			? selectSidebarPanelComponent(sidebarPanels, activeDestinationPanelId)
+			: undefined;
 	const activePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed,
 		peekPanel,
-		scheduledActive,
-		capabilityActive,
-		pageDestinationActive,
+		activePanelId: activeDestinationPanelId,
+		pageDestinationActive: pageSurfaceActive,
 	});
 	const togglePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed: false,
 		peekPanel: null,
-		scheduledActive,
-		capabilityActive,
-		pageDestinationActive,
+		activePanelId: activeDestinationPanelId,
+		pageDestinationActive: pageSurfaceActive,
 	});
 	// Cross-component navigation into a settings section (welcome composer
 	// 自定义补充 chip): open the pane on the requested section.
@@ -3392,6 +3471,21 @@ function AppInner(): ReactNode {
 			void openSession(sessionId);
 		},
 		[openSession],
+	);
+	/** A lane opening one of its own conversations leaves the lane first.
+	 *
+	 *  The lane's panel is a destination, and the conversation is the workbench:
+	 *  staying on the destination would swap the transcript in behind a docked
+	 *  lane and leave the rail claiming the lane is current while the column
+	 *  shows a session. Handing the opener the same path the sidebar uses keeps
+	 *  one definition of "open a session".
+	 */
+	const openSessionFromLane = useCallback(
+		(sessionId: string): void => {
+			setContributedDestinationId(null);
+			selectSession(sessionId);
+		},
+		[selectSession],
 	);
 	// Mini-chat: pop the row's session into the
 	// picture-in-picture mini window; on non-Electron hosts (browser dev)
@@ -5426,27 +5520,56 @@ function AppInner(): ReactNode {
 		else if (id === "import") setImportOpen(true);
 		else if (id === "task") viewSwapRef.current("scheduled");
 	};
-	const railDestinations: RailItem[] = [
-		{
-			id: "home",
+	// Plugin destinations select their own panel; the chat column keeps the
+	// helper surface (chat). Clearing the four built-in page flags is what makes
+	// "the plugin destination is current" true for every predicate below.
+	const selectContributedDestination = (id: string): void => {
+		dismissPeek();
+		closeSettings();
+		viewSwapRef.current("chat");
+		setContributedDestinationId(id);
+		revealSidePanel();
+	};
+	/** Built-in destinations as plain data, so a plugin contribution can be
+	 *  merged over them by id (`mergeDestinations`). `order` keeps the groups
+	 *  apart: primary destinations first, the notification inbox last. */
+	const builtinDestinations: ExtensionDestination[] = [
+		{ id: "home", label: "rail sessions", icon: "chat-1", panelId: "home", order: 0 },
+		{ id: "scheduled", label: "settings.scheduledTasks", icon: "calendar-schedule", panelId: "scheduled", order: 10 },
+		{ id: "board", label: "settings.board", icon: "layout-column", order: 20 },
+		{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 },
+		// Capability center is gated on plugin availability, so it joins the rail
+		// at runtime instead of rendering a dead destination.
+		...(capabilityAvailable
+			? [{ id: "capability", label: "tools.capabilityCenter", icon: "star", panelId: "capability", order: 40 }]
+			: []),
+		// The inbox is where notifications live after their toast is gone, so it
+		// is a destination like the task center, with the unread count on its own
+		// dot. Ordered after everything a plugin is likely to contribute.
+		{ id: "notifications", label: "shell.notificationInbox", icon: "notification-3", order: 1000 },
+	];
+	/** Built-in presentation the wire descriptor cannot carry: icon geometry and
+	 *  selection/unread behaviour stay host-owned; the descriptor owns `panelId`
+	 *  (and id/label/icon), so the join cannot drop one side. */
+	const builtinDecorations: Record<string, RailItemDecoration> = {
+		home: {
 			// Named for what it shows: the session list, not a marketing "home".
-			label: "rail sessions",
-			icon: "chat-1",
 			morphIcon: { idle: HouseNode, current: HousePlus },
-			panelId: "home",
-			active: !pageDestinationActive && !settingsActive,
+			active: !pageDestinationActive && !settingsActive && contributedDestinationId === null,
 			onSelect: () => {
 				closeSettings();
 				viewSwapRef.current("chat");
+				// Leaving a plugin lane is part of going home: `viewSwap` clears
+				// the latched destination only when it swaps a BUILT-IN page, and
+				// the lane is not one — without this the rail kept the bot lane
+				// selected and the column kept the lane's empty state, so 会话
+				// appeared to do nothing at all.
+				setContributedDestinationId(null);
 				revealSidePanel();
 			},
 		},
-		{
-			id: "scheduled",
-			label: "settings.scheduledTasks",
-			icon: "calendar-schedule",
+		scheduled: {
 			morphIcon: { idle: ListTodo, current: CalendarClock },
-			panelId: "scheduled",
 			active: scheduledOpen,
 			/** A scheduled task just finished — the rail dot replaces the old
 			 *  sidebar glow row (that menu row now lives in the rail). */
@@ -5456,51 +5579,38 @@ function AppInner(): ReactNode {
 				revealSidePanel();
 			},
 		},
-		{
-			id: "board",
-			label: "settings.board",
-			icon: "layout-column",
+		board: {
 			morphIcon: { idle: LayoutDashboard, current: LayoutPanelTop },
 			active: boardOpen,
 			onSelect: () => viewSwapRef.current("board"),
 		},
-		{
-			id: "prboard",
-			label: "settings.prBoard",
-			icon: "git-pull-request",
+		prboard: {
 			morphIcon: { idle: GitPullRequest, current: GitPullRequest },
 			active: prBoardOpen,
 			onSelect: () => viewSwapRef.current("prboard"),
 		},
-		{
-			// The inbox is where notifications live after their toast is gone, so
-			// it is a destination like the task center, with the unread count on
-			// its own dot.
-			id: "notifications",
-			label: "shell.notificationInbox",
-			icon: "notification-3",
-			active: notificationsOpen,
-			unread: notificationUnread > 0,
-			onSelect: () => viewSwapRef.current("notifications"),
-		},
-	];
-	// Capability center is gated on plugin availability, so it joins the rail
-	// at runtime instead of rendering a dead destination.
-	if (capabilityAvailable) {
-		railDestinations.push({
-			id: "capability",
-			label: "tools.capabilityCenter",
-			icon: "star",
+		capability: {
 			morphIcon: { idle: Star, current: Sparkles },
-			panelId: "capability",
 			active: capabilityOpen,
 			onSelect: () => {
 				setCapabilityTab("skills");
 				viewSwapRef.current("capability");
 				revealSidePanel();
 			},
-		});
-	}
+		},
+		notifications: {
+			active: notificationsOpen,
+			unread: notificationUnread > 0,
+			onSelect: () => viewSwapRef.current("notifications"),
+		},
+	};
+	const railDestinations: RailItem[] = railDestinationsFrom(
+		builtinDestinations,
+		contributedDestinations,
+		builtinDecorations,
+		contributedDestinationId,
+		selectContributedDestination,
+	);
 	// The user picture replaced the rail's settings gear: the gear was a
 	// single-purpose button for a menu of account/session actions, so the
 	// picture now owns that slot and the menu (Settings / shortcuts / session
@@ -5548,7 +5658,25 @@ function AppInner(): ReactNode {
 	/** The rail's footer keeps no trigger of its own: the instance entry moved
 	 *  into the account menu, leaving the account row as the one permanent
 	 *  control and the community line below it. */
-	const railFooter = null;
+	const railFooter = (
+		// 「连接手机」is a rail action, not a menu row: pairing is the one thing a
+		// person does before the phone can reach this machine, and it used to
+		// hide two clicks deep in the account menu — exactly where KiroCrew's
+		// phone button does not live. It opens the SAME workspace-scope share
+		// dialog (no second pairing implementation), because the workspace share
+		// is the one a phone can join without an open session.
+		<button
+			type="button"
+			className="gui-rail-btn"
+			data-rail-action="connect-phone"
+			title={t("settings.connectPhone")}
+			aria-label={t("settings.connectPhone")}
+			onClick={() => openRemoteAccess("workspace")}
+		>
+			<Icon name="smartphone" className="gui-rail-icon" />
+			<span className="gui-rail-label">{t("settings.connectPhone")}</span>
+		</button>
+	);
 
 	return (
 		<div
@@ -5690,7 +5818,7 @@ function AppInner(): ReactNode {
 						{(!pageDestinationActive || secondTierPanelVisible) && (
 							<SidebarToggleButton
 								collapsed={sideCollapsed}
-								panelId={togglePanelId ?? "home"}
+								panelId={togglePanelId}
 								onToggle={toggleSidebar}
 								sessions={recentSessions}
 								selectedId={selectedId}
@@ -5774,6 +5902,24 @@ function AppInner(): ReactNode {
 								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 							/>
 						)}
+						{/* A plugin destination's own pane (`sidebar.panel.<id>`), the
+						 * open-ended third case: the id is the active destination's
+						 * `panelId`, so no host rule enumerates plugin ids. Only the
+						 * active one mounts; `data-panel` still decides visibility, and
+						 * `.gui-contributed-slot` is what the stylesheet promotes. No
+						 * built-in fallback exists — the rail row leaves with the plugin,
+						 * and 首页 brings the session list back. */}
+						{contributedPanelContribution ? (
+							<SlotComponentMount
+								item={contributedPanelContribution}
+								rpc={rpc}
+								// A contributed pane that starts a conversation must be able to
+								// OPEN it: without this a lane like the bot column could only
+								// tell the user to go find the session. The host owns session
+								// switching, so it hands the pane the same opener the sidebar uses.
+								onOpenSession={openSessionFromLane}
+							/>
+						) : null}
 					</div>
 					{settingsActive && (
 						/* Settings nav slot: the sidebar slot's stand-in while the
@@ -5969,13 +6115,22 @@ function AppInner(): ReactNode {
 									// 关闭时看到的是「外壳模糊淡出 → 聊天列出现」,不是交叉淡入;
 									// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
 									// 内容布局,得不偿失。
+									// A contributed destination owns the column only while it has
+									// nothing to show there. Once a conversation is open, the
+									// reference keeps the lane highlighted in the rail AND
+									// shows that conversation in the column — hiding it would
+									// make selecting a bot look like it closed the chat. With
+									// no session open, the workbench welcome composer must not
+									// stand in for the lane: that is the screen that reads as
+									// "nothing happened".
 									const chatKeeperHidden =
 										settingsOpen ||
 										boardOpen ||
 										scheduledOpen ||
 										capabilityOpen ||
 										prBoardOpen ||
-										notificationsOpen;
+										notificationsOpen ||
+										(contributedDestinationId !== null && selectedId === null);
 									return (
 										<>
 											<div
@@ -5995,7 +6150,19 @@ function AppInner(): ReactNode {
 													{chatSurface}
 												</div>
 											</div>
-											{leavingView === "board" ? (
+											{contributedDestinationId === "bot" && selectedId === null ? (
+												/* The lane's first run belongs to the COLUMN, the way the
+												 * reference's is a page: a 260px panel can hold a hint but
+												 * not a mark, a sentence about what a bot is, and its
+												 * routes. `selectedId === null` keeps a conversation
+												 * visible the moment one is open. */
+												<ChatSurfaceShell>
+													<BotLaneFirstRun
+														rpc={rpc}
+														onCreated={sessionId => void openSession(sessionId)}
+													/>
+												</ChatSurfaceShell>
+											) : leavingView === "board" ? (
 												/* Leaving board → chat: the board surface stays
 												 * mounted for its blur-out, then chat enters. */
 												<div className="gui-view-leave">

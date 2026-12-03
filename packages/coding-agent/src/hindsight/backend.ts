@@ -10,6 +10,7 @@
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import { logger } from "@musepi/pi-utils";
 import { onHindsightScopeChanged, type Settings } from "../config/settings";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import type {
 	MemoryBackend,
 	MemoryBackendStartOptions,
@@ -86,7 +87,7 @@ export const hindsightBackend: MemoryBackend = {
 			return;
 		}
 
-		await installPrimaryState(session, settings, new Set(), options.agentDir);
+		await installPrimaryState(session, settings, new Set(), options.agentDir, options.memoryDirectory);
 	},
 
 	async buildDeveloperInstructions(_agentDir, _cwd, settings, session): Promise<string | undefined> {
@@ -243,6 +244,9 @@ async function installPrimaryState(
 	settings: Settings,
 	banksSet: Set<string>,
 	agentDir: string,
+	/** The identity's memory directory when the session has one; the working
+	 *  folder otherwise. Every backend derives its store from this value. */
+	memoryDirectory?: string,
 ): Promise<HindsightSessionState | undefined> {
 	const sessionId = session.sessionId;
 	if (!sessionId) return undefined;
@@ -251,7 +255,7 @@ async function installPrimaryState(
 	if (!isHindsightConfigured(config)) return undefined;
 
 	const client = createHindsightClient(config);
-	const scope = computeBankScope(config, session.sessionManager.getCwd());
+	const scope = computeBankScope(config, memoryDirectory ?? session.sessionManager.getCwd());
 
 	// Cleanup any stale state for this session (defensive — prevents leaks
 	// when a session is reused without going through dispose). Flush the
@@ -333,11 +337,24 @@ async function rebuildPrimaryStateOnScopeChange(session: AgentSession): Promise<
 		return;
 	}
 
-	const next = computeBankScope(config, session.sessionManager.getCwd());
+	// Optional: tests and other session-like hosts may omit getMemoryScope.
+	// memoryDirectoryFor treats an absent scope as "use cwd". A throw here is
+	// swallowed by schedulePrimaryStateRebuild, which used to leave the live
+	// bank pinned to the value from session start (issue #1902).
+	const next = computeBankScope(
+		config,
+		memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope?.()),
+	);
 	if (bankScopesEqual(next, current)) return;
 
 	// Preserve the banksSet so we don't re-PUT banks we've already confirmed.
-	await installPrimaryState(session, settings, current.banksSet, current.agentDir);
+	await installPrimaryState(
+		session,
+		settings,
+		current.banksSet,
+		current.agentDir,
+		memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope?.()),
+	);
 }
 
 /** Tag-array equality: order matters because we never reorder on the way in. */

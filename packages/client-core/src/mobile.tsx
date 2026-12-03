@@ -3,11 +3,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { DotMatrixMark } from "./components/shell/DotMatrixMark";
 import "./styles/tokens.css";
+import "./styles/liquid-glass.css";
 import "./styles/generated/layout-tokens.css";
 import "./styles/composer-editor.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import "./styles/mobile.css";
+import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
 import "./i18n";
 import {
@@ -21,6 +23,7 @@ import {
 	setupNotificationTapHandler,
 } from "./lib/capacitor";
 import { cssColorToHex } from "./lib/color";
+import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { installNativePrefBridge, pushAccentPalette, syncNativePrefs } from "./lib/native-prefs";
 import { applyTextScale } from "./lib/text-scale";
 import { initTooltips } from "./lib/tooltips";
@@ -268,6 +271,7 @@ function Root(): React.JSX.Element {
 }
 
 initTooltips();
+ensureLiquidGlass();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(<Root />);

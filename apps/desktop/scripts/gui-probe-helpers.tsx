@@ -25,10 +25,26 @@ import { createRoot } from "react-dom/client";
 export interface GuiScenario {
 	/** Crop the screenshot to this selector; the whole page when omitted. */
 	capture?: string;
+	/**
+	 * Root classes the page shell would carry, e.g. `sh-has-tabbar`.
+	 *
+	 * The phone shell is not a component prop — `app.tsx` toggles these on
+	 * `<html>` from `useMobileSurface()`, and every mobile-only rule in shell.css
+	 * is scoped under them. A scenario that mounts a mobile component without
+	 * them measures the DESKTOP rules and passes while the shipped phone surface
+	 * is wrong, which is exactly what happened to the settings page. Declaring
+	 * the classes here is the scenario saying "this is the surface I mean".
+	 */
+	rootClasses?: readonly string[];
 	render(root: HTMLElement): Promise<void>;
 	measure?(body: ParentNode): Promise<Record<string, unknown>> | Record<string, unknown>;
-	/** `elements` keys, each with exact values or `{min|max}` bounds. */
-	expect?: Record<string, Record<string, unknown>>;
+	/**
+	 * A key names an `elements` entry (each with exact values or `{min|max}`
+	 * bounds), or a top-level value the scenario measured — a recorded RPC call
+	 * list is not an element, and requiring it to look like one made behaviour
+	 * unassertable. The runtime prefers `elements` on a name collision.
+	 */
+	expect?: Record<string, Record<string, unknown> | unknown[] | string | number | boolean | null>;
 }
 
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -86,6 +102,10 @@ export interface ElementReading {
 	disabled?: boolean;
 	cursor?: string;
 	checked?: string | null;
+	/** Inline `view-transition-name`, read off the style attribute: Chromium does
+	 *  not expose it through `getComputedStyle`, so a shared-element morph is
+	 *  otherwise unmeasurable. */
+	transitionName?: string;
 }
 
 const round = (value: number): number => Math.round(value);
@@ -114,6 +134,7 @@ export function readElement(node: Element | null, computed: boolean = true): Ele
 		const html = node as HTMLElement;
 		reading.disabled = html.hasAttribute("disabled");
 		reading.checked = html.getAttribute("aria-checked");
+		reading.transitionName = html.style.viewTransitionName || undefined;
 	}
 	return reading;
 }

@@ -1,0 +1,219 @@
+/**
+ * Connection lifecycle for the shell: which transport is live, how it is
+ * replaced, and how it comes back.
+ *
+ * This lived inline in `App`, where it grew into nine refs and five callbacks
+ * interleaved with session selection and panel routing — every new entry point
+ * (deep link, QR scan, saved host, rejoin, health recovery) edited the same
+ * function. The rules below are the whole contract; nothing here renders.
+ *
+ *  - **One connection per link.** `connect` is reached both from the socket's
+ *    own retry and from the shell's `online` handler. When both fire, the
+ *    arriving `online` used to replace the client that was already
+ *    reconnecting, and `setClient` closes the previous one — a closed client
+ *    ends in `reconnecting` with `reason=closed`, which has no way back.
+ *  - **Generation.** A slow probe (daemon config, saved hosts) must never win
+ *    over a connection the user started while it was in flight, so each
+ *    connect bumps a counter and the probes compare against it.
+ *  - **Restore is opt-out.** `leave()` is the only thing that disables it.
+ */
+import { useCallback, useRef, useState } from "react";
+import { GuestClient } from "./client";
+import { HostClient } from "./host-client";
+import { rememberHost } from "./hosts";
+import { cacheMorphRects, stageLeavingScene } from "./scene-morph";
+
+export type GuestLink = string | null;
+
+/** What a guest remembers to rejoin on its own: the share link and the name. */
+export interface GuestCreds {
+	link: string;
+	name: string;
+}
+
+/** Saved display name for a guest; the platform's own default when unset. */
+export function storedName(nameKey: string): string {
+	try {
+		return localStorage.getItem(nameKey) ?? "guest";
+	} catch {
+		return "guest";
+	}
+}
+
+/** Deep link = everything after the FIRST `#`. Legacy links carry a second `#`
+ *  inside the fragment, so splitting on the last one loses the room key. */
+export function hashLink(): GuestLink {
+	const href = window.location.href;
+	const index = href.indexOf("#");
+	if (index < 0 || index + 1 >= href.length) return null;
+	return href.slice(index + 1);
+}
+
+export interface UseConnectionOptions {
+	/** Storage key for the guest's display name. */
+	nameKey: string;
+}
+
+export interface Connection {
+	client: GuestClient | HostClient | null;
+	connectError: string | null;
+	connect(link: string, name: string): void;
+	connectHost(wsUrl: string, token?: string): void;
+	leave(): void;
+	rejoin(): void;
+	/**
+	 * Live handles the shell's bootstrap probes read. Exposed rather than
+	 * threaded through callbacks because the probes compare a generation taken
+	 * BEFORE an await against the current one.
+	 */
+	refs: ConnectionRefs;
+}
+
+export interface ConnectionRefs {
+	client: { current: GuestClient | HostClient | null };
+	creds: { current: GuestCreds | null };
+	host: { current: { wsUrl: string; token?: string } | null };
+	autoRestore: { current: boolean };
+	generation: { current: number };
+}
+
+export function useConnection({ nameKey }: UseConnectionOptions): Connection {
+	const [client, setClient] = useState<GuestClient | HostClient | null>(null);
+	const [connectError, setConnectError] = useState<string | null>(null);
+	// Latest-ref mirrors: the callbacks are memoized so the bootstrap effects do
+	// not re-run on every client change, which means they cannot close over
+	// `client` or the credentials.
+	const clientRef = useRef<GuestClient | HostClient | null>(null);
+	clientRef.current = client;
+	const credsRef = useRef<GuestCreds | null>(null);
+	const hostRef = useRef<{ wsUrl: string; token?: string } | null>(null);
+	const generationRef = useRef(0);
+	const autoRestoreRef = useRef(true);
+
+	// ConnectScreen → session morph. Only when the connect screen is the visible
+	// scene (a server switch or rejoin happens inside the session view and must
+	// not flash a collapsing card). Staged synchronously, before the commit, so
+	// the next paint already shows it.
+	const stageConnectMorph = useCallback((): void => {
+		if (clientRef.current !== null) return;
+		const root = document.querySelector<HTMLElement>(".sh-connect");
+		if (!root) return;
+		cacheMorphRects(document);
+		stageLeavingScene(root);
+	}, []);
+
+	const connect = useCallback(
+		(link: string, name: string): void => {
+			// One connection per link — see the module comment.
+			const current = clientRef.current;
+			if (
+				current instanceof GuestClient &&
+				credsRef.current?.link === link &&
+				current.getSnapshot().phase !== "ended"
+			) {
+				return;
+			}
+			const generation = ++generationRef.current;
+			autoRestoreRef.current = true;
+			// WebCrypto only exists in secure contexts (https or localhost). On
+			// plain http (a LAN IP) the guest degrades to plaintext mode — no E2E
+			// sealing, but also no self-signed-cert warning to dismiss.
+			const plaintext = typeof crypto === "undefined" || !crypto.subtle;
+			let next: GuestClient;
+			try {
+				next = new GuestClient(link, name, { plaintext });
+			} catch (err) {
+				setConnectError(err instanceof Error ? err.message : String(err));
+				return;
+			}
+			// A failed connect leaves the connect screen up — no morph.
+			stageConnectMorph();
+			// Save only a welcomed host. A late welcome from a replaced client
+			// must not overwrite the user's newer connection or URL.
+			next.onWelcome = (): void => {
+				if (generation !== generationRef.current) return;
+				void rememberHost(link, name);
+				try {
+					window.location.hash = link;
+				} catch {
+					// non-fatal
+				}
+			};
+			next.connect();
+			try {
+				localStorage.setItem(nameKey, name);
+			} catch {
+				// storage unavailable (private mode) — non-fatal
+			}
+			credsRef.current = { link, name };
+			hostRef.current = null;
+			clientRef.current = next;
+			setConnectError(null);
+			setClient(prev => {
+				prev?.close();
+				return next;
+			});
+		},
+		[stageConnectMorph, nameKey],
+	);
+
+	/** Host mode: the serving daemon's own session (compat shell). No collab
+	 *  link and no E2E — the daemon's WS is loopback and token-gated. */
+	const connectHost = useCallback(
+		(wsUrl: string, token?: string): void => {
+			++generationRef.current;
+			autoRestoreRef.current = true;
+			const next = new HostClient(wsUrl, token);
+			next.connect();
+			hostRef.current = { wsUrl, token };
+			credsRef.current = null;
+			setConnectError(null);
+			stageConnectMorph();
+			clientRef.current = next;
+			setClient(prev => {
+				prev?.close();
+				return next;
+			});
+		},
+		[stageConnectMorph],
+	);
+
+	const leave = useCallback((): void => {
+		++generationRef.current;
+		autoRestoreRef.current = false;
+		clientRef.current = null;
+		setClient(prev => {
+			prev?.close();
+			return null;
+		});
+		hostRef.current = null;
+		credsRef.current = null;
+		history.replaceState(null, "", window.location.pathname + window.location.search);
+	}, []);
+
+	const rejoin = useCallback((): void => {
+		const host = hostRef.current;
+		if (host) {
+			connectHost(host.wsUrl, host.token);
+			return;
+		}
+		const creds = credsRef.current;
+		if (creds) connect(creds.link, creds.name);
+	}, [connect, connectHost]);
+
+	return {
+		client,
+		connectError,
+		connect,
+		connectHost,
+		leave,
+		rejoin,
+		refs: {
+			client: clientRef,
+			creds: credsRef,
+			host: hostRef,
+			autoRestore: autoRestoreRef,
+			generation: generationRef,
+		},
+	};
+}

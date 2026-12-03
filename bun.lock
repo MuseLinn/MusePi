@@ -74,6 +74,7 @@
         "@tiptap/pm": "^3",
         "@tiptap/react": "^3",
         "@tiptap/starter-kit": "^3",
+        "animejs": "catalog:",
         "chroma-js": "^3.2.0",
         "docx": "^9.15.0",
         "electron-updater": "6.4.1",
@@ -144,6 +145,7 @@
       "devDependencies": {
         "@capacitor/android": "^8.4.1",
         "@capacitor/cli": "^8.4.1",
+        "@types/node": "24.13.3",
       },
     },
     "packages/agent": {
@@ -755,13 +757,6 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
-    "packages/coding-agent/src/plugins/style/session-info-resources": {
-      "name": "musepi-session-info-resources",
-      "version": "0.7.9",
-      "peerDependencies": {
-        "@musepi/pi-coding-agent": "workspace:*",
-      },
-    },
     "packages/coding-agent/src/plugins/style/stats-pills": {
       "name": "musepi-stats-pills",
       "version": "0.7.9",
@@ -1167,6 +1162,7 @@
     "@types/react-dom": "^19.3.0",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@xterm/headless": "^6.0.0",
+    "animejs": "3.2.2",
     "arktype": "2.2.3",
     "chalk": "4.1.2",
     "chart.js": "^4.5.1",
@@ -2579,6 +2575,8 @@
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 
+    "animejs": ["animejs@3.2.2", "", {}, "sha512-Ao95qWLpDPXXM+WrmwcKbl6uNlC5tjnowlaRYtuVDHHoygjtIPfDUoK9NthrlZsQSKjZXlmji2TrBUAVbiH0LQ=="],
+
     "ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 
     "ansi-styles": ["ansi-styles@4.3.0", "", { "dependencies": { "color-convert": "^2.0.1" } }, "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg=="],
@@ -3556,8 +3554,6 @@
     "musepi-product-skills": ["musepi-product-skills@workspace:packages/coding-agent/src/plugins/prompt/product-skills"],
 
     "musepi-prompt-suggestion": ["musepi-prompt-suggestion@workspace:packages/coding-agent/src/plugins/interaction/prompt-suggestion"],
-
-    "musepi-session-info-resources": ["musepi-session-info-resources@workspace:packages/coding-agent/src/plugins/style/session-info-resources"],
 
     "musepi-shell-seats": ["musepi-shell-seats@workspace:packages/coding-agent/src/plugins/runtime/shell-seats"],
 

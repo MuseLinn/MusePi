@@ -30,6 +30,7 @@ import {
 } from "../../hindsight";
 import { t } from "../../i18n/index.js";
 import { resolveMemoryBackend } from "../../memory-backend";
+import { memoryDirectoryFor } from "../../memory-backend/memory-directory";
 import { BashExecutionComponent } from "../../modes/components/bash-execution";
 import { BorderedLoader } from "../../modes/components/bordered-loader";
 import { DynamicBorder } from "../../modes/components/dynamic-border";
@@ -636,7 +637,7 @@ export class CommandController {
 		if (action === "view") {
 			const payload = await backend.buildDeveloperInstructions(
 				agentDir,
-				this.ctx.sessionManager.getCwd(),
+				memoryDirectoryFor(this.ctx.sessionManager.getCwd(), this.ctx.session?.getMemoryScope()),
 				this.ctx.settings,
 				this.ctx.session,
 			);

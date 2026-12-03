@@ -1,5 +1,5 @@
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
-import { isNativeShell } from "./capacitor";
+import { isHarmonyShell, isNativeShell } from "./capacitor";
 
 /**
  * Secure storage for collab credentials (room links carry the E2E key).
@@ -35,6 +35,28 @@ async function withTimeout<T>(operation: Promise<T>, fallback: T): Promise<T> {
 	}
 }
 
+/**
+ * HarmonyOS credential backend.
+ *
+ * The ArkTS shell exposes `putCredential`/`getCredential`/`deleteCredential`
+ * on `harmonyNative`, backed by the system Asset Store. Before this existed
+ * the HarmonyOS shell matched neither branch above — `isNativeShell()` is a
+ * Capacitor question — so every room link (and the E2E key in it) landed in
+ * plaintext localStorage.
+ */
+type HarmonyCredentialStore = {
+	putCredential(key: string, secret: string): Promise<boolean>;
+	getCredential(key: string): Promise<string | null>;
+	deleteCredential(key: string): Promise<boolean>;
+};
+
+function harmonyStore(): HarmonyCredentialStore | null {
+	if (!isHarmonyShell()) return null;
+	const native = (window as { harmonyNative?: Partial<HarmonyCredentialStore> }).harmonyNative;
+	if (!native?.putCredential || !native.getCredential || !native.deleteCredential) return null;
+	return native as HarmonyCredentialStore;
+}
+
 function nativeStore(): NativeSecureStorage | null {
 	if (!isNativeShell()) return null;
 	const native = SecureStorage as unknown as NativeSecureStorage;
@@ -55,6 +77,8 @@ function nativeStore(): NativeSecureStorage | null {
 /** Read a credential: secure store first, then the localStorage mirror. */
 export async function secureGet(key: string): Promise<string | null> {
 	const mirror = localStorage.getItem(key);
+	const harmony = harmonyStore();
+	if (harmony) return (await withTimeout(harmony.getCredential(key), null)) ?? mirror;
 	const store = nativeStore();
 	if (!store) return mirror;
 	const { data } = await withTimeout(store.internalGetItem({ prefixedKey: PREFIX + key, sync: false }), {
@@ -67,6 +91,20 @@ export async function secureGet(key: string): Promise<string | null> {
  *  callers with `{mirror:false}` fail closed when the OS store is unavailable. */
 export async function secureSet(key: string, value: string, options: { mirror?: boolean } = {}): Promise<boolean> {
 	const mirror = options.mirror ?? true;
+	const harmony = harmonyStore();
+	if (harmony) {
+		const stored = await withTimeout(harmony.putCredential(key, value), false);
+		// Same rule as the Capacitor branch: a caller that opted out of the
+		// mirror must not be left with a plaintext copy when the OS write
+		// failed, and must not keep one when it succeeded.
+		if (stored) {
+			if (!mirror) localStorage.removeItem(key);
+			return true;
+		}
+		if (!mirror) return false;
+		localStorage.setItem(key, value);
+		return true;
+	}
 	const native = isNativeShell();
 	if (!native || mirror) localStorage.setItem(key, value);
 	const store = nativeStore();
@@ -89,6 +127,11 @@ export async function secureSet(key: string, value: string, options: { mirror?: 
 /** Forget a credential (both layers). */
 export async function secureRemove(key: string): Promise<void> {
 	localStorage.removeItem(key);
+	const harmony = harmonyStore();
+	if (harmony) {
+		await withTimeout(harmony.deleteCredential(key), false);
+		return;
+	}
 	const store = nativeStore();
 	if (!store) return;
 	await withTimeout(store.internalRemoveItem({ prefixedKey: PREFIX + key, sync: false }), { success: false });

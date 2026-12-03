@@ -23,6 +23,10 @@ export interface MnemopiBackendConfig {
 	retainBank?: string;
 	recallBanks?: readonly string[];
 	scoping?: MnemopiScoping;
+	/** The bank belongs to an identity (a bot, a room) rather than to a folder.
+	 *  Such a session always keeps the shared bank open as a write target, so
+	 *  `retain scope: global` reaches the team layer. */
+	ownerScoped?: boolean;
 	autoRecall: boolean;
 	autoRetain: boolean;
 	polyphonicRecall: boolean;
@@ -41,14 +45,21 @@ export interface MnemopiBackendConfig {
 	llmModel?: string;
 }
 
-export function loadMnemopiConfig(settings: Settings, agentDir: string): MnemopiBackendConfig {
+export function loadMnemopiConfig(settings: Settings, agentDir: string, memoryScope?: string): MnemopiBackendConfig {
 	const configuredDbPath = readMnemopiString(settings, "mnemopi.dbPath");
 	const cwd = settings.getCwd();
 	const scoping = readMnemopiString(settings, "mnemopi.scoping") as MnemopiScoping;
 	const dbPath = configuredDbPath?.trim()
 		? configuredDbPath
 		: path.join(getMemoriesDir(agentDir), "mnemopi", "mnemopi.db");
-	const scope = computeMnemopiBankScope(readMnemopiString(settings, "mnemopi.bank"), cwd, scoping);
+	// An owner scope outranks the folder: a bot's memory is the bot's, so a bot
+	// whose workspace points at a real project must not answer from that
+	// project's store, and two bots sharing a folder must not answer from each
+	// other's. The shared bank stays in the recall set, which is the team layer
+	// every scope can read.
+	const scope = memoryScope?.trim()
+		? ownerBankScope(memoryScope.trim(), readMnemopiString(settings, "mnemopi.bank"))
+		: computeMnemopiBankScope(readMnemopiString(settings, "mnemopi.bank"), cwd, scoping);
 	const recallBanks =
 		scoping === "global" ? scope.recallBanks : extendRecallWithLegacyBanks(scope.recallBanks, dbPath, cwd);
 	const llmMode = readMnemopiString(settings, "mnemopi.llmMode") as MnemopiLlmMode;
@@ -71,6 +82,7 @@ export function loadMnemopiConfig(settings: Settings, agentDir: string): Mnemopi
 		retainBank: scope.retainBank,
 		recallBanks,
 		scoping,
+		...(memoryScope?.trim() ? { ownerScoped: true } : {}),
 		autoRecall: readMnemopiBool(settings, "mnemopi.autoRecall"),
 		autoRetain: readMnemopiBool(settings, "mnemopi.autoRetain"),
 		polyphonicRecall: readMnemopiBool(settings, "mnemopi.polyphonicRecall"),
@@ -163,6 +175,41 @@ export function computeMnemopiBankScope(
 
 function sharedBank(configured: string | undefined): string {
 	return sanitizeBankName(configured) ?? DEFAULT_SHARED_BANK;
+}
+
+/**
+ * The bank scope for a session owned by an identity (a bot, a room).
+ *
+ * The owner outranks the folder here for the same reason the session header
+ * keeps `owner` off `cwd`: a bot's workspace may be one of the person's real
+ * projects, and its memory is still the bot's. Recall also reads the shared
+ * bank — the team layer, where a fact explicitly marked for everyone lives —
+ * and nothing else: two bots must not read each other's memories by accident.
+ *
+ * The id is hashed rather than used verbatim so a bot named in a language with
+ * separators cannot mint a bank id that collides with a folder-derived one.
+ */
+export function ownerBankScope(
+	owner: string,
+	configuredShared?: string,
+): {
+	baseBank: string;
+	bank: string;
+	globalBank: string;
+	retainBank: string;
+	recallBanks: string[];
+} {
+	const globalBank = sharedBank(configuredShared);
+	// The `owner-` prefix keeps this namespace apart from the folder-derived
+	// `project-…` banks, so an identity can never collide with a directory.
+	const bank = sanitizeBankName(`owner-${owner}`) ?? globalBank;
+	return {
+		baseBank: globalBank,
+		bank,
+		globalBank,
+		retainBank: bank,
+		recallBanks: bank === globalBank ? [bank] : [bank, globalBank],
+	};
 }
 
 /**

@@ -1,0 +1,365 @@
+---
+layout: default
+title: Bot lane
+status: living
+summary: The bot session lane — identity directory, workspace rules, the one-conversation-per-bot contract, and how hosts and guests read it.
+scope:
+  - packages/coding-agent/src/bots
+  - packages/coding-agent/src/daemon/services/bot-service.ts
+  - packages/coding-agent/src/daemon/session-host.ts
+  - packages/coding-agent/src/daemon/session-list-kind.ts
+  - packages/wire/src/index.ts
+  - apps/desktop/src/plugins/bot-lane
+---
+
+# Bot lane
+
+English | [中文](bot-lane.zh-CN.md)
+
+A session lane answers "what kind of session is this, and whose is it". MusePi has two: **coding** is a working directory's session, grouped with the other sessions of that directory; **bot** belongs to a named identity that keeps one continuous conversation in a workspace of its own. A bot session never joins a project group, even when its workspace is a project directory.
+
+The lane is recorded by the daemon, not inferred by clients. `session.list` and the collab `workspace` frame both report it in the same two fields, so the desktop shell and the guest clients agree without each one re-deriving it.
+
+## The two lanes
+
+| | Coding | Bot |
+| --- | --- | --- |
+| Session `kind` | `coding` | `bot` |
+| Session `owner` | `{ kind: "project", id: <cwd> }` | `{ kind: "bot", id: <botId> }` |
+| `agentRole.id` | `coder` (task children: `subagent`; advisor records: `advisor`) | `bot`, with the bot's name |
+| Session list | Grouped by project and time | The bot's own row; never in a project group |
+| New session | A first-class action | Does not exist; the bot's existing session is reused |
+| Tool cards in the transcript | Per `display.hideToolActivity` (shown by default) | Hidden by default; a failed call always shows |
+| Working directory | The caller's `cwd` | The identity's workspace |
+
+Both fields are absent on older sessions and absent from an older host's frames. `kind` absent reads as `coding`; `owner` absent reads as the project owner of the row's `cwd`. Nothing is migrated: readers always resolve an answer, writers only write real values.
+
+## A bot's identity
+
+A bot is a directory under the agent data dir:
+
+```
+<agentDir>/bots/<id>/
+  bot.json        machine fields
+  IDENTITY.md     name, self-reference, tone
+  SOUL.md         boundaries and style
+  USER.md         the user it serves
+```
+
+`<agentDir>` is the agent data directory (`~/<PI_CONFIG_DIR or .musepi>/agent`; `PI_CODING_AGENT_DIR` overrides it outright). The directory name is the identity — every read and write goes through the requested id, and the `id` inside `bot.json` is a copy. An id is one path segment of `A-Za-z0-9._-` and may not start with a dot, so an id can never point outside `bots/`.
+
+`bot.json` carries `id` and `name`, plus the optional `avatar`, `color`, `preset`, `model` and `workspace`. `model` uses the same `provider/id:effort` spelling as a session's own model field. The three markdown files are read one at a time and a missing file reads as an empty string, so editing one never disturbs the others.
+
+`preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `avatar` or `color` (it does apply `preset` and `workspace`, which the session needs to exist at all). The three persona markdown files ARE assembled: a bot session appends them to its system prompt as one section, `SOUL` then `USER` then `IDENTITY`, after the desktop interface note. A blank file contributes no heading, and a persona that cannot be read contributes nothing rather than failing the session.
+
+### Writing an identity
+
+`bot.upsert` **replaces the whole identity**. It writes exactly the fields it is handed, so a call that omits `preset`, `model` or `workspace` clears them. There is no field-level patch: a patch cannot express "clear this one", and every omitted field would need a default decided in one more place that knows the identity's shape. A caller changing one field reads the identity with `bot.get` first and sends it back whole.
+
+The service validates before writing: the id and a non-blank `name`, the same string-only optional fields the store reads back, and a `workspace` the create path would accept — a bot that could never start its session is never minted.
+
+`bot.delete` removes the identity directory and the bot's own session, then stops. The workspace is **left alone**: it may be a real project directory, and the default `<botWorkspaceRoot>/<id>` holds exactly the files the bot was told to keep. A running turn is not torn down — the host's own teardown refuses a streaming session, so a delete during a turn leaves the identity and its session intact. Deleting an unknown id answers `{ ok: false }` instead of failing.
+
+## A bot's workspace
+
+The workspace is separate from the identity. A bot that worked inside its own identity directory could rewrite `bot.json`, its preset and its tool permissions.
+
+- **Root**: `MUSEPI_BOT_WORKSPACE` when set to a non-blank value, otherwise `<agentDir>/workspace`.
+- **Default directory**: `<root>/<id>`, created by the session-create path. Resolution alone never creates it.
+- **Explicit directory**: `bot.json.workspace` may point anywhere, including a project directory. It must be an absolute path and it must already exist; a relative path or a missing folder is a request error, not a fallback to the default.
+- **Refusals**: a path inside `<agentDir>/bots`, or inside `<agentDir>` but outside the workspace root. Both are refused with the offending path named, because the identity tree is the one place a bot must never write, and the agent data dir otherwise holds the preset and tool configuration the bot runs with.
+
+`bot.upsert` applies the same resolver at write time, so a workspace the create path would refuse cannot be stored either.
+
+## One conversation per bot
+
+`session.create { botId }` is idempotent for a bot: when a session already carries `owner: { kind: "bot", id }`, the call returns that session's id instead of creating a second one. The owner marking is the only criterion — a project session that happens to run in the same directory is not the bot's.
+
+The identity owns everything the caller could otherwise override:
+
+- an unknown `botId` fails before anything is created;
+- `cwd` is refused, because it could put the bot inside its own identity directory;
+- `additionalDirectories` is refused rather than silently dropped, because it would add a root to the workspace the identity owns;
+- an `agentPreset` that disagrees with the identity's `preset` is refused; an empty bot preset counts as absent, so the caller's preset stands.
+
+Two concurrent creates for the same bot share one in-flight promise, so a double click cannot mint two sessions. A later `session.create { botId }` after the session was closed returns the persisted session, not a new one.
+
+## Listing and grouping
+
+`session.list` rows carry `kind`, `owner` and `agentRole`. The bot's readable name is resolved **daemon-side** at listing time from `bot.json` behind a 3 s name cache, so a client never reads the store itself and a renamed bot shows its new name within the cache window plus one list refresh. A row whose name cannot be read keeps the lane and drops only the name.
+
+A row counts as a bot row only when `kind` and `owner.kind` agree. A half-marked row (one of the two saying `bot`) is reported as a coding row with the `coder` role rather than guessed at.
+
+Rows whose `owner.kind` is `bot` are excluded from project grouping and from the implicit-project backfill that turns known session directories into projects. A bot pointed at a project directory therefore does not appear inside that project, and its workspace does not become a project of its own.
+
+## The transcript's lane
+
+A bot conversation reads as a chat, not as a run log, so its tool steps are hidden by default — the opposite of the workbench, whose tool calls ARE the work. The lane's switch is `display.hideToolActivity.bot` (Appearance → Display, beside the workbench's own), defaulting to hidden; turning it off shows the steps for anyone who wants to follow what the bot did.
+
+A failed call is shown either way. That rule lives in `toolRowHidden` and is not a preference: hiding a failure turns a broken step into silence, which is exactly the fact a person needs.
+
+
+
+`Transcript` takes `lane?: "workbench" | "bot"` (default `workbench`); the host passes `toolLaneOf(agentRole)` from the row it is rendering. The two lanes answer the tool-activity question differently, because a coding session's tool calls are its content while a bot's are its process:
+
+- the bot lane hides tool call cards by default, even when the workbench shows them;
+- the lane reads its own preference, `hideBotToolActivity`, which is unset in every shipped profile: nothing in settings exposes it yet, so the default stands and a bot transcript hides tool cards;
+- a failed call is never hidden — hiding it would turn a broken step into silence;
+- with cards hidden, consecutive rows are not summarized either, since a summary line would be the only trace left and would read as a missing card.
+
+## Bot RPC
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `bot.list` | `{}` | `BotIdentity[]`, sorted by id |
+| `bot.get` | `{ id }` | `BotIdentity \| null` |
+| `bot.upsert` | one `BotIdentity`-shaped object | `{ ok: true }` |
+| `bot.flags` | `{ id, pinned?, main?, hidden? }` | `{ ok: true, pinned, main, hidden }` |
+| `bot.persona` | `{ id }` | `{ identity, soul, user }` |
+| `bot.personaWrite` | `{ id, part, text }` | `{ ok: true }` |
+| `bot.delete` | `{ id }` | `{ ok: boolean }` |
+
+`bot.flags` is its own route rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the gestures never interact. All three marks share one route because they are three fields of one `bot.json` — a route per flag would have each write read the other two's older value and overwrite it. Every field is optional and an omitted one is left alone.
+
+`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
+
+`main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
+
+`hidden` keeps a bot out of the lane's list **without deleting anything**: the identity, its conversation and its workspace stay, `bot.list` still returns it, and the search still finds it. A hidden surfaced as a delete would be a lie, and the reference says so in the switch's own hint. The main bot cannot be hidden — it is how the lane opens — and promoting a hidden bot un-hides it in the same write, because "default entry" and "put away in the list" are contradictory facts. All three marks survive an identity write: `bot.upsert` replaces the record's own fields, so it carries the stored `pinned`, `main` and `hidden` over rather than clearing them. Editing a bot's name, model or folder must not silently un-hide it, which would put it back in a list the person had deliberately shortened.
+
+The service broadcasts nothing. A surface that shows the bot list polls it, and the lane's one cross-cutting read — the name on `session.list` rows — reads the store on its own cache.
+
+## Choosing who answers
+
+Four rules decide which member answers a line, and only the fourth needs anything beyond the room's own members:
+
+- **A named bot** answers a line that addresses it.
+- **Everyone** takes a turn, in member order.
+- **Only when mentioned** keeps the room silent otherwise.
+- **Let a model decide** asks a decision service; with no usable answer the room falls back to the chosen bot rather than stalling.
+
+The four rules are one segmented row with a single line under it describing the rule that is actually chosen — the reference's shape. Four rows each carrying their own sentence spent eight lines explaining three rules nobody had picked, which is the density problem a settings pane has to avoid: a person scanning for one setting should not have to read the others.
+
+The decision service is configured by two model-tab settings under the **Groups** heading, and either one alone is enough:
+
+| Setting | Meaning |
+| --- | --- |
+| `groups.deciderModel` | A `provider/id` the app can already talk to. Empty means "ask the endpoint instead". |
+| `groups.deciderEndpoint` | A gateway speaking JEV `/systemone` or OpenAI `/decisions`. Its key comes from `MUSEPI_DECIDER_KEY`, because a credential does not belong in a plain-text settings file. |
+
+The endpoint wins when both are set, because whoever configured a gateway on that machine expects it to be used rather than whatever the shell happened to export. Setting neither is a valid state: `auto` then falls back immediately, and the three deterministic rules never consult either.
+
+## Message layout
+
+Appearance → Messages carries four settings, matching the reference: **layout** (bubble or flat), **bubble width**, **text width** when flat, and **show thinking**. A bot or room conversation starts on bubble — several voices in one timeline need their own shape to be told apart — while the workbench keeps flat, which is what it always drew.
+
+The setting is about the **model's** reply, not the person's: what the person typed stays a bubble in both layouts, because that is their own line of speech and re-spacing the answers should not change it.
+
+The layout reaches the transcript as a `data-message-layout` attribute and a `--message-w` custom property on the transcript root, not as a prop on every row: the rows are memoized and virtualized, so a width change should restyle the column rather than remount every message body. The cap sits on the **message**, so the avatar track keeps its width in both layouts.
+
+## Groups
+
+A group is a set of bots sharing one timeline — not a bot with extra members. Each member keeps its own session, so its persona, model and working folder stay its own; the room holds the one conversation everyone reads.
+
+`SessionKind` gains `"group"`, and `owner` names the room, so a room's timeline is found by the same owner rule as a bot's (`groups/session-lookup.ts` — one lookup for both, because they ask the same question). A room has one workspace of its own, `<agentDir>/workspace/<id>`; putting the shared transcript inside a member's folder would file it under that member.
+
+### Speaking in a room
+
+`group.send` runs a turn: the person's line is written to the room's timeline first, then the routed member (or members) take a turn **in their own session** and their replies are written back. That is the whole point of the design — a member answers in its own voice, with its own model, tools and folder, and the room holds what everyone read.
+
+Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
+
+### Persisting a room's lines
+
+A room line is written twice, on purpose: `sendCustomMessage` puts it in the SDK's own session file (so the room survives a restart and the transcript can be resumed), and a `message_start` event with a custom-role body puts it in the daemon's view store (so a client sees it). The second is not redundant — the view store is written from the event stream, and a custom message emits none.
+
+`message_start` rather than `custom_message`: `MaterializedView.apply` has no `custom_message` branch and silently falls through `default: break`. Entry ids come from a counter, not `Date.now()`, because a person's line and the answering member's land in the same millisecond and the view keys entries by id.
+
+### Room settings
+
+A room's name, its shared notice and its answering rule are editable after creation, from the row's menu — in a **right pane**, not a dialog. Both references present room settings beside the conversation (OpenMausBot's `RoomPanel`, DS Bot's 320px details pane), and the shape is the point: settings you glance at and change while the room is still on screen. A modal covers the thing being configured and makes every field a round trip.
+
+The pane opens with the room's hero — the members' faces, the name, the member count — then its fields as cards, one per block, each titled by its own label. The four answering rules are one segmented row with the chosen rule's sentence under it, not four rows of label-plus-explanation. The notice is the room's one shared instruction — every member reads it before speaking — which is why it is not folded into any member's persona.
+
+Saving reads the room first and writes the whole identity, because `group.upsert` replaces the record: a write projected from the form's fields would clear `memberIds`, and a room without members cannot route at all. The two rules that name a bot (`member`, `auto`) take a picker over the room's own members rather than a text field — the daemon refuses an id outside the room, and typing one only produces that refusal.
+
+### Membership
+
+The settings pane also manages who is in the room, right after the hero — the room IS who is in it, so that is the first thing to change. Two rules:
+
+- **A member is also a way into its own conversation.** Each row carries a chat action, revealed on hover or keyboard focus like the lane's row verbs, so the roster still reads as a form. It is offered only for a bot that still exists — a stale member can be removed but not opened, because there is no conversation behind it.
+- **A current member the roster no longer lists is still shown.** A deleted or stale bot that is still a member must stay removable; dropping it from the list would leave the room holding it forever.
+- **A tick is a draft, not a write.** Membership commits with Save, so the room never sits in a zero-member state — a room with no members cannot route at all.
+
+Saving re-derives a `member` responder whose bot was just removed, so the file never carries a pointer at someone who left.
+
+### A room's faces
+
+A room's header capsule shows its members as a face stack, and the member count decides the arrangement: one face at full size, two side by side, three in a fan with the middle one raised, and four or more as `3 + N`. The badge is not a fallback — four 22px faces in a 40px slot are three pixels each and carry no identity, where `+5` is information.
+
+The rule lives in `faceLayoutFor` beside the component, not in CSS, because it is a design decision that should be assertable without a DOM. In a private chat each face is also a link to that bot's own conversation — and its name says so ("Open the chat with …"), because a button labelled only with a name tells the reader nothing about what pressing it does, and that face is the way back to either bot; in a group the faces are decoration, since a group is not a shortcut to any one member.
+
+**Inside the timeline**, each line says who said it: the speaker's name above the body, with that bot's own face beside it. The daemon has always written `speakerKind`, `botId` and the name into the entry's `details`; the transcript reads them back through `roomSpeakerOf`, which is a plain function so the shape can be tested without building a transcript. The person's own line keeps the accent and draws no face — there is no roster entry to draw, and a generic silhouette would read as a third bot.
+
+### Direct messages
+
+A DM is not a separate entity: it is a room with exactly two members and `dm: true`. `group.upsert` refuses a `dm` flag on any other member count, because a two-person chat with three people is a mislabelled group. Routing in a DM is fixed — the other member answers, and `@`-mentions or rules would only be ways to get it wrong — so a direct chat needs no rule and no decider at all.
+
+**Where it starts.** A private chat is opened from inside a bot's own conversation, not from the lane: the lane lists the fleet, and a two-person chat is not a fleet member. The entry is a button beside the bot's identity capsule that offers the other bots; picking one finds or creates the pair's room and opens its timeline. The room id is derived from the two bot ids in sorted order (`dm-<a>-<b>`), so the same pair lands on one timeline whichever side starts it — a private chat that split in two would not be private. The daemon stores the pair in that same sorted order rather than the initiator's: a two-person room answers the person's own message with its FIRST member, so an initiator-ordered pair would give one chat two different default responders depending on which end created it. A private chat also has no responder rule to choose — routing settles it before any rule is read — so its settings pane shows that sentence instead of the segmented control, which would otherwise store a value nothing ever consults.
+
+The lane therefore lists rooms but filters out `dm` ones. That is the one place a room is deliberately invisible: it belongs to the pair's conversation, which is where it is offered.
+
+### Who answers
+
+`group.route` decides, in this order:
+
+1. **@ in the text** — one name answers; several names, or `@所有人`/`@everyone`, means the whole room.
+2. **The room's rule** — `member` (one bot), `everyone`, `mentions` (only when named), or `auto`.
+
+`auto` is the only rule that needs a decision service: it asks "who should answer this" and gets a member id back. The other three are pure functions, so a room is fully usable with no decision service configured. When `auto` has no usable answer — no service, a timeout, a throw, or an id that is not a member — it falls back to `fallbackBotId`, then to the first member. A room never stalls waiting for a decision.
+
+A stored responder that points at someone who has since left the room is re-resolved on read (`responderOf`), so removing a member cannot leave a room ruled by a bot that is not in it.
+
+### The decision service
+
+A gateway can be configured in settings (`groups.deciderEndpoint`) or on the environment (`MUSEPI_DECIDER_URL`); the settings value wins, because a person who set it on that screen expects this machine to use it rather than whatever the shell exported. `MUSEPI_DECIDER_KEY` supplies the credential either way — a secret does not belong in a plain-text settings file — and `MUSEPI_DECIDER_API` selects `systemone` (Jev's own body) or `decisions` (OpenAI Decisions). A key is never sent over plain `http` to a remote host; loopback `http` is allowed, because the key never leaves the machine.
+
+A plain model can decide too, and that is the path most rooms take: `groups.deciderModel` names one, and with it empty the room's own model is asked instead. It is one constrained `completeSimple` call — "reply with one member id and nothing else" — which costs nothing extra because it runs through the provider stack the app already uses. Any model that reads the room's language can route, so `auto` works on a fresh install with no gateway configured.
+
+The gateway is used when it is configured, because it is faster and returns calibrated probabilities; the model is the fallback that makes `auto` usable out of the box. Neither is part of `KnownApi`: every entry there is a streaming chat protocol that produces messages, while a decider answers a question. Wiring it in as a chat model would put an entry in the model picker that cannot hold a conversation.
+
+### Group RPC
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `group.list` | `{}` | `GroupListView[]` (identity + resolved members + session + activity) |
+| `group.get` | `{ id }` | `GroupIdentity \| null` |
+| `group.upsert` | one `GroupIdentity`-shaped object | `{ ok: true }` |
+| `group.delete` | `{ id }` | `{ ok: boolean }` |
+| `group.route` | `{ id, text, picked? }` | `RouteResult` |
+| `group.send` | `{ id, text, picked? }` | `{ spoke, failed, skipped? }` |
+
+`group.upsert` replaces the whole identity, like `bot.upsert`. It refuses a member that is not a bot (a room pointing at a ghost can never route), a room with no members, and a responder that is not a member.
+
+## The room's shared to-do list
+
+A room can carry a list of items: `GroupIdentity.todos`, one array of `{ id, text, done?, createdAt }`. It belongs to the **room**, not to a member — members work in their own sessions and only the room's timeline is shared, so a list stored in a member's folder would be one bot's private notes wearing the room's name.
+
+The roster names who is talking right now beside the member, because the settings pane is the one place that shows the whole room and a person reading it wants to know what it is doing, not only who is in it.
+
+Every change goes through one route, `group.todo`, with an action: `add`, `check`, `remove`, `clear`. One route rather than four because all of them rewrite the same record; four would each read the list before the previous write landed and drop items under two fast clicks. `check` carries an explicit `done` rather than toggling, so two panes showing the same row can each say what they saw. `clear` drops completed items only — a bulk delete is not a gesture a list this small needs — and `remove` of an item that is already gone is an answer, not an error.
+
+Every block in the room's settings pane is its own card — members, name, notice, who answers, shared to-do, routines, visibility — with the block's label as the card's title. The reference groups its pane the same way, and the reason is scanability rather than decoration: eight labelled rows in one column read as a single long form, and a person looking for one setting has to read the others to find its edges.
+
+The list is edited in the room's settings pane, beside the notice and the answering rule: it is one of the room's facts, and a list you consult while talking has to stay on screen. Open items sort first and completed ones go last, struck through rather than hidden, so a mistaken tick is visible and reversible. Because ticking MOVES a row, the row is named for the view transition before the list changes: the browser carries it to its new place instead of teleporting it, using the same shared-element machinery the pin gesture uses. The row is found by attribute, not by a selector built from its id — ids live in a file a person can hand-edit, and a quote in one would make an interpolated selector throw.
+
+## The room's routines
+
+A room's settings pane lists the scheduled tasks of its **members**. Membership decides, not the folder a task stores: a bot's routine belongs to the bot, and a bot may work in a real project folder that other bots share, so a folder match would claim tasks that are not this room's. A task with no owner belongs to no room — it is a plain scheduled session.
+
+The same list appears in a bot's settings, showing only that bot's routines — the reference's schedule summary. Both surfaces render one component (`routines.tsx`); they differ only in how the set is chosen, so the paused state and the time format cannot drift between them, and so does the ability to pause and run: both can act directly, which is why neither sends the person somewhere else for the same switch.
+
+Editing a routine — its schedule, prompt and target — stays in the task centre: a second editor over one record is how two surfaces start disagreeing about what is in it. Pausing and running now are not editing, though, and both are one click away from a list this screen already draws, so the room's pane offers them per row (`cron.toggle` and `cron.runNow`, the same routes the task centre uses). Sending the person to another destination to flip a switch they can see here is the trip that makes them stop using either place. A paused routine stays listed and recedes rather than disappearing: it still belongs to the room, it just will not fire.
+
+## The desktop lane
+
+The bundled `bot-lane` plugin contributes the `bot` destination (`panelId: "bot"`, label key `rail bots`) and the `sidebar.panel.bot` slot. Its panel lists the bots, keeps one selected, opens a bot's conversation (`session.create { botId }`), renames it (`bot.get` then `bot.upsert` with the whole identity), pins it and marks it main. The list is polled every 15 s because the daemon announces nothing. See `docs/extensions-dev.md` for how a plugin contributes a destination at all.
+
+The list is drawn the way the reference clients draw theirs:
+
+- **Tiles above the list hold the bots a person reaches for.** The main bot comes first with a crowned badge on its face; the pinned ones follow, carrying no badge at all — being in this row already IS the pin, so a star on every tile would repeat the row and make four faces look equally important. A bot that is both appears once, as the main tile.
+- **The tile row is the pinned zone.** Dragging a row into it pins; dragging a tile out of it, onto the list, unpins. While such a drop is in flight the dragged bot previews itself in the tile row, in the box it will take — with its own face and name, and no badge it does not have yet.
+- **One list, one shape.** A room row and a bot row are the same object to the eye: same height, same text size, and the name starting on the same x. That costs a constraint — a room's member faces share the 32px slot a bot's single face takes, so the first face fills it and the rest tuck behind — and it buys the thing that matters, which is that a room does not read as a heading over the bots.
+- **A row carries one `…` trigger, not a bank of buttons.** The actions — pin, set as main, hide, settings, duplicate, rename, delete — live in the host's floating menu, which right-click reaches too, ordered placement first, then identity, then the destructive one after a separator. The references keep a bot row free of buttons; four inline verbs made a two-line row read as a toolbar.
+- **The menu is the keyboard route to the same states as dragging**, so nothing is reachable only by gesture.
+- **Tiles are a column grid whose column count is the tile count, capped at three.** A short row shrinks to its own width and centres, so one pinned bot sits in the middle rather than hugging the left edge; a fourth tile still starts under the first column, because the count never exceeds three. A wrapped flex row centred each line independently, and a fixed three-column grid left a lone tile in column one.
+- **A bot's face moves, it does not fade.** Pinning a bot, unpinning it, and promoting it to main all carry the bot between the tile row and the list, so all three go through one shared-element transition keyed on the face. That key is attached to every face for its whole life rather than only during the gesture: `withViewTransition` snapshots the old state after the name is set, and a face looked up at that moment is the one about to be unmounted — the new position has no element yet, so the browser had nothing to pair and the whole move read as a fade. Tiles and rows are mutually exclusive, so each bot has exactly one face on screen and the name never collides.
+- **A bot's face is the state-aware avatar the chat uses** (`AgentAvatar`, a shared host module so the plugin draws the same component the shell does), not a second generator. Its expression follows the bot's state — working while a turn runs, listening otherwise, which cycles a slow wave / scan / shape instead of holding one frozen frame — and that is the reference clients' behaviour. The sizes are the engine's own tuned presets (32 in a row, 64 on a tile) rather than arbitrary numbers: a size the engine has no profile for falls back to the 32 design and the dot grid reads small. Under the default orb preset every bot renders the same sphere, so identity rests on the name beside it; the seeded presets (Aora, punk) keep distinct faces per id.
+- **The search field covers rooms as well as bots**, and appears whenever the lane holds more than one entry of either kind. Counting only bots hid it exactly when the list was long — one bot beside several rooms is a list worth narrowing.
+- **A row's second line is what the bot is doing, else what it is FOR.** `bot.list` carries a `purpose` taken from the first line of the bot's identity note (trimmed, capped at 120 characters). A bot that has never spoken used to read "no messages yet" — a placeholder where the person's own sentence belongs — so the row falls back to the purpose, and the search matches it: "which bot keeps the release notes" finds the one that says so, whether or not it has spoken.
+- **A dot marks a reply this client has not looked at**, on a bot's row and on a room's alike. Unread is a fact about the READER, not about the bot, so it lives on the client (`musepi-bot-seen:<id>`, the last time that client opened the bot): the same bot can be read on the phone and still be new on the desktop, and that is correct rather than a disagreement. Opening the bot marks it read — after the conversation is actually open, not before the call that opens it: a refused open must leave the dot, because nothing was read. The dot clears on that gesture rather than on the next poll, so it does not linger after the click. A bot that has never spoken has no dot — there is nothing to have missed. Bots and rooms use separate key prefixes: an id can be both in principle, and one marking the other read would hide a real reply. A turn in progress is not unread: the row already says "working", and a dot beside it would claim there is an answer waiting that does not exist yet. The dot appears when the turn settles. A room is the same: while one of its members is answering, the row says who is speaking and carries no dot.
+
+The dot follows the bot rather than the row, so pinning a bot with unread lines does not hide them — it sits in the tile's top-left corner, clear of the main bot's crown at the face's bottom-right.
+- **Selecting is opening.** There is one conversation per bot, so clicking a row or tile starts (or resumes) it; there is no separate "start chat" control.
+- **The panel lands on the main bot** when it first has rows: that bot is selected, not opened, because asking for the lane is not asking for a conversation.
+
+**A bot's settings** use the same card shape as the room's pane — one lane, one shape for a settings block, with the row's label as the card's title and the identity hero above them rather than inside one.
+
+The dialog is a dialog, not a row: the lane's list answers "which bot", so it carries a face, a name and one line of activity, and everything else an identity holds — the model it runs on, the preset that shapes it, the folder it works in — has no room in a 260px column. Without that dialog those fields were writable through `bot.upsert` and unreachable from the app.
+
+The model is the one field that must also reach the runtime: a bot's `model` overrides any pattern the caller passes and rides the session header, so a re-activated session keeps the model it was created with instead of falling back to the app default. The name, model, preset and workspace all save as one write over the whole identity, because a partial upsert deletes every field it omits.
+
+**Delete** is the menu's last item and asks first: the confirm says what goes (the conversation and the persona notes) and what stays (the workspace, which may be one of the person's own folders). The main bot offers no delete at all — the bot the lane opens by default is not removed by reflex, and the reference hides the action rather than refusing it after the click. A delete the host refuses (a streaming turn) leaves the row in place and reports why; the row disappears only after the daemon answers.
+
+**Create** pre-fills a free name (`Bot`, `Bot 2`, …) so it is one Enter press, and opens the new bot's conversation once it exists — a created-but-unopened bot leaves the person unsure whether it worked. The first bot in an empty lane becomes the main one.
+
+**A new bot asks what it is for.** The reference clients put a "set me up" step under a new bot's greeting; here the empty conversation carries it instead, because that is the moment it is useful and the transcript is otherwise blank. One sentence goes to the bot's `IDENTITY` note through `bot.personaWrite` — one part only, never the whole persona. A separate "job" field would be a second place saying who the bot is, and the two would drift; the identity note is already folded into the system prompt and is editable afterwards in Bot settings.
+
+The block is drawn only for the bot lane and only while the conversation is empty. A first-run screen left hanging over an ongoing chat is the "notice nobody dismissed" shape the design rules forbid.
+
+**A room is created by choosing who is in it.** The panel used to put every bot in a new room and let the person remove the ones they did not want afterwards; that reads fine with two bots and breaks down at six, where a two-person room meant creating a six-person one and unticking four. The picker offers every bot unticked and needs two — the only requirement the daemon has — and the name is optional: left empty, the room is named after the members who joined, which is what the person would have typed.
+
+The create action sits in the panel's head beside New bot. It had no entry at all once the lane held a bot: the only route was the empty state's link, which disappears with the first bot.
+
+**A bot can be duplicated.** `bot.duplicate` copies the identity fields and the three persona notes under a new id, and the panel opens the copy. Two things are deliberately not copied: the **workspace** (two bots editing one folder is exactly the contention this lane avoids) and the **marks** (a copy that arrived pinned or hidden would be a bot the person never placed). The id is derived by the daemon from the new name, with a numeric suffix on collision, so no client re-implements the store's grammar.
+
+**Placement is its own group in the dialog.** A pin and a hide are the two facts that decide where a bot sits in the list, so the reference keeps them under one heading and so does this: one "In the list" group with a pin switch and a hide switch, each writing on its own through `bot.flags`. They are switches rather than fields of the form because placing a bot must not require re-saving its model or its folder. The main bot keeps the pin (a pin on it is still a real statement) and loses the hide.
+
+**Hiding shortens the list; it does not remove anything.** A hidden bot leaves the lane but stays in `bot.list`, so the search still returns it and its conversation still opens — the row's menu says "Hide from the list" and the dialog's switch repeats the reference's hint, *Search still finds it.* Filtering happens at render time on the search query: empty query means hidden rows are not drawn, a non-empty one means they take part. The main bot has no hide action and no switch, and the daemon refuses it too, because the lane opens on that bot.
+
+**The first run** is the lane's only chance to explain itself, so the empty state is not just "no bots": it says what a bot is, that it never joins a project's session group, and that the first one becomes the default, then offers the create action. The reference clients front this with a multi-screen onboarding; that flow belongs to the app's first launch, not to a lane.
+
+The two secondary routes are the ones that can actually work with zero bots: **Advanced** opens the settings form on a fresh identity, so the model, preset and folder are chosen before the first turn, and **Import from file** reads a bot the person already has. **New room** used to sit here and could only ever refuse — a room needs two members, and the screen exists because there are none — so it is gone from this state; the head's create action appears with the first bot.
+
+**Import** takes a bot's identity from a JSON file: either a bare identity (`{ name, model, … }`) or a whole `{ bot: { … } }` export. The id is never taken from the file — a file from another profile would otherwise overwrite a bot that already exists here — so one is minted from the name by the same slug rule the create path uses. `main` is not importable for the same reason there is only ever one. Only the fields an identity actually holds survive, and only in their declared types: a value the store would silently drop on read-back must not come out of an import looking accepted.
+
+There is no built-in fallback for the destination: disabling the plugin or failing its build removes the rail row. A selected plugin destination stays latched, so the shell keeps treating a second-tier panel as present and the slot falls back to the home pane until another destination is chosen. Already-open bot sessions are ordinary sessions and stay reachable from the home destination's session list.
+
+## Routines a bot runs on a schedule
+
+A task's **timing** and its **destination** are independent: `CronTask.schedule` decides when it fires, `CronTask.target` decides where each occurrence lands.
+
+| `target.kind` | Where each run goes |
+| --- | --- |
+| `session` | the same existing conversation — so it reads as one agent's ongoing work, and the reader can scroll back through everything the schedule has said |
+| `new_once` | one conversation on the first run, then that same one — the task accumulates without intruding on a conversation the reader started |
+| `new` | a fresh conversation every run — right for work that is genuinely independent per run |
+
+A bot's routine is the `session` case: the host resolves `botId` idempotently to that bot's **one continuous conversation**, so the routine speaks with its name, persona, model and working folder. The older `CronTask.botId` field still reads — `targetOf` resolves it to `{ kind: "session", sessionId: "bot:<id>" }`, so existing records behave exactly as before.
+
+Four places carry the destination, and each is easy to leave out on its own:
+
+| Place | What breaks without it |
+| --- | --- |
+| `mergeCronTask` (write) | a task created from the editor loses its destination and silently becomes anonymous |
+| `sanitizeCronTask` (read whitelist) | it survives the file but vanishes on the next launch |
+| `targetOf` / `createSpecOf` (read) | the runner and the validator read different things, so a migrated record and a fresh one disagree |
+| the run path | a bot target sends `botId` **alone**; the host refuses a caller-supplied `cwd` beside it, so passing the task's stored folder would fail the run on its own field |
+
+The `schedule_task` tool defaults to `target: "this_chat"`: "check the queue every morning" said inside a conversation means "and tell me here", not "start a stranger conversation". `new_once` and `new` are the explicit opt-outs. The bridge therefore has to know **which conversation is asking**, so the host hands the service a lazy reader for the session id — by the time the tool runs, that session exists.
+
+The task center's editor exposes the same choice as a "Results go to" field below the working folder. It offers `new_once` and `new`, and adds `session` only for a task already pinned to one: while a task is being created the editor does not know which chat is open, so offering "this conversation" there would write a destination it cannot name. A destination picked in the editor is written through `mergeCronTask` like every other field, so it crosses the same read paths.
+
+A finished run keeps its own headline: the daemon records the last text the run produced on the run (`CronRun.summary`) and on the task (`state.lastResult`), and the next run clears it before starting. That text is what the notification's body is, the task's detail shows it as 上次结果, and every row of the run history carries one line of it; the conversation keeps the whole turn.
+
+A task can be **silent** (`silent: true`): it runs exactly as before, in its conversation, and announces nothing — no note, no companion bubble, no rail glow. The flag is carried by the same two whitelists as every other field (write and read), so it survives a restart; it is the per-task form of the reference implementation's `job.silent`, and the answer to a routine that would otherwise fill the notification center.
+
+The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
+
+## Guest clients
+
+Mobile and web guests do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A guest that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.
+
+The card also carries `ownerName`, because a guest has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
+
+## Memory belongs to the identity
+
+Long-term memory was scoped by `cwd` alone, which is wrong for a lane whose sessions are filed under an owner: a bot whose `workspace` points at one of the person's real projects answered from that project's store, and two bots sharing a folder answered from each other's memories.
+
+A session now carries `memoryScope` — `bot:<id>` or `group:<id>` — set by the daemon from the identity it is creating for. The resume path reads it from the persisted owner rather than recomputing it, so a transcript that outlives its bot still lands on the same store instead of quietly starting to read the folder's. A project session passes nothing and keeps the folder-derived store unchanged.
+
+**One rewrite covers every backend.** Each of them derives its store from a directory: MuseMem encodes it into a folder name under `memories/`, mnemopi hashes it into a SQLite bank, Hindsight appends it to a bank id, Sharpshooter hashes it into a bank directory. None of them knows about bots, so the fix is one function — `memoryDirectoryFor(cwd, memoryScope)` — that hands the identity's own virtual path to all four. The path is stable across runs and machines because it depends only on the id, and a bot that moves its workspace keeps its memory.
+
+For mnemopi specifically the bank also lands in its own `owner-` namespace, so identity banks and folder-derived banks can never collide. The shared bank stays in the read set — the team layer, the one place every identity may read — and nothing else, so two bots cannot read each other's memories by accident.
+
+Because a bot is not a folder, its shared bank is also a WRITE target: `retain scope: global` is how a fact explicitly meant for everyone reaches the team layer, and for an owner-scoped session that destination exists regardless of `mnemopi.scoping`. A per-project session keeps the stricter rule, where the shared bank is a different project's territory rather than a team.

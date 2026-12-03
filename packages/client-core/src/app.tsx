@@ -17,6 +17,7 @@ import { type GuestPanel, HeaderBar } from "./components/shell/HeaderBar";
 import { MobileSettings } from "./components/shell/MobileSettings";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
+import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
 import { WelcomeHint } from "./components/shell/WelcomeHint";
@@ -42,12 +43,13 @@ import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
-import { loadResolvedHosts, rememberHost } from "./lib/hosts";
+import { loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
 import { isMobileSurface } from "./lib/surface";
 import { useTts } from "./lib/tts";
+import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { type SessionClient, useGuestSelector } from "./lib/use-guest";
 import { useMobileSurface } from "./lib/use-mobile-surface";
 import type { ToolRenderHost } from "./tool-render";
@@ -62,148 +64,27 @@ enableNativeGlass();
 
 const NAME_KEY = "omp.collab.name";
 
-interface Creds {
-	link: string;
-	name: string;
-}
-
-function storedName(): string {
-	try {
-		return localStorage.getItem(NAME_KEY) ?? "guest";
-	} catch {
-		return "guest";
-	}
-}
-
-/** Deep link = everything after the FIRST `#` (legacy links carry a second `#` inside the fragment). */
-function hashLink(): string | null {
-	const href = window.location.href;
-	const i = href.indexOf("#");
-	if (i < 0 || i + 1 >= href.length) return null;
-	return href.slice(i + 1);
-}
+/** Saved guest name for the connect card's default value. */
+const storedName = (): string => storedNameFrom(NAME_KEY);
 
 export function App(): ReactNode {
-	const [client, setClient] = useState<GuestClient | HostClient | null>(null);
-	const [connectError, setConnectError] = useState<string | null>(null);
-	// Presentation surface, not native capability: a phone browser gets the
-	// same bottom destinations and draft-first flow as the shells, while a
-	// narrow desktop window keeps the workspace directory. Re-evaluated on
-	// rotation, folding and resize, so a foldable moving between postures
-	// swaps IA instead of leaving a floating bar over a wide layout.
-	const mobileSurface = useMobileSurface();
-	// Latest-ref mirror for the morph gate below: the connect callbacks are
-	// memoized empty, so they can't read `client` from their closure.
-	const clientRef = useRef<GuestClient | HostClient | null>(null);
-	clientRef.current = client;
-	const credsRef = useRef<Creds | null>(null);
-	const hostRef = useRef<{ wsUrl: string; token?: string } | null>(null);
-
-	// Scene morph (M1.10 §3.3 批次 B): ConnectScreen → 会话. Only when the
-	// connect screen is actually the visible scene (client still null —
-	// server switching / rejoin happen inside the session view and must not
-	// flash a collapsing connect card). Staged synchronously here, before
-	// the setClient commit, so the next paint already shows the morph.
-	const stageConnectMorph = useCallback((): void => {
-		if (clientRef.current !== null) return;
-		const root = document.querySelector<HTMLElement>(".sh-connect");
-		if (!root) return;
-		cacheMorphRects(document);
-		stageLeavingScene(root);
-	}, []);
-
-	const connectionGenerationRef = useRef(0);
-	const autoRestoreRef = useRef(true);
-
-	const connect = useCallback(
-		(link: string, name: string): void => {
-			const generation = ++connectionGenerationRef.current;
-			autoRestoreRef.current = true;
-			// WebCrypto only exists in secure contexts (https or localhost). On
-			// plain http (a LAN IP) the guest degrades to plaintext mode — no E2E
-			// sealing, but also no self-signed-cert warning to dismiss.
-			const plaintext = typeof crypto === "undefined" || !crypto.subtle;
-			let next: GuestClient;
-			try {
-				next = new GuestClient(link, name, { plaintext });
-			} catch (err) {
-				setConnectError(err instanceof Error ? err.message : String(err));
-				return;
-			}
-			// A failed connect (above) leaves the connect screen up — no morph.
-			stageConnectMorph();
-			// Save only a welcomed host. A late welcome from a replaced client
-			// must not overwrite the user's newer connection or URL.
-			next.onWelcome = (): void => {
-				if (generation !== connectionGenerationRef.current) return;
-				void rememberHost(link, name);
-				try {
-					window.location.hash = link;
-				} catch {
-					// non-fatal
-				}
-			};
-			next.connect();
-			try {
-				localStorage.setItem(NAME_KEY, name);
-			} catch {
-				// storage unavailable (private mode) — non-fatal
-			}
-			credsRef.current = { link, name };
-			hostRef.current = null;
-			clientRef.current = next;
-			setConnectError(null);
-			setClient(prev => {
-				prev?.close();
-				return next;
-			});
-		},
-		[stageConnectMorph],
-	);
-
-	/** Host-mode: connect to the serving daemon's own session (compat shell).
-	 *  No collab link, no E2E — the daemon's WS is loopback + token-gated. */
-	const connectHost = useCallback(
-		(wsUrl: string, token?: string): void => {
-			++connectionGenerationRef.current;
-			autoRestoreRef.current = true;
-			const next = new HostClient(wsUrl, token);
-			next.connect();
-			hostRef.current = { wsUrl, token };
-			credsRef.current = null;
-			setConnectError(null);
-			stageConnectMorph();
-			clientRef.current = next;
-			setClient(prev => {
-				prev?.close();
-				return next;
-			});
-		},
-		[stageConnectMorph],
-	);
-
-	const leave = useCallback((): void => {
-		++connectionGenerationRef.current;
-		autoRestoreRef.current = false;
-		clientRef.current = null;
-		setClient(prev => {
-			prev?.close();
-			return null;
-		});
-		hostRef.current = null;
-		credsRef.current = null;
-		history.replaceState(null, "", window.location.pathname + window.location.search);
-	}, []);
-
-	const rejoin = useCallback((): void => {
-		const host = hostRef.current;
-		if (host) {
-			connectHost(host.wsUrl, host.token);
-			return;
-		}
-		const creds = credsRef.current;
-		if (creds) connect(creds.link, creds.name);
-	}, [connect, connectHost]);
+	// Connection lifecycle lives in its own hook (lib/use-connection): which
+	// transport is live, how it is replaced, and how it comes back. What stays
+	// here is presentation — the surface, the tab, the panels.
+	const {
+		client,
+		connectError,
+		connect,
+		connectHost,
+		leave,
+		rejoin,
+		refs: connRefs,
+	} = useConnection({ nameKey: NAME_KEY });
+	const clientRef = connRefs.client;
+	const credsRef = connRefs.creds;
+	const hostRef = connRefs.host;
+	const autoRestoreRef = connRefs.autoRestore;
+	const connectionGenerationRef = connRefs.generation;
 
 	// Liveness (bitfun useConnectionHealth parity): a socket the OS tore down
 	// during suspension never fires `close`, so the shell would keep claiming
@@ -346,6 +227,7 @@ export function App(): ReactNode {
 	// The bottom tab bar belongs to App, not Session: the connect screen had
 	// no settings destination at all before, and a tab bar that disappears on
 	// disconnect reads as a broken app rather than a two-state layout.
+	const mobileSurface = useMobileSurface();
 	const [mobileTab, setMobileTab] = useState<MobileTab>("connect");
 	const showTabBar = mobileSurface;
 
@@ -427,7 +309,13 @@ export function App(): ReactNode {
 			<>
 				{/* key on the destination so every tab switch replays the enter
 				 * beat — without it the two screens swapped instantly. */}
-				<div className="sh-tab-scene" key={mobileTab}>
+				{/* `data-surface` here too: the disconnected screens are not inside
+				 *  `.sh-app` (that wrapper is the Session's), so every rule scoped
+				 *  to `.sh-app[data-surface="mobile"]` — the whole mobile surface
+				 *  ladder — silently skipped the connect screen. Measured on a
+				 *  HarmonyOS device: `.sh-app` count was 0 while the connect card
+				 *  was on screen. */}
+				<div className="sh-tab-scene" key={mobileTab} data-surface={mobileSurface ? "mobile" : undefined}>
 					{mobileTab === "settings" ? (
 						<div className="sh-tab-page">
 							{/* Saved computers work offline: `connect` is the same
@@ -638,6 +526,12 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 
 	const focusedSessionId = useGuestSelector(client, s => s.focusedSessionId);
 	const workspace = useGuestSelector(client, s => s.workspace);
+	/** The lane of the conversation on screen. A guest has no `session.list`
+	 *  row, so it reads the same card the session list shows — `laneOf` is the
+	 *  one place that decides, and the desktop reads it too. */
+	const lane = useGuestSelector(client, s =>
+		toolLaneOfLane(laneOf(s.workspace?.find(card => card.id === s.focusedSessionId) ?? {})),
+	);
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
 	// controller is shared with the composer mini-player/barge-in via the
@@ -655,7 +549,13 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 	// that window instead. The new-session draft is the one genuinely empty
 	// state: it keeps the greeting.
 	const draftSession = workspace !== null && focusedSessionId === null;
-	const hydrating = entries.length === 0 && stream === null && !draftSession && phase !== "live";
+	// "Hydrating" means a snapshot is still arriving. An ENDED connection is not
+	// hydrating — nothing more is coming — yet the old test excluded only `live`,
+	// so a guest that timed out sat on a pulsing skeleton forever: the screen said
+	// "Loading session…" while the notice underneath said the host never
+	// answered. Measured on a device: 6 skeleton rows still animating, phase
+	// `ended`. The notice owns that state; the skeleton must stop claiming work.
+	const hydrating = entries.length === 0 && stream === null && !draftSession && phase !== "live" && phase !== "ended";
 	const emptySlot = mobileSurface ? hydrating ? <TranscriptSkeleton /> : <WelcomeHint /> : undefined;
 	// Revert (撤回) is a session-tree operation: branchAt moves the leaf IN
 	// PLACE at the target node (TUI /tree parity) — the old leaf and its
@@ -834,6 +734,7 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 				activeTools={activeTools}
 				working={working}
 				roundDurations={roundDurations}
+				lane={lane}
 				host={host}
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}

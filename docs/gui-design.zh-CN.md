@@ -42,7 +42,7 @@ lang: zh-CN
 - **三栏 shell**：左会话侧栏（会话/分组/项目）+ 中聊天列（transcript + 圆角 composer）+ 右 ContextPanel（始终可见）。`gui-shell` 是 flex row；每个全宽 pane（设置与页面目的地）必须 `flex: 1; min-width: 0`，否则会塌到内容宽。
 - **应用 rail**：常驻目的地列（`.gui-rail`，`components/AppRail.tsx`）位于面板槽之前，面板收到零宽也不会让用户无路可走。它是**卡片**，与 `.gui-pane-side` 共用 L1 配方与几何（同圆角、同表面、上下边对齐）——透明竖条贴着圆角面板曾读作「空了一块」，而不是第一层。两种宽度：52px 图标条（`--gui-rail-w`，也是 header spacer 减去的值）与 208px 宽轨（`--gui-rail-w-wide`），由品牌头开合。宽轨行显示文字，折叠行不渲染文字，所以改宽度不会重排文本。按钮有可访问名；`aria-current="page"` 标记面板正在显示的目的地；未读点是装饰。目的地为 首页 / 任务中心 / 看板 / 问题与拉取请求 / 能力中心（插件门控）/ 设置。新建与搜索留在面板：它们是动作。每个目的地拥有自己的左列：首页是会话列表，设置是设置导航，看板与问题折叠会话侧栏，任务中心/能力中心换成各自的二级面板。`computeSettingsShellState` 是唯一决策点。
 - **rail 底部**：实例菜单、快捷键与远程访问固定在 rail 底部组，面板折叠或切换目的地都不会消失。`InstanceButton` 的 `compact` 变体保留完整 portal 菜单，只显示连接状态点；几何与其它 rail 按钮一致（36×36、`--radius-md`）。`SessionSidebar.showFooter` 在两级 shell 中关闭重复的侧栏 footer。
-- **二级面板**：`gui-side-panel.css` 是首页、任务中心、能力中心共用的唯一表面语言——8px 拖拽带、一个整宽主操作、一行紧凑搜索/过滤、扁平命名分组（不套卡片、不加行分隔线）、整宽 hover 行且选中只用一种强调色、一行空态提示。面板不重复目的地标题，也不重复内容区的插画空态。每个 pane 自带槽位 class；`data-panel` 是唯一显隐权威，绝不切 `display`。
+- **二级面板**：`gui-side-panel.css` 是首页、任务中心、能力中心共用的唯一表面语言——8px 拖拽带、一个整宽主操作、一行紧凑搜索/过滤、扁平命名分组（不套卡片、不加行分隔线）、整宽 hover 行且选中只用一种强调色、一行空态提示。面板不重复目的地标题，也不重复内容区的插画空态。每个 pane 自带槽位 class；折叠靠裁切，不重排。
 - **卡片几何**：所有目的地的浮起卡片（会话、欢迎页、右面板、终端坞、看板、任务、问题、能力中心）共用一套几何。`.gui-chat-surface` 承担 8px 窗口 gutter，里面卡片再承担同样 gutter，所以卡片距列左/右/下三边都是 16px；顶边把 surface 的不可见 gutter 折进卡片，卡片从顶栏下方一个 8px gutter 开始。圆角 `--radius-2xl`（16px）、阴影 `--gui-card-shadow`、表面 `--color-surface`。`.gui-float-card` 覆盖会话/欢迎/右面板，`.gui-page-card` 覆盖页面目的地。Tailwind `m-2`、`rounded-2xl` 与旧单卡阴影在此禁用。
 - **等高卡片**：侧栏面板与 `.gui-chat-column` / `.gui-page-card` 是同一张卡片：从 48px rail/顶栏带下方开始，镜像内容列 gutter，半径、阴影、表面一致。卡片线上方是窗口拖动面。`data-panel` 只决定哪个已挂载 pane 生效，绝不切 `display`，否则宽度折叠会丢。
 - **窗口拖动**：`-webkit-app-region` 在整个桌面渲染进程只有一个归属文件（`gui-window-drag.css`）。组件用 `data-gui-window-drag="band"` 或 `"off"` 表达意图；Chromium 把该属性当作继承属性，未声明区域的带是死带，交互子树必须显式 `off`。带只画空 chrome；同一元素既是 `band` 又是 `off` 属于矛盾，类型检查直接拒绝（同一属性两个字面量是 TS17001）。portal 浮层在自身根节点排除。原生覆盖式标题栏画在页面之上，每个窗口预留自己的覆盖层避让（macOS 红绿灯、win32/linux 标题按钮）。归属文件之外有三张样式表声明该属性，守卫要求恰好是那三处。契约：`test/window-drag-contract.test.ts`。
@@ -993,9 +993,9 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 ## 5ag. 液态玻璃边缘折射配方（2026-10-21）
 
-磨砂玻璃只模糊背景；液态玻璃还会在边缘弯折背景。通过 `.gui-liquid-glass` 工具类（gui-base.css）+ `lib/liquid-glass.ts` 应用到输入框卡与工作状态卡。
+磨砂玻璃模糊背景；液态玻璃还弯折边缘。共享样式与运行时服务桌面卡片和 Android／移动 PWA 底栏；鸿蒙底栏保持原生。
 
-- **弯折层**：由 `lib/liquid-glass.ts` 插入的真实子元素（`.gui-liquid-glass-warp`，面板 `isolation: isolate` 下 z-index −1）承载一个比面板四周各放大 2×模糊半径的 frost 盒，再由 warp 的 `overflow: hidden` 加面板实测圆角裁回——Chromium 会欠模糊承载模糊的盒子远端边缘，而 `clip-path` 裁不住 backdrop-filter 的输出。面板自身只保留 Tint 与 rim，文字保持锐利；isolation 是必要条件，缺了它负 z-index 层会被画到页面背景之后。
+- **弯折层**：由 `packages/client-core/src/lib/liquid-glass.ts` 插入的真实子元素（`.gui-liquid-glass-warp`，面板 `isolation: isolate` 下 z-index −1）承载一个比面板四周各放大 2×模糊半径的 frost 盒，再由 warp 的 `overflow: hidden` 加面板实测圆角裁回——Chromium 会欠模糊承载模糊的盒子远端边缘，而 `clip-path` 裁不住 backdrop-filter 的输出。面板自身只保留 Tint 与 rim，文字保持锐利；isolation 是必要条件，缺了它负 z-index 层会被画到页面背景之后。
 - **位移滤镜**：`ensureLiquidGlass()` 监听每个 `.gui-liquid-glass` 承载面，为每个面板单独建滤镜——`feImage`（`data:` URL；百分比尺寸与元素引用都不会渲染）→ `feDisplacementMap`，滤镜区域等于面板自身。位移图按（尺寸, 圆角, 模糊）在像素空间生成，画在**方形** 256×256 canvas 上（Chromium 会丢弃非方形的 `feImage`）并按（尺寸, 圆角, 模糊）缓存，因此四周带宽一致、圆角跟随真实半径；贴图先解码再交给滤镜，否则首帧拿到空图后不会重绘。`ResizeObserver` 更新尺寸，挂载时隐藏的面板在首次布局后补上滤镜。
 - **边缘高光**：`::after` 用 inset 阴影画亮边——上下 2 px 实心带、一层柔和 spill、左右 1 px 侧线与外侧发丝线。inset 阴影跟随 border-radius，所以亮边会顺着圆角弧线走；被替换掉的两条矩形渐变溢出在圆角处是直着撞上弧线再被裁掉的，这正是「玻璃边缘和承载面边界对不上」的来源。
 - **安全门**：弯折只作用于带 `data-lg-filter` 的面板，该标记在实测尺寸后置位；没有它（JS 关闭、注入失败、非 Chromium 引擎）面板渲染为普通磨砂。

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { artifactRowSet, buildRoundFolds, buildToolRuns, isInsideFold } from "./round-collapse";
+import {
+	artifactRowSet,
+	buildRoundFolds,
+	buildToolRuns,
+	foldDefaultOpen,
+	isInsideFold,
+	type RoundFold,
+} from "./round-collapse";
+import { classifyTranscriptRow } from "./row-kinds";
 
 /** Minimal EntryBase fields shared by every SessionEntry. */
 const base = { parentId: null, timestamp: "0" };
@@ -695,5 +703,133 @@ describe("tool time inside a round", () => {
 		const entries = [userMsg(), assistantToolCall("a"), timed("a", undefined), assistantText("done")];
 		const folds = buildRoundFolds(entries, false);
 		expect(folds[0]!.toolMs).toBe(0);
+	});
+});
+
+/**
+ * WHEN a completed round folds — the rule the transcript's whole shape hangs on.
+ *
+ * The contract the reference clients follow, and the one the user asked to
+ * align with: while the agent is working, its activity is VISIBLE; once the
+ * round ends, the process folds away and the answer (plus any artifact card it
+ * produced) is what remains. `foldDefaultOpen` is that rule, and it had no test
+ * at all — a regression here would silently hide a running turn's work or leave
+ * every finished round standing open.
+ */
+describe("foldDefaultOpen (visible while working, folded once settled)", () => {
+	const round = (endIdx: number, deferred = false): RoundFold =>
+		({ endIdx, deferred, exempt: new Set(), startIdx: 0 }) as unknown as RoundFold;
+
+	test("a running turn's own round stays open even with folding on", () => {
+		// The last round IS the in-flight one: watching it work is the transcript.
+		expect(foldDefaultOpen(round(9), { working: true, lastEntryIdx: 9, defaultExpanded: false })).toBe(true);
+	});
+
+	test("a settled round follows the user's fold choice", () => {
+		expect(foldDefaultOpen(round(4), { working: true, lastEntryIdx: 9, defaultExpanded: false })).toBe(false);
+		expect(foldDefaultOpen(round(4), { working: false, lastEntryIdx: 9, defaultExpanded: true })).toBe(true);
+	});
+
+	test("a deferred round (still being described) stays open", () => {
+		expect(foldDefaultOpen(round(4, true), { working: false, lastEntryIdx: 9, defaultExpanded: false })).toBe(true);
+	});
+
+	test("hiding tool activity forces the folded reading, because the process IS the fold", () => {
+		// A bot chat hides steps by default: there is nothing to show expanded, so
+		// the round must not sit open with a bare header.
+		expect(
+			foldDefaultOpen(round(4), { working: false, lastEntryIdx: 9, defaultExpanded: true, hideToolActivity: true }),
+		).toBe(false);
+	});
+});
+
+/**
+ * The bot lane hides tool activity by DEFAULT, so the deliverable exemption has
+ * to survive that path too: a card or a generated picture is output, not
+ * process, and hiding the process must not hide the answer.
+ */
+describe("artifacts survive the hidden-tool path bots use by default", () => {
+	const richResult = (toolCallId: string, toolName: string, details?: unknown) =>
+		withId({
+			type: "message",
+			message: {
+				role: "toolResult",
+				toolCallId,
+				toolName,
+				content: [{ type: "text", text: "out" }],
+				isError: false,
+				...(details !== undefined ? { details } : {}),
+				timestamp: 1,
+			},
+		});
+
+	test("a widget card is still the row that renders the turn's deliverable", () => {
+		const entries = [userMsg(), assistantToolCall("w1", "widget"), richResult("w1", "widget"), assistantText("done")];
+		// The card renders on the CALL row, result or not.
+		expect([...artifactRowSet(entries)]).toEqual([1]);
+		// …and a tool run cannot swallow it, which is what a closed bot chat shows.
+		const runs = buildToolRuns(entries, false);
+		expect(runs.some(run => run.idxs.includes(1))).toBe(false);
+	});
+
+	test("a generated picture is still exempt when everything else is hidden", () => {
+		const entries = [
+			userMsg(),
+			assistantToolCall("g1", "generate_image"),
+			richResult("g1", "generate_image", { images: [{ data: "Zm9v", mimeType: "image/png" }] }),
+			assistantText("here"),
+		];
+		expect([...artifactRowSet(entries)]).toContain(1);
+	});
+});
+
+/**
+ * A reply is not always plain text.
+ *
+ * The model can answer with prose AND an image in one assistant message, and
+ * the transcript renders both in place. The fold must therefore treat "has a
+ * text block" as "this row is the reply" and keep the WHOLE row — a rule that
+ * kept only the text would silently drop the picture, which is the one thing
+ * the person asked for.
+ */
+describe("a reply that mixes text and media", () => {
+	const mixedReply = () =>
+		withId({
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "text", text: "这是结果" },
+					{ type: "image", data: "Zm9v", mimeType: "image/png" },
+				],
+				timestamp: 2,
+			},
+		});
+
+	test("a text-plus-image row counts as the reply, not as work", () => {
+		const entries = [userMsg(), assistantToolCall("c1", "read"), mixedReply()];
+		expect(classifyTranscriptRow(entries[2]!)).toBe("assistantText");
+	});
+
+	test("closing the round never hides that row", () => {
+		const entries = [userMsg(), assistantToolCall("c1", "read"), mixedReply()];
+		const folds = buildRoundFolds(entries, false);
+		// The reply row is outside the hidden span…
+		expect(isInsideFold(folds, 3)).toBe(false);
+		expect(folds[0]!.exempt).not.toContain(3);
+	});
+
+	test("a picture-only assistant row is NOT the reply", () => {
+		// No text block: this is process (a generator's raw output), so it stays
+		// with the work unless its own result carries the picture.
+		const pictureOnly = withId({
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [{ type: "image", data: "Zm9v", mimeType: "image/png" }],
+				timestamp: 2,
+			},
+		});
+		expect(classifyTranscriptRow(pictureOnly)).toBe("work");
 	});
 });

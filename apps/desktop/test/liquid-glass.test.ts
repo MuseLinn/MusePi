@@ -22,8 +22,8 @@ import * as path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
-const BASE = "apps/desktop/src/styles/gui-base.css";
-const LIB = "apps/desktop/src/lib/liquid-glass.ts";
+const BASE = "packages/client-core/src/styles/liquid-glass.css";
+const LIB = "packages/client-core/src/lib/liquid-glass.ts";
 
 describe("liquid-glass warp wiring", () => {
 	test("the displacement rides backdrop-filter, gated per pane", () => {

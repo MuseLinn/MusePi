@@ -30,6 +30,16 @@ const SRC = path.resolve(import.meta.dir, "../src");
 const STYLES = path.join(SRC, "styles");
 export const OWNER_STYLE = "gui-window-drag.css";
 
+/** Width/height tokens are GENERATED (layout-metrics.ts) and live outside
+ *  this directory. Every cascade must start with them: a `calc()` that reads
+ *  `--gui-header-h` / `--gui-card-gutter` is an invalid value without the
+ *  block, so the sidebar card's top margin collapses and the first row
+ *  (and the pane-drag strip above it) sit at the wrong y. */
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+
 /** The real cascade in gui.css order, owner sheet included. */
 const CASCADE = [
 	"gui-base.css",
@@ -304,7 +314,7 @@ afterAll(async () => {
 
 async function load(html: string): Promise<void> {
 	await page.setViewport({ width: 1280, height: 800 });
-	await page.setContent(`<style>${TOKENS}${CASCADE}</style>${html}`);
+	await page.setContent(`<style>${LAYOUT_TOKENS}${TOKENS}${CASCADE}</style>${html}`);
 	// Entrance animations scale the columns; measure the settled frame.
 	await page.evaluate(() =>
 		Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))),

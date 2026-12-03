@@ -495,6 +495,59 @@ describe("GuestClient frame apply", () => {
 		}
 	});
 
+	// A reconnect used to leave the guest on the draft: `hello` only makes the
+	// host push the DIRECTORY, so the focused id survived locally while nothing
+	// streamed, and the screen showed an empty transcript with the title "New
+	// session". Measured on a device with airplane mode; the turn was still on
+	// the host the whole time.
+	it("re-asks for the focused session after a reconnect", () => {
+		const sent: GuestFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+			sent.push(frame);
+		});
+		try {
+			// A client that has connected once: `#everConnected` is set by the
+			// open path, which is what distinguishes a reconnect from a first
+			// connect. `liveClient()` applies a welcome without that step.
+			const client = new GuestClient(LINK, "tester");
+			client.applyOpenForTest();
+			client.applyFrameForTest(welcomeFrame(0));
+			client.applyFrameForTest({ t: "workspace", sessions: [] });
+			client.selectWorkspaceSession("kept");
+			sent.length = 0;
+
+			// The socket opens again: hello goes out alone.
+			client.applyOpenForTest();
+			expect(sent.map(frame => frame.t)).toEqual(["hello"]);
+
+			// A workspace-mode host answers hello with the DIRECTORY, never a
+			// welcome — so the re-ask has to ride that frame. Sending it beside
+			// `hello` would race the host's admission and be dropped; sending it
+			// on a welcome would never run at all.
+			client.applyFrameForTest({ t: "workspace", sessions: [] });
+			expect(sent.map(frame => frame.t)).toEqual(["hello", "workspace-select"]);
+			expect(sent[1]).toEqual({ t: "workspace-select", sessionId: "kept" });
+			expect(client.focusedSessionId).toBe("kept");
+		} finally {
+			sendSpy.mockRestore();
+		}
+	});
+
+	it("does not re-ask on the very first connect", () => {
+		const sent: GuestFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+			sent.push(frame);
+		});
+		try {
+			const client = new GuestClient(LINK, "tester");
+			client.applyOpenForTest();
+			client.applyFrameForTest(welcomeFrame(0));
+			expect(sent.some(frame => frame.t === "workspace-select")).toBe(false);
+		} finally {
+			sendSpy.mockRestore();
+		}
+	});
+
 	it("creates and hydrates a draft session before sending its first prompt", async () => {
 		const sent: GuestFrame[] = [];
 		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {

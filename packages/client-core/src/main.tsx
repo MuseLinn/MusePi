@@ -2,8 +2,10 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { initTooltips } from "./lib/tooltips";
 import "./styles/tokens.css";
+import "./styles/liquid-glass.css";
 import "./styles/composer-editor.css";
 import "./styles/base.css";
 import "./styles/overlay-fallback.css";
@@ -66,6 +68,7 @@ if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
 }
 
 initTooltips();
+ensureLiquidGlass();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(<App />);

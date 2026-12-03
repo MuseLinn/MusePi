@@ -100,3 +100,37 @@ export function mergeDeclarations(
 			})),
 	];
 }
+
+/**
+ * The call expressions each surface-gated verb is reached through.
+ *
+ * The namespaced form is the documented one, and its property is frequently
+ * not the method name: `ctx.destinations.register` and `ctx.skins.register`
+ * carry the verb in the namespace, `ctx.tools.registerView` renames it, and
+ * `registerStatusBarSegment` has no namespaced form at all. So the mapping is
+ * written down rather than derived — a derivation that guesses the property
+ * from the method name records `false` for the namespaced form, and the daemon
+ * then skips that plugin at load time and its surface disappears with no error.
+ */
+export const SURFACE_CALL_PATHS = {
+	registerToolView: ["registerToolView", "tools.registerView"],
+	registerWidget: ["registerWidget", "slots.registerWidget"],
+	registerStatusBarSegment: ["registerStatusBarSegment"],
+	registerScrollbarSkin: ["registerScrollbarSkin", "skins.register"],
+	registerDestination: ["registerDestination", "destinations.register"],
+} as const;
+
+/**
+ * Whether a plugin's entry module registers one of the optional surfaces, so
+ * the build manifest can record it and a collector can skip a plugin that
+ * declares none — and only a plugin that declares none.
+ *
+ * Matching is deliberately permissive within a listed path: an unanchored
+ * identifier chain is enough, because a false positive costs one plugin load
+ * while a false negative loses the surface.
+ */
+export function declaresSurface(source: string, method: keyof typeof SURFACE_CALL_PATHS): boolean {
+	return SURFACE_CALL_PATHS[method].some(path =>
+		new RegExp(`(?:^|[^\\w$])${path.replaceAll(".", "\\.")}\\s*\\(`).test(source),
+	);
+}

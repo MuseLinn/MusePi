@@ -43,14 +43,26 @@ HarmonyOS 工具链，二者其一即可：
 
 ### 已验证 / 未验证
 
-- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 33 MB，rawfile 里带整份 web bundle），
-  ArkTS 零 error 零 warn。
+- ✅ 编译：`bun run build:hap` → `entry-default-unsigned.hap`（约 35–36 MB，rawfile 里带整份 web bundle），
+  ArkTS 零 error 零 warn。这条命令会**先重建 `packages/client-core`** 再同步 rawfile：
+  它此前假设 `dist` 已是最新，于是打包时静默带上一版 bundle（实测 rawfile 里是上一版的
+  `bc5e1v6g.js`，而 dist 早已是 `1n6eqzjn.js`）——包能装能跑，只是跑的是旧代码。
 - ✅ 签名：`devecocli signature generate --type debug` 生成材料（存在 `~/.ohos/config/`，不入库），
   构建产出 `entry-default-signed.hap`。签名配置是**本机绑定**的，所以 `build-profile.json5`
   里的 `signingConfigs` 保持为空——自己出签名包前跑一次上面那条命令即可（材料会复用）。
 - ✅ 模拟器（2026-11-11，API 26 / HarmonyOS 7.0.0，phone 镜像）：构建 → 签名 → 安装 → 启动 →
   connect → 会话主链路通过；`devecocli device app install <绝对路径> --device <serial>` 用绝对
   Windows 路径，相对路径会报 `install file path invalid`。
+- ⚠️ **签名**：`bun run sign:hap -- --device <serial>`。设备只接受由**本应用开发者证书**
+  签的 HAP，而这份材料（`~/.ohos/config/*.p12` + `*.p7b`，其中 `bundle-name` 就是本应用、
+  `device-ids` 含本机模拟器 UDID）的口令由 DevEco 的加密凭据库保管，不在仓库里：
+  用 `HARMONY_STORE_PASSWORD` 传入即可签。没有口令时脚本直接说明缺什么并退出。
+  **SDK 自带的 `OpenHarmony.p12` 不能替代**——它的应用证书是自签的（所有者等于签发者），
+  `sign-app` 找不到可校验的证书链。要生成新材料需 `devecocli auth login`（华为开发者账号）。
+- ✅ **设备级 UI 校验**：`bun run verify:system -- --device <serial>`（4/4：布局树、窗口尺寸、
+  选择器、截图），不需要装包，任何机器只要有模拟器就能跑。`verify:shell` 校验已安装应用的
+  原生外壳，需要签名后的 HAP。`devecocli ui` 提供 `layout/find/click/swipe/screenshot`，
+  等价于 Android 侧的 CDP 断言，只是作用于 ArkUI 节点。
 - ⛔ 真机未安装：`devecocli device list` 能看到已连接的手机，但本仓库没有往用户设备上装包；
   需要时用 `devecocli run --device <serial>` 自行确认。
 - 代理注意：本机命令行工具链调用要清掉代理环境变量（`HTTP_PROXY`/`HTTPS_PROXY`），

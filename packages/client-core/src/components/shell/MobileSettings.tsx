@@ -253,7 +253,10 @@ function MobileComputers({
 							</span>
 							<span className="sh-mobile-computer-copy">
 								<span className="sh-mobile-computer-name">
-									{host.label}
+									{/* The label needs its own box: truncation belongs to the text,
+									 *  not to the row, or the badge beside it is what gets
+									 *  clipped when space runs out. */}
+									<span className="sh-mobile-computer-label">{host.label}</span>
 									{isCurrent && <span className="sh-mobile-computer-cur">{t("settings.current")}</span>}
 								</span>
 								{address !== "" && <span className="sh-mobile-computer-addr">{addressLabel(address)}</span>}
@@ -632,7 +635,7 @@ export function MobileSettings({
 			<section className="sh-mobile-settings-section" aria-labelledby="mobile-appearance-title">
 				<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
 				<div className="sh-setting-group">
-					<div className="sh-mobile-setting-row">
+					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 						<span className="sh-setting-label">{t("settings.theme")}</span>
 						<ThemeToggle />
 					</div>
@@ -644,7 +647,7 @@ export function MobileSettings({
 						<span className="sh-setting-label">{t("settings.interfaceFontSize")}</span>
 						<InterfaceFontSizeControl />
 					</div>
-					<div className="sh-mobile-setting-row">
+					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 						<span className="sh-setting-label">{t("settings.language")}</span>
 						<MobileLanguageControl />
 					</div>
@@ -681,7 +684,11 @@ export function MobileSettings({
 			</section>
 
 			{client && (
-				<section className="sh-mobile-settings-section sh-mobile-settings-voice">
+				<section className="sh-mobile-settings-section sh-mobile-settings-voice" aria-label={t("settings.voice")}>
+					{/* No visible heading here: VoicePanel paints its own ("Voice —
+					 *  input and output"). Adding one printed the word twice, which
+					 *  is how this was caught. The label keeps the section named
+					 *  for a screen reader, which the heading was meant to do. */}
 					<VoicePanel client={client} />
 				</section>
 			)}

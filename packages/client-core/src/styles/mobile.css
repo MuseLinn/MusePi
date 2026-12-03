@@ -113,3 +113,97 @@
 	max-width: 46rem;
 	margin: 0 auto;
 }
+
+/* ── Mobile surface ladder ────────────────────────────────────────────────
+ * The phone screens were flat for a measurable reason: the page sits at
+ * `--bg` (L 0.985 in light) and a method card is `--bg-inset` at 55%, which
+ * resolves to ~0.968 — a 1.7% step. Nothing reads as a surface when the
+ * surface and the page differ by less than 2%, and no material on top can
+ * rescue it: glass samples what is behind it, and what was behind it was the
+ * same beige.
+ *
+ * So the ladder is set here rather than in the theme tokens: the desktop
+ * screens are already tuned, and changing `--bg` globally would re-time every
+ * one of them. Scoping to the mobile surface keeps the two independent.
+ *
+ * Page one step down, cards at full `--bg-raised`, and a hairline plus a soft
+ * shadow so a card has an edge even where a screenshot is compressed. */
+.sh-app[data-surface="mobile"],
+.sh-tab-scene[data-surface="mobile"] {
+	/* Toward BLACK, not toward `--fg`: in the dark scheme `--fg` is near-white,
+	 * so mixing with it made the page LIGHTER than its own cards and the ladder
+	 * inverted (measured: scene 0.2535 over card 0.245). Depth is physically
+	 * always darker, so the mix has to be too. */
+	background: color-mix(in oklab, var(--bg) 94%, oklch(0 0 0) 6%);
+}
+
+/* `button.` matters: the pair/remote rows are an accordion, and the WRAPPER
+   div carries the same class as the button inside it. Styling the bare class
+   painted the transparent wrapper, so the visible button stayed flat — measured
+   as a null background on the element the row actually shows. */
+[data-surface="mobile"] button.sh-connect-method:not(.sh-connect-method--scan),
+.sh-tab-scene .sh-setting-group,
+[data-surface="mobile"] .sh-setting-group,
+.sh-tab-scene .sh-mobile-computers,
+[data-surface="mobile"] .sh-mobile-computers {
+	background: var(--bg-raised);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 9%, transparent);
+	box-shadow:
+		0 1px 2px oklch(0 0 0 / 5%),
+		0 6px 20px oklch(0 0 0 / 6%);
+}
+
+/* The scan card is the page's one filled action: keep its accent, but give it
+   the same lift so the three entries read as one family of surfaces. */
+.sh-tab-scene .sh-connect-method--scan {
+	box-shadow:
+		0 1px 2px oklch(0 0 0 / 8%),
+		0 8px 24px color-mix(in oklab, var(--accent) 24%, transparent);
+}
+
+/* A section heading labels the card under it; at row-label size it competed
+   with the rows instead. */
+.sh-tab-scene .sh-mobile-settings-section > h3, [data-surface="mobile"] .sh-mobile-settings-section > h3 {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	color: var(--fg-muted);
+}
+
+/* The scan card is the connect screen's primary action, and its strongest
+ * state was `:hover` — which a phone never reaches. On touch it therefore sat
+ * at the 16%-accent gradient permanently, reading as a disabled row rather
+ * than as the thing to press. On a touch surface the solid state IS the
+ * resting state. */
+/* Keyed on the SURFACE attribute, not on a pointer query.
+ *
+ * The solid variant already existed but sat inside `@media (min-width: 600px)`
+ * — a tablet rule — so a 440px phone only ever got the 16%-accent gradient and
+ * read it as a disabled row. A pointer query was the obvious alternative and it
+ * failed on the device this was written for: the HarmonyOS emulator reports
+ * `pointer: coarse` in one probe and not in another depending on which WebView
+ * answered. `data-surface="mobile"` is the shell's own decision, made once in
+ * TypeScript, and both the connected and disconnected screens now carry it. */
+.sh-tab-scene .sh-connect-method--scan {
+	background: var(--color-accent);
+	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+	box-shadow:
+		0 4px 16px color-mix(in oklab, var(--color-accent) 24%, transparent),
+		inset 0 1px 0 color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+/* Its label was muted ink, which on a filled accent card is the one place the
+ * text must not be quiet. */
+.sh-tab-scene .sh-connect-method--scan .sh-connect-method-title,
+.sh-tab-scene .sh-connect-method--scan .sh-connect-method-desc {
+	color: var(--accent-fg);
+}
+
+.sh-tab-scene .sh-connect-method--scan .sh-connect-method-ico {
+	color: var(--accent-fg);
+	background: color-mix(in oklab, var(--accent-fg) 16%, transparent);
+}
+
+.sh-tab-scene .sh-connect-method--scan .sh-connect-method-chev {
+	color: var(--accent-fg);
+}

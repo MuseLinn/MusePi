@@ -428,6 +428,20 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 		}, []),
 	);
 
+	// An expanded accordion is a layer too. Measured on a device: with the pair
+	// form open, one back press dismissed the keyboard and the NEXT one exited
+	// the app — the form vanished with the press meant to close it, and a person
+	// mid-pairing landed on their home screen. Below the scanner (95) because
+	// the scanner is a full overlay opened from this card.
+	useBackLayer(
+		30,
+		openMethod !== null,
+		useCallback(() => {
+			setOpenMethod(null);
+			return true;
+		}, []),
+	);
+
 	const onScanResult = (value: string): void => {
 		setScanning(false);
 		connect(value, name.trim() || t("settings.myPhone"));
@@ -490,6 +504,22 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 			</div>
 		</div>
 	);
+
+	// HarmonyOS paints this guide as a native ArkTS page (Index.ets connectRow)
+	// and, on tab 0, covers whatever the WebView draws underneath. Rendering
+	// both meant maintaining two copies of the same screen, and editing the one
+	// that was hidden produced no visible change — that cost several rounds of
+	// chasing a CSS fix that had always worked.
+	//
+	// What stays here is the part the native page does NOT own: this page is
+	// still the connect engine. It resolves pair codes on the LAN, keeps the
+	// saved-computer list, runs the QR scanner through getUserMedia, and owns
+	// skipped/offline/error — all of which the native page drives over the
+	// window.__musepi* bridge and mirrors back through harmonyNative.set*.
+	// Only the markup below is skipped.
+	if (isHarmonyShell()) {
+		return null;
+	}
 
 	if (skipped) {
 		return (

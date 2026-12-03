@@ -28,7 +28,7 @@ scope:
 | --- | --- | --- |
 | `--bg-*` / `--fg-*` | 主题底色与前景 | 由当前主题派生，18 套预设 + 两种明暗自动跟随 |
 | `--border-*` / `--glass-hairline*` | 分隔线、卡片描边 | 玻璃层级的一套，别另造 |
-| `--glass-*` | L1 卡片 / L2 浮层 / L3 交互态；浮层 pane 另有上下亮带、左右暗线与 0.5px 外发丝 | 值在 `tokens.css`；L1/L2 皮肤在 `gui-glass.css`，液态玻璃 pane 在 `gui-base.css` |
+| `--glass-*` | L1 卡片 / L2 浮层 / L3 交互态；浮层 pane 另有上下亮带、左右暗线与 0.5px 外发丝 | 值在 `tokens.css`；L1/L2 皮肤在 `gui-glass.css`，液态玻璃 pane 在 `packages/client-core/src/styles/liquid-glass.css` |
 | `--accent-*` | 强调色族 | 主题色或显式覆盖 |
 | `--radius-*` | 6 级圆角阶梯 | **禁止字面量**，`scripts/check-radius-tokens.ts` 强制 |
 | `--space-*` | 4px 间距节奏 | |
@@ -39,7 +39,7 @@ scope:
 
 ## 玻璃 pane（`gui-liquid-glass`）
 
-浮层玻璃只有一个 primitive：`gui-base.css` 负责绘制，`tokens.css` 持有数值，宿主只需 `class="gui-liquid-glass"` 加上圆角与布局。宿主**不得**再声明 `background`、`border`、`box-shadow`、模糊或光溢层；组件里重写配方就是缺陷，出现第三份拷贝说明绕开了 primitive。
+浮层玻璃只有一个 primitive：`packages/client-core/src/styles/liquid-glass.css` 负责绘制，`tokens.css` 持有数值，宿主只需 `class="gui-liquid-glass"` 加上圆角与布局。宿主**不得**再声明 `background`、`border`、`box-shadow`、模糊或光溢层；组件里重写配方就是缺陷，出现第三份拷贝说明绕开了 primitive。
 
 | 层 | token | 深色 | 浅色 |
 | --- | --- | --- | --- |
@@ -50,12 +50,12 @@ scope:
 | 抬升 | `--glass-pane-shadow` | 18px，30% | 18px，6% |
 | 光溢长度 | `--glass-pane-spill` | 半径 × 1.5（默认 18px） | 同左 |
 
-- **结构。** `::before` 承载背景模糊与 SVG warp；`::after` 绘制光溢（2px 亮带平台 + 渐隐）、上下亮带、左右暗线与外侧发丝。四角不画任何边，所有边在圆角弧上自然收口。
+- **结构。** `packages/client-core/src/lib/liquid-glass.ts` 插入真实的 `.gui-liquid-glass-warp` 子元素，其 frost 层承载背景模糊与 SVG 位移；`::after` 绘制光溢（2px 亮带平台 + 渐隐）、上下亮带、左右暗线与外侧发丝。四角不画任何边，所有边在圆角弧上自然收口。
 - **状态。** 焦点不改变材质。可交互或带色相的 pane 只替换宿主上的 `--glass-pane-tint`（色相变体再替换 `--glass-pane-band`）。更厚的表面只覆盖 tint——会话 recap 行设为 84%，保证在滚动文字上仍可读。
 - **厚度。** tint 透明度与模糊必须一起变，不能单独调一个。目前没有公开的厚度阶梯；调用点选具体数值前，先把阶梯加进 token 族。
 - **降级。** 没有 `backdrop-filter` 时，tint、边线与抬升仍然成立，pane 不会失去轮廓；win32/linux 的模糊由窗口材质提供。降低透明度时同理：实色表面，边线不变。
-- **消费者。** 无填充的输入框、顶栏的项目胶囊与 open-in 胶囊、设置页“半透明面板”预览、会话 recap 行。只需要 warp 的表面（能力页工具条）保留类名，在自己的作用域里清零填充、阴影与 `::after`。
-- **契约。** `apps/desktop/test/glass-pane.test.ts` 在真实 Chromium 中读取级联：单层 tint、亮带与暗线、光溢在 warp 层之上、浅色极性、以及唯一的无偏移阴影。
+- **消费者。** 无填充的输入框、顶栏的项目胶囊与 open-in 胶囊、设置页“半透明面板”预览、会话 recap 行，以及 Android／移动 PWA 的悬浮底栏；鸿蒙底栏仍由原生 ArkUI 绘制。只需要 warp 的表面（能力页工具条）保留类名，在自己的作用域里清零填充、阴影与 `::after`。
+- **契约。** `apps/desktop/test/glass-pane.test.ts` 读取真实桌面 Chromium 级联；`apps/desktop/test/mobile-liquid-glass.test.ts` 读取真实移动入口级联及减少透明效果回退，`packages/client-core/test/liquid-glass.test.tsx` 覆盖直接挂载的面板。`apps/desktop/scripts/gui-probe-scenarios/mobile-liquid-glass.tsx` 在亮暗两套主题下测量组合后的移动底栏。
 
 ## UI 能力包
 

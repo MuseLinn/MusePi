@@ -1,0 +1,1945 @@
+import { t } from "@musepi/client-core";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
+import {
+	type CSSProperties,
+	type DragEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { AgentAvatar } from "../../components/AgentAvatar";
+import { AVATAR_PRESETS } from "../../components/avatar-presets";
+import { pushActionToast } from "../../lib/action-toast";
+import { type AgentSignals, agentSignalsFromPresence } from "../../lib/agent-signals";
+import { type BotFace, botFace } from "../../lib/bot-face";
+import { freeBotId, identityFromImport } from "../../lib/bot-identity";
+import { pickFile, saveText } from "../../lib/electron";
+import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
+import type { SlotComponentProps } from "../../lib/slot-host";
+import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
+import { withViewTransition } from "../../lib/view-transition";
+import type { OrbState } from "../../vendor/thinking-orbs";
+import { CreateRoomDialog } from "./create-room";
+import { hideBot, pinBot, setMainBot } from "./flags";
+import { pinRoom } from "./room-flags";
+import { RoomSettingsPane } from "./room-settings";
+import { BotSettingsDialog } from "./settings";
+
+/**
+ * `sidebar.panel.bot` slot entry — the bot lane's second-tier panel.
+ *
+ * Layout follows `gui-side-panel.css` like the task center and capability
+ * panels: one full-width primary action, one compact action row, flat rows
+ * with a single accent for the current bot, and a one-line empty hint. No
+ * destination heading (the content header owns it) and no icons: the panel
+ * reads as a list of identities, not as a second toolbar.
+ *
+ * Data is the daemon's bot RPCs only. The identity type is the store's own
+ * `BotIdentity`, imported as a TYPE — `bots/store` pulls in `node:fs`, so a
+ * value import would be bundled into this artifact; `import type` is erased by
+ * the compiler. Reusing it (rather than restating the fields) is what keeps a
+ * whole-identity write honest when the store grows a field.
+ *
+ * `bot.list` is polled: `bot-service.ts` broadcasts nothing, so a bot created
+ * in another window would otherwise never appear in a pane that stays mounted
+ * across destination switches.
+ *
+ * Both writes are separate exported functions because each carries a rule the
+ * panel must not re-derive: `startBotChat` sends `botId` alone (the daemon
+ * refuses `cwd` beside it), and `renameBot` reads `bot.get` first because
+ * `bot.upsert` REPLACES the whole identity — sending only `{id, name}` would
+ * silently clear the bot's preset, model and workspace.
+ */
+
+/** No push channel: the same cadence other list panels use for a fallback poll. */
+const BOT_LIST_POLL_MS = 15_000;
+
+/**
+ * A bot's face keeps one transition name for its whole life, so a move between
+ * the tile row and the list morphs instead of cross-fading.
+ *
+ * It cannot be attached only around the gesture: `withViewTransition` snapshots
+ * the OLD state after the name is set, and a face looked up at that moment is
+ * the one about to be unmounted — the new position has no element yet, so the
+ * browser had nothing to pair and the gesture read as a fade. Naming every face
+ * gives both snapshots a name to match. Tiles and rows are mutually exclusive,
+ * so a bot has exactly one face on screen and the name never collides.
+ */
+function faceTransitionName(id: string): CSSProperties {
+	return { viewTransitionName: `bot-face-${id}` } as CSSProperties;
+}
+
+/** One row as the daemon sends it: the identity plus what it last did. */
+export interface BotRow extends BotIdentity {
+	/** The bot's last reply, or null when it has never spoken and is idle.
+	 *
+	 *  `phase` is the daemon's own presence phase (`session-presence.ts`) —
+	 *  the same vocabulary `session.list` serves. The row's face draws it, so
+	 *  "calling a tool" and "waiting for your approval" must not collapse into
+	 *  one boolean here: that is the only place the distinction would be lost.
+	 *  Absent on rows from a daemon that predates the field. */
+	activity?: { text: string; working: boolean; phase?: string; tool?: string | null; updatedAt: number } | null;
+	/** One line of what it is for, from its identity note. The second line of
+	 *  a row that has nothing to report: a bot that has never spoken should say
+	 *  what it does, not that it has said nothing. */
+	purpose?: string;
+}
+
+/**
+ * Which face a bot draws.
+ *
+ * The identity's `avatar` names a face (`preset` or `preset:seed`); the id is
+ * the seed when it names none, which keeps every bot written before faces were
+ * selectable exactly as it looked. {@link botFace} owns the grammar so the lane,
+ * the room capsule and the settings preview cannot read it three ways.
+ */
+function faceOf(bot: { id: string; avatar?: string }): BotFace {
+	return botFace(bot, FACE_IDS);
+}
+
+/** The face ids this build can draw — the presets the avatar engine ships. */
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/**
+ * A row's face, from the phase the daemon reported.
+ *
+ * Two vocabularies, one rule each, because two renderers read it:
+ *  - the orb responds to seven — map the phase onto the orb that means the
+ *    same thing (`waiting` for a bot parked on the person, `searching` for a
+ *    tool that reads, `composing` for a reply being written);
+ *  - Aora answers from the full signals contract, which carries the phase and
+ *    the tool name unchanged, so it can say far more.
+ *
+ * Kept here rather than inline in the markup so a test can assert the mapping
+ * instead of trusting it: a face that silently stopped reflecting the phase
+ * looks exactly like a face that is working.
+ */
+export function botFaceState(activity: BotRow["activity"]): OrbState {
+	const phase = activity?.phase;
+	switch (phase) {
+		case "awaiting-approval":
+		case "awaiting-input":
+		case "paused":
+			return "waiting";
+		case "error":
+			return "solving";
+		case "streaming":
+		case "compacting":
+		case "finalizing":
+			return "composing";
+		case "tool":
+			return "searching";
+		case "thinking":
+		case "starting":
+			return "working";
+		default:
+			return activity?.working === true ? "working" : "listening";
+	}
+}
+
+/** The signals the richer presets render from — the same mapping the chat
+ *  header uses for a live session, fed from the row's presence instead. */
+export function botFaceSignals(activity: BotRow["activity"]): AgentSignals {
+	return agentSignalsFromPresence(
+		activity
+			? {
+					phase: activity.phase,
+					working: activity.working,
+					pendingApprovals: 0,
+					pendingQuestions: 0,
+					activeTool: activity.tool ?? null,
+				}
+			: null,
+	);
+}
+
+/** Where a client records the last time it looked at an owner's timeline. The
+ *  two namespaces are separate because a bot and a room can share an id in
+ *  principle, and one marking the other read would hide a real reply. */
+const BOT_SEEN_PREFIX = "musepi-bot-seen:";
+const ROOM_SEEN_PREFIX = "musepi-room-seen:";
+
+/** A storage that can answer one key; `localStorage` in the app, a map in a
+ *  test. Read-only here: marking is a separate call. */
+export interface SeenStore {
+	getItem(key: string): string | null;
+}
+
+/** When this client last opened that owner's timeline, or 0 when it never has. */
+export function seenAt(
+	ownerId: string,
+	store: SeenStore | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
+): number {
+	const raw = store?.getItem(`${prefix}${ownerId}`);
+	const value = Number(raw);
+	return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * Whether a bot has said something this client has not looked at.
+ *
+ * Unread is a fact about the READER, not about the bot, so it lives on the
+ * client: the same bot can be read on the phone and still be new on the desktop,
+ * and that is correct rather than a disagreement. The bot's identity stays what
+ * the person wrote — a read marker has no business in `bot.json`.
+ */
+export function hasUnread(
+	owner: Pick<BotRow, "id" | "activity">,
+	store?: SeenStore | null,
+	prefix: string = BOT_SEEN_PREFIX,
+): boolean {
+	// A turn in progress is not a reply to read: the row already says "working",
+	// and a dot beside it would claim there is an answer that does not exist yet.
+	if (owner.activity?.working === true) return false;
+	const at = owner.activity?.updatedAt;
+	if (typeof at !== "number" || at <= 0) return false;
+	return at > seenAt(owner.id, store, prefix);
+}
+
+/**
+ * The same rule for a room's shared timeline.
+ *
+ * A member answering is the room's "working": the row already says who is
+ * speaking, so the room carries no dot until the last member settles.
+ */
+export function hasUnreadRoom(
+	room: Pick<GroupRow, "id" | "activity"> & { busyBotId?: string | null },
+	store?: SeenStore | null,
+): boolean {
+	if (room.busyBotId) return false;
+	return hasUnread(room, store, ROOM_SEEN_PREFIX);
+}
+
+/** Record that this client has now read the bot. Not exported: the only callers
+ *  are this panel's own open paths, and knip reads an unused `export` as a
+ *  symbol promised to somebody who never imports it. */
+function markSeen(
+	ownerId: string,
+	store: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+	prefix: string = BOT_SEEN_PREFIX,
+): void {
+	try {
+		store?.setItem(`${prefix}${ownerId}`, String(Date.now()));
+	} catch {
+		// A full or blocked store is not worth failing an open over: the dot
+		// simply stays until the next successful write.
+	}
+}
+
+/** The row's second line: what it is doing, else what it is for, else nothing
+ *  to say yet. */
+export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
+	if (bot.activity?.working === true) return t("agents.botsWorking");
+	const text = bot.activity?.text?.trim();
+	if (text) return text;
+	return bot.purpose?.trim() ?? "";
+}
+
+/** The RPC surface this panel needs; structural so a test mounts no client. */
+type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Start (or resume) a bot's one continuous conversation.
+ *
+ * `botId` alone: the daemon resolves the workspace and preset from the
+ * identity and rejects any `cwd`/`additionalDirectories` passed beside it.
+ */
+export async function startBotChat(rpc: BotRpc, botId: string): Promise<string> {
+	const result = await rpc.request<{ sessionId: string }>("session.create", { botId });
+	return result.sessionId;
+}
+
+/**
+ * Rename a bot without dropping the rest of its identity.
+ *
+ * `bot.upsert` writes exactly the fields it is handed, so the current identity
+ * is read first and the new name is applied over it. A partial upsert here
+ * would clear `avatar`, `color`, `preset`, `model` and
+ * `workspace` with no error — hence the spread of the whole `bot.get` result,
+ * never a projection.
+ */
+export async function renameBot(rpc: BotRpc, botId: string, name: string): Promise<void> {
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId });
+	if (current === null) throw new Error(`bot.get returned no identity for "${botId}"`);
+	await rpc.request("bot.upsert", { ...current, name });
+}
+
+/**
+ * Create a bot and return the id it was given.
+ *
+ * The id is derived from the name rather than asked for: a user naming their bot
+ * "Marvin" should not have to invent a second identifier. The store's grammar is
+ * letters, digits, dot, dash and underscore and may not start with a dot, so the
+ * slug is folded to that shape; a collision takes a numeric suffix. A name that
+ * slugs to nothing (all emoji, say) falls back to the lane's own prefix.
+ */
+/**
+ * A bot's identity as an importable file.
+ *
+ * The same shape {@link identityFromImport} reads back, so an export followed
+ * by an import is a round trip. `main` is deliberately absent — it is not
+ * importable, so carrying it in the file would promise something the import
+ * will drop. The id goes in for readability only; import mints a fresh one.
+ */
+export function exportPayload(bot: BotRow): Record<string, unknown> {
+	// `bot` wrapper, the shape a person is most likely to open and read: the
+	// import accepts both, and a keyed object says what the file is.
+	return {
+		bot: {
+			name: bot.name,
+			...(bot.avatar ? { avatar: bot.avatar } : {}),
+			...(bot.color ? { color: bot.color } : {}),
+			...(bot.preset ? { preset: bot.preset } : {}),
+			...(bot.model ? { model: bot.model } : {}),
+			...(bot.workspace ? { workspace: bot.workspace } : {}),
+			...(bot.pinned === true ? { pinned: true } : {}),
+		},
+	};
+}
+
+/** The name an export lands under: the bot's own name, slugged. */
+export function exportFileName(bot: Pick<BotRow, "id" | "name">): string {
+	const slug = bot.name
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9._-]+/g, "-")
+		.replace(/^[.-]+|-+$/g, "")
+		.slice(0, 40);
+	return `${slug || bot.id}.json`;
+}
+
+export async function createBot(rpc: BotRpc, name: string, taken: readonly string[]): Promise<string> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A bot needs a name.");
+	const id = freeBotId(trimmed, taken);
+	await rpc.request("bot.upsert", { id, name: trimmed });
+	return id;
+}
+
+/**
+ * A name a new bot can take without the person typing one.
+ *
+ * The reference's New bot pre-fills a free name and only asks when the person
+ * wants a different one; a dialog that starts empty makes a one-click action
+ * into a typing task. "Bot", then "Bot 2", … — derived from the names already
+ * present, not the ids, because two bots may slug to the same id while keeping
+ * distinct names.
+ */
+export function suggestBotName(existing: readonly Pick<BotRow, "name">[]): string {
+	// The base comes from the locale rather than a literal: it is shown in an
+	// editable field, so it is UI copy — and "bot" is a product term, so both
+	// locales spell it the same.
+	const base = t("agents.botsDefaultName");
+	const taken = new Set(existing.map(bot => bot.name.trim().toLowerCase()));
+	if (!taken.has(base.toLowerCase())) return base;
+	for (let n = 2; ; n += 1) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}
+
+/**
+ * Copy a bot: same identity and persona, a new id, fresh memory.
+ *
+ * The daemon derives the id and refuses to overwrite, so this sends only the
+ * source and a name — a client-side id would be a second place that knows the
+ * store's grammar.
+ */
+export async function duplicateBot(rpc: BotRpc, botId: string): Promise<BotIdentity> {
+	return rpc.request<BotIdentity>("bot.duplicate", { id: botId });
+}
+
+/**
+ * Delete a bot: its identity and its conversation.
+ *
+ * The daemon leaves the workspace alone — a bot may point it at a real project —
+ * so this is not a "delete the folder" verb and the caller must not describe it
+ * as one. It also refuses while the bot is mid-turn, which is the host's rule
+ * and surfaces here as a rejection the panel reports.
+ */
+async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
+	await rpc.request("bot.delete", { id: botId });
+}
+
+/** The drag payload's own MIME type: a text drag from another app must not be
+ *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
+const BOT_DRAG_TYPE = "application/x-musepi-bot";
+
+/** The two zones a bot can be dropped into. `tiles` pins; `list` unpins. */
+export type BotDropZone = "tiles" | "list";
+
+/**
+ * What dropping a bot into `zone` changes, or `null` when it changes nothing.
+ *
+ * Pinning is a toggle the zone owns, not a reorder: this panel keeps no saved
+ * order of its own (the daemon lists by id), so the only distinction a drag can
+ * make is "reach for this one" versus "leave it in the list". The main bot is
+ * excluded in both directions — it is drawn as a tile whether or not it is
+ * pinned, so a drop on it could only look like it did nothing.
+ */
+export function dropPinChange(zone: BotDropZone, bot: Pick<BotRow, "pinned" | "main">): boolean | null {
+	if (bot.main === true) return null;
+	const pinned = bot.pinned === true;
+	if (zone === "tiles") return pinned ? null : true;
+	return pinned ? false : null;
+}
+
+/** 一个群聊房间，按 `group.list` 的形状。 */
+interface GroupRow {
+	id: string;
+	name: string;
+	memberIds: string[];
+	members: Array<{ id: string; name: string; avatar?: string }>;
+	responder:
+		| { kind: "member"; botId: string }
+		| { kind: "everyone" }
+		| { kind: "mentions" }
+		| { kind: "auto"; fallbackBotId?: string };
+	bulletin?: string;
+	pinned?: boolean;
+	/** Put away from the list; still returned by `group.list` so the search
+	 *  finds it. */
+	hidden?: boolean;
+	/** Two-bot direct chat: same entity, different heading in the lane. */
+	dm?: boolean;
+	sessionId: string | null;
+	activity?: { text: string; working: boolean; updatedAt: number } | null;
+	/** The member talking right now, so the row can say who it is. */
+	busyBotId?: string | null;
+}
+
+/** Create a room over the given bots and open it. */
+async function createGroupBot(
+	rcp: BotRpc,
+	name: string,
+	memberIds: readonly string[],
+	taken: readonly string[],
+): Promise<string> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A group needs a name.");
+	if (memberIds.length === 0) throw new Error("A group needs at least one bot.");
+	const base =
+		trimmed
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[.-]+|-+$/g, "")
+			.slice(0, 40) || "group";
+	let id = base;
+	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
+	await rcp.request("group.upsert", { id, name: trimmed, memberIds: [...memberIds] });
+	return id;
+}
+
+/** A room's one shared conversation. Idempotent, like a bot's. */
+async function startGroupChat(rcp: BotRpc, groupId: string): Promise<string> {
+	const result = await rcp.request<{ sessionId: string }>("session.create", { groupId });
+	return result.sessionId;
+}
+
+/**
+ * Working bots first, then the main bot, then pinned ones, each run keeping the
+ * daemon's order.
+ *
+ * A stable partition chain, not a sort: the host already orders by recency and
+ * re-sorting would move a bot the user just touched. "Working" outranks "main"
+ * because it is a fact about NOW — a bot mid-turn is why the person opened this
+ * panel — while being the main bot is a stable fact about which one they reach
+ * for first. Pinned comes last of the three because a pin is a bookmark, not an
+ * office.
+ */
+export function pinFirst(bots: readonly BotRow[]): BotRow[] {
+	const working: BotRow[] = [];
+	const main: BotRow[] = [];
+	const pinned: BotRow[] = [];
+	const rest: BotRow[] = [];
+	for (const bot of bots) {
+		if (bot.activity?.working === true) working.push(bot);
+		else if (bot.main === true) main.push(bot);
+		else if (bot.pinned === true) pinned.push(bot);
+		else rest.push(bot);
+	}
+	return [...working, ...main, ...pinned, ...rest];
+}
+
+/**
+ * The bots that get a tile: the main one and every pinned one.
+ *
+ * The reference client's `withPrimaryTile` lifts the chief out of whatever list
+ * it was in and draws it as the first tile; a bot that is both main and pinned
+ * therefore appears once, as the main tile, not twice.
+ */
+export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
+	return ordered.filter(bot => bot.main === true || bot.pinned === true);
+}
+
+export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
+	const [bots, setBots] = useState<BotRow[] | null>(null);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [reloadToken, setReloadToken] = useState(0);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [busy, setBusy] = useState(false);
+	/** The identity whose conversation was just created, while no host navigation
+	 *  exists to open it. A flag keyed by id, not a timestamp — and it names the
+	 *  KIND, because a room's sentence is not a bot's: "the conversation is
+	 *  ready" under a room the person just built out of three members says
+	 *  nothing about what they made. */
+	const [startedId, setStartedId] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
+	const [query, setQuery] = useState("");
+	/** The bot currently being dragged, so the source row can dim and the two
+	 *  drop zones can highlight only while a drag is real. */
+	const [draggingId, setDraggingId] = useState<string | null>(null);
+	/** Which zone the pointer is over, or null. A zone only lights up for a drop
+	 *  that would change something — see {@link dropPinChange}. */
+	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
+	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
+	 *  it, a right-click supplies a point. */
+	const [menu, setMenu] = useState<
+		| { bot: BotRow; anchor?: HTMLElement; point?: MenuPoint }
+		| { group: GroupRow; anchor?: HTMLElement; point?: MenuPoint }
+		/** The head's "+": every way to get a bot, in one place. */
+		| { create: true; anchor?: HTMLElement; point?: MenuPoint }
+		| null
+	>(null);
+	/** The bot whose settings dialog is open; null when closed. */
+	const [settingsFor, setSettingsFor] = useState<BotRow | null>(null);
+	/** The rooms this lane shows, read on the same poll as the bots. */
+	const [groups, setGroups] = useState<GroupRow[]>([]);
+	/** The new-room picker; open while the person is choosing members. */
+	const [creatingGroup, setCreatingGroup] = useState(false);
+	/** The room whose settings dialog is open; null when closed. */
+	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
+	/** Bumped when a bot is marked read, so the dot recomputes without waiting
+	 *  for the poll. */
+	const [seenTick, setSeenTick] = useState(0);
+	/** Set once the panel has chosen a default, so a later poll that briefly
+	 *  lacks the main bot does not re-run the choice and yank the user away. */
+	const landed = useRef(false);
+	const { prompt } = usePrompt();
+	const { confirm } = useConfirm();
+
+	// One poll loop owns the list: the first read and every refresh share the
+	// same code so a reload cannot answer differently from the interval.
+	useEffect(() => {
+		if (!rpc) {
+			setBots([]);
+			setLoadError(null);
+			return;
+		}
+		let alive = true;
+		const load = (): void => {
+			// Rooms are read on the same cadence: they are part of this lane's
+			// list, and a second interval would let the two halves disagree.
+			void rpc
+				.request<GroupRow[]>("group.list", {})
+				.then(list => {
+					if (alive) setGroups(Array.isArray(list) ? list : []);
+				})
+				.catch(() => {
+					// An older daemon without the route leaves the lane's bots
+					// intact; the group half simply stays empty.
+				});
+			void rpc
+				.request<BotRow[]>("bot.list", {})
+				.then(list => {
+					if (!alive) return;
+					setBots(Array.isArray(list) ? list : []);
+					setLoadError(null);
+				})
+				.catch(error => {
+					if (!alive) return;
+					// A failed refresh keeps the rows already shown; only a read
+					// that never succeeded has nothing to fall back to.
+					setBots(previous => previous ?? null);
+					setLoadError(errorText(error));
+				});
+		};
+		load();
+		const timer = setInterval(load, BOT_LIST_POLL_MS);
+		return () => {
+			alive = false;
+			clearInterval(timer);
+		};
+	}, [rpc, reloadToken]);
+
+	// A selection never survives the row it pointed at: a bot deleted in
+	// another window must not keep the primary action armed. This only has
+	// meaning because the poll above can change the list underneath it.
+	useEffect(() => {
+		if (selectedId === null || bots === null) return;
+		if (!bots.some(bot => bot.id === selectedId)) setSelectedId(null);
+	}, [bots, selectedId]);
+
+	// Land on the main bot once, when the panel first has rows. Selecting it is
+	// not opening it: the person asked for the lane, not for a conversation, so
+	// the row is marked current and the face is shown — the click is still
+	// theirs to make. `landed` keeps a later poll from re-choosing after the
+	// user has deliberately selected someone else (or cleared the selection).
+	useEffect(() => {
+		if (landed.current || bots === null || bots.length === 0) return;
+		landed.current = true;
+		const main = bots.find(bot => bot.main === true);
+		if (main && selectedId === null) setSelectedId(main.id);
+	}, [bots, selectedId]);
+
+	/** The rows the search keeps. Matching the activity too, not only the name:
+	 *  "which bot was working on the parser" is a question the list should
+	 *  answer, and the preview is the only field that carries it.
+	 *
+	 *  A hidden bot is out of the plain list and still in the search results —
+	 *  hiding is a way to shorten the lane, not a way to make a bot unreachable,
+	 *  and the reference says exactly that in its switch's hint. */
+	const visible = useMemo<BotRow[]>(() => {
+		const rows = bots ?? [];
+		const needle = query.trim().toLowerCase();
+		if (needle === "") return rows.filter(bot => bot.hidden !== true);
+		return rows.filter(bot => {
+			// The subtitle is searched, not the raw activity: "which bot keeps
+			// the release notes" should find one that has never spoken but says
+			// so in its identity note.
+			const subtitle = rowSubtitle(bot).toLowerCase();
+			return bot.name.toLowerCase().includes(needle) || subtitle.includes(needle);
+		});
+	}, [bots, query]);
+
+	/**
+	 * The rooms the lane shows. Same rule as the bots above: a hidden room drops
+	 * out of the plain list and stays findable by search.
+	 *
+	 * Direct rooms were never listed here at all — a two-bot chat belongs to the
+	 * pair's own conversation, where it appears as a chip inside the chat.
+	 */
+	const rooms = useMemo<GroupRow[]>(() => {
+		const needle = query.trim().toLowerCase();
+		// Pinned first, then the host's order: placing a room is the same act as
+		// placing a bot, and a pin that does not move the row would be a lie.
+		const kept = groups.filter(group => {
+			if (group.dm === true) return false;
+			if (needle === "") return group.hidden !== true;
+			const activity = group.activity?.text.toLowerCase() ?? "";
+			const members = group.members.map(member => member.name.toLowerCase()).join(" ");
+			return group.name.toLowerCase().includes(needle) || activity.includes(needle) || members.includes(needle);
+		});
+		return [...kept.filter(group => group.pinned === true), ...kept.filter(group => group.pinned !== true)];
+	}, [groups, query]);
+
+	/** Bots this client has not looked at since their last reply. Computed once
+	 *  per list or read-mark change, not per row on every render. */
+	const unread = useMemo(() => {
+		const ids = new Set<string>();
+		for (const bot of bots ?? []) if (hasUnread(bot)) ids.add(bot.id);
+		return ids;
+		// `seenTick` is the dependency that makes a read dot disappear: the
+		// stored timestamp is not React state.
+	}, [bots, seenTick]);
+
+	/** The same for rooms: a shared timeline can have lines this client has not
+	 *  read, and the row says so the way a bot's does. */
+	const unreadRooms = useMemo(() => {
+		const ids = new Set<string>();
+		for (const room of groups) if (hasUnreadRoom(room)) ids.add(room.id);
+		return ids;
+	}, [groups, seenTick]);
+
+	const selected = useMemo<BotRow | null>(
+		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
+		[bots, selectedId],
+	);
+
+	/**
+	 * Open a bot: selecting it IS the gesture.
+	 *
+	 * There is no separate "start chat" verb because there is only one
+	 * conversation per bot — the reference clients open the bot and the chat is
+	 * what you get. `session.create { botId }` is idempotent, so tapping the bot
+	 * you are already in returns the same session instead of minting another.
+	 */
+	const openBot = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			setStartedId(null);
+			try {
+				const sessionId = await startBotChat(rpc, target.id);
+				// Read only once the conversation is actually open. Marking before
+				// the await would clear the dot on a failed open, losing the one
+				// fact the dot carried: there is a reply you have not seen.
+				markSeen(target.id);
+				setSeenTick(tick => tick + 1);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedId({ kind: "bot", id: target.id });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
+	);
+
+	const rename = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			// Arm the guard BEFORE the dialog: a second click while the prompt is
+			// open would otherwise stack a second dialog on the same identity.
+			setBusy(true);
+			try {
+				const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
+				const trimmed = name?.trim();
+				if (!trimmed || trimmed === target.name) return;
+				await renameBot(rpc, target.id, trimmed);
+				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, name: trimmed } : bot)) ?? null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, prompt],
+	);
+
+	/**
+	 * Set the pin to an explicit value.
+	 *
+	 * Its own RPC, not a field on `bot.upsert`: an upsert writes exactly what it
+	 * is handed, so routing this through the identity would make every pin a
+	 * full replace and every rename a chance to drop the flag.
+	 *
+	 * Explicit rather than a toggle because a drop already knows which zone it
+	 * landed in: flipping there would pin a bot the user dragged out of the
+	 * tile row if the row's mark was stale.
+	 */
+	const setPinned = useCallback(
+		async (target: BotRow, pinned: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.pinned === true) === pinned) return;
+			setBusy(true);
+			try {
+				await pinBot(rpc, target.id, pinned);
+				withViewTransition(() => {
+					setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
+				});
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	const setRoomPinned = useCallback(
+		async (target: GroupRow, pinned: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.pinned === true) === pinned) return;
+			setBusy(true);
+			try {
+				await pinRoom(rpc, target.id, pinned);
+				withViewTransition(() => {
+					setGroups(previous => previous.map(group => (group.id === target.id ? { ...group, pinned } : group)));
+				});
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.groupsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Make this bot the main one, or drop the mark.
+	 *
+	 * The daemon keeps exactly one main bot, so setting one here also clears the
+	 * previous mark — the reload below is what brings that other row back to the
+	 * list instead of leaving two tiles claiming to be first.
+	 */
+	const setMain = useCallback(
+		async (target: BotRow, main: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.main === true) === main) return;
+			setBusy(true);
+			try {
+				await setMainBot(rpc, target.id, main);
+				// The face moves between the tile row and the list, exactly as a pin
+				// does, so it morphs the same way — the mark changing is not the only
+				// thing that happens.
+				withViewTransition(() => {
+					setBots(
+						previous =>
+							previous?.map(bot =>
+								bot.id === target.id
+									? // Promoting unhides in the same write: the daemon refuses a
+										// hidden main bot, so the two facts always move together.
+										{ ...bot, main, hidden: main ? undefined : bot.hidden }
+									: { ...bot, main: undefined },
+							) ?? null,
+					);
+				});
+				// Another bot's mark was cleared on disk; only a re-read knows which.
+				setReloadToken(token => token + 1);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Keep this bot out of the lane's list, or bring it back.
+	 *
+	 * Hiding is a lane preference, not a delete: the identity, its conversation
+	 * and its workspace stay, and the search still finds it. The row leaves the
+	 * list immediately because a hidden bot that lingers until the next poll
+	 * reads as a failed gesture.
+	 */
+	const hide = useCallback(
+		async (target: BotRow, hidden: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.hidden === true) === hidden) return;
+			setBusy(true);
+			try {
+				await hideBot(rpc, target.id, hidden);
+				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, hidden } : bot)) ?? null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Duplicate a bot and open the copy.
+	 *
+	 * Opening it is the reference's behaviour and the useful one: a copy nobody
+	 * is taken to is a row the person has to go find, and they cannot tell it
+	 * apart from the original until they read two names.
+	 */
+	const duplicate = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const copy = await duplicateBot(rpc, target.id);
+				setReloadToken(token => token + 1);
+				setSelectedId(copy.id);
+				const sessionId = await startBotChat(rpc, copy.id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedId({ kind: "bot", id: copy.id });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
+	);
+
+	/**
+	 * Delete a bot, after asking.
+	 *
+	 * The confirm names what survives: the workspace is left alone, because a bot
+	 * may work in one of the person's own folders and deleting it is not a
+	 * "remove the files" verb. The main bot is refused here rather than only in
+	 * the menu that hides the action, so the rule holds for any caller.
+	 *
+	 * A refused delete (the host will not tear down a streaming session) leaves
+	 * the row in place and reports why; the row is removed only once the daemon
+	 * has answered, so a failed write never leaves a phantom row behind.
+	 */
+	const remove = useCallback(
+		async (target: BotRow): Promise<void> => {
+			if (!rpc || busy) return;
+			if (target.main === true) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteMain") });
+				return;
+			}
+			const ok = await confirm(t("agents.botsDeleteConfirm", { name: target.name }), t("agents.botsDelete"), {
+				destructive: true,
+				body: t("agents.botsDeleteBody"),
+			});
+			if (!ok) return;
+			setBusy(true);
+			try {
+				await deleteBot(rpc, target.id);
+				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
+				if (selectedId === target.id) setSelectedId(null);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, confirm, selectedId],
+	);
+
+	/**
+	 * The lane's one action menu.
+	 *
+	 * The references keep a bot row free of buttons — OpenMausBot reveals a single
+	 * "…" and DS Bot opens a context menu — so the four actions that used to sit
+	 * inline live here instead. One menu for the whole lane, not one per row:
+	 * the host's floating-menu mutex already guarantees a single popup, and a
+	 * per-row instance would keep four closed menus mounted per visible bot.
+	 */
+	const menuAnchor = menu?.point ?? menu?.anchor ?? null;
+	const menuBot = menu !== null && "bot" in menu ? menu.bot : null;
+	const menuGroup = menu !== null && "group" in menu ? menu.group : null;
+	const menuCreate = menu !== null && "create" in menu;
+	const menuApi = useFloatingMenu(
+		menu !== null,
+		open => {
+			if (!open) setMenu(null);
+		},
+		{
+			className: "gui-menu-popup gui-bot-menu",
+			align: "right",
+			anchor: menuAnchor,
+		},
+	);
+
+	/**
+	 * Drag plumbing shared by the tiles and the rows.
+	 *
+	 * Both zones accept the same payload, and the zone decides the value — the
+	 * drop is `pin(id, true)` above and `pin(id, false)` below. Keyboard users
+	 * reach the same two states through the row's pin verb, so a drag is a
+	 * shortcut here, never the only route (the reference clients do the same).
+	 */
+	const dragProps = useCallback(
+		(bot: BotRow): Record<string, unknown> => {
+			const movable = rpc !== null && rpc !== undefined && !busy && bot.main !== true;
+			if (!movable) return {};
+			return {
+				draggable: true,
+				onDragStart: (event: DragEvent<HTMLElement>) => {
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
+					setDraggingId(bot.id);
+				},
+				onDragEnd: () => {
+					setDraggingId(null);
+					setDropZone(null);
+				},
+			};
+		},
+		[rpc, busy],
+	);
+
+	const zoneProps = useCallback(
+		(zone: BotDropZone): Record<string, unknown> => {
+			const accepts = (event: DragEvent<HTMLElement>): BotRow | null => {
+				if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return null;
+				const bot = (bots ?? []).find(candidate => candidate.id === draggingId);
+				if (!bot || dropPinChange(zone, bot) === null) return null;
+				return bot;
+			};
+			return {
+				onDragOver: (event: DragEvent<HTMLElement>) => {
+					if (!accepts(event)) return;
+					// Preventing the default is what makes this element a drop
+					// target at all; a zone that did not accept the payload leaves
+					// the browser's own "not allowed" cursor in place.
+					event.preventDefault();
+					event.dataTransfer.dropEffect = "move";
+					setDropZone(zone);
+				},
+				onDragLeave: (event: DragEvent<HTMLElement>) => {
+					// `dragleave` also fires when the pointer crosses a child, so the
+					// zone is cleared only when it truly left: a related target
+					// still inside this element is not a departure.
+					if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+					setDropZone(null);
+				},
+				onDrop: (event: DragEvent<HTMLElement>) => {
+					const bot = accepts(event);
+					setDropZone(null);
+					setDraggingId(null);
+					if (!bot) return;
+					event.preventDefault();
+					const pinned = dropPinChange(zone, bot);
+					if (pinned !== null) void setPinned(bot, pinned);
+				},
+			};
+		},
+		[bots, draggingId, setPinned],
+	);
+
+	/**
+	 * New bot: open the identity form on a fresh draft.
+	 *
+	 * It used to ask for a name and nothing else, which made "new bot" and
+	 * "rename" the same one-line prompt and left model, preset, folder and face
+	 * to a second trip through settings. The reference announces a bot by
+	 * opening it, and a bot's face is part of what it is — so the form IS the
+	 * create step: the name is pre-filled (one Enter creates), everything else
+	 * is optional, and the dialog's own save writes the identity.
+	 */
+	const create = useCallback((): void => {
+		if (rpc === null || rpc === undefined || busy) return;
+		const name = suggestBotName(bots ?? []);
+		setSettingsFor({
+			id: freeBotId(
+				name,
+				(bots ?? []).map(bot => bot.id),
+			),
+			name,
+		} satisfies BotIdentity);
+	}, [rpc, bots, busy]);
+
+	/**
+	 * Bring a bot in from a file.
+	 *
+	 * The reference's second route on the first-run screen. The file is the
+	 * person's own export or a hand-written identity; its id is not trusted (a
+	 * file from another profile would collide), so one is minted from the name.
+	 * Reading goes through `fs.read`, which is the daemon's own bounded text
+	 * read — the picker only chooses the path.
+	 */
+	const importBot = useCallback(async (): Promise<void> => {
+		if (rpc === null || rpc === undefined || busy) return;
+		const picked = await pickFile({ accept: ["json"], multiple: false });
+		const file = picked[0];
+		if (!file) return;
+		setBusy(true);
+		try {
+			const res = await rpc.request<{ content: string | null }>("fs.read", { path: file });
+			if (res?.content === null || res?.content === undefined) throw new Error(t("agents.botsImportUnreadable"));
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(res.content);
+			} catch {
+				throw new Error(t("agents.botsImportNotJson"));
+			}
+			const { id, identity } = identityFromImport(
+				parsed,
+				(bots ?? []).map(bot => bot.id),
+			);
+			await rpc.request("bot.upsert", { id, ...identity });
+			setReloadToken(token => token + 1);
+			setSelectedId(id);
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsImportFailed"), details: errorText(error) });
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, bots, busy]);
+
+	/** Take this bot back out as a file — the mirror of {@link importBot}.
+	 *
+	 *  The identity is read first rather than taken from the row: the row is a
+	 *  list projection (it also carries activity and purpose), and an export has
+	 *  to be exactly what an import will accept. */
+	const exportBot = useCallback(
+		async (bot: BotRow): Promise<void> => {
+			if (rpc === null || rpc === undefined) return;
+			try {
+				const current = await rpc.request<BotIdentity | null>("bot.get", { id: bot.id });
+				if (current === null || current === undefined) throw new Error(t("agents.botsExportMissing"));
+				const result = await saveText({
+					text: JSON.stringify(exportPayload({ ...bot, ...current }), null, "\t").concat("\n"),
+					defaultName: exportFileName(current),
+					accept: ["json"],
+				});
+				// A dismissed dialog is not a failure: nothing was wrong, the person
+				// chose not to save.
+				if (result.ok) pushActionToast({ kind: "success", message: t("agents.botsExported") });
+				else if (result.error) throw new Error(result.error);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsExportFailed"), details: errorText(error) });
+			}
+		},
+		[rpc],
+	);
+
+	/**
+	 * Create a room over every bot the lane currently shows, named after them.
+	 *
+	 * The reference opens a picker first; a lane with two bots does not need one,
+	 * and the picker is a dialog this panel would have to own. Naming from the
+	 * members is what the reference's `newRoomName` does — a person who wants a
+	 * different name can rename it from the room's own settings later.
+	 */
+	/** Open the picker; the actual write happens when the person confirms. */
+	const openCreateGroup = useCallback((): void => {
+		if (!rpc || busy) return;
+		if ((bots ?? []).length < 2) {
+			pushActionToast({ kind: "error", message: t("agents.groupsCreateNeedsTwo") });
+			return;
+		}
+		setCreatingGroup(true);
+	}, [rpc, bots, busy]);
+
+	/**
+	 * Create the room the picker describes.
+	 *
+	 * Members come from the dialog, not from "every bot": a room is a chosen
+	 * set, and a six-bot lane should be able to make a two-person room without
+	 * creating a six-person one first.
+	 */
+	const createGroup = useCallback(
+		async (input: { name: string; memberIds: string[] }): Promise<void> => {
+			if (!rpc || busy) return;
+			const trimmed = input.name.trim();
+			if (!trimmed || input.memberIds.length < 2) return;
+			setBusy(true);
+			try {
+				const id = await createGroupBot(
+					rpc,
+					trimmed,
+					input.memberIds,
+					groups.map(group => group.id),
+				);
+				setCreatingGroup(false);
+				// Same guard as the poll: a daemon that answers something else must
+				// not leave a non-array in state, where `groups.filter` would throw
+				// on the next render.
+				const rooms = await rpc.request<GroupRow[]>("group.list", {});
+				setGroups(Array.isArray(rooms) ? rooms : []);
+				const sessionId = await startGroupChat(rpc, id);
+				if (onOpenSession) onOpenSession(sessionId);
+				else setStartedId({ kind: "group", id });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, groups, onOpenSession],
+	);
+
+	/**
+	 * Delete a room after asking.
+	 *
+	 * The confirm names what goes (the shared timeline) and what stays (every
+	 * member bot and its own conversation) — deleting a room must not look like
+	 * deleting the bots in it.
+	 */
+	const removeGroup = useCallback(
+		async (target: GroupRow): Promise<void> => {
+			if (!rpc || busy) return;
+			const ok = await confirm(t("agents.groupsDeleteConfirm", { name: target.name }), t("agents.groupsDelete"), {
+				destructive: true,
+				body: t("agents.groupsDeleteBody"),
+			});
+			if (!ok) return;
+			setBusy(true);
+			try {
+				await rpc.request("group.delete", { id: target.id });
+				setGroups(previous => previous.filter(group => group.id !== target.id));
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, confirm],
+	);
+
+	/** A room's rule in words, for a row with nothing said in it yet. */
+	const groupRouteLabel = useCallback((group: GroupRow): string => {
+		const responder = group.responder;
+		if (responder.kind === "everyone") return t("agents.groupsRoutedAll");
+		if (responder.kind === "mentions") return t("agents.groupsRoutedMentions");
+		if (responder.kind === "auto") return t("agents.groupsRoutedAuto");
+		const name = group.members.find(member => member.id === responder.botId)?.name;
+		return name ? t("agents.groupsRoutedTo", { name }) : t("agents.botsNoActivity");
+	}, []);
+
+	/** Open a room's one shared conversation. */
+	const openGroup = useCallback(
+		async (group: GroupRow): Promise<void> => {
+			if (!rpc || busy) return;
+			setBusy(true);
+			try {
+				const sessionId = await startGroupChat(rpc, group.id);
+				// Same rule as a bot: the mark follows a conversation that opened,
+				// not a gesture that was attempted.
+				markSeen(group.id, undefined, ROOM_SEEN_PREFIX);
+				setSeenTick(tick => tick + 1);
+				if (onOpenSession) onOpenSession(sessionId);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.groupsStartFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy, onOpenSession],
+	);
+
+	const renderBody = (): ReactNode => {
+		// A failed read with no rows at all is the only error state worth
+		// replacing the list with; a failed refresh leaves the rows in place.
+		if (bots === null && loadError !== null) {
+			return (
+				<div className="gui-side-panel-empty" role="alert">
+					<div className="gui-side-panel-empty-title">{t("agents.botsLoadFailed")}</div>
+					<div className="gui-side-panel-empty-desc">{loadError}</div>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small mt-2 self-start"
+						onClick={() => setReloadToken(token => token + 1)}
+					>
+						{t("settings.sessionManager.retry")}
+					</button>
+				</div>
+			);
+		}
+		if (bots === null) {
+			return (
+				<div className="gui-side-panel-empty" role="status">
+					<div className="gui-side-panel-empty-desc">{t("agents.botsLoading")}</div>
+				</div>
+			);
+		}
+		if (bots.length === 0) {
+			// A column this narrow only says WHERE it is short — the reference's
+			// first-run screen is a full column with a face, a sentence and the
+			// primary action, and pointing at it from here is honest about which
+			// surface owns the door.
+			return (
+				<div className="gui-bot-first-compact" role="status" data-bot-empty-hint>
+					<span className="gui-bot-first-compact-title">{t("agents.botsFirstTitle")}</span>
+					<span className="gui-bot-first-compact-body">{t("agents.botsEmptySeeMain")}</span>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						data-bot-action="create-first"
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={() => void create()}
+					>
+						{t("agents.botsCreate")}
+					</button>
+				</div>
+			);
+		}
+		const ordered = pinFirst(visible);
+		const tiles = tiledBots(ordered);
+		const rows = ordered.filter(bot => !tiles.includes(bot));
+		// Only offer a pin zone while a draggable bot is in flight: an empty
+		// dashed box on a still panel is chrome for a gesture nobody started.
+		const drag = draggingId === null ? null : ((bots ?? []).find(bot => bot.id === draggingId) ?? null);
+		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
+		return (
+			<>
+				{/* Tiles: the main bot first, then the pinned ones, the reference's
+				 *  shape — a 95×92 face says "these are the ones I reach for" far
+				 *  faster than a star on a row. The main bot is in this row even
+				 *  when it is not pinned, because being the default IS the reason
+				 *  it is reachable without reading. */}
+				{/* The tile row is ALWAYS in the DOM: it is the drop target that
+				 *  pins, so a lane whose bots are all in the list would otherwise
+				 *  have nowhere to drag one to. Empty it collapses to nothing —
+				 *  except during a drag, when it comes back to receive the drop. */}
+				<div
+					className={`gui-bot-tiles${tiles.length === 0 ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
+					role="group"
+					aria-label={t("agents.botsPinned")}
+					data-bot-zone="tiles"
+					// Column count follows the tiles, capped at three: a short row
+					// then centres as a block instead of hugging the left edge.
+					style={{ "--tile-cols": Math.min(3, Math.max(1, tiles.length || 3)) } as CSSProperties}
+					{...zoneProps("tiles")}
+				>
+					{tiles.map(bot => (
+						<button
+							key={bot.id}
+							type="button"
+							className={`gui-bot-tile${draggingId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
+							data-bot-id={bot.id}
+							data-bot-tile={bot.main === true ? "main" : "pinned"}
+							title={bot.name}
+							aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
+							aria-current={bot.id === selectedId ? "true" : undefined}
+							{...dragProps(bot)}
+							onClick={() => {
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+							onContextMenu={event => {
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+							}}
+							onKeyDown={event => {
+								if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, anchor: event.currentTarget });
+							}}
+						>
+							<span className="gui-bot-tile-face" data-bot-face={bot.id} style={faceTransitionName(bot.id)}>
+								<AgentAvatar
+									state={botFaceState(bot.activity)}
+									signals={botFaceSignals(bot.activity)}
+									size={64}
+									preset={faceOf(bot).preset}
+									seed={faceOf(bot).seed}
+								/>
+							</span>
+							<span className="gui-bot-tile-name">{bot.name}</span>
+							{/* The dot follows the bot, not the row: pinning one with unread
+							 *  lines must not hide them, which is what a row-only marker
+							 *  did. Top-left is the one corner neither the crown nor the
+							 *  pin star uses. */}
+							{unread.has(bot.id) ? (
+								<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+							) : null}
+							{/* One mark, on one tile. Being in this row already IS the
+							 *  pin — a star on every pinned tile repeats what the row
+							 *  says — so only the main bot's role is drawn, as the
+							 *  reference's chief badge. */}
+							{bot.main === true ? (
+								<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
+									{/* The crown sits ON the face, bottom-right, the
+									 *  reference's chief badge — a role is read from the
+									 *  picture, not from a corner of the tile. The path is
+									 *  lucide's `Crown`, inlined for the same reason as the
+									 *  bin: a compiled plugin cannot render the host's
+									 *  icon components. */}
+									<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+										<path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
+										<path d="M5 21h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+									</svg>
+								</span>
+							) : null}
+						</button>
+					))}
+					{/* The dragged bot PREVIEWS itself in this row while a pin would
+					 *  land here: the tile row IS the pinned zone, so the drop has to
+					 *  show what it will add rather than a box describing it. The
+					 *  preview carries the real face and name, dimmed, and takes no
+					 *  pointer events so the drop still reaches the zone behind it. */}
+					{canPin && drag !== null && (
+						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
+							<span className="gui-bot-tile-face">
+								<AgentAvatar
+									state={botFaceState(drag.activity)}
+									signals={botFaceSignals(drag.activity)}
+									size={64}
+									preset={faceOf(drag).preset}
+									seed={faceOf(drag).seed}
+								/>
+							</span>
+							<span className="gui-bot-tile-name">{drag.name}</span>
+						</div>
+					)}
+				</div>
+				{/* Rooms read as their own section, above the bots: a room is not a
+				 *  bot with extra members, it is a different thing to open — one
+				 *  shared timeline rather than one identity's conversation. */}
+				{/* Rooms are listed; a DIRECT room is not. A two-bot chat belongs to
+				 *  the pair's own conversation — the reference surfaces it as a chip
+				 *  inside the chat, not as a row in the fleet list — so listing it
+				 *  here would make the lane claim something that is not a fleet
+				 *  member. */}
+				{rooms.length > 0 && (
+					<div className="gui-side-panel-section" role="group" aria-label={t("agents.groupsTitle")}>
+						<div className="gui-side-panel-section-title">
+							<span>{t("agents.groupsTitle")}</span>
+							<span className="gui-side-panel-count">{rooms.length}</span>
+						</div>
+						{rooms.map(group => (
+							<div
+								key={group.id}
+								role="button"
+								tabIndex={0}
+								data-group-id={group.id}
+								className="gui-side-panel-row gui-bot-row"
+								title={group.activity?.text ?? group.name}
+								onClick={() => void openGroup(group)}
+								onKeyDown={event => {
+									if (event.key !== "Enter" && event.key !== " ") return;
+									event.preventDefault();
+									void openGroup(group);
+								}}
+								onContextMenu={event => {
+									event.preventDefault();
+									setMenu({ group, point: { x: event.clientX, y: event.clientY } });
+								}}
+							>
+								{/* Face stack: the room is its members, and the stack says
+								 *  so at a glance without listing every name. */}
+								<span className="gui-group-faces" aria-hidden="true">
+									{group.members.slice(0, 3).map(member => (
+										<span key={member.id} className="gui-group-face">
+											<AgentAvatar
+												state={group.busyBotId === member.id ? "working" : "listening"}
+												size={20}
+												preset={faceOf(member).preset}
+												seed={faceOf(member).seed}
+											/>
+										</span>
+									))}
+								</span>
+								<span className="gui-bot-row-text">
+									<span className="gui-bot-row-name">
+										{group.name}
+										{/* A direct chat is marked, not separate: it is the
+										 *  same room entity with two members, and the mark
+										 *  is what tells a person which one is private. */}
+										{group.dm === true ? (
+											<span className="gui-group-dm">{t("agents.groupsDirect")}</span>
+										) : null}
+									</span>
+									<span className="gui-bot-row-activity">
+										{group.busyBotId
+											? t("agents.groupsSpeaking", {
+													name: group.members.find(member => member.id === group.busyBotId)?.name ?? "",
+												})
+											: group.activity === null || group.activity === undefined
+												? groupRouteLabel(group)
+												: group.activity.working
+													? t("agents.botsWorking")
+													: group.activity.text}
+									</span>
+								</span>
+								{/* A room carries the same single trigger a bot does: the lane
+								 *  keeps one shape for "this row has actions". It is a SIBLING
+								 *  of the text column, not a child: the column stacks name over
+								 *  preview, so a button inside it took a third line and pushed
+								 *  the row to 70px — twice the bots around it. */}
+								<span className="gui-bot-row-more" data-open={menuGroup?.id === group.id ? "true" : undefined}>
+									<button
+										type="button"
+										className="gui-bot-row-verb"
+										data-group-action="more"
+										aria-haspopup="menu"
+										aria-expanded={menuGroup?.id === group.id}
+										aria-label={t("agents.botsMoreActions")}
+										title={t("agents.botsMoreActions")}
+										disabled={rpc === null || rpc === undefined || busy}
+										onClick={event => {
+											event.stopPropagation();
+											const trigger = event.currentTarget;
+											setMenu(previous =>
+												previous !== null && "group" in previous && previous.group.id === group.id
+													? null
+													: { group, anchor: trigger },
+											);
+										}}
+									>
+										<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+											<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+											<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+											<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+										</svg>
+									</button>
+								</span>
+								{/* Same dot as a bot's row: a shared timeline can have lines
+								 *  this client has not read, and the mark means the same
+								 *  thing here. */}
+								{unreadRooms.has(group.id) ? (
+									<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
+								) : null}
+							</div>
+						))}
+					</div>
+				)}
+				<div
+					className={`gui-side-panel-section${dropZone === "list" ? " gui-bot-list--over" : ""}`}
+					role="tablist"
+					aria-label={t("agents.botsTitle")}
+					data-bot-zone="list"
+					{...zoneProps("list")}
+				>
+					{/* Counted from what is DRAWN, not from the stored list: the field
+					 *  above narrows both, and every tiled bot is drawn above instead
+					 *  of here — a heading saying "4" over no rows reads as a panel
+					 *  that failed to load. With nothing left to list, the heading
+					 *  goes too; the section itself stays as the unpin drop target. */}
+					{rows.length > 0 && (
+						<div className="gui-side-panel-section-title">
+							<span>{t("agents.botsTitle")}</span>
+							<span className="gui-side-panel-count">{rows.length}</span>
+						</div>
+					)}
+					{rows.map(bot => (
+						<div
+							key={bot.id}
+							role="tab"
+							tabIndex={0}
+							data-bot-id={bot.id}
+							aria-selected={bot.id === selectedId}
+							className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${draggingId === bot.id ? " gui-bot-row--dragging" : ""}`}
+							title={bot.activity?.text}
+							{...dragProps(bot)}
+							onClick={() => {
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+							// A div cannot lean on the browser's own activation, so the
+							// two keys that activate a button are handled here — the row
+							// behaves as the tab it claims to be.
+							onKeyDown={event => {
+								if (event.key !== "Enter" && event.key !== " ") return;
+								event.preventDefault();
+								setSelectedId(bot.id);
+								void openBot(bot);
+							}}
+							// Right-click is the reference's second route to the same
+							// actions (DS Bot's rows carry no buttons at all), and it
+							// works without revealing anything on hover.
+							onContextMenu={event => {
+								event.preventDefault();
+								setSelectedId(bot.id);
+								setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+							}}
+						>
+							{/* The same state-aware avatar the chat draws, seeded on the
+							 *  id so it never moves. It is one object across the lane and
+							 *  the conversation, and its expression follows the bot's
+							 *  state. Under the default orb preset every bot renders the
+							 *  same sphere, so two bots called "Assistant" are told apart
+							 *  by their names — the seeded presets (Aora, punk) differ by
+							 *  face as well. */}
+							<span
+								className="gui-bot-row-face"
+								data-bot-face={bot.id}
+								style={faceTransitionName(bot.id)}
+								aria-hidden="true"
+							>
+								<AgentAvatar
+									state={botFaceState(bot.activity)}
+									signals={botFaceSignals(bot.activity)}
+									size={32}
+									preset={faceOf(bot).preset}
+									seed={faceOf(bot).seed}
+								/>
+							</span>
+							<span className="gui-bot-row-text">
+								<span className="gui-bot-row-name">{bot.name}</span>
+								{/* What it last did, one line, truncated: the reference's
+								 *  rows answer "which bot do I want" before opening one.
+								 *  A bot that has never spoken falls back to what it is
+								 *  FOR — "no messages yet" is a placeholder where the
+								 *  person's own sentence belongs. */}
+								<span className="gui-bot-row-activity">{rowSubtitle(bot) || t("agents.botsNoActivity")}</span>
+							</span>
+							{/* ONE trigger, revealed on hover or keyboard focus. The actions
+							 *  themselves live in a floating menu; a row carrying four
+							 *  inline verbs read as a toolbar, which is the shape this lane
+							 *  exists to avoid. */}
+							<span className="gui-bot-row-more" data-open={menuBot?.id === bot.id ? "true" : undefined}>
+								<button
+									type="button"
+									className="gui-bot-row-verb"
+									data-bot-action="more"
+									aria-haspopup="menu"
+									aria-expanded={menuBot?.id === bot.id}
+									aria-label={t("agents.botsMoreActions")}
+									title={t("agents.botsMoreActions")}
+									disabled={rpc === null || rpc === undefined || busy}
+									onClick={event => {
+										event.stopPropagation();
+										setSelectedId(bot.id);
+										// Capture the element BEFORE the update: `currentTarget` is
+										// nulled once dispatch ends, so reading it inside the updater
+										// left the menu without an anchor, and it never positioned.
+										const trigger = event.currentTarget;
+										setMenu(previous =>
+											previous !== null && "bot" in previous && previous.bot.id === bot.id
+												? null
+												: { bot, anchor: trigger },
+										);
+									}}
+								>
+									<svg viewBox="0 0 24 24" className="gui-bot-row-verb-icon" aria-hidden="true">
+										<circle cx="5" cy="12" r="1.7" fill="currentColor" />
+										<circle cx="12" cy="12" r="1.7" fill="currentColor" />
+										<circle cx="19" cy="12" r="1.7" fill="currentColor" />
+									</svg>
+								</button>
+							</span>
+							{/* Unread: something arrived that this client has not looked
+							 *  at. A dot rather than a count — the row is one line, and
+							 *  "how many" is not a question a conversation can answer. */}
+							{unread.has(bot.id) ? (
+								<span className="gui-bot-row-unread" aria-label={t("agents.botsUnread")} />
+							) : null}
+						</div>
+					))}
+				</div>
+			</>
+		);
+	};
+
+	return (
+		<aside
+			className="gui-pane-side gui-pane-side--immersive gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
+			aria-label={t("agents.botsTitle")}
+		>
+			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+			{/* No primary button: selecting a bot IS opening its conversation, so
+			 *  a "start chat" verb would ask the user to pick twice. The head
+			 *  keeps one action — create — and the list carries the rest. */}
+			<div className="gui-side-panel-head gui-bot-head">
+				<button
+					type="button"
+					className="gui-bot-add"
+					data-bot-action="create"
+					aria-label={t("agents.botsCreate")}
+					title={t("agents.botsCreate")}
+					aria-haspopup="menu"
+					aria-expanded={menuCreate}
+					disabled={rpc === null || rpc === undefined || busy}
+					onClick={event => {
+						// One "+" that opens the ways to get a bot, the reference's
+						// shape. Putting 从文件导入 only on the first-run screen left it
+						// unreachable the moment a bot existed, which is the opposite of
+						// what an import is for.
+						const trigger = event.currentTarget;
+						setMenu(previous =>
+							previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
+						);
+					}}
+				>
+					+
+				</button>
+				{/* A room is a second kind of thing to create, and it had no entry
+				 *  at all once the lane held a bot: the only way to make one was the
+				 *  empty state's link, which disappears with the first bot. */}
+				<button
+					type="button"
+					className="gui-bot-add"
+					data-bot-action="create-room"
+					aria-label={t("agents.groupsCreate")}
+					title={t("agents.groupsCreate")}
+					disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
+					onClick={() => openCreateGroup()}
+				>
+					{/* A room glyph, not a second plus: two identical "+" buttons would
+					 *  be a guess. Inlined because a compiled plugin cannot resolve the
+					 *  host's icon components. */}
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.6"
+							strokeLinejoin="round"
+						/>
+						<path
+							d="M4 6.5 12 3l8 3.5"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.6"
+							strokeLinejoin="round"
+						/>
+					</svg>
+				</button>
+			</div>
+			{/* Search sits below the actions and above the list, like the task
+			 *  center's filter row: it narrows what is already there rather than
+			 *  being another action. Hidden when there is nothing to search. */}
+			{/* Rooms are searchable too, so one bot beside several rooms still
+			 *  needs the field: counting only bots hid it exactly when the list
+			 *  was long. */}
+			{(bots ?? []).length + rooms.length > 1 && (
+				<div className="gui-side-panel-search">
+					{/* A glyph, not an icon component: a compiled plugin cannot resolve
+					 *  `lucide-react`, and the sibling panels forward host components
+					 *  rather than drawing their own chrome. */}
+					<span className="gui-side-panel-search-mark" aria-hidden="true">
+						⌕
+					</span>
+					<input
+						type="search"
+						value={query}
+						onChange={event => setQuery(event.target.value)}
+						placeholder={t("agents.botsSearch")}
+						aria-label={t("agents.botsSearch")}
+					/>
+				</div>
+			)}
+			{roomSettingsFor !== null ? (
+				<RoomSettingsPane
+					rpc={rpc ?? null}
+					room={roomSettingsFor}
+					bots={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+					onClose={() => setRoomSettingsFor(null)}
+					onSaved={next => {
+						// The list is polled; apply the room's own write here so the row
+						// does not lag behind the dialog that just closed.
+						setGroups(previous => previous.map(group => (group.id === next.id ? { ...group, ...next } : group)));
+					}}
+					// The roster is a way into a member's own conversation, the
+					// reference's member-row action. The pane stays open behind it.
+					onOpenBot={botId => {
+						const member = (bots ?? []).find(bot => bot.id === botId);
+						if (member) void openBot(member);
+					}}
+				/>
+			) : null}
+			<CreateRoomDialog
+				open={creatingGroup}
+				candidates={(bots ?? []).map(bot => ({ id: bot.id, name: bot.name }))}
+				busy={busy}
+				onClose={() => setCreatingGroup(false)}
+				onCreate={input => void createGroup(input)}
+			/>
+			<BotSettingsDialog
+				rpc={rpc ?? null}
+				bot={settingsFor}
+				// A bot that is not in the list has not been written yet: this dialog
+				// is the create step, and its commit button must be live.
+				draft={settingsFor !== null && !(bots ?? []).some(bot => bot.id === settingsFor.id)}
+				open={settingsFor !== null}
+				onClose={() => setSettingsFor(null)}
+				onSaved={identity => {
+					// The list is polled, so the dialog's own write is applied here
+					// to avoid a visible lag before the row catches up. A row that
+					// was not in the list yet is a bot the dialog just created.
+					setBots(previous => {
+						if (!previous) return previous;
+						const known = previous.some(bot => bot.id === identity.id);
+						return known
+							? previous.map(bot => (bot.id === identity.id ? { ...bot, ...identity } : bot))
+							: [...previous, { ...identity, activity: null }];
+					});
+					// A bot that did not exist before this save is a creation, and the
+					// reference announces one by opening it; the first bot also
+					// becomes the main one, since its owner has already chosen it.
+					if (!(bots ?? []).some(bot => bot.id === identity.id) && rpc) {
+						if ((bots ?? []).length === 0) void setMainBot(rpc, identity.id, true).catch(() => {});
+						setReloadToken(token => token + 1);
+						setSelectedId(identity.id);
+						setStartedId(null);
+						void startBotChat(rpc, identity.id).then(sessionId => {
+							if (onOpenSession) onOpenSession(sessionId);
+							else setStartedId({ kind: "bot", id: identity.id });
+						});
+					}
+				}}
+			/>
+			{/* One menu for the lane, portal-placed by the host's floating-menu
+			 *  helper: the panel's own `overflow: hidden` would clip it, and the
+			 *  helper already owns the "one popup open" rule and the viewport flip. */}
+			{/* One menu for the lane, portal-placed by the host's floating-menu
+			 *  helper: the panel's own `overflow: hidden` would clip it, and the
+			 *  helper already owns the "one popup open" rule and the viewport flip.
+			 *  A room and a bot share the popup; their items differ. */}
+			{menu !== null
+				? menuApi.renderMenu(
+						menuCreate ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-create"
+									onClick={() => {
+										setMenu(null);
+										void create();
+									}}
+								>
+									{t("agents.botsCreate")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-import"
+									onClick={() => {
+										setMenu(null);
+										void importBot();
+									}}
+								>
+									{t("agents.botsImport")}
+								</button>
+							</>
+						) : menuBot !== null ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-pin"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void setPinned(target, target.pinned !== true);
+									}}
+								>
+									{menuBot.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-main"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void setMain(target, target.main !== true);
+									}}
+								>
+									{menuBot.main === true ? t("agents.botsUnsetMain") : t("agents.botsSetMain")}
+								</button>
+								{/* Placement actions stay together — the same pair the settings
+								 *  dialog groups under "In the list". The main bot offers no
+								 *  hide: it is how the lane opens. */}
+								{menuBot.main === true ? null : (
+									<button
+										type="button"
+										className="gui-menu-item"
+										data-bot-action="menu-hide"
+										title={t("agents.botsHideHint")}
+										onClick={() => {
+											const target = menuBot;
+											const hidden = target.hidden !== true;
+											setMenu(null);
+											void hide(target, hidden);
+										}}
+									>
+										{menuBot.hidden === true ? t("agents.botsUnhide") : t("agents.botsHide")}
+									</button>
+								)}
+								{/* The mirror of 从文件导入: a bot could come in and never go
+								 *  out. It sits with the other identity facts, above settings. */}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-export"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void exportBot(target);
+									}}
+								>
+									{t("agents.botsExport")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-settings"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										setSettingsFor(target);
+									}}
+								>
+									{t("agents.botsSettings")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-duplicate"
+									title={t("agents.botsDuplicateHint")}
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void duplicate(target);
+									}}
+								>
+									{t("agents.botsDuplicate")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-bot-action="menu-rename"
+									onClick={() => {
+										const target = menuBot;
+										setMenu(null);
+										void rename(target);
+									}}
+								>
+									{t("settings.rename")}
+								</button>
+								{/* The main bot offers no delete, the reference's rule: the
+								 *  bot the lane opens by default is not removed by reflex. */}
+								{menuBot.main === true ? null : (
+									<>
+										<div className="gui-bot-menu-sep" />
+										<button
+											type="button"
+											className="gui-menu-item gui-menu-item--danger"
+											data-bot-action="menu-delete"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												void remove(target);
+											}}
+										>
+											{t("agents.botsDelete")}
+										</button>
+									</>
+								)}
+							</>
+						) : menuGroup !== null ? (
+							<>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-open"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void openGroup(target);
+									}}
+								>
+									{t("agents.groupsOpen")}
+								</button>
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-settings"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										setRoomSettingsFor(target);
+									}}
+								>
+									{t("agents.groupsSettings")}
+								</button>
+								{/* A room is placed the same way a bot is: the reference
+								 *  pins one that is reached for, and `pinned` was already on
+								 *  the identity with no way to set it. */}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-pin"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void setRoomPinned(target, target.pinned !== true);
+									}}
+								>
+									{menuGroup.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								</button>
+								<div className="gui-bot-menu-sep" />
+								<button
+									type="button"
+									className="gui-menu-item gui-menu-item--danger"
+									data-group-action="menu-delete"
+									onClick={() => {
+										const target = menuGroup;
+										setMenu(null);
+										void removeGroup(target);
+									}}
+								>
+									{t("agents.groupsDelete")}
+								</button>
+							</>
+						) : null,
+					)
+				: null}
+			<div className="gui-side-panel-scroll">
+				{renderBody()}
+				{/* No host navigation (a slot mount receives only rpc): the session
+				 * exists now, and 首页 owns the session list that opens it. */}
+				{startedId !== null && (
+					<div className="gui-side-panel-empty" role="status" data-bot-created-hint={startedId.kind}>
+						<div className="gui-side-panel-empty-desc">
+							{t(startedId.kind === "group" ? "agents.groupsCreatedHint" : "agents.botsCreatedHint")}
+						</div>
+					</div>
+				)}
+			</div>
+		</aside>
+	);
+}

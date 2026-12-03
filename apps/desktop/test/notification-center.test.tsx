@@ -299,7 +299,7 @@ describe("NotificationCenter", () => {
 		// An open stack is named BY ITS SOURCE above the head card, and the
 		// group's two controls live there — not below the last note.
 		const head = document.querySelector(".gui-notification-stack-head");
-		expect(head).not.toBeNull();
+		expect(head !== null).toBe(true);
 		// `session:retry` names the daemon feature that raised the notes, which is
 		// a real author; a dedupe key or a message body is not, and reading one as
 		// an author is what put a whole sentence in this row.
@@ -388,5 +388,46 @@ describe("NotificationCenter", () => {
 		expect(delivered[0]).toContain("```notification");
 		expect(delivered[0]).toContain("Reload failed");
 		expect(delivered[0]).toContain("TypeError: boom");
+	});
+});
+
+describe("a routine's runs in the feed", () => {
+	test("stack by task even though every run has its own source", async () => {
+		// KiroCrew's rule: the producer's group key wins over the sender. Without
+		// it a routine firing hourly would push one row per run and bury the list,
+		// because each run is a distinct note with a distinct dedupe key.
+		await act(async () => {
+			record(1, {
+				message: "run one",
+				title: "Morning queue check",
+				origin: "cron",
+				group: "cron:task-1",
+				source: "cron:task-1:run-1",
+			});
+			record(2, {
+				message: "run two",
+				title: "Morning queue check",
+				origin: "cron",
+				group: "cron:task-1",
+				source: "cron:task-1:run-2",
+			});
+			record(3, {
+				message: "another routine",
+				title: "Nightly",
+				origin: "cron",
+				group: "cron:task-2",
+				source: "cron:task-2:run-9",
+			});
+		});
+		await openPopover();
+		// One deck for the two runs, plus the other routine's single row.
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(2);
+		expect(document.querySelector(".gui-notification-stack-count")?.textContent).toBe("2");
+		await act(async () => document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!.click());
+		await settle();
+		// The header names the sender: for a routine that is its origin, not the
+		// run id hiding in the source's tail.
+		const head = document.querySelector(".gui-notification-stack-head");
+		expect(head?.querySelector(".gui-notification-stack-label")?.textContent).toBe("Scheduled task");
 	});
 });

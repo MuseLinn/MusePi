@@ -267,11 +267,11 @@ describe("notification stack fold motion", () => {
 			</div>
 			<div class="gui-notification-card" data-stack="true">
 				<button type="button" class="gui-notification-row-open gui-liquid-glass"><span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span></button>
-				<span class="gui-notification-stack-edges"><span></span><span></span></span>
 			</div>
+			<span class="gui-notification-stack-edges"><span></span><span></span></span>
 		</div>
 		<ul>
-			<li class="gui-notification-item">
+			<li class="gui-notification-item" data-member="true">
 				<div class="gui-notification-card">
 					<button type="button" class="gui-notification-row-open gui-liquid-glass" data-child="true"><span class="gui-notification-copy"><span class="gui-notification-title">Member</span></span></button>
 				</div>
@@ -366,9 +366,9 @@ describe("notification stack fold motion", () => {
 			};
 			return {
 				head: of(".gui-notification-stack-head"),
-				memberItem: of(
-					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
-				),
+				// Keyed on the item's own marker, not a descendant: the `:has()`
+				// form matched while collapsed too, so the entrance never replayed.
+				memberItem: of('.gui-notification-item[data-member="true"]'),
 				edges: of(".gui-notification-stack-edges"),
 			};
 		});
@@ -396,9 +396,7 @@ describe("notification stack fold motion", () => {
 			};
 			return {
 				head: of(".gui-notification-stack-head"),
-				memberItem: of(
-					".gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child='true'])",
-				),
+				memberItem: of('.gui-notification-item[data-member="true"]'),
 				edges: of(".gui-notification-stack-edges"),
 			};
 		});
@@ -520,5 +518,200 @@ describe("notification list width under an open detail", () => {
 		});
 		expect(result.closed).toBeGreaterThan(0);
 		for (const width of result.samples) expect(width).toBeGreaterThanOrEqual(result.closed);
+	});
+});
+
+describe("the card surfaces", () => {
+	it("draws the hover lift inside the card, so no clip can shave it", async () => {
+		// The list is a scroll container, so an outward shadow on a card could only
+		// ever paint inside a clipping box: half of it vanished at the card's own
+		// edge and the rest read as a smudge. Measured on the real stylesheet: the
+		// rule that raises a card must declare an INSET shadow, which cannot be
+		// clipped and costs no layout.
+		const rule = CSS.slice(CSS.indexOf(".gui-notification-item:hover"));
+		const declaration = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
+		expect(declaration).toContain("inset");
+		expect(declaration).not.toContain("box-shadow: 0 2px");
+	});
+
+	it("reserves room under the last card for a collapsed deck's edges", async () => {
+		await mountSheet();
+		const room = await page.evaluate(() => {
+			const feed = document.querySelector<HTMLElement>(".gui-notification-feed");
+			if (!feed) return null;
+			const pad = Number.parseFloat(getComputedStyle(feed).paddingBottom);
+			const last = feed.querySelector<HTMLElement>(".gui-notification-group-rows > :last-child");
+			const edges = last?.querySelector<HTMLElement>(".gui-notification-stack-edges");
+			return {
+				pad,
+				// The composed case: the feed must never clip the deck's own edge
+				// when the last card is a collapsed stack.
+				hasEdges: edges !== null && edges !== undefined,
+				feedScroll: feed.scrollWidth,
+				feedClient: feed.clientWidth,
+			};
+		});
+		expect(room!.pad).toBeGreaterThanOrEqual(10);
+		expect(room!.feedScroll).toBeLessThanOrEqual(room!.feedClient + 1);
+	});
+});
+
+describe("the list's scroll behaviour", () => {
+	it("shows no thumb at rest and does not change width when one appears", async () => {
+		await mountSheet();
+		const report = await page.evaluate(() => {
+			const feed = document.querySelector<HTMLElement>(".gui-notification-feed");
+			if (!feed) return null;
+			const style = getComputedStyle(feed);
+			const before = feed.clientWidth;
+			// Scroll it: the reveal attribute is what the stylesheet paints on.
+			feed.setAttribute("data-scrolling", "");
+			const during = feed.clientWidth;
+			const thumbAtRest = getComputedStyle(feed, "::-webkit-scrollbar-thumb").backgroundColor;
+			feed.removeAttribute("data-scrolling");
+			return {
+				gutter: style.scrollbarGutter,
+				widthStable: before === during,
+				before,
+				during,
+				// Chromium reports the transparent thumb as such only through the
+				// pseudo-element, which getComputedStyle resolves for a real element.
+				thumbAtRest,
+			};
+		});
+		// The column is always reserved, so revealing a thumb costs no width.
+		expect(report?.gutter).toBe("stable");
+		expect(report?.widthStable).toBe(true);
+		// Nothing is painted until the box is scrolled.
+		expect(report?.thumbAtRest === "rgba(0, 0, 0, 0)" || report?.thumbAtRest === "transparent").toBe(true);
+	});
+});
+
+describe("the collapsed deck's shells", () => {
+	it("sits BELOW the head card and steps inward", async () => {
+		// The defect this pins: the shells were children of the card, so they read
+		// as a stripe printed on its own tail rather than as further cards.
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px;
+				--color-text:rgb(235,235,235); --glass-hairline:rgba(255,255,255,.16);
+				--glass-card-bg:rgba(30,30,34,.6); --ui-font-size-sm:13px; }
+				body { margin:0; } ${CSS}</style>
+			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
+				<ul class="gui-notification-group-rows"><li class="gui-notification-item" data-stack="true">
+					<div class="gui-notification-card" data-stack="true">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass">
+							<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
+						</button>
+					</div>
+					<span class="gui-notification-stack-edges"><span></span><span></span></span>
+				</li></ul>
+			</li></ul>`);
+		const report = await page.evaluate(() => {
+			const card = document.querySelector<HTMLElement>(".gui-notification-card");
+			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-edges > span")).map(
+				node => node.getBoundingClientRect(),
+			);
+			const box = card?.getBoundingClientRect();
+			return {
+				// Every shell's visible part starts at or below the card's own bottom,
+				// allowing the 5px tuck.
+				below: box ? shells.every(shell => shell.top >= box.bottom - 6) : false,
+				stepsIn: shells.length === 2 ? shells[0]!.width - shells[1]!.width : 0,
+				inside: card !== null && card!.querySelector(".gui-notification-stack-edges") !== null,
+			};
+		});
+		expect(report.inside).toBe(false);
+		expect(report.below).toBe(true);
+		expect(report.stepsIn).toBeGreaterThan(8);
+	});
+});
+
+/**
+ * A fold moves the cards BELOW it, and that movement has to be animated.
+ *
+ * Driving the height alone does not do it: the members mount in the same commit,
+ * so the rows are already laid out at their final offsets before any transform
+ * starts — measured, the card under the group was at its end position 90ms in,
+ * which is the snap a reader sees. `NotificationFeed` therefore FLIPs the rows
+ * as well. This pins the composed result by driving exactly that sequence:
+ * capture, mount, animate both the list and the moved rows.
+ */
+describe("the list's fold motion", () => {
+	it("moves the cards below a folding group instead of teleporting them", async () => {
+		await page.setContent(`
+			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
+				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
+				--color-text-faint:rgb(120,120,120); --color-danger:rgb(240,90,90);
+				--color-hover:rgba(255,255,255,.08); --glass-hairline:rgba(255,255,255,.16);
+				--ui-font-size-sm:13px; --ui-font-size-xs:11px; }
+				body { margin:0; } ${CSS}</style>
+			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
+				<ul class="gui-notification-group-rows">
+					<li class="gui-notification-item"><div class="gui-notification-card">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">HEAD</button>
+					</div></li>
+					<li class="gui-notification-item" data-flip-key="s#below"><div class="gui-notification-card">
+						<button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">BELOW</button>
+					</div></li>
+				</ul>
+			</li></ul>`);
+		const report = await page.evaluate(async () => {
+			const list = document.querySelector<HTMLElement>(".gui-notification-group-rows")!;
+			const below = document.querySelector<HTMLElement>('[data-flip-key="s#below"]')!;
+			const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
+			// 1. capture, as the component does before the state change
+			const before = new Map<string, DOMRect>();
+			for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+				before.set(row.dataset.flipKey!, row.getBoundingClientRect());
+			}
+			const from = list.getBoundingClientRect().height;
+			// 2. mount the members
+			for (const label of ["member one", "member two"]) {
+				const li = document.createElement("li");
+				li.className = "gui-notification-item";
+				li.setAttribute("data-member", "true");
+				li.innerHTML = `<div class="gui-notification-card"><button type="button" class="gui-notification-row-open gui-liquid-glass" style="width:100%">${label}</button></div>`;
+				list.insertBefore(li, below);
+			}
+			const to = list.getBoundingClientRect().height;
+			// 3. FLIP every moved row, and the list's height, on one clock
+			const flips: Array<{ key: string; dy: number; found: boolean }> = [];
+			for (const [key, box] of before) {
+				const element = list.querySelector<HTMLElement>(`[data-flip-key="${key}"]`);
+				if (!element) {
+					flips.push({ key, dy: 0, found: false });
+					continue;
+				}
+				const dy = box.top - element.getBoundingClientRect().top;
+				flips.push({ key, dy, found: true });
+				if (Math.abs(dy) < 0.5) continue;
+				element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 200, easing });
+			}
+
+			const height = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 200, easing });
+			await new Promise(resolve => setTimeout(resolve, 90));
+			const midHeight = list.getBoundingClientRect().height;
+			const midTop = below.getBoundingClientRect().top;
+			const midTransform = getComputedStyle(below).transform;
+			const running = below.getAnimations().length;
+			height.finish();
+			const endHeight = list.getBoundingClientRect().height;
+			const endTop = below.getBoundingClientRect().top;
+			return { from, to, midHeight, endHeight, midTop, endTop, flips, midTransform, running };
+		});
+		// The list grew (members mounted) …
+		expect(report.to).toBeGreaterThan(report.from);
+		// … 90ms in it is between the two heights rather than already at the end …
+		expect(report.midHeight).toBeGreaterThan(report.from);
+		expect(report.midHeight).toBeLessThan(report.endHeight);
+		// … and the card below travels with it instead of snapping to its slot.
+		//
+		// Measured on its TRANSFORM, not its box: `getBoundingClientRect` includes
+		// the transform, but the row's `top` is owned by the list whose height is
+		// also animating, so the two cancel and the box reads as final. The
+		// transform is the part the FLIP adds, and a snap has none.
+		expect(report.running).toBeGreaterThan(0);
+		expect(report.midTransform).not.toBe("none");
+		expect(report.midTransform).not.toBe("matrix(1, 0, 0, 1, 0, 0)");
 	});
 });

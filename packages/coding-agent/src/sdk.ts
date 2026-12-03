@@ -152,6 +152,7 @@ import {
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "./mcp/startup-events";
 import { clearMemoryToolDeveloperInstructionsCache } from "./memories";
 import { createSessionMemoryRuntimeContext, resolveMemoryBackend } from "./memory-backend";
+import { memoryDirectoryFor } from "./memory-backend/memory-directory";
 import { MEMORY_BACKEND_TOOL_NAMES } from "./memory-backend/tool-names";
 import type { MnemopiSessionState } from "./mnemopi/state";
 import { applyPendingMagicKeywords } from "./modes/magic-keyword-registry";
@@ -639,6 +640,15 @@ export interface CreateAgentSessionOptions {
 	parentMnemopiSessionState?: MnemopiSessionState;
 	/** Pre-allocated agent identity for IRC routing. Default: "Main" for top-level, parentTaskPrefix-derived for sub. */
 	agentId?: string;
+	/**
+	 * The memory bank this session's facts belong to, when they belong to an
+	 * identity (a bot, a room) rather than to the working folder.
+	 *
+	 * Absent on a project session, which keeps the cwd-derived bank. A caller
+	 * that knows the owner passes it so the daemon's own lane and the memory it
+	 * reads agree about what "this thing's memory" means.
+	 */
+	memoryScope?: string;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -3600,8 +3610,23 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				restrictToolNames || normalizeMemoryMode(sessionManager.getHeader()?.memoryMode) === "temporary"
 					? undefined
 					: await resolveMemoryBackend(settings);
+			// `session` is declared with a definite-assignment assertion and is only
+			// constructed much later in this function, so at this point it is still
+			// `undefined` at runtime while its TYPE says otherwise. Reading it here
+			// threw `undefined is not an object (evaluating 'session.getMemoryScope')`,
+			// which aborted every session create — a phone pairing and landing on a
+			// new session hit it immediately. The backend accepts an absent session
+			// (it is an optional parameter), and a memory bank derived from the
+			// folder is the correct answer for a session that does not exist yet:
+			// the identity scope only starts mattering once the session is built.
+			const memoryScope = session?.getMemoryScope?.();
 			const memoryInstructions = memoryBackend
-				? await memoryBackend.buildDeveloperInstructions(agentDir, settings.getCwd(), settings, session)
+				? await memoryBackend.buildDeveloperInstructions(
+						agentDir,
+						memoryDirectoryFor(settings.getCwd(), memoryScope),
+						settings,
+						session,
+					)
 				: undefined;
 
 			// Runtime appendices no longer compose the base append prompt: the
@@ -4689,6 +4714,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			obfuscator,
 			agentId: resolvedAgentId,
 			agentKind,
+			...(options.memoryScope ? { memoryScope: options.memoryScope } : {}),
 			providerSessionId: options.providerSessionId,
 			providerPromptCacheKeySource,
 			parentEvalSessionId: options.parentEvalSessionId,
@@ -5002,6 +5028,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				taskDepth,
 				parentHindsightSessionState: options.parentHindsightSessionState,
 				parentMnemopiSessionState: options.parentMnemopiSessionState,
+				memoryDirectory: memoryDirectoryFor(session.sessionManager.getCwd(), session.getMemoryScope()),
 			});
 		};
 

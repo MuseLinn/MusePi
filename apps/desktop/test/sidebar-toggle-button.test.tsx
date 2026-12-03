@@ -47,7 +47,7 @@ async function render(
 	collapsed: boolean,
 	onSelect = () => {},
 	onNew = () => {},
-	panelId: "home" | "scheduled" | "capability" = "home",
+	panelId: string | null = "home",
 ): Promise<void> {
 	await act(async () =>
 		root.render(
@@ -175,5 +175,32 @@ describe("SidebarToggleButton quick sessions", () => {
 		await hover();
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-session-quick-new")?.click());
 		expect(seen).toEqual([{ type: "select", tab: "marketplace" }, { type: "add" }]);
+	});
+
+	test("a plugin destination (or nothing docked) opens no quick menu", async () => {
+		// Regression (review Important 2): the toggle used to receive
+		// `togglePanelId ?? "home"`, so a plugin destination without a panel
+		// resolved "home" and opened the SESSION list over the plugin.
+		await render(
+			true,
+			() => {},
+			() => {},
+			"bot",
+		);
+		await hover();
+		expect(document.querySelector(".gui-session-quick-menu") === null).toBe(true);
+		expect(host.querySelector(".gui-sidebar-toggle")?.hasAttribute("aria-haspopup") !== true).toBe(true);
+	});
+
+	test("nothing docked also opens no quick menu", async () => {
+		await render(
+			true,
+			() => {},
+			() => {},
+			null,
+		);
+		await hover();
+		expect(document.querySelector(".gui-session-quick-menu") === null).toBe(true);
+		expect(host.querySelector(".gui-sidebar-toggle")?.hasAttribute("aria-haspopup") !== true).toBe(true);
 	});
 });

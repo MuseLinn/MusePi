@@ -33,6 +33,7 @@ import {
 	saveNotifyTemplates,
 	setInAppToastEnabled,
 	setNotifySoundEnabled,
+	TEMPLATED_EVENTS,
 } from "../src/lib/notify";
 import {
 	ALL_SOUNDS,
@@ -213,13 +214,22 @@ describe("notify (notification config + dispatch contract)", () => {
 		dismissActionToast(id);
 	});
 
-	it("every notify event has a default template with title+message", () => {
-		for (const ev of NOTIFY_EVENTS) {
+	it("every templated event has a default template with title+message", () => {
+		for (const ev of TEMPLATED_EVENTS) {
 			const tpl = defaultTemplate(ev, "title");
 			const msg = defaultTemplate(ev, "message");
 			expect(tpl, `${ev}.title`).toBeTruthy();
 			expect(msg, `${ev}.message`).toBeTruthy();
 		}
+	});
+
+	it("a scheduled run has no template, because its copy is the run's own text", () => {
+		// The switch exists in settings; the fields do not. A default here would
+		// be a template nobody renders, and the settings grid would offer an
+		// input that cannot change what the note says.
+		expect(TEMPLATED_EVENTS).not.toContain("cron");
+		expect(NOTIFY_EVENTS).toContain("cron");
+		expect(defaultTemplate("cron", "title")).toBe("");
 	});
 
 	it("buildNotification substitutes template variables", () => {

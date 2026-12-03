@@ -721,6 +721,10 @@
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
+	/* The outcome and what the run said each take their own line: a routine's
+	   answer is a sentence, not a badge, and squeezing it beside the status
+	   truncates every row at the same place. */
+	flex-wrap: wrap;
 }
 .gui-scheduled-run-when {
 	font-variant-numeric: tabular-nums;
@@ -729,12 +733,21 @@
 }
 .gui-scheduled-run-err {
 	min-width: 0;
-	flex: 1;
+	flex: 1 1 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: #e85a5a;
 	opacity: 0.85;
+}
+.gui-scheduled-run-said {
+	min-width: 0;
+	flex: 1 1 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	opacity: 0.62;
 }
 .gui-scheduled-detail-actions {
 	display: flex;
@@ -804,6 +817,12 @@
 	padding: 12px 18px;
 	border-top: 1px solid rgba(128, 128, 128, 0.15);
 	flex-shrink: 0;
+}
+.gui-cron-form-toggles {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
 }
 .gui-cron-enabled {
 	display: flex;
@@ -4471,56 +4490,131 @@
  * stack reads as a macOS notification deck: the newest card at rest, the older
  * ones peeking below it as two thin glass edges, and a pointer or keyboard
  * focus inside expands the deck into the full column. */
+/* One card, two hosts.
+ *
+ * The bell's row and the live card under it are the same note, so they wear the
+ * same pane: same radius, same padding, same grid (the shared `NotificationFace`
+ * supplies the columns). Only what the HOST adds differs — this card carries its
+ * actions and a countdown ring, a row carries selection and its dismiss. The
+ * reference centre does exactly this: one `NotificationCard` imported by the
+ * banner and by the feed, because two look-alikes drift.
+ *
+ * The width is the bell's card width (`--gui-notification-list-w` minus the
+ * sheet's gutters), so a card that lands and the row it becomes are one column
+ * edge, not two cards of suspiciously similar size. */
 .gui-action-toast {
 	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
 	box-sizing: border-box;
-	width: 340px;
+	/* The SAME box the sheet's cards occupy, derived rather than guessed: the
+	 * sheet is `--gui-notification-list-w` wide, its column reserves `8px` on the
+	 * right, the groups add `4px` on each side, and the list reserves its
+	 * scrollbar gutter — so a row measures `list - 8 - 8 - gutter`. Before this,
+	 * the card took the raw list width and measured 21px wider than the row it
+	 * becomes; the two numbers are now the same expression. */
+	width: min(
+		calc(
+			var(--gui-notification-list-w, 400px) - 8px - 8px -
+				var(--mp-scrollbar-width, 5px)
+		),
+		calc(100vw - 32px)
+	);
 	max-width: calc(100vw - 32px);
 	max-height: var(--gui-action-toast-max-height);
-	padding: 12px 14px;
+	padding: 10px 12px;
 	border-radius: var(--radius-2xl);
 	color: var(--color-text);
 	pointer-events: auto;
 }
 
-/* The deck: only the newest card shows its body; the ones below it collapse to
- * a glass edge. `data-stack-index` is the row's distance from the head. */
+/* The deck is the CARDS, not a decoration under them.
+ *
+ * KiroCrew's banner expresses a stack as the cards themselves shrinking about
+ * the top centre (scale 1 / .98 / .96 at y 0 / 4 / 8) — the thing peeking out
+ * is a card, and expanding is that card growing back rather than two stripes
+ * fading out. The old rule replaced every older card with a 10px absolutely
+ * positioned strip, so there was no card to grow and the fold had to be a
+ * separate animation that could only ever be approximate.
+ *
+ * Layout: the head stays in flow and owns the column's height; the older cards
+ * are pinned to the same box and pushed down by their own offset, so they peek
+ * below the head's lower edge. The container reserves that offset as bottom
+ * padding — without it the peek is clipped by whatever box follows. */
+.gui-action-toasts[data-deck="true"] {
+	position: relative;
+	padding-bottom: 12px;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast {
+	transform-origin: 50% 0;
+	transition:
+		transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+		opacity 160ms ease;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="0"] {
+	position: relative;
+	z-index: 30;
+}
+
+/* Still a card, just mostly hidden: its face is removed from view and the box
+ * is pinned under the head, so what shows is the card's own lower edge. Never
+ * `opacity: 0` — that would make the card a backdrop root and void the glass
+ * pane's blur instead of merely tucking it away. */
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"],
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
 	position: absolute;
+	top: 0;
 	right: 0;
-	overflow: hidden;
-	content-visibility: hidden;
 	pointer-events: none;
+	cursor: default;
+}
+
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] > *,
+.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] > * {
+	visibility: hidden;
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
-	bottom: -6px;
-	left: 6px;
-	width: calc(340px - 12px);
-	height: 10px;
+	z-index: 20;
+	transform: translateY(4px) scale(0.98);
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
-	bottom: -12px;
-	left: 12px;
-	width: calc(340px - 24px);
-	height: 10px;
+	z-index: 10;
+	transform: translateY(8px) scale(0.96);
+}
+
+/* A passive note is one the reader was never meant to look up from their work
+ * for: it is in the list, it is not news. It recedes through COLOUR, never
+ * `opacity` — opacity below 1 makes the pane a backdrop root and voids its own
+ * blur, so the page would print through it unblurred. */
+.gui-action-toast[data-priority="passive"] .gui-notification-title,
+.gui-action-toast[data-priority="passive"] .gui-notification-message {
+	color: var(--color-text-muted);
 }
 
 /* Exit: the row stays mounted for the keyframe's 180 ms. */
 .gui-action-toast--closing {
 	pointer-events: none;
-	animation: gui-action-toast-out 180ms ease-in both;
+	animation: gui-action-toast-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
+/* A leaving card travels INTO the bell, not into the void.
+ *
+ * The reference measures the vector from the card's own corner to the bell's
+ * centre and shrinks the card along it (`scale 0.15`), which is what makes a
+ * dismissal read as "this note went where it lives" instead of "it faded". The
+ * vector is handed in as `--gui-toast-exit-x/y` by the host, which measures it
+ * while the card is still on screen; the fallbacks keep a card sane when the
+ * bell has not measured itself yet (a deck rendered in a test harness). */
 @keyframes gui-action-toast-out {
 	to {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translate(var(--gui-toast-exit-x, 0), var(--gui-toast-exit-y, 6px)) scale(0.15);
+		transform-origin: 100% 0;
 	}
 }
 
@@ -4579,7 +4673,10 @@
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.45;
 }
-.gui-action-toast-details {
+/* Technical context under the body. The shared face owns this class, so the
+ * bell's rows and the live card paint it identically — the row does not carry
+ * one today, and that is a content difference, not a styling one. */
+.gui-notification-details-line {
 	margin-top: 4px;
 	color: var(--color-text-muted);
 	font-family: var(--font-mono, monospace);
@@ -4623,8 +4720,15 @@
  * focus inside the stack, which is exactly when the timers freeze. Only a toast
  * that closes by itself carries one; a persistent error has no lifetime to
  * show. */
+/* Top-right, the same corner the bell's per-row dismiss occupies. As a flex
+ * sibling it sat on the copy's first line and read as a stray glyph beside the
+ * text; the card is the positioning context, so it pins to the corner the
+ * reader expects and the face keeps its full width for words. */
 .gui-action-toast-close {
-	position: relative;
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 1;
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -5218,6 +5322,45 @@
 	 * able to widen this list. */
 	overflow-x: clip;
 	overscroll-behavior: contain;
+	/* Margin for the collapsed deck's two edges, which are the one thing a card
+	 * paints outside its own box. Without it the last card's deck is flush with
+	 * the clip edge and the lower edge is half cut — the "shaved shadow" the
+	 * cards were showing. Padding (not margin) so the scrollable area includes
+	 * it and the last card is still reachable. */
+	padding-bottom: 10px;
+	/* A scroll box that changes width while it is being animated is a bug the
+	 * user sees: folding a group open is a height animation, and a bar appearing
+	 * mid-fold narrowed the list for a frame — the cards jumped left, then back
+	 * when the bar went away. Both halves are needed:
+	 *
+	 *  - `stable` reserves the thumb's column whether or not the box overflows,
+	 *    so the bar appearing changes nothing about the content box;
+	 *  - the thumb is transparent at rest (the reveal rule below paints it), so
+	 *    the reserved column is never a visible empty strip.
+	 *
+	 * This is KiroCrew's rule (docs/decisions/2026-10-23-scrollbars-are-never-
+	 * always-visible.md): the column is always there, the thumb only while
+	 * scrolling. With `stable` the reservation is exact, so no pixel is guessed. */
+	scrollbar-gutter: stable;
+	/* The base sheet's thumb recipe is tuned for tall panes; here the bar is a
+	 * thin overlay inside the reserved column. */
+	--mp-scrollbar-width: 5px;
+}
+
+/* Hidden until the box is actually scrolled. `data-scrolling` is set by
+ * `lib/scroll-reveal`, which holds it for 800ms after the last scroll. */
+.gui-notification-feed::-webkit-scrollbar-thumb {
+	background-color: transparent;
+}
+
+.gui-notification-feed[data-scrolling]::-webkit-scrollbar-thumb {
+	background-color: var(--mp-scrollbar-tint);
+}
+
+@media (hover: hover) {
+	.gui-notification-feed[data-scrolling]::-webkit-scrollbar-thumb:hover {
+		background-color: var(--mp-scrollbar-tint-hover);
+	}
 }
 
 .gui-notification-feed--empty {
@@ -5296,11 +5439,64 @@
 	 * clip: a long unbroken token in the title is wider than any track, and the
 	 * feed promotes the least overflow to a horizontal scrollbar. */
 	overflow: hidden;
+	transition: background-color 140ms ease, transform 140ms ease;
 }
 
 .gui-notification-row-open[data-active="true"] {
 	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+/* Hover and press.
+ *
+ * A row used to change only for selection and focus, so pointing at a note gave
+ * no feedback at all — on a surface where the whole row is a button, that reads
+ * as "this is not clickable". The tint is a wash on the glass, never an opacity
+ * change: opacity below 1 would make the row a backdrop root and void the pane's
+ * own blur.
+ *
+ * The press compresses the row by a hair (`scale`) rather than moving it, so the
+ * card's box and its neighbours do not shift; `transition` covers the release,
+ * which is the half a reader actually sees. */
+.gui-notification-row-open:hover:not([data-active="true"]) {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-notification-row-open:active {
+	transform: scale(0.994);
+	transition-duration: 60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-row-open:active {
+		transform: none;
+	}
+}
+
+.gui-motion-off .gui-notification-row-open:active {
+	transform: none;
+}
+
+/* The card lifts on hover so the whole pane reads as one target, not just the
+ * text column inside it. A translate (not a scale) keeps the type crisp at the
+ * edges. */
+.gui-notification-card {
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease;
+}
+
+/* The lift is an INSET ring, not an outward shadow.
+ *
+ * The list is a scroll container (`overflow-y: auto` computes `overflow-x: auto`
+ * too), so an outward shadow on a card was painted inside a clipping box: its
+ * lower half was cut off at the card's own edge and the blur that survived read
+ * as a smudge rather than a lift. Growing an inset ring cannot be clipped,
+ * cannot change layout, and says the same thing: this card is under the
+ * pointer. KiroCrew reaches for the same shape — its glass panes carry a
+ * `0 0 18px` rest shadow and an inset accent/hairline when raised. */
+.gui-notification-item:hover > .gui-notification-card {
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 14%, transparent);
 }
 
 .gui-notification-row-open:focus-visible {
@@ -5387,11 +5583,18 @@
 	margin-top: 0;
 }
 
-.gui-notification-trailing {	display: flex;
+/* The trailing column reserves the corner the dismiss control occupies. Both
+ * hosts pin that control to the card's top-right (the sheet reveals it on
+ * hover, the live card shows it always), so without this reservation the time
+ * and the glyph land on the same pixels — measured: "now" and the × overlapped
+ * into one blob on a live card. */
+.gui-notification-trailing {
+	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 4px;
 	flex-shrink: 0;
+	padding-right: 20px;
 }
 
 .gui-notification-unread-dot {
@@ -5415,24 +5618,39 @@
 	border-radius: var(--radius-2xl);
 }
 
-/* A collapsed stack reserves room below its card for the two edges, so they
- * never overlap the next card. */
-.gui-notification-card[data-stack="true"] {
-	margin-bottom: 14px;
+/* The card no longer carries the deck's edges inside it, so it needs no bottom
+ * room of its own: the shells below it take that space in the item's flow, and
+ * the list's own gap separates one item from the next. */
+.gui-notification-item[data-stack="true"] {
+	padding-bottom: 2px;
 }
 
+/* The two shells that say "there are more in this group".
+ *
+ * They hang BELOW the head card as its siblings, never inside it: inside, they
+ * read as a stripe printed on the card's own tail rather than as more cards.
+ * Each is the head's near-twin — same radius, same hairline, a faded glass tint
+ * — made narrower and tucked under the one above, so it is the lower edge that
+ * shows. This is the reference centre's `mac` deck: two `Glass` panels at
+ * `-mt-1.5` and `mx-2` / `mx-4` under the head.
+ *
+ * Painting them over the head's tail (the old fix for the glass layer that used
+ * to hide them) is no longer needed: they are not inside the card's stacking
+ * context at all. */
 .gui-notification-stack-edges {
-	position: absolute;
-	inset: auto 0 -13px 0;
-	height: 12px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	/* Tucked under the card above: the shells overlap it by 1px each, so only
+	 * the part past its lower edge is visible. */
+	margin-top: -5px;
 	gap: 2px;
+	/* The card below clears them by its own margin; the shells sit in the item's
+	 * flow, so the list stays honest about its height and no absolute offset has
+	 * to be guessed. */
 	pointer-events: none;
-	z-index: -1;
-	/* A fold-back ends with these two edges reappearing; fading them in keeps the
-	 * reversal reading as the reverse of the spread. */
+	/* A fold-back ends with these two shells reappearing; fading them in keeps
+	 * the reversal reading as the reverse of the spread. */
 	animation: gui-notification-edges-in 180ms ease both;
 }
 
@@ -5444,19 +5662,25 @@
 
 .gui-notification-stack-edges > span {
 	flex: none;
-	height: 5px;
+	/* Tall enough to read as a card's lower edge rather than a divider line: the
+	 * reference's shells are 12px with a 6px tuck, which is what makes two of
+	 * them look like a deck instead of a border. */
+	height: 9px;
 	border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	border-top: 0;
-	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	/* A faded step of the card's own glass, not a flat wash: the deck has to read
+	 * as the same material at lower opacity. `color` below 1 would void the
+	 * pane's backdrop sampling, so the tint is mixed instead. */
+	background: color-mix(in oklab, var(--glass-card-bg, transparent) 55%, transparent);
 }
 
-/* First edge: almost the card's width, tucked 1px under it. */
+/* First shell: almost the card's width, tucked 1px under it. */
 .gui-notification-stack-edges > span:first-child {
 	width: calc(100% - 16px);
 }
 
-/* Second edge: narrower and below, so the deck's silhouette steps inward. */
+/* Second shell: narrower and below, so the deck's silhouette steps inward. */
 .gui-notification-stack-edges > span:last-child {
 	width: calc(100% - 32px);
 }
@@ -5554,9 +5778,54 @@
 
 /* Members arrive as the group opens, each a beat after the one above so the
  * stack visibly spreads instead of appearing whole. `both` holds the start
- * frame, so a slow frame cannot flash them at full opacity first. */
-.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
-	animation: gui-notification-member-in 180ms ease both;
+ * frame, so a slow frame cannot flash them at full opacity first.
+ *
+ * Keyed on `data-member` on the item, NOT on a descendant row: the previous
+ * `:has()` form also matched while the group was collapsed (the rows are
+ * removed from the DOM, so a reopened group mounted brand-new nodes whose
+ * animation had already "played" — measured: the group snapped to full height
+ * in one frame, which is the "突变" a reader reported). */
+.gui-notification-item[data-member="true"] {
+	/* Two things happen at once, because either alone still reads as a jump: the
+	 * row FADES in (opacity) and the list GROWS by its height (the `grid-rows`
+	 * transition below). A member that only faded would appear in place and push
+	 * the card beneath it down in one frame, which is the "突变" this replaces. */
+	animation: gui-notification-member-in 200ms ease both;
+}
+
+/* Opening a group animates the height it claims. `1fr` → `1fr` cannot be
+ * interpolated, so the transition rides `grid-template-rows` from `0fr`:
+ * the list's track grows and every row inside moves with it, which is what
+ * makes the cards below travel instead of teleporting.
+ *
+ * `overflow: clip` is what lets a 0fr track actually hide its content; without
+ * it the rows keep painting outside the track and the animation is invisible. */
+/* A group states the height it is heading for, once, as an inline `height`.
+ *
+ * Both CSS-native routes were measured and neither worked here:
+ * `grid-template-rows: 0fr → 1fr` did not interpolate against the implicit
+ * track (the list snapped 75px → 106px in one frame), and a per-row
+ * `max-height` finished in a single frame because the content clamps it. What
+ * DOES interpolate is a concrete `height` on the list: the component measures
+ * the new height, writes it, and clears it on the next frame so the row is free
+ * to size itself afterwards. The `clip` keeps the shorter content from spilling
+ * out of the transition's box. */
+.gui-notification-group-rows[data-settling="true"] {
+	overflow: clip;
+	transition: height 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.gui-motion-off .gui-notification-group-rows[data-settling="true"] {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-group-rows[data-settling="true"] {
+		transition: none;
+	}
+}
+.gui-notification-item[data-member="true"] {
+	animation: gui-notification-member-in 200ms ease both;
 }
 
 @keyframes gui-notification-member-in {
@@ -5587,7 +5856,7 @@
 .gui-motion-off .gui-notification-stack-edges,
 .gui-motion-off .gui-notification-item[data-folding="true"],
 .gui-motion-off .gui-notification-row-open[data-folding="true"],
-.gui-motion-off .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+.gui-motion-off .gui-notification-item[data-member="true"] {
 	animation: none;
 }
 
@@ -5596,7 +5865,7 @@
 	.gui-notification-stack-edges,
 	.gui-notification-item[data-folding="true"],
 	.gui-notification-row-open[data-folding="true"],
-	.gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-child="true"]) {
+	.gui-notification-item[data-member="true"] {
 		animation: none;
 	}
 }
@@ -5672,6 +5941,97 @@
 
 .gui-notification-inbox-link:hover {
 	text-decoration: underline;
+}
+
+/* ── Disintegrate (destructive exit) ───────────────────────────────────────
+ * The dust layer is viewport-anchored and unclickable: the particles are
+ * children of a fixed full-screen box so no scroll container clips them, and
+ * the element itself is eroded by a mask the effect writes inline. Declared
+ * here rather than inline so the z-index and the `pointer-events` guarantee
+ * live in one place — a dust layer that ate clicks would be worse than no
+ * effect at all. */
+.gui-disintegrate-layer {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	pointer-events: none;
+	overflow: clip;
+}
+
+.gui-disintegrate-dust {
+	position: absolute;
+	display: block;
+	border-radius: var(--radius-full);
+	opacity: 0;
+	will-change: transform, opacity;
+}
+
+/* Origin + severity in the detail meta row: the origin names the source, the
+ * severity pill keeps its tint. Two axes, two chips — a reader asking "what is
+ * this" and "is it urgent" gets each answered once. */
+.gui-notification-detail-origin {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--glass-hairline);
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.gui-notification-detail-priority[data-priority="critical"] {
+	padding: 1px 8px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+	color: var(--color-danger);
+	font-weight: 600;
+}
+
+.gui-notification-detail-priority[data-priority="passive"],
+.gui-notification-detail-edited {
+	color: var(--color-text-faint);
+	font-style: italic;
+}
+
+/* The "updated" marker inside a headline: a replaced note says so, so a reader
+ * who saw the previous wording is not misled by the change. */
+.gui-notification-edited {
+	margin-left: 6px;
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	font-style: italic;
+	font-weight: 400;
+}
+
+/* A note's deep link and inline actions, under its body. */
+.gui-notification-detail-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.gui-notification-detail-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 10px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-full);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	text-decoration: none;
+}
+
+.gui-notification-detail-link:hover {
+	background: var(--color-hover);
+}
+
+.gui-notification-detail-action-label {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
 }
 
 /* ── Detail panel ─────────────────────────────────────────────────────── */
@@ -5830,6 +6190,24 @@
 }
 
 /* The hand-off reads as the panel's one action; delete stays quiet beside it. */
+.gui-notification-detail-jump {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-notification-detail-jump:hover {
+	background: var(--color-hover);
+}
+
 .gui-notification-detail-fix {
 	display: inline-flex;
 	align-items: center;
@@ -6069,6 +6447,54 @@
 	}
 }
 
+/* ── The one note face ──────────────────────────────────────────────────────
+ * A live card under the header and the same note in the bell are ONE rendering:
+ * kind glyph, headline over body, trailing time. The box below is the row both
+ * hosts mount, so the two can never drift into look-alikes again — what differs
+ * is only what each host adds around it (the sheet's selection and dismiss, the
+ * live card's countdown ring and action buttons).
+ *
+ * Column widths are shared, so a glyph sits at the same offset in both. */
+.gui-notification-face,
+.gui-action-toast > .gui-notification-face {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 8px;
+}
+
+/* The face is now a button (pressing it opens the note in the bell), so it has
+ * to shed the control chrome a `<button>` brings: a live card must keep looking
+ * exactly like the row it becomes, not like a raised control. */
+.gui-action-toast > .gui-notification-face--live {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-action-toast > .gui-notification-face--live:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-md);
+}
+
+/* The live card's buttons sit under the copy, across the whole face: as a grid
+ * ITEM they landed in the 16px glyph track and were clipped to nothing. */
+.gui-action-toast-actions {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 8px;
+}
+
 .gui-notification-copy {
 	display: flex;
 	flex-direction: column;
@@ -6079,9 +6505,9 @@
 
 .gui-notification-title {
 	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	font-weight: 600;
-	line-height: 1.4;
+	font-size: var(--note-title-size);
+	font-weight: var(--note-title-weight);
+	line-height: var(--note-title-line);
 }
 
 /* One line of body under the heading, so a long error still reads as a row
@@ -6092,15 +6518,15 @@
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-sm);
-	line-height: 1.45;
+	font-size: var(--note-body-size);
+	line-height: var(--note-body-line);
 }
 
 .gui-notification-time {
 	flex-shrink: 0;
 	color: var(--color-text-faint);
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.45;
+	font-size: var(--note-meta-size);
+	line-height: var(--note-meta-line);
 	white-space: nowrap;
 }
 

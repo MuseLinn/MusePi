@@ -35,11 +35,15 @@ import {
 	type SessionEntry,
 	type SessionKind,
 	type SessionOwner,
+	type SessionPresencePhase,
 	type SessionProjectionSnapshot,
 	type WireMessage,
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
+import { renderBotPersona } from "../bots/persona";
+import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
+import { type BotIdentity, botNameForListing, readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -52,6 +56,8 @@ import type { FileSlashCommand } from "../extensibility/slash-commands";
 import { FileIndexService } from "../file-index";
 import { GoalContinuationController } from "../goals/continuation-controller";
 import { goalFromModeData } from "../goals/state";
+import { groupDecider } from "../groups/decider";
+import { type GroupIdentity, groupWorkspaceDir, readGroup } from "../groups/store";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
 import { initializeExtensions } from "../modes/runtime-init";
@@ -77,8 +83,10 @@ import type { TodoPhase } from "../tools/todo";
 import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
-import { summarySidecarPath } from "./summary-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
+import { deriveSessionPresence } from "./session-presence";
+import { summarySidecarPath } from "./summary-sidecar";
+import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
 
 /** Stable per-project notes filename (cwd hash). */
 async function hashProjectPath(cwd: string): Promise<string> {
@@ -127,6 +135,37 @@ export async function sessionPromptInputs(
  *  `SchemaSettings.tsx` badges TUI-only rows from the `ui.tuiOnly` flag on the
  *  RPC schema, so a human editing settings still sees which ones are no-ops.
  *  Keep the marker, drop the enumeration. */
+
+/**
+ * `desktopSessionPromptInputs` plus the bot's persona, when a bot is creating
+ * the session.
+ *
+ * The persona is the lane's whole identity: `IDENTITY`/`SOUL`/`USER` are read
+ * from the bot's directory and appended AFTER the interface note — the note
+ * describes the surface, the persona the speaker, and the later text is the
+ * more specific instruction.
+ *
+ * A bot without persona files contributes nothing: an empty section would
+ * render a heading over no body and read as a broken identity.
+ */
+async function botSessionPromptInputs(
+	cwd: string,
+	botId: string | undefined,
+	agentDir: string,
+): Promise<{ customSystemPrompt?: string; appendSystemPrompt?: string }> {
+	const base = await desktopSessionPromptInputs(cwd);
+	if (!botId) return base;
+	const persona = renderBotPersona(botId, agentDir);
+	if (!persona) return base;
+	const separator = String.fromCharCode(10, 10);
+	return {
+		...base,
+		appendSystemPrompt: base.appendSystemPrompt ? base.appendSystemPrompt + separator + persona : persona,
+	};
+}
+
+/** Monotonic id source for room lines; see `appendRoomMessage`. */
+let roomEntrySeq = 0;
 
 /** Lazy native desktop session singleton: `computer.capabilities` RPC reads
  *  macOS Screen Recording / Accessibility / Input permissions without
@@ -1090,6 +1129,12 @@ export class DaemonSessionHost {
 	#onExtensionNotification: ((channel: string, message: ExtensionNotificationMessage) => void) | undefined;
 	/** In-flight history-session reactivations (dedupe concurrent subscribe/send). */
 	readonly #activating = new Map<string, Promise<LiveSession>>();
+	/** In-flight bot session creates, keyed by bot id. The discoverable row only
+	 *  lands after adopt + upsert + header patch, so concurrent creates for one
+	 *  bot must share the first promise or they mint two sessions. */
+	readonly #botCreates = new Map<string, Promise<{ sessionId: string }>>();
+	/** 并发创建去重：同一次双击只该建一条房间时间线。 */
+	readonly #groupCreates = new Map<string, Promise<{ sessionId: string }>>();
 	/** Serializes top-level session bootstraps. Two concurrent createAgentSession
 	 *  calls share the process-global AgentRegistry and its single-writer model
 	 *  registry / MCP caches, and the second one's pre-registration would race
@@ -1174,9 +1219,24 @@ export class DaemonSessionHost {
 	 *  The provider receives the requesting session's workspace (issue #30):
 	 *  a long-lived daemon's `process.cwd()` is its launch directory (the
 	 *  install path / home), so defaulting tasks to it silently detached
-	 *  them from the project the user was actually working in. */
-	#scheduledTaskProvider: ((sessionCwd: string) => ScheduledTaskHandle) | null = null;
-	setScheduledTaskProvider(provider: (sessionCwd: string) => ScheduledTaskHandle): void {
+	 *  them from the project the user was actually working in.
+	 *
+	 *  It also receives the bot the session belongs to, when it has one: a task
+	 *  scheduled from a bot's own conversation is that bot's routine, and one
+	 *  created without that attribution would fire as an anonymous session. */
+	/** The provider is told WHICH conversation is asking, because a task's
+	 *  destination may be that conversation itself (`schedule_task` in a chat
+	 *  should report back to the chat that created it). */
+	#scheduledTaskProvider:
+		| ((sessionCwd: string, botId?: string, currentSessionId?: () => string | undefined) => ScheduledTaskHandle)
+		| null = null;
+	setScheduledTaskProvider(
+		provider: (
+			sessionCwd: string,
+			botId?: string,
+			currentSessionId?: () => string | undefined,
+		) => ScheduledTaskHandle,
+	): void {
 		this.#scheduledTaskProvider = provider;
 	}
 	/** Same injection chain as scheduled tasks: the daemon owns the plugin
@@ -1584,13 +1644,128 @@ export class DaemonSessionHost {
 		 *  (persistHeaderPatch 落 view-store 快照头),并镜像写
 		 *  `<cwd>/.musepi/project.json`。超 16KiB / 缺 version 在此拒绝。 */
 		projectMetadata?: Record<string, unknown>;
+		/** bot 车道：带 id 时一个 bot 只有一条连续对话，重复创建返回既有会话。 */
+		botId?: string;
+		/** 群聊：带 id 时一个房间只有一条共享时间线，重复创建返回既有会话。 */
+		groupId?: string;
+		/** The RPC's extra roots, applied by the daemon after creation. Declared
+		 *  here so the bot lane can refuse them instead of discarding them. */
+		additionalDirectories?: unknown;
 	}): Promise<{ sessionId: string }> {
+		if (params.botId !== undefined && params.groupId !== undefined) {
+			throw new Error("A session belongs to one lane: pass botId or groupId, not both");
+		}
+		if (params.groupId !== undefined) return this.#createGroupSession(params, params.groupId);
+		// A plain session has no identity to dedupe against.
+		if (!params.botId) return this.#createSessionNow(params, null);
+		// The bot identity owns its session: resolve it before anything is
+		// created so an unknown id fails without minting one, and so a second
+		// create returns the first.
+		const bot = readBot(params.botId, this.agentDir());
+		if (!bot) throw new Error(`Unknown bot: ${params.botId}`);
+		// The workspace and preset belong to the identity: a caller-supplied cwd
+		// could put the bot in its own identity directory, a caller-supplied root
+		// would add a directory to that workspace, and a differing preset would
+		// otherwise be discarded without a word.
+		if (params.cwd !== undefined) {
+			throw new Error(`Bot ${bot.id} works in its own workspace; do not pass cwd`);
+		}
+		if (params.additionalDirectories !== undefined) {
+			throw new Error(`Bot ${bot.id} owns its workspace; do not pass additionalDirectories`);
+		}
+		const botPreset = bot.preset?.trim();
+		if (botPreset && params.agentPreset && botPreset !== params.agentPreset) {
+			throw new Error(`Bot ${bot.id} uses preset "${botPreset}", not "${params.agentPreset}"`);
+		}
+		const existing = this.findBotSession(bot.id);
+		if (existing) return { sessionId: existing };
+		// The discoverable row lands only after adopt, the store upsert, and the
+		// header patch, so two concurrent creates would both miss the lookup
+		// above and mint two sessions. Share the in-flight promise — the same
+		// shape as #activating dedupes reactivations.
+		const inFlight = this.#botCreates.get(bot.id);
+		if (inFlight) return inFlight;
+		const pending = this.#createSessionNow(params, bot).finally(() => this.#botCreates.delete(bot.id));
+		this.#botCreates.set(bot.id, pending);
+		return pending;
+	}
+
+	/**
+	 * 一个房间只有一条共享时间线。
+	 *
+	 * 与 bot 会话同一条纪律：先解析身份再建任何东西（未知房间不留下半成品），
+	 * 拿到既有会话就返回它，并发创建共享同一个 in-flight promise。区别在于房间
+	 * 没有预设、模型或人格可继承——那些属于成员，而成员各自在自己的会话里跑。
+	 */
+	async #createGroupSession(
+		params: Parameters<DaemonSessionHost["createSession"]>[0],
+		groupId: string,
+	): Promise<{ sessionId: string }> {
+		const group = readGroup(groupId, this.agentDir());
+		if (!group) throw new Error(`Unknown group: ${groupId}`);
+		// The room owns its folder and its timeline; a caller-supplied cwd would
+		// put the shared transcript somewhere the room does not control.
+		if (params.cwd !== undefined) {
+			throw new Error(`Room ${group.id} works in its own folder; do not pass cwd`);
+		}
+		if (params.additionalDirectories !== undefined) {
+			throw new Error(`Room ${group.id} owns its folder; do not pass additionalDirectories`);
+		}
+		const existing = this.findGroupSession(group.id);
+		if (existing) return { sessionId: existing };
+		const inFlight = this.#groupCreates.get(group.id);
+		if (inFlight) return inFlight;
+		const pending = this.#createSessionNow(params, null, group).finally(() => this.#groupCreates.delete(group.id));
+		this.#groupCreates.set(group.id, pending);
+		return pending;
+	}
+
+	async #createSessionNow(
+		params: Parameters<DaemonSessionHost["createSession"]>[0],
+		bot: BotIdentity | null,
+		group: GroupIdentity | null = null,
+	): Promise<{ sessionId: string }> {
 		// Reject invalid creation metadata BEFORE the (seconds-long) session
 		// bootstrap: the RPC must fail fast with the semantic message, not
 		// burn a full agent spin-up and then unwind.
 		const projectMetadata =
 			params.projectMetadata === undefined ? null : validateProjectMetadata(params.projectMetadata);
-		const cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
+		let cwd: string;
+		if (bot) {
+			const workspace = resolveBotWorkspace(bot, this.agentDir());
+			if ("error" in workspace) throw new Error(workspace.error);
+			// resolveBotWorkspace only resolves the default path; creating it is
+			// the create path's job (an explicit workspace must already exist).
+			if (!bot.workspace?.trim()) fs.mkdirSync(workspace.path, { recursive: true });
+			cwd = workspace.path;
+		} else if (group) {
+			// A room works where its own workspace says, or in a folder derived
+			// from its id — never in the member bots' folders, which would put the
+			// shared transcript inside one member's identity.
+			const workspace = group.workspace?.trim();
+			cwd = workspace ? path.resolve(workspace) : groupWorkspaceDir(group.id, this.agentDir());
+			if (!workspace) fs.mkdirSync(cwd, { recursive: true });
+		} else {
+			cwd = path.resolve(params.cwd ?? this.#options.cwd ?? process.cwd());
+		}
+		// An empty bot preset is "no preset", so it must not shadow the caller's.
+		const agentPreset = bot ? bot.preset?.trim() || params.agentPreset : params.agentPreset;
+		// The bot's own model overrides the caller's. A bot is an identity with a
+		// fixed model — that is what makes two bots comparable — so the identity
+		// wins over a pattern the caller happened to pass. It rides the header too
+		// (see the persist below), so a re-activated session keeps that model
+		// instead of falling back to the app default.
+		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
+		/**
+		 * What this session's memory belongs to.
+		 *
+		 * A bot's memory is the bot's and a room's is the room's — derived from
+		 * `cwd` instead, a bot whose workspace is one of the person's projects
+		 * answered from that project's store, and two bots sharing a folder
+		 * answered from each other's. The prefixed ids keep the identity banks in
+		 * their own namespace, so an identity can never collide with a directory.
+		 */
+		const memoryScope = bot ? `bot:${bot.id}` : group ? `group:${group.id}` : undefined;
 		const parentId = params.forkOf && this.#sessions.has(params.forkOf) ? params.forkOf : null;
 		// Lazy import keeps daemon startup cheap; createAgentSession owns the
 		// full agent runtime bootstrap (settings, extensions, storage).
@@ -1608,6 +1783,10 @@ export class DaemonSessionHost {
 		// per-session stream fan-out routes them here only. session.create
 		// mints the id inside createAgentSession, so bind it after adoption.
 		const sessionBus = new SessionScopedEventBus(this.#eventBus, "");
+		// The live session does not exist yet when the tool handle is built, so the
+		// handle reads it lazily: a schedule created in this chat reports back here.
+		const liveRef: { current?: { sessionId: string } } = {};
+
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd,
@@ -1632,7 +1811,11 @@ export class DaemonSessionHost {
 					...this.#pluginManagerTools(cwd),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(cwd) ?? undefined,
+				// The live session does not exist yet at this point, so it is handed over
+				// as a reader: a schedule created in this chat reports back to it, and
+				// the id is only needed when the tool actually runs.
+				scheduledTasks:
+					this.#scheduledTaskProvider?.(cwd, params.botId, () => liveRef.current?.sessionId) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(cwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);
@@ -1648,13 +1831,14 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await desktopSessionPromptInputs(cwd)),
+				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir())),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
-				...(params.modelPattern ? { modelPattern: params.modelPattern } : {}),
+				...(modelPattern ? { modelPattern } : {}),
+				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
-				...(params.agentPreset ? { modeId: params.agentPreset } : {}),
+				...(agentPreset ? { modeId: agentPreset } : {}),
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
 			}),
 		);
@@ -1666,6 +1850,7 @@ export class DaemonSessionHost {
 			pauseGate,
 			result.setConnectorRequests,
 		);
+		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
 		// Extension-contributed settings (registerSetting): merge every loaded
 		// extension's settings into the host-level cache AND the live session
@@ -1690,9 +1875,12 @@ export class DaemonSessionHost {
 		// load() 依赖该行已存在)。
 		this.#store.upsert(live.sessionId, live.view.snapshot(), parentId);
 		if (params.memoryMode) this.persistHeaderPatch(live.sessionId, { memoryMode: params.memoryMode });
-		if (params.agentPreset) {
-			live.agentPreset = params.agentPreset;
-			this.persistHeaderPatch(live.sessionId, { agentPreset: params.agentPreset });
+		// A bot's model is part of its identity: keep it on the header so a
+		// re-activated session is the same model, not the app default.
+		if (bot?.model?.trim()) this.persistHeaderPatch(live.sessionId, { model: bot.model.trim() });
+		if (agentPreset) {
+			live.agentPreset = agentPreset;
+			this.persistHeaderPatch(live.sessionId, { agentPreset });
 		}
 		// M3.2 双写:daemon 会话头(权威,经 view-store 列+快照头保留语义) +
 		// `<cwd>/.musepi/project.json` 镜像(恢复/分享/artifact-scan 关联源)。
@@ -1703,7 +1891,305 @@ export class DaemonSessionHost {
 				logger.warn("project metadata mirror write failed", { cwd, error: String(error) });
 			});
 		}
+		// The lane and its owner ride the persisted header through
+		// persistHeaderPatch (column + snapshot header); a later streaming
+		// persist re-injects them from the column.
+		if (bot) {
+			this.persistHeaderPatch(live.sessionId, { kind: "bot", owner: { kind: "bot", id: bot.id } });
+		} else if (group) {
+			this.persistHeaderPatch(live.sessionId, { kind: "group", owner: { kind: "group", id: group.id } });
+		}
 		return { sessionId: live.sessionId };
+	}
+
+	/** 一个 bot 只有一条连续对话：返回这条会话的 id，`null` 表示还没有。
+	 *
+	 *  顺序：live 会话优先，其次已持久化的行；两者都没有就是 `null`。判据是
+	 *  owner 标记，不是目录——项目会话可能恰好落在 bot 的工作目录里。
+	 *
+	 *  公开给 bot 身份面复用：`bot.delete` 必须删掉这条会话，而"哪条会话属于
+	 *  这个 bot"只有这一个判据。 */
+	/**
+	 * What a bot last did, for its row in the panel.
+	 *
+	 * Read from the same store `session.list` reads, so the preview and the
+	 * conversation cannot disagree. The LAST assistant message is the answer to
+	 * "what did it say"; a live turn has none yet, so it reports the working
+	 * state instead of an older reply that would read as stale.
+	 *
+	 * The phase comes from {@link deriveSessionPresence}, the same derivation
+	 * `session.list` and `session.presence` serve. The row's face draws the
+	 * session's real state — a bot parked on an approval must not animate like
+	 * one that is simply thinking — and having a second rule here is how the
+	 * two would drift apart.
+	 */
+	botActivity(
+		botId: string,
+	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null {
+		const sessionId = this.findBotSession(botId);
+		if (!sessionId) return null;
+		const live = this.#sessions.get(sessionId);
+		const presence = deriveSessionPresence(live, { sessionId, updatedAt: new Date().toISOString() });
+		const working = presence.working;
+		const messages = this.#store.messagesFor(sessionId, 20, true);
+		let text = "";
+		let updatedAt = 0;
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index];
+			if (message?.role !== "assistant") continue;
+			const flat = message.content.replace(/\s+/g, " ").trim();
+			if (flat.length === 0) continue;
+			text = flat;
+			updatedAt = typeof message.timestamp === "number" ? message.timestamp : 0;
+			break;
+		}
+		if (!text && !working) return null;
+		return {
+			text: text.slice(0, 120),
+			working,
+			phase: presence.phase,
+			tool: presence.activeTool,
+			updatedAt,
+		};
+	}
+
+	findBotSession(botId: string): string | null {
+		// The live snapshot header carries the owner only when the SDK wrote it;
+		// the persisted row is the authority for a session whose live view has
+		// no owner, so a live row never shadows a persisted one with null.
+		const owners = new Map<string, SessionOwner | null>();
+		for (const [id, live] of this.#sessions) {
+			const header = live.view.snapshot().header as { owner?: SessionOwner };
+			owners.set(id, header?.owner ?? null);
+		}
+		for (const row of this.#store.list()) {
+			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
+		}
+		return pickBotSession(
+			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
+			botId,
+		);
+	}
+
+	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
+	 *
+	 *  判据与 bot 同一条——owner 标记，不是目录。房间会话与 bot 会话的区别只在
+	 *  owner 的 kind，两者共用 session-lookup 的实现。 */
+	findGroupSession(groupId: string): string | null {
+		const owners = new Map<string, SessionOwner | null>();
+		for (const [id, live] of this.#sessions) {
+			const header = live.view.snapshot().header as { owner?: SessionOwner };
+			owners.set(id, header?.owner ?? null);
+		}
+		for (const row of this.#store.list()) {
+			if (owners.get(row.sessionId) == null) owners.set(row.sessionId, row.owner);
+		}
+		return pickGroupSession(
+			[...owners].map(([sessionId, owner]) => ({ sessionId, owner })),
+			groupId,
+		);
+	}
+
+	/** 房间最后说了什么，用于列表预览。与 botActivity 同源同形。 */
+	groupActivity(groupId: string): { text: string; working: boolean; updatedAt: number } | null {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return null;
+		const live = this.#sessions.get(sessionId);
+		const agentSession = live?.agentSession as { isStreaming?: boolean } | undefined;
+		const working = live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false);
+		const messages = this.#store.messagesFor(sessionId, 20, true);
+		let text = "";
+		let updatedAt = 0;
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index] as { role?: string; content?: unknown; timestamp?: number } | undefined;
+			if (message?.role !== "assistant") continue;
+			const flat = typeof message.content === "string" ? message.content : "";
+			if (!flat.trim()) continue;
+			text = flat.replace(/\s+/g, " ").trim().slice(0, 160);
+			updatedAt = message.timestamp ?? 0;
+			break;
+		}
+		return text || working ? { text, working, updatedAt } : null;
+	}
+
+	/**
+	 * 房间轮次：让一个成员在自己的会话里跑一轮，返回它说的话。
+	 *
+	 * 「自己的会话」是 A 方案的实质：成员的人格、模型、工作目录、工具权限全都
+	 * 还是它自己的，房间只接收它说的话。若改成在房间会话里直接跑，切换成员就要
+	 * 中途换模型与人格，而人格是会话级注入的——一条 transcript 里会混进两个人的
+	 * 说明。
+	 *
+	 * 等待这一轮结束，因为房间要按顺序写回发言；并发会让两条回复互相穿插。
+	 * 成员的回复从它自己的会话 transcript 里取最后一条 assistant 文本，而不是
+	 * 靠事件流旁听：旁听要管理订阅生命周期，而会话本身就是权威。
+	 */
+	async runRoomMemberTurn(input: {
+		botId: string;
+		groupId: string;
+		roomSessionId: string;
+		text: string;
+	}): Promise<string | null> {
+		// The member's own session, created on first use — same idempotent
+		// contract the bot lane relies on.
+		const { sessionId } = await this.createSession({ botId: input.botId });
+		const live = this.get(sessionId) ?? (await this.activate(sessionId));
+		if (!live) throw new Error(`bot ${input.botId} has no session to speak in`);
+		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
+		const baseline = typeof before?.seq === "number" ? before.seq : 0;
+		// The room's context travels with the prompt: a member answers in its own
+		// voice but must know what the room is and who else is in it.
+		const room = readGroup(input.groupId, this.agentDir());
+		const context = room
+			? [
+					`[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
+					...(room.bulletin ? [`房间说明：${room.bulletin}`] : []),
+					"",
+				].join(String.fromCharCode(10))
+			: "";
+		await live.agentSession.sendUserMessage(`${context}${input.text}`);
+		// sendUserMessage resolves when the turn settles, so the newest assistant
+		// text after `baseline` is this turn's answer.
+		const messages = this.#store.messagesFor(sessionId, 50, true);
+		let reply = "";
+		for (const entry of messages) {
+			const message = entry as unknown as { seq?: number; role?: string; content?: unknown };
+			if (typeof message.seq !== "number" || message.seq <= baseline) continue;
+			if (message.role !== "assistant") continue;
+			const flat = typeof message.content === "string" ? message.content : "";
+			if (flat.trim()) reply = flat.trim();
+		}
+		return reply || null;
+	}
+
+	/**
+	 * 往房间时间线写一条消息。
+	 *
+	 * `sendCustomMessage` 而不是 `sendUserMessage`：后者会触发一轮模型调用，
+	 * 而这里只是「把已经发生的事记下来」。房间本身不该为一句话跑一次模型。
+	 */
+	async appendRoomMessage(
+		roomSessionId: string,
+		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+	): Promise<void> {
+		const live = this.get(roomSessionId) ?? (await this.activate(roomSessionId));
+		if (!live) throw new Error("the room has no session to write to");
+		const name =
+			message.speaker.kind === "bot"
+				? (botNameForListing(message.speaker.botId, this.agentDir()) ?? message.speaker.botId)
+				: "";
+		await live.agentSession.sendCustomMessage(
+			{
+				customType: "room-message",
+				content: message.text,
+				display: true,
+				details: {
+					speakerKind: message.speaker.kind,
+					...(message.speaker.kind === "bot" ? { botId: message.speaker.botId } : {}),
+					name,
+				},
+			},
+			// No turn: this is a record, not a prompt.
+			{ triggerTurn: false },
+		);
+		// The view store is written from the EVENT stream, and a custom message
+		// emits none — so the room's timeline would exist only in the SDK's own
+		// file and never in the projection a client reads.
+		//
+		// Fed as `message_start` with a custom-role body: `MaterializedView.apply`
+		// has no `custom_message` branch (it falls through `default: break`), and
+		// `message_start` is the arm that routes a custom-role message into the
+		// custom-message table. An id of its own keeps two lines written in the
+		// same millisecond from sharing a key.
+		roomEntrySeq += 1;
+		live.view.apply({
+			type: "message_start",
+			message: {
+				role: "custom",
+				customType: "room-message",
+				id: `room-${roomSessionId}-${roomEntrySeq}`,
+				parentId: null,
+				timestamp: Date.now(),
+				content: message.text,
+				display: true,
+				details: {
+					speakerKind: message.speaker.kind,
+					...(message.speaker.kind === "bot" ? { botId: message.speaker.botId } : {}),
+					name,
+				},
+			},
+		} as never);
+		this.#store.upsert(roomSessionId, live.view.snapshot(), null, { force: true });
+	}
+
+	/**
+	 * 决策服务：`auto` 规则问它「这条消息该谁答」。
+	 *
+	 * 这里只有「有没有配决策服务」这一个判断；具体问谁、怎么问属于
+	 * `groups/decider.ts`。没配就返回 null，GroupService 自己回落到房间的
+	 * fallback —— 群聊不因为决策服务缺席而停摆。
+	 */
+	async decideGroupResponder(input: {
+		group: GroupIdentity;
+		members: { id: string; name: string }[];
+		text: string;
+	}): Promise<string | null> {
+		// The room's own session is the model host: its registry and credentials
+		// are already resolved, and a decision is one prompt — no session of its
+		// own is worth minting for it.
+		// The endpoint comes from the room's own settings so a configured gateway
+		// is what this machine uses; the key stays on the environment, because it
+		// is a credential and the settings file is plain text.
+		const settings = this.#settingsForGroupRoom(input.group.id);
+		const decider = groupDecider(process.env, {
+			model: prompt => this.#decideWithRoomModel(prompt, input.group.id),
+			...(settings ? { endpoint: settings } : {}),
+		});
+		if (!decider) return null;
+		return decider.chooseResponder(input);
+	}
+
+	/**
+	 * One decision prompt through the room's model stack.
+	 *
+	 * A room has a session the moment it has been opened; before that there is
+	 * nothing to route yet, so a missing session is "no answer" rather than a
+	 * reason to create one (creating a session to decide who answers the first
+	 * message would open the room before the message does).
+	 */
+	/** The configured decision endpoint, read from the room's own session. */
+	#settingsForGroupRoom(groupId: string): string | undefined {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return undefined;
+		const live = this.get(sessionId);
+		const settings = live?.agentSession?.settings as { get?: (key: string) => unknown } | undefined;
+		const value = settings?.get?.("groups.deciderEndpoint");
+		return typeof value === "string" && value.trim() ? value.trim() : undefined;
+	}
+
+	async #decideWithRoomModel(prompt: string, groupId: string): Promise<string | null> {
+		const sessionId = this.findGroupSession(groupId);
+		if (!sessionId) return null;
+		const live = this.get(sessionId) ?? (await this.activate(sessionId).catch(() => undefined));
+		const session = live?.agentSession as
+			| {
+					modelRegistry?: unknown;
+					settings?: unknown;
+					model?: unknown;
+			  }
+			| undefined;
+		if (!session?.modelRegistry || !session.settings) return null;
+		const { decideGroupRoute } = await import("../groups/model-decide");
+		return decideGroupRoute({
+			prompt,
+			registry: session.modelRegistry as never,
+			settings: session.settings as never,
+			sessionId,
+			// The room's own model, so an unconfigured `auto` room still decides:
+			// `pickDeciderModel` falls back to it, and without it every room with
+			// no `groups.deciderModel` set would silently abstain on every message.
+			...(session.model ? { currentModel: session.model as never } : {}),
+		});
 	}
 
 	/**
@@ -1768,6 +2254,19 @@ export class DaemonSessionHost {
 		const resumeModeId =
 			sessionHeaderPreset(manager.getHeader()) ??
 			(typeof persistedModeId === "string" ? persistedModeId : undefined);
+		/**
+		 * A resumed bot or room must land on the same memory bank it created.
+		 *
+		 * Read from the persisted owner rather than recomputed from the current
+		 * identity table: the owner is what the session was filed under, and a
+		 * bot deleted since then must not have its surviving transcript silently
+		 * start reading the folder's memory instead.
+		 */
+		const persistedOwner = (persisted?.header as { owner?: { kind?: string; id?: string } } | undefined)?.owner;
+		const resumeMemoryScope =
+			persistedOwner?.kind === "bot" || persistedOwner?.kind === "group"
+				? `${persistedOwner.kind}:${persistedOwner.id ?? ""}`
+				: undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -1793,7 +2292,7 @@ export class DaemonSessionHost {
 					...this.#pluginManagerTools(cwd),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd) ?? undefined,
+				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd, undefined, () => sessionId) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(resumeCwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);
@@ -1812,6 +2311,7 @@ export class DaemonSessionHost {
 				...(await desktopSessionPromptInputs(resumeCwd)),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
+				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch
@@ -2574,6 +3074,13 @@ export class DaemonSessionHost {
 			const agentSession = live?.agentSession as
 				| { isStreaming?: boolean; sessionName?: string; cwd?: string }
 				| undefined;
+			// A card's lane is its owner, and a phone cannot look the owner's name up:
+			// it has no `bot.list`. Reading it here (the same cached reader
+			// `session.list` uses) puts the name on the one artifact every client gets.
+			const ownerName = ownerDisplayName(row.owner, {
+				botName: botId => botNameForListing(botId, this.agentDir()),
+				groupName: groupId => readGroup(groupId, this.agentDir())?.name ?? null,
+			});
 			out.push({
 				id: row.sessionId,
 				title:
@@ -2589,6 +3096,8 @@ export class DaemonSessionHost {
 				working: live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false),
 				paused: live?.pauseGate.paused === true,
 				live: live !== undefined,
+				...workspaceKindOf(row),
+				...(ownerName ? { ownerName } : {}),
 				updatedAt: row.updatedAt,
 			});
 		}
@@ -2850,6 +3359,19 @@ export class DaemonSessionHost {
 	/** Global settings for the settings.* RPCs (null before any session). */
 	settings(): Settings | null {
 		return this.#settings;
+	}
+
+	/**
+	 * The agent directory bot identity and workspace resolution must use.
+	 *
+	 * `bot.upsert` writes through `Settings.getAgentDir()`, so a read that used
+	 * the process default instead would resolve a DIFFERENT root whenever the
+	 * two diverge (a named state home, or a test that isolates the dir after
+	 * settings were built) — the panel would list a bot that `session.create`
+	 * cannot find. One accessor, used by every bot path.
+	 */
+	agentDir(): string {
+		return this.#settings?.getAgentDir() ?? getAgentDir();
 	}
 
 	/** Daemon working directory (notes/other project-scoped RPCs). */

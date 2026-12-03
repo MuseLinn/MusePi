@@ -4,6 +4,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "../lib/appearance";
 import { pathBaseName, projectLabels } from "../lib/project-label";
+import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../lib/schedule-target";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
 import { Icon } from "../vendor/oc-icons";
@@ -50,6 +51,12 @@ interface CronTask {
 	schedule: CronSchedule;
 	prompt: string;
 	cwd: string;
+	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
+	botId?: string;
+	/** Do not announce this task's runs (the run still happens). */
+	silent?: boolean;
+	/** Where each run lands. Absent on an older record, which means `new`. */
+	target?: { kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
 	model?: string;
 	thinkingLevel?: "default" | "low" | "medium" | "high";
 	state: {
@@ -58,6 +65,8 @@ interface CronTask {
 		lastStatus?: "idle" | "running" | "success" | "error";
 		lastError?: string;
 		lastSessionId?: string;
+		/** What the most recent run last said, recorded by the daemon. */
+		lastResult?: string;
 		nextRunAt?: number;
 	};
 }
@@ -84,6 +93,8 @@ interface CronRun {
 	status: string;
 	error?: string;
 	sessionId?: string;
+	/** What the run last said, recorded by the daemon. */
+	summary?: string;
 }
 
 const TIMEZONES = [
@@ -185,6 +196,9 @@ export function ScheduledTasksPage({
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [deleteTarget, setDeleteTarget] = useState<CronTask | null>(null);
 	const [busy, setBusy] = useState(false);
+	/** Bot id → name, for the panel's owner headings. Read here because this is
+	 *  where the RPC lives; the panel is a projection of this page. */
+	const [botNames, setBotNames] = useState<Record<string, string>>({});
 	const aliveRef = useRef(true);
 	// DialogFrame keeps the dialog mounted through its exit animation —
 	// hold the last non-null task so the closing frame still has content
@@ -207,6 +221,32 @@ export function ScheduledTasksPage({
 				if (r?.runs) setRuns(r.runs);
 			})
 			.catch(() => {});
+	}, [rpc]);
+
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		// No generic argument: this page's `rpc` prop is the narrow host shape,
+		// not the full client, so the answer is narrowed here instead.
+		void rpc
+			.request("bot.list", {})
+			.then(raw => {
+				if (!alive) return;
+				const list = (Array.isArray(raw) ? raw : []) as Array<{ id?: unknown; name?: unknown }>;
+				setBotNames(
+					Object.fromEntries(
+						list.flatMap(bot =>
+							typeof bot.id === "string" && typeof bot.name === "string" ? [[bot.id, bot.name]] : [],
+						),
+					),
+				);
+			})
+			// A daemon without bot RPCs leaves ids in the headings: still the
+			// right grouping, just not yet the display name.
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
 	}, [rpc]);
 
 	useEffect(() => {
@@ -283,6 +323,11 @@ export function ScheduledTasksPage({
 			prompt: "",
 			cwd: "",
 			thinkingLevel: "default",
+			// A routine should build up somewhere rather than scatter across
+			// anonymous sessions nobody opens twice. The model-facing tool makes the
+			// same choice (it pins to the calling chat); the editor cannot know that
+			// chat, so it starts the task's own one.
+			target: { kind: "new_once" },
 			state: { createdAt: Date.now() },
 		});
 	}, []);
@@ -298,12 +343,14 @@ export function ScheduledTasksPage({
 				enabled: task.enabled,
 				cwd: task.cwd,
 				lastStatus: task.state?.lastStatus,
+				...(task.botId ? { botId: task.botId } : {}),
 			})),
+			botNames,
 			selectedId,
 			view,
 			busy,
 		});
-	}, [tasks, selectedId, view, busy]);
+	}, [tasks, botNames, selectedId, view, busy]);
 	useEffect(
 		() =>
 			subscribeTaskNavAction(action => {
@@ -509,6 +556,17 @@ export function ScheduledTasksPage({
 										<p className="gui-scheduled-detail-error-text">{selected.state.lastError}</p>
 									</div>
 								)}
+								{/* What the routine said last, so the answer is readable here
+								 * instead of only in its conversation. Absent when the run
+								 * ended on a tool call — then there is nothing to quote. */}
+								{selected.state.lastResult && (
+									<div className="gui-scheduled-detail-prompt">
+										<span className="gui-scheduled-detail-status-key">
+											{t("settings.scheduledLastResult")}
+										</span>
+										<p className="gui-scheduled-detail-prompt-text">{selected.state.lastResult}</p>
+									</div>
+								)}
 								<div className="gui-scheduled-detail-enabled">
 									<label className="gui-cron-toggle">
 										<input type="checkbox" checked={selected.enabled} onChange={() => toggle(selected)} />
@@ -536,6 +594,9 @@ export function ScheduledTasksPage({
 														{run.finishedAt ? ` · ${fmtDuration(run.finishedAt - run.startedAt)}` : ""}
 													</span>
 													{run.error && <span className="gui-scheduled-run-err">{run.error}</span>}
+													{/* One line of what the run said, so the history reads as a
+													 *  log of answers rather than a list of timestamps. */}
+													{run.summary && <span className="gui-scheduled-run-said">{run.summary}</span>}
 													{run.sessionId && onOpenSession && (
 														<button
 															type="button"
@@ -1185,15 +1246,56 @@ function CronEditor({
 								<span className="gui-widget-editor-label">{t("settings.scheduledCwd")}</span>
 								<CwdPicker value={draft.cwd} onChange={cwd => patch({ cwd })} />
 							</div>
+							{/* Where each run lands is a separate decision from when it runs.
+							 * A task pinned to one conversation accumulates there and the
+							 * reader can scroll back through it; `new` is for work with no
+							 * continuity. The bot case is not listed: it is a `session`
+							 * target the host resolves, not a fourth option. */}
+							<div className="gui-widget-editor-field">
+								<span className="gui-widget-editor-label">{t("settings.scheduledTarget")}</span>
+								<GuiSelect
+									className="gui-settings-select"
+									value={targetChoiceOf(draft.target)}
+									onChange={choice => {
+										const next = targetForChoice(choice as ScheduleTargetChoice, draft.target);
+										// `this_chat` with nothing to pin to is refused rather than
+										// written: a target that resolves to nothing would run
+										// somewhere the editor never showed.
+										if (!next) return;
+										patch({ target: next });
+									}}
+									options={[
+										{ value: "new_once", label: t("settings.scheduledTargetOnce") },
+										{ value: "new", label: t("settings.scheduledTargetNew") },
+										...(draft.target?.kind === "session"
+											? [{ value: "this_chat", label: t("settings.scheduledTargetSession") }]
+											: []),
+									]}
+								/>
+							</div>
 						</div>
 					</div>
 				</div>
 			</div>
 			<div className="gui-cron-form-foot">
-				<label className="gui-cron-enabled">
-					<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
-					<span>{t("settings.scheduledEnabled")}</span>
-				</label>
+				{/* The two switches are one group, not three things spread across the
+				 *  footer: the actions are the other end of the same row. */}
+				<div className="gui-cron-form-toggles">
+					<label className="gui-cron-enabled">
+						<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
+						<span>{t("settings.scheduledEnabled")}</span>
+					</label>
+					{/* A routine that reports every run turns the notification center
+					 *  into a ticker; silencing keeps the run and drops the announcement. */}
+					<label className="gui-cron-enabled" title={t("settings.scheduledSilentHint")}>
+						<input
+							type="checkbox"
+							checked={draft.silent === true}
+							onChange={e => patch({ silent: e.target.checked || undefined })}
+						/>
+						<span>{t("settings.scheduledSilent")}</span>
+					</label>
+				</div>
 				<div className="gui-cron-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel}>
 						{t("settings.cancel")}

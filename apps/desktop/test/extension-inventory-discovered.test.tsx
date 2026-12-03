@@ -82,7 +82,7 @@ async function openInventory(host: HTMLElement): Promise<void> {
 	const tab = Array.from(host.querySelectorAll<HTMLButtonElement>("[role='tab']")).find(button =>
 		button.textContent?.includes("能力清单"),
 	);
-	expect(tab).toBeDefined();
+	expect(tab !== undefined).toBe(true);
 	await act(async () => {
 		tab!.click();
 	});
@@ -95,7 +95,7 @@ describe("discovered entries in the extension inventory", () => {
 		const row = view.host.querySelector(".gui-ext-item");
 		expect(row?.textContent).toContain("ds-bot");
 		// 开关在这里拨不动任何东西。
-		expect(row?.querySelector("[role='switch']")).toBeNull();
+		expect(row?.querySelector("[role='switch']") === null).toBe(true);
 		await view.unmount();
 	});
 
@@ -104,7 +104,7 @@ describe("discovered entries in the extension inventory", () => {
 		await openInventory(view.host);
 		const providerRow = view.host.querySelector(".gui-ext-provider-h");
 		expect(providerRow?.textContent).toContain("DeepSeek Harness");
-		expect(providerRow?.querySelector("[role='switch']")).toBeNull();
+		expect(providerRow?.querySelector("[role='switch']") === null).toBe(true);
 		await view.unmount();
 	});
 
@@ -119,7 +119,7 @@ describe("discovered entries in the extension inventory", () => {
 		const ask = Array.from(view.host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
 			button.textContent?.includes("让 agent 分析适配"),
 		);
-		expect(ask).toBeDefined();
+		expect(ask !== undefined).toBe(true);
 		await act(async () => {
 			ask!.click();
 		});

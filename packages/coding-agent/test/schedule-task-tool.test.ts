@@ -190,3 +190,35 @@ describe("schedule_task tool", () => {
 		expect(approval({ action: "create" })).toMatchObject({ tier: "write" });
 	});
 });
+
+describe("schedule_task destination", () => {
+	test("defaults to the chat that created it", async () => {
+		// "Every night at 22:00" said to an agent means "and tell me here"; a
+		// default of `new` would start a stranger conversation instead.
+		const { handle, calls } = fakeHandle();
+		await scheduleTaskTool.execute(
+			"c1",
+			{ action: "create", name: "Nightly", prompt: "run", schedule: { kind: "daily", time: "22:00" } } as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(calls[0]?.target).toBe("this_chat");
+	});
+
+	test("passes an explicit opt-out through", async () => {
+		const { handle, calls } = fakeHandle();
+		await scheduleTaskTool.execute(
+			"c1",
+			{
+				action: "create",
+				name: "Nightly",
+				prompt: "run",
+				schedule: { kind: "daily", time: "22:00" },
+				target: "new",
+			} as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(calls[0]?.target).toBe("new");
+	});
+});

@@ -1,0 +1,444 @@
+import { describe, expect, it } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { renderBotPersona } from "../../bots/persona";
+import { botsDir, readBot, readBotPersona, writeBot, writeBotPersonaPart } from "../../bots/store";
+import { BotService, type BotServiceDeps } from "./bot-service";
+
+/** A temp agent dir; `MUSEPI_BOT_WORKSPACE` is cleared so the default
+ *  workspace stays under it and no case reads the real agent dir. */
+function tempAgentDir(): string {
+	delete process.env.MUSEPI_BOT_WORKSPACE;
+	return mkdtempSync(join(tmpdir(), "botsvc-"));
+}
+
+/** Host stub: the bot→session answer plus a delete recorder. `refuse` models the
+ *  host's own streaming refusal, which throws before removing anything. */
+function fakeHost(botSessions: Record<string, string> = {}, refuse: string[] = []) {
+	const deleted: string[] = [];
+	const refusing = new Set(refuse);
+	const deps: BotServiceDeps = {
+		botSession: botId => botSessions[botId] ?? null,
+		deleteSession: async sessionId => {
+			if (refusing.has(sessionId)) throw new Error("Cannot delete the session while streaming.");
+			deleted.push(sessionId);
+		},
+	};
+	return { deps, deleted };
+}
+
+describe("BotService", () => {
+	it("lists, upserts and gets through the store", () => {
+		const service = new BotService(tempAgentDir());
+		expect(service.upsert({ id: "marvin", name: "Marvin" })).toEqual({ ok: true });
+		expect(service.list().map(b => b.id)).toEqual(["marvin"]);
+		expect(service.get({ id: "marvin" })?.name).toBe("Marvin");
+	});
+
+	it("keeps the machine fields it is given and drops nothing the store accepts", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", workspace: tmpdir() });
+		expect(readBot("marvin", agentDir)).toEqual({
+			id: "marvin",
+			name: "Marvin",
+			preset: "chat",
+			workspace: tmpdir(),
+		});
+	});
+
+	it("refuses an id the store would refuse, naming the route and touching no disk", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		// The store's sentence, prefixed with the route: one wording, one hint.
+		expect(() => service.upsert({ id: "../escape", name: "Escape" })).toThrow(
+			'bot.upsert: Invalid bot id "../escape": use letters, digits, dot, dash and underscore, and do not start with a dot.',
+		);
+		expect(() => service.get({ id: "." })).toThrow(/^bot\.get: Invalid bot id "\."/);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("refuses an upsert with no name instead of writing a half identity", () => {
+		const service = new BotService(tempAgentDir());
+		expect(() => service.upsert({ id: "marvin" })).toThrow(/name required/);
+	});
+
+	it("refuses a whitespace-only name the same way as a missing one", () => {
+		// `writeBot` would persist `"   "`; the store's reader accepts it as a
+		// string, so the bot would list with a blank, unclickable label.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "   " })).toThrow(/name required/);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("trims the name it stores", () => {
+		const agentDir = tempAgentDir();
+		new BotService(agentDir).upsert({ id: "marvin", name: "  Marvin  " });
+		expect(readBot("marvin", agentDir)?.name).toBe("Marvin");
+	});
+
+	it("upsert replaces the whole identity: an omitted field is cleared", () => {
+		// Pinned, not accidental: `writeBot` persists exactly the fields it is
+		// handed. A panel that only wants to rename must read the identity first
+		// (bot.get) and send it back whole.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/mock-model", workspace: tmpdir() });
+		expect(readBot("marvin", agentDir)).toEqual({
+			id: "marvin",
+			name: "Marvin",
+			preset: "chat",
+			model: "mock/mock-model",
+			workspace: tmpdir(),
+		});
+
+		service.upsert({ id: "marvin", name: "Marvin Prime" });
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin Prime" });
+	});
+
+	it("refuses an optional field that is not a string instead of dropping it on read", () => {
+		// `preset: 42` would land in bot.json and reappear as "no preset".
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", preset: 42 })).toThrow(
+			"bot.upsert: preset must be a string",
+		);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("refuses a workspace the create path would reject", () => {
+		// A bot minted with a bad folder can never start a session; there is no
+		// repair path, so the write is the place to stop.
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: "relative/proj" })).toThrow(
+			/^bot\.upsert: Give the full path of the folder, not relative\/proj$/,
+		);
+		const missing = join(tmpdir(), `botsvc-missing-${Date.now()}`);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: missing })).toThrow(
+			`bot.upsert: The bot workspace ${missing} does not exist`,
+		);
+		// Validated against THIS service's agent dir: `presets/` is agent data and
+		// must be refused, while the bot workspace root under it is fine. A check
+		// against the process default would judge a different directory.
+		mkdirSync(join(agentDir, "presets"), { recursive: true });
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", workspace: join(agentDir, "presets") })).toThrow(
+			/holds MusePi agent data/,
+		);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+	});
+
+	it("returns null for a bot that does not exist", () => {
+		expect(new BotService(tempAgentDir()).get({ id: "nobody" })).toBeNull();
+	});
+
+	it("deletes the identity directory", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
+		expect(service.list()).toEqual([]);
+		expect(existsSync(join(botsDir(agentDir), "marvin"))).toBe(false);
+	});
+
+	it("reports ok:false for an unknown bot instead of throwing", async () => {
+		expect(await new BotService(tempAgentDir()).delete({ id: "nobody" })).toEqual({ ok: false });
+	});
+
+	it("deletes the bot's own session and leaves the workspace", async () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		const workspace = join(agentDir, "workspace", "marvin");
+		mkdirSync(workspace, { recursive: true });
+		writeFileSync(join(workspace, "notes.md"), "keep me");
+
+		const { deps, deleted } = fakeHost({ marvin: "s-bot" });
+		expect(await new BotService(agentDir, deps).delete({ id: "marvin" })).toEqual({ ok: true });
+		// The bot's session is gone through the host's own teardown…
+		expect(deleted).toEqual(["s-bot"]);
+		// …while the workspace survives: it holds the person's files.
+		expect(existsSync(join(workspace, "notes.md"))).toBe(true);
+	});
+
+	it("keeps the identity when the host refuses to tear the session down", async () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		// The host refuses a streaming session; the identity must survive so the
+		// user can stop the turn and delete again, not lose a bot with a live run.
+		const { deps } = fakeHost({ marvin: "s-bot" }, ["s-bot"]);
+		await expect(new BotService(agentDir, deps).delete({ id: "marvin" })).rejects.toThrow(/while streaming/i);
+		expect(readBot("marvin", agentDir)?.name).toBe("Marvin");
+	});
+
+	it("deletes a bot that never had a session", async () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		const { deps, deleted } = fakeHost();
+		expect(await new BotService(agentDir, deps).delete({ id: "marvin" })).toEqual({ ok: true });
+		expect(deleted).toEqual([]);
+		expect(readBot("marvin", agentDir)).toBeNull();
+	});
+});
+
+describe("BotService flags", () => {
+	it("pins and unpins without touching the rest of the identity", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
+		expect(service.flags({ id: "marvin", pinned: true })).toMatchObject({ ok: true, pinned: true, main: false });
+		const pinned = service.get({ id: "marvin" });
+		expect(pinned?.pinned).toBe(true);
+		// The rename gesture must not silently unpin: the flag survives a write
+		// that does not mention it, because `bot.flags` is its own route.
+		expect(pinned?.preset).toBe("chat");
+		expect(service.flags({ id: "marvin", pinned: false }).pinned).toBe(false);
+		expect(service.get({ id: "marvin" })?.pinned).toBeUndefined();
+		expect(service.get({ id: "marvin" })?.preset).toBe("chat");
+	});
+
+	it("keeps a put-away bot out of the list across an identity write", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "shy", name: "Shy", preset: "chat" });
+		service.flags({ id: "shy", hidden: true });
+
+		// Renaming and re-modelling are whole-identity writes. `hidden` is a
+		// third flag in the same file, so it has to be carried over like the
+		// others — otherwise editing a description silently un-hides the bot and
+		// puts it back in a list the person had deliberately shortened.
+		const current = service.get({ id: "shy" })!;
+		service.upsert({ ...current, name: "Shy Renamed", model: "mock/mock-model" });
+
+		const after = service.get({ id: "shy" });
+		expect(after?.name).toBe("Shy Renamed");
+		expect(after?.model).toBe("mock/mock-model");
+		expect(after?.hidden).toBe(true);
+	});
+
+	it("refuses a non-boolean and an unknown bot", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.flags({ id: "marvin", pinned: "yes" })).toThrow(/boolean/);
+		expect(() => service.flags({ id: "nobody", pinned: true })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService hidden flag", () => {
+	it("hides and unhides without touching the rest of the identity", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat" });
+		expect(service.flags({ id: "marvin", hidden: true })).toMatchObject({ ok: true, hidden: true });
+		// Hidden is not deleted: the list keeps returning it, which is what lets
+		// the search find it and its session still open.
+		expect(service.list().map(bot => bot.id)).toContain("marvin");
+		expect(readBot("marvin", agentDir)).toMatchObject({ hidden: true, preset: "chat" });
+		expect(service.flags({ id: "marvin", hidden: false }).hidden).toBe(false);
+		expect(readBot("marvin", agentDir)?.hidden).toBeUndefined();
+	});
+
+	it("refuses to hide the main bot, and unhides a bot it promotes", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.flags({ id: "marvin", hidden: true });
+		// Hiding the one the lane opens on would leave it opening on nothing.
+		expect(() => service.flags({ id: "trillian", main: true, hidden: true })).toThrow(/cannot be hidden/);
+		service.flags({ id: "trillian", main: true });
+		expect(() => service.flags({ id: "trillian", hidden: true })).toThrow(/cannot be hidden/);
+		// Promoting a hidden bot brings it back in the same write: the two facts
+		// contradict each other, so the daemon resolves it rather than storing both.
+		service.flags({ id: "marvin", main: true });
+		expect(readBot("marvin", agentDir)).toMatchObject({ main: true });
+		expect(readBot("marvin", agentDir)?.hidden).toBeUndefined();
+	});
+
+	it("writes one mark without clearing the others", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", hidden: true });
+		// Three fields of one file: a per-flag route would have each read the
+		// others' older value and overwrite it.
+		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, hidden: true });
+	});
+});
+
+describe("BotService main bot", () => {
+	it("marks one bot main and clears any other, so the lane always has a single default", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.upsert({ id: "trillian", name: "Trillian" });
+		service.flags({ id: "marvin", main: true });
+		expect(readBot("marvin", agentDir)?.main).toBe(true);
+		// A second promotion replaces the first in the SAME write: the panel
+		// reads one list, so two mains would show as two tiles claiming to be first.
+		service.flags({ id: "trillian", main: true });
+		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
+		expect(readBot("trillian", agentDir)?.main).toBe(true);
+	});
+
+	it("leaves the pin flag alone when the main mark moves", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", main: true });
+		// Two independent facts: the main bot may also be pinned, and clearing
+		// one must not silently clear the other.
+		expect(readBot("marvin", agentDir)).toMatchObject({ main: true, pinned: true });
+		service.flags({ id: "marvin", main: false });
+		expect(readBot("marvin", agentDir)?.main).toBeUndefined();
+		expect(readBot("marvin", agentDir)?.pinned).toBe(true);
+	});
+
+	it("keeps both flags across an upsert that only renames", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.flags({ id: "marvin", pinned: true });
+		service.flags({ id: "marvin", main: true });
+		// The rename path sends the whole identity it read; the service still
+		// carries the stored flags, so a client that projected it cannot lose them.
+		service.upsert({ id: "marvin", name: "Marvin 2" });
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin 2", pinned: true, main: true });
+	});
+
+	it("refuses a non-boolean and an unknown bot it is asked to promote", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.flags({ id: "marvin", main: "yes" })).toThrow(/boolean/);
+		expect(() => service.flags({ id: "nobody", main: true })).toThrow(/bot\.flags: unknown bot/);
+		// Clearing an unknown bot is not an error: a panel may clear a mark
+		// another window already dropped.
+		expect(service.flags({ id: "nobody", main: false })).toMatchObject({ ok: true, main: false });
+	});
+});
+
+describe("BotService persona", () => {
+	it("reads and writes one note at a time, leaving the others alone", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+
+		// A bot nobody has written for reads as three empty notes, not an error.
+		expect(service.persona({ id: "marvin" })).toEqual({ identity: "", soul: "", user: "" });
+
+		service.personaWrite({ id: "marvin", part: "soul", text: "先确认再动手。" });
+		service.personaWrite({ id: "marvin", part: "identity", text: "统筹。" });
+		// Writing `soul` twice must not clear `identity`: the three notes answer
+		// three questions, and one edit is one file.
+		service.personaWrite({ id: "marvin", part: "soul", text: "改了。" });
+		expect(service.persona({ id: "marvin" })).toEqual({ identity: "统筹。", soul: "改了。", user: "" });
+	});
+
+	it("feeds the prompt renderer, which is the whole reason the files exist", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.personaWrite({ id: "marvin", part: "soul", text: "简短。" });
+		// The renderer reads the store directly; asserting through it proves the
+		// written bytes reach the prompt, not just the file.
+		expect(renderBotPersona("marvin", agentDir)).toContain("简短。");
+	});
+
+	it("refuses a bad part, a non-string and an unknown bot", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(() => service.personaWrite({ id: "marvin", part: "notes", text: "x" })).toThrow(/part must be/);
+		expect(() => service.personaWrite({ id: "marvin", part: "soul", text: 42 })).toThrow(/text must be a string/);
+		expect(() => service.persona({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService duplicate", () => {
+	it("copies the identity and persona but no marks and no workspace", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", preset: "chat", model: "mock/one" });
+		writeBotPersonaPart("marvin", "identity", "负责发布说明", agentDir);
+		writeBotPersonaPart("marvin", "soul", "先确认再动手", agentDir);
+		service.flags({ id: "marvin", pinned: true });
+		// A workspace on the original: the copy must not inherit it, because two
+		// bots editing one folder is the contention the lane exists to avoid.
+		writeBot({ ...readBot("marvin", agentDir)!, workspace: "/tmp/project" }, agentDir);
+
+		const copy = service.duplicate({ id: "marvin" });
+		expect(copy.id).not.toBe("marvin");
+		expect(copy.name).toBe("Marvin copy");
+		expect(copy.preset).toBe("chat");
+		expect(copy.model).toBe("mock/one");
+		// Marks belong to the original: a copy that arrived pinned or hidden
+		// would be a bot the person never placed.
+		expect(copy.pinned).toBeUndefined();
+		expect(copy.hidden).toBeUndefined();
+		expect(copy.workspace).toBeUndefined();
+		// The persona travels: that IS what makes the copy the same kind of bot.
+		expect(readBotPersona(copy.id, agentDir)).toEqual({
+			identity: "负责发布说明",
+			soul: "先确认再动手",
+			user: "",
+		});
+		// And the original is untouched.
+		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, workspace: "/tmp/project" });
+	});
+
+	it("gives the copy a free id instead of overwriting", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const first = service.duplicate({ id: "marvin" });
+		const second = service.duplicate({ id: "marvin" });
+		expect(new Set([first.id, second.id]).size).toBe(2);
+		// Three bots, and the original still there.
+		expect(
+			service
+				.list()
+				.map(bot => bot.id)
+				.sort(),
+		).toEqual([first.id, "marvin", second.id].sort());
+	});
+
+	it("refuses an unknown source", () => {
+		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
+		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+});
+
+describe("BotService listing a bot's purpose", () => {
+	it("carries the first line of the identity note, and nothing when blank", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "hagen", name: "Hagen" });
+		service.upsert({ id: "leo", name: "Leo" });
+		writeBotPersonaPart(
+			"hagen",
+			"identity",
+			`
+  keep the release notes current  
+second line`,
+			agentDir,
+		);
+		// A row's second line: the first non-empty line, trimmed, so a note that
+		// starts with a blank line still yields a sentence.
+		expect(service.list().find(bot => bot.id === "hagen")?.purpose).toBe("keep the release notes current");
+		// No note is "no purpose", not an empty string: the client falls back to
+		// its own placeholder only when the field is absent.
+		expect(service.list().find(bot => bot.id === "leo")?.purpose).toBeUndefined();
+	});
+
+	it("caps a long line so a row stays one line", () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "hagen", name: "Hagen" });
+		writeBotPersonaPart("hagen", "identity", "x".repeat(200), agentDir);
+		const purpose = service.list()[0]?.purpose ?? "";
+		expect(purpose.length).toBe(120);
+		expect(purpose.endsWith("…")).toBe(true);
+	});
+});

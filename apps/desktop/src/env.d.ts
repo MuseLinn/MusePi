@@ -27,7 +27,7 @@ interface Window {
 		 */
 		getDroppedFilePath(file: File): string;
 		/** App-menu actions main owns: reload the window, or quit (which tears the
-	 *  daemon down through the normal before-quit path). */
+		 *  daemon down through the normal before-quit path). */
 		appMenuAction?(action: "reload" | "quit"): Promise<boolean>;
 		/** Listening ports on this machine (each with url / pid / command /
 		 *  directory) — the "a server is already running" half of dev-server
@@ -44,7 +44,7 @@ interface Window {
 						directory?: string;
 						likelyDev?: boolean;
 					}[];
-				}
+			  }
 			| { ok: false; reason: string }
 		>;
 		/** Liveness of one candidate URL, resolved in main (the renderer's CSP
@@ -68,6 +68,15 @@ interface Window {
 			errors: string[];
 		}): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
 		openDirectory(): Promise<string | null>;
+		/** Native file picker for a page's own purpose; absolute paths, empty
+		 *  when dismissed. */
+		openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;
+		/** Write text to a person-chosen path; `ok:false` covers a dismissal. */
+		saveText?(input: { text: string; defaultName: string; accept?: string[] }): Promise<{
+			ok: boolean;
+			path?: string;
+			error?: string;
+		}>;
 		/** Relocate the app data root; resolves { ok:true, root } | { ok:false, error }. */
 		dataRootApply(picked: string): Promise<{ ok: true; root: string } | { ok: false; error: string }>;
 		copyText(text: string): Promise<boolean>;

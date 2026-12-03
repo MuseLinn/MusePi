@@ -27,6 +27,8 @@
 		{ "name": "sessions_empty", "value": "没有匹配的会话" },
 		{ "name": "sessions_group_running", "value": "正在运行" },
 		{ "name": "sessions_group_recent", "value": "最近" },
+		{ "name": "sessions_group_bot", "value": "Bot" },
+		{ "name": "sessions_group_group", "value": "群聊" },
 		{ "name": "sessions_none", "value": "还没有会话" },
 		{ "name": "sessions_connect_hint", "value": "先连接电脑" },
 		{ "name": "connect_title", "value": "继续电脑上的工作" },
@@ -54,6 +56,10 @@
 		{ "name": "settings_computers", "value": "电脑" },
 		{ "name": "settings_computers_sub", "value": "会话与已保存的电脑" },
 		{ "name": "settings_connect_other", "value": "连接其他电脑" },
+    {
+      "name": "settings_disconnect",
+      "value": "断开连接"
+    },
 		{ "name": "settings_sessions_open", "value": "打开会话列表" },
 		{ "name": "settings_not_connected", "value": "未连接" },
 		{ "name": "settings_sessions_count", "value": "%d 个会话" },

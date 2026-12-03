@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core/src/i18n";
+import { NOTIFICATION_ORIGINS, type NotificationOrigin } from "@musepi/client-core/src/lib/notification-origin";
 import type { ActionToastInput } from "./action-toast";
 
 /** The agent events that should surface as in-app notices. */
@@ -14,6 +15,15 @@ export type SessionNoticeEvent =
 			details?: string;
 			/** Stable identity a producer can retract with `notice_dismiss`. */
 			key?: string;
+			/** WHO raised it, when the producer said. A note the agent publishes
+			 *  names itself; omitting it lets the key decide. */
+			origin?: string;
+			/** Urgency tier, independent of the level. */
+			priority?: "critical" | "default" | "passive";
+			/** In-app deep link the note offers. */
+			url?: string;
+			/** Inline buttons the note offers. */
+			actions?: { id: string; label: string; url?: string }[];
 	  }
 	| { type: "notice_dismiss"; key: string }
 	| { type: "auto_retry_start"; attempt: number; maxAttempts: number; errorMessage: string }
@@ -34,7 +44,7 @@ const COMPACTION_KEY = "session:compaction";
  * update reuses its source key so the stack shows the latest step instead of
  * piling up "retrying…" rows.
  */
-export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeAction | null {
+export function sessionNoticeForEvent(event: SessionNoticeEvent, sessionId?: string): SessionNoticeAction | null {
 	switch (event.type) {
 		case "notice":
 			return {
@@ -46,6 +56,20 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeA
 					// A producer-supplied key wins: it is what `notice_dismiss`
 					// retracts. Otherwise the source stays the dedupe identity.
 					dedupeKey: event.key ? `notice:${event.key}` : `session:notice:${event.source ?? "daemon"}`,
+					// Validated, not cast: the event payload crosses a process boundary,
+					// so a category this build does not know must fall through to the
+					// key's own inference rather than reach the store as an icon-less
+					// string.
+					origin: NOTIFICATION_ORIGINS.includes(event.origin as NotificationOrigin)
+						? (event.origin as NotificationOrigin)
+						: undefined,
+					priority: event.priority,
+					url: event.url,
+					actions: event.actions,
+					// The store that received this event IS the session's store, so the
+					// id needs no new field on the wire — a note can say which
+					// conversation raised it, which is what makes "go to chat" possible.
+					sessionId,
 				},
 			};
 		case "notice_dismiss":
@@ -69,6 +93,7 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeA
 					kind: "error",
 					message: event.finalError ?? t("sessions.retryFailed"),
 					dedupeKey: RETRY_KEY,
+					sessionId,
 				},
 			};
 		case "auto_compaction_start":
@@ -77,13 +102,19 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeA
 					kind: "info",
 					message: t("sessions.compactingContextWithReason", { reason: event.reason }),
 					dedupeKey: COMPACTION_KEY,
+					sessionId,
 				},
 			};
 		case "auto_compaction_end":
 			if (event.skipped) return { dismiss: COMPACTION_KEY };
 			if (event.aborted) {
 				return {
-					toast: { kind: "info", message: t("sessions.compactionAborted"), dedupeKey: COMPACTION_KEY },
+					toast: {
+						kind: "info",
+						message: t("sessions.compactionAborted"),
+						dedupeKey: COMPACTION_KEY,
+						sessionId,
+					},
 				};
 			}
 			if (event.errorMessage) {
@@ -92,6 +123,7 @@ export function sessionNoticeForEvent(event: SessionNoticeEvent): SessionNoticeA
 						kind: "error",
 						message: t("sessions.compactionFailedWithReason", { reason: event.errorMessage }),
 						dedupeKey: COMPACTION_KEY,
+						sessionId,
 					},
 				};
 			}

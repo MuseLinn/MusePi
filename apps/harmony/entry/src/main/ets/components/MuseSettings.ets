@@ -15,6 +15,7 @@ import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
+import { inkOn, readableOn } from '../common/contrast';
 
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
@@ -233,6 +234,10 @@ export struct MuseSettings {
 	onGoConnect: () => void = () => {};
 	/** Reload the WebView after its stored credentials were wiped. */
 	onClearWebData: () => void = () => {};
+	/** Drop the live session and land back on the connect destination. The
+	 *  page owns the socket, so this closes settings and lets the shell tell
+	 *  it to leave — the native side cannot unsubscribe on its own. */
+	onLeaveSession: () => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
 	@Prop sessionCount: number;
 	/** Which page of the stack is showing: `hub` or one of the sub-pages.
@@ -349,11 +354,7 @@ export struct MuseSettings {
 
 	/** Ink that stays readable on an arbitrary swatch (the check mark). */
 	private inkOn(hex: string): string {
-		const rgb = hex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6 ? '#1A171F' : '#FFFFFF';
+		return inkOn(hex);
 	}
 
 	/* ---- colour + type tokens ------------------------------------------- */
@@ -789,7 +790,11 @@ export struct MuseSettings {
 				Text(tile)
 					.fontSize(15)
 					.fontWeight(FontWeight.Bold)
-					.fontColor(this.accentColor())
+					// The glyph sits on its own low-alpha accent tile, so the
+					// plain accent measured 3.4:1 there. Darkened along the same
+					// hue instead of replaced with grey: the tile is what tells
+					// sections apart at a glance.
+					.fontColor(readableOn(this.accentColor(), this.themeDark ? '#0E0F12' : '#F6F4F1'))
 					.textAlign(TextAlign.Center)
 					.width(34)
 					.height(34)
@@ -1797,6 +1802,33 @@ export struct MuseSettings {
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
+
+				// Leaving the session is a settings action, not a navigation one:
+				// it sits at the end of the hub, quiet and ungrouped, exactly
+				// where the web settings page put it. Hidden while nothing is
+				// live, because there is nothing to leave.
+				if (this.sessionCount > 0) {
+					Button() {
+						Text($r('app.string.settings_disconnect'))
+							.fontSize(16)
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.dangerColor())
+					}
+					.width('100%')
+					.height(52)
+					.type(ButtonType.Normal)
+					.borderRadius(18)
+					.backgroundColor(this.cardBg())
+					.systemMaterial(this.surfaceMaterial())
+					.stateStyles({
+						pressed: {
+							.scale({ x: 0.98, y: 0.98 })
+						},
+					})
+					.animation({ duration: 180, curve: Curve.FastOutSlowIn })
+					.onClick(() => this.onLeaveSession())
+					.accessibilityText($r('app.string.settings_disconnect'))
+				}
 			}
 			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
 		}

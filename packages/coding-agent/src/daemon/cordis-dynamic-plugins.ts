@@ -402,6 +402,7 @@ const LEDGERED_VERBS = new Set([
 	"registerThemeToken",
 	"registerStatusBarSegment",
 	"registerScrollbarSkin",
+	"registerDestination",
 	"registerProvider",
 	"registerMediaProvider",
 	"registerDesignSystem",
@@ -580,6 +581,13 @@ function undoRegistration(verb: string, api: ExtensionAPI, extension: Extension,
 			return () => {
 				const index = extension.scrollbarSkins.findIndex(entry => entry.id === skin.id);
 				if (index >= 0) extension.scrollbarSkins.splice(index, 1);
+			};
+		}
+		case "registerDestination": {
+			const [destination] = args as [{ id: string }];
+			return () => {
+				const index = extension.destinations.findIndex(entry => entry.id === destination.id);
+				if (index >= 0) extension.destinations.splice(index, 1);
 			};
 		}
 		case "registerProvider": {

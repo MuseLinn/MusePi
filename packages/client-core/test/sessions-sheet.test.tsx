@@ -4,7 +4,8 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SessionsSheet } from "../src/components/shell/SessionsSheet";
+import { bodyNames, orphanIdentities, SessionsSheet, suggestedBotName } from "../src/components/shell/SessionsSheet";
+import { t } from "../src/i18n/index.js";
 import type { SessionClient } from "../src/lib/client";
 
 // The closing-stage assertions below need a real effect-driven render
@@ -220,6 +221,54 @@ describe("SessionsSheet always-mounted close path", () => {
 		}
 	});
 
+	it("leads a lane row with the bot's name, not the transcript's first line", async () => {
+		// A phone has no bot.list: the card is all it gets. Two bots would both
+		// read 新会话 if the row only showed the auto title, and the reader could
+		// not tell which one they are about to open.
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "b1",
+				title: "整理一下调研结论",
+				cwd: "/Users/me/.musepi/agent/bots/marvin",
+				messageCount: 4,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "bot",
+				owner: { kind: "bot", id: "marvin" },
+				ownerName: "Marvin",
+				updatedAt: 1_751_791_200_000,
+			},
+		];
+		try {
+			await act(async () => {
+				root.render(
+					<SessionsSheet
+						client={fakeClient()}
+						sessions={sessions}
+						currentId="b1"
+						onSelect={() => {}}
+						open
+						onClose={() => {}}
+					/>,
+				);
+			});
+			const title = document.querySelector(".ss-item-title")?.textContent ?? "";
+			const second = document.querySelector(".ss-item-cwd")?.textContent ?? "";
+			expect(title).toBe("Marvin");
+			// The transcript's own title moves to the second line, where a
+			// project row keeps its path — a bot's folder path says nothing.
+			expect(second).toBe("整理一下调研结论");
+			expect(second.includes("/bots/")).toBe(false);
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+		}
+	});
+
 	it("keeps draft, host management and settings reachable from an empty mobile directory", async () => {
 		window.Capacitor = { isNativePlatform: () => true };
 		const actions: string[] = [];
@@ -284,5 +333,74 @@ describe("SessionsSheet always-mounted close path", () => {
 			await act(async () => root.unmount());
 			host.remove();
 		}
+	});
+});
+
+/**
+ * A bot nobody has talked to still has to appear.
+ *
+ * The directory frame carries sessions, not identities, so a phone cannot see a
+ * bot until it speaks — and on a phone the sheet is the only place to find one.
+ * The orphan rows fill exactly that gap; a bot that already has a session must
+ * not be listed twice.
+ */
+describe("lane identities without a session", () => {
+	const identity = (id: string, kind: "bot" | "group" = "bot") => ({ id, name: id, kind });
+
+	it("keeps only the identities no session row already stands for", () => {
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "s1",
+				title: null,
+				cwd: null,
+				messageCount: 1,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "bot",
+				owner: { kind: "bot", id: "spoken" },
+				updatedAt: 1,
+			},
+		];
+		expect(orphanIdentities([identity("spoken"), identity("quiet")], sessions)).toEqual([identity("quiet")]);
+	});
+
+	it("shows every identity when nothing has run yet", () => {
+		expect(orphanIdentities([identity("a"), identity("g", "group")], [])).toEqual([
+			identity("a"),
+			identity("g", "group"),
+		]);
+	});
+
+	it("says nothing when the host offers no lane", () => {
+		// An older host has no bot.list: an empty list is the honest answer, not
+		// a row that would fail when pressed.
+		expect(orphanIdentities(undefined, [])).toEqual([]);
+		expect(orphanIdentities([], [])).toEqual([]);
+	});
+});
+
+/**
+ * Making a bot from the phone.
+ *
+ * The reference's app can do it; a guest could otherwise only work with bots
+ * that already existed on the desktop. The name is pre-filled so one press is
+ * enough — an empty dialog turns a tap into a typing task.
+ */
+describe("creating a bot from the sheet", () => {
+	it("picks a free default name", () => {
+		expect(suggestedBotName([])).toBe(t("agents.botsDefaultName"));
+		expect(suggestedBotName([t("agents.botsDefaultName")])).toBe(`${t("agents.botsDefaultName")} 2`);
+		expect(suggestedBotName([t("agents.botsDefaultName"), `${t("agents.botsDefaultName")} 2`])).toBe(
+			`${t("agents.botsDefaultName")} 3`,
+		);
+	});
+
+	it("names the new bot from the lane's own list", () => {
+		// Two bots already called "Bot": the new one must not collide.
+		expect(bodyNames([{ id: "a", name: t("agents.botsDefaultName"), kind: "bot" }])).toEqual([
+			t("agents.botsDefaultName"),
+		]);
+		expect(bodyNames(undefined)).toEqual([]);
 	});
 });

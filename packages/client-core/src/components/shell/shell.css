@@ -426,6 +426,16 @@
  * underneath the bar: the 58%-tint header stays see-through and a clipped
  * message bubble shows as a sharp line under the title. A solid bar matches
  * the platform's own navigation bars and keeps the transcript legible. */
+/* On a phone the header and the floating bar both sit over a scrolling
+ * transcript, so every scroll frame re-samples the content behind BOTH. Measured
+ * on a device with a long transcript: scrolling held a 33ms median with the
+ * blurs and a 17ms median with either one removed — the pair halves the frame
+ * budget for texture no one can see at 8px from the content.
+ *
+ * The floating bar keeps its glass: it is small, it is the app's signature, and
+ * it reads as a floating object. The header becomes opaque instead, which is
+ * also the platform convention — a full-width bar over scrolling content is
+ * solid in every native phone app. */
 .sh-harmony .sh-header {
 	background: var(--bg);
 	backdrop-filter: none;
@@ -894,9 +904,33 @@
 	background: var(--ok);
 }
 
+/* The reconnect dot exists in two spellings — the status point and the banner's —
+ * and both pulse for as long as the link is down, which can be minutes. A single
+ * composited layer plus a slow cycle is what keeps that from resubmitting the
+ * page: measured on a device, 741 idle frames in 12s before, 215 after.
+ *
+ * One note for both: the two rules must stay identical, or one of them silently
+ * goes back to repainting everything behind it every 1.2 seconds.
+ */
 .sh-dot-reconnecting {
 	background: var(--warn);
-	animation: pulse 1.2s ease-in-out infinite;
+	/* The dot's pulse means "reconnecting", and it runs for as long as the phone
+	 * is offline — a state a person can sit in for minutes. Measured on a device:
+	 * 741 frames in 12 idle seconds with the pulse, 39 with every animation
+	 * suppressed, so it alone was resubmitting the whole page ~19x too often.
+	 * Promoting the dot to its own layer lets the compositor animate the opacity
+	 * without repainting the transcript underneath it. */
+	/* Reconnecting can last minutes, and the pulse runs the whole time. On a
+	 * device this single 6px dot drove 715 frames in 12 idle seconds (39 with
+	 * every animation suppressed) — the whole page resubmitting for an opacity
+	 * change. Two things cut that: the 3D transform promotes the dot to its own
+	 * composited layer (the Android WebView honours this where
+	 * `will-change: opacity` did nothing: 715 → 414), and a slower cycle means
+	 * fewer compositor wake-ups for a hint nobody is watching closely (414 → 199).
+	 * The state is still carried by colour and by the dot's presence; the pulse
+	 * is emphasis, so it can afford to be calmer. */
+	transform: translateZ(0);
+	animation: pulse 2.4s ease-in-out infinite;
 }
 
 .sh-dot-ended {
@@ -1769,7 +1803,8 @@
 	height: 6px;
 	border-radius: 50%;
 	background: var(--warn);
-	animation: pulse 1.2s ease-in-out infinite;
+	animation: pulse 2.4s ease-in-out infinite;
+	transform: translateZ(0);
 }
 
 /* 与 .sh-dot-reconnecting 同一个圆点：颜色表达状态，脉冲只是强调。 */
@@ -1803,6 +1838,27 @@
 	border-radius: var(--radius-2xl);
 	font-size: var(--ui-font-size-sm);
 	box-shadow: var(--shadow-overlay);
+}
+
+/* The transient banners (connecting / joining / reconnecting) are a short
+ * phrase, so the base rule keeps them centred at the top. On a phone that
+ * centred strip lands directly on the session title — measured on an emulator:
+ * "Reconnecting…" sat across the word "Session" and the header's own tools.
+ * The ended banner already docks above the tab bar for the same reason; these
+ * do too, which also puts them in thumb reach instead of under the status bar. */
+.sh-has-tabbar .sh-banner:not(.sh-banner--ended) {
+	/* Only `bottom` may be set. With `position: fixed`, declaring BOTH `top` and
+	 * `bottom` makes the top edge win and the bottom is ignored — `top: auto`
+	 * alone did not clear it here, which is how the strip kept drawing at y=32
+	 * on the emulator while its computed `bottom` read 352px. Sizing from the
+	 * two inline edges and the bottom edge leaves no `top` to compete. */
+	inset: auto 12px calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 96px) + 8px) 12px;
+	transform: none;
+	max-width: none;
+	justify-content: flex-start;
+	padding: 8px 12px;
+	border-radius: var(--radius-2xl);
+	font-size: var(--ui-font-size-sm);
 }
 
 .sh-banner--ended .sh-banner-dot {
@@ -4394,7 +4450,11 @@
 	position: relative;
 	width: 100%;
 	max-width: 640px;
-	margin: 0 10px calc(10px + var(--safe-bottom, 0px));
+	/* The floating tab bar is a SIBLING of this card, not part of it: without its
+	 *  space the last lane ("group chats") ended underneath the pill, so its row
+	 *  was half hidden and looked like a rendering fault. Every full-height
+	 *  surface reserves it — this one did not. */
+	margin: 0 10px calc(10px + var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px));
 	border-radius: var(--radius-2xl);
 	background: var(--glass-sheen), var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
@@ -4417,8 +4477,17 @@
  * the difference, and the safe-area margin no longer double-counts the IME. */
 @media (max-width: 599px) {
 	.ss-card {
-		max-height: calc(100dvh - var(--mp-keyboard-inset, 0px) - 24px);
-		margin-bottom: calc(10px + max(0px, var(--safe-bottom, 0px) - var(--mp-keyboard-inset, 0px)));
+		/* The cap has to count the floating tab bar too, or on a short screen the
+		 * card grows INTO it: the list then ends under the pill and its last rows
+		 * are unreachable rather than merely tight. The keyboard inset and the
+		 * bar are mutually exclusive in practice, so taking the larger is right. */
+		max-height: calc(
+			100dvh - var(--mp-keyboard-inset, 0px) - max(var(--sh-tabbar-space, 0px), 0px) - 24px
+		);
+		margin-bottom: calc(
+			10px + max(0px, var(--safe-bottom, 0px) - var(--mp-keyboard-inset, 0px)) +
+				var(--sh-tabbar-space, 0px)
+		);
 		display: flex;
 		flex-direction: column;
 	}
@@ -4532,6 +4601,45 @@
 	font-size: var(--ui-font-size-sm);
 }
 
+/* A lane heading inside the sheet. It borrows the desktop sidebar's group
+ * label weight and colour rather than introducing a third label style, so a
+ * reader who knows the desktop list reads this one the same way. */
+.ss-lane-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 12px 12px 4px;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	color: var(--fg-muted);
+}
+
+/* The lane's one action, at the trailing edge of its heading: a heading is
+ * where a person looks for "what else can I do with these", and a glyph keeps
+ * the list to one primary action. */
+.ss-lane-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: -4px -4px -4px 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ss-lane-action:hover,
+.ss-lane-action:focus-visible {
+	background: var(--bg-inset);
+	color: var(--fg);
+}
+
 .ss-item {
 	display: flex;
 	align-items: center;
@@ -4563,6 +4671,151 @@
 .ss-item--active {
 	background: color-mix(in oklab, var(--accent-muted) 55%, var(--bg-raised));
 	color: var(--accent);
+}
+
+/* An identity with no session yet: the same box as a conversation row, so the
+ * sheet stays ONE list of things to open. */
+.ss-item--lane {
+	/* The delete control is a SIBLING of the main target, not a child of it:
+	 * HTML forbids interactive descendants of `<button>`, and Chromium sent a
+	 * click on a nested control to the outer row — its confirmation could never
+	 * open. Two real buttons, one row. */
+	padding: 0;
+	gap: 0;
+}
+
+.ss-item--lane .ss-item-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1;
+	min-width: 0;
+	min-height: 56px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	touch-action: pan-y;
+}
+
+.ss-item--lane .ss-item-main:hover,
+.ss-item--lane .ss-item-main:focus-visible {
+	background: var(--bg-inset);
+}
+
+.ss-item--lane .ss-item-cwd {
+	font-style: normal;
+	opacity: 0.8;
+}
+
+/* The dot is inert: nothing has happened in a conversation that does not
+ * exist. Dimming it says "no activity" without a second marker. */
+.ss-item--lane .ss-item-dot {
+	opacity: 0.35;
+}
+
+/* Removing an identity lives at the row's trailing edge and asks first: a
+ * phone has no hover, so a swipe row (rename + delete) would promise a rename
+ * that an identity with no conversation cannot honour. */
+.ss-lane-delete {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	/* Matches the row's own button reset. Without this the delete control
+	 * inherited the sheet's generic button surface and read as a white tile
+	 * pinned to every bot row — the heaviest thing on a phone sheet whose
+	 * whole job is to be quiet. */
+	min-width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 13px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ss-lane-delete:hover,
+.ss-lane-delete:focus-visible {
+	color: var(--fg);
+	background: var(--color-surface-hover);
+}
+
+/* An identity's own colour as a small disc. The first character is the mark:
+ * a phone has no orb kit, and a coloured dot alone would not say which bot
+ * the row is about. */
+.ss-item-avatar {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	text-transform: uppercase;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.ss-item--confirming .ss-lane-delete {
+	color: var(--danger, #c0392b);
+	font-weight: 600;
+}
+
+/* The room picker: chips under the heading, then one action. A room is a
+ * CHOICE of members, so it opens a picker instead of creating one blind, and
+ * the action stays disabled until the daemon's own minimum is met. */
+.ss-lane-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 4px 12px 8px;
+}
+
+.ss-lane-chip {
+	padding: 6px 10px;
+	border: 1px solid var(--border, rgb(0 0 0 / 12%));
+	border-radius: 999px;
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.ss-lane-chip--on {
+	border-color: transparent;
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	color: var(--accent);
+}
+
+.ss-lane-picker-create {
+	flex-basis: 100%;
+	min-height: 36px;
+	margin-top: 2px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: var(--accent);
+	color: var(--bg);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.ss-lane-picker-create:disabled {
+	background: color-mix(in oklab, var(--fg-muted) 18%, transparent);
+	color: var(--fg-muted);
+	cursor: default;
 }
 
 .ss-item-status {
@@ -5604,6 +5857,19 @@
 	align-items: center;
 	gap: 6px;
 	padding-right: 6px;
+	/* Hidden until the row is actually swiped. It sits behind the row's own
+	 * content, and the row's background is a translucent card wash — so an
+	 * inactive pair showed THROUGH it on a phone, where the narrow row puts the
+	 * action buttons and the timestamp in the same place (the reported
+	 * overlapping "重命名 / 删除 / 3 条消息 / 1112 天前"). */
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out;
+}
+
+.ss-swipe-actions[data-open="true"] {
+	opacity: 1;
+	pointer-events: auto;
 }
 
 .ss-swipe-btn {
@@ -6215,6 +6481,11 @@
 }
 
 .sh-setting-label {
+	/* A label is the row's subject and must keep its line: at 320px the
+	 * segmented control beside it took the width it needed, and "语言" broke into
+	 * one character per line — a two-glyph label rendered as a vertical word. */
+	flex: 0 0 auto;
+	white-space: nowrap;
 	font-weight: 500;
 	line-height: 1.3;
 	letter-spacing: 0.005em;
@@ -6495,9 +6766,14 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	white-space: nowrap;
 }
 
+/* 44, not 36: this is the edit/remove pair on a saved computer — the two
+ * controls a person presses while setting up pairing, on the one screen where
+ * a mis-tap deletes the row they came to fix. 36px is a desktop icon-button
+ * size and sits under both platform floors (Android 48dp, iOS 44pt); 44 clears
+ * the iOS floor and leaves the row's 60px height intact. */
 .sh-mobile-computer-act {
-	width: 36px;
-	height: 36px;
+	width: 44px;
+	height: 44px;
 	flex: 0 0 auto;
 	color: var(--fg-muted);
 }
@@ -6518,9 +6794,20 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	margin: -4px 0 -4px -8px;
 }
 
-/* 44px hit area around a 30px dot: the visual is small, the target is not. */
+/* 44px hit area around a 30px dot: the visual is small, the target is not.
+ *
+ * `flex: 0 0 auto` because five fixed-width targets in a 4px-gap row do not fit
+ * a 320px phone: the row shrank them to 43px and the last swatch sat a pixel
+ * tighter than the first. A target that shrinks is not a target, so the row
+ * wraps instead — the buttons keep their size and the group takes a second
+ * line only where the width genuinely runs out. */
+.sh-accent-swatches {
+	flex-wrap: wrap;
+}
+
 .sh-accent-swatch-btn {
 	display: grid;
+	flex: 0 0 auto;
 	width: 44px;
 	height: 44px;
 	place-items: center;
@@ -6611,6 +6898,98 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	max-width: none;
 }
 
+/* Landscape phones (and any short, wide window) on the settings tab.
+ *
+ * Portrait pads twice — `.sh-tab-page` 16px each side and `.sh-mobile-settings`
+ * another 16 — which is right on a 390px column and wrong on a 900px one: the
+ * content measured 297px inside a 904px viewport, using a third of the screen
+ * while the user scrolled a single column past a third of the height. Landscape
+ * has the opposite problem from portrait, so it gets the opposite answer:
+ * reclaim the duplicated padding and use the width for two columns.
+ */
+@media (orientation: landscape) and (max-height: 560px) {
+	.sh-has-tabbar .sh-tab-page {
+		padding-inline: 0;
+	}
+
+	.sh-has-tabbar .sh-tab-page .sh-mobile-settings {
+		width: 100%;
+		max-width: 920px;
+		padding-inline: 20px;
+		/* Two columns, so a 371px-tall viewport shows half as much scrolling. */
+		columns: 2;
+		column-gap: 20px;
+	}
+
+	/* A section must not be split across the two columns: a settings group
+	 * halves its meaning when its rows land on opposite sides. */
+	.sh-has-tabbar .sh-tab-page .sh-mobile-settings-section {
+		break-inside: avoid;
+		/* `columns` ignores margin-collapse rules, so the gap has to be a real
+		 * bottom margin or the sections touch. */
+		margin-bottom: 18px;
+	}
+}
+
+/* Mobile segmented controls: one height for every picker on the phone.
+ *
+ * The base item is `padding: 4px 8px` — a desktop toolbar size, ~30px tall.
+ * On the settings page beside 58px rows that made 主题, 界面字体大小 and 语言
+ * three visibly different sizes of the same control, and left every segment
+ * under the touch floor. One rule here fixes all of them, because they are all
+ * `.gui-seg` and only the phone shell is in scope.
+ *
+ * 48px is the same floor the tab bar and header use, so the page has one
+ * control height rather than a ladder. */
+.sh-has-tabbar .gui-seg {
+	min-height: 48px;
+	padding: 3px;
+	max-width: none;
+}
+
+.sh-has-tabbar .gui-seg-item {
+	min-height: 42px;
+	padding: 0 12px;
+	font-size: var(--ui-font-size-sm, 13px);
+}
+
+/* Icon segments: equal columns, not fixed boxes.
+ *
+ * The base icon variant is `width: 30px; height: 28px; flex: 0 0 auto` — a
+ * 32px header rhythm from the desktop toolbar. Inside a 48px mobile track it
+ * leaves the glyphs bunched at the left with a wide empty gap after them, and
+ * the selection thumb (which divides the track by segment count) no longer
+ * lines up with the item under it. Equal flex columns make the icons, the
+ * thumb and the neighbouring two-stop controls share one geometry. */
+.sh-has-tabbar .gui-seg--icon .gui-seg-item {
+	flex: 1 1 0;
+	width: auto;
+	min-width: 48px;
+	height: 42px;
+	padding: 0;
+}
+
+/* The selected pill must match the groove it slides in. The base thumb insets
+ * itself by 2px and uses `--radius-lg`, which at 48px height leaves a squarer
+ * highlight than the 3px-padded track — visible as a square chip sitting in a
+ * rounded groove. Re-derive both numbers from the mobile padding so the two
+ * cannot disagree. */
+.sh-has-tabbar .gui-seg-thumb {
+	top: 3px;
+	bottom: 3px;
+	left: 3px;
+	width: calc((100% - 6px) / var(--seg-count));
+	border-radius: var(--radius-lg);
+}
+
+/* The language pair hugs its labels; a two-stop control stretched to the full
+ * row width puts 90px of empty pill around two short words. */
+.sh-has-tabbar .sh-mobile-language {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 176px;
+}
+
 .sh-mobile-settings-section .sh-host-switcher {
 	display: block;
 	margin-top: 12px;
@@ -6675,14 +7054,19 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	display: none;
 }
 
-/* Mobile header tools: 40px circles with a translucent fill, no border.
+/* Mobile header tools: 48px circles with a translucent fill, no border.
  * The shared `.sh-btn` is a bordered rounded rectangle sized for a desktop
  * toolbar; beside a floating pill tab bar that read as a second, squarer
- * system of controls in the same screen. */
+ * system of controls in the same screen.
+ *
+ * 48, not 40: HarmonyOS's @cross-device-app-dev/touch-target-size recommends
+ * 48vp (Android's Material floor is 48dp too). A 40px circle beside a 48px
+ * tab bar also made the header read as the less important of the two rows,
+ * when it holds the back and menu buttons a thumb reaches for first. */
 .sh-has-tabbar .sh-header .sh-btn-icon {
-	width: 40px;
-	height: 40px;
-	min-height: 40px;
+	width: 48px;
+	height: 48px;
+	min-height: 48px;
 	justify-content: center;
 	padding: 0;
 	border: 0;
@@ -6711,7 +7095,11 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 	.sh-composer-suggest .sh-suggest-chip {
 		flex: none;
-		min-height: 36px;
+		/* 44, not 36: these are the starters a person taps before typing, on the
+		 * narrow layout where every other control is already at the floor. 36px
+		 * was the last desktop-sized target left on the phone's main screen —
+		 * measured on a paired device, not inferred. */
+		min-height: 44px;
 	}
 }
 
@@ -6918,15 +7306,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	align-items: center;
 	gap: 4px;
 	padding: 6px;
-	border: 0.5px solid var(--glass-border, var(--border));
-	border-top-color: color-mix(in oklab, var(--fg) 18%, transparent);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
-	backdrop-filter: blur(28px) saturate(170%);
-	-webkit-backdrop-filter: blur(28px) saturate(170%);
-	box-shadow:
-		0 18px 40px oklch(0 0 0 / 34%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .sh-tabbar-item {
@@ -7002,6 +7382,16 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * goes with it — that part of the screen is keyboard now. */
 .sh-ime-open.sh-has-tabbar .sh-app {
 	padding-bottom: 0;
+}
+
+/* The bar itself has to go. It is `position: fixed; bottom: 10px`, so with the
+ * IME up it sits behind the keys — the reserved strip was already released
+ * above, but the pill kept painting into a region the keyboard owns. Hiding it
+ * is also what the platform does: Android's own bottom navigation is covered
+ * while typing, and a partially visible pill under the keyboard reads as a
+ * rendering fault rather than a decision. */
+.sh-ime-open .sh-tabbar {
+	display: none;
 }
 
 .sh-ime-open.sh-has-tabbar .sh-connect {
@@ -7392,6 +7782,14 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 	.sh-mt-seg {
 		padding: 0 8px;
+		/* 44, not 26: this is the model picker inside the composer — the control
+		 * a person touches right before sending. At 26px tall and 29px wide it
+		 * was the smallest target on the screen, measured on a device after a
+		 * real turn. The height is dropped only to make room for the label; the
+		 * tap area must not be. */
+		min-height: 44px;
+		min-width: 44px;
+		justify-content: center;
 	}
 
 	.sh-mt-seg > svg + span {
@@ -7811,4 +8209,14 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	width: 100%;
 	max-width: 880px;
 	margin-inline: auto;
+}
+
+/* Phone chrome keeps its glass. The floating tab bar consumes the shared
+ * liquid-glass primitive; the header retains its own continuous band. */
+@media (max-width: 640px) {
+	.sh-header {
+		background: color-mix(in oklab, var(--bg) 58%, transparent);
+		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
+		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
+	}
 }

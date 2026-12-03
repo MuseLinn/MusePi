@@ -102,12 +102,24 @@ describe("right panel fold", () => {
 			const resting = readBox();
 			const frames: Array<{ width: number; left: number; marginRight: number; chatWidth: number }> = [];
 			panel.classList.add("gui-pane-right--inner--closed");
-			const start = performance.now();
+			/** Sample until the box stops moving, not for a fixed span: a
+			 *  frame-driven transition begins on the first rendered frame, and a
+			 *  loaded machine can defer that by more than the 220ms recipe. A
+			 *  wall-clock window then reads a still-moving box as a failure;
+			 *  settling on "no change for 6 consecutive frames" keeps every
+			 *  assertion below while costing nothing when frames are prompt. */
 			await new Promise<void>(resolve => {
+				let still = 0;
+				let last = "";
+				let framesSeen = 0;
 				const tick = (): void => {
-					frames.push(readBox());
-					if (performance.now() - start < 400) requestAnimationFrame(tick);
-					else resolve();
+					const frame = readBox();
+					frames.push(frame);
+					const key = `${frame.width}/${frame.marginRight}/${frame.chatWidth}`;
+					still = key === last ? still + 1 : 0;
+					last = key;
+					if (still >= 6 || ++framesSeen >= 120) resolve();
+					else requestAnimationFrame(tick);
 				};
 				requestAnimationFrame(tick);
 			});

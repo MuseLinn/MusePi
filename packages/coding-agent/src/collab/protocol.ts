@@ -13,6 +13,8 @@ import type {
 	CollabUiRequest,
 	GuestFrame,
 	Participant,
+	SessionKind,
+	SessionOwner,
 	SessionState,
 	ToolApprovalRequest,
 	AgentSnapshot as WireAgentSnapshot,
@@ -75,6 +77,10 @@ export interface WorkspaceSessionInfo {
 	live: boolean;
 	/** Read-only guests may not focus+prompt sessions they don't own. */
 	readOnly?: boolean;
+	/** 通道：缺失 = `coding`（旧 host 不下发该字段）。 */
+	kind?: SessionKind;
+	/** 归属：缺失 = 客户端按 cwd 归到项目。 */
+	owner?: SessionOwner;
 	updatedAt: number;
 }
 

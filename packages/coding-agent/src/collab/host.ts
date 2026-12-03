@@ -156,6 +156,26 @@ export interface CollabWorkspaceContext {
 	renameWorkspaceSession?(sessionId: string, title: string): Promise<void>;
 	/** Stop the running agent turn in a session. */
 	abortWorkspaceSession?(sessionId: string): Promise<void>;
+	/**
+	 * The lane's identities, for a client that has no `bot.list`.
+	 *
+	 * A phone never speaks the daemon RPC; it speaks this one, so without these
+	 * a guest could see bot sessions in the directory and still be unable to
+	 * create a bot, open a private chat, or start a room — the three things the
+	 * reference's phone app does. Read-only shapes are the same rows the daemon
+	 * serves, so nothing new has to be invented here.
+	 */
+	listBots?(): Promise<Array<Record<string, unknown>>>;
+	listGroups?(): Promise<Array<Record<string, unknown>>>;
+	/** Create (or resume) a bot's one conversation, or a room's timeline. */
+	openBotChat?(botId: string): Promise<string>;
+	openGroupChat?(groupId: string): Promise<string>;
+	/** Create or update an identity — the phone's only way to make a bot. */
+	upsertBot?(identity: Record<string, unknown>): Promise<string>;
+	upsertGroup?(identity: Record<string, unknown>): Promise<string>;
+	/** Remove an identity. The daemon's own rule decides what may go. */
+	deleteBot?(botId: string): Promise<boolean>;
+	deleteGroup?(groupId: string): Promise<boolean>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -602,7 +622,15 @@ export class CollabHost {
 			this.#socket?.send({ t: "error", message: failReason ?? `Cannot stream session ${sessionId} live` }, fromPeer);
 			return;
 		}
-		this.#ctx.session.emitNotice("info", `Collab focus switched to session ${sessionId}`, "collab");
+		// The host's own notice names the session the way its owner does. A raw id
+		// told the desktop user nothing, and the guest saw it as a toast: a UUID in
+		// the middle of the screen is noise, not status.
+		const switchedName = this.#ctx.sessionManager.getSessionName()?.trim();
+		this.#ctx.session.emitNotice(
+			"info",
+			switchedName ? `Collab focus switched to "${switchedName}"` : "Collab focus switched to another session",
+			"collab",
+		);
 		// Re-welcome every guest onto the focused session's transcript.
 		for (const [peerId, peer] of this.#peers) {
 			this.#sendWelcome(peerId, peer.canWrite);
@@ -951,6 +979,15 @@ export class CollabHost {
 		"session.queuedPop": true,
 		"session.queuedReorder": true,
 		"session.queuedSend": true,
+		// Opening a bot's or a room's conversation starts (or resumes) a
+		// session, which is a write on the host — a read-only link must not
+		// create one merely by opening it.
+		"bot.open": true,
+		"group.open": true,
+		"bot.upsert": true,
+		"group.upsert": true,
+		"bot.delete": true,
+		"group.delete": true,
 	};
 
 	/**
@@ -1100,6 +1137,55 @@ export class CollabHost {
 				}
 				const sessionId = await this.#ctx.workspace.createWorkspaceSession();
 				return { sessionId };
+			}
+			// The lane's identities. A phone has no daemon RPC, so these are its
+			// only way to list, open and start bots and rooms; without them the
+			// directory showed bot sessions that the guest could not act on.
+			case "bot.list": {
+				if (!this.#ctx.workspace?.listBots) throw new Error("bot.list: workspace mode required");
+				return this.#ctx.workspace.listBots();
+			}
+			case "group.list": {
+				if (!this.#ctx.workspace?.listGroups) throw new Error("group.list: workspace mode required");
+				return this.#ctx.workspace.listGroups();
+			}
+			case "bot.open": {
+				if (!this.#ctx.workspace?.openBotChat) throw new Error("bot.open: workspace mode required");
+				const { botId } = p as { botId?: string };
+				if (!botId) throw new Error("bot.open: botId required");
+				return { sessionId: await this.#ctx.workspace.openBotChat(botId) };
+			}
+			case "group.open": {
+				if (!this.#ctx.workspace?.openGroupChat) throw new Error("group.open: workspace mode required");
+				const { groupId } = p as { groupId?: string };
+				if (!groupId) throw new Error("group.open: groupId required");
+				return { sessionId: await this.#ctx.workspace.openGroupChat(groupId) };
+			}
+			// Creating an identity, from a phone. The reference's app can make a
+			// bot; without this route a guest could only work with bots that were
+			// made on the desktop first.
+			case "bot.upsert": {
+				if (!this.#ctx.workspace?.upsertBot) throw new Error("bot.upsert: workspace mode required");
+				return { id: await this.#ctx.workspace.upsertBot(p) };
+			}
+			case "group.upsert": {
+				if (!this.#ctx.workspace?.upsertGroup) throw new Error("group.upsert: workspace mode required");
+				return { id: await this.#ctx.workspace.upsertGroup(p) };
+			}
+			// Removing an identity. The daemon refuses what it must (a running
+			// turn, a missing id); this only forwards, so a guest and the desktop
+			// cannot disagree about what is allowed to go.
+			case "bot.delete": {
+				if (!this.#ctx.workspace?.deleteBot) throw new Error("bot.delete: workspace mode required");
+				const { botId } = p as { botId?: string };
+				if (!botId) throw new Error("bot.delete: botId required");
+				return { ok: await this.#ctx.workspace.deleteBot(botId) };
+			}
+			case "group.delete": {
+				if (!this.#ctx.workspace?.deleteGroup) throw new Error("group.delete: workspace mode required");
+				const { groupId } = p as { groupId?: string };
+				if (!groupId) throw new Error("group.delete: groupId required");
+				return { ok: await this.#ctx.workspace.deleteGroup(groupId) };
 			}
 			case "session.delete": {
 				if (!this.#ctx.workspace?.deleteWorkspaceSession) {

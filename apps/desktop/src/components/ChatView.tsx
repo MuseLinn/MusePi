@@ -102,7 +102,7 @@ import {
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
-import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE } from "../lib/surfaces/agent-role";
+import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE, toolLaneOf } from "../lib/surfaces/agent-role";
 import {
 	AGENT_INFO_SURFACE,
 	COMPACTION_PANEL_SURFACE,
@@ -124,6 +124,8 @@ import { AgentAvatar } from "./AgentAvatar";
 import { ApprovalCard } from "./ApprovalCard";
 import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
+import { BotDirectMessageButton } from "./BotDirectMessageButton";
+import { BotIntro } from "./BotIntro";
 import { BtwFloatingCard } from "./BtwFloatingCard";
 import { ChatDropAnchor } from "./ChatDropAnchor";
 import { ChatFind, type FindHit } from "./ChatFind";
@@ -138,6 +140,8 @@ import { MessageTreeButton } from "./MessageTree";
 import type { ReminderRow } from "./RemindersPanel";
 import { Reveal } from "./Reveal";
 import { RightRail } from "./RightRail";
+import { RoomFaceStack } from "./RoomFaceStack";
+import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
 import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -789,6 +793,7 @@ export function ChatView({
 						"colorBlindMode",
 						"display.smoothStreaming",
 						"display.hideToolActivity",
+						"display.hideToolActivity.bot",
 						"display.showTokenUsage",
 						"display.collapseCompacted",
 						"display.liveActivityRows",
@@ -1031,6 +1036,9 @@ export function ChatView({
 		readOnly ? ADVISOR_AGENT_ROLE : DEFAULT_AGENT_ROLE,
 	);
 	const { role: agentRole, orb } = agentIdentity;
+	/** The room this session is a timeline for, or null. Read here (not near its
+	 *  first render use) so the send path above can route through `group.send`. */
+	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -1706,6 +1714,30 @@ export function ChatView({
 	const [jumpDockOpen, setJumpDockOpen] = useState(false);
 	// Any new prompt after a jump-back commits the new branch — the undo
 	// window closes (both branches stay on the tree).
+	/**
+	 * A room's own send: the daemon runs the turn.
+	 *
+	 * In a room the person is not prompting one agent — they are saying
+	 * something several bots can answer. `group.send` writes the line to the
+	 * shared timeline, routes it, and runs the chosen members; the room's
+	 * transcript then arrives through the normal session stream, so there is
+	 * nothing to echo optimistically here.
+	 */
+	const sendToRoom = useCallback(
+		async (text: string): Promise<boolean> => {
+			if (!rpc || !roomId) return false;
+			try {
+				await rpc.request("group.send", { id: roomId, text });
+				return true;
+			} catch {
+				// Fall through to the normal send: a room whose route failed must
+				// still be reachable, and the plain prompt at least lands.
+				return false;
+			}
+		},
+		[rpc, roomId],
+	);
+
 	const sendAndCloseJump = useCallback(
 		(
 			text: string,
@@ -1738,9 +1770,18 @@ export function ChatView({
 			// parented to `parentId` for exactly this reason).
 			setCurrentLeafKey(null);
 			setPinnedPathIds(null);
+			// A room routes the line instead of prompting one agent. Only for a
+			// plain prompt: a steer or follow-up is aimed at the turn already
+			// running, which a room does not have.
+			if (roomId && (deliverAs === undefined || deliverAs === "prompt")) {
+				void sendToRoom(text).then(handled => {
+					if (!handled) onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
+				});
+				return;
+			}
 			onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
 		},
-		[onSend, snap?.entries, currentLeafKey],
+		[onSend, snap?.entries, currentLeafKey, roomId, sendToRoom],
 	);
 
 	// 保存为图片 → the export dialog (options + live preview) owns the
@@ -3259,7 +3300,136 @@ export function ChatView({
 		// does not carry over.
 		setSessionInfoFloatRequested(false);
 	}, [sessionInfoSessionId]);
+	/**
+	 * The other bots a private chat can be started with.
+	 *
+	 * One read per open of the bot lane's list — the same `bot.list` the panel
+	 * uses, so the picker cannot offer a bot that no longer exists. Kept out of
+	 * the render path when this session is not a bot's own chat.
+	 */
+	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
+	/** A room's members, for its capsule: the room IS those faces. */
+	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
+	/** A two-member room: its faces are links to those bots' own chats. */
+	const [roomIsDirect, setRoomIsDirect] = useState(false);
+	/** The room itself, so its settings pane opens from this conversation rather
+	 *  than only from the lane: the panel needs the notice, the answering rule
+	 *  and the shared list, not just the faces the capsule draws. */
+	const [room, setRoom] = useState<RoomSettingsValue | null>(null);
+	useEffect(() => {
+		if (!roomId || !rpc) {
+			setRoomMembers([]);
+			setRoom(null);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<RoomSettingsValue[]>("group.list", {})
+			.then(list => {
+				if (!alive) return;
+				const found = Array.isArray(list) ? list.find(entry => entry.id === roomId) : undefined;
+				setRoom(found ?? null);
+				setRoomMembers(found?.members ?? []);
+				setRoomIsDirect(found?.dm === true);
+			})
+			.catch(() => {
+				if (alive) {
+					setRoomMembers([]);
+					setRoom(null);
+				}
+			});
+		return () => {
+			alive = false;
+		};
+	}, [roomId, rpc]);
+
+	/**
+	 * Message layout, read from settings and defaulted per lane.
+	 *
+	 * A bot or room conversation starts on bubble because several voices need
+	 * their own shape to be told apart; the workbench keeps flat, which is what
+	 * it has always drawn.
+	 */
+	const [messageLayout, setMessageLayout] = useState<"bubble" | "flat">("flat");
+	const [bubbleWidth, setBubbleWidth] = useState(78);
+	const [flatWidth, setFlatWidth] = useState(88);
+	const [showThinking, setShowThinking] = useState(true);
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown>>("settings.get", {
+				keys: ["chat.messageLayout", "chat.bubbleWidth", "chat.flatWidth", "chat.showThinking"],
+			})
+			.then(read => {
+				if (!alive) return;
+				// `settings.get` answers with the values directly, keyed by name.
+				const values = read ?? {};
+				const configured = values["chat.messageLayout"];
+				const isBotLane = toolLaneOf(agentRole) === "bot";
+				setMessageLayout(
+					configured === "flat" || configured === "bubble" ? configured : isBotLane ? "bubble" : "flat",
+				);
+				const bubble = Number(values["chat.bubbleWidth"]);
+				if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
+				const flat = Number(values["chat.flatWidth"]);
+				if (Number.isFinite(flat)) setFlatWidth(Math.min(100, Math.max(40, flat)));
+				// The activity lane hides a bot's told reasoning, so a lane default
+				// is enough when nobody configured it: a room reads as a chat.
+				const thinking = values["chat.showThinking"];
+				setShowThinking(typeof thinking === "boolean" ? thinking : !isBotLane);
+			})
+			.catch(() => {
+				// An older daemon has no such keys; the lane default stands.
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, agentRole]);
+
+	/**
+	 * Open a bot's own conversation from a private chat's face.
+	 *
+	 * `session.create { botId }` is idempotent — one conversation per bot — so
+	 * this resumes the bot's chat rather than minting a second one.
+	 */
+	const openBotChat = useCallback(
+		async (botId: string): Promise<void> => {
+			if (!rpc) return;
+			try {
+				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId });
+				onOpenSession?.(sessionId);
+			} catch {
+				// A bot that no longer exists simply does not open; the chat stays.
+			}
+		},
+		[rpc, onOpenSession],
+	);
+
+	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
+	useEffect(() => {
+		if (!botPeerSession || !rpc) {
+			setOtherBots([]);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<Array<{ id: string; name: string }>>("bot.list", {})
+			.then(list => {
+				if (!alive) return;
+				setOtherBots(Array.isArray(list) ? list.map(bot => ({ id: bot.id, name: bot.name })) : []);
+			})
+			.catch(() => {
+				// An older daemon without bot.list simply offers no peers.
+				if (alive) setOtherBots([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [botPeerSession, rpc]);
+
 	const sessionInfoSeatState = sessionInfoSeat({
+		lane: toolLaneOf(agentRole),
 		rowWidth: chatRowWidth,
 		panelRowWidth: sessionInfoPanelRowWidth,
 		panelOpen: rightPanelOpen && !focusMode,
@@ -3546,29 +3716,33 @@ export function ChatView({
 														</span>
 													</button>
 												)}
-												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。 */}
-												<div className="gui-surface-mode" role="tablist">
-													<button
-														type="button"
-														role="tab"
-														aria-selected={viewMode === "chat"}
-														className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("chat")}
-													>
-														<Icon name="chat-history" className="h-3 w-3" />
-														{t("transcript.surfaceChat")}
-													</button>
-													<button
-														type="button"
-														role="tab"
-														aria-selected={viewMode === "canvas"}
-														className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("canvas")}
-													>
-														<Icon name="apps-2-ai" className="h-3 w-3" />
-														{t("transcript.surfaceCanvas")}
-													</button>
-												</div>
+												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
+												 *  bot 与房间会话是单线对话：没有分支可画，也没有 leaf 可切，
+												 *  所以切换器在这里没有第二个选项。 */}
+												{toolLaneOf(agentRole) === "bot" ? null : (
+													<div className="gui-surface-mode" role="tablist">
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "chat"}
+															className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("chat")}
+														>
+															<Icon name="chat-history" className="h-3 w-3" />
+															{t("transcript.surfaceChat")}
+														</button>
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "canvas"}
+															className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("canvas")}
+														>
+															<Icon name="apps-2-ai" className="h-3 w-3" />
+															{t("transcript.surfaceCanvas")}
+														</button>
+													</div>
+												)}
 											</div>
 											{/* Agent identity capsule — the conversation's ONE agent avatar,
 											 * centered inside the band the scroller reserves for the
@@ -3596,14 +3770,24 @@ export function ChatView({
 													onClick={toggleAgentInfo}
 												>
 													<span className="gui-agent-capsule-avatar" ref={capsuleAvatarRef}>
-														{showAvatars && (
-															<AgentAvatar
-																state={orb}
-																size={28}
-																signals={agentSignals}
-																seed={store.sessionId}
-															/>
-														)}
+														{showAvatars &&
+															(agentRole.id === "group" && roomMembers.length > 0 ? (
+																// A room is its members: a stack of faces says
+																// that where a single avatar would claim the
+																// room is one identity.
+																<RoomFaceStack
+																	members={roomMembers}
+																	direct={roomIsDirect}
+																	onOpenBot={botId => void openBotChat(botId)}
+																/>
+															) : (
+																<AgentAvatar
+																	state={orb}
+																	size={28}
+																	signals={agentSignals}
+																	seed={store.sessionId}
+																/>
+															))}
 													</span>
 													<span className="gui-agent-capsule-copy">
 														<span className="gui-agent-capsule-line">
@@ -3630,6 +3814,18 @@ export function ChatView({
 													</span>
 												</button>
 											)}
+											{/* A bot's own chat is where a private chat with ANOTHER bot
+											 *  starts: the reference puts it here, as a chip beside
+											 *  the speaker, not as a row in the fleet list. Shown only
+											 *  while there is another bot to talk to. */}
+											{agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
+												<BotDirectMessageButton
+													rpc={rpc}
+													fromBotId={agentRole.ownerId}
+													others={otherBots}
+													onOpen={sessionId => onOpenSession?.(sessionId)}
+												/>
+											) : null}
 											{/* Message-tree navigation sits in the header row, left of the
 											 * session-info toggle. The old absolute button floated over
 											 * the first transcript row and stole its hover/quote pill.
@@ -3823,6 +4019,22 @@ export function ChatView({
 																	 * stream renderer (immutable upserts re-render it). */
 																	stream={null}
 																	streamDone={true}
+																	/* A brand-new bot's first screen: one line
+																	 * saying what it is for, saved as its identity
+																	 * note. Absent for every other lane and once
+																	 * the conversation has anything in it. */
+																	emptySlot={
+																		agentRole.id === "bot" && agentRole.ownerId ? (
+																			<BotIntro
+																				rpc={rpc}
+																				bot={{
+																					botId: agentRole.ownerId,
+																					name: agentRole.name ?? t("general.agentRoleBot"),
+																				}}
+																				hasMessages={visibleEntries.length > 0}
+																			/>
+																		) : undefined
+																	}
 																	jumpRequest={jumpRequest}
 																	activeTools={snap?.activeTools ?? new Map()}
 																	working={snap?.working ?? false}
@@ -3875,6 +4087,22 @@ export function ChatView({
 																	hideToolActivity={
 																		displaySettings["display.hideToolActivity"] === true
 																	}
+																	/* The bot lane reads its OWN switch: its
+																	 * default is the opposite of the workbench's,
+																	 * so one key cannot answer for both. Unset
+																	 * keeps the lane's own hidden default. */
+																	hideBotToolActivity={
+																		displaySettings["display.hideToolActivity.bot"] === undefined
+																			? undefined
+																			: displaySettings["display.hideToolActivity.bot"] === true
+																	}
+																	/* The lane comes from the daemon's listing row
+																	 * (`agentRole`, read by `useAgentIdentity`): a bot
+																	 * session hides its own tool activity. */
+																	lane={toolLaneOf(agentRole)}
+																	messageLayout={messageLayout}
+																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
+																	showThinking={showThinking}
 																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
 																	collapseCompacted={
 																		displaySettings["display.collapseCompacted"] === true
@@ -3983,6 +4211,19 @@ export function ChatView({
 																				seed={store.sessionId}
 																			/>
 																		) : undefined
+																	}
+																	/* A room line's face: the same avatar the lane
+																	 * draws for that bot, seeded on its id. The
+																	 * transcript has none of its own, so the host
+																	 * supplies it — and only a shared timeline asks,
+																	 * because only there must several voices be told
+																	 * apart within one column. */
+																	roomAvatar={
+																		roomId && showAvatars
+																			? botId => (
+																					<AgentAvatar state="listening" size={20} seed={botId} />
+																				)
+																			: undefined
 																	}
 																	tailDetail={tailDetailNode}
 																	onOpenTrace={setTurnTrace}
@@ -4415,6 +4656,15 @@ export function ChatView({
 								rpc,
 								cwd: store?.cwd ?? project ?? "",
 								sessionTitle: sessionTitle ?? null,
+								// A room's capsule opens the room's own settings: there is no
+								// single agent identity to describe, and its facts are what a
+								// person looks for while reading the shared timeline.
+								// `undefined` says "not a room"; a value (null included) says
+								// "a room, data may still be arriving". The panel needs the
+								// distinction to avoid describing a shared timeline as one
+								// agent while the room list loads.
+								room: roomId ? room : undefined,
+								onRoomSaved: setRoom,
 								open: rightPanelOpen && !focusMode,
 								openRequest: openFileReq,
 								browserOpenRequest: openBrowserReq,
@@ -4479,6 +4729,7 @@ export function ChatView({
 					 * to exist precisely when the panel does not. */}
 					{!mini && (
 						<RightRail
+							lane={toolLaneOf(agentRole)}
 							sessionId={store?.sessionId ?? null}
 							cwd={store?.cwd ?? project ?? ""}
 							rpc={rpc}

@@ -132,6 +132,7 @@ import { FadeScroll } from "./FadeScroll";
 import { GitPanel } from "./git-panel";
 import { NotesPane } from "./notes-pane";
 import { PanelTabsEmptyState } from "./panel-tabs-empty-state";
+import { RoomSettingsPane, type RoomSettingsValue } from "./RoomSettingsPane";
 import { SideSessionView } from "./SideSessionView";
 import { SplitterGrip } from "./SplitterGrip";
 import { SubagentAvatar } from "./SubagentAvatar";
@@ -435,6 +436,8 @@ export function ContextPanel({
 	onAddProvider,
 	cwd: cwdOverride,
 	sessionTitle = null,
+	room,
+	onRoomSaved,
 }: {
 	/** 无会话时的目录（欢迎页右栏）：会话内仍以 `snap.state.cwd` 为准。 */
 	cwd?: string;
@@ -442,6 +445,13 @@ export function ContextPanel({
 	 *  `snap.state.sessionName` 读取——该字段只在 collab 的 state 里出现，
 	 *  daemon 快照没有它，读出来只会是「未命名会话」。 */
 	sessionTitle?: string | null;
+	/** The room this conversation belongs to, when it is a group: its settings
+	 *  pane opens from here, because the room's own facts (notice, answering
+	 *  rule, shared list) are what a person looks for while reading it. */
+	room?: RoomSettingsValue | null;
+	/** Called after the room pane writes, so the chat's own copy keeps up
+	 *  without waiting for the next poll. */
+	onRoomSaved?(next: RoomSettingsValue): void;
 	/** Materialized snapshot, passed down from ChatView's own store
 	 *  subscription (a second useStore here double-subscribed the same
 	 *  store for four fields — every notify ran two listeners). */
@@ -1646,7 +1656,35 @@ export function ContextPanel({
 				onOpenSession={onOpenSession}
 			/>
 		) : bodyView === AGENT_INFO_SURFACE ? (
-			snap?.sessionId ? (
+			// A room's capsule opens the ROOM, not an agent: there is no single
+			// identity to describe, and what a person wants here are the room's own
+			// facts — its members, its notice, who answers, its shared list.
+			// `room !== undefined` is the LANE test, not a data test: the chat passes
+			// `undefined` for a workbench session and a value (possibly null while
+			// the list is loading) for a room. Reading `room ? … : …` instead made a
+			// room whose list had not arrived fall through to the AGENT pane, which
+			// would describe a single identity that a shared timeline does not have.
+			room !== undefined ? (
+				room ? (
+					<RoomSettingsPane
+						rpc={rpc}
+						room={room}
+						onClose={() => onViewChange?.(null)}
+						onSaved={next => {
+							// The chat's own room state is the source here; a pane write is
+							// already persisted, so the next group.list poll agrees.
+							onRoomSaved?.(next);
+						}}
+					/>
+				) : (
+					<div className="gui-pane-tab-empty">
+						<span className="gui-pane-tab-empty-icon">
+							<Icon name="notification-3" />
+						</span>
+						<span>{t("agents.groupsSettingsUnavailable")}</span>
+					</div>
+				)
+			) : snap?.sessionId ? (
 				<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
 					<AgentInfoPane
 						rpc={rpc}

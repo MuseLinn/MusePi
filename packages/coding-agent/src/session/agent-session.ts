@@ -682,6 +682,8 @@ export class AgentSession {
 		| undefined;
 	// Agent identity (registry id) used for IRC routing and job ownership.
 	#agentId: string | undefined;
+	/** The identity this session's memory belongs to, when it is not a folder. */
+	#memoryScope: string | undefined;
 	#agentKind: "main" | "sub" = "main";
 	#scoutAllowedBySpawnPolicy = true;
 	#providerSessionId: string | undefined;
@@ -1605,6 +1607,7 @@ export class AgentSession {
 		this.#loopGuards = new LoopGuards(streamGuardsHost);
 		this.#agentId = config.agentId;
 		this.#agentKind = config.agentKind ?? "main";
+		this.#memoryScope = config.memoryScope;
 		this.#scoutAllowedBySpawnPolicy = config.scoutAllowedBySpawnPolicy ?? true;
 		this.#providerSessionId = config.providerSessionId;
 		this.#inheritedProviderPromptCacheKey =
@@ -1921,6 +1924,13 @@ export class AgentSession {
 
 	getAgentId(): string | undefined {
 		return this.#agentId;
+	}
+
+	/** The memory bank this session's facts belong to, when it is an identity's
+	 *  own (a bot, a room) rather than a folder's. `undefined` on a project
+	 *  session, which keeps the cwd-derived bank. */
+	getMemoryScope(): string | undefined {
+		return this.#memoryScope;
 	}
 
 	/** Dequeue the next HARD forced tool choice for the upcoming LLM call, dropping
@@ -2293,7 +2303,18 @@ export class AgentSession {
 	/** A notice a producer can retract: `key` names it, and `dismissNotice`
 	 *  removes it from every surface once its condition is over. */
 	emitRichNotice(
-		notice: { level: "info" | "warning" | "error"; title?: string; message: string; details?: string; key?: string },
+		notice: {
+			level: "info" | "warning" | "error";
+			title?: string;
+			message: string;
+			details?: string;
+			key?: string;
+			origin?: string;
+			priority?: "critical" | "default" | "passive";
+			group?: string;
+			url?: string;
+			actions?: { id: string; label: string; url?: string }[];
+		},
 		source?: string,
 	): void {
 		this.#emit({ type: "notice", ...notice, source });

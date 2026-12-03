@@ -1,0 +1,45 @@
+/**
+ * The lane's three boolean writes: pin, main, hidden.
+ *
+ * One module rather than three helpers on the panel because the bot settings
+ * dialog writes the same flag: importing it from `panel` would make the dialog
+ * and the panel import each other. The surface is one route — `bot.flags` —
+ * because all three marks are fields of the same `bot.json`, so a write must
+ * carry only the field it changes and leave the other two alone. That is
+ * exactly what `bot.upsert` cannot do: it replaces the record, and a rename
+ * that resent the identity would drop every mark it did not resend.
+ *
+ * The rules live in the daemon's store (one main bot; a hidden bot cannot be
+ * main), so nothing here re-derives them.
+ */
+import type { SlotComponentProps } from "../../lib/slot-host";
+
+type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+
+/** The daemon's route for a partial write of the boolean marks. */
+export async function writeBotFlags(
+	rpc: BotRpc,
+	botId: string,
+	flags: { pinned?: boolean; main?: boolean; hidden?: boolean },
+): Promise<void> {
+	await rpc.request("bot.flags", { id: botId, ...flags });
+}
+
+export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promise<void> {
+	await writeBotFlags(rpc, botId, { pinned });
+}
+
+export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Promise<void> {
+	await writeBotFlags(rpc, botId, { main });
+}
+
+/**
+ * Keep a bot out of the lane's list without deleting anything.
+ *
+ * Hidden is not deleted: the identity, its conversation and its workspace all
+ * stay, and the search still finds it — the reference spells that rule out in
+ * the switch's own hint.
+ */
+export async function hideBot(rpc: BotRpc, botId: string, hidden: boolean): Promise<void> {
+	await writeBotFlags(rpc, botId, { hidden });
+}

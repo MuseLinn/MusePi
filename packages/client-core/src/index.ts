@@ -147,6 +147,7 @@ export {
 export {
 	bindTranslationNamespace,
 	getLocaleSnapshot,
+	hasTranslation,
 	type NamespacedTranslator,
 	type ParamsOf,
 	registerTranslationNamespace,
@@ -198,6 +199,7 @@ export {
 	relTime,
 	shortenPath,
 } from "./lib/format";
+export { ensureLiquidGlass } from "./lib/liquid-glass";
 export * from "./lib/modal-focus";
 export { motionDisabled } from "./lib/motion-tokens";
 export {
@@ -208,6 +210,7 @@ export {
 	markNotificationHistoryRead,
 	markNotificationHistoryUnread,
 	type NotificationHistoryEntry,
+	nextNotificationHistoryId,
 	recordNotificationHistory,
 	removeNotificationHistoryEntry,
 	subscribeNotificationHistory,

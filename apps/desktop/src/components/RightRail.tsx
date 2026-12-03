@@ -60,6 +60,7 @@ export function RightRail({
 	onSelectNew,
 	onToggleRightPanel,
 	openSurfaces,
+	lane,
 	extTabs = [],
 }: {
 	rpc: RpcClient | null;
@@ -78,6 +79,9 @@ export function RightRail({
 	onToggleRightPanel?(): void;
 	/** 有打开 tab 的表面（tab-primary 模型）：喂给 has-content 回退规则。 */
 	openSurfaces?: ReadonlySet<string>;
+	/** The open session's lane; a bot/room conversation hides the
+	 *  workspace-shaped panes that would open onto nothing. */
+	lane?: "workbench" | "bot";
 	/** Extension panel-tab slots (panel.tab.*). Launchable items render after
 	 *  the built-in surfaces; on-demand content is opened by its provider. */
 	extTabs?: import("../lib/slot-host").SlotComponent[];
@@ -96,8 +100,8 @@ export function RightRail({
 	// only a rail shorter than the item stack folds secondary into the "…".
 	const [railFits, setRailFits] = useState(false);
 	const ctx: SurfaceProps = useMemo(
-		() => ({ rpc, sessionId, cwd, openSurfaces }),
-		[rpc, sessionId, cwd, openSurfaces],
+		() => ({ rpc, sessionId, cwd, openSurfaces, ...(lane ? { lane } : {}) }),
+		[rpc, sessionId, cwd, openSurfaces, lane],
 	);
 	const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
 	const hideSurface = useCallback((id: string) => {

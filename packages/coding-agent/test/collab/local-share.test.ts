@@ -17,6 +17,7 @@ import {
 	isTailscaleIpv4,
 	LocalShareManager,
 	listLanIpv4,
+	rankLanIpv4,
 } from "@musepi/pi-coding-agent/collab/local-share";
 
 describe("isTailscaleIpv4", () => {
@@ -65,6 +66,57 @@ describe("findLanIpv4", () => {
 				expect(e.address).not.toMatch(/^(127\.|169\.254\.)/);
 			}
 		}
+	});
+});
+
+/**
+ * The pick that decides whether a paired phone can reach the desktop at all.
+ *
+ * A Windows host running WSL has two RFC 1918 addresses: `vEthernet (WSL)`
+ * at 172.21.x and the Wi-Fi at 172.27.x. Only the second is on the phone's
+ * network, yet both are "private", so any rule that stops at the private
+ * check leaves them tied and the OS listing order decides. That is exactly
+ * how a share could look healthy on the desktop and be unreachable from the
+ * phone, with nothing on either screen saying why.
+ */
+describe("rankLanIpv4", () => {
+	const nic = (name: string, address: string): { name: string; address: string } => ({ name, address });
+
+	it("puts a physical Wi-Fi adapter ahead of the WSL vSwitch", () => {
+		const ranked = rankLanIpv4([
+			nic("vEthernet (WSL (Hyper-V firewall))", "172.21.32.1"),
+			nic("WLAN", "172.27.26.181"),
+		]);
+		expect(ranked[0]?.address).toBe("172.27.26.181");
+	});
+
+	it("holds for the other virtual adapters people actually run", () => {
+		const names = [
+			"vEthernet (Default Switch)",
+			"VMware Network Adapter VMnet8",
+			"VirtualBox Host-Only Network",
+			"docker0",
+		];
+		for (const name of names) {
+			const ranked = rankLanIpv4([nic(name, "192.168.56.1"), nic("en0", "192.168.1.20")]);
+			expect(ranked[0]?.address).toBe("192.168.1.20");
+		}
+	});
+
+	it("still prefers any private address over a public one", () => {
+		// A VPN that hands out a public address must not outrank the LAN.
+		const ranked = rankLanIpv4([nic("wg0", "203.0.113.9"), nic("WLAN", "10.0.0.5")]);
+		expect(ranked[0]?.address).toBe("10.0.0.5");
+	});
+
+	it("keeps Tailscale behind a real LAN address, and usable when there is none", () => {
+		const withLan = rankLanIpv4([nic("Tailscale", "100.120.11.120"), nic("en0", "192.168.1.20")]);
+		expect(withLan[0]?.address).toBe("192.168.1.20");
+		// Laptop on a captive/cellular-only network: the tailnet is the only way
+		// in, so it must still win — and the benchmark address some VPNs publish
+		// must not be promoted above it.
+		const onlyTunnel = rankLanIpv4([nic("Meta", "198.18.0.1"), nic("Tailscale", "100.120.11.120")]);
+		expect(onlyTunnel[0]?.address).toBe("100.120.11.120");
 	});
 });
 

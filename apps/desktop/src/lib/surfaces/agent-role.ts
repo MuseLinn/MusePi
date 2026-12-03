@@ -4,26 +4,36 @@
  * The daemon owns the fact: every `session.list` row carries `agentRole`
  * (`{ id, name? }`), derived from the transcript's own identity — a main
  * workbench session is the `coder`, a task subagent keeps its definition name,
- * an advisor transcript is the `advisor`. `id` is the contract (it becomes the
- * `data-agent-role` hook); the readable name is localized here, so the two
- * never collapse into one string.
+ * an advisor transcript is the `advisor`, and a bot session is the `bot` with
+ * its name resolved daemon-side at listing time. `id` is the contract (it
+ * becomes the `data-agent-role` hook); the readable name is localized here, so
+ * the two never collapse into one string.
  *
  * The card and the agent tab read it through {@link useAgentRole} with a
  * synchronous fallback: the workbench's own `coder`, or `advisor` when the app
  * already opened a read-only advisor transcript. A failed or unknown read
- * keeps that fallback instead of blanking the identity, and a facet the
- * daemon may add later (a bot lane) still renders — an id without a localized
- * name falls back to its own name/id.
+ * keeps that fallback instead of blanking the identity, and a facet the daemon
+ * may add later still renders — an id without a localized name falls back to
+ * its own name/id.
+ *
+ * The role also decides the transcript's LANE ({@link toolLaneOf}), which is
+ * the one place the desktop maps a role to how much of a conversation's work is
+ * shown.
  */
 import { t } from "@musepi/client-core";
+import type { ToolLane } from "@musepi/client-core/src/components/transcript/tool-activity-policy";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "../rpc";
 
 export interface AgentRole {
 	/** Stable role id (never a display string). */
 	id: string;
-	/** Subagent definition name (`session_init.agent`), when the row has one. */
+	/** The lane's own agent name (`session_init.agent` for a subagent, the bot
+	 *  name for a bot), when the row has one. */
 	name?: string;
+	/** The bot's id, when this row is a bot. The address a surface needs to act
+	 *  on the bot — a name identifies it on screen, an id addresses it. */
+	ownerId?: string;
 }
 
 /** The workbench lane's agent; also the fallback for a session with no role. */
@@ -45,6 +55,10 @@ export function agentRoleLabel(role: AgentRole): string {
 			return t("general.agentRoleAdvisor");
 		case "subagent":
 			return t("general.agentRoleSubagent");
+		case "bot":
+			return t("general.agentRoleBot");
+		case "group":
+			return t("agents.groupsTitle");
 		default:
 			return role.name ?? role.id;
 	}
@@ -52,16 +66,39 @@ export function agentRoleLabel(role: AgentRole): string {
 
 /** The agent's own name in this conversation: the assistant for the workbench
  *  lane, the definition name for a subagent, the advisor's label for an
- *  advisor transcript, and whatever name a future lane sends. */
+ *  advisor transcript, the bot's own name for a bot lane, and whatever name a
+ *  future lane sends. */
 export function agentDisplayName(role: AgentRole): string {
 	switch (role.id) {
 		case "subagent":
 			return role.name ?? t("general.agentRoleSubagent");
 		case "advisor":
 			return t("general.agentRoleAdvisor");
+		case "bot":
+			return role.name ?? t("general.agentRoleBot");
+		case "group":
+			// The room's own name is its display name; the lane label above says
+			// "Groups", which would repeat itself beside it.
+			return role.name ?? t("agents.groupsTitle");
 		default:
 			return role.name ?? t("general.assistant");
 	}
+}
+
+/**
+ * The lane a role's transcript renders in.
+ *
+ * The transcript hides tool activity per lane, and only the daemon's role row
+ * knows which lane a session is; this is the one place that maps the two, so a
+ * host picks the lane with a function call instead of an inline comparison.
+ * Every role but `bot` reads as the workbench: a subagent and an advisor are
+ * the coding lane's own children, and a role the daemon adds later starts on
+ * the workbench's behaviour rather than on the bot's hidden one.
+ */
+export function toolLaneOf(role: AgentRole): ToolLane {
+	// A room's transcript reads like a bot's: several identities talking, with
+	// their tool work folded away. Only the workbench lane shows tool cards.
+	return role.id === "bot" || role.id === "group" ? "bot" : "workbench";
 }
 
 /** Validate one `agentRole` payload from a session row. */
@@ -78,19 +115,26 @@ function readAgentRole(value: unknown): AgentRole | null {
  * Scoping the list to one id keeps this to a single small row instead of the
  * whole workspace; the daemon's listing scan is cached, so opening sessions
  * back to back costs nothing extra.
+ *
+ * The state carries the session it was read FOR, so a switch reads as the
+ * fallback in the same render rather than as the previous session's role for a
+ * frame. That matters beyond the identity tag: a transcript derives its lane
+ * from this, and a stored role would paint a bot session's tool cards in the
+ * workbench lane before the row lands.
  */
 export function useAgentRole(
 	rpc: RpcClient | null | undefined,
 	sessionId: string | null | undefined,
 	fallback: AgentRole = DEFAULT_AGENT_ROLE,
 ): AgentRole {
-	const [role, setRole] = useState<AgentRole>(fallback);
+	const [read, setRead] = useState<{ key: string | null; role: AgentRole }>({ key: null, role: fallback });
 	const fallbackId = fallback.id;
 	const fallbackName = fallback.name;
 	useEffect(() => {
+		const answer: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
 		// Session switch (or a different fallback): show the synchronous answer
 		// until the row lands, never the previous session's role.
-		setRole({ id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) });
+		setRead({ key: sessionId ?? null, role: answer });
 		if (!rpc || !sessionId) return;
 		let cancelled = false;
 		void rpc
@@ -98,7 +142,7 @@ export function useAgentRole(
 			.then(rows => {
 				if (cancelled) return;
 				const next = readAgentRole(rows?.[0]?.agentRole);
-				if (next) setRole(next);
+				if (next) setRead({ key: sessionId, role: next });
 			})
 			.catch(() => {
 				// The fallback already stands; a failed read must not blank the
@@ -108,5 +152,8 @@ export function useAgentRole(
 			cancelled = true;
 		};
 	}, [rpc, sessionId, fallbackId, fallbackName]);
-	return role;
+	// A role read for another session is not this session's answer — not even
+	// for the render that discovers the switch.
+	const fallbackRole: AgentRole = { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
+	return read.key === (sessionId ?? null) ? read.role : fallbackRole;
 }

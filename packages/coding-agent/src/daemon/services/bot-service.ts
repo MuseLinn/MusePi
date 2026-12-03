@@ -1,0 +1,336 @@
+/**
+ * BotService — bot identity CRUD as an L2 daemon service.
+ *
+ * Seam:
+ * - Input: `bot.list` (`{}`), `bot.get` / `bot.delete` (`{ id }`), `bot.upsert`
+ *   (one `BotIdentity`-shaped object), `bot.flags` (the boolean marks).
+ *   The methods forward to the bot store under `<agentDir>/bots/`
+ *   (`listBots` / `readBot` / `writeBot` / `deleteBot` / `setBotFlags`). Only
+ *   delete reaches the daemon session host, through the two calls
+ *   {@link BotServiceDeps} declares — the bot's own session and the host's
+ *   tear-down.
+ * - Output: `BotIdentity[]` for list, `BotIdentity | null` for get, `{ ok: true }`
+ *   for upsert, `{ ok: boolean }` for delete. Nothing is broadcast: the panel
+ *   that owns the bot list polls it, and the lane's only cross-cutting surface
+ *   (`session.list`'s `botName`) reads the store on its own TTL.
+ * - Lifecycle: stateless. `agentDir` is a getter the host evaluates at call
+ *   time, so whichever directory it returns then is the one used; the service
+ *   caches nothing, and `start`/`stop` are unimplemented.
+ *
+ * `bot.upsert` **replaces the whole identity**. `writeBot` persists exactly the
+ * fields it is handed, so a call that omits `preset`, `model` or `workspace`
+ * clears them from `bot.json`. There is no field-level patch: a patch cannot
+ * say "clear this one", and every omitted field would need a default decided
+ * here, a second place that knows the identity's shape. Callers send the full
+ * identity — read the current one with `bot.get` first when only one field
+ * changes. The service validates the shape before writing: the id and name, the
+ * same string-only optional fields the store reads back, and a `workspace` the
+ * create path would accept (a relative or missing folder would mint a bot whose
+ * session can never start).
+ *
+ * `bot.delete` removes the identity directory and the bot's own session, then
+ * stops. The workspace is **left alone**: a bot may point `workspace` at a real
+ * project directory, so deleting it would destroy the person's files, and a
+ * default `<botWorkspaceRoot>/<id>` holds exactly the files the bot was told to
+ * keep. A live session is the failure this must not orphan — it is resolved by
+ * the host (the one owner of "which session belongs to this bot", matched on the
+ * owner marking, never on a directory) and torn down through the host's own
+ * tear-down (journal, materialized row, transcript, subagent children). That
+ * tear-down already refuses a streaming session, so a running turn leaves both
+ * the identity and its session intact.
+ *
+ * Without a host the service is identity-only and cannot see sessions; the
+ * daemon always supplies one, so that mode exists for tests and for a future
+ * surface that only edits `bot.json`.
+ */
+import { getAgentDir } from "@musepi/pi-utils";
+import type { SessionPresencePhase } from "@musepi/pi-wire";
+import {
+	type BotFlags,
+	type BotIdentity,
+	deleteBot,
+	duplicateBot,
+	invalidBotIdMessage,
+	isValidBotId,
+	listBots,
+	OPTIONAL_BOT_FIELDS,
+	readBot,
+	readBotPersona,
+	resolveBotWorkspace,
+	setBotFlags,
+	writeBot,
+	writeBotPersonaPart,
+} from "../../bots/store";
+import type { DaemonService } from "./types";
+
+/** The host surface delete needs; structural so the service stays unit-testable. */
+export interface BotServiceDeps {
+	/** The bot's own session, resolved by the host (owner marking, not cwd). */
+	botSession(botId: string): string | null;
+	/** Host teardown: journal, materialized row, transcript, subagent children.
+	 *  Refuses a streaming session — deleting under a live turn is the host's
+	 *  rule, not a second check here. */
+	deleteSession(sessionId: string): Promise<void>;
+	/** One-line activity for the panel's rows: the bot's last message, or what
+	 *  its session is doing right now. Absent = the list shows no preview.
+	 *
+	 *  `phase` and `tool` are the session's own presence, carried through
+	 *  unchanged: the row's face draws a different expression for "calling a
+	 *  tool" than for "waiting on your approval", and a boolean would have
+	 *  thrown that away at the one place it is authoritative. */
+	botActivity?(
+		botId: string,
+	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null;
+}
+
+/** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
+ *  which is why every daemon registration supplies {@link BotServiceDeps}. */
+const IDENTITY_ONLY: BotServiceDeps = {
+	botSession: () => null,
+	deleteSession: async () => {},
+};
+
+/** One row of the panel: the identity plus what it last did. */
+export interface BotListView extends BotIdentity {
+	activity: {
+		text: string;
+		working: boolean;
+		phase: SessionPresencePhase;
+		tool: string | null;
+		updatedAt: number;
+	} | null;
+	/**
+	 * One line of what the bot is for, taken from its identity note.
+	 *
+	 * The lane's rows answer "which bot do I want", and a bot that has never
+	 * spoken could only answer it with "no messages yet" — a placeholder where
+	 * the person's own sentence about the bot belongs. Truncated here rather
+	 * than in each client: the note is prompt material and may be long.
+	 */
+	purpose?: string;
+}
+
+/** First non-empty line of a note, trimmed to a row's worth. */
+function purposeLine(text: string): string | undefined {
+	for (const line of text.split(/\r?\n/)) {
+		const trimmed = line.trim();
+		if (!trimmed) continue;
+		return trimmed.length > 120 ? `${trimmed.slice(0, 119)}…` : trimmed;
+	}
+	return undefined;
+}
+
+/** Validate at the RPC boundary: a bad id is a request error naming the route
+ *  and carrying the store's own hint (`invalidBotIdMessage`), not a stack trace
+ *  and not a second wording of the same rule. */
+function assertBotId(route: string, id: unknown): string {
+	if (typeof id !== "string" || !isValidBotId(id)) {
+		throw new Error(`${route}: ${invalidBotIdMessage(String(id))}`);
+	}
+	return id;
+}
+
+/** Shape an upsert into a `BotIdentity`, refusing anything the store would
+ *  silently drop on the next read. A `preset: 42` written as-is reappears as
+ *  "no preset", which is a lost field the caller never hears about. */
+function toUpsertIdentity(route: string, params: Record<string, unknown>, agentDir: string): BotIdentity {
+	const id = assertBotId(route, params.id);
+	if (typeof params.name !== "string" || !params.name.trim()) throw new Error(`${route}: name required`);
+	const identity: BotIdentity = { id, name: params.name.trim() };
+	for (const key of OPTIONAL_BOT_FIELDS) {
+		const value = params[key];
+		if (value === undefined) continue;
+		if (typeof value !== "string") throw new Error(`${route}: ${key} must be a string`);
+		identity[key] = value;
+	}
+	// Checked here so a bot the create path would refuse is never minted: the
+	// session lane resolves this path at create time and has no repair path.
+	// Same resolver, same agent dir — the agent-data guard depends on both.
+	if (identity.workspace !== undefined) {
+		const resolved = resolveBotWorkspace(identity, agentDir);
+		if ("error" in resolved) throw new Error(`${route}: ${resolved.error}`);
+	}
+	return identity;
+}
+
+export class BotService implements DaemonService {
+	readonly key = "bots";
+	readonly routes = {
+		"bot.list": "list",
+		"bot.get": "get",
+		"bot.upsert": "upsert",
+		"bot.flags": "flags",
+		"bot.duplicate": "duplicate",
+		"bot.persona": "persona",
+		"bot.personaWrite": "personaWrite",
+		"bot.delete": "delete",
+	} as const;
+
+	readonly #agentDir: string | (() => string);
+	readonly #deps: BotServiceDeps;
+
+	constructor(agentDir: string | (() => string) = getAgentDir, deps: BotServiceDeps = IDENTITY_ONLY) {
+		this.#agentDir = agentDir;
+		this.#deps = deps;
+	}
+
+	#dir(): string {
+		return typeof this.#agentDir === "function" ? this.#agentDir() : this.#agentDir;
+	}
+
+	/** Identities plus their activity, so a row can show what the bot last did
+	 *  without a second round trip per bot. */
+	list(): BotListView[] {
+		const agentDir = this.#dir();
+		return listBots(agentDir).map(identity => {
+			const purpose = purposeLine(readBotPersona(identity.id, agentDir).identity);
+			return {
+				...identity,
+				activity: this.#deps.botActivity?.(identity.id) ?? null,
+				...(purpose ? { purpose } : {}),
+			};
+		});
+	}
+
+	get(params: { id?: unknown } = {}): BotIdentity | null {
+		return readBot(assertBotId("bot.get", params.id), this.#dir());
+	}
+
+	upsert(params: Record<string, unknown> = {}): { ok: true } {
+		const agentDir = this.#dir();
+		const identity = toUpsertIdentity("bot.upsert", params, agentDir);
+		// Boolean marks belong to `bot.flags`, so an upsert carries the
+		// stored ones over instead of clearing them: this route REPLACES the
+		// identity's own fields, and a rename that dropped a star (or the main
+		// mark, or "put away") would make two gestures silently interact.
+		const stored = readBot(identity.id, agentDir);
+		if (stored?.pinned === true) identity.pinned = true;
+		if (stored?.main === true) identity.main = true;
+		// `hidden` is the third flag of the same file and needs the same carry
+		// over: hidden is a way to shorten the lane, not a mark the identity's
+		// own fields express, so a rename or a model change must not pull the
+		// bot back into the list as a side effect.
+		if (stored?.hidden === true) identity.hidden = true;
+		writeBot(identity, agentDir);
+		return { ok: true };
+	}
+
+	/**
+	 * Write the bot's boolean flags.
+	 *
+	 * One route for all three rather than one per flag: they are three fields of
+	 * the same `bot.json`, and a rename that did not resend them would clear
+	 * them — which is why none of them is a field on `bot.upsert`. The rules
+	 * (one main bot, a hidden bot cannot be main) live in `setBotFlags`, the one
+	 * place that writes the file.
+	 *
+	 * Each field is optional and an omitted one is left alone; `false` clears.
+	 */
+	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown } = {}): {
+		ok: true;
+		pinned: boolean;
+		main: boolean;
+		hidden: boolean;
+	} {
+		const botId = assertBotId("bot.flags", params.id);
+		const patch: BotFlags = {};
+		for (const key of ["pinned", "main", "hidden"] as const) {
+			const value = params[key];
+			if (value === undefined) continue;
+			if (typeof value !== "boolean") throw new Error(`bot.flags: ${key} must be a boolean`);
+			patch[key] = value;
+		}
+		try {
+			const stored = setBotFlags(botId, patch, this.#dir());
+			return {
+				ok: true,
+				pinned: stored.pinned === true,
+				main: stored.main === true,
+				hidden: stored.hidden === true,
+			};
+		} catch (error) {
+			throw new Error(`bot.flags: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/**
+	 * Read the bot's three persona notes.
+	 *
+	 * These are the bot's identity in its own words — `IDENTITY` says who it is,
+	 * `SOUL` how it behaves, `USER` who it serves — and they are folded into the
+	 * system prompt when its session starts. Reading them is part of the same
+	 * surface: without it a person can only overwrite notes they cannot see.
+	 */
+	persona(params: { id?: unknown } = {}): { identity: string; soul: string; user: string } {
+		const botId = assertBotId("bot.persona", params.id);
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.persona: unknown bot "${botId}"`);
+		return readBotPersona(botId, agentDir);
+	}
+
+	/**
+	 * Write one persona note, leaving the other two untouched.
+	 *
+	 * Per-part rather than a whole-persona write: the three files answer three
+	 * different questions, and a caller editing `SOUL` must not have to resend
+	 * `IDENTITY` — the same reason `bot.flags` is not a field on `bot.upsert`.
+	 */
+	personaWrite(params: { id?: unknown; part?: unknown; text?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.personaWrite", params.id);
+		const part = params.part;
+		if (part !== "identity" && part !== "soul" && part !== "user") {
+			throw new Error('bot.personaWrite: part must be "identity", "soul" or "user"');
+		}
+		if (typeof params.text !== "string") throw new Error("bot.personaWrite: text must be a string");
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
+		writeBotPersonaPart(botId, part, params.text, agentDir);
+		return { ok: true };
+	}
+
+	/**
+	 * Copy a bot: same identity fields and persona, a new id, fresh memory.
+	 *
+	 * The copy does NOT inherit the workspace: a shared folder would put two
+	 * bots editing the same files, which is the contention the lane exists to
+	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
+	 * would be a bot the person did not place.
+	 */
+	duplicate(params: { id?: unknown; name?: unknown } = {}): BotIdentity {
+		const botId = assertBotId("bot.duplicate", params.id);
+		const agentDir = this.#dir();
+		const source = readBot(botId, agentDir);
+		if (!source) throw new Error(`bot.duplicate: unknown bot "${botId}"`);
+		const name = typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
+		// A free id derived from the new name, with a numeric suffix on collision.
+		const base =
+			name
+				.toLowerCase()
+				.replace(/[^a-z0-9._-]+/g, "-")
+				.replace(/^[.-]+|-+$/g, "")
+				.slice(0, 40) || "bot";
+		let newId = base;
+		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
+		try {
+			return duplicateBot(botId, newId, name, agentDir);
+		} catch (error) {
+			throw new Error(`bot.duplicate: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {
+		const botId = assertBotId("bot.delete", params.id);
+		const agentDir = this.#dir();
+		// Nothing to delete is an answer, not an error: the panel may delete a
+		// row another window already removed. Read before any teardown so an
+		// unknown id never deletes a lookalike session.
+		if (!readBot(botId, agentDir)) return { ok: false };
+		// The host resolves the bot's session on the owner marking (never on a
+		// directory, which a project session could share) and its own tear-down
+		// refuses a streaming turn — so an in-flight delete removes nothing.
+		const sessionId = this.#deps.botSession(botId);
+		if (sessionId) await this.#deps.deleteSession(sessionId);
+		deleteBot(botId, agentDir);
+		return { ok: true };
+	}
+}

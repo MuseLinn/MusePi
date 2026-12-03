@@ -22,6 +22,34 @@ const FATAL_CLOSE_REASONS: Record<number, string> = {
 	4029: "room is full",
 	1001: "sharing stopped",
 };
+/**
+ * The object that dispatches `online`/`offline`, or null outside a browser.
+ *
+ * Typed structurally rather than as `window`: this package is compiled by its
+ * consumers too, and `packages/tsconfig.workspace.json` does not include the
+ * full DOM lib — so a bare `window` reference failed the host's type check
+ * while being perfectly valid at runtime behind its own guard. Naming only the
+ * two members used keeps the dependency explicit and the type portable.
+ */
+function onlineHost(): {
+	addEventListener(type: "online", listener: () => void): void;
+	removeEventListener(type: "online", listener: () => void): void;
+} | null {
+	// The global `window` is what a browser and every host install; read it
+	// through `globalThis` so no DOM type declaration is needed at compile time
+	// while the runtime object is still the one the platform provides.
+	const candidate = (globalThis as { window?: unknown }).window;
+	if (candidate === undefined || candidate === null) return null;
+	const host = candidate as {
+		addEventListener?: unknown;
+		removeEventListener?: unknown;
+	};
+	if (typeof host.addEventListener !== "function" || typeof host.removeEventListener !== "function") return null;
+	return host as {
+		addEventListener(type: "online", listener: () => void): void;
+		removeEventListener(type: "online", listener: () => void): void;
+	};
+}
 
 /** Relay contract: the room closed because its host dropped. */
 export const CLOSE_ROOM_CLOSED = 4001;
@@ -90,6 +118,8 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	readonly #opts: CollabSocketOptions;
 	#ws: WebSocket | null = null;
 	#retryTimer: Timer | undefined;
+	/** Browser `online` listener while a retry is pending (see #armOnlineRetry). */
+	#onlineHandler: (() => void) | null = null;
 	#backpressureDrainTimer: Timer | undefined;
 	#attempt = 0;
 	/** Terminal state: intentional close or fatal failure. Cleared by connect(). */
@@ -292,9 +322,43 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 			if (this.#closed) return;
 			this.#openSocket();
 		}, delay);
+		// Backoff exists to spare a host that is down, not to punish a phone
+		// whose radio just came back. The ceiling is 30s, so after a few drops a
+		// guest waits half a minute while the network is already fine. Retry on
+		// the browser's own restore signal and reset the ladder.
+		//
+		// This is a robustness improvement, not a fix for an observed defect:
+		// the drop it addresses could not be reproduced here, because toggling
+		// an emulator's radio with `svc wifi` does not change the WebView's
+		// network state (`online`/`offline` never fire), and a real share stop
+		// ends the guest terminally rather than entering backoff.
+		this.#armOnlineRetry();
+	}
+
+	/** Retry as soon as the platform says the network is back. */
+	#armOnlineRetry(): void {
+		if (this.#onlineHandler !== null) return;
+		const host = onlineHost();
+		if (host === null) return;
+		const handler = (): void => {
+			if (this.#closed || this.#retryTimer === undefined) return;
+			clearTimeout(this.#retryTimer);
+			this.#retryTimer = undefined;
+			this.#attempt = 0;
+			this.#openSocket();
+		};
+		this.#onlineHandler = handler;
+		host.addEventListener("online", handler);
+	}
+
+	#disarmOnlineRetry(): void {
+		if (this.#onlineHandler === null) return;
+		onlineHost()?.removeEventListener("online", this.#onlineHandler);
+		this.#onlineHandler = null;
 	}
 
 	#clearRetry(): void {
+		this.#disarmOnlineRetry();
 		if (this.#retryTimer !== undefined) {
 			clearTimeout(this.#retryTimer);
 			this.#retryTimer = undefined;

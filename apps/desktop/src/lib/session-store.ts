@@ -1391,7 +1391,9 @@ export class GuiSessionStore {
 			case "auto_retry_end":
 			case "auto_compaction_start":
 			case "auto_compaction_end": {
-				const action = sessionNoticeForEvent(ev);
+				// The store is per-session, so the caller's own id is the note's
+				// origin conversation.
+				const action = sessionNoticeForEvent(ev, this.#sessionId);
 				if (!action) break;
 				if ("dismiss" in action) dismissActionToastSource(action.dismiss);
 				else pushActionToast(action.toast);

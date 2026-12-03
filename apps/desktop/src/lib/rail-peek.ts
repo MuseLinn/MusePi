@@ -8,11 +8,13 @@
  * host floats the panel with that id — 任务中心 therefore peeks its own task
  * list, 能力中心 its own capability navigation, instead of the session list.
  *
+ * Panel ids are open: a plugin destination contributes its own (`bot`), so the
+ * id is whatever the active or hovered destination declared — never a
+ * host-side white list. A destination that declares no `panelId` floats none.
+ *
  * `data-panel` on `.gui-side-keeper` is the single CSS authority for which
  * mounted pane is visible; `data-peek` only adds the floating geometry.
  */
-
-export type SidebarPanelId = "home" | "scheduled" | "capability";
 
 export function railPeekEligible(state: {
 	sideCollapsed: boolean;
@@ -26,10 +28,6 @@ export function railPeekEligible(state: {
 	return state.sideCollapsed && !state.settingsActive && !state.narrowSidebarOpen && state.narrowSidebar !== true;
 }
 
-export function isSidebarPanelId(value: string | null): value is SidebarPanelId {
-	return value === "home" || value === "scheduled" || value === "capability";
-}
-
 /**
  * Resolve the pane visible in the docked (or floating) sidebar slot.
  * `null` means every mounted pane stays hidden — a folded panel with no
@@ -40,17 +38,17 @@ export function resolveSidebarPanel(state: {
 	sideCollapsed: boolean;
 	/** Panel id reported by the hovered rail button, or null. */
 	peekPanel: string | null;
-	scheduledActive: boolean;
-	/** Capability center owns its own panel (2026-11-08). */
-	capabilityActive?: boolean;
+	/** Panel id declared by the active destination, or null when it owns none. */
+	activePanelId: string | null;
 	pageDestinationActive: boolean;
-}): SidebarPanelId | null {
+}): string | null {
 	if (state.settingsActive) return null;
 	// Folded: only a hovered panel may appear, and only the one that owns the
 	// hovered destination. No hover → no panel (the old bug floated 首页).
-	if (state.sideCollapsed) return isSidebarPanelId(state.peekPanel) ? state.peekPanel : null;
-	if (state.scheduledActive) return "scheduled";
-	if (state.capabilityActive === true) return "capability";
+	if (state.sideCollapsed) return state.peekPanel;
+	// Docked: the destination's own panel. A page destination that declared no
+	// panel leaves the slot empty rather than falling back to 首页.
+	if (state.activePanelId !== null) return state.activePanelId;
 	if (state.pageDestinationActive) return null;
 	return "home";
 }

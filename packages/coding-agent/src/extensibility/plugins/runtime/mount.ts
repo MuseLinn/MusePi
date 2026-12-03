@@ -259,6 +259,7 @@ function createPluginExtension(entryPath: string, resolvedPath: string): Extensi
 		designSystems: [],
 		statusBarSegments: [],
 		scrollbarSkins: [],
+		destinations: [],
 	};
 }
 

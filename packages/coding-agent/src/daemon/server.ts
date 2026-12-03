@@ -126,6 +126,7 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
+import { botAgentFacts, groupAgentFacts, isBotHeader, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../slash-commands/helpers/parse";
@@ -148,6 +149,7 @@ import type { CordisDynamicPluginRuntime } from "./cordis-dynamic-plugins";
 import { writeProjectMirror } from "./creation";
 import { DaemonHostContext, mountRegistryServices } from "./host-context";
 import { catchupPlan, catchupRecordsPlan } from "./journal";
+import { projectOnlySessions } from "./session-list-kind";
 
 /**
  * TUI parity for daemon sessions: merge project/global SYSTEM.md and
@@ -359,6 +361,7 @@ import {
 	AttachmentService,
 } from "./services/attachment-service";
 import { BoardService } from "./services/board-service";
+import { BotService } from "./services/bot-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
@@ -377,6 +380,7 @@ import { GitService } from "./services/git-service";
 import { GitWatchService } from "./services/git-watch-service";
 import { GitHubService } from "./services/github-service";
 import { GoalService } from "./services/goal-service";
+import { GroupService } from "./services/group-service";
 import { KnowledgeService } from "./services/knowledge-service";
 import { LivenessService } from "./services/liveness-service";
 import { MarketplaceService } from "./services/marketplace-service";
@@ -686,7 +690,9 @@ export class DaemonServer {
 
 	constructor(host: DaemonSessionHost, options: { workspaceRegistry?: WorkspaceRegistry } = {}) {
 		host.setCollabToolProvider(() => this.#collabToolHandle());
-		host.setScheduledTaskProvider(sessionCwd => this.scheduledTaskHandle(sessionCwd));
+		host.setScheduledTaskProvider((sessionCwd, botId, currentSessionId) =>
+			this.scheduledTaskHandle(sessionCwd, botId, currentSessionId),
+		);
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
@@ -754,6 +760,28 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		// BotService：身份目录随 agent dir，会话面接宿主——删除要连带 bot 自己的
+		// 会话（按 owner 认，不按目录），工作目录保留（见服务头注释）。
+		this.#services.register(
+			new BotService(() => this.#host.agentDir(), {
+				botSession: botId => this.#host.findBotSession(botId),
+				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+				botActivity: botId => this.#host.botActivity(botId),
+			}),
+		);
+		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
+		// 一样由宿主按 owner 标记解析——「哪个会话属于这个房间」只有一个判据。
+		this.#services.register(
+			new GroupService(() => this.#host.agentDir(), {
+				groupSession: groupId => this.#host.findGroupSession(groupId),
+				groupActivity: groupId => this.#host.groupActivity(groupId),
+				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+				decide: async input => this.#host.decideGroupResponder(input),
+				roomSession: async groupId => (await this.#host.createSession({ groupId })).sessionId,
+				runMemberTurn: input => this.#host.runRoomMemberTurn(input),
+				appendRoomMessage: (sessionId, message) => this.#host.appendRoomMessage(sessionId, message),
+			}),
+		);
 		// 收编第四刀（设计稿 §2 目标形态）：terminal-core builtin 插件单元——
 		// pty backend 注册表收进插件 fiber（provide terminal:backends），
 		// bun-pty / node-pty 两个 provider 子单元经 cordis inject 注册
@@ -1145,7 +1173,7 @@ export class DaemonServer {
 			new WorkspaceService({
 				registry: options.workspaceRegistry ?? new WorkspaceRegistry(),
 				knownSessionCwds: async () => {
-					const rows = await this.#host.knownSessions();
+					const rows = projectOnlySessions(await this.#host.knownSessions());
 					return [
 						...new Set(
 							rows.map(row => row.cwd).filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0),
@@ -1688,8 +1716,12 @@ export class DaemonServer {
 	 */
 	/** Bridge handed to the `schedule_task` tool on every session create
 	 *  (P1 第十刀：实现归 ScheduleService，此处为薄委托）。 */
-	scheduledTaskHandle(sessionCwd: string): ScheduledTaskHandle {
-		return this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd);
+	scheduledTaskHandle(
+		sessionCwd: string,
+		botId?: string,
+		currentSessionId?: () => string | undefined,
+	): ScheduledTaskHandle {
+		return this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd, botId, currentSessionId);
 	}
 
 	/**
@@ -2649,11 +2681,17 @@ export class DaemonServer {
 					memoryMode?: "persistent" | "incognito" | "temporary";
 					projectMetadata?: Record<string, unknown>;
 					additionalDirectories?: unknown;
+					/** Bot lane: the identity owns the session and its workspace,
+					 *  so this is forwarded alone (a `cwd` alongside it is refused). */
+					botId?: string;
 				};
 				p.agentPreset ??= p.modeId;
 				if (p.additionalDirectories !== undefined && !Array.isArray(p.additionalDirectories)) {
 					throw new Error("additionalDirectories must be an array.");
 				}
+				// A bot's identity owns its workspace: project roots registered for
+				// the daemon's own cwd must not be merged into its session.
+				if (p.botId) return this.#host.createSession(p);
 				const cwd = path.resolve(p.cwd ?? this.#host.cwd());
 				const requestedDirs = p.additionalDirectories ?? [];
 				// Caller-supplied roots are strict: a missing path is a request
@@ -2770,15 +2808,22 @@ export class DaemonServer {
 					return {
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: "session",
+						kind: sessionKindOf(r),
+						owner: sessionOwnerOf(r, r.cwd),
 						/** 子代理 transcript 行:GUI 渲染为父会话下的层级子行。 */
 						subagent: r.subagent === true,
 						/** 顾问 transcript 行:GUI 渲染顾问标记且保持只读。 */
 						advisor: r.advisor === true,
 						/** 这段会话的 agent 坐在哪个角色里(`coder` 工作台 / `subagent`
-						 *  任务子代理 / `advisor` 顾问记录):`id` 是契约,可读名由客户端
-						 *  本地化。无角色信息的历史会话回退 `coder`。 */
-						agentRole: agentRoleOf(r),
+						 *  任务子代理 / `advisor` 顾问记录 / `bot` bot 会话):`id` 是契约,
+						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
+						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
+						 *  回退 `coder`。 */
+						agentRole: agentRoleOf({
+							...r,
+							...botAgentFacts(r, this.#host.agentDir?.()),
+							...groupAgentFacts(r, this.#host.agentDir?.()),
+						}),
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,
@@ -2965,7 +3010,8 @@ export class DaemonServer {
 					.map(r => ({
 						id: r.sessionId,
 						parentId: r.parentId,
-						kind: "session",
+						kind: sessionKindOf(r),
+						owner: sessionOwnerOf(r, r.cwd),
 						timestamp: new Date(r.createdAt).toISOString(),
 						model: r.model ?? undefined,
 						messageCount: r.messageCount,
@@ -4653,6 +4699,14 @@ export class DaemonServer {
 					if (snapshot && turnInFlight && keep > turnStart) keep = turnStart;
 					const newId = randomUUID();
 					const timestamp = new Date().toISOString();
+					// A bot has ONE continuous conversation (the lane's whole point),
+					// and `findBotSession` keys on the owner marking alone — so a fork
+					// that copied it would hand the identity a second session, and the
+					// next lookup could repoint the bot at the copy. Refused here
+					// rather than in the GUI: any client can call this RPC.
+					if (isBotHeader(header)) {
+						throw new Error("A bot has one continuous conversation; it cannot be forked.");
+					}
 					const newHeader = {
 						...header,
 						id: newId,
@@ -4882,6 +4936,48 @@ export class DaemonServer {
 							// suppression + the transcript's interrupt card). A
 							// near-miss string silently degrades to a generic abort.
 							await live.agentSession.abort({ reason: USER_INTERRUPT_LABEL });
+						},
+						// The lane, for guests. Same service the RPC surface uses, so a
+						// phone and the desktop never answer "which bots are there"
+						// differently; opening one goes through the same create path as
+						// the lane's own panel, which is idempotent per bot/room.
+						listBots: async () => (this.#services.get<BotService>("bots")?.list() ?? []).map(bot => ({ ...bot })),
+						listGroups: async () =>
+							(this.#services.get<GroupService>("groups")?.list() ?? []).map(group => ({ ...group })),
+						openBotChat: async (botId: string) => {
+							const { sessionId } = await this.#host.createSession({ botId });
+							return sessionId;
+						},
+						openGroupChat: async (groupId: string) => {
+							const { sessionId } = await this.#host.createSession({ groupId });
+							return sessionId;
+						},
+						// Creating an identity from a phone. The service does the
+						// validating, so a guest cannot write a bot the desktop would
+						// have refused — there is one shape check, not two.
+						upsertBot: async (identity: Record<string, unknown>) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.upsert: bot service unavailable");
+							service.upsert(identity);
+							return String(identity.id ?? "");
+						},
+						upsertGroup: async (identity: Record<string, unknown>) => {
+							const service = this.#services.get<GroupService>("groups");
+							if (!service) throw new Error("group.upsert: group service unavailable");
+							service.upsert(identity);
+							return String(identity.id ?? "");
+						},
+						// Removal goes through the services too, so the rules that
+						// protect a running turn are the same ones the desktop meets.
+						deleteBot: async (botId: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.delete: bot service unavailable");
+							return (await service.delete({ id: botId })).ok;
+						},
+						deleteGroup: async (groupId: string) => {
+							const service = this.#services.get<GroupService>("groups");
+							if (!service) throw new Error("group.delete: group service unavailable");
+							return (await service.delete({ id: groupId })).ok;
 						},
 					},
 				};
@@ -6916,6 +7012,69 @@ export class DaemonServer {
 				const p = (params ?? {}) as { cwd?: string; dir?: string; entry?: string };
 				if (!p.cwd || !p.dir || !p.entry) return { error: "missing cwd/dir/entry" };
 				return readArtifactEntryText(p.cwd, p.dir, p.entry);
+			}
+			case "bot.list": {
+				return this.#services.get<BotService>("bots").list();
+			}
+			case "bot.get": {
+				return this.#services.get<BotService>("bots").get((params ?? {}) as { id?: unknown });
+			}
+			case "bot.upsert": {
+				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "bot.flags": {
+				return this.#services
+					.get<BotService>("bots")
+					.flags((params ?? {}) as { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown });
+			}
+			case "bot.duplicate": {
+				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
+			}
+			case "bot.persona": {
+				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
+			}
+			case "bot.personaWrite": {
+				return this.#services
+					.get<BotService>("bots")
+					.personaWrite((params ?? {}) as { id?: unknown; part?: unknown; text?: unknown });
+			}
+			case "group.list": {
+				return this.#services.get<GroupService>("groups").list();
+			}
+			case "group.get": {
+				return this.#services.get<GroupService>("groups").get((params ?? {}) as { id?: unknown });
+			}
+			case "group.upsert": {
+				return this.#services.get<GroupService>("groups").upsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "group.delete": {
+				return this.#services.get<GroupService>("groups").delete((params ?? {}) as { id?: unknown });
+			}
+			case "group.send": {
+				return this.#services
+					.get<GroupService>("groups")
+					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
+			}
+			case "group.todo": {
+				return this.#services.get<GroupService>("groups").todo(
+					(params ?? {}) as {
+						id?: unknown;
+						action?: unknown;
+						text?: unknown;
+						todoId?: unknown;
+						done?: unknown;
+					},
+				);
+			}
+			case "group.route": {
+				return this.#services
+					.get<GroupService>("groups")
+					.route((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
+			}
+			case "bot.delete": {
+				// Tears down the bot's own session as well; refuses one mid-turn.
+				// The workspace outlives the identity (see BotService's header).
+				return this.#services.get<BotService>("bots").delete((params ?? {}) as { id?: unknown });
 			}
 			default:
 				throw new Error(`Unknown method: ${method}`);

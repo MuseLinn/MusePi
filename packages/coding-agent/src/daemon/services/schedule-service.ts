@@ -8,16 +8,45 @@ import {
 	type CronStatus,
 	type CronTask,
 	computeNextRun,
+	createSpecOf,
 	loadCronRuns,
 	loadCronTasks,
 	mergeCronTask,
 	nextCronScheduleRuns,
+	type ScheduleTarget,
 	saveCronRuns,
 	saveCronTasks,
+	targetOf,
 	validateCronSchedule,
 	validateCronTask,
 } from "../crons";
 import type { DaemonService } from "./types";
+
+/** How much of a run's own answer the task record keeps. A routine's report can
+ *  be long; the conversation holds the whole turn, and this is what the note and
+ *  the task detail show without opening it. The note's row is an excerpt, so a
+ *  long value costs storage rather than layout. */
+const MAX_RESULT_SUMMARY = 8_000;
+
+/**
+ * The text a run's final assistant message carries.
+ *
+ * The event's messages are a union, so the shape is checked rather than
+ * asserted: a turn that ended on a tool call has no text at all, and that is a
+ * normal outcome, not an error.
+ */
+function assistantText(message: unknown): string {
+	if (!message || typeof message !== "object") return "";
+	const content = (message as { content?: unknown }).content;
+	if (!Array.isArray(content)) return "";
+	const parts: string[] = [];
+	for (const part of content) {
+		if (!part || typeof part !== "object") continue;
+		const block = part as { type?: unknown; text?: unknown };
+		if (block.type === "text" && typeof block.text === "string") parts.push(block.text);
+	}
+	return parts.join("\n").trim();
+}
 
 /**
  * ScheduleService — 定时任务（cron）管理面（L2 宿主服务，P1 第十刀抽取）。
@@ -50,10 +79,14 @@ export interface ScheduleLiveSession {
 }
 
 export interface ScheduleServiceDeps {
+	/** `botId`, when the task belongs to a bot, resolves to that bot's ONE
+	 *  continuous conversation — the same idempotent contract the bot lane
+	 *  relies on, so a routine adds a turn rather than minting a session. */
 	createSession(opts: {
 		cwd?: string;
 		modelPattern?: string;
 		thinkingLevel?: ConfiguredThinkingLevel;
+		botId?: string;
 	}): Promise<{ sessionId: string }>;
 	get(sessionId: string): ScheduleLiveSession | undefined;
 	deleteSession(sessionId: string): Promise<void>;
@@ -126,6 +159,57 @@ export class ScheduleService implements DaemonService {
 		}
 	}
 
+	/**
+	 * The conversation this occurrence runs in, honouring the task's target.
+	 *
+	 * `session` reuses a conversation the reader may already be working in, so
+	 * an occurrence adds a turn rather than appearing from nowhere. `new_once`
+	 * mints one and records it on the target, so later occurrences return to the
+	 * same thread. `new` opens a fresh conversation each run — the original
+	 * behaviour, kept because some work genuinely has no continuity.
+	 *
+	 * A bot target is the `session` kind over that bot's one continuous
+	 * conversation: the host resolves `botId` idempotently, which is the contract
+	 * the bot lane relies on.
+	 */
+	async #sessionFor(task: CronTask): Promise<{ sessionId: string }> {
+		const target = targetOf(task);
+		const spec = createSpecOf(task);
+		const create = async (): Promise<{ sessionId: string }> =>
+			await this.#deps.createSession({
+				...(spec.cwd ? { cwd: spec.cwd } : {}),
+				...(spec.model ? { modelPattern: spec.model } : {}),
+				...(spec.thinkingLevel && spec.thinkingLevel !== "default"
+					? { thinkingLevel: spec.thinkingLevel as unknown as ConfiguredThinkingLevel }
+					: {}),
+				...(spec.botId ? { botId: spec.botId } : {}),
+			});
+
+		if (target.kind === "session") {
+			// `bot:` prefixes the legacy owner form; the host resolves a bot to its
+			// one continuous conversation, so no session id is required here.
+			if (target.sessionId.startsWith("bot:")) return await create();
+			// A named conversation that is still alive is reused as it is. If it is
+			// gone (closed, deleted), a run must not silently become a new thread the
+			// reader never sees — fall back to creating one and record that.
+			if (this.#deps.get(target.sessionId)) return { sessionId: target.sessionId };
+			return await create();
+		}
+
+		if (target.kind === "new_once") {
+			if (target.createdSessionId && this.#deps.get(target.createdSessionId)) {
+				return { sessionId: target.createdSessionId };
+			}
+			const created = await create();
+			// Record it on the task so every later occurrence returns here.
+			task.target = { kind: "new_once", createdSessionId: created.sessionId };
+			saveCronTasks(this.#cronTasks);
+			return created;
+		}
+
+		return await create();
+	}
+
 	/** Execute one scheduled task in a fresh session bound to its cwd. */
 	async #cronRun(task: CronTask): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
@@ -142,31 +226,37 @@ export class ScheduleService implements DaemonService {
 		task.state.lastRunAt = startedAt;
 		task.state.lastStatus = "running";
 		task.state.lastError = undefined;
+		// Cleared with the error: a run that has not finished yet must not keep
+		// showing the previous run's answer as if it were this one's.
+		task.state.lastResult = undefined;
 		task.state.nextRunAt = computeNextRun(task, startedAt) ?? undefined;
 		saveCronTasks(this.#cronTasks);
 		this.#deps.onCronsChanged();
 		let live: ScheduleLiveSession | undefined;
 		try {
-			const { sessionId } = await this.#deps.createSession({
-				cwd: task.cwd || undefined,
-				modelPattern: task.model || undefined,
-				thinkingLevel:
-					task.thinkingLevel && task.thinkingLevel !== "default"
-						? (task.thinkingLevel as unknown as ConfiguredThinkingLevel)
-						: undefined,
-			});
+			// A task owned by a bot runs IN that bot: same conversation, same
+			// persona, same working folder. The other options are not sent beside
+			// `botId` because the host refuses them there — the identity owns the
+			// workspace, the preset and the model — so a task that named a bot
+			// would otherwise fail on its own stored `cwd`.
+			const { sessionId } = await this.#sessionFor(task);
 			live = this.#deps.get(sessionId);
 			if (!live) throw new Error("session not adopted");
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
 			saveCronTasks(this.#cronTasks);
-			const finish = (status: CronStatus, error?: string): void => {
+			const finish = (status: CronStatus, error?: string, summary?: string): void => {
 				if (run.finishedAt !== undefined) return; // already settled (abort raced agent_end)
 				run.status = status;
 				run.finishedAt = Date.now();
 				run.error = error;
+				// What the run said, so a reader who only sees the note learns the
+				// outcome instead of having to open the conversation to find out.
+				// The turn itself is the record; this is its headline.
+				run.summary = summary;
 				task.state.lastStatus = status;
 				task.state.lastError = error;
+				task.state.lastResult = summary;
 				saveCronRuns(this.#cronRuns);
 				saveCronTasks(this.#cronTasks);
 				this.#cronStarting.delete(task.id);
@@ -180,10 +270,14 @@ export class ScheduleService implements DaemonService {
 				// — including toolUse chain terminations — completed normally.
 				const lastAssistant = [...e.messages].reverse().find(m => m.role === "assistant");
 				const stop = lastAssistant?.stopReason;
+				// The last thing the run said, capped the way the note's body is:
+				// a routine's answer is often one line, and a long report is the
+				// conversation's job to hold, not the task record's.
+				const said = assistantText(lastAssistant).slice(0, MAX_RESULT_SUMMARY);
 				if (stop === "aborted" || stop === "error") {
-					finish("error", lastAssistant?.errorMessage || `agent run ${stop}`);
+					finish("error", lastAssistant?.errorMessage || `agent run ${stop}`, said || undefined);
 				} else {
-					finish("success");
+					finish("success", undefined, said || undefined);
 				}
 			});
 			await live.agentSession.sendUserMessage(task.prompt);
@@ -220,7 +314,7 @@ export class ScheduleService implements DaemonService {
 	/** Bridge handed to the `schedule_task` tool on every session create.
 	 *  `sessionCwd` is that session's workspace, which owns every `cwd` this
 	 *  handle defaults — never the daemon's own launch directory (issue #30). */
-	taskHandle(sessionCwd: string): ScheduledTaskHandle {
+	taskHandle(sessionCwd: string, botId?: string, currentSessionId?: () => string | undefined): ScheduledTaskHandle {
 		// Resolve once, cross-platform-normalised: the GUI records projects
 		// with native separators, so a task stored as `D:/x` would never
 		// group under `D:\x` (issue #30, part 2).
@@ -233,6 +327,20 @@ export class ScheduleService implements DaemonService {
 		};
 		return {
 			upsert: async input => {
+				// A task created from a chat reports back to that chat by default: the
+				// obvious reading of "every day at 22:00" said to an agent is "and tell
+				// me here", not "start a stranger conversation". `new_once`/`new` are
+				// the explicit opt-outs.
+				const choice = input.target ?? "this_chat";
+				const callingSessionId = currentSessionId?.();
+				const target: ScheduleTarget | undefined =
+					choice === "this_chat"
+						? callingSessionId
+							? { kind: "session", sessionId: callingSessionId }
+							: botId
+								? { kind: "session", sessionId: `bot:${botId}` }
+								: undefined
+						: { kind: choice };
 				const candidate = {
 					id: input.id ?? "",
 					name: input.name,
@@ -240,6 +348,11 @@ export class ScheduleService implements DaemonService {
 					schedule: input.schedule,
 					prompt: input.prompt,
 					cwd: resolveCwd(input.cwd),
+					// A task created from a bot's conversation is that bot's
+					// routine. Without the owner it would fire in a fresh anonymous
+					// session, which is the thing this attribution exists to avoid.
+					...(botId ? { botId } : {}),
+					...(target ? { target } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
 					state: { createdAt: Date.now() },

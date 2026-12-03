@@ -20,11 +20,11 @@ import { PluginPackageDialog } from "./PluginPackageDialog";
  * （plugins.packages，marketplace/npm 安装）与 Track A 的 Cordis 插件模块
  * （extensions.list 的 kind=plugin-module）同屏汇总；Track B 的旧 Pi/omp
  * 扩展（kind=extension-module）属于扩展清单/兼容面，不在这里冒充插件。
- * 布局对齐 dsh 插件列表面板。两个入口按 dsh 的层级分开：
+ * 两个入口按层级分开：
  * - 能力中心（variant="list"）：唯一管理面——可启停或可配置的官方插件，
- *   按 dsh 插件页的三段分组（内置插件配置 / 实验性插件 / 已安装插件），
+ *   按三段分组（内置插件配置 / 实验性插件 / 已安装插件），
  *   紧凑行，只留实验性/状态/版本；
- * - 设置 → 扩展与插件（variant="cards"）：只读库存——按 dsh 的
+ * - 设置 → 扩展与插件（variant="cards"）：只读库存——按
  *   「会话插件 / 全局插件」两个平面分组，含只读提示词/渲染包与预设专用
  *   persona，行内带 id、只读/预设专用、配置/组件数等技术身份，不给启停开关。
  * - 行：图标 + 名称 + 一行描述 + 右侧启停开关;
@@ -107,7 +107,7 @@ export function isPluginLaneEntry(e: ExtensionItem): boolean {
 }
 
 /**
- * 官方插件在两个入口的分层（dsh 的「插件」页 vs「插件列表」库存）：
+ * 官方插件在两个入口的分层（管理面 vs 库存面）：
  * - manage：能力中心——用户能启停或配置的官方插件；
  * - inventory：设置里的完整库存——只读提示词/渲染包、预设专用 persona
  *   这类没有用户动作的单元。
@@ -156,7 +156,7 @@ export function pluginGroupOf(e: ExtensionItem): PluginGroup {
 }
 
 /** 条目状态标签（ExtensionsCenter detail pane 同款语义单一权威——
- * 加载失败是制胜相位（dsh PluginInventory parity）：条目在配置里可能
+ * 加载失败是制胜的判据：条目在配置里可能
  * 名义 active，但实际什么都没注册。 */
 export function pluginStateLabel(e: ExtensionItem): string {
 	if (e.loadError) return t("tools.extLoadFailed");
@@ -559,7 +559,7 @@ function PackagePluginCard({
 	);
 }
 
-/** dsh 面板搜索匹配：大小写不敏感子串，命中任一文本面即算。 */
+/** Search matching: a case-insensitive substring over any one text field counts. */
 function matchesQuery(texts: (string | null | undefined)[], q: string): boolean {
 	return q.length === 0 || texts.some(v => v?.toLocaleLowerCase().includes(q));
 }
@@ -595,9 +595,9 @@ export function UnifiedPluginsView({
 	const data = useExtensionRegistry(rpc);
 	// 防双击：一次只允许一个模块开关在途。插件包开关由父级 own。
 	const [busyId, setBusyId] = useState<string | null>(null);
-	// dsh 面板搜索：匹配名称/显示名/id/描述（大小写不敏感）。
+	// Search matches name, display name, id and description, case-insensitively.
 	const [query, setQuery] = useState("");
-	// 详情弹层（dsh 插件详情 parity；行点击打开,同一时刻至多一个）。
+	// 详情弹层：行点击打开，同一时刻至多一个。
 	const [detailId, setDetailId] = useState<string | null>(null);
 	// spec 安装弹层：marketplace 只覆盖已收录的包,自建/未发布的插件走这条。
 	const [installOpen, setInstallOpen] = useState(false);
@@ -692,7 +692,7 @@ export function UnifiedPluginsView({
 	// 与 ExtensionsCenter tab 计数同口径）。其余 kind（skill/tool/mcp/…）
 	// 在能力清单 tab 有完整 provider→kind→item 树，这里不重复。
 	const modules = useMemo(() => (data?.extensions ?? []).filter(isPluginLaneEntry), [data]);
-	// dsh 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
+	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	// 两个入口的官方清单不同层：能力中心只收 manage（可启停/可配置），
 	// 设置里的扩展与插件是完整库存（含只读单元与预设专用 persona）。
@@ -868,7 +868,7 @@ export function UnifiedPluginsView({
 
 	return (
 		<div className="gui-ext-plugins" data-variant={variant}>
-			{/* dsh 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
+			{/* 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
 			<div className="gui-ext-plugins-toolbar gui-liquid-glass">
 				<SearchField
 					className="gui-ext-plugins-search"

@@ -16,6 +16,7 @@
  *    80 — AgentsRail
  *    60 — Panel (board/scheduled/files)
  *    40 — Workspace back (session → directory)
+ *    30 — An expanded accordion on the connect screen (pair code, link)
  *
  * Only the Capacitor native shell calls `dispatchBack()` — the browser
  * history path is unaffected. Registering a handler in a non-native shell

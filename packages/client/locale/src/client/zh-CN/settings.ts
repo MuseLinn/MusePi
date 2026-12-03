@@ -567,6 +567,7 @@ export const settings = {
 	"settings.mobile.copyDiagnostics": "复制诊断信息",
 	"settings.mobile.diagnosticsCopied": "已复制",
 	"settings.mobileRemoteControl": "远程访问",
+	"settings.connectPhone": "连接手机",
 	"settings.shareLink": "手机与浏览器",
 	"settings.shareCurrentSession": "分享当前会话",
 	"settings.remoteAccessModel": "手机、浏览器或聊天 Bot 都能访问这台设备上的工作区与会话。",
@@ -938,7 +939,7 @@ export const settings = {
 	"settings.renameSession": "重命名会话",
 	"settings.pinned": "已置顶",
 	"settings.groupColorWithColor": "分组颜色：{color}",
-	"settings.botManagement": "机器人管理",
+	"settings.botManagement": "bot 管理",
 	"settings.showAvatars": "显示头像",
 	"settings.brandIconsColor": "品牌图标使用彩色",
 	"settings.brandIconsColorHint": "单色跟随主题色，彩色使用各品牌自己的颜色。",
@@ -1128,6 +1129,10 @@ export const settings = {
 	"settings.scheduledCronExMonth1": "每月第一天",
 	"settings.scheduledModel": "模型",
 	"settings.scheduledModelDefault": "默认",
+	"settings.scheduledTarget": "结果投递到",
+	"settings.scheduledTargetOnce": "用一段对话，之后复用",
+	"settings.scheduledTargetNew": "每次新开一段对话",
+	"settings.scheduledTargetSession": "当前对话",
 	"settings.scheduledThinking": "思考级别",
 	"settings.scheduledThinkingDefault": "默认",
 	"settings.scheduledThinkingLow": "低",
@@ -1135,6 +1140,8 @@ export const settings = {
 	"settings.scheduledThinkingHigh": "高",
 	"settings.scheduledTimezone": "时区",
 	"settings.scheduledEnabled": "已启用",
+	"settings.scheduledSilent": "静音通知",
+	"settings.scheduledSilentHint": "任务照常运行，只是不再发通知",
 	"settings.scheduledFilterAll": "全部",
 	"settings.scheduledFilterStatus": "状态",
 	"settings.scheduledNoMatches": "没有匹配的任务",
@@ -1195,6 +1202,7 @@ export const settings = {
 	"settings.scheduledDateFull": "{year}年{month}月{day}日",
 	"settings.scheduledNextRun": "{month}月{day}日 {time}",
 	"settings.scheduledLastError": "失败原因",
+	"settings.scheduledLastResult": "上次结果",
 	"settings.taskRunHistory": "运行历史",
 	"settings.scheduledTzLocal": "主机时区",
 	"settings.scheduledTasks": "任务中心",
@@ -2203,6 +2211,8 @@ export const settings = {
 	"settings.notificationEventErrorDesc": "智能体或工具报错时",
 	"settings.notificationEventQuestion": "智能体提问",
 	"settings.notificationEventQuestionDesc": "智能体需要你回答或审批时",
+	"settings.notificationEventCron": "定时任务",
+	"settings.notificationEventCronDesc": "任务中心的定时任务跑完一次时；标题是任务名，正文是它最后说的话",
 	"settings.notificationTemplates": "通知模板",
 	"settings.editNotificationTemplates": "自定义通知文案",
 	"settings.hideNotificationTemplates": "收起通知文案",
@@ -4338,6 +4348,16 @@ export const settings = {
 	"Enable Git Integration": "启用 Git 集成",
 	"Enable OpenRouter's web-search plugin": "启用 OpenRouter 的网络搜索插件",
 	"Enable Prewalk": "启用预走",
+	Groups: "群聊",
+	"Hide Tool Activity in Bot Chats": "bot 对话中隐藏工具过程",
+	"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.":
+		"bot 的对话读起来是一段聊天，所以它的步骤默认收起。想看它做了什么就打开；失败的调用无论哪种情况都会显示。",
+	"Room decision model": "房间决策模型",
+	"Room decision endpoint": "房间决策端点",
+	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":
+		"房间规则设为「自动判断」时，用它来决定由哪个 bot 回答。留空则用 MUSEPI_DECIDER_URL 指定的决策端点；填了模型就走常规供应商链路，所以应用能对话的任意模型都能用来做这个判断。",
+	"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.":
+		"可选的决策网关，支持 JEV /systemone 或 OpenAI /decisions 协议。密钥从 MUSEPI_DECIDER_KEY 读取，因为凭证不该写进纯文本的设置文件。留空则改用上面的模型来判断——确定性规则（点名、全员、指定 bot）两种都不需要。",
 	"Enable async bash commands and background task execution": "启用异步 bash 命令和后台任务执行",
 	"Enable automatic stream loop detection for model reasoning and prose": "为模型推理和文本启用自动流式循环检测",
 	"Enable for known prefix-cache providers (recommended)": "为已知前缀缓存提供商启用（推荐）",
@@ -5704,7 +5724,7 @@ export const settings = {
 	"open in finder": "在 Finder 中打开",
 	"rename session": "重命名会话",
 	"group color {color}": "分组颜色：{color}",
-	"bot management": "机器人管理",
+	"bot management": "bot 管理",
 	"show avatars": "显示头像",
 	"agent orb avatar beside replies, your avatar at the bubble":
 		"会话顶部胶囊里显示 Agent 的动效头像；你的头像在左栏底部的账户入口",
@@ -7370,6 +7390,27 @@ export const settings = {
 	"settings.connectionLoopbackPlaceholder": "ws://127.0.0.1:{port}",
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"在支持的地方使用更大的上下文窗口；可能产生溢价。关闭时保持默认或标准计费窗口。",
+	"Message layout": "消息布局",
+	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
+		"气泡把每条消息放进一个圆角表面；平铺则让它在整列里横向铺开。bot 或群聊的对话默认用气泡——好几个声音同时在，需要各自的形状才分得清。",
+	"Bubble width": "气泡宽度",
+	"How much of the column a bubble may take, in percent.": "一条气泡最多占这一列宽度的百分之几。",
+	"Text width": "文本宽度",
+	"How much of the column flat text may take, in percent. Used when the layout is flat.":
+		"平铺时文字最多占这一列宽度的百分之几。只在布局为平铺时生效。",
+	"Show thinking": "显示思考过程",
+	"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.":
+		"在回答上方显示模型的推理。bot 对话默认收起，因为这条通道读起来是几个身份之间的聊天。",
+	"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.":
+		"房间规则设为「自动判断」时，用它来决定由哪个 bot 回答。留空就用房间自己的那个模型来判断；如果你有决策网关，也可以改为填下面的端点。这里填了模型则优先于两者。",
+	"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.":
+		"从会话一开始就启用插件创建的一整套工具：只读的 cordis_inspect 用于查看运行时契约，加上 extension_load/reload/status/validate/rollback，用来装载并验证磁盘上的插件包。默认关闭是为了让这些工具的 schema 不出现在普通会话里；creator 预设会自动开启它们。",
+	"Session Intent Summaries": "会话意图摘要",
+	"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it":
+		"每轮结束后按意图概括这段会话，回到它时不必重读整个记录。摘要是一份派生出来的产物，存放在会话旁边，从不写进会话本身",
+	"Summary Model": "摘要模型",
+	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
+		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

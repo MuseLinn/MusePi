@@ -59,12 +59,10 @@ function kindLabel(kind: string): string {
 
 /** 一个 provider 节点是否只包含「仅检测到」的条目。
  *
- *  `dsh-plugins` 这类来源只做只读盘点：它下面的每个条目都属于另一个 harness，
- *  宿主无法装载其中任何一个。此时 provider 开关既不启用也不停用任何插件，
- *  只会让人以为能从这里打开它们。混有可装载条目时不隐藏——那时开关是真语义。 */
-function isDiscoveryOnlyNode(node: {
-	kinds: ReadonlyArray<{ items: readonly ExtensionItem[] }>;
-}): boolean {
+ *  只读盘点类 provider 下的每个条目都属于另一个 harness，宿主无法装载其中任何
+ *  一个。此时 provider 开关既不启用也不停用任何插件，只会让人以为能从这里打开
+ *  它们。混有可装载条目时不隐藏——那时开关是真语义。 */
+function isDiscoveryOnlyNode(node: { kinds: ReadonlyArray<{ items: readonly ExtensionItem[] }> }): boolean {
 	const items = node.kinds.flatMap(kind => kind.items);
 	return items.length > 0 && items.every(item => item.state === "discovered");
 }
@@ -157,7 +155,7 @@ function isGuiKind(e: ExtensionItem): boolean {
  * The CONFIG/diagnosis perspective; discovery & install live in the
  * first-class CapabilityCenterPage this CTA opens.
  */
-export function OverviewView({
+function OverviewView({
 	extensions,
 	providers,
 	unhosted,

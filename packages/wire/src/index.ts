@@ -264,10 +264,17 @@ export type WireMessage = UserMessage | DeveloperMessage | AssistantMessage | To
 // boundary and skip unknown `type`s in a tolerant `default:`)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type SessionKind = "coding" | "bot";
+export type SessionKind = "coding" | "bot" | "group";
 
-/** 会话归属：项目会话按目录反查，bot 会话按 bot id 直达。 */
-export type SessionOwner = { kind: "project"; id: string } | { kind: "bot"; id: string };
+/** 会话归属：项目会话按目录反查，bot 会话按 bot id 直达。
+ *
+ *  `group` 会话是一个房间的共享时间线：成员各自在自己的会话里跑，房间只
+ *  记录"谁在这条时间线上说过什么"。房间 id 指向 `groups/<id>/group.json`，
+ *  与会话一一对应（一个房间一条时间线，不按轮次拆分）。 */
+export type SessionOwner =
+	| { kind: "project"; id: string }
+	| { kind: "bot"; id: string }
+	| { kind: "group"; id: string };
 
 export interface SessionHeader {
 	type: "session";
@@ -1177,6 +1184,20 @@ export interface WorkspaceSessionInfo {
 	live: boolean;
 	/** Read-only guests may not focus+prompt sessions they don't own. */
 	readOnly?: boolean;
+	/** 通道：缺失 = `coding`（旧 host 不下发该字段）。 */
+	kind?: SessionKind;
+	/** 归属：缺失 = 客户端按 cwd 归到项目。 */
+	owner?: SessionOwner;
+	/**
+	 * The owner's readable name — a bot's own name, or a room's.
+	 *
+	 * Sent because every client that renders a lane needs it and none of them
+	 * can look it up: a phone has no `bot.list`, and a card is the only thing it
+	 * receives. A rename then reaches those clients on the next push instead of
+	 * leaving the row on a stale name. Absent for a project session, and for a
+	 * bot whose identity has since been deleted.
+	 */
+	ownerName?: string;
 	updatedAt: number;
 }
 

@@ -45,6 +45,8 @@ import {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
 	CONVERSATION_SLOT,
+	NOTIFICATIONS_BELL_SLOT,
+	NOTIFICATIONS_PAGE_SLOT,
 	PANEL_SHELL_SLOT,
 	PANEL_TAB_SLOT_PREFIX,
 	RAIL_SLOT_PREFIX,
@@ -440,6 +442,22 @@ export interface ScrollbarSkinItem {
 	extensionPath: string;
 }
 
+/** One rail destination contributed by an active extension
+ *  (registerDestination), in the `extensions.list` wire shape. The GUI merges
+ *  it over its built-in left column by id. `label` is literal display text
+ *  (the rail's loose lookup shows a dot-free string as written) and `icon` an
+ *  icon name. `extensionPath` is provenance: which entry contributed the row. */
+export interface ExtensionDestinationItem {
+	id: string;
+	label: string;
+	icon: string;
+	morphIcon?: { idle: string; current: string };
+	panelId?: string;
+	order?: number;
+	/** Which entry module contributed this row, for diagnostics. */
+	extensionPath: string;
+}
+
 /** One normalized capability entry in extensions.list (10 kinds, TUI
  *  /extensions parity). Type home here so consumers (ExtensionsCenter,
  *  settings-sections) share one shape. */
@@ -565,6 +583,11 @@ export interface ExtensionRegistryData {
 	/** Scrollbar skins contributed by active extensions (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id (old daemons omit the field). */
 	scrollbarSkins?: ScrollbarSkinItem[];
+	/** Rail destinations contributed by active extensions
+	 *  (registerDestination), merged over the built-in left column by id
+	 *  (`mergeDestinations`). Optional for the same reason as `scrollbarSkins`:
+	 *  an older daemon omits the field entirely. */
+	destinations?: ExtensionDestinationItem[];
 	/** Slot contract from the daemon (collab-proto single authority). `catalog`
 	 *  carries each seat's contract and occupants; older daemons omit it. */
 	slots: {
@@ -1486,6 +1509,19 @@ export function useExtensionScrollbarSkins(rpc: RpcClient | null): void {
 }
 
 /**
+ * Rail destinations from extensions.list (registerDestination). The rail merges
+ * these over its built-in column by id, so a plugin owns an entry — and, when
+ * the destination names one, the second-tier panel beside it. An older daemon
+ * omits the field, which reads as "no contributions".
+ */
+export function useExtensionDestinations(rpc: RpcClient | null): ExtensionDestinationItem[] {
+	const data = useExtensionRegistry(rpc);
+	return useMemo(() => data?.destinations ?? EMPTY_DESTINATIONS, [data]);
+}
+
+const EMPTY_DESTINATIONS: ExtensionDestinationItem[] = [];
+
+/**
  * The slot surface a compiled plugin binds to.
  *
  * Every seat constant, selector and mount component a plugin may import lives
@@ -1498,6 +1534,8 @@ const slotHostBindings = {
 	SETTINGS_EXTENSION_SLOT,
 	CONVERSATION_SLOT,
 	CAPABILITY_CENTER_SLOT,
+	NOTIFICATIONS_BELL_SLOT,
+	NOTIFICATIONS_PAGE_SLOT,
 	SHELL_OVERLAY_SLOT,
 	PANEL_SHELL_SLOT,
 	BROWSER_HOST_SLOT,
@@ -1547,6 +1585,7 @@ const slotHostBindings = {
 	useExtensionRegistry,
 	useExtensionToolViews,
 	useExtensionScrollbarSkins,
+	useExtensionDestinations,
 	useExtensionWidgets,
 	preloadSlotModules,
 	useSlotComponents,

@@ -2597,6 +2597,16 @@ export const settings = {
 	"Enable Git Integration": "启用 Git 集成",
 	"Enable OpenRouter's web-search plugin": "启用 OpenRouter 的网络搜索插件",
 	"Enable Prewalk": "启用预走",
+	Groups: "群聊",
+	"Hide Tool Activity in Bot Chats": "bot 对话中隐藏工具过程",
+	"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.":
+		"bot 的对话读起来是一段聊天，所以它的步骤默认收起。想看它做了什么就打开；失败的调用无论哪种情况都会显示。",
+	"Room decision model": "房间决策模型",
+	"Room decision endpoint": "房间决策端点",
+	"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.":
+		"房间规则设为「自动判断」时，用它来决定由哪个 bot 回答。留空就用房间自己的那个模型来判断；如果你有决策网关，也可以改为填下面的端点。这里填了模型则优先于两者。",
+	"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.":
+		"可选的决策网关，支持 JEV /systemone 或 OpenAI /decisions 协议。密钥从 MUSEPI_DECIDER_KEY 读取，因为凭证不该写进纯文本的设置文件。留空则改用上面的模型来判断——确定性规则（点名、全员、指定 bot）两种都不需要。",
 	"Enable async bash commands and background task execution": "启用异步 bash 命令和后台任务执行",
 	"Enable automatic stream loop detection for model reasoning and prose": "为模型推理和文本启用自动流式循环检测",
 	"Enable for known prefix-cache providers (recommended)": "为已知前缀缓存提供商启用（推荐）",
@@ -4233,6 +4243,23 @@ export const settings = {
 		"允许 retain 和 learn 使用 scope: global，写入不带项目标签的记忆，使每个项目都能 recall。需要 global 或 per-project-tagged 作用域",
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"在支持的地方使用更大的上下文窗口；可能产生溢价。关闭时保持默认或标准计费窗口。",
+	"Message layout": "消息布局",
+	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
+		"气泡把每条消息放进一个圆角表面；平铺则让它在整列里横向铺开。bot 或群聊的对话默认用气泡——好几个声音同时在，需要各自的形状才分得清。",
+	"Bubble width": "气泡宽度",
+	"How much of the column a bubble may take, in percent.": "一条气泡最多占这一列宽度的百分之几。",
+	"Text width": "文本宽度",
+	"How much of the column flat text may take, in percent. Used when the layout is flat.":
+		"平铺时文字最多占这一列宽度的百分之几。只在布局为平铺时生效。",
+	"Show thinking": "显示思考过程",
+	"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.":
+		"在回答上方显示模型的推理。bot 对话默认收起，因为这条通道读起来是几个身份之间的聊天。",
+	"Session Intent Summaries": "会话意图摘要",
+	"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it":
+		"每轮结束后按意图概括这段会话，回到它时不必重读整个记录。摘要是一份派生出来的产物，存放在会话旁边，从不写进会话本身",
+	"Summary Model": "摘要模型",
+	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
+		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
 } as const;
 
 /** Key union for the settings domain (mirrors the guest-client locale split). */

@@ -15,8 +15,15 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { openNotificationChat, openNotificationInbox } from "../../lib/notification-nav";
+import {
+	openNotificationChat,
+	openNotificationInbox,
+	openNotificationSession,
+	publishNotificationSheetOpen,
+	subscribeNotificationNoteRequest,
+} from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
+import { openScheduledTask } from "../../lib/scheduled-task-nav";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -72,6 +79,26 @@ function NotificationCenterBell(): ReactNode {
 		if (selectedId !== null && !entries.some(entry => entry.id === selectedId)) setSelectedId(null);
 	}, [entries, selectedId]);
 
+	// A live card is the same note as the row it becomes, so clicking the card
+	// asks the bell to show THAT note — opening the sheet on it rather than a
+	// second, card-local detail the bell knows nothing about.
+	// A card and the row it becomes must never be on screen together: the live
+	// deck retires while this sheet is open, exactly as the reference retires its
+	// pending banner when the popover opens.
+	useEffect(() => {
+		publishNotificationSheetOpen(sheet.open);
+	}, [sheet.open]);
+
+	useEffect(
+		() =>
+			subscribeNotificationNoteRequest(id => {
+				setSelectedId(id);
+				markNotificationHistoryRead(id);
+				sheet.show();
+			}),
+		[sheet],
+	);
+
 	// Publish the bell's own right inset, so the notice deck aligns to the bell
 	// rather than to the window edge. The bell is the header's last control
 	// today, which makes the two identical — reading it from the trigger keeps
@@ -83,6 +110,13 @@ function NotificationCenterBell(): ReactNode {
 			const rect = trigger.getBoundingClientRect();
 			const inset = Math.max(0, window.innerWidth - rect.right);
 			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
+			// The bell's centre, in viewport coordinates: a dismissing card flies
+			// HERE. The deck already knows the inset; the height is the half it
+			// cannot derive, so both are published together and stay one source.
+			document.documentElement.style.setProperty(
+				"--gui-notification-anchor-y",
+				`${Math.round(rect.top + rect.height / 2)}px`,
+			);
 		};
 		publish();
 		window.addEventListener("resize", publish);
@@ -92,6 +126,7 @@ function NotificationCenterBell(): ReactNode {
 			window.removeEventListener("resize", publish);
 			observer?.disconnect();
 			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
+			document.documentElement.style.removeProperty("--gui-notification-anchor-y");
 		};
 	}, []);
 
@@ -250,6 +285,14 @@ function NotificationCenterBell(): ReactNode {
 								onToggleRead={toggleRead}
 								onDelete={dismiss}
 								onFixWithAgent={fixWithAgent}
+								onOpenSession={sessionId => {
+									sheet.close();
+									openNotificationSession(sessionId);
+								}}
+								onOpenScheduledTask={taskId => {
+									sheet.close();
+									openScheduledTask(taskId);
+								}}
 							/>
 						</div>
 					)}

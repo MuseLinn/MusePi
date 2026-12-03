@@ -45,6 +45,8 @@ export const guest = {
 	"guest.marketplaceSegmentInstalled": "Installed",
 	"guest.marketplaceSegmentCatalog": "Catalog",
 	"guest.marketplaceSegmentSources": "Sources",
+	"guest.marketplaceHostOnly":
+		"The plugin catalog opens on the computer: installing and removing plugins over a remote link has to happen there.",
 	"guest.marketplaceNoInstalled": "No plugins installed yet.",
 	"guest.marketplaceSourcesEmpty": "No custom sources yet.",
 	"guest.marketplaceSourcePlaceholder": "Git URL, GitHub repo, or local path",

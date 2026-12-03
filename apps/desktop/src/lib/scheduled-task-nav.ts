@@ -18,10 +18,18 @@ interface TaskNavItem {
 	enabled: boolean;
 	cwd: string;
 	lastStatus?: string;
+	/** The bot this task belongs to, if any. Carried so the panel can group by
+	 *  OWNER rather than by folder: a bot's routines are the bot's, and it uses
+	 *  one folder no matter where it works. */
+	botId?: string;
 }
 
 export interface TaskNavSnapshot {
 	tasks: readonly TaskNavItem[];
+	/** Bot id → name, for the panel's headings. Published by the page because
+	 *  it already holds the RPC connection: the panel is a projection, not a
+	 *  second fetch site. */
+	botNames: Readonly<Record<string, string>>;
 	selectedId: string | null;
 	view: TaskCenterView;
 	busy: boolean;
@@ -33,7 +41,7 @@ export type TaskNavAction =
 	| { type: "view"; view: TaskCenterView }
 	| { type: "refresh" };
 
-const EMPTY: TaskNavSnapshot = { tasks: [], selectedId: null, view: "tasks", busy: false };
+const EMPTY: TaskNavSnapshot = { tasks: [], botNames: {}, selectedId: null, view: "tasks", busy: false };
 let snapshot: TaskNavSnapshot = EMPTY;
 const stateListeners = new Set<() => void>();
 const actionListeners = new Set<(action: TaskNavAction) => void>();
@@ -82,4 +90,14 @@ export function subscribeTaskNavAction(listener: (action: TaskNavAction) => void
  *  task list before the page publishes its first snapshot. */
 export function clearTaskNav(): void {
 	publishTaskNav(EMPTY);
+}
+
+/** The shell's window event for "show the task center on this task".
+ *  `app.tsx` owns the destination; a note, a card or a menu only names the
+ *  task, which is why this is an event rather than a callback threaded down. */
+const OPEN_SCHEDULED_TASK_EVENT = "musepi-open-scheduled-task";
+
+export function openScheduledTask(id: string): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_SCHEDULED_TASK_EVENT, { detail: { id } }));
 }

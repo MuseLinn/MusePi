@@ -1,4 +1,10 @@
-import { recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
+import type {
+	NotificationAction,
+	NotificationI18nRef,
+	NotificationOrigin,
+	NotificationPriority,
+} from "./notification-history";
+import { nextNotificationHistoryId, recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -39,6 +45,27 @@ export interface ActionToast {
 	onCancel?(): void;
 	/** Epoch ms; Infinity while paused or for persistent errors. */
 	expiresAt: number;
+	/** WHO raised it. Defaults to the dedupe key's prefix, then to `session`. */
+	origin?: NotificationOrigin;
+	/** Urgency tier, independent of `kind` (which is severity). */
+	priority?: NotificationPriority;
+	/** Notes sharing this collapse together in the feed regardless of source. */
+	group?: string;
+	/** In-app deep link the note offers. */
+	url?: string;
+	/** Inline buttons the note offers. */
+	actions?: readonly NotificationAction[];
+	/** The publishing channel (a chat, a webhook, a schedule). */
+	channel?: string;
+	/** Suppressed by its channel's mute setting: readable, never announced. */
+	silenced?: boolean;
+	/** Locale-resolved copy for a note the app itself wrote. */
+	i18n?: NotificationI18nRef;
+	/** The conversation that raised it, when the note came from one. This is what
+	 *  a "go to chat" jump needs; a note raised outside a conversation has none. */
+	sessionId?: string;
+	/** Producer-specific ids a surface can act on (a schedule's task id). */
+	meta?: Readonly<Record<string, string>>;
 }
 
 /** Long enough to read and click, short enough not to stack up. */
@@ -48,14 +75,27 @@ export const WARNING_TOAST_TTL_MS = 8000;
 /** Bound the visible corner; persistent errors do not crowd out newer errors. */
 export const MAX_ACTION_TOASTS = 3;
 
-/** Lifetime for one kind; errors stay until dismissed. */
-export function ttlFor(kind: ActionToastKind): number {
+/**
+ * Lifetime for one toast.
+ *
+ * Severity decides the ordinary case; urgency overrides it in both directions,
+ * which is what the two axes are for. A `critical` note is the structured
+ * needs-the-user signal, so it does not count down at all — the reference keeps
+ * it out of its auto-hide sweep for exactly this reason; a `passive` one is a
+ * note that landed in the list and needs no attention, so it takes the plain
+ * lifetime even when its severity would have earned a warning's extra time.
+ *
+ * `error` still stays until dismissed, and a `critical` error is the same card:
+ * both are "do not take this away from me".
+ */
+export function ttlFor(kind: ActionToastKind, priority: NotificationPriority = "default"): number {
+	if (priority === "critical") return Number.POSITIVE_INFINITY;
 	if (kind === "error") return Number.POSITIVE_INFINITY;
+	if (priority === "passive") return ACTION_TOAST_TTL_MS;
 	return kind === "warning" ? WARNING_TOAST_TTL_MS : ACTION_TOAST_TTL_MS;
 }
 
 let toasts: readonly ActionToast[] = [];
-let seq = 0;
 
 const listeners = new Set<() => void>();
 const pausedRemaining = new Map<number, number>();
@@ -76,7 +116,11 @@ export type ActionToastInput = Omit<ActionToast, "id" | "expiresAt" | "kind"> & 
 
 /** Show a toast. Repeated sources replace their earlier content. */
 export function pushActionToast(toast: ActionToastInput): number {
-	const id = ++seq;
+	// The id is the HISTORY's, not a counter owned here: the note it becomes
+	// keeps this id, and a counter that restarts at 0 hands the first note after
+	// a restart an id the stored history already owns — which the store refuses
+	// as a duplicate, so the note never reached the bell.
+	const id = nextNotificationHistoryId();
 	const kind = toast.kind ?? "info";
 	const dedupeKey = toast.dedupeKey ?? `message:${toast.message}`;
 	const { ttlMs, ...rest } = toast;
@@ -85,7 +129,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 		...rest,
 		kind,
 		id,
-		expiresAt: createdAt + (ttlMs ?? ttlFor(kind)),
+		expiresAt: createdAt + (ttlMs ?? ttlFor(kind, toast.priority ?? "default")),
 	};
 	const retained = toasts.filter(previous => {
 		const previousKey = previous.dedupeKey ?? `message:${previous.message}`;
@@ -103,6 +147,16 @@ export function pushActionToast(toast: ActionToastInput): number {
 	recordNotificationHistory({
 		id,
 		kind,
+		origin: next.origin,
+		priority: next.priority,
+		group: next.group,
+		url: next.url,
+		actions: next.actions,
+		channel: next.channel,
+		silenced: next.silenced,
+		i18n: next.i18n,
+		sessionId: next.sessionId,
+		meta: next.meta,
 		// History requires a headline even when the toast was message-only; the
 		// views translate this placeholder, so a reader sees their language.
 		title: next.title ?? UNTITLED_NOTE_TITLE,

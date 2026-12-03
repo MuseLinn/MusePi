@@ -61,6 +61,7 @@ import type {
 	ExtensionContext,
 	ExtensionCredential,
 	ExtensionCredentialStore,
+	ExtensionDestination,
 	ExtensionFactory,
 	ExtensionMagicKeyword,
 	ExtensionMarkdownBlock,
@@ -447,6 +448,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly magicKeywords: ExtensionAPI["magicKeywords"];
 	readonly memory: ExtensionAPI["memory"];
 	readonly skins: ExtensionAPI["skins"];
+	readonly destinations: ExtensionAPI["destinations"];
 	readonly hmr: ExtensionAPI["hmr"];
 	readonly sessionActions: ExtensionAPI["sessionActions"];
 	readonly toolManagement: ExtensionAPI["toolManagement"];
@@ -490,6 +492,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.magicKeywords = { register: this.registerMagicKeyword.bind(this) };
 		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
 		this.skins = { register: this.registerScrollbarSkin.bind(this) };
+		this.destinations = { register: this.registerDestination.bind(this) };
 		this.sessionActions = {
 			appendEntry: this.appendEntry.bind(this),
 			sendMessage: this.sendMessage.bind(this),
@@ -1339,6 +1342,44 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		});
 	}
 
+	registerDestination(destination: ExtensionDestination): void {
+		if (!destination || typeof destination.id !== "string" || destination.id.length === 0) {
+			throw new TypeError("registerDestination: id is required");
+		}
+		if (typeof destination.label !== "string" || destination.label.length === 0) {
+			throw new TypeError(`registerDestination: label required for "${destination.id}"`);
+		}
+		if (typeof destination.icon !== "string" || destination.icon.length === 0) {
+			throw new TypeError(`registerDestination: icon required for "${destination.id}"`);
+		}
+		const morph = destination.morphIcon;
+		if (
+			morph !== undefined &&
+			(typeof morph.idle !== "string" ||
+				morph.idle.length === 0 ||
+				typeof morph.current !== "string" ||
+				morph.current.length === 0)
+		) {
+			throw new TypeError(`registerDestination: morphIcon needs both idle and current ("${destination.id}")`);
+		}
+		if (destination.order !== undefined && !Number.isFinite(destination.order)) {
+			throw new TypeError(`registerDestination: numeric order required ("${destination.id}")`);
+		}
+		// Re-registering an id replaces it: a plugin that re-applies on reload
+		// must not leave a duplicate button in the column.
+		const entry: ExtensionDestination = {
+			id: destination.id,
+			label: destination.label,
+			icon: destination.icon,
+			...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
+			...(destination.panelId ? { panelId: destination.panelId } : {}),
+			...(destination.order !== undefined ? { order: destination.order } : {}),
+		};
+		const existing = this.extension.destinations.findIndex(candidate => candidate.id === entry.id);
+		if (existing >= 0) this.extension.destinations.splice(existing, 1, entry);
+		else this.extension.destinations.push(entry);
+	}
+
 	getFlag(name: string): boolean | string | undefined {
 		if (!this.extension.flags.has(name)) return undefined;
 		return this.runtime.flagValues.get(name);
@@ -1480,6 +1521,7 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
 		designSystems: [],
 		statusBarSegments: [],
 		scrollbarSkins: [],
+		destinations: [],
 	};
 }
 

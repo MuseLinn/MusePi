@@ -112,6 +112,7 @@ import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../
 import type { TodoPhase } from "../../tools/todo";
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
+import type { ExtensionDestination } from "../destinations";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrChange, HmrRestartRequirement } from "../plugins/hmr/service";
 import type {
@@ -339,6 +340,17 @@ export interface ExtensionUIContext {
 		message: string;
 		details?: string;
 		key?: string;
+		/** WHO raised it, when the producer can say. Hosts that know the origin
+		 *  from the key leave it out and derive it themselves. */
+		origin?: string;
+		/** Urgency tier, independent of `level` (which is severity). */
+		priority?: "critical" | "default" | "passive";
+		/** Notes sharing this collapse together in the feed. */
+		group?: string;
+		/** In-app deep link the note offers; hosts validate it before use. */
+		url?: string;
+		/** Inline buttons the note offers. */
+		actions?: { id: string; label: string; url?: string }[];
 	}): void;
 
 	/** Retract a notice published with `notifyRich(…, { key })`. */
@@ -1454,6 +1466,9 @@ export interface PluginContextNamespaces {
 	/** Floating-rail skins (registerScrollbarSkin): a theme bundle owns the
 	 *  catalog without shipping renderer code. */
 	readonly skins: { register: ExtensionAPI["registerScrollbarSkin"] };
+	/** Rail destinations (registerDestination): the plugin contributes the
+	 *  data, the host's rail renders it. */
+	readonly destinations: { register: ExtensionAPI["registerDestination"] };
 	/**
 	 * The live session's registration scope (the agent-scoped context).
 	 *
@@ -2141,6 +2156,16 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *  without shipping a component. Dropped on unload so a re-added extension
 	 *  re-registers it. */
 	registerScrollbarSkin(skin: ExtensionScrollbarSkin): void;
+	/** Contribute a rail destination on the left destination column.
+	 *
+	 *  A destination is data (label, icon, the pair it morphs between, the
+	 *  panel it owns), not renderer code: the host's rail draws the button, so
+	 *  band alignment and the hover peek stay in one place. `label` is literal
+	 *  display text, shown as written. A contributed id that matches a built-in
+	 *  takes it over, which is how a plugin reshapes the column instead of
+	 *  appending to it. Dropped on unload so a re-added extension re-registers
+	 *  it. */
+	registerDestination(destination: ExtensionDestination): void;
 
 	// Effect ledger (every tracked plugin)
 	// =========================================================================
@@ -3095,6 +3120,9 @@ export interface Extension {
 	/** Scrollbar skins contributed by the extension (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id; dropped on unload. */
 	scrollbarSkins: ExtensionScrollbarSkin[];
+	/** Rail destinations contributed by the extension (registerDestination),
+	 *  merged over the built-in column by id; dropped on unload. */
+	destinations: ExtensionDestination[];
 }
 
 /** One setting contributed by an extension via registerSetting. Mirrors the
@@ -3298,8 +3326,8 @@ export interface ExtensionToolView {
 	label?: string;
 }
 
+export type { ExtensionDestination } from "../destinations";
 export type { ExtensionMarkdownBlock, ExtensionWidget, ExtensionWidgetField } from "./widget-types";
-
 /** Result of loading extensions. */
 export interface LoadExtensionsResult {
 	extensions: Extension[];

@@ -1,13 +1,11 @@
 /**
  * Profile composition — a named profile that lists the bundles it stacks.
  *
- * DSH's profile is the unit of assembly (docs/architecture.md) <!-- doc-reference-example: cites upstream dsh, not this repo -->:
- * "A profile is a named composition stored in the Harness home. It lists the
- * bundles it stacks, holds any out-of-tree plugins it installs, and keeps the
- * user's own cordis.patch.yml." Its `package.json` carries `dsh.profile.bundles`
- * (`packages/util/package-manifest/src/types.ts:75-78`), and the launcher
- * composes bundle layers, then the profile patch, then the home patch, then
- * `--patch` overlays (`packages/boot/app-boot/src/profile-context.ts:63-74`).
+ * A profile is the unit of assembly: a named composition stored in the harness
+ * home. It lists the bundles it stacks, holds any out-of-tree plugins it
+ * installs, and keeps the user's own `cordis.patch.yml`. Its `package.json`
+ * carries `dsh.profile.bundles`, and the launcher composes bundle layers, then
+ * the profile patch, then the home patch, then `--patch` overlays.
  *
  * This host already has a `--profile` flag, but it means something else: a
  * profile selects where state LIVES (`~/.musepi/profiles/<name>/agent` for
@@ -55,7 +53,8 @@ export type ProfileCompositionNote =
 	| { readonly kind: "no-manifest"; readonly dir: string }
 	| { readonly kind: "unreadable"; readonly dir: string; readonly reason: string };
 
-/** DSH's profile patch filename, reused so a DSH profile directory works as-is. */
+/** The profile patch filename. A profile directory written by another harness
+ *  carries it too, so reading one needs no translation. */
 const PROFILE_PATCH_FILENAME = "cordis.patch.yml";
 
 /** Where profiles live under the config root. */
@@ -117,10 +116,9 @@ export async function readProfileComposition(name: string, home: string): Promis
 /**
  * Where a bundle package name resolves to a directory on disk.
  *
- * Two anchors, in the order DSH's resolver uses
- * (`packages/boot/app-boot/src/profile.ts:630-641`): the installation's own
- * node_modules first (a bundle the installation ships), then the profile's
- * (one the person installed). A profile naming a bundle that is in neither is
+ * Two anchors, searched in this order: the installation's own node_modules
+ * first (a bundle the installation ships), then the profile's (one the person
+ * installed). A profile naming a bundle that is in neither is
  * reported by the caller as not-installed — it is a state, not a failure.
  */
 export async function resolveBundleDirs(

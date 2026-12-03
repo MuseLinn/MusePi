@@ -1,5 +1,6 @@
 import type { AgentSession } from "../session/agent-session";
 import { sessionMemoryPolicy } from "../session/memory-mode";
+import { memoryDirectoryFor } from "./memory-directory";
 import { resolveMemoryBackend } from "./resolve";
 import {
 	type MemoryBackendId,
@@ -93,7 +94,10 @@ export function createSessionMemoryRuntimeContext(
 	agentDir: string,
 	cwd: string,
 ): MemoryRuntimeContext {
-	return createMemoryRuntimeContext({ agentDir, cwd, session });
+	// Every backend derives its store from `cwd`, so the runtime hands them the
+	// session's MEMORY directory: a bot's `learn` writes to the bot's own store,
+	// not to whatever project its workspace happens to be.
+	return createMemoryRuntimeContext({ agentDir, cwd: memoryDirectoryFor(cwd, session.getMemoryScope()), session });
 }
 
 function unavailableSearch(backend: MemoryBackendId, query: string, message: string) {

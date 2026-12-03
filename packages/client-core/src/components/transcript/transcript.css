@@ -99,6 +99,56 @@
 	color: var(--accent);
 }
 
+/* A room's line names its speaker above the body. Several identities share one
+ * timeline, so the name is the row's only way to say who answered; it reads as a
+ * quiet label rather than a heading — the body is still what the eye lands on. */
+.tr-room-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 4px;
+}
+
+/* The person's own line is right-aligned, so its head follows the bubble's
+ * right edge instead of starting at the column's left — a name floating at the
+ * far side of the row would read as belonging to a different message. */
+.tr-row--user .tr-room-head {
+	justify-content: flex-end;
+	padding-inline-end: 4px;
+}
+
+/* A bot's line has no bubble of its own to separate the name from the sentence,
+ * so the gap below the head carries that job alone. The person's line gets it
+ * from the bubble's own top margin instead. */
+.tr-row:not(.tr-row--user) .tr-room-head {
+	margin-bottom: 6px;
+}
+
+/* The face is the bot's own avatar, injected by the host; it is sized here so
+ * every room line agrees with every other one. */
+.tr-room-face {
+	display: flex;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.tr-room-speaker {
+	display: block;
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+/* The person's own line keeps the accent its gutter already carries, so "I said
+ * this" is still distinguishable from "a bot said this" in a shared timeline. */
+.tr-room-speaker[data-speaker-kind="person"] {
+	color: var(--accent);
+}
+
 .tr-body {
 	min-width: 0;
 	/* Stretch the grid track: `.tr-body` is the second column of `.tr-row`'s
@@ -2295,6 +2345,7 @@ button.tr-display-context-source:hover {
 	.tr-actions {
 		opacity: 1;
 	}
+
 }
 
 .tr-action {
@@ -2591,6 +2642,7 @@ button.tr-display-context-source:hover {
 	.tr-actions {
 		opacity: 1;
 	}
+
 }
 
 .tr-action {
@@ -2611,6 +2663,7 @@ button.tr-display-context-source:hover {
 	color: var(--accent);
 	border-color: var(--accent-bd);
 }
+
 
 /* Timestamp rides at the end of the action row. */
 .tr-action-time {
@@ -5223,8 +5276,14 @@ a.tr-tool-search-title:hover {
 
 @media (pointer: coarse) {
 	.tr-actions .tr-action {
-		min-width: 40px;
-		min-height: 40px;
+		/* 44, not 40: this is the one rule that actually governs the action row
+		 * on a phone, and 40 measured under the floor on a device. Raising it
+		 * here rather than layering another rule elsewhere is deliberate — a
+		 * second declaration only wins by specificity or source order, and both
+		 * were tried before this line was found by asking the running page which
+		 * rules matched. */
+		min-width: 44px;
+		min-height: 44px;
 		padding: 0;
 		font-size: 12.5px;
 		background: transparent;
@@ -5233,6 +5292,14 @@ a.tr-tool-search-title:hover {
 
 	.tr-actions .tr-action:active {
 		background: color-mix(in oklab, var(--fg) 9%, transparent);
+	}
+
+	/* 44px targets with the desktop's 10px gap read as a scattered row on a
+	 * phone: the time and three icons spread wider than the message they belong
+	 * to. The targets stay at the floor; the space BETWEEN them is what shrinks,
+	 * because a thumb needs the box, not the margin. */
+	.tr-actions {
+		gap: 0;
 	}
 }
 
@@ -6142,4 +6209,22 @@ a.tr-tool-search-title:hover {
 
 .tr-inline-ref--file {
 	--tr-inline-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M6%202h7l5%205v15H6V2zm7%201.6V8h4.4L13%203.6z'/></svg>");
+}
+
+/* ---- phone: cards stop blurring the transcript behind them ----------------
+ * A `backdrop-filter` card has to re-sample what is behind it on every scroll
+ * frame. Measured on a device against the same content: scrolling ran at a
+ * 33ms median with the blurs and 17ms with them disabled — one scroll, two
+ * frame budgets. A phone is the one surface where that trade is clearly wrong:
+ * the cards sit directly on the transcript and are opaque enough that the blur
+ * contributes texture, not legibility. The tint stays, so the layers keep their
+ * separation; only the runtime sampling goes. */
+@media (max-width: 640px) {
+	.sh-has-tabbar .tr-error-banner,
+	.sh-has-tabbar .tr-table-bar,
+	.sh-has-tabbar .tr-quote,
+	.sh-has-tabbar .tr-action {
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
 }

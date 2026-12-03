@@ -4,7 +4,6 @@ import { CapabilitySidePanel } from "../../src/components/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/components/ScheduledTasksPanel";
 import { SidebarToggleButton } from "../../src/components/SidebarToggleButton";
 import { publishCapabilityNav } from "../../src/lib/capability-nav";
-import type { SidebarPanelId } from "../../src/lib/rail-peek";
 import { publishTaskNav } from "../../src/lib/scheduled-task-nav";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -40,7 +39,7 @@ const rail = (expanded: boolean) => (
 	/>
 );
 
-const shell = (collapsed: boolean, wide: boolean, peek = false, panelId: SidebarPanelId = "scheduled"): ReactNode => (
+const shell = (collapsed: boolean, wide: boolean, peek = false, panelId: string = "scheduled"): ReactNode => (
 	<div className="gui-workspace-keeper" style={{ width: 1100, height: 640 }}>
 		<div className="gui-main relative flex min-h-0 flex-1">
 			{rail(wide)}
@@ -126,6 +125,7 @@ const scenarios = {
 					{ id: "nightly", name: "Nightly build", enabled: true, cwd: "/work/demo" },
 					{ id: "report", name: "Weekly report", enabled: false, cwd: "/work/demo" },
 				],
+				botNames: {},
 				selectedId: "nightly",
 				view: "tasks",
 				busy: false,

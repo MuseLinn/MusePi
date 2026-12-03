@@ -216,6 +216,6 @@ describe("ModelPickerRow", () => {
 			},
 		};
 		const container = await mountRow(rpc);
-		expect(container.querySelector(".gui-settings-row")).toBeNull();
+		expect(container.querySelector(".gui-settings-row") === null).toBe(true);
 	});
 });

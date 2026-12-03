@@ -2,12 +2,16 @@ import { t } from "@musepi/client-core";
 import { type NotificationHistoryEntry, UNTITLED_NOTE_TITLE } from "@musepi/client-core/src/lib/notification-history";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { notificationRelativeTime } from "../../../lib/notification-format";
+import { NotificationFace } from "../../../components/NotificationFace";
+import { disintegrate } from "../../../lib/disintegrate";
+import { noteCopy } from "../../../lib/note-copy";
+import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
+import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
 import { Icon, type IconName } from "../../../vendor/oc-icons";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
-const KIND_ICON: Record<NotificationHistoryEntry["kind"], IconName> = {
+const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {
 	info: "information",
 	success: "check",
 	warning: "alert",
@@ -42,14 +46,18 @@ interface FeedRow {
 	stackFolding?: boolean;
 }
 
-/** Stable grouping identity: a note's source, per day. */
+/** Stable grouping identity: a producer's `group` when it set one, else the
+ *  note's source, per day. A schedule groups its own runs even though every run
+ *  is a distinct note with its own source; a note that names neither never
+ *  stacks, because there is nothing to group it by. */
 function stackKeyOf(group: NotificationDayGroup, entry: NotificationHistoryEntry): string | null {
-	return entry.source ? `${group}:${entry.source}` : null;
+	const identity = entry.group ?? entry.source;
+	return identity ? `${group}:${identity}` : null;
 }
 
 /** Localized kind name, the stack's label when the source names no sender. */
 function kindLabelOf(entry: NotificationHistoryEntry): string {
-	switch (entry.kind) {
+	switch (entry.severity) {
 		case "success":
 			return t("shell.notificationKindSuccess");
 		case "warning":
@@ -99,16 +107,19 @@ function stackLabelOf(entry: NotificationHistoryEntry): string {
 		if (feature === "compaction") return t("shell.notificationSourceCompaction");
 		return kindLabelOf(entry);
 	}
+	// A scheduled run's source is `cron:<task>:<run>`: the tail is an id, not a
+	// name. The sender is the origin itself, which is what the reader calls it.
+	if (head === "cron") return t("shell.notificationOriginCron");
 	return kindLabelOf(entry);
 }
 
 /**
- * Flatten one day into rows, collapsing notes that share a source.
+ * Flatten one day into rows, collapsing notes that share a grouping identity.
  *
  * A collapsed stack renders as its NEWEST note (the head) with a count; opening
- * it pushes the rest underneath as children. A note without a source never
- * stacks — there is nothing to group it by, and guessing would merge unrelated
- * notices.
+ * it pushes the rest underneath as children. A note with neither a `group` nor
+ * a source never stacks — there is nothing to group it by, and guessing would
+ * merge unrelated notices.
  */
 function stackRows(
 	group: NotificationDayGroup,
@@ -282,9 +293,138 @@ export function NotificationFeed({
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const previousLength = useRef(entries.length);
 
+	/**
+	 * Animate a group's height across a fold.
+	 *
+	 * CSS alone could not do this here (both native routes were measured: a
+	 * `grid-template-rows` transition did not interpolate against the implicit
+	 * track, and a per-row `max-height` finished in one frame because the content
+	 * clamps it). So the list is measured before and after: the old height is
+	 * written, the flag that enables the transition is set, and the next frame
+	 * writes the new height and drops the flag — leaving the row free to size
+	 * itself for the rest of its life.
+	 */
+	const listRefs = useRef(new Map<string, HTMLUListElement>()).current;
+	/** Every row's box before a fold, keyed by the row's own identity. */
+	const flipBefore = useRef(new Map<string, DOMRect>()).current;
+	/**
+	 * Record where the rows are NOW, before a state change moves them.
+	 *
+	 * A fold's members mount in the same commit, so by the time an effect runs the
+	 * rows have already been laid out at their final offsets. The capture has to
+	 * happen at the moment the reader decides, on the frame they are still
+	 * looking at — which is the same reason the reference measures its vector
+	 * before a card leaves rather than after.
+	 */
+	const captureRows = (groupKey: string): void => {
+		flipBefore.clear();
+		const list = listRefs.get(groupOf(groupKey));
+		if (!list) return;
+		for (const row of list.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+			const key = row.dataset.flipKey;
+			if (key) flipBefore.set(key, row.getBoundingClientRect());
+		}
+	};
+	/** The height an exiting list is animating from, keyed by group. */
+	const running = useRef(new Map<string, Animation>()).current;
+
+	/**
+	 * Animate a group's height across a fold with the Web Animations API.
+	 *
+	 * Two CSS routes were measured and neither held here: a
+	 * `grid-template-rows: 0fr → 1fr` transition did not interpolate against the
+	 * implicit track (the list snapped 75px → 106px in one frame), and a per-row
+	 * `max-height` completed in a single frame because the content clamps it.
+	 * Driving the height explicitly avoids both: the from/to values are real
+	 * numbers, and the animation owns the property for its lifetime instead of
+	 * racing a transition against React's commit.
+	 *
+	 * The element is measured NOW, before the state change, and the animation is
+	 * started AFTER it — so the "to" height describes the new content.
+	 */
+	/** A stack key is `<day>:<source>`; the list that holds it is keyed by the
+	 *  day alone. Both the measurement and the animation address the LIST, so
+	 *  every lookup has to go through this. */
+	const groupOf = (stackKey: string): string => stackKey.split(":", 1)[0] ?? stackKey;
+
+	const measure = (stackKey: string): number | null => {
+		const list = listRefs.get(groupOf(stackKey));
+		return list ? list.getBoundingClientRect().height : null;
+	};
+
+	/**
+	 * The height the list WILL have once its members are shown.
+	 *
+	 * The members are in the DOM only while the group is open, so their heights
+	 * are read from the collapsed card's own siblings in the stack: every member
+	 * is the same row shape, and the list's padding is zero. A group of N notes
+	 * therefore opens to the head plus (N - 1) member rows and the gaps between
+	 * them.
+	 */
+	const measureOpened = (stackKey: string): number | null => {
+		const list = listRefs.get(groupOf(stackKey));
+		if (!list) return null;
+		const items = Array.from(list.children) as HTMLElement[];
+		if (items.length === 0) return null;
+		// The collapsed group renders ONE row; the others are the missing height.
+		const count = list.dataset.stackCount ? Number(list.dataset.stackCount) : items.length;
+		if (!Number.isFinite(count) || count <= 1) return list.getBoundingClientRect().height;
+		const row = items[0] as HTMLElement;
+		const rowBox = row.getBoundingClientRect();
+		const gap = Number.parseFloat(getComputedStyle(row).marginBottom) || 0;
+		return rowBox.height + (count - 1) * (rowBox.height + gap);
+	};
+
+	/**
+	 * Animate a fold's height, and carry everything BELOW it along.
+	 *
+	 * The height animation alone does not do that: the members mount in the same
+	 * commit, so the list's rows are already laid out at their final offsets
+	 * before the transform starts — measured, the card under the group was at its
+	 * end position 90ms in, which is the snap a reader sees. So this is a FLIP
+	 * over the whole list: every row's box is captured before the change, and
+	 * after it each row that moved is animated FROM where it was. The list height
+	 * and the rows therefore travel on one clock instead of two.
+	 */
+	const animateHeight = (stackKey: string, from: number | null, to: number | null): void => {
+		if (from === null || to === null) return;
+		const key = groupOf(stackKey);
+		const list = listRefs.get(key);
+		if (!list) return;
+		running.get(key)?.cancel();
+		if (Math.abs(to - from) < 1) return;
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+		const still = reduce || document.documentElement.classList.contains("gui-motion-off");
+		const duration = still ? 0 : 200;
+		const easing = "cubic-bezier(0.32, 0.72, 0, 1)";
+		// FLIP: each row's current box against the one captured before the commit.
+		for (const [rowKey, before] of flipBefore) {
+			const element = list.querySelector<HTMLElement>(`[data-flip-key="${CSS.escape(rowKey)}"]`);
+			if (!element) continue;
+			const dy = before.top - element.getBoundingClientRect().top;
+			if (Math.abs(dy) < 0.5) continue;
+			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
+		}
+		const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration, easing });
+		running.set(key, animation);
+		animation.onfinish = () => {
+			// Release the property so the list can size itself afterwards.
+			animation.cancel();
+			if (running.get(key) === animation) running.delete(key);
+		};
+	};
+
 	/** Open one group, keeping every other group's state. */
 	const expand = (key: string): void => {
+		// Both heights are known before the commit: the list is on screen at its
+		// collapsed height, and the opened height is what it reports with the
+		// members rendered. Measuring the "to" after the commit is what made every
+		// earlier attempt a no-op — by then it already equaled "from".
+		const from = measure(key);
+		const to = measureOpened(key);
+		captureRows(key);
 		setExpanded(previous => new Set(previous).add(key));
+		requestAnimationFrame(() => animateHeight(key, from, to));
 	};
 
 	/** Fold one group back to its head. */
@@ -295,7 +435,15 @@ export function NotificationFeed({
 	 * the jump a reader saw as "the text twitches".
 	 */
 	const collapse = (key: string): void => {
+		// Folding: the group is open now, and will be the head's height after.
+		const from = measure(key);
+		const head = measureOpened(key);
+		const list = listRefs.get(key);
+		const firstRow = list?.firstElementChild as HTMLElement | undefined;
+		const to = firstRow ? firstRow.getBoundingClientRect().height : head;
+		captureRows(key);
 		setClosing(previous => (previous === key ? previous : key));
+		requestAnimationFrame(() => animateHeight(key, from, to));
 		window.setTimeout(() => {
 			setExpanded(previous => {
 				const next = new Set(previous);
@@ -304,6 +452,20 @@ export function NotificationFeed({
 			});
 			setClosing(previous => (previous === key ? null : previous));
 		}, FOLD_EXIT_MS);
+	};
+
+	/**
+	 * Remove one note, letting its card turn to dust first.
+	 *
+	 * The element is passed in because only the DOM knows which box is leaving: a
+	 * stacked row's card and a plain row's card are the same node shape, while
+	 * the header above it is not. The state mutation waits for the exit, so the
+	 * card does not vanish from under the particles.
+	 */
+	const dismissWithExit = async (entry: NotificationHistoryEntry, element: HTMLElement | null): Promise<void> => {
+		const card = element?.closest<HTMLElement>(".gui-notification-card");
+		await disintegrate(card ?? element);
+		onDismiss(entry);
 	};
 
 	/**
@@ -342,23 +504,36 @@ export function NotificationFeed({
 	}
 
 	return (
-		<div className="gui-notification-feed" data-variant={variant}>
+		// The list scrolls; its thumb stays hidden until it is actually scrolled.
+		// See `lib/scroll-reveal` for why the column is reserved even then.
+		<div className="gui-notification-feed" data-variant={variant} ref={revealScrollbarOnScroll}>
 			<ul ref={listRef} className="gui-notification-groups">
 				{groups.map(({ group, entries: rows }) => (
 					<li key={group} className="gui-notification-group">
 						<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
-						<ul className="gui-notification-group-rows">
+						<ul
+							ref={node => {
+								if (node) listRefs.set(group, node);
+								else listRefs.delete(group);
+							}}
+							data-stack-count={rows.length > 1 ? rows.length : undefined}
+							className="gui-notification-group-rows"
+							data-folding={closing === group ? "true" : undefined}
+						>
 							{stackRows(group, rows, expanded, closing).map(row => {
 								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackFolding } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
+								const copy = noteCopy(entry);
 								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
 								return (
 									<li
 										key={entry.id}
+										data-flip-key={stackKey ? `${stackKey}#${entry.id}` : undefined}
 										className="gui-notification-item"
 										data-stack={stackKey ? "true" : undefined}
 										data-folding={stackFolding ? "true" : undefined}
+										data-member={isChild ? "true" : undefined}
 									>
 										{/* The open group's own header sits ABOVE its newest
 										 *  card, the way macOS names the app a stack came from.
@@ -380,8 +555,9 @@ export function NotificationFeed({
 										<div className="gui-notification-card" data-stack={stackKey ? "true" : undefined}>
 											<button
 												type="button"
-												className={`gui-notification-row-open gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
-												data-kind={entry.kind}
+												className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
+												data-kind={entry.severity}
+												data-origin={entry.origin}
 												data-active={active ? "true" : undefined}
 												data-child={isChild ? "true" : undefined}
 												data-folding={stackFolding ? "true" : undefined}
@@ -406,56 +582,55 @@ export function NotificationFeed({
 													onSelect(entry);
 												}}
 											>
-												<Icon name={KIND_ICON[entry.kind]} className="gui-notification-kind" />
-												<span className="gui-notification-copy">
-													{/* The headline, translated when it is the store's
-													 *  placeholder: a note that arrived without one still reads
-													 *  in the reader's language rather than showing an English
-													 *  word inside a Chinese feed. */}
-													<span className="gui-notification-title">
-														{entry.title === UNTITLED_NOTE_TITLE
+												{/* The shared face — the same component a live card under
+												 *  the bell renders. `unread`/`count` move here so the two
+												 *  surfaces cannot disagree about what a note looks like. */}
+												<NotificationFace
+													origin={entry.origin}
+													kind={entry.severity}
+													// The copy in the reader's language when the producer sent an
+													// id this build knows; its own text otherwise.
+													title={
+														copy.title === UNTITLED_NOTE_TITLE
 															? t("shell.notificationUntitled")
-															: entry.title}
-													</span>
-													<span className="gui-notification-message">{entry.message}</span>
-												</span>
-												<span className="gui-notification-trailing">
-													{/* Only the head carries the count: a pill on every child
-													 *  repeats the same number down the stack. */}
-													{stackKey && stackCount > 1 && !isChild && (
-														<span className="gui-notification-stack-count" aria-hidden="true">
-															{stackCount}
-														</span>
-													)}
-													<time
-														className="gui-notification-time"
-														dateTime={new Date(entry.createdAt).toISOString()}
-													>
-														{notificationRelativeTime(entry.createdAt, now, locale)}
-													</time>
-													{unread && <span className="gui-notification-unread-dot" aria-hidden="true" />}
-												</span>
+															: copy.title
+													}
+													message={notificationPreview(copy.message)}
+													time={notificationRelativeTime(entry.createdAt, now, locale)}
+													unread={unread}
+													count={stackKey && stackCount > 1 && !isChild ? stackCount : undefined}
+													trailing={
+														entry.replaced ? (
+															<span className="gui-notification-edited">
+																{t("shell.notificationEdited")}
+															</span>
+														) : undefined
+													}
+												/>
 											</button>
 											<button
 												type="button"
 												className="gui-notification-row-dismiss"
-												onClick={() => onDismiss(entry)}
+												onClick={event => void dismissWithExit(entry, event.currentTarget)}
 												aria-label={t("shell.notificationDelete")}
 												title={t("shell.notificationDelete")}
 											>
 												<Icon name="close" className="h-3 w-3" />
 											</button>
-											{/* A collapsed stack shows the two card edges tucked
-											 *  under its head — the same "there is more" cue the
-											 *  toast deck uses. They nest, each narrower and lower,
-											 *  so the deck reads as depth rather than one stripe. */}
-											{collapsedStack && (
-												<span className="gui-notification-stack-edges" aria-hidden="true">
-													<span />
-													<span />
-												</span>
-											)}
 										</div>
+										{/* A collapsed stack shows two more shells BELOW its head —
+										 *  siblings of the card, not children of it. Inside the
+										 *  card the edges read as a stripe printed on its tail;
+										 *  below it they read as further cards, which is the
+										 *  reference centre's deck. Each is narrower than the one
+										 *  above and tucked under it, so only its own lower edge
+										 *  shows. */}
+										{collapsedStack && (
+											<span className="gui-notification-stack-edges" aria-hidden="true">
+												<span />
+												<span />
+											</span>
+										)}
 									</li>
 								);
 							})}

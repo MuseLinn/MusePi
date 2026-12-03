@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
 	type CronTask,
 	computeNextRun,
+	createSpecOf,
 	mergeCronTask,
 	nextCronScheduleRuns,
+	targetOf,
 	validateCronSchedule,
 	validateCronTask,
 } from "../../src/daemon/crons";
@@ -188,6 +190,22 @@ describe("mergeCronTask", () => {
 		expect(merged.state.nextRunAt).toBeGreaterThan(NOW);
 	});
 
+	test("create carries the silent flag, and its absence stays absent", () => {
+		const base: CronTask = {
+			id: "",
+			name: "n",
+			enabled: true,
+			schedule: { kind: "daily", time: "09:00" },
+			prompt: "p",
+			cwd: "",
+			state: { createdAt: 0 },
+		};
+		expect(mergeCronTask(undefined, { ...base, silent: true }, NOW, "/def").silent).toBe(true);
+		// Absent rather than false: a record that never had the field must not
+		// gain one on every save.
+		expect(mergeCronTask(undefined, base, NOW, "/def").silent).toBeUndefined();
+	});
+
 	test("edit spread-merges and clears nextRunAt when disabled", () => {
 		const existing: CronTask = {
 			id: "t1",
@@ -285,5 +303,65 @@ describe("validateCronTask", () => {
 	test("missing prompt is rejected", () => {
 		const r = validateCronTask({ name: "x", prompt: "", schedule: { kind: "daily", time: "09:00" } });
 		expect(r.ok).toBe(false);
+	});
+});
+
+describe("schedule target", () => {
+	test("an explicit target wins", () => {
+		expect(targetOf({ target: { kind: "session", sessionId: "s1" } })).toEqual({
+			kind: "session",
+			sessionId: "s1",
+		});
+	});
+
+	test("a legacy botId resolves to that bot's continuous conversation", () => {
+		// The field predates `target`; reading it as `session` is exactly what it
+		// always meant, so an existing crons.json keeps behaving the same.
+		expect(targetOf({ botId: "bot-1" })).toEqual({ kind: "session", sessionId: "bot:bot-1" });
+	});
+
+	test("no target at all is the original fresh-session behaviour", () => {
+		expect(targetOf({})).toEqual({ kind: "new" });
+	});
+
+	test("creation values fall back to the task's own fields", () => {
+		expect(createSpecOf({ cwd: "/w", model: "m", thinkingLevel: "high" })).toEqual({
+			cwd: "/w",
+			model: "m",
+			thinkingLevel: "high",
+		});
+	});
+
+	test("an explicit create block overrides the legacy fields", () => {
+		expect(createSpecOf({ create: { cwd: "/other" }, cwd: "/w" })).toMatchObject({ cwd: "/other" });
+	});
+
+	test("a malformed target is refused at validation", () => {
+		const base = { name: "Nightly", prompt: "run", schedule: { kind: "daily" as const, time: "22:00" } };
+		expect(validateCronTask({ ...base, target: { kind: "nope" } }).ok).toBe(false);
+		expect(validateCronTask({ ...base, target: { kind: "session" } }).ok).toBe(false);
+		expect(validateCronTask({ ...base, target: { kind: "session", sessionId: "s1" } }).ok).toBe(true);
+		expect(validateCronTask({ ...base, target: { kind: "new" } }).ok).toBe(true);
+	});
+
+	test("a create keeps the destination it was given", () => {
+		// Dropping it would silently turn "keep adding turns to this chat" into "a
+		// new anonymous session every run".
+		const merged = mergeCronTask(
+			undefined,
+			{
+				id: "c1",
+				name: "Nightly",
+				enabled: true,
+				schedule: { kind: "daily", time: "22:00" },
+				prompt: "run",
+				cwd: "/w",
+				target: { kind: "session", sessionId: "s1" },
+				state: { createdAt: 0 },
+			} as unknown as CronTask,
+			1_000,
+			"/w",
+		);
+		expect(merged.target).toEqual({ kind: "session", sessionId: "s1" });
 	});
 });

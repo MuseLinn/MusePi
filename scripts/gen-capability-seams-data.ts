@@ -33,7 +33,7 @@ export type SeamCell = string | SeamAnchor;
  * A feature can appear in both (the session-info package both provides a
  * section component AND occupies seats), and then it gets two rows.
  */
-export type SeamKind = "seam" | "seat";
+type SeamKind = "seam" | "seat";
 
 export interface SeamRow {
 	/** Which question this row answers. Defaults to `seam` when omitted. */
@@ -298,6 +298,22 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 		declaration: [
 			"类型声明 + `docs/extensions-dev.md` §9.2；皮肤经 `extensions.list.scrollbarSkins` 下发，contributed → imported → built-in 按 id 合并",
+		],
+	},
+	{
+		// A destination is DATA, not a rendered position: the row answers "who
+		// contributes this capability" (a descriptor the host rail draws), which
+		// is what `seam` means here — the `seat` rows are the panes it opens.
+		kind: "seam",
+		domain: "左侧栏目的地贡献（daemon 插件）",
+		anchor: [
+			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/destinations.ts" },
+			"（`ExtensionDestination` / `mergeDestinations`）、",
+			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/extensions/types.ts" },
+			"（`registerDestination` / `ctx.destinations.register`）",
+		],
+		declaration: [
+			"类型与合并是纯函数 `mergeDestinations`；目的地是数据（label/icon/morphIcon/panelId/order）不是渲染代码，宿主 rail 负责三带对齐与悬停预览；经 `extensions.list.destinations` 下发，按 id 合并（后者胜）、`order ?? Number.MAX_SAFE_INTEGER` 决定位置",
 		],
 	},
 	{

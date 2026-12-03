@@ -71,7 +71,7 @@ function taskRpc(tasks: ReturnType<typeof task>[]) {
 
 function publishEmpty(): void {
 	clearTaskNav();
-	publishTaskNav({ tasks: [], selectedId: null, view: "tasks", busy: false });
+	publishTaskNav({ tasks: [], botNames: {}, selectedId: null, view: "tasks", busy: false });
 }
 
 describe("ScheduledTasksPanel in the sidebar slot", () => {
@@ -109,6 +109,7 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 				{ id: "b", name: "Beta", enabled: false, cwd: "D:\\work\\b", lastStatus: "error" },
 				{ id: "c", name: "Gamma", enabled: false, cwd: "D:\\work\\c", lastStatus: "success" },
 			],
+			botNames: {},
 			selectedId: "a",
 			view: "tasks",
 			busy: false,
@@ -157,9 +158,35 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 		expect(names()).toEqual(["Beta", "Gamma"]);
 	});
 
+	it("files a bot's routines under the bot, not under its folder", async () => {
+		clearTaskNav();
+		publishTaskNav({
+			tasks: [
+				// Same folder, two owners: one bot's routine and one plain task.
+				// Grouping by cwd alone would merge them into one heading, which
+				// is exactly what "the bot owns this" has to prevent.
+				{ id: "mine", name: "Sweep the queue", enabled: true, cwd: "D:work", botId: "hagen" },
+				{ id: "plain", name: "Nightly build", enabled: true, cwd: "D:work" },
+			],
+			botNames: { hagen: "Hagen·统筹" },
+			selectedId: null,
+			view: "tasks",
+			busy: false,
+		});
+		const container = await mount(<ScheduledTasksPanel width={256} collapsed={false} />);
+		const headings = [...container.querySelectorAll<HTMLElement>(".gui-side-panel-section-title")].map(
+			node => node.textContent ?? "",
+		);
+		// The bot heading shows its NAME and comes first; the folder heading
+		// keeps the plain task.
+		expect(headings[0]).toContain("Hagen·统筹");
+		expect(headings.length).toBe(2);
+		expect(headings[1]).toContain("work");
+	});
+
 	it("disables new-task while the page is saving (projection busy flag)", async () => {
 		clearTaskNav();
-		publishTaskNav({ tasks: [], selectedId: null, view: "tasks", busy: true });
+		publishTaskNav({ tasks: [], botNames: {}, selectedId: null, view: "tasks", busy: true });
 		const container = await mount(<ScheduledTasksPanel width={256} collapsed={false} />);
 		expect(container.querySelector<HTMLButtonElement>(".gui-side-panel-primary")?.disabled).toBe(true);
 	});

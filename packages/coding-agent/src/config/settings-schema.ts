@@ -205,8 +205,8 @@ export const TAB_METADATA: Record<SettingTab, { label: string; icon: `tab.${stri
  * Ungrouped settings render first, before any section heading.
  */
 export const TAB_GROUPS: Record<SettingTab, readonly string[]> = {
-	appearance: ["Theme", "Composer", "Status Line", "Display", "Images", "Terminal"],
-	model: ["Thinking", "Sampling", "Prompt", "Retry & Fallback", "Advisor", "Prewalk", "Vision"],
+	appearance: ["Theme", "Messages", "Composer", "Status Line", "Display", "Images", "Terminal"],
+	model: ["Thinking", "Sampling", "Prompt", "Retry & Fallback", "Advisor", "Prewalk", "Vision", "Groups"],
 	interaction: [
 		"Input",
 		"Approvals",
@@ -594,6 +594,75 @@ export const SETTINGS_SCHEMA = {
 			label: "Enable Advisor",
 			description:
 				"Pair a second model (assigned to the 'advisor' role) that passively reviews each turn and injects notes.",
+		},
+	},
+	"chat.messageLayout": {
+		type: "string",
+		default: "bubble",
+		enum: ["bubble", "flat"],
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Message layout",
+			description:
+				"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
+		},
+	},
+	"chat.bubbleWidth": {
+		type: "number",
+		default: 78,
+		minimum: 40,
+		maximum: 100,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Bubble width",
+			description: "How much of the column a bubble may take, in percent.",
+		},
+	},
+	"chat.flatWidth": {
+		type: "number",
+		default: 88,
+		minimum: 40,
+		maximum: 100,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Text width",
+			description: "How much of the column flat text may take, in percent. Used when the layout is flat.",
+		},
+	},
+	"chat.showThinking": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "appearance",
+			group: "Messages",
+			label: "Show thinking",
+			description:
+				"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.",
+		},
+	},
+	"groups.deciderModel": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "model",
+			group: "Groups",
+			label: "Room decision model",
+			description:
+				"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
+		},
+	},
+	"groups.deciderEndpoint": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "model",
+			group: "Groups",
+			label: "Room decision endpoint",
+			description:
+				"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
 		},
 	},
 	"prewalk.enabled": {
@@ -1461,6 +1530,21 @@ export const SETTINGS_SCHEMA = {
 			group: "Display",
 			label: "Hide Tool Activity",
 			description: "Hide model-initiated tool calls and results from the transcript",
+		},
+	},
+	"display.hideToolActivity.bot": {
+		type: "boolean",
+		// A bot's conversation is the product and its process is noise, so this
+		// lane hides by default — the opposite of the workbench above. The key
+		// existed in the transcript's own preferences before the setting did, so
+		// the lane was permanently hidden with no way to turn the process on.
+		default: true,
+		ui: {
+			tab: "appearance",
+			group: "Display",
+			label: "Hide Tool Activity in Bot Chats",
+			description:
+				"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.",
 		},
 	},
 

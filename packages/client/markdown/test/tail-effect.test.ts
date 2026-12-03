@@ -54,6 +54,23 @@ describe("streaming tail effect", () => {
 		expect(el.textContent).toBe("abc");
 	});
 
+	it("folds settled characters to text so a long tail cannot grow without bound", () => {
+		// The contract this pins is a performance one: every live char is an
+		// `inline-block` box, and a reply streams hundreds of them. Measured on a
+		// device, keeping them all cost 67ms per frame against 33ms once the old
+		// ones were folded — so the bound is behaviour, not an optimisation detail.
+		const el = host();
+		let state = EMPTY_TAIL;
+		const text = "abcdefghijklmnopqrstuvwxyz0123456789".repeat(3);
+		for (let i = 1; i <= text.length; i++) {
+			state = advanceTail(el, text.slice(0, i), "typewriter", state);
+		}
+		// The whole text is still on screen...
+		expect(el.textContent).toBe(text);
+		// ...but only the newest window is still animated spans.
+		expect(el.querySelectorAll("span").length).toBeLessThanOrEqual(24);
+	});
+
 	it("counts a grapheme cluster as one character", () => {
 		// Family emoji + combining accent: one visible character each.
 		expect(graphemeSpans("👨‍👩‍👧").length).toBe(1);

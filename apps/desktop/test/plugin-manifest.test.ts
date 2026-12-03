@@ -7,8 +7,17 @@
  * `index.ts` sources of the shipped plugins instead of a hand-written fixture.
  */
 import { describe, expect, it } from "bun:test";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
-import { type ManifestDeclaration, mergeDeclarations, parseDeclaredSlots } from "../scripts/plugin-manifest";
+import { buildPlugins } from "../scripts/build-plugins";
+import {
+	declaresSurface,
+	type ManifestDeclaration,
+	mergeDeclarations,
+	parseDeclaredSlots,
+	SURFACE_CALL_PATHS,
+} from "../scripts/plugin-manifest";
 
 const appRoot = path.resolve(import.meta.dir, "..");
 
@@ -67,5 +76,118 @@ describe("plugin build manifest", () => {
 		);
 		const merged = mergeDeclarations(undefined, declared, { relative: "two.tsx", file: "two.js" });
 		expect(merged.map(row => row.slot)).toEqual(["a.two"]);
+	});
+});
+
+/**
+ * A surface the build says a plugin has not declared is one the daemon skips
+ * at load time, so the plugin's contribution disappears with no error. The
+ * documented call form is the namespaced one, `ctx.destinations.register(...)`,
+ * whose property is the bare `register` — a check written against the method
+ * name alone records `false` and the destination never reaches the GUI.
+ */
+describe("plugin surface detection", () => {
+	it("sees the namespaced call form plugins are documented to write", () => {
+		const source = `
+			export function apply(ctx) {
+				ctx.destinations.register({
+					id: "bot",
+					label: "rail bot",
+					icon: "robot-2",
+				});
+			}
+		`;
+		expect(declaresSurface(source, "registerDestination")).toBe(true);
+	});
+
+	it("still sees the flat form", () => {
+		expect(declaresSurface(`pi.registerDestination({ id: "bot" });`, "registerDestination")).toBe(true);
+	});
+
+	it("says no for a plugin that registers no destination", () => {
+		// The guard that makes the cases above meaningful: a detector that
+		// answered true for everything would pass them and gate nothing.
+		expect(
+			declaresSurface(`ctx.slots.register({ slot: "a.one", moduleUrl: "./one.tsx" });`, "registerDestination"),
+		).toBe(false);
+		expect(declaresSurface("export function apply() {}", "registerDestination")).toBe(false);
+	});
+
+	it("does not mistake a longer method name for the verb", () => {
+		// `registerDestinationView` must not satisfy `registerDestination`, or a
+		// plugin declaring a different surface would be listed as this one.
+		expect(declaresSurface(`pi.registerDestinationView({ id: "bot" });`, "registerDestination")).toBe(false);
+	});
+
+	it("maps each surface-gated verb to the call paths it is actually reached through", () => {
+		// Three of the five are not derivable from the method name, which is why
+		// the table is written down: `tools.registerView` renames the verb,
+		// `skins.register` and `destinations.register` move it into the
+		// namespace, and `registerStatusBarSegment` has no namespaced form.
+		expect(SURFACE_CALL_PATHS.registerDestination).toEqual(["registerDestination", "destinations.register"]);
+		expect(SURFACE_CALL_PATHS.registerToolView).toEqual(["registerToolView", "tools.registerView"]);
+		expect(SURFACE_CALL_PATHS.registerScrollbarSkin).toEqual(["registerScrollbarSkin", "skins.register"]);
+		expect(SURFACE_CALL_PATHS.registerStatusBarSegment).toEqual(["registerStatusBarSegment"]);
+		for (const [verb, paths] of Object.entries(SURFACE_CALL_PATHS)) {
+			for (const path of paths) {
+				expect(declaresSurface(`ctx.somewhere.${path}({});`, verb as keyof typeof SURFACE_CALL_PATHS)).toBe(true);
+			}
+		}
+	});
+});
+
+/**
+ * The manifest is the only thing the daemon reads, so the real pass has to be
+ * the thing under test: a destination missing from it never mounts and never
+ * errors, which is the failure this capability exists to prevent. Asserting on
+ * the detector alone would keep passing while the manifest said `false`.
+ */
+describe("build manifest surfaces", () => {
+	it("records a destination declared through the namespaced form", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "build-plugins-"));
+		try {
+			// A plugin the build will visit (it declares a component) written in
+			// the documented namespaced form only.
+			const pluginRoot = path.join(root, "plugins", "bot-lane");
+			await fs.mkdir(path.join(pluginRoot, "ui"), { recursive: true });
+			await fs.writeFile(
+				path.join(pluginRoot, "index.ts"),
+				[
+					"export function apply(ctx: any) {",
+					'	ctx.slots.register({ slot: "sidebar.panel.bot", moduleUrl: "./ui/panel.tsx", label: "Bot" });',
+					'	ctx.destinations.register({ id: "bot", label: "Bot", icon: "robot-2", panelId: "bot" });',
+					"}",
+					'export const name = "bot-lane";',
+					"export const inject: string[] = [];",
+				].join("\n"),
+				"utf8",
+			);
+			await fs.writeFile(
+				path.join(pluginRoot, "ui", "panel.tsx"),
+				"export default function Panel() { return null; }\n",
+				"utf8",
+			);
+
+			const outDir = path.join(root, "out");
+			const { manifestPath } = await buildPlugins({
+				pluginsDir: path.join(root, "plugins"),
+				// No bundled plugins in this fixture; the build must tolerate that.
+				bundledDir: path.join(root, "no-bundled-plugins"),
+				outDir,
+			});
+
+			// The file the daemon actually reads, not a helper's return value.
+			const manifest = (await Bun.file(manifestPath).json()) as {
+				surfaces: Record<string, { destinations?: boolean; skins?: boolean }>;
+				declarations: Record<string, Array<{ slot: string }>>;
+			};
+			const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
+			expect(manifest.surfaces[entryKey]?.destinations).toBe(true);
+			// The component itself is still compiled and declared: the destination
+			// did not come at the price of the panel it owns.
+			expect(manifest.declarations[entryKey]?.map(row => row.slot)).toEqual(["sidebar.panel.bot"]);
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
 	});
 });

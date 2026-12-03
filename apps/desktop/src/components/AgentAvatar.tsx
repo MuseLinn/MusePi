@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AgentSignals } from "../lib/agent-signals";
 import { USER_AVATAR_EVENT } from "../lib/user-avatar";
 import type { OrbState } from "../vendor/thinking-orbs";
-import { AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
+import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
 
 /**
  * Agent avatar — a thinking-orb by default whose animation reflects the
@@ -13,8 +13,12 @@ import { AVATAR_STORAGE_KEY, avatarPreset, ORB_TO_SIGNALS } from "./avatar-prese
  * declare `renderSignals` (Aora) instead receive the shared `AgentSignals`
  * contract when the call site supplies it; OrbState stays the fallback for
  * previews and legacy call sites.
- * Theme-aware via data-theme. Sizes: 20 (toolbar), 28 (chat capsule),
- * 32 (surfaces), or 64 (the agent tab's identity head / chat avatar).
+ * Theme-aware via data-theme. The orb engine ships three hand-tuned designs —
+ * 20, 32 and 64 — and they are separate designs rather than one scaled: each
+ * carries its own dot count and radius. Any other box size is allowed (a 28px
+ * chat capsule), but it renders the nearest design's parameters into that
+ * canvas, so the grid is a little denser than the tuned sizes. Prefer 20/32/64
+ * when the layout lets you choose.
  *
  * While idle (`listening`) the orb leisurely cycles through a few pleasant
  * effects (wave → globe → morph) every few seconds, crossfaded — a subtle
@@ -32,6 +36,7 @@ export function AgentAvatar({
 	size = 20,
 	seed,
 	signals,
+	preset: pinnedPreset,
 }: {
 	state?: OrbState;
 	/** Rendered box in px. Presets receive the number as-is (a literal union
@@ -43,6 +48,15 @@ export function AgentAvatar({
 	/** The shared presence contract. Presets that declare `renderSignals`
 	 *  (Aora) render from this instead of the compact OrbState. */
 	signals?: AgentSignals;
+	/** The face this call site draws, overriding the app-wide choice.
+	 *
+	 *  An identity that carries its own face (a bot's `avatar`) cannot use the
+	 *  global `musepi-gui-avatar` preference: that key is one person's taste
+	 *  for the assistant, and reading it here made every bot render the same
+	 *  shape no matter what its identity said. An unknown id falls back to the
+	 *  global preset, so a bot saved with a preset this build no longer ships
+	 *  keeps looking like everything else instead of turning into a blank box. */
+	preset?: string;
 }): ReactNode {
 	const [presetId, setPresetId] = useState(() => {
 		try {
@@ -86,17 +100,33 @@ export function AgentAvatar({
 		pokeTimer.current = window.setTimeout(() => setPoked(false), AVATAR_POKE_HOLD_MS);
 	};
 	const [cycleIndex, setCycleIndex] = useState(0);
-	let motionOff = false;
-	try {
-		motionOff = localStorage.getItem("musepi-gui-motion") === "off";
-	} catch {
-		// storage unavailable — keep cycling on
-	}
+	/** Whether the app's motion preference is off.
+	 *
+	 *  Read from `html.gui-motion-off`, not from localStorage: that class is
+	 *  the single place the preference is resolved (storage value plus the
+	 *  system's `prefers-reduced-motion`), and reading it here means a switch
+	 *  in 设置 → 外观 reaches every mounted avatar on the same paint. A
+	 *  one-time `localStorage.getItem` left the idle cycle running after the
+	 *  person turned motion off, and could not see the system preference at
+	 *  all. `MutationObserver` on the root attribute is what makes it live. */
+	const [motionOff, setMotionOff] = useState(false);
+	useEffect(() => {
+		const root = document.documentElement;
+		const read = (): void => setMotionOff(root.classList.contains("gui-motion-off"));
+		read();
+		const observer = new MutationObserver(read);
+		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+		return () => observer.disconnect();
+	}, []);
+	// An explicit face wins only when this build ships it; otherwise the global
+	// choice stands, so an identity written by a newer build still renders.
+	const resolvedPresetId = pinnedPreset && AVATAR_PRESETS.some(p => p.id === pinnedPreset) ? pinnedPreset : presetId;
+	const preset = avatarPreset(resolvedPresetId);
 	// Signal/state-bound presets opt out of the idle cycle: the pet's mood
 	// binding (THINKING_ORB_TO_SPRITE_MOOD in avatar-presets.tsx) and Aora's
 	// signal projection are authoritative — a scripted cycle would fake work
 	// states (searching/shaping) while the session is simply idle.
-	const cycling = state === "listening" && !motionOff && presetId !== "pet" && presetId !== "aora";
+	const cycling = state === "listening" && !motionOff && resolvedPresetId !== "pet" && resolvedPresetId !== "aora";
 	useEffect(() => {
 		if (!cycling) return;
 		let id = window.setInterval(() => setCycleIndex(i => (i + 1) % IDLE_CYCLE.length), CYCLE_MS);
@@ -112,7 +142,6 @@ export function AgentAvatar({
 			document.removeEventListener("visibilitychange", onVis);
 		};
 	}, [cycling]);
-	const preset = avatarPreset(presetId);
 	const active = cycling ? IDLE_CYCLE[cycleIndex % IDLE_CYCLE.length] : state;
 	// Signal-driven presets (Aora) render the richer contract when the call
 	// site has it; every other preset, and every legacy call site, keeps the

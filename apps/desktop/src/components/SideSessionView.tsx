@@ -312,6 +312,10 @@ function SideSessionBody({
 				<div ref={bodyRef} className="gui-side-session-body">
 					<Transcript
 						compact
+						/* A side session is opened from the workbench today, so it renders
+						 * the workbench lane; a bot-side session would need its own lane
+						 * here. */
+						lane="workbench"
 						entries={snap.entries}
 						stream={null}
 						streamDone={false}

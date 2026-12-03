@@ -127,7 +127,7 @@ describe("needs-me card", () => {
 		const approve = [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
 			button.textContent?.includes(t("settings.approve")),
 		);
-		expect(approve).toBeDefined();
+		expect(approve !== undefined).toBe(true);
 		await act(async () => {
 			approve?.click();
 			await Bun.sleep(20);
@@ -188,9 +188,9 @@ describe("needs-me card", () => {
 				],
 			},
 		});
-		expect(card.querySelector('[data-kind="question"]')).not.toBeNull();
+		expect(card.querySelector('[data-kind="question"]') !== null).toBe(true);
 		expect(card.textContent).toContain(t("general.needsMeAnswerInSession"));
-		expect(card.querySelector('[data-kind="question"] button')).toBeNull();
+		expect(card.querySelector('[data-kind="question"] button') === null).toBe(true);
 	});
 
 	it("sends a quick reply to the hovered session", async () => {
@@ -201,7 +201,7 @@ describe("needs-me card", () => {
 			onQuickReply: (sessionId, text) => sent.push({ sessionId, text }),
 		});
 		const input = card.querySelector<HTMLTextAreaElement>(".gui-needs-reply-input");
-		expect(input).not.toBeNull();
+		expect(input !== null).toBe(true);
 		await act(async () => {
 			if (!input) return;
 			// React 自己跟踪受控值,所以走它的 onChange prop 才是真的"用户输入"。

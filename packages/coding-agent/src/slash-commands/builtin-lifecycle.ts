@@ -5,6 +5,7 @@ import { prompt, setProjectDir } from "@musepi/pi-utils";
 import { applyProviderGlobalsFromSettings } from "../config/provider-globals";
 import { t } from "../i18n/index.js";
 import { memoryStatsUnavailableMessage, resolveMemoryBackend } from "../memory-backend";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import btwUserPrompt from "../prompts/system/btw-user.md" with { type: "text" };
 import { resolveToCwd } from "../render/path-utils";
 import type { FreshSessionResult } from "../session/agent-session";
@@ -424,7 +425,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 				case "view": {
 					const payload = await backend.buildDeveloperInstructions(
 						runtime.settings.getAgentDir(),
-						runtime.cwd,
+						memoryDirectoryFor(runtime.cwd, runtime.session?.getMemoryScope()),
 						runtime.settings,
 						runtime.session,
 					);

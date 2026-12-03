@@ -1,0 +1,292 @@
+/**
+ * 群聊（room）的身份与成员：`<agentDir>/groups/<id>/group.json`。
+ *
+ * 房间不是一种会话，而是**一组会话的共享时间线**：每个成员在自己的
+ * `bots/<botId>` 会话里跑，各自的人格、模型与工作目录互不影响；房间记录
+ * 的是「这条时间线上有谁、谁按什么规则回答」。
+ *
+ * 与 bot 身份同一种落盘形状（一个目录、一份 json、id 即目录名），因为两者
+ * 都是用户资产：手改、备份、跨机复制都要能直接搬。会话内容不在这里 —— 会话
+ * 头只带 `owner: { kind: "group", id }`，正文归会话存储。
+ */
+import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir, isEisdir, isEnoent, isEnotdir, removeSyncWithRetries } from "@musepi/pi-utils";
+
+/**
+ * 一条消息该由谁回答。
+ *
+ * 三种确定性规则和一种可插拔规则。`auto` 是唯一需要决策模型的分支：它问一个
+ * 外部决策服务「这条消息该由谁答」，拿不到答案时回落到 `fallbackBotId`
+ *（缺省是第一个成员）。其余三种不需要任何外部服务，因此在没有决策模型密钥
+ * 时群聊依然完整可用 —— 这是让 `auto` 可选的前提。
+ */
+export type GroupResponder =
+	| { kind: "member"; botId: string }
+	| { kind: "everyone" }
+	| { kind: "mentions" }
+	| { kind: "auto"; fallbackBotId?: string };
+
+/** 房间共享待办的一条。 */
+export interface GroupTodo {
+	id: string;
+	text: string;
+	done?: boolean;
+	/** 写入时刻，界面用它排序与显示。 */
+	createdAt: number;
+}
+
+export interface GroupIdentity {
+	id: string;
+	name: string;
+	/** 成员 bot id，顺序即界面上头像的顺序。至少一个。 */
+	memberIds: string[];
+	/** 缺席 = `{ kind: "member" }` 指向第一个成员，由 {@link responderOf} 解析。 */
+	responder?: GroupResponder;
+	/** 房间的共享说明：所有成员在房间里都能看到。 */
+	bulletin?: string;
+	/** 房间自己的工作目录；缺席 = 不设，成员各用自己的。 */
+	workspace?: string;
+	/**
+	 * 房间的共享待办。
+	 *
+	 * 一段房间里的待办属于**这个房间**，不属于某个成员：成员各自在自己会话里
+	 * 干活，只有房间的时间线是大家共用的。所以它跟着房间身份落盘（与 `bulletin`
+	 * 同一份文件、同一种整份替换写入），而不是塞进某个成员的工作目录。
+	 *
+	 * 顺序即写入顺序；把已完成的排到后面是界面的事，存下来的顺序不动，这样勾选
+	 * 一项不会把它挪到无法预期的位置。
+	 */
+	todos?: GroupTodo[];
+	pinned?: boolean;
+	/**
+	 * 从侧栏隐藏。
+	 *
+	 * 与 bot 的同名标记是同一条规则：身份与会话照旧保留，`group.list` 照常
+	 * 返回，搜索照常找得到（参考实现的原话是 “Search still finds it.”）。房间
+	 * 不设「主房间」，所以这里没有 bot 那条「主 bot 不能隐藏」的例外。
+	 */
+	hidden?: boolean;
+	/**
+	 * 两个 bot 之间的一对一私聊。
+	 *
+	 * 私聊不是一个新实体：它就是成员恰好两个的房间，只是路由固定、界面上单独
+	 * 归组。参考实现同样如此（`dm: true` 的房间），因为「两个人说话」和「几个
+	 * 人说话」在数据上是同一件事，分成两套会让任务、未读、归档各写一遍。
+	 */
+	dm?: boolean;
+}
+
+const GROUP_FILE = "group.json";
+
+/** 与 bot id 同一套目录名字符集：两者都可能被手改，判据不该有两份。 */
+const GROUP_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+export function isValidGroupId(id: string): boolean {
+	return GROUP_ID_PATTERN.test(id) && !id.startsWith(".");
+}
+
+export function invalidGroupIdMessage(id: string): string {
+	return `Invalid group id "${id}": use letters, digits, dot, dash and underscore, and do not start with a dot.`;
+}
+
+function assertGroupId(id: string): void {
+	if (!isValidGroupId(id)) throw new Error(invalidGroupIdMessage(id));
+}
+
+export function groupsDir(agentDir: string = getAgentDir()): string {
+	return join(agentDir, "groups");
+}
+
+function groupDir(id: string, agentDir: string): string {
+	assertGroupId(id);
+	return join(groupsDir(agentDir), id);
+}
+
+/**
+ * 房间实际使用的应答规则。
+ *
+ * 存下来的 `responder` 可能指向一个已经不在成员里的 bot（成员被删了），那种
+ * 值不能原样用 —— 它会变成一个永远没人回答的房间。解析在这里收口：指向房间
+ * 外的人就退回第一个成员，`auto` 的回落目标同理。
+ */
+/**
+ * 两个 bot 之间的私聊房间。
+ *
+ * 私聊里没有「谁回答」的问题：房间里只有对方，所以答案永远是它。这也意味着
+ * 私聊不需要任何路由规则、不需要决策服务，`responder` 存了也不会被用到。
+ */
+export function isDirectRoom(group: Pick<GroupIdentity, "dm" | "memberIds">): boolean {
+	return group.dm === true && group.memberIds.length === 2;
+}
+
+export function responderOf(group: GroupIdentity): GroupResponder {
+	const members = group.memberIds;
+	const stored = group.responder;
+	if (!stored) return members[0] ? { kind: "member", botId: members[0] } : { kind: "mentions" };
+	if (stored.kind === "everyone" || stored.kind === "mentions") return stored;
+	if (stored.kind === "member") {
+		return members.includes(stored.botId)
+			? stored
+			: members[0]
+				? { kind: "member", botId: members[0] }
+				: { kind: "mentions" };
+	}
+	// `auto`: the fallback must be a member, or it is the same broken pointer.
+	const fallback = stored.fallbackBotId;
+	return fallback && members.includes(fallback)
+		? stored
+		: members[0]
+			? { kind: "auto", fallbackBotId: members[0] }
+			: { kind: "mentions" };
+}
+
+/** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
+function pickGroup(group: GroupIdentity): GroupIdentity {
+	const picked: GroupIdentity = {
+		id: group.id,
+		name: group.name,
+		memberIds: [...group.memberIds],
+	};
+	if (group.responder) picked.responder = group.responder;
+	if (group.bulletin !== undefined) picked.bulletin = group.bulletin;
+	if (group.workspace !== undefined) picked.workspace = group.workspace;
+	if (group.todos !== undefined) picked.todos = group.todos.map(todo => ({ ...todo }));
+	if (group.pinned === true) picked.pinned = true;
+	if (group.hidden === true) picked.hidden = true;
+	if (group.dm === true) picked.dm = true;
+	return picked;
+}
+
+function readJsonObject(file: string): Record<string, unknown> | null {
+	let raw: string;
+	try {
+		raw = readFileSync(file, "utf8");
+	} catch (err) {
+		if (isEnoent(err) || isEisdir(err) || isEnotdir(err)) return null;
+		throw err;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+		? (parsed as Record<string, unknown>)
+		: null;
+}
+
+function responderFrom(value: unknown): GroupResponder | undefined {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+	const raw = value as { kind?: unknown; botId?: unknown; fallbackBotId?: unknown };
+	if (raw.kind === "everyone") return { kind: "everyone" };
+	if (raw.kind === "mentions") return { kind: "mentions" };
+	if (raw.kind === "member" && typeof raw.botId === "string") return { kind: "member", botId: raw.botId };
+	if (raw.kind === "auto") {
+		return typeof raw.fallbackBotId === "string"
+			? { kind: "auto", fallbackBotId: raw.fallbackBotId }
+			: { kind: "auto" };
+	}
+	return undefined;
+}
+
+/**
+ * 待办列表的解析。
+ *
+ * 一条坏记录不该让整份房间读不出来 —— 那会把房间从列表里抹掉，比丢一条待办
+ * 严重得多。所以逐条校验、只留形状对的：没有 id 或没有正文的不是一条待办。
+ */
+function todosFrom(value: unknown): GroupTodo[] {
+	if (!Array.isArray(value)) return [];
+	const todos: GroupTodo[] = [];
+	for (const raw of value) {
+		if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+		const entry = raw as { id?: unknown; text?: unknown; done?: unknown; createdAt?: unknown };
+		if (typeof entry.id !== "string" || !entry.id) continue;
+		if (typeof entry.text !== "string" || !entry.text) continue;
+		todos.push({
+			id: entry.id,
+			text: entry.text,
+			...(entry.done === true ? { done: true } : {}),
+			createdAt: typeof entry.createdAt === "number" ? entry.createdAt : 0,
+		});
+	}
+	return todos;
+}
+
+/** 解析出来的对象转成房间；缺 id/name，或成员列表不是字符串数组的 JSON 不是房间。 */
+function toGroup(value: Record<string, unknown>): GroupIdentity | null {
+	const { id, name, memberIds } = value;
+	if (typeof id !== "string" || typeof name !== "string") return null;
+	if (!Array.isArray(memberIds)) return null;
+	const members = memberIds.filter((entry): entry is string => typeof entry === "string");
+	if (members.length === 0) return null;
+	const group: GroupIdentity = { id, name, memberIds: members };
+	const responder = responderFrom(value.responder);
+	if (responder) group.responder = responder;
+	if (typeof value.bulletin === "string") group.bulletin = value.bulletin;
+	if (typeof value.workspace === "string") group.workspace = value.workspace;
+	const todos = todosFrom(value.todos);
+	if (todos.length > 0) group.todos = todos;
+	if (value.pinned === true) group.pinned = true;
+	if (value.hidden === true) group.hidden = true;
+	if (value.dm === true) group.dm = true;
+	return group;
+}
+
+export function readGroup(id: string, agentDir: string = getAgentDir()): GroupIdentity | null {
+	const parsed = readJsonObject(join(groupDir(id, agentDir), GROUP_FILE));
+	if (!parsed) return null;
+	const group = toGroup(parsed);
+	return group ? { ...group, id } : null;
+}
+
+/**
+ * 列出全部房间，按 id 排序。
+ *
+ * 只看目录、只收能读出来的身份：`groups/` 下混进的文件或半成品目录不该让列举失败。
+ * id 排序是稳定的，界面上的顺序由 `pinned` 与最近的会话活动决定，不靠目录顺序。
+ */
+export function listGroups(agentDir: string = getAgentDir()): GroupIdentity[] {
+	let entries: Dirent[];
+	try {
+		entries = readdirSync(groupsDir(agentDir), { withFileTypes: true });
+	} catch (err) {
+		if (isEnoent(err)) return [];
+		throw err;
+	}
+	const groups: GroupIdentity[] = [];
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		if (!isValidGroupId(entry.name)) continue;
+		const group = readGroup(entry.name, agentDir);
+		if (group) groups.push(group);
+	}
+	return groups.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** 写一个房间的身份。与 {@link writeBot} 一样是**整份替换**。 */
+export function writeGroup(group: GroupIdentity, agentDir: string = getAgentDir()): void {
+	const dir = groupDir(group.id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, GROUP_FILE), `${JSON.stringify(pickGroup(group), null, 2)}\n`, "utf8");
+}
+
+/** 删掉房间身份目录。房间本身的会话由 daemon 的删除路径负责。 */
+export function deleteGroup(id: string, agentDir: string = getAgentDir()): void {
+	removeSyncWithRetries(groupDir(id, agentDir));
+}
+
+/** 房间的默认工作目录：`<agentDir>/workspace/<groupId>`。
+ *
+ *  与 bot 的工作目录同一条规矩：共享时间线不能落在某个成员的身份目录里。 */
+export function groupWorkspaceDir(id: string, agentDir: string = getAgentDir()): string {
+	assertGroupId(id);
+	return join(agentDir, "workspace", id);
+}
+
+/** 房间是否存在，且它自己的目录可写。 */
+export function groupExists(id: string, agentDir: string = getAgentDir()): boolean {
+	return existsSync(groupDir(id, agentDir));
+}

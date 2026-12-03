@@ -30,7 +30,8 @@ import { AccentToggle } from "./AccentToggle";
 import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { phaseLabel } from "./phase-label";
-import { SessionsSheet } from "./SessionsSheet";
+import { type LaneIdentity, SessionsSheet } from "./SessionsSheet";
+import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
 
@@ -87,6 +88,9 @@ function nativeSessionPayload(sessions: readonly WorkspaceSessionInfo[], current
 			when: formatWhen(session.updatedAt),
 			current: session.id === currentId,
 			working: session.working === true,
+			// The lane travels with the row so the ArkTS sheet can group without
+			// repeating the owner rule; it is not a display string.
+			lane: laneOf(session),
 		})),
 	});
 }
@@ -176,6 +180,36 @@ export function HeaderBar({
 	// native shells, including when the workspace has no sessions yet.
 	const canSwitch = activePanel !== "settings" && sessions != null && (mobile || narrow || sessions.length > 0);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	/** The lane's identities, so the sheet can show a bot that has no session. */
+	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	// Read once per open of the sheet: the guest has no push channel for the
+	// lane, and this is cheap enough that a poll would be worse than a read.
+	useEffect(() => {
+		if (!sheetOpen) return;
+		let alive = true;
+		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
+			([bots, groups]) => {
+				if (!alive) return;
+				const list = (rows: unknown, kind: "bot" | "group"): LaneIdentity[] =>
+					Array.isArray(rows)
+						? (rows as Array<{ id?: unknown; name?: unknown; hidden?: unknown; dm?: unknown; color?: unknown }>)
+								.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
+								.map(row => ({
+									id: String(row.id),
+									name: String(row.name ?? row.id),
+									kind,
+									// The phone draws no orb, so the colour is the only
+									// thing that distinguishes one bot from another.
+									...(typeof row.color === "string" && row.color ? { color: row.color } : {}),
+								}))
+						: [];
+				setLaneIdentities([...list(bots, "bot"), ...list(groups, "group")]);
+			},
+		);
+		return () => {
+			alive = false;
+		};
+	}, [sheetOpen, client]);
 	// HarmonyOS draws the switcher natively (system sheet + List): the page
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
@@ -239,6 +273,24 @@ export function HeaderBar({
 	const togglePanel = (panel: GuestPanel): void => {
 		onSelectPanel(activePanel === panel ? null : panel);
 		setPanelMenuOpen(false);
+	};
+
+	/**
+	 * The menu without entries that would open an empty pane.
+	 *
+	 * `dock` renders `panel.tab.dock` through the compat slot host, which returns
+	 * null when no extension has contributed to that slot — so on a stock
+	 * install the item opened a blank screen. Measured on a phone: `panelCount`
+	 * 0 for that entry while every other panel had one child. A menu entry that
+	 * does nothing is worse than a missing one, so a group is dropped when
+	 * nothing in it survives.
+	 */
+	const visiblePanelGroups = (): typeof PANEL_MENU_GROUPS => {
+		const host = (globalThis as { MusePiCompatHost?: { getForSlot(slot: string): unknown[] } }).MusePiCompatHost;
+		const hasSlot = (slot: string): boolean => (host?.getForSlot(slot) ?? []).length > 0;
+		return PANEL_MENU_GROUPS.map(group =>
+			group.filter(entry => (entry.panel === "dock" ? hasSlot("panel.tab.dock") : true)),
+		).filter(group => group.length > 0);
 	};
 
 	return (
@@ -344,7 +396,7 @@ export function HeaderBar({
 										aria-label={t("general.panels")}
 									>
 										<div className="sh-switcher-title">{t("general.panels")}</div>
-										{PANEL_MENU_GROUPS.map((group, groupIndex) => (
+										{visiblePanelGroups().map((group, groupIndex) => (
 											<div
 												key={groupIndex}
 												className={
@@ -494,6 +546,67 @@ export function HeaderBar({
 					onOpenHosts={() => {
 						setSheetOpen(false);
 						setHostManagerOpen(true);
+					}}
+					laneIdentities={laneIdentities}
+					onOpenBot={botId => {
+						setSheetOpen(false);
+						void client.rpc<{ sessionId?: string }>("bot.open", { botId }).then(res => {
+							if (res?.sessionId) onSelectSession(res.sessionId);
+						});
+					}}
+					onOpenGroup={groupId => {
+						setSheetOpen(false);
+						void client.rpc<{ sessionId?: string }>("group.open", { groupId }).then(res => {
+							if (res?.sessionId) onSelectSession(res.sessionId);
+						});
+					}}
+					onCreateBot={name => {
+						setSheetOpen(false);
+						// The daemon's own id grammar decides the id, but a guest needs
+						// one to send, so it is slugged here from the same name the
+						// desktop would have used.
+						const id =
+							name
+								.toLowerCase()
+								.replace(/[^a-z0-9._-]+/g, "-")
+								.replace(/^[.-]+|-+$/g, "")
+								.slice(0, 40) || "bot";
+						void client
+							.rpc<{ id?: string }>("bot.upsert", { id, name })
+							.then(res => {
+								const botId = res?.id ?? id;
+								return client.rpc<{ sessionId?: string }>("bot.open", { botId });
+							})
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {});
+					}}
+					onDeleteBot={botId => {
+						// The list is re-read on the next open, so the row leaves by
+						// itself; a daemon refusal (a running turn) leaves it in place.
+						void client.rpc("bot.delete", { botId }).catch(() => {});
+					}}
+					onDeleteGroup={groupId => {
+						void client.rpc("group.delete", { groupId }).catch(() => {});
+					}}
+					onCreateGroup={(name, memberIds) => {
+						setSheetOpen(false);
+						// The daemon validates the member list (two at minimum, and a
+						// room needs real bots), so this only names it and opens it.
+						const id =
+							name
+								.toLowerCase()
+								.replace(/[^a-z0-9._-]+/g, "-")
+								.replace(/^[.-]+|-+$/g, "")
+								.slice(0, 40) || "room";
+						void client
+							.rpc("group.upsert", { id, name, memberIds })
+							.then(() => client.rpc<{ sessionId?: string }>("group.open", { groupId: id }))
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {});
 					}}
 				/>
 			)}

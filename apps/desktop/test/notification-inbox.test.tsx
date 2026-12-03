@@ -11,6 +11,7 @@ import {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { INSERT_TEXT_EVENT } from "../src/lib/composer-prefill";
+import { OPEN_NOTIFICATION_SESSION_EVENT } from "../src/lib/notification-nav";
 import NotificationInbox from "../src/plugins/notification-center/page";
 
 let host: HTMLDivElement;
@@ -93,8 +94,10 @@ describe("NotificationInbox", () => {
 		await render();
 		// A page is visited; reading is per row, as in the bell.
 		expect(unreadNotificationHistoryCount()).toBe(3);
-		expect(statLabels()).toEqual(["Total", "Unread", "Error", "Warning", "Info"]);
-		expect(statValues()).toEqual(["3", "3", "1", "1", "1"]);
+		// The summary counts by ORIGIN, not severity: "what has been talking to
+		// me" is the question a reader has looking at a long history.
+		expect(statLabels()).toEqual(["Total", "Unread", "Session"]);
+		expect(statValues()).toEqual(["3", "3", "3"]);
 	});
 
 	test("searches title, message and details", async () => {
@@ -207,16 +210,18 @@ describe("NotificationInbox", () => {
 			Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip")).find(
 				node => node.textContent === label,
 			)!;
-		// One chip per kind present, plus "All", which starts pressed.
-		expect(document.querySelectorAll(".gui-notification-filter-chip").length).toBe(3);
+		// One chip per ORIGIN present, plus "All", which starts pressed. The three
+		// notes below come from one origin (a session) and differ only in
+		// severity, so there is one chip besides All.
+		expect(document.querySelectorAll(".gui-notification-filter-chip").length).toBe(2);
 		expect(chip("All").getAttribute("aria-pressed")).toBe("true");
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
-		await act(async () => chip("Error").click());
+		await act(async () => chip("Session").click());
 		await settle();
-		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(1);
-		expect(chip("Error").getAttribute("aria-pressed")).toBe("true");
+		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
+		expect(chip("Session").getAttribute("aria-pressed")).toBe("true");
 		// Pressing the active chip again releases it, so a filter is never a trap.
-		await act(async () => chip("Error").click());
+		await act(async () => chip("Session").click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(3);
 	});
@@ -234,6 +239,40 @@ describe("NotificationInbox", () => {
 		await settle();
 		expect(listNotificationHistory().length).toBe(0);
 		expect(document.querySelectorAll(".gui-notification-row-open").length).toBe(0);
+	});
+
+	test("the detail offers a jump to the conversation that raised the note", async () => {
+		await act(async () => {
+			record(1, { kind: "error", message: "boom", sessionId: "session-abc" } as never);
+		});
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const jump = document.querySelector<HTMLButtonElement>(".gui-notification-detail-jump");
+		expect(jump !== null).toBe(true);
+		const opened: string[] = [];
+		const listener = (event: Event): void => {
+			const id = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+			if (id) opened.push(id);
+		};
+		window.addEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		try {
+			await act(async () => jump!.click());
+			await settle();
+		} finally {
+			window.removeEventListener(OPEN_NOTIFICATION_SESSION_EVENT, listener);
+		}
+		expect(opened).toEqual(["session-abc"]);
+	});
+
+	test("no jump is offered when the note names no conversation", async () => {
+		await act(async () => record(1, { kind: "info", message: "FYI" }));
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		// A button that lands on whichever chat happens to be open looks like it
+		// worked; absent is the honest state.
+		expect(document.querySelector(".gui-notification-detail-jump") === null).toBe(true);
 	});
 
 	test("the detail's hand-off asks the shell for the chat and stages the prompt", async () => {
@@ -265,5 +304,89 @@ describe("NotificationInbox", () => {
 		expect(backs).toBe(1);
 		expect(delivered).toHaveLength(1);
 		expect(delivered[0]).toContain("Reload failed");
+	});
+});
+
+describe("a scheduled run in the inbox", () => {
+	test("is counted and shown under the scheduled-task origin", async () => {
+		// The complaint this pins: a routine's result used to arrive as an "app"
+		// completion, so the inbox had no origin for it and the row read as a
+		// generic notice rather than "the morning check said this".
+		await act(async () => {
+			record(1, {
+				kind: "success",
+				title: "Morning queue check",
+				message: "queue is empty",
+				origin: "cron",
+				group: "cron:task-1",
+			});
+		});
+		await render();
+		expect(statLabels()).toContain("Scheduled task");
+		const rows = document.querySelectorAll(".gui-notification-row-open");
+		expect(rows[0]?.textContent).toContain("Morning queue check");
+		expect(rows[0]?.textContent).toContain("queue is empty");
+	});
+});
+
+describe("a scheduled run's detail", () => {
+	test("offers the task center on the routine it came from", async () => {
+		// The note names a task, not just a conversation: the schedule, its next
+		// run and its history live in the task center, and one occurrence's
+		// conversation is not the whole of it.
+		await act(async () => {
+			record(1, {
+				kind: "success",
+				title: "Morning queue check",
+				message: "queue is empty",
+				origin: "cron",
+				meta: { taskId: "task-1" },
+			});
+		});
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-detail-jump"));
+		const openTask = buttons.find(node => node.textContent?.includes("Task Center"));
+		expect(openTask !== undefined).toBe(true);
+		const opened: string[] = [];
+		const listener = (event: Event): void => {
+			const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+			if (id) opened.push(id);
+		};
+		window.addEventListener("musepi-open-scheduled-task", listener);
+		try {
+			await act(async () => openTask!.click());
+			await settle();
+		} finally {
+			window.removeEventListener("musepi-open-scheduled-task", listener);
+		}
+		expect(opened).toEqual(["task-1"]);
+	});
+
+	test("offers no task button for a note that names none", async () => {
+		await act(async () => record(1, { kind: "error", message: "boom" }));
+		await render();
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-notification-detail-jump"));
+		expect(buttons.some(node => node.textContent?.includes("Task Center"))).toBe(false);
+	});
+});
+
+describe("a long body", () => {
+	test("is excerpted in the row and whole in the detail", async () => {
+		// A routine's answer can be a whole report. The row is a line, so it shows
+		// an excerpt; the detail is where the rest is read, and it must not be the
+		// excerpt that is stored.
+		const long = "finding: ".repeat(150);
+		await act(async () => record(1, { message: long }));
+		await render();
+		const row = document.querySelector(".gui-notification-message");
+		expect(row?.textContent?.length ?? 0).toBeLessThan(300);
+		expect(row?.textContent?.endsWith("…")).toBe(true);
+		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
+		await settle();
+		expect(document.querySelector(".gui-notification-detail-message")?.textContent).toBe(long);
 	});
 });

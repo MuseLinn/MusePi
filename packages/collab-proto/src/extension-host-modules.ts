@@ -31,6 +31,13 @@ export const EXTENSION_HOST_MODULES = [
 	{ key: "prompt-dialog", path: "lib/prompt-dialog" },
 	{ key: "managed-browser-host", path: "lib/managed-browser-host" },
 	{ key: "action-toast", path: "lib/action-toast" },
+	/** The preload bridge. A compiled panel that opens a native picker must use
+	 *  the shell's one Electron API object, not a bundled copy that assumes a
+	 *  different preload surface. */
+	{ key: "electron", path: "lib/electron" },
+	/** The motion preference: the shell, the companion window and every avatar
+	 *  resolve it, and a settings toggle has to reach all three at once. */
+	{ key: "motion-pref", path: "lib/motion-pref" },
 	{ key: "file-workspace", path: "lib/file-workspace" },
 	{ key: "floating-menu", path: "lib/use-floating-menu" },
 	{ key: "update-ux", path: "lib/update-ux" },
@@ -40,6 +47,35 @@ export const EXTENSION_HOST_MODULES = [
 	 *  host must render the SAME component module (one copy of its hooks and
 	 *  state wiring), and the artifact must not re-bundle it. */
 	{ key: "composer", path: "components/Composer" },
+	/** Identity avatars: a compiled panel shows the same face the shell does,
+	 *  seeded the same way, instead of bundling a second generator. */
+	{ key: "avatars", path: "components/avatar-presets" },
+	/** The state-aware avatar: a panel that draws an agent's face needs the same
+	 *  component the chat uses, or a bot's expression in the lane would not
+	 *  follow its state in the conversation. */
+	{ key: "agent-avatar", path: "components/AgentAvatar" },
+	/** The presence contract those avatars read. `AgentSignals` is the one
+	 *  vocabulary every renderer projects from, so a lane deriving it must bind
+	 *  this module rather than carry a second copy of the same projection —
+	 *  two copies would be two answers to "what does `tool` mean". */
+	{ key: "agent-signals", path: "lib/agent-signals" },
+	/** How an identity's `avatar` string resolves to a face. The lane, the room
+	 *  capsule and the settings preview all draw the same bot, so they must all
+	 *  read the one grammar; a bundled copy per surface would let a bot look
+	 *  like two different bots on two screens. */
+	{ key: "bot-face", path: "lib/bot-face" },
+	/** Bot identity import/export grammar: the lane, the first-run page and the
+	 *  settings dialog all read files through it, and a bundled copy per surface
+	 *  would let one entry point accept a file another rejects. */
+	{ key: "bot-identity", path: "lib/bot-identity" },
+	/** Shared-element transitions: a compiled panel that morphs an element must
+	 *  run through the shell's one suppression and lifecycle helper, not a
+	 *  bundled copy that fights it. */
+	{ key: "view-transition", path: "lib/view-transition" },
+	/** The modal dialog shell: six plugins import it, and its focus trap reads
+	 *  ONE `useModalFocus` stack — a bundled copy per plugin gave each its own
+	 *  idea of which dialog is on top, so Escape closed the wrong one. */
+	{ key: "dialog-frame", path: "components/DialogFrame" },
 	{ key: "monaco-runtime", path: "lib/monaco-runtime" },
 	{ key: "monaco-lsp", path: "lib/monaco-lsp" },
 	{ key: "voice", path: "lib/voice" },

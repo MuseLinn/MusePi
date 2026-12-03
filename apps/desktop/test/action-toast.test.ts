@@ -6,6 +6,7 @@ import {
 	dismissActionToast,
 	getToasts,
 	pushActionToast,
+	ttlFor,
 	WARNING_TOAST_TTL_MS,
 } from "@musepi/client-core/src/lib/action-toast";
 import { act, createElement } from "react";
@@ -212,9 +213,12 @@ describe("ActionToastStack", () => {
 			}),
 		);
 		const toast = toastElement();
-		expect(toast.querySelector(".gui-action-toast-title")?.textContent).toBe("保存失败");
-		expect(toast.querySelector(".gui-action-toast-msg")?.textContent).toBe("请检查文件权限后重试");
-		expect(toast.querySelector(".gui-action-toast-details")?.textContent).toBe("EPERM: operation not permitted");
+		// The live card wears the SAME face as a note in the bell: headline over
+		// body, in the shared `.gui-notification-face` row.
+		expect(toast.querySelector(".gui-notification-face") !== null).toBe(true);
+		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("保存失败");
+		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("请检查文件权限后重试");
+		expect(toast.querySelector(".gui-notification-details-line")?.textContent).toBe("EPERM: operation not permitted");
 
 		advance(WARNING_TOAST_TTL_MS);
 		expect(activeCount()).toBe(0);
@@ -228,11 +232,21 @@ describe("ActionToastStack", () => {
 			pushActionToast({ message: "three", dedupeKey: "3" });
 			pushActionToast({ message: "four", dedupeKey: "4" });
 		});
-		const texts = rows().map(row => row.querySelector(".gui-action-toast-msg")?.textContent);
+		const texts = rows().map(row => row.querySelector(".gui-notification-message")?.textContent);
 		expect(texts).toHaveLength(3);
 		expect(texts).toContain("two");
 		expect(texts).toContain("three");
 		expect(texts).toContain("four");
+	});
+
+	test("a message-only toast still reads as a headline plus a body", () => {
+		mountStack();
+		act(() => pushActionToast({ kind: "info", message: "Dictation is off" }));
+		const toast = toastElement();
+		// Without a producer title the KIND becomes the headline, so a live card
+		// never shows a single lonely line — the same rule the history list uses.
+		expect(toast.querySelector(".gui-notification-title")?.textContent).toBe("Info");
+		expect(toast.querySelector(".gui-notification-message")?.textContent).toBe("Dictation is off");
 	});
 
 	test("a dismissed row stays visible through its exit, then unmounts", () => {
@@ -241,7 +255,7 @@ describe("ActionToastStack", () => {
 		act(() => void pushActionToast({ message: "bye" }));
 		closeFirst();
 		expect(rows()).toHaveLength(1);
-		advance(179);
+		advance(239);
 		expect(rows()).toHaveLength(1);
 		advance(1);
 		expect(rows()).toHaveLength(0);
@@ -258,7 +272,9 @@ describe("ActionToastStack", () => {
 		expect(cancelled).toBe(1);
 		expect(activeCount()).toBe(0);
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(0);
 	});
 
@@ -287,7 +303,9 @@ describe("ActionToastStack", () => {
 		closeFirst();
 		act(() => void pushActionToast({ message: "已归档会话" }));
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(1);
 	});
 
@@ -299,7 +317,9 @@ describe("ActionToastStack", () => {
 		act(() => void pushActionToast({ message: "已归档会话" }));
 		closeFirst();
 		expect(rows()).toHaveLength(1);
-		advance(180);
+		// The exit keyframe is 240ms (a card flies to the bell, which takes longer
+		// than a fade); the row stays mounted for exactly that long.
+		advance(240);
 		expect(rows()).toHaveLength(0);
 	});
 
@@ -310,9 +330,116 @@ describe("ActionToastStack", () => {
 		expect(stack.getAttribute("aria-live")).toBe("polite");
 
 		act(() => void pushActionToast({ message: "info" }));
-		expect(toastElement().getAttribute("role")).toBeNull();
+		expect(toastElement().getAttribute("role") === null).toBe(true);
 		act(() => void pushActionToast({ kind: "error", message: "bad" }));
 		const error = document.querySelector(".gui-action-toast--error") as HTMLElement;
 		expect(error.getAttribute("role")).toBe("alert");
+	});
+});
+
+describe("the deck's shape", () => {
+	test("a collapsed deck scales the cards behind the head instead of faking edges", () => {
+		// KiroCrew's deck is the CARDS themselves shrunk about the top centre
+		// (scale 1 / .98 / .96 at 0 / 4 / 8px); the old one drew two 10px stripes
+		// below the head, which is a decoration rather than a card the user can
+		// watch expand.
+		mountStack();
+		act(() => void pushActionToast({ message: "first" }));
+		act(() => void pushActionToast({ message: "second" }));
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		expect(stack.dataset.deck).toBe("true");
+		const cards = [...document.querySelectorAll<HTMLElement>(".gui-action-toast")];
+		// Oldest first in the DOM; the deck index counts from the head.
+		expect(cards.map(card => card.dataset.stackIndex)).toEqual(["1", "0"]);
+		// Every card stays a card: the deck is expressed by scale/translate, which
+		// only CSS can apply, so what a DOM test can pin is that each row is still
+		// its own element with its own box rather than a 10px stripe.
+		expect(cards.every(card => card.querySelector(".gui-notification-face") !== null)).toBe(true);
+	});
+
+	test("hovering expands the deck back to full cards", () => {
+		mountStack();
+		act(() => void pushActionToast({ message: "first" }));
+		act(() => void pushActionToast({ message: "second" }));
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		act(() => {
+			// React maps onMouseEnter onto the delegated `mouseover`, so that is
+			// the event the handler actually listens for.
+			stack.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck") === null).toBe(true);
+	});
+});
+
+describe("a live card is the note", () => {
+	test("pressing its face asks the bell to show that note", () => {
+		// The two surfaces were two systems partly because a card could only be
+		// dismissed: it had no way to become the note in the list. The card and the
+		// row share an id, so the card names the note and the bell opens on it.
+		mountStack();
+		act(() => void pushActionToast({ kind: "error", title: "Reload failed", message: "boom" }));
+		const card = toastElement();
+		const id = Number(card.dataset.toastId);
+		const opened: number[] = [];
+		const listener = (event: Event): void => {
+			const value = (event as CustomEvent<{ id?: number }>).detail?.id;
+			if (typeof value === "number") opened.push(value);
+		};
+		window.addEventListener("musepi-open-notification-note", listener);
+		try {
+			act(() => card.querySelector<HTMLButtonElement>(".gui-notification-face--live")?.click());
+		} finally {
+			window.removeEventListener("musepi-open-notification-note", listener);
+		}
+		expect(opened).toHaveLength(1);
+		expect(Number.isFinite(opened[0])).toBe(true);
+		expect(opened[0]).toBe(id);
+	});
+});
+
+describe("the deck and the sheet", () => {
+	test("no cards while the bell is open — the list is showing the same notes", () => {
+		// The reference retires pending banners the moment its popover opens, and
+		// for the same reason: two copies of one note on screen at once.
+		mountStack();
+		act(() => void pushActionToast({ message: "live" }));
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: true } }));
+		});
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(0);
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: false } }));
+		});
+		// Closing brings the still-live note back rather than dropping it.
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+	});
+});
+
+describe("urgency", () => {
+	test("a critical note never counts down", () => {
+		// The reference keeps critical notes out of its auto-hide sweep: the two
+		// axes exist so "needs the user" can outrank "is a warning".
+		expect(ttlFor("info", "critical")).toBe(Number.POSITIVE_INFINITY);
+		expect(ttlFor("warning", "critical")).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	test("a passive note takes the plain lifetime, whatever its severity", () => {
+		// It landed in the list and needs no attention, so a warning's extra
+		// reading time would be time nobody spends on it.
+		expect(ttlFor("warning", "passive")).toBe(ACTION_TOAST_TTL_MS);
+	});
+
+	test("severity still decides the ordinary case", () => {
+		expect(ttlFor("warning")).toBe(WARNING_TOAST_TTL_MS);
+		expect(ttlFor("info")).toBe(ACTION_TOAST_TTL_MS);
+		expect(ttlFor("error")).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	test("a card that never expires shows no countdown ring", () => {
+		mountStack();
+		act(() => void pushActionToast({ kind: "warning", message: "pinned", priority: "critical" }));
+		expect(toastElement().querySelector(".gui-toast-ring") === null).toBe(true);
+		expect(toastElement().dataset.priority).toBe("critical");
 	});
 });

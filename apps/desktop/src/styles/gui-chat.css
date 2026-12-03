@@ -8941,3 +8941,69 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 		animation: none;
 	}
 }
+
+/* ── Message layout: bubble vs flat ─────────────────────────────────────
+ * The layout travels on the transcript ROOT as data attributes, not as a
+ * prop on every row: the rows are memoized and virtualized, and a width
+ * change should restyle the column rather than remount forty message
+ * bodies. A bot or room conversation starts on bubble, where several
+ * voices need their own shape to be told apart. */
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-body {
+	/* The bubble is the body, so the width cap sits on the message itself and
+	 * the avatar column keeps its own track. */
+	max-width: calc(var(--message-w, 78) * 1%);
+}
+
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+/* A user's own line is ALWAYS a bubble, in both layouts.
+ *
+ * The layout setting is about how the MODEL's reply is drawn — that is the
+ * part whose shape is a reading preference. What the person typed is theirs,
+ * and it reads as one line of speech in either mode; making it flip to flat
+ * text would change their own message's identity when they only meant to
+ * re-space the answers. */
+.gui-transcript .tr-root .tr-row--user .tr-body {
+	/* `--message-w` is the one width variable the transcript actually sets
+	 * (data attributes cannot be read by `calc`, so Transcript writes it as a
+	 * custom property on the root). This rule used to read `--message-w-user`,
+	 * which nothing ever set: the user's bubble was pinned at the 78% fallback
+	 * whatever the slider said. */
+	max-width: calc(var(--message-w, 78) * 1%);
+	/* The user row's body is a GRID ITEM in column 1, and a `max-width` smaller
+	 * than that track leaves it sitting at the track's START — the bubble then
+	 * floats with a hole of empty track to its right (the reported "big blank
+	 * area beside my message"). `justify-self` moves the BOX, which is what
+	 * right-aligns a bubble whose width is capped; the inner flex's
+	 * `align-items: flex-end` only orders rows within that box. */
+	justify-self: end;
+}
+
+.gui-transcript .tr-root .tr-row--user .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+}
+
+/* Flat: only the MODEL's text runs the column at its own width with no
+ * surface. Setting the cap here (rather than only in bubble) is what makes
+ * the two layouts genuinely different lengths instead of merely different
+ * corners. */
+.gui-transcript .tr-root[data-message-layout="flat"] .tr-row--assistant .tr-body {
+	max-width: calc(var(--message-w, 88) * 1%);
+}
+
+/* ── Thinking visibility ────────────────────────────────────────────────
+ * `chat.showThinking` reaches the transcript as a data attribute on the root,
+ * the same carrier the layout uses: the thinking rows are mounted per entry
+ * and memoized, so deciding visibility here keeps one rule for every lane and
+ * costs no re-render. Hidden means absent, not collapsed — a collapsed row
+ * still tells the reader a thought happened, which is what the setting is for
+ * turning off. */
+.gui-transcript .tr-root[data-show-thinking="false"] .tr-think {
+	display: none;
+}

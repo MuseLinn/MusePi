@@ -7,6 +7,7 @@ import {
 	SURFACE_HIDDEN_KEY,
 	SURFACE_WIDTH_KEY,
 	SURFACE_WIDTHS_KEY,
+	SURFACES,
 	type SurfaceDescriptor,
 	surfaceById,
 	surfaceRequiresSession,
@@ -109,6 +110,34 @@ describe("hidden surfaces", () => {
 		expect(readHiddenSurfaces()).toEqual(["git"]);
 		localStorage.setItem(SURFACE_HIDDEN_KEY, "{nope");
 		expect(readHiddenSurfaces()).toEqual([]);
+	});
+});
+
+describe("surfaceVisible in the bot lane", () => {
+	const find = (id: string) => SURFACES.find(surface => surface.id === id)!;
+
+	it("hides the workspace-shaped panes in a bot or room conversation", () => {
+		// A bot has no project workspace, so a git or diff pane would open onto
+		// nothing that could be read.
+		// `pr` and `diff` were folded into the one git pane, so the registry only
+		// carries those ids as sub-tabs now.
+		for (const id of ["git", "trajectory"]) {
+			expect(surfaceVisible(find(id), { rpc: null, sessionId: "s", lane: "bot" })).toBe(false);
+		}
+	});
+
+	it("leaves the conversation-shaped panes alone", () => {
+		// Files, notes and the browser are still meaningful in a bot's folder.
+		for (const id of ["files", "notes", "browser", "agents"]) {
+			expect(surfaceVisible(find(id), { rpc: null, sessionId: "s", lane: "bot" })).toBe(true);
+		}
+	});
+
+	it("changes nothing for a workbench session", () => {
+		expect(surfaceVisible(find("git"), { rpc: null, sessionId: "s", lane: "workbench" })).toBe(true);
+		// No lane recorded (an older caller) keeps the old behaviour rather than
+		// silently hiding panes.
+		expect(surfaceVisible(find("git"), { rpc: null, sessionId: "s" })).toBe(true);
 	});
 });
 

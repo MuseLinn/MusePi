@@ -48,6 +48,7 @@ import {
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
 } from "./lib/companion";
+import { motionIsOff, rootMotionIsOff } from "./lib/motion-pref";
 import { useScrollShadow } from "./lib/use-scroll-shadow";
 
 interface CompanionBubblesBridge {
@@ -488,11 +489,13 @@ export function CompanionBubbles(): ReactNode {
 		const doc = document.documentElement;
 		const applyScheme = (): void => {
 			let pref: "system" | "light" | "dark" = "system";
-			let motionOff = false;
+			// Off if EITHER the shared preference says so or the root already
+			// carries the class: the class is what every stylesheet gates on, so
+			// following it cannot drift from what is on screen.
+			const motionOff = rootMotionIsOff() || motionIsOff();
 			try {
 				const v = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const);
 				if (v !== null) pref = v;
-				motionOff = localStorage.getItem("musepi-gui-motion") === "off";
 			} catch {
 				/* storage unavailable — follow the system */
 			}
@@ -957,13 +960,21 @@ export function CompanionBubbles(): ReactNode {
 					>
 						<MorphIcon icon={X} size={12} />
 					</button>
+					{/* The same ladder a note row uses: headline, ONE line of body,
+					 *  and the quiet line under it. `statusText` used to share the
+					 *  body's weight with the reply preview, so a finished card read
+					 *  as two competing paragraphs ("Completed just now" over the
+					 *  actual reply) when the reader only needs to know what the
+					 *  session said. The preview IS the body; the status becomes the
+					 *  metadata line. A card with no preview keeps its status as the
+					 *  body, because then there is nothing better to show. */}
 					<div className="pet-bubble__body">
 						<div className="pet-bubble__title">{c.title}</div>
-						<div className="pet-bubble__status">
+						<div className="pet-bubble__preview">
 							{c.phase === "error" && <span className="pet-bubble__flag">❗</span>}
-							{c.statusText}
+							{c.replyPreview || c.statusText}
 						</div>
-						{c.replyPreview && <div className="pet-bubble__preview">{c.replyPreview}</div>}
+						{c.replyPreview && <div className="pet-bubble__status">{c.statusText}</div>}
 					</div>
 					{/* Phase-scoped quick actions (kimi-work parity): working
 					 * cards get 💬 回复 + ■ 停止 (hover); finished cards get 💬 +

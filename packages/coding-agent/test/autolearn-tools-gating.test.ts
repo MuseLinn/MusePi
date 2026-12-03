@@ -274,8 +274,10 @@ describe("learn execute", () => {
 			context: "from review",
 		});
 
+		// LearnTool defaults a Hindsight lesson to project scope unless the
+		// caller explicitly asks for global (`params.scope === "global"`).
 		expect(queued).toEqual([
-			{ id: "hindsight-1", items: [{ content: "Queue this lesson.", context: "from review", scope: undefined }] },
+			{ id: "hindsight-1", items: [{ content: "Queue this lesson.", context: "from review", scope: "project" }] },
 		]);
 		expect(result.content[0]).toEqual({ type: "text", text: "Lesson queued for retention." });
 	});

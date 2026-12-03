@@ -609,6 +609,7 @@ export const settings = {
 	"settings.mobile.copyDiagnostics": "Copy diagnostics",
 	"settings.mobile.diagnosticsCopied": "Copied",
 	"settings.mobileRemoteControl": "Remote access",
+	"settings.connectPhone": "Connect phone",
 	"settings.shareLink": "Phones and browsers",
 	"settings.shareCurrentSession": "Share current session",
 	"settings.remoteAccessModel":
@@ -1192,6 +1193,10 @@ export const settings = {
 	"settings.scheduledCronExMonth1": "First day of every month",
 	"settings.scheduledModel": "Model",
 	"settings.scheduledModelDefault": "Default",
+	"settings.scheduledTarget": "Results go to",
+	"settings.scheduledTargetOnce": "One conversation, reused",
+	"settings.scheduledTargetNew": "A fresh conversation each run",
+	"settings.scheduledTargetSession": "This conversation",
 	"settings.scheduledThinking": "Thinking level",
 	"settings.scheduledThinkingDefault": "Default",
 	"settings.scheduledThinkingLow": "Low",
@@ -1199,6 +1204,8 @@ export const settings = {
 	"settings.scheduledThinkingHigh": "High",
 	"settings.scheduledTimezone": "Timezone",
 	"settings.scheduledEnabled": "Enabled",
+	"settings.scheduledSilent": "Silent",
+	"settings.scheduledSilentHint": "The task still runs; it just does not announce",
 	"settings.scheduledFilterAll": "All",
 	"settings.scheduledFilterStatus": "Status",
 	"settings.scheduledNoMatches": "No matching tasks",
@@ -1260,6 +1267,7 @@ export const settings = {
 	"settings.scheduledDateFull": "{month}/{day}/{year}",
 	"settings.scheduledNextRun": "{month}/{day} {time}",
 	"settings.scheduledLastError": "Last error",
+	"settings.scheduledLastResult": "Last result",
 	"settings.taskRunHistory": "Run history",
 	"settings.scheduledTzLocal": "Host timezone",
 	"settings.scheduledTasks": "Task Center",
@@ -2312,6 +2320,9 @@ export const settings = {
 	"settings.notificationEventErrorDesc": "The agent or a tool reports an error",
 	"settings.notificationEventQuestion": "Agent asks",
 	"settings.notificationEventQuestionDesc": "The agent needs your answer or approval",
+	"settings.notificationEventCron": "Scheduled tasks",
+	"settings.notificationEventCronDesc":
+		"A task center routine finished a run; the title is the task's name and the body is what it last said",
 	"settings.notificationTemplates": "Notification templates",
 	"settings.editNotificationTemplates": "Customize templates",
 	"settings.hideNotificationTemplates": "Hide templates",
@@ -4576,6 +4587,16 @@ export const settings = {
 	"Enable Git Integration": "Enable Git Integration",
 	"Enable OpenRouter's web-search plugin": "Enable OpenRouter's web-search plugin",
 	"Enable Prewalk": "Enable Prewalk",
+	Groups: "Groups",
+	"Hide Tool Activity in Bot Chats": "Hide Tool Activity in Bot Chats",
+	"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.":
+		"A bot conversation reads as a chat, so its steps are hidden by default. Show them to follow what the bot did; a failed call is always shown either way.",
+	"Room decision model": "Room decision model",
+	"Room decision endpoint": "Room decision endpoint",
+	"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.":
+		"Model that picks which bot answers in a room set to 'auto'. Empty uses the decider endpoint from MUSEPI_DECIDER_URL; a model here runs through the normal provider stack, so a room can decide with any model the app can already talk to.",
+	"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.":
+		"Optional gateway speaking JEV /systemone or OpenAI /decisions. Its key is read from MUSEPI_DECIDER_KEY, because a credential does not belong in a plain-text settings file. Leave empty to decide with the model above instead — the deterministic rules (mention, everyone, a fixed bot) never need either.",
 	"Enable async bash commands and background task execution":
 		"Enable async bash commands and background task execution",
 	"Enable automatic stream loop detection for model reasoning and prose":
@@ -7705,4 +7726,25 @@ export const settings = {
 	"settings.connectionLoopbackPlaceholder": "ws://127.0.0.1:{port}",
 	"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.":
 		"Use larger context windows where supported; may incur premium pricing. Off keeps default or standard-pricing windows.",
+	"Message layout": "Message layout",
+	"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.":
+		"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
+	"Bubble width": "Bubble width",
+	"How much of the column a bubble may take, in percent.": "How much of the column a bubble may take, in percent.",
+	"Text width": "Text width",
+	"How much of the column flat text may take, in percent. Used when the layout is flat.":
+		"How much of the column flat text may take, in percent. Used when the layout is flat.",
+	"Show thinking": "Show thinking",
+	"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.":
+		"Show the model's reasoning above its answer. A bot conversation hides it by default, because the lane reads as a chat between identities.",
+	"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.":
+		"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
+	"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.":
+		"Activate the plugin creation ring from session start: read-only cordis_inspect for runtime contracts, plus extension_load/reload/status/validate/rollback to load and verify a plugin package on disk. Default-off keeps their schemas out of ordinary sessions; the creator preset enables them automatically.",
+	"Session Intent Summaries": "Session Intent Summaries",
+	"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it":
+		"Summarize each session by intent after a turn ends, so returning to it does not mean rereading the transcript. The summary is a derived artifact stored beside the session, never inside it",
+	"Summary Model": "Summary Model",
+	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
+		"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
 } as const satisfies Record<SettingsKey, string>;

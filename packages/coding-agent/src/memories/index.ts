@@ -163,6 +163,13 @@ interface MemoryInstructionSession {
 interface MemoryToolDeveloperInstructionsSnapshot {
 	summary: string;
 	learned: string;
+	/** The open conversation's own notes; absent for a session with no file, and
+	 *  omitted by callers that only exercise the shared layers. */
+	thread?: string;
+	/**
+	 * Lessons captured with `learn` into the cross-project `_global/learned.md`.
+	 * Loaded by every project, unlike {@link learned}.
+	 */
 	/**
 	 * `learn`-captured lessons from `memories/_global/learned.md`: the items
 	 * every project recalls under `musemem.globalScope`. Empty when the scope is
@@ -191,8 +198,15 @@ const memoryToolDeveloperInstructionsBySession = new WeakMap<
 >();
 const memoryToolDeveloperInstructionsByRoot = new Map<string, MemoryToolDeveloperInstructionsSnapshot | undefined>();
 
-function getMemoryInstructionRoot(agentDir: string, settings: Settings): string {
-	return getMemoryRoot(agentDir, settings.getCwd());
+/**
+ * The memory root this session reads and writes.
+ *
+ * A project session's memory is about its folder. A bot or a room is an
+ * identity, so its memory is its own — the caller passes that identity's
+ * directory instead, and nothing else about the backend changes.
+ */
+function getMemoryInstructionRoot(agentDir: string, settings: Settings, memoryDirectory?: string): string {
+	return getMemoryRoot(agentDir, memoryDirectory ?? settings.getCwd());
 }
 
 function getMemoryInstructionSessionFile(session: MemoryInstructionSession): string | undefined {
@@ -202,10 +216,12 @@ function getMemoryInstructionSessionFile(session: MemoryInstructionSession): str
 async function readMemoryToolDeveloperInstructionsSnapshot(
 	agentDir: string,
 	settings: Settings,
+	memoryDirectory?: string,
+	sessionFile?: string,
 ): Promise<MemoryToolDeveloperInstructionsSnapshot | undefined> {
 	const cfg = loadMemoryConfig(settings);
 	if (!cfg.enabled) return undefined;
-	const memoryRoot = getMemoryInstructionRoot(agentDir, settings);
+	const memoryRoot = getMemoryInstructionRoot(agentDir, settings, memoryDirectory);
 
 	let summary = "";
 	try {
@@ -216,7 +232,13 @@ async function readMemoryToolDeveloperInstructionsSnapshot(
 	}
 	const learned = await readLearnedLessons(memoryRoot);
 	const globalLearned = cfg.globalScope ? await readLearnedLessons(getGlobalMemoryRoot(agentDir)) : "";
-	return { summary, learned, globalLearned };
+	// The conversation's own notes load beside the shared summary, and only in
+	// this conversation: a client's terms must not surface in another client's
+	// turns.
+	const thread = await readThreadNote(
+		sessionFile ? threadNotePath(agentDir, memoryDirectory ?? settings.getCwd(), sessionFile) : null,
+	);
+	return { summary, learned, thread, globalLearned };
 }
 
 /**
@@ -238,11 +260,20 @@ export function renderMemoryToolDeveloperInstructionsSnapshot(
 	if (!snapshot) return undefined;
 	const cfg = loadMemoryConfig(settings);
 	if (!cfg.enabled) return undefined;
-	if (!snapshot.summary && !snapshot.learned && !snapshot.globalLearned) return undefined;
+	if (!snapshot.summary && !snapshot.learned && !snapshot.thread && !snapshot.globalLearned) return undefined;
 
-	const summaryOut = snapshot.summary
-		? truncateByApproxTokens(snapshot.summary, cfg.summaryInjectionTokenLimit).trim()
+	// The conversation's notes come first: they are about the matter in front of
+	// the reader, and they are the one part that would otherwise never load. The
+	// summary takes what is left, so the block stays inside one budget.
+	const threadOut = snapshot.thread
+		? truncateByApproxTokens(snapshot.thread, cfg.summaryInjectionTokenLimit).trim()
 		: "";
+	const summaryBudget = Math.max(
+		0,
+		cfg.summaryInjectionTokenLimit - Math.ceil(threadOut.length / MEMORY_INSTRUCTIONS_CHARS_PER_TOKEN),
+	);
+	const summaryOut =
+		snapshot.summary && summaryBudget > 0 ? truncateByApproxTokens(snapshot.summary, summaryBudget).trim() : "";
 	// Lessons share ONE injection budget with the summary so the combined block
 	// stays within `summaryInjectionTokenLimit` (~4 chars/token, matching
 	// truncateByApproxTokens). With no summary, lessons get the whole budget.
@@ -262,9 +293,10 @@ export function renderMemoryToolDeveloperInstructionsSnapshot(
 		snapshot.globalLearned && globalBudget > 0
 			? truncateByApproxTokens(snapshot.globalLearned, globalBudget).trim()
 			: "";
-	if (!summaryOut && !learnedOut && !globalLearnedOut) return undefined;
+	if (!summaryOut && !learnedOut && !threadOut && !globalLearnedOut) return undefined;
 
 	return prompt.render(readPathTemplate, {
+		thread: threadOut,
 		memory_summary: summaryOut,
 		learned: learnedOut,
 		global_learned: globalLearnedOut,
@@ -277,11 +309,12 @@ function cacheMemoryToolDeveloperInstructions(
 	snapshot: MemoryToolDeveloperInstructionsSnapshot | undefined,
 	settings: Settings,
 	agentDir: string,
+	memoryDirectory?: string,
 ): string | undefined {
 	const value = renderMemoryToolDeveloperInstructionsSnapshot(snapshot, settings);
 	memoryToolDeveloperInstructionsBySession.set(session, {
 		sessionFile,
-		root: getMemoryInstructionRoot(agentDir, settings),
+		root: getMemoryInstructionRoot(agentDir, settings, memoryDirectory),
 		snapshot,
 		value,
 	});
@@ -312,7 +345,7 @@ export async function refreshMemoryToolDeveloperInstructionsCacheAfterStartup(
 ): Promise<void> {
 	const sessionFile = getMemoryInstructionSessionFile(session);
 	const cached = memoryToolDeveloperInstructionsBySession.get(session);
-	const current = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings);
+	const current = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings, undefined, sessionFile);
 	const root = getMemoryInstructionRoot(agentDir, settings);
 	const baseline = memoryToolDeveloperInstructionsByRoot.get(root);
 	// Only carry `learned` forward when the cache belongs to THIS root; after a
@@ -324,7 +357,10 @@ export async function refreshMemoryToolDeveloperInstructionsCacheAfterStartup(
 	const cachedGlobal =
 		cached && cached.sessionFile === sessionFile && cached.root === root ? cached.snapshot?.globalLearned : undefined;
 	const globalLearned = cachedGlobal ?? baseline?.globalLearned ?? "";
-	const snapshot = current ? { summary: current.summary, learned, globalLearned } : undefined;
+	// The conversation's notes are per-session, so they are always the CURRENT
+	// read: carrying a previous one forward is exactly the leak this feature
+	// exists to prevent.
+	const snapshot = current ? { summary: current.summary, learned, thread: current.thread, globalLearned } : undefined;
 	cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir);
 }
 
@@ -335,23 +371,29 @@ export async function buildMemoryToolDeveloperInstructions(
 	agentDir: string,
 	settings: Settings,
 	session?: MemoryInstructionSession,
+	/** The identity's memory directory when the session belongs to one. */
+	memoryDirectory?: string,
 ): Promise<string | undefined> {
 	if (!session) {
-		const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings);
-		memoryToolDeveloperInstructionsByRoot.set(getMemoryInstructionRoot(agentDir, settings), snapshot);
+		const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings, memoryDirectory);
+		memoryToolDeveloperInstructionsByRoot.set(
+			getMemoryInstructionRoot(agentDir, settings, memoryDirectory),
+			snapshot,
+		);
 		return renderMemoryToolDeveloperInstructionsSnapshot(snapshot, settings);
 	}
 
 	const sessionFile = getMemoryInstructionSessionFile(session);
 	const cached = memoryToolDeveloperInstructionsBySession.get(session);
+	const root = getMemoryInstructionRoot(agentDir, settings, memoryDirectory);
 	// The root is part of the hit test, so re-pointing this session at another
 	// workspace re-reads instead of serving the previous project's snapshot (#41).
-	if (cached && cached.sessionFile === sessionFile && cached.root === getMemoryInstructionRoot(agentDir, settings)) {
+	if (cached && cached.sessionFile === sessionFile && cached.root === root) {
 		return cached.value;
 	}
 
-	const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings);
-	return cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir);
+	const snapshot = await readMemoryToolDeveloperInstructionsSnapshot(agentDir, settings, memoryDirectory, sessionFile);
+	return cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir, memoryDirectory);
 }
 
 /**
@@ -1331,7 +1373,7 @@ async function resolveMemoryModel(options: {
 	return session.model ?? modelRegistry.getAll()[0];
 }
 
-function loadMemoryConfig(settings: Settings): MemoryRuntimeConfig {
+export function loadMemoryConfig(settings: Settings): MemoryRuntimeConfig {
 	const backend = settings.get("memory.backend") as string;
 	return {
 		enabled: backend === "musemem" || backend === "local",
@@ -1381,8 +1423,78 @@ export function getGlobalMemoryRoot(agentDir: string): string {
  * consolidation pass never clobbers manually captured lessons.
  */
 const LEARNED_LESSONS_FILE = "learned.md";
+
+/**
+ * A conversation's own notes: `<memoryRoot>/threads/<sessionFile>.md`.
+ *
+ * A bot used for many separate matters keeps each matter's facts inside that
+ * conversation, so a client's terms do not load into every other client's
+ * turns. Kept apart from `memory_summary.md` and `learned.md` because those are
+ * read by every conversation and regenerated by consolidation; a thread note
+ * belongs to exactly one conversation and is never rewritten by a pass.
+ */
+const THREADS_DIR = "threads";
+
+/** The thread-note path for a session, or null when the session has no file. */
+export function threadNotePath(agentDir: string, memoryDirectory: string, sessionFile: string): string {
+	return path.join(getMemoryRoot(agentDir, memoryDirectory), THREADS_DIR, `${encodeProjectPath(sessionFile)}.md`);
+}
+
+/** First N lines or M bytes, whichever cuts first — the load budget for one note. */
+const THREAD_NOTE_MAX_LINES = 100;
+const THREAD_NOTE_MAX_BYTES = 12 * 1024;
+
+/**
+ * The first slice of a conversation's notes, for the prompt.
+ *
+ * Bounded by lines AND bytes because a single pasted transcript can be one
+ * enormous line: a line-only cap would load megabytes, and a byte-only cap
+ * would cut mid-entry on a note made of many short ones.
+ */
+export function clipThreadNote(text: string): string {
+	const byLines = text.split(/\r?\n/).slice(0, THREAD_NOTE_MAX_LINES).join("\n");
+	return byLines.length > THREAD_NOTE_MAX_BYTES ? byLines.slice(0, THREAD_NOTE_MAX_BYTES) : byLines;
+}
+
+async function readThreadNote(file: string | null): Promise<string> {
+	if (!file) return "";
+	try {
+		const text = await Bun.file(file).text();
+		return clipThreadNote(text).trim();
+	} catch {
+		// A conversation without notes is the normal case, not a failure.
+		return "";
+	}
+}
+
+/**
+ * Add one note to the open conversation's own file.
+ *
+ * Written through the same line-list writer the lessons file uses, so a
+ * hand-edited note keeps its prose and the bullet cap still bounds growth.
+ * Deliberately NOT part of consolidation: a thread note is the record of one
+ * matter, and a pass that rewrote it would be inventing facts about a client
+ * from another client's history.
+ */
+export async function appendThreadNote(
+	agentDir: string,
+	memoryDirectory: string,
+	sessionFile: string,
+	input: { content: string; context?: string },
+): Promise<{ stored: number; message: string }> {
+	const content = normalizeLearnedText(input.content, MAX_LEARNED_CONTENT_CHARS);
+	if (!content) return { stored: 0, message: "Empty note; nothing stored." };
+	const contextual = input.context ? normalizeLearnedText(input.context, MAX_LEARNED_CONTEXT_CHARS) : "";
+	const line = contextual ? `- ${content} _(context: ${contextual})_` : `- ${content}`;
+	const file = threadNotePath(agentDir, memoryDirectory, sessionFile);
+	await fs.mkdir(path.dirname(file), { recursive: true });
+	await appendLearnedLine(file, line);
+	return { stored: 1, message: "Saved to this conversation's notes." };
+}
 /** Newest-first cap on retained lessons, bounding file growth by entry count. */
 const MAX_LEARNED_LESSONS = 100;
+/** Evicted lessons move here instead of vanishing; never injected. */
+const ARCHIVE_FILE = "archive.md";
 /** Per-field char caps so a single huge capture can't bloat learned.md. */
 const MAX_LEARNED_CONTENT_CHARS = 2000;
 const MAX_LEARNED_CONTEXT_CHARS = 400;
@@ -1499,13 +1611,45 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 	else out.splice(firstBullet, 0, line);
 	let lessonCount = 0;
 	for (const l of out) if (isLesson(l)) lessonCount++;
+	// Over the cap, the oldest lessons MOVE to `archive.md` rather than being
+	// dropped: a lesson that is still true should stay findable even after it
+	// stops loading every turn, and the archive is never injected.
+	const evicted: string[] = [];
 	for (let i = out.length - 1; i >= 0 && lessonCount > MAX_LEARNED_LESSONS; i--) {
 		if (isLesson(out[i])) {
+			evicted.unshift(out[i]);
 			out.splice(i, 1);
 			lessonCount--;
 		}
 	}
 	await Bun.write(filePath, `${out.join("\n")}\n`);
+	if (evicted.length > 0) await archiveLessons(filePath, evicted);
+}
+
+/**
+ * Move evicted lessons into the sibling `archive.md`.
+ *
+ * Written under the same directory as the lessons file so one memory root's
+ * history stays together. Best-effort: a failed archive must not undo a write
+ * that already succeeded, or the caller would lose the NEW lesson instead.
+ */
+async function archiveLessons(filePath: string, evicted: readonly string[]): Promise<void> {
+	const archive = path.join(path.dirname(filePath), ARCHIVE_FILE);
+	try {
+		let existing = "";
+		try {
+			existing = await Bun.file(archive).text();
+		} catch (error) {
+			if (!isEnoent(error)) throw error;
+		}
+		const body = existing.replace(/\n+$/, "");
+		const stamp = new Date().toISOString().slice(0, 10);
+		const moved = evicted.map(line => `${line.trimEnd()} _(archived ${stamp})_`);
+		await Bun.write(archive, `${body ? `${body}\n` : ""}${moved.join("\n")}\n`);
+	} catch {
+		// The lesson is already out of the live file; failing loudly here would
+		// report a successful store as failed.
+	}
 }
 
 /**
@@ -1513,7 +1657,7 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
  * pre-existing file bypasses write-time normalization and the block renders
  * unescaped into the system prompt. Returns "" when absent/unreadable.
  */
-async function readLearnedLessons(memoryRoot: string): Promise<string> {
+export async function readLearnedLessons(memoryRoot: string): Promise<string> {
 	let raw = "";
 	try {
 		raw = (await Bun.file(path.join(memoryRoot, LEARNED_LESSONS_FILE)).text()).trim();

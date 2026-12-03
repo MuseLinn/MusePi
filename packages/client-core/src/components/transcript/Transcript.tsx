@@ -17,6 +17,7 @@ function hapticTap(): void {
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+	type CSSProperties,
 	createContext,
 	Fragment,
 	memo,
@@ -74,7 +75,7 @@ import {
 } from "./sticky-user-message";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
-import { type ToolActivityPolicy, toolActivityPolicy } from "./tool-activity-policy";
+import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
 import {
 	AdvisorBlock,
 	type AdvisorNote,
@@ -248,6 +249,11 @@ export interface TranscriptProps {
 	 *  without one (mobile, the subagent panel); the row then drops the avatar
 	 *  instead of reserving an empty column. */
 	tailAvatar?: ReactNode;
+	/** A room line's face, by bot id. Injected by the host for the same reason
+	 *  `tailAvatar` is: the transcript has no avatar of its own, and a shared
+	 *  timeline's lines are told apart by their speaker's face as much as by the
+	 *  name above them. Omitted leaves the line name-only. */
+	roomAvatar?(botId: string): ReactNode;
 	/** The expandable body under the tail presence: what this turn is running.
 	 *  Omitted means the row is not a button. */
 	tailDetail?: ReactNode;
@@ -309,6 +315,16 @@ export interface TranscriptProps {
 	/** The bot lane's own answer to the same question. Unset hides the bot
 	 *  lane's tool activity; the workbench lane is unaffected. */
 	hideBotToolActivity?: boolean;
+	/** Which lane this transcript belongs to (default `workbench`). The host
+	 *  knows the session's kind; the transcript does not. */
+	lane?: ToolLane;
+	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
+	 *  edge in the column). Defaults to the workbench's flat reading. */
+	messageLayout?: "bubble" | "flat";
+	/** Column share a bubble (or flat text) may take, in percent. */
+	messageWidth?: number;
+	/** Whether a settled thought row is drawn. Unset keeps it visible. */
+	showThinking?: boolean;
 	/** How many recent rows a RUNNING turn keeps visible; earlier ones fold
 	 *  into a "+N more" line. 0 (default) = unlimited — watching the agent work
 	 *  is the transcript. */
@@ -781,6 +797,9 @@ interface EntryRowProps {
 	results: ReadonlyMap<string, ToolResultMessage>;
 	active: ReadonlyMap<string, ActiveTool>;
 	host?: ToolRenderHost;
+	/** A room line's face, by bot id — injected by the host, like the transcript's
+	 *  own `tailAvatar`. Omitted leaves the line name-only. */
+	roomAvatar?(botId: string): ReactNode;
 	userGutter?: ReactNode;
 	agentGutter?: ReactNode;
 	/** True when this row is the live-streaming assistant message. */
@@ -1006,6 +1025,30 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
  * A plain render helper, not a component: a hidden body must surface as `null`
  * so the caller can skip the row's wrapper entirely.
  */
+/**
+ * Who a room line came from.
+ *
+ * The daemon writes `speakerKind`, `botId` and the bot's `name` into the entry's
+ * `details`; this reads them back. Kept apart from the renderer so the shape can
+ * be tested without building a transcript: a room line with no attribution is
+ * the failure a reader notices, and it is a data question, not a styling one.
+ */
+export function roomSpeakerOf(details: unknown): {
+	kind: "person" | "bot";
+	name: string;
+	botId: string;
+} {
+	const info =
+		details !== null && typeof details === "object"
+			? (details as { speakerKind?: unknown; name?: unknown; botId?: unknown })
+			: {};
+	return {
+		kind: info.speakerKind === "person" ? "person" : "bot",
+		name: typeof info.name === "string" ? info.name.trim() : "",
+		botId: typeof info.botId === "string" ? info.botId : "",
+	};
+}
+
 function renderCustomMessage({
 	customType,
 	content,
@@ -1016,6 +1059,7 @@ function renderCustomMessage({
 	advisorOpen = false,
 	onToggleAdvisor,
 	ircContinued = false,
+	roomAvatar,
 }: {
 	customType: string;
 	content: CustomMessageEntry["content"];
@@ -1029,6 +1073,8 @@ function renderCustomMessage({
 	/** This IRC row continues the previous row's agent pair: the route header
 	 *  is already on screen, so the row renders its body only. */
 	ircContinued?: boolean;
+	/** The speaker's face for a room line, injected by the host. */
+	roomAvatar?(botId: string): ReactNode;
 }): ReactNode {
 	if (customType === "collab-prompt") {
 		const from =
@@ -1037,6 +1083,24 @@ function renderCustomMessage({
 				: t("settings.unnamedDevice");
 		return (
 			<Row kind="user" gutter={<span className="tr-badge">{from}</span>} title={timestamp}>
+				<MsgContent content={content} onPreviewImage={onPreviewImage} />
+			</Row>
+		);
+	}
+	if (customType === "room-message") {
+		const speaker = roomSpeakerOf(details);
+		return (
+			<Row kind={speaker.kind === "person" ? "user" : "custom"} gutter="" title={timestamp}>
+				{speaker.name || (speaker.kind === "bot" && speaker.botId && roomAvatar) ? (
+					<span className="tr-room-head" data-speaker-kind={speaker.kind}>
+						{speaker.kind === "bot" && speaker.botId && roomAvatar ? (
+							<span className="tr-room-face" aria-hidden="true">
+								{roomAvatar(speaker.botId)}
+							</span>
+						) : null}
+						{speaker.name ? <span className="tr-room-speaker">{speaker.name}</span> : null}
+					</span>
+				) : null}
 				<MsgContent content={content} onPreviewImage={onPreviewImage} />
 			</Row>
 		);
@@ -1253,6 +1317,7 @@ const EntryRow = memo(function EntryRow({
 	results,
 	active,
 	host,
+	roomAvatar,
 	userGutter,
 	agentGutter,
 	userPlain = false,
@@ -1313,6 +1378,7 @@ const EntryRow = memo(function EntryRow({
 						advisorOpen,
 						onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 						ircContinued,
+						roomAvatar,
 					});
 				}
 				// A turn that produced no reply at all is a fact about the request, not
@@ -1424,6 +1490,7 @@ const EntryRow = memo(function EntryRow({
 					advisorOpen,
 					onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 					ircContinued,
+					roomAvatar,
 				});
 			case "compaction":
 				return (
@@ -1480,6 +1547,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		roundDurations,
 		thinkingLevel,
 		tailAvatar,
+		roomAvatar,
 		tailDetail,
 		approvals = 0,
 		paused = false,
@@ -1498,6 +1566,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		taskCardStyle = "swarm",
 		hideToolActivity = false,
 		hideBotToolActivity,
+		lane = "workbench",
+		messageLayout = "flat",
+		messageWidth,
+		showThinking,
 		liveActivityRows = 0,
 		sessionKey,
 		showTokenUsage = false,
@@ -1555,11 +1627,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// the FULL entries (not the windowed slice): a reply whose user message
 	// scrolled out of the window still retries correctly.
 	/** One resolved answer for every tool row: cards hidden, summaries on/off,
-	 *  failures always kept. `bot` reads its own switch once that lane exists;
-	 *  until then both lanes resolve from the same preferences. */
+	 *  failures always kept. Each lane reads its own switch; the bot lane's
+	 *  default is hidden. */
 	const toolPolicy = useMemo(
-		() => toolActivityPolicy({ hideToolActivity, hideBotToolActivity, toolCallSummary }),
-		[hideToolActivity, hideBotToolActivity, toolCallSummary],
+		() => toolActivityPolicy({ hideToolActivity, hideBotToolActivity, toolCallSummary }, lane),
+		[hideToolActivity, hideBotToolActivity, toolCallSummary, lane],
 	);
 
 	const retryTargets = useMemo(() => {
@@ -2891,6 +2963,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							results={results}
 							active={activeTools}
 							host={host}
+							roomAvatar={roomAvatar}
 							userGutter={userGutter}
 							agentGutter={rowOwnsOrb ? agentGutter : ""}
 							userPlain={userPlain}
@@ -3046,11 +3119,30 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// owns the orb: the running answer must not start flush-left mid-turn.
 	const tailRail = agentGutter !== "" && tailTurnStart !== undefined && !tailOwnsOrb;
 
+	/**
+	 * Layout travels as data attributes rather than props threaded through every
+	 * row: the rows are memoized and virtualized, and a width that changes
+	 * should restyle the column, not remount forty message bodies.
+	 */
+	const layoutData = {
+		"data-message-layout": messageLayout,
+		...(typeof messageWidth === "number" ? { "data-message-width": String(Math.round(messageWidth)) } : {}),
+		// The stylesheet reads the cap as a custom property: a `calc()` on the
+		// body cannot see a data attribute, and inline max-width on the root
+		// would cap the whole column rather than the message.
+		...(showThinking === false ? { "data-show-thinking": "false" } : {}),
+		style:
+			typeof messageWidth === "number"
+				? ({ "--message-w": String(Math.round(messageWidth)) } as CSSProperties)
+				: undefined,
+	} as const;
+
 	return (
 		<div
 			ref={resolveScroller}
 			className={`tr-root${compact === true ? " tr-root--compact" : ""}`}
 			data-colorblind={colorBlind ? "true" : undefined}
+			{...layoutData}
 		>
 			{/* Pinned current-turn prompt. A zero-height sticky slot: it takes no
 			 *  flow space, so virtualization measurements and the scrollbar are

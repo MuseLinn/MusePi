@@ -8,6 +8,9 @@ export type MemoryWriteScope = "project" | "global";
 export interface GlobalMemoryScopeSession {
 	settings: Settings;
 	getHindsightSessionState?: () => HindsightSessionState | undefined;
+	/** Present on a session owned by an identity (a bot, a room): its shared bank
+	 *  is the team layer, so a global write always has a destination. */
+	getMemoryScope?: () => string | undefined;
 }
 
 /**
@@ -27,6 +30,10 @@ export function isGlobalMemoryScopeAvailable(session: GlobalMemoryScopeSession):
 		case "local":
 			return session.settings.getSettingValue("musemem.globalScope") !== false;
 		case "mnemopi":
+			// An owner-scoped session (a bot, a room) always has the shared bank
+			// open: that IS its team layer, so `scope: global` is a real
+			// destination rather than a setting to go turn on.
+			if (session.getMemoryScope?.()) return true;
 			return session.settings.getExtension("mnemopi.scoping") !== "per-project";
 		case "hindsight":
 			return session.getHindsightSessionState?.()?.isGlobalRetainAvailable() ?? false;

@@ -5,6 +5,7 @@
  * sections go into the matching theme file (misc when in doubt), then
  * appear here in source order.
  */
+@import "@musepi/client-core/src/styles/liquid-glass.css";
 @import "./gui-base.css";
 /* Card tone semantics: the ramp + the four tone assignments that the board,
  * the collection preview and the widget editor stage all resolve. Declared

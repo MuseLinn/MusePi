@@ -47,6 +47,79 @@ export interface CronSchedule {
 
 export type CronStatus = "idle" | "running" | "success" | "error";
 
+/**
+ * The destination a task resolves to, reading an older record through the
+ * legacy field.
+ *
+ * One reader, used by the runner, the validator and the editor's summary, so a
+ * migrated record and a fresh one can never disagree about where they deliver.
+ * An explicit `target` always wins; a bare `botId` resolves to that bot's
+ * continuous conversation, which is exactly what it always meant; anything else
+ * is the original behaviour, a fresh session per occurrence.
+ */
+export function targetOf(task: Pick<CronTask, "target" | "botId">): ScheduleTarget {
+	if (task.target) return task.target;
+	if (task.botId) return { kind: "session", sessionId: `bot:${task.botId}` };
+	return { kind: "new" };
+}
+
+/** The creation values a task will use, with `botId` lifted from the legacy field. */
+export function createSpecOf(
+	task: Pick<CronTask, "create" | "cwd" | "model" | "thinkingLevel" | "botId">,
+): ScheduleCreateSpec {
+	const spec: ScheduleCreateSpec = {
+		...((task.create?.cwd ?? task.cwd) ? { cwd: task.create?.cwd ?? task.cwd } : {}),
+		...((task.create?.model ?? task.model) ? { model: task.create?.model ?? task.model } : {}),
+		...((task.create?.thinkingLevel ?? task.thinkingLevel)
+			? { thinkingLevel: task.create?.thinkingLevel ?? task.thinkingLevel }
+			: {}),
+	};
+	const botId = task.create?.botId ?? task.botId;
+	if (botId) spec.botId = botId;
+	return spec;
+}
+
+/** A one-line description of where a task delivers, for the editor summary. */
+export function describeTarget(target: ScheduleTarget): string {
+	if (target.kind === "session")
+		return target.sessionId.startsWith("bot:") ? "one bot conversation" : "one conversation";
+	return target.kind === "new_once" ? "one new conversation, reused" : "a fresh conversation each run";
+}
+
+/**
+ * Where a task's occurrences go.
+ *
+ * A schedule is timing; a target is destination, and they are independent — a
+ * task that runs every hour can keep adding turns to one conversation, or open
+ * a fresh one each time, or hand its result to a conversation the user already
+ * works in. Conflating the two is what made the previous model a special case
+ * (`botId`) instead of a choice: a routine could only ever mean "a new
+ * anonymous session" or "that one bot's chat".
+ *
+ * `session` — every occurrence lands in the SAME existing conversation. This is
+ *   what makes a routine read as ongoing work by one agent: the door it knocked
+ *   on last night is the same door it knocks on tonight, and the reader can
+ *   scroll back through everything the schedule has ever said.
+ * `new_once` — the first occurrence creates one conversation and later ones
+ *   reuse it. The task accumulates, but it never intrudes on a conversation the
+ *   reader started.
+ * `new` — every occurrence opens its own conversation. Right for work that is
+ *   genuinely independent per run and wrong for anything meant to build up.
+ */
+export type ScheduleTarget =
+	| { kind: "session"; sessionId: string }
+	| { kind: "new_once"; createdSessionId?: string }
+	| { kind: "new" };
+
+/** Values used when a target creates a conversation. */
+export interface ScheduleCreateSpec {
+	cwd?: string;
+	model?: string;
+	thinkingLevel?: "default" | "low" | "medium" | "high";
+	/** The bot whose one continuous conversation is the destination. */
+	botId?: string;
+}
+
 export interface CronTask {
 	id: string;
 	name: string;
@@ -58,12 +131,32 @@ export interface CronTask {
 	model?: string;
 	/** Task-level thinking effort; unset → session default. */
 	thinkingLevel?: "default" | "low" | "medium" | "high";
+	/**
+	 * Where each occurrence goes. Omitted by an older record, which meant "a
+	 * fresh session bound to `cwd`" — see `targetOf`.
+	 */
+	target?: ScheduleTarget;
+	/** Values a `new`/`new_once` target uses when it creates a conversation. */
+	create?: ScheduleCreateSpec;
+	/** Do not announce this task's runs. The run still happens in its
+	 *  conversation; only the notification, the companion bubble and the rail's
+	 *  glow are skipped, so a chatty routine does not become a feed. */
+	silent?: boolean;
+	/**
+	 * @deprecated Legacy owner field, kept readable so an existing crons.json
+	 * keeps working. A record carrying it resolves to
+	 * `{ kind: "session" }` over that bot's continuous conversation.
+	 */
+	botId?: string;
 	state: {
 		createdAt: number;
 		lastRunAt?: number;
 		lastStatus?: CronStatus;
 		lastError?: string;
 		lastSessionId?: string;
+		/** The headline of the most recent run, so the task list can show what a
+		 *  routine last said without opening its conversation. */
+		lastResult?: string;
 		nextRunAt?: number;
 	};
 }
@@ -76,6 +169,9 @@ export interface CronRun {
 	status: CronStatus;
 	error?: string;
 	sessionId?: string;
+	/** What the run last said, capped. The note's body is this; the conversation
+	 *  keeps the whole turn. Absent when the turn ended on a tool call. */
+	summary?: string;
 }
 
 const MAX_PROMPT = 20_000;
@@ -152,9 +248,14 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 		prompt: o.prompt,
 		cwd: typeof o.cwd === "string" ? o.cwd : process.cwd(),
 		model: typeof o.model === "string" && o.model ? o.model : undefined,
+		// This whitelist is what a restart reads back through, so an owner
+		// dropped here would turn a bot's routine into an anonymous session
+		// after the first restart — silently, and only on a reloaded profile.
+		botId: typeof o.botId === "string" && o.botId ? o.botId : undefined,
 		thinkingLevel: ["default", "low", "medium", "high"].includes(o.thinkingLevel as string)
 			? (o.thinkingLevel as CronTask["thinkingLevel"])
 			: undefined,
+		silent: o.silent === true ? true : undefined,
 		state: (() => {
 			const st = (o.state ?? {}) as Record<string, unknown>;
 			return {
@@ -163,6 +264,7 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				lastStatus: typeof st.lastStatus === "string" ? (st.lastStatus as CronStatus) : undefined,
 				lastError: typeof st.lastError === "string" ? (st.lastError as string) : undefined,
 				lastSessionId: typeof st.lastSessionId === "string" ? (st.lastSessionId as string) : undefined,
+				lastResult: typeof st.lastResult === "string" ? (st.lastResult as string) : undefined,
 				nextRunAt: typeof st.nextRunAt === "number" ? (st.nextRunAt as number) : undefined,
 			};
 		})(),
@@ -211,6 +313,22 @@ export function validateCronTask(t: unknown): { ok: boolean; error?: string } {
 	if (typeof o.name !== "string" || !o.name.trim()) return { ok: false, error: "name required" };
 	if (typeof o.prompt !== "string" || !o.prompt.trim()) return { ok: false, error: "prompt required" };
 	if (o.prompt.length > MAX_PROMPT) return { ok: false, error: `prompt too long (> ${MAX_PROMPT})` };
+	// A destination is optional (an older record has none), but a malformed one is
+	// refused rather than stored: a task whose target cannot be read would run
+	// somewhere the editor never showed.
+	if (o.target !== undefined) {
+		const target = o.target as Record<string, unknown>;
+		const kind = target.kind;
+		if (kind !== "session" && kind !== "new_once" && kind !== "new") {
+			return { ok: false, error: "target.kind must be session | new_once | new" };
+		}
+		if (kind === "session" && (typeof target.sessionId !== "string" || !target.sessionId.trim())) {
+			return { ok: false, error: "target.sessionId required for a session target" };
+		}
+		if (kind === "new_once" && target.createdSessionId !== undefined && typeof target.createdSessionId !== "string") {
+			return { ok: false, error: "target.createdSessionId must be a string" };
+		}
+	}
 	return validateCronSchedule(o.schedule);
 }
 
@@ -236,6 +354,17 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				cwd: t.cwd || defaultCwd,
 				model: t.model,
 				thinkingLevel: t.thinkingLevel,
+				// The destination is part of the task's identity, so a create must
+				// carry it: dropping it would turn "keep adding turns to this chat"
+				// into "a new anonymous session every run".
+				target: t.target,
+				create: t.create,
+				// `undefined` rather than an absent key: the editor sends the whole
+				// task, and a create that dropped this would lose the owner.
+				botId: t.botId,
+				// Absent rather than false, so an existing record that never had
+				// the field does not gain one on every save.
+				silent: t.silent === true ? true : undefined,
 				state: { ...t.state, createdAt: now },
 			};
 	merged.state.nextRunAt = merged.enabled ? (computeNextRun(merged, now) ?? undefined) : undefined;

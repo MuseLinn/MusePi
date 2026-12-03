@@ -1,0 +1,158 @@
+import anime from "animejs";
+
+/**
+ * The "turns to dust" exit for destructive actions.
+ *
+ * Ported from the notification centre's own delete affordance, which is why it
+ * lives here rather than in one component: an element that is removed for good
+ * is the same event everywhere, and the effect only needs its box and its
+ * colours. No pixel capture, no canvas — an animated mask erodes the element
+ * while a layer of tinted particles lifts off it.
+ *
+ * Call it BEFORE the state mutation, then remove the item when it resolves:
+ *
+ *   const row = target.closest(".gui-notification-item");
+ *   if (row) await disintegrate(row);
+ *   removeNotificationHistoryEntry(id);
+ *
+ * The promise resolves when the element has finished eroding (~duration). The
+ * dust finishes on its own and removes its layer, so a caller that unmounts the
+ * element immediately after the promise still sees the particles fly.
+ *
+ * Restraint is part of the contract: the colours are sampled from the element
+ * (its own text and background) plus two neutral greys, so it reads as the row
+ * turning to ash rather than as a branded confetti burst. `gui-motion-off` and
+ * `prefers-reduced-motion` collapse the whole thing to a short fade — the
+ * element still leaves, it just does not perform.
+ */
+
+export interface DisintegrateOptions {
+	/** Base duration of the erosion, ms. */
+	duration?: number;
+	/** Which way the dust blows and the mask front sweeps. */
+	direction?: "right" | "up";
+	/** Force one particle colour instead of sampling the element. */
+	particleColor?: string;
+}
+
+/** Opacity test for a computed colour: `transparent` and `rgba(…, 0)` cannot
+ *  be dust, so they are filtered before a colour is picked. */
+function opaque(color: string): boolean {
+	if (!color || color === "transparent") return false;
+	return !/rgba?\([^)]*,\s*0(\.0+)?\s*\)/.test(color);
+}
+
+function motionOff(): boolean {
+	if (typeof window === "undefined") return true;
+	if (document.documentElement.classList.contains("gui-motion-off")) return true;
+	return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+export function disintegrate(el: HTMLElement | null, options: DisintegrateOptions = {}): Promise<void> {
+	return new Promise<void>(resolve => {
+		if (!el) {
+			resolve();
+			return;
+		}
+		const rect = el.getBoundingClientRect();
+		const duration = options.duration ?? 520;
+		const direction = options.direction ?? "right";
+
+		// Nothing worth animating: an off switch, or a box too small to erode.
+		if (motionOff() || rect.width < 2 || rect.height < 2) {
+			anime({
+				targets: el,
+				opacity: [1, 0],
+				duration: 180,
+				easing: "easeOutQuad",
+				complete: () => resolve(),
+			});
+			return;
+		}
+
+		const style = getComputedStyle(el);
+		const palette = (
+			options.particleColor
+				? [options.particleColor]
+				: [style.color, style.backgroundColor, "rgb(190,190,196)", "rgb(224,224,228)"]
+		).filter(opaque);
+		const colors = palette.length > 0 ? palette : ["rgb(200,200,205)"];
+
+		// The dust layer is viewport-anchored and above everything, so it is not
+		// clipped by whichever scroll container the element happens to sit in.
+		const layer = document.createElement("div");
+		layer.className = "gui-disintegrate-layer";
+		document.body.appendChild(layer);
+
+		const columns = Math.max(12, Math.round(rect.width / 9));
+		const count = Math.max(80, Math.min(320, Math.round((rect.width * rect.height) / 110)));
+		const particles: HTMLElement[] = [];
+		for (let index = 0; index < count; index++) {
+			const column = index % columns;
+			const x = rect.left + (column + 0.5) * (rect.width / columns) + (Math.random() - 0.5) * 6;
+			const y = rect.top + Math.random() * rect.height;
+			const size = 1.5 + Math.random() * 2.5;
+			const particle = document.createElement("span");
+			particle.className = "gui-disintegrate-dust";
+			particle.style.left = `${x}px`;
+			particle.style.top = `${y}px`;
+			particle.style.width = `${size}px`;
+			particle.style.height = `${size}px`;
+			particle.style.background = colors[index % colors.length] as string;
+			layer.appendChild(particle);
+			particles.push(particle);
+		}
+
+		// The erosion front grows from the sweep side; the soft 12% band is what
+		// feathers the boundary so it reads as dust coming off, not as a wipe.
+		const setMask = (progress: number): void => {
+			const side = direction === "up" ? "to top" : "to right";
+			const mask = `linear-gradient(${side}, transparent ${progress * 100}%, #000 ${progress * 100 + 12}%)`;
+			el.style.maskImage = mask;
+			(el.style as CSSStyleDeclaration & { webkitMaskImage?: string }).webkitMaskImage = mask;
+		};
+		el.style.willChange = "mask, filter, opacity";
+
+		const erosion = { progress: 0 };
+		anime({
+			targets: erosion,
+			progress: [0, 1],
+			duration,
+			easing: "easeInOutQuad",
+			update: () => {
+				setMask(erosion.progress);
+				el.style.filter = `blur(${erosion.progress * 1.6}px)`;
+				el.style.opacity = String(1 - erosion.progress);
+			},
+			complete: () => resolve(),
+		});
+
+		// The dust lifts, drifts, shrinks and fades, staggered by column so the
+		// wave tracks the erosion front instead of puffing all at once.
+		anime({
+			targets: particles,
+			translateX: () => (Math.random() - 0.4) * 28,
+			translateY: () => -22 - Math.random() * 52,
+			rotate: () => (Math.random() - 0.5) * 70,
+			scale: [
+				{ value: 1, duration: 80 },
+				{ value: 0, duration },
+			],
+			opacity: [
+				{ value: () => 0.6 + Math.random() * 0.4, duration: 60 },
+				{ value: 0, duration },
+			],
+			duration,
+			easing: "easeOutQuad",
+			delay: (target, index) => {
+				if (direction === "up") {
+					// The front sweeps bottom-to-top, so the bottom lifts first.
+					const relativeY = (Number.parseFloat((target as HTMLElement).style.top) - rect.top) / rect.height;
+					return (1 - relativeY) * (duration * 0.5) + Math.random() * 40;
+				}
+				return (index % columns) * ((duration * 0.5) / columns) + Math.random() * 40;
+			},
+			complete: () => layer.remove(),
+		});
+	});
+}

@@ -303,3 +303,257 @@ describe("collab guest rpc", () => {
 		expect(res.ok).toBe(true);
 	});
 });
+
+/**
+ * The lane, over the guest wire.
+ *
+ * A phone never speaks the daemon RPC — this is its only surface. Before these
+ * routes existed the directory listed bot sessions a guest could open but not
+ * start, and no way to reach a bot that had not spoken yet.
+ */
+describe("collab guest rpc: the bot lane", () => {
+	/** A host whose workspace provider answers the lane routes. */
+	async function hostWithLane(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("lists the identities the lane knows", async () => {
+		const laneHost = await hostWithLane({
+			listBots: async () => [{ id: "hagen", name: "Hagen", main: true }],
+			listGroups: async () => [{ id: "design", name: "设计组", memberIds: ["hagen", "leo"] }],
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const bots = await guest.rpc("bot.list");
+			expect(bots.ok).toBe(true);
+			expect((bots.data as Array<{ id: string }>)[0]?.id).toBe("hagen");
+			const groups = await guest.rpc("group.list");
+			expect(groups.ok).toBe(true);
+			expect((groups.data as Array<{ name: string }>)[0]?.name).toBe("设计组");
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+
+	it("opens a bot's conversation and refuses without an id", async () => {
+		const opened: string[] = [];
+		const laneHost = await hostWithLane({
+			openBotChat: async (botId: string) => {
+				opened.push(botId);
+				return "sess-bot";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.open", { botId: "hagen" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { sessionId: string }).sessionId).toBe("sess-bot");
+			expect(opened).toEqual(["hagen"]);
+			// An id is required: opening "the bot" without one would be a guess.
+			expect((await guest.rpc("bot.open", {})).ok).toBe(false);
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+
+	it("refuses to open a bot on a read-only link, because opening creates a session", async () => {
+		let opened = 0;
+		const laneHost = await hostWithLane({
+			openBotChat: async () => {
+				opened += 1;
+				return "sess-bot";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.open", { botId: "hagen" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			// The write must not have happened.
+			expect(opened).toBe(0);
+			// …and listing still works: that is the read half.
+			expect((await guest.rpc("bot.list")).ok).toBe(false); // no listBots on this host
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+});
+
+/**
+ * Making a bot from a phone.
+ *
+ * The reference's app can create a bot; without this route a guest could only
+ * work with identities that already existed on the desktop. The service does
+ * the validating, so the guest and the desktop cannot disagree about what a
+ * valid bot is.
+ */
+describe("collab guest rpc: creating identities", () => {
+	async function hostWithUpsert(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("passes the identity through and answers its id", async () => {
+		const written: Array<Record<string, unknown>> = [];
+		const laneHost = await hostWithUpsert({
+			upsertBot: async (identity: Record<string, unknown>) => {
+				written.push(identity);
+				return String(identity.id);
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.upsert", { id: "marvin", name: "Marvin" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { id: string }).id).toBe("marvin");
+			expect(written).toEqual([{ id: "marvin", name: "Marvin" }]);
+		} finally {
+			await laneHost.stop("upsert test done");
+		}
+	});
+
+	it("refuses to create on a read-only link", async () => {
+		let writes = 0;
+		const laneHost = await hostWithUpsert({
+			upsertBot: async () => {
+				writes += 1;
+				return "x";
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.upsert", { id: "marvin", name: "Marvin" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			// The write must not have reached the provider.
+			expect(writes).toBe(0);
+		} finally {
+			await laneHost.stop("upsert test done");
+		}
+	});
+});
+
+/**
+ * Removing an identity from a phone.
+ *
+ * The daemon owns the rules (a running turn refuses, an unknown id is not an
+ * error), so this route only forwards — a guest and the desktop must not
+ * disagree about what may go.
+ */
+describe("collab guest rpc: removing identities", () => {
+	async function hostWithDelete(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("forwards the id and answers whether it went", async () => {
+		const asked: string[] = [];
+		const laneHost = await hostWithDelete({
+			deleteBot: async (botId: string) => {
+				asked.push(botId);
+				return true;
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.delete", { botId: "marvin" });
+			expect(res.ok).toBe(true);
+			expect((res.data as { ok: boolean }).ok).toBe(true);
+			expect(asked).toEqual(["marvin"]);
+			// An id is required: deleting "the bot" without one would be a guess.
+			expect((await guest.rpc("bot.delete", {})).ok).toBe(false);
+		} finally {
+			await laneHost.stop("delete test done");
+		}
+	});
+
+	it("refuses on a read-only link", async () => {
+		let deletes = 0;
+		const laneHost = await hostWithDelete({
+			deleteBot: async () => {
+				deletes += 1;
+				return true;
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.delete", { botId: "marvin" });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			expect(deletes).toBe(0);
+		} finally {
+			await laneHost.stop("delete test done");
+		}
+	});
+});
+
+/**
+ * The lane routes degrade instead of failing.
+ *
+ * A host wired without the bot service (an older daemon, or a test) must answer
+ * an empty list rather than throwing: the phone then shows only sessions, which
+ * is exactly what it did before the lane existed. A throw here would break the
+ * whole sheet for a host that simply has no bots.
+ */
+describe("collab guest rpc: lane routes without a provider", () => {
+	async function hostWithoutLane(): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("answers an error rather than crashing when the route is absent", async () => {
+		const laneHost = await hostWithoutLane();
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			// Each route names itself: the guest can tell "no lane here" from a
+			// transport failure, and the sheet keeps working without it.
+			for (const method of ["bot.list", "group.list", "bot.upsert", "bot.delete"]) {
+				const res = await guest.rpc(method, { id: "x", botId: "x" });
+				expect(res.ok).toBe(false);
+				expect(String(res.error)).toContain("workspace mode required");
+			}
+		} finally {
+			await laneHost.stop("lane test done");
+		}
+	});
+});

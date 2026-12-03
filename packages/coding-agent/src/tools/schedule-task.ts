@@ -1,6 +1,6 @@
 import { type } from "@musepi/musepi-type";
 import { prompt } from "@musepi/pi-utils";
-import type { CronSchedule, CronTask } from "../daemon/crons";
+import { type CronSchedule, type CronTask, describeTarget, targetOf } from "../daemon/crons";
 
 /** Task-level thinking effort (matches CronTask.thinkingLevel). */
 export type CronThinkingLevel = NonNullable<CronTask["thinkingLevel"]>;
@@ -54,7 +54,22 @@ const scheduleTaskSchema = type({
 	"thinkingLevel?": type
 		.enumerated("default", "low", "medium", "high")
 		.describe("Thinking effort for the task's runs"),
+	"target?": type
+		.enumerated("this_chat", "new_once", "new")
+		.describe(
+			'Where each run lands. "this_chat" keeps adding turns to THIS conversation (default: a routine that reports back here); "new_once" opens one conversation for the task and reuses it; "new" opens a fresh one each run',
+		),
 });
+
+/**
+ * What a caller may ask for, in the caller's own words.
+ *
+ * The tool cannot name a session id itself — the model has no idea which id its
+ * conversation has — so `this_chat` is resolved by the handle from the calling
+ * session. That also keeps the choice honest: a schedule created in a chat
+ * reports back to that chat unless the user asks otherwise.
+ */
+export type ScheduleTargetChoice = "this_chat" | "new_once" | "new";
 
 export interface ScheduledTaskHandle {
 	upsert(input: {
@@ -65,6 +80,10 @@ export interface ScheduledTaskHandle {
 		cwd?: string;
 		model?: string;
 		thinkingLevel?: CronThinkingLevel;
+		/** Destination for each run; `this_chat` uses the calling session's id. */
+		target?: ScheduleTargetChoice;
+		/** The calling conversation, used when `target` is `this_chat`. */
+		sessionId?: string;
 	}): Promise<CronTask>;
 	list(): Promise<CronTask[]>;
 	/** Current workspace, used when the call omits `cwd`. */
@@ -207,6 +226,9 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				cwd: params.cwd ?? handle.defaultCwd(),
 				model: params.model,
 				thinkingLevel: params.thinkingLevel,
+				// Defaults to this chat: "every night at 22:00" said to an agent
+				// means "and tell me here", not "start a stranger conversation".
+				target: params.target ?? "this_chat",
 			});
 			const summary = describeCronSchedule(task.schedule);
 			const next = task.state.nextRunAt;
@@ -215,6 +237,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				`- id: ${task.id}`,
 				`- schedule: ${summary}`,
 				next ? `- next run: ${new Date(next).toLocaleString()}` : "- next run: not scheduled (disabled)",
+				`- reports to: ${describeTarget(targetOf(task))}`,
 			];
 			return {
 				content: [{ type: "text", text: lines.join("\n") }],

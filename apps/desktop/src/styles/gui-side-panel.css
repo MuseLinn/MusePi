@@ -8,11 +8,16 @@
  * the earlier task panel read as a card stacked inside another card.
  *
  * `data-panel` on `.gui-side-keeper` is the single authority for which
- * mounted pane is visible (`home` | `scheduled` | `capability` | absent =
- * none). All panes stay mounted: expanded session groups, search text,
- * filters and selection survive destination changes and hover-peek. A pane
- * that is not `home` carries its own slot class (`.gui-scheduled-slot` /
- * `.gui-capability-slot`) so the home selector can exclude it.
+ * mounted pane is visible: the active destination's own `panelId`, or absent.
+ * All panes stay mounted: expanded session groups, search text, filters and
+ * selection survive destination changes and hover-peek. A pane that is not
+ * `home` carries its own slot class (`.gui-scheduled-slot` /
+ * `.gui-capability-slot` / `.gui-contributed-slot`) so the home selector can
+ * exclude it.
+ *
+ * `gui-contributed-slot` is the open-ended case: a plugin destination names
+ * its own pane (`bot`). Only the ACTIVE contribution is mounted, so one class
+ * covers every plugin id and no rule has to enumerate them.
  */
 
 :root {
@@ -55,9 +60,11 @@
 		visibility 220ms;
 }
 
-.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot),
+.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
-.gui-side-keeper[data-panel="capability"] > .gui-capability-slot {
+.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper[data-panel]:not([data-panel="home"]):not([data-panel="scheduled"]):not([data-panel="capability"])
+	> .gui-contributed-slot {
 	position: relative;
 	width: var(--gui-side-w) !important;
 	/* The chat card starts ONE gutter below the header (gui-chat.css folds the
@@ -336,9 +343,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="home"]
-	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot),
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="scheduled"] > .gui-scheduled-slot,
-.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot {
+.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel]:not([data-panel="home"]):not(
+		[data-panel="scheduled"]
+	):not([data-panel="capability"])
+	> .gui-contributed-slot {
 	opacity: 1;
 	transform: translateX(0);
 	pointer-events: auto;
@@ -359,7 +370,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* SessionSidebar carries its own width prop; plugin-owned panels read the
  * shared variable instead of taking geometry props through a slot mount. */
 .gui-scheduled-slot,
-.gui-capability-slot {
+.gui-capability-slot,
+.gui-contributed-slot {
 	flex-shrink: 0;
 }
 
@@ -428,7 +440,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The persistent fold control is absolute, but its 26px box plus the 6px
  * rhythm is reserved in the head rather than painted over the primary action. */
 .gui-scheduled-slot .gui-side-panel-head,
-.gui-capability-slot .gui-side-panel-head {
+.gui-capability-slot .gui-side-panel-head,
+.gui-contributed-slot .gui-side-panel-head {
 	padding-left: calc(var(--gui-side-panel-inset) + 32px);
 }
 
@@ -493,6 +506,317 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 .gui-side-panel-search:focus-within {
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+/* ── Icon actions ───────────────────────────────────────────────────────
+ * A verb that fits in one glyph carries one. A text button per verb above a
+ * list makes the pane read as a toolbar, which is what the reference clients
+ * avoid: the primary action keeps its label, everything else is an icon with
+ * an accessible name. */
+/* ── Pinned bots: tiles above the list ──────────────────────────────────
+ * 95×92 with a 60px face, the reference's pinned-bot tile. A star on a row
+ * says "pinned"; a tile shows the same bot big enough to aim at without
+ * reading, which is what a pin is for. */
+/* A COLUMN GRID, not a wrapped flex row: a flex row centres each line on its
+ * own, so a second line of two tiles sits off-centre from the three above it
+ * and the grid reads as ragged. `auto-fill` with an 80px floor resolves to
+ * three columns in a 280px pane and four in a wide one, and every tile snaps to
+ * the same column, so rows line up left to right. */
+.gui-bot-tiles {
+	display: grid;
+	/* The column count is the tile count, capped at three (set from the panel as
+	 * `--tile-cols`). A fixed three-column grid left a lone tile in column one —
+	 * the row read as left-aligned when it should sit in the middle — while
+	 * `auto-fill` could not keep a wrapped row on the first row's columns.
+	 * With the count following the tiles, a short row shrinks to its own width
+	 * and centres, and a fourth tile still starts under the first column. */
+	grid-template-columns: repeat(var(--tile-cols, 3), minmax(0, 1fr));
+	width: min(100%, calc(var(--tile-cols, 3) * 96px + (var(--tile-cols, 3) - 1) * 4px));
+	margin-inline: auto;
+	gap: 12px 4px;
+	padding: 10px var(--gui-side-panel-inset) 16px;
+	justify-items: center;
+	/* The reference caps the tile grid at 40vh and lets it scroll: many pins
+	 * must not push the list — the reason the lane is open — off the pane. */
+	max-height: 40vh;
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+}
+
+
+
+/* No tiles and no drag: the row is a drop target with nothing to show. It stays
+ * in the DOM — it is the only way to pin by dragging — but takes no space. */
+.gui-bot-tiles--empty {
+	display: none;
+}
+
+/* …except while a pinning drop is in flight, when the target has to exist. */
+.gui-bot-tiles--empty.gui-bot-tiles--armed {
+	display: grid;
+}
+
+.gui-bot-tile {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	width: 95px;
+	/* Height follows the content, not a fixed box.
+	 *
+	 * The tile is a 64px face, a 4px gap, a 16px name line and 14px of padding —
+	 * 98px — under a `height: 92px`. The name was simply clipped: measured at a
+	 * phone width, "Hagen·统筹" and "阮青·画师" each showed only their top half,
+	 * with the next row's dashed slot peeking through. A minimum keeps the
+	 * reference's rhythm without ever cutting text. */
+	min-height: 92px;
+	padding: 8px 6px 6px;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--color-text);
+	cursor: pointer;
+}
+
+.gui-bot-tile:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
+}
+
+/* A tile fills its column so the three per row are equal, up to the reference's
+ * 95px: a wider pane must not stretch one face out of proportion. Declared after
+ * the base rule because `width` otherwise resolves by source order. */
+.gui-bot-tile {
+	width: 100%;
+	max-width: 95px;
+}
+
+.gui-bot-tile-face {
+	display: flex;
+	/* The face follows the column: the grid resolves to three columns in a
+	 * normal pane (~77px), and a fixed face plus its name overflows the cell.
+	 * The box takes whatever the column gives up to 64px — the size the orb
+	 * engine draws a tuned design at, so a smaller cap would cut the outer
+	 * ring — and the ART is scaled rather than clipped: a pixel face is drawn
+	 * edge to edge, so cutting it (or stretching one axis) damages it. */
+	width: 100%;
+	max-width: 64px;
+	aspect-ratio: 1;
+	height: auto;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	/* A ROUNDED SQUARE, not a circle: the pixel face is drawn edge to edge in
+	 * a square canvas, so a circular clip cuts the outer columns of the art
+	 * and the face reads as damaged. */
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.gui-bot-tile-face img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.gui-bot-tile-name {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Unread on a tile: the same dot as a row's, kept clear of the main bot's
+ * crown at the face's bottom-right. */
+.gui-bot-tile-unread {
+	position: absolute;
+	top: 8px;
+	left: 10px;
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--color-accent);
+}
+
+.gui-bot-tile-badge {
+	position: absolute;
+	top: 6px;
+	right: 8px;
+	color: var(--color-text-muted);
+	font-size: 10px;
+	line-height: 1;
+}
+
+/* The main bot's mark is the reference's chief badge: an orange disc at the
+ * face's bottom-right corner, carrying the crown in white. It is the row's only
+ * badge — the row itself already says which tiles are pinned. */
+.gui-bot-tile-badge--main {
+	top: auto;
+	right: calc(var(--gui-bot-tile-face) / 2 - 14px);
+	bottom: 22px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	background: #e8993a;
+	color: #fff;
+	box-shadow: 0 0 0 2px var(--color-surface, var(--color-bg));
+}
+
+.gui-bot-tile-badge--main svg {
+	width: 9px;
+	height: 9px;
+}
+
+/* A drop zone lights up only while a drag it would accept is in flight, so the
+ * zone never reads as decoration on a still panel. */
+.gui-bot-tiles--over {
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-bot-tiles--armed {
+	align-items: flex-start;
+}
+
+/* The slot the dragged card lands in. It spans the row rather than taking one
+ * tile's cell: the reference draws a wide dashed tray, and a 95px cell that
+ * wraps to a second row would read as a broken grid instead of a target. */
+/* The tile row IS the pinned zone: a drag that would pin shows the bot itself
+ * in the slot it will occupy, not a box describing the drop. The preview is a
+ * real tile — same 95×92 box, same 60px face — dimmed until it lands, so the
+ * row reads as "this is where it goes" at the moment of the gesture. It takes
+ * no pointer events, or it would swallow the drop aimed at the zone behind. */
+.gui-bot-tile--ghost {
+	pointer-events: none;
+	opacity: 0.5;
+	/* `outline`, not `border`: a border is inside the 92px box, which pushes the
+	 * name past the bottom edge and clips it. An outline draws outside the box
+	 * and leaves the tile's own geometry — and its name — intact. */
+	outline: 1px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
+	outline-offset: -1px;
+}
+
+.gui-bot-tiles--over .gui-bot-tile--ghost {
+	opacity: 0.85;
+	outline-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+/* The source card stays visible but recedes, so the person can see where it
+ * came from while it is in flight. */
+.gui-bot-tile--dragging,
+.gui-bot-row--dragging {
+	opacity: 0.4;
+}
+
+/* The list is the drop target that UNPINS. It carries its highlight on the
+ * section rather than on a row, because the drop is about the list as a whole
+ * — this panel keeps no order of its own to drop between. */
+.gui-bot-list--over {
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+
+/* The head holds one glyph, so it aligns to the trailing edge like a toolbar. */
+.gui-bot-head {
+	flex-direction: row;
+	justify-content: flex-end;
+	/* Two create actions now: a bot and a room. They share the row's trailing
+	 * edge with a small gap, so they read as one action group rather than as
+	 * stray glyphs. */
+	gap: 2px;
+}
+
+.gui-bot-add {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 17px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+/* The room glyph is drawn, not typed: a 15px icon centred in the same 28px box
+ * as the "+", so the two actions read at one weight. */
+.gui-bot-add svg {
+	width: 15px;
+	height: 15px;
+}
+
+.gui-bot-add:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-add:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* ONE trigger, not a row of verbs. The references keep a bot row free of
+ * buttons: OpenMausBot reveals a single "…" on hover and DS Bot uses a context
+ * menu. Four inline verbs made a two-line row read as a toolbar, which is the
+ * shape this lane is meant to avoid. `:focus-visible` rather than `:focus-within`
+ * for the row: a pointer click leaves focus on the trigger it hit, so a
+ * `:focus-within` rule could never clear. */
+.gui-bot-row-more {
+	display: flex;
+	flex-shrink: 0;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-bot-row:hover .gui-bot-row-more,
+.gui-bot-row:focus-visible .gui-bot-row-more,
+/* `:has(:focus-visible)`, not `:focus-within`: the revealed control must appear
+ * for someone navigating with the keyboard, and `:focus-within` also fires for
+ * a pointer click on the row — which left the trigger stuck visible after the
+ * menu closed. */
+.gui-bot-row-more:has(:focus-visible),
+.gui-bot-row-more[data-open="true"] {
+	opacity: 1;
+}
+
+.gui-bot-row-verb {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.gui-bot-row-verb:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
+ * library, so the row carries a character at the same size a 13px icon takes. */
+.gui-side-panel-search-mark {
+	flex-shrink: 0;
+	font-size: 13px;
+	line-height: 1;
 }
 
 .gui-side-panel-search input {
@@ -562,6 +886,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	white-space: nowrap;
 }
 
+/* The count is a span too, so the label rule above would stretch its pill
+ * across the row. A row that also carries a leading icon never showed it —
+ * the icon sat between the two — which is why only the icon-free bot panel
+ * exposed it. `flex` is re-declared, not just `flex-grow`: the shorthand in
+ * the rule above is what wins by specificity. */
+.gui-side-panel-section-title > .gui-side-panel-count {
+	flex: 0 0 auto;
+	overflow: visible;
+}
+
 .gui-side-panel-row {
 	display: flex;
 	align-items: center;
@@ -583,10 +917,128 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
 }
 
+/* A row that is a `div` (the bot lane's, whose action buttons may not nest
+ * inside a button) gets no focus ring from the browser, so it draws the host's
+ * own — the same accent ring the tier-1 rail uses. */
+.gui-side-panel-row:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 60%, transparent);
+}
+
 .gui-side-panel-row--active,
 .gui-side-panel-row--active:hover {
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	color: var(--color-accent);
+}
+
+/* ── The bot lane's rows ────────────────────────────────────────────────
+ * A bot row carries an identity, not just a label: a face, the name, and what
+ * it last did. That is two lines where every other panel's row is one, so the
+ * height comes from this block rather than the shared 32px token — raising the
+ * token would change the task center and the capability list too. */
+.gui-bot-row {
+	height: auto;
+	min-height: 44px;
+	padding: 6px 8px;
+	gap: 10px;
+	align-items: center;
+}
+
+.gui-bot-row-face {
+	display: flex;
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-bot-row-text {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 1px;
+	align-items: flex-start;
+}
+
+.gui-bot-row-name {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The preview is supporting text, so it takes the muted ink rather than a
+ * second size: two sizes in a 28px row read as unrelated lines. */
+.gui-bot-row-activity {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-side-panel-row--active .gui-bot-row-activity {
+	color: color-mix(in oklab, var(--color-accent) 72%, transparent);
+}
+
+/* Pinned is a state of the row, so the star sits at the trailing edge and
+ * takes no width from the name. */
+/* A dot, not a badge: unread is a state, and a number on a conversation that
+ * has no count reads as a score. The colour is the accent so it reads as
+ * "something for you" rather than as an error. */
+.gui-bot-row-unread {
+	width: 6px;
+	height: 6px;
+	flex-shrink: 0;
+	border-radius: 999px;
+	background: var(--color-accent);
+}
+
+/* Search narrows the list; it is not an action, so it sits on the panel's own
+ * inset and takes the control height rather than a row's. */
+.gui-side-panel-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	/* A flex CHILD of the panel column: without `flex: 0 0 auto` it takes the
+	 * column's free space and renders as a 370px grey block. The height is a
+	 * control height, never a share of the pane. */
+	flex: 0 0 auto;
+	margin: 0 var(--gui-side-panel-inset) 6px;
+	height: var(--gui-side-panel-control-h);
+	padding: 0 8px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+	color: var(--color-text-muted);
+}
+
+/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
+ * library, so the row carries a character at the same size a 13px icon takes. */
+.gui-side-panel-search-mark {
+	flex-shrink: 0;
+	font-size: 13px;
+	line-height: 1;
+}
+
+.gui-side-panel-search input {
+	min-width: 0;
+	flex: 1;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	outline: none;
+}
+
+.gui-side-panel-search input::placeholder {
+	color: var(--color-text-muted);
 }
 
 .gui-side-panel-row-label {
@@ -965,4 +1417,1869 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-session-quick-row:hover,
 .gui-session-quick-row[data-active="true"] {
 	background: var(--color-hover);
+}
+
+/* ── The bot lane's first run ──────────────────────────────────────────
+ * The reference's shape, not a notice: a mark, a heading, one line saying what
+ * a bot IS, the primary action, then quieter secondary routes. Centred rather
+ * than left-aligned — in a 260px column a left-aligned paragraph reads as
+ * something that failed to load, while a centred block reads as a door. */
+.gui-bot-first {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0;
+	padding: 32px 16px 24px;
+	text-align: center;
+}
+
+/* ── The lane's first run, in the column ───────────────────────────────
+ * The reference's first-run screen is a page: a mark, one sentence about what
+ * a bot is, the primary action, then a quieter route. Centred and roomy,
+ * because it is the only screen with room to explain itself. */
+.gui-bot-firstrun {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0;
+	flex: 1;
+	padding: 48px 24px;
+	text-align: center;
+}
+
+.gui-bot-firstrun-mark {
+	display: flex;
+	width: 72px;
+	height: 72px;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 18px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-bot-firstrun-title {
+	margin: 0 0 10px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 26px;
+}
+
+.gui-bot-firstrun-body {
+	max-width: 380px;
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 22px;
+}
+
+.gui-bot-firstrun-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 168px;
+	margin-top: 22px;
+}
+
+.gui-bot-firstrun-links {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 12px;
+}
+
+.gui-bot-firstrun-link {
+	padding: 2px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-firstrun-link:hover,
+.gui-bot-firstrun-link:focus-visible {
+	color: var(--color-text);
+}
+
+.gui-bot-firstrun-hint {
+	max-width: 340px;
+	margin: 18px 0 0;
+	color: color-mix(in oklab, var(--color-accent) 80%, transparent);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+}
+.gui-bot-first-compact {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 28px 16px;
+	text-align: center;
+}
+
+.gui-bot-first-compact-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+}
+
+.gui-bot-first-compact-body {
+	max-width: 220px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+}
+
+.gui-bot-first-mark {
+	display: flex;
+	width: 64px;
+	height: 64px;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 14px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	overflow: hidden;
+}
+
+.gui-bot-first-mark img {
+	width: 44px;
+	height: 44px;
+}
+
+.gui-bot-first-title {
+	margin-bottom: 8px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 22px;
+}
+
+.gui-bot-first-body {
+	max-width: 230px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+}
+
+/* The one action: full-width within the block so it reads as the door, and
+ * centred with the rest rather than pinned to a column edge. */
+.gui-bot-first-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 148px;
+	margin-top: 18px;
+}
+
+/* Secondary routes stay text: giving them button chrome would make three
+ * primary actions where there is one. */
+.gui-bot-first-links {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 12px;
+}
+
+.gui-bot-first-link {
+	padding: 2px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-first-link:hover,
+/* The hover reveal's contract: a link that answers the pointer must also show
+ * itself when reached by keyboard. Without this the two secondary routes were
+ * invisible to tab navigation — the outline is the shared focus ring. */
+.gui-bot-first-link:focus-visible {
+	color: var(--color-text);
+}
+
+.gui-bot-first-hint {
+	margin-top: 16px;
+	max-width: 230px;
+	color: color-mix(in oklab, var(--color-accent) 80%, transparent);
+	font-size: var(--ui-font-size-xs);
+	line-height: 17px;
+}
+
+/* ── Rooms in the lane ──────────────────────────────────────────────────
+ * The face stack is what a room IS: several identities sharing one timeline.
+ * Overlapping circles say that in 28px; a list of names would not fit. */
+.gui-group-faces {
+	display: flex;
+	/* The SAME slot as a bot's single face (32px): a room and a bot are rows of
+	 * one list, so their names must start on one line. The first face is whole
+	 * and the rest tuck under it, which is how three 20px faces read as one
+	 * object inside a slot that is narrower than 20 + 12 + 12. */
+	width: 32px;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.gui-group-face {
+	display: flex;
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	background: var(--color-surface, var(--color-surface));
+	overflow: hidden;
+}
+
+/* The faces FILL the slot rather than sitting inside it: a bot's face is 32px
+ * and a room's stack occupies the same 32px, so the two names start on one
+ * line. The first face is the full 32px; the rest tuck under it at 20px and
+ * are clipped by the slot's own edge, which is what makes three members read
+ * as a stack instead of a queue. */
+.gui-group-faces > .gui-group-face:first-child {
+	width: 32px;
+	height: 32px;
+}
+
+/* Overlap rather than gap, and on top of each other rather than in a row: the
+ * slot is one face wide, so a second face is a hint that the room has more
+ * members, not a second portrait. */
+.gui-group-face + .gui-group-face {
+	margin-left: -20px;
+	align-self: center;
+}
+
+/* Overlap rather than gap: three 20px faces in a 44px slot only read as a
+ * group when they touch. */
+
+
+/* Row verbs carry the sprite's glyph where the character form is ambiguous: a
+ * `⌫` reads as backspace, while the bin is the reference's own delete mark. */
+.gui-bot-row-verb-icon {
+	width: 13px;
+	height: 13px;
+}
+
+/* ── The bot row's action menu ──────────────────────────────────────────
+ * One row per action, the host's own menu recipe: the same padding, radius and
+ * hover fill as every other floating menu in the shell. The row is what carries
+ * the action's state ("Pin" vs "Unpin"), so no item needs a check mark. */
+.gui-bot-menu {
+	min-width: 168px;
+}
+
+.gui-bot-menu .gui-menu-item--danger {
+	color: var(--color-danger, #d14343);
+}
+
+.gui-bot-menu .gui-menu-item--danger:hover {
+	background: color-mix(in oklab, var(--color-danger, #d14343) 14%, transparent);
+	color: var(--color-danger, #d14343);
+}
+
+/* The end of the list, the way a menu separates a destructive action from the
+ * reversible ones above it. */
+.gui-bot-menu-sep {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
+}
+
+/* ── A bot's settings dialog ────────────────────────────────────────────
+ * The list answers "which bot", so it holds a face, a name and a line of
+ * activity; everything else an identity carries has no room in a 260px
+ * column and lives here. One column of labelled fields, the way the
+ * settings pages read — a two-column form in a 420px dialog squeezes the
+ * inputs and the hints into each other. */
+.gui-dialog--bot-settings {
+	width: min(440px, calc(100vw - 48px));
+}
+
+.gui-bot-settings {
+	display: flex;
+	flex-direction: column;
+	/* Cards need air between them; 14px made each one touch the next. */
+	gap: 10px;
+	padding: 4px 2px 2px;
+}
+
+/* The identity is a face before it is a form: the same 56px tile the pinned
+ * row draws says "this is about THAT bot" at a glance. */
+.gui-bot-settings-hero {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-bottom: 2px;
+}
+
+.gui-bot-settings-face {
+	display: flex;
+	width: 56px;
+	height: 56px;
+	flex-shrink: 0;
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.gui-bot-settings-face img {
+	width: 100%;
+	height: 100%;
+}
+
+/* Face + tint editor: one row, because they answer one question — how this bot
+   is told apart. The swatch is a native colour input, so it keeps the platform
+   picker instead of inventing a second palette to maintain. */
+/* The face grid: the same preset cards 设置 → 外观 draws, restated narrower.
+   The bot dialog is ~460px at its widest, so six cards need two rows rather
+   than one, and the art stage shrinks to keep the name legible. */
+.gui-bot-settings-faces {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+	gap: 6px;
+	margin: 2px 0 4px;
+}
+
+.gui-bot-settings-faces .gui-avatar-card {
+	gap: 4px;
+	padding: 8px 4px;
+	border-radius: var(--radius-lg);
+}
+
+.gui-bot-settings-faces .gui-avatar-card__stage {
+	width: 34px;
+	height: 30px;
+}
+
+.gui-bot-settings-face-row {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-bot-settings-face-row .gui-bot-settings-face {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-md);
+}
+
+.gui-bot-settings-color {
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 1px solid var(--border-secondary);
+	border-radius: var(--radius-md);
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-settings-clear {
+	flex-shrink: 0;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--text-tertiary);
+	font-size: var(--ui-font-size-sm);
+	cursor: pointer;
+}
+
+.gui-bot-settings-clear:hover,
+.gui-bot-settings-clear:focus-visible {
+	background: var(--surface-hover);
+	color: var(--text-secondary);
+}
+
+.gui-bot-settings-who {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-bot-settings-name {
+	overflow: hidden;
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-settings-sub {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* Same card treatment as the room's pane: one lane, one shape for a settings
+ * block. The row's label is the card's title, so no heading is drawn twice. */
+.gui-bot-settings-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
+	   in the light palette, so under a dark theme the card stayed white while its
+	   text stayed light — the form was close to unreadable. `sunken` is defined
+	   per theme (`--bg-inset`), so one rule serves both. */
+	background: var(--color-surface-sunken);
+}
+
+.gui-bot-settings-inline {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* A switch row is label-left, control-right: the copy is the sentence and the
+ * toggle is the answer, so they read as one line rather than two stacked
+ * blocks like the form's other fields. */
+.gui-bot-settings-switchrow {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-bot-settings-switchcopy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+/* Inside the placement group the rows are not the group's own fields, so their
+ * labels take the body size rather than the field-label weight: one heading
+ * over two switches, not three headings. */
+.gui-bot-settings-switchlabel {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
+.gui-bot-settings-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-bot-settings-input,
+/* The face's seed field: same control, its own name because it is not one of
+   the identity's text fields — the avatar grid above writes the preset, and
+   this only varies the individual within it. */
+.gui-bot-settings-seed {
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-settings-input:focus-visible,
+.gui-bot-settings-seed:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+/* Supporting text is smaller than the label and never competes with it: a
+ * hint at the label's size turns each field into two headings. */
+.gui-bot-settings-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* ── Catalog pickers: model and preset ─────────────────────────────────
+ * A bot's model and preset are identities the daemon already named, so the
+ * fields are pickers, not text boxes: the trigger is the same control height
+ * as the other inputs, and the list is the shared floating layer (portal,
+ * flip/shift, outside-click, Escape) with this panel's own internal layout.
+ * The panel owns no surface — `.gui-menu-popup` is the one glass card — so
+ * everything below is spacing and type only. */
+.gui-bot-picker {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-picker-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-picker-trigger:hover:not(:disabled) {
+	background: var(--surface-hover);
+}
+
+.gui-bot-picker-trigger:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-bot-picker-trigger:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.gui-bot-picker-text {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* An unset field still reads as a choice ("Default model"), not as an empty
+ * box someone forgot to fill. */
+.gui-bot-picker-text--empty {
+	color: var(--color-text-muted);
+}
+
+.gui-bot-picker-chev {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	opacity: 0.6;
+}
+
+.gui-bot-picker-body {
+	display: flex;
+	flex-direction: column;
+	width: 280px;
+	max-width: calc(100vw - 32px);
+}
+
+.gui-bot-picker-search {
+	padding: 6px 8px;
+}
+
+/* 32px, matching the trigger it replaces: the search field opens over a row
+ * the person just pressed, and a shorter field made the panel appear to shift
+ * upward by four pixels the moment it opened. */
+.gui-bot-picker-input {
+	width: 100%;
+	height: 32px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-picker-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+}
+
+/* A long catalog scrolls inside the panel; `contain` keeps the wheel from
+ * chaining to the dialog behind the portal. */
+.gui-bot-picker-list {
+	display: flex;
+	flex-direction: column;
+	max-height: 260px;
+	padding: 0 4px 4px;
+	overflow-y: auto;
+	/* Rows truncate their own label, so nothing in this list may widen it. */
+	overflow-x: clip;
+	overscroll-behavior: contain;
+}
+
+.gui-bot-picker-group {
+	padding: 6px 8px 2px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+}
+
+/* A 30px row is a desktop list item. On the 32px grid this panel sits on, it
+ * also left the selected row visually thinner than the trigger above it. */
+.gui-bot-picker-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 32px;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-bot-picker-option:hover,
+.gui-bot-picker-option--hl {
+	background: var(--glass-hover-strong);
+	color: var(--color-text);
+}
+
+.gui-bot-picker-option--selected {
+	color: var(--color-accent);
+	background: var(--glass-active);
+}
+
+.gui-bot-picker-label {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-picker-check {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+}
+
+.gui-bot-picker-empty {
+	padding: 10px 8px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	text-align: center;
+}
+
+.gui-bot-settings-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
+}
+
+/* The shared `.gui-dialog` is a FIXED 420px tall, which is right for the
+ * centred confirm/prompt it was built for. A settings form is taller than that
+ * and varies with its hints, so this one sizes to its content and scrolls only
+ * when the window itself is short — a fixed height would clip the action row,
+ * which is the one thing a dialog must never hide. */
+.gui-dialog--bot-settings {
+	height: auto;
+	max-height: min(640px, calc(100vh - 64px));
+}
+
+/* The morph wrapper sits between the dialog and this form, and it is
+ * `display: block` for every other dialog so child margins keep collapsing.
+ * Block ignores the parent's flex constraint, so the form grew to its content
+ * (measured 1339px inside a 640px box) and its own `overflow-y: auto` never
+ * engaged — the action row was unreachable with the wheel. Making this
+ * wrapper a column flex container passes the height limit down. */
+.gui-dialog--bot-settings > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.gui-dialog--bot-settings .gui-bot-settings {
+	min-height: 0;
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+}
+
+/* ── Persona editor ─────────────────────────────────────────────────────
+ * Three notes, one textarea. A tab per file keeps the dialog one column and
+ * avoids three empty boxes on a bot nobody has written for yet. */
+.gui-bot-settings-tabs {
+	display: flex;
+	gap: 4px;
+}
+
+.gui-bot-settings-tab {
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-bot-settings-tab:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-settings-tab--active {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-bot-settings-textarea {
+	width: 100%;
+	min-height: 92px;
+	padding: 8px 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+	resize: vertical;
+}
+
+.gui-bot-settings-textarea:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+/* ── Memory: a gauge and the files that spend it ────────────────────────
+ * The reference's Memory panel, in this card's own language: one bar, one
+ * sentence, then the files. The bar is the only number a person acts on, so
+ * it comes first and the list answers "what is in there". */
+.gui-bot-memory-gauge {
+	position: relative;
+	height: 4px;
+	margin-top: 2px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text-muted) 16%, transparent);
+	overflow: hidden;
+}
+
+.gui-bot-memory-gauge-fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	border-radius: inherit;
+	background: color-mix(in oklab, var(--color-accent) 70%, transparent);
+	transition: width 180ms var(--spring);
+}
+
+/* Amber at four fifths, red at the ceiling: the same two thresholds the
+ * reference uses, and the reason the tone lives on the container rather than
+ * on the fill (one rule per state instead of one per state per element). */
+.gui-bot-memory-gauge[data-bot-memory-gauge="watch"] .gui-bot-memory-gauge-fill {
+	background: color-mix(in oklab, oklch(0.78 0.14 78) 85%, transparent);
+}
+
+.gui-bot-memory-gauge[data-bot-memory-gauge="full"] .gui-bot-memory-gauge-fill {
+	background: color-mix(in oklab, oklch(0.62 0.19 26) 90%, transparent);
+}
+
+.gui-bot-memory-files {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 6px;
+}
+
+.gui-bot-memory-file {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-bot-memory-file:hover,
+.gui-bot-memory-file:focus-visible,
+.gui-bot-memory-file[data-open="true"] {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-memory-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-memory-file-size {
+	flex-shrink: 0;
+	color: color-mix(in oklab, var(--color-text-muted) 80%, transparent);
+}
+
+.gui-bot-memory-preview {
+	margin-top: 6px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 7%, transparent);
+}
+
+.gui-bot-memory-preview-name {
+	display: block;
+	margin-bottom: 4px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-bot-memory-preview-body {
+	max-height: 180px;
+	margin: 0;
+	overflow: auto;
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+/* A direct chat is a room with two members; the mark says which one is private
+ * without giving it a section of its own. */
+.gui-group-dm {
+	margin-left: 6px;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 15px;
+	vertical-align: 1px;
+}
+
+/* ── Private chat entry, in a bot's own conversation ────────────────────
+ * Anchored to the header toggle it sits beside, so the picker opens right
+ * under the button that opened it rather than at the row's far edge. */
+.gui-dm-anchor {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+/* A small menu, not a panel: two or three peers, one line each. It floats over
+ * the transcript, so it casts a shadow and takes the menu surface. */
+.gui-dm-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 40;
+	display: flex;
+	min-width: 168px;
+	max-height: 280px;
+	flex-direction: column;
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+	padding: 4px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised, var(--color-bg));
+	box-shadow: 0 10px 30px color-mix(in oklab, #000 18%, transparent);
+}
+
+.gui-dm-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-dm-face {
+	display: flex;
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-dm-face img {
+	width: 100%;
+	height: 100%;
+}
+
+/* ── A room's capsule faces ─────────────────────────────────────────────
+ * The count decides the arrangement, not a fixed stack clipped by width:
+ * 1 full size, 2 side by side, 3 in a fan, 4+ as `3 + N`. Four 22px faces in
+ * a 40px slot would be three pixels each, which carries no identity — the
+ * badge is information where a sliver is noise. */
+.gui-room-faces {
+	display: flex;
+	align-items: center;
+	overflow: visible;
+}
+
+.gui-room-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	background: var(--color-surface, var(--color-surface));
+	overflow: hidden;
+	transition: transform 120ms ease-out;
+}
+
+.gui-room-face img {
+	width: 100%;
+	height: 100%;
+}
+
+/* A pair touches by a quarter so two read as a conversation, not one smudged
+ * picture; a fan only nudges, because its offsets do the grouping. */
+.gui-room-faces--pair .gui-room-face + .gui-room-face,
+.gui-room-faces--overflow .gui-room-face + .gui-room-face {
+	margin-left: -6px;
+}
+
+.gui-room-faces--fan .gui-room-face + .gui-room-face {
+	margin-left: -4px;
+}
+
+/* The count badge speaks in the muted ink: it is a fact about the room, not
+ * a member with a face. */
+.gui-room-face--count {
+	width: auto;
+	min-width: 22px;
+	padding: 0 5px;
+	justify-content: center;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 22px;
+}
+
+.gui-room-face--link {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.gui-room-face--link:hover {
+	transform: translateY(-1px);
+	opacity: 0.85;
+}
+
+.gui-room-face--link:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+/* ── A room's settings, as a right pane ─────────────────────────────────
+ * The references put room settings in a side panel that stays open beside the
+ * conversation, not in a modal: the fields are something you glance at while
+ * the room is still on screen. The pane therefore takes the chat surface's own
+ * right-panel geometry (`gui-pane-right--inner`, 288px) and supplies only what
+ * a pane needs beyond it: a head with its own close, a scrolling body, and a
+ * foot that keeps the commit where the walk ends. */
+.gui-room-settings {
+	overflow: clip;
+}
+
+.gui-room-settings-head {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 10px 6px 14px;
+}
+
+.gui-room-settings-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 20px;
+}
+
+.gui-room-settings-close {
+	display: flex;
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-room-settings-close:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-room-settings-close svg {
+	width: 13px;
+	height: 13px;
+}
+
+.gui-room-settings-body {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	/* Cards need air between them; the same 14px made rows touch their own
+	 * borders. */
+	gap: 10px;
+	/* The body is the scroller: the pane itself must never scroll (its own
+	 * `overflow: clip` exists for that), so every row keeps its natural height
+	 * and the whole column moves. */
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+	padding: 4px 14px 14px;
+}
+
+/* Rows keep their natural height inside the scroller; a flex child in an
+ * overflowing column shrinks by default, which is what squashed the picker. */
+.gui-room-settings-body > * {
+	flex-shrink: 0;
+}
+
+/* The hero opens the pane the way the reference's does: the room IS its
+ * members, so it leads with their faces rather than a form field. */
+.gui-room-settings-hero {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: 3px;
+	padding: 4px 0 2px;
+	text-align: center;
+}
+
+.gui-room-settings-faces {
+	display: flex;
+	margin-bottom: 4px;
+}
+
+.gui-room-settings-face {
+	display: flex;
+	width: 34px;
+	height: 34px;
+	flex-shrink: 0;
+	border-radius: var(--radius-md);
+	background: var(--color-surface, var(--color-surface));
+	overflow: hidden;
+}
+
+.gui-room-settings-face img {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-room-settings-face + .gui-room-settings-face {
+	margin-left: -10px;
+}
+
+.gui-room-settings-name {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-md);
+	font-weight: 600;
+	line-height: 22px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-room-settings-sub {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* Each block is its own card, the reference's shape: the pane is a list of the
+ * room's facts, and a fact that runs into the next one reads as a long form.
+ * The card carries no title of its own — the block's label IS the title, so a
+ * heading above it would say the same thing twice. */
+.gui-room-settings-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
+	   in the light palette, so under a dark theme the card stayed white while its
+	   text stayed light — the form was close to unreadable. `sunken` is defined
+	   per theme (`--bg-inset`), so one rule serves both. */
+	background: var(--color-surface-sunken);
+}
+
+.gui-room-settings-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-room-settings-input,
+.gui-room-settings-textarea {
+	width: 100%;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-room-settings-input {
+	height: 30px;
+	flex-shrink: 0;
+	padding: 0 9px;
+}
+
+.gui-room-settings-textarea {
+	padding: 7px 9px;
+	line-height: 19px;
+	resize: vertical;
+}
+
+.gui-room-settings-input:focus-visible,
+.gui-room-settings-textarea:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-settings-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* Same shape as the bot dialog's switch row: one sentence, one control. */
+.gui-room-settings-switch {
+	display: flex;
+	/* The card sets a column; this block is one line with the control at the
+	 * trailing edge, so it has to say so itself. */
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-room-settings-switch-copy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+/* Four rules as one row of equal segments: the choice is the whole row, and the
+ * chosen rule's sentence sits under it. A vertical list of four label+hint
+ * pairs spent eight lines explaining three rules nobody had picked. */
+.gui-room-settings-seg {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+}
+
+.gui-room-settings-seg-btn {
+	min-width: 0;
+	padding: 5px 2px;
+	border: 0;
+	/* One step inside the track's --radius-md: concentric, not subtracted by a
+	 * hand-tuned 2px that no other surface shares. */
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-room-settings-seg-btn:hover {
+	color: var(--color-text);
+}
+
+/* The selected segment is the surface, not an outline: a ring inside a 2px
+ * inset pill reads as a second border. */
+.gui-room-settings-seg-btn--on {
+	background: var(--color-surface, var(--color-surface));
+	color: var(--color-text);
+	font-weight: 500;
+	box-shadow: 0 1px 2px color-mix(in oklab, var(--color-text) 12%, transparent);
+}
+
+.gui-room-settings-actions {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 8px 14px 12px;
+	border-top: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+/* ── Member list in the room settings pane ──────────────────────────────
+ * Ticked, not saved yet: a room that lost its last member mid-edit could not
+ * route, so membership commits with the rest of the form. */
+.gui-room-settings-members {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+/* The member row is a checkbox plus one revealed action. The action takes no
+ * room until hover or keyboard focus, so the roster still reads as a form. */
+.gui-room-settings-member-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-room-settings-member-row > .gui-room-settings-member {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-room-settings-member-open {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-member-open svg {
+	width: 13px;
+	height: 13px;
+}
+
+.gui-room-settings-member-row:hover .gui-room-settings-member-open,
+.gui-room-settings-member-open:focus-visible {
+	opacity: 1;
+}
+
+.gui-room-settings-member-open:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-room-settings-member {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-room-settings-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-room-settings-member-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	opacity: 0.45;
+	overflow: hidden;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-member-face img {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-room-settings-member--on .gui-room-settings-member-face {
+	opacity: 1;
+}
+
+/* Who is talking, on the same line as the name: the roster is the one place
+ * that shows the whole room, so the busy fact belongs here as much as it does
+ * on the lane's row. */
+.gui-room-settings-member-busy {
+	flex-shrink: 0;
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-room-settings-member-name {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	font-size: var(--ui-font-size-sm);
+	line-height: 22px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A tick box on the trailing edge: the row already carries a face and a name,
+ * and a leading box would push both off the pane's one text column. */
+.gui-room-settings-member-mark {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 40%, transparent);
+	border-radius: var(--radius-sm);
+	transition:
+		background 120ms ease-out,
+		border-color 120ms ease-out;
+}
+
+.gui-room-settings-member--on .gui-room-settings-member-mark {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-accent-fg, #fff);
+}
+
+/* The tick is an inline SVG: a compiled plugin cannot resolve an icon
+ * component, and a character glyph has no guaranteed shape at 9px. */
+.gui-room-settings-member-mark svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* ── A brand-new bot's first screen ────────────────────────────────────
+ * Centred in the empty transcript and bounded in width: this is a door, not a
+ * banner, and a full-width strip over a blank column reads as a notice nobody
+ * dismissed. It shares the intro screen's shape (mark, heading, one line, one
+ * action) so the two first-run moments in this lane look like the same idea. */
+.gui-bot-intro {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	max-width: 420px;
+	margin: auto;
+	padding: 32px 20px 40px;
+	text-align: center;
+}
+
+/* 64, matching the orb drawn inside: the engine's mark is one of three tuned
+ * designs (20 / 32 / 64), and a slot one step smaller CLIPS the art rather than
+ * scaling it — the dot grid would lose its outer ring. */
+.gui-bot-intro-face {
+	display: flex;
+	width: 64px;
+	height: 64px;
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.gui-bot-intro-title {
+	margin-top: 4px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.gui-bot-intro-body {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+}
+
+/* One line and one button. The field takes the room because the sentence is
+ * the whole point; the action stays content-sized so it never reads as the
+ * form's primary purpose. */
+.gui-bot-intro-form {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	margin-top: 6px;
+}
+
+.gui-bot-intro-input {
+	min-width: 0;
+	flex: 1;
+	/* 40 rather than 32: this is the one field on a brand-new bot's screen, and
+	 * on a phone it is the first thing a person touches. 32 matched the small
+	 * button beside it and left both under the floor; 40 keeps the pair aligned
+	 * and clears it. */
+	height: 40px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-intro-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-bot-intro-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* ── The room's shared to-do list ──────────────────────────────────────
+ * A checklist, not a table: one tick, one line of text, one remove. It sits
+ * in the room's own pane because it is one of the room's facts, and a person
+ * consults it while the conversation is still on screen. */
+.gui-room-settings-todos-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.gui-room-settings-todos-count {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+/* Pushed to the trailing edge: a destructive bulk action should not sit where
+ * the eye lands first, and it is only offered when something is completed. */
+.gui-room-settings-todos-clear {
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-room-settings-todos-clear:hover:not(:disabled) {
+	color: var(--color-text);
+	text-decoration: underline;
+}
+
+.gui-room-settings-todos {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-todo {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 3px 2px;
+	border-radius: var(--radius-sm);
+}
+
+.gui-room-settings-todo:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+/* The tick is a box, the same one the member list uses: two kinds of "pick
+ * these" in one pane should not have two shapes. */
+.gui-room-settings-todo-check {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	flex-shrink: 0;
+	margin-top: 2px;
+	padding: 0;
+	border: 1.5px solid color-mix(in oklab, var(--color-text-muted) 45%, transparent);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-accent);
+	cursor: pointer;
+	/* The tick fills in rather than snapping: it is the confirmation of a
+	 * gesture, and the fill is what says "that landed". */
+	transition:
+		background-color 120ms ease-out,
+		border-color 120ms ease-out;
+}
+
+.gui-room-settings-todo-check svg {
+	width: 10px;
+	height: 10px;
+}
+
+.gui-room-settings-todo[aria-checked="true"] .gui-room-settings-todo-check,
+.gui-room-settings-todo--done .gui-room-settings-todo-check {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-settings-todo-text {
+	min-width: 0;
+	flex: 1;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 19px;
+	overflow-wrap: anywhere;
+	transition: color 120ms ease-out;
+}
+
+/* Completed items recede rather than disappear: a person who ticked something
+ * by mistake can see it and untick it. */
+.gui-room-settings-todo--done .gui-room-settings-todo-text {
+	color: var(--color-text-muted);
+	text-decoration: line-through;
+}
+
+.gui-room-settings-todo-remove {
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-room-settings-todo:hover .gui-room-settings-todo-remove,
+.gui-room-settings-todo-remove:focus-visible {
+	opacity: 1;
+}
+
+.gui-room-settings-todo-remove:hover {
+	color: var(--color-danger);
+}
+
+/* ── The room's routines ───────────────────────────────────────────────
+ * A read-only list: the task center owns editing, so these rows carry no
+ * control at all — a row that looks clickable and does nothing is worse than
+ * one that reads as a value. */
+.gui-room-settings-routines {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-room-settings-routine {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 3px 2px;
+	border-radius: var(--radius-sm);
+}
+
+.gui-room-settings-routine:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+.gui-room-settings-routine-name {
+	min-width: 0;
+	flex: 1;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 19px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A paused routine recedes rather than disappearing: it still belongs to the
+ * room, it just will not fire. */
+.gui-room-settings-routine-name[data-enabled="false"] {
+	color: var(--color-text-muted);
+}
+
+.gui-room-settings-routine-when {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The row's own two actions. They sit after the time rather than in a fixed
+ * trailing column, so a routine's name keeps the full width it had when this
+ * list was read-only — a long task name must not start truncating the moment
+ * the controls appear. */
+.gui-room-settings-routine-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-room-settings-routine-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	/* Neutral until hovered: two controls on every row of a list this small
+	 * would read as a toolbar rather than a routine's own switches. */
+	opacity: 0.75;
+	transition:
+		opacity 120ms ease-out,
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-room-settings-routine-action:hover:not(:disabled) {
+	opacity: 1;
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-room-settings-routine-action:focus-visible {
+	opacity: 1;
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-room-settings-routine-action:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.gui-room-settings-routine-action svg {
+	width: 11px;
+	height: 11px;
+	fill: currentColor;
+}
+
+/* A switch drawn from two pieces: the track carries the on/off state, the knob
+ * slides. `aria-checked` is the contract the probe and a screen reader read;
+ * the knob only reflects it. */
+.gui-room-settings-routine-action[role="switch"] {
+	width: 26px;
+}
+
+.gui-room-settings-routine-knob {
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: currentColor;
+	transition: transform 140ms ease-out;
+	transform: translateX(-4px);
+}
+
+.gui-room-settings-routine-action[role="switch"][data-enabled="true"] .gui-room-settings-routine-knob {
+	transform: translateX(4px);
+}
+
+.gui-room-settings-routine-action[role="switch"][data-enabled="true"] {
+	color: var(--color-accent);
+}
+
+/* ── The new-room picker ────────────────────────────────────────────────
+ * A name and a tick list, one column: creating a room is one decision, and the
+ * room's own pane is where it is adjusted afterwards. */
+.gui-dialog--room-create {
+	height: auto;
+	max-height: min(560px, calc(100vh - 64px));
+}
+
+.gui-room-create {
+	display: flex;
+	min-height: 0;
+	flex-direction: column;
+	gap: 12px;
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+	padding: 4px 2px 2px;
+}
+
+.gui-room-create-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-room-create-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.gui-room-create-count {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-room-create-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-room-create-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-room-create-input {
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-room-create-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-room-create-members {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: 260px;
+	overflow-y: auto;
+	/* The other axis is declared too: `auto` there would let a long
+	 * child widen the container instead of clipping. */
+	overflow-x: clip;
+}
+
+.gui-room-create-member {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-room-create-member:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-room-create-member--on {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-room-create-member-face {
+	display: flex;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+}
+
+.gui-room-create-member-name {
+	min-width: 0;
+	flex: 1;
+	font-size: var(--ui-font-size-sm);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-room-create-member-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--color-accent);
+}
+
+.gui-room-create-member-mark svg {
+	width: 11px;
+	height: 11px;
+}
+
+.gui-room-create-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+/* The commit stays at the foot of the column: the list above it can scroll,
+ * and an action that scrolls away is the one thing a dialog must not hide. */
+.gui-room-create-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
 }

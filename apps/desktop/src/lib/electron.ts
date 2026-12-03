@@ -88,6 +88,16 @@ export interface ElectronAPI {
 	/** Liveness of one candidate URL — see {@link probeDevServer}. */
 	probeDevServer?(url: string): Promise<{ status: number | null }>;
 	setCloseToTray?(value: boolean): Promise<boolean>;
+	/** Native file picker for a page's own purpose; absolute paths, empty when
+	 *  dismissed. Not the browser upload handshake — that one refuses unless a
+	 *  card is waiting for it. */
+	openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;
+	/** Write text to a person-chosen path (bot export). */
+	saveText?(input: { text: string; defaultName: string; accept?: string[] }): Promise<{
+		ok: boolean;
+		path?: string;
+		error?: string;
+	}>;
 	/** Runtime managed-browser preferences: applied to open tabs and to tabs
 	 *  created later (default zoom, UA, search engine, download policy). */
 	managedBrowserSetPreferences?(input: ManagedBrowserPreferences): Promise<{ ok: boolean }>;
@@ -310,6 +320,44 @@ export async function pickDirectory(): Promise<string | null> {
 		return await electronAPI.openDirectory();
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Native file picker for a PAGE's own purpose (the bot import).
+ *
+ * Not `pickUploadFiles`: that one belongs to the managed browser's upload
+ * handshake and refuses unless a card is already waiting. Returns absolute
+ * paths, or an empty list when dismissed or when running outside Electron.
+ */
+export async function pickFile(input: { accept?: string[]; multiple?: boolean }): Promise<string[]> {
+	if (!isElectron()) return [];
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		const result = await electronAPI.openFiles?.(input);
+		return Array.isArray(result) ? result : [];
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Write text to a path the person picks (bot export). The mirror of
+ * {@link pickFile}: both are the page's own purpose, not the browser's upload
+ * handshake. `ok: false` covers a dismissed dialog as well as a write failure,
+ * so a caller that only cares "did it land" needs one check.
+ */
+export async function saveText(input: {
+	text: string;
+	defaultName: string;
+	accept?: string[];
+}): Promise<{ ok: boolean; path?: string; error?: string }> {
+	if (!isElectron()) return { ok: false };
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		return (await electronAPI.saveText?.(input)) ?? { ok: false };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
 	}
 }
 

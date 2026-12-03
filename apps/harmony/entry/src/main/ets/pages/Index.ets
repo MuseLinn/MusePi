@@ -17,6 +17,9 @@ import {
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
+import { inkOn } from '../common/contrast';
+import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
+import { PairError, resolvePairCode } from '../common/pair-code';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -83,6 +86,10 @@ interface HarmonySessionRow {
 	when: string;
 	current: boolean;
 	working: boolean;
+	/** Which lane the row belongs to: "bot" or absent for an ordinary project
+	 *  session. Optional because an older host omits it, and a row predating
+	 *  the lanes is a project session by definition. */
+	lane?: string;
 }
 
 /** One destination in the side rail shown on tablet / unfolded / landscape. */
@@ -174,6 +181,18 @@ interface MuseBridgeObject {
 	setConnectInfo: (payload: string) => void;
 	setHosts: (payload: string) => void;
 	setLiveView: (active: boolean, title: string, detail: string) => void;
+	/**
+	 * Credential storage, backed by the system Asset Store.
+	 *
+	 * These are the async half of the bridge: `secure-store.ts` prefers them
+	 * when `harmonyNative` exposes them, which is what stops room links (and
+	 * the E2E key they carry) from being written to the WebView's localStorage
+	 * in plaintext. Resolve to null / false rather than rejecting — the page
+	 * treats a miss as "not saved" and stops mirroring the link.
+	 */
+	putCredential: (key: string, secret: string) => Promise<boolean>;
+	getCredential: (key: string) => Promise<string | null>;
+	deleteCredential: (key: string) => Promise<boolean>;
 }
 
 @Entry
@@ -191,7 +210,7 @@ struct Index {
 	/** Foldable form (`unknown|folded|expanded|half|dual`), published by EntryAbility. */
 	@StorageLink('foldForm') @Watch('onFoldFormChanged') foldForm: string = 'unknown';
 	/** Resolved page scheme — drives the native window background + bar icons. */
-	@StorageLink('themeDark') themeDark: boolean = true;
+	@StorageLink('themeDark') @Watch('onThemeDarkChanged') themeDark: boolean = true;
 	/** Soft-keyboard height in px (0 = no IME), published by EntryAbility. */
 	@StorageLink('imeHeightPx') @Watch('onImeChanged') imeHeightPx: number = 0;
 	private badgeCount: number = 0;
@@ -203,6 +222,10 @@ struct Index {
 	private liveViewStarted: boolean = false;
 	/** Layer depth mirrored from the page (`harmonyNative.setBackDepth`). */
 	private backDepth: number = 0;
+	/** The Web component has finished its first load. `runJavaScript` before
+	 *  that throws 17100001 (controller not associated) and kills the process,
+	 *  so every push checks this first. */
+	private webReady: boolean = false;
 	/** Main window, used for the system-bar style after a theme flip. */
 	private hostWindow: window.Window | null = null;
 	/**
@@ -275,6 +298,13 @@ struct Index {
 	@State connectSkipped: boolean = false;
 	@State connectOffline: boolean = false;
 	@State connectError: string = '';
+	/** Pair resolution in flight — the button shows its disabled state and a
+	 *  second tap cannot open a second socket. */
+	@State pairBusy: boolean = false;
+	/** Scheme the open sheet was built under. A sheet resolves its material
+	 *  once, on creation, so a theme flip while it is up leaves a light panel
+	 *  over a dark page; comparing against this lets the watcher close it. */
+	private sheetSchemeDark: boolean = true;
 	/** Saved computers of the native connect page, pushed by the page. */
 	@State connectHosts: ConnectHostRow[] = [];
 	private tabsController: TabsController = new TabsController();
@@ -304,6 +334,12 @@ struct Index {
 			PrefsStore.init(prefsCtx);
 			this.themeDark = PrefsStore.get('theme', 'system') === 'dark' ||
 				(PrefsStore.get('theme', 'system') === 'system' && this.themeDark);
+			// The shell is the single writer of the theme, so it must also be the
+			// one that tells the SYSTEM about it. Without this the app booted in
+			// dark while `prefers-color-scheme` still answered light: every
+			// ArkUI surface (sheets especially, which resolve their material at
+			// creation) rendered its light variant over a dark page.
+			this.applyAppColorMode(this.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
 			try {
@@ -367,8 +403,34 @@ struct Index {
 		this.pushDeepLink(uri);
 	}
 
-	/** OS scheme changed while the app was running — let the page follow it. */
+	/**
+	 * The page's resolved scheme changed.
+	 *
+	 * A sheet resolves its material and background once, when it is created:
+	 * an open sheet keeps the colours it was born with. Rather than leave a
+	 * light panel over a dark page, close it — the values the user typed are
+	 * kept in state, so reopening is not a loss, and the sheet they reopen
+	 * takes the new scheme.
+	 */
+	onThemeDarkChanged(): void {
+		if (this.sheetVisible && this.sheetSchemeDark !== this.themeDark) {
+			this.sheetVisible = false;
+		}
+		this.sheetSchemeDark = this.themeDark;
+	}
+
+	/**
+	 * OS scheme changed while the app was running — let the page follow it.
+	 *
+	 * This fires during boot too (EntryAbility publishes the mode before the
+	 * page exists), and touching the controller before its Web component is
+	 * associated throws `17100001` and takes the process down. `webReady` is
+	 * set by `onPageEnd`; before that there is nothing to tell.
+	 */
 	onSystemColorModeChanged(): void {
+		if (!this.webReady) {
+			return;
+		}
 		const mode = this.systemColorMode === 'light' ? 'light' : 'dark';
 		this.controller.runJavaScript(`window.__harmonyColorMode && window.__harmonyColorMode("${mode}")`)
 			.catch(() => {});
@@ -1077,7 +1139,7 @@ struct Index {
 	sessionPane() {
 		Column() {
 			Row({ space: 8 }) {
-				Image($r('app.media.app_icon')).width(26).height(26).borderRadius(8)
+				Image($r('app.media.brand_32')).width(26).height(26)
 				Column({ space: 2 }) {
 					Text($r('app.string.app_name'))
 						.fontSize(15)
@@ -1440,11 +1502,7 @@ struct Index {
 	}
 
 	private inkOnAccent(): ResourceColor {
-		const rgb = this.accentHex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.58 ? '#1A171F' : '#FFFFFF';
+		return inkOn(this.accentHex);
 	}
 
 	/** The material mask follows the PAGE's scheme, not the system's: an app
@@ -1548,17 +1606,12 @@ struct Index {
 		return this.themeDark ? '#2A3140' : '#E2D9CB';
 	}
 
-	/** Ink on the accent-coloured action button. Picked by luminance so a light
-	 *  preset (jade, gold) keeps dark text and a dark one keeps white —
+	/** Ink on the accent-coloured action button, chosen by measured contrast so
+	 *  a light preset (jade, gold) keeps dark text and a dark one keeps white —
 	 *  hard-coding it by scheme inverted the label whenever the user changed
 	 *  accent without changing the theme. */
 	private sheetActionFg(): ResourceColor {
-		const rgb = this.accentHex.replace('#', '');
-		const r = parseInt(rgb.slice(0, 2), 16);
-		const g = parseInt(rgb.slice(2, 4), 16);
-		const b = parseInt(rgb.slice(4, 6), 16);
-		const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-		return luminance > 0.58 ? '#1A171F' : '#FFFFFF';
+		return inkOn(this.accentHex);
 	}
 
 	/* ---- connect-page palette (same tokens as the settings page) ------- */
@@ -1587,6 +1640,14 @@ struct Index {
 
 	private cardBg(): ResourceColor {
 		return this.themeDark ? '#17181C' : '#FFFFFF';
+	}
+
+	/** Base for the small chips that sit directly on the page (offline notice,
+	 *  the header's round affordance). A shadowless THIN material renders
+	 *  nothing over a flat page colour on the device this was measured on, so
+	 *  these surfaces carry their own tint and let the material add the rest. */
+	private chipBg(): ResourceColor {
+		return this.themeDark ? '#1C1D22' : '#EFEBE6';
 	}
 
 	private hairline(): ResourceColor {
@@ -1696,6 +1757,12 @@ struct Index {
 		}
 		return new uiMaterial.ImmersiveMaterial({
 			style: uiMaterial.ImmersiveStyle.THICK,
+			// Without a tint the material takes the SYSTEM surface colour, and
+			// the app pins that to the page scheme — but a sheet created before
+			// a theme flip keeps the colour it was born with, which is how a
+			// white sheet ended up over a dark page. The tint is derived from
+			// `themeDark` so the sheet is right the moment it opens.
+			materialColor: this.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
 			interactive: false,
 			applyShadow: true,
 		});
@@ -1703,6 +1770,7 @@ struct Index {
 
 	/** Page → native: open the pair-code sheet. */
 	openPairSheet(): void {
+		this.sheetSchemeDark = this.themeDark;
 		this.pairCode = '';
 		this.pairHost = AppStorage.get<string>('lastPairHost') ?? '';
 		this.sheetKind = 'pair';
@@ -1713,6 +1781,7 @@ struct Index {
 	 *  The form is a one-shot hand-off: reusing the previous link would look
 	 *  like a pre-filled suggestion and made a mistyped link reappear. */
 	openLinkSheet(): void {
+		this.sheetSchemeDark = this.themeDark;
 		this.linkUrl = '';
 		this.linkName = '';
 		this.sheetKind = 'link';
@@ -1890,6 +1959,52 @@ struct Index {
 	 */
 	private sessionGroups(query: string): HarmonySessionGroup[] {
 		const rows = this.filterRows(query, this.sessionRows);
+		// The lane splits first: a bot is its own kind of session, so it cannot
+		// sit under "running" beside a project folder. Inside each lane the
+		// running/recent split still applies — a busy bot is still a bot.
+		const botRows: HarmonySessionRow[] = [];
+		const groupRows: HarmonySessionRow[] = [];
+		const projectRows: HarmonySessionRow[] = [];
+		for (const row of rows) {
+			if (row.lane === 'bot') {
+				botRows.push(row);
+			} else if (row.lane === 'group') {
+				groupRows.push(row);
+			} else {
+				projectRows.push(row);
+			}
+		}
+		const groups: HarmonySessionGroup[] = [];
+		this.pushWorkingSplit(groups, projectRows);
+		// The bot lane names itself before its first row: without it a bot row
+		// reads as another project folder in the same list. Appended after the
+		// project groups, which is where its rows are.
+		if (botRows.length > 0) {
+			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [] });
+		}
+		this.pushWorkingSplit(groups, botRows);
+		// A room's timeline belongs to several bots at once, so it cannot sit
+		// under one of them: it carries its own heading after the bot lane.
+		if (groupRows.length > 0) {
+			groups.push({ header: $r('app.string.sessions_group_group'), rows: [] });
+		}
+		this.pushWorkingSplit(groups, groupRows);
+		return groups;
+	}
+
+	/**
+	 * One lane's running/recent split, appended to `groups`.
+	 *
+	 * A lone heading over a lone list repeats the sheet title instead of
+	 * grouping anything, so a lane whose rows all share one state carries no
+	 * sub-heading. The bot lane leads with its own heading (the caller has
+	 * already guaranteed it is non-empty) because its rows are otherwise
+	 * indistinguishable from a project folder.
+	 */
+	private pushWorkingSplit(groups: HarmonySessionGroup[], rows: HarmonySessionRow[]): void {
+		if (rows.length === 0) {
+			return;
+		}
 		const running: HarmonySessionRow[] = [];
 		const rest: HarmonySessionRow[] = [];
 		for (const row of rows) {
@@ -1899,9 +2014,6 @@ struct Index {
 				rest.push(row);
 			}
 		}
-		const groups: HarmonySessionGroup[] = [];
-		// Two headings only when both groups are non-empty: a lone heading over
-		// a lone list repeats the sheet title instead of grouping anything.
 		const split = running.length > 0 && rest.length > 0;
 		if (running.length > 0) {
 			groups.push({ header: split ? $r('app.string.sessions_group_running') : '', rows: running });
@@ -1909,7 +2021,6 @@ struct Index {
 		if (rest.length > 0) {
 			groups.push({ header: split ? $r('app.string.sessions_group_recent') : '', rows: rest });
 		}
-		return groups;
 	}
 
 	private sessionAction(type: string, id: string): void {
@@ -2096,20 +2207,45 @@ struct Index {
 		return this.themeDark ? '#9A9AA2' : '#767676';
 	}
 
-	private submitPairSheet(): void {
+	/**
+	 * Resolve the pair code here, then hand only the resulting LINK to the page.
+	 *
+	 * Pairing is one WebSocket round trip, so running it natively removes a
+	 * WebView hop and a JSON hand-off for what is a single socket call. The
+	 * page still owns the session: it receives the link the same way a pasted
+	 * one arrives (`__musepiConnectLink`), which keeps one connect path.
+	 */
+	private async submitPairSheet(): Promise<void> {
 		const code = this.pairCode.trim();
 		const host = this.pairHost.trim();
-		if (code === '' || host === '') {
+		if (code === '' || host === '' || this.pairBusy) {
 			return;
 		}
 		AppStorage.setOrCreate('lastPairHost', host);
-		const js = `window.__musepiPair && window.__musepiPair(${JSON.stringify(code)}, ${JSON.stringify(host)})`;
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] pair push failed: ${JSON.stringify(e)}`);
-		});
-		// Stays open: the page answers a bad code by reporting it through
-		// `setConnectInfo`, and only calls `harmonyNative.closeConnectSheet()`
-		// once the submission was accepted.
+		this.pairBusy = true;
+		this.connectError = '';
+		try {
+			const link = await resolvePairCode(code, host);
+			this.pairBusy = false;
+			const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(link)}, "")`;
+			this.controller.runJavaScript(js).catch((e: BusinessError) => {
+				console.warn(`[musepi] pair link push failed: ${JSON.stringify(e)}`);
+			});
+		} catch (e) {
+			this.pairBusy = false;
+			// The native resolver owns its own copy of the failure text for the
+			// cases it can name; anything else falls through to the page, which
+			// has the localized strings.
+			const message = e instanceof PairError ? e.message : '';
+			if (message !== '') {
+				this.connectError = message;
+			} else {
+				const js = `window.__musepiPair && window.__musepiPair(${JSON.stringify(code)}, ${JSON.stringify(host)})`;
+				this.controller.runJavaScript(js).catch((err: BusinessError) => {
+					console.warn(`[musepi] pair push failed: ${JSON.stringify(err)}`);
+				});
+			}
+		}
 	}
 
 	private submitLinkSheet(): void {
@@ -2154,13 +2290,21 @@ struct Index {
 					.onChange((v: string) => {
 						this.pairHost = v;
 					})
-				Button($r('app.string.action_pair'))
-					.width('100%')
-					.height(50)
-					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-					.systemMaterial(this.accentMaterial(true))
-					.fontColor(this.sheetActionFg())
+				// Drawn, not a Button: a Button inside a material-backed sheet has
+				// its fill composited through that material, and the accent
+				// arrived at 122,100,61 instead of 217,164,65 (label 2.68:1).
+				// A Stack paints the fill as its own layer, so the sheet's
+				// surface stops reaching it.
+				Stack() {
+					Text($r('app.string.action_pair'))
+						.fontSize(16)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sheetActionFg())
+				}
+				.width('100%')
+				.height(50)
+				.borderRadius(25)
+				.backgroundColor(this.tabSelectedColor())
 					.stateStyles({
 						pressed: {
 							.scale({ x: 0.97, y: 0.97 })
@@ -2168,9 +2312,9 @@ struct Index {
 						},
 					})
 					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-					.enabled(this.pairCode.trim().length === 6 && this.pairHost.trim() !== '')
+					.enabled(this.pairCode.trim().length === 6 && this.pairHost.trim() !== '' && !this.pairBusy)
 					.onClick(() => {
-						this.submitPairSheet();
+						void this.submitPairSheet();
 					})
 			} else {
 				TextInput({ placeholder: $r('app.string.sheet_link_hint'), text: this.linkUrl })
@@ -2189,13 +2333,16 @@ struct Index {
 					.onChange((v: string) => {
 						this.linkName = v;
 					})
-				Button($r('app.string.action_connect'))
-					.width('100%')
-					.height(50)
-					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-					.systemMaterial(this.accentMaterial(true))
-					.fontColor(this.sheetActionFg())
+				Stack() {
+					Text($r('app.string.action_connect'))
+						.fontSize(16)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sheetActionFg())
+				}
+				.width('100%')
+				.height(50)
+				.borderRadius(25)
+				.backgroundColor(this.tabSelectedColor())
 					.stateStyles({
 						pressed: {
 							.scale({ x: 0.97, y: 0.97 })
@@ -2242,10 +2389,13 @@ struct Index {
 	connectRow() {
 		Column() {
 			Row({ space: 12 }) {
-				Image($r('app.media.app_icon'))
+				// The brand mark is a 1024px SVG with the master artwork embedded
+				// as a base64 PNG — ArkUI does not rasterise that, so the header
+				// drew nothing at all. This is the same artwork pre-rasterised at
+				// the size the header draws it.
+				Image($r('app.media.brand_42'))
 					.width(42)
 					.height(42)
-					.borderRadius(12)
 				Text($r('app.string.app_name'))
 					.fontSize(20)
 					.fontWeight(FontWeight.Bold)
@@ -2260,7 +2410,9 @@ struct Index {
 				.width(40)
 				.height(40)
 				.type(ButtonType.Circle)
-				.backgroundColor(this.apiLevel < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0F000000') : Color.Transparent)
+				// The settings affordance sits on the page, not on a card, so it
+				// needs a base of its own: the material alone paints nothing here.
+				.backgroundColor(this.chipBg())
 				.systemMaterial(this.surfaceMaterial())
 				.accessibilityText($r('app.string.connect_settings_a11y'))
 				.onClick(() => {
@@ -2268,6 +2420,9 @@ struct Index {
 				})
 			}
 			.width('100%')
+			// The mark is the first thing on the page; without this it sat flush
+			// against the window edge while every card below insets by 20.
+			.padding({ left: 20, right: 20 })
 
 			Scroll() {
 				Column({ space: 14 }) {
@@ -2320,7 +2475,7 @@ struct Index {
 							.width('100%')
 							.padding(12)
 							.borderRadius(10)
-							.backgroundColor(this.apiLevel < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0F000000') : Color.Transparent)
+							.backgroundColor(this.chipBg())
 							.systemMaterial(this.surfaceMaterial())
 						}
 						// Primary action: scanning is the main way in — one
@@ -2342,8 +2497,14 @@ struct Index {
 						.height(52)
 						.type(ButtonType.Normal)
 						.borderRadius(14)
-						.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-						.systemMaterial(this.accentMaterialStrong())
+						// A filled brand action, not glass. The immersive material
+						// tints by alpha over whatever is behind it — measured on
+						// device, a 45% accent tint over the light page produced a
+						// button indistinguishable from the page (the fill vanished
+						// entirely once the label was corrected to dark ink). Glass
+						// is for surfaces that float over content; the one primary
+						// action is the place where the accent is the surface.
+						.backgroundColor(this.tabSelectedColor())
 						.stateStyles({
 							pressed: {
 								.scale({ x: 0.97, y: 0.97 })
@@ -2419,10 +2580,9 @@ struct Index {
 			Column({ space: 0 }) {
 				ForEach(this.connectHosts, (row: ConnectHostRow) => {
 					Row({ space: 12 }) {
-						Image($r('app.media.app_icon'))
+						Image($r('app.media.brand_32'))
 							.width(28)
 							.height(28)
-							.borderRadius(8)
 						Column({ space: 2 }) {
 							Text(row.label)
 								.fontSize(16)
@@ -2459,7 +2619,7 @@ struct Index {
 			}
 			.width('100%')
 			.borderRadius(14)
-			.backgroundColor(this.apiLevel < 26 ? this.cardBg() : Color.Transparent)
+			.backgroundColor(this.cardBg())
 			.systemMaterial(this.surfaceMaterial())
 			.padding({ top: 2, bottom: 2 })
 		}
@@ -2479,7 +2639,7 @@ struct Index {
 		}
 		.width('100%')
 		.borderRadius(14)
-		.backgroundColor(this.apiLevel < 26 ? this.cardBg() : Color.Transparent)
+		.backgroundColor(this.cardBg())
 		.systemMaterial(this.surfaceMaterial())
 		.padding({ top: 2, bottom: 2 })
 	}
@@ -2561,6 +2721,10 @@ struct Index {
 			options.enableHoverMode = true;
 			options.hoverModeArea = HoverModeAreaType.BOTTOM_SCREEN;
 		}
+		// The form has two text fields and a button. Without this the bottom
+		// sheet stays at its resting height and the keyboard covers the fields
+		// themselves — the user types into an input they cannot see.
+		options.keyboardAvoidMode = SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE;
 		return options;
 	}
 
@@ -2761,6 +2925,12 @@ struct Index {
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
 			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
+			// Credentials live in the Asset Store, not in the WebView's origin
+			// storage. `javaScriptProxy` passes async results back through a
+			// Promise, which is what `secure-store.ts` awaits.
+			putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
+			getCredential: (key: string): Promise<string | null> => getCredential(key),
+			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
 		};
 	}
 
@@ -2826,7 +2996,9 @@ struct Index {
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
-							'setLiveView'],
+							'setLiveView',
+							// Async credential surface (system Asset Store).
+							'putCredential', 'getCredential', 'deleteCredential'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
@@ -2858,6 +3030,7 @@ struct Index {
 						this.grantWebCapture(request, resources, needsCamera, needsMic);
 					})
 					.onPageEnd(() => {
+						this.webReady = true;
 						// Cold-start link stashed before the page mounted its handler.
 						// Drained through `consumeDeepLink()` rather than re-read: the
 						// page has normally taken it while mounting, so only a link
@@ -2987,6 +3160,13 @@ struct Index {
 				onPref: (key: string, value: string): void => this.applyPref(key, value),
 				onOpenSessions: (): void => this.openSessionsFromChrome(),
 				onGoConnect: (): void => {
+					this.settingsOpen = false;
+					this.activateTab(0);
+				},
+				// Disconnecting is the page's call: it owns the socket. Asking
+				// for the connect destination is enough — the page treats a move
+				// to "connect" on a live session as leaving it (App.selectTab).
+				onLeaveSession: (): void => {
 					this.settingsOpen = false;
 					this.activateTab(0);
 				},

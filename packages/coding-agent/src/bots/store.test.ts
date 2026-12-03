@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	botNameForListing,
+	botsDir,
+	botWorkspaceRoot,
+	deleteBot,
+	listBots,
+	readBot,
+	readBotPersona,
+	resolveBotWorkspace,
+	writeBot,
+} from "./store";
+
+function tempAgentDir(): string {
+	return mkdtempSync(join(tmpdir(), "bots-"));
+}
+
+describe("bots store", () => {
+	it("writes and reads one bot", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin", preset: "chat" }, agentDir);
+		expect(readBot("marvin", agentDir)).toEqual({ id: "marvin", name: "Marvin", preset: "chat" });
+	});
+
+	it("returns null for an unknown id", () => {
+		expect(readBot("nobody", tempAgentDir())).toBeNull();
+	});
+
+	it("lists every bot directory, ignoring non-directories", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		writeBot({ id: "trillian", name: "Trillian" }, agentDir);
+		writeFileSync(join(botsDir(agentDir), "notes.txt"), "x");
+		expect(
+			listBots(agentDir)
+				.map(b => b.id)
+				.sort(),
+		).toEqual(["marvin", "trillian"]);
+	});
+
+	it("skips a bot whose bot.json is a directory instead of failing the list", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		mkdirSync(join(botsDir(agentDir), "broken", "bot.json"), { recursive: true });
+		expect(listBots(agentDir).map(b => b.id)).toEqual(["marvin"]);
+	});
+
+	it("reads persona markdown and treats a missing file as empty", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		mkdirSync(join(botsDir(agentDir), "marvin"), { recursive: true });
+		writeFileSync(join(botsDir(agentDir), "marvin", "SOUL.md"), "dry and precise");
+		expect(readBotPersona("marvin", agentDir)).toEqual({ identity: "", soul: "dry and precise", user: "" });
+	});
+
+	it("refuses an id that would escape the bots directory", () => {
+		const agentDir = tempAgentDir();
+		expect(() => writeBot({ id: "../escape", name: "x" }, agentDir)).toThrow(/invalid bot id/i);
+	});
+});
+
+describe("bot delete", () => {
+	it("removes the identity directory and leaves a sibling bot alone", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin", preset: "chat" }, agentDir);
+		writeBot({ id: "trillian", name: "Trillian" }, agentDir);
+		mkdirSync(join(botsDir(agentDir), "marvin"), { recursive: true });
+		writeFileSync(join(botsDir(agentDir), "marvin", "SOUL.md"), "dry");
+
+		deleteBot("marvin", agentDir);
+		expect(existsSync(join(botsDir(agentDir), "marvin"))).toBe(false);
+		expect(readBot("marvin", agentDir)).toBeNull();
+		expect(readBot("trillian", agentDir)?.name).toBe("Trillian");
+	});
+
+	it("is idempotent for a bot that is not there", () => {
+		const agentDir = tempAgentDir();
+		expect(() => deleteBot("nobody", agentDir)).not.toThrow();
+	});
+
+	it("refuses an id that would escape the bots directory before touching disk", () => {
+		// The guard is the same one `writeBot` uses; a traversal id must not reach
+		// `rm` on a path outside the bot store.
+		const agentDir = tempAgentDir();
+		const sibling = join(agentDir, "keep-me");
+		mkdirSync(sibling, { recursive: true });
+		expect(() => deleteBot("../keep-me", agentDir)).toThrow(/invalid bot id/i);
+		expect(existsSync(sibling)).toBe(true);
+	});
+});
+
+describe("bot name for listing", () => {
+	it("returns the name and holds it for the TTL, then picks up a rename", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		expect(botNameForListing("marvin", agentDir, 1_000)).toBe("Marvin");
+
+		// A rename inside the TTL keeps the polled name: the list is not a
+		// per-row disk read.
+		writeBot({ id: "marvin", name: "Marvin Prime" }, agentDir);
+		expect(botNameForListing("marvin", agentDir, 3_999)).toBe("Marvin");
+
+		// Past it the next poll sees the new name.
+		expect(botNameForListing("marvin", agentDir, 4_001)).toBe("Marvin Prime");
+	});
+
+	it("returns null for a bot that does not exist", () => {
+		expect(botNameForListing("nobody", tempAgentDir(), 1_000)).toBeNull();
+	});
+
+	it("returns null for an id the store would refuse, instead of throwing", () => {
+		// The listing reads this on every bot row; one bad owner id in a
+		// hand-edited transcript must not reject the whole session list.
+		const agentDir = tempAgentDir();
+		expect(botNameForListing("../escape", agentDir, 1_000)).toBeNull();
+		expect(botNameForListing(".", agentDir, 1_000)).toBeNull();
+		expect(botNameForListing("", agentDir, 1_000)).toBeNull();
+	});
+});
+
+describe("bot workspace", () => {
+	// `MUSEPI_BOT_WORKSPACE` would move the root out from under the temp agent
+	// dir; clear it so the default-resolution assertions hold, and drop whatever
+	// a case sets before the next one runs.
+	beforeEach(() => {
+		delete process.env.MUSEPI_BOT_WORKSPACE;
+	});
+	afterEach(() => {
+		delete process.env.MUSEPI_BOT_WORKSPACE;
+	});
+
+	it("defaults to a directory under the agent workspace root, never the identity dir", () => {
+		const agentDir = tempAgentDir();
+		expect(resolveBotWorkspace({ id: "marvin" }, agentDir)).toEqual({
+			path: join(botWorkspaceRoot(agentDir), "marvin"),
+		});
+	});
+
+	it("refuses the identity directory even when the bot root contains it", () => {
+		const agentDir = tempAgentDir();
+		// `MUSEPI_BOT_WORKSPACE` pointed at `bots/` makes the root exception cover
+		// the identity dir, which is the whole thing this guard exists to prevent.
+		process.env.MUSEPI_BOT_WORKSPACE = botsDir(agentDir);
+		const identity = join(botsDir(agentDir), "marvin");
+		expect(resolveBotWorkspace({ id: "marvin", workspace: identity }, agentDir)).toEqual({
+			error: expect.stringContaining(identity),
+		});
+	});
+
+	it("refuses a bot root that is the identity tree", () => {
+		const agentDir = tempAgentDir();
+		process.env.MUSEPI_BOT_WORKSPACE = botsDir(agentDir);
+		const identity = join(botsDir(agentDir), "marvin");
+		expect(resolveBotWorkspace({ id: "marvin" }, agentDir)).toEqual({
+			error: expect.stringContaining(identity),
+		});
+	});
+
+	it("refuses an id that would resolve to the agent data root", () => {
+		expect(resolveBotWorkspace({ id: ".." }, tempAgentDir())).toEqual({
+			error: expect.stringMatching(/invalid bot id/i),
+		});
+	});
+
+	it("honours an explicit workspace outside the agent dir", () => {
+		const agentDir = tempAgentDir();
+		const project = mkdtempSync(join(tmpdir(), "proj-"));
+		expect(resolveBotWorkspace({ id: "marvin", workspace: project }, agentDir)).toEqual({ path: project });
+	});
+
+	it("refuses an explicit workspace inside the agent dir but outside the bot root", () => {
+		const agentDir = tempAgentDir();
+		const forbidden = join(agentDir, "presets");
+		// It must EXIST, or the missing-directory rule fires first and the
+		// agent-data guard this case names is never exercised.
+		mkdirSync(forbidden);
+		expect(resolveBotWorkspace({ id: "marvin", workspace: forbidden }, agentDir)).toEqual({
+			error: `${forbidden} holds MusePi agent data, so a bot cannot work there`,
+		});
+	});
+
+	it("refuses a relative workspace", () => {
+		expect(resolveBotWorkspace({ id: "marvin", workspace: "proj" }, tempAgentDir())).toEqual({
+			error: expect.any(String),
+		});
+	});
+
+	it("refuses an explicit workspace that does not exist", () => {
+		const agentDir = tempAgentDir();
+		const missing = join(mkdtempSync(join(tmpdir(), "proj-")), "notes");
+		expect(resolveBotWorkspace({ id: "marvin", workspace: missing }, agentDir)).toEqual({
+			error: `The bot workspace ${missing} does not exist`,
+		});
+	});
+
+	it("resolves the default workspace without creating it", () => {
+		const agentDir = tempAgentDir();
+		const resolved = resolveBotWorkspace({ id: "marvin" }, agentDir);
+		expect(resolved).toEqual({ path: join(botWorkspaceRoot(agentDir), "marvin") });
+		if (!("path" in resolved)) throw new Error("expected a path");
+		expect(existsSync(resolved.path)).toBe(false);
+	});
+});

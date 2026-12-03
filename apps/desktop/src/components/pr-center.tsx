@@ -102,8 +102,10 @@ interface GhCheck {
 	completedAt?: string;
 }
 
-/** Bucket → the dot/label pair this shell already uses for check state. */
-function checkBucketClass(bucket: string | undefined): "success" | "failure" | "pending" | "none" {
+/** Bucket → the dot/label pair this shell already uses for check state.
+ *  Exported so the probe renders what the list renders: a copy of this map in
+ *  the scenario would keep passing while the real one drifted. */
+export function checkBucketClass(bucket: string | undefined): "success" | "failure" | "pending" | "none" {
 	if (bucket === "pass") return "success";
 	if (bucket === "fail" || bucket === "cancel") return "failure";
 	if (bucket === "pending") return "pending";

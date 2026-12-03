@@ -141,6 +141,26 @@ function translate(key: string, params?: Record<string, string | number>): strin
 }
 
 /**
+ * Whether the current locale has an entry for `key`.
+ *
+ * `translate` cannot answer this: it strips a key's namespace before its last
+ * lookup, so an unknown `note.unknown` resolves to `"unknown"` and the result is
+ * indistinguishable from a translation that happens to read that way. A caller
+ * that must fall back — a notification showing a producer's own text rather
+ * than a bare key — needs to know that no entry existed.
+ */
+export function hasTranslation(key: string): boolean {
+	const strip = key.includes(".") ? key.slice(key.indexOf(".") + 1) : key;
+	return (
+		overlays[currentLocale]?.[key] !== undefined ||
+		locales[currentLocale]?.[key] !== undefined ||
+		// The stripped form is a real entry only when the BASE map holds it; the
+		// overlay's stripped tier exists to shadow, not to invent.
+		locales[currentLocale]?.[strip] !== undefined
+	);
+}
+
+/**
  * Translate `key` for the current locale.
  * Falls back to the key itself if no translation is found.
  *

@@ -253,6 +253,43 @@ const scenarios = {
 			};
 		},
 	},
+	"notifications-stack-deck": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await renderCount(root, 6);
+			await openPanel();
+		},
+		async measure(body: ParentNode) {
+			// The collapsed deck, measured: the two shells must sit BELOW the head
+			// card's lower edge (never inside its box) and step inward.
+			const item = body.querySelector<HTMLElement>('.gui-notification-item[data-stack="true"]');
+			const card = item?.querySelector<HTMLElement>(".gui-notification-card");
+			const shells = Array.from(item?.querySelectorAll<HTMLElement>(".gui-notification-stack-edges > span") ?? []);
+			const cardBox = card?.getBoundingClientRect();
+			const shellBoxes = shells.map(shell => shell.getBoundingClientRect());
+			// Bounds live on an ELEMENT row: the runner only compares scalars for
+			// exact equality, and these are ranges.
+			const deck = Object.assign(readElement(card ?? null) ?? {}, {
+				// Positive = the shell starts below the card's own bottom edge.
+				shellGap: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].top - cardBox.bottom) : null,
+				// Each shell narrower than the one above it.
+				stepsInward:
+					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
+			});
+			return {
+				elements: {
+					deck,
+					shells: shellBoxes.map(box => ({ width: Math.round(box.width), top: Math.round(box.top) })),
+				},
+			};
+		},
+		expect: {
+			// The shells are outside the card's box, i.e. further cards rather than
+			// a stripe painted on its tail. `-4px` margin-tuck is the only overlap
+			// allowed, and even then the visible part starts below the card.
+			deck: { shellGap: { min: -6, max: 2 }, stepsInward: { min: 8, max: 24 } },
+		},
+	},
 	"notifications-stack-expanded": {
 		capture: "body",
 		async render(root: HTMLElement) {
@@ -301,8 +338,85 @@ const scenarios = {
 			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
 			pushActionToast({ kind: "warning", message: "Dictation is off" });
 			pushActionToast({ kind: "error", title: "Reload failed", message: "The session could not be reloaded", details: "TypeError: boom" });
+			// The bell is mounted beside the deck so the scenario can measure BOTH
+			// surfaces in one frame: the point is that a live card and a sheet row
+			// are one column, and that can only be checked with both on screen.
 			await mount(
-				<div className="gui-chat-col" style={{ width: 640, height: 200 }}>
+				<div className="gui-chat-col" style={{ width: 900, height: 420 }}>
+					<header className="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<div className="gui-header-title">MusePi</div>
+						<div className="ml-auto flex shrink-0 items-center gap-1">
+							<NotificationCenter />
+						</div>
+					</header>
+					<div className="gui-toast-deck">
+						<ActionToastStack />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(260);
+		},
+		async measure(body: ParentNode) {
+			const deck = body.querySelector<HTMLElement>(".gui-action-toasts");
+			const cards = Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast"));
+			const boxes = cards.map(card => {
+				const box = card.getBoundingClientRect();
+				const style = getComputedStyle(card);
+				return {
+					index: card.dataset.stackIndex ?? null,
+					// A collapsed deck is the CARDS shrunk about their top centre, so
+					// what has to be true is that each older card is narrower than the
+					// head and still its own box — not a 10px stripe.
+					width: Math.round(box.width),
+					top: Math.round(box.top),
+					transform: style.transform === "none" ? null : style.transform,
+					faceVisible: getComputedStyle(
+						card.querySelector(".gui-notification-face") ?? card,
+					).visibility,
+				};
+			});
+			const head = boxes.find(box => box.index === "0");
+			// The sheet's own row, rendered in the same frame: the two surfaces are
+			// one column, so their cards must measure the same.
+			const row = body.querySelector<HTMLElement>(".gui-notification-row-open");
+			const rowBox = row?.getBoundingClientRect();
+			const headBox = cards.find(card => card.dataset.stackIndex === "0")?.getBoundingClientRect();
+			return {
+				elements: {
+					deck: Object.assign(readElement(deck ?? null) ?? {}, {
+						rowWidthDelta: rowBox && headBox ? Math.round(headBox.width - rowBox.width) : null,
+					}),
+					first: readElement(body.querySelector(".gui-action-toast")),
+					badge: readElement(body.querySelector(".gui-notification-badge")),
+					// The collapsed deck, measured: each deeper card narrower than the
+					// head and pulled under it, with its face out of view.
+					boxes,
+					peekBelowHead:
+						head && boxes.length > 1 ? Math.round(Math.max(...boxes.map(b => b.top)) - head.top) : null,
+				},
+				rowCount: cards.length,
+				deckState: deck ? { deck: deck.getAttribute("data-deck"), rows: deck.children.length } : null,
+			};
+		},
+		expect: {
+			// The live card is the bell's card. The row it becomes measures
+			// `--gui-notification-list-w - columns padding - scrollbar gutter`, and
+			// the card derives its width from the same expression, so both are 379px
+			// at the default list width — a card that lands and the row it becomes
+			// share one column edge.
+			deck: { "box.w": { min: 370, max: 390 } },
+		},
+	},
+	"notifications-deck-motion": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			clearNotificationHistory();
+			pushActionToast({ kind: "info", title: "One", message: "First card" });
+			pushActionToast({ kind: "warning", title: "Two", message: "Second card" });
+			pushActionToast({ kind: "error", title: "Three", message: "Third card" });
+			await mount(
+				<div className="gui-chat-col" style={{ width: 900, height: 460 }}>
 					<div className="gui-toast-deck">
 						<ActionToastStack />
 					</div>
@@ -312,16 +426,43 @@ const scenarios = {
 			await sleep(320);
 		},
 		async measure(body: ParentNode) {
-			const deck = body.querySelector<HTMLElement>(".gui-action-toasts");
+			// Sample the deck's geometry WHILE it expands. A deck expressed by
+			// `position: absolute` cannot animate back into flow — those two values
+			// do not interpolate — so a snap shows up as "the same box at 0ms and
+			// 220ms, with the final layout reached in one frame".
+			const tops = (): number[] =>
+				Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast")).map(card =>
+					Math.round(card.getBoundingClientRect().top),
+				);
+			const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
+			const collapsed = tops();
+			stack?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			const at0 = tops();
+			await sleep(90);
+			const at90 = tops();
+			await sleep(180);
+			const at270 = tops();
 			return {
 				elements: {
-					deck: readElement(deck),
-					first: readElement(body.querySelector(".gui-action-toast")),
-					badge: readElement(body.querySelector(".gui-notification-badge")),
+					deck: Object.assign(readElement(stack ?? null) ?? {}, {
+					// Interpolated positions at 90ms that match neither endpoint.
+					animated: at90.filter((top, i) => top !== at0[i] && top !== at270[i]).length,
+				}),
 				},
-				rowCount: body.querySelectorAll(".gui-action-toast").length,
-				deckState: deck ? { deck: deck.getAttribute("data-deck"), rows: deck.children.length } : null,
+				collapsed,
+				at0,
+				at90,
+				at270,
+				// An interpolating deck differs at 90ms from both ends; a snapping one
+				// is already final at 0ms, which is what this measured before FLIP.
 			};
+		},
+		expect: {
+			// Ranges live on an element row: the runner only compares scalars for
+			// exact equality.
+			// Every card in the deck must be mid-flight at 90ms: one snapping card
+			// among three is still a visible snap.
+			deck: { animated: { min: 3, max: 3 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

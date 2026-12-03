@@ -1,13 +1,21 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n";
 import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
+import * as agentAvatar from "../components/AgentAvatar";
+import * as avatars from "../components/avatar-presets";
+import * as dialogFrame from "../components/DialogFrame";
 import * as scrollbarSkins from "../plugins/ui-theme/skins";
 import * as actionToast from "./action-toast";
+import * as agentSignals from "./agent-signals";
+import * as botFace from "./bot-face";
+import * as botIdentity from "./bot-identity";
 import * as capabilityNav from "./capability-nav";
+import * as electron from "./electron";
 import * as fileWorkspace from "./file-workspace";
 import * as managedBrowserHost from "./managed-browser-host";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
+import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "./prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
@@ -15,6 +23,7 @@ import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
 import * as useFloatingMenu from "./use-floating-menu";
+import * as viewTransition from "./view-transition";
 import * as voice from "./voice";
 
 /**
@@ -39,7 +48,16 @@ const hostModules = {
 	"floating-menu": useFloatingMenu,
 	"update-ux": updateUx,
 	tooltips: tooltips,
+	avatars,
+	"agent-avatar": agentAvatar,
+	"agent-signals": agentSignals,
+	"bot-face": botFace,
+	"bot-identity": botIdentity,
+	electron: electron,
+	"view-transition": viewTransition,
+	"dialog-frame": dialogFrame,
 	"monaco-runtime": monacoRuntime,
+	"motion-pref": motionPref,
 	"monaco-lsp": monacoLsp,
 	voice: voice,
 	"panel-maximize": panelMaximize,

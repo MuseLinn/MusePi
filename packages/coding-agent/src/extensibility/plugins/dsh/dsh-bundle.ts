@@ -1,7 +1,7 @@
 /**
  * What a package declares when it ships a bundle, read without applying it.
  *
- * A DSH bundle is one npm package that contributes rows to a Loader tree: its
+ * A bundle package is one npm package that contributes rows to a Loader tree: its
  * `package.json` points at a `cordis.patch.yml` (or an ordered list of them) and
  * the rows inside name plugins by npm package. That is the shape a design
  * template takes when it is distributed rather than compiled in — a template
