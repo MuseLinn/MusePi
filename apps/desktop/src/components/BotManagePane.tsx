@@ -4,9 +4,10 @@
  * A bot chat used to keep the coding-session inspector in this column, because
  * `panel.shell` always mounted ContextPanel and only rooms had a dedicated
  * pane. This is that missing surface: the bot's face, its name, the model and
- * preset it runs with, and a way into the settings dialog that already edits
- * the identity. It is not a second editor and it does not grow Skills, Access
- * or Voice tabs — those stay out of this column on purpose.
+ * preset it runs with, its memory and the project knowledge library for its
+ * working folder, and a way into the settings dialog that already edits the
+ * identity. It is not a second editor and it does not grow Skills, Access or
+ * Voice tabs — those stay out of this column on purpose.
  *
  * Clicking the avatar opens an inline appearance editor in this column (the
  * same face grid and circular colour dots the create dialog uses) and writes
@@ -17,7 +18,7 @@
 
 import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
@@ -34,18 +35,27 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+type MemoryFile = { name: string; size: number };
+type MemoryView = { supported?: boolean; files?: MemoryFile[] };
+type KnowledgeNote = { id: string; body?: string };
+
 export function BotManagePane({
 	rpc,
 	bot,
 	onSaved,
+	onOpenKnowledge,
 }: {
 	rpc: RpcClient;
 	bot: BotIdentity;
 	onSaved?(next: BotIdentity): void;
+	/** Open the existing notes / knowledge tab in this column. */
+	onOpenKnowledge?(): void;
 }): ReactNode {
 	const [editing, setEditing] = useState(false);
 	const [appearOpen, setAppearOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [memory, setMemory] = useState<MemoryView | null>(null);
+	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const tintColor = bot.color?.trim() || tintFromText(bot.name || bot.id);
@@ -58,6 +68,48 @@ export function BotManagePane({
 		bot.pinned === true ? t("agents.botsPinned") : null,
 		bot.hidden === true ? t("agents.botsHide") : null,
 	].filter((item): item is string => item !== null);
+
+	useEffect(() => {
+		let alive = true;
+		void rpc
+			.request<MemoryView>("memory.workspace", { botId: bot.id })
+			.then(view => {
+				if (alive) setMemory(view ?? { supported: false, files: [] });
+			})
+			.catch(() => {
+				if (alive) setMemory({ supported: false, files: [] });
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot.id]);
+
+	useEffect(() => {
+		const cwd = bot.workspace?.trim();
+		if (!cwd) {
+			setNotes([]);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<{ notes?: KnowledgeNote[] }>("notes.list", { cwd })
+			.then(res => {
+				if (alive) setNotes(res.notes ?? []);
+			})
+			.catch(() => {
+				if (alive) setNotes([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot.workspace]);
+
+	const memoryFiles = memory?.files ?? [];
+	const knowledgeReady = Boolean(bot.workspace?.trim());
+	const noteTitles = (notes ?? []).slice(0, 4).map(note => {
+		const line = (note.body ?? "").trim().split(/\r?\n/).find(part => part.trim());
+		return line?.replace(/^#+\s*/, "").trim() || note.id;
+	});
 
 	const writeLook = async (next: { avatar?: string; color?: string }): Promise<void> => {
 		if (busy) return;
@@ -188,6 +240,61 @@ export function BotManagePane({
 						<span className="gui-agent-info-row-label">{t("agents.botsWorkspace")}</span>
 						<span className="gui-agent-info-row-value">{folder}</span>
 					</div>
+				</section>
+			)}
+
+			{appearOpen ? null : (
+				<section className="gui-bot-manage-library" data-bot-manage-library="">
+					<div className="gui-bot-manage-library-head">{t("agents.botManageLibrary")}</div>
+					<div className="gui-agent-info-row" data-bot-manage-memory="">
+						<Icon name="brain" className="gui-agent-info-row-icon" />
+						<span className="gui-agent-info-row-label">{t("agents.botsMemory")}</span>
+						<span className="gui-agent-info-row-value">
+							{memory === null
+								? t("agents.botsMemoryLoading")
+								: memory.supported === false
+									? t("agents.botsMemoryUnsupported")
+									: memoryFiles.length === 0
+										? t("agents.botsMemoryEmpty")
+										: String(memoryFiles.length)}
+						</span>
+					</div>
+					{memoryFiles.length > 0 ? (
+						<ul className="gui-bot-manage-library-list">
+							{memoryFiles.slice(0, 5).map(file => (
+								<li key={file.name} className="gui-bot-manage-library-item" title={file.name}>
+									{file.name}
+								</li>
+							))}
+						</ul>
+					) : null}
+					<div className="gui-agent-info-row" data-bot-manage-knowledge="">
+						<Icon name="book-open" className="gui-agent-info-row-icon" />
+						<span className="gui-agent-info-row-label">{t("agents.botManageKnowledge")}</span>
+						<span className="gui-agent-info-row-value">
+							{!knowledgeReady
+								? t("agents.botManageKnowledgeNeedsFolder")
+								: notes === null
+									? t("agents.botsMemoryLoading")
+									: notes.length === 0
+										? t("agents.botManageKnowledgeEmpty")
+										: String(notes.length)}
+						</span>
+					</div>
+					{noteTitles.length > 0 ? (
+						<ul className="gui-bot-manage-library-list">
+							{noteTitles.map(title => (
+								<li key={title} className="gui-bot-manage-library-item" title={title}>
+									{title}
+								</li>
+							))}
+						</ul>
+					) : null}
+					{onOpenKnowledge ? (
+						<button type="button" className="gui-btn" data-bot-manage-knowledge-open="" onClick={onOpenKnowledge}>
+							{t("agents.botManageKnowledgeOpen")}
+						</button>
+					) : null}
 				</section>
 			)}
 

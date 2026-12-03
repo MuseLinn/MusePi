@@ -79,6 +79,36 @@ describe("BotManagePane", () => {
 		expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen", color: BOT_TINTS[0] });
 	});
 
+	it("lists memory and knowledge in the pane and can open the knowledge library", async () => {
+		const calls: string[] = [];
+		let opened = false;
+		const rpc = {
+			request: async (method: string) => {
+				calls.push(method);
+				if (method === "memory.workspace") {
+					return { supported: true, files: [{ name: "MEMORY.md", size: 120 }] };
+				}
+				if (method === "notes.list") {
+					return { notes: [{ id: "note-1", body: "# Brief\nKeep the plan short." }] };
+				}
+				return {};
+			},
+		};
+		const container = await mount(
+			<BotManagePane rpc={rpc as never} bot={bot} onOpenKnowledge={() => { opened = true; }} />,
+		);
+		await flush(8);
+		expect(calls).toContain("memory.workspace");
+		expect(calls).toContain("notes.list");
+		expect(container.querySelector("[data-bot-manage-library]")).not.toBeNull();
+		expect(container.textContent).toContain("MEMORY.md");
+		expect(container.textContent).toContain("Brief");
+		const open = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge-open]");
+		expect(open).not.toBeNull();
+		await act(async () => open?.click());
+		expect(opened).toBe(true);
+	});
+
 	it("opens the existing settings dialog from the pane, not a second editor", async () => {
 		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
 		const edit = container.querySelector<HTMLButtonElement>("[data-bot-manage-edit]");

@@ -28,6 +28,10 @@ const rpc = {
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 		if (method === "bot.persona") return { identity: "", soul: "", user: "" };
 		if (method === "cron.list") return { tasks: [], runs: [] };
+		if (method === "memory.workspace")
+			return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
+		if (method === "notes.list")
+			return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
 		return { ok: true };
 	},
 } as never;
@@ -35,7 +39,7 @@ const rpc = {
 const pane = (
 	<div style={{ width: 380, height: 900, background: "var(--color-background)", padding: 12 } as CSSProperties}>
 		<PromptProvider>
-			<BotManagePane rpc={rpc} bot={bot} />
+			<BotManagePane rpc={rpc} bot={bot} onOpenKnowledge={() => {}} />
 		</PromptProvider>
 	</div>
 );

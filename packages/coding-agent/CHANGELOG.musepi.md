@@ -4,6 +4,18 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 0.8.0 草案（尚未打 tag、尚未发布）
+
+Hagen 审阅并发布前，不要把本节改成已发布的 `[0.8.0]`，也不要改网站上的 `v0.7.9` 徽章。
+
+### 改进
+
+- **设置按钮和输入框不再凹进去**：Pass 9 把共享的 `.gui-btn` / `.gui-input` 接到了官方 `--control-*` 配方上，而那套配方明确是凹陷填充加单向内描边，所以 Cancel、字段和选择器看起来像按进表面里。它们现在与会话空态输入框上方的建议 chip 使用同一套液态玻璃（`--glass-bg`、上下两条亮/暗边、悬停时抬起），主按钮（创建 / 确认）仍是主题强调色。搜索框等仍可使用 `--control-*`。
+  - EN: Settings buttons and fields no longer look punched in. Pass 9 moved the shared `.gui-btn` / `.gui-input` onto the official `--control-*` recipe, which is explicitly a recessed fill and a one-sided inset rim, so Cancel, text fields and pickers read as wells. They now use the same liquid glass as the empty-state suggestion chips (`--glass-bg`, a top and bottom edge, a lift on hover). Primary actions (Create / Confirm) stay the theme accent. Search fields and similar controls may still use `--control-*`.
+
+- **bot 右侧面板补上了记忆和知识库**：管理栏原先只有面孔、模型、预设、目录和进入设置的入口。现在有一块资料库：记忆文件来自身份作用域的 `memory.workspace`，知识库笔记来自工作目录上已有的 `notes.list`（与 `knowledge` 工具和笔记标签页同一套）。「打开知识库」切到现成的笔记标签，不另做一套编辑器。人格、放置和例行事项仍在设置对话框里。
+  - EN: The bot's right-hand pane now lists memory and the knowledge library. It used to show only the face, model, preset, folder and a way into settings. The library block shows identity-scoped memory files from `memory.workspace` and knowledge notes from `notes.list` on the working folder — the same store the `knowledge` tool and the Notes tab already use. "Open the knowledge library" switches to that existing tab rather than inventing a second editor. Persona, placement and routines stay in the settings dialog.
+
 ### 改进
 
 - **手机底栏与桌面共用同一套液态玻璃了**：Android 和移动 PWA 的悬浮底栏现在直接使用共享的 tint、亮带、暗线、模糊与边缘折射，不再自己另配一份材质；开启「减少透明效果」时保留实色表面与边缘。鸿蒙继续使用原生 ArkUI 底栏，不会叠出第二条导航。桌面材质也仍走同一份共享实现，直接挂载的玻璃面板同样会补上折射层。

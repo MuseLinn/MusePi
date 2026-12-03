@@ -1637,28 +1637,53 @@ button.gui-stats-pill {
 }
 
 .gui-btn {
+	/* Same liquid-glass material as the welcome suggestion chips
+	 * (`.gui-suggest-chip`), not the recessed `--control-*` well. Layout
+	 * stays on the control-height / radius-lg ladder; only the surface
+	 * changes. Isolation + a behind-the-text sheen keeps unwrapped labels
+	 * readable (chips wrap theirs in a span). */
 	display: inline-flex;
+	position: relative;
+	isolation: isolate;
 	min-height: var(--control-height-sm);
 	align-items: center;
 	gap: 6px;
 	padding: var(--space-1) var(--space-3);
-	/* ZCode dialog buttons: rounded (radius-lg), not squared */
 	border-radius: var(--radius-lg);
-	border: 1px solid var(--control-hairline);
-	background: var(--control-fill);
-	box-shadow: var(--control-rim);
+	border: 0;
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
 	color: inherit;
 	font: inherit;
 	font-size: var(--control-font-size);
 	cursor: pointer;
 	transition:
-		background 120ms ease-out,
-		border-color 120ms ease-out,
-		transform 120ms ease-out;
+		color 120ms ease-out,
+		background-color 120ms ease-out,
+		box-shadow 120ms ease-out,
+		transform 120ms var(--spring-liquid, ease-out);
+}
+
+.gui-btn::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--glass-sheen);
+	pointer-events: none;
+	z-index: -1;
 }
 
 .gui-btn:hover:not(:disabled) {
-	background: var(--control-fill-hover);
+	background-color: var(--glass-bg-strong);
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
+		0 6px 18px oklch(0 0 0 / 22%);
 }
 
 /* Press feedback: a scale, never a displacement (gui-design §5u). Without it
@@ -1679,15 +1704,25 @@ button.gui-stats-pill {
 }
 
 .gui-btn-primary {
+	/* Design-system primary: solid theme accent, no glass well, no sheen. */
 	background: var(--color-accent);
-	border-color: transparent;
+	background-color: var(--color-accent);
+	border: 0;
 	color: var(--color-accent-fg);
 	box-shadow: none;
 	font-weight: 600;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+.gui-btn-primary::before {
+	content: none;
 }
 
 .gui-btn-primary:hover:not(:disabled) {
 	background: var(--color-accent-hover);
+	background-color: var(--color-accent-hover);
+	box-shadow: 0 6px 18px oklch(0 0 0 / 22%);
 	filter: none;
 }
 
@@ -1701,12 +1736,20 @@ button.gui-stats-pill {
 }
 
 .gui-input {
+	/* Raised glass field, same family as the chips: a frosted fill and
+	 * a two-edge rim, not the recessed `--control-fill` + single top
+	 * inset that read as a well. No sheen wash — the caret and text
+	 * need to stay crisp. */
 	padding: 0 10px;
 	height: var(--control-height-field);
 	border-radius: var(--radius-lg);
-	border: 1px solid var(--control-hairline);
-	background: var(--control-fill);
-	box-shadow: var(--control-rim);
+	border: 1px solid transparent;
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
 	color: inherit;
 	font: inherit;
 	font-size: var(--control-font-size);
@@ -1717,7 +1760,7 @@ button.gui-stats-pill {
 }
 
 .gui-input:hover {
-	background: var(--control-fill-hover);
+	background: var(--glass-bg-strong);
 }
 
 /* base.css drops the global ring, so a text field states focus with the
@@ -1725,7 +1768,10 @@ button.gui-stats-pill {
 .gui-input:focus-visible {
 	outline: none;
 	border-color: var(--control-focus-border);
-	box-shadow: var(--control-rim), var(--control-focus-ring);
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
+		var(--control-focus-ring);
 }
 
 /* Same surface as `.gui-input`, sized for prose rather than a single line. */
@@ -1742,20 +1788,22 @@ textarea.gui-input,
 .gui-field {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 }
 
 .gui-field-label {
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
 	font-weight: 500;
-	line-height: 18px;
+	letter-spacing: 0.02em;
+	line-height: 16px;
 }
 
 .gui-field-hint {
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
+	opacity: 0.9;
 }
 
 /* ── Connect page ───────────────────────────────────────────────────── */

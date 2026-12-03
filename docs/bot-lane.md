@@ -363,3 +363,15 @@ A session now carries `memoryScope` — `bot:<id>` or `group:<id>` — set by th
 For mnemopi specifically the bank also lands in its own `owner-` namespace, so identity banks and folder-derived banks can never collide. The shared bank stays in the read set — the team layer, the one place every identity may read — and nothing else, so two bots cannot read each other's memories by accident.
 
 Because a bot is not a folder, its shared bank is also a WRITE target: `retain scope: global` is how a fact explicitly meant for everyone reaches the team layer, and for an owner-scoped session that destination exists regardless of `mnemopi.scoping`. A per-project session keeps the stricter rule, where the shared bank is a different project's territory rather than a team.
+
+## The right-hand manage pane
+
+A bot conversation no longer keeps the coding-session inspector in the right column. The pane shows the bot's face (click it to change the look), its model, preset and working folder, then a **Library** block:
+
+- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The files listed here are the same ones Bot settings can preview.
+- **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. Opening the library switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
+
+Persona, placement and routines stay in Bot settings, so the pane stays a glanceable summary rather than a second settings kit.
+
+On a desktop window the pane is the docked right column. The mobile companion (guest client) does not yet present this same surface as a modal sheet: session switching is already a bottom sheet (`SessionsSheet`), and subagent details use `AgentDrawer`. Bringing bot manage, memory and knowledge to a phone sheet is still an open 0.8.0 gap (DS-Bot's manage screens are page sheets over the chat; OpenMausBot's bot panel is a library tab plus details).
+

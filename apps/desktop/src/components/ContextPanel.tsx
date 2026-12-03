@@ -1704,7 +1704,7 @@ export function ContextPanel({
 				// identity still loading or a bot that has been deleted.
 				bot ? (
 					<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
-						<BotManagePane rpc={rpc} bot={bot} onSaved={onBotSaved} />
+						<BotManagePane rpc={rpc} bot={bot} onSaved={onBotSaved} onOpenKnowledge={() => onViewChange?.("notes")} />
 					</FadeScroll>
 				) : (
 					<div className="gui-pane-tab-empty">
