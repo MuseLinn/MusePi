@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { t } from "@musepi/client-core/src/i18n";
 import { stripMarkdown } from "@musepi/client-core/src/lib/notification-format";
 import type { NotificationHistoryEntry, NotificationOrigin } from "@musepi/client-core/src/lib/notification-history";
 import type { IconName } from "../vendor/oc-icons";
