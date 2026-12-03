@@ -7,10 +7,12 @@
  * seed, so two bots differed in expression but never in shape. A person who
  * chose a face saw nothing change.
  *
- * The grammar is `preset`, `preset:seed`, or `aora/shape` (optionally
- * `aora/shape:seed`):
+ * The grammar is `preset`, `preset:seed`, or `family/style` (optionally
+ * `family/style:seed`):
  *   - `"aora"` — that face, seeded on the bot's own id (shape from the seed)
  *   - `"aora/blob"` — Aora with the concrete body `blob`, seeded on the id
+ *   - `"pet"` — the r22 companion, default sphere, seeded on the id
+ *   - `"pet/heart"` — the r22 companion with the concrete body `heart`
  *   - `"punk:abc"` — that face, seeded on `abc`
  *   - `""` / absent — the app-wide preset, seeded on the id (the old behaviour)
  *
@@ -23,7 +25,7 @@
 export interface BotFace {
 	/** The preset id, or undefined to follow the app-wide choice. */
 	preset?: string;
-	/** Aora body shape, when the person picked a concrete one. */
+	/** Concrete style (Aora body or r22 companion body), when the person picked one. */
 	style?: string;
 	/** Seeds the deterministic faces (punk, unstyled Aora) and keeps individuals apart. */
 	seed: string;
@@ -33,16 +35,16 @@ export interface BotFace {
 export function botFace(identity: { id: string; avatar?: string }, known: readonly string[]): BotFace {
 	const raw = identity.avatar?.trim() ?? "";
 	if (!raw) return { seed: identity.id };
-	if (raw.startsWith("aora/")) {
-		const rest = raw.slice("aora/".length);
-		const at = rest.indexOf(":");
-		const style = (at === -1 ? rest : rest.slice(0, at)).trim();
-		const seed = (at === -1 ? "" : rest.slice(at + 1)).trim() || identity.id;
-		return { preset: "aora", ...(style ? { style } : {}), seed };
-	}
 	const at = raw.indexOf(":");
 	const head = at === -1 ? raw : raw.slice(0, at);
-	if (known.includes(head)) return { preset: head, seed: (at === -1 ? "" : raw.slice(at + 1)).trim() || identity.id };
+	const seed = (at === -1 ? "" : raw.slice(at + 1)).trim() || identity.id;
+	const slash = head.indexOf("/");
+	if (slash > 0) {
+		const preset = head.slice(0, slash);
+		const style = head.slice(slash + 1).trim();
+		if (known.includes(preset)) return { preset, ...(style ? { style } : {}), seed };
+	}
+	if (known.includes(head)) return { preset: head, seed };
 	// Not a preset this build ships: the whole string is a seed, and the
 	// app-wide shape draws it.
 	return { seed: raw };

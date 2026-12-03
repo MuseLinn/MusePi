@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { AORA_BODY_IDS as TOOL_AORA_BODY_IDS, BOT_TINTS as TOOL_BOT_TINTS } from "@musepi/pi-coding-agent/bots/look";
+import {
+	AORA_BODY_IDS as TOOL_AORA_BODY_IDS,
+	BOT_TINTS as TOOL_BOT_TINTS,
+	PET_BODY_IDS as TOOL_PET_BODY_IDS,
+} from "@musepi/pi-coding-agent/bots/look";
 import { AORA_BODY_IDS } from "../src/lib/aora-bodies";
 import { BOT_TINTS, encodeBotAvatar, matchingTint, sameTint, tintFromText } from "../src/lib/bot-tints";
+import { listBodies } from "../src/lib/companion-body";
+import { PET_BODY_IDS } from "../src/lib/pet-bodies";
 
 describe("bot tints", () => {
 	it("offers twelve colours, two rows of six", () => {
@@ -36,8 +42,17 @@ describe("bot tints", () => {
 		expect(encodeBotAvatar("aora", "hagen", "hagen")).toBe("aora");
 	});
 
-	it("shares the colour and Aora catalogues with the model-facing tool", () => {
+	it("writes an r22 companion body as pet/style, and omits the default sphere", () => {
+		expect(encodeBotAvatar("pet", "hagen", "hagen", "heart")).toBe("pet/heart");
+		expect(encodeBotAvatar("pet", "notes", "hagen", "capsule")).toBe("pet/capsule:notes");
+		expect(encodeBotAvatar("pet", "hagen", "hagen", "sphere")).toBe("pet");
+		expect(encodeBotAvatar("pet", "hagen", "hagen")).toBe("pet");
+	});
+
+	it("shares the colour, Aora and r22 catalogues with the model-facing tool", () => {
 		expect([...BOT_TINTS]).toEqual([...TOOL_BOT_TINTS]);
 		expect([...AORA_BODY_IDS]).toEqual([...TOOL_AORA_BODY_IDS]);
+		expect([...PET_BODY_IDS]).toEqual([...TOOL_PET_BODY_IDS]);
+		expect([...PET_BODY_IDS]).toEqual(listBodies());
 	});
 });

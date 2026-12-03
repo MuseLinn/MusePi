@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AORA_BODY_IDS, BOT_FACE_FAMILIES, BOT_TINTS } from "@musepi/pi-coding-agent/bots/look";
+import { AORA_BODY_IDS, BOT_FACE_FAMILIES, BOT_TINTS, PET_BODY_IDS } from "@musepi/pi-coding-agent/bots/look";
 import { readBot, readBotPersona, writeBot, writeBotPersonaPart } from "@musepi/pi-coding-agent/bots/store";
 import { createBotProfileTool } from "@musepi/pi-coding-agent/tools/bot-profile";
 
@@ -58,7 +58,7 @@ describe("bot_profile", () => {
 		expect(result.avatar).toBe("orbs");
 		expect(result.color).toBe("#22c55e");
 		expect(result.families).toEqual([...BOT_FACE_FAMILIES]);
-		expect(result.styles).toEqual({ aora: [...AORA_BODY_IDS] });
+		expect(result.styles).toEqual({ aora: [...AORA_BODY_IDS], pet: [...PET_BODY_IDS] });
 		expect(result.colors).toEqual([...BOT_TINTS]);
 		expect((result.persona as { soul: string }).soul).toBe("先确认再动手。");
 		expect(result).not.toHaveProperty("preset");
@@ -100,6 +100,19 @@ describe("bot_profile", () => {
 		expect(result.avatar).toBe("aora/mochi");
 		expect(result.color).toBe("#7c3aed");
 		expect(readBot("marvin", agentDir)?.preset).toBe("work");
+	});
+
+	test("update accepts an r22 companion style from the shared catalogue", async () => {
+		const agentDir = tempAgentDir();
+		seed(agentDir);
+		const result = await run(agentDir, { action: "update", avatar: "pet/heart", color: "#2563eb" });
+		expect(result.ok).toBe(true);
+		expect(result.avatar).toBe("pet/heart");
+		expect(readBot("marvin", agentDir)?.avatar).toBe("pet/heart");
+		const rejected = await run(agentDir, { action: "update", avatar: "pet/square" });
+		expect(rejected.ok).toBe(false);
+		expect(String(rejected.error)).toMatch(/unknown pet style/i);
+		expect(readBot("marvin", agentDir)?.avatar).toBe("pet/heart");
 	});
 
 	test("rejects an invented avatar or colour", async () => {

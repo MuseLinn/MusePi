@@ -58,6 +58,20 @@ describe("botFace", () => {
 		});
 	});
 
+	test("pet/style names an r22 companion body and keeps the id as the seed", () => {
+		expect(botFace({ id: "marvin", avatar: "pet" }, KNOWN)).toEqual({ preset: "pet", seed: "marvin" });
+		expect(botFace({ id: "marvin", avatar: "pet/heart" }, KNOWN)).toEqual({
+			preset: "pet",
+			style: "heart",
+			seed: "marvin",
+		});
+		expect(botFace({ id: "marvin", avatar: "pet/capsule:notes" }, KNOWN)).toEqual({
+			preset: "pet",
+			style: "capsule",
+			seed: "notes",
+		});
+	});
+
 	test("the id is the seed when the chosen face carries none", () => {
 		// Two bots on the same face must still be told apart by their own seed.
 		const a = botFace({ id: "a", avatar: "hex" }, KNOWN);

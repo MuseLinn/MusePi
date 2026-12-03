@@ -15,6 +15,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -37,6 +38,7 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "../lib/companion";
+import { gazeShapeMulOf, isKnownBody, polyOf } from "../lib/companion-body";
 import { type CompanionAccessory, type CompanionDecor, companionDecor } from "../lib/companion-decor";
 import { CompanionEffects, type CompanionEffectTier, effectsForState, TIER_STRENGTH } from "../lib/companion-effects";
 import { PET_CHANGED_EVENT } from "../lib/companion-events";
@@ -205,6 +207,7 @@ function useMascotEngine(
 	state?: CompanionState | null,
 	tier: CompanionEffectTier = "full",
 	gestureRef?: RefObject<CompanionGestureInput>,
+	bodyName = "sphere",
 ): MascotRefs {
 	const eye0 = useRef<SVGPathElement | null>(null);
 	const eye1 = useRef<SVGPathElement | null>(null);
@@ -336,14 +339,16 @@ function useMascotEngine(
 			// Rest travel stays at 42; follow blends both axes toward the
 			// anatomy micro-translation. The Rodrigues projector, not
 			// applyYaw, maps the translated face plane onto the sphere.
-			const travel = faceTravelForAttention(att, true);
+			const isSphere = bodyName === "sphere";
+			const travel = faceTravelForAttention(att, isSphere);
 			const gx = (gaze.x * (1 - att) + gs.eyeX * att) * travel.x;
 			const gy = (gaze.y * (1 - att) + gs.eyeY * att) * travel.y;
 			const pose = followHeadPose({
 				headX: gs.headX,
 				headY: gs.headY,
 				attention: att,
-				isSphere: true,
+				isSphere,
+				gazeShapeMul: gazeShapeMulOf(bodyName),
 			});
 			const mapped: Face = [
 				rings[0].map(([x, y]) => [x + gx, y + gy] as [number, number]),
@@ -389,7 +394,7 @@ function useMascotEngine(
 				// Headphones stay 2D (tx/ty only, yaw/pitch = 0) and only on
 				// the default gold sphere. The 1.08 scale is authored sizing,
 				// not a follow pose.
-				const hp = headphonesAllowedForBody("sphere") ? headphonePose2D(gs.headX, gs.headY, att) : { tx: 0, ty: 0 };
+				const hp = headphonesAllowedForBody(bodyName) ? headphonePose2D(gs.headX, gs.headY, att) : { tx: 0, ty: 0 };
 				acc.setAttribute(
 					"transform",
 					`translate(${hp.tx.toFixed(2)} ${hp.ty.toFixed(2)}) translate(${ORB_C} ${ORB_C}) scale(${HEADPHONE_SCALE}) translate(${-ORB_C} ${-ORB_C})`,
@@ -399,7 +404,7 @@ function useMascotEngine(
 		};
 		raf = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(raf);
-	}, [prepped]);
+	}, [prepped, bodyName]);
 
 	return { eyeRefs: [eye0, eye1], mouthRef, shellRef, gestureTransformRef, accessoryRef, entryClockRef: entryRef };
 }
@@ -465,6 +470,26 @@ export const COMPANION_ART_BOX_RATIO = VIEW_W / VIEW_H;
  *  rig shifts this down by TOP and right by SIDE into the padded view. */
 const ORB_C = FACE_BOX / 2;
 const ORB_R = FACE_BOX / 2;
+
+/** Resolve a picker body id onto the r22 catalogue; unknown values become the default sphere. */
+function resolveBodyName(name?: string): string {
+	return isKnownBody(name) ? name : "sphere";
+}
+
+/** Fit an r22 outline into the authored sphere radius and emit an SVG path. */
+function shellPathFor(name: string): string {
+	const poly = polyOf(name);
+	let max = 0;
+	for (const [x, y] of poly) max = Math.max(max, Math.hypot(x, y));
+	const scale = max > 0 ? ORB_R / max : ORB_R;
+	const parts: string[] = [];
+	for (let i = 0; i < poly.length; i++) {
+		const x = ORB_C + poly[i]![0] * scale;
+		const y = ORB_C + poly[i]![1] * scale;
+		parts.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
+	}
+	return `${parts.join(" ")} Z`;
+}
 
 /** 2D shell lean, in degrees, at full horizontal follow attention.
  *  The face itself turns with the r22 head pose; this is only a small
@@ -542,6 +567,7 @@ function Mascot({
 	interaction,
 	gloss,
 	accessory = "none",
+	body,
 }: {
 	mood: SpriteMood;
 	/** Session state (companion.ts CompanionState). Optional — without it the sprite
@@ -554,8 +580,11 @@ function Mascot({
 	interaction?: CompanionInteraction | null;
 	gloss: boolean;
 	accessory?: CompanionAccessory;
+	/** r22 companion body id (sphere, capsule, bean, …). */
+	body?: string;
 }): ReactNode {
-	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef);
+	const bodyName = resolveBodyName(body);
+	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName);
 	// The shared body unit — ring, shell, gloss, face and wearables — that
 	// the effects layer drives DIRECTLY per frame (the dots dissolve it, the
 	// glyph steps it aside). A DOM ref, not engine state: writing it through
@@ -574,7 +603,15 @@ function Mascot({
 			xmlns="http://www.w3.org/2000/svg"
 			aria-hidden
 		>
-			<Silhouette {...refs} bodyRef={bodyRef} gloss={gloss} accessory={accessory} state={state} tier={tier} />
+			<Silhouette
+				{...refs}
+				bodyRef={bodyRef}
+				gloss={gloss}
+				accessory={accessory}
+				state={state}
+				tier={tier}
+				bodyName={bodyName}
+			/>
 		</svg>
 	);
 }
@@ -599,6 +636,7 @@ function Silhouette({
 	accessory,
 	state,
 	tier = "full",
+	bodyName = "sphere",
 }: MascotRefs & {
 	/** The shared body unit the effects layer drives (see Mascot). */
 	bodyRef: RefObject<SVGGElement | null>;
@@ -606,7 +644,12 @@ function Silhouette({
 	accessory: CompanionAccessory;
 	state?: CompanionState | null;
 	tier?: CompanionEffectTier;
+	bodyName?: string;
 }): ReactNode {
+	const isSphere = bodyName === "sphere";
+	const showHeadphones = accessory === "headphones" && headphonesAllowedForBody(bodyName);
+	const shellPath = useMemo(() => (isSphere ? "" : shellPathFor(bodyName)), [isSphere, bodyName]);
+	const clipId = `gui-pet-shell-clip-${useId().replace(/:/g, "")}`;
 	// The face yields where an effect OWNS the read: during a dash flight
 	// the body IS a 21% comet head, and a morphing face on it is noise. The
 	// dots/glyph body-yields no longer live here — they drive the shared
@@ -732,24 +775,37 @@ function Silhouette({
 						 * over a dot. */}
 						<g ref={bodyRef}>
 							{/* Orbit ring, back half — behind the shell, so the front arc
-							 * reads as the same loop coming round. */}
-							<ellipse
-								className="gui-pet-svg__ring gui-pet-svg__ring--back"
-								cx={ORB_C}
-								cy={ORB_C + 3}
-								rx="104"
-								ry="34"
-								transform={`rotate(-18 ${ORB_C} ${ORB_C + 3})`}
-							/>
-							{/* Shell — the orb itself, which is also the face's sphere. */}
-							<circle className="gui-pet-svg__shell" cx={ORB_C} cy={ORB_C} r={ORB_R} />
+							 * reads as the same loop coming round. The ring is a signature
+							 * of the default sphere; other r22 silhouettes omit it. */}
+							{isSphere ? (
+								<ellipse
+									className="gui-pet-svg__ring gui-pet-svg__ring--back"
+									cx={ORB_C}
+									cy={ORB_C + 3}
+									rx="104"
+									ry="34"
+									transform={`rotate(-18 ${ORB_C} ${ORB_C + 3})`}
+								/>
+							) : (
+								<clipPath id={clipId}>
+									<path d={shellPath} />
+								</clipPath>
+							)}
+							{/* Shell — the default sphere keeps its authored circle; other
+							 * r22 bodies use the approved outline, scaled to the same radius. */}
+							{isSphere ? (
+								<circle className="gui-pet-svg__shell" cx={ORB_C} cy={ORB_C} r={ORB_R} />
+							) : (
+								<path className="gui-pet-svg__shell" d={shellPath} />
+							)}
 							{/* Crown gloss + secondary catch-light + specular sweep:
 							 * cheap sphericity, and the one decoration that is correct
 							 * in every context (companion-decor.ts). Off → the shell reads as
 							 * a flat silhouette, which is the quieter look some users
-							 * asked for. */}
+							 * asked for. Non-sphere silhouettes clip the highlights so they
+							 * do not spill past the outline. */}
 							{gloss && (
-								<>
+								<g clipPath={isSphere ? undefined : `url(#${clipId})`}>
 									<ellipse
 										className="gui-pet-svg__gloss"
 										cx={ORB_C - 34}
@@ -774,7 +830,7 @@ function Silhouette({
 										ry="5.6"
 										transform={`rotate(-22 ${ORB_C - 20} ${ORB_C - 64})`}
 									/>
-								</>
+								</g>
 							)}
 							{/* The face, in the engine's own coordinates — no offset needed,
 							 * because the rig already sits on the sphere centre. All three
@@ -790,7 +846,7 @@ function Silhouette({
 							 * to stay inside the rig's TOP/SIDE padding — the note's
 							 * stem top and the band apex were checked against the
 							 * viewBox (TOP=24 / SIDE=20) so nothing clips. */}
-							{accessory === "headphones" && (
+							{showHeadphones && (
 								<g ref={accessoryRef} className="gui-pet-svg__accessory">
 									{/* ── Canopy (AirPods Max knit mesh) ── a wide white
 									 * arc held between TWO rose-gold frame rails. The old
@@ -929,6 +985,7 @@ export function BuiltinCompanionArt({
 	interaction,
 	gloss = true,
 	accessory = "none",
+	body,
 }: {
 	mood: SpriteMood;
 	/** Session state — see Mascot. Omit for legacy 7-mood rendering. */
@@ -939,6 +996,8 @@ export function BuiltinCompanionArt({
 	interaction?: CompanionInteraction | null;
 	gloss?: boolean;
 	accessory?: CompanionAccessory;
+	/** r22 companion body id. Omit for the default sphere. */
+	body?: string;
 }): ReactNode {
 	return (
 		<Mascot
@@ -950,6 +1009,7 @@ export function BuiltinCompanionArt({
 			interaction={interaction}
 			gloss={gloss}
 			accessory={accessory}
+			body={body}
 		/>
 	);
 }

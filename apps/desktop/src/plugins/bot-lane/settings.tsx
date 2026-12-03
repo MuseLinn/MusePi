@@ -19,9 +19,8 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
 import { pushActionToast } from "../../lib/action-toast";
-import { AORA_BODY_IDS } from "../../lib/aora-bodies";
 import { botFace } from "../../lib/bot-face";
-import { encodeBotAvatar, randomPreset, randomTint, tintFromText } from "../../lib/bot-tints";
+import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { BotAppearancePicker } from "./appearance";
@@ -540,9 +539,11 @@ export function BotSettingsDialog({
 						seed={previewSeed}
 						color={resolvedColor}
 						onPickPreset={id =>
-							setAvatar(encodeBotAvatar(id, previewSeed, fallbackId, id === "aora" ? face.style : undefined))
+							setAvatar(
+								encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
+							)
 						}
-						onPickStyle={id => setAvatar(encodeBotAvatar("aora", previewSeed, fallbackId, id))}
+						onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
 						onPickColor={hex => {
 							setColorTouched(true);
 							setColor(hex);
@@ -551,7 +552,7 @@ export function BotSettingsDialog({
 							setColorTouched(true);
 							const nextColor = randomTint(resolvedColor);
 							const nextPreset = randomPreset(faceIds, face.preset);
-							const nextStyle = nextPreset === "aora" ? randomPreset(AORA_BODY_IDS, face.style) : undefined;
+							const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
 							setColor(nextColor);
 							setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
 						}}

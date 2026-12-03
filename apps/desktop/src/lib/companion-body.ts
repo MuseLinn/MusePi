@@ -117,6 +117,14 @@ export function listBodies(): string[] {
 	return Object.keys(BODIES);
 }
 
+export function isKnownBody(name: string | undefined): name is string {
+	return !!name && Object.hasOwn(BODIES, name);
+}
+
+export function gazeShapeMulOf(name: string): number {
+	return descriptorOf(name).gazeShapeMul;
+}
+
 function descriptorOf(name: string): BodyDescriptor {
 	return BODIES[name]?.descriptor ?? defaultDescriptor(name);
 }

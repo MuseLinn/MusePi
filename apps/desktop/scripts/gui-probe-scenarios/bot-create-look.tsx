@@ -43,10 +43,10 @@ const scenarios = {
 				input.dispatchEvent(new Event("input", { bubbles: true }));
 			}
 			await sleep(150);
-			document.querySelector<HTMLElement>('[data-bot-face-id="aora"]')?.click();
+			document.querySelector<HTMLElement>('[data-bot-face-id="pet"]')?.click();
 			await sleep(150);
 			document.querySelector<HTMLElement>('[data-bot-tint="#2563eb"]')?.click();
-			document.querySelector<HTMLElement>('[data-bot-aora-shape="blob"]')?.click();
+			document.querySelector<HTMLElement>('[data-bot-pet-body="heart"]')?.click();
 			await sleep(250);
 			return undefined;
 		},

@@ -11,7 +11,7 @@ import { PromptProvider } from "../../src/lib/prompt-dialog";
 const bot = {
 	id: "hagen",
 	name: "Hagen",
-	avatar: "aora/blob",
+	avatar: "pet/heart",
 	color: "#2563eb",
 	model: "mock/alpha",
 	preset: "work",

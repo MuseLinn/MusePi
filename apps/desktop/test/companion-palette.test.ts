@@ -284,3 +284,30 @@ describe("applyCompanionPalette — the write contract", () => {
 		}
 	});
 });
+
+describe("companion palette — bot colour dots", () => {
+	test("a colour dot retints the shell away from champagne gold", () => {
+		const gold = oklchChannels(companionPaletteVars("oklch(0.62 0.115 79.85)", "light")["gui-pet-shell-b"]).h;
+		expect(gold).toBeGreaterThan(70);
+		expect(gold).toBeLessThan(90);
+
+		const cases: Array<[string, number, number]> = [
+			["#2563eb", 200, 300],
+			["#ef4444", 10, 50],
+			["#22c55e", 120, 170],
+		];
+		for (const theme of ["light", "dark"] as const) {
+			for (const [tint, lo, hi] of cases) {
+				const vars = companionPaletteVars(tint, theme);
+				const shell = oklchChannels(vars["gui-pet-shell-b"]).h;
+				const ring = oklchChannels(vars["gui-pet-gold-b"]).h;
+				expect(shell).toBeGreaterThan(lo);
+				expect(shell).toBeLessThan(hi);
+				expect(ring).toBeGreaterThan(lo);
+				expect(ring).toBeLessThan(hi);
+				// Must not collapse back to the brand-gold hue.
+				expect(hueDist(shell, gold)).toBeGreaterThan(40);
+			}
+		}
+	});
+});

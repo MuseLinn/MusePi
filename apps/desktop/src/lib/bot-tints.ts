@@ -7,6 +7,9 @@
  * hashes into until they pick one themselves.
  */
 
+import { AORA_BODY_IDS } from "./aora-bodies";
+import { PET_BODY_IDS } from "./pet-bodies";
+
 /** Twelve tints, laid out as two centred rows of six circular dots. */
 export const BOT_TINTS = [
 	"#ef4444",
@@ -67,16 +70,35 @@ export function randomPreset(known: readonly string[], avoid?: string): string {
 	return list[Math.floor(Math.random() * list.length)]!;
 }
 
+/** Concrete styles a family may wear, or undefined when it has only one look. */
+export function stylesForFamily(preset: string | undefined): readonly string[] | undefined {
+	if (preset === "aora") return AORA_BODY_IDS;
+	if (preset === "pet") return PET_BODY_IDS;
+	return undefined;
+}
+
+/** A different listed style than `avoid`, when that family has a style grid. */
+export function randomStyleFor(preset: string | undefined, avoid?: string): string | undefined {
+	const listed = stylesForFamily(preset);
+	if (!listed) return undefined;
+	return randomPreset(listed, avoid);
+}
+
 /**
  * The identity's `avatar` token: `preset`, `preset:seed` when the seed is
- * not just the bot's own id, or `aora/shape` (and `aora/shape:seed`) when a
- * concrete Aora body was picked. An empty preset with a custom seed writes
- * the seed alone, which is how older identities already behave.
+ * not just the bot's own id, or `family/style` (and `family/style:seed`) when
+ * a concrete style was picked. The pet family's default sphere is written as
+ * `pet`, not `pet/sphere`. An empty preset with a custom seed writes the seed
+ * alone, which is how older identities already behave.
  */
 export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string, style?: string): string {
 	const trimmedSeed = seed.trim();
 	const seedPart = !trimmedSeed || trimmedSeed === fallbackId ? "" : `:${trimmedSeed}`;
-	if (preset === "aora" && style?.trim()) return `aora/${style.trim()}${seedPart}`;
+	const listed = stylesForFamily(preset);
+	const trimmedStyle = style?.trim();
+	const kept = trimmedStyle && listed?.includes(trimmedStyle) ? trimmedStyle : undefined;
+	const tokenStyle = preset === "pet" && kept === "sphere" ? undefined : kept;
+	if (preset && tokenStyle) return `${preset}/${tokenStyle}${seedPart}`;
 	if (!preset) return seedPart ? trimmedSeed : "";
 	return `${preset}${seedPart}`;
 }

@@ -86,5 +86,62 @@ describe("BotAppearancePicker", () => {
 			/>,
 		);
 		expect(container.querySelectorAll("[data-bot-aora-shape]")).toHaveLength(0);
+		expect(container.querySelectorAll("[data-bot-pet-body]")).toHaveLength(0);
+	});
+
+	it("offers the r22 companion bodies once the pet family is selected", async () => {
+		const picked: string[] = [];
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				style="heart"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickStyle={id => picked.push(id)}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		const bodies = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-pet-body]")];
+		expect(bodies.map(button => button.dataset.botPetBody)).toEqual([
+			"sphere",
+			"capsule",
+			"bean",
+			"tablet",
+			"cloud",
+			"clover",
+			"heart",
+		]);
+		expect(container.querySelector("[data-bot-pet-body='heart']")?.getAttribute("aria-checked")).toBe("true");
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-pet-body='bean']")?.click());
+		await flush(2);
+		expect(picked).toEqual(["bean"]);
+	});
+
+	it("tints the companion shell from the colour dot, not champagne gold", async () => {
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				seed="hagen"
+				color="#2563eb"
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		const pet = container.querySelector<HTMLElement>('[data-bot-face-id="pet"] .gui-avatar-pet');
+		expect(pet).toBeTruthy();
+		const shell = pet?.style.getPropertyValue("--gui-pet-shell-b") ?? "";
+		expect(shell).toMatch(/^oklch\(/);
+		const hue = Number(/([\d.]+)deg/.exec(shell)?.[1]);
+		// Champagne gold is ~80°. Blue #2563eb is ~264°. A regression back to
+		// the hardcoded gold fallback would land near 80 again.
+		expect(hue).toBeGreaterThan(200);
+		expect(hue).toBeLessThan(300);
+		const ring = pet?.style.getPropertyValue("--gui-pet-gold-b") ?? "";
+		const ringHue = Number(/([\d.]+)deg/.exec(ring)?.[1]);
+		expect(ringHue).toBeGreaterThan(200);
+		expect(ringHue).toBeLessThan(300);
 	});
 });

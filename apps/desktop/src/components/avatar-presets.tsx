@@ -8,6 +8,7 @@ import {
 	type SpriteMood,
 } from "../lib/companion";
 import type { CompanionEffectTier } from "../lib/companion-effects";
+import { companionPaletteVars, resolvedTheme } from "../lib/companion-palette";
 import { dispatchUserAvatarChanged, USER_AVATAR_EVENT } from "../lib/user-avatar";
 import { type OrbState, ThinkingOrb } from "../vendor/thinking-orbs";
 import { AoraAvatar } from "./AoraAvatar";
@@ -31,12 +32,29 @@ export function avatarPresetId(): string {
 }
 
 /** Live look a host can pass into a preset: a tint for the art itself, and
- *  (for Aora) a concrete body shape. */
+ *  a concrete body style when that family has more than one. */
 export interface AvatarLook {
-	/** CSS hex painted into the orb / Aora body / accent glyphs. */
+	/** CSS hex painted into the orb / companion shell / Aora body / accent glyphs. */
 	tint?: string;
-	/** Aora body shape id, when the person picked one instead of the seed's. */
+	/** Aora body or r22 companion body id, when the person picked one. */
 	style?: string;
+}
+
+/** Derive the companion shell/ring CSS vars from a bot colour, so the sphere
+ *  follows the colour dots instead of staying on the app's champagne gold. */
+function companionTintStyle(tint: string | undefined): CSSProperties {
+	if (!tint) return {};
+	try {
+		const theme = typeof document !== "undefined" ? resolvedTheme(document.documentElement) : "dark";
+		const vars = companionPaletteVars(tint, theme);
+		const style: Record<string, string> = {};
+		for (const [name, value] of Object.entries(vars)) {
+			style[`--${name}`] = value;
+		}
+		return style as CSSProperties;
+	} catch {
+		return {};
+	}
 }
 
 export interface AvatarPresetDef {
@@ -238,7 +256,17 @@ const AVATAR_REACTION_HOLD_MS = 1500;
  *  40px gutter column, so the 64px chat avatar would overflow the very
  *  column the layout reserved for it; the avatar slot is exactly the case
  *  where the stylesheet, not the call site, knows the right number. */
-function CompanionAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function CompanionAvatar({
+	state,
+	size,
+	tint,
+	style: body,
+}: {
+	state: OrbState;
+	size: number;
+	tint?: string;
+	style?: string;
+}): ReactNode {
 	const boxRef = useRef<HTMLSpanElement | null>(null);
 	const gazeRef = useRef<GazeVec | null>(null);
 	// Live decoration prefs — the avatar must match the floating pet and
@@ -284,7 +312,7 @@ function CompanionAvatar({ state, size }: { state: OrbState; size: number }): Re
 		<span
 			ref={boxRef}
 			className="gui-avatar-pet"
-			style={{ "--gui-pet-size": `${size}px` } as CSSProperties}
+			style={{ "--gui-pet-size": `${size}px`, ...companionTintStyle(tint) } as CSSProperties}
 			role="img"
 			onClick={poke}
 		>
@@ -301,6 +329,7 @@ function CompanionAvatar({ state, size }: { state: OrbState; size: number }): Re
 					interaction={reaction}
 					gloss={decor.gloss}
 					accessory={decor.accessory}
+					body={body}
 				/>
 			</CompanionArtBox>
 		</span>
@@ -332,7 +361,9 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "pet",
 		labelKey: "avatar pet",
-		render: (state, size) => <CompanionAvatar state={state} size={size} />,
+		render: (state, size, _seed, look) => (
+			<CompanionAvatar state={state} size={size} tint={look?.tint} style={look?.style} />
+		),
 	},
 	{
 		id: "hex",

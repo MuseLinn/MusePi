@@ -19,9 +19,8 @@ import { t } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
-import { AORA_BODY_IDS } from "../lib/aora-bodies";
 import { botFace } from "../lib/bot-face";
-import { encodeBotAvatar, randomPreset, randomTint, tintFromText } from "../lib/bot-tints";
+import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
 import type { RpcClient } from "../lib/rpc";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { BotSettingsDialog } from "../plugins/bot-lane/settings";
@@ -97,7 +96,7 @@ export function BotManagePane({
 
 	const pickPreset = (id: string): void => {
 		void writeLook({
-			avatar: encodeBotAvatar(id, face.seed, bot.id, id === "aora" ? face.style : undefined),
+			avatar: encodeBotAvatar(id, face.seed, bot.id, id === face.preset ? face.style : undefined),
 			color: tintColor,
 		});
 	};
@@ -112,7 +111,7 @@ export function BotManagePane({
 	const shuffle = (): void => {
 		const nextPreset = randomPreset(FACE_IDS, face.preset);
 		const nextColor = randomTint(tintColor);
-		const nextStyle = nextPreset === "aora" ? randomPreset(AORA_BODY_IDS, face.style) : undefined;
+		const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
 		void writeLook({
 			avatar: encodeBotAvatar(nextPreset, face.seed, bot.id, nextStyle),
 			color: nextColor,
@@ -165,7 +164,7 @@ export function BotManagePane({
 					color={tintColor}
 					onPickPreset={pickPreset}
 					onPickStyle={id =>
-						void writeLook({ avatar: encodeBotAvatar("aora", face.seed, bot.id, id), color: tintColor })
+						void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
 					}
 					onPickColor={pickColor}
 					onRandom={shuffle}

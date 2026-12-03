@@ -87,6 +87,18 @@ export const AORA_BODY_IDS = [
 
 export type AoraBodyId = (typeof AORA_BODY_IDS)[number];
 
+/** Concrete r22 companion bodies, matching the desktop pet style picker. */
+export const PET_BODY_IDS = ["sphere", "capsule", "bean", "tablet", "cloud", "clover", "heart"] as const;
+
+export type PetBodyId = (typeof PET_BODY_IDS)[number];
+
+/** Concrete styles a family may wear, or undefined when it has only one look. */
+export function stylesForFamily(preset: string | undefined): readonly string[] | undefined {
+	if (preset === "aora") return AORA_BODY_IDS;
+	if (preset === "pet") return PET_BODY_IDS;
+	return undefined;
+}
+
 /** Twelve tints, the same set the desktop colour dots offer. */
 export const BOT_TINTS = [
 	"#ef4444",
@@ -111,7 +123,7 @@ export const BOT_PROFILE_NAME_MAX = 40;
 export interface ParsedBotAvatar {
 	/** Family id, absent when the token is a bare seed. */
 	preset?: string;
-	/** Concrete Aora body, when the token named one. */
+	/** Concrete style (Aora body or r22 companion body), when the token named one. */
 	style?: string;
 	seed: string;
 }
@@ -129,34 +141,41 @@ export function matchingTint(color: string): BotTint | undefined {
 
 /**
  * Split an identity's `avatar` token the way the desktop renderer does:
- * `preset`, `preset:seed`, `aora/shape`, or `aora/shape:seed`.
+ * `preset`, `preset:seed`, `family/style`, or `family/style:seed`.
  */
 export function parseBotAvatar(avatar: string | undefined, fallbackId: string): ParsedBotAvatar {
 	const raw = avatar?.trim() ?? "";
 	if (!raw) return { seed: fallbackId };
-	if (raw.startsWith("aora/")) {
-		const rest = raw.slice("aora/".length);
-		const at = rest.indexOf(":");
-		const style = (at === -1 ? rest : rest.slice(0, at)).trim();
-		const seed = (at === -1 ? "" : rest.slice(at + 1)).trim() || fallbackId;
-		return { preset: "aora", ...(style ? { style } : {}), seed };
-	}
 	const at = raw.indexOf(":");
 	const head = at === -1 ? raw : raw.slice(0, at);
+	const seed = (at === -1 ? "" : raw.slice(at + 1)).trim() || fallbackId;
+	const slash = head.indexOf("/");
+	if (slash > 0) {
+		const preset = head.slice(0, slash);
+		const style = head.slice(slash + 1).trim();
+		if ((BOT_FACE_FAMILIES as readonly string[]).includes(preset)) {
+			return { preset, ...(style ? { style } : {}), seed };
+		}
+	}
 	if ((BOT_FACE_FAMILIES as readonly string[]).includes(head)) {
-		return { preset: head, seed: (at === -1 ? "" : raw.slice(at + 1)).trim() || fallbackId };
+		return { preset: head, seed };
 	}
 	return { seed: raw };
 }
 
 /**
  * Write the identity's `avatar` token. A seed that is just the bot's id is
- * omitted; a concrete Aora body is stored as `aora/shape`.
+ * omitted; a concrete style is stored as `family/style`. The pet family's
+ * default sphere is written as `pet`, not `pet/sphere`.
  */
 export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string, style?: string): string {
 	const trimmedSeed = seed.trim();
 	const seedPart = !trimmedSeed || trimmedSeed === fallbackId ? "" : `:${trimmedSeed}`;
-	if (preset === "aora" && style?.trim()) return `aora/${style.trim()}${seedPart}`;
+	const listed = stylesForFamily(preset);
+	const trimmedStyle = style?.trim();
+	const kept = trimmedStyle && listed?.includes(trimmedStyle) ? trimmedStyle : undefined;
+	const tokenStyle = preset === "pet" && kept === "sphere" ? undefined : kept;
+	if (preset && tokenStyle) return `${preset}/${tokenStyle}${seedPart}`;
 	if (!preset) return seedPart ? trimmedSeed : "";
 	return `${preset}${seedPart}`;
 }
@@ -168,7 +187,8 @@ export function isLegalBotTint(color: string): color is BotTint {
 
 /**
  * Whether an avatar token is one this build will honour: a known family,
- * optionally a listed Aora body, or empty (the app-wide default).
+ * optionally a listed style (Aora body or r22 companion body), or empty
+ * (the app-wide default).
  *
  * A bare unknown seed is how older identities still render, but the model is
  * not allowed to invent one — `get` lists every legal value.
@@ -180,18 +200,19 @@ export function validateBotAvatar(avatar: string, fallbackId: string): { ok: tru
 	if (!parsed.preset) {
 		return {
 			ok: false,
-			error: `unknown avatar "${raw}": use a family (${BOT_FACE_FAMILIES.join(", ")}) or aora/<shape>`,
+			error: `unknown avatar "${raw}": use a family (${BOT_FACE_FAMILIES.join(", ")}) or family/<style>`,
 		};
 	}
 	if (!(BOT_FACE_FAMILIES as readonly string[]).includes(parsed.preset)) {
 		return { ok: false, error: `unknown avatar family "${parsed.preset}"` };
 	}
 	if (parsed.style) {
-		if (parsed.preset !== "aora") {
-			return { ok: false, error: `only the aora family has concrete styles; "${parsed.preset}" has none` };
+		const listed = stylesForFamily(parsed.preset);
+		if (!listed) {
+			return { ok: false, error: `the ${parsed.preset} family has no concrete styles` };
 		}
-		if (!(AORA_BODY_IDS as readonly string[]).includes(parsed.style)) {
-			return { ok: false, error: `unknown aora style "${parsed.style}"` };
+		if (!listed.includes(parsed.style)) {
+			return { ok: false, error: `unknown ${parsed.preset} style "${parsed.style}"` };
 		}
 	}
 	return { ok: true };
@@ -200,14 +221,14 @@ export function validateBotAvatar(avatar: string, fallbackId: string): { ok: tru
 /** The catalogue `bot_profile` get returns, so the model does not invent ids. */
 export function botLookCatalog(): {
 	families: readonly string[];
-	styles: { aora: readonly string[] };
+	styles: { aora: readonly string[]; pet: readonly string[] };
 	colors: readonly string[];
 	avatarGrammar: string;
 } {
 	return {
 		families: BOT_FACE_FAMILIES,
-		styles: { aora: AORA_BODY_IDS },
+		styles: { aora: AORA_BODY_IDS, pet: PET_BODY_IDS },
 		colors: BOT_TINTS,
-		avatarGrammar: "family, family:seed, aora/shape, or aora/shape:seed",
+		avatarGrammar: "family, family:seed, family/style, or family/style:seed",
 	};
 }

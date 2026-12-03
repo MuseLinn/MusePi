@@ -6,7 +6,7 @@
  * The create dialog, the settings form and the right-hand appearance editor
  * all ask the same question — which face, which tint — so they share this
  * control instead of drawing three slightly different palettes. Colour is
- * painted into the art itself (the brand orb's ink, Aora's body), never as a
+ * painted into the art itself (the brand orb's ink, the companion shell, Aora's body), never as a
  * square frame around it. A square native colour input is not used here.
  *
  * Actions that MusePi cannot honour (upload, a photo library) are not offered.
@@ -14,8 +14,7 @@
 import { t, tLoose } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
-import { AORA_BODY_IDS } from "../../lib/aora-bodies";
-import { BOT_TINTS, sameTint } from "../../lib/bot-tints";
+import { BOT_TINTS, sameTint, stylesForFamily } from "../../lib/bot-tints";
 
 export function BotAppearancePicker({
 	preset,
@@ -30,7 +29,7 @@ export function BotAppearancePicker({
 	onDone,
 }: {
 	preset?: string;
-	/** Concrete Aora body, when the aora family is selected. */
+	/** Concrete style (Aora body or r22 companion body), when that family has a grid. */
 	style?: string;
 	seed: string;
 	/** The tint currently shown — a picked value, or the name-derived one. */
@@ -42,7 +41,14 @@ export function BotAppearancePicker({
 	onReset?(): void;
 	onDone?(): void;
 }): ReactNode {
-	const look = color ? { tint: color, style } : { style };
+	const familyStyles = stylesForFamily(preset);
+	// Only the selected family should receive the concrete style: an Aora
+	// "heart" must not be handed to the pet tile, and a pet "capsule" must
+	// not be handed to Aora.
+	const familyLook = (id: string) => ({
+		...(color ? { tint: color } : {}),
+		...(id === preset && style ? { style } : {}),
+	});
 	return (
 		<div className="gui-bot-look" data-bot-look="">
 			<div className="gui-bot-look-faces" role="radiogroup" aria-label={t("agents.botsAvatar")}>
@@ -60,16 +66,20 @@ export function BotAppearancePicker({
 							onClick={() => onPickPreset(option.id)}
 						>
 							<span className="gui-bot-look-face-stage" aria-hidden="true">
-								{option.render("listening", 28, seed, look)}
+								{option.render("listening", 28, seed, familyLook(option.id))}
 							</span>
 						</button>
 					);
 				})}
 			</div>
-			{preset === "aora" && onPickStyle ? (
-				<div className="gui-bot-look-styles" role="radiogroup" aria-label={tLoose("avatar aora")}>
-					{AORA_BODY_IDS.map(shape => {
-						const selected = style === shape;
+			{familyStyles && onPickStyle ? (
+				<div
+					className="gui-bot-look-styles"
+					role="radiogroup"
+					aria-label={preset === "pet" ? tLoose("avatar pet") : tLoose("avatar aora")}
+				>
+					{familyStyles.map(shape => {
+						const selected = (style ?? (preset === "pet" ? "sphere" : "")) === shape;
 						return (
 							<button
 								key={shape}
@@ -77,12 +87,12 @@ export function BotAppearancePicker({
 								role="radio"
 								aria-checked={selected}
 								aria-label={shape}
-								data-bot-aora-shape={shape}
+								{...(preset === "aora" ? { "data-bot-aora-shape": shape } : { "data-bot-pet-body": shape })}
 								className={`gui-bot-look-style${selected ? " gui-bot-look-style--active" : ""}`}
 								onClick={() => onPickStyle(shape)}
 							>
 								<span className="gui-bot-look-style-stage" aria-hidden="true">
-									{AVATAR_PRESETS.find(option => option.id === "aora")?.render("listening", 22, seed, {
+									{AVATAR_PRESETS.find(option => option.id === preset)?.render("listening", 22, seed, {
 										tint: color,
 										style: shape,
 									})}

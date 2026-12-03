@@ -204,6 +204,7 @@ describe("bot-lane plugin", () => {
 			);
 			await fs.copyFileSync(path.join(APP_SRC, "lib", "bot-tints.ts"), path.join(root, "lib", "bot-tints.ts"));
 			await fs.copyFileSync(path.join(APP_SRC, "lib", "aora-bodies.ts"), path.join(root, "lib", "aora-bodies.ts"));
+			await fs.copyFileSync(path.join(APP_SRC, "lib", "pet-bodies.ts"), path.join(root, "lib", "pet-bodies.ts"));
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
