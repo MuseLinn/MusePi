@@ -234,6 +234,10 @@ export struct MuseSettings {
 	onGoConnect: () => void = () => {};
 	/** Reload the WebView after its stored credentials were wiped. */
 	onClearWebData: () => void = () => {};
+	/** Drop the live session and land back on the connect destination. The
+	 *  page owns the socket, so this closes settings and lets the shell tell
+	 *  it to leave — the native side cannot unsubscribe on its own. */
+	onLeaveSession: () => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
 	@Prop sessionCount: number;
 	/** Which page of the stack is showing: `hub` or one of the sub-pages.
@@ -1798,6 +1802,33 @@ export struct MuseSettings {
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
+
+				// Leaving the session is a settings action, not a navigation one:
+				// it sits at the end of the hub, quiet and ungrouped, exactly
+				// where the web settings page put it. Hidden while nothing is
+				// live, because there is nothing to leave.
+				if (this.sessionCount > 0) {
+					Button() {
+						Text($r('app.string.settings_disconnect'))
+							.fontSize(16)
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.dangerColor())
+					}
+					.width('100%')
+					.height(52)
+					.type(ButtonType.Normal)
+					.borderRadius(18)
+					.backgroundColor(this.cardBg())
+					.systemMaterial(this.surfaceMaterial())
+					.stateStyles({
+						pressed: {
+							.scale({ x: 0.98, y: 0.98 })
+						},
+					})
+					.animation({ duration: 180, curve: Curve.FastOutSlowIn })
+					.onClick(() => this.onLeaveSession())
+					.accessibilityText($r('app.string.settings_disconnect'))
+				}
 			}
 			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
 		}

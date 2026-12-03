@@ -217,6 +217,10 @@
       "value": "Connect another computer"
     },
     {
+      "name": "settings_disconnect",
+      "value": "Disconnect"
+    },
+    {
       "name": "settings_sessions_open",
       "value": "Open session list"
     },

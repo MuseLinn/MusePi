@@ -3049,6 +3049,13 @@ struct Index {
 					this.settingsOpen = false;
 					this.activateTab(0);
 				},
+				// Disconnecting is the page's call: it owns the socket. Asking
+				// for the connect destination is enough — the page treats a move
+				// to "connect" on a live session as leaving it (App.selectTab).
+				onLeaveSession: (): void => {
+					this.settingsOpen = false;
+					this.activateTab(0);
+				},
 				onClearWebData: (): void => this.reloadPage(),
 				sessionCount: this.sessionRows.length,
 			})
