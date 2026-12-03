@@ -298,6 +298,8 @@ export interface AgentSessionConfig {
 	 * session leaves it absent and keeps the folder-derived bank.
 	 */
 	memoryScope?: string;
+	/** Lane lock: the advisor may never be enabled for this session. */
+	advisorLockedOff?: boolean;
 	/** Provider-facing session ID override. */
 	providerSessionId?: string;
 	/** Whether the provider prompt-cache key was explicit or fork-inherited. */

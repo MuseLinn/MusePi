@@ -1743,6 +1743,7 @@ export class AgentSession {
 			host: advisorsHost,
 			advisorOptions: {
 				enabled: this.settings.get("advisor.enabled"),
+				lockedOff: config.advisorLockedOff === true,
 				tools: config.advisorTools,
 				pauseGate: config.pauseGate,
 				createGrepTool: config.advisorCreateGrepTool,
