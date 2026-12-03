@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { AORA_BODY_IDS as TOOL_AORA_BODY_IDS, BOT_TINTS as TOOL_BOT_TINTS } from "@musepi/pi-coding-agent/bots/look";
+import { AORA_BODY_IDS } from "../src/lib/aora-bodies";
 import { BOT_TINTS, encodeBotAvatar, matchingTint, sameTint, tintFromText } from "../src/lib/bot-tints";
 
 describe("bot tints", () => {
@@ -32,5 +34,10 @@ describe("bot tints", () => {
 		expect(encodeBotAvatar("aora", "hagen", "hagen", "blob")).toBe("aora/blob");
 		expect(encodeBotAvatar("aora", "notes", "hagen", "blob")).toBe("aora/blob:notes");
 		expect(encodeBotAvatar("aora", "hagen", "hagen")).toBe("aora");
+	});
+
+	it("shares the colour and Aora catalogues with the model-facing tool", () => {
+		expect([...BOT_TINTS]).toEqual([...TOOL_BOT_TINTS]);
+		expect([...AORA_BODY_IDS]).toEqual([...TOOL_AORA_BODY_IDS]);
 	});
 });

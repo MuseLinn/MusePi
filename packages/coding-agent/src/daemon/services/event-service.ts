@@ -110,6 +110,13 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "models.changed", at: Date.now() });
 	}
 
+	/** Broadcast bots.changed after an identity, flag or persona write so the
+	 *  lane, manage pane and chat header can refresh without waiting for the
+	 *  list poll. Payload is only a timestamp; clients re-read bot.list / bot.get. */
+	broadcastBotsChanged(): void {
+		this.broadcast({ type: "bots.changed", at: Date.now() });
+	}
+
 	/** 全局事件广播原语：全部全局事件（含 STT/TTS 下载进度等任意载荷）共用
 	 *  同一 seq 计数——与原 #globalEventSeq 语义一致。
 	 *

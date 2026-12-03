@@ -52,7 +52,8 @@ export interface AvatarPresetDef {
 
 /** Hexagon glyph: slow ring rotation while working, gentle breathing
  *  when idle. The six states share the geometry; the animation differs. */
-function HexAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function HexAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
+	const ink = tint || "var(--accent, currentColor)";
 	const anim =
 		state === "working" || state === "solving"
 			? "gui-avatar-hex--spin"
@@ -70,17 +71,18 @@ function HexAvatar({ state, size }: { state: OrbState; size: number }): ReactNod
 			<polygon
 				points="32,6 55,19 55,45 32,58 9,45 9,19"
 				fill="none"
-				stroke="var(--accent, currentColor)"
+				stroke={ink}
 				strokeWidth="3"
 				strokeLinejoin="round"
 			/>
-			<circle cx="32" cy="32" r="7" fill="var(--accent, currentColor)" opacity="0.85" />
+			<circle cx="32" cy="32" r="7" fill={ink} opacity="0.85" />
 		</svg>
 	);
 }
 
 /** Spark/star glyph: pulsing star while working, still when idle. */
-function SparkAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function SparkAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
+	const ink = tint || "var(--accent, currentColor)";
 	const anim = state === "working" || state === "searching" || state === "composing" ? "gui-avatar-spark--pulse" : "";
 	return (
 		<svg
@@ -92,18 +94,10 @@ function SparkAvatar({ state, size }: { state: OrbState; size: number }): ReactN
 		>
 			<path
 				d="M32 6 C34 22 38 28 48 32 C38 36 34 42 32 58 C30 42 26 36 16 32 C26 28 30 22 32 6 Z"
-				fill="var(--accent, currentColor)"
+				fill={ink}
 				opacity="0.9"
 			/>
-			<circle
-				cx="32"
-				cy="32"
-				r="14"
-				fill="none"
-				stroke="var(--accent, currentColor)"
-				strokeWidth="2"
-				opacity="0.5"
-			/>
+			<circle cx="32" cy="32" r="14" fill="none" stroke={ink} strokeWidth="2" opacity="0.5" />
 		</svg>
 	);
 }
@@ -340,8 +334,16 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 		labelKey: "avatar pet",
 		render: (state, size) => <CompanionAvatar state={state} size={size} />,
 	},
-	{ id: "hex", labelKey: "avatar hex", render: (state, size) => <HexAvatar state={state} size={size} /> },
-	{ id: "spark", labelKey: "avatar spark", render: (state, size) => <SparkAvatar state={state} size={size} /> },
+	{
+		id: "hex",
+		labelKey: "avatar hex",
+		render: (state, size, _seed, look) => <HexAvatar state={state} size={size} tint={look?.tint} />,
+	},
+	{
+		id: "spark",
+		labelKey: "avatar spark",
+		render: (state, size, _seed, look) => <SparkAvatar state={state} size={size} tint={look?.tint} />,
+	},
 	{ id: "punk", labelKey: "avatar punk", render: (_state, size, seed) => <PunkAvatar size={size} seed={seed} /> },
 	{
 		id: "aora",

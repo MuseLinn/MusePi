@@ -219,6 +219,10 @@ export function listBots(agentDir: string = getAgentDir()): BotIdentity[] {
 	return bots.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+function forgetBotName(id: string, agentDir: string): void {
+	botNameCache.delete(`${agentDir}\u0000${id}`);
+}
+
 /** 写一个 bot 的机器字段。人格文件是用户的地盘，这里不碰。
  *
  *  这是**整份替换**：`pickIdentity` 只保留这次给到的字段，缺席的可选字段
@@ -227,6 +231,7 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
 	const dir = botDir(identity.id, agentDir);
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, BOT_FILE), `${JSON.stringify(pickIdentity(identity), null, 2)}\n`, "utf8");
+	forgetBotName(identity.id, agentDir);
 }
 
 /** 删掉一个 bot 的身份目录（`bot.json` 与人格 markdown）。
@@ -237,6 +242,7 @@ export function writeBot(identity: BotIdentity, agentDir: string = getAgentDir()
  *  `EPERM`/`EBUSY`，裸 `rmSync` 会把"删掉了"报成失败。 */
 export function deleteBot(id: string, agentDir: string = getAgentDir()): void {
 	removeSyncWithRetries(botDir(id, agentDir));
+	forgetBotName(id, agentDir);
 }
 
 /**

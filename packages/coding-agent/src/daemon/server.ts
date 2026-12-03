@@ -694,6 +694,7 @@ export class DaemonServer {
 			this.scheduledTaskHandle(sessionCwd, botId, currentSessionId),
 		);
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
+		host.setOnBotsChanged(() => this.#services.get<EventService>("events").broadcastBotsChanged());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
 		});
@@ -767,6 +768,7 @@ export class DaemonServer {
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
+				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 			}),
 		);
 		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的

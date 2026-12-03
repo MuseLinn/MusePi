@@ -35,7 +35,7 @@ const scenarios = {
 		capture: ".gui-dialog--bot-settings, .gui-dialog",
 		async render(root) {
 			await mount(
-				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
+				<div style={{ width: 900, height: 1100, background: "var(--color-background)" } as CSSProperties}>
 					<PromptProvider>
 						<BotSettingsDialog rpc={rpc} bot={bot} open onClose={() => {}} />
 					</PromptProvider>
@@ -46,7 +46,17 @@ const scenarios = {
 			return undefined;
 		},
 		measure(body) {
+			const frame =
+				body.querySelector<HTMLElement>(".gui-dialog--bot-settings") ??
+				document.querySelector<HTMLElement>(".gui-dialog--bot-settings");
 			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const frameBox = frame?.getBoundingClientRect();
+			const visible = (el: Element | null | undefined) => {
+				if (!el || !frameBox) return false;
+				const box = el.getBoundingClientRect();
+				return box.height > 0 && box.top >= frameBox.top - 1 && box.bottom <= frameBox.bottom + 1;
+			};
+			const rows = dialog ? [...dialog.querySelectorAll(".gui-bot-settings-row")] : [];
 			return {
 				elements: {
 					dialog: readElement(dialog),
@@ -56,6 +66,9 @@ const scenarios = {
 					squareSwatch: dialog?.querySelectorAll("input[type='color']").length ?? 0,
 					squareTintBox: getComputedStyle(dialog?.querySelector(".gui-bot-settings-face") ?? document.body)
 						.boxShadow,
+					modelVisible: visible(rows[0]),
+					presetVisible: visible(rows[1]),
+					folderVisible: visible(rows[2]),
 				},
 			};
 		},

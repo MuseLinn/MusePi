@@ -3356,16 +3356,24 @@ export function ChatView({
 			return;
 		}
 		let alive = true;
-		void rpc
-			.request<BotIdentity | null>("bot.get", { id: sessionBotId })
-			.then(found => {
-				if (alive) setSessionBot(found ?? null);
-			})
-			.catch(() => {
-				if (alive) setSessionBot(null);
-			});
+		const load = (): void => {
+			void rpc
+				.request<BotIdentity | null>("bot.get", { id: sessionBotId })
+				.then(found => {
+					if (alive) setSessionBot(found ?? null);
+				})
+				.catch(() => {
+					if (alive) setSessionBot(null);
+				});
+		};
+		load();
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "bots.changed") load();
+		});
 		return () => {
 			alive = false;
+			off?.();
 		};
 	}, [sessionBotId, rpc]);
 	// Opening a bot chat should land on its identity pane, not the

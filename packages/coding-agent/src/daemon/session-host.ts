@@ -76,6 +76,7 @@ import {
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
+import { createBotProfileTool } from "../tools/bot-profile";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
@@ -1245,6 +1246,10 @@ export class DaemonSessionHost {
 	setPluginManagementProvider(provider: (sessionCwd: string) => PluginManagementHandle | null): void {
 		this.#pluginManagementProvider = provider;
 	}
+	#onBotsChanged: (() => void) | null = null;
+	setOnBotsChanged(handler: () => void): void {
+		this.#onBotsChanged = handler;
+	}
 	setOnExtensionNotification(handler: (channel: string, message: ExtensionNotificationMessage) => void): void {
 		this.#onExtensionNotification = handler;
 	}
@@ -1622,6 +1627,19 @@ export class DaemonSessionHost {
 		return createPluginManagerTools(() => handle);
 	}
 
+	/** Offered only in a bot's own session: the model can change this bot's
+	 *  name, face and colour. A project or room session does not get the tool. */
+	#botProfileTools(botId: string | undefined): CustomTool[] {
+		if (!botId) return [];
+		return [
+			createBotProfileTool({
+				botId,
+				agentDir: () => this.agentDir(),
+				onChanged: () => this.#onBotsChanged?.(),
+			}),
+		];
+	}
+
 	#dynamicPluginTools(): CustomTool[] {
 		return createExtensionRuntimeTools(ctx => {
 			const id = ctx.sessionManager.getSessionId();
@@ -1809,6 +1827,7 @@ export class DaemonSessionHost {
 					...this.#extensionManagerTools(),
 					...this.#dynamicPluginTools(),
 					...this.#pluginManagerTools(cwd),
+					...this.#botProfileTools(params.botId),
 				],
 				collabTool: this.#collabToolProvider?.(),
 				// The live session does not exist yet at this point, so it is handed over
@@ -2290,6 +2309,7 @@ export class DaemonSessionHost {
 					...this.#extensionManagerTools(),
 					...this.#dynamicPluginTools(),
 					...this.#pluginManagerTools(cwd),
+					...this.#botProfileTools(persistedOwner?.kind === "bot" ? persistedOwner.id : undefined),
 				],
 				collabTool: this.#collabToolProvider?.(),
 				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd, undefined, () => sessionId) ?? undefined,

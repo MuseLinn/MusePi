@@ -1,7 +1,7 @@
 /**
- * The shared look picker: a face family grid, concrete Aora body styles when
- * that family is selected, two rows of circular colour dots, and a compact
- * shuffle (and optional reset) action.
+ * The shared look picker: a compact family strip, a subordinate style grid
+ * only when that family has variants, then a quiet row of colour dots, and a
+ * compact shuffle (and optional reset) action.
  *
  * The create dialog, the settings form and the right-hand appearance editor
  * all ask the same question — which face, which tint — so they share this
@@ -60,7 +60,7 @@ export function BotAppearancePicker({
 							onClick={() => onPickPreset(option.id)}
 						>
 							<span className="gui-bot-look-face-stage" aria-hidden="true">
-								{option.render("listening", 32, seed, look)}
+								{option.render("listening", 28, seed, look)}
 							</span>
 						</button>
 					);
@@ -82,7 +82,7 @@ export function BotAppearancePicker({
 								onClick={() => onPickStyle(shape)}
 							>
 								<span className="gui-bot-look-style-stage" aria-hidden="true">
-									{AVATAR_PRESETS.find(option => option.id === "aora")?.render("listening", 28, seed, {
+									{AVATAR_PRESETS.find(option => option.id === "aora")?.render("listening", 22, seed, {
 										tint: color,
 										style: shape,
 									})}

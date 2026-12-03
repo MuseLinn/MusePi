@@ -2140,7 +2140,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
-	padding: 8px 2px 12px;
+	padding: 4px 2px 16px;
 }
 
 .gui-bot-settings-actions {
@@ -2164,7 +2164,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-direction: column;
 	height: auto;
-	max-height: min(640px, calc(100vh - 64px));
+	max-height: min(760px, calc(100vh - 64px));
 	overflow: hidden;
 	isolation: isolate;
 }
@@ -3373,8 +3373,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* ── Bot look picker (create, settings, right-hand panel) ───────────────
- * Circular tint dots in two rows of six, a tight face grid, and compact
- * shuffle / reset actions. The native square colour input is not used. */
+ * Two-level hierarchy, grouped by spacing: a compact family strip, an
+ * optional subordinate style grid, then a quiet row of colour dots.
+ * Selection is a ring, never a heavy grey box. Colour tints the art itself. */
 
 .gui-bot-settings-hero {
 	flex-direction: column;
@@ -3405,14 +3406,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 10px;
-	padding: 4px 0 8px;
+	gap: 12px;
+	padding: 2px 0 4px;
 }
 
+/* Level 1: one tight row (or wrap) of equal, quietly rounded family previews. */
 .gui-bot-look-faces {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	justify-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
 	gap: 8px;
 	width: 100%;
 }
@@ -3421,13 +3424,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 100%;
-	aspect-ratio: 1;
-	max-width: 72px;
-	padding: 6px;
-	border: 1.5px solid transparent;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	background: transparent;
 	cursor: pointer;
 }
 
@@ -3435,30 +3437,67 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
+	width: 28px;
+	height: 28px;
+	pointer-events: none;
 }
 
 .gui-bot-look-face--active,
 .gui-bot-look-face[aria-checked="true"] {
-	border-color: color-mix(in oklab, var(--color-text) 55%, transparent);
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
+	background: transparent;
 }
 
+/* Level 2: subordinate concrete styles, only when the family has variants. */
+.gui-bot-look-styles {
+	display: grid;
+	grid-template-columns: repeat(7, 26px);
+	justify-content: center;
+	gap: 4px;
+	max-height: 88px;
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	padding: 2px 0;
+}
+
+.gui-bot-look-style {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-look-style--active,
+.gui-bot-look-style[aria-checked="true"] {
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 45%, transparent);
+	background: transparent;
+}
+
+.gui-bot-look-style-stage {
+	display: flex;
+	pointer-events: none;
+}
+
+/* Colour is a quiet third property of the current face, not a competing section. */
 .gui-bot-colors {
 	display: grid;
-	grid-template-columns: repeat(6, 24px);
+	grid-template-columns: repeat(6, 20px);
 	justify-content: center;
 	justify-items: center;
-	gap: 10px 12px;
+	gap: 8px 10px;
 	width: 100%;
-	padding-top: 4px;
 }
 
 .gui-bot-color {
-	width: 24px;
-	height: 24px;
-	padding: 2.5px;
+	width: 20px;
+	height: 20px;
+	padding: 2px;
 	border: 1.5px solid transparent;
 	border-radius: 9999px;
 	background: none;
@@ -3477,45 +3516,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-color[aria-pressed="true"],
 .gui-bot-color[aria-checked="true"] {
 	border-color: var(--color-text);
-}
-
-
-.gui-bot-look-styles {
-	display: grid;
-	grid-template-columns: repeat(6, 32px);
-	justify-content: center;
-	gap: 6px;
-	max-height: 148px;
-	overflow-y: auto;
-	scrollbar-gutter: stable;
-	padding: 2px 0 4px;
-}
-
-.gui-bot-look-style {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	padding: 0;
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	cursor: pointer;
-}
-
-.gui-bot-look-style:hover,
-.gui-bot-look-style--active {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-}
-
-.gui-bot-look-style--active {
-	box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-text) 28%, transparent);
-}
-
-.gui-bot-look-style-stage {
-	display: flex;
-	pointer-events: none;
 }
 
 .gui-bot-look-actions {

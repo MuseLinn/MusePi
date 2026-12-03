@@ -43,9 +43,9 @@ import { BotSettingsDialog } from "./settings";
  * the compiler. Reusing it (rather than restating the fields) is what keeps a
  * whole-identity write honest when the store grows a field.
  *
- * `bot.list` is polled: `bot-service.ts` broadcasts nothing, so a bot created
- * in another window would otherwise never appear in a pane that stays mounted
- * across destination switches.
+ * `bot.list` is polled as a fallback, and refreshed immediately on the
+ * `bots.changed` broadcast so a model-side or other-window write is visible
+ * without waiting for the next tick.
  *
  * Both writes are separate exported functions because each carries a rule the
  * panel must not re-derive: `startBotChat` sends `botId` alone (the daemon
@@ -569,9 +569,14 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		};
 		load();
 		const timer = setInterval(load, BOT_LIST_POLL_MS);
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "bots.changed") load();
+		});
 		return () => {
 			alive = false;
 			clearInterval(timer);
+			off?.();
 		};
 	}, [rpc, reloadToken]);
 
