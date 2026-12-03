@@ -1,5 +1,7 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BOT_TINTS } from "../src/lib/bot-tints";
@@ -167,10 +169,34 @@ describe("BotAppearancePicker", () => {
 		expect(container.querySelector(".gui-bot-look-actions")).toBeNull();
 		expect(random?.classList.contains("gui-bot-color-tool")).toBe(true);
 		expect(palette?.classList.contains("gui-bot-color-tool")).toBe(true);
+		expect(random?.classList.contains("gui-bot-color")).toBe(true);
+		expect(palette?.classList.contains("gui-bot-color")).toBe(true);
 		expect(random?.getAttribute("aria-label")).toBeTruthy();
 		expect(palette?.getAttribute("aria-label")).toBeTruthy();
 		expect(random?.querySelector("svg")).toBeTruthy();
-		expect(palette?.querySelector("svg")).toBeTruthy();
+		const fill = palette?.querySelector<HTMLElement>(".gui-bot-color-tool-fill--palette");
+		expect(fill).toBeTruthy();
+		expect(fill?.style.getPropertyValue("--bot-palette-tint")).toBe(BOT_TINTS[6]);
+
+		const sheet = document.createElement("style");
+		sheet.textContent = readFileSync(resolve(import.meta.dir, "../src/styles/gui-side-panel.css"), "utf8");
+		document.head.append(sheet);
+		const dotStyle = getComputedStyle(container.querySelector<HTMLElement>("[data-bot-tint]")!);
+		const randomStyle = getComputedStyle(random!);
+		const paletteStyle = getComputedStyle(palette!);
+		expect(randomStyle.width).toBe(dotStyle.width);
+		expect(randomStyle.height).toBe(dotStyle.height);
+		expect(randomStyle.paddingTop).toBe(dotStyle.paddingTop);
+		expect(randomStyle.borderTopWidth).toBe(dotStyle.borderTopWidth);
+		expect(paletteStyle.width).toBe(dotStyle.width);
+		expect(paletteStyle.height).toBe(dotStyle.height);
+		expect(randomStyle.width).toBe("20px");
+		// Not a raised glass chip: no float fill, no inset rim shadow on the button.
+		expect(randomStyle.backgroundImage).toBe("none");
+		expect(["rgba(0, 0, 0, 0)", "rgba(0,0,0,0)", "transparent", "none", ""]).toContain(
+			randomStyle.backgroundColor,
+		);
+		expect(["none", ""]).toContain(randomStyle.boxShadow);
 	});
 
 	it("keeps Reset and Done in the action row and does not leave a Random hole there", async () => {
@@ -238,5 +264,39 @@ describe("BotAppearancePicker", () => {
 		expect(hue).toBeGreaterThan(120);
 		expect(hue).toBeLessThan(180);
 		expect(container.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed")).toBe("true");
+		expect(container.querySelector("[data-bot-color-custom]")?.classList.contains("gui-bot-color--active")).toBe(
+			true,
+		);
+		expect(
+			container
+				.querySelector<HTMLElement>("[data-bot-color-custom] .gui-bot-color-tool-fill--palette")
+				?.style.getPropertyValue("--bot-palette-tint"),
+		).toBe("#44b782");
+	});
+
+	it("styles the reused ColorPickerPanel with the latest liquid-glass tokens", () => {
+		const css = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
+		const start = css.indexOf("/* ── Accent color picker");
+		const end = css.indexOf(".gui-range {");
+		expect(start).toBeGreaterThan(0);
+		expect(end).toBeGreaterThan(start);
+		const block = css.slice(start, end);
+		for (const token of [
+			"--glass-hairline-strong",
+			"--glass-hairline",
+			"--glass-rim-hi",
+			"--glass-rim-lo",
+			"--glass-float-bg",
+			"--glass-hover-strong",
+		]) {
+			expect(block).toContain(token);
+		}
+		// Inner controls no longer use the pre-glass border ladder.
+		expect(block).not.toContain("var(--border-strong)");
+		// A second card must not be painted on the panel root — the L2 shell
+		// (.gui-menu-popup) already owns the frosted surface.
+		const root = block.slice(block.indexOf(".gui-color-picker {"), block.indexOf(".gui-cp-field {"));
+		expect(root).not.toContain("--glass-float-bg");
+		expect(root).not.toContain("backdrop-filter");
 	});
 });

@@ -3509,52 +3509,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	align-content: center;
 }
 
-/* Circular Random / palette: liquid-glass L2 (hairline + rim), quiet, no box. */
-.gui-bot-color-tool {
+/* Random and the palette are two more cells in the colour-dot grid — same
+ * 20px circle, padding, and selection ring. They are not a glass toolbar. */
+.gui-bot-color {
+	position: relative;
 	display: grid;
 	place-items: center;
-	width: 20px;
-	height: 20px;
-	padding: 0;
-	border: 1px solid var(--glass-hairline, color-mix(in oklab, var(--color-text) 18%, transparent));
-	border-radius: 9999px;
-	background: var(--glass-float-bg, color-mix(in oklab, var(--color-text) 6%, transparent));
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi, color-mix(in oklab, #fff 28%, transparent)),
-		inset 0 -1px 0 var(--glass-rim-lo, color-mix(in oklab, #000 12%, transparent));
-	color: var(--color-text-muted);
-	cursor: pointer;
-}
-
-.gui-bot-color-tool:hover {
-	background: var(--glass-hover-strong, color-mix(in oklab, var(--color-text) 10%, transparent));
-	color: var(--color-text);
-}
-
-.gui-bot-color-tool:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 1px;
-}
-
-.gui-bot-color-tool[aria-pressed="true"],
-.gui-bot-color-tool[aria-expanded="true"] {
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi, color-mix(in oklab, #fff 28%, transparent)),
-		inset 0 -1px 0 var(--glass-rim-lo, color-mix(in oklab, #000 12%, transparent)),
-		0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
-}
-
-/* A custom tint fills the palette button; the glyph stays readable on it. */
-.gui-bot-color-tool--custom {
-	border-color: color-mix(in oklab, var(--color-text) 22%, transparent);
-	color: #fff;
-}
-
-.gui-bot-color-tool--custom svg {
-	filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7));
-}
-
-.gui-bot-color {
 	width: 20px;
 	height: 20px;
 	padding: 2px;
@@ -3576,6 +3536,40 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-color[aria-pressed="true"],
 .gui-bot-color[aria-checked="true"] {
 	border-color: var(--color-text);
+}
+
+.gui-bot-color:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-bot-color-tool[data-bot-look-random] .gui-bot-color-tool-fill {
+	background: color-mix(in oklab, var(--color-text) 16%, var(--color-background, var(--bg, canvas)));
+}
+
+.gui-bot-color-tool svg {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	color: var(--color-text);
+	pointer-events: none;
+}
+
+/* Current tint in the centre, a thin rainbow rim so it also reads as "any colour." */
+.gui-bot-color-tool-fill--palette {
+	background:
+		radial-gradient(circle at 50% 50%, var(--bot-palette-tint) 0 46%, transparent 53%),
+		conic-gradient(
+			#ef4444 0deg,
+			#f59e0b 50deg,
+			#eab308 90deg,
+			#22c55e 150deg,
+			#14b8a6 190deg,
+			#3b82f6 245deg,
+			#8b5cf6 295deg,
+			#ec4899 330deg,
+			#ef4444 360deg
+		);
 }
 
 .gui-bot-look-actions {
