@@ -65,6 +65,8 @@ export const agents = {
 	"agents.botsSettingsSub": "Bot",
 	"agents.botsCreateSub": "Choose a look, a name and a model. Nothing is saved until you create.",
 	"agents.botsCreateConfirm": "Create",
+	"agents.botManageUnavailable": "This bot is no longer available.",
+	"agents.botManageOwnFolder": "Its own folder",
 	"agents.botsAvatar": "Avatar",
 	"agents.botsAvatarClear": "Clear avatar",
 	"agents.botsAvatarSeed": "Face variation",

@@ -160,7 +160,9 @@
 	position: absolute;
 	top: calc(var(--gui-header-h) + var(--gui-card-gutter) * 2);
 	left: calc(var(--gui-card-gutter) + var(--gui-side-panel-inset));
-	z-index: 43;
+	/* Token scale (1000–4100), not a local 40s stack: a peek, a row menu
+	 * or a picker portal must be able to sit on a known layer. */
+	z-index: var(--z-overlay);
 	display: flex;
 	height: 26px;
 	width: 26px;
@@ -289,7 +291,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-main[data-narrow-sidebar="true"] .gui-side-keeper {
 	position: absolute;
 	inset: 0 auto 0 0;
-	z-index: 61;
+	/* Above the peek and the toggle; below modal / menu tokens. */
+	z-index: var(--z-hover-card);
 	visibility: hidden;
 	transform: translateX(-100%);
 	transition:
@@ -328,7 +331,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	/* Follows the rail wherever it is: a wide rail must not leave the floating
 	 * card computing from the collapsed strip. */
 	left: calc(var(--gui-rail-w-current, var(--gui-rail-w)) + var(--gui-card-gutter) * 3);
-	z-index: 42;
+	z-index: var(--z-dropdown);
 	height: auto !important;
 	margin: 0 !important;
 	width: var(--gui-side-w) !important;
@@ -1243,7 +1246,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	position: absolute;
 	top: calc(100% + 4px);
 	right: 0;
-	z-index: 5;
+	z-index: var(--z-menu);
 	display: flex;
 	flex-direction: column;
 	min-width: 132px;
@@ -2371,7 +2374,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	position: absolute;
 	top: calc(100% + 6px);
 	right: 0;
-	z-index: 40;
+	z-index: var(--z-menu);
 	display: flex;
 	min-width: 168px;
 	max-height: 280px;
@@ -2900,6 +2903,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 64px;
 	border-radius: var(--radius-lg);
 	overflow: hidden;
+	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
+}
+
+.gui-bot-manage-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 12px 4px 8px;
+}
+
+.gui-bot-manage .gui-agent-info-head > .gui-agent-avatar {
+	border-radius: var(--radius-lg);
+	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
 }
 
 .gui-bot-intro-title {

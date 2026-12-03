@@ -62,6 +62,8 @@ export const agents = {
 	"agents.botsSettingsSub": "Bot",
 	"agents.botsCreateSub": "选好形象、名字和模型，创建后才会保存。",
 	"agents.botsCreateConfirm": "创建",
+	"agents.botManageUnavailable": "这个 bot 已经不在了。",
+	"agents.botManageOwnFolder": "它自己的目录",
 	"agents.botsAvatar": "头像",
 	"agents.botsAvatarClear": "清除头像",
 	"agents.botsAvatarSeed": "脸的变化",

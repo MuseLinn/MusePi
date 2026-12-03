@@ -19,6 +19,7 @@ import {
 	t,
 } from "@musepi/client-core";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { AgentSnapshot, ContextUsageProjection, PdfQuoteAnchor, WireMessage } from "@musepi/pi-wire";
 import {
 	Columns2 as Columns2IconData,
@@ -127,6 +128,7 @@ import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { ArtifactsPanel } from "./ArtifactsPanel";
+import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";
 import { FadeScroll } from "./FadeScroll";
 import { GitPanel } from "./git-panel";
@@ -438,6 +440,8 @@ export function ContextPanel({
 	sessionTitle = null,
 	room,
 	onRoomSaved,
+	bot,
+	onBotSaved,
 }: {
 	/** 无会话时的目录（欢迎页右栏）：会话内仍以 `snap.state.cwd` 为准。 */
 	cwd?: string;
@@ -452,6 +456,14 @@ export function ContextPanel({
 	/** Called after the room pane writes, so the chat's own copy keeps up
 	 *  without waiting for the next poll. */
 	onRoomSaved?(next: RoomSettingsValue): void;
+	/** The bot this conversation belongs to, when it is a bot chat.
+	 *  `undefined` means this is not a bot session; a value (possibly
+	 *  null while `bot.get` is in flight) means the identity pane should
+	 *  open here instead of the coding-session inspector. */
+	bot?: BotIdentity | null;
+	/** Called after the settings dialog behind this pane writes, so the
+	 *  chat's own copy of the identity keeps up without waiting for a poll. */
+	onBotSaved?(next: BotIdentity): void;
 	/** Materialized snapshot, passed down from ChatView's own store
 	 *  subscription (a second useStore here double-subscribed the same
 	 *  store for four fields — every notify ran two listeners). */
@@ -1682,6 +1694,24 @@ export function ContextPanel({
 							<Icon name="notification-3" />
 						</span>
 						<span>{t("agents.groupsSettingsUnavailable")}</span>
+					</div>
+				)
+			) : bot !== undefined ? (
+				// A bot chat has one identity to describe, but it is not the
+				// coding-session inspector: model, preset and face live on the
+				// bot, and the person looks for those here. `bot !== undefined`
+				// is the LANE test (same as `room` above); a null value is the
+				// identity still loading or a bot that has been deleted.
+				bot ? (
+					<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
+						<BotManagePane rpc={rpc} bot={bot} onSaved={onBotSaved} />
+					</FadeScroll>
+				) : (
+					<div className="gui-pane-tab-empty">
+						<span className="gui-pane-tab-empty-icon">
+							<Icon name="ai-agent" />
+						</span>
+						<span>{t("agents.botManageUnavailable")}</span>
 					</div>
 				)
 			) : snap?.sessionId ? (

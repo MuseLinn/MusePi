@@ -27,6 +27,7 @@ import {
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type ChatQuoteAnchor,
 	type ContextUsageProjection,
@@ -1039,6 +1040,7 @@ export function ChatView({
 	/** The room this session is a timeline for, or null. Read here (not near its
 	 *  first render use) so the send path above can route through `group.send`. */
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
+	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -3343,6 +3345,41 @@ export function ChatView({
 		};
 	}, [roomId, rpc]);
 
+	/** The bot this conversation belongs to, so the right-hand pane can
+	 *  describe THAT identity instead of the coding-session inspector.
+	 *  `undefined` (via the panelShell prop) means this is not a bot chat;
+	 *  a null value means the identity is still arriving. */
+	const [sessionBot, setSessionBot] = useState<BotIdentity | null>(null);
+	useEffect(() => {
+		if (!sessionBotId || !rpc) {
+			setSessionBot(null);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<BotIdentity | null>("bot.get", { id: sessionBotId })
+			.then(found => {
+				if (alive) setSessionBot(found ?? null);
+			})
+			.catch(() => {
+				if (alive) setSessionBot(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [sessionBotId, rpc]);
+	// Opening a bot chat should land on its identity pane, not the
+	// workbench inspector that used to occupy this column. Remembered
+	// per session so a later tab switch inside the same chat is left alone.
+	const botPaneOpenedFor = useRef<string | null>(null);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		if (!sessionBotId || !sessionId) return;
+		if (botPaneOpenedFor.current === sessionId) return;
+		botPaneOpenedFor.current = sessionId;
+		panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
+	}, [sessionBotId, store?.sessionId, panelTabs.open, tabLabelFor]);
+
 	/**
 	 * Message layout, read from settings and defaulted per lane.
 	 *
@@ -4029,7 +4066,12 @@ export function ChatView({
 																				rpc={rpc}
 																				bot={{
 																					botId: agentRole.ownerId,
-																					name: agentRole.name ?? t("general.agentRoleBot"),
+																					name:
+																						sessionBot?.name ??
+																						agentRole.name ??
+																						t("general.agentRoleBot"),
+																					avatar: sessionBot?.avatar,
+																					color: sessionBot?.color,
 																				}}
 																				hasMessages={visibleEntries.length > 0}
 																			/>
@@ -4665,6 +4707,8 @@ export function ChatView({
 								// agent while the room list loads.
 								room: roomId ? room : undefined,
 								onRoomSaved: setRoom,
+								bot: sessionBotId ? sessionBot : undefined,
+								onBotSaved: setSessionBot,
 								open: rightPanelOpen && !focusMode,
 								openRequest: openFileReq,
 								browserOpenRequest: openBrowserReq,
