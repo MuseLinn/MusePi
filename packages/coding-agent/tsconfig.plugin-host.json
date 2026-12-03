@@ -10,5 +10,18 @@
 	// one, so their sources must not be compiled here — otherwise the host emits
 	// `dist/types/plugins/...` declarations for them and each plugin project then
 	// finds nothing of its own left to build.
-	"exclude": ["dist", "node_modules", "test", "tests", "scripts", "bench", "src/plugins"]
+	"exclude": [
+		"dist",
+		"node_modules",
+		"test",
+		"tests",
+		"scripts",
+		"bench",
+		"src/plugins",
+		// Overwrites the publish exclude (TypeScript does not merge it). Keep
+		// src tests out so their imports from test/helpers do not emit
+		// unformatted .d.ts next to the sources.
+		"**/*.test.ts",
+		"**/*.test.tsx"
+	]
 }
