@@ -20,6 +20,12 @@
 		"test",
 		"tests",
 		"scripts",
-		"bench"
+		"bench",
+		// Tests under src/ import helpers from test/. Leaving them in the
+		// host declaration project pulls those helpers outside rootDir
+		// and emits unformatted .d.ts next to the sources, which biome
+		// then fails in CI.
+		"**/*.test.ts",
+		"**/*.test.tsx"
 	]
 }
