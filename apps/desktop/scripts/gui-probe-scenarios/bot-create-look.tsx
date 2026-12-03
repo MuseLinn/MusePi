@@ -112,12 +112,28 @@ const scenarios = {
 			const picker = body.querySelector<HTMLElement>(".gui-color-picker") ?? document.querySelector(".gui-color-picker");
 			const popup = body.querySelector<HTMLElement>(".gui-menu-popup") ?? document.querySelector(".gui-menu-popup");
 			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const heroFace = dialog?.querySelector<HTMLElement>(".gui-bot-settings-face") ?? null;
 			const style = popup ? getComputedStyle(popup) : null;
+			const a = picker?.getBoundingClientRect();
+			const b = heroFace?.getBoundingClientRect();
+			const overlapsHero = Boolean(
+				a &&
+					b &&
+					a.width > 0 &&
+					b.width > 0 &&
+					a.left < b.right &&
+					a.right > b.left &&
+					a.top < b.bottom &&
+					a.bottom > b.top,
+			);
 			return {
 				elements: {
 					picker: readElement(picker),
 					popup: readElement(popup),
 					hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
+					heroFace: readElement(heroFace),
+					coversHero: overlapsHero,
+					pickerBelowHero: Boolean(a && b && a.top >= b.bottom - 1),
 					customPressed: dialog?.querySelector("[data-bot-color-custom]")?.getAttribute("aria-pressed") ?? "",
 					popupClass: popup?.className ?? "",
 					popupOpacity: style?.opacity ?? "",

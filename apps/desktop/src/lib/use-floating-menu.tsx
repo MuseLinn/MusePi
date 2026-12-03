@@ -153,6 +153,10 @@ export function useFloatingMenu(
 		 *  must not take over the mutex, and must not toggle the shared
 		 *  "a menu is open" flag its parent already owns. */
 		nested?: boolean;
+		/** When false, a `side: "bottom"` menu stays below the anchor even if
+		 *  there is more room above. Height still clamps to the remaining
+		 *  viewport so the popup can scroll instead of covering a hero above. */
+		flip?: boolean;
 	},
 ): {
 	anchorRef: (el: HTMLElement | null) => void;
@@ -166,6 +170,7 @@ export function useFloatingMenu(
 		gap = 6,
 		blockPage = true,
 		nested = false,
+		flip = true,
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const setAnchor = (el: HTMLElement | null): void => {
@@ -291,7 +296,7 @@ export function useFloatingMenu(
 		const flipUpForBottomOverflow = r.bottom + gap + menuH > bottomEdge;
 		const roomAbove = r.top;
 		const roomBelow = bottomEdge - r.bottom;
-		const up = flipUpForBottomOverflow || roomAbove > roomBelow;
+		const up = flip && (flipUpForBottomOverflow || roomAbove > roomBelow);
 		// Height clamp: never extend past the edge on the opening side (a tall
 		// attach menu anchored near the top opened upward and clipped at the
 		// viewport top). The wrapper scrolls (inline overflowY) when its content
@@ -324,7 +329,7 @@ export function useFloatingMenu(
 			return;
 		}
 		positionMenu(true);
-	}, [open, align, side]);
+	}, [open, align, side, flip]);
 
 	// A placement change can re-clamp the popup and change which descendant
 	// scrolls, so the cached owner is dropped whenever `pos` becomes a new
@@ -352,7 +357,7 @@ export function useFloatingMenu(
 			document.removeEventListener("scroll", onScroll, true);
 			window.removeEventListener("resize", onScroll);
 		};
-	}, [open, align, side, anchorOption]);
+	}, [open, align, side, flip, anchorOption]);
 
 	// One-shot re-measure: first positioning ran before the portal existed
 	// (estimated width) — after mount, snap left/right to the real menu

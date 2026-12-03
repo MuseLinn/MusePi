@@ -1218,16 +1218,47 @@ describe("BotSettingsDialog", () => {
 			t("agents.groupRoutines"),
 		]);
 		// Name lives once, under the live preview; workspace is the other text field.
-		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-input").length).toBe(2);
+		// Both use the shared `.gui-input` control, not a handwritten settings class.
+		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(2);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(container.ownerDocument.querySelector("input[type='color']")).toBeNull();
-		expect(container.ownerDocument.querySelectorAll("[data-bot-tint]").length).toBe(12);
+		// Look lives on the manage-pane avatar, not on this form.
+		expect(container.ownerDocument.querySelectorAll("[data-bot-tint]").length).toBe(0);
+		expect(container.ownerDocument.querySelector(".gui-bot-look")).toBeNull();
 		// Model and preset are pickers, not text boxes: each is a trigger holding
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
 		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset"]);
 		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset"]);
+	});
+
+
+	it("keeps look editing off the settings form and uses the shared field language", async () => {
+		const { rpc } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity({ id: "marvin" })} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		const doc = document;
+		expect(doc.querySelector(".gui-bot-look")).toBeNull();
+		expect(doc.querySelector("[data-bot-tint]")).toBeNull();
+		expect(doc.querySelector(".gui-bot-settings-hero")).toBeTruthy();
+		expect(doc.querySelector("[data-bot-persona]")).toBeTruthy();
+		expect(doc.querySelector("[data-bot-persona]")?.classList.contains("gui-input")).toBe(true);
+		expect(doc.querySelector(".gui-field")).toBeTruthy();
+		expect(doc.querySelector(".gui-bot-settings-name-input")?.classList.contains("gui-input")).toBe(true);
+		expect(
+			[...doc.querySelectorAll("input.gui-input")].some(
+				input => input !== doc.querySelector(".gui-bot-settings-name-input"),
+			),
+		).toBe(true);
+		expect(doc.querySelector(".gui-bot-settings-row.gui-field")).toBeTruthy();
+		const confirm = [...doc.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.classList.contains("gui-btn-primary"),
+		);
+		expect(confirm).toBeTruthy();
 	});
 
 	it("offers pin and hide as switches that write on their own", async () => {
@@ -1302,8 +1333,9 @@ describe("BotSettingsDialog", () => {
 				<BotSettingsDialog rpc={rpc as never} bot={fullIdentity()} open onClose={() => {}} />
 			</PromptProvider>,
 		);
-		const inputs = [...document.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")];
-		await typeInto(inputs[0]!, "   ");
+		const name = document.querySelector<HTMLInputElement>(".gui-bot-settings-name-input");
+		expect(name).toBeTruthy();
+		await typeInto(name!, "   ");
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("settings.confirm"),
 		)!;
@@ -1333,11 +1365,20 @@ describe("BotSettingsDialog", () => {
 		expect(document.querySelector(".gui-bot-settings-name")).toBeNull();
 		expect(document.querySelector("input[type='color']")).toBeNull();
 		expect(document.querySelectorAll("[data-bot-tint]").length).toBe(12);
+		expect(document.querySelector(".gui-bot-look")).toBeTruthy();
 		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);
+		expect(document.querySelector(".gui-bot-settings-name-input")?.classList.contains("gui-input")).toBe(true);
+		expect(document.querySelector(".gui-field")).toBeTruthy();
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("agents.botsCreateConfirm"),
 		);
 		expect(save !== undefined).toBe(true);
+		expect(save?.classList.contains("gui-btn-primary")).toBe(true);
+		const cancel = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		);
+		expect(cancel?.classList.contains("gui-btn")).toBe(true);
+		expect(cancel?.classList.contains("gui-btn-primary")).toBe(false);
 	});
 });
 

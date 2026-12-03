@@ -1644,11 +1644,12 @@ button.gui-stats-pill {
 	padding: var(--space-1) var(--space-3);
 	/* ZCode dialog buttons: rounded (radius-lg), not squared */
 	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: var(--color-surface);
+	border: 1px solid var(--control-hairline);
+	background: var(--control-fill);
+	box-shadow: var(--control-rim);
 	color: inherit;
 	font: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--control-font-size);
 	cursor: pointer;
 	transition:
 		background 120ms ease-out,
@@ -1657,7 +1658,7 @@ button.gui-stats-pill {
 }
 
 .gui-btn:hover:not(:disabled) {
-	background: var(--color-surface-raised);
+	background: var(--control-fill-hover);
 }
 
 /* Press feedback: a scale, never a displacement (gui-design §5u). Without it
@@ -1681,6 +1682,7 @@ button.gui-stats-pill {
 	background: var(--color-accent);
 	border-color: transparent;
 	color: var(--color-accent-fg);
+	box-shadow: none;
 	font-weight: 600;
 }
 
@@ -1699,21 +1701,61 @@ button.gui-stats-pill {
 }
 
 .gui-input {
-	padding: 8px 10px;
-	border-radius: var(--radius-md);
-	border: 1px solid var(--border);
-	background: var(--color-surface-sunken);
+	padding: 0 10px;
+	height: var(--control-height-field);
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--control-hairline);
+	background: var(--control-fill);
+	box-shadow: var(--control-rim);
 	color: inherit;
 	font: inherit;
-	transition: border-color 120ms ease-out;
+	font-size: var(--control-font-size);
+	transition:
+		border-color 140ms ease,
+		background-color 140ms ease,
+		box-shadow 140ms ease;
 }
 
-/* base.css drops the global ring, so a text field states focus with its own
- * border — otherwise the caret is the only cue and it is invisible when the
- * field is empty and unfocused-looking. */
+.gui-input:hover {
+	background: var(--control-fill-hover);
+}
+
+/* base.css drops the global ring, so a text field states focus with the
+ * shared control ring — never a one-off gold outline. */
 .gui-input:focus-visible {
 	outline: none;
-	border-color: var(--color-accent);
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-rim), var(--control-focus-ring);
+}
+
+/* Same surface as `.gui-input`, sized for prose rather than a single line. */
+textarea.gui-input,
+.gui-textarea {
+	height: auto;
+	min-height: 92px;
+	padding: 8px 10px;
+	line-height: 20px;
+	resize: vertical;
+}
+
+/* A labelled control stack: no nested card face. */
+.gui-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-field-label {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.gui-field-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
 }
 
 /* ── Connect page ───────────────────────────────────────────────────── */

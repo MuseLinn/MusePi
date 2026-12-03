@@ -496,7 +496,7 @@ export function BotSettingsDialog({
 						/>
 					</span>
 					<input
-						className="gui-bot-settings-input gui-bot-settings-name-input"
+						className="gui-input gui-bot-settings-name-input"
 						value={name}
 						onChange={event => setName(event.target.value)}
 						maxLength={40}
@@ -527,39 +527,41 @@ export function BotSettingsDialog({
 				 *  commit button — the stacking the references get by pinning
 				 *  the chrome and scrolling the body alone. */}
 				<div className="gui-bot-settings-body">
-					{/* Face and tint: one decision — how this bot is told apart — and the
-					 *  lane paints both from the identity, so an edit here shows up
-					 *  without any extra wiring. The faces are the same preset cards
-					 *  设置 → 外观 uses, so the two surfaces read as one system; the
-					 *  value written is the preset id (plus a custom seed when one was
-					 *  already set), which is what {@link botFace} reads back. */}
-					<BotAppearancePicker
-						preset={face.preset}
-						style={face.style}
-						seed={previewSeed}
-						color={resolvedColor}
-						onPickPreset={id =>
-							setAvatar(
-								encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
-							)
-						}
-						onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
-						onPickColor={hex => {
-							setColorTouched(true);
-							setColor(hex);
-						}}
-						onRandom={() => {
-							setColorTouched(true);
-							const nextColor = randomTint(resolvedColor);
-							const nextPreset = randomPreset(faceIds, face.preset);
-							const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
-							setColor(nextColor);
-							setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
-						}}
-					/>
+					{isDraft ? (
+						<>
+							{/* Face and tint stay on the create form; an existing bot
+							 *  changes its look from the right-hand pane, by clicking
+							 *  the avatar, so settings can stay a form for model, preset,
+							 *  folder and persona. */}
+							<BotAppearancePicker
+								preset={face.preset}
+								style={face.style}
+								seed={previewSeed}
+								color={resolvedColor}
+								onPickPreset={id =>
+									setAvatar(
+										encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
+									)
+								}
+								onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
+								onPickColor={hex => {
+									setColorTouched(true);
+									setColor(hex);
+								}}
+								onRandom={() => {
+									setColorTouched(true);
+									const nextColor = randomTint(resolvedColor);
+									const nextPreset = randomPreset(faceIds, face.preset);
+									const nextStyle = randomStyleFor(nextPreset, nextPreset === face.preset ? face.style : undefined);
+									setColor(nextColor);
+									setAvatar(encodeBotAvatar(nextPreset, previewSeed, fallbackId, nextStyle));
+								}}
+							/>
+						</>
+					) : null}
 
-					<div className="gui-bot-settings-row">
-						<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
 						{/* The catalog is the list; the trigger shows the stored value
 						 *  even when no row names it, so a bot whose model was retired
 						 *  reads as configured rather than blank. */}
@@ -574,11 +576,11 @@ export function BotSettingsDialog({
 							emptyLabel={t("agents.botsModelEmpty")}
 							ariaLabel={t("agents.botsFieldModel")}
 						/>
-						{!isDraft ? <span className="gui-bot-settings-hint">{t("agents.botsModelHint")}</span> : null}
+						{!isDraft ? <span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span> : null}
 					</div>
 
-					<div className="gui-bot-settings-row">
-						<span className="gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
+					<div className="gui-field gui-bot-settings-row">
+						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
 						<BotChoicePicker
 							field="preset"
 							value={preset}
@@ -590,16 +592,16 @@ export function BotSettingsDialog({
 							emptyLabel={t("agents.botsPresetEmpty")}
 							ariaLabel={t("agents.botsFieldPreset")}
 						/>
-						{!isDraft ? <span className="gui-bot-settings-hint">{t("agents.botsPresetHint")}</span> : null}
+						{!isDraft ? <span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPresetHint")}</span> : null}
 					</div>
 
 					{!isDraft && (
 						<>
-							<div className="gui-bot-settings-row">
-								<span className="gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
 								<div className="gui-bot-settings-inline">
 									<input
-										className="gui-bot-settings-input"
+										className="gui-input"
 										value={workspace}
 										onChange={event => setWorkspace(event.target.value)}
 										placeholder={t("agents.botsWorkspacePlaceholder")}
@@ -612,7 +614,7 @@ export function BotSettingsDialog({
 										{t("agents.botsWorkspacePick")}
 									</button>
 								</div>
-								<span className="gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
 							</div>
 
 							{/* The persona is the bot's own voice, and it had no editor at all:
@@ -620,8 +622,8 @@ export function BotSettingsDialog({
 							 *  by nothing. One textarea with a part switch keeps the dialog
 							 *  one column; a tab per file would be three empty boxes until
 							 *  someone filled them. */}
-							<div className="gui-bot-settings-row">
-								<span className="gui-bot-settings-label">{t("agents.botsPersona")}</span>
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPersona")}</span>
 								<div className="gui-bot-settings-tabs" role="tablist" aria-label={t("agents.botsPersona")}>
 									{(["soul", "identity", "user"] as const).map(part => (
 										<button
@@ -642,7 +644,7 @@ export function BotSettingsDialog({
 									))}
 								</div>
 								<textarea
-									className="gui-bot-settings-textarea"
+									className="gui-input gui-textarea"
 									data-bot-persona={personaPart}
 									value={persona[personaPart]}
 									placeholder={
@@ -658,7 +660,7 @@ export function BotSettingsDialog({
 									onBlur={() => void savePersonaPart(personaPart, persona[personaPart])}
 									rows={5}
 								/>
-								<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
 							</div>
 
 							{/* Memory, placement and routines belong to a bot that already
@@ -670,14 +672,14 @@ export function BotSettingsDialog({
 							 *  be a second writer racing it. The gauge is the one number a person
 							 *  acts on — it says how much of the budget is spent, and the list
 							 *  below says which files are doing it. */}
-							<div className="gui-bot-settings-row">
-								<span className="gui-bot-settings-label">{t("agents.botsMemory")}</span>
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsMemory")}</span>
 								{memory === null ? (
-									<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
 								) : memory.supported === false ? (
-									<span className="gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
+									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
 								) : (memory.files ?? []).length === 0 ? (
-									<span className="gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
+									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
 								) : (
 									<>
 										<div
@@ -688,7 +690,7 @@ export function BotSettingsDialog({
 										>
 											<span className="gui-bot-memory-gauge-fill" style={{ width: `${gaugePercent}%` }} />
 										</div>
-										<span className="gui-bot-settings-hint">
+										<span className="gui-field-hint gui-bot-settings-hint">
 											{t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
 										</span>
 										<div className="gui-bot-memory-files">
@@ -712,7 +714,7 @@ export function BotSettingsDialog({
 											<div className="gui-bot-memory-preview" data-bot-memory-preview={memoryPreview.name}>
 												<span className="gui-bot-memory-preview-name">{memoryPreview.name}</span>
 												{memoryPreview.text === null ? (
-													<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+													<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
 												) : (
 													<pre className="gui-bot-memory-preview-body">
 														{memoryPreview.text.trim() || t("agents.botsMemoryFileEmpty")}
@@ -733,12 +735,12 @@ export function BotSettingsDialog({
 							 *  The main bot has no hide: it is how the lane opens, and the
 							 *  daemon refuses it too. It keeps its pin, because a pin on the
 							 *  main bot is still a real statement ("reach for this first"). */}
-							<div className="gui-bot-settings-row">
-								<span className="gui-bot-settings-label">{t("agents.botsPlacement")}</span>
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPlacement")}</span>
 								<div className="gui-bot-settings-switchrow">
 									<span className="gui-bot-settings-switchcopy">
 										<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>
-										<span className="gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
+										<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
 									</span>
 									<button
 										type="button"
@@ -757,7 +759,7 @@ export function BotSettingsDialog({
 									<div className="gui-bot-settings-switchrow">
 										<span className="gui-bot-settings-switchcopy">
 											<span className="gui-bot-settings-switchlabel">{t("agents.botsHide")}</span>
-											<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+											<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
 										</span>
 										<button
 											type="button"
@@ -778,8 +780,8 @@ export function BotSettingsDialog({
 							{/* The bot's routines, the reference's ScheduleSummary: what it does
 							 *  on a schedule, with the next run. Pausing and running happen
 							 *  here; editing the task itself stays in the task center. */}
-							<div className="gui-bot-settings-row">
-								<span className="gui-bot-settings-label">{t("agents.groupRoutines")}</span>
+							<div className="gui-field gui-bot-settings-row">
+								<span className="gui-field-label gui-bot-settings-label">{t("agents.groupRoutines")}</span>
 								<RoutineList
 									routines={routines}
 									emptyHint={t("agents.botRoutinesEmpty")}
@@ -815,7 +817,7 @@ export function BotSettingsDialog({
 										});
 									}}
 								/>
-								<span className="gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
 							</div>
 						</>
 					)}

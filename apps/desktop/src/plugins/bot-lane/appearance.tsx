@@ -50,7 +50,9 @@ export function BotAppearancePicker({
 	const familyStyles = stylesForFamily(preset);
 	const customSelected = matchingTint(color) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
-	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen);
+	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
+		flip: false,
+	});
 	// Only the selected family should receive the concrete style: an Aora
 	// "heart" must not be handed to the pet tile, and a pet "capsule" must
 	// not be handed to Aora.

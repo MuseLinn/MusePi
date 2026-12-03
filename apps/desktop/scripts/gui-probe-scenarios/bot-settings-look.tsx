@@ -57,10 +57,20 @@ const scenarios = {
 				return box.height > 0 && box.top >= frameBox.top - 1 && box.bottom <= frameBox.bottom + 1;
 			};
 			const rows = dialog ? [...dialog.querySelectorAll(".gui-bot-settings-row")] : [];
+			const persona = dialog?.querySelector<HTMLElement>("[data-bot-persona]") ?? null;
+			const personaBox = persona?.getBoundingClientRect();
+			let personaVisibleHeight = 0;
+			if (personaBox && frameBox) {
+				personaVisibleHeight = Math.max(
+					0,
+					Math.min(personaBox.bottom, frameBox.bottom) - Math.max(personaBox.top, frameBox.top),
+				);
+			}
 			return {
 				elements: {
 					dialog: readElement(dialog),
 					hero: readElement(dialog?.querySelector(".gui-bot-settings-hero") ?? null),
+					lookPicker: dialog?.querySelector(".gui-bot-look") ? 1 : 0,
 					dots: dialog?.querySelectorAll("[data-bot-tint]").length ?? 0,
 					styles: dialog?.querySelectorAll("[data-bot-aora-shape]").length ?? 0,
 					squareSwatch: dialog?.querySelectorAll("input[type='color']").length ?? 0,
@@ -69,6 +79,13 @@ const scenarios = {
 					modelVisible: visible(rows[0]),
 					presetVisible: visible(rows[1]),
 					folderVisible: visible(rows[2]),
+					persona: readElement(persona),
+					personaVisible: visible(persona),
+					personaVisibleHeight: Math.round(personaVisibleHeight),
+					personaClippedStrip: Boolean(
+						personaBox && personaVisibleHeight > 0 && personaVisibleHeight < 40 && personaBox.height > 60,
+					),
+					usesSharedField: Boolean(dialog?.querySelector(".gui-field") && dialog?.querySelector("textarea.gui-input")),
 				},
 			};
 		},

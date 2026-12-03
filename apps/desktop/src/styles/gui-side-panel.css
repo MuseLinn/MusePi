@@ -1874,20 +1874,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
-/* Same card treatment as the room's pane: one lane, one shape for a settings
- * block. The row's label is the card's title, so no heading is drawn twice. */
+/* A labelled field stack — the shared `.gui-field` language, not a nested
+ * sunken card. The row class stays as a hook for the bot form layout. */
 .gui-bot-settings-row {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	padding: 10px 12px;
-	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
-	border-radius: var(--radius-lg);
-	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
-	   in the light palette, so under a dark theme the card stayed white while its
-	   text stayed light — the form was close to unreadable. `sunken` is defined
-	   per theme (`--bg-inset`), so one rule serves both. */
-	background: var(--color-surface-sunken);
+	gap: 6px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
 }
 
 .gui-bot-settings-inline {
@@ -1929,27 +1925,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 18px;
 }
 
-.gui-bot-settings-input,
-/* The face's seed field: same control, its own name because it is not one of
-   the identity's text fields — the avatar grid above writes the preset, and
-   this only varies the individual within it. */
+/* Legacy seed hook: same shared control recipe as `.gui-input`. */
 .gui-bot-settings-seed {
 	width: 100%;
-	height: 32px;
-	padding: 0 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
-	color: var(--color-text);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-}
-
-.gui-bot-settings-input:focus-visible,
-.gui-bot-settings-seed:focus-visible {
-	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 
 /* Supporting text is smaller than the label and never competes with it: a
@@ -1979,26 +1957,27 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	justify-content: space-between;
 	gap: 8px;
 	width: 100%;
-	height: 32px;
+	height: var(--control-height-field);
 	padding: 0 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
+	border: 1px solid var(--control-hairline);
+	border-radius: var(--radius-lg);
+	background: var(--control-fill);
+	box-shadow: var(--control-rim);
 	color: var(--color-text);
 	font: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--control-font-size);
 	text-align: left;
 	cursor: pointer;
 }
 
 .gui-bot-picker-trigger:hover:not(:disabled) {
-	background: var(--surface-hover);
+	background: var(--control-fill-hover);
 }
 
 .gui-bot-picker-trigger:focus-visible {
 	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-rim), var(--control-focus-ring);
 }
 
 .gui-bot-picker-trigger:disabled {
@@ -2043,19 +2022,21 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * upward by four pixels the moment it opened. */
 .gui-bot-picker-input {
 	width: 100%;
-	height: 32px;
+	height: var(--control-height-sm);
 	padding: 0 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
+	border: 1px solid var(--control-hairline);
+	border-radius: var(--radius-lg);
+	background: var(--control-fill);
+	box-shadow: var(--control-rim);
 	color: var(--color-text);
 	font: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--control-font-size);
 }
 
 .gui-bot-picker-input:focus-visible {
 	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-rim), var(--control-focus-ring);
 }
 
 /* A long catalog scrolls inside the panel; `contain` keeps the wheel from
@@ -2164,7 +2145,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	flex-direction: column;
 	height: auto;
-	max-height: min(760px, calc(100vh - 64px));
+	/* 960 rather than 760: after the look picker left this form, model through
+	 *  routines still needed more than 760 on a desktop window, and 760 clipped
+	 *  the last switch mid-row. Short viewports still cap at 100vh - 64 and
+	 *  scroll the body. */
+	max-height: min(960px, calc(100vh - 64px));
 	overflow: hidden;
 	isolation: isolate;
 }
@@ -2214,34 +2199,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-bot-settings-tab:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	background: var(--glass-hover);
 	color: var(--color-text);
 }
 
 .gui-bot-settings-tab--active {
-	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	color: var(--color-accent);
-}
-
-.gui-bot-settings-textarea {
-	width: 100%;
-	min-height: 92px;
-	padding: 8px 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
+	border-color: var(--glass-hairline);
+	background: var(--glass-active);
 	color: var(--color-text);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-	line-height: 20px;
-	resize: vertical;
 }
 
-.gui-bot-settings-textarea:focus-visible {
-	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+.gui-bot-settings-tab:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 /* ── Memory: a gauge and the files that spend it ────────────────────────
