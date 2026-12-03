@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { laneOf, partitionByLane } from "../src/components/shell/session-lane";
+import { laneOf, laneOfHeader, partitionByLane, showsCompactionMarks } from "../src/components/shell/session-lane";
 
 function session(overrides: Partial<WorkspaceSessionInfo>): WorkspaceSessionInfo {
 	return {
@@ -82,5 +82,29 @@ describe("the group lane", () => {
 		expect(project.map(s => s.id)).toEqual(["p"]);
 		expect(bot.map(s => s.id)).toEqual(["b"]);
 		expect(group.map(s => s.id)).toEqual(["r1", "r2"]);
+	});
+});
+
+describe("compaction marks", () => {
+	it("withholds them from the identity lanes and keeps them on the workbench", () => {
+		// A bot conversation reads as one continuous exchange: a "compacting
+		// context" toast or status line there is process leaking into a chat.
+		expect(showsCompactionMarks("bot")).toBe(false);
+		expect(showsCompactionMarks("group")).toBe(false);
+		expect(showsCompactionMarks("project")).toBe(true);
+	});
+});
+
+describe("laneOfHeader", () => {
+	it("answers the same lane as laneOf from either recorded marker", () => {
+		// A caller that holds a session header before any list row (the chat
+		// opened straight from a resume) needs the same answer, including for an
+		// older header that carries only one marker.
+		expect(laneOfHeader({ kind: "bot", owner: { kind: "bot" } })).toBe("bot");
+		expect(laneOfHeader({ owner: { kind: "bot" } })).toBe("bot");
+		expect(laneOfHeader({ kind: "group" })).toBe("group");
+		expect(laneOfHeader({ kind: "coding", owner: { kind: "project" } })).toBe("project");
+		expect(laneOfHeader(null)).toBe("project");
+		expect(laneOfHeader({})).toBe("project");
 	});
 });

@@ -272,6 +272,56 @@ describe("HostClient", () => {
 		client.close();
 	});
 
+	it("hides a bot session's compaction toast while the workbench keeps it", async () => {
+		// The lane decides whether the mark is shown; both sessions run the
+		// same compaction events, so only the header differs.
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+		const bot = new HostClient("ws://127.0.0.1:1234/");
+		bot.connect();
+		const botDaemon = connectToDaemon("ws://127.0.0.1:1234/", method => {
+			switch (method) {
+				case "session.list":
+					return [{ id: "s1" }];
+				case "session.subscribe":
+					return {
+						initial: {
+							...INITIAL_SNAPSHOT.initial,
+							header: { id: "s1", kind: "bot", owner: { kind: "bot", id: "marvin" } },
+						},
+					};
+				default:
+					return { ok: true };
+			}
+		});
+		await onceSnapshot(bot, s => s.phase === "live");
+		botDaemon.ws.onmessage?.({
+			data: JSON.stringify({
+				kind: "event",
+				seq: 1,
+				payload: { type: "auto_compaction_start", reason: "threshold", action: "compact" },
+			}),
+		});
+		await flushMicrotasks();
+		// Still "compacting" for the loading judgement, but no visible mark.
+		expect(bot.getSnapshot().compacting).toBe(true);
+		expect(getToasts()).toHaveLength(0);
+		bot.close();
+
+		const bench = new HostClient("ws://127.0.0.1:1234/");
+		bench.connect();
+		const benchDaemon = connectToDaemon("ws://127.0.0.1:1234/", defaultHandler());
+		await onceSnapshot(bench, s => s.phase === "live");
+		benchDaemon.ws.onmessage?.({
+			data: JSON.stringify({
+				kind: "event",
+				seq: 1,
+				payload: { type: "auto_compaction_start", reason: "threshold", action: "compact" },
+			}),
+		});
+		await waitForStoreToast("compacting context");
+		bench.close();
+	});
+
 	it("keeps retry notices on one source key and clears them on success", async () => {
 		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
 		const client = new HostClient("ws://127.0.0.1:1234/");

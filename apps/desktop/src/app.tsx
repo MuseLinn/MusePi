@@ -10,6 +10,7 @@ import {
 	unarchiveSession,
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
+import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
 	SIDEBAR_WIDTH_MAX_PX,
@@ -3266,6 +3267,16 @@ function AppInner(): ReactNode {
 					},
 					cwd,
 					{
+						// A bot conversation keeps its context rewrite unnoticeable,
+						// so its compaction marks are withheld; the workbench keeps
+						// them. Decided from the opened header — the same lane the
+						// sidebar card would report.
+						showsCompactionMarks: () =>
+							showsCompactionMarks(
+								laneOfHeader(
+									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
+								),
+							),
 						// M1.4 gap fill: the store detected a journal-seq hole in
 						// the event stream — replay everything after its
 						// watermark through the normal push channel.

@@ -3642,6 +3642,9 @@ export function ChatView({
 						? null
 						: ([...(snap?.activeTools?.values() ?? [])].filter(t => t.toolName === "task").at(-1) ?? null),
 				swarmHost: host,
+				// A bot conversation keeps its context rewrite unnoticeable; the
+				// workbench keeps the status line and its cancel affordance.
+				showsCompactionMarks: toolLaneOf(agentRole) !== "bot",
 			}
 		: null;
 

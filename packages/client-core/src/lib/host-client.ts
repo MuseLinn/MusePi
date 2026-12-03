@@ -22,6 +22,7 @@ import {
 	type SubagentLifecyclePayload,
 	type SubagentProgressPayload,
 } from "@musepi/pi-wire";
+import { laneOfHeader, showsCompactionMarks } from "../components/shell/session-lane.js";
 import { dismissActionToastSource, pushActionToast } from "./action-toast.js";
 import type {
 	ActiveTool,
@@ -594,7 +595,12 @@ export class HostClient implements SessionClient {
 				break;
 			}
 			case "auto_compaction_start": {
+				// `compacting` suppresses the model-liveness pill while a
+				// compaction owns the wait, so it stays true for every lane; only
+				// the visible MARK is lane-dependent. A bot conversation keeps
+				// its context rewrite unnoticeable.
 				this.#compacting = true;
+				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				const reason = event.reason;
 				if (typeof reason === "string") {
 					this.#pushNotice("info", `compacting context (${reason})`, "session:compaction");
@@ -603,6 +609,7 @@ export class HostClient implements SessionClient {
 			}
 			case "auto_compaction_end": {
 				this.#compacting = false;
+				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				if (event.skipped === true) {
 					dismissActionToastSource("session:compaction");
 					break;

@@ -61,3 +61,32 @@ export function partitionByLane(sessions: readonly WorkspaceSessionInfo[]): {
 	}
 	return { project, bot, group };
 }
+
+/**
+ * Whether a lane surfaces the compaction it performs.
+ *
+ * The workbench keeps its compaction marks: a coding run's context rewrite is
+ * a fact the person may need to reason about. A bot conversation reads as one
+ * continuous exchange, so a "compacting context" toast or a status line there
+ * is process leaking into a chat — the reference implementation hides exactly
+ * that mark. Compaction still *runs*; only the marks are withheld.
+ */
+export function showsCompactionMarks(lane: SessionLane): boolean {
+	return lane === "project";
+}
+
+/**
+ * The lane a session HEADER records, for callers that hold a header before any
+ * session-list row exists (a freshly opened chat / a guest's snapshot).
+ *
+ * Same markers and same answer as {@link laneOf}: both the `kind` and the
+ * `owner` are read because an older write may carry only one of them, and a
+ * header with neither is a project session.
+ */
+export function laneOfHeader(
+	header: { kind?: string; owner?: { kind?: string } | null } | null | undefined,
+): SessionLane {
+	if (header?.kind === "group" || header?.owner?.kind === "group") return "group";
+	if (header?.kind === "bot" || header?.owner?.kind === "bot") return "bot";
+	return "project";
+}
