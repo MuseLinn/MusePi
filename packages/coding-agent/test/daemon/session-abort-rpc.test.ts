@@ -32,6 +32,7 @@ describe("session.abort RPC", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

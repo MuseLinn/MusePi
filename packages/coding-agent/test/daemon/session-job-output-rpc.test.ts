@@ -14,6 +14,7 @@ function createServer(getAsyncJobOutput: (jobId: string, options?: { tail?: numb
 		setScheduledTaskProvider: () => {},
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 	} as unknown as DaemonSessionHost;
@@ -55,6 +56,7 @@ describe("session.jobs question projection", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -117,6 +119,7 @@ describe("session.jobOutput RPC", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

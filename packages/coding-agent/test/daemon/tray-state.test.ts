@@ -49,6 +49,7 @@ describe("tray.state ambient session projection", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -104,6 +105,7 @@ describe("tray.state ambient session projection", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

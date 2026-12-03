@@ -52,6 +52,7 @@ describe("session.send idempotency", () => {
 		setScheduledTaskProvider: () => {},
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 	} as unknown as DaemonSessionHost;

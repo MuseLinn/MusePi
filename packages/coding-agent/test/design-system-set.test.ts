@@ -219,6 +219,7 @@ describe("session.setDesignSystem — RPC route", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -254,6 +255,7 @@ describe("session.setDesignSystem — RPC route", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -293,6 +295,7 @@ describe("session.setDesignSystem — RPC route", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -321,6 +324,7 @@ describe("session.setDesignSystem — RPC route", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -362,6 +366,7 @@ describe("session.setDesignSystem — RPC route", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

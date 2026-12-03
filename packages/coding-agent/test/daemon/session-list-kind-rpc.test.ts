@@ -184,7 +184,7 @@ describe("session lane over RPC", () => {
 		expect(list.find(r => r.id === plain.sessionId)?.agentRole).toEqual({ id: "coder" });
 	}, 30000);
 
-	it("follows a bot rename in the listing once the name cache expires", async () => {
+	it("follows a bot rename in the listing as soon as the identity is written", async () => {
 		const { call, agentDir } = await daemonRpc();
 		writeBot({ id: "zaphod", name: "Zaphod" }, agentDir);
 		const created = await call("session.create", { botId: "zaphod", modelPattern: "mock/mock-model" });
@@ -198,12 +198,9 @@ describe("session lane over RPC", () => {
 		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod", ownerId: "zaphod" });
 
 		writeBot({ id: "zaphod", name: "Zaphod Beeblebrox" }, agentDir);
-		// Inside the TTL the listing still carries the old name, which is the
-		// documented trade: a rename reaches the sidebar one cache window later.
-		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod", ownerId: "zaphod" });
-
-		// The cache TTL is a few seconds; past it the next poll is a fresh read.
-		await Bun.sleep(3_100);
+		// `writeBot` drops the listing cache for that id, so the rename shows on
+		// the very next list instead of waiting out the 3 s window — the caller
+		// owns the write here, and a rename it just persisted must not read stale.
 		expect(await roleOf()).toEqual({ id: "bot", name: "Zaphod Beeblebrox", ownerId: "zaphod" });
 	}, 30000);
 

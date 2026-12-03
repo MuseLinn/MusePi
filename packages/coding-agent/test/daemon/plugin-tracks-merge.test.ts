@@ -60,6 +60,7 @@ function makeServer(): DaemonServer {
 		setCollabToolProvider: noop,
 		setScheduledTaskProvider: noop,
 		setPluginManagementProvider: noop,
+		setOnBotsChanged: noop,
 		setOnExtensionNotification: noop,
 		setMcpAuthFlow: noop,
 		setConnectorConnectPort: noop,
