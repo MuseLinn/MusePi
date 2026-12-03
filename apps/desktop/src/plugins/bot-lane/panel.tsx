@@ -72,6 +72,15 @@ function faceTransitionName(id: string): CSSProperties {
 	return { viewTransitionName: `bot-face-${id}` } as CSSProperties;
 }
 
+/** The face box's style: the view-transition name when the tile is live,
+ *  and the identity's tint as a CSS variable the ring reads. */
+function faceBoxStyle(bot: Pick<BotRow, "id" | "color">, opts?: { transition?: boolean }): CSSProperties {
+	return {
+		...(opts?.transition === true ? faceTransitionName(bot.id) : {}),
+		...(bot.color ? ({ "--bot-tint": bot.color } as CSSProperties) : {}),
+	};
+}
+
 /** One row as the daemon sends it: the identity plus what it last did. */
 export interface BotRow extends BotIdentity {
 	/** The bot's last reply, or null when it has never spoken and is idle.
@@ -1276,7 +1285,11 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setMenu({ bot, anchor: event.currentTarget });
 							}}
 						>
-							<span className="gui-bot-tile-face" data-bot-face={bot.id} style={faceTransitionName(bot.id)}>
+							<span
+								className="gui-bot-tile-face"
+								data-bot-face={bot.id}
+								style={faceBoxStyle(bot, { transition: true })}
+							>
 								<AgentAvatar
 									state={botFaceState(bot.activity)}
 									signals={botFaceSignals(bot.activity)}
@@ -1320,7 +1333,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					 *  pointer events so the drop still reaches the zone behind it. */}
 					{canPin && drag !== null && (
 						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
-							<span className="gui-bot-tile-face">
+							<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
 								<AgentAvatar
 									state={botFaceState(drag.activity)}
 									signals={botFaceSignals(drag.activity)}
@@ -1504,7 +1517,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							<span
 								className="gui-bot-row-face"
 								data-bot-face={bot.id}
-								style={faceTransitionName(bot.id)}
+								style={faceBoxStyle(bot, { transition: true })}
 								aria-hidden="true"
 							>
 								<AgentAvatar
@@ -1582,60 +1595,63 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			 *  a "start chat" verb would ask the user to pick twice. The head
 			 *  keeps one action — create — and the list carries the rest. */}
 			<div className="gui-side-panel-head gui-bot-head">
-				<button
-					type="button"
-					className="gui-bot-add"
-					data-bot-action="create"
-					aria-label={t("agents.botsCreate")}
-					title={t("agents.botsCreate")}
-					aria-haspopup="menu"
-					aria-expanded={menuCreate}
-					disabled={rpc === null || rpc === undefined || busy}
-					onClick={event => {
-						// One "+" that opens the ways to get a bot, the reference's
-						// shape. Putting 从文件导入 only on the first-run screen left it
-						// unreachable the moment a bot existed, which is the opposite of
-						// what an import is for.
-						const trigger = event.currentTarget;
-						setMenu(previous =>
-							previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
-						);
-					}}
-				>
-					+
-				</button>
-				{/* A room is a second kind of thing to create, and it had no entry
-				 *  at all once the lane held a bot: the only way to make one was the
-				 *  empty state's link, which disappears with the first bot. */}
-				<button
-					type="button"
-					className="gui-bot-add"
-					data-bot-action="create-room"
-					aria-label={t("agents.groupsCreate")}
-					title={t("agents.groupsCreate")}
-					disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
-					onClick={() => openCreateGroup()}
-				>
-					{/* A room glyph, not a second plus: two identical "+" buttons would
-					 *  be a guess. Inlined because a compiled plugin cannot resolve the
-					 *  host's icon components. */}
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path
-							d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinejoin="round"
-						/>
-						<path
-							d="M4 6.5 12 3l8 3.5"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				</button>
+				<span className="gui-bot-head-title">{t("agents.botsTitle")}</span>
+				<div className="gui-bot-head-actions">
+					<button
+						type="button"
+						className="gui-bot-add"
+						data-bot-action="create"
+						aria-label={t("agents.botsCreate")}
+						title={t("agents.botsCreate")}
+						aria-haspopup="menu"
+						aria-expanded={menuCreate}
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={event => {
+							// One "+" that opens the ways to get a bot, the reference's
+							// shape. Putting 从文件导入 only on the first-run screen left it
+							// unreachable the moment a bot existed, which is the opposite of
+							// what an import is for.
+							const trigger = event.currentTarget;
+							setMenu(previous =>
+								previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
+							);
+						}}
+					>
+						+
+					</button>
+					{/* A room is a second kind of thing to create, and it had no entry
+					 *  at all once the lane held a bot: the only way to make one was the
+					 *  empty state's link, which disappears with the first bot. */}
+					<button
+						type="button"
+						className="gui-bot-add"
+						data-bot-action="create-room"
+						aria-label={t("agents.groupsCreate")}
+						title={t("agents.groupsCreate")}
+						disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
+						onClick={() => openCreateGroup()}
+					>
+						{/* A room glyph, not a second plus: two identical "+" buttons would
+						 *  be a guess. Inlined because a compiled plugin cannot resolve the
+						 *  host's icon components. */}
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path
+								d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinejoin="round"
+							/>
+							<path
+								d="M4 6.5 12 3l8 3.5"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinejoin="round"
+							/>
+						</svg>
+					</button>
+				</div>
 			</div>
 			{/* Search sits below the actions and above the list, like the task
 			 *  center's filter row: it narrows what is already there rather than

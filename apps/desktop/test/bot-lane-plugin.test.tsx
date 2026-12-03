@@ -1133,6 +1133,7 @@ describe("BotLanePanel create", () => {
 		expect(input.value).toBe("Bot");
 		const ok = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
 			button =>
+				button.textContent?.trim() === t("agents.botsCreateConfirm") ||
 				button.textContent?.trim() === t("agents.botsCreate") ||
 				button.textContent?.trim() === t("settings.confirm"),
 		)!;
@@ -1305,6 +1306,37 @@ describe("BotSettingsDialog", () => {
 		await click(save);
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.upsert")).toEqual([]);
+	});
+
+	it("the create dialog is a New bot form, not an empty settings page", async () => {
+		const { rpc } = settingsRpc();
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "draft-bot", name: "Bot" })}
+					draft
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		const dialog = document.querySelector<HTMLElement>(".gui-dialog--bot-create, .gui-dialog--bot-settings");
+		expect(dialog?.getAttribute("aria-label")).toBe(t("agents.botsCreate"));
+		const labels = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-label")].map(l => l.textContent);
+		expect(labels).toEqual([
+			t("agents.botsFieldName"),
+			t("agents.botsAvatar"),
+			t("agents.botsFieldModel"),
+			t("agents.botsFieldPreset"),
+			t("agents.botsWorkspace"),
+			t("agents.botsPersona"),
+		]);
+		expect(document.querySelector(".gui-bot-settings-body") !== null).toBe(true);
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("agents.botsCreateConfirm"),
+		);
+		expect(save !== undefined).toBe(true);
 	});
 });
 

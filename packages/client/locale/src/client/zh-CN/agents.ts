@@ -60,6 +60,8 @@ export const agents = {
 	"agents.botsDefaultName": "Bot",
 	"agents.botsSettings": "bot 设置",
 	"agents.botsSettingsSub": "Bot",
+	"agents.botsCreateSub": "选好形象、名字和模型，创建后才会保存。",
+	"agents.botsCreateConfirm": "创建",
 	"agents.botsAvatar": "头像",
 	"agents.botsAvatarClear": "清除头像",
 	"agents.botsAvatarSeed": "脸的变化",

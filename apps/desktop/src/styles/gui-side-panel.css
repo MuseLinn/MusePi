@@ -406,6 +406,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 100%;
 	min-height: 0;
 	overflow: hidden;
+	/* A stacking context of its own: the pane's scrollbar, and the nested
+	 * tile-grid scrollbar, stay inside this card instead of painting over
+	 * the head, the dialog, or each other. */
+	isolation: isolate;
 }
 
 /* The fold animates the pane's own width to 0 (`--gui-pane-transition`). Left
@@ -543,6 +547,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	/* The other axis is declared too: `auto` there would let a long
 	 * child widen the container instead of clipping. */
 	overflow-x: clip;
+	/* Nested scrollers: this grid and the pane list both scroll. Isolate
+	 * this one and reserve a gutter so its bar stays inside the grid and
+	 * does not sit on top of the list's bar or the last column of tiles. */
+	position: relative;
+	z-index: 0;
+	isolation: isolate;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 
@@ -613,6 +625,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * and the face reads as damaged. */
 	border-radius: var(--radius-lg);
 	overflow: hidden;
+	/* The identity's tint is a ring around the art. box-shadow is not
+	 * clipped by overflow:hidden on this same box, so the ring stays visible. */
+	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
 }
 
 .gui-bot-tile-face img {
@@ -724,13 +739,33 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 
-/* The head holds one glyph, so it aligns to the trailing edge like a toolbar. */
+/* Title on the leading edge, the two create glyphs trailing it — the
+ * reference panels name the surface, rather than leaving a blank bar
+ * with only icon buttons. */
 .gui-bot-head {
+	position: relative;
+	z-index: 2;
 	flex-direction: row;
-	justify-content: flex-end;
-	/* Two create actions now: a bot and a room. They share the row's trailing
-	 * edge with a small gap, so they read as one action group rather than as
-	 * stray glyphs. */
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-bot-head-title {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-head-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
 	gap: 2px;
 }
 
@@ -857,6 +892,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow-y: auto;
 	overflow-x: hidden;
 	padding: 4px var(--gui-side-panel-inset) 12px;
+	/* Below the head and the search: this pane's bar must not paint over
+	 * those rows, and wheel chaining stops at this box. */
+	position: relative;
+	z-index: 0;
+	isolation: isolate;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 .gui-side-panel-section {
@@ -951,6 +993,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 32px;
 	border-radius: var(--radius-sm);
 	overflow: hidden;
+	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
 }
 
 .gui-bot-row-text {
@@ -1704,18 +1747,27 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-settings {
 	display: flex;
 	flex-direction: column;
-	/* Cards need air between them; 14px made each one touch the next. */
-	gap: 10px;
+	min-height: 0;
+	flex: 1;
+	/* The body owns the gap between fields; the chrome (hero, actions)
+	 * stays outside the scroll container. */
+	gap: 0;
 	padding: 4px 2px 2px;
+	overflow: hidden;
 }
 
 /* The identity is a face before it is a form: the same 56px tile the pinned
  * row draws says "this is about THAT bot" at a glance. */
 .gui-bot-settings-hero {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 12px;
-	padding-bottom: 2px;
+	position: relative;
+	z-index: 1;
+	padding-bottom: 12px;
+	margin-bottom: 2px;
+	border-bottom: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
 .gui-bot-settings-face {
@@ -1725,6 +1777,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	flex-shrink: 0;
 	border-radius: var(--radius-lg);
 	overflow: hidden;
+	box-shadow: 0 0 0 2px var(--bot-tint, transparent);
 }
 
 .gui-bot-settings-face img {
@@ -2076,11 +2129,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	text-align: center;
 }
 
+.gui-bot-settings-body {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	flex-direction: column;
+	gap: 10px;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	padding: 8px 2px 12px;
+}
+
 .gui-bot-settings-actions {
 	display: flex;
+	flex-shrink: 0;
 	justify-content: flex-end;
 	gap: 8px;
-	padding-top: 4px;
+	position: relative;
+	z-index: 1;
+	padding: 10px 2px 2px;
+	margin-top: 2px;
+	border-top: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
 /* The shared `.gui-dialog` is a FIXED 420px tall, which is right for the
@@ -2089,8 +2160,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * when the window itself is short — a fixed height would clip the action row,
  * which is the one thing a dialog must never hide. */
 .gui-dialog--bot-settings {
+	display: flex;
+	flex-direction: column;
 	height: auto;
 	max-height: min(640px, calc(100vh - 64px));
+	overflow: hidden;
+	isolation: isolate;
 }
 
 /* The morph wrapper sits between the dialog and this form, and it is
@@ -2098,19 +2173,20 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * Block ignores the parent's flex constraint, so the form grew to its content
  * (measured 1339px inside a 640px box) and its own `overflow-y: auto` never
  * engaged — the action row was unreachable with the wheel. Making this
- * wrapper a column flex container passes the height limit down. */
+ * wrapper a column flex container passes the height limit down. The form
+ * itself no longer scrolls: the body column does, so the bar cannot sit
+ * over the hero or the commit row. */
 .gui-dialog--bot-settings > .gui-dialog-morph {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+	overflow: hidden;
 }
 
 .gui-dialog--bot-settings .gui-bot-settings {
 	min-height: 0;
-	overflow-y: auto;
-	/* The other axis is declared too: `auto` there would let a long
-	 * child widen the container instead of clipping. */
-	overflow-x: clip;
+	overflow: hidden;
 }
 
 /* ── Persona editor ─────────────────────────────────────────────────────

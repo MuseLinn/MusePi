@@ -13,7 +13,7 @@
  */
 import { t, tLoose } from "@musepi/client-core";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
@@ -361,7 +361,9 @@ export function BotSettingsDialog({
 	/** The open persona part, written on its own route so the other two stand. */
 	const savePersonaPart = useCallback(
 		async (part: PersonaPart, text: string): Promise<void> => {
-			if (!rpc || !bot || busy) return;
+			// A draft has not been written yet, so this route would 404. The
+			// notes stay in the form and go out with the create save below.
+			if (!rpc || !bot || busy || isDraft) return;
 			setBusy(true);
 			try {
 				await rpc.request("bot.personaWrite", { id: bot.id, part, text });
@@ -371,7 +373,7 @@ export function BotSettingsDialog({
 				setBusy(false);
 			}
 		},
-		[rpc, bot, busy],
+		[rpc, bot, busy, isDraft],
 	);
 
 	const save = useCallback(async (): Promise<void> => {
@@ -393,6 +395,14 @@ export function BotSettingsDialog({
 				avatar: avatar.trim() || undefined,
 				color: color.trim() || undefined,
 			});
+			// Create kept the three notes in memory; write them now that the
+			// identity exists, so a first save does not drop what was typed.
+			if (isDraft) {
+				for (const part of ["soul", "identity", "user"] as const) {
+					const text = persona[part];
+					if (text.trim()) await rpc.request("bot.personaWrite", { id: bot.id, part, text });
+				}
+			}
 			onSaved?.(next);
 			onClose();
 		} catch (error) {
@@ -400,7 +410,7 @@ export function BotSettingsDialog({
 		} finally {
 			setBusy(false);
 		}
-	}, [rpc, bot, busy, name, model, preset, workspace, avatar, color, onSaved, onClose]);
+	}, [rpc, bot, busy, isDraft, name, model, preset, workspace, avatar, color, persona, onSaved, onClose]);
 
 	/**
 	 * Flip one placement flag.
@@ -437,374 +447,406 @@ export function BotSettingsDialog({
 		if (value !== null) setWorkspace(value.trim());
 	}, [prompt, workspace]);
 
+	const heroTint = color.trim() ? ({ "--bot-tint": color.trim() } as CSSProperties) : undefined;
+
 	return (
-		<DialogFrame open={open} onClose={onClose} label={t("agents.botsSettings")} className="gui-dialog--bot-settings">
+		<DialogFrame
+			open={open}
+			onClose={onClose}
+			label={isDraft ? t("agents.botsCreate") : t("agents.botsSettings")}
+			className={`gui-dialog--bot-settings${isDraft ? " gui-dialog--bot-create" : ""}`}
+		>
 			<div className="gui-bot-settings">
 				{/* The identity is a face before it is a form: the same 60px tile the
 				 *  pinned row draws, so the dialog is recognisably about THAT bot
-				 *  and not about "a bot". */}
+				 *  and not about "a bot". The preview follows the face and tint
+				 *  fields, the way the reference create forms do — a static seed
+				 *  left the hero disagreeing with the grid beneath it. */}
 				<div className="gui-bot-settings-hero">
-					<span className="gui-bot-settings-face">
-						{/* The dialog has no live state for the bot: it is a settings
-						 *  form, not the conversation. "Waiting" is the calm face, which
-						 *  is what a settings screen should show. */}
-						<AgentAvatar state="listening" size={64} seed={bot?.id ?? "bot"} />
+					<span className="gui-bot-settings-face" style={heroTint}>
+						<AgentAvatar state="listening" size={64} seed={face.seed || bot?.id || "bot"} preset={face.preset} />
 					</span>
 					<div className="gui-bot-settings-who">
-						<span className="gui-bot-settings-name">{name || bot?.name || t("agents.botsSettings")}</span>
+						<span className="gui-bot-settings-name">
+							{isDraft ? name || t("agents.botsCreate") : name || bot?.name || t("agents.botsSettings")}
+						</span>
 						<span className="gui-bot-settings-sub">
-							{[
-								bot?.main === true ? t("agents.botsMain") : null,
-								bot?.pinned === true ? t("agents.botsPinned") : null,
-							]
-								.filter(Boolean)
-								.join(" · ") || t("agents.botsSettingsSub")}
+							{isDraft
+								? t("agents.botsCreateSub")
+								: [
+										bot?.main === true ? t("agents.botsMain") : null,
+										bot?.pinned === true ? t("agents.botsPinned") : null,
+									]
+										.filter(Boolean)
+										.join(" · ") || t("agents.botsSettingsSub")}
 						</span>
 					</div>
 				</div>
 
-				<label className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsFieldName")}</span>
-					<input
-						className="gui-bot-settings-input"
-						value={name}
-						onChange={event => setName(event.target.value)}
-						maxLength={40}
-						placeholder={t("agents.botsNamePlaceholder")}
-					/>
-				</label>
-
-				{/* Face and tint: one decision — how this bot is told apart — and the
-				 *  lane paints both from the identity, so an edit here shows up
-				 *  without any extra wiring. The faces are the same preset cards
-				 *  设置 → 外观 uses, so the two surfaces read as one system; the
-				 *  value written is the preset id (plus a custom seed when one was
-				 *  already set), which is what {@link botFace} reads back. */}
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsAvatar")}</span>
-					{/* No separate "follow appearance" card: it would draw the same orb
-					 *  as the 光球 preset, so the two tiles are indistinguishable and
-					 *  the grid offers a choice that is not one. Unset is reached by
-					 *  清除头像, which already sits in the row below. */}
-					<div className="gui-bot-settings-faces" role="radiogroup" aria-label={t("agents.botsAvatar")}>
-						{AVATAR_PRESETS.map(option => {
-							const selected = face.preset === option.id;
-							return (
-								<button
-									key={option.id}
-									type="button"
-									role="radio"
-									aria-checked={selected}
-									className={`gui-avatar-card${selected ? " gui-avatar-card--active" : ""}`}
-									onClick={() =>
-										setAvatar(face.seed === (bot?.id ?? "") ? option.id : `${option.id}:${face.seed}`)
-									}
-								>
-									<span className="gui-avatar-card__stage">{option.render("listening", 32, face.seed)}</span>
-									<span className="gui-avatar-card__name">
-										{tLoose(option.labelKey)}
-										{selected && (
-											<span className="gui-avatar-card__check" aria-hidden="true">
-												✓
-											</span>
-										)}
-									</span>
-								</button>
-							);
-						})}
-					</div>
-					{/* One line under the grid: the tint, the variation field, and the
-					 *  reset. The hint moved to the field's own tooltip — at this
-					 *  width it wrapped to three lines and pushed the input into a
-					 *  column of stray words. */}
-					<div className="gui-bot-settings-face-row">
-						<input
-							className="gui-bot-settings-color"
-							type="color"
-							aria-label={t("agents.botsColor")}
-							title={t("agents.botsColor")}
-							value={color.trim() || "#6b7280"}
-							onChange={event => setColor(event.target.value)}
-						/>
-						<input
-							className="gui-bot-settings-seed"
-							// The colour swatch to its left and this field to its right
-							// read as one unnamed row under the face grid, so the field
-							// looked like a second name box. It is the face's variation
-							// seed, so the label says so.
-							aria-label={t("agents.botsAvatarSeed")}
-							placeholder={t("agents.botsAvatarSeed")}
-							value={face.seed}
-							onChange={event => {
-								const seed = event.target.value.trim();
-								if (face.preset === undefined) setAvatar(seed);
-								else setAvatar(seed ? `${face.preset}:${seed}` : face.preset);
-							}}
-							maxLength={200}
-							title={t("agents.botsAvatarSeedHint")}
-						/>
-						{avatar.trim() || color.trim() ? (
-							<button
-								type="button"
-								className="gui-bot-settings-clear"
-								onClick={() => {
-									setAvatar("");
-									setColor("");
-								}}
-							>
-								{t("agents.botsAvatarClear")}
-							</button>
-						) : null}
-					</div>
-				</div>
-
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
-					{/* The catalog is the list; the trigger shows the stored value
-					 *  even when no row names it, so a bot whose model was retired
-					 *  reads as configured rather than blank. */}
-					<BotChoicePicker
-						field="model"
-						value={model}
-						options={models}
-						onChange={setModel}
-						inheritLabel={t("agents.botsModelInherit")}
-						placeholder={t("agents.botsModelPlaceholder")}
-						searchPlaceholder={t("agents.botsModelSearch")}
-						emptyLabel={t("agents.botsModelEmpty")}
-						ariaLabel={t("agents.botsFieldModel")}
-					/>
-					<span className="gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
-				</div>
-
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
-					<BotChoicePicker
-						field="preset"
-						value={preset}
-						options={presets}
-						onChange={setPreset}
-						inheritLabel={t("agents.botsPresetInherit")}
-						placeholder={t("agents.botsPresetPlaceholder")}
-						searchPlaceholder={t("agents.botsPresetSearch")}
-						emptyLabel={t("agents.botsPresetEmpty")}
-						ariaLabel={t("agents.botsFieldPreset")}
-					/>
-					<span className="gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
-				</div>
-
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
-					<div className="gui-bot-settings-inline">
+				{/* Only this column scrolls. The hero and the action row stay put,
+				 *  so the dialog's scrollbar cannot sit over the title or the
+				 *  commit button — the stacking the references get by pinning
+				 *  the chrome and scrolling the body alone. */}
+				<div className="gui-bot-settings-body">
+					<label className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsFieldName")}</span>
 						<input
 							className="gui-bot-settings-input"
-							value={workspace}
-							onChange={event => setWorkspace(event.target.value)}
-							placeholder={t("agents.botsWorkspacePlaceholder")}
+							value={name}
+							onChange={event => setName(event.target.value)}
+							maxLength={40}
+							placeholder={t("agents.botsNamePlaceholder")}
+							autoFocus={isDraft}
+							onKeyDown={event => {
+								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+									event.preventDefault();
+									void save();
+								}
+							}}
 						/>
-						<button type="button" className="gui-btn gui-btn--small" onClick={() => void pickWorkspace()}>
-							{t("agents.botsWorkspacePick")}
-						</button>
-					</div>
-					<span className="gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
-				</div>
+					</label>
 
-				{/* The persona is the bot's own voice, and it had no editor at all:
-				 *  the three markdown files were read by the prompt and writable
-				 *  by nothing. One textarea with a part switch keeps the dialog
-				 *  one column; a tab per file would be three empty boxes until
-				 *  someone filled them. */}
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsPersona")}</span>
-					<div className="gui-bot-settings-tabs" role="tablist" aria-label={t("agents.botsPersona")}>
-						{(["soul", "identity", "user"] as const).map(part => (
-							<button
-								key={part}
-								type="button"
-								role="tab"
-								aria-selected={personaPart === part}
-								className={`gui-bot-settings-tab${personaPart === part ? " gui-bot-settings-tab--active" : ""}`}
-								data-bot-persona-part={part}
-								onClick={() => setPersonaPart(part)}
-							>
-								{part === "soul"
-									? t("agents.botsPersonaSoul")
-									: part === "identity"
-										? t("agents.botsPersonaIdentity")
-										: t("agents.botsPersonaUser")}
-							</button>
-						))}
-					</div>
-					<textarea
-						className="gui-bot-settings-textarea"
-						data-bot-persona={personaPart}
-						value={persona[personaPart]}
-						placeholder={
-							personaPart === "soul"
-								? t("agents.botsPersonaSoulHint")
-								: personaPart === "identity"
-									? t("agents.botsPersonaIdentityHint")
-									: t("agents.botsPersonaUserHint")
-						}
-						onChange={event => setPersona(previous => ({ ...previous, [personaPart]: event.target.value }))}
-						onBlur={() => void savePersonaPart(personaPart, persona[personaPart])}
-						rows={5}
-					/>
-					<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
-				</div>
-
-				{/* What this bot remembers, the reference's Memory panel in the same
-				 *  card language as everything else here. Read-only on purpose: the
-				 *  bot writes these files itself, and an editor in this dialog would
-				 *  be a second writer racing it. The gauge is the one number a person
-				 *  acts on — it says how much of the budget is spent, and the list
-				 *  below says which files are doing it. */}
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsMemory")}</span>
-					{memory === null ? (
-						<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
-					) : memory.supported === false ? (
-						<span className="gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
-					) : (memory.files ?? []).length === 0 ? (
-						<span className="gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
-					) : (
-						<>
-							<div
-								className="gui-bot-memory-gauge"
-								data-bot-memory-gauge={gaugeTone}
-								role="img"
-								aria-label={t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
-							>
-								<span className="gui-bot-memory-gauge-fill" style={{ width: `${gaugePercent}%` }} />
-							</div>
-							<span className="gui-bot-settings-hint">
-								{t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
-							</span>
-							<div className="gui-bot-memory-files">
-								{(memory.files ?? []).map(file => (
+					{/* Face and tint: one decision — how this bot is told apart — and the
+					 *  lane paints both from the identity, so an edit here shows up
+					 *  without any extra wiring. The faces are the same preset cards
+					 *  设置 → 外观 uses, so the two surfaces read as one system; the
+					 *  value written is the preset id (plus a custom seed when one was
+					 *  already set), which is what {@link botFace} reads back. */}
+					<div className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsAvatar")}</span>
+						{/* No separate "follow appearance" card: it would draw the same orb
+						 *  as the 光球 preset, so the two tiles are indistinguishable and
+						 *  the grid offers a choice that is not one. Unset is reached by
+						 *  清除头像, which already sits in the row below. */}
+						<div className="gui-bot-settings-faces" role="radiogroup" aria-label={t("agents.botsAvatar")}>
+							{AVATAR_PRESETS.map(option => {
+								const selected = face.preset === option.id;
+								return (
 									<button
-										key={file.name}
+										key={option.id}
 										type="button"
-										className="gui-bot-memory-file"
-										data-bot-memory-file={file.name}
-										data-open={memoryPreview?.name === file.name ? "true" : undefined}
-										aria-expanded={memoryPreview?.name === file.name}
-										onClick={() => void revealMemoryFile(file.name)}
-										disabled={busy}
+										role="radio"
+										aria-checked={selected}
+										className={`gui-avatar-card${selected ? " gui-avatar-card--active" : ""}`}
+										onClick={() =>
+											setAvatar(face.seed === (bot?.id ?? "") ? option.id : `${option.id}:${face.seed}`)
+										}
 									>
-										<span className="gui-bot-memory-file-name">{file.name}</span>
-										<span className="gui-bot-memory-file-size">{formatBytes(file.size)}</span>
+										<span className="gui-avatar-card__stage">
+											{option.render("listening", 32, face.seed)}
+										</span>
+										<span className="gui-avatar-card__name">
+											{tLoose(option.labelKey)}
+											{selected && (
+												<span className="gui-avatar-card__check" aria-hidden="true">
+													✓
+												</span>
+											)}
+										</span>
 									</button>
-								))}
-							</div>
-							{memoryPreview ? (
-								<div className="gui-bot-memory-preview" data-bot-memory-preview={memoryPreview.name}>
-									<span className="gui-bot-memory-preview-name">{memoryPreview.name}</span>
-									{memoryPreview.text === null ? (
-										<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
-									) : (
-										<pre className="gui-bot-memory-preview-body">
-											{memoryPreview.text.trim() || t("agents.botsMemoryFileEmpty")}
-										</pre>
-									)}
-								</div>
+								);
+							})}
+						</div>
+						{/* One line under the grid: the tint, the variation field, and the
+						 *  reset. The hint moved to the field's own tooltip — at this
+						 *  width it wrapped to three lines and pushed the input into a
+						 *  column of stray words. */}
+						<div className="gui-bot-settings-face-row">
+							<input
+								className="gui-bot-settings-color"
+								type="color"
+								aria-label={t("agents.botsColor")}
+								title={t("agents.botsColor")}
+								value={color.trim() || "#6b7280"}
+								onChange={event => setColor(event.target.value)}
+							/>
+							<input
+								className="gui-bot-settings-seed"
+								// The colour swatch to its left and this field to its right
+								// read as one unnamed row under the face grid, so the field
+								// looked like a second name box. It is the face's variation
+								// seed, so the label says so.
+								aria-label={t("agents.botsAvatarSeed")}
+								placeholder={t("agents.botsAvatarSeed")}
+								value={face.seed}
+								onChange={event => {
+									const seed = event.target.value.trim();
+									if (face.preset === undefined) setAvatar(seed);
+									else setAvatar(seed ? `${face.preset}:${seed}` : face.preset);
+								}}
+								maxLength={200}
+								title={t("agents.botsAvatarSeedHint")}
+							/>
+							{avatar.trim() || color.trim() ? (
+								<button
+									type="button"
+									className="gui-bot-settings-clear"
+									onClick={() => {
+										setAvatar("");
+										setColor("");
+									}}
+								>
+									{t("agents.botsAvatarClear")}
+								</button>
 							) : null}
-						</>
-					)}
-				</div>
-
-				{/* The lane's placement facts, as one group: a pin and a hide are the
-				 *  two switches that decide where this bot sits in the list, and the
-				 *  reference keeps them under one "Sidebar" heading for exactly that
-				 *  reason. Each commits on its own — neither is a field of the form,
-				 *  so setting one never re-saves the model or the folder.
-				 *
-				 *  The main bot has no hide: it is how the lane opens, and the
-				 *  daemon refuses it too. It keeps its pin, because a pin on the
-				 *  main bot is still a real statement ("reach for this first"). */}
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.botsPlacement")}</span>
-					<div className="gui-bot-settings-switchrow">
-						<span className="gui-bot-settings-switchcopy">
-							<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>
-							<span className="gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
-						</span>
-						<button
-							type="button"
-							role="switch"
-							aria-checked={pinned}
-							aria-label={t("agents.botsPin")}
-							data-bot-pinned={pinned ? "true" : "false"}
-							className={`gui-toggle${pinned ? " gui-toggle--on" : ""}`}
-							disabled={busy}
-							onClick={() => void toggleFlag("pinned", !pinned)}
-						>
-							<span className="gui-toggle-knob" />
-						</button>
+						</div>
 					</div>
-					{bot?.main === true ? null : (
-						<div className="gui-bot-settings-switchrow">
-							<span className="gui-bot-settings-switchcopy">
-								<span className="gui-bot-settings-switchlabel">{t("agents.botsHide")}</span>
-								<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
-							</span>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={hidden}
-								aria-label={t("agents.botsHide")}
-								data-bot-hidden={hidden ? "true" : "false"}
-								className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
-								disabled={busy}
-								onClick={() => void toggleFlag("hidden", !hidden)}
-							>
-								<span className="gui-toggle-knob" />
+
+					<div className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
+						{/* The catalog is the list; the trigger shows the stored value
+						 *  even when no row names it, so a bot whose model was retired
+						 *  reads as configured rather than blank. */}
+						<BotChoicePicker
+							field="model"
+							value={model}
+							options={models}
+							onChange={setModel}
+							inheritLabel={t("agents.botsModelInherit")}
+							placeholder={t("agents.botsModelPlaceholder")}
+							searchPlaceholder={t("agents.botsModelSearch")}
+							emptyLabel={t("agents.botsModelEmpty")}
+							ariaLabel={t("agents.botsFieldModel")}
+						/>
+						<span className="gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
+					</div>
+
+					<div className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
+						<BotChoicePicker
+							field="preset"
+							value={preset}
+							options={presets}
+							onChange={setPreset}
+							inheritLabel={t("agents.botsPresetInherit")}
+							placeholder={t("agents.botsPresetPlaceholder")}
+							searchPlaceholder={t("agents.botsPresetSearch")}
+							emptyLabel={t("agents.botsPresetEmpty")}
+							ariaLabel={t("agents.botsFieldPreset")}
+						/>
+						<span className="gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
+					</div>
+
+					<div className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
+						<div className="gui-bot-settings-inline">
+							<input
+								className="gui-bot-settings-input"
+								value={workspace}
+								onChange={event => setWorkspace(event.target.value)}
+								placeholder={t("agents.botsWorkspacePlaceholder")}
+							/>
+							<button type="button" className="gui-btn gui-btn--small" onClick={() => void pickWorkspace()}>
+								{t("agents.botsWorkspacePick")}
 							</button>
 						</div>
-					)}
-				</div>
+						<span className="gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+					</div>
 
-				{/* The bot's routines, the reference's ScheduleSummary: what it does
-				 *  on a schedule, with the next run. Pausing and running happen
-				 *  here; editing the task itself stays in the task center. */}
-				<div className="gui-bot-settings-row">
-					<span className="gui-bot-settings-label">{t("agents.groupRoutines")}</span>
-					<RoutineList
-						routines={routines}
-						emptyHint={t("agents.botRoutinesEmpty")}
-						busy={routineBusy}
-						onToggle={(routine, enabled) => {
-							if (!rpc || !bot) return;
-							setRoutineBusy(true);
-							void rpc
-								.request("cron.toggle", { id: routine.id, enabled })
-								.then(raw => {
-									const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<
-										Record<string, unknown>
-									>;
-									setRoutines(routinesFor(tasks, [bot.id]));
-								})
-								.catch(error => {
-									pushActionToast({
-										kind: "error",
-										message: t("agents.groupRoutinesToggleFailed"),
-										details: errorText(error),
-									});
-								})
-								.finally(() => setRoutineBusy(false));
-						}}
-						onRunNow={routine => {
-							if (!rpc) return;
-							void rpc.request("cron.runNow", { id: routine.id }).catch(error => {
-								pushActionToast({
-									kind: "error",
-									message: t("agents.groupRoutinesRunFailed"),
-									details: errorText(error),
-								});
-							});
-						}}
-					/>
-					<span className="gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
+					{/* The persona is the bot's own voice, and it had no editor at all:
+					 *  the three markdown files were read by the prompt and writable
+					 *  by nothing. One textarea with a part switch keeps the dialog
+					 *  one column; a tab per file would be three empty boxes until
+					 *  someone filled them. */}
+					<div className="gui-bot-settings-row">
+						<span className="gui-bot-settings-label">{t("agents.botsPersona")}</span>
+						<div className="gui-bot-settings-tabs" role="tablist" aria-label={t("agents.botsPersona")}>
+							{(["soul", "identity", "user"] as const).map(part => (
+								<button
+									key={part}
+									type="button"
+									role="tab"
+									aria-selected={personaPart === part}
+									className={`gui-bot-settings-tab${personaPart === part ? " gui-bot-settings-tab--active" : ""}`}
+									data-bot-persona-part={part}
+									onClick={() => setPersonaPart(part)}
+								>
+									{part === "soul"
+										? t("agents.botsPersonaSoul")
+										: part === "identity"
+											? t("agents.botsPersonaIdentity")
+											: t("agents.botsPersonaUser")}
+								</button>
+							))}
+						</div>
+						<textarea
+							className="gui-bot-settings-textarea"
+							data-bot-persona={personaPart}
+							value={persona[personaPart]}
+							placeholder={
+								personaPart === "soul"
+									? t("agents.botsPersonaSoulHint")
+									: personaPart === "identity"
+										? t("agents.botsPersonaIdentityHint")
+										: t("agents.botsPersonaUserHint")
+							}
+							onChange={event => setPersona(previous => ({ ...previous, [personaPart]: event.target.value }))}
+							onBlur={() => void savePersonaPart(personaPart, persona[personaPart])}
+							rows={5}
+						/>
+						<span className="gui-bot-settings-hint">{t("agents.botsPersonaHint")}</span>
+					</div>
+
+					{/* Memory, placement and routines belong to a bot that already
+					 *  exists. Showing them on a draft left three empty cards in the
+					 *  create dialog, which is what made that form look unfinished. */}
+					{!isDraft && (
+						<>
+							{/* What this bot remembers, the reference's Memory panel in the same
+							 *  card language as everything else here. Read-only on purpose: the
+							 *  bot writes these files itself, and an editor in this dialog would
+							 *  be a second writer racing it. The gauge is the one number a person
+							 *  acts on — it says how much of the budget is spent, and the list
+							 *  below says which files are doing it. */}
+							<div className="gui-bot-settings-row">
+								<span className="gui-bot-settings-label">{t("agents.botsMemory")}</span>
+								{memory === null ? (
+									<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+								) : memory.supported === false ? (
+									<span className="gui-bot-settings-hint">{t("agents.botsMemoryUnsupported")}</span>
+								) : (memory.files ?? []).length === 0 ? (
+									<span className="gui-bot-settings-hint">{t("agents.botsMemoryEmpty")}</span>
+								) : (
+									<>
+										<div
+											className="gui-bot-memory-gauge"
+											data-bot-memory-gauge={gaugeTone}
+											role="img"
+											aria-label={t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
+										>
+											<span className="gui-bot-memory-gauge-fill" style={{ width: `${gaugePercent}%` }} />
+										</div>
+										<span className="gui-bot-settings-hint">
+											{t("agents.botsMemoryUsed", { percent: String(gaugePercent) })}
+										</span>
+										<div className="gui-bot-memory-files">
+											{(memory.files ?? []).map(file => (
+												<button
+													key={file.name}
+													type="button"
+													className="gui-bot-memory-file"
+													data-bot-memory-file={file.name}
+													data-open={memoryPreview?.name === file.name ? "true" : undefined}
+													aria-expanded={memoryPreview?.name === file.name}
+													onClick={() => void revealMemoryFile(file.name)}
+													disabled={busy}
+												>
+													<span className="gui-bot-memory-file-name">{file.name}</span>
+													<span className="gui-bot-memory-file-size">{formatBytes(file.size)}</span>
+												</button>
+											))}
+										</div>
+										{memoryPreview ? (
+											<div className="gui-bot-memory-preview" data-bot-memory-preview={memoryPreview.name}>
+												<span className="gui-bot-memory-preview-name">{memoryPreview.name}</span>
+												{memoryPreview.text === null ? (
+													<span className="gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
+												) : (
+													<pre className="gui-bot-memory-preview-body">
+														{memoryPreview.text.trim() || t("agents.botsMemoryFileEmpty")}
+													</pre>
+												)}
+											</div>
+										) : null}
+									</>
+								)}
+							</div>
+
+							{/* The lane's placement facts, as one group: a pin and a hide are the
+							 *  two switches that decide where this bot sits in the list, and the
+							 *  reference keeps them under one "Sidebar" heading for exactly that
+							 *  reason. Each commits on its own — neither is a field of the form,
+							 *  so setting one never re-saves the model or the folder.
+							 *
+							 *  The main bot has no hide: it is how the lane opens, and the
+							 *  daemon refuses it too. It keeps its pin, because a pin on the
+							 *  main bot is still a real statement ("reach for this first"). */}
+							<div className="gui-bot-settings-row">
+								<span className="gui-bot-settings-label">{t("agents.botsPlacement")}</span>
+								<div className="gui-bot-settings-switchrow">
+									<span className="gui-bot-settings-switchcopy">
+										<span className="gui-bot-settings-switchlabel">{t("agents.botsPin")}</span>
+										<span className="gui-bot-settings-hint">{t("agents.botsPinHint")}</span>
+									</span>
+									<button
+										type="button"
+										role="switch"
+										aria-checked={pinned}
+										aria-label={t("agents.botsPin")}
+										data-bot-pinned={pinned ? "true" : "false"}
+										className={`gui-toggle${pinned ? " gui-toggle--on" : ""}`}
+										disabled={busy}
+										onClick={() => void toggleFlag("pinned", !pinned)}
+									>
+										<span className="gui-toggle-knob" />
+									</button>
+								</div>
+								{bot?.main === true ? null : (
+									<div className="gui-bot-settings-switchrow">
+										<span className="gui-bot-settings-switchcopy">
+											<span className="gui-bot-settings-switchlabel">{t("agents.botsHide")}</span>
+											<span className="gui-bot-settings-hint">{t("agents.botsHideHint")}</span>
+										</span>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={hidden}
+											aria-label={t("agents.botsHide")}
+											data-bot-hidden={hidden ? "true" : "false"}
+											className={`gui-toggle${hidden ? " gui-toggle--on" : ""}`}
+											disabled={busy}
+											onClick={() => void toggleFlag("hidden", !hidden)}
+										>
+											<span className="gui-toggle-knob" />
+										</button>
+									</div>
+								)}
+							</div>
+
+							{/* The bot's routines, the reference's ScheduleSummary: what it does
+							 *  on a schedule, with the next run. Pausing and running happen
+							 *  here; editing the task itself stays in the task center. */}
+							<div className="gui-bot-settings-row">
+								<span className="gui-bot-settings-label">{t("agents.groupRoutines")}</span>
+								<RoutineList
+									routines={routines}
+									emptyHint={t("agents.botRoutinesEmpty")}
+									busy={routineBusy}
+									onToggle={(routine, enabled) => {
+										if (!rpc || !bot) return;
+										setRoutineBusy(true);
+										void rpc
+											.request("cron.toggle", { id: routine.id, enabled })
+											.then(raw => {
+												const tasks = ((raw as { tasks?: unknown } | null)?.tasks ?? []) as Array<
+													Record<string, unknown>
+												>;
+												setRoutines(routinesFor(tasks, [bot.id]));
+											})
+											.catch(error => {
+												pushActionToast({
+													kind: "error",
+													message: t("agents.groupRoutinesToggleFailed"),
+													details: errorText(error),
+												});
+											})
+											.finally(() => setRoutineBusy(false));
+									}}
+									onRunNow={routine => {
+										if (!rpc) return;
+										void rpc.request("cron.runNow", { id: routine.id }).catch(error => {
+											pushActionToast({
+												kind: "error",
+												message: t("agents.groupRoutinesRunFailed"),
+												details: errorText(error),
+											});
+										});
+									}}
+								/>
+								<span className="gui-bot-settings-hint">{t("agents.groupRoutinesHint")}</span>
+							</div>
+						</>
+					)}
 				</div>
 
 				<div className="gui-bot-settings-actions">
@@ -817,7 +859,7 @@ export function BotSettingsDialog({
 						onClick={() => void save()}
 						disabled={busy || !dirty}
 					>
-						{t("settings.confirm")}
+						{isDraft ? t("agents.botsCreateConfirm") : t("settings.confirm")}
 					</button>
 				</div>
 			</div>
