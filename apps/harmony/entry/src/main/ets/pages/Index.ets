@@ -18,6 +18,7 @@ import {
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
 import { inkOn } from '../common/contrast';
+import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -179,6 +180,18 @@ interface MuseBridgeObject {
 	setConnectInfo: (payload: string) => void;
 	setHosts: (payload: string) => void;
 	setLiveView: (active: boolean, title: string, detail: string) => void;
+	/**
+	 * Credential storage, backed by the system Asset Store.
+	 *
+	 * These are the async half of the bridge: `secure-store.ts` prefers them
+	 * when `harmonyNative` exposes them, which is what stops room links (and
+	 * the E2E key they carry) from being written to the WebView's localStorage
+	 * in plaintext. Resolve to null / false rather than rejecting — the page
+	 * treats a miss as "not saved" and stops mirroring the link.
+	 */
+	putCredential: (key: string, secret: string) => Promise<boolean>;
+	getCredential: (key: string) => Promise<string | null>;
+	deleteCredential: (key: string) => Promise<boolean>;
 }
 
 @Entry
@@ -2820,6 +2833,12 @@ struct Index {
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
 			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
+			// Credentials live in the Asset Store, not in the WebView's origin
+			// storage. `javaScriptProxy` passes async results back through a
+			// Promise, which is what `secure-store.ts` awaits.
+			putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
+			getCredential: (key: string): Promise<string | null> => getCredential(key),
+			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
 		};
 	}
 
@@ -2885,7 +2904,9 @@ struct Index {
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
-							'setLiveView'],
+							'setLiveView',
+							// Async credential surface (system Asset Store).
+							'putCredential', 'getCredential', 'deleteCredential'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
