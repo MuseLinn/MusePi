@@ -517,6 +517,15 @@ describe("changes classifier", () => {
 		expect(diffStep?.env?.BASE_SHA).toContain("github.event.before");
 	});
 
+	it("installs bun before the changes job classifies paths", () => {
+		const steps = readYaml(".github/workflows/ci.yml").jobs?.changes?.steps ?? [];
+		const bunIdx = steps.findIndex(step => step.uses?.startsWith("oven-sh/setup-bun@"));
+		const diffIdx = steps.findIndex(step => step.id === "diff");
+		expect(bunIdx).toBeGreaterThanOrEqual(0);
+		expect(diffIdx).toBeGreaterThan(bunIdx);
+		expect(script).toContain("bun scripts/ci-change-surfaces.ts");
+	});
+
 	it("classifies a docs-only push as no code change", () => {
 		if (!bash || !git) return;
 		const work = fixture(BASE_FILES);

@@ -4938,7 +4938,6 @@
   "musepi-preset-design" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-design;
   "musepi-product-skills" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/product-skills;
   "musepi-prompt-suggestion" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/prompt-suggestion;
-  "musepi-session-info-resources" = copyPathToStore ../packages/coding-agent/src/plugins/style/session-info-resources;
   "musepi-shell-seats" = copyPathToStore ../packages/coding-agent/src/plugins/runtime/shell-seats;
   "musepi-skill-filesystem" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/skill-filesystem;
   "musepi-stats-pills" = copyPathToStore ../packages/coding-agent/src/plugins/style/stats-pills;

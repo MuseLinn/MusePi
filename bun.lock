@@ -145,6 +145,7 @@
       "devDependencies": {
         "@capacitor/android": "^8.4.1",
         "@capacitor/cli": "^8.4.1",
+        "@types/node": "24.13.3",
       },
     },
     "packages/agent": {
@@ -751,13 +752,6 @@
     },
     "packages/coding-agent/src/plugins/style/builtin-themes": {
       "name": "musepi-builtin-themes",
-      "version": "0.7.9",
-      "peerDependencies": {
-        "@musepi/pi-coding-agent": "workspace:*",
-      },
-    },
-    "packages/coding-agent/src/plugins/style/session-info-resources": {
-      "name": "musepi-session-info-resources",
       "version": "0.7.9",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
@@ -3560,8 +3554,6 @@
     "musepi-product-skills": ["musepi-product-skills@workspace:packages/coding-agent/src/plugins/prompt/product-skills"],
 
     "musepi-prompt-suggestion": ["musepi-prompt-suggestion@workspace:packages/coding-agent/src/plugins/interaction/prompt-suggestion"],
-
-    "musepi-session-info-resources": ["musepi-session-info-resources@workspace:packages/coding-agent/src/plugins/style/session-info-resources"],
 
     "musepi-shell-seats": ["musepi-shell-seats@workspace:packages/coding-agent/src/plugins/runtime/shell-seats"],
 
