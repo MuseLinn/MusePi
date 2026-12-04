@@ -8418,6 +8418,27 @@ button.bm-row:focus-visible {
 	color: var(--color-text-muted);
 }
 
+
+.bm-row--field {
+	align-items: center;
+	gap: 8px;
+}
+
+.bm-row--field .bm-row-control {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bm-row--field .gui-bot-picker {
+	width: 100%;
+}
+
+.bm-row--field .gui-bot-picker-trigger {
+	height: 30px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
 .bm-row-go {
 	flex: none;
 	color: var(--color-text-muted);

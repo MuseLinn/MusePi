@@ -126,6 +126,7 @@ export function BotManagePages({
 	hero,
 	modelField,
 	presetField,
+	workspaceField,
 }: {
 	bot: BotManageIdentity;
 	rpc: BotManageRpc;
@@ -139,6 +140,8 @@ export function BotManagePages({
 	hero?: ReactNode;
 	modelField?: ReactNode;
 	presetField?: ReactNode;
+	/** Replaces the static workspace row when the host edits the folder in-pane. */
+	workspaceField?: ReactNode;
 }): ReactNode {
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
@@ -600,11 +603,13 @@ export function BotManagePages({
 						</span>
 					</div>
 				)}
-				<div className="bm-row bm-row--static" title={folder}>
-					<Folder size={16} className="bm-row-icon" aria-hidden />
-					<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
-					<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
-				</div>
+				{workspaceField ?? (
+					<div className="bm-row bm-row--static" title={folder}>
+						<Folder size={16} className="bm-row-icon" aria-hidden />
+						<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
+						<span className="bm-row-value">{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}</span>
+					</div>
+				)}
 			</section>
 			<button
 				type="button"

@@ -127,12 +127,43 @@ describe("BotManagePane", () => {
 		expect(opened).toBe(true);
 	});
 
-	it("opens the existing settings dialog from the pane, not a second editor", async () => {
-		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
+	it("edits model and preset in the pane instead of opening a settings dialog", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params?: unknown) => {
+				calls.push({ method, params });
+				if (method === "models.listAvailable") {
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				}
+				if (method === "presets.list") return { modes: [{ id: "helpful", label: "Helpful" }] };
+				if (method === "settings.get") return { modelRoles: { default: "mock/alpha" } };
+				if (method === "bot.get") return { ...bot };
+				if (method === "bot.upsert") return { ...bot, ...(params as object) };
+				return {};
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined }} />);
+		await flush(10);
+		expect(container.querySelector("[data-bot-manage-model]") === null).toBe(false);
+		expect(container.querySelector("[data-bot-picker='model']") === null).toBe(false);
+		expect(container.querySelector("[data-bot-picker-value='']") === null).toBe(false);
+		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
 		const edit = container.querySelector<HTMLButtonElement>("[data-bot-manage-edit]");
 		expect(edit === null).toBe(false);
 		await act(async () => edit?.click());
 		await flush();
-		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(false);
+		// The pane pushes its own settings page; it does not open the centered dialog.
+		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
+		expect(container.querySelector('[data-bot-manage-page="settings"]') === null).toBe(false);
+	});
+
+	it("opens the workspace editor as a pane page from the home row", async () => {
+		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
+		const workspace = container.querySelector<HTMLButtonElement>("[data-bot-manage-workspace]");
+		expect(workspace === null).toBe(false);
+		await act(async () => workspace?.click());
+		await flush();
+		expect(container.querySelector('[data-bot-manage-page="settings"]') === null).toBe(false);
+		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(true);
 	});
 });

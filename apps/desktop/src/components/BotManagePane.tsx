@@ -2,11 +2,11 @@
  * The right-hand management surface for a bot that is already open.
  *
  * The home is a glanceable details list (identity, model, folder, then Memory /
- * Knowledge / Routines as rows that push pages), matching the DS-Bot details
- * drawer and OpenMausBot's paged panel. Look is edited from the avatar, not
- * from settings. Settings stays the existing dialog for model, preset, folder,
- * persona and placement. This pane does not invent a thread-artifact library
- * or a runtime inspector.
+ * Knowledge / Routines as rows that push pages). Look is edited from the avatar.
+ * Model, preset, workspace and persona are configured IN this pane — not through
+ * a centered dialog — so the person never leaves the chat to change how the bot
+ * runs. The create flow still uses BotSettingsDialog elsewhere; this pane only
+ * manages an identity that already exists.
  *
  * The identity head still uses `gui-agent-info-head` so the capsule morph finds
  * `.gui-agent-info-head > .gui-agent-avatar`.
@@ -21,21 +21,68 @@ import {
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { ChevronLeft } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Folder, Sparkles } from "lucide-react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
 import type { RpcClient } from "../lib/rpc";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
-import { BotSettingsDialog } from "../plugins/bot-lane/settings";
+import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { AgentAvatar } from "./AgentAvatar";
 import { AVATAR_PRESETS } from "./avatar-presets";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
+interface ModelRow {
+	id: string;
+	name?: string;
+	provider: string;
+	providerLabel?: string;
+}
+
+interface PresetRow {
+	id: string;
+	label?: string;
+}
+
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+function modelChoices(models: readonly ModelRow[]): BotChoiceOption[] {
+	return models
+		.filter(model => typeof model?.id === "string" && model.id !== "")
+		.map(model => ({
+			value: `${model.provider}/${model.id}`,
+			label: model.name ?? model.id,
+			group: model.providerLabel || model.provider,
+		}));
+}
+
+function presetChoices(presets: readonly PresetRow[]): BotChoiceOption[] {
+	return presets
+		.filter(preset => typeof preset?.id === "string" && preset.id !== "")
+		.map(preset => ({ value: preset.id, label: preset.label ?? preset.id }));
+}
+
+async function saveIdentity(rpc: RpcClient, botId: string, patch: Partial<BotIdentity>): Promise<BotIdentity> {
+	const current = await rpc.request<BotIdentity | null>("bot.get", { id: botId }).catch(() => null);
+	const next = { ...(current ?? {}), ...patch, id: botId } as BotIdentity;
+	await rpc.request("bot.upsert", next);
+	return next;
+}
+
+function inheritLabel(base: string, resolved: string | null): string {
+	const name = resolved?.trim();
+	return name ? `${base} · ${name}` : base;
+}
+
+function roleModelLabel(roleValue: string | null | undefined, options: readonly BotChoiceOption[]): string | null {
+	const raw = roleValue?.trim();
+	if (!raw) return null;
+	const bare = raw.split(":")[0] ?? raw;
+	return options.find(option => option.value === bare || option.value === raw)?.label ?? bare;
 }
 
 export function BotManagePane({
@@ -50,10 +97,12 @@ export function BotManagePane({
 	/** Open the existing notes / knowledge tab in this column. */
 	onOpenKnowledge?(): void;
 }): ReactNode {
-	const [editing, setEditing] = useState(false);
 	const [appearOpen, setAppearOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
+	const [models, setModels] = useState<BotChoiceOption[]>([]);
+	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
+	const [defaultModelLabel, setDefaultModelLabel] = useState<string | null>(null);
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const tintColor = bot.color?.trim() || tintFromText(bot.name || bot.id);
@@ -68,17 +117,70 @@ export function BotManagePane({
 		call: (method, params) => rpc.request(method, params),
 	};
 
+	useEffect(() => {
+		let alive = true;
+		void rpc
+			.request<ModelRow[]>("models.listAvailable", {})
+			.then(list => {
+				if (!alive) return;
+				setModels(modelChoices(Array.isArray(list) ? list : []));
+			})
+			.catch(() => {});
+		void rpc
+			.request<{ modes?: PresetRow[] } | PresetRow[] | null>("presets.list", {})
+			.then(reply => {
+				if (!alive) return;
+				const list = Array.isArray(reply) ? reply : (reply?.modes ?? []);
+				setPresets(presetChoices(list));
+			})
+			.catch(() => {});
+		void rpc
+			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
+			.then(res => {
+				if (!alive) return;
+				setDefaultModelLabel(roleModelLabel(res?.modelRoles?.default, []));
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+
+	useEffect(() => {
+		if (models.length === 0) return;
+		void rpc
+			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
+			.then(res => {
+				setDefaultModelLabel(roleModelLabel(res?.modelRoles?.default, models));
+			})
+			.catch(() => {});
+	}, [rpc, models]);
+
 	const writeLook = async (next: { avatar?: string; color?: string }): Promise<void> => {
 		if (busy) return;
 		setBusy(true);
 		try {
-			const current = (await rpc.request<BotIdentity | null>("bot.get", { id: bot.id })) ?? bot;
-			const identity: BotIdentity = {
-				...current,
-				avatar: next.avatar !== undefined ? next.avatar || undefined : current.avatar,
-				color: next.color !== undefined ? next.color || undefined : current.color,
-			};
-			await rpc.request("bot.upsert", identity);
+			const identity = await saveIdentity(rpc, bot.id, {
+				avatar: next.avatar !== undefined ? next.avatar || undefined : bot.avatar,
+				color: next.color !== undefined ? next.color || undefined : bot.color,
+			});
+			onSaved?.(identity);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const writeField = async (patch: Partial<BotIdentity>): Promise<void> => {
+		if (busy) return;
+		setBusy(true);
+		try {
+			const identity = await saveIdentity(rpc, bot.id, patch);
 			onSaved?.(identity);
 		} catch (error) {
 			pushActionToast({
@@ -162,6 +264,65 @@ export function BotManagePane({
 		</header>
 	);
 
+	const modelField = (
+		<div className="bm-row bm-row--field" data-bot-manage-model="">
+			<Sparkles size={16} className="bm-row-icon" aria-hidden />
+			<span className="bm-row-label">{t("agents.botsFieldModel")}</span>
+			<div className="bm-row-control">
+				<BotChoicePicker
+					field="model"
+					value={bot.model ?? ""}
+					options={models}
+					onChange={value => void writeField({ model: value || undefined })}
+					inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
+					placeholder={t("agents.botsModelPlaceholder")}
+					searchPlaceholder={t("agents.botsModelSearch")}
+					emptyLabel={t("agents.botsModelEmpty")}
+					ariaLabel={t("agents.botsFieldModel")}
+					disabled={busy}
+				/>
+			</div>
+		</div>
+	);
+
+	const presetField = (
+		<div className="bm-row bm-row--field" data-bot-manage-preset="">
+			<Sparkles size={16} className="bm-row-icon" aria-hidden />
+			<span className="bm-row-label">{t("agents.botsFieldPreset")}</span>
+			<div className="bm-row-control">
+				<BotChoicePicker
+					field="preset"
+					value={bot.preset ?? ""}
+					options={presets}
+					onChange={value => void writeField({ preset: value || undefined })}
+					inheritLabel={t("agents.botsPresetInherit")}
+					placeholder={t("agents.botsPresetPlaceholder")}
+					searchPlaceholder={t("agents.botsPresetSearch")}
+					emptyLabel={t("agents.botsPresetEmpty")}
+					ariaLabel={t("agents.botsFieldPreset")}
+					disabled={busy}
+				/>
+			</div>
+		</div>
+	);
+
+	const workspaceField = (
+		<button
+			type="button"
+			className="bm-row"
+			data-bot-manage-workspace=""
+			title={bot.workspace?.trim() || undefined}
+			onClick={() => setPage({ id: "settings" })}
+		>
+			<Folder size={16} className="bm-row-icon" aria-hidden />
+			<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
+			<span className="bm-row-value">
+				{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}
+			</span>
+			<ChevronRight size={16} aria-hidden className="bm-row-go" />
+		</button>
+	);
+
 	return (
 		<div
 			className="gui-agent-info gui-bot-manage"
@@ -206,21 +367,12 @@ export function BotManagePane({
 					onNavigate={setPage}
 					onSaved={next => onSaved?.(next as BotIdentity)}
 					onOpenKnowledge={onOpenKnowledge}
-					onOpenSettings={() => setEditing(true)}
 					hero={hero}
+					modelField={modelField}
+					presetField={presetField}
+					workspaceField={workspaceField}
 				/>
 			)}
-
-			<BotSettingsDialog
-				rpc={rpc}
-				bot={bot}
-				open={editing}
-				onClose={() => setEditing(false)}
-				onSaved={next => {
-					onSaved?.(next);
-					setEditing(false);
-				}}
-			/>
 		</div>
 	);
 }
