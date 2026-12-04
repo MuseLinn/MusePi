@@ -204,4 +204,49 @@ describe("desktop daemon staging", () => {
 		expect(await Bun.file(path.join(staged, "validate_data.py")).exists()).toBe(false);
 		expect(await Bun.file(path.join(staged, "search.py")).exists()).toBe(true);
 	});
+
+	it("resolves moduleUrl relative to the declaring entry, not the package root", async () => {
+		const options = await fixture();
+		const pluginDir = path.join(options.repoRoot, "apps", "desktop", "src", "plugins", "session-sections");
+		await Bun.write(
+			path.join(pluginDir, "package.json"),
+			JSON.stringify({
+				name: "session-sections",
+				musepi: {
+					extensions: ["./index.ts"],
+					components: [
+						{ id: "plugins", entry: "./plugins/entry.ts", description: "Plugins" },
+						{ id: "agents", entry: "./agents/entry.ts", description: "Agents" },
+						{ id: "resources", entry: "./resources/entry.ts", description: "Resources" },
+					],
+				},
+			}),
+		);
+		await Bun.write(path.join(pluginDir, "index.ts"), "export function apply() {}\nexport default apply;\n");
+		for (const [entry, page, body] of [
+			["plugins/entry.ts", "plugins/page.tsx", "Plugins"],
+			["agents/entry.ts", "agents/page.tsx", "Agents"],
+			["resources/entry.ts", "resources/ui/resources-section.tsx", "Resources"],
+		] as const) {
+			const rel = "./" + page.split("/").slice(1).join("/");
+			await Bun.write(
+				path.join(pluginDir, entry),
+				`export function apply(pi) { pi.registerComponent({ slot: "test", moduleUrl: ${JSON.stringify(rel)}, label: ${JSON.stringify(body)} }); }\nexport default apply;\n`,
+			);
+			await Bun.write(path.join(pluginDir, page), `export default function Page() { return <main>${body}</main>; }\n`);
+		}
+
+		await stageDaemon(options);
+
+		const staged = path.join(options.outputDir, "desktop-plugins", "session-sections");
+		expect(await Bun.file(path.join(staged, "page.js")).exists()).toBe(false);
+		for (const file of ["plugins/page.js", "agents/page.js", "resources/ui/resources-section.js"]) {
+			expect(await Bun.file(path.join(staged, file)).exists()).toBe(true);
+		}
+		const pluginsCode = await Bun.file(path.join(staged, "plugins", "page.js")).text();
+		const agentsCode = await Bun.file(path.join(staged, "agents", "page.js")).text();
+		expect(pluginsCode).toContain("Plugins");
+		expect(agentsCode).toContain("Agents");
+		expect(pluginsCode).not.toBe(agentsCode);
+	});
 });

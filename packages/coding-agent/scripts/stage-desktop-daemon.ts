@@ -151,13 +151,26 @@ async function stagePlugin(sourceDir: string, destinationDir: string): Promise<v
 		await bundleEntry(source, destination);
 		const sourceText = await Bun.file(source).text();
 		for (const match of sourceText.matchAll(/moduleUrl\s*:\s*["'](\.[^"']+\.(?:tsx|jsx|ts))["']/g)) {
-			rendererModules.add(match[1]);
+			// Paths in the entry are relative to that file, not the package root.
+			// session-info's plugins/entry.ts and agents/entry.ts both say
+			// `./page.tsx`; resolving those from the package root misses the
+			// file and would also collapse the two pages into one destination.
+			rendererModules.add(path.resolve(path.dirname(source), match[1]));
 		}
 	}
-	for (const component of rendererModules) {
-		const source = path.resolve(sourceDir, component);
-		const destination = path.resolve(destinationDir, javascriptEntry(component));
-		const compiled = await compileComponentModule(source);
+	for (const source of rendererModules) {
+		const relative = path.relative(sourceDir, source);
+		if (relative.startsWith("..") || path.isAbsolute(relative)) {
+			throw new Error(`moduleUrl escapes the plugin package: ${source}`);
+		}
+		const destination = path.resolve(destinationDir, javascriptEntry(relative));
+		let compiled: Awaited<ReturnType<typeof compileComponentModule>>;
+		try {
+			compiled = await compileComponentModule(source);
+		} catch (error) {
+			throw new Error(`Failed to compile component ${relative}: ${buildErrorDetail(error)}`);
+		}
+		await fs.mkdir(path.dirname(destination), { recursive: true });
 		await Bun.write(destination, compiled.code);
 		if (compiled.css) await Bun.write(destination.replace(/\.js$/, ".css"), compiled.css);
 	}
