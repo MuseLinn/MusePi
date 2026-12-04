@@ -4,7 +4,7 @@ import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OnboardingOverlay } from "../src/components/OnboardingOverlay";
-import { BUILTIN_VECTOR_ART_ID, DEFAULT_SPRITE_ART_ID } from "../src/lib/companion";
+import { BUILTIN_AORA_ART_ID, BUILTIN_VECTOR_ART_ID, DEFAULT_SPRITE_ART_ID } from "../src/lib/companion";
 import { COMPANION_DECOR_KEY } from "../src/lib/companion-decor";
 
 let root: Root;
@@ -52,13 +52,17 @@ function companionOptions(): HTMLButtonElement[] {
 describe("onboarding pet personalization", () => {
 	test("picks the drawing style first, then selects within that mode", () => {
 		showPersonalize();
-		// The default style is vector, so the grid offers only the sphere.
-		expect(companionOptions()).toHaveLength(1);
+		// The default style is vector, so the grid offers the sphere and Aora.
+		expect(companionOptions()).toHaveLength(2);
 		expect(companionOptions()[0]?.querySelector(".gui-pet svg")).not.toBeNull();
+		expect(companionOptions()[1]?.textContent).toContain("Aora");
 
 		act(() => companionOptions()[0]?.click());
 		expect(localStorage.getItem("musepi-gui-pet-id")).toBe(BUILTIN_VECTOR_ART_ID);
 		expect(host.querySelector(".gui-obo-pers-pet .gui-pet svg")).not.toBeNull();
+
+		act(() => companionOptions()[1]?.click());
+		expect(localStorage.getItem("musepi-gui-pet-id")).toBe(BUILTIN_AORA_ART_ID);
 
 		// Switching style restores that mode's selection and its own grid.
 		act(() => button("Spritesheet").click());
