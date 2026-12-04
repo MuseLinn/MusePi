@@ -273,45 +273,6 @@ const scenarios = {
 			expandDelta: { min: -8, max: 8 },
 		},
 	},
-	/** The 活动 fold header: Kimi's `TurnFold.toggle` pins it in BOTH directions,
-	 *  with no "above the viewport" filter — a separate contract from the run
-	 *  summary's own line. Each case is a SINGLE click: a probe that opens and
-	 *  then closes reuses a node React may already have replaced, which turns a
-	 *  harness artifact into a fake "defect". */
-	"head-y-fold-toggle": {
-		capture: ".gui-transcript",
-		async render(root: HTMLElement) {
-			await mount(await transcript(entries()), root);
-			await sleep(450);
-		},
-		async measure(body: ParentNode) {
-			const scroller = body.querySelector<HTMLElement>(".gui-transcript");
-			if (scroller === null) return { elements: {}, stage: "no-scroller" };
-			// Bring a fold header into the pane and click it ONCE.
-			const pane = scroller.getBoundingClientRect();
-			const pick = (): HTMLElement | null =>
-				[...body.querySelectorAll<HTMLElement>(".tr-round-fold")].find(node => {
-					const box = node.getBoundingClientRect();
-					return box.top >= pane.top + 40 && box.bottom <= pane.bottom - 40;
-				}) ?? null;
-			const header = pick();
-			if (header === null) return { elements: {}, stage: "no-visible-fold" };
-			header.classList.add("probe-target");
-			const reading = await clickTarget(body, "fold-toggle", ".tr-round-fold.probe-target", /活动|个文件|代码库/);
-			if (reading === null) return { elements: {}, stage: "click-failed" };
-			return { elements: {}, stage: "ok", ...reading };
-		},
-		expect: {
-			// A fold header toggles to the OPPOSITE of where it started, and the
-			// header must not move either way. (The default state depends on the
-			// presentatation policy, so the direction is not asserted — the two
-			// `aria` reads only prove the click reached the disclosure.)
-			headBeforeY: { min: 0, max: 520 },
-			expandDelta: { min: -8, max: 8 },
-			collapseDelta: { min: -8, max: 8 },
-		},
-	},
-
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

@@ -189,6 +189,68 @@ export function initialFollowing(): boolean {
 }
 
 /**
+ * Viewport-coverage watchdog.
+ *
+ * Every source of self-motion in this transcript is SUPPOSED to leave the
+ * viewport inside a mounted row: the bottom pin, the hold's corrections, the
+ * prepend anchor restore, the window recompute on scroll. A displacement with no
+ * follow-up event — the reader sits still, nothing scrolls, no row resizes — has
+ * nobody responsible for re-covering the viewport, and the reader is left
+ * looking at bare spacer. KiroCrew observed exactly this live as "3+ seconds of
+ * bare spacer mid-stream" and treats the watchdog as the backstop, not the
+ * mechanism.
+ */
+export const VIEWPORT_COVERAGE_TICK_MS = 500;
+
+/** The watchdog YIELDS while an event-driven recompute ran this recently. During
+ *  a streaming turn the virtualizer's pricing legitimately trails the DOM
+ *  (measurements land in ResizeObserver batches), so comparing its pixels
+ *  against live scrollTop reads as "uncovered" on every tick — and each forced
+ *  recompute then remounts rows against the stale prices, a visible bounce
+ *  exactly while streaming. A recent recompute proves the event paths are
+ *  awake; the watchdog exists solely for the dead-air case. */
+export const VIEWPORT_COVERAGE_YIELD_MS = 1200;
+
+/** Sub-pixel rounding and the chrome that shares the scroller with the rows
+ *  (the paging bar, the tail spacer) must not count as uncovered pixels. */
+export const VIEWPORT_COVERAGE_SLACK_PX = 8;
+
+/**
+ * Whether the mounted window fails to cover the viewport.
+ *
+ * A side the window has already reached the list's end on is covered by
+ * construction — there is no row left to mount there. Without this, a reader
+ * parked at either end has the paging bar (above) or the tail spacer (below)
+ * inside the viewport, which reads as uncovered pixels and makes the watchdog
+ * fire on every tick.
+ */
+export function viewportUncovered(input: {
+	/** Scroll position of the pane's top edge in list coordinates. */
+	viewTop: number;
+	/** The pane's height. */
+	viewportHeight: number;
+	/** Mounted window: first index, and one past the last. */
+	start: number;
+	end: number;
+	/** Total row count. */
+	count: number;
+	/** Pixel offset of a row's top edge, in list coordinates. */
+	offsetOf(index: number): number;
+	/** Resolved height of a row. */
+	heightOf(index: number): number;
+}): boolean {
+	if (input.count <= 0) return false;
+	const top = Math.max(0, input.viewTop);
+	const bottom = top + Math.max(0, input.viewportHeight);
+	// The mounted window's pixel span in list coordinates.
+	const spanTop = input.offsetOf(input.start);
+	const spanBottom = input.end > input.start ? input.offsetOf(input.end - 1) + input.heightOf(input.end - 1) : spanTop;
+	const uncoveredAbove = input.start > 0 && top < spanTop - VIEWPORT_COVERAGE_SLACK_PX;
+	const uncoveredBelow = input.end < input.count && bottom > spanBottom + VIEWPORT_COVERAGE_SLACK_PX;
+	return uncoveredAbove || uncoveredBelow;
+}
+
+/**
  * Virtualizer measure-compensation gate (ZCode `timelineScrollAnchor`
  * parity). Decides whether a measured size change of ONE item may be
  * compensated by writing the height delta back into scrollTop.

@@ -52,6 +52,7 @@ import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
 import { roundTimerKeyByRow } from "./render-units";
 import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
+import { estimateRowHeight, type RowHeightMean, readRowHeights, writeRowHeights } from "./row-heights";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
 import {
 	anchorActionAfterContentChange,
@@ -66,6 +67,9 @@ import {
 	timelineKeyboardScrollIntent,
 	timelineTouchScrollIntent,
 	timelineWheelScrollIntent,
+	VIEWPORT_COVERAGE_TICK_MS,
+	VIEWPORT_COVERAGE_YIELD_MS,
+	viewportUncovered,
 } from "./scroll-anchor";
 import {
 	pickStickyUserEntry,
@@ -2134,6 +2138,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		},
 		[beginHold],
 	);
+	// Persist measured heights so a revisit starts warm. Flushed on session switch
+	// and unmount only: measurements arrive in ResizeObserver batches, and
+	// serializing the whole map per measurement would cost more than it saves.
+	useEffect(() => {
+		const key = sessionKey ?? "";
+		return () => writeRowHeights(key, rowMeanRef.current);
+	}, [sessionKey]);
 	// A hold is bound to one DOM row: a session switch or unmount must release
 	// it, or the loop keeps correcting against a detached element (and the pin
 	// suspension would outlive the transcript it belonged to).
@@ -2281,7 +2292,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const rows: RenderRow[] = [];
 		entries.forEach((entry, index) => {
 			const fold = foldByHeader.get(index);
-			if (fold !== undefined) rows.push({ kind: "fold", fold, key: `fold:${fold.startIdx}` });
+			if (fold !== undefined) {
+				// The key carries the open state: this row's height depends on it.
+				rows.push({
+					kind: "fold",
+					fold,
+					key: `fold:${fold.startIdx}:${foldOpenOf(fold) ? "open" : "closed"}`,
+				});
+			}
 			const run = runByHead.get(index);
 			if (run !== undefined) {
 				const owner = foldByEntry.get(run.headIdx);
@@ -2293,7 +2311,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				// (ProgressiveGroup) and the Kimi client (ActivityRun `ar-head`)
 				// both keep the head mounted and grow the body under it.
 				if (!blocked && !ownerClosed) {
-					rows.push({ kind: "run", run, key: `run:${run.key}` });
+					rows.push({
+						kind: "run",
+						run,
+						// Same reason as the fold: the summary row is one line whether the
+						// run is open or closed, but keying it separately keeps the
+						// measurement honest if that ever changes.
+						key: `run:${run.key}:${runsExpanded.has(run.key) ? "open" : "closed"}`,
+					});
 				}
 			}
 			if (entry.type === "message" && entry.message.role === "toolResult") {
@@ -2351,7 +2376,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// The scroll host resolves in the ref callback below (desktop scrolls an
 	// outer .gui-transcript, the web shell scrolls .tr-root itself).
 	const [scrollerEl, setScrollerEl] = useState<HTMLElement | null>(null);
+	/** Running mean of MEASURED row heights (see row-heights.ts): the guess for a
+	 *  row nobody has looked at yet. A flat per-kind constant is ~5x off on a
+	 *  real transcript, and every row whose guess is replaced shifts the content
+	 *  below it. */
+	const rowMeanRef = useRef<RowHeightMean>(readRowHeights(sessionKey ?? ""));
 	const virtualizerMeasureRef = useRef<(() => void) | null>(null);
+	/** Latest virtualizer instance for callbacks that must not re-subscribe (the
+	 *  coverage watchdog reads live geometry from it between renders). */
+	const virtualizerRef = useRef<ReturnType<typeof useVirtualizer<HTMLElement, Element>> | null>(null);
 	const virtualizer = useVirtualizer({
 		count: renderRows.length,
 		getScrollElement: () => scrollerEl,
@@ -2368,10 +2401,24 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			if (row.kind === "run") return 32;
 			if (collapsedSpanSet.has(row.entryIdx)) return 2;
 			if (folding && row.entryIdx < firstCompactionIdx) return 0;
-			return estimateEntryHeight(entries[row.entryIdx]);
+			// A row we have measured before is priced by its REAL height (warm
+			// revisit), then the running mean, then the per-kind cold guess. The
+			// discovery order matters: an average cannot describe a transcript whose
+			// rows vary 10x, which is the case here.
+			//
+			// `row.key` carries the disclosure STATE for the two synthetic kinds
+			// (`fold:<i>:open|closed`, `run:<id>:open|closed`), because the same fold
+			// is 33px closed and hundreds open — one key for both would serve the
+			// collapsed height to the expanded row and vice versa.
+			const known = rowMeanRef.current.get(String(row.key));
+			if (known !== undefined) return known;
+			const entry = entries[row.entryIdx];
+			const kind = entry?.type === "message" ? entry.message.role : (entry?.type ?? "unknown");
+			return estimateRowHeight(kind, estimateEntryHeight(entry), rowMeanRef.current);
 		},
 		overscan: 8,
 	});
+	virtualizerRef.current = virtualizer;
 	// Measure-drift compensation, conditionally gated (scroll-anchor.ts): a fold or a
 	// measurement correction animating ENTIRELY above the viewport writes its
 	// height delta back into scrollTop every frame, so the reading position
@@ -2412,6 +2459,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const index = virtualizer.indexFromElement(el);
 			if (index < 0) return;
 			const key = virtualizer.options.getItemKey(index);
+			// Feed the mean from REAL measurements only: this is the value that
+			// prices every row the reader has not reached yet.
+			rowMeanRef.current.set(String(key), el.offsetHeight);
 			if (virtualizer.itemSizeCache.has(key)) return;
 			virtualizer.resizeItem(index, el.offsetHeight);
 		},
@@ -2428,6 +2478,54 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const topSpacerHeight = virtualEnabled ? (firstVirtualItem?.start ?? 0) : 0;
 	const bottomSpacerHeight =
 		virtualEnabled && lastVirtualItem ? Math.max(0, virtualizer.getTotalSize() - lastVirtualItem.end) : 0;
+	// Viewport-coverage watchdog (scroll-anchor.ts `viewportUncovered`; the
+	// backstop KiroCrew describes as "3+ seconds of bare spacer mid-stream").
+	// Every self-motion source is supposed to leave the viewport inside the
+	// mounted window; a displacement with NO follow-up event — the reader sits
+	// still, nothing scrolls, no row resizes — otherwise leaves bare spacer on
+	// screen until something unrelated happens to run.
+	const lastRecomputeAtRef = useRef(0);
+	lastRecomputeAtRef.current = performance.now();
+	useEffect(() => {
+		const scroller = scrollerEl;
+		if (scroller === null) return;
+		const id = window.setInterval(() => {
+			// An event-driven path ran recently: its pricing may legitimately trail
+			// the DOM mid-stream, so stand down (see VIEWPORT_COVERAGE_YIELD_MS).
+			if (performance.now() - lastRecomputeAtRef.current < VIEWPORT_COVERAGE_YIELD_MS) return;
+			const count = renderRows.length;
+			if (count <= 0) return;
+			const items = virtualizerRef.current?.getVirtualItems() ?? [];
+			if (items.length === 0) return;
+			const start = items[0]?.index ?? 0;
+			const end = (items.at(-1)?.index ?? 0) + 1;
+			const uncovered = viewportUncovered({
+				viewTop: scroller.scrollTop,
+				viewportHeight: scroller.clientHeight,
+				start,
+				end,
+				count,
+				offsetOf: (index: number) => virtualizerRef.current?.measurementsCache[index]?.start ?? 0,
+				heightOf: (index: number) => virtualizerRef.current?.measurementsCache[index]?.size ?? 0,
+			});
+			if (!uncovered) return;
+			// Recovery is stick-aware. Following the tail: the window is tail-
+			// anchored, so remounting at a displaced position would endorse a place
+			// the reader never chose — re-pin instead. Reading history: the reader
+			// owns the position; re-cover it where it lies.
+			if (followingRef.current) {
+				const sc = scrollerRef.current;
+				if (sc !== null) {
+					programmaticScrollRef.current = true;
+					sc.scrollTop = sc.scrollHeight;
+					lastObservedScrollTopRef.current = sc.scrollTop;
+				}
+				return;
+			}
+			virtualizerRef.current?.measure();
+		}, VIEWPORT_COVERAGE_TICK_MS);
+		return () => window.clearInterval(id);
+	}, [scrollerEl, renderRows.length]);
 	// Sticky current-turn prompt: the round's user message pinned to the
 	// transcript top once its own row scrolls out while the round still fills
 	// the viewport. Judged from the mounted window (overscan included) against
@@ -3251,6 +3349,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		<div
 			ref={resolveScroller}
 			className={`tr-root${compact === true ? " tr-root--compact" : ""}`}
+			// Anchor ownership: while following the tail the bottom pin is the only
+			// writer (see the `.tr-root[data-follow]` rule); up in history the
+			// browser's own scroll anchoring compensates for heights that change
+			// above the reader instead of the virtualizer doing it per row.
+			data-follow={followingUi ? "1" : undefined}
 			data-colorblind={colorBlind ? "true" : undefined}
 			{...layoutData}
 		>
