@@ -223,7 +223,12 @@ function compileHost(sdkDir) {
 
 	const compileArgs = [
 		"/nologo",
-		"/target:exe",
+		// GUI subsystem: NSIS starts the host with a visible `Exec` (nsExec would
+		// block until it exits, and the host must outlive the whole install), so a
+		// console subsystem here puts an empty terminal window beside the wizard
+		// and closing that window kills the wizard. Diagnostic modes attach to the
+		// parent console themselves; see AttachConsoleForDiagnostics in the source.
+		"/target:winexe",
 		`/platform:${cscPlatform}`,
 		"/optimize+",
 		`/out:${out}`,

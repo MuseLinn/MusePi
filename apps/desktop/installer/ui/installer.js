@@ -220,6 +220,9 @@ function handleHostMessage(message) {
 		case "progress":
 			if (message.phase === "preparing") {
 				setPhase(locale.preparing);
+			} else if (message.phase === "closing") {
+				cancelButton.disabled = true;
+				setPhase(locale.closing);
 			} else if (message.phase === "awaiting") {
 				upgradeMode = message.upgrade === true;
 				cancelButton.disabled = false;
