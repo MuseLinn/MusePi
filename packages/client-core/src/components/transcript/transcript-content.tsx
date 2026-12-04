@@ -18,7 +18,7 @@ import type {
 } from "@musepi/pi-wire";
 import { entryStartMs } from "@musepi/pi-wire";
 import { ChevronRight } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { ActiveTool } from "../../lib/client";
@@ -1151,7 +1151,9 @@ export function ToolRunLine({
 }: {
 	run: ToolRunSummary;
 	open: boolean;
-	onToggle(): void;
+	/** The clicked header element: the caller holds THIS row's viewport offset
+	 *  across the disclosure animation, the way Kimi's `pinScroll(headEl)` does. */
+	onToggle(head: HTMLElement | null): void;
 }): ReactNode {
 	const segments: ReactNode[] = [];
 	if (run.reads > 0) {
@@ -1247,7 +1249,7 @@ export function ToolRunLine({
 		<button
 			type="button"
 			className={`tr-run-summary${open ? " tr-run-summary--open" : ""}`}
-			onClick={onToggle}
+			onClick={(event: MouseEvent<HTMLButtonElement>) => onToggle(event.currentTarget)}
 			aria-expanded={open}
 		>
 			<span className="tr-round-fold-icon" aria-hidden>

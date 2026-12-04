@@ -44,6 +44,7 @@ import { TurnErrorBody } from "./error-notice";
 import { planErrorSurfaces } from "./error-surfaces";
 import type { FileCardItem } from "./FileCards";
 import { finalArtifacts } from "./file-artifacts.js";
+import { type HeldScroll, holdRowPosition } from "./hold-scroll";
 import { IrcCard, ircPairKeyOf } from "./irc-message";
 import { livePhraseFor } from "./live-phrase";
 import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from "./presentation-policy.js";
@@ -1772,6 +1773,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	/** Epoch-ms until which virtualizer measure compensation stays off
 	 *  (prepend anchor-restore window). 0 = inactive. */
 	const sizeAdjustSuppressUntilRef = useRef(0);
+	/** A disclosure hold owns the viewport while it corrects: the bottom pin and
+	 *  the virtualizer's own compensation both stand down until it ends. */
+	const holdActiveRef = useRef(false);
 	/** Stop the virtualizer's per-frame scroll compensation while a fold or run
 	 *  track animates, then measure once. Without this the track's height change
 	 *  and the compensation fight each frame (the reason useHoldAnchor has to mute
@@ -2075,8 +2079,36 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// across history prepends — same lesson as foldKeyOf): an expanded run
 	// renders its full row sequence plus the summary line (click re-folds).
 	const [runsExpanded, setRunsExpanded] = useState<ReadonlySet<string>>(() => new Set());
-	const toggleRun = useCallback((key: string): void => {
+	/** The run's hold, so a second click on the same line releases the first. */
+	const runHoldRef = useRef<HeldScroll | null>(null);
+	const toggleRun = useCallback((key: string, head: HTMLElement | null): void => {
 		markFoldTransition();
+		// Kimi parity (`ActivityRun.toggle` → `pinScroll(headEl)`): the line being
+		// clicked keeps its viewport offset for the whole disclosure. Before the
+		// hold existed, a bottom-pinned pane re-stuck to the tail and threw the
+		// head out of the pane, and a released pane let it drift — either way the
+		// reader lost the line they had just clicked.
+		runHoldRef.current?.stop();
+		runHoldRef.current = null;
+		const scroller = scrollerRef.current;
+		if (head !== null && scroller !== null) {
+			runHoldRef.current = holdRowPosition(scroller, head, {
+				// The hold owns the viewport for its window: the bottom pin would
+				// otherwise re-stick to the tail and undo every correction.
+				onStart: () => {
+					holdActiveRef.current = true;
+				},
+				onStop: () => {
+					holdActiveRef.current = false;
+				},
+				// Our own correction must not read as the reader scrolling, or the
+				// follow intent flips and the next tail-ward growth stops sticking.
+				onCorrect: () => {
+					programmaticScrollRef.current = true;
+					lastObservedScrollTopRef.current = scroller.scrollTop;
+				},
+			});
+		}
 		setRunsExpanded(prev => {
 			const next = new Set(prev);
 			if (next.has(key)) next.delete(key);
@@ -2084,6 +2116,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			return next;
 		});
 	}, []);
+	// A hold is bound to one DOM row: a session switch or unmount must release
+	// it, or the loop keeps correcting against a detached element (and the pin
+	// suspension would outlive the transcript it belonged to).
+	useEffect(
+		() => () => {
+			runHoldRef.current?.stop();
+			runHoldRef.current = null;
+		},
+		[sessionKey],
+	);
 	// Runs ride the same structural derive as the folds (one scan per change);
 	// the resolved policy only decides whether to USE them.
 	const toolRuns = useMemo(() => (toolPolicy.summarize ? runs : []), [runs, toolPolicy.summarize]);
@@ -2696,7 +2738,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			);
 		}
 		scrollIntentRef.current = undefined;
-		if (anchorActionAfterContentChange(followingRef.current) === "stickToBottom") {
+		// A held row owns the viewport while its disclosure animates: re-sticking
+		// here would carry the clicked line out of the pane (this is the second
+		// writer — the ResizeObserver pin is the other one).
+		if (!holdActiveRef.current && anchorActionAfterContentChange(followingRef.current) === "stickToBottom") {
 			programmaticScrollRef.current = true;
 			el.scrollTop = el.scrollHeight;
 			lastObservedScrollTopRef.current = el.scrollTop;
@@ -2723,6 +2768,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			// back-to-bottom button even when the pin below no-ops (!following).
 			syncScrolledAwayFromDom();
 			if (!followingRef.current) return;
+			// A held row owns the viewport for the lifetime of its disclosure
+			// animation (see `holdRowPosition`): the reader clicked a line and it
+			// must stay under the pointer, so re-sticking to the tail here would
+			// throw it out of the pane — measured at −758px before this guard.
+			if (holdActiveRef.current) return;
 			// Belt & braces over the synchronous gesture release: never pin
 			// while a fresh away-from-bottom intent is pending (the reconcile
 			// that would consume it may not have run yet).
@@ -3133,7 +3183,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					<ToolRunLine
 						run={row.run}
 						open={runsExpanded.has(row.run.key)}
-						onToggle={() => toggleRun(row.run.key)}
+						onToggle={head => toggleRun(row.run.key, head)}
 					/>
 				</Row>
 			);

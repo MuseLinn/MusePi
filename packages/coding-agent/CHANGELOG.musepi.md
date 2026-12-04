@@ -17,6 +17,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 - **折叠在视野上方收起时，正在读的内容不再被拽走**：这个保护本来就有，但它靠一个约定属性找到真正的滚动容器，而那个属性从未写进页面——于是一直静默失效，收起上方折叠时下面正文仍会往上跳一屏。现在属性写在真正滚动的那个元素上（桌面是外层 `.gui-transcript`，网页外壳是 `.tr-root`），并用非空值保存，查找它的选择器在两种外壳下都能命中。
   - EN: Content you are reading no longer gets dragged away when a fold above the viewport closes. That protection already existed, but it found the real scroll host through a convention attribute that was never written into the page — so it silently did nothing and closing a fold above still yanked the text below up by its height. The attribute is now written on the element that actually scrolls (the outer `.gui-transcript` on desktop, `.tr-root` in the web shell) and carries a non-empty value, so the lookup finds it under either shell.
 
+- **点开「工具调用汇总」时，那一行不会被顶走**：贴底看最新回复时点开摘要，视图会重新吸到底部，于是被点的那一行被顶出视口；往上翻看历史时点开，它又会往下漂一截。现在展开与收起都会把这一行固定在原处，等高度动画和随后的重新测量都结束才放手（与 Kimi 客户端 `pinScroll(headEl)` 的行为一致）。
+  - EN: Opening the tool-call summary no longer moves the line you clicked. At the tail it re-stuck to the bottom and threw that line out of the pane; reading history it drifted down instead. Expanding and collapsing both hold the line where it is, releasing only after the height animation and the re-measure that follows it — the same behaviour as the Kimi client's `pinScroll(headEl)`.
+
 ## [0.8.0] - 2026-12-04
 
 ### 修复
