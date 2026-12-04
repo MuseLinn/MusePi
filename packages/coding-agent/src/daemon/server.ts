@@ -2863,9 +2863,9 @@ export class DaemonServer {
 						title: sessionRowTitle({
 							title: r.title,
 							firstUserMessage:
-								this.#host.get(r.sessionId)?.autoTitle !== false
-									? this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId)
-									: undefined,
+								r.title || this.#host.get(r.sessionId)?.autoTitle === false
+									? undefined
+									: this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId),
 							role: agentRole,
 						}),
 					};

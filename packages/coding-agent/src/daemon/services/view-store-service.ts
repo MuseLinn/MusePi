@@ -86,6 +86,6 @@ export class ViewStoreService implements DaemonService {
 
 	/** 单会话最早用户消息（会话树标题兜底，tray.state 消费）。 */
 	firstUserMessage(sessionId: string): string {
-		return this.#store.firstUserMessage(sessionId);
+		return this.#store?.firstUserMessage(sessionId) ?? "";
 	}
 }
