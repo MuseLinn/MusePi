@@ -2221,7 +2221,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const owner = foldByEntry.get(run.headIdx);
 				const blocked = run.idxs.some(i => foldByEntry.get(i)?.exempt.includes(i) ?? false);
 				const ownerClosed = owner !== undefined && !foldOpenOf(owner);
-				if (!blocked && !ownerClosed && !runsExpanded.has(run.key)) {
+				// The summary row stays in BOTH states: it is the control that
+				// re-folds the run, so dropping it while open left the reader with
+				// no way back and made the line they clicked vanish. openchamber
+				// (ProgressiveGroup) and the Kimi client (ActivityRun `ar-head`)
+				// both keep the head mounted and grow the body under it.
+				if (!blocked && !ownerClosed) {
 					rows.push({ kind: "run", run, key: `run:${run.key}` });
 				}
 			}
@@ -2896,7 +2901,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const run = runByRowIdx.get(absIdx);
 		const runBlocked = run?.idxs.some(i => fold?.exempt.includes(i) ?? false) ?? false;
 		const runActive = run !== undefined && !runBlocked && !foldClosed;
-		const isRunHead = runActive && run.headIdx === absIdx;
 		const runOpen = runActive && runsExpanded.has(run.key);
 		// The run row owns the summary in both states; its rows are mounted only
 		// while the run is expanded.

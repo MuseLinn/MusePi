@@ -412,6 +412,38 @@ describe("compaction summary action", () => {
 	});
 });
 
+describe("tool-run summary stays mounted while expanded", () => {
+	it("keeps the summary line and reveals the run's rows under it", async () => {
+		// Contract: the summary IS the control that re-folds the run, so it has
+		// to survive its own expansion (openchamber's ProgressiveGroup and the
+		// Kimi client's `ar-head` both keep the head mounted and grow the body).
+		// Dropping the row while open removed the line the reader just clicked,
+		// and with it any way back — the run appeared to vanish.
+		const entries = [
+			userEntry(1),
+			assistantToolCall("c1"),
+			toolResult("c1"),
+			assistantToolCall("c2"),
+			toolResult("c2"),
+			assistantText(6),
+		];
+		const { container, root } = await mount(transcriptEl(entries, { defaultRoundFoldExpanded: true }));
+
+		const summary = (): HTMLElement | null => container.querySelector<HTMLElement>(".tr-run-summary");
+		expect(summary()?.getAttribute("aria-expanded")).toBe("false");
+
+		await act(async () => summary()?.click());
+
+		expect(summary()?.getAttribute("aria-expanded")).toBe("true");
+		// Open means the run's own cards are mounted…
+		expect(container.querySelectorAll(".tv-card").length).toBeGreaterThanOrEqual(2);
+		// …and the line they hang under is still there, so a second click folds.
+		await act(async () => summary()?.click());
+		expect(summary()?.getAttribute("aria-expanded")).toBe("false");
+		await act(async () => root.unmount());
+	});
+});
+
 describe("message quote action", () => {
 	it("quotes the highlighted passage instead of the whole message", async () => {
 		const quoted: string[] = [];

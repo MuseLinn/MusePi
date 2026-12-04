@@ -9,6 +9,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 - **输入框上方的审批卡与密钥卡现在和问答卡一起排队、折叠**：一个会话可能同时挂着好几张待办卡片，此前它们全部铺开，把对话盖住。现在审批、密钥与问答三类卡片都能折叠成一行标题（标题、位次、箭头、关闭），点标题展开；待处理的卡片默认展开，折叠只由人来决定，正在填的卡片不会自己收起。位次按同类卡片计算（「2 / 3」），只有同类不止一张时才出现。审批卡同时并入问答卡的外观：同一套卡片外壳、标题行与折叠标记，提示音、证据行、备注、「批准 / 本会话内批准 / 拒绝」和脉冲光边都保留；密钥名移到标题行，折叠后仍能看出是哪一项。桌面输入区与侧会话面板都适用。
   - EN: Approval and secret cards above the composer now queue and fold with the ask card. A session can hold several pending cards at once, and they used to sit fully open and cover the transcript. Approval, secret and ask cards all fold to a one-line header (title, position, chevron, close) that expands on click; pending cards start expanded, folding is only the person's choice, and a card being filled in never collapses itself. The position counts within its own kind ("2 / 3") and appears only when that kind has more than one waiting. The approval card also joins the ask card's look: one card shell, header row and fold mark, keeping its sound cue, evidence well, note, Approve / Approve for session / Deny and pulse border. The secret name moves onto the header row so a folded card still says which credential is waiting. Applies to both the desktop composer dock and the side session panel.
 
+### 修复
+
+- **点击「工具调用汇总」那一行不再让它自己消失**：摘要行就是展开/收起的开关，但展开时它从列表里被整个移走，于是读者点过的那一行连同回退的路一起没了——只剩下面突然多出来的一串工具卡，看起来像「点了就消失」。现在摘要行在展开与收起两种状态下都留在原位（与 Kimi 的 `ar-head`、openchamber 的 ProgressiveGroup 一致：表头常驻、内容在它下面长出），再点一次即收回。
+  - EN: Clicking the tool-call summary line no longer makes it disappear. That line is the control that expands and re-folds the run, but expanding it removed the row from the list entirely — so the line the reader had just clicked vanished along with the way back, leaving a sudden block of tool cards below it. The summary row now stays in place in both states, matching the Kimi client's `ar-head` and openchamber's ProgressiveGroup (the head stays mounted and the body grows under it); a second click folds the run again.
+
 ## [0.8.0] - 2026-12-04
 
 ### 修复
