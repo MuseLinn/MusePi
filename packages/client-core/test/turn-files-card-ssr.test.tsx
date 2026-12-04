@@ -8,8 +8,9 @@ import type { TurnSources } from "../src/components/transcript/turn-sources";
 
 /**
  * Hosts without a window (guest/export render) cannot dispatch the right-panel
- * preview event, so the open action renders disabled instead of pretending to
- * work. Kept out of the happy-dom suite: that file installs a window.
+ * preview event. The row body becomes the disabled open target and the separate
+ * "Open file" button is omitted entirely rather than rendering a dead control.
+ * Kept out of the happy-dom suite: that file installs a window.
  */
 
 function assistantMessage(): AssistantMessage {
@@ -22,9 +23,8 @@ function assistantMessage(): AssistantMessage {
 		timestamp: 1,
 	};
 }
-
 describe("TurnFilesCard without a window", () => {
-	it("disables the open action", () => {
+	it("renders the row as the open target and omits the separate button", () => {
 		// happy-dom registers `window` for the whole test process, so a sibling
 		// file would otherwise make this SSR-only branch unreachable.
 		const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -33,8 +33,10 @@ describe("TurnFilesCard without a window", () => {
 			const html = renderToStaticMarkup(
 				<TurnFilesCard files={[{ path: "src/a.ts", added: 1, removed: 0, hasDiff: true }]} />,
 			);
-			expect(html).toContain("tr-turn-file-open");
-			expect(html).toContain('disabled=""');
+			// The row is always the open target; the shared request reports that no
+			// host could answer, so there is nothing to disable up front.
+			expect(html).toContain("tr-turn-file-main");
+			expect(html).not.toContain("tr-turn-file-open");
 		} finally {
 			if (saved) Object.defineProperty(globalThis, "window", saved);
 		}

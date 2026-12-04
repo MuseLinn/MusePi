@@ -9,7 +9,7 @@ import { FileDiff, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { openFileInPanel } from "./FileCards";
+import { canOpenFileInPanel, openFileInPanel } from "./FileCards";
 import { fileBaseName, type TurnFileChange, turnFileTotals } from "./turn-files.js";
 
 /** Rows shown before "还有 N 个文件". */
@@ -23,17 +23,19 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 	files: readonly TurnFileChange[];
 	/** The turn's changes are still being collected — render the loading line. */
 	pending?: boolean;
-	/** Open a file in the right panel. Absent → the open action is disabled. */
-	onOpenFile?: (path: string) => void;
+	/** Open a file in the right panel. Absent → the shared preview request,
+	 *  which reports failure by itself when no host can answer. */
+	onOpenFile?: (path: string) => Promise<unknown> | void;
 }): ReactNode {
 	const [expanded, setExpanded] = useState(false);
 	if (files.length === 0 && !pending) return null;
 	const totals = turnFileTotals(files);
 	const shown = expanded ? files : files.slice(0, TURN_FILES_VISIBLE);
 	const hidden = files.length - shown.length;
-	// No window → no right-panel preview host (guest/export), so the action is
-	// disabled rather than dispatching an event nothing listens to.
-	const open = onOpenFile ?? (typeof window === "undefined" ? undefined : openFileInPanel);
+	const open = onOpenFile ?? openFileInPanel;
+	// The separate "Open file" button only appears when a host can actually
+	// answer the request; the row itself stays the primary target.
+	const canOpen = onOpenFile !== undefined || canOpenFileInPanel();
 	const title =
 		files.length === 1
 			? t("transcript.turnFilesTitleOne", { count: "1" })
@@ -50,29 +52,36 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 			)}
 			{shown.map(file => (
 				<div className="tr-turn-file" key={file.path}>
-					<FileText size={12} className="tr-turn-file-icon" aria-hidden="true" />
-					<span className="tr-turn-file-name" title={file.path}>
-						{fileBaseName(file.path)}
-					</span>
-					<span className="tr-turn-file-path" title={file.path}>
-						{file.path}
-					</span>
-					{file.hasDiff ? (
-						<span className="tr-turn-file-stats">
-							<span className="tr-turn-files-add">+{file.added}</span>
-							<span className="tr-turn-files-remove">−{file.removed}</span>
-						</span>
-					) : (
-						<span className="tr-turn-file-nodiff">{t("transcript.turnFilesDiffUnavailable")}</span>
-					)}
+					{/* The row body is the open target: a 1px-padding text button at the
+					 *  far right read as decoration and was easy to miss. */}
 					<button
 						type="button"
-						className="tr-turn-file-open"
-						disabled={open === undefined}
-						onClick={() => open?.(file.path)}
+						className="tr-turn-file-main"
+						title={file.path}
+						onClick={() => void open(file.path)}
 					>
-						{t("transcript.turnFilesOpenFile")}
+						<FileText size={12} className="tr-turn-file-icon" aria-hidden="true" />
+						<span className="tr-turn-file-name">{fileBaseName(file.path)}</span>
+						<span className="tr-turn-file-path">{file.path}</span>
+						{file.hasDiff ? (
+							<span className="tr-turn-file-stats">
+								<span className="tr-turn-files-add">+{file.added}</span>
+								<span className="tr-turn-files-remove">−{file.removed}</span>
+							</span>
+						) : (
+							<span className="tr-turn-file-nodiff">{t("transcript.turnFilesNoDiffShort")}</span>
+						)}
 					</button>
+					{canOpen && (
+						<button
+							type="button"
+							className="tr-turn-file-open"
+							title={file.path}
+							onClick={() => void open(file.path)}
+						>
+							{t("transcript.turnFilesOpenFile")}
+						</button>
+					)}
 				</div>
 			))}
 			{hidden > 0 && (

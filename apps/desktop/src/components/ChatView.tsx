@@ -20,6 +20,8 @@ import {
 import { openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import {
 	createChatQuoteContext,
@@ -2897,6 +2899,18 @@ export function ChatView({
 		openSettings: onOpenSettings ? (section?: string) => onOpenSettings(section) : undefined,
 		openArtifact: snap?.sessionId
 			? (id: string) => setArtifactPreview({ sessionId: snap.sessionId!, id })
+			: undefined,
+		// Delivery cards (`present`) and any other card with a file action. `open`
+		// asks for the read-only right panel through the shared request (the same
+		// event this view answers above); `reveal` is the OS file manager. Both are
+		// optional capabilities the cards probe for.
+		openFile: openFileInPanel,
+		revealFile: electronBridge()?.openPath
+			? async (path: string) => {
+					const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+					const target = index > 0 ? path.slice(0, index) : path;
+					return (await electronBridge()?.openPath?.(target)) ?? { ok: false, error: "unavailable" };
+				}
 			: undefined,
 		// `knowledge` show: put a project plan in front of the user. The panel
 		// switches to the project-knowledge surface and opens that plan; without

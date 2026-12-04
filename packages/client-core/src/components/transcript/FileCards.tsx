@@ -10,16 +10,16 @@ import type { ReactNode } from "react";
 import { memo } from "react";
 import { t } from "../../i18n/index.js";
 import { electronBridge } from "../../lib/electron-bridge";
+import { canOpenFileInPanel, openFileInPanel } from "../../lib/open-file-panel.js";
 
 export interface FileCardItem {
 	id: string;
 	path: string;
 }
 
-/** Preview a file in the GUI right panel (desktop); no-op elsewhere. */
-export function openFileInPanel(path: string): void {
-	window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
-}
+/** The preview request lives in `lib/` so the tool-render cards can use it too;
+ *  re-exported here to keep the transcript's existing import site. */
+export { canOpenFileInPanel, openFileInPanel };
 
 export function openFileExternally(path: string): void {
 	const bridge = electronBridge();

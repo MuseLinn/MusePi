@@ -52,3 +52,86 @@ describe("presentedEntryFiles", () => {
 		).toEqual([{ path: "/w/a.md", description: "Updated" }, { path: "/w/b.md" }]);
 	});
 });
+
+describe("PresentFilesCard token scope", () => {
+	it("carries the tv-scope token class so it styles outside a tool card", async () => {
+		// The delivery card mounts at the turn tail, not inside `.tv-card`, where
+		// the `--tv-*` tokens are declared. Without the scope class every var()
+		// resolves to nothing and the card renders as unstyled text.
+		const { renderToStaticMarkup } = await import("react-dom/server");
+		const { createElement } = await import("react");
+		const { PresentFilesCard } = await import("../../tool-render/presented.js");
+		const html = renderToStaticMarkup(
+			createElement(PresentFilesCard, { files: [{ path: "/w/a.ts", description: "x" }], note: false }),
+		);
+		expect(html).toContain("tv-scope");
+		expect(html).toContain("tv-present");
+	});
+});
+
+describe("PresentFilesCard actions", () => {
+	// The desktop transcript host defines neither openFile nor revealFile, and
+	// the card used to hide the whole action row when both were missing — the
+	// delivery card then had no way to open anything. "Open" now always exists.
+	it("renders an open action in a browser host even without host.openFile", async () => {
+		const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+		// happy-dom provides a window with dispatchEvent; ensure it is present.
+		if (saved === undefined) {
+			Object.defineProperty(globalThis, "window", {
+				value: { dispatchEvent: () => true },
+				configurable: true,
+			});
+		}
+		try {
+			const { renderToStaticMarkup } = await import("react-dom/server");
+			const { createElement } = await import("react");
+			const { PresentFilesCard } = await import("../../tool-render/presented.js");
+			const html = renderToStaticMarkup(
+				createElement(PresentFilesCard, { files: [{ path: "/w/a.ts" }], note: false }),
+			);
+			expect(html).toContain("tv-present-action");
+			expect(html).toContain("Open");
+		} finally {
+			if (saved === undefined) Reflect.deleteProperty(globalThis, "window");
+		}
+	});
+
+	it("omits actions when there is no event target at all", async () => {
+		const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+		Reflect.deleteProperty(globalThis, "window");
+		try {
+			const { renderToStaticMarkup } = await import("react-dom/server");
+			const { createElement } = await import("react");
+			const { PresentFilesCard } = await import("../../tool-render/presented.js");
+			const html = renderToStaticMarkup(
+				createElement(PresentFilesCard, { files: [{ path: "/w/a.ts" }], note: false }),
+			);
+			expect(html).not.toContain("tv-present-action");
+		} finally {
+			if (saved) Object.defineProperty(globalThis, "window", saved);
+		}
+	});
+
+	it("dispatches musepi-open-file with the delivered path", async () => {
+		const seen: string[] = [];
+		const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+		Object.defineProperty(globalThis, "window", {
+			value: {
+				dispatchEvent: (event: unknown) => {
+					const detail = (event as { detail?: { path?: string } }).detail;
+					if (detail?.path) seen.push(detail.path);
+					return true;
+				},
+			},
+			configurable: true,
+		});
+		try {
+			const { openFileInPanel } = await import("../../lib/open-file-panel.js");
+			await expect(openFileInPanel("/w/a.ts")).resolves.toEqual({ ok: true });
+			expect(seen).toEqual(["/w/a.ts"]);
+		} finally {
+			if (saved === undefined) Reflect.deleteProperty(globalThis, "window");
+			else Object.defineProperty(globalThis, "window", saved);
+		}
+	});
+});

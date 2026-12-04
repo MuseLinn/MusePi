@@ -1,6 +1,7 @@
 /** Delivery card shared by the `present` tool row and the turn tail. */
 import { type ReactNode, useState } from "react";
 import { t } from "../i18n/index.js";
+import { canOpenFileInPanel, openFileInPanel } from "../lib/open-file-panel.js";
 import type { ToolRenderHost } from "./types";
 import { homePath, isRecord, normalizeWs, str, truncate } from "./util";
 
@@ -56,8 +57,10 @@ export function parsePresentedFiles(value: unknown): PresentedFile[] {
 
 /**
  * Delivery cards: a two-column grid (one file spans the row), collapsed after
- * four. Actions appear only when the host can open files; a pending action
- * disables every action on the card, and a failure stays visible until retry.
+ * four. "Open" always exists — it falls back to the right-panel preview event
+ * when the host has no OS opener, because a delivery card whose only action is
+ * hidden cannot deliver anything. "Open folder" stays host-only. A pending
+ * action disables every action on the card, and a failure stays visible.
  */
 export function PresentFilesCard({
 	files,
@@ -73,11 +76,17 @@ export function PresentFilesCard({
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	if (files.length === 0) return null;
 	const shown = expanded ? files : files.slice(0, COLLAPSED_FILES);
-	const openFile = host?.openFile;
-	const revealFile = host?.revealFile;
+	// "Open" resolves in one order: the host's own opener when it has one (the
+	// desktop OS integration), else the shared right-panel preview request.
+	// The desktop transcript host defines neither opener, so without the second
+	// path the delivery card had no working action at all. "Open folder" stays
+	// host-only: there is no panel equivalent of revealing a folder.
+	const openAction = host?.openFile ?? openFileInPanel;
+	const revealAction = host?.revealFile;
+	const canOpen = host?.openFile !== undefined || canOpenFileInPanel();
 	const run = async (action: "open" | "reveal", file: PresentedFile): Promise<void> => {
-		const open = action === "open" ? openFile : revealFile;
-		if (!open) return;
+		const act = action === "open" ? openAction : revealAction;
+		if (!act) return;
 		const key = `${action}:${file.path}`;
 		setPending({ key, action });
 		setErrors(previous => {
@@ -86,7 +95,7 @@ export function PresentFilesCard({
 			return next;
 		});
 		try {
-			const result = await open(file.path);
+			const result = await act(file.path);
 			if (!result.ok) throw new Error(result.error ?? "failed");
 		} catch (error) {
 			setErrors(previous => ({
@@ -97,8 +106,11 @@ export function PresentFilesCard({
 			setPending(null);
 		}
 	};
+	// `tv-scope` supplies the `--tv-*` tokens: they are declared on the tool-card
+	// root, and this card mounts at the turn tail instead. Without it every
+	// var() resolves to nothing and the card renders as unstyled text.
 	return (
-		<div className="tv-present">
+		<div className="tv-scope tv-present">
 			<div className="tv-present-grid">
 				{shown.map(file => {
 					const openKey = `open:${file.path}`;
@@ -117,9 +129,9 @@ export function PresentFilesCard({
 										: t("tools.presentDelivered")}
 								</span>
 								<span className="tv-present-path">{homePath(file.path)}</span>
-								{(openFile || revealFile) && (
+								{(canOpen || revealAction) && (
 									<span className="tv-present-actions">
-										{openFile && (
+										{canOpen && (
 											<button
 												type="button"
 												className="tv-present-action"
@@ -130,7 +142,7 @@ export function PresentFilesCard({
 												{pending?.key === openKey ? t("tools.presentOpening") : t("tools.presentOpen")}
 											</button>
 										)}
-										{revealFile && (
+										{revealAction && (
 											<button
 												type="button"
 												className="tv-present-action"

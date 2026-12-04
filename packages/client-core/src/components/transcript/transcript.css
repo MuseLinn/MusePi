@@ -5092,9 +5092,35 @@ a.tr-tool-search-title:hover {
 .tr-turn-file {
 	display: flex;
 	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 0;
+}
+
+/* The row body is a button: full row hit area, quiet until hovered. */
+.tr-turn-file-main {
+	display: flex;
+	flex: 1;
+	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	padding: 2px 0;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease-out;
+}
+
+.tr-turn-file-main:hover:not(:disabled) {
+	background: var(--color-hover);
+}
+
+.tr-turn-file-main:disabled {
+	cursor: default;
 }
 
 .tr-turn-file-icon {
@@ -5131,35 +5157,39 @@ a.tr-tool-search-title:hover {
 }
 
 .tr-turn-file-nodiff {
-	flex: none;
-	max-width: 45%;
+	flex: 1 1 auto;
+	min-width: 0;
 	overflow: hidden;
+	max-width: 45%;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--fg-faint);
 	font-size: 10.5px;
 }
 
+/* A real outlined button: a transparent 1px-border text button that only shows
+ * its hit area on hover does not read as clickable. */
 .tr-turn-file-open {
 	flex: none;
-	padding: 1px 6px;
-	border: 1px solid transparent;
+	padding: 1px 8px;
+	border: 1px solid var(--border);
 	border-radius: var(--radius-sm);
-	background: none;
-	color: var(--color-text-muted);
+	background: var(--color-surface-raised);
+	color: var(--fg-muted, var(--color-text-muted));
 	font-size: 11px;
 	font-weight: 500;
 	cursor: pointer;
-	transition: background 120ms ease-out, color 120ms ease-out;
+	transition: background 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
 }
 
 .tr-turn-file-open:hover:not(:disabled) {
 	background: var(--color-hover);
+	border-color: var(--fg-faint, var(--border));
 	color: var(--fg);
 }
 
 .tr-turn-file-open:disabled {
-	opacity: 0.35;
+	opacity: 0.45;
 	cursor: default;
 }
 

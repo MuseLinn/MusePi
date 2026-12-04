@@ -16,8 +16,12 @@
 	background: var(--tv-inset, var(--surface, transparent));
 }
 
+/* `.tv-scope` is the token bridge on its own, for cards that mount outside a
+ * tool card (the turn-tail delivery card) and must not inherit `.tv-card`'s
+ * border radius or border. */
 .tv-card,
-.tv-swarm-card {
+.tv-swarm-card,
+.tv-scope {
 	--tv-fg: var(--fg, var(--text, oklch(0.92 0.01 307)));
 	--tv-muted: var(--fg-muted, var(--muted, oklch(0.71 0.016 307)));
 	--tv-faint: var(--fg-faint, var(--dim, oklch(0.53 0.018 307)));
