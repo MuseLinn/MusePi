@@ -3958,6 +3958,62 @@
 
 /* ---- guest panels (board / scheduled tasks / files) ---- */
 
+/* Inner foldable screen: a panel opens as a centred modal OVER the chat
+ * instead of replacing it. The outer screen keeps the full-page arrangement
+ * above; this pair is only rendered while `.innerScreen` is true, so a
+ * one-pane phone never sees it. The modal floats clear of the tab bar and
+ * takes its own height rather than the page's, so the conversation stays
+ * readable on either side. */
+.sh-panel-modal-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	background: var(--backdrop);
+	animation: sh-fade-in 150ms ease-out;
+}
+
+.sh-panel-modal {
+	position: fixed;
+	z-index: 61;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: min(720px, calc(100vw - 64px));
+	max-height: min(720px, calc(100vh - var(--sh-tabbar-space, 96px) - 64px));
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--radius-2xl, 20px);
+	background: var(--bg-elevated, var(--bg));
+	border: 1px solid var(--border-strong, var(--border));
+	box-shadow: var(--shadow-xl, 0 24px 64px rgba(0, 0, 0, 0.32));
+	animation: sh-modal-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sh-panel-modal-body {
+	min-height: 0;
+	overflow: hidden auto;
+	display: flex;
+	flex-direction: column;
+}
+
+.sh-panel-modal-body > * {
+	flex: 1;
+	min-height: 0;
+	max-width: none;
+}
+
+@keyframes sh-modal-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, calc(-50% + 12px)) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translate(-50%, -50%) scale(1);
+	}
+}
+
 .sh-panel {
 	width: 100%;
 	max-width: 880px;

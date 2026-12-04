@@ -50,6 +50,7 @@ import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
 import { isMobileSurface } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
+import { useFoldScreen } from "./lib/use-fold-screen";
 import { type SessionClient, useGuestSelector } from "./lib/use-guest";
 import { useMobileSurface } from "./lib/use-mobile-surface";
 import type { ToolRenderHost } from "./tool-render";
@@ -996,6 +997,11 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	}, [layout, subCount]);
 
 	const mobile = useMobileSurface();
+	/** Inner foldable screen: the chat stays visible beside a centred panel, so
+	 *  a panel no longer replaces the conversation the way it does on the
+	 *  one-pane outer screen. */
+	const foldScreen = useFoldScreen();
+	const innerScreen = mobile && foldScreen === "inner";
 	const draftSession = mobile && workspace !== null && focusedSessionId === null;
 	const title = draftSession
 		? t("settings.newSession")
@@ -1038,6 +1044,27 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		client.selectWorkspaceSession(null);
 	}, [client]);
 	const sessionCwd = state?.cwd ?? null;
+	/** The panel body, shared by the outer full page and the inner screen's
+	 *  centred modal so the two surfaces can never drift apart. */
+	const renderActivePanel = (): ReactNode => (
+		<>
+			{activePanel === "board" && <BoardPanel client={client} />}
+			{activePanel === "scheduled" && <ScheduledPanel client={client} cwd={sessionCwd} readOnly={readOnly} />}
+			{activePanel === "files" && <WorkspacePanel client={client} cwd={sessionCwd} readOnly={readOnly} />}
+			{activePanel === "marketplace" && <MarketplacePanel client={client} />}
+			{activePanel === "dock" && <CompatSlotHost slot="panel.tab.dock" className="sh-compat-panel" />}
+			{activePanel === "voice" && <VoicePanel client={client} />}
+			{activePanel === "settings" && (
+				<MobileSettings
+					client={client}
+					currentLink={currentLink}
+					phase={phase}
+					onSwitchTo={onSwitchTo}
+					onLeave={onLeave}
+				/>
+			)}
+		</>
+	);
 	// Android back key: each layer registers its own close handler on the
 	// shared back stack (lib/back-stack). dispatchBack() walks from the
 	// topmost modal down; the first handler returning true consumes the
@@ -1118,29 +1145,11 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 						onStopSession={id => client.rpc("session.abort", { sessionId: id })}
 						mobile={mobile}
 					/>
-				) : activePanel !== null ? (
+				) : activePanel !== null && !innerScreen ? (
+					// Outer screen (one pane): a panel is a full page and the chat
+					// is not on screen while it is open.
 					<section className="sh-content" data-rail="false">
-						<div className="sh-panel">
-							{activePanel === "board" && <BoardPanel client={client} />}
-							{activePanel === "scheduled" && (
-								<ScheduledPanel client={client} cwd={sessionCwd} readOnly={readOnly} />
-							)}
-							{activePanel === "files" && (
-								<WorkspacePanel client={client} cwd={sessionCwd} readOnly={readOnly} />
-							)}
-							{activePanel === "marketplace" && <MarketplacePanel client={client} />}
-							{activePanel === "dock" && <CompatSlotHost slot="panel.tab.dock" className="sh-compat-panel" />}
-							{activePanel === "voice" && <VoicePanel client={client} />}
-							{activePanel === "settings" && (
-								<MobileSettings
-									client={client}
-									currentLink={currentLink}
-									phase={phase}
-									onSwitchTo={onSwitchTo}
-									onLeave={onLeave}
-								/>
-							)}
-						</div>
+						<div className="sh-panel">{renderActivePanel()}</div>
 					</section>
 				) : (
 					<section className="sh-content" data-rail={railOpen ? "true" : "false"}>
@@ -1152,28 +1161,43 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 						</div>
 					</section>
 				)}
-				{railOpen && !inWorkspace && activePanel === null && (
-					<>
-						<div
-							className="sh-rail-backdrop"
-							onClick={() => {
-								railAutoOwnedRef.current = false;
-								setRailOpen(false);
-							}}
-						/>
-						<aside className="sh-rail">
-							<AgentsRail client={client} selectedId={selectedId} onSelect={setSelectedId} />
-						</aside>
-					</>
-				)}
 			</main>
-			{!inWorkspace && activePanel === null && (
+			{/* Inner foldable screen: the chat above stays visible, and a panel
+			 * opens as a centred modal over it instead of replacing it. The
+			 * backdrop closes the panel, which is the same gesture the outer
+			 * screen's back control performs. */}
+			{innerScreen && !inWorkspace && activePanel !== null && (
+				<>
+					<div className="sh-panel-modal-backdrop" onClick={() => setActivePanel(null)} />
+					<div className="sh-panel-modal" role="dialog" aria-modal="true" aria-label={t("general.panels")}>
+						<div className="sh-panel-modal-body">{renderActivePanel()}</div>
+					</div>
+				</>
+			)}
+			{railOpen && !inWorkspace && activePanel === null && (
+				<>
+					<div
+						className="sh-rail-backdrop"
+						onClick={() => {
+							railAutoOwnedRef.current = false;
+							setRailOpen(false);
+						}}
+					/>
+					<aside className="sh-rail">
+						<AgentsRail client={client} selectedId={selectedId} onSelect={setSelectedId} />
+					</aside>
+				</>
+			)}
+			{/* The composer stays on the inner screen: the chat is still on screen
+			 * behind the panel modal, so hiding its input would leave a panel
+			 * floating over a conversation the person can no longer reply to. */}
+			{!inWorkspace && (activePanel === null || innerScreen) && (
 				<>
 					<CompatSlotHost slot="conversation.composer.dock" className="sh-compat-dock" />
 					<Composer client={client} draftScope={currentLink} />
 				</>
 			)}
-			{!inWorkspace && activePanel === null && <ApprovalCard client={client} />}
+			{!inWorkspace && (activePanel === null || innerScreen) && <ApprovalCard client={client} />}
 			{!inWorkspace && activePanel === null && <CompatSlotHost slot="statusbar" className="sh-compat-statusbar" />}
 			{drawerAgent && (
 				<>

@@ -10,6 +10,7 @@ import {
 	MessageSquare,
 	Package,
 	Palette,
+	PanelLeft,
 	PanelRight,
 	Settings,
 	SquarePen,
@@ -25,6 +26,7 @@ import type { SessionClient } from "../../lib/client";
 import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
 import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
+import { useFoldScreen } from "../../lib/use-fold-screen";
 import { useGuestSelector } from "../../lib/use-guest";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import type { BotManageIdentity } from "../bot-manage/BotManagePages";
@@ -147,6 +149,10 @@ export function HeaderBar({
 	// touch shell into a desktop. Mobile shells always use the grouped panel
 	// menu; only the remote browser keeps the flat wide toolbar.
 	const compactNav = narrow || mobile;
+	/** Inner foldable screen. The chat survives beside a panel there, so the
+	 *  left control folds the sidebar open/closed instead of leaving the
+	 *  workspace the way a one-pane phone's back control does. */
+	const innerScreen = mobile && useFoldScreen() === "inner";
 	const header = useGuestSelector(client, s => s.header);
 	const state = useGuestSelector(client, s => s.state);
 	const phase = useGuestSelector(client, s => s.phase);
@@ -336,15 +342,30 @@ export function HeaderBar({
 						<MessageSquare size={14} />
 					</button>
 				)}
-				{onBack && (
+				{innerScreen ? (
+					// Unfolded inner screen: the conversation and the workspace list
+					// share the screen, so the left control toggles the sidebar in
+					// place rather than navigating back to it.
 					<button
 						type="button"
-						className="sh-btn sh-btn-icon"
-						onClick={onBack}
-						title={t("settings.backWorkspace")}
+						className={railOpen ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+						onClick={onToggleRail}
+						title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
+						aria-expanded={railOpen}
 					>
-						<ArrowLeft size={14} />
+						<PanelLeft size={14} />
 					</button>
+				) : (
+					onBack && (
+						<button
+							type="button"
+							className="sh-btn sh-btn-icon"
+							onClick={onBack}
+							title={t("settings.backWorkspace")}
+						>
+							<ArrowLeft size={14} />
+						</button>
+					)
 				)}
 				{canSwitch ? (
 					<button
