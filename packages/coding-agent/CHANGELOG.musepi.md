@@ -10,6 +10,15 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **bot 会话保留提问卡，且不再把人卡在卡片后面**：bot 模式只去掉 goal、task、workflow 三个编码专用工具；提问工具是 bot 的问卷卡（选项、多选、自定义文本），和 DS-Bot 的 `ask_user` 一样要留着。bot 会话里它默认走「非阻塞」形态：卡片照样出现等人回答，但这次回合继续往下走，答案以后续回合送达；显式 `background: false` 仍然阻塞。
+  - EN: A bot session keeps the question card and is no longer parked behind it. Bot mode drops only `goal`, `task` and `workflow`; the question tool is the bot's questionnaire (options, multi-select, custom text), the same card DS-Bot's `ask_user` renders. In a bot session it defaults to the non-blocking shape: the card still appears for the person, but the turn keeps going and the answer arrives in a later turn. An explicit `background: false` still blocks.
+
+- **bot 的上下文压缩不再可见**：参考实现的这条通道压缩是静默的。压缩照常运行、从不关闭，但 bot 对话不显示「正在压缩上下文」的浮条与输入框状态行；工作台保留这两个标记。判定集中在一处（`showsCompactionMarks`），桌面、手机与访客端同一答案。
+  - EN: A bot's context compression is invisible. Compaction still runs and is never disabled, but a bot conversation shows neither the "compacting context" toast nor the composer status line; the workbench keeps both. One predicate (`showsCompactionMarks`) answers for the desktop, phone and guest.
+
+- **等待中的问答卡可以排队、折叠，并可直接用一句话回答**：一个会话可以同时挂着好几个问题，此前只显示第一个。现在每个属于当前会话的卡片都会出现，带「2 / 3」这样的位次；每张卡片可折叠成一行标题（问题、位次、箭头），点标题展开，不会再把对话盖住。发送一条普通消息即可回答单选/填空类问题（参考实现同样如此），多点选问卷仍由卡片逐题提交。已完成的问答工具卡在折叠行上直接显示「问题 · 所选答案」。
+  - EN: Waiting question cards queue, fold, and can be answered by typing. A session can park several questions at once, and only the first used to show. Every card for the current session now appears with a queue position ("2 / 3"); each folds to a one-line header (question, position, chevron) that expands on click, so a tall dialog no longer covers the transcript. Sending an ordinary message answers a single-select/text question (the reference clients do the same); a multi-question dialog is still submitted through its card. A settled ask card shows "question · chosen answer" on its folded line.
+
 - **设置按钮和输入框不再凹进去**：Pass 9 把共享的 `.gui-btn` / `.gui-input` 接到了官方 `--control-*` 配方上，而那套配方明确是凹陷填充加单向内描边，所以 Cancel、字段和选择器看起来像按进表面里。它们现在与会话空态输入框上方的建议 chip 使用同一套液态玻璃（`--glass-bg`、上下两条亮/暗边、悬停时抬起），主按钮（创建 / 确认）仍是主题强调色。搜索框等仍可使用 `--control-*`。
   - EN: Settings buttons and fields no longer look punched in. Pass 9 moved the shared `.gui-btn` / `.gui-input` onto the official `--control-*` recipe, which is explicitly a recessed fill and a one-sided inset rim, so Cancel, text fields and pickers read as wells. They now use the same liquid glass as the empty-state suggestion chips (`--glass-bg`, a top and bottom edge, a lift on hover). Primary actions (Create / Confirm) stay the theme accent. Search fields and similar controls may still use `--control-*`.
 
