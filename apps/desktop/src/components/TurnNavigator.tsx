@@ -240,6 +240,12 @@ export function TurnNavigator({
 	}, [computeActive]);
 
 	// Scroll-spy, rAF-throttled: a burst of scroll events collapses into one read.
+	// It also listens for DOM churn, not scroll alone (openchamber `scrollSpy`
+	// parity, which observes with `ResizeObserver` + `MutationObserver`): the
+	// transcript is virtualized, so rows mount and unmount as the window slides
+	// and the marker under the reading line can change WITHOUT a scroll event
+	// arriving afterwards. Watching scroll only left the highlight describing a
+	// window that no longer existed.
 	useEffect(() => {
 		const root = rootRef.current;
 		if (!root) return;
@@ -253,9 +259,17 @@ export function TurnNavigator({
 		};
 		root.addEventListener("scroll", onScroll, { passive: true });
 		window.addEventListener("resize", computeActive);
+		// Row mounts/unmounts and height changes (a widget reporting, a fold
+		// collapsing) move the reading line's marker without any scroll event.
+		const mutation = new MutationObserver(onScroll);
+		mutation.observe(root, { subtree: true, childList: true });
+		const resize = new ResizeObserver(onScroll);
+		resize.observe(root);
 		return () => {
 			root.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", computeActive);
+			mutation.disconnect();
+			resize.disconnect();
 			if (raf !== 0) cancelAnimationFrame(raf);
 		};
 	}, [computeActive, rootRef]);
