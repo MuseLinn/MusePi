@@ -53,7 +53,7 @@ namespace MusePiInstallerHost
         [STAThread]
         private static int Main(string[] args)
         {
-            Console.OutputEncoding = Encoding.UTF8;
+            AttachConsoleForDiagnostics();
             TryEnablePerMonitorDpi();
 
             HostOptions options = HostOptions.Parse(args);
@@ -105,6 +105,27 @@ namespace MusePiInstallerHost
                 // Older Windows: the manifest declaration still applies.
             }
         }
+
+        /// <summary>
+        /// The host is a GUI-subsystem executable so NSIS's visible `Exec` cannot
+        /// put a console window beside the wizard (closing that window would kill
+        /// the wizard). Diagnostic modes (--self-test, --smoke-test,
+        /// --auto-install) are run from a terminal, so attach to that terminal
+        /// when one exists; NSIS launches us with no parent console and this is
+        /// then a no-op.
+        /// </summary>
+        private static void AttachConsoleForDiagnostics()
+        {
+            try { AttachConsole(ATTACH_PARENT_PROCESS); }
+            catch (Exception) { }
+            try { Console.OutputEncoding = Encoding.UTF8; }
+            catch (Exception) { }
+        }
+
+        private const uint ATTACH_PARENT_PROCESS = 0xFFFFFFFF;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AttachConsole(uint processId);
 
         private static int RunAutoInstall(HostOptions options)
         {
@@ -785,7 +806,7 @@ namespace MusePiInstallerHost
         {
             try
             {
-                if (IsClientRunningUnder(target))
+                if (IsClientRunningUnder(target) && !RequestClientQuit(target))
                 {
                     throw new SetupBlockedException(
                         "clientRunning",
@@ -1275,6 +1296,59 @@ namespace MusePiInstallerHost
             File.Delete(probe);
         }
 
+        /// <summary>
+        /// Ask the client running from the install folder to quit, then wait for
+        /// it to exit. The request rides the application's own --quit-request
+        /// second-instance path, so the app runs its normal shutdown (active
+        /// sessions, owned daemon teardown) and nothing is force-killed.
+        ///
+        /// Returns true once no client runs under the target. A build that does
+        /// not understand the request is left untouched: the wait times out and
+        /// the caller shows the manual "close it, then retry" instruction.
+        /// </summary>
+        private bool RequestClientQuit(string target)
+        {
+            Post("{\"type\":\"progress\",\"phase\":\"closing\"}");
+            try
+            {
+                ProcessStartInfo start = new ProcessStartInfo();
+                start.FileName = Path.Combine(target, _options.AppExe);
+                start.Arguments = "--quit-request";
+                start.UseShellExecute = false;
+                start.CreateNoWindow = true;
+                using (Process process = Process.Start(start))
+                {
+                    // The second instance forwards the request through the
+                    // single-instance lock and exits; the primary stays alive
+                    // until its daemon teardown finishes, which the probe below
+                    // waits out.
+                }
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("[install] quit request failed: "
+                    + error.GetType().Name + ": " + error.Message);
+            }
+            return WaitForClientExit(delegate { return IsClientRunningUnder(target); }, 20000, 250);
+        }
+
+        /// <summary>
+        /// Poll a client probe until it reports that no client is left, or the
+        /// deadline passes. The probe and the clock are inputs so the self-test
+        /// can exercise both the exit and the timeout path without a running
+        /// application.
+        /// </summary>
+        internal static bool WaitForClientExit(Func<bool> probe, int timeoutMs, int pollMs)
+        {
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (true)
+            {
+                if (!probe()) return true;
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(pollMs > 0 ? pollMs : 1);
+            }
+        }
+
         internal static bool IsClientRunning()
         {
             Process[] processes = Process.GetProcessesByName("MusePi");
@@ -1334,6 +1408,16 @@ namespace MusePiInstallerHost
             catch (InvalidOperationException) { }
             EnsureClientNotRunning(retryProbe, "close before retry", "clientRunning");
             if (attempts != 2) throw new InvalidOperationException("retry probe did not run twice");
+
+            int samples = 0;
+            if (!WaitForClientExit(delegate { samples++; return samples < 3; }, 2000, 10))
+                throw new InvalidOperationException("a client that exits inside the window was reported still running");
+            if (samples != 3) throw new InvalidOperationException("the exit probe stopped early");
+
+            int timedSamples = 0;
+            if (WaitForClientExit(delegate { timedSamples++; return true; }, 50, 10))
+                throw new InvalidOperationException("a client that never exits passed the wait");
+            if (timedSamples == 0) throw new InvalidOperationException("the timeout probe never ran");
 
             if (ExitSuccess != 0 || ExitCancelled != 2 || ExitFailed != 3)
                 throw new InvalidOperationException("exit-code contract changed");

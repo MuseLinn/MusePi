@@ -22,8 +22,10 @@ bootstrap (InstallerBootstrap.cs)
        └─ .onInit / customInit（页面之前）
             HideWindow                        ← 安装器窗口从一开始就不可见
             解包宿主到 $PLUGINSDIR\installer-host
-            Exec 宿主（不等待）
-            ┌─ 宿主：语言 → 位置 → 校验（只检查目标目录里的 MusePi 进程）
+            Exec 宿主（不等待；GUI 子系统，不会带出控制台窗口）
+            ┌─ 宿主：语言 → 位置 → 校验（目标目录里的 MusePi 仍在运行时，先经
+            │        应用自己的 --quit-request 路径请求它优雅退出并等待；
+            │        超时仍回到"请先关闭再重试"，不强制结束）
             │        写 answers.ini（临时文件 + 重命名，原子出现）
             │        继续存活，显示"正在启动安装…"
             └─ NSIS 轮询 answers.ini（150ms，无超时：用户可能停在向导上）
@@ -99,7 +101,7 @@ bootstrap (InstallerBootstrap.cs)
 
 ## 验证
 
-0. **宿主自检**（`MusePiInstallerHost.exe --self-test`）：退出码契约、阶段解析，以及回滚谓词矩阵——`UninstallPointsInto`（带引号/裸路径/大小写/相邻目录 `MusePi2`/空值）与 `ShouldRemoveShortcut`（本次创建删、旧链接留、可用安装留），再真实创建一条指向临时目录的一次性卸载键，断言 `RemoveUninstallEntries` 只删它、不碰无关键。
+0. **宿主自检**（`MusePiInstallerHost.exe --self-test`）：退出码契约、阶段解析、运行中客户端的退出等待（退出与超时两条路径），以及回滚谓词矩阵——`UninstallPointsInto`（带引号/裸路径/大小写/相邻目录 `MusePi2`/空值）与 `ShouldRemoveShortcut`（本次创建删、旧链接留、可用安装留），再真实创建一条指向临时目录的一次性卸载键，断言 `RemoveUninstallEntries` 只删它、不碰无关键。
 1. **宿主 smoke**（`node apps/desktop/scripts/build-installer-host.mjs --smoke`）：WebView2 绑定、玻璃层、`#bar` 为 busy、无百分比、页面数 5、无横向滚动。PASS。
 2. **NSIS 编译门禁**（`python apps/desktop/scripts/check-installer-branding.py`）：位图、无 BOM、`build.nsis.include` 接线，外加静态契约——
    - `customInit` 内顺序必须是"等答案 → 应用答案 → SetSilent"，`HideWindow` 存在；

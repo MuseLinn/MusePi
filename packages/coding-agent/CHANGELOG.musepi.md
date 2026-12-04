@@ -8,6 +8,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **安装向导不再多开一个终端窗口，也不会因为 MusePi 正开着就卡在“重试”**：Windows 安装器宿主此前按控制台子系统编译，又由安装器用可见的 `Exec` 启动它为整个安装保活，于是每次交互式安装都会在旁边多一个空白命令行窗口（标题是临时目录路径），而且关掉它会连带结束安装向导。宿主现在编译为 GUI 子系统，只有 `--self-test` / `--smoke-test` 这类诊断模式才附加到父终端。安装时如果目标目录里的 MusePi 还在运行，向导会先通过应用自己的 `--quit-request` 路径请它正常退出并等待（显示“正在关闭运行中的 MusePi…”），超时才回到原来的“请先关闭所有窗口再重试”；安装器仍然不会强制结束应用。
+  - EN: The setup wizard no longer opens a spare terminal window, and it no longer stalls on "retry" merely because MusePi is still open. The Windows installer host was built as a console-subsystem executable and started with a visible `Exec` so it could stay alive for the whole install — so every interactive install put an empty command-line window beside the wizard (titled with its temp path), and closing that window also killed the wizard. The host is a GUI-subsystem executable now, and only diagnostic modes such as `--self-test` and `--smoke-test` attach to the parent console. When MusePi is still running from the target folder, the wizard first asks it to shut down through the app's own `--quit-request` path and waits (showing "Closing the running MusePi…"); only a timeout falls back to the previous "close all windows and retry", and setup still never force-closes your app.
+
 ### 改进
 
 - **bot 会话保留提问卡，且不再把人卡在卡片后面**：bot 模式只去掉 goal、task、workflow 三个编码专用工具；提问工具是 bot 的问卷卡（选项、多选、自定义文本），和 DS-Bot 的 `ask_user` 一样要留着。bot 会话里它默认走「非阻塞」形态：卡片照样出现等人回答，但这次回合继续往下走，答案以后续回合送达；显式 `background: false` 仍然阻塞。
