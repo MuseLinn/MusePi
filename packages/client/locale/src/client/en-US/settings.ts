@@ -6937,8 +6937,6 @@ export const settings = {
 		"Submit if the utterance ends with a word containing 'submit' (strips that word before submitting).",
 	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace":
 		"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace",
-	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)":
-		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)",
 	"Uses auth when configured; explicit selection falls back to anonymous search":
 		"Uses auth when configured; explicit selection falls back to anonymous search",
 	"Google Search grounding via Gemini (uses google-gemini-cli or google-antigravity OAuth)":

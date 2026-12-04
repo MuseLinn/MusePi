@@ -4411,10 +4411,8 @@ export const settings = {
 	"Every row stays visible while the agent works.": "智能体工作时每一行都可见",
 	"Exa Search Delay": "Exa 搜索延迟",
 	"Excluded Web Search Providers": "排除的网络搜索提供商",
-	"Experimental: render large historical tool results as dense PNG image(s) instead of text (vision models only). Saves tokens on accumulated read/search output.":
-		"Experimental: render large historical tool results as dense PNG image(s) instead of text (vision models only). Saves tokens on accumulated read/search output.",
-	"Experimental: render selected system prompt text as dense PNG image(s) and attach to the first user message (vision models only). Saves tokens; loses prompt caching for imaged text.":
-		"Experimental: render selected system prompt text as dense PNG image(s) and attach to the first user message (vision models only). Saves tokens; loses prompt caching for imaged text.",
+	"Experimental: render large historical tool results as dense PNG image(s) instead of text (vision models only). Saves tokens on accumulated read/search output.": "实验性：把较大的历史工具结果渲染成密集 PNG 图片而非文本（仅视觉模型）。可节省累积的读取/搜索输出所需 token。",
+	"Experimental: render selected system prompt text as dense PNG image(s) and attach to the first user message (vision models only). Saves tokens; loses prompt caching for imaged text.": "实验性：把选定的系统提示词文本渲染成密集 PNG 图片并附在首条用户消息上（仅视觉模型）。可节省 token，但会失去这部分文本的提示词缓存。",
 	"Expose the optional effort parameter on task spawns, allowing callers to override each subagent's thinking level":
 		"在 task 派生上暴露可选的 effort 参数，允许调用方覆盖各子代理的思考档位",
 	"Extra workspace directories added to every session as additional roots (multi-root workspace). Managed live via /add-dir and /remove-dir. Paths resolve relative to cwd; absolute paths recommended. The agent is told these roots exist and can read/grep/glob them.":
@@ -4678,8 +4676,7 @@ export const settings = {
 	"Mnemopi LLM Base URL": "Mnemopi LLM 基础 URL",
 	"Mnemopi LLM Mode": "Mnemopi LLM 模式",
 	"Mnemopi LLM Model": "Mnemopi LLM 模型",
-	"Mnemopi LLM for fact extraction + consolidation: online (the TINY role from /models, else smol/remote) by default, or a local on-device model":
-		"Mnemopi LLM for fact extraction + consolidation: online (the TINY role from /models, else smol/remote) by default, or a local on-device model",
+	"Mnemopi LLM for fact extraction + consolidation: online (the TINY role from /models, else smol/remote) by default, or a local on-device model": "Mnemopi 用于事实抽取与归并的 LLM：默认走在线模型（/models 里的 TINY 角色，否则 smol 或远端），也可用本地端侧模型",
 	"Mnemopi Polyphonic Recall": "Mnemopi 复调回忆",
 	"Mnemopi Proactive Linking": "Mnemopi 主动链接",
 	"Mnemopi Scoping": "Mnemopi 作用域",
@@ -4749,8 +4746,7 @@ export const settings = {
 		"只有当自然解封时间（已耗尽的 5h/周窗口中最近的一次重置）至少在这么多分钟之后才自动兑换（不为省一小段等待消耗稀缺额度）。调高（如 360）可忽略仅 5h 的封禁。",
 	"Only move loaded context-file instructions to images, when that saves tokens.":
 		"仅当确实节省 token 时才把上下文文件指令转为图片。",
-	"OpenAI Responses and Codex response verbosity (low, medium, or high)":
-		"OpenAI Responses and Codex response verbosity (low, medium, or high)",
+	"OpenAI Responses and Codex response verbosity (low, medium, or high)": "OpenAI Responses 与 Codex 的回复详细程度（低、中、高）",
 	"OpenCode Project Commands": "OpenCode 项目命令",
 	"OpenCode User Commands": "OpenCode 用户命令",
 	"OpenRouter Routing": "OpenRouter 路由",
@@ -4796,8 +4792,7 @@ export const settings = {
 	"Percent threshold for context maintenance; set to Default to use legacy reserve-based behavior":
 		"上下文维护的百分比阈值；设为「默认」时使用旧的预留式行为",
 	Personality: "性格",
-	"Picks a shape tuned for the current model, falling back to its provider family.":
-		"Picks a shape tuned for the current model, falling back to its provider family.",
+	"Picks a shape tuned for the current model, falling back to its provider family.": "挑选适合当前模型的形状，找不到时回退到其提供商系列。",
 	Pipe: "竖线",
 	"Plain unscii square cell with sentence-hue ink.": "纯 unscii 方形单元格，句子色调墨水。",
 	"Plan Mode": "计划模式",
@@ -4872,8 +4867,7 @@ export const settings = {
 	"Refresh generated session titles after todo init replans unless the title was set by the user":
 		"todo init 重新规划后刷新生成的会话标题（用户手动改过的不动）",
 	"Register skills as /skill:name commands": "将技能注册为 /skill:name 命令",
-	"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.":
-		"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.",
+	"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.": "安装源设为自定义时使用的注册表 URL。在下次安装插件时生效。",
 	"Reject edits anchored on lines a prior read/search never displayed in full":
 		"拒绝锚定在之前 read/search 从未完整显示过的行上的编辑",
 	"Relay URL": "中继 URL",
@@ -4905,8 +4899,7 @@ export const settings = {
 	"Reserve Policy": "预留策略",
 	Reset: "重置",
 	"Resize Scrollback": "重整历史滚动区",
-	"Resize large images to 2000x2000 max for better model compatibility":
-		"Resize large images to 2000x2000 max for better model compatibility",
+	"Resize large images to 2000x2000 max for better model compatibility": "把大图缩放到最大 2000x2000，以获得更好的模型兼容性",
 	"Retain completed conversation turns into local Mnemopi memory": "完成的对话回合写入本地 Mnemopi 记忆",
 	"Retain transcript every N turns and at session boundaries": "每 N 轮及会话边界保留转录",
 	"Retry Attempts": "重试次数",
@@ -5317,24 +5310,19 @@ export const settings = {
 	"Responses (/responses)": "Responses（/responses）",
 	"Anthropic Messages (/messages)": "Anthropic Messages（/messages）",
 	"Google Generative AI": "Google Generative AI",
-	"openai responses": "openai responses",
+	"openai responses": "OpenAI Responses",
 	"Auto-Learn": "自动学习",
 	"add instance": "添加实例",
 	"instance label": "实例名称",
-	"Share one language server per project across omp instances via the daemon broker (falls back to private servers when unavailable)":
-		"Share one language server per project across omp instances via the daemon broker (falls back to private servers when unavailable)",
+	"Share one language server per project across omp instances via the daemon broker (falls back to private servers when unavailable)": "通过 daemon 代理在同一项目的多个实例间共享一个语言服务器（不可用时回退为私有服务器）",
 	"Online (TINY role, else @smol)": "在线（TINY 角色，否则 @smol）",
-	"Use the online model: the TINY role from /models when set, otherwise @smol. No local model download or on-device inference.":
-		"Use the online model: the TINY role from /models when set, otherwise @smol. No local model download or on-device inference.",
+	"Use the online model: the TINY role from /models when set, otherwise @smol. No local model download or on-device inference.": "使用在线模型：设置了 /models 的 TINY 角色就用它，否则用 @smol。不下载本地模型，也不做端侧推理。",
 	"Qwen3 1.7B": "Qwen3 1.7B",
-	"Disabled for local inference: onnxruntime-node cannot run this ONNX export's RotaryEmbedding cache updates.":
-		"Disabled for local inference: onnxruntime-node cannot run this ONNX export's RotaryEmbedding cache updates.",
+	"Disabled for local inference: onnxruntime-node cannot run this ONNX export's RotaryEmbedding cache updates.": "该模型无法用于本地推理：onnxruntime-node 不能执行这个 ONNX 导出的 RotaryEmbedding 缓存更新。",
 	"Llama 3.2 3B": "Llama 3.2 3B",
-	"Larger Llama 3.2 option for local memory/classifier tasks; higher quality potential at higher disk/RAM/latency cost.":
-		"Larger Llama 3.2 option for local memory/classifier tasks; higher quality potential at higher disk/RAM/latency cost.",
+	"Larger Llama 3.2 option for local memory/classifier tasks; higher quality potential at higher disk/RAM/latency cost.": "本地记忆与分类任务可选的更大 Llama 3.2 模型；质量潜力更高，代价是磁盘、内存与延迟。",
 	"Gemma 3 1B": "Gemma 3 1B",
-	"Best consolidation/dedup; lighter footprint, but leaks small talk during extraction.":
-		"Best consolidation/dedup; lighter footprint, but leaks small talk during extraction.",
+	"Best consolidation/dedup; lighter footprint, but leaks small talk during extraction.": "归并与去重效果最好，占用更小，但抽取时会把闲聊也带进来。",
 	"Qwen2.5 1.5B": "Qwen2.5 1.5B",
 	"Best extraction granularity (atomic facts); weaker consolidation.": "抽取粒度最佳（原子事实）；合并较弱",
 	"LFM2 1.2B": "LFM2 1.2B",
@@ -5349,7 +5337,7 @@ export const settings = {
 	"show active sessions": "显示活跃会话",
 	"show archived": "显示归档",
 	"terminal only settings": "终端（TUI）显示选项",
-	"terminal only settings note": "terminal only settings note",
+	"terminal only settings note": "以下选项仅作用于终端界面（TUI）",
 	"tui only": "仅 TUI 生效",
 	"memory settings": "记忆",
 	"memory settings description": "记忆子系统设置（后端选择、自动学习、Mnemopi、Hindsight），与终端设置面板同源",
@@ -5409,7 +5397,7 @@ export const settings = {
 	"basic settings": "基础设置",
 	"tasks & subagents": "任务与子智能体",
 	"tasks & subagents settings": "任务模式、子智能体参数、隔离与命令/技能（与终端设置面板同源）",
-	"interaction settings description": "interaction settings description",
+	"interaction settings description": "输入、审批、通知与协作的行为",
 	"context settings description": "工作区上下文、压缩、TTSR 规则与实验项（与终端设置面板同源）",
 	"shell settings description": "Bash 与 Eval/运行时行为（与终端设置面板同源）",
 	"tools settings description": "可用工具、输出上限、执行与 MCP 发现（与终端设置面板同源）",
@@ -5551,8 +5539,7 @@ export const settings = {
 	"share this session live on the local network": "在局域网内实时共享当前会话，手机扫码即可加入。",
 	"open or create a session first to share it": "请先打开或新建一个会话，再开始共享。",
 	"public tunnel": "公网隧道",
-	"public tunnel — anyone with the link can join; stop sharing to close it":
-		"public tunnel — anyone with the link can join; stop sharing to close it",
+	"public tunnel — anyone with the link can join; stop sharing to close it": "公网隧道——拿到链接的人都能加入；停止分享即可关闭",
 	"use bot channel": "使用 Bot Channel",
 	"connect a chat bot for longer mobile access": "连接聊天 Bot，适合更长时间的移动端访问。",
 	"open this workspace from {name}": "从 {name} 打开这个工作区。",
@@ -5604,8 +5591,7 @@ export const settings = {
 	"menu popups, orb animation, splash pulse": "菜单弹出、动效头像、启动动画",
 	"sound effects": "音效",
 	"motion effects": "动效",
-	"tool needs a daemon backend — coming with the desktop release":
-		"tool needs a daemon backend — coming with the desktop release",
+	"tool needs a daemon backend — coming with the desktop release": "该工具需要 daemon 后端——将随桌面版提供",
 	"project notes": "项目笔记",
 	"git graph": "Git Graph",
 	"subject column": "描述",
@@ -5679,7 +5665,7 @@ export const settings = {
 	"theme preset solarized": "Solarized",
 	"theme preset vesper": "Vesper",
 	"theme mode": "配色主题配置",
-	"theme mode description": "theme mode description",
+	"theme mode description": "选择浅色、深色，或跟随系统",
 	"theme mode unified": "深浅统一",
 	"theme mode separate": "深浅分别",
 	"unified theme": "配色主题",
@@ -5747,7 +5733,7 @@ export const settings = {
 	"scheduled tasks desc": "管理定时任务：列表查看、日历按日期排布、看板按状态跟进。",
 	"scheduled new": "新建定时任务",
 	"task list": "任务列表",
-	"task calendar empty": "task calendar empty",
+	"task calendar empty": "暂无定时任务",
 	"scheduled editor": "定时任务",
 	"scheduled name": "名称",
 	"scheduled name placeholder": "任务名称，如：每日财经简报",
@@ -5968,7 +5954,7 @@ export const settings = {
 	"view and sort": "查看和排序",
 	"dot matrix background": "点阵品牌背景",
 	"agent avatar style": "Agent 头像样式",
-	"agent avatar style description": "agent avatar style description",
+	"agent avatar style description": "智能体头像的外观风格",
 	"avatar orbs": "光球",
 	"avatar pet": "桌宠小球",
 	"avatar hex": "六边形",
@@ -5976,7 +5962,7 @@ export const settings = {
 	"avatar punk": "像素朋克",
 	"avatar aora": "Aora（实验）",
 	"pixel face": "像素脸",
-	"pixel face description": "pixel face description",
+	"pixel face description": "像素风头像",
 	"change face": "换一个",
 	"face seed": "种子",
 	"user avatar source": "用户头像来源",
@@ -6105,8 +6091,7 @@ export const settings = {
 	"widget source": "组件源码",
 	"maximize panel": "最大化面板",
 	"watch the agent's browser live": "实时查看 agent 的浏览器操作",
-	"with the managed browser on, pages the agent opens show up in the side panel and share its login state":
-		"with the managed browser on, pages the agent opens show up in the side panel and share its login state",
+	"with the managed browser on, pages the agent opens show up in the side panel and share its login state": "开启托管浏览器后，智能体打开的页面会出现在侧栏，并共用你的登录状态",
 	"enable & watch": "启用并查看",
 	"don't ask again": "不再提示",
 	"restore panel": "还原面板",
@@ -6315,8 +6300,7 @@ export const settings = {
 	"invalid or expired pair code": "配对码无效或已过期",
 	"invalid pair response": "配对响应无效",
 	"cannot reach the computer — same Wi-Fi?": "无法连接电脑 — 是否在同一 Wi-Fi？",
-	"no address shown? share with a public tunnel and scan the link instead":
-		"no address shown? share with a public tunnel and scan the link instead",
+	"no address shown? share with a public tunnel and scan the link instead": "没有显示地址？改用公网隧道分享，再扫描链接",
 	"offline — showing cached content, connecting needs a network": "离线 — 已显示缓存内容，连接需要网络",
 	"no channels configured": "尚未配置渠道",
 	"configure channel": "配置渠道凭据",
@@ -6393,8 +6377,8 @@ export const settings = {
 	"onboarding branch personalize": "个性化",
 	"onboarding branch features": "功能速览",
 	"onboarding branch design": "设计模式（新）",
-	"onboarding branch design body": "onboarding branch design body",
-	"onboarding branch design entries": "onboarding branch design entries",
+	"onboarding branch design body": "从几个方向里挑一个，让它用你的真实设计系统做出可用的页面。",
+	"onboarding branch design entries": "界面方向、组件库、视觉风格",
 	"onboarding title1": "选择语言",
 	"onboarding title2": "外观与主题",
 	"onboarding title3": "会话管理",
@@ -6448,7 +6432,7 @@ export const settings = {
 	"host name": "主机名",
 	"host address": "主机地址",
 	"ssh key path": "SSH 密钥路径",
-	"sshfs missing hint": "sshfs missing hint",
+	"sshfs missing hint": "未安装 sshfs，无法挂载远程目录",
 	"no saved hosts": "还没有保存的主机——先添加一个（或使用 omp ssh add）。",
 	"connect failed": "连接失败",
 	"not connected": "未连接",
@@ -6509,7 +6493,7 @@ export const settings = {
 	"progress updates": "进展更新",
 	"progress updates description": "让 agent 在执行过程中于对话里发布进展更新；仅对之后新建的会话生效",
 	"typing effect": "流式输出动效",
-	"typing effect description": "typing effect description",
+	"typing effect description": "回复出现时的逐字显示效果",
 	"typing effect typewriter": "打字机",
 	"typing effect burst": "烟花",
 	"typing effect shimmer": "流光",
@@ -6574,8 +6558,7 @@ export const settings = {
 	"pet accessory note": "音符",
 	"pet accessory headphones": "耳机",
 	"import svg": "导入 SVG",
-	"Render Mermaid fenced code blocks as ASCII diagrams (TUI). The desktop transcript renders mermaid blocks as SVG via its own chart preference.":
-		"Render Mermaid fenced code blocks as ASCII diagrams (TUI). The desktop transcript renders mermaid blocks as SVG via its own chart preference.",
+	"Render Mermaid fenced code blocks as ASCII diagrams (TUI). The desktop transcript renders mermaid blocks as SVG via its own chart preference.": "把 Mermaid 代码块渲染成 ASCII 图（TUI）。桌面端的对话记录会按自己的图表偏好渲染成 SVG。",
 	"Auto-detect per prompt": "按提示自动检测",
 	"no-tools": "无工具",
 	"user-only": "仅用户",
@@ -6612,83 +6595,54 @@ export const settings = {
 	"WebNN GPU device": "WebNN GPU 设备",
 	"WebNN CPU device": "WebNN CPU 设备",
 	"WebNN NPU device": "WebNN NPU 设备",
-	"Classify prompt difficulty online with the TINY role model (set one in /models) or @smol; no local download or on-device inference.":
-		"Classify prompt difficulty online with the TINY role model (set one in /models) or @smol; no local download or on-device inference.",
-	"Whisper base, multilingual. Smallest + fastest; lowest accuracy. Best for low-resource machines.":
-		"Whisper base, multilingual. Smallest + fastest; lowest accuracy. Best for low-resource machines.",
-	"Whisper small, multilingual. More accurate than Fast, still light on CPU/RAM.":
-		"Whisper small, multilingual. More accurate than Fast, still light on CPU/RAM.",
-	"Whisper large-v3-turbo, 99 languages. Widest language coverage; large download, slower.":
-		"Whisper large-v3-turbo, 99 languages. Widest language coverage; large download, slower.",
-	"NVIDIA Parakeet TDT 0.6B v3, 25 languages. Open ASR Leaderboard leader — best accuracy and far fastest decoding. Default.":
-		"NVIDIA Parakeet TDT 0.6B v3, 25 languages. Open ASR Leaderboard leader — best accuracy and far fastest decoding. Default.",
+	"Classify prompt difficulty online with the TINY role model (set one in /models) or @smol; no local download or on-device inference.": "在线用 TINY 角色模型（在 /models 里设置）或 @smol 判断提示词难度；不下载本地模型，也不做端侧推理。",
+	"Whisper base, multilingual. Smallest + fastest; lowest accuracy. Best for low-resource machines.": "Whisper base，多语言。体积最小、速度最快，准确率最低。适合低配置机器。",
+	"Whisper small, multilingual. More accurate than Fast, still light on CPU/RAM.": "Whisper small，多语言。比「快速」更准，CPU 与内存占用仍然很轻。",
+	"Whisper large-v3-turbo, 99 languages. Widest language coverage; large download, slower.": "Whisper large-v3-turbo，支持 99 种语言。语言覆盖最广；下载体积大、速度较慢。",
+	"NVIDIA Parakeet TDT 0.6B v3, 25 languages. Open ASR Leaderboard leader — best accuracy and far fastest decoding. Default.": "NVIDIA Parakeet TDT 0.6B v3，支持 25 种语言。Open ASR 榜单第一——准确率最高、解码速度远超其他。默认选择。",
 	"Never automatically submit; insert dictation and remain in editor.": "绝不自动提交；插入听写文本并停留在编辑器中。",
-	"Submit on release if the utterance has 2+ words to avoid accidental sends.":
-		"Submit on release if the utterance has 2+ words to avoid accidental sends.",
-	"Submit on release if the utterance ends with sentence-terminal punctuation (. ? ! etc.).":
-		"Submit on release if the utterance ends with sentence-terminal punctuation (. ? ! etc.).",
-	"Submit if the utterance ends with a word containing 'submit' (strips that word before submitting).":
-		"Submit if the utterance ends with a word containing 'submit' (strips that word before submitting).",
-	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace":
-		"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace",
+	"Submit on release if the utterance has 2+ words to avoid accidental sends.": "松开时若说到 2 个词以上就提交，避免误发。",
+	"Submit on release if the utterance ends with sentence-terminal punctuation (. ? ! etc.).": "松开时若以句末标点（. ? ! 等）结尾就提交。",
+	"Submit if the utterance ends with a word containing 'submit' (strips that word before submitting).": "若结尾的词包含「submit/提交」就提交（提交前会把该词去掉）。",
+	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace": "启用 MusePi 原生的安全扫描规划、执行以及只读的 security:// 资源命名空间",
 	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds":
 		"每种提供商搜索通道在 web_search 换到下一个回退前的硬超时（秒）",
-	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)":
-		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)",
-	"Uses auth when configured; explicit selection falls back to anonymous search":
-		"Uses auth when configured; explicit selection falls back to anonymous search",
-	"Google Search grounding via Gemini (uses google-gemini-cli or google-antigravity OAuth)":
-		"Google Search grounding via Gemini (uses google-gemini-cli or google-antigravity OAuth)",
-	"Claude's native web_search tool (uses Anthropic OAuth or ANTHROPIC_API_KEY)":
-		"Claude's native web_search tool (uses Anthropic OAuth or ANTHROPIC_API_KEY)",
-	"OpenAI's native web_search (uses ChatGPT OAuth via /login openai-codex)":
-		"OpenAI's native web_search (uses ChatGPT OAuth via /login openai-codex)",
-	"Grok web search via xAI Responses API (uses SuperGrok/X Premium+ OAuth via /login xai-oauth, or XAI_API_KEY)":
-		"Grok web search via xAI Responses API (uses SuperGrok/X Premium+ OAuth via /login xai-oauth, or XAI_API_KEY)",
+	"Uses auth when configured; explicit selection falls back to anonymous search": "已配置时使用认证；显式选择时回退为匿名搜索",
+	"Google Search grounding via Gemini (uses google-gemini-cli or google-antigravity OAuth)": "经 Gemini 的 Google 搜索接地（使用 google-gemini-cli 或 google-antigravity 的 OAuth）",
+	"Claude's native web_search tool (uses Anthropic OAuth or ANTHROPIC_API_KEY)": "Claude 原生 web_search 工具（使用 Anthropic OAuth 或 ANTHROPIC_API_KEY）",
+	"OpenAI's native web_search (uses ChatGPT OAuth via /login openai-codex)": "OpenAI 原生 web_search（经 /login openai-codex 使用 ChatGPT OAuth）",
+	"Grok web search via xAI Responses API (uses SuperGrok/X Premium+ OAuth via /login xai-oauth, or XAI_API_KEY)": "经 xAI Responses API 的 Grok 网页搜索（用 /login xai-oauth 的 SuperGrok/X Premium+ OAuth，或 XAI_API_KEY）",
 	"Calls Z.AI webSearchPrime MCP": "调用 Z.AI webSearchPrime MCP",
-	"API via /login exa or EXA_API_KEY; explicit keyless fallback via MCP":
-		"API via /login exa or EXA_API_KEY; explicit keyless fallback via MCP",
+	"API via /login exa or EXA_API_KEY; explicit keyless fallback via MCP": "经 /login exa 或 EXA_API_KEY 使用 API；显式选择时回退为 MCP 的无密钥模式",
 	"Requires TINYFISH_API_KEY": "需要 TINYFISH_API_KEY",
 	"Requires JINA_API_KEY": "需要 JINA_API_KEY",
 	"Requires KAGI_API_KEY and Kagi Search API beta access": "需要 KAGI_API_KEY 与 Kagi Search API 测试版权限",
 	"Requires TAVILY_API_KEY": "需要 TAVILY_API_KEY",
-	"Uses Firecrawl API when FIRECRAWL_API_KEY is set; falls back to keyless mode":
-		"Uses Firecrawl API when FIRECRAWL_API_KEY is set; falls back to keyless mode",
+	"Uses Firecrawl API when FIRECRAWL_API_KEY is set; falls back to keyless mode": "设置了 FIRECRAWL_API_KEY 时使用 Firecrawl API；否则回退为无密钥模式",
 	"Requires BRAVE_API_KEY": "需要 BRAVE_API_KEY",
-	"Kimi Code search (requires a Kimi Code Console key via KIMI_SEARCH_API_KEY/MOONSHOT_SEARCH_API_KEY or /login kimi-code; not MOONSHOT_API_KEY)":
-		"Kimi Code search (requires a Kimi Code Console key via KIMI_SEARCH_API_KEY/MOONSHOT_SEARCH_API_KEY or /login kimi-code; not MOONSHOT_API_KEY)",
+	"Kimi Code search (requires a Kimi Code Console key via KIMI_SEARCH_API_KEY/MOONSHOT_SEARCH_API_KEY or /login kimi-code; not MOONSHOT_API_KEY)": "Kimi Code 搜索（需要 Kimi Code 控制台密钥：KIMI_SEARCH_API_KEY/MOONSHOT_SEARCH_API_KEY 或 /login kimi-code；不是 MOONSHOT_API_KEY）",
 	"Requires SYNTHETIC_API_KEY": "需要 SYNTHETIC_API_KEY",
 	"Requires SEARXNG_ENDPOINT or searxng.endpoint": "需要 SEARXNG_ENDPOINT 或 searxng.endpoint",
-	"Credential-free scrape of Startpage (Google-backed) results; may be bot-challenged":
-		"Credential-free scrape of Startpage (Google-backed) results; may be bot-challenged",
-	"Credential-free best-effort fallback; may be bot-challenged on datacenter/shared-egress IPs":
-		"Credential-free best-effort fallback; may be bot-challenged on datacenter/shared-egress IPs",
-	"Credential-free browser-backed scrape of Ecosia (Google-backed) results":
-		"Credential-free browser-backed scrape of Ecosia (Google-backed) results",
-	"Credential-free browser-backed fallback; slower and may be bot-challenged":
-		"Credential-free browser-backed fallback; slower and may be bot-challenged",
+	"Credential-free scrape of Startpage (Google-backed) results; may be bot-challenged": "免凭证抓取 Startpage（Google 结果）；可能遭遇反爬验证",
+	"Credential-free best-effort fallback; may be bot-challenged on datacenter/shared-egress IPs": "免凭证的尽力回退方案；在机房或共享出口 IP 上可能遭遇反爬验证",
+	"Credential-free browser-backed scrape of Ecosia (Google-backed) results": "免凭证、借浏览器抓取 Ecosia（Google 结果）",
+	"Credential-free browser-backed fallback; slower and may be bot-challenged": "免凭证的浏览器回退方案；较慢，且可能遭遇反爬验证",
 	"Credential-free browser-backed scrape of Mojeek's independent index": "无凭证浏览器抓取 Mojeek 独立索引",
-	"Queries every credential-free engine in parallel and consolidates deduplicated results":
-		"Queries every credential-free engine in parallel and consolidates deduplicated results",
+	"Queries every credential-free engine in parallel and consolidates deduplicated results": "并行查询所有免凭证引擎并合并去重结果",
 	"Requires AGNES_API_KEY": "需要 AGNES_API_KEY",
 	"Requires AGNES_GLOBAL_API_KEY": "需要 AGNES_GLOBAL_API_KEY",
-	"OPENAI_API_KEY (gpt-image-2) or active GPT model; falls back to a connected Codex subscription":
-		"OPENAI_API_KEY (gpt-image-2) or active GPT model; falls back to a connected Codex subscription",
+	"OPENAI_API_KEY (gpt-image-2) or active GPT model; falls back to a connected Codex subscription": "使用 OPENAI_API_KEY（gpt-image-2）或当前 GPT 模型；否则回退到已连接的 Codex 订阅",
 	"Uses a connected Codex / ChatGPT subscription — no OPENAI_API_KEY needed":
 		"Uses a connected Codex / ChatGPT subscription — no OPENAI_API_KEY needed",
 	"Requires google-antigravity OAuth": "需要 google-antigravity OAuth",
 	"Requires xAI Grok OAuth or XAI_API_KEY": "需要 xAI Grok OAuth 或 XAI_API_KEY",
 	"Requires GEMINI_API_KEY": "需要 GEMINI_API_KEY",
 	"Requires OPENROUTER_API_KEY": "需要 OPENROUTER_API_KEY",
-	"Kokoro-82M neural TTS — SoTA on-device quality, multi-voice, fully local":
-		"Kokoro-82M neural TTS — SoTA on-device quality, multi-voice, fully local",
-	"Online title generation: the TINY model role (set one in /models) when assigned, otherwise the online fallback (commit role, then @smol). No local download or on-device inference.":
-		"Online title generation: the TINY model role (set one in /models) when assigned, otherwise the online fallback (commit role, then @smol). No local download or on-device inference.",
-	"Recommended local model; best speed/quality balance, about 212 MB cached.":
-		"Recommended local model; best speed/quality balance, about 212 MB cached.",
+	"Kokoro-82M neural TTS — SoTA on-device quality, multi-voice, fully local": "Kokoro-82M 神经 TTS——端侧最佳音质，多音色，完全本地",
+	"Online title generation: the TINY model role (set one in /models) when assigned, otherwise the online fallback (commit role, then @smol). No local download or on-device inference.": "在线生成标题：分配了 TINY 角色（在 /models 里设置）就用它，否则走在线回退（先用 commit 角色，再用 @smol）。不下载本地模型，也不做端侧推理。",
+	"Recommended local model; best speed/quality balance, about 212 MB cached.": "推荐的本地模型；速度与质量最平衡，缓存约 212 MB。",
 	"Most robust local option; slower first load, about 500 MB cached.": "最稳的本地选项；首次加载较慢，缓存约 500 MB。",
-	"Smallest viable local option; lower quality, lowest cache footprint.":
-		"Smallest viable local option; lower quality, lowest cache footprint.",
+	"Smallest viable local option; lower quality, lowest cache footprint.": "可用的最小本地选项；质量较低，缓存占用最小。",
 	"Balanced local fallback; moderate quality and cache footprint.": "均衡的本地回退；质量与缓存占用适中。",
 	"Highest-quality local option; larger and slower than LFM2 350M.": "最高质量本地选项；比 LFM2 350M 更大更慢。",
 	"plugin install title": "安装插件",
@@ -6733,11 +6687,9 @@ export const settings = {
 	"6x6 dense, sentence hues": "6x6 密集，句子色调",
 	"700K tokens": "700K token",
 	"800K tokens": "800K token",
-	"8x13 glyphs on an 11x16 cell — extra letter spacing so characters don't merge. Default for Anthropic.":
-		"8x13 glyphs on an 11x16 cell — extra letter spacing so characters don't merge. Default for Anthropic.",
+	"8x13 glyphs on an 11x16 cell — extra letter spacing so characters don't merge. Default for Anthropic.": "8x13 字形放在 11x16 字格里——加大字距，让字符不粘连。Anthropic 的默认。",
 	"8x13 glyphs on an 8x16 cell (extra leading), black ink.": "8x13 字形，8x16 单元格（额外行距），黑色墨水。",
-	"8x13 glyphs on an 8x22 cell — extra line spacing so rows don't crowd. Default for OpenAI/Google.":
-		"8x13 glyphs on an 8x22 cell — extra line spacing so rows don't crowd. Default for OpenAI/Google.",
+	"8x13 glyphs on an 8x22 cell — extra line spacing so rows don't crowd. Default for OpenAI/Google.": "8x13 字形放在 8x22 字格里——加大行距，让行与行不拥挤。OpenAI/Google 的默认。",
 	"8x13 on 11px advance (tracking), black": "8x13 11px 字距，黑色",
 	"8x13 on 16px pitch, black": "8x13 16px 间距，黑色",
 	"8x13 on 22px pitch (leading), black": "8x13 22px 行距，黑色",
@@ -6749,25 +6701,17 @@ export const settings = {
 	"900K tokens": "900K token",
 	"Advisor for Subagents": "子代理顾问",
 	"Also enable the advisor on spawned task/eval subagents.": "也在生成的任务/eval 子代理上启用顾问。",
-	"Archive history onto dense bitmap images the model reads back; no LLM call":
-		"Archive history onto dense bitmap images the model reads back; no LLM call",
-	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write. Per-agent overrides (task.agentPrewalk, toggled with P in /agents) and user agent `prewalk` frontmatter apply regardless of this toggle.":
-		"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write. Per-agent overrides (task.agentPrewalk, toggled with P in /agents) and user agent `prewalk` frontmatter apply regardless of this toggle.",
+	"Archive history onto dense bitmap images the model reads back; no LLM call": "把历史归档成密集位图，由模型读回；不调用 LLM",
+	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write. Per-agent overrides (task.agentPrewalk, toggled with P in /agents) and user agent `prewalk` frontmatter apply regardless of this toggle.": "为内置的通用 `task` 子代理启用预走：它以解析后的模型起步、规划并开始实现，在第一次编辑/写入时移交给 smol 角色。按代理的覆盖（task.agentPrewalk，在 /agents 中用 P 切换）与用户代理的 prewalk frontmatter 不受此开关影响。",
 	"Available Tools": "可用工具",
 	"Balanced (Whisper small)": "均衡（Whisper small）",
-	"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `omp worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MusePi_WORKTREE_DIR env var overrides this.":
-		"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `omp worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MusePi_WORKTREE_DIR env var overrides this.",
-	"Choose in-place context-full maintenance, auto-handoff, surgical shake (drop heavy content), snapcompact (archive history as dense images), or disable auto maintenance (off)":
-		"Choose in-place context-full maintenance, auto-handoff, surgical shake (drop heavy content), snapcompact (archive history as dense images), or disable auto maintenance (off)",
-	"Classifier for unexpected-stop detection: online (the TINY role from /models, else smol) by default, or a local on-device model.":
-		"Classifier for unexpected-stop detection: online (the TINY role from /models, else smol) by default, or a local on-device model.",
-	"Collapse pre-compaction history behind the summary divider on the live transcript; disable to keep the full transcript inline with dividers at each compaction point":
-		"Collapse pre-compaction history behind the summary divider on the live transcript; disable to keep the full transcript inline with dividers at each compaction point",
+	"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `omp worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MusePi_WORKTREE_DIR env var overrides this.": "智能体管理的 worktree 根目录——任务隔离副本、`github` PR 检出以及 `omp worktree` 清理都放在这里。未设置时用 ~/.musepi/wt。必须是绝对路径或以 ~ 开头；相对路径会被忽略。环境变量 MusePi_WORKTREE_DIR 优先于此设置。",
+	"Choose in-place context-full maintenance, auto-handoff, surgical shake (drop heavy content), snapcompact (archive history as dense images), or disable auto maintenance (off)": "选择就地满上下文维护、自动交接、精准裁剪（丢弃重内容）、snapcompact（把历史归档成密集图片），或关闭自动维护（off）",
+	"Classifier for unexpected-stop detection: online (the TINY role from /models, else smol) by default, or a local on-device model.": "异常停止检测所用的分类器：默认在线（/models 里的 TINY 角色，否则 smol），也可用本地端侧模型。",
+	"Collapse pre-compaction history behind the summary divider on the live transcript; disable to keep the full transcript inline with dividers at each compaction point": "在实时对话记录中把压缩前的历史折叠到摘要分隔线之后；关闭则在每个压缩点保留完整记录并加分隔线",
 	"Task Card Style": "任务卡样式",
-	"Task/swarm card render style: MusePi Swarm shows the member grid (TUI braille progress bars / GUI floating avatar grid); MusePi original (Classic) keeps only the native tool-call card":
-		"Task/swarm card render style: MusePi Swarm shows the member grid (TUI braille progress bars / GUI floating avatar grid); MusePi original (Classic) keeps only the native tool-call card",
-	"Member grid: per-agent braille progress bars (TUI) and avatar+progress floating card (GUI)":
-		"Member grid: per-agent braille progress bars (TUI) and avatar+progress floating card (GUI)",
+	"Task/swarm card render style: MusePi Swarm shows the member grid (TUI braille progress bars / GUI floating avatar grid); MusePi original (Classic) keeps only the native tool-call card": "任务与集群卡片的渲染风格：MusePi Swarm 显示成员网格（TUI 为盲文进度条，GUI 为浮动头像网格）；MusePi 原版（经典）只保留原生工具调用卡",
+	"Member grid: per-agent braille progress bars (TUI) and avatar+progress floating card (GUI)": "成员网格：每个智能体一条盲文进度条（TUI），以及头像加进度的浮动卡（GUI）",
 	"Plain tool-call card only — no swarm member grid": "仅普通工具调用卡，无 swarm 成员网格",
 	"MusePi Swarm": "MusePi Swarm",
 	"MusePi original (Classic)": "MusePi 原版 (Classic)",
@@ -6805,7 +6749,7 @@ export const settings = {
 	"debug raw sse desc": "显示实时的 provider SSE 帧",
 	"debug remote debugger": "启动:JS 远程调试器",
 	"debug remote debugger desc": "暴露 JavaScriptCore inspector socket(实验性)",
-	"debug remote inspector note": "debug remote inspector note",
+	"debug remote inspector note": "远程调试检查器的说明",
 	"debug samples": "{count} 个样本",
 	"debug stop profiling": "停止分析",
 	"debug system info": "查看:系统信息",
@@ -6822,30 +6766,23 @@ export const settings = {
 	"debug work profile desc": "最近 30 秒的火焰图",
 	"Deep reasoning (~16k tokens)": "深度推理（~16k token）",
 	"Detect unexpected stops": "检测意外停止",
-	"Disable automatic context maintenance (same behavior as Auto-compact off)":
-		"Disable automatic context maintenance (same behavior as Auto-compact off)",
+	"Disable automatic context maintenance (same behavior as Auto-compact off)": "关闭自动上下文维护（与关闭自动压缩行为相同）",
 	"Discovery & MCP": "发现与 MCP",
 	"Doc 8on16, sentence hues": "Doc 8on16，句子色调",
 	"Doc 8on16, sentence hues + dimmed stopwords": "Doc 8on16，句子色调 + 停用词淡化",
-	"Drop heavy content (tool results + large blocks) in place; recover via artifact":
-		"Drop heavy content (tool results + large blocks) in place; recover via artifact",
+	"Drop heavy content (tool results + large blocks) in place; recover via artifact": "就地丢弃重内容（工具结果与大块内容）；可通过 artifact 恢复",
 	"Eval & Runtimes": "执行与运行时",
 	"Fast (Whisper base)": "快速（Whisper base）",
-	"Fixed token limit for context maintenance; overrides percentage if set":
-		"Fixed token limit for context maintenance; overrides percentage if set",
+	"Fixed token limit for context maintenance; overrides percentage if set": "上下文维护的固定 token 上限；设置后覆盖百分比阈值",
 	"Generate handoff and continue in a new session": "生成交接并在新会话中继续",
 	"Grep & Browser": "搜索与浏览器",
-	"Kokoro voice used by the local TTS backend (American/British, female/male)":
-		"Kokoro voice used by the local TTS backend (American/British, female/male)",
+	"Kokoro voice used by the local TTS backend (American/British, female/male)": "本地 TTS 后端使用的 Kokoro 音色（美式/英式，女声/男声）",
 	"Light reasoning (~2k tokens)": "轻度推理（~2k token）",
-	"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.":
-		"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.",
-	"Maximum timeout in seconds the agent can set for any tool (0 = no limit)":
-		"Maximum timeout in seconds the agent can set for any tool (0 = no limit)",
+	"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.": "本地端侧语音模型。Parakeet TDT v3（sherpa-onnx）是默认的 SoTA 选择；Whisper base/small/large-v3-turbo 各档（transformers.js）用体积换取多语言覆盖。首次使用时下载。",
+	"Maximum timeout in seconds the agent can set for any tool (0 = no limit)": "智能体可为任何工具设置的最长超时（秒，0 表示不限制）",
 	"Moderate reasoning (~8k tokens)": "中等推理（~8k token）",
 	"On-device neural TTS (Kokoro-82M); output is WAV/PCM16": "设备端神经 TTS（Kokoro-82M）；输出为 WAV/PCM16",
-	"On-device neural TTS model (Kokoro-82M) used by the local TTS backend":
-		"On-device neural TTS model (Kokoro-82M) used by the local TTS backend",
+	"On-device neural TTS model (Kokoro-82M) used by the local TTS backend": "本地 TTS 后端使用的端侧神经 TTS 模型（Kokoro-82M）",
 	"Original X.org 5x8 glyphs on the 2576px frame, black ink.": "原始 X.org 5x8 字形，2576px 框架，黑色墨水。",
 	"Output Limits": "输出限制",
 	"Parakeet TDT v3 (SoTA)": "Parakeet TDT v3（SoTA）",
@@ -6874,22 +6811,17 @@ export const settings = {
 	"Status Line": "状态栏",
 	"Summarize in-place and keep the current session": "原地摘要并保持当前会话",
 	"Turbo (Whisper large-v3)": "高速（Whisper large-v3）",
-	"Two word-wrapped newspaper columns of 8x13 glyphs on a 16px pitch, black ink.":
-		"Two word-wrapped newspaper columns of 8x13 glyphs on a 16px pitch, black ink.",
-	"unscii square cell, black ink, every line printed twice with the copy on a pale highlight band.":
-		"unscii square cell, black ink, every line printed twice with the copy on a pale highlight band.",
-	"unscii squeezed to 6x6 — densest readable cell, fewest frames — in black ink.":
-		"unscii squeezed to 6x6 — densest readable cell, fewest frames — in black ink.",
-	"Use a small model to detect when the assistant says it will continue but stops without tool calls; automatically prompt it to continue.":
-		"Use a small model to detect when the assistant says it will continue but stops without tool calls; automatically prompt it to continue.",
-	"Use remote compaction endpoints when available instead of local summarization":
-		"Use remote compaction endpoints when available instead of local summarization",
+	"Two word-wrapped newspaper columns of 8x13 glyphs on a 16px pitch, black ink.": "两栏自动换行的报纸式排版，8x13 字形、16px 行距、黑墨。",
+	"unscii square cell, black ink, every line printed twice with the copy on a pale highlight band.": "unscii 方形字格，黑墨，每行打印两遍，副本落在浅色高亮带上。",
+	"unscii squeezed to 6x6 — densest readable cell, fewest frames — in black ink.": "unscii 压缩到 6x6——最密集但仍可读的字格、最少的帧数——黑墨。",
+	"Use a small model to detect when the assistant says it will continue but stops without tool calls; automatically prompt it to continue.": "用小模型检测助手声称会继续、却在没有工具调用的情况下停下的情况；并自动提示它继续。",
+	"Use remote compaction endpoints when available instead of local summarization": "有可用远程压缩端点时使用远程压缩，而不是本地摘要",
 	"Very brief reasoning (~1k tokens)": "极简推理（~1k token）",
 	"When I Say Submit": '说"提交"时触发',
 	"X.org 6x12 glyphs, black ink, function words dimmed gray.": "X.org 6x12 字形，黑色墨水，功能词淡灰色。",
 	"X.org 8x13 glyphs, black ink.": "X.org 8x13 字形，黑色墨水。",
 	"modes title": "预设",
-	"modes description": "modes description",
+	"modes description": "计划模式与目标模式的启用方式",
 	"modes empty": "暂无预设。",
 	"modes based on": "基于",
 	"modes validate": "校验",
@@ -7001,7 +6933,7 @@ export const settings = {
 	"launch at login": "开机启动",
 	"launch at login description": "登录时自动启动 MusePi 后台守护进程（无需打开应用即可保持后台功能可用）",
 	"image & video generation": "图像与视频生成",
-	"image & video gen subtitle": "image & video gen subtitle",
+	"image & video gen subtitle": "文生图与视频生成",
 	"image generation providers": "图像生成供应商",
 	"video generation providers": "视频生成供应商",
 	"no image providers available": "没有可用的图像生成供应商",

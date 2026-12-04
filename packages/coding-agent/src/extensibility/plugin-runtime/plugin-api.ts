@@ -120,6 +120,8 @@ export class PluginRuntimeNotInitializedError extends Error {
 export class PluginRuntime implements IExtensionRuntime {
 	/** The generation this runtime's tool-provider registrations belong to. */
 	pluginScope?: string;
+	/** Service names this session's plugins publish to each other. */
+	sessionServices?: IExtensionRuntime["sessionServices"];
 	flagValues = new Map<string, boolean | string>();
 	/** Cordis event context for lifecycle events already migrated off the
 	 *  hand-written loops (`session_start`, `session_shutdown`). */

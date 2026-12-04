@@ -15,7 +15,10 @@
 import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { loadSessionPlugins } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/session-loader";
+import {
+	loadSessionPlugins,
+	reloadSessionPlugin,
+} from "@musepi/pi-coding-agent/extensibility/plugins/runtime/session-loader";
 import { TempDir } from "@musepi/pi-utils";
 import { EventBus } from "../src/utils/event-bus";
 
@@ -83,5 +86,28 @@ describe("session plugin services", () => {
 		expect(result.errors).toHaveLength(1);
 		expect(result.errors[0]?.error).toContain("service-missing");
 		expect(result.errors[0]?.error).toContain("test-service");
+	});
+
+	it("remounts an injecting plugin through the session's service ledger on hot reload", async () => {
+		const dir = TempDir.createSync("@session-services-reload-");
+		const consumer = writeConsumer(dir.path(), 0);
+		const provider = writeProvider(dir.path());
+
+		const loaded = await loadSessionPlugins([consumer, provider], dir.path(), new EventBus());
+		expect(loaded.errors).toEqual([]);
+
+		// A config edit re-evaluates the consumer alone. It must still see what
+		// the sibling published at first load, or the edit replaces a working
+		// plugin with a `service-missing` failure.
+		const reloaded = await reloadSessionPlugin({
+			entryPath: consumer,
+			cwd: dir.path(),
+			runtime: loaded.runtime,
+			eventBus: new EventBus(),
+		});
+		dir.removeSync();
+
+		expect(reloaded.errors).toEqual([]);
+		expect(reloaded.extension?.label).toBe("consumer:from-provider");
 	});
 });

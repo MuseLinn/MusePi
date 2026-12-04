@@ -244,8 +244,10 @@ export async function loadSessionPlugins(
 	// Without this registry every cross-plugin dependency failed the `inject`
 	// gate ("service-missing"), because nothing recorded what a sibling
 	// published — a plugin pair that works in the desktop daemon limped along
-	// in the terminal with a load warning instead of loading.
-	const services = new SessionServiceRegistry();
+	// in the terminal with a load warning instead of loading. It hangs off the
+	// runtime so a later hot reload mounts through the same ledger: recording
+	// only inside this loop left the reload path with no provider names at all.
+	const services = (runtime.sessionServices ??= new SessionServiceLedger());
 	// Declaration order decides who may depend on whom, so a provider that
 	// sorts after its consumer would be refused for no reason. Load order is
 	// dependency order; discovery order is a file-system accident.
@@ -283,10 +285,12 @@ export async function loadSessionPlugins(
  *
  * Read by the `inject` gate before a mount and by `pi.service(name)` after it,
  * from the same map — so a dependency that passed the gate is reachable, and a
- * name never outlives the plugin that provided it (this registry dies with the
- * session load that built it).
+ * name never outlives the plugin that provided it. One ledger serves a whole
+ * session: the initial load fills it, and `reloadSessionPlugin` remounts
+ * against it, which is why it lives on the runtime rather than in the load
+ * loop that first created it.
  */
-class SessionServiceRegistry {
+export class SessionServiceLedger {
 	readonly #provided = new Map<string, { owner: string; service?: unknown }>();
 
 	readonly registry: ServiceRegistry = {
@@ -303,6 +307,14 @@ class SessionServiceRegistry {
 			// Each name takes its own field, so `pi.service("a")` never receives
 			// the whole publish object.
 			this.#provided.set(service, { owner, service: published?.[service] });
+		}
+	}
+
+	/** Forget every name one plugin published, so a replacement starts clean. */
+	forget(entry: CordisPluginEntry | null, fallbackOwner: string): void {
+		const owner = entry?.name ?? fallbackOwner;
+		for (const [name, record] of this.#provided) {
+			if (record.owner === owner) this.#provided.delete(name);
 		}
 	}
 }
@@ -408,6 +420,10 @@ export async function reloadSessionPlugin(options: {
 	const readConfig = await defaultSessionConfigReader(options.settings);
 	const scope = options.runtime.pluginScope ?? mintPluginScope();
 	options.runtime.pluginScope = scope;
+	// Same ledger the first load populated: a plugin that `inject`s a service
+	// its sibling provides must remount against what that sibling published,
+	// not an empty registry that reports the dependency as missing.
+	const services = (options.runtime.sessionServices ??= new SessionServiceLedger());
 	const mounted = await mountPlugin({
 		entryPath: options.entryPath,
 		cwd: options.cwd,
@@ -416,7 +432,13 @@ export async function reloadSessionPlugin(options: {
 		readConfig,
 		fresh: true,
 		scope,
+		serviceRegistry: services.registry,
 	});
+	if (mounted.ok) {
+		// Republish: the replacement may export a different `provide` set than
+		// the instance it replaced, and a stale name would outlive its owner.
+		services.record(mounted.entry, mounted.extension.resolvedPath, mounted.published);
+	}
 	return mounted.ok
 		? { extension: mounted.extension, errors: [] }
 		: { extension: null, errors: [`${mounted.code}: ${mounted.message}`] };

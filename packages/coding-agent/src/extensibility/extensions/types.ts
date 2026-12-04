@@ -86,6 +86,7 @@ import type { MemoryRuntimeContext } from "../../memory-backend";
 import type { MemoryBackendProvider } from "../../memory-backend/providers";
 import type { CustomEditor } from "../../modes/components/custom-editor";
 import type { PresetPluginRow } from "../../presets/resolve";
+import type { SessionServiceLedger } from "../plugins/runtime/session-loader";
 import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/host";
 import type { PromptText } from "../../prompts/registry";
 import type { Theme } from "../../render/theme/theme";
@@ -2920,6 +2921,10 @@ export interface ExtensionRuntime
 	 *  A session copies it onto its ToolSession so scoped tool providers shadow
 	 *  the process-global default. */
 	pluginScope?: string;
+	/** Service names this session's plugins publish to each other. First load
+	 *  and hot reload both mount through it, so a dependency that resolved at
+	 *  load time still resolves after a reload. */
+	sessionServices?: SessionServiceLedger;
 	/** Cordis event context owning the migrated lifecycle listeners. */
 	eventBus?: ExtensionEventBusSurface;
 	/** The host EventBus this runtime's session plugins were created with. */
