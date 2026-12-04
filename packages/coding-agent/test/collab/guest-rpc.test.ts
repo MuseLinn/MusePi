@@ -557,3 +557,63 @@ describe("collab guest rpc: lane routes without a provider", () => {
 		}
 	});
 });
+
+describe("collab guest rpc: the manage surface", () => {
+	async function hostWithManage(overrides: Record<string, unknown>): Promise<CollabHost> {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			...overrides,
+		};
+		const laneHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await laneHost.start("ws://localhost:8787");
+		return laneHost;
+	}
+
+	it("reads memory and notes through the same methods the desktop pane uses", async () => {
+		const laneHost = await hostWithManage({
+			listMemory: async (params: Record<string, unknown>) => ({
+				supported: true,
+				files: [{ name: "MEMORY.md", size: 12 }],
+				botId: params.botId,
+			}),
+			listNotes: async (params: Record<string, unknown>) => ({
+				notes: [{ id: "n1", body: "Brief", cwd: params.cwd }],
+			}),
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.link, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const memory = await guest.rpc("memory.workspace", { botId: "hagen" });
+			expect(memory.ok).toBe(true);
+			expect((memory.data as { files: Array<{ name: string }> }).files[0]?.name).toBe("MEMORY.md");
+			const notes = await guest.rpc("notes.list", { cwd: "/tmp/hagen" });
+			expect(notes.ok).toBe(true);
+			expect((notes.data as { notes: Array<{ id: string }> }).notes[0]?.id).toBe("n1");
+		} finally {
+			await laneHost.stop("manage test done");
+		}
+	});
+
+	it("refuses persona writes on a read-only link", async () => {
+		let writes = 0;
+		const laneHost = await hostWithManage({
+			writePersona: async () => {
+				writes += 1;
+				return { ok: true };
+			},
+		});
+		try {
+			const guest = await joinAsGuest(laneHost.viewLink, "rpc-test");
+			guestCleanups.push(() => guest.close());
+			const res = await guest.rpc("bot.personaWrite", { id: "hagen", part: "soul", text: "Be brief." });
+			expect(res.ok).toBe(false);
+			expect(String(res.error)).toMatch(/read-only/i);
+			expect(writes).toBe(0);
+		} finally {
+			await laneHost.stop("manage test done");
+		}
+	});
+});

@@ -694,6 +694,7 @@ export class DaemonServer {
 			this.scheduledTaskHandle(sessionCwd, botId, currentSessionId),
 		);
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
+		host.setOnBotsChanged(() => this.#services.get<EventService>("events").broadcastBotsChanged());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
 		});
@@ -767,6 +768,7 @@ export class DaemonServer {
 				botSession: botId => this.#host.findBotSession(botId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
+				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 			}),
 		);
 		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
@@ -4350,6 +4352,22 @@ export class DaemonServer {
 							: (sendContent.find(c => c.type === "text")?.text ?? "");
 					if (textPart) live.agentSession.maybeStartTitleGeneration(textPart);
 				}
+				// A typed message can answer a waiting question card (the reference
+				// clients do the same): the person may just type the answer instead
+				// of tapping it. Only a plain prompt counts — a steer/follow-up is
+				// aimed at a running turn, not at a parked card — and only when the
+				// text is non-empty. The card is settled BEFORE the prompt is
+				// delivered so the tool call is no longer parked when the turn runs.
+				const typed =
+					(p.deliverAs === undefined || p.deliverAs === "prompt") && typeof p.text === "string"
+						? p.text.trim()
+						: "";
+				if (typed !== "" && live.approvals) {
+					const waiting = [...live.approvals.pendingAsks.values()].find(
+						record => record.mode === "input" || record.mode === "select",
+					);
+					if (waiting) live.approvals.resolveAsk(waiting.requestId, typed);
+				}
 				// Fire-and-forget: prompt()'s promise only settles at end-of-turn
 				// (minutes for a long run), while the GUI client enforces a hard
 				// 15s RPC timeout — awaiting the turn here always surfaced a false
@@ -4978,6 +4996,36 @@ export class DaemonServer {
 							const service = this.#services.get<GroupService>("groups");
 							if (!service) throw new Error("group.delete: group service unavailable");
 							return (await service.delete({ id: groupId })).ok;
+						},
+						listMemory: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<MemoryService>("memory");
+							if (!service) throw new Error("memory.workspace: memory service unavailable");
+							return service.workspace(params);
+						},
+						readMemory: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<MemoryService>("memory");
+							if (!service) throw new Error("memory.workspaceRead: memory service unavailable");
+							return service.workspaceRead(params);
+						},
+						listNotes: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<KnowledgeService>("knowledge");
+							if (!service) throw new Error("notes.list: knowledge service unavailable");
+							return service.notes(params);
+						},
+						readPersona: async (botId: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.persona: bot service unavailable");
+							return service.persona({ id: botId });
+						},
+						writePersona: async (botId: string, part: string, text: string) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.personaWrite: bot service unavailable");
+							return service.personaWrite({ id: botId, part, text });
+						},
+						setBotFlags: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<BotService>("bots");
+							if (!service) throw new Error("bot.flags: bot service unavailable");
+							return service.flags(params);
 						},
 					},
 				};

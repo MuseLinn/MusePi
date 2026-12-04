@@ -10,6 +10,7 @@ import {
 	unarchiveSession,
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
+import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
 	SIDEBAR_WIDTH_MAX_PX,
@@ -1342,11 +1343,29 @@ function AppInner(): ReactNode {
 	// other sessions are recorded too (the cross-session guard drops every
 	// other envelope kind), but the card only shows for the session it
 	// belongs to.
-	const [pendingAsk, setPendingAsk] = useState<(AskRequest & { sessionId?: string }) | null>(null);
+	// A queue, not a slot: the daemon can park several questions at once (a
+	// background ask plus one raised later), and hiding the second behind the
+	// first strands it. Ordered oldest-first; answering removes one.
+	const [pendingAsks, setPendingAsks] = useState<Array<AskRequest & { sessionId?: string }>>([]);
 	// answerAsk is memoized on selectedId only — the ref keeps the current
-	// envelope reachable without rebuilding the callback.
-	const pendingAskRef = useRef<(AskRequest & { sessionId?: string }) | null>(null);
-	pendingAskRef.current = pendingAsk;
+	// queue reachable without rebuilding the callback.
+	const pendingAsksRef = useRef<Array<AskRequest & { sessionId?: string }>>([]);
+	pendingAsksRef.current = pendingAsks;
+
+	/** Insert/replace one ask in the queue, keeping arrival order. */
+	const upsertPendingAsk = useCallback((next: AskRequest & { sessionId?: string }): void => {
+		setPendingAsks(current => {
+			const existing = current.findIndex(item => item.requestId === next.requestId);
+			if (existing < 0) return [...current, next];
+			const copy = [...current];
+			copy[existing] = next;
+			return copy;
+		});
+	}, []);
+	/** Drop one ask (answered here or settled by another device). */
+	const removePendingAsk = useCallback((requestId: string): void => {
+		setPendingAsks(current => current.filter(item => item.requestId !== requestId));
+	}, []);
 	// MCP authorization card: one parked browser grant per session. It stays
 	// until the daemon reports a terminal state, so the settling frame carries
 	// the reason the call failed instead of the card vanishing silently.
@@ -2256,7 +2275,7 @@ function AppInner(): ReactNode {
 				// cross-session envelope, and the subscribe-time daemon replay
 				// re-delivers it when the user switches over anyway.
 				if (event.kind === "ask-request") {
-					setPendingAsk({
+					upsertPendingAsk({
 						...(event.payload as AskRequest),
 						sessionId: event.sessionId,
 					});
@@ -2267,9 +2286,7 @@ function AppInner(): ReactNode {
 				// the daemon has already dropped.
 				if (event.kind === "ask-request-end") {
 					const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-					if (typeof requestId === "string") {
-						setPendingAsk(current => (current && current.requestId === requestId ? null : current));
-					}
+					if (typeof requestId === "string") removePendingAsk(requestId);
 					return;
 				}
 				// MCP authorization lives in the same slot with the same lifecycle:
@@ -3181,8 +3198,7 @@ function AppInner(): ReactNode {
 						};
 					}>("session.resume", { sessionId });
 					initial = res.snapshot;
-					const firstPendingAsk = res.snapshot.pendingAsks?.[0];
-					if (firstPendingAsk) setPendingAsk({ ...firstPendingAsk, sessionId });
+					for (const pending of res.snapshot.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
 					const firstPendingMcpAuth = res.snapshot.pendingMcpAuth?.[0];
 					if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
 				} catch {
@@ -3211,8 +3227,7 @@ function AppInner(): ReactNode {
 						};
 					}>("session.subscribe", { sessionId });
 					initial = res.initial;
-					const firstPendingAsk = res.initial.pendingAsks?.[0];
-					if (firstPendingAsk) setPendingAsk({ ...firstPendingAsk, sessionId });
+					for (const pending of res.initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
 					const firstPendingMcpAuth = res.initial.pendingMcpAuth?.[0];
 					if (firstPendingMcpAuth) setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
 				}
@@ -3266,6 +3281,16 @@ function AppInner(): ReactNode {
 					},
 					cwd,
 					{
+						// A bot conversation keeps its context rewrite unnoticeable,
+						// so its compaction marks are withheld; the workbench keeps
+						// them. Decided from the opened header — the same lane the
+						// sidebar card would report.
+						showsCompactionMarks: () =>
+							showsCompactionMarks(
+								laneOfHeader(
+									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
+								),
+							),
 						// M1.4 gap fill: the store detected a journal-seq hole in
 						// the event stream — replay everything after its
 						// watermark through the normal push channel.
@@ -3329,9 +3354,8 @@ function AppInner(): ReactNode {
 				if (deferredResolutions) {
 					for (const requestId of deferredResolutions.approvals) next.dismissApproval(requestId);
 					if (deferredResolutions.asks.size > 0) {
-						setPendingAsk(current =>
-							current && deferredResolutions.asks.has(current.requestId) ? null : current,
-						);
+						const settled = deferredResolutions.asks;
+						setPendingAsks(current => current.filter(item => !settled.has(item.requestId)));
 					}
 					deferredResolutionsRef.current.delete(sessionId);
 				}
@@ -4208,31 +4232,31 @@ function AppInner(): ReactNode {
 	);
 
 	/** Ask answer (TUI ask parity): the floating AskCard above the composer
-	 *  answered — resolve the daemon's ask-request promise. */
+	 *  answered — resolve the daemon's ask-request promise.
+	 *
+	 *  The card names its own request, so answering the SECOND queued card
+	 *  settles that one rather than whichever arrived first. */
 	const answerAsk = useCallback(
-		(answer: AskAnswer): void => {
-			const ask = pendingAskRef.current;
-			if (!ask) return;
-			setPendingAsk(null);
+		(requestId: string, answer: AskAnswer): void => {
+			removePendingAsk(requestId);
 			const client = rpcRef.current;
 			const id = selectedId;
 			if (!client || !id) return;
 			void client
 				.request("session.askAnswer", {
 					sessionId: id,
-					requestId: ask.requestId,
+					requestId,
 					answer,
 				})
 				.catch(() => {});
 		},
-		[selectedId],
+		[removePendingAsk, selectedId],
 	);
 
-	/** The ask card renders only for the session it belongs to — an ask
-	 *  raised in a background session stays recorded (the daemon replays it
-	 *  on subscribe) but must not surface over the displayed one. */
-	const activeAsk =
-		pendingAsk && (pendingAsk.sessionId === undefined || pendingAsk.sessionId === selectedId) ? pendingAsk : null;
+	/** The ask queue renders only the asks belonging to the displayed session —
+	 *  an ask raised in a background session stays recorded (the daemon
+	 *  replays it on subscribe) but must not surface over another one. */
+	const activeAsks = pendingAsks.filter(ask => ask.sessionId === undefined || ask.sessionId === selectedId);
 
 	/** MCP authorization: open the flow's URL in the user's browser. The daemon
 	 *  owns the callback listener, so the card never handles the grant itself. */
@@ -5483,7 +5507,7 @@ function AppInner(): ReactNode {
 							onMarkAllRead: markAllRead,
 							sessionLoading,
 							waitSeconds,
-							ask: activeAsk,
+							asks: activeAsks,
 							onAskAnswer: answerAsk,
 							mcpAuth: activeMcpAuth,
 							onMcpAuthAuthorize: authorizeMcp,
@@ -6097,7 +6121,7 @@ function AppInner(): ReactNode {
 												onToggleSessionInfo: sessionInfo.toggle,
 												sessionLoading,
 												waitSeconds,
-												ask: activeAsk,
+												asks: activeAsks,
 												onAskAnswer: answerAsk,
 												mcpAuth: activeMcpAuth,
 												onMcpAuthAuthorize: authorizeMcp,

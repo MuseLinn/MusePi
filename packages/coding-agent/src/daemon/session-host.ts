@@ -41,6 +41,7 @@ import {
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
+import { botLaneSettings } from "../bots/lane-policy";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
 import { type BotIdentity, botNameForListing, readBot, resolveBotWorkspace } from "../bots/store";
@@ -76,6 +77,7 @@ import {
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
+import { createBotProfileTool } from "../tools/bot-profile";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
@@ -1245,6 +1247,10 @@ export class DaemonSessionHost {
 	setPluginManagementProvider(provider: (sessionCwd: string) => PluginManagementHandle | null): void {
 		this.#pluginManagementProvider = provider;
 	}
+	#onBotsChanged: (() => void) | null = null;
+	setOnBotsChanged(handler: () => void): void {
+		this.#onBotsChanged = handler;
+	}
 	setOnExtensionNotification(handler: (channel: string, message: ExtensionNotificationMessage) => void): void {
 		this.#onExtensionNotification = handler;
 	}
@@ -1622,6 +1628,19 @@ export class DaemonSessionHost {
 		return createPluginManagerTools(() => handle);
 	}
 
+	/** Offered only in a bot's own session: the model can change this bot's
+	 *  name, face and colour. A project or room session does not get the tool. */
+	#botProfileTools(botId: string | undefined): CustomTool[] {
+		if (!botId) return [];
+		return [
+			createBotProfileTool({
+				botId,
+				agentDir: () => this.agentDir(),
+				onChanged: () => this.#onBotsChanged?.(),
+			}),
+		];
+	}
+
 	#dynamicPluginTools(): CustomTool[] {
 		return createExtensionRuntimeTools(ctx => {
 			const id = ctx.sessionManager.getSessionId();
@@ -1809,6 +1828,7 @@ export class DaemonSessionHost {
 					...this.#extensionManagerTools(),
 					...this.#dynamicPluginTools(),
 					...this.#pluginManagerTools(cwd),
+					...this.#botProfileTools(params.botId),
 				],
 				collabTool: this.#collabToolProvider?.(),
 				// The live session does not exist yet at this point, so it is handed over
@@ -1840,6 +1860,12 @@ export class DaemonSessionHost {
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
+				// The bot lane's own rules: no advisor, the denied tools, and the
+				// identity-scoped memory follow-up. Applied to this session's
+				// settings clone only, so the shared discovery cache and every
+				// workbench session keep their own values.
+				...(bot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
+				...(bot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -1899,6 +1925,15 @@ export class DaemonSessionHost {
 		} else if (group) {
 			this.persistHeaderPatch(live.sessionId, { kind: "group", owner: { kind: "group", id: group.id } });
 		}
+		// A bot's one conversation must survive a daemon restart before it has
+		// spoken: `createSession { botId }` is the only way to reach this lane,
+		// and resume resolves the session by its transcript file. Persistence is
+		// otherwise lazy (the file appears with the first assistant message), so
+		// a bot created and then restarted had a row, a live session id — and a
+		// transcript that did not exist, making `activate` answer "Unknown
+		// session" forever. Force the file now, exactly as ACP `session/new`
+		// does for the same reason.
+		if (bot) await live.agentSession.sessionManager.ensureOnDisk();
 		return { sessionId: live.sessionId };
 	}
 
@@ -2267,6 +2302,10 @@ export class DaemonSessionHost {
 			persistedOwner?.kind === "bot" || persistedOwner?.kind === "group"
 				? `${persistedOwner.kind}:${persistedOwner.id ?? ""}`
 				: undefined;
+		// A resumed bot session keeps the lane's rules — the denylist, the
+		// advisor lock and the memory follow-up — because reactivation builds a
+		// fresh AgentSession from the persisted owner, not from the create call.
+		const resumedBot = persistedOwner?.kind === "bot";
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -2289,10 +2328,16 @@ export class DaemonSessionHost {
 				customTools: [
 					...this.#extensionManagerTools(),
 					...this.#dynamicPluginTools(),
-					...this.#pluginManagerTools(cwd),
+					...this.#pluginManagerTools(resumeCwd),
+					...this.#botProfileTools(persistedOwner?.kind === "bot" ? persistedOwner.id : undefined),
 				],
 				collabTool: this.#collabToolProvider?.(),
-				scheduledTasks: this.#scheduledTaskProvider?.(resumeCwd, undefined, () => sessionId) ?? undefined,
+				scheduledTasks:
+					this.#scheduledTaskProvider?.(
+						resumeCwd,
+						persistedOwner?.kind === "bot" ? persistedOwner.id : undefined,
+						() => sessionId,
+					) ?? undefined,
 				pluginManagement: this.#pluginManagementProvider?.(resumeCwd) ?? undefined,
 				flushDurableToolIntent: async event => {
 					const wireEvent = toWireAgentEvent(event);
@@ -2308,10 +2353,17 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await desktopSessionPromptInputs(resumeCwd)),
+				// A bot's persona is appended at create time; rebuild it the same
+				// way on reactivate or the identity would silently drop after idle
+				// close or a daemon restart.
+				...(await (persistedOwner?.kind === "bot"
+					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir())
+					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
+				...(resumedBot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
+				...(resumedBot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

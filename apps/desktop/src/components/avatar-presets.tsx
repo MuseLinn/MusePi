@@ -8,6 +8,7 @@ import {
 	type SpriteMood,
 } from "../lib/companion";
 import type { CompanionEffectTier } from "../lib/companion-effects";
+import { companionPaletteVars, resolvedTheme } from "../lib/companion-palette";
 import { dispatchUserAvatarChanged, USER_AVATAR_EVENT } from "../lib/user-avatar";
 import { type OrbState, ThinkingOrb } from "../vendor/thinking-orbs";
 import { AoraAvatar } from "./AoraAvatar";
@@ -30,20 +31,47 @@ export function avatarPresetId(): string {
 	}
 }
 
+/** Live look a host can pass into a preset: a tint for the art itself, and
+ *  a concrete body style when that family has more than one. */
+export interface AvatarLook {
+	/** CSS hex painted into the orb / companion shell / Aora body / accent glyphs. */
+	tint?: string;
+	/** Aora body or r22 companion body id, when the person picked one. */
+	style?: string;
+}
+
+/** Derive the companion shell/ring CSS vars from a bot colour, so the sphere
+ *  follows the colour dots instead of staying on the app's champagne gold. */
+function companionTintStyle(tint: string | undefined): CSSProperties {
+	if (!tint) return {};
+	try {
+		const theme = typeof document !== "undefined" ? resolvedTheme(document.documentElement) : "dark";
+		const vars = companionPaletteVars(tint, theme);
+		const style: Record<string, string> = {};
+		for (const [name, value] of Object.entries(vars)) {
+			style[`--${name}`] = value;
+		}
+		return style as CSSProperties;
+	} catch {
+		return {};
+	}
+}
+
 export interface AvatarPresetDef {
 	id: string;
 	labelKey: string;
-	render(state: OrbState, size: number, seed?: string): ReactNode;
+	render(state: OrbState, size: number, seed?: string, look?: AvatarLook): ReactNode;
 	/** Presets that render from the shared `AgentSignals` contract (richer than
 	 *  OrbState) declare this. When the call site supplies signals, this wins
 	 *  over `render`; `render` stays the OrbState fallback for previews and
 	 *  legacy call sites. */
-	renderSignals?(signals: AgentSignals, size: number, seed?: string): ReactNode;
+	renderSignals?(signals: AgentSignals, size: number, seed?: string, look?: AvatarLook): ReactNode;
 }
 
 /** Hexagon glyph: slow ring rotation while working, gentle breathing
  *  when idle. The six states share the geometry; the animation differs. */
-function HexAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function HexAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
+	const ink = tint || "var(--accent, currentColor)";
 	const anim =
 		state === "working" || state === "solving"
 			? "gui-avatar-hex--spin"
@@ -61,17 +89,18 @@ function HexAvatar({ state, size }: { state: OrbState; size: number }): ReactNod
 			<polygon
 				points="32,6 55,19 55,45 32,58 9,45 9,19"
 				fill="none"
-				stroke="var(--accent, currentColor)"
+				stroke={ink}
 				strokeWidth="3"
 				strokeLinejoin="round"
 			/>
-			<circle cx="32" cy="32" r="7" fill="var(--accent, currentColor)" opacity="0.85" />
+			<circle cx="32" cy="32" r="7" fill={ink} opacity="0.85" />
 		</svg>
 	);
 }
 
 /** Spark/star glyph: pulsing star while working, still when idle. */
-function SparkAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function SparkAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
+	const ink = tint || "var(--accent, currentColor)";
 	const anim = state === "working" || state === "searching" || state === "composing" ? "gui-avatar-spark--pulse" : "";
 	return (
 		<svg
@@ -83,18 +112,10 @@ function SparkAvatar({ state, size }: { state: OrbState; size: number }): ReactN
 		>
 			<path
 				d="M32 6 C34 22 38 28 48 32 C38 36 34 42 32 58 C30 42 26 36 16 32 C26 28 30 22 32 6 Z"
-				fill="var(--accent, currentColor)"
+				fill={ink}
 				opacity="0.9"
 			/>
-			<circle
-				cx="32"
-				cy="32"
-				r="14"
-				fill="none"
-				stroke="var(--accent, currentColor)"
-				strokeWidth="2"
-				opacity="0.5"
-			/>
+			<circle cx="32" cy="32" r="14" fill="none" stroke={ink} strokeWidth="2" opacity="0.5" />
 		</svg>
 	);
 }
@@ -235,7 +256,17 @@ const AVATAR_REACTION_HOLD_MS = 1500;
  *  40px gutter column, so the 64px chat avatar would overflow the very
  *  column the layout reserved for it; the avatar slot is exactly the case
  *  where the stylesheet, not the call site, knows the right number. */
-function CompanionAvatar({ state, size }: { state: OrbState; size: number }): ReactNode {
+function CompanionAvatar({
+	state,
+	size,
+	tint,
+	style: body,
+}: {
+	state: OrbState;
+	size: number;
+	tint?: string;
+	style?: string;
+}): ReactNode {
 	const boxRef = useRef<HTMLSpanElement | null>(null);
 	const gazeRef = useRef<GazeVec | null>(null);
 	// Live decoration prefs — the avatar must match the floating pet and
@@ -281,7 +312,7 @@ function CompanionAvatar({ state, size }: { state: OrbState; size: number }): Re
 		<span
 			ref={boxRef}
 			className="gui-avatar-pet"
-			style={{ "--gui-pet-size": `${size}px` } as CSSProperties}
+			style={{ "--gui-pet-size": `${size}px`, ...companionTintStyle(tint) } as CSSProperties}
 			role="img"
 			onClick={poke}
 		>
@@ -298,6 +329,7 @@ function CompanionAvatar({ state, size }: { state: OrbState; size: number }): Re
 					interaction={reaction}
 					gloss={decor.gloss}
 					accessory={decor.accessory}
+					body={body}
 				/>
 			</CompanionArtBox>
 		</span>
@@ -322,21 +354,37 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "orbs",
 		labelKey: "avatar orbs",
-		render: (state, size) => <ThinkingOrb state={state} size={size as 20 | 32 | 64} theme="auto" />,
+		render: (state, size, _seed, look) => (
+			<ThinkingOrb state={state} size={size as 20 | 32 | 64} theme="auto" tint={look?.tint} />
+		),
 	},
 	{
 		id: "pet",
 		labelKey: "avatar pet",
-		render: (state, size) => <CompanionAvatar state={state} size={size} />,
+		render: (state, size, _seed, look) => (
+			<CompanionAvatar state={state} size={size} tint={look?.tint} style={look?.style} />
+		),
 	},
-	{ id: "hex", labelKey: "avatar hex", render: (state, size) => <HexAvatar state={state} size={size} /> },
-	{ id: "spark", labelKey: "avatar spark", render: (state, size) => <SparkAvatar state={state} size={size} /> },
+	{
+		id: "hex",
+		labelKey: "avatar hex",
+		render: (state, size, _seed, look) => <HexAvatar state={state} size={size} tint={look?.tint} />,
+	},
+	{
+		id: "spark",
+		labelKey: "avatar spark",
+		render: (state, size, _seed, look) => <SparkAvatar state={state} size={size} tint={look?.tint} />,
+	},
 	{ id: "punk", labelKey: "avatar punk", render: (_state, size, seed) => <PunkAvatar size={size} seed={seed} /> },
 	{
 		id: "aora",
 		labelKey: "avatar aora",
-		render: (state, size, seed) => <AoraAvatar signals={ORB_TO_SIGNALS[state]} size={size} seed={seed} />,
-		renderSignals: (signals, size, seed) => <AoraAvatar signals={signals} size={size} seed={seed} />,
+		render: (state, size, seed, look) => (
+			<AoraAvatar signals={ORB_TO_SIGNALS[state]} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+		),
+		renderSignals: (signals, size, seed, look) => (
+			<AoraAvatar signals={signals} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+		),
 	},
 ];
 

@@ -155,6 +155,11 @@ export interface SessionGapHooks {
 	 *  the refresh. `leafId` is the new leaf's view key, null = moved to
 	 *  the ROOT. */
 	onLeafMoved?: (leafId: string | null) => void;
+	/** Whether this session's lane surfaces compaction marks (toasts and the
+	 *  status line). A bot conversation hides them — the reference lane keeps
+	 *  its context rewrite unnoticeable — while the workbench keeps them.
+	 *  Defaults to true for a store built without the flag. */
+	showsCompactionMarks?: () => boolean;
 }
 
 /** Gap guard: no reorder progress for this long → full resync. */
@@ -1391,6 +1396,16 @@ export class GuiSessionStore {
 			case "auto_retry_end":
 			case "auto_compaction_start":
 			case "auto_compaction_end": {
+				// A lane that hides compaction marks drops both directions: the
+				// "compacting context" toast never appears, and the matching
+				// dismiss is skipped too so it cannot clear some other lane's
+				// notice that happens to share the source key.
+				if (
+					(ev.type === "auto_compaction_start" || ev.type === "auto_compaction_end") &&
+					this.#hooks.showsCompactionMarks?.() === false
+				) {
+					break;
+				}
 				// The store is per-session, so the caller's own id is the note's
 				// origin conversation.
 				const action = sessionNoticeForEvent(ev, this.#sessionId);

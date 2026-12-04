@@ -39,6 +39,7 @@ async function harness(projectDirs: readonly string[] = []) {
 		setScheduledTaskProvider: () => {},
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 	} as unknown as DaemonSessionHost;

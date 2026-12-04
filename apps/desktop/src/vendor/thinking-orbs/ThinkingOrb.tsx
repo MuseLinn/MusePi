@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { MODE_DRAWS } from './engine/registry';
 import { resolvePreset } from './presets';
 import { useReducedMotion, useResolvedDark } from './theme';
+import { applyInkTint } from './engine/tint';
 import type { ThinkingOrbProps } from './types';
 
 const LABELS: Record<string, string> = {
@@ -25,6 +26,7 @@ export function ThinkingOrb({
   theme = 'auto',
   speed = 1,
   paused = false,
+  tint,
   style,
   'aria-label': ariaLabel,
   ...rest
@@ -50,6 +52,12 @@ export function ThinkingOrb({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       draw(ctx, size, tSec, dark, opts);
+      if (tint) {
+        // Image data is in device pixels; drop the transform first.
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        applyInkTint(ctx, canvas.width, canvas.height, tint, dark);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
     };
 
     // reduced motion → one static, deterministic frame
@@ -100,7 +108,7 @@ export function ThinkingOrb({
       io?.disconnect();
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [state, size, dark, speed, paused, reduced]);
+  }, [state, size, dark, speed, paused, reduced, tint]);
 
   return (
     <canvas

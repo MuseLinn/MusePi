@@ -87,6 +87,18 @@ describe("BotIntro", () => {
 		expect(container.textContent).toContain("Hagen");
 	});
 
+	it("previews the face the identity already chose", async () => {
+		const container = await mount(
+			<BotIntro
+				rpc={{ request: async () => ({}) } as never}
+				bot={{ botId: "hagen", name: "Hagen", avatar: "punk:notes", color: "#4f7cff" }}
+				hasMessages={false}
+			/>,
+		);
+		expect(container.querySelector("[data-bot-face]")?.getAttribute("data-bot-face")).toBe("punk");
+		expect(container.querySelector(".gui-bot-intro-face")?.getAttribute("style") ?? "").toContain("#4f7cff");
+	});
+
 	it("is absent once the conversation has a line, and outside the lane", async () => {
 		const rpc = { request: async () => ({}) } as never;
 		// A first-run screen left hanging over an ongoing chat would be a notice

@@ -24,6 +24,7 @@ describe("attachment chunked upload RPC", () => {
 		setScheduledTaskProvider: () => {},
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 	} as unknown as DaemonSessionHost;

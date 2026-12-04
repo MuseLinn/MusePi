@@ -106,6 +106,7 @@ async function scan(): Promise<ScannedSource[]> {
 		setScheduledTaskProvider: () => {},
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 	} as unknown as DaemonSessionHost;

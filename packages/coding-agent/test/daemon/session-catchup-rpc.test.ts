@@ -64,6 +64,7 @@ describe("session.catchup RPC (validation + delegation)", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;
@@ -93,6 +94,7 @@ describe("session.catchup RPC (validation + delegation)", () => {
 			setScheduledTaskProvider: () => {},
 			setOnExtensionNotification: () => {},
 			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
 			setMcpAuthFlow: () => {},
 			setConnectorConnectPort: () => {},
 		} as unknown as DaemonSessionHost;

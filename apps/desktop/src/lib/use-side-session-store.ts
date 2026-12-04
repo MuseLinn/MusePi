@@ -1,3 +1,4 @@
+import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import type { SubagentProgressPayload } from "@musepi/pi-wire";
 import { useCallback, useEffect, useState } from "react";
 import type { RpcClient } from "./rpc";
@@ -92,6 +93,10 @@ export function useSideSessionStore(
 					},
 					typeof initial.header?.cwd === "string" ? initial.header.cwd : "",
 					{
+						showsCompactionMarks: () =>
+							showsCompactionMarks(
+								laneOfHeader(initial.header as { kind?: string; owner?: { kind?: string } } | undefined),
+							),
 						onGapDetected: async (afterSeq: number) => {
 							const result = await rpc.request<{ resyncRequired?: boolean } | null>("session.catchup", {
 								sessionId,

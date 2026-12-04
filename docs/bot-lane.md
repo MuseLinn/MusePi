@@ -121,7 +121,7 @@ A failed call is shown either way. That rule lives in `toolRowHidden` and is not
 
 `bot.flags` is its own route rather than fields on `bot.upsert` because an upsert replaces the whole identity: a rename that did not resend a flag would silently clear it. An upsert carries the stored flags over instead, so the gestures never interact. All three marks share one route because they are three fields of one `bot.json` — a route per flag would have each write read the other two's older value and overwrite it. Every field is optional and an omitted one is left alone.
 
-`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session starts. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
+`bot.persona` / `bot.personaWrite` are the bot's own voice: three markdown notes (`SOUL`, `USER`, `IDENTITY`) that `renderBotPersona` folds into one prompt section when a session is created or reactivated. They are written PER PART, for the same reason `bot.flags` is its own route — editing `SOUL` must not have to resend `IDENTITY`, and a whole-persona write would make one edit a chance to lose the other two. A note that has never been written reads as an empty string, which contributes nothing to the prompt.
 
 `main` marks the bot the lane opens by default. At most one bot is main: setting it clears every other bot's mark in the same write, so no client can observe two mains. Clearing an unknown id succeeds (a panel may drop a mark another window already removed); setting one fails.
 
@@ -352,6 +352,20 @@ Mobile and web guests do not read `session.list`; they render the host's `worksp
 
 The card also carries `ownerName`, because a guest has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
 
+## What a bot session deliberately without
+
+A bot runs the standard harness — the same tools, presets and prompt assembly as the workbench — minus a small, named set. The lane's rules live in one module (`src/bots/lane-policy.ts`) and are applied to that session's **settings clone**, never to the shared discovery cache other sessions read, so a workbench session keeps its own behaviour.
+
+- **No advisor.** `advisor.enabled` is forced off in the lane's clone *and* `SessionAdvisors` refuses every enable request for the session (`lockedOff`), so a global setting, `/advisor`, or `session.setAdvisorEnabled` all answer "off". An advisor exists to review a coding run; in someone's bot conversation it would speak a second voice the lane offers no control to silence. The workbench is unchanged. There is no bot-facing advisor surface to hide — the bot panel, manage sheet and settings never offered one.
+- **No coding-only tools.** `goal`, `task` and `workflow` are denied in bot sessions only, unioned with whatever the person already denies — the goal tool and delegation/subagents. `ask` is deliberately **kept**: it is the bot questionnaire (options, multi-select, custom text), and in a bot session it defaults to a non-blocking ask so the bot is not parked behind a card only a person can dismiss. Everything else stays: `bot_profile`, files, memory, knowledge, todo and scheduled tasks are the bot's working surface, not workbench extras.
+- **Identity memory on.** When nothing is configured, `memory.backend` becomes `mnemopi` (the bank the daemon already scopes to `bot:<id>`) and `autolearn.enabled` / `memory.idleEnqueueEnabled` switch on, so a bot follows up its own memory after a turn and tidies it while idle. A backend the person chose explicitly is left alone, and so is one that was deliberately set to `off`.
+
+The overrides are applied **before** the tool slate is built — `memory.backend` decides whether the memory tools exist at all, so a value applied afterwards could only prune, never add — and re-asserted after the preset so a preset cannot re-enable what the lane forbids. Resume rebuilds the rules too: reactivation constructs a fresh session from the persisted owner, not from the create call.
+
+### Compression stays unnoticeable
+
+The reference lane compresses silently. Here compaction still runs and is never disabled, but the lane withholds its marks: no "compacting context" toast, no composer status line. One predicate — `showsCompactionMarks(lane)` in client-core — is read by the desktop store, the composer and the guest client, so the workbench keeps both marks and a bot chat keeps neither. The `compacting` flag stays true on the guest path because the loading pill still needs it; only the visible notice is dropped.
+
 ## Memory belongs to the identity
 
 Long-term memory was scoped by `cwd` alone, which is wrong for a lane whose sessions are filed under an owner: a bot whose `workspace` points at one of the person's real projects answered from that project's store, and two bots sharing a folder answered from each other's memories.
@@ -363,3 +377,16 @@ A session now carries `memoryScope` — `bot:<id>` or `group:<id>` — set by th
 For mnemopi specifically the bank also lands in its own `owner-` namespace, so identity banks and folder-derived banks can never collide. The shared bank stays in the read set — the team layer, the one place every identity may read — and nothing else, so two bots cannot read each other's memories by accident.
 
 Because a bot is not a folder, its shared bank is also a WRITE target: `retain scope: global` is how a fact explicitly meant for everyone reaches the team layer, and for an owner-scoped session that destination exists regardless of `mnemopi.scoping`. A per-project session keeps the stricter rule, where the shared bank is a different project's territory rather than a team.
+
+## The right-hand manage pane
+
+A bot conversation no longer keeps the coding-session inspector in the right column. The manage surface is a **paged details home** (the same IA as DS-Bot's manage sheets and OpenMausBot's details tab): the face, model, preset, working folder and persona sit on the home as summary rows; a **Library** section then offers Memory, Knowledge and Routines as rows that show a count and push a page. Persona is a labeled row that opens settings (the desktop dialog, or the in-sheet settings page). Files and note bodies are not listed on the home.
+
+- **Memory** is the identity-scoped store (`memory.workspace` with `botId`). The home row shows how many files there are; the memory page lists those files (the same ones Bot settings can preview) and opens a preview.
+- **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. The knowledge page lists notes; on desktop, "Open the knowledge library" still switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
+- **Routines** lists `cron.list` tasks for this bot (or its `bot:<id>` session). There is no invented Usage page or thread-artifact library.
+
+Existing bots change look from the manage-pane avatar (the face/aora picker). Persona, placement, folder edits and — on the guest sheet — colour swatches live in Bot settings (the existing desktop dialog, or an in-sheet settings page on the phone). The home is not a second settings kit.
+
+On a wide desktop window the pane is still the docked right column, now paged the same way. On a compact or medium desktop window, a bot chat portals that surface as a bottom sheet over the chat (`SessionsSheet` chrome: grabber, backdrop, drag-to-dismiss); the right-rail toggle is how you open it. The mobile companion opens the same shared pages from the header Bot control (`CircleUser`) when the focused session is owned by a bot. The collab guest host forwards the existing memory, notes, persona and flags RPCs so those pages are real, not desktop-only stubs. Named gaps that were not invented: OpenMausBot-style conversation artifacts, a runtime/computer inspector, a native guest folder browser, and a Usage page.
+

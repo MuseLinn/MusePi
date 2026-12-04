@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir, getConfigDirName } from "@musepi/pi-utils";
+import { resolveActiveProjectRegistryPath } from "../../src/discovery/helpers";
 import { resolveExtensionWatchRoots } from "../../src/extensibility/plugins/hmr/roots";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
@@ -48,7 +49,17 @@ describe("resolveExtensionWatchRoots", () => {
 		// The regression: user plugins dir (marketplace install / plugin link).
 		expect(roots).toContain(path.join(tempHome, getConfigDirName(), "plugins"));
 		// The regression: project plugin dir — anchored above cwd, not at cwd.
-		expect(roots).toContain(path.join(projectRoot, getConfigDirName(), "plugins"));
+		// Read the anchor from the shared resolver instead of assuming this
+		// fixture's `.git` wins: any ancestor `.musepi` (a leftover temp dir, a
+		// real checkout) outranks it by design, and hard-coding the fixture's
+		// anchor made the suite fail on a polluted /tmp. The contract is that
+		// the watcher uses the SAME anchor install/discovery uses, and that the
+		// root is above cwd.
+		const registry = await resolveActiveProjectRegistryPath(projectCwd);
+		expect(registry).not.toBeNull();
+		const pluginRoot = path.dirname(registry!);
+		expect(roots).toContain(pluginRoot);
+		expect(pluginRoot).not.toBe(path.join(projectCwd, getConfigDirName(), "plugins"));
 	});
 
 	it("keeps watching both extension-source roots", async () => {

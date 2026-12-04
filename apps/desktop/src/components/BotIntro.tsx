@@ -23,10 +23,16 @@
  * a second place that says who the bot is, and the two would drift.
  */
 import { t } from "@musepi/client-core";
-import { type ReactNode, useCallback, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
+import { botFace } from "../lib/bot-face";
 import type { RpcClient } from "../lib/rpc";
 import { AgentAvatar } from "./AgentAvatar";
+import { AVATAR_PRESETS } from "./avatar-presets";
+
+/** The face ids this build can draw — the same list the lane and the settings
+ *  dialog already share, so a picked face cannot render three ways. */
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /** What this component needs of a bot identity; structural so a test mounts
  *  it without the store. */
@@ -34,6 +40,12 @@ export interface BotIntroTarget {
 	botId: string;
 	/** Shown on the face and in the heading. */
 	name: string;
+	/** The identity's face token (`preset` or `preset:seed`). Absent means the
+	 *  app-wide shape, seeded on the id — the same fallback every older bot
+	 *  already has. */
+	avatar?: string;
+	/** Ring colour around the face, when the identity chose one. */
+	color?: string;
 }
 
 /**
@@ -67,6 +79,8 @@ export function BotIntro({
 	/** Set after a save so the block can say what happened instead of closing
 	 *  silently — the text goes into a prompt, so nothing visible changes. */
 	const [saved, setSaved] = useState(false);
+	const face = useMemo(() => (bot ? botFace({ id: bot.botId, avatar: bot.avatar }, FACE_IDS) : null), [bot]);
+	const tint = bot?.color ? ({ "--bot-tint": bot.color } as CSSProperties) : undefined;
 
 	const submit = useCallback(async (): Promise<void> => {
 		if (!rpc || !bot || busy) return;
@@ -89,15 +103,24 @@ export function BotIntro({
 	}, [rpc, bot, busy, purpose]);
 
 	const ready = purpose.trim().length > 0;
-	if (!bot || hasMessages) return null;
+	if (!bot || hasMessages || !face) return null;
 
 	return (
 		<div className="gui-bot-intro" data-bot-intro={bot.botId}>
-			<span className="gui-bot-intro-face" aria-hidden="true">
+			<span className="gui-bot-intro-face" aria-hidden="true" data-bot-face={face.preset ?? ""} style={tint}>
 				{/* 64 is one of the engine's two tuned presets (20 and 64); 56 fell
 				 *  through to the 32 design and read as a smaller, denser orb than
-				 *  the surface around it. */}
-				<AgentAvatar state="listening" size={64} seed={bot.botId} />
+				 *  the surface around it. The face follows the identity, not just
+				 *  the id-as-seed, so a look chosen in the create dialog is the
+				 *  same look that greets the first message. */}
+				<AgentAvatar
+					state="listening"
+					size={64}
+					seed={face.seed}
+					preset={face.preset}
+					style={face.style}
+					tint={bot.color}
+				/>
 			</span>
 			<div className="gui-bot-intro-title">{t("agents.botIntroTitle", { name: bot.name })}</div>
 			<div className="gui-bot-intro-body">{saved ? t("agents.botIntroSaved") : t("agents.botIntroBody")}</div>

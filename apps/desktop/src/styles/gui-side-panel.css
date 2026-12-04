@@ -160,7 +160,9 @@
 	position: absolute;
 	top: calc(var(--gui-header-h) + var(--gui-card-gutter) * 2);
 	left: calc(var(--gui-card-gutter) + var(--gui-side-panel-inset));
-	z-index: 43;
+	/* Token scale (1000–4100), not a local 40s stack: a peek, a row menu
+	 * or a picker portal must be able to sit on a known layer. */
+	z-index: var(--z-overlay);
 	display: flex;
 	height: 26px;
 	width: 26px;
@@ -289,7 +291,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-main[data-narrow-sidebar="true"] .gui-side-keeper {
 	position: absolute;
 	inset: 0 auto 0 0;
-	z-index: 61;
+	/* Above the peek and the toggle; below modal / menu tokens. */
+	z-index: var(--z-hover-card);
 	visibility: hidden;
 	transform: translateX(-100%);
 	transition:
@@ -328,7 +331,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	/* Follows the rail wherever it is: a wide rail must not leave the floating
 	 * card computing from the collapsed strip. */
 	left: calc(var(--gui-rail-w-current, var(--gui-rail-w)) + var(--gui-card-gutter) * 3);
-	z-index: 42;
+	z-index: var(--z-dropdown);
 	height: auto !important;
 	margin: 0 !important;
 	width: var(--gui-side-w) !important;
@@ -406,6 +409,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 100%;
 	min-height: 0;
 	overflow: hidden;
+	/* A stacking context of its own: the pane's scrollbar, and the nested
+	 * tile-grid scrollbar, stay inside this card instead of painting over
+	 * the head, the dialog, or each other. */
+	isolation: isolate;
 }
 
 /* The fold animates the pane's own width to 0 (`--gui-pane-transition`). Left
@@ -543,6 +550,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	/* The other axis is declared too: `auto` there would let a long
 	 * child widen the container instead of clipping. */
 	overflow-x: clip;
+	/* Nested scrollers: this grid and the pane list both scroll. Isolate
+	 * this one and reserve a gutter so its bar stays inside the grid and
+	 * does not sit on top of the list's bar or the last column of tiles. */
+	position: relative;
+	z-index: 0;
+	isolation: isolate;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 
@@ -613,6 +628,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * and the face reads as damaged. */
 	border-radius: var(--radius-lg);
 	overflow: hidden;
+	/* Tint is painted into the art itself (orb ink, Aora fill). A coloured
+	 * box around the tile was the old signal and read as a frame, not a look. */
 }
 
 .gui-bot-tile-face img {
@@ -724,13 +741,33 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 
-/* The head holds one glyph, so it aligns to the trailing edge like a toolbar. */
+/* Title on the leading edge, the two create glyphs trailing it — the
+ * reference panels name the surface, rather than leaving a blank bar
+ * with only icon buttons. */
 .gui-bot-head {
+	position: relative;
+	z-index: 2;
 	flex-direction: row;
-	justify-content: flex-end;
-	/* Two create actions now: a bot and a room. They share the row's trailing
-	 * edge with a small gap, so they read as one action group rather than as
-	 * stray glyphs. */
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-bot-head-title {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-head-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
 	gap: 2px;
 }
 
@@ -857,6 +894,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	overflow-y: auto;
 	overflow-x: hidden;
 	padding: 4px var(--gui-side-panel-inset) 12px;
+	/* Below the head and the search: this pane's bar must not paint over
+	 * those rows, and wheel chaining stops at this box. */
+	position: relative;
+	z-index: 0;
+	isolation: isolate;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 .gui-side-panel-section {
@@ -947,9 +991,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-row-face {
 	display: flex;
 	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
 	width: 32px;
 	height: 32px;
-	border-radius: var(--radius-sm);
 	overflow: hidden;
 }
 
@@ -1200,7 +1245,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	position: absolute;
 	top: calc(100% + 4px);
 	right: 0;
-	z-index: 5;
+	z-index: var(--z-menu);
 	display: flex;
 	flex-direction: column;
 	min-width: 132px;
@@ -1704,27 +1749,36 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-bot-settings {
 	display: flex;
 	flex-direction: column;
-	/* Cards need air between them; 14px made each one touch the next. */
-	gap: 10px;
+	min-height: 0;
+	flex: 1;
+	/* The body owns the gap between fields; the chrome (hero, actions)
+	 * stays outside the scroll container. */
+	gap: 0;
 	padding: 4px 2px 2px;
+	overflow: hidden;
 }
 
 /* The identity is a face before it is a form: the same 56px tile the pinned
  * row draws says "this is about THAT bot" at a glance. */
 .gui-bot-settings-hero {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 12px;
-	padding-bottom: 2px;
+	position: relative;
+	z-index: 1;
+	padding-bottom: 12px;
+	margin-bottom: 2px;
+	border-bottom: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
 .gui-bot-settings-face {
 	display: flex;
-	width: 56px;
-	height: 56px;
+	width: 72px;
+	height: 72px;
 	flex-shrink: 0;
-	border-radius: var(--radius-lg);
-	overflow: hidden;
+	align-items: center;
+	justify-content: center;
 }
 
 .gui-bot-settings-face img {
@@ -1820,20 +1874,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 16px;
 }
 
-/* Same card treatment as the room's pane: one lane, one shape for a settings
- * block. The row's label is the card's title, so no heading is drawn twice. */
+/* A labelled field stack — the shared `.gui-field` language, not a nested
+ * sunken card. The row class stays as a hook for the bot form layout. */
 .gui-bot-settings-row {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	padding: 10px 12px;
-	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
-	border-radius: var(--radius-lg);
-	/* A theme token, not `--color-surface` at 60%: that resolves to a near-white
-	   in the light palette, so under a dark theme the card stayed white while its
-	   text stayed light — the form was close to unreadable. `sunken` is defined
-	   per theme (`--bg-inset`), so one rule serves both. */
-	background: var(--color-surface-sunken);
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
 }
 
 .gui-bot-settings-inline {
@@ -1869,33 +1919,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-bot-settings-label {
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	font-weight: 500;
-	line-height: 18px;
+	/* Type comes from `.gui-field-label`. */
 }
 
-.gui-bot-settings-input,
-/* The face's seed field: same control, its own name because it is not one of
-   the identity's text fields — the avatar grid above writes the preset, and
-   this only varies the individual within it. */
+/* Legacy seed hook: same shared control recipe as `.gui-input`. */
 .gui-bot-settings-seed {
 	width: 100%;
-	height: 32px;
-	padding: 0 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
-	color: var(--color-text);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-}
-
-.gui-bot-settings-input:focus-visible,
-.gui-bot-settings-seed:focus-visible {
-	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 
 /* Supporting text is smaller than the label and never competes with it: a
@@ -1925,26 +1954,37 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	justify-content: space-between;
 	gap: 8px;
 	width: 100%;
-	height: 32px;
+	height: var(--control-height-field);
 	padding: 0 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
+	border: 1px solid transparent;
+	border-radius: var(--radius-lg);
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
 	color: var(--color-text);
 	font: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--control-font-size);
 	text-align: left;
 	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease;
 }
 
 .gui-bot-picker-trigger:hover:not(:disabled) {
-	background: var(--surface-hover);
+	background: var(--glass-bg-strong);
 }
 
 .gui-bot-picker-trigger:focus-visible {
 	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+	border-color: var(--control-focus-border);
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
+		var(--control-focus-ring);
 }
 
 .gui-bot-picker-trigger:disabled {
@@ -1989,19 +2029,28 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * upward by four pixels the moment it opened. */
 .gui-bot-picker-input {
 	width: 100%;
-	height: 32px;
+	height: var(--control-height-sm);
 	padding: 0 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
+	border: 1px solid transparent;
+	border-radius: var(--radius-lg);
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
 	color: var(--color-text);
 	font: inherit;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--control-font-size);
 }
 
 .gui-bot-picker-input:focus-visible {
 	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	border-color: var(--control-focus-border);
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
+		var(--control-focus-ring);
 }
 
 /* A long catalog scrolls inside the panel; `contain` keeps the wheel from
@@ -2076,11 +2125,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	text-align: center;
 }
 
+.gui-bot-settings-body {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	flex-direction: column;
+	gap: 14px;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	padding: 6px 2px 20px;
+}
+
 .gui-bot-settings-actions {
 	display: flex;
+	flex-shrink: 0;
 	justify-content: flex-end;
 	gap: 8px;
-	padding-top: 4px;
+	position: relative;
+	z-index: 1;
+	padding: 10px 2px 2px;
+	margin-top: 2px;
+	border-top: 1px solid color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 }
 
 /* The shared `.gui-dialog` is a FIXED 420px tall, which is right for the
@@ -2089,8 +2156,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * when the window itself is short — a fixed height would clip the action row,
  * which is the one thing a dialog must never hide. */
 .gui-dialog--bot-settings {
+	display: flex;
+	flex-direction: column;
 	height: auto;
-	max-height: min(640px, calc(100vh - 64px));
+	/* 960 rather than 760: after the look picker left this form, model through
+	 *  routines still needed more than 760 on a desktop window, and 760 clipped
+	 *  the last switch mid-row. Short viewports still cap at 100vh - 64 and
+	 *  scroll the body. */
+	max-height: min(960px, calc(100vh - 64px));
+	overflow: hidden;
+	isolation: isolate;
 }
 
 /* The morph wrapper sits between the dialog and this form, and it is
@@ -2098,19 +2173,20 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * Block ignores the parent's flex constraint, so the form grew to its content
  * (measured 1339px inside a 640px box) and its own `overflow-y: auto` never
  * engaged — the action row was unreachable with the wheel. Making this
- * wrapper a column flex container passes the height limit down. */
+ * wrapper a column flex container passes the height limit down. The form
+ * itself no longer scrolls: the body column does, so the bar cannot sit
+ * over the hero or the commit row. */
 .gui-dialog--bot-settings > .gui-dialog-morph {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+	overflow: hidden;
 }
 
 .gui-dialog--bot-settings .gui-bot-settings {
 	min-height: 0;
-	overflow-y: auto;
-	/* The other axis is declared too: `auto` there would let a long
-	 * child widen the container instead of clipping. */
-	overflow-x: clip;
+	overflow: hidden;
 }
 
 /* ── Persona editor ─────────────────────────────────────────────────────
@@ -2137,34 +2213,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 .gui-bot-settings-tab:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	background: var(--glass-hover);
 	color: var(--color-text);
 }
 
 .gui-bot-settings-tab--active {
-	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	color: var(--color-accent);
-}
-
-.gui-bot-settings-textarea {
-	width: 100%;
-	min-height: 92px;
-	padding: 8px 10px;
-	border: 1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent));
-	border-radius: var(--radius-md);
-	background: var(--color-surface, transparent);
+	border-color: var(--glass-hairline);
+	background: var(--glass-active);
 	color: var(--color-text);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-	line-height: 20px;
-	resize: vertical;
 }
 
-.gui-bot-settings-textarea:focus-visible {
-	outline: none;
-	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+.gui-bot-settings-tab:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 /* ── Memory: a gauge and the files that spend it ────────────────────────
@@ -2295,7 +2356,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	position: absolute;
 	top: calc(100% + 6px);
 	right: 0;
-	z-index: 40;
+	z-index: var(--z-menu);
 	display: flex;
 	min-width: 168px;
 	max-height: 280px;
@@ -2822,8 +2883,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	display: flex;
 	width: 64px;
 	height: 64px;
-	border-radius: var(--radius-lg);
-	overflow: hidden;
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-bot-manage-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 12px 4px 8px;
+}
+
+.gui-bot-manage .gui-agent-info-head > .gui-agent-avatar {
+	/* The face stands on the surface with no coloured frame. */
 }
 
 .gui-bot-intro-title {
@@ -3282,4 +3354,303 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	justify-content: flex-end;
 	gap: 8px;
 	padding-top: 4px;
+}
+
+/* ── Bot look picker (create, settings, right-hand panel) ───────────────
+ * Two-level hierarchy, grouped by spacing: a compact family strip, an
+ * optional subordinate style grid, then a quiet row of colour dots.
+ * Selection is a ring, never a heavy grey box. Colour tints the art itself. */
+
+.gui-bot-settings-hero {
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 10px;
+	border-bottom: none;
+	padding-bottom: 8px;
+}
+
+.gui-bot-settings-face {
+	width: 72px;
+	height: 72px;
+	border-radius: 9999px;
+}
+
+.gui-bot-settings-name-input {
+	width: 100%;
+	max-width: 320px;
+	text-align: center;
+}
+
+.gui-bot-settings-hero .gui-bot-settings-sub {
+	margin-top: -4px;
+}
+
+.gui-bot-look {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 2px 0 4px;
+}
+
+/* Level 1: one tight row (or wrap) of equal, quietly rounded family previews. */
+.gui-bot-look-faces {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+
+.gui-bot-look-face {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-look-face-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	pointer-events: none;
+}
+
+.gui-bot-look-face--active,
+.gui-bot-look-face[aria-checked="true"] {
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
+	background: transparent;
+}
+
+/* Level 2: subordinate concrete styles, only when the family has variants. */
+.gui-bot-look-styles {
+	display: grid;
+	grid-template-columns: repeat(7, 26px);
+	justify-content: center;
+	gap: 4px;
+	max-height: 88px;
+	overflow-y: auto;
+	overflow-x: clip;
+	scrollbar-gutter: stable;
+	padding: 2px 0;
+}
+
+.gui-bot-look-style {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-look-style--active,
+.gui-bot-look-style[aria-checked="true"] {
+	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 45%, transparent);
+	background: transparent;
+}
+
+.gui-bot-look-style-stage {
+	display: flex;
+	pointer-events: none;
+}
+
+/* Colour is a quiet third property of the current face, not a competing section.
+ * Two rows of six dots, with Random and the custom palette stacked on the
+ * right — one circular tool per row — so there is no extra button row. */
+.gui-bot-colors {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+}
+
+.gui-bot-colors-dots {
+	display: grid;
+	grid-template-columns: repeat(6, 20px);
+	justify-items: center;
+	gap: 8px 10px;
+}
+
+.gui-bot-colors-tools {
+	display: grid;
+	grid-template-rows: 20px 20px;
+	gap: 8px;
+	align-content: center;
+}
+
+/* Random and the palette are two more cells in the colour-dot grid — same
+ * 20px circle, padding, and selection ring. They are not a glass toolbar. */
+.gui-bot-color {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	padding: 2px;
+	border: 1.5px solid transparent;
+	border-radius: 9999px;
+	background: none;
+	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.gui-bot-color span {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 9999px;
+}
+
+.gui-bot-color--active,
+.gui-bot-color[aria-pressed="true"],
+.gui-bot-color[aria-checked="true"] {
+	border-color: var(--color-text);
+}
+
+.gui-bot-color:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-bot-color-tool[data-bot-look-random] .gui-bot-color-tool-fill {
+	background: color-mix(in oklab, var(--color-text) 16%, var(--color-bg));
+}
+
+.gui-bot-color-tool svg {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	color: var(--color-text);
+	pointer-events: none;
+}
+
+/* Current tint in the centre, a thin rainbow rim so it also reads as "any colour." */
+.gui-bot-color-tool-fill--palette {
+	background:
+		radial-gradient(circle at 50% 50%, var(--bot-palette-tint) 0 46%, transparent 53%),
+		conic-gradient(
+			#ef4444 0deg,
+			#f59e0b 50deg,
+			#eab308 90deg,
+			#22c55e 150deg,
+			#14b8a6 190deg,
+			#3b82f6 245deg,
+			#8b5cf6 295deg,
+			#ec4899 330deg,
+			#ef4444 360deg
+		);
+}
+
+.gui-bot-look-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+.gui-bot-manage {
+	padding-top: 8px;
+}
+
+.gui-bot-manage-head {
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 10px;
+	cursor: pointer;
+	border-radius: var(--radius-lg);
+	padding: 8px 4px 10px;
+}
+
+.gui-bot-manage-head:hover .gui-agent-avatar,
+.gui-bot-manage-head:focus-visible .gui-agent-avatar {
+	/* A quiet affordance that the face is clickable, without a tinted box. */
+	opacity: 0.86;
+}
+
+.gui-bot-manage-head:focus-visible {
+	outline: none;
+}
+
+.gui-bot-manage .gui-agent-info-identity {
+	align-items: center;
+}
+
+.gui-bot-manage-actions {
+	justify-content: center;
+}
+
+.gui-bot-manage-library {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 4px 16px 8px;
+}
+
+.gui-bot-manage-library-head {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	letter-spacing: 0.04em;
+	line-height: 16px;
+}
+
+.gui-bot-manage-library-list {
+	margin: 0;
+	padding: 0 0 0 28px;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-bot-manage-library-item {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
+.gui-bot-manage-library .gui-btn {
+	align-self: flex-start;
+}
+
+.bm-pane-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 0 8px;
+}
+
+/* Narrow/desktop sheet chrome: cap height; width follows SessionsSheet (.ss-card). */
+.gui-bot-manage-sheet.ss-card {
+	display: flex;
+	flex-direction: column;
+	min-height: min(70vh, 560px);
+	max-height: min(85vh, 720px);
+	height: auto;
+}
+
+.gui-bot-manage-sheet.ss-card > .flex.h-full {
+	min-height: 0;
+	overflow: auto;
 }

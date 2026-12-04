@@ -1,0 +1,138 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it } from "bun:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { BotManagePane } from "../src/components/BotManagePane";
+import { BOT_TINTS } from "../src/lib/bot-tints";
+
+const mounted = new Set<Root>();
+
+async function flush(frames = 6): Promise<void> {
+	await act(async () => {
+		for (let index = 0; index < frames; index++) await Bun.sleep(10);
+	});
+}
+
+afterEach(async () => {
+	for (const root of mounted) await act(async () => root.unmount());
+	mounted.clear();
+	document.body.innerHTML = "";
+});
+
+async function mount(ui: React.ReactNode): Promise<HTMLElement> {
+	const container = document.createElement("div");
+	document.body.append(container);
+	const root = createRoot(container);
+	mounted.add(root);
+	await act(async () => root.render(ui));
+	await flush();
+	return container;
+}
+
+const bot = {
+	id: "hagen",
+	name: "Hagen",
+	avatar: "punk:notes",
+	color: "#4f7cff",
+	model: "mock/alpha",
+	preset: "helpful",
+	workspace: "/tmp/hagen",
+	main: true,
+};
+
+describe("BotManagePane", () => {
+	it("shows the bot's face, name and identity facts", async () => {
+		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
+		const root = container.querySelector("[data-bot-manage]");
+		expect(root?.getAttribute("data-bot-manage")).toBe("hagen");
+		expect(container.querySelector(".gui-agent-info-head > .gui-agent-avatar") === null).toBe(false);
+		expect(container.querySelector("[data-bot-face]")?.getAttribute("data-bot-face")).toBe("punk");
+		expect(container.textContent).toContain("Hagen");
+		expect(container.textContent).toContain("mock/alpha");
+		expect(container.textContent).toContain("helpful");
+		expect(container.textContent).toContain("/tmp/hagen");
+		expect(container.querySelector(".gui-agent-info-head")?.getAttribute("style") ?? "").toContain("#4f7cff");
+		expect(container.querySelector("[data-bot-look]") === null).toBe(true);
+	});
+
+	it("opens an inline appearance editor when the avatar is clicked", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot };
+				return { ...bot, ...(params as object) };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={bot} />);
+		const toggle = container.querySelector<HTMLElement>("[data-bot-appear-toggle]");
+		expect(toggle === null).toBe(false);
+		await act(async () => toggle?.click());
+		await flush();
+		expect(container.querySelector("[data-bot-look]") === null).toBe(false);
+		expect(container.querySelector("input[type='color']") === null).toBe(true);
+		expect(container.querySelectorAll("[data-bot-tint]")).toHaveLength(12);
+		const next = container.querySelector<HTMLButtonElement>(`[data-bot-tint='${BOT_TINTS[0]}']`);
+		await act(async () => next?.click());
+		await flush(8);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen", color: BOT_TINTS[0] });
+	});
+
+	it("lists memory and knowledge in the pane and can open the knowledge library", async () => {
+		const calls: string[] = [];
+		let opened = false;
+		const rpc = {
+			request: async (method: string) => {
+				calls.push(method);
+				if (method === "memory.workspace") {
+					return { supported: true, files: [{ name: "MEMORY.md", size: 120 }] };
+				}
+				if (method === "notes.list") {
+					return { notes: [{ id: "note-1", body: "# Brief\nKeep the plan short." }] };
+				}
+				return {};
+			},
+		};
+		const container = await mount(
+			<BotManagePane
+				rpc={rpc as never}
+				bot={bot}
+				onOpenKnowledge={() => {
+					opened = true;
+				}}
+			/>,
+		);
+		await flush(8);
+		expect(calls).toContain("memory.workspace");
+		expect(calls).toContain("notes.list");
+		expect(container.querySelector("[data-bot-manage-library]") === null).toBe(false);
+		// The home is a details list: files live on the Memory and Knowledge pages.
+		expect(container.textContent).not.toContain("MEMORY.md");
+		expect(container.querySelector("[data-bot-manage-persona]") === null).toBe(false);
+		expect(container.textContent).toContain("Persona");
+		const memory = container.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
+		await act(async () => memory?.click());
+		await flush();
+		expect(container.textContent).toContain("MEMORY.md");
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-manage-back]")?.click());
+		await flush();
+		const knowledge = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]");
+		await act(async () => knowledge?.click());
+		await flush();
+		expect(container.textContent).toContain("Brief");
+		const open = container.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge-open]");
+		expect(open === null).toBe(false);
+		await act(async () => open?.click());
+		expect(opened).toBe(true);
+	});
+
+	it("opens the existing settings dialog from the pane, not a second editor", async () => {
+		const container = await mount(<BotManagePane rpc={{ request: async () => ({}) } as never} bot={bot} />);
+		const edit = container.querySelector<HTMLButtonElement>("[data-bot-manage-edit]");
+		expect(edit === null).toBe(false);
+		await act(async () => edit?.click());
+		await flush();
+		expect(document.querySelector(".gui-dialog--bot-settings") === null).toBe(false);
+	});
+});

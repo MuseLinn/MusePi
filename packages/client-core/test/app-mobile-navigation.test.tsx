@@ -213,3 +213,77 @@ describe("mobile workspace navigation", () => {
 		expect(document.querySelector(".tr-empty")).toBeNull();
 	});
 });
+
+describe("inner foldable screen", () => {
+	afterEach(() => {
+		delete document.documentElement.dataset.harmonyFold;
+	});
+
+	it("keeps the chat visible and opens a panel as a centred modal", async () => {
+		// The inner screen has room for both, so a panel must not replace the
+		// conversation the way it does on a one-pane phone.
+		document.documentElement.dataset.harmonyFold = "expanded";
+		await renderWorkspace(true);
+		expect(document.querySelector(".sh-composer")).not.toBeNull();
+
+		// Open a panel from the header's panel menu (the LayoutDashboard button).
+		await act(async () => {
+			const panels = [...document.querySelectorAll<HTMLButtonElement>(".sh-header-nav .sh-btn-icon")].at(0);
+			panels?.click();
+			await Bun.sleep(20);
+		});
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
+			await Bun.sleep(20);
+		});
+
+		// The modal is up, and the transcript/composer are still mounted beneath it.
+		expect(document.querySelector(".sh-panel-modal")).not.toBeNull();
+		expect(document.querySelector(".sh-panel-modal-backdrop")).not.toBeNull();
+		expect(document.querySelector(".sh-content")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).not.toBeNull();
+
+		// The backdrop closes the panel without leaving the chat.
+		await act(async () => {
+			document.querySelector<HTMLElement>(".sh-panel-modal-backdrop")?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector(".sh-panel-modal")).toBeNull();
+		expect(document.querySelector(".sh-composer")).not.toBeNull();
+	});
+
+	it("still replaces the chat with a full-page panel on the outer screen", async () => {
+		// Folded = the outer screen: one pane, so the panel is the whole page.
+		document.documentElement.dataset.harmonyFold = "folded";
+		await renderWorkspace(true);
+		await act(async () => {
+			const panels = [...document.querySelectorAll<HTMLButtonElement>(".sh-header-nav .sh-btn-icon")].at(0);
+			panels?.click();
+			await Bun.sleep(20);
+		});
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector(".sh-panel-modal")).toBeNull();
+		expect(document.querySelector(".sh-panel")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).toBeNull();
+	});
+
+	it("treats an unknown posture as the one-pane outer screen", async () => {
+		document.documentElement.dataset.harmonyFold = "unknown";
+		await renderWorkspace(true);
+		await act(async () => {
+			const panels = [...document.querySelectorAll<HTMLButtonElement>(".sh-header-nav .sh-btn-icon")].at(0);
+			panels?.click();
+			await Bun.sleep(20);
+		});
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector(".sh-panel-modal")).toBeNull();
+		expect(document.querySelector(".sh-panel")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).toBeNull();
+	});
+});

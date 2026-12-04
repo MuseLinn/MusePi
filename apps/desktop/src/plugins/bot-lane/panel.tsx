@@ -43,9 +43,9 @@ import { BotSettingsDialog } from "./settings";
  * the compiler. Reusing it (rather than restating the fields) is what keeps a
  * whole-identity write honest when the store grows a field.
  *
- * `bot.list` is polled: `bot-service.ts` broadcasts nothing, so a bot created
- * in another window would otherwise never appear in a pane that stays mounted
- * across destination switches.
+ * `bot.list` is polled as a fallback, and refreshed immediately on the
+ * `bots.changed` broadcast so a model-side or other-window write is visible
+ * without waiting for the next tick.
  *
  * Both writes are separate exported functions because each carries a rule the
  * panel must not re-derive: `startBotChat` sends `botId` alone (the daemon
@@ -70,6 +70,15 @@ const BOT_LIST_POLL_MS = 15_000;
  */
 function faceTransitionName(id: string): CSSProperties {
 	return { viewTransitionName: `bot-face-${id}` } as CSSProperties;
+}
+
+/** The face box's style: the view-transition name when the tile is live,
+ *  and the identity's tint as a CSS variable the ring reads. */
+function faceBoxStyle(bot: Pick<BotRow, "id" | "color">, opts?: { transition?: boolean }): CSSProperties {
+	return {
+		...(opts?.transition === true ? faceTransitionName(bot.id) : {}),
+		...(bot.color ? ({ "--bot-tint": bot.color } as CSSProperties) : {}),
+	};
 }
 
 /** One row as the daemon sends it: the identity plus what it last did. */
@@ -394,7 +403,7 @@ interface GroupRow {
 	id: string;
 	name: string;
 	memberIds: string[];
-	members: Array<{ id: string; name: string; avatar?: string }>;
+	members: Array<{ id: string; name: string; avatar?: string; color?: string }>;
 	responder:
 		| { kind: "member"; botId: string }
 		| { kind: "everyone" }
@@ -560,9 +569,14 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 		};
 		load();
 		const timer = setInterval(load, BOT_LIST_POLL_MS);
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "bots.changed") load();
+		});
 		return () => {
 			alive = false;
 			clearInterval(timer);
+			off?.();
 		};
 	}, [rpc, reloadToken]);
 
@@ -1276,13 +1290,19 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 								setMenu({ bot, anchor: event.currentTarget });
 							}}
 						>
-							<span className="gui-bot-tile-face" data-bot-face={bot.id} style={faceTransitionName(bot.id)}>
+							<span
+								className="gui-bot-tile-face"
+								data-bot-face={bot.id}
+								style={faceBoxStyle(bot, { transition: true })}
+							>
 								<AgentAvatar
 									state={botFaceState(bot.activity)}
 									signals={botFaceSignals(bot.activity)}
 									size={64}
 									preset={faceOf(bot).preset}
 									seed={faceOf(bot).seed}
+									style={faceOf(bot).style}
+									tint={bot.color}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
@@ -1320,13 +1340,15 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 					 *  pointer events so the drop still reaches the zone behind it. */}
 					{canPin && drag !== null && (
 						<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
-							<span className="gui-bot-tile-face">
+							<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
 								<AgentAvatar
 									state={botFaceState(drag.activity)}
 									signals={botFaceSignals(drag.activity)}
 									size={64}
 									preset={faceOf(drag).preset}
 									seed={faceOf(drag).seed}
+									style={faceOf(drag).style}
+									tint={drag.color}
 								/>
 							</span>
 							<span className="gui-bot-tile-name">{drag.name}</span>
@@ -1376,6 +1398,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 												size={20}
 												preset={faceOf(member).preset}
 												seed={faceOf(member).seed}
+												style={faceOf(member).style}
+												tint={member.color}
 											/>
 										</span>
 									))}
@@ -1504,7 +1528,7 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 							<span
 								className="gui-bot-row-face"
 								data-bot-face={bot.id}
-								style={faceTransitionName(bot.id)}
+								style={faceBoxStyle(bot, { transition: true })}
 								aria-hidden="true"
 							>
 								<AgentAvatar
@@ -1513,6 +1537,8 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 									size={32}
 									preset={faceOf(bot).preset}
 									seed={faceOf(bot).seed}
+									style={faceOf(bot).style}
+									tint={bot.color}
 								/>
 							</span>
 							<span className="gui-bot-row-text">
@@ -1582,60 +1608,63 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			 *  a "start chat" verb would ask the user to pick twice. The head
 			 *  keeps one action — create — and the list carries the rest. */}
 			<div className="gui-side-panel-head gui-bot-head">
-				<button
-					type="button"
-					className="gui-bot-add"
-					data-bot-action="create"
-					aria-label={t("agents.botsCreate")}
-					title={t("agents.botsCreate")}
-					aria-haspopup="menu"
-					aria-expanded={menuCreate}
-					disabled={rpc === null || rpc === undefined || busy}
-					onClick={event => {
-						// One "+" that opens the ways to get a bot, the reference's
-						// shape. Putting 从文件导入 only on the first-run screen left it
-						// unreachable the moment a bot existed, which is the opposite of
-						// what an import is for.
-						const trigger = event.currentTarget;
-						setMenu(previous =>
-							previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
-						);
-					}}
-				>
-					+
-				</button>
-				{/* A room is a second kind of thing to create, and it had no entry
-				 *  at all once the lane held a bot: the only way to make one was the
-				 *  empty state's link, which disappears with the first bot. */}
-				<button
-					type="button"
-					className="gui-bot-add"
-					data-bot-action="create-room"
-					aria-label={t("agents.groupsCreate")}
-					title={t("agents.groupsCreate")}
-					disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
-					onClick={() => openCreateGroup()}
-				>
-					{/* A room glyph, not a second plus: two identical "+" buttons would
-					 *  be a guess. Inlined because a compiled plugin cannot resolve the
-					 *  host's icon components. */}
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path
-							d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinejoin="round"
-						/>
-						<path
-							d="M4 6.5 12 3l8 3.5"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				</button>
+				<span className="gui-bot-head-title">{t("agents.botsTitle")}</span>
+				<div className="gui-bot-head-actions">
+					<button
+						type="button"
+						className="gui-bot-add"
+						data-bot-action="create"
+						aria-label={t("agents.botsCreate")}
+						title={t("agents.botsCreate")}
+						aria-haspopup="menu"
+						aria-expanded={menuCreate}
+						disabled={rpc === null || rpc === undefined || busy}
+						onClick={event => {
+							// One "+" that opens the ways to get a bot, the reference's
+							// shape. Putting 从文件导入 only on the first-run screen left it
+							// unreachable the moment a bot existed, which is the opposite of
+							// what an import is for.
+							const trigger = event.currentTarget;
+							setMenu(previous =>
+								previous !== null && "create" in previous ? null : { create: true, anchor: trigger },
+							);
+						}}
+					>
+						+
+					</button>
+					{/* A room is a second kind of thing to create, and it had no entry
+					 *  at all once the lane held a bot: the only way to make one was the
+					 *  empty state's link, which disappears with the first bot. */}
+					<button
+						type="button"
+						className="gui-bot-add"
+						data-bot-action="create-room"
+						aria-label={t("agents.groupsCreate")}
+						title={t("agents.groupsCreate")}
+						disabled={rpc === null || rpc === undefined || busy || (bots ?? []).length < 2}
+						onClick={() => openCreateGroup()}
+					>
+						{/* A room glyph, not a second plus: two identical "+" buttons would
+						 *  be a guess. Inlined because a compiled plugin cannot resolve the
+						 *  host's icon components. */}
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path
+								d="M4 6.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinejoin="round"
+							/>
+							<path
+								d="M4 6.5 12 3l8 3.5"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinejoin="round"
+							/>
+						</svg>
+					</button>
+				</div>
 			</div>
 			{/* Search sits below the actions and above the list, like the task
 			 *  center's filter row: it narrows what is already there rather than

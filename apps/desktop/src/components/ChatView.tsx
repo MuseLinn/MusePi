@@ -27,6 +27,7 @@ import {
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type ChatQuoteAnchor,
 	type ContextUsageProjection,
@@ -302,6 +303,38 @@ function clampDockRightWidth(width: number): number {
  */
 export const TRANSCRIPT_HEAD_INSET = 52;
 
+/**
+ * One waiting question in the composer dock.
+ *
+ * The dock can hold several at once, so each card carries its own fold state:
+ * an unanswered card that the person is not acting on stays folded to a
+ * one-line header rather than covering the transcript. Pending cards start
+ * open, and folding is only the person's choice — the card itself never hides
+ * the controls while expanded.
+ */
+function DockedAskCard({
+	ask,
+	index,
+	count,
+	onAnswer,
+}: {
+	ask: AskRequest;
+	index: number;
+	count: number;
+	onAnswer(answer: AskAnswer): void;
+}): ReactNode {
+	const [collapsed, setCollapsed] = useState(false);
+	return (
+		<AskCard
+			ask={ask}
+			onAnswer={onAnswer}
+			collapsed={collapsed}
+			onToggleCollapsed={() => setCollapsed(v => !v)}
+			badge={count > 1 ? `${index + 1} / ${count}` : undefined}
+		/>
+	);
+}
+
 /** 模块级冻结对象:两个 hook 都按引用比较依赖,内联对象会每次渲染重挂。 */
 const TRANSCRIPT_SCROLL_EDGE = { topInset: TRANSCRIPT_HEAD_INSET } as const;
 
@@ -352,7 +385,7 @@ export function ChatView({
 	onMarkAllRead,
 	sessionLoading,
 	waitSeconds,
-	ask,
+	asks = [],
 	onAskAnswer,
 	mcpAuth,
 	onMcpAuthAuthorize,
@@ -480,11 +513,12 @@ export function ChatView({
 	sessionLoading?: boolean;
 	/** Seconds the open has been waiting, for the skeleton's elapsed readout. */
 	waitSeconds?: number;
-	/** Pending ask question (TUI ask parity): the daemon pushed an
-	 *  ask-request envelope — the floating card above the composer answers
-	 *  via onAskAnswer (session.askAnswer). */
-	ask?: AskRequest | null;
-	onAskAnswer?(answer: AskAnswer): void;
+	/** Pending ask questions (TUI ask parity), oldest first. The daemon can
+	 *  park several at once; the dock shows every one that belongs to this
+	 *  session, and each card answers its own request via onAskAnswer
+	 *  (session.askAnswer). */
+	asks?: readonly AskRequest[];
+	onAskAnswer?(requestId: string, answer: AskAnswer): void;
 	/** Pending MCP authorization: a tool call parked on a server's browser
 	 *  grant. Same slot as the ask card — placement belongs to this container,
 	 *  not to the card. */
@@ -1039,6 +1073,7 @@ export function ChatView({
 	/** The room this session is a timeline for, or null. Read here (not near its
 	 *  first render use) so the send path above can route through `group.send`. */
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
+	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -3155,7 +3190,7 @@ export function ChatView({
 			observer.disconnect();
 			withdrawFloatingPanelClearance(column);
 		};
-	}, [ask]);
+	}, [asks]);
 	// Pre-toggle wrap top, captured during render (the DOM still shows the
 	// previous commit's layout). The morph animates translateY against it:
 	// the morph-window layout seats the wrap at its STEADY-STATE top, so a
@@ -3342,6 +3377,49 @@ export function ChatView({
 			alive = false;
 		};
 	}, [roomId, rpc]);
+
+	/** The bot this conversation belongs to, so the right-hand pane can
+	 *  describe THAT identity instead of the coding-session inspector.
+	 *  `undefined` (via the panelShell prop) means this is not a bot chat;
+	 *  a null value means the identity is still arriving. */
+	const [sessionBot, setSessionBot] = useState<BotIdentity | null>(null);
+	useEffect(() => {
+		if (!sessionBotId || !rpc) {
+			setSessionBot(null);
+			return;
+		}
+		let alive = true;
+		const load = (): void => {
+			void rpc
+				.request<BotIdentity | null>("bot.get", { id: sessionBotId })
+				.then(found => {
+					if (alive) setSessionBot(found ?? null);
+				})
+				.catch(() => {
+					if (alive) setSessionBot(null);
+				});
+		};
+		load();
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "bots.changed") load();
+		});
+		return () => {
+			alive = false;
+			off?.();
+		};
+	}, [sessionBotId, rpc]);
+	// Opening a bot chat should land on its identity pane, not the
+	// workbench inspector that used to occupy this column. Remembered
+	// per session so a later tab switch inside the same chat is left alone.
+	const botPaneOpenedFor = useRef<string | null>(null);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		if (!sessionBotId || !sessionId) return;
+		if (botPaneOpenedFor.current === sessionId) return;
+		botPaneOpenedFor.current = sessionId;
+		panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
+	}, [sessionBotId, store?.sessionId, panelTabs.open, tabLabelFor]);
 
 	/**
 	 * Message layout, read from settings and defaulted per lane.
@@ -3597,6 +3675,9 @@ export function ChatView({
 						? null
 						: ([...(snap?.activeTools?.values() ?? [])].filter(t => t.toolName === "task").at(-1) ?? null),
 				swarmHost: host,
+				// A bot conversation keeps its context rewrite unnoticeable; the
+				// workbench keeps the status line and its cancel affordance.
+				showsCompactionMarks: toolLaneOf(agentRole) !== "bot",
 			}
 		: null;
 
@@ -4029,7 +4110,12 @@ export function ChatView({
 																				rpc={rpc}
 																				bot={{
 																					botId: agentRole.ownerId,
-																					name: agentRole.name ?? t("general.agentRoleBot"),
+																					name:
+																						sessionBot?.name ??
+																						agentRole.name ??
+																						t("general.agentRoleBot"),
+																					avatar: sessionBot?.avatar,
+																					color: sessionBot?.color,
 																				}}
 																				hasMessages={visibleEntries.length > 0}
 																			/>
@@ -4600,9 +4686,20 @@ export function ChatView({
 										/>
 									</div>
 								)}
-								{ask && onAskAnswer && (
+								{asks.length > 0 && onAskAnswer && (
 									<div className="gui-ask-float" ref={askFloatRef}>
-										<AskCard ask={ask} onAnswer={answer => onAskAnswer(answer)} />
+										{/* Every waiting question, oldest first. A folded card keeps
+										 * its header visible (so a second one is never hidden) and
+										 * expands in place to answer. */}
+										{asks.map((pending, index) => (
+											<DockedAskCard
+												key={pending.requestId}
+												ask={pending}
+												index={index}
+												count={asks.length}
+												onAnswer={answer => onAskAnswer(pending.requestId, answer)}
+											/>
+										))}
 									</div>
 								)}
 								{/* Layer-1 session-tree nav chrome: breadcrumb path + fork hint
@@ -4665,6 +4762,8 @@ export function ChatView({
 								// agent while the room list loads.
 								room: roomId ? room : undefined,
 								onRoomSaved: setRoom,
+								bot: sessionBotId ? sessionBot : undefined,
+								onBotSaved: setSessionBot,
 								open: rightPanelOpen && !focusMode,
 								openRequest: openFileReq,
 								browserOpenRequest: openBrowserReq,

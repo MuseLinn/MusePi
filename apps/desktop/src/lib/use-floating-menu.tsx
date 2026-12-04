@@ -114,6 +114,25 @@ export interface MenuPoint {
  */
 export type MenuSide = "bottom" | "left" | "right";
 
+const SIDEWAYS_CLIP = new Set(["hidden", "clip", "auto", "scroll", "overlay"]);
+
+/** The left and right edges the menu can be seen between: the window, cut
+ *  to the nearest ancestor that clips sideways. A side panel, a dialog
+ *  scroller or a peek card all shrink that room; measuring only the
+ *  window lets the popup sit under the column that is clipping it. */
+export function menuRoom(
+	from: Element | null,
+	viewport: { width: number } = { width: typeof window !== "undefined" ? window.innerWidth : 0 },
+): { left: number; right: number } {
+	const viewW = viewport.width;
+	for (let node = from?.parentElement ?? null; node; node = node.parentElement) {
+		if (!SIDEWAYS_CLIP.has(getComputedStyle(node).overflowX)) continue;
+		const box = node.getBoundingClientRect();
+		return { left: Math.max(0, box.left), right: Math.min(viewW, box.right) };
+	}
+	return { left: 0, right: viewW };
+}
+
 export function useFloatingMenu(
 	open: boolean,
 	onOpenChange?: (open: boolean) => void,
@@ -134,6 +153,10 @@ export function useFloatingMenu(
 		 *  must not take over the mutex, and must not toggle the shared
 		 *  "a menu is open" flag its parent already owns. */
 		nested?: boolean;
+		/** When false, a `side: "bottom"` menu stays below the anchor even if
+		 *  there is more room above. Height still clamps to the remaining
+		 *  viewport so the popup can scroll instead of covering a hero above. */
+		flip?: boolean;
 	},
 ): {
 	anchorRef: (el: HTMLElement | null) => void;
@@ -147,6 +170,7 @@ export function useFloatingMenu(
 		gap = 6,
 		blockPage = true,
 		nested = false,
+		flip = true,
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const setAnchor = (el: HTMLElement | null): void => {
@@ -197,6 +221,7 @@ export function useFloatingMenu(
 			anchor instanceof HTMLElement
 				? anchor.getBoundingClientRect()
 				: { left: anchor.x, top: anchor.y, right: anchor.x, bottom: anchor.y, width: 0, height: 0 };
+		const room = menuRoom(anchor instanceof HTMLElement ? anchor : null);
 		const menuW = menuRef.current?.offsetWidth ?? MENU_ESTIMATED_W;
 		// Natural (unclamped) height: after a maxHeight clamp the box
 		// height shrinks, but scrollHeight still reports the FULL content
@@ -218,7 +243,7 @@ export function useFloatingMenu(
 		// edge to the anchor's right edge, so a group opens beside its row
 		// instead of below the whole menu.
 		if (side === "right") {
-			const left = Math.max(MENU_EDGE_PAD, Math.min(r.right + gap, window.innerWidth - menuW - MENU_EDGE_PAD));
+			const left = Math.max(room.left + MENU_EDGE_PAD, Math.min(r.right + gap, room.right - menuW - MENU_EDGE_PAD));
 			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
 			const clampedH = Math.min(menuH, availH);
 			const top = Math.max(MENU_EDGE_PAD, Math.min(r.top, window.innerHeight - clampedH - MENU_EDGE_PAD));
@@ -231,8 +256,8 @@ export function useFloatingMenu(
 		}
 		if (side === "left") {
 			const left = Math.max(
-				MENU_EDGE_PAD,
-				Math.min(r.left - gap - menuW, window.innerWidth - menuW - MENU_EDGE_PAD),
+				room.left + MENU_EDGE_PAD,
+				Math.min(r.left - gap - menuW, room.right - menuW - MENU_EDGE_PAD),
 			);
 			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
 			const clampedH = Math.min(menuH, availH);
@@ -251,8 +276,8 @@ export function useFloatingMenu(
 		// on the far-left header got clipped by the window edge.
 		const rawLeft = align === "right" ? r.right - menuW : r.left;
 		const left = Math.min(
-			Math.max(rawLeft, MENU_EDGE_PAD),
-			Math.max(MENU_EDGE_PAD, window.innerWidth - menuW - MENU_EDGE_PAD),
+			Math.max(rawLeft, room.left + MENU_EDGE_PAD),
+			Math.max(room.left + MENU_EDGE_PAD, room.right - menuW - MENU_EDGE_PAD),
 		);
 		// Bottom edge: a menu that spans the composer's columns must stop above
 		// the composer card instead of running under it (the card paints its own
@@ -271,7 +296,7 @@ export function useFloatingMenu(
 		const flipUpForBottomOverflow = r.bottom + gap + menuH > bottomEdge;
 		const roomAbove = r.top;
 		const roomBelow = bottomEdge - r.bottom;
-		const up = flipUpForBottomOverflow || roomAbove > roomBelow;
+		const up = flip && (flipUpForBottomOverflow || roomAbove > roomBelow);
 		// Height clamp: never extend past the edge on the opening side (a tall
 		// attach menu anchored near the top opened upward and clipped at the
 		// viewport top). The wrapper scrolls (inline overflowY) when its content
@@ -304,7 +329,7 @@ export function useFloatingMenu(
 			return;
 		}
 		positionMenu(true);
-	}, [open, align, side]);
+	}, [open, align, side, flip]);
 
 	// A placement change can re-clamp the popup and change which descendant
 	// scrolls, so the cached owner is dropped whenever `pos` becomes a new
@@ -332,7 +357,7 @@ export function useFloatingMenu(
 			document.removeEventListener("scroll", onScroll, true);
 			window.removeEventListener("resize", onScroll);
 		};
-	}, [open, align, side, anchorOption]);
+	}, [open, align, side, flip, anchorOption]);
 
 	// One-shot re-measure: first positioning ran before the portal existed
 	// (estimated width) — after mount, snap left/right to the real menu

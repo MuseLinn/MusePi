@@ -82,7 +82,7 @@ function stubAnchor(rect: { left: number; top: number; right: number; bottom: nu
 }
 
 /** Renders an open menu for `anchor` using `side`; returns the portalled wrapper. */
-function renderMenu(side: "bottom" | "left", anchor: HTMLElement): HTMLDivElement {
+function renderMenu(side: "bottom" | "left", anchor: HTMLElement, options: { flip?: boolean } = {}): HTMLDivElement {
 	const host = document.createElement("div");
 	host.id = "root";
 	document.body.appendChild(host);
@@ -95,6 +95,7 @@ function renderMenu(side: "bottom" | "left", anchor: HTMLElement): HTMLDivElemen
 			side,
 			anchor,
 			gap: GAP,
+			flip: options.flip,
 		});
 		return createElement("div", null, render(createElement("div", null, "item")));
 	}
@@ -156,5 +157,15 @@ describe("useFloatingMenu flyout side", () => {
 		expect(num(menu.style.top)).toBeGreaterThanOrEqual(232);
 		expect(menu.style.bottom).toBe("auto");
 		expect(num(menu.style.left)).toBe(400);
+	});
+
+	test("flip=false keeps a bottom menu below even when more room is above", () => {
+		// Mid-low in the viewport: default flip would prefer the larger space
+		// above. The colour picker must not cover a hero sitting over the dots.
+		const bottom = VIEWPORT_H - 180;
+		const anchor = stubAnchor({ left: 400, top: bottom - 32, right: 460, bottom });
+		const menu = renderMenu("bottom", anchor, { flip: false });
+		expect(num(menu.style.top)).toBeGreaterThanOrEqual(bottom);
+		expect(menu.style.bottom).toBe("auto");
 	});
 });

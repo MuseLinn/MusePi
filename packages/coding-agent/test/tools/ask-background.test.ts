@@ -174,3 +174,68 @@ describe("AskTool background questions", () => {
 		expect(askDialog).not.toHaveBeenCalled();
 	});
 });
+
+describe("AskTool in a bot session", () => {
+	it("defaults to a non-blocking question when the lane asks for no explicit choice", async () => {
+		// A bot must not be parked behind a card only a person can dismiss. The
+		// card still opens; the turn keeps going and the answer arrives later.
+		const manager = createManager();
+		const pending = Promise.withResolvers<ExtensionAskDialogResult | undefined>();
+		const askDialog = vi.fn(() => pending.promise);
+		const tool = new AskTool(createSession({ asyncJobManager: manager, getAgentId: () => OWNER_ID, botLane: true }));
+
+		const result = await tool.execute(
+			"call-bot-1",
+			{ questions: QUESTIONS },
+			undefined,
+			undefined,
+			createContext({ askDialog, abort: () => {} }),
+		);
+
+		expect(askDialog).toHaveBeenCalledTimes(1);
+		expect(result.details?.background).toBe(true);
+		expect(typeof result.details?.taskId).toBe("string");
+		pending.resolve(undefined);
+	});
+
+	it("keeps the blocking shape for an explicit background:false, and without an async manager", async () => {
+		// The lane default must never take away a caller's explicit choice...
+		const explicit = new AskTool(createSession({ asyncJobManager: createManager(), botLane: true }));
+		const pending = Promise.withResolvers<ExtensionAskDialogResult | undefined>();
+		const explicitCall = explicit.execute(
+			"call-bot-2",
+			{ background: false, questions: QUESTIONS },
+			undefined,
+			undefined,
+			createContext({ askDialog: () => pending.promise, abort: () => {} }),
+		);
+		pending.resolve({
+			kind: "submit",
+			results: [
+				{ id: "q1", question: "Which auth method?", options: ["JWT"], multi: false, selectedOptions: ["JWT"] },
+			],
+		});
+		const explicitResult = await explicitCall;
+		expect(explicitResult.details?.background).not.toBe(true);
+
+		// ...and a bot session with no delivery channel stays blocking rather than
+		// answering "started" for a question nothing would ever deliver.
+		const noManager = new AskTool(createSession({ botLane: true }));
+		const fallback = Promise.withResolvers<ExtensionAskDialogResult | undefined>();
+		const fallbackCall = noManager.execute(
+			"call-bot-3",
+			{ questions: QUESTIONS },
+			undefined,
+			undefined,
+			createContext({ askDialog: () => fallback.promise, abort: () => {} }),
+		);
+		fallback.resolve({
+			kind: "submit",
+			results: [
+				{ id: "q1", question: "Which auth method?", options: ["JWT"], multi: false, selectedOptions: ["JWT"] },
+			],
+		});
+		const fallbackResult = await fallbackCall;
+		expect(fallbackResult.details?.background).not.toBe(true);
+	});
+});

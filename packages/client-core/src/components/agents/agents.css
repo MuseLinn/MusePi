@@ -9,7 +9,7 @@
 	min-height: 0;
 	padding: 8px;
 	overflow-y: auto;
-	overflow-y: overlay;
+	scrollbar-gutter: stable;
 	font-size: var(--ui-font-size-sm);
 }
 
@@ -399,7 +399,7 @@
 	min-height: 0;
 	padding: 10px 14px;
 	overflow-y: auto;
-	overflow-y: overlay;
+	scrollbar-gutter: stable;
 	overscroll-behavior: contain;
 }
 

@@ -69,6 +69,7 @@ import { loadPromptTemplates as loadPromptTemplatesInternal, type PromptTemplate
 import { applyProviderGlobalsFromSettings } from "./config/provider-globals";
 import { buildServiceTierByFamily } from "./config/service-tier";
 import { Settings, type SkillsSettings } from "./config/settings";
+import type { SettingPath } from "./config/settings-schema";
 import type { ConnectorConnectOutcome } from "./connectors/connect-outcome";
 import { CursorExecHandlers, type CursorMcpResourceAdapter } from "./cursor";
 import { createBridgeEditTool, createBridgeGrepFactory } from "./cursor-bridge-tools";
@@ -649,6 +650,29 @@ export interface CreateAgentSessionOptions {
 	 * reads agree about what "this thing's memory" means.
 	 */
 	memoryScope?: string;
+	/**
+	 * Settings one session runs under, applied to a per-session clone of
+	 * {@link Settings} after the preset's own overrides (so a caller that owns
+	 * the lane, like the bot lane, can force a value a preset would otherwise
+	 * set). Runtime-only: never written back to the config file, and never
+	 * reaches the shared discovery cache other sessions read.
+	 */
+	sessionSettingsOverrides?: Array<[SettingPath, unknown]>;
+	/**
+	 * Whether the advisor may run in this session. `false` is a hard lock, not
+	 * a default: `session.advisor` / `setAdvisorEnabled` / `/advisor` all stay
+	 * refused for the session's lifetime, even if `advisor.enabled` is on
+	 * globally. The bot lane uses it because an advisor speaks a second voice
+	 * into someone's conversation and the lane has no control to turn it off.
+	 */
+	advisorLockedOff?: boolean;
+	/**
+	 * Whether this session is a bot's own conversation. The lane keeps its
+	 * rule in `bots/lane-policy.ts`; the one behaviour that needs the runtime
+	 * rather than settings is the question tool, which defaults to a
+	 * non-blocking ask here so a bot is not parked waiting for an answer.
+	 */
+	botLane?: boolean;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -1597,6 +1621,18 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	// children consume — including a caller-supplied in-memory Settings whose
 	// overlays never reach a settings.json on disk.
 	setInvocationConfiguredExtensions(settings.get("extensions") ?? [], settings.extensionsSourceLevel());
+	// Lane-owned overrides (a bot session) land before tool construction: the
+	// tool slate is built once from settings (`memory.backend` decides whether
+	// the memory tools exist at all), so a value applied after `createTools`
+	// could only prune, never add. The clone keeps the shared discovery cache —
+	// and every workbench session reading it — untouched. Presets may still
+	// override a key later; the lane re-asserts its own values after that.
+	if (options.sessionSettingsOverrides && options.sessionSettingsOverrides.length > 0) {
+		settings = await settings.cloneForCwd(cwd);
+		for (const [key, value] of options.sessionSettingsOverrides) {
+			(settings as Settings).override(key as Parameters<Settings["override"]>[0], value as never);
+		}
+	}
 	// Modes v1(§5.4/§6.1):解析会话预设 + 用户全局提示词区块。
 	// composer 统一承载:mode 区块(source=mode:<id>)+ 用户区块(source=user,
 	// 后 add 同名胜 → 用户覆盖预设,§4.3);modeId 只由顶层会话传入。
@@ -2315,6 +2351,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// this undefined so tools and session job snapshots refuse async work
 			// instead of silently routing into the owning session (issue #1923).
 			asyncJobManager: scopedAsyncJobManager,
+			...(options.botLane ? { botLane: true } : {}),
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.
@@ -2624,6 +2661,19 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// Forward the source-path list (NOT the loaded instances) so subagents
 		// rebuild their own session-scoped extensions.
 		toolSession.extensionPaths = extensionPaths;
+		/** Drop every built tool the live settings deny from the registry and the
+		 *  xdev slate, so a denylist applied or changed after `createTools`
+		 *  still reaches the next turn. Both the preset's and the lane's
+		 *  denylists take this path. */
+		const pruneDisabledToolsFromSlate = (): void => {
+			const denylist = settings.get("tools.disabled");
+			if (!Array.isArray(denylist)) return;
+			for (const name of denylist) {
+				toolRegistry.delete(name);
+				toolSession.xdev?.builtInNames.delete(name);
+				toolSession.xdev?.mountedNames.delete(name);
+			}
+		};
 
 		// Modes v2 §5.5:初始 resolve 注入点 —— 扩展已加载(extensionsResult
 		// 就绪),runner 尚未构造。扩展声明的 mode 走 initialExtensionModes
@@ -2651,19 +2701,23 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				}
 				settings = sessionSettings;
 				appliedModeSettingsKeys.push(...Object.keys(modeRuntime.resolved.settings));
+				// `createTools` ran before the preset resolved settings were known,
+				// so a preset denylist (chat's keep-set) has to prune the slate it
+				// already built. Without this the first turn after choosing chat
+				// still sees read/edit/write; the runtime switch path rebuilds the
+				// slate instead.
+				pruneDisabledToolsFromSlate();
 			}
-			// `createTools` ran before the preset resolved settings were known, so
-			// a preset denylist (chat's keep-set) has to prune the slate it already
-			// built. Without this the first turn after choosing chat still sees
-			// read/edit/write; the runtime switch path rebuilds the slate instead.
-			const initialDenylist = settings.get("tools.disabled");
-			if (Array.isArray(initialDenylist)) {
-				for (const name of initialDenylist) {
-					toolRegistry.delete(name);
-					toolSession.xdev?.builtInNames.delete(name);
-					toolSession.xdev?.mountedNames.delete(name);
-				}
+		}
+		// The preset may have overridden a key the lane owns (a bot preset can
+		// name an advisor or a backend). `settings` is already this session's own
+		// clone — the pre-tool block cloned it, and the preset block clones from
+		// it again — so re-asserting here never touches the shared cache.
+		if (options.sessionSettingsOverrides && options.sessionSettingsOverrides.length > 0) {
+			for (const [key, value] of options.sessionSettingsOverrides) {
+				(settings as Settings).override(key as Parameters<Settings["override"]>[0], value as never);
 			}
+			pruneDisabledToolsFromSlate();
 		}
 
 		// Modes v1(§4.3/决策 #10):预设扩展白名单过滤 —— 三态:
@@ -4715,6 +4769,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			agentId: resolvedAgentId,
 			agentKind,
 			...(options.memoryScope ? { memoryScope: options.memoryScope } : {}),
+			...(options.advisorLockedOff ? { advisorLockedOff: true } : {}),
 			providerSessionId: options.providerSessionId,
 			providerPromptCacheKeySource,
 			parentEvalSessionId: options.parentEvalSessionId,

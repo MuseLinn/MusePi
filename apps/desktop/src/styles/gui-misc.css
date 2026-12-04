@@ -1037,6 +1037,11 @@
 	right: 0;
 	z-index: 40;
 	pointer-events: none;
+	/* Up to several questions can wait at once: stack them, each keeping its
+	 * own header, so a second one is never hidden behind the first. */
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 }
 .gui-ask-float > .gui-ask-card {
 	pointer-events: auto;
@@ -1348,6 +1353,39 @@
 	line-height: 1.5;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+/* Foldable header: the dock can hold several waiting cards, so each one can
+ * collapse to this line instead of covering the transcript. The cursor and
+ * hover only appear where folding is offered (a card rendered without a
+ * toggle keeps its plain header). */
+.gui-ask-card-head--toggle {
+	cursor: pointer;
+	align-items: center;
+}
+.gui-ask-card-head--toggle:hover .gui-ask-card-title {
+	color: var(--color-text);
+}
+
+.gui-ask-card-badge {
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: var(--control-bg);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-ask-card-chevron {
+	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	opacity: 0.6;
+	transition: transform 120ms ease;
+}
+.gui-ask-card-chevron--open {
+	transform: rotate(180deg);
 }
 
 .gui-ask-card-x {

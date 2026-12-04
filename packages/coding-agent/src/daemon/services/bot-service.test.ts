@@ -408,6 +408,16 @@ describe("BotService duplicate", () => {
 		const service = new BotService(mkdtempSync(join(tmpdir(), "botsvc-")));
 		expect(() => service.duplicate({ id: "nobody" })).toThrow(/unknown bot/);
 	});
+
+	it("notifies after a successful identity write", () => {
+		const agentDir = tempAgentDir();
+		let calls = 0;
+		const service = new BotService(agentDir, { ...fakeHost().deps, onChanged: () => calls++ });
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(calls).toBe(1);
+		service.personaWrite({ id: "marvin", part: "soul", text: "hi" });
+		expect(calls).toBe(2);
+	});
 });
 
 describe("BotService listing a bot's purpose", () => {
@@ -440,5 +450,15 @@ second line`,
 		const purpose = service.list()[0]?.purpose ?? "";
 		expect(purpose.length).toBe(120);
 		expect(purpose.endsWith("…")).toBe(true);
+	});
+
+	it("notifies after a successful identity write", () => {
+		const agentDir = tempAgentDir();
+		let calls = 0;
+		const service = new BotService(agentDir, { ...fakeHost().deps, onChanged: () => calls++ });
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(calls).toBe(1);
+		service.personaWrite({ id: "marvin", part: "soul", text: "hi" });
+		expect(calls).toBe(2);
 	});
 });

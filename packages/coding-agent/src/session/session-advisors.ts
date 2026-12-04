@@ -186,6 +186,14 @@ export interface SessionAdvisorsOptions {
 	 * advisor loops park with it so a paused session's advisor stays frozen. */
 	pauseGate?: PauseGate;
 	enabled: boolean;
+	/**
+	 * When set, the advisor cannot be turned on for this session at all:
+	 * {@link setAdvisorEnabled} refuses, and `isAdvisorEnabled` always answers
+	 * false. A lock is a lane property (a bot session), not a preference — the
+	 * global `advisor.enabled` setting and every per-session caller are both
+	 * overruled — so it is deliberately a separate field from `enabled`.
+	 */
+	lockedOff?: boolean;
 	tools?: AgentTool[];
 	/**
 	 * Build a `grep` honoring a Cursor `pi_grep` frame's own context width and
@@ -292,6 +300,8 @@ export interface SessionAdvisorsHost {
 export class SessionAdvisors {
 	readonly #host: SessionAdvisorsHost;
 	#advisorEnabled: boolean;
+	/** Lane lock: the advisor can never be turned on for this session. */
+	readonly #advisorLockedOff: boolean;
 	#advisorPauseGate?: PauseGate;
 	#advisorTools: AgentTool[] | undefined;
 	#advisorCreateGrepTool: SessionAdvisorsOptions["createGrepTool"];
@@ -319,7 +329,8 @@ export class SessionAdvisors {
 
 	constructor(host: SessionAdvisorsHost, options: SessionAdvisorsOptions) {
 		this.#host = host;
-		this.#advisorEnabled = options.enabled;
+		this.#advisorLockedOff = options.lockedOff === true;
+		this.#advisorEnabled = this.#advisorLockedOff ? false : options.enabled;
 		this.#advisorTools = options.tools;
 		this.#advisorCreateGrepTool = options.createGrepTool;
 		this.#advisorCreateEditTool = options.createEditTool;
@@ -1612,6 +1623,10 @@ export class SessionAdvisors {
 	 * @returns true when the advisor is actively running after the call.
 	 */
 	setAdvisorEnabled(enabled: boolean): boolean {
+		// A lane lock answers every enable request with "still off": the bot lane
+		// must hold even when a caller (the RPC, `/advisor on`, or a resumed
+		// header) believes it may switch it on.
+		if (this.#advisorLockedOff) return false;
 		this.#advisorEnabled = enabled;
 		if (enabled) {
 			if (this.#advisors.length > 0 && !this.#advisorRuntimeMatchesCurrentConfig()) this.#stopAdvisorRuntime();

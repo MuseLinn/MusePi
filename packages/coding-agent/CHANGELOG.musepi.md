@@ -2,12 +2,39 @@
 
 MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)与 `/changelog` 展示。
 
+<!-- 0.8.0 draft notes stay under [Unreleased] until Hagen publishes.
+     Do not retitle this section as a released [0.8.0], and do not change
+     the website v0.7.9 badge, until then. -->
+
 ## [Unreleased]
 
 ### 修复
 
 - **安装向导不再多开一个终端窗口，也不会因为 MusePi 正开着就卡在“重试”**：Windows 安装器宿主此前按控制台子系统编译，又由安装器用可见的 `Exec` 启动它为整个安装保活，于是每次交互式安装都会在旁边多一个空白命令行窗口（标题是临时目录路径），而且关掉它会连带结束安装向导。宿主现在编译为 GUI 子系统，只有 `--self-test` / `--smoke-test` 这类诊断模式才附加到父终端。安装时如果目标目录里的 MusePi 还在运行，向导会先通过应用自己的 `--quit-request` 路径请它正常退出并等待（显示“正在关闭运行中的 MusePi…”），超时才回到原来的“请先关闭所有窗口再重试”；安装器仍然不会强制结束应用。
   - EN: The setup wizard no longer opens a spare terminal window, and it no longer stalls on "retry" merely because MusePi is still open. The Windows installer host was built as a console-subsystem executable and started with a visible `Exec` so it could stay alive for the whole install — so every interactive install put an empty command-line window beside the wizard (titled with its temp path), and closing that window also killed the wizard. The host is a GUI-subsystem executable now, and only diagnostic modes such as `--self-test` and `--smoke-test` attach to the parent console. When MusePi is still running from the target folder, the wizard first asks it to shut down through the app's own `--quit-request` path and waits (showing "Closing the running MusePi…"); only a timeout falls back to the previous "close all windows and retry", and setup still never force-closes your app.
+
+### 改进
+
+- **bot 会话保留提问卡，且不再把人卡在卡片后面**：bot 模式只去掉 goal、task、workflow 三个编码专用工具；提问工具是 bot 的问卷卡（选项、多选、自定义文本），和 DS-Bot 的 `ask_user` 一样要留着。bot 会话里它默认走「非阻塞」形态：卡片照样出现等人回答，但这次回合继续往下走，答案以后续回合送达；显式 `background: false` 仍然阻塞。
+  - EN: A bot session keeps the question card and is no longer parked behind it. Bot mode drops only `goal`, `task` and `workflow`; the question tool is the bot's questionnaire (options, multi-select, custom text), the same card DS-Bot's `ask_user` renders. In a bot session it defaults to the non-blocking shape: the card still appears for the person, but the turn keeps going and the answer arrives in a later turn. An explicit `background: false` still blocks.
+
+- **bot 的上下文压缩不再可见**：参考实现的这条通道压缩是静默的。压缩照常运行、从不关闭，但 bot 对话不显示「正在压缩上下文」的浮条与输入框状态行；工作台保留这两个标记。判定集中在一处（`showsCompactionMarks`），桌面、手机与访客端同一答案。
+  - EN: A bot's context compression is invisible. Compaction still runs and is never disabled, but a bot conversation shows neither the "compacting context" toast nor the composer status line; the workbench keeps both. One predicate (`showsCompactionMarks`) answers for the desktop, phone and guest.
+
+- **等待中的问答卡可以排队、折叠，并可直接用一句话回答**：一个会话可以同时挂着好几个问题，此前只显示第一个。现在每个属于当前会话的卡片都会出现，带「2 / 3」这样的位次；每张卡片可折叠成一行标题（问题、位次、箭头），点标题展开，不会再把对话盖住。发送一条普通消息即可回答单选/填空类问题（参考实现同样如此），多点选问卷仍由卡片逐题提交。已完成的问答工具卡在折叠行上直接显示「问题 · 所选答案」。
+  - EN: Waiting question cards queue, fold, and can be answered by typing. A session can park several questions at once, and only the first used to show. Every card for the current session now appears with a queue position ("2 / 3"); each folds to a one-line header (question, position, chevron) that expands on click, so a tall dialog no longer covers the transcript. Sending an ordinary message answers a single-select/text question (the reference clients do the same); a multi-question dialog is still submitted through its card. A settled ask card shows "question · chosen answer" on its folded line.
+
+- **设置按钮和输入框不再凹进去**：Pass 9 把共享的 `.gui-btn` / `.gui-input` 接到了官方 `--control-*` 配方上，而那套配方明确是凹陷填充加单向内描边，所以 Cancel、字段和选择器看起来像按进表面里。它们现在与会话空态输入框上方的建议 chip 使用同一套液态玻璃（`--glass-bg`、上下两条亮/暗边、悬停时抬起），主按钮（创建 / 确认）仍是主题强调色。搜索框等仍可使用 `--control-*`。
+  - EN: Settings buttons and fields no longer look punched in. Pass 9 moved the shared `.gui-btn` / `.gui-input` onto the official `--control-*` recipe, which is explicitly a recessed fill and a one-sided inset rim, so Cancel, text fields and pickers read as wells. They now use the same liquid glass as the empty-state suggestion chips (`--glass-bg`, a top and bottom edge, a lift on hover). Primary actions (Create / Confirm) stay the theme accent. Search fields and similar controls may still use `--control-*`.
+
+- **bot 右侧面板补上了记忆和知识库**：管理栏原先只有面孔、模型、预设、目录和进入设置的入口。现在有一块资料库：记忆文件来自身份作用域的 `memory.workspace`，知识库笔记来自工作目录上已有的 `notes.list`（与 `knowledge` 工具和笔记标签页同一套）。「打开知识库」切到现成的笔记标签，不另做一套编辑器。人格、放置和例行事项仍在设置对话框里。
+  - EN: The bot's right-hand pane now lists memory and the knowledge library. It used to show only the face, model, preset, folder and a way into settings. The library block shows identity-scoped memory files from `memory.workspace` and knowledge notes from `notes.list` on the working folder — the same store the `knowledge` tool and the Notes tab already use. "Open the knowledge library" switches to that existing tab rather than inventing a second editor. Persona, placement and routines stay in the settings dialog.
+
+- **bot 管理改成分页，手机和窄屏变成盖在对话上的 sheet**：详情首页只放摘要行（模型、预设、目录）和资料库入口（记忆 / 知识库 / 例行事项显示数量并推入下一页），不再把文件堆在首页上，粒度对齐 DS-Bot 和 OpenMausBot。宽桌面仍停靠右栏；紧凑或中等宽度从右侧栏打开同一块表面作为底部 sheet；手机在当前会话属于某个 bot 时从顶栏 Bot 按钮打开。访客宿主转发已有的 memory / notes / persona / flags RPC，没有新后端。没有发明会话附件库、运行时检查器或 Usage 页。
+  - EN: Bot manage is now a paged details home, and on a phone or narrow window it is a sheet over the chat. The home keeps summary rows (model, preset, folder) and Library entries (Memory / Knowledge / Routines show a count and push a page) instead of dumping files on the home, matching DS-Bot and OpenMausBot granularity. Wide desktop still docks the right column; compact and medium widths open the same surface as a bottom sheet from the right rail; the phone opens it from the header Bot button when the focused session is owned by a bot. The guest host forwards the existing memory, notes, persona and flags RPCs; there is no new backend. A thread-artifact library, a runtime inspector and a Usage page were not invented.
+
+- **重新打开 bot 会话时人格不再丢失**：创建时人格会追加到系统提示，但会话空闲关闭或 daemon 重启后再激活，只重建了桌面界面说明，没有再读 bot 的 IDENTITY / SOUL / USER。现在按创建时同一条路径补回人格，例行任务的 bot 归属和插件管理工具的工作目录也一并按身份恢复。
+  - EN: A bot keeps its persona when its session is reopened. Creation already appended the identity files to the system prompt, but after an idle close or a daemon restart the activate path only rebuilt the desktop interface note and dropped IDENTITY / SOUL / USER. It now uses the same path as create. Scheduled-task ownership and plugin-manager tools also follow the bot's workspace again on resume.
 
 ### 改进
 
@@ -225,6 +252,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **左侧栏可以接受插件贡献的目的地**：图标栏的一列目的地此前是界面里写死的数组，插件只能在右侧图标条占位，无法在左侧栏拥有自己的入口。现在插件可以注册一个目的地——id、字面标签、图标、可选的二级面板 id——宿主把它与内建目的地按 id 合并后交给图标栏，插件标签按自身文字显示（含点时取第一个点之后，与内建标签同一条查找规则）。面板 id 也不再是宿主写死的三个值：合并后的目的地各自声明自己拥有的面板，内建目的地的悬停预览与停靠选择照旧按它工作，插件目的地的面板体随该通道自己的二级面板一并到位。较旧的 daemon 不下发该清单时照常显示内建目的地。
   - EN: The left rail now accepts destinations contributed by a plugin. The rail's column used to be a hardcoded array in the shell, so a plugin could only occupy the right icon strip and never own an entry on the left. A plugin can now register a destination — id, literal label, icon and an optional second-tier panel id — and the host merges it with the built-ins by id before handing the column to the rail. A plugin label renders as its own text (everything after the first dot when it contains one, the same lookup the built-in labels use). Panel ids are no longer limited to the three the host spelled out: every merged destination declares the panel it owns, the built-in destinations keep their hover peek and docked selection by that id, and a plugin destination's pane body arrives with that lane's own second-tier panel. An older daemon that omits the list keeps showing the built-in destinations.
+- **伙伴看向你时，脸会贴着球面转，低头抬头方向也对了**：跟随指针时，五官按球面转过去，而不是在平面上挪一挪；你在它下方，它就低头，在上方就抬头。没有在看你的时候，静息表情（包括 idle、开心等带着视线的状态）嘴的位置保持原来的感觉。耳机仍然只出现在默认金球上，并且只做平面移动。产品仍是原来的 31 种伙伴状态。
+  - EN: When the companion follows your pointer, the face now turns on the sphere instead of sliding on a flat sticker, and looking down or up goes the right way. Resting expressions — including idle and happy looks — keep their mouth placement while it is not following you. Headphones still appear only on the default gold orb, and only as a flat shift. The companion still has the same 31 states.
+
 - **会话开始记住自己「在做什么」，而不只是「说过什么」**：一轮结束后后台读一遍会话，按**意图**归纳——这个人正在追哪几件事、每件现在实际到了哪一步、还有什么没关掉——存成摘要放在会话旁边（不进会话文件，因为它不是任何一方说过的话）。侧栏悬浮卡的「概要」现在优先读它；没有摘要时（新会话还没攒够三轮）才回落到最后一条回复。摘要只有在会话内容变了之后才会重新生成，不会每轮都花钱；仍在流式输出、轮次太少、上一次还没跑完，这几种情况都不触发。生成失败、回复解析不出来，都保留上一份摘要而不是用空的盖掉。用哪个模型写摘要可以配：默认按 `@smol` → `@tiny` → 当前会话模型依次回落，也可以指定一个角色或具体模型；填错的配置会带着告警落回默认链，不会悄悄改用会话模型。设置 → 任务与子智能体里可以整体关掉，也可以在同一页挑摘要用哪个模型。
   - EN: A session now remembers what it is FOR, not only what was said. After a turn ends a background pass reads the session and summarizes it by **intent** — which goals the person is pursuing, what each one has actually reached, and what is still open — stored beside the session rather than inside it, because a summary is not something either side said. The sidebar hover card's recap reads it first and falls back to the last reply only when no summary exists yet (a session with fewer than three user turns). A summary regenerates only once the transcript has moved on, so it does not spend a call every turn; a turn still streaming, too few turns, and a pass already in flight all skip it. A failed pass or an unreadable reply keeps the previous summary instead of replacing it with an empty one. The model that writes summaries is configurable: it defaults to `@smol`, then `@tiny`, then the session model, and a role or a specific model can be named instead; a mistyped setting warns and falls back to that chain rather than quietly switching to the session model. Settings → Tasks and subagents turns the whole thing off, and picks the summary model on the same page.
 

@@ -322,6 +322,12 @@ export interface ToolSession {
 	 * session never borrows the owning session's manager by accident.
 	 */
 	asyncJobManager?: AsyncJobManager;
+	/**
+	 * Whether this session is a bot's own conversation. Tools that have a
+	 * blocking and a non-blocking shape pick the non-blocking one here: a bot
+	 * should not be parked behind a card only a person can dismiss.
+	 */
+	botLane?: boolean;
 	/** MCP manager visible to subagents without relying on the process-global singleton. */
 	mcpManager?: MCPManager;
 	/** Extension runner owning this session's registered subagent types (see

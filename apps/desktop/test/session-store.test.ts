@@ -206,3 +206,28 @@ describe("GuiSessionStore session notices", () => {
 		expect(toasts[0]).toMatchObject({ kind: "error", message: "boom" });
 	});
 });
+
+describe("GuiSessionStore compaction marks by lane", () => {
+	it("hides a bot conversation's compaction toast and keeps the workbench's", async () => {
+		// A bot's context rewrite is meant to be unnoticeable; the workbench
+		// still tells the person it compacted. The store holds the policy, so
+		// exercising `apply` proves the toast never reaches the stack.
+		const bot = new GuiSessionStore("s-bot", { entries: [], cursor: 0 }, "/tmp", {
+			showsCompactionMarks: () => false,
+		});
+		bot.apply(agentEvent("auto_compaction_start", { reason: "threshold", action: "compact" }));
+		await settle();
+		expect(getToasts()).toHaveLength(0);
+		bot.apply(agentEvent("auto_compaction_end", { action: "compact", aborted: false, willRetry: false }));
+		await settle();
+		expect(getToasts()).toHaveLength(0);
+
+		const bench = new GuiSessionStore("s-bench", { entries: [], cursor: 0 }, "/tmp", {
+			showsCompactionMarks: () => true,
+		});
+		bench.apply(agentEvent("auto_compaction_start", { reason: "threshold", action: "compact" }));
+		await settle();
+		expect(getToasts().at(-1)).toMatchObject({ kind: "info" });
+		expect(getToasts()).toHaveLength(1);
+	});
+});

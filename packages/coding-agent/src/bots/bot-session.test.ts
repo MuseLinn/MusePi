@@ -14,7 +14,7 @@ import {
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { isBotHeader } from "../session/session-kind";
-import { botWorkspaceDir, writeBot } from "./store";
+import { botsDir, botWorkspaceDir, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
@@ -269,6 +269,29 @@ describe("bot session delete", () => {
 	});
 });
 
+describe("bot session resume", () => {
+	it("keeps the bot persona on the prompt after a fresh host reactivates the session", async () => {
+		const { host, agentDir } = await hostForTest();
+		// A fresh id: the per-process journal store outlives each test.
+		writeBot({ id: "persona-resume", name: "Resumer" }, agentDir);
+		const dir = path.join(botsDir(agentDir), "persona-resume");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "SOUL.md"), "Dry and precise unique marker 7f3c.");
+
+		const { sessionId } = await host.createSession({
+			botId: "persona-resume",
+			modelPattern: "mock/mock-model",
+		});
+		const created = host.get(sessionId)?.agentSession.systemPrompt.join("\n") ?? "";
+		expect(created).toContain("Dry and precise unique marker 7f3c.");
+
+		const restarted = new DaemonSessionHost();
+		cleanups.push(() => restarted.dispose());
+		const live = await restarted.activate(sessionId);
+		expect(live.agentSession.systemPrompt.join("\n")).toContain("Dry and precise unique marker 7f3c.");
+	});
+});
+
 describe("a bot cannot be forked", () => {
 	it("recognises the lane from either marker the header can carry", () => {
 		// `session.forkAt` copies the parent header verbatim, so a bot's owner
@@ -280,4 +303,99 @@ describe("a bot cannot be forked", () => {
 		expect(isBotHeader({ kind: "coding", owner: { kind: "project", id: "/w" } })).toBe(false);
 		expect(isBotHeader({})).toBe(false);
 	});
+});
+
+describe("bot lane policy", () => {
+	/** A plain (workbench) session to compare a bot session against. */
+	async function workbench(host: DaemonHost, cwd: string) {
+		const { sessionId } = await host.createSession({ cwd, modelPattern: "mock/mock-model" });
+		const live = host.get(sessionId);
+		if (!live) throw new Error("workbench session did not boot");
+		return live;
+	}
+
+	it("keeps the advisor off and cannot be switched on, while the workbench keeps it", async () => {
+		const { host, agentDir } = await hostForTest();
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "lane-workbench-"));
+		cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+		writeBot({ id: "advisorless", name: "Advisorless" }, agentDir);
+		// The global setting is ON before either session boots: the lane must
+		// overrule it rather than merely inherit a default. Config is read from
+		// the isolated agent dir, so a workbench session sees the same true.
+		fs.writeFileSync(path.join(agentDir, "config.yml"), "advisor:\n  enabled: true\n");
+
+		const bot = host.get(
+			(await host.createSession({ botId: "advisorless", modelPattern: "mock/mock-model" })).sessionId,
+		);
+		if (!bot) throw new Error("bot session did not boot");
+		expect(bot.agentSession.settings.get("advisor.enabled")).toBe(false);
+		expect(bot.agentSession.isAdvisorEnabled()).toBe(false);
+		// The RPC path and `/advisor on` both funnel here: the lock answers false
+		// and leaves the runtime off rather than starting it.
+		expect(bot.agentSession.setAdvisorEnabled(true)).toBe(false);
+		expect(bot.agentSession.isAdvisorEnabled()).toBe(false);
+		expect(bot.agentSession.isAdvisorActive()).toBe(false);
+
+		const bench = await workbench(host, root);
+		expect(bench.agentSession.settings.get("advisor.enabled")).toBe(true);
+		expect(bench.agentSession.isAdvisorEnabled()).toBe(true);
+	}, 30000);
+
+	it("strips the coding-only tools and keeps the bot's own surface", async () => {
+		const { host, agentDir } = await hostForTest();
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "lane-tools-"));
+		cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+		writeBot({ id: "stripped", name: "Stripped" }, agentDir);
+
+		const bot =
+			host.get((await host.createSession({ botId: "stripped", modelPattern: "mock/mock-model" })).sessionId) ??
+			(() => {
+				throw new Error("bot session did not boot");
+			})();
+		const botTools = new Set(bot.agentSession.getEnabledToolNames());
+		for (const name of ["goal", "task", "workflow"]) {
+			expect(botTools.has(name)).toBe(false);
+		}
+		// Identity and everyday working tools are NOT part of the denylist: a bot
+		// edits its files, remembers its person, runs scheduled work — and asks
+		// its person through the same questionnaire card the workbench renders.
+		for (const name of ["read", "write", "edit", "ask", "bot_profile", "knowledge", "todo"]) {
+			expect(botTools.has(name)).toBe(true);
+		}
+
+		const bench = await workbench(host, root);
+		const benchTools = new Set(bench.agentSession.getEnabledToolNames());
+		for (const name of ["ask", "task", "workflow"]) {
+			expect(benchTools.has(name)).toBe(true);
+		}
+	}, 30000);
+
+	it("gives a bot identity memory and keeps it on after a fresh host resume", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "remembering", name: "Remembering" }, agentDir);
+		const { sessionId } = await host.createSession({ botId: "remembering", modelPattern: "mock/mock-model" });
+		const created = host.get(sessionId);
+		if (!created) throw new Error("bot session did not boot");
+
+		// A bot without a configured backend gets the local identity bank; the
+		// memory scope is already the bot's, so the two agree about whose memory
+		// this is.
+		expect(created.agentSession.settings.get("memory.backend")).toBe("mnemopi");
+		expect(created.agentSession.getMemoryScope()).toBe("bot:remembering");
+		// Follow-up must actually be armed: the memory tools exist, and the
+		// controller that runs a capture turn is installed.
+		const tools = new Set(created.agentSession.getEnabledToolNames());
+		expect(tools.has("retain")).toBe(true);
+		expect(tools.has("recall")).toBe(true);
+		expect(created.agentSession.settings.get("autolearn.enabled")).toBe(true);
+
+		// Resume builds a fresh AgentSession from the persisted owner; the lane's
+		// rules have to be re-applied there too.
+		const restarted = new DaemonSessionHost();
+		cleanups.push(() => restarted.dispose());
+		const resumed = await restarted.activate(sessionId);
+		expect(resumed.agentSession.settings.get("memory.backend")).toBe("mnemopi");
+		expect(resumed.agentSession.isAdvisorEnabled()).toBe(false);
+		expect(new Set(resumed.agentSession.getEnabledToolNames()).has("task")).toBe(false);
+	}, 30000);
 });

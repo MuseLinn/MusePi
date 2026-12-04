@@ -201,6 +201,10 @@ export interface SessionComposerProps {
 	onModelChange?(modelId: string): void;
 	onAddProvider?(): void;
 	presetModelId?: string | null;
+	/** Whether this lane shows its compaction (the "compacting context" status
+	 *  line). A bot conversation hides it — the rewrite stays unnoticeable —
+	 *  while the workbench keeps the cancel affordance. Defaults to true. */
+	showsCompactionMarks?: boolean;
 	/** Staged quote and annotation contexts. Their model text is derived at send. */
 	quotes: DisplayContext[];
 	onQuotesChange(next: DisplayContext[]): void;
@@ -313,6 +317,7 @@ export function SessionComposer({
 	onModelChange,
 	onAddProvider,
 	presetModelId,
+	showsCompactionMarks = true,
 }: SessionComposerProps): ReactNode {
 	const pet = useCompanionArt();
 	// composer 座位槽(dock / left / right):
@@ -2076,7 +2081,7 @@ export function SessionComposer({
 				: null}
 			{/* Agent status is carried by the send button itself (三合一). The separate
 			 * status line is gone; only the compaction spinner remains while compacting. */}
-			{compacting && <CompactionStatusLine onCancel={cancelCompaction} />}
+			{compacting && showsCompactionMarks && <CompactionStatusLine onCancel={cancelCompaction} />}
 			<ComposerFrame
 				onEditTextAttachment={onEditPaste}
 				belowRow={

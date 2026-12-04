@@ -46,6 +46,7 @@ function server(rows: Row[]): DaemonServer {
 		setCollabToolProvider: () => {},
 		setScheduledTaskProvider: () => {},
 		setPluginManagementProvider: () => {},
+		setOnBotsChanged: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 		setOnExtensionNotification: () => {},

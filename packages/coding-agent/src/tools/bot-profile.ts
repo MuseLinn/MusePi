@@ -1,0 +1,165 @@
+/**
+ * `bot_profile` — the model-facing way a bot changes its own name, face and
+ * colour (and, optionally, one of its persona notes).
+ *
+ * It is offered only in that bot's own session. Writes go through the same
+ * store `bot.upsert` / `bot.personaWrite` use: the current identity is read,
+ * only the requested fields are merged, and the whole identity is written so
+ * preset, model, workspace and flags cannot be wiped or changed here.
+ */
+import { type } from "@musepi/musepi-type";
+import { BOT_PROFILE_NAME_MAX, botLookCatalog, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
+import { type BotIdentity, readBot, readBotPersona, writeBot, writeBotPersonaPart } from "../bots/store";
+import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
+
+const botProfileSchema = type({
+	action: type('"get" | "update"').describe(
+		"get returns this bot's name, avatar, colour and the legal families, styles and colours; update writes only the fields you send",
+	),
+	"name?": type("string").describe("new display name, 1 to 40 characters after trimming"),
+	"avatar?": type("string").describe(
+		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>",
+	),
+	"color?": type("string").describe("one of the twelve catalogue hex colours"),
+	"identity?": type("string").describe("replace IDENTITY.md, this bot's note about who it is"),
+	"soul?": type("string").describe("replace SOUL.md, this bot's note about how it behaves"),
+	"user?": type("string").describe("replace USER.md, this bot's note about who it serves"),
+});
+
+export type BotProfileParams = typeof botProfileSchema.infer;
+
+export interface BotProfileHandle {
+	/** The bot this session belongs to. */
+	botId: string;
+	/** Agent data directory, resolved at call time. */
+	agentDir(): string;
+	/** Fired after a successful update so the desktop can refresh immediately. */
+	onChanged?(): void;
+}
+
+function jsonResult(value: unknown): AgentToolResult<any, any> {
+	return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+}
+
+function profileSnapshot(bot: BotIdentity, agentDir: string) {
+	const persona = readBotPersona(bot.id, agentDir);
+	return {
+		ok: true as const,
+		id: bot.id,
+		name: bot.name,
+		avatar: bot.avatar ?? "",
+		color: bot.color ?? "",
+		persona,
+		...botLookCatalog(),
+	};
+}
+
+function applyUpdate(
+	bot: BotIdentity,
+	params: BotProfileParams,
+	agentDir: string,
+): { ok: true; bot: BotIdentity } | { ok: false; error: string } {
+	const next: BotIdentity = { ...bot };
+	let changed = false;
+
+	if (params.name !== undefined) {
+		const name = params.name.trim();
+		if (!name) return { ok: false, error: "name must not be empty" };
+		if (name.length > BOT_PROFILE_NAME_MAX) {
+			return { ok: false, error: `name must be at most ${BOT_PROFILE_NAME_MAX} characters` };
+		}
+		next.name = name;
+		changed = true;
+	}
+
+	if (params.avatar !== undefined) {
+		const avatar = params.avatar.trim();
+		const valid = validateBotAvatar(avatar, bot.id);
+		if (!valid.ok) return valid;
+		if (avatar) next.avatar = avatar;
+		else delete next.avatar;
+		changed = true;
+	}
+
+	if (params.color !== undefined) {
+		const color = params.color.trim();
+		if (!color) {
+			delete next.color;
+			changed = true;
+		} else if (!isLegalBotTint(color)) {
+			return {
+				ok: false,
+				error: `unknown colour "${params.color}": use one of the twelve catalogue hex values`,
+			};
+		} else {
+			next.color = matchingTint(color);
+			changed = true;
+		}
+	}
+
+	const personaParts = {
+		identity: params.identity,
+		soul: params.soul,
+		user: params.user,
+	} as const;
+	let personaChanged = false;
+	for (const [part, text] of Object.entries(personaParts) as Array<
+		["identity" | "soul" | "user", string | undefined]
+	>) {
+		if (text === undefined) continue;
+		writeBotPersonaPart(bot.id, part, text, agentDir);
+		personaChanged = true;
+	}
+
+	if (!changed && !personaChanged) {
+		return { ok: false, error: "update needs name, avatar, color, or a persona field" };
+	}
+	if (changed) writeBot(next, agentDir);
+	const stored = readBot(bot.id, agentDir) ?? next;
+	return { ok: true, bot: stored };
+}
+
+/**
+ * Build the `bot_profile` tool for one bot session.
+ *
+ * The bot id is closed over at session create/resume so the tool can never
+ * point at a different bot, even if the model invents one in the arguments.
+ */
+export function createBotProfileTool(handle: BotProfileHandle): CustomTool<typeof botProfileSchema> {
+	return {
+		name: "bot_profile",
+		label: "Bot profile",
+		loadMode: "essential",
+		description:
+			"Read or update this bot's display name, avatar and colour. get returns the current values plus the families, Aora styles and colours you may legally set. update writes only the fields you send, after reading the current identity — it cannot change this bot's preset, model, workspace or flags, and it cannot change another bot. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
+		parameters: botProfileSchema,
+		approval: (args: unknown) => {
+			const action =
+				args !== null && typeof args === "object" && "action" in args
+					? (args as { action?: unknown }).action
+					: undefined;
+			if (action === "get") return "read";
+			return { tier: "write", policy: "allow" };
+		},
+		async execute(
+			_toolCallId: string,
+			params: BotProfileParams,
+			_onUpdate,
+			_ctx: CustomToolContext,
+		): Promise<AgentToolResult<any, typeof botProfileSchema.infer>> {
+			const agentDir = handle.agentDir();
+			const bot = readBot(handle.botId, agentDir);
+			if (!bot) {
+				return jsonResult({
+					ok: false,
+					error: `unknown bot "${handle.botId}": this tool only works in that bot's own session`,
+				});
+			}
+			if (params.action === "get") return jsonResult(profileSnapshot(bot, agentDir));
+			const result = applyUpdate(bot, params, agentDir);
+			if (!result.ok) return jsonResult(result);
+			handle.onChanged?.();
+			return jsonResult(profileSnapshot(result.bot, agentDir));
+		},
+	};
+}

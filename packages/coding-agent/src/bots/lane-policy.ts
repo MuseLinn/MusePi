@@ -1,0 +1,78 @@
+/**
+ * What a bot session deliberately does without.
+ *
+ * A bot runs the standard harness — the same tools, presets and prompt
+ * assembly as the workbench — minus a small set of tools whose meaning assumes
+ * a *coding* session. This mirrors DS-Bot's documented bot preset, which keeps
+ * `standard` and removes exactly the goal tool and delegation:
+ *
+ * - the goal tool: a bot does not run the workbench's persistent objective;
+ * - delegation (`subagent`, `subagent_fork`, `workflow`): a subagent runs where
+ *   the user cannot see or stop it and is cancelled when the conversation moves
+ *   on, so its conclusion is lost. A bot that needs parallel work hands it to
+ *   another bot.
+ *
+ * `ask` is NOT on this list. The reference harness removes its own
+ * `ask_user_question` only because bots get a different questionnaire tool in
+ * its place (`ask_user`); MusePi has one question tool, and it already renders
+ * the same card (options, multi-select, custom text). A bot asks its person
+ * through that card like it does in the reference clients.
+ *
+ * The list is deliberately short. Anything not named here stays available in a
+ * bot session: file tools, memory, knowledge, the question card, scheduled
+ * tasks and the bot's own `bot_profile` tool are the bot's working surface, not
+ * workbench-only extras.
+ */
+
+import type { Settings } from "../config/settings";
+import type { SettingPath } from "../config/settings-schema";
+
+/**
+ * Built-in tools a bot session never offers.
+ *
+ * Names are MusePi's own: `task` is the subagent spawner (its
+ * `subagent`/`subagent_fork` counterpart), and `workflow` is the scripted
+ * fan-out across those subagents. `goal` is hidden in ordinary sessions too;
+ * denying it here keeps a bot from acquiring it through a preset or goal mode
+ * that would otherwise force the tool back in.
+ */
+export const BOT_DENIED_TOOL_NAMES: readonly string[] = ["goal", "task", "workflow"] as const;
+
+/**
+ * Settings one bot session runs under, derived from the settings it inherits.
+ *
+ * Only values that must differ for a bot are returned; everything else keeps
+ * whatever the person configured, so a bot stays on their model defaults,
+ * approval mode and tool switches. Each key is a *session* override (the caller
+ * applies it to a per-session clone, never to the shared cache), which is why
+ * this is a function of the inherited settings rather than a constant.
+ *
+ * - `tools.disabled` gains {@link BOT_DENIED_TOOL_NAMES}, unioned with whatever
+ *   the person already denies so their own denylist is never replaced.
+ * - `advisor.enabled` is forced off. An advisor exists to review a coding run;
+ *   in a bot conversation it would speak a second voice into someone else's
+ *   chat, and the lane offers no control to turn it off.
+ * - `memory.backend` becomes `mnemopi` when nothing is configured: a bot is an
+ *   identity that remembers its person across conversations, and mnemopi is the
+ *   local bank the daemon already scopes to `bot:<id>`. A backend the person
+ *   chose explicitly is left alone.
+ * - `autolearn.enabled` and `memory.idleEnqueueEnabled` turn on so memory is
+ *   followed up after a turn and tidied while the bot is idle, the bot-lane
+ *   equivalent of the reference implementation's steward.
+ */
+export function botLaneSettings(inherited: Pick<Settings, "get" | "isConfigured">): Array<[SettingPath, unknown]> {
+	const denied = inherited.get("tools.disabled");
+	const disabled = new Set<string>(Array.isArray(denied) ? (denied as string[]) : []);
+	for (const name of BOT_DENIED_TOOL_NAMES) disabled.add(name);
+	const overrides: Array<[SettingPath, unknown]> = [
+		["tools.disabled", [...disabled]],
+		["advisor.enabled", false],
+		["autolearn.enabled", true],
+		["memory.idleEnqueueEnabled", true],
+	];
+	// An explicit backend is the person's choice; only the unconfigured default
+	// (`off`) is replaced, so a bot that was deliberately given no memory keeps
+	// none.
+	if (!inherited.isConfigured("memory.backend")) overrides.push(["memory.backend", "mnemopi"]);
+	return overrides;
+}

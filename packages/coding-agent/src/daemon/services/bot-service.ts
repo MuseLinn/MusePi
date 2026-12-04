@@ -10,9 +10,11 @@
  *   {@link BotServiceDeps} declares — the bot's own session and the host's
  *   tear-down.
  * - Output: `BotIdentity[]` for list, `BotIdentity | null` for get, `{ ok: true }`
- *   for upsert, `{ ok: boolean }` for delete. Nothing is broadcast: the panel
- *   that owns the bot list polls it, and the lane's only cross-cutting surface
- *   (`session.list`'s `botName`) reads the store on its own TTL.
+ *   for upsert, `{ ok: boolean }` for delete. A successful write also calls
+ *   optional `onChanged`, which the daemon uses to broadcast `bots.changed` so
+ *   the panel, manage pane and chat header can refresh without waiting for the
+ *   list poll. `session.list`'s `botName` still reads the store (the name cache
+ *   is dropped on write).
  * - Lifecycle: stateless. `agentDir` is a getter the host evaluates at call
  *   time, so whichever directory it returns then is the one used; the service
  *   caches nothing, and `start`/`stop` are unimplemented.
@@ -81,6 +83,9 @@ export interface BotServiceDeps {
 	botActivity?(
 		botId: string,
 	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null;
+	/** Fired after a successful identity, flag or persona write, so a listener
+	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
+	onChanged?(): void;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -178,6 +183,10 @@ export class BotService implements DaemonService {
 		return typeof this.#agentDir === "function" ? this.#agentDir() : this.#agentDir;
 	}
 
+	#notifyChanged(): void {
+		this.#deps.onChanged?.();
+	}
+
 	/** Identities plus their activity, so a row can show what the bot last did
 	 *  without a second round trip per bot. */
 	list(): BotListView[] {
@@ -212,6 +221,7 @@ export class BotService implements DaemonService {
 		// bot back into the list as a side effect.
 		if (stored?.hidden === true) identity.hidden = true;
 		writeBot(identity, agentDir);
+		this.#notifyChanged();
 		return { ok: true };
 	}
 
@@ -242,6 +252,7 @@ export class BotService implements DaemonService {
 		}
 		try {
 			const stored = setBotFlags(botId, patch, this.#dir());
+			this.#notifyChanged();
 			return {
 				ok: true,
 				pinned: stored.pinned === true,
@@ -285,6 +296,7 @@ export class BotService implements DaemonService {
 		const agentDir = this.#dir();
 		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
 		writeBotPersonaPart(botId, part, params.text, agentDir);
+		this.#notifyChanged();
 		return { ok: true };
 	}
 
@@ -312,7 +324,9 @@ export class BotService implements DaemonService {
 		let newId = base;
 		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
 		try {
-			return duplicateBot(botId, newId, name, agentDir);
+			const copy = duplicateBot(botId, newId, name, agentDir);
+			this.#notifyChanged();
+			return copy;
 		} catch (error) {
 			throw new Error(`bot.duplicate: ${error instanceof Error ? error.message : String(error)}`);
 		}
@@ -331,6 +345,7 @@ export class BotService implements DaemonService {
 		const sessionId = this.#deps.botSession(botId);
 		if (sessionId) await this.#deps.deleteSession(sessionId);
 		deleteBot(botId, agentDir);
+		this.#notifyChanged();
 		return { ok: true };
 	}
 }

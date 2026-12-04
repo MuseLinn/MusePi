@@ -162,7 +162,7 @@ const scenarios = {
 			const host = document.body;
 			// Pick the third card: a preset, so the written value must name one
 			// rather than clear the field.
-			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card")];
+			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
 			cards[2]?.click();
 			await new Promise(resolve => setTimeout(resolve, 80));
 			const log = host.querySelector<HTMLElement>("[data-call-log]");
@@ -177,8 +177,8 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
 			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
-			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card")];
-			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-faces .gui-avatar-card__stage")];
+			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face")];
+			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-faces .gui-bot-look-face-stage")];
 			const upsert = calls.find(call => call.method === "bot.upsert");
 			const written = (upsert?.params as { avatar?: string } | undefined)?.avatar ?? null;
 			// A card is only usable if the art inside it has a real box: the
@@ -187,13 +187,14 @@ const scenarios = {
 			const smallestStage = stages.reduce((min, node) => Math.min(min, node.getBoundingClientRect().height), Infinity);
 			return {
 				elements: {
-					grid: readElement(body.querySelector(".gui-bot-settings-faces")),
+					grid: readElement(body.querySelector(".gui-bot-look-faces")),
 					firstCard: readElement(cards[0] ?? null),
 				},
 				cards: cards.length,
 				// Every shipped preset. A "follow appearance" card is deliberately
 				// absent — it drew the same orb as 光球, and unset has its own
-				// control in the row below.
+				// control in the row below. The shared look picker ships the full
+				// AVATAR_PRESETS set (six faces).
 				offersEveryFace: cards.length === 6,
 				selected: cards.filter(card => card.getAttribute("aria-checked") === "true").length,
 				stageHeight: Number.isFinite(smallestStage) ? Math.round(smallestStage) : 0,

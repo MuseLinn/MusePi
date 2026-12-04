@@ -59,5 +59,12 @@ export interface ThinkingOrbProps extends Omit<CanvasHTMLAttributes<HTMLCanvasEl
   /** Freeze the animation on the current frame. @default false */
   paused?: boolean;
 
+  /**
+   * Recolour the orb's own ink with this CSS hex. The dots and glow take
+   * the tint; the canvas stays transparent. Omit it for the default
+   * grayscale ink.
+   */
+  tint?: string;
+
   style?: CSSProperties;
 }
