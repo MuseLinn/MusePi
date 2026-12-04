@@ -822,7 +822,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<span className="gui-toggle-knob" />
 					</button>
 				</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["images"]} />
+				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Images"]} />
 			</div>
 			{/* ── 本地化 — language / time format / week start. ── */}
 			<div className="gui-settings-section">
@@ -1101,7 +1101,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				<div className="gui-settings-section-desc">
 					{tLoose("Affects the terminal (TUI) interface only; desktop settings live above")}
 				</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} excludeGroups={["images"]} />
+				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} excludeGroups={["Images"]} />
 			</div>
 			{/* Chat display settings (previously the 聊天设置 tab): transcript
 			 * rendering prefs are appearance — merged into one 外观 page. */}

@@ -11,6 +11,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **外观页的「图片」一组不会再整块消失**：页面按分组 id 把 schema 行分给两个区块，比较是精确匹配，但两处调用都把 `Images` 写成了 `images`——于是「图片」区块一行都没渲染，本该在那里设置的行全落到下面「仅终端生效」的折叠区里。现在两个分组名都按 schema 的实际拼写传；同时，任何页面再写错分组名都会直接报出「没有任何设置声明该分组」，而不是静默渲染出一个空区块。
+  - EN: The appearance page's 图片 section no longer disappears. The page splits schema rows between two blocks by group id and the comparison is exact, but both call sites spelled `Images` as `images` — so the section rendered no rows at all, and the settings meant for it fell into the terminal-only fold below. Both filters now pass the name the schema actually declares, and a page that names a group no setting declares reports it instead of silently rendering an empty section.
+
 - **设置面板不再中英混排**：分组标题（主题、消息、输入框、状态栏、显示……）此前把 schema 里的英文 id 直接当文案，中文界面下左侧一栏与右侧分节标题一半是英文；面板右侧的值也直接印存储值，于是布尔项显示 `true`/`false`、子菜单显示 `box`/`rebuild` 这类内部 id。现在分组 id 与设置项一样走 `t()`，值在渲染时按选项标签显示（开启/关闭、圆角框（默认）、重绘），存储值与切换回调仍是机器形式。顺带补齐 39 个缺失的 zh 词条与四个 TUI 设置项（`terminal.provider`、`chat.messageLayout`、`dictation.globalTrigger` 的 schema 写法错误），它们此前退化成了自由文本输入框。
   - EN: The settings panel no longer mixes Chinese and English. Section headings (Theme, Messages, Composer, Status Line, Display…) passed the schema's English id straight through, so under a Chinese interface half the sidebar and half the in-pane headings read English; row values printed the stored value too, so booleans showed `true`/`false` and submenus showed internal ids like `box`/`rebuild`. Group ids now resolve through `t()` like every other string, and values render their option label (开启/关闭, 圆角框（默认）, 重绘) while the stored value and the change callback keep the machine form. The change also fills 39 missing zh entries and fixes four TUI settings whose schema shape was wrong (`terminal.provider`, `chat.messageLayout`, `dictation.globalTrigger`), which had degraded to free-text inputs.
 

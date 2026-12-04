@@ -53,6 +53,24 @@ export function SchemaTabSection({
 			.then(async res => {
 				if (!alive) return;
 				const all = (res[tabs[0] ?? ""] ?? []) as SchemaItem[];
+				// `groups`/`excludeGroups` name a schema `ui.group` id and the
+				// comparison is exact, so a misspelling ("images" for "Images")
+				// matched nothing: the group rendered empty on one page while its
+				// rows leaked into the other. A name no row declares is a
+				// call-site mistake — reported, never silently empty.
+				//
+				// Only meaningful once rows arrive: an older daemon (or a tab whose
+				// plugin unit is unloaded) answers with nothing, and "no rows" there
+				// says nothing about the filter name.
+				const declared = new Set(all.map(i => i.ui?.group).filter((group): group is string => !!group));
+				if (all.length > 0) {
+					for (const name of [...(groups ?? []), ...(excludeGroups ?? [])]) {
+						if (declared.has(name)) continue;
+						throw new Error(
+							`SchemaTabSection: group "${name}" is not declared by any ${tabs.join(", ")} setting (declared: ${[...declared].join(", ")})`,
+						);
+					}
+				}
 				const items = groups
 					? all.filter(i => i.ui?.group !== undefined && groups.includes(i.ui.group))
 					: excludeGroups
