@@ -1,0 +1,4 @@
+{
+  "version": "0.7.9",
+  "note": "Public marketing / HTML fallback version. Keep aligned with the latest non-draft GitHub Release. Do not tie this to apps/desktop/package.json when that has advanced ahead of the public channel."
+}

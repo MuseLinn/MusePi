@@ -8,6 +8,8 @@ lang: en
 # the artifact to what visitors can actually open instead of shipping the
 # repository tree.
 exclude:
+  # Internal absorption / design drafts — not public product docs.
+  - docs/review
   - web
   - packages
   - crates

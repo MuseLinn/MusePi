@@ -107,11 +107,8 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 
 规划、核查与历史。接手工作或还原某项决策时有用；**不描述当前行为**。
 
-- [0.5.0-roadmap.md](review/0.5.0-roadmap.html) — 路线图 + 真实未完成事项的核查台账
 - [capability-seams.md](capability-seams.html) — 能力缝声明索引
-- [zcode-absorption-todos.md](review/zcode-absorption-todos.html) · [openchamber-absorption-todos.md](review/openchamber-absorption-todos.html) — 带逐项结论的吸收清单
 - [porting-to-natives.md](porting-to-natives.html) · [porting-from-pi-mono.md](porting-from-pi-mono.html) — 移植现场笔记
 - [windows-development.md](windows-development.html) — Windows 构建环境搭建
-- [review/](review/) — 评审中的设计稿与验证记录（约 50 份）
 - [gui-verification/](gui-verification/) — GUI 验证记录与截图（约 28 份）
 - [adr/](adr/) — 按日期归档的决策记录，一事一份；现行行为留在对应的 living 文档

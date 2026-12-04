@@ -907,3 +907,41 @@ body.mp-menu-open .mp-nav-toggle span:nth-child(3) { transform: translateY(-7px)
   }
   .mp-reveal { opacity: 1; transform: none; }
 }
+
+/* Public landing polish — hierarchy only, same palette */
+.mp-hero-ver {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+.mp-hero-term--secondary {
+  margin-top: 28px;
+  transform: scale(0.96);
+  transform-origin: top left;
+  opacity: 0.92;
+}
+.mp-plans--single {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+.mp-price-aside {
+  margin: 22px auto 0;
+  max-width: 52ch;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+.mp-section--quiet {
+  padding-block: 56px;
+  opacity: 0.9;
+}
+.mp-section--quiet .mp-h2 {
+  font-size: clamp(22px, 3vw, 28px);
+}
+.mp-section--quiet .mp-section-desc {
+  max-width: 62ch;
+}
+.mp-badge-platforms {
+  white-space: normal;
+}

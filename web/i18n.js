@@ -11,26 +11,28 @@
     "brand.aria": "MusePi",
     "nav.aria": "Main navigation",
     "nav.preview": "Preview",
+    "nav.docs": "Docs",
     "nav.features": "Why",
     "nav.momentum": "Updates",
     "nav.pricing": "Pricing",
     "nav.faq": "FAQ",
-    "nav.cta": "Try MusePi",
+    "nav.cta": "Download v0.7.9",
     "nav.gh.aria": "GitHub repository",
     "lang.aria": "Language",
     "menu.aria": "Menu",
 
     /* 首屏 */
-    "hero.phase": "Free beta",
-    "hero.mobile.dev": " (in development)",
+    "hero.phase": "Free public testing",
+    "hero.mobile.dev": "Android & HarmonyOS in development",
     "hero.term": "Terminal",
     "hero.title":
       'Your <span class="mp-accent">AI partner</span> —<br />it does more than write code:<br class="mp-only-desktop" />rebuild it around your workflow.',
     "hero.sub":
-      "MusePi is a hands-on AI partner: it writes code, runs commands, reads up and drives the browser. Switch between the desktop app and the command line anytime; the mobile companion is still in development, with sessions and settings already following you. Models, tools and surfaces are swappable parts, so you can rebuild it around the way you work instead of accepting one more browser tab.",
+      "It writes code, runs commands, and drives a browser. Desktop and terminal share the same sessions and settings; models, tools, and the UI are parts you can reassemble. Free public testing, with the community edition free for good.",
     "hero.cta.community": "Ask / Report",
     "hero.cta.dl": "Download desktop",
-    "hero.cta.look": "See the interface",
+    "hero.cta.look": "See the UI",
+    "hero.ver": "Current public release v0.7.9 · macOS / Windows / Linux",
     "hero.term.aria": "Install commands",
     "hero.term.tabs": "Choose the install command",
     "hero.term.copy": "Copy command",
@@ -69,7 +71,7 @@
 
     /* 工作台能力浏览 */
     "nav.release": "Capabilities",
-    "release.kicker": "Workspace · Shipped capabilities",
+    "release.kicker": "Capabilities · shipped",
     "release.h2": "From doing the work to reviewing and reshaping it together",
     "release.desc":
       "The agent moves tasks forward while you retain direct viewing, editing and precise referencing. These capabilities are in the product now, not on a distant roadmap.",
@@ -121,19 +123,19 @@
     /* 三个核心功能 */
     "feat.kicker": "Why MusePi",
     "feat.h2": "Built for the way you really work",
-    "feat.f1.title": "Sessions are a tree, not a log",
+    "feat.f1.title": "Gets hands-on",
     "feat.f1.body":
-      "Every message carries its parent, so history is a tree you can walk — fork, rewind, or re-answer from any node. Context usage stays visible in real time, so long sessions never lose their bearings.",
+      "It writes code, runs commands, looks things up and drives a browser. Sessions stay a walkable tree — fork, rewind or re-answer from any node, with context usage always visible.",
     "feat.f1.p1": "The turn-level map shows parent/child and branch relationships",
     "feat.f1.p2": "The trajectory panel projects the same tree as a timeline or branch view",
-    "feat.f2.title": "Desktop, terminal, phone — one brain",
+    "feat.f2.title": "Change the UI, keep the context",
     "feat.f2.body":
-      "The desktop app, the command line and your phone share one brain behind them: the same sessions, the same settings, the same running tasks. A run started on one keeps streaming on another; you switch surfaces without switching context.",
-    "feat.f2.p1": "Android pairs over the LAN by QR code, end to end encrypted",
-    "feat.f2.p2": "An SSH-friendly terminal whose sessions match the desktop exactly",
-    "feat.f3.title": "An engine that changes parts mid-flight",
+      "Desktop and terminal share sessions, settings and running jobs — change the surface, keep the context. The mobile companion is still in development.",
+    "feat.f2.p1": "Desktop and terminal share the same sessions and settings",
+    "feat.f2.p2": "Mobile companion still in development; sessions can follow once paired",
+    "feat.f3.title": "Assemble it around your workflow",
     "feat.f3.body":
-      "Everything is pluggable: model providers, tools, interface surfaces. A background service watches your extensions directory and hot-reloads on the spot — add capabilities without a restart or waiting on a release.",
+      "Models, tools and the UI are replaceable; 60+ providers, runs locally. Extensions hot-reload — add a capability without restarting or waiting for a release.",
     "feat.f3.p1": "60+ LLM providers, with image and video generation built in",
     "feat.f3.p2": "Browser + computer-use, LSP/DAP, task subagents",
 
@@ -158,24 +160,25 @@
     "mom.changelog": "Read the full changelog",
 
     /* 价格 */
-    "price.kicker": "Pricing",
+    "price.kicker": "Get started",
     "price.h2": "Free to test now; the community edition is free forever",
     "price.desc":
-      "MusePi is in a feature-polishing free-test phase: all core capabilities are open, with no usage limits. The community edition stays free forever; Pro and Team are a farther-off consideration that waits until the existing features are polished. The monthly / yearly toggle below is already in place, so prices will be one click away once paid tiers open — for now only the free community edition is available.",
+      "Core capabilities are open, with no usage caps. Current public release v0.7.9 for macOS / Windows / Linux and the terminal.",
     "price.billing.aria": "Billing cycle toggle",
     "price.monthly": "Monthly",
     "price.yearly": "Yearly",
     "price.billingNote": "Paid tiers aren't scheduled yet",
-    "price.now": "Now · Free forever",
+    "price.now": "Community · free for good",
     "price.p1name": "Community",
     "price.forever": "/ forever",
-    "price.p1desc": "The full MusePi — no locks, no limits.",
+    "price.p1desc": "Free public testing now — core capabilities open, no usage caps. Current download is v0.7.9.",
     "price.p1f1": "Desktop GUI · terminal TUI · mobile companion (in development)",
     "price.p1f2": "60+ providers, bring your own API keys",
     "price.p1f3": "Runs locally; sessions and settings never upload",
     "price.p1f4": "Extension hot-reload, two extension hubs",
     "price.p1f5": "In-app auto-updates",
-    "price.freeDl": "Download free",
+    "price.freeDl": "Download v0.7.9 free",
+    "price.aside": "Pro and Team are further out, after the current product is solid.",
     "price.soon": "Planned",
     "price.p2name": "Pro",
     "price.tbd": "TBD",
@@ -219,7 +222,7 @@
     "cta.sub":
       "One command installs the terminal TUI and the background service; pick the desktop app from the platform menu in the first screen. Hit a problem or want a capability that is not there yet? Open an issue on GitHub.",
     "cta.community": "Ask / Report",
-    "cta.dl": "Download",
+    "cta.dl": "Download v0.7.9",
 
     /* 页脚 */
     "footer.tag":
@@ -229,6 +232,8 @@
     "footer.aria": "Footer navigation",
     "footer.colProduct": "Product",
     "footer.dl": "Download",
+    "footer.community": "Community",
+    "footer.updates": "Recent updates",
     "footer.colRes": "Resources",
     "footer.gh": "GitHub source",
     "footer.docs": "Docs",
