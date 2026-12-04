@@ -7,6 +7,7 @@ import { dispatchUserAvatarChanged } from "../lib/user-avatar";
 import "../i18n/companion-style";
 import {
 	artFormatForPackage,
+	BUILTIN_AORA_ART_ID,
 	BUILTIN_SPRITE_PRESETS,
 	BUILTIN_VECTOR_ART_ID,
 	type CompanionArtFormat,
@@ -96,6 +97,12 @@ export function PersonalizeSetup({
 			id: BUILTIN_VECTOR_ART_ID,
 			displayName: t("settings.builtinPet"),
 			description: t("settings.builtinPetDescription"),
+			mode: "vector",
+		},
+		{
+			id: BUILTIN_AORA_ART_ID,
+			displayName: t("settings.aoraPet"),
+			description: t("settings.aoraPetDescription"),
 			mode: "vector",
 		},
 		...BUILTIN_SPRITE_PRESETS.map(p => ({

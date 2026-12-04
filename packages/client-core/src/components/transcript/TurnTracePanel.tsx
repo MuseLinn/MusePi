@@ -163,7 +163,7 @@ function StepRow({
 					style={{ width: `${width}%` }}
 				/>
 			</span>
-			<span className="tr-trace-duration">
+			<span className="tr-trace-duration" data-running={step.running ? "true" : undefined}>
 				{step.durationMs === undefined ? t("transcript.traceUnTimed") : fmtDuration(step.durationMs)}
 			</span>
 		</li>
@@ -178,8 +178,13 @@ export function TurnTracePanel({ trace, className }: { trace: TurnTrace; classNa
 	const spanMs = Math.max(1, trace.endedAt - trace.startedAt);
 	// Shares of the TURN, not of the timed total: the leftover is queueing and
 	// waiting on a person, and hiding it would overstate the two known parts.
-	const toolShare = Math.min(100, (totals.toolMs / spanMs) * 100);
-	const modelShare = Math.min(100 - toolShare, (totals.modelMs / spanMs) * 100);
+	// The two measured parts are clamped so they can never add up to a bar
+	// that claims more time than the turn had.
+	const rawTool = (totals.toolMs / spanMs) * 100;
+	const rawModel = (totals.modelMs / spanMs) * 100;
+	const overfill = rawTool + rawModel > 100 ? 100 / (rawTool + rawModel) : 1;
+	const toolShare = rawTool * overfill;
+	const modelShare = rawModel * overfill;
 	const restShare = Math.max(0, 100 - toolShare - modelShare);
 	// A big remainder is real information (queueing, waiting on a person); a
 	// sliver is rounding. Only the former earns a legend entry.
@@ -216,6 +221,7 @@ export function TurnTracePanel({ trace, className }: { trace: TurnTrace; classNa
 			<header className="tr-trace-hero">
 				<div className="tr-trace-hero-main">
 					<span className="tr-trace-hero-total">{fmtDuration(trace.endedAt - trace.startedAt)}</span>
+					{trace.live && <span className="tr-trace-live">{t("transcript.traceLive")}</span>}
 				</div>
 				<div className="tr-trace-hero-side">
 					<span className="tr-trace-meta">

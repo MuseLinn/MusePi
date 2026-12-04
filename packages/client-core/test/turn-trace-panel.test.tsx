@@ -256,3 +256,40 @@ describe("TurnTracePanel", () => {
 		expect(html).not.toMatch(/未记录耗时|Untimed steps/);
 	});
 });
+
+describe("TurnTracePanel — a live turn", () => {
+	// A trace opened while the agent is still working must not pass a moving
+	// total off as the final one, and must show the running call.
+	it("marks the total as in progress and shows the running step", () => {
+		const live = trace({
+			live: true,
+			steps: [
+				...trace().steps,
+				{
+					id: "c2",
+					kind: "tool",
+					label: "bash",
+					detail: "bun test",
+					startedAt: 8_000,
+					durationMs: 60_000,
+					status: "ok",
+					running: true,
+					offsetPct: 80,
+					widthPct: 20,
+				},
+			],
+			totals: { ...trace().totals, toolMs: 63_000, timedSteps: 3 },
+		});
+		const html = renderToStaticMarkup(<TurnTracePanel trace={live} />);
+		expect(html).toContain("tr-trace-live");
+		expect(html).toMatch(/进行中|in progress/);
+		expect(html).toContain('data-running="true"');
+		expect(html).toContain("bun test");
+	});
+
+	it("a settled turn carries no live marker", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(html).not.toContain("tr-trace-live");
+		expect(html).not.toContain('data-running="true"');
+	});
+});

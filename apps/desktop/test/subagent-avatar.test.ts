@@ -1,7 +1,8 @@
 import "./dom-shim";
 import { describe, expect, test } from "bun:test";
 import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
-import { orbStateForSubagent, subagentSignals } from "../src/components/SubagentAvatar";
+import { subagentSignals } from "../src/components/SubagentAvatar";
+import { orbStateFromSignals } from "../src/lib/agent-signals";
 
 const agent = (status: AgentSnapshot["status"]): AgentSnapshot => ({
 	id: "sub-1",
@@ -46,11 +47,13 @@ describe("subagentSignals", () => {
 		expect(subagentSignals(agent("idle"))).toMatchObject({ phase: "idle" });
 	});
 
-	test("the classic orb projection follows the same reading", () => {
-		expect(orbStateForSubagent({ approvals: 1 })).toBe("waiting");
-		expect(orbStateForSubagent({ phase: "streaming" })).toBe("composing");
-		expect(orbStateForSubagent({ phase: "tool", activity: "searching" })).toBe("searching");
-		expect(orbStateForSubagent({ phase: "thinking" })).toBe("solving");
-		expect(orbStateForSubagent({ phase: "idle" })).toBe("listening");
+	test("the shared orb projection follows the same reading", () => {
+		// One projection for every avatar host: the subagent panel no longer
+		// keeps a private copy that could disagree with the chat capsule.
+		expect(orbStateFromSignals({ approvals: 1 })).toBe("waiting");
+		expect(orbStateFromSignals({ phase: "streaming" })).toBe("composing");
+		expect(orbStateFromSignals({ phase: "tool", activity: "searching" })).toBe("searching");
+		expect(orbStateFromSignals({ phase: "thinking" })).toBe("solving");
+		expect(orbStateFromSignals({ phase: "idle" })).toBe("listening");
 	});
 });

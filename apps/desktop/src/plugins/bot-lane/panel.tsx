@@ -13,7 +13,7 @@ import {
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { pushActionToast } from "../../lib/action-toast";
-import { type AgentSignals, agentSignalsFromPresence } from "../../lib/agent-signals";
+import { type AgentSignals, agentSignalsFromPresence, orbStateFromSignals } from "../../lib/agent-signals";
 import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { pickFile, saveText } from "../../lib/electron";
@@ -115,50 +115,27 @@ const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 /**
  * A row's face, from the phase the daemon reported.
  *
- * Two vocabularies, one rule each, because two renderers read it:
- *  - the orb responds to seven — map the phase onto the orb that means the
- *    same thing (`waiting` for a bot parked on the person, `searching` for a
- *    tool that reads, `composing` for a reply being written);
- *  - Aora answers from the full signals contract, which carries the phase and
- *    the tool name unchanged, so it can say far more.
- *
- * Kept here rather than inline in the markup so a test can assert the mapping
- * instead of trusting it: a face that silently stopped reflecting the phase
- * looks exactly like a face that is working.
+ * The daemon's presence is projected once (`botFaceSignals`) and both
+ * renderers read that one shape: the orb takes `orbStateFromSignals`, Aora
+ * takes the signals themselves. Two hand-written vocabularies used to drift
+ * here — the orb's copy called every tool "searching" while Aora saw the real
+ * one — so the projection is the only place a phase is interpreted.
  */
 export function botFaceState(activity: BotRow["activity"]): OrbState {
-	const phase = activity?.phase;
-	switch (phase) {
-		case "awaiting-approval":
-		case "awaiting-input":
-		case "paused":
-			return "waiting";
-		case "error":
-			return "solving";
-		case "streaming":
-		case "compacting":
-		case "finalizing":
-			return "composing";
-		case "tool":
-			return "searching";
-		case "thinking":
-		case "starting":
-			return "working";
-		default:
-			return activity?.working === true ? "working" : "listening";
-	}
+	return orbStateFromSignals(botFaceSignals(activity));
 }
 
-/** The signals the richer presets render from — the same mapping the chat
- *  header uses for a live session, fed from the row's presence instead. */
+/** The signals the richer presets render from — and now the orb too — built
+ *  from the row's daemon presence instead of a live session snapshot. */
 export function botFaceSignals(activity: BotRow["activity"]): AgentSignals {
+	const phase = activity?.phase;
 	return agentSignalsFromPresence(
 		activity
 			? {
-					phase: activity.phase,
+					phase,
 					working: activity.working,
-					pendingApprovals: 0,
-					pendingQuestions: 0,
+					pendingApprovals: phase === "awaiting-approval" ? 1 : 0,
+					pendingQuestions: phase === "awaiting-input" ? 1 : 0,
 					activeTool: activity.tool ?? null,
 				}
 			: null,

@@ -3,9 +3,8 @@ import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { agentSignalsFromSnapshot } from "../lib/agent-signals";
+import { agentSignalsFromSnapshot, orbStateFromSignals } from "../lib/agent-signals";
 import { useAvatarPreference } from "../lib/avatar-preference";
-import { thinkingOrbStateFromSession } from "../lib/companion";
 import type { RpcClient } from "../lib/rpc";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
@@ -126,8 +125,8 @@ function SideSessionBody({
 	// Same avatar contract as the main chat: one orb per turn, state from the
 	// side store (Sessions and Subagents read one transcript shape).
 	const showAvatars = useAvatarPreference();
-	const orb = thinkingOrbStateFromSession(snap);
 	const agentSignals = agentSignalsFromSnapshot(snap, { now: Date.now() });
+	const orb = orbStateFromSignals(agentSignals);
 
 	useEffect(
 		() =>

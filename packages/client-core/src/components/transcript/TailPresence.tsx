@@ -122,11 +122,15 @@ export function TailPresence({
 	const quiet = quietText(quietMs);
 	const elapsed = since === undefined ? null : formatElapsed(now - since);
 
+	// The sheen's copy has to sit exactly on the real glyphs: that layer is
+	// anchored to the phrase's own text box (`.presence-phrase`), not to the
+	// wider toggle, and the bright copy repeats its padding and font metrics.
 	const status = (
-		<>
-			<span className="presence-phrase" title={current}>
-				{current}
-			</span>
+		<span className="presence-phrase" title={current}>
+			{current}
+			{/* The sheen lives in the phrase's own box: the mask window travels
+			 *  inside the same padding box the glyphs are laid out in, so the
+			 *  bright copy sits on the letters instead of on the toggle's edge. */}
 			<span className="presence-sheen" aria-hidden="true">
 				<span
 					className="presence-band"
@@ -134,7 +138,7 @@ export function TailPresence({
 					style={{ "--presence-sheen-delay": sheenDelay } as React.CSSProperties}
 				/>
 			</span>
-		</>
+		</span>
 	);
 
 	return (

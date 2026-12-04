@@ -13,9 +13,9 @@
  *   - OrbState (ThinkingOrb)
  * Never feed one renderer's state enum into another.
  */
-
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import { entryStartMs, type SessionEntry } from "@musepi/pi-wire";
+import type { OrbState } from "../vendor/thinking-orbs";
 
 export type AgentPhase =
 	| "starting"
@@ -335,4 +335,43 @@ export function agentSignalsFromPresence(
 		working: presence.working === true,
 		streaming: phase === "streaming",
 	};
+}
+
+/**
+ * The compact orb/companion vocabulary (`ThinkingOrb` and the built-in
+ * companion both draw from it). One projection for every avatar host.
+ *
+ * Before this existed each call site improvised: the chat capsule asked a
+ * three-flag helper about `working`/`streaming`/approvals and therefore never
+ * drew `searching`/`solving`/`shaping`, the subagent panel had a second
+ * hand-written switch, and the bot lane a third. Tool kind is the fact that
+ * split them, and `AgentSignals.activity` already carries it.
+ */
+export function orbStateFromSignals(signals: AgentSignals = {}): OrbState {
+	if (signals.approvals || signals.phase === "awaiting-user" || signals.awaitingInput) return "waiting";
+	if (signals.toolFailed || signals.phase === "error") return "solving";
+	if (signals.phase === "paused") return "waiting";
+	if (signals.streaming || signals.phase === "streaming") return "composing";
+	if (signals.working || signals.phase === "tool") {
+		switch (signals.activity) {
+			case "searching":
+			case "browsing":
+			case "reading":
+				return "searching";
+			case "writing":
+			case "coding":
+			case "generating":
+				return "composing";
+			case "waiting":
+				return "waiting";
+			default:
+				// "working" is the generic verb: a tool is running, but nothing
+				// about it says search or write, so it keeps the working orbit
+				// instead of inventing one.
+				return "working";
+		}
+	}
+	if (signals.phase === "thinking") return "solving";
+	if (signals.goal?.enabled && signals.goal.total > 0 && signals.goal.done >= signals.goal.total) return "shaping";
+	return "listening";
 }

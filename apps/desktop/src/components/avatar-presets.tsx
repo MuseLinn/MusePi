@@ -1,11 +1,13 @@
 import { punkAvatarUri } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { AgentSignals } from "../lib/agent-signals";
+import { type AgentSignals, orbStateFromSignals } from "../lib/agent-signals";
 import {
 	type CompanionInteraction,
 	type CompanionState,
+	companionStateFromSignals,
 	randomCompanionInteraction,
 	type SpriteMood,
+	spriteMoodOfState,
 } from "../lib/companion";
 import type { CompanionEffectTier } from "../lib/companion-effects";
 import { companionPaletteVars, resolvedTheme } from "../lib/companion-palette";
@@ -257,11 +259,16 @@ const AVATAR_REACTION_HOLD_MS = 1500;
  *  column the layout reserved for it; the avatar slot is exactly the case
  *  where the stylesheet, not the call site, knows the right number. */
 function CompanionAvatar({
+	companionState,
 	state,
 	size,
 	tint,
 	style: body,
 }: {
+	/** The 31-state session reading (companion.ts). Absent only in previews
+	 *  that fabricate a compact orb state; the orb mapping below is then the
+	 *  honest fallback, never the primary source. */
+	companionState?: CompanionState;
 	state: OrbState;
 	size: number;
 	tint?: string;
@@ -322,8 +329,8 @@ function CompanionAvatar({
 			 * (2026-09-20 user: 「头像小球不显示了」). */}
 			<CompanionArtBox size={size}>
 				<BuiltinCompanionArt
-					mood={THINKING_ORB_TO_SPRITE_MOOD[state]}
-					state={THINKING_ORB_TO_COMPANION_STATE[state]}
+					mood={companionState ? spriteMoodOfState(companionState) : THINKING_ORB_TO_SPRITE_MOOD[state]}
+					state={companionState ?? THINKING_ORB_TO_COMPANION_STATE[state]}
 					tier={tierForSize(size)}
 					gazeRef={gazeRef}
 					interaction={reaction}
@@ -363,6 +370,18 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 		labelKey: "avatar pet",
 		render: (state, size, _seed, look) => (
 			<CompanionAvatar state={state} size={size} tint={look?.tint} style={look?.style} />
+		),
+		// The r22 set has faces the seven-state orb cannot name. Reading the
+		// signals directly is what makes the designed set follow a running
+		// tool instead of showing the same "working" face for all of them.
+		renderSignals: (signals, size, _seed, look) => (
+			<CompanionAvatar
+				companionState={companionStateFromSignals(signals)}
+				state={orbStateFromSignals(signals)}
+				size={size}
+				tint={look?.tint}
+				style={look?.style}
+			/>
 		),
 	},
 	{

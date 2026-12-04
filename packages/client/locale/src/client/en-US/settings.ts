@@ -2354,6 +2354,8 @@ export const settings = {
 	"settings.desktopPetNeedsDesktop": "Floating desktop pets and imports require the desktop version of MusePi",
 	"settings.builtinPet": "MusePi Note-bot",
 	"settings.builtinPetDescription": "The hand-drawn MusePi note-bot, animated in pure vector",
+	"settings.aoraPet": "Aora",
+	"settings.aoraPetDescription": "The Aora character as your desktop companion; it follows the session status",
 	"settings.deletePet": "Delete character",
 	"settings.petPresets": "Presets",
 	"settings.petImported": "Imported",

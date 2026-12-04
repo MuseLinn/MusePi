@@ -488,6 +488,12 @@
 {
 	width:100%;
 }
+/* Aora keeps its square body inside the docked clamp: the sphere's height
+ * follows its SVG ratio, but Aora's engine draws 1:1. */
+.gui-composer-pet>.gui-pet--aora
+{
+	height:100%;
+}
 .gui-composer--focused .gui-composer-pet,
 .gui-welcome[data-focused] .gui-composer-pet
 {

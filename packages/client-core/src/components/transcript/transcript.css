@@ -3591,6 +3591,9 @@ a.tr-tool-search-title:hover {
 }
 
 .presence-sheen {
+	/* Absolutely positioned over the phrase's padding box — the same box its
+	 * glyphs are laid out in — so the mask window travels across the letters
+	 * themselves and the bright copy lands exactly on them. */
 	position: absolute;
 	inset: 0;
 	overflow: hidden;
@@ -3603,7 +3606,7 @@ a.tr-tool-search-title:hover {
 	inset: 0;
 	-webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
 	mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
-	animation: presence-band 2200ms linear infinite;
+	animation: presence-band var(--presence-sheen-period, 2200ms) linear infinite;
 	animation-delay: var(--presence-sheen-delay, 0ms);
 }
 
@@ -3611,6 +3614,8 @@ a.tr-tool-search-title:hover {
 	content: attr(data-text) / "";
 	position: absolute;
 	inset: 0;
+	/* Same padding and metrics as the phrase: this copy is the phrase, only
+	 * brighter, and it is already inside the phrase's padding box. */
 	padding: 0.3em 0.1em;
 	font-size: 13.5px;
 	line-height: 22px;
@@ -3618,7 +3623,7 @@ a.tr-tool-search-title:hover {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	animation: presence-bright 2200ms linear infinite;
+	animation: presence-bright var(--presence-sheen-period, 2200ms) linear infinite;
 	animation-delay: var(--presence-sheen-delay, 0ms);
 }
 
@@ -5843,6 +5848,25 @@ a.tr-tool-search-title:hover {
 	font-size: 13px;
 	font-weight: 500;
 	color: var(--fg);
+}
+
+/* The live marker: a turn opened mid-flight reports elapsed-so-far, and says
+ * so rather than passing a moving number off as the final total. */
+.tr-trace-live {
+	align-self: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
+	color: color-mix(in oklab, var(--accent) 80%, var(--fg));
+	font-size: 10.5px;
+	letter-spacing: 0.02em;
+}
+
+/* A call still executing: its bar is dashed and its number stays faint, so a
+ * running step never reads as a finished one. */
+.tr-trace-duration[data-running="true"] {
+	color: var(--fg-faint);
+	font-style: italic;
 }
 
 .tr-trace-hero {
