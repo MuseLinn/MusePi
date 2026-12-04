@@ -24,10 +24,7 @@ export interface BotOpeningInput {
 /** Build the synthetic kickoff text for a new bot session. */
 export function botOpeningKickoff(input: BotOpeningInput): string {
 	const name = input.name.trim() || "the bot";
-	const writeIn =
-		input.language && input.language.trim()
-			? ` Write in the user's interface language (${input.language.trim()}).`
-			: "";
+	const writeIn = input.language?.trim() ? ` Write in the user's interface language (${input.language.trim()}).` : "";
 	if (input.main === true) {
 		return (
 			`You were just set up as the user's Main Bot (${name}). ` +

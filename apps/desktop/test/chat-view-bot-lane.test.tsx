@@ -170,11 +170,7 @@ describe("a bot chat's identity chrome", () => {
 		// The screenshot regression: sidebar and pane showed the fruit body while
 		// the capsule kept the app-wide preset. Assert the configured family AND
 		// style reach the capsule hooks.
-		const { html } = await render(
-			{ id: "bot", name: "Bot123", ownerId: "bot123" },
-			false,
-			{ avatar: "pet/heart" },
-		);
+		const { html } = await render({ id: "bot", name: "Bot123", ownerId: "bot123" }, false, { avatar: "pet/heart" });
 		expect(html).toContain('data-bot-face="pet"');
 		expect(html).toContain('data-bot-face-style="heart"');
 	});

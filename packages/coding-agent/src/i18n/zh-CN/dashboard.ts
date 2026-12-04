@@ -74,8 +74,10 @@ export const dashboard = {
 	" (agent default)": "（Agent 默认）",
 	"agent default": "Agent 默认",
 	" Generating...": " 生成中...",
-	" ↑/↓: navigate  Space: toggle  Enter: model override  P: prewalk  N: new agent  ←/→: source  Ctrl+R: reload  Esc: close": " ↑/↓：导航  空格：切换  Enter：模型覆盖  P：预走  N：新建代理  ←/→：来源  Ctrl+R：重载  Esc：关闭",
-	" Ctrl+Q/Ctrl+Enter: generate  Enter: newline  Tab: toggle scope  Esc: cancel": " Ctrl+Q/Ctrl+Enter：生成  Enter：换行  Tab：切换作用域  Esc：取消",
+	" ↑/↓: navigate  Space: toggle  Enter: model override  P: prewalk  N: new agent  ←/→: source  Ctrl+R: reload  Esc: close":
+		" ↑/↓：导航  空格：切换  Enter：模型覆盖  P：预走  N：新建代理  ←/→：来源  Ctrl+R：重载  Esc：关闭",
+	" Ctrl+Q/Ctrl+Enter: generate  Enter: newline  Tab: toggle scope  Esc: cancel":
+		" Ctrl+Q/Ctrl+Enter：生成  Enter：换行  Tab：切换作用域  Esc：取消",
 	" Enter: save  Tab: toggle scope  R: regenerate  Esc: cancel": " Enter: 保存  Tab: 切换范围  R: 重新生成  Esc: 取消",
 	"[m] edit": "[m] 编辑",
 	"[p] toggle": "[p] 切换",

@@ -4,8 +4,7 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
-
-### Fixed
+### 修复
 
 - **右侧面板里直接改 bot 的模型、预设和工作目录**：不必再点「bot 设置」弹窗；模型/预设在面板首页就能切换，「跟随默认」会带上当前默认模型名，点工作目录进入同一面板的编辑页。
   - EN: **Edit a bot's model, preset, and folder in the right panel** — no centered settings dialog. Model and preset switch on the home list (Follow the default still names the resolved default); the folder row opens the same panel's editor page.

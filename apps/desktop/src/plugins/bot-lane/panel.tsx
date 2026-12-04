@@ -864,9 +864,10 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 				// session on the daemon, and session.list will no longer name it.
 				let sessionId: string | null = null;
 				try {
-					const rows = await rpc.request<Array<{ id: string; agentRole?: { id?: string; ownerId?: string } }>>(
-						"session.list",
-					);
+					const rows =
+						await rpc.request<Array<{ id: string; agentRole?: { id?: string; ownerId?: string } }>>(
+							"session.list",
+						);
 					for (const row of Array.isArray(rows) ? rows : []) {
 						if (row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) {
 							sessionId = row.id;

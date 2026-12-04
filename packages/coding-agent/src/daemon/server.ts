@@ -787,12 +787,12 @@ export class DaemonServer {
 					const live = this.#host.get(sessionId);
 					if (!live) return true;
 					const entries = live.agentSession.sessionManager.getEntries();
-					return !entries.some(
-						entry =>
-							entry.type === "message" &&
-							(entry.message.role === "user" || entry.message.role === "assistant") &&
-							entry.message.synthetic !== true,
-					);
+					// A synthetic prompt (the opening kickoff) is stored as a
+					// `developer` message, not a user one — see the prompt branch
+					// in agent-session. So "has the person spoken" is simply "is
+					// there a user message"; reading `synthetic` here would be a
+					// field no message in these two branches can carry.
+					return !entries.some(entry => entry.type === "message" && entry.message.role === "user");
 				},
 				promptOpening: async (sessionId, text) => {
 					const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));

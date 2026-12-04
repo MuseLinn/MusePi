@@ -86,7 +86,6 @@ import type { MemoryRuntimeContext } from "../../memory-backend";
 import type { MemoryBackendProvider } from "../../memory-backend/providers";
 import type { CustomEditor } from "../../modes/components/custom-editor";
 import type { PresetPluginRow } from "../../presets/resolve";
-import type { SessionServiceLedger } from "../plugins/runtime/session-loader";
 import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/host";
 import type { PromptText } from "../../prompts/registry";
 import type { Theme } from "../../render/theme/theme";
@@ -116,6 +115,7 @@ import type { SearchProviderDescriptor } from "../../web/search/registry";
 import type { ExtensionDestination } from "../destinations";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrChange, HmrRestartRequirement } from "../plugins/hmr/service";
+import type { SessionServiceLedger } from "../plugins/runtime/session-loader";
 import type {
 	AgentEndEvent,
 	AgentStartEvent,

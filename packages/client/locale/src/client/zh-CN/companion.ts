@@ -40,15 +40,19 @@ export const companion = {
 	"companion.soundPalette": "音效库",
 	"A tiny cat tucked inside a cardboard box for cozy coding sessions.": "蜷在纸箱里的小猫，适合悠闲的编码时光。",
 	"An original emotionally stable capybara with a tiny orange on its head.": "情绪稳定的原创水豚，头顶一颗小橘子。",
-	"A round white chibi bear with dark chocolate outlines, pink cheeks, tiny limbs, curled ears, and a small pink bear pouch.": "一只圆滚滚的白色 Q 版小熊，深巧克力色描边，粉脸颊，小短手小短脚，卷曲的耳朵，还有一个小粉熊斜挎包。",
-	"A tiny Hachiware-inspired desktop pet with white and blue cat markings, bright eyes, and cheerful expressions.": "一只小小的八割风格桌宠，白蓝相间的猫咪花纹，眼睛明亮，表情欢快。",
+	"A round white chibi bear with dark chocolate outlines, pink cheeks, tiny limbs, curled ears, and a small pink bear pouch.":
+		"一只圆滚滚的白色 Q 版小熊，深巧克力色描边，粉脸颊，小短手小短脚，卷曲的耳朵，还有一个小粉熊斜挎包。",
+	"A tiny Hachiware-inspired desktop pet with white and blue cat markings, bright eyes, and cheerful expressions.":
+		"一只小小的八割风格桌宠，白蓝相间的猫咪花纹，眼睛明亮，表情欢快。",
 	"A tiny cream rabbit companion based on the provided Usagi reference.": "奶油色的小兔子伙伴。",
 	"Han Li": "韩立御剑飞行",
-	"A calm, cautious Q-version of Han Li in a dark-cyan Daoist robe, quietly riding his sword.": "神情沉静的 Q 版韩立，身着深青色道袍，静静御剑而立。",
+	"A calm, cautious Q-version of Han Li in a dark-cyan Daoist robe, quietly riding his sword.":
+		"神情沉静的 Q 版韩立，身着深青色道袍，静静御剑而立。",
 	"A compact blue robot-cat pet inspired by Doraemon.": "蓝色机器猫小伙伴。",
 	"Noir Webling": "Noir Webling",
 	"A tiny monochrome spider detective in a fedora and trench coat.": "戴着软呢帽和风衣的单色蜘蛛侦探。",
-	"A white-haired, red-eyed character from Wuthering Waves, made into a pixel desktop pet.": "《鸣潮》里那位白发红瞳的角色，做成了像素桌宠。",
+	"A white-haired, red-eyed character from Wuthering Waves, made into a pixel desktop pet.":
+		"《鸣潮》里那位白发红瞳的角色，做成了像素桌宠。",
 	"pet refresh": "刷新列表",
 	"pet market": "Petdex 市场",
 	"pet market search placeholder": "搜索宠物（名字、动漫、风格）…",

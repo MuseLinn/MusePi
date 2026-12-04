@@ -95,12 +95,14 @@ export const setup = {
 	"Pick a theme. Navigate with arrow keys to preview.": "选择主题。用方向键浏览预览。",
 	"Detected appearance": "检测到的外观",
 	"Share anonymous usage data?": "分享匿名使用数据？",
-	"Opting in stores a tracking identifier in settings.json and enables anonymous usage analytics.": "开启后会在 settings.json 里存一个跟踪标识，并启用匿名使用统计。",
+	"Opting in stores a tracking identifier in settings.json and enables anonymous usage analytics.":
+		"开启后会在 settings.json 里存一个跟踪标识，并启用匿名使用统计。",
 	"Choose glyph mode": "选择字形模式",
 	"Pick the row that renders cleanly in your terminal.": "选择在终端中清晰显示的行。",
 	"If a row shows boxes, tofu, or misaligned icons, pick another.": "某一档显示成方框、方块字或图标错位时，换一档。",
 	"Set up your providers": "设置您的提供商",
-	"Sign in and pick a web search provider. Press Esc when you're done.": "登录并选择一个网页搜索提供商。完成后按 Esc。",
+	"Sign in and pick a web search provider. Press Esc when you're done.":
+		"登录并选择一个网页搜索提供商。完成后按 Esc。",
 	"Choose your default model": "选择默认模型",
 	"Search configured models and save the model used for new sessions.": "搜索已配置的模型并保存新会话使用的模型。",
 	"Discovering available models…": "正在发现可用模型…",

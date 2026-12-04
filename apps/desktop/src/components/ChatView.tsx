@@ -55,6 +55,7 @@ import {
 import { pushActionToast } from "../lib/action-toast";
 import { AGENT_AVATAR_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
+import { botFace } from "../lib/bot-face";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "../lib/companion";
 import type { ComposerAttachApi } from "../lib/composer-attach";
@@ -123,11 +124,10 @@ import { useStore } from "../lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
 import { Icon } from "../vendor/oc-icons";
-import { botFace } from "../lib/bot-face";
 import { AgentAvatar } from "./AgentAvatar";
-import { AVATAR_PRESETS } from "./avatar-presets";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
+import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
 import { BtwFloatingCard } from "./BtwFloatingCard";
@@ -1072,8 +1072,7 @@ export function ChatView({
 			alive = false;
 		};
 	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
-	const sessionBotId =
-		agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
+	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -3462,16 +3461,15 @@ export function ChatView({
 				: null,
 		[sessionBot],
 	);
-	/** Spoken (non-synthetic) user/assistant turns — the same gate the daemon
-	 *  uses for `sessionIsFresh`. System / custom entries must not block the
-	 *  opening kickoff or hide BotIntro on a brand-new bot chat. */
+	/** Spoken user turns — the same gate the daemon uses for `sessionIsFresh`.
+	 *  System / custom entries must not block the opening kickoff or hide BotIntro
+	 *  on a brand-new bot chat. A synthetic prompt (the opening itself) is stored
+	 *  as a `developer` message, so "the person has spoken" is exactly "there is
+	 *  a user message". */
 	const hasSpokenBotMessages = useMemo(() => {
 		for (const entry of snap?.entries ?? []) {
 			if (entry.type !== "message") continue;
-			const role = entry.message?.role;
-			if (role !== "user" && role !== "assistant") continue;
-			if (entry.message?.synthetic === true) continue;
-			return true;
+			if (entry.message?.role === "user") return true;
 		}
 		return false;
 	}, [snap?.entries]);
@@ -3979,14 +3977,26 @@ export function ChatView({
 																	 *  `bot.get` is in flight painted a pink generic face
 																	 *  that disagreed with the pane's configured look. */}
 																	{agentRole.id === "bot" && !sessionFace ? (
-																		<span className="gui-agent-avatar gui-agent-avatar--pending" aria-hidden="true" />
+																		<span
+																			className="gui-agent-avatar gui-agent-avatar--pending"
+																			aria-hidden="true"
+																		/>
 																	) : (
 																		<AgentAvatar
-																			key={sessionBot ? `${sessionBot.id}:${sessionBot.avatar ?? ""}` : store.sessionId}
+																			key={
+																				sessionBot
+																					? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
+																					: store.sessionId
+																			}
 																			state={orb}
 																			size={28}
 																			signals={agentSignals}
-																			seed={sessionFace?.seed ?? (agentRole.id === "bot" ? sessionBotId ?? undefined : store.sessionId)}
+																			seed={
+																				sessionFace?.seed ??
+																				(agentRole.id === "bot"
+																					? (sessionBotId ?? undefined)
+																					: store.sessionId)
+																			}
 																			preset={sessionFace?.preset}
 																			style={sessionFace?.style}
 																			tint={sessionBot?.color}
@@ -4233,7 +4243,10 @@ export function ChatView({
 																		agentRole.id === "bot" && sessionBotId ? (
 																			<>
 																				{openingHint ? (
-																					<div className="gui-bot-opening-hint" data-bot-opening-hint="">
+																					<div
+																						className="gui-bot-opening-hint"
+																						data-bot-opening-hint=""
+																					>
 																						{openingHint}
 																					</div>
 																				) : null}

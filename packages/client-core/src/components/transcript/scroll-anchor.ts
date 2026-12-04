@@ -1,6 +1,6 @@
 /**
- * Timeline bottom-anchor state machine (ZCode `timelineScrollAnchor` parity,
- * ported 2026-09-21 as M1.3). Pure functions, no DOM/React.
+ * Timeline bottom-anchor state machine (scroll-anchor parity port, M1.3).
+ * Pure functions, no DOM/React.
  *
  * Semantics: `following` expresses the user's scrolling intent, not a
  * transient geometry snapshot. Only genuine user scroll input may flip it;
@@ -32,9 +32,9 @@ export const BOTTOM_ANCHOR_EPSILON_PX = 48;
  * so between them the navigator said "you are on the last turn" while the
  * button said "you have scrolled away".
  *
- * The band grows with the viewport (openchamber `scrollSpy` parity:
- * `max(48, viewport × 0.1)`): on a tall pane 48px is a hair's width, and the
- * reader is still reading the last turn while the mark has already moved.
+ * The band grows with the viewport (`scrollSpy`: `max(48, viewport × 0.1)`):
+ * on a tall pane 48px is a hair's width, and the reader is still reading the
+ * last turn while the mark has already moved.
  */
 export function nearBottomTolerancePx(viewportHeight: number): number {
 	return Math.max(BOTTOM_ANCHOR_EPSILON_PX, Math.round(viewportHeight * 0.1));
@@ -196,9 +196,8 @@ export function initialFollowing(): boolean {
  * prepend anchor restore, the window recompute on scroll. A displacement with no
  * follow-up event — the reader sits still, nothing scrolls, no row resizes — has
  * nobody responsible for re-covering the viewport, and the reader is left
- * looking at bare spacer. KiroCrew observed exactly this live as "3+ seconds of
- * bare spacer mid-stream" and treats the watchdog as the backstop, not the
- * mechanism.
+ * looking at bare spacer — measured live as "3+ seconds of bare spacer
+ * mid-stream". The watchdog is the backstop, not the mechanism.
  */
 export const VIEWPORT_COVERAGE_TICK_MS = 500;
 
@@ -251,9 +250,9 @@ export function viewportUncovered(input: {
 }
 
 /**
- * Virtualizer measure-compensation gate (ZCode `timelineScrollAnchor`
- * parity). Decides whether a measured size change of ONE item may be
- * compensated by writing the height delta back into scrollTop.
+ * Virtualizer measure-compensation gate (`timelineScrollAnchor` parity). Decides
+ * whether a measured size change of ONE item may be compensated by writing the
+ * height delta back into scrollTop.
  *
  * Rules, in order:
  * - suppressed (prepend window): the caller's key-based anchor restore owns

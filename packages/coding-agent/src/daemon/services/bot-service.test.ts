@@ -463,7 +463,6 @@ second line`,
 	});
 });
 
-
 describe("BotService opening", () => {
 	it("is a no-op without host prompt deps", async () => {
 		const agentDir = tempAgentDir();

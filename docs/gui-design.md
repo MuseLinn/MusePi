@@ -587,9 +587,9 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 |---|---|---|---|---|
 | Tooltip | Shared `gui-tooltip`, `RailTooltip` | **L2 float**: strong glass fill, border, complete top/bottom rim, sheen and shadow | Never moves focus; the anchor owns `aria-describedby`; tooltip content is not an action surface | None |
 | Toast | `ActionToast`, `UpdateToast`, client-core `Toasts` | **L2 float**, neutral fill with status carried by icon/accent | Non-modal; actions and close buttons are keyboard reachable; hover or focus pauses expiry, errors persist until dismissed | None |
-| Alert / approval | `ApprovalCard`, blocking tool decisions | **L2 float** on the ask-card shell (`gui-ask-card` + the shared `BorderBeam` pulse); semantic status colours stay inside it | `alertdialog` semantics without a page-wide focus trap; approve/deny controls own their activation keys; the header folds the body like a waiting ask card | None |
+| Alert / approval | `ApprovalCard`, blocking tool decisions | **L2 float** on the ask-card shell (`gui-ask-card`, shared `BorderBeam` pulse), semantic status colours inside | `alertdialog` semantics, no page-wide focus trap; approve/deny own activation keys; the header folds the body like an ask card | None |
 | Drawer / sheet | `AgentDrawer`, `SessionsSheet`, capability drawer | **L2 float** on the container only; content rows stay paper-like | Shared modal stack: only the top layer handles Tab and Escape; closing restores a connected opener | Standard |
-| Modal / palette | `DialogFrame`, `TaskModal`, board/media overlays, `CommandPalette` | **L3 overlay** with the complete glass recipe | Shared modals trap focus only at the stack top; palette focuses its input, supports arrow navigation and closes on Escape | Standard; heavy glass only for full-screen tour/system surfaces |
+| Modal / palette | `DialogFrame`, `TaskModal`, board/media overlays, `CommandPalette` | **L3 overlay** with the shared glass recipe | Shared modals trap focus only at the stack top; palette focuses its input, supports arrow navigation and closes on Escape | Standard; heavy glass only for full-screen tour/system surfaces |
 | Confirmation | Promise confirm, client-core `ConfirmDialog` | **L3 overlay**, compact size; `ss-card--confirm` distinguishes it from an L2 sheet | Ordinary Enter confirms; destructive Enter never confirms and starts on Cancel; Escape cancels only at the stack top | Standard |
 
 `gui-motion-off` and `prefers-reduced-motion` remove both entrance and exit animation. `prefers-reduced-transparency`, lack of `backdrop-filter`, and Windows without blur retain border, rim, sheen and shadow over an opaque readable surface; the persistent transcript and composer never acquire overlay blur.
@@ -814,10 +814,7 @@ toolchain traps they exposed live in `gui-implementation.md` §45.
 - **Replacement and capacity**: the same `dedupeKey` replaces earlier content; without one, the message is the key. At most three notices remain visible, evicting transient notices before persistent errors. A recovered source can dismiss only its own notices. These rules live in the store, not the view.
 - **One shared store (2026-11-08)**: the store lives in `client-core` (`lib/action-toast.ts`) and the desktop module re-exports it, so the desktop corner and the guest bottom strip share one list, one TTL table and one capacity. Session-level daemon events (`notice`, auto retry, auto compaction) map into it through `session-notice.ts` instead of being dropped. See `gui-notification-spec.md`.
 - **Stack interaction (2026-11-08)**: two or more toasts stay a full-height column — a row never collapses to a sliver, because clipping a sibling hides a message the user has not read. One card is capped at a third of the window and a longer message scrolls inside it (see `gui-notification-spec.md` §4). User-initiated dismissals keep the row mounted for a 180 ms exit, a self-closing toast draws a countdown ring around its close affordance that freezes while the stack is paused, and an optional cancel button runs before dismissal. Reduced motion disables the transitions and hides the ring.
-- **Every archive offers undo**, including the header action that archives _and
-  immediately leaves the session_ — that is the least recoverable-feeling path in the app.
-  Justification for having no confirm dialog: the archive is a localStorage list edit
-  (`client-core/session-archive.ts`), so the reverse is synchronous and free.
+- **Every archive offers undo**, including the header action that archives _and immediately leaves the session_ — the least recoverable-feeling path in the app. No confirm dialog: the archive is a localStorage list edit (`client-core/session-archive.ts`), so the reverse is synchronous and free.
 
 ### Command palette deltas
 
@@ -1031,7 +1028,7 @@ Structured quote contexts, session subtree collapse, session read state, and rol
 
 ## 5ad.2. User-message attachment cards (2026-11-08)
 
-- A non-image attachment travels as a reference line, `[Attachment] blob://<hash> (name)`, because that is how the model addresses the bytes. The transcript strips those lines **for display only** — stored text and the prompt stay byte-identical — and renders a row of file cards instead: extension badge, name, size from `attachment.stat`, preview, copy reference. `[Attachment:name]` (a mention with no address) has no card and stays inline.
+- A non-image attachment travels as a reference line, `[Attachment] blob://<hash> (name)`, which is how the model addresses the bytes. The transcript strips those lines **for display only** — stored text and the prompt stay byte-identical — and renders a row of file cards instead: extension badge, name, size from `attachment.stat`, preview, copy reference. `[Attachment:name]` (a mention with no address) has no card and stays inline.
 - Preview pages through `attachment.get` in 8 MiB slices. Content whose first bytes contain NUL, or that fails UTF-8 decoding, is reported as binary rather than decoded; a host-provided `save` turns that state into a save action.
 - The capability is optional (`ToolRenderHost.attachment`: stat/read/save). Without it the cards still render and the preview action is absent, so guests and HTML exports never crash.
 - The phone and browser guest composer attaches files over the same RPC: `attachment.put` up to 8 MiB, `attachment.begin/chunk/commit` in 3 MiB slots above that. A remote client cannot use `attachment.putFile` — the path lives on the device, not on the daemon host.

@@ -238,10 +238,7 @@ export function writeRowHeights(sessionKey: string, mean: RowHeightMean): void {
 		// Keep the NEWEST measurements: they describe the rows the reader last
 		// looked at, which are the ones a reopen lands near.
 		const capped = entries.slice(-HEIGHT_MAX_KEYS);
-		localStorage.setItem(
-			`${HEIGHT_STORAGE_PREFIX}${sessionKey}`,
-			JSON.stringify(Object.fromEntries(capped)),
-		);
+		localStorage.setItem(`${HEIGHT_STORAGE_PREFIX}${sessionKey}`, JSON.stringify(Object.fromEntries(capped)));
 	} catch {
 		// Storage full or blocked: the in-memory mean still drives this render.
 	}

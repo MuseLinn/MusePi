@@ -9022,7 +9022,7 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	margin: 0 auto 12px;
 	max-width: 28rem;
 	padding: 10px 12px;
-	border-radius: 10px;
+	border-radius: var(--radius-xl);
 	background: color-mix(in oklab, var(--color-warning, #c9a227) 16%, var(--color-surface));
 	color: var(--color-text);
 	font-size: 13px;

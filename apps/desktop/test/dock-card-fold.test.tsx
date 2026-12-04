@@ -34,12 +34,12 @@ describe("DockedApprovalCard", () => {
 			root.render(<DockedApprovalCard approval={approval} index={0} count={1} onDecide={() => {}} />),
 		);
 		// Pending cards start open: the decision controls are present.
-		expect(node.querySelector(".gui-approval-actions")).not.toBeNull();
+		expect(node.querySelector(".gui-approval-actions") !== null).toBe(true);
 		const head = node.querySelector<HTMLElement>(".gui-ask-card-head")!;
 		expect(head.getAttribute("aria-expanded")).toBe("true");
 
 		await act(async () => head.click());
-		expect(node.querySelector(".gui-approval-actions")).toBeNull();
+		expect(node.querySelector(".gui-approval-actions") === null).toBe(true);
 		expect(node.querySelector(".gui-approval-tool")?.textContent).toBe("bash");
 		expect(node.querySelector(".gui-ask-card-head")!.getAttribute("aria-expanded")).toBe("false");
 	});
@@ -49,7 +49,7 @@ describe("DockedApprovalCard", () => {
 		await act(async () =>
 			root.render(<DockedApprovalCard approval={approval} index={0} count={1} onDecide={() => {}} />),
 		);
-		expect(node.querySelector(".gui-ask-card-badge")).toBeNull();
+		expect(node.querySelector(".gui-ask-card-badge") === null).toBe(true);
 
 		await act(async () =>
 			root.render(<DockedApprovalCard approval={approval} index={1} count={3} onDecide={() => {}} />),
@@ -72,11 +72,11 @@ describe("DockedSecretCard", () => {
 		await act(async () =>
 			root.render(<DockedSecretCard request={request} index={0} count={2} onAnswer={async () => {}} />),
 		);
-		expect(node.querySelector(".gui-secret-scope")).not.toBeNull();
+		expect(node.querySelector(".gui-secret-scope") !== null).toBe(true);
 
 		const head = node.querySelector<HTMLElement>(".gui-ask-card-head")!;
 		await act(async () => head.click());
-		expect(node.querySelector(".gui-secret-scope")).toBeNull();
+		expect(node.querySelector(".gui-secret-scope") === null).toBe(true);
 		expect(node.querySelector(".gui-secret-name-chip")?.textContent).toBe("EXAMPLE_KEY");
 		expect(node.querySelector(".gui-ask-card-badge")?.textContent).toBe("1 / 2");
 	});

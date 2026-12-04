@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
-import { ViewStore } from "../../src/daemon/view-store";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
+import { ViewStore } from "../../src/daemon/view-store";
 
 /**
  * session.search over sessions this daemon never adopted.

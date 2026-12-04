@@ -1738,7 +1738,8 @@ export const tools = {
 	"{count} message(s)": "{count} 条消息",
 	"{count} peer(s)": "{count} 个对等代理",
 	"await reply": "等待回复",
-	"No reply yet — they may answer later; check inbox or wait again.": "还没有回复——对方可能稍后回答；可以查看收件箱或再等一次。",
+	"No reply yet — they may answer later; check inbox or wait again.":
+		"还没有回复——对方可能稍后回答；可以查看收件箱或再等一次。",
 	"to {name}": "发给 {name}",
 	"from {name}": "来自 {name}",
 	"{count} unread": "{count} 条未读",

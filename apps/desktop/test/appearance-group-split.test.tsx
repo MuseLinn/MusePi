@@ -108,7 +108,7 @@ describe("appearance page group split", () => {
 		// block must not receive them as a fallthrough.
 		const section = sectionOf(scope, "images.showInline");
 		expect(section !== null).toBe(true);
-		expect(section?.querySelector(".gui-settings-tui-block") ?? null).toBeNull();
+		expect((section?.querySelector(".gui-settings-tui-block") ?? null) === null).toBe(true);
 	});
 
 	it("reports an undeclared group name instead of rendering an empty section", async () => {

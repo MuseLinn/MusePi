@@ -107,14 +107,17 @@ export const errors = {
 	"Compaction cancelled": "压缩已取消",
 	"Handoff cancelled": "交接已取消",
 	"Hindsight backend is not active for this session.": "本会话未启用 Hindsight 后端。",
-	"Mental models are disabled (hindsight.mentalModelsEnabled = false).": "心智模型已关闭（hindsight.mentalModelsEnabled = false）。",
+	"Mental models are disabled (hindsight.mentalModelsEnabled = false).":
+		"心智模型已关闭（hindsight.mentalModelsEnabled = false）。",
 	"Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|mm ...>":
 		"Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|mm ...>",
 	"Usage: /memory mm show <id>": "用法：/memory mm show <id>",
 	"Usage: /memory mm history <id>": "用法：/memory mm history <id>",
 	"Usage: /memory mm delete <id>": "用法：/memory mm delete <id>",
-	"Usage: /memory mm <list|show|refresh|history|seed|reload|delete>": "用法：/memory mm <list|show|refresh|history|seed|reload|delete>",
-	"Reload failed (Hindsight backend not active or mental models disabled).": "重载失败（Hindsight 后端未启用，或心智模型已关闭）。",
+	"Usage: /memory mm <list|show|refresh|history|seed|reload|delete>":
+		"用法：/memory mm <list|show|refresh|history|seed|reload|delete>",
+	"Reload failed (Hindsight backend not active or mental models disabled).":
+		"重载失败（Hindsight 后端未启用，或心智模型已关闭）。",
 	"Auto-shake completed": "自动精简完成",
 	"Auto-handoff completed": "自动交接完成",
 	"Closing session…": "正在关闭会话…",

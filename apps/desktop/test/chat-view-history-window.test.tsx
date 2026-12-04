@@ -84,7 +84,10 @@ describe("ChatView history window", () => {
 		await act(async () => Bun.sleep(20));
 
 		expect(historyCalls).toHaveLength(0);
-		expect(turnCalls[0]).toMatchObject({ limit: 200 });
+		// The rail asks for the session's FULL turn index: the local build only
+		// covers the loaded window, so a `limit` here would silently drop every
+		// turn above the paged-in region.
+		expect(turnCalls[0]).toEqual({ sessionId: "history-window" });
 		expect(host.textContent).toContain("latest map entry");
 
 		const loadOlder = host.querySelector<HTMLButtonElement>(".tm-load-older");

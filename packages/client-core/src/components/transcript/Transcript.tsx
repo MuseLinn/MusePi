@@ -162,7 +162,12 @@ function entryTextLen(e: SessionEntry): number {
 	let n = 0;
 	for (const part of content) {
 		if (typeof part === "string") n += part.length;
-		else if (part && typeof part === "object" && "text" in part && typeof (part as { text: unknown }).text === "string") {
+		else if (
+			part &&
+			typeof part === "object" &&
+			"text" in part &&
+			typeof (part as { text: unknown }).text === "string"
+		) {
 			n += (part as { text: string }).text.length;
 		}
 	}
@@ -2327,9 +2332,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const ownerClosed = owner !== undefined && !foldOpenOf(owner);
 				// The summary row stays in BOTH states: it is the control that
 				// re-folds the run, so dropping it while open left the reader with
-				// no way back and made the line they clicked vanish. openchamber
-				// (ProgressiveGroup) and the Kimi client (ActivityRun `ar-head`)
-				// both keep the head mounted and grow the body under it.
+				// no way back and made the line they clicked vanish. The head
+				// stays mounted and the body grows under it.
 				if (!blocked && !ownerClosed) {
 					rows.push({
 						kind: "run",
@@ -2445,10 +2449,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			12,
 			Math.max(
 				6,
-				Math.ceil(
-					Math.max(280, (scrollerEl?.clientHeight ?? 600)) /
-						Math.max(48, rowMeanRef.current.average(80)),
-				),
+				Math.ceil(Math.max(280, scrollerEl?.clientHeight ?? 600) / Math.max(48, rowMeanRef.current.average(80))),
 			),
 		),
 	});
@@ -2525,7 +2526,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const bottomSpacerHeight =
 		virtualEnabled && lastVirtualItem ? Math.max(0, virtualizer.getTotalSize() - lastVirtualItem.end) : 0;
 	// Viewport-coverage watchdog (scroll-anchor.ts `viewportUncovered`; the
-	// backstop KiroCrew describes as "3+ seconds of bare spacer mid-stream").
+	// backstop for "3+ seconds of bare spacer mid-stream").
 	// Every self-motion source is supposed to leave the viewport inside the
 	// mounted window; a displacement with NO follow-up event — the reader sits
 	// still, nothing scrolls, no row resizes — otherwise leaves bare spacer on

@@ -1471,7 +1471,8 @@ export const general = {
 	"slash completion hints": "↓↑ 导航 · Enter 选择 · Esc 关闭",
 	"no open pull requests": "没有打开的拉取请求",
 	"connected · {ms} ms": "已连接 · {ms} 毫秒",
-	"agent working — send steers the agent now, /queue waits for the turn to end…": "智能体正在工作——直接发送会立刻引导它，/queue 则等本轮结束…",
+	"agent working — send steers the agent now, /queue waits for the turn to end…":
+		"智能体正在工作——直接发送会立刻引导它，/queue 则等本轮结束…",
 	"steer message": "立即引导发送",
 	"send now": "立即发送",
 	"After yield": "本轮后",
@@ -1494,7 +1495,8 @@ export const general = {
 	"tree op interrupts work": "该操作会中断当前工作并改变分支锚点，是否继续？",
 	"interrupt and continue": "中断并继续",
 	"terminate current turn?": "终止当前回合?",
-	"the agent will stop current work; queued messages are kept and run on your next message (Esc in the TUI interrupts the same way)": "智能体将停止当前工作；已排队的消息会保留并在你下次发言时一并执行（在 TUI 里按 Esc 效果相同）",
+	"the agent will stop current work; queued messages are kept and run on your next message (Esc in the TUI interrupts the same way)":
+		"智能体将停止当前工作；已排队的消息会保留并在你下次发言时一并执行（在 TUI 里按 Esc 效果相同）",
 	"message tree": "消息树",
 	"message tree filter": "消息树过滤",
 	"search messages…": "搜索消息…",

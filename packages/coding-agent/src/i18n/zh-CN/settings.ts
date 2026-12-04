@@ -2410,10 +2410,11 @@ export const settings = {
 	":nitro": ":nitro（极速）",
 	":online": ":online（在线）",
 	"AGENTS.md": "AGENTS.md",
-	"AI": "AI 生成",
+	AI: "AI 生成",
 	"AI-generated commit message from diff": "AI 根据差异生成的提交信息",
 	APFS: "APFS",
-	"API format for Kimi Code provider (auto follows live model metadata)": "Kimi Code 提供商的 API 格式（auto 跟随实时模型元数据）",
+	"API format for Kimi Code provider (auto follows live model metadata)":
+		"Kimi Code 提供商的 API 格式（auto 跟随实时模型元数据）",
 	ASCII: "ASCII 字符",
 	"Abort On Fabricated Tool Result": "对伪造的工具结果中止",
 	"Abort on Failed Preview": "预览失败时中止",
@@ -2423,11 +2424,14 @@ export const settings = {
 	"Action when pressing Escape twice with empty editor": "空编辑器双击 Escape 的行为",
 	"Additional Workspace Dirs": "额外工作区目录",
 	"Adds delegation guidance to the system prompt": "在系统提示中添加委派指南",
-	"Advanced: explicit embedding model id that overrides the variant. Leave empty to use mnemopi.embeddingVariant.": "高级：显式指定向量模型 id，覆盖所选变体。留空则使用 mnemopi.embeddingVariant。",
+	"Advanced: explicit embedding model id that overrides the variant. Leave empty to use mnemopi.embeddingVariant.":
+		"高级：显式指定向量模型 id，覆盖所选变体。留空则使用 mnemopi.embeddingVariant。",
 	"Advisor Immune Turns": "顾问免疫轮次",
 	"Advisor Sync Backlog": "顾问同步积压",
-	"After an advisor concern or blocker interrupts, route further concerns/blockers non-interruptingly for this many primary turns.": "顾问提出疑虑或阻塞点并打断后，在接下来的这么多主回合里，后续疑虑与阻塞不再打断。",
-	"After the agent stops, nudge it to capture lessons to memory and create/enhance isolated managed skills": "智能体停止后，提示它把经验写入记忆，并创建或增强隔离的托管技能",
+	"After an advisor concern or blocker interrupts, route further concerns/blockers non-interruptingly for this many primary turns.":
+		"顾问提出疑虑或阻塞点并打断后，在接下来的这么多主回合里，后续疑虑与阻塞不再打断。",
+	"After the agent stops, nudge it to capture lessons to memory and create/enhance isolated managed skills":
+		"智能体停止后，提示它把经验写入记忆，并创建或增强隔离的托管技能",
 	"Agent Idle TTL": "Agent 空闲 TTL",
 	"Aggressive context usage": "激进上下文使用",
 	All: "全部",
@@ -2437,20 +2441,27 @@ export const settings = {
 	"Allow every concern/blocker to interrupt.": "允许每个关注/阻塞中断。",
 	"Allow repetition": "允许重复",
 	"Allow retry recovery to switch to configured fallback models": "允许重试恢复切换到配置的备用模型",
-	"Allow subagents spawned via the task tool to use the lsp tool. Off by default to keep subagents cheap; enable when LSP-aware delegation is worth the extra tokens.": "允许通过 task 工具派生的子代理使用 lsp 工具。默认关闭以控制子代理开销；当带 LSP 的委派值得多花这些 token 时再开启。",
-	"Allow the eval tool to dispatch JavaScript cells to the in-process runtime": "允许 eval 工具把 JavaScript 单元派发到进程内运行时",
-	"Allow the eval tool to dispatch Julia cells to the persistent Julia kernel": "允许 eval 工具把 Julia 单元派发到常驻 Julia 内核",
-	"Allow the eval tool to dispatch Python cells to the IPython kernel": "允许 eval 工具把 Python 单元派发到 IPython 内核",
-	"Allow the eval tool to dispatch Ruby cells to the persistent Ruby kernel": "允许 eval 工具把 Ruby 单元派发到常驻 Ruby 内核",
+	"Allow subagents spawned via the task tool to use the lsp tool. Off by default to keep subagents cheap; enable when LSP-aware delegation is worth the extra tokens.":
+		"允许通过 task 工具派生的子代理使用 lsp 工具。默认关闭以控制子代理开销；当带 LSP 的委派值得多花这些 token 时再开启。",
+	"Allow the eval tool to dispatch JavaScript cells to the in-process runtime":
+		"允许 eval 工具把 JavaScript 单元派发到进程内运行时",
+	"Allow the eval tool to dispatch Julia cells to the persistent Julia kernel":
+		"允许 eval 工具把 Julia 单元派发到常驻 Julia 内核",
+	"Allow the eval tool to dispatch Python cells to the IPython kernel":
+		"允许 eval 工具把 Python 单元派发到 IPython 内核",
+	"Allow the eval tool to dispatch Ruby cells to the persistent Ruby kernel":
+		"允许 eval 工具把 Ruby 单元派发到常驻 Ruby 内核",
 	"Allow the read tool to fetch and process URLs": "允许 read 工具获取和处理 URL",
-	"Also block all system sleep on AC and declare the user active (caffeinate -i -d -s -u)": "同时在接电时阻止全部系统休眠，并声明用户处于活动状态（caffeinate -i -d -s -u）",
+	"Also block all system sleep on AC and declare the user active (caffeinate -i -d -s -u)":
+		"同时在接电时阻止全部系统休眠，并声明用户处于活动状态（caffeinate -i -d -s -u）",
 	"Also keep the display from idle-sleeping (caffeinate -i -d)": "同时阻止显示器空闲休眠（caffeinate -i -d）",
 	Always: "始终",
 	"Always ask": "始终询问",
 	"Always enable append-only context": "始终启用仅追加上下文",
 	"Always inline descriptors in the system prompt": "始终在系统提示中内联描述符",
 	"Always select the next eligible configured fallback": "始终选择下一个符合条件的配置备用方案",
-	"Amount of head content kept inline alongside the tail when output spills to artifact (middle elision). 0 disables — keep tail only.": "输出溢写为 artifact 时，除了尾部之外还内联保留多少开头内容（中间省略）。0 表示关闭——只保留尾部。",
+	"Amount of head content kept inline alongside the tail when output spills to artifact (middle elision). 0 disables — keep tail only.":
+		"输出溢写为 artifact 时，除了尾部之外还内联保留多少开头内容（中间省略）。0 表示关闭——只保留尾部。",
 	"Amount of tail content kept inline when output spills to artifact": "输出溢出到 artifact 时保留内联的尾部内容量",
 	"Animation style for working/loading messages": "工作/加载消息的动画样式",
 	Anthropic: "Anthropic",
@@ -2459,7 +2470,8 @@ export const settings = {
 	Appearance: "外观",
 	"Append-Only Context": "仅追加上下文",
 	"Apply Isolated Changes": "应用隔离变更",
-	"Apply loop guard to assistant prose messages in addition to thinking logs": "除了思考日志，也对助手的正文消息应用循环防护",
+	"Apply loop guard to assistant prose messages in addition to thinking logs":
+		"除了思考日志，也对助手的正文消息应用循环防护",
 	"Artifact Head Size (KB)": "Artifact 头部大小（KB）",
 	"Artifact Spill Threshold (KB)": "Artifact 溢出阈值（KB）",
 	"Artifact Tail Lines": "Artifact 尾部行数",
@@ -2467,12 +2479,14 @@ export const settings = {
 	Ask: "询问",
 	"Ask Notification": "询问通知",
 	"Ask Timeout": "询问超时",
-	"Ask the agent to describe the intent of each tool call before executing it": "要求智能体在执行每次工具调用前说明其意图",
+	"Ask the agent to describe the intent of each tool call before executing it":
+		"要求智能体在执行每次工具调用前说明其意图",
 	"Ask the official registry first, then try the public mirror if the failure is one it could answer":
 		"先问官方仓库，失败属于其可答类型时再试公共镜像",
 	"Assistant messages": "助手消息",
 	"Async Execution": "异步执行",
-	"At session start, create any built-in mental models (project-conventions, project-decisions, user-preferences) that do not yet exist on the bank.": "会话开始时，在记忆库中创建尚不存在的内置心智模型（项目约定、项目决策、用户偏好）。",
+	"At session start, create any built-in mental models (project-conventions, project-decisions, user-preferences) that do not yet exist on the bank.":
+		"会话开始时，在记忆库中创建尚不存在的内置心智模型（项目约定、项目决策、用户偏好）。",
 	Auto: "自动",
 	"Auto (only for models without vision)": "自动（仅限无视觉模型）",
 	"Auto QA": "自动质量检测",
@@ -2483,29 +2497,40 @@ export const settings = {
 	"Auto-Learn (experimental)": "自动学习（实验性）",
 	"Auto-Promote Context": "自动提升上下文",
 	"Auto-Resize Images": "自动调整图片大小",
-	"Auto-approve read, write, and exec tools. User policy can still require confirmation or block calls.": "自动批准读取、写入与执行类工具。用户策略仍可要求确认或阻止调用。",
-	"Auto-approve read-only and write tools; require confirmation for exec tools such as bash, eval, browser, and task.": "自动批准只读与写入类工具；bash、eval、browser、task 等执行类工具仍需确认。",
-	"Auto-approve read-only tools; require confirmation for write and exec tools.": "自动批准只读工具；写入与执行类工具仍需确认。",
+	"Auto-approve read, write, and exec tools. User policy can still require confirmation or block calls.":
+		"自动批准读取、写入与执行类工具。用户策略仍可要求确认或阻止调用。",
+	"Auto-approve read-only and write tools; require confirmation for exec tools such as bash, eval, browser, and task.":
+		"自动批准只读与写入类工具；bash、eval、browser、task 等执行类工具仍需确认。",
+	"Auto-approve read-only tools; require confirmation for write and exec tools.":
+		"自动批准只读工具；写入与执行类工具仍需确认。",
 	"Auto-fallback": "自动备用",
 	"Auto-installs via uv/pip": "通过 uv/pip 自动安装",
-	"Auto-load a repo's direnv/devenv `.envrc` into the bash session so devenv tools and env vars are present without manual `direnv exec`. Honors direnv's allow list: an `.envrc` you haven't `direnv allow`ed is never executed": "自动把仓库的 direnv/devenv `.envrc` 载入 bash 会话，无需手动 `direnv exec` 就能用上 devenv 的工具与环境变量。遵守 direnv 的允许列表：未 `direnv allow` 的 `.envrc` 永远不会被执行",
+	"Auto-load a repo's direnv/devenv `.envrc` into the bash session so devenv tools and env vars are present without manual `direnv exec`. Honors direnv's allow list: an `.envrc` you haven't `direnv allow`ed is never executed":
+		"自动把仓库的 direnv/devenv `.envrc` 载入 bash 会话，无需手动 `direnv exec` 就能用上 devenv 的工具与环境变量。遵守 direnv 的允许列表：未 `direnv allow` 的 `.envrc` 永远不会被执行",
 	"Auto-run capture at stop": "停止时自动运行捕获",
-	"Auto-select the recommended ask option after this many seconds (0 disables)": "这么多秒后自动选择推荐的问答选项（0 表示不自动选）",
+	"Auto-select the recommended ask option after this many seconds (0 disables)":
+		"这么多秒后自动选择推荐的问答选项（0 表示不自动选）",
 	"Autocomplete Items": "自动完成条数",
-	"Automated tool issue reporting (xd://report_issue). On by default; the first report asks for consent, and denying it disables reporting until re-enabled explicitly": "自动上报工具问题（xd://report_issue）。默认开启；首次上报会征求同意，拒绝后会停止上报，直到显式重新开启",
-	"Automatically apply successful isolated task changes to the parent checkout; disable to retain patch or branch artifacts": "自动把成功的隔离任务改动应用到父工作区；关闭则保留补丁或分支产物",
-	"Automatically background long-running bash commands and deliver the result later": "自动把长时间运行的 bash 命令转入后台，稍后投递结果",
+	"Automated tool issue reporting (xd://report_issue). On by default; the first report asks for consent, and denying it disables reporting until re-enabled explicitly":
+		"自动上报工具问题（xd://report_issue）。默认开启；首次上报会征求同意，拒绝后会停止上报，直到显式重新开启",
+	"Automatically apply successful isolated task changes to the parent checkout; disable to retain patch or branch artifacts":
+		"自动把成功的隔离任务改动应用到父工作区；关闭则保留补丁或分支产物",
+	"Automatically background long-running bash commands and deliver the result later":
+		"自动把长时间运行的 bash 命令转入后台，稍后投递结果",
 	"Automatically compact context when it gets too large": "上下文过大时自动压缩",
 	"Automatically enter plan mode at the start of every new session": "在每个新 Session 开始时自动进入 plan 模式",
 	"Automatically format code files using LSP after writing": "写入后自动使用 LSP 格式化代码文件",
 	"Automatically resume the most recent session in the current directory": "自动恢复当前目录中的最近会话",
 	"BAAI/bge-base-en-v1.5 (768d), English-only": "BAAI/bge-base-en-v1.5（768d），仅英文",
-	"BFS-unfold elidable spans until the summary is at least this many visible lines. 0 keeps only the outermost elisions.": "按广度优先展开可省略片段，直到摘要至少有这么多可见行。0 表示只保留最外层的省略。",
-	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice": "tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）或 xAI Grok Voice",
+	"BFS-unfold elidable spans until the summary is at least this many visible lines. 0 keeps only the outermost elisions.":
+		"按广度优先展开可省略片段，直到摘要至少有这么多可见行。0 表示只保留最外层的省略。",
+	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice":
+		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）或 xAI Grok Voice",
 	"Balance brevity and detail (default)": "平衡简洁与详细（默认）",
 	"Balanced safety margin": "平衡安全边距",
 	"Base URL of a self-hosted SearXNG instance used for web search": "用于网络搜索的自托管 SearXNG 实例的基准 URL",
-	"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `musepi worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MUSEPI_WORKTREE_DIR env var overrides this.": "智能体管理的 worktree 根目录——任务隔离副本、`github` PR 检出以及 `musepi worktree` 清理都放在这里。未设置时用 ~/.musepi/wt。必须是绝对路径或以 ~ 开头；相对路径会被忽略。环境变量 MUSEPI_WORKTREE_DIR 优先于此设置。",
+	"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `musepi worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MUSEPI_WORKTREE_DIR env var overrides this.":
+		"智能体管理的 worktree 根目录——任务隔离副本、`github` PR 检出以及 `musepi worktree` 清理都放在这里。未设置时用 ~/.musepi/wt。必须是绝对路径或以 ~ 开头；相对路径会被忽略。环境变量 MUSEPI_WORKTREE_DIR 优先于此设置。",
 	Bash: "Bash",
 	"Bash Approval Patterns": "Bash 审批规则",
 	"Bash Auto-Background": "Bash 自动后台运行",
@@ -2523,25 +2548,32 @@ export const settings = {
 	Broad: "广泛",
 	Browser: "浏览器",
 	"Browser CDP URL": "浏览器 CDP URL",
-	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is localhost-only": "/collab 链接使用的浏览器界面；留空则从 collab.relayUrl 推导；显式 http:// 仅限 localhost",
+	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is localhost-only":
+		"/collab 链接使用的浏览器界面；留空则从 collab.relayUrl 推导；显式 http:// 仅限 localhost",
 	"Built-in Rules": "内置规则",
 	"Built-ins Only": "仅内置",
 	"Cache Miss Marker": "缓存未命中标记",
-	"Cache rendered issue/PR view output in ~/.musepi/cache/github-cache.db so repeated reads are free": "把渲染后的 issue/PR 视图缓存到 ~/.musepi/cache/github-cache.db，重复读取几乎无成本",
-	"Cache system prompt + tool specs and keep an append-only message log so provider prefix caches (DeepSeek, Xiaomi/SGLang, Anthropic) hit at maximum rate. Auto enables for known prefix-cache providers.": "缓存系统提示词与工具规范，并维护只追加的消息日志，让提供商的 prefix cache（DeepSeek、小米/SGLang、Anthropic）尽可能命中。auto 会对已知支持前缀缓存的提供商自动开启。",
+	"Cache rendered issue/PR view output in ~/.musepi/cache/github-cache.db so repeated reads are free":
+		"把渲染后的 issue/PR 视图缓存到 ~/.musepi/cache/github-cache.db，重复读取几乎无成本",
+	"Cache system prompt + tool specs and keep an append-only message log so provider prefix caches (DeepSeek, Xiaomi/SGLang, Anthropic) hit at maximum rate. Auto enables for known prefix-cache providers.":
+		"缓存系统提示词与工具规范，并维护只追加的消息日志，让提供商的 prefix cache（DeepSeek、小米/SGLang、Anthropic）尽可能命中。auto 会对已知支持前缀缓存的提供商自动开启。",
 	"Catalog Only": "仅目录",
-	"Celebrate unscheduled Codex weekly usage resets and newly banked saved resets with a top-third fireworks overlay that remains until Escape": "当 Codex 每周用量意外重置、或新增了已存的重置次数时，在屏幕上方三分之一处播放烟花，直到按 Esc 才消失",
+	"Celebrate unscheduled Codex weekly usage resets and newly banked saved resets with a top-third fireworks overlay that remains until Escape":
+		"当 Codex 每周用量意外重置、或新增了已存的重置次数时，在屏幕上方三分之一处播放烟花，直到按 Esc 才消失",
 	"Check eligibility, then ask before spending the first saved reset.": "先检查资格，再在花掉第一次已存重置前询问。",
 	"Check for Updates": "检查更新",
 	"Check for musepi updates on startup": "启动时检查 MusePi 更新",
 	"Check for plugin updates on startup": "启动时检查插件更新",
 	"Check on startup and auto-install updates": "启动时检查并自动安装更新",
 	"Check on startup and notify when updates are available": "启动时检查并在有更新时通知",
-	"Check thresholds at safe mid-turn tool-loop boundaries before the next provider request": "在下一个提供商请求之前，趁回合内的工具循环边界安全时检查阈值",
+	"Check thresholds at safe mid-turn tool-loop boundaries before the next provider request":
+		"在下一个提供商请求之前，趁回合内的工具循环边界安全时检查阈值",
 	"Checkpoint/Rewind": "检查点/回退",
 	"Cherry-picked high-quality providers (only defined for select models)": "精选的高质量提供商（仅针对特定模型定义）",
-	"Choose whether update notes start as a summary, full details, or stay hidden": "选择更新说明默认以摘要、完整详情还是隐藏的形式展示",
-	"Choose which mounted-device docs and schemas are inlined in the system prompt. Built-ins keeps core tools inline while MCP and extension tools stay on-demand.": "选择哪些已挂载设备的文档与 schema 会内联进系统提示词。内置模式保持核心工具内联，MCP 与扩展工具按需加载。",
+	"Choose whether update notes start as a summary, full details, or stay hidden":
+		"选择更新说明默认以摘要、完整详情还是隐藏的形式展示",
+	"Choose which mounted-device docs and schemas are inlined in the system prompt. Built-ins keeps core tools inline while MCP and extension tools stay on-demand.":
+		"选择哪些已挂载设备的文档与 schema 会内联进系统提示词。内置模式保持核心工具内联，MCP 与扩展工具按需加载。",
 	"Chunked retention sliced by turn boundaries": "按对话轮次边界分块的保留策略",
 	Classic: "经典",
 	"Classifier may resolve max where the model supports it": "分类器可在模型支持时解析 max",
@@ -2556,7 +2588,8 @@ export const settings = {
 	"Collapse Compacted History": "折叠已压缩历史",
 	"Color-Blind Mode": "色盲模式",
 	"Combine diffs and git apply": "合并差异并使用 git apply",
-	"Commit message style for nested repo changes (generic or AI-generated)": "嵌套仓库改动的提交信息风格（通用或由 AI 生成）",
+	"Commit message style for nested repo changes (generic or AI-generated)":
+		"嵌套仓库改动的提交信息风格（通用或由 AI 生成）",
 	"Commit per task, merge with --no-ff": "每个任务提交一次，使用 --no-ff 合并",
 	"Communication style rendered into the system prompt's personality block": "渲染到系统提示个性块中的沟通风格",
 	Compact: "紧凑",
@@ -2567,7 +2600,8 @@ export const settings = {
 	"Compaction Token Limit": "压缩 Token 限制",
 	"Completion Notification": "完成通知",
 	"Composite all displays or select a native display id": "合成所有显示器，或选择原生显示器 ID",
-	"Compress verbose shell output (git, npm, cargo, etc.) before returning it to the agent": "把冗长的 shell 输出（git、npm、cargo 等）压缩后再返回给智能体",
+	"Compress verbose shell output (git, npm, cargo, etc.) before returning it to the agent":
+		"把冗长的 shell 输出（git、npm、cargo 等）压缩后再返回给智能体",
 	"Computer Display": "计算机显示器",
 	"Computer Input Fallback": "计算机输入回退",
 	"What happens when a target window cannot take background input: takeover lets the agent bring it forward for that action, refuse keeps the agent in the background and fails the action instead":
@@ -2575,42 +2609,55 @@ export const settings = {
 	"Computer Screenshot Height": "计算机截图高度",
 	"Computer Screenshot Width": "计算机截图宽度",
 	"Confirm interactively": "交互式确认",
-	"Consecutive identical tool calls required before the corrective steer is injected": "连续出现多少次相同工具调用后才注入纠正提示",
+	"Consecutive identical tool calls required before the corrective steer is injected":
+		"连续出现多少次相同工具调用后才注入纠正提示",
 	Conservative: "保守",
 	Context: "上下文",
-	"Controls how tools are exposed to the model. Auto uses provider-native tool calls unless the selected model is marked as not supporting them, then falls back to the GLM owned dialect. Native forces provider-native tools; the other values force the named owned dialect. Applies on session start.": "控制以何种方式把工具暴露给模型。auto 使用提供商原生工具调用，除非所选模型被标记为不支持，此时回退到 GLM 自有方言。native 强制使用提供商原生工具；其余取值强制使用对应的自有方言。在会话开始时生效。",
-	"Controls the inspect_image tool, which delegates image understanding to a vision-capable model. 'auto' exposes it only when the active model lacks native image input; 'on' always exposes it; 'off' never does.": "控制 inspect_image 工具，它把图像理解交给具备视觉能力的模型。auto 仅在当前模型不支持原生图像输入时暴露；on 始终暴露；off 从不暴露。",
+	"Controls how tools are exposed to the model. Auto uses provider-native tool calls unless the selected model is marked as not supporting them, then falls back to the GLM owned dialect. Native forces provider-native tools; the other values force the named owned dialect. Applies on session start.":
+		"控制以何种方式把工具暴露给模型。auto 使用提供商原生工具调用，除非所选模型被标记为不支持，此时回退到 GLM 自有方言。native 强制使用提供商原生工具；其余取值强制使用对应的自有方言。在会话开始时生效。",
+	"Controls the inspect_image tool, which delegates image understanding to a vision-capable model. 'auto' exposes it only when the active model lacks native image input; 'on' always exposes it; 'off' never does.":
+		"控制 inspect_image 工具，它把图像理解交给具备视觉能力的模型。auto 仅在当前模型不支持原生图像输入时暴露；on 始终暴露；off 从不暴露。",
 	"Cooldown expiry": "冷却到期",
 	"Create Todos Automatically": "自动创建待办",
 	Custom: "自定义",
 	"Dark Theme": "深色主题",
-	"Debounce window in milliseconds for MCP resource updates before injecting them into the conversation": "MCP 资源更新注入对话前的去抖窗口（毫秒）",
+	"Debounce window in milliseconds for MCP resource updates before injecting them into the conversation":
+		"MCP 资源更新注入对话前的去抖窗口（毫秒）",
 	Debug: "调试",
 	"Deduplicate Diagnostics": "去重诊断",
 	DeepSeek: "DeepSeek",
 	Default: "默认",
-	"Default HTTP CDP discovery endpoint (for example http://127.0.0.1:9222) to attach to instead of launching a browser. Explicit app.cdp_url or app.path on the tool call take precedence.": "默认的 HTTP CDP 发现端点（例如 http://127.0.0.1:9222），用于连接已有浏览器而不是新起一个。工具调用里显式给出的 app.cdp_url 或 app.path 优先。",
+	"Default HTTP CDP discovery endpoint (for example http://127.0.0.1:9222) to attach to instead of launching a browser. Explicit app.cdp_url or app.path on the tool call take precedence.":
+		"默认的 HTTP CDP 发现端点（例如 http://127.0.0.1:9222），用于连接已有浏览器而不是新起一个。工具调用里显式给出的 app.cdp_url 或 app.path 优先。",
 	"Default Read Limit": "默认读取限制",
-	"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Yolo' auto-approves all tiers; user policy may still prompt or block.": "工具调用的默认审批行为。始终询问只自动批准只读工具；写入自动批准只读与工作区写入类工具；Yolo 自动批准所有层级，但用户策略仍可要求确认或阻止。",
+	"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Yolo' auto-approves all tiers; user policy may still prompt or block.":
+		"工具调用的默认审批行为。始终询问只自动批准只读工具；写入自动批准只读与工作区写入类工具；Yolo 自动批准所有层级，但用户策略仍可要求确认或阻止。",
 	"Default filter mode when opening the session tree": "打开会话树时的默认筛选模式",
-	"Default number of lines returned when agent calls read without a limit": "智能体调用 read 且未指定行数上限时默认返回的行数",
-	"Default routing-variant suffix appended to OpenRouter model IDs (overridden when the selector already names a variant)": "追加到 OpenRouter 模型 ID 的默认路由变体后缀（选择器已指定变体时以选择器为准）",
+	"Default number of lines returned when agent calls read without a limit":
+		"智能体调用 read 且未指定行数上限时默认返回的行数",
+	"Default routing-variant suffix appended to OpenRouter model IDs (overridden when the selector already names a variant)":
+		"追加到 OpenRouter 模型 ID 的默认路由变体后缀（选择器已指定变体时以选择器为准）",
 	"Default serving path (no service_tier)": "默认服务路径（无 service_tier）",
-	"Default timeout for hub message waits (and send await:true) in milliseconds; 0 disables the timeout": "hub 消息等待（以及 send 的 await:true）的默认超时，单位毫秒；0 表示不限时",
+	"Default timeout for hub message waits (and send await:true) in milliseconds; 0 disables the timeout":
+		"hub 消息等待（以及 send 的 await:true）的默认超时，单位毫秒；0 表示不限时",
 	"Default — adaptive 5s→5m, resets when you stop polling": "默认 —— 自适应 5 秒→5 分钟，停止轮询时重置",
 	"Default; ~12.5K tokens": "默认；约 12.5K token",
 	"Default; ~2.5K tokens": "默认；约 2.5K token",
 	"Default; ~5K tokens": "默认；约 5K token",
-	"Delay before completed or abandoned todos are removed from the todo widget": "已完成或已放弃的待办从待办部件中移除前的延迟",
+	"Delay before completed or abandoned todos are removed from the todo widget":
+		"已完成或已放弃的待办从待办部件中移除前的延迟",
 	"Densest cell with sentence-hue ink.": "最密单元格，句子色调墨水。",
 	"Describe Images for Text Models": "为文本模型描述图片",
-	"Detect consecutive identical tool calls across turns and inject a corrective steer": "跨回合检测连续相同的工具调用，并注入纠正提示",
+	"Detect consecutive identical tool calls across turns and inject a corrective steer":
+		"跨回合检测连续相同的工具调用，并注入纠正提示",
 	Deterministic: "确定性",
 	"Diagnostics on Edit": "编辑时诊断",
 	"Diagnostics on Write": "写入时诊断",
-	"Difficulty classifier for the `auto` thinking level: online (the TINY role from /models, else smol) by default, or a local on-device model": "`auto` 思维层级的难度分类器：默认使用在线模型（/models 里的 TINY 角色，否则 smol），也可以改用本地端侧模型",
+	"Difficulty classifier for the `auto` thinking level: online (the TINY role from /models, else smol) by default, or a local on-device model":
+		"`auto` 思维层级的难度分类器：默认使用在线模型（/models 里的 TINY 角色，否则 smol），也可以改用本地端侧模型",
 	"Direct, efficient engineer focused on clarity and rigor": "直接高效的工程师，注重清晰和严谨",
-	"Directory to save screenshots. If unset, screenshots go to a temp file. Supports ~. Examples: ~/Downloads, ~/Desktop, /sdcard/Download (Android)": "保存截图的目录。未设置时写入临时文件。支持 ~。示例：~/Downloads、~/Desktop、/sdcard/Download（Android）",
+	"Directory to save screenshots. If unset, screenshots go to a temp file. Supports ~. Examples: ~/Downloads, ~/Desktop, /sdcard/Download (Android)":
+		"保存截图的目录。未设置时写入临时文件。支持 ~。示例：~/Downloads、~/Desktop、/sdcard/Download（Android）",
 	"Disable Mnemopi LLM-backed extraction": "禁用 Mnemopi 基于 LLM 的提取",
 	"Disable append-only context": "禁用仅追加上下文",
 	"Disable first-event timeout": "禁用首个事件超时",
@@ -2620,7 +2667,8 @@ export const settings = {
 	"Disabled; tail-only truncation": "已禁用；仅保留尾部",
 	"Display Name": "显示名称",
 	"Display hook status messages below the status line": "在状态栏下方显示钩子状态消息",
-	"Display the actual model ID used by each subagent in the task widget status line": "在任务部件的状态行显示每个子代理实际使用的模型 ID",
+	"Display the actual model ID used by each subagent in the task widget status line":
+		"在任务部件的状态行显示每个子代理实际使用的模型 ID",
 	"Do not prevent any sleep": "不阻止任何休眠",
 	"Do not run the saved-reset auto-redeem check.": "不运行 saved-reset 自动兑换检查。",
 	"Do not show release notes on startup": "启动时不显示版本说明",
@@ -2632,11 +2680,14 @@ export const settings = {
 	"Early maintenance": "早期维护",
 	"Early protection": "早期保护",
 	"Edit Mode": "编辑模式",
-	"Embedded Silver TrueType font on a 16px grid for CJK and other non-Latin text.": "内嵌 Silver TrueType 字体，16px 网格，面向中日韩及其他非拉丁文字。",
+	"Embedded Silver TrueType font on a 16px grid for CJK and other non-Latin text.":
+		"内嵌 Silver TrueType 字体，16px 网格，面向中日韩及其他非拉丁文字。",
 	"Embedding variant": "嵌入变体",
-	"Emit OSC 9;4 indeterminate progress while the agent or context maintenance is running": "智能体或上下文维护运行时发出 OSC 9;4 不确定进度指示",
+	"Emit OSC 9;4 indeterminate progress while the agent or context maintenance is running":
+		"智能体或上下文维护运行时发出 OSC 9;4 不确定进度指示",
 	"Emoji Autocomplete": "Emoji 自动补全",
-	"Enable 4-voice recall (vector, graph, fact, temporal) fused with reciprocal rank fusion": "启用四路召回（向量、图谱、事实、时间）并用倒数排名融合合并",
+	"Enable 4-voice recall (vector, graph, fact, temporal) fused with reciprocal rank fusion":
+		"启用四路召回（向量、图谱、事实、时间）并用倒数排名融合合并",
 	"Enable Advisor": "启用顾问",
 	"Enable Git Integration": "启用 Git 集成",
 	"Enable OpenRouter's web-search plugin": "启用 OpenRouter 的网络搜索插件",
@@ -2654,7 +2705,8 @@ export const settings = {
 	"Enable async bash commands and background task execution": "启用异步 bash 命令和后台任务执行",
 	"Enable automatic stream loop detection for model reasoning and prose": "为模型推理和文本启用自动流式循环检测",
 	"Enable for known prefix-cache providers (recommended)": "为已知前缀缓存提供商启用（推荐）",
-	"Enable hidden notices for standalone ultrathink, orchestrate, and workflowz keywords": "为单独出现的 ultrathink、orchestrate、workflowz 关键字启用隐藏提示",
+	"Enable hidden notices for standalone ultrathink, orchestrate, and workflowz keywords":
+		"为单独出现的 ultrathink、orchestrate、workflowz 关键字启用隐藏提示",
 	"Enable per-session goal mode and the hidden goal tool": "启用每会话目标模式和隐藏的目标工具",
 	"Enable plan mode for read-only exploration and planning before execution": "启用计划模式：执行前先做只读探索与规划",
 	"Enable speech-to-text input via microphone": "通过麦克风启用语音转文字输入",
@@ -2664,45 +2716,61 @@ export const settings = {
 	"Enable the ast_grep tool for structural AST search": "启用 ast_grep 工具进行结构化 AST 搜索",
 	"Enable the bash tool for shell command execution": "启用 bash 工具执行 shell 命令",
 	"Enable the board tool: read and write the desktop board's card wall": "启用 board 工具：读写桌面看板的卡片墙",
-	"Enable the browser tool for scripted Chromium automation (puppeteer)": "启用 browser 工具做脚本化的 Chromium 自动化（puppeteer）",
+	"Enable the browser tool for scripted Chromium automation (puppeteer)":
+		"启用 browser 工具做脚本化的 Chromium 自动化（puppeteer）",
 	"Enable the checkpoint and rewind tools for context checkpointing": "启用 checkpoint 和 rewind 工具以进行上下文快照",
 	"Enable the debug tool for DAP-based debugging": "启用 debug 工具进行基于 DAP 的调试",
-	"Enable the generate_image tool (text-to-image generation and editing). Exposed as an xd:// device when tools.xdev is on.": "启用 generate_image 工具（文生图与图像编辑）。tools.xdev 开启时以 xd:// 设备形式暴露。",
-	"Enable the github tool (op-based dispatch for repository, issue, pull request, diff, search, checkout, push, and Actions watch workflows)": "启用 github 工具（按 op 派发：仓库、issue、pull request、diff、搜索、检出、推送以及 Actions 监视）",
+	"Enable the generate_image tool (text-to-image generation and editing). Exposed as an xd:// device when tools.xdev is on.":
+		"启用 generate_image 工具（文生图与图像编辑）。tools.xdev 开启时以 xd:// 设备形式暴露。",
+	"Enable the github tool (op-based dispatch for repository, issue, pull request, diff, search, checkout, push, and Actions watch workflows)":
+		"启用 github 工具（按 op 派发：仓库、issue、pull request、diff、搜索、检出、推送以及 Actions 监视）",
 	"Enable the glob tool for glob-based file lookup": "启用 glob 工具进行基于 glob 的文件查找",
 	"Enable the grep tool for regex content search": "启用 grep 工具进行正则表达式内容搜索",
-	"Enable the knowledge tool: read and write the project's notes, todos and plans": "启用 knowledge 工具：读写项目的笔记、待办与计划",
-	"Enable the launch tool for supervising shared long-running project processes": "启用 launch 工具，用于监管项目内共享的长期运行进程",
-	"Enable the lsp tool for code intelligence (definitions, references, diagnostics, rename)": "启用 lsp 工具做代码智能（定义、引用、诊断、重命名）",
-	"Enable the tiered query result cache for repeated and similar recall queries": "对重复与相似的召回查询启用分级结果缓存",
+	"Enable the knowledge tool: read and write the project's notes, todos and plans":
+		"启用 knowledge 工具：读写项目的笔记、待办与计划",
+	"Enable the launch tool for supervising shared long-running project processes":
+		"启用 launch 工具，用于监管项目内共享的长期运行进程",
+	"Enable the lsp tool for code intelligence (definitions, references, diagnostics, rename)":
+		"启用 lsp 工具做代码智能（定义、引用、诊断、重命名）",
+	"Enable the tiered query result cache for repeated and similar recall queries":
+		"对重复与相似的召回查询启用分级结果缓存",
 	"Enable the todo tool for task tracking": "启用 todo 工具进行任务跟踪",
-	"Enable the tts tool for on-device (Kokoro) or xAI Grok Voice speech-file synthesis": "启用 tts 工具，用端侧（Kokoro）或 xAI Grok Voice 合成语音文件",
-	"Enable the vault:// internal URL for reading and editing Obsidian vault content via the Obsidian CLI. When disabled, vault:// resolution is refused and the vault:// entry is omitted from the system prompt.": "启用 vault:// 内部 URL，通过 Obsidian CLI 读写 Obsidian 库内容。关闭时拒绝解析 vault://，并从系统提示词中移除相应条目。",
+	"Enable the tts tool for on-device (Kokoro) or xAI Grok Voice speech-file synthesis":
+		"启用 tts 工具，用端侧（Kokoro）或 xAI Grok Voice 合成语音文件",
+	"Enable the vault:// internal URL for reading and editing Obsidian vault content via the Obsidian CLI. When disabled, vault:// resolution is refused and the vault:// entry is omitted from the system prompt.":
+		"启用 vault:// 内部 URL，通过 Obsidian CLI 读写 Obsidian 库内容。关闭时拒绝解析 vault://，并从系统提示词中移除相应条目。",
 	"Enable the web_search tool for live web results": "启用 web_search 工具获取实时网络结果",
 	"Enable the widget tool: draw a live card inline in the transcript": "启用 widget 工具：在对话中内联绘制实时卡片",
 	"Encourage novelty": "鼓励创新",
 	"Encrypted Blob": "加密数据块",
-	"Endpoint routing strategy for google-antigravity providers (chat, search, image, discovery)": "google-antigravity 提供商的端点路由策略（聊天、搜索、图像、发现）",
+	"Endpoint routing strategy for google-antigravity providers (chat, search, image, discovery)":
+		"google-antigravity 提供商的端点路由策略（聊天、搜索、图像、发现）",
 	"Enforce Seen-Line Guard": "强制已见行保护",
 	English: "英语",
 	"English (bge-base-en-v1.5)": "英语（bge-base-en-v1.5）",
 	"Enhanced Speech Rewriting": "增强语音重写",
-	"Erase and replay terminal scrollback when a block's final form replaces its live preview. When off (default), stale preview copies remain in history and the final content is appended below.": "当块的最终形态替换其实时预览时，擦除并重放终端滚动历史。关闭（默认）时，过期的预览副本会留在历史里，最终内容追加在下方。",
+	"Erase and replay terminal scrollback when a block's final form replaces its live preview. When off (default), stale preview copies remain in history and the final content is appended below.":
+		"当块的最终形态替换其实时预览时，擦除并重放终端滚动历史。关闭（默认）时，过期的预览副本会留在历史里，最终内容追加在下方。",
 	"Error Notification": "错误通知",
 	"Every row stays visible while the agent works.": "智能体工作时每一行都可见",
 	Exa: "Exa",
 	"Exa Search Delay": "Exa 搜索延迟",
 	"Excluded Web Search Providers": "排除的网络搜索提供商",
-	"Experimental: render large historical tool results as dense PNG image(s) instead of text (vision models only). Saves tokens on accumulated read/search output.": "实验性：把较大的历史工具结果渲染成密集 PNG 图片而非文本（仅视觉模型）。可节省累积的读取/搜索输出所需 token。",
-	"Experimental: render selected system prompt text as dense PNG image(s) and attach to the first user message (vision models only). Saves tokens; loses prompt caching for imaged text.": "实验性：把选定的系统提示词文本渲染成密集 PNG 图片并附在首条用户消息上（仅视觉模型）。可节省 token，但会失去这部分文本的提示词缓存。",
-	"Expose the optional effort parameter on task spawns, allowing callers to override each subagent's thinking level": "在 task 派生时暴露可选的 effort 参数，允许调用方覆盖各子代理的思维层级",
-	"Extra workspace directories added to every session as additional roots (multi-root workspace). Managed live via /add-dir and /remove-dir. Paths resolve relative to cwd; absolute paths recommended. The agent is told these roots exist and can read/grep/glob them.": "追加到每个会话的额外工作区根目录（多根工作区）。可通过 /add-dir 与 /remove-dir 实时管理。路径相对 cwd 解析；建议使用绝对路径。智能体会被告知这些根目录存在，并可对其 read/grep/glob。",
+	"Experimental: render large historical tool results as dense PNG image(s) instead of text (vision models only). Saves tokens on accumulated read/search output.":
+		"实验性：把较大的历史工具结果渲染成密集 PNG 图片而非文本（仅视觉模型）。可节省累积的读取/搜索输出所需 token。",
+	"Experimental: render selected system prompt text as dense PNG image(s) and attach to the first user message (vision models only). Saves tokens; loses prompt caching for imaged text.":
+		"实验性：把选定的系统提示词文本渲染成密集 PNG 图片并附在首条用户消息上（仅视觉模型）。可节省 token，但会失去这部分文本的提示词缓存。",
+	"Expose the optional effort parameter on task spawns, allowing callers to override each subagent's thinking level":
+		"在 task 派生时暴露可选的 effort 参数，允许调用方覆盖各子代理的思维层级",
+	"Extra workspace directories added to every session as additional roots (multi-root workspace). Managed live via /add-dir and /remove-dir. Paths resolve relative to cwd; absolute paths recommended. The agent is told these roots exist and can read/grep/glob them.":
+		"追加到每个会话的额外工作区根目录（多根工作区）。可通过 /add-dir 与 /remove-dir 实时管理。路径相对 cwd 解析；建议使用绝对路径。智能体会被告知这些根目录存在，并可对其 read/grep/glob。",
 	"Extremely early maintenance": "极端早期维护",
 	"Fail closed": "失败关闭",
 	"Fallback Revert Policy": "备用回退策略",
 	"Fetch Provider": "获取提供商",
 	Files: "文件",
-	"Files with fewer total lines are read verbatim instead of structurally summarized": "总行数少于该值的文件按原文读取，不做结构化摘要",
+	"Files with fewer total lines are read verbatim instead of structurally summarized":
+		"总行数少于该值的文件按原文读取，不做结构化摘要",
 	"Final message only": "仅最终消息",
 	"Fireworks Tier": "Fireworks 层级",
 	Focused: "聚焦",
@@ -2714,9 +2782,11 @@ export const settings = {
 	"Forces a comprehensive todo list on the first message": "在第一条消息上强制生成全面的待办列表",
 	"Format on Write": "写入时格式化",
 	"Forward slashes": "正斜杠",
-	"Frame shape snapcompact prints text with (compaction archive and inline imaging). Auto picks a shape tuned for the current model.": "snapcompact 打印文本所用的框形（压缩归档与内联成像）。auto 会挑选适合当前模型的形状。",
+	"Frame shape snapcompact prints text with (compaction archive and inline imaging). Auto picks a shape tuned for the current model.":
+		"snapcompact 打印文本所用的框形（压缩归档与内联成像）。auto 会挑选适合当前模型的形状。",
 	Full: "完整",
-	"Full URL receiving Auto QA JSON reports (default https://qa.omp.sh/v1/grievances)": "接收 Auto QA JSON 报告的完整 URL（默认 https://qa.omp.sh/v1/grievances）",
+	"Full URL receiving Auto QA JSON reports (default https://qa.omp.sh/v1/grievances)":
+		"接收 Auto QA JSON 报告的完整 URL（默认 https://qa.omp.sh/v1/grievances）",
 	"Full session": "完整会话",
 	"Full standard context window": "完整标准上下文窗口",
 	"Fuzzy Match": "模糊匹配",
@@ -2727,7 +2797,8 @@ export const settings = {
 	Gemma: "Gemma",
 	General: "通用",
 	"Generate Image": "生成图片",
-	"Generate a brief LLM recap of where things stand after the terminal has been idle": "终端空闲一段时间后，用 LLM 生成一段简短的状态回顾",
+	"Generate a brief LLM recap of where things stand after the terminal has been idle":
+		"终端空闲一段时间后，用 LLM 生成一段简短的状态回顾",
 	Generic: "通用",
 	"Generic Task Prewalk": "通用任务预走",
 	"GitHub CLI": "GitHub CLI",
@@ -2748,8 +2819,10 @@ export const settings = {
 	"Grep Context Before": "Grep 上文行数",
 	"Half of a 200K window": "200K 窗口的一半",
 	"Halfway point": "中点",
-	"Hard ceiling on summary size while BFS-unfolding. An unfold whose revealed lines would exceed this is skipped (that span stays folded) and unfolding continues with the remaining spans.": "广度优先展开时的摘要体积硬上限。展开后行数会超过该值的片段会被跳过（该片段保持折叠），并继续展开其余片段。",
-	"Hard wall-clock limit per subagent (ms). 0 disables it. Defense-in-depth against provider-side stream hangs that escape the inference-layer watchdog; triggers a normal subagent abort with a 'timed out' reason.": "每个子代理的硬性实际耗时上限（毫秒）。0 表示不限制。这是对逃过推理层看门狗的提供商侧流挂起的纵深防御；触发时以「超时」原因正常中止子代理。",
+	"Hard ceiling on summary size while BFS-unfolding. An unfold whose revealed lines would exceed this is skipped (that span stays folded) and unfolding continues with the remaining spans.":
+		"广度优先展开时的摘要体积硬上限。展开后行数会超过该值的片段会被跳过（该片段保持折叠），并继续展开其余片段。",
+	"Hard wall-clock limit per subagent (ms). 0 disables it. Defense-in-depth against provider-side stream hangs that escape the inference-layer watchdog; triggers a normal subagent abort with a 'timed out' reason.":
+		"每个子代理的硬性实际耗时上限（毫秒）。0 表示不限制。这是对逃过推理层看门狗的提供商侧流挂起的纵深防御；触发时以「超时」原因正常中止子代理。",
 	Harmony: "Harmony",
 	"Headless Browser": "无头浏览器",
 	Hermes: "Hermes",
@@ -2758,7 +2831,8 @@ export const settings = {
 	"Hide Thinking Blocks": "隐藏思考块",
 	"Hide thinking blocks in assistant responses": "在助手响应中隐藏思考块",
 	High: "高",
-	"Highest effort the `auto` classifier may resolve. `xhigh` keeps the classifier one tier below the top, so only an explicit `ultrathink` reaches `max`; `max` lets a turn the classifier judges exceptional bill the top tier on models that expose it.": "`auto` 分类器可解析到的最高投入档位。`xhigh` 让分类器最高只到顶档下一级，因此只有显式 `ultrathink` 才能到 `max`；`max` 则允许分类器判定为异常的回合在支持的模型上直接使用顶档。",
+	"Highest effort the `auto` classifier may resolve. `xhigh` keeps the classifier one tier below the top, so only an explicit `ultrathink` reaches `max`; `max` lets a turn the classifier judges exceptional bill the top tier on models that expose it.":
+		"`auto` 分类器可解析到的最高投入档位。`xhigh` 让分类器最高只到顶档下一级，因此只有显式 `ultrathink` 才能到 `max`；`max` 则允许分类器判定为异常的回合在支持的模型上直接使用顶档。",
 	Hindsight: "事后分析",
 	"Hindsight API Token": "Hindsight API 令牌",
 	"Hindsight API URL": "Hindsight API URL",
@@ -2771,13 +2845,19 @@ export const settings = {
 	"Hindsight Scoping": "Hindsight 范围",
 	"Hindsight server URL (Cloud or self-hosted)": "Hindsight 服务器 URL（云端或自托管）",
 	"Holds a long task's tail in view.": "让长任务的画面停在尾部",
-	"How isolated task changes are integrated (patch apply or branch merge)": "隔离任务的改动如何合入（应用补丁或合并分支）",
-	"How long a `hub` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.": "`hub` 等待监视后台任务的时长，超时后返回当前状态。固定值每次都等这么久。`smart` 会自适应：从 5 秒起，每次连续等待都延长（最多 5 分钟），约一分钟后没有再次等待则重置为 5 秒。",
-	"How long an idle subagent stays live in memory before being parked to disk (ms). Parked agents are revived automatically when messaged or resumed. 0 keeps idle agents live until exit.": "空闲子代理在内存中保留多久后落盘停放（毫秒）。被停放的智能体在收到消息或恢复时自动唤醒。0 表示空闲智能体一直保留到进程退出。",
+	"How isolated task changes are integrated (patch apply or branch merge)":
+		"隔离任务的改动如何合入（应用补丁或合并分支）",
+	"How long a `hub` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
+		"`hub` 等待监视后台任务的时长，超时后返回当前状态。固定值每次都等这么久。`smart` 会自适应：从 5 秒起，每次连续等待都延长（最多 5 分钟），约一分钟后没有再次等待则重置为 5 秒。",
+	"How long an idle subagent stays live in memory before being parked to disk (ms). Parked agents are revived automatically when messaged or resumed. 0 keeps idle agents live until exit.":
+		"空闲子代理在内存中保留多久后落盘停放（毫秒）。被停放的智能体在收到消息或恢复时自动唤醒。0 表示空闲智能体一直保留到进程退出。",
 	"How many levels deep subagents can spawn their own subagents": "子代理可生成其子代理的最大深度层级",
-	"How much of a RUNNING turn to keep in view. 'Show all' (default) streams every row; a number keeps only the latest N and folds the rest into a '+N more' line, so a long task holds still. Finished turns always fold into the activity summary, whatever this is set to": "运行中的回合保留多少内容可见。全部显示（默认）会实时铺开每一行；填数字则只保留最近 N 行，其余折叠成「+N 更多」一行，让长任务画面稳定。已结束的回合无论此项如何设置，都会折叠进活动摘要。",
-	"How rules can repeat: once per session or after a message gap": "规则的重复方式：每个会话一次，或间隔若干消息后可再次触发",
-	"How strongly to push automatic todo-list creation after the first message": "首条消息之后推动自动创建待办列表的力度",
+	"How much of a RUNNING turn to keep in view. 'Show all' (default) streams every row; a number keeps only the latest N and folds the rest into a '+N more' line, so a long task holds still. Finished turns always fold into the activity summary, whatever this is set to":
+		"运行中的回合保留多少内容可见。全部显示（默认）会实时铺开每一行；填数字则只保留最近 N 行，其余折叠成「+N 更多」一行，让长任务画面稳定。已结束的回合无论此项如何设置，都会折叠进活动摘要。",
+	"How rules can repeat: once per session or after a message gap":
+		"规则的重复方式：每个会话一次，或间隔若干消息后可再次触发",
+	"How strongly to push automatic todo-list creation after the first message":
+		"首条消息之后推动自动创建待办列表的力度",
 	"How strongly to push delegating work to subagents": "将工作委托给子代理的倾向程度",
 	"How to drain follow-up messages after a turn completes": "一轮完成后如何排空后续消息",
 	"How to process queued messages while agent is working": "代理工作时如何处理排队消息",
@@ -2789,21 +2869,25 @@ export const settings = {
 	"In-process HTML→Markdown converter (always available)": "进程内 HTML→Markdown 转换器（始终可用）",
 	"Include Model in Prompt": "在提示中包含模型名",
 	"Include Workspace Tree": "包含工作区树",
-	"Ingest new memories into the episodic graph as they are stored, linking them to related entities and memories": "新记忆入库时即写入情景图谱，并与相关实体和记忆建立关联",
+	"Ingest new memories into the episodic graph as they are stored, linking them to related entities and memories":
+		"新记忆入库时即写入情景图谱，并与相关实体和记忆建立关联",
 	"Inject MCP resource updates into the agent conversation": "将 MCP 资源更新注入到 Agent 对话中",
-	"Inject one steering notice when a subagent crosses its soft request budget, asking it to wrap up before the 1.5x forced-yield stop.": "子代理超出软请求预算时注入一次引导提示，要它在 1.5 倍强制让出之前收尾。",
+	"Inject one steering notice when a subagent crosses its soft request budget, asking it to wrap up before the 1.5x forced-yield stop.":
+		"子代理超出软请求预算时注入一次引导提示，要它在 1.5 倍强制让出之前收尾。",
 	"Inline Read Previews": "内联读取预览",
 	"Inline Tool Descriptors": "内联工具描述符",
 	"Inline built-in docs; fetch MCP and extension docs on demand.": "内联内置文档；按需获取 MCP 和扩展文档。",
 	"Input Suggestions": "候选输入建议",
 	"Predict the user's next message after a turn completes and offer it in the empty input box":
 		"回合结束后预测用户下一句，在空输入框中作为候选提供",
-	"Inline descriptors for Gemini models; keep them in tool schemas otherwise": "对 Gemini 模型把工具描述符内联；其他情况仍放在工具 schema 里",
+	"Inline descriptors for Gemini models; keep them in tool schemas otherwise":
+		"对 Gemini 模型把工具描述符内联；其他情况仍放在工具 schema 里",
 	"Inline docs and schemas for every mounted device.": "为每个挂载设备内联文档和 schema。",
 	"Inspect Image": "检查图像",
 	"Inspect Image Timeout": "检查图像超时",
 	Instant: "即时",
-	"Instruct upstream providers to completely omit thinking summaries from responses (where supported)": "要求上游提供商在响应中完全省略思考摘要（在支持的情况下）",
+	"Instruct upstream providers to completely omit thinking summaries from responses (where supported)":
+		"要求上游提供商在响应中完全省略思考摘要（在支持的情况下）",
 	"Intent Tracing": "意图追踪",
 	Interaction: "交互",
 	Voice: "语音",
@@ -2812,8 +2896,10 @@ export const settings = {
 	"Interrupt on prose and tool streams": "在文本和工具流上中断",
 	"Interrupt only on reply/thinking matches": "仅在回复/思考匹配时中断",
 	"Interrupt only on tool-call argument matches": "仅在工具调用参数匹配时中断",
-	"Interrupt the agent mid-stream when output matches rule patterns (Time-Traveling Stream Rules)": "输出匹配规则模式时在流中途打断智能体（时间旅行流规则）",
-	"Isolated bank per cwd basename — projects cannot see each other's memories": "按 cwd 基名隔离记忆库——项目之间看不到彼此的记忆",
+	"Interrupt the agent mid-stream when output matches rule patterns (Time-Traveling Stream Rules)":
+		"输出匹配规则模式时在流中途打断智能体（时间旅行流规则）",
+	"Isolated bank per cwd basename — projects cannot see each other's memories":
+		"按 cwd 基名隔离记忆库——项目之间看不到彼此的记忆",
 	"Isolation Commit Style": "隔离提交风格",
 	"Isolation Merge Strategy": "隔离合并策略",
 	"Isolation Mode": "隔离模式",
@@ -2823,8 +2909,10 @@ export const settings = {
 	"Julia Interpreter": "Julia 解释器",
 	"KITT Scanner": "KITT 扫描效果",
 	"Keep descriptors in provider tool schemas only": "仅保留描述符在提供商工具模式中",
-	"Keep interactive sessions on the primary until confirmed; background agents auto-fallback": "交互式会话在确认前保持使用主模型；后台智能体自动回退",
-	"Keep the IPython kernel alive across eval calls or start fresh each time": "在多次 eval 调用之间保留 IPython 内核，还是每次都重新启动",
+	"Keep interactive sessions on the primary until confirmed; background agents auto-fallback":
+		"交互式会话在确认前保持使用主模型；后台智能体自动回退",
+	"Keep the IPython kernel alive across eval calls or start fresh each time":
+		"在多次 eval 调用之间保留 IPython 内核，还是每次都重新启动",
 	"Keep the system awake while a session is open (caffeinate -i)": "会话打开时保持系统唤醒（caffeinate -i）",
 	"Keep the system prompt as text.": "将系统提示保留为文本。",
 	Kimi: "Kimi",
@@ -2845,9 +2933,12 @@ export const settings = {
 	"Lazy LSP Startup": "延迟 LSP 启动",
 	"Legacy reserve-based threshold": "基于预留的旧版阈值",
 	Lenient: "宽松",
-	"Let standalone orchestrate append its hidden multi-agent orchestration notice": "允许单独出现的 orchestrate 追加其隐藏的多智能体编排提示",
-	"Let standalone ultrathink request maximum automatic thinking and append its hidden notice": "允许单独出现的 ultrathink 请求最大程度的自动思考并追加其隐藏提示",
-	"Let standalone workflowz append its hidden eval workflow notice": "允许单独出现的 workflowz 追加其隐藏的 eval 工作流提示",
+	"Let standalone orchestrate append its hidden multi-agent orchestration notice":
+		"允许单独出现的 orchestrate 追加其隐藏的多智能体编排提示",
+	"Let standalone ultrathink request maximum automatic thinking and append its hidden notice":
+		"允许单独出现的 ultrathink 请求最大程度的自动思考并追加其隐藏提示",
+	"Let standalone workflowz append its hidden eval workflow notice":
+		"允许单独出现的 workflowz 追加其隐藏的 eval 工作流提示",
 	"Let the PAL pick the best available backend": "让 PAL 选择最佳可用后端",
 	"Light Theme": "浅色主题",
 	"Line Numbers": "行号",
@@ -2862,12 +2953,14 @@ export const settings = {
 	"Load commands from .opencode/commands/": "从 .opencode/commands/ 加载命令",
 	"Load commands from ~/.claude/commands/": "从 ~/.claude/commands/ 加载命令",
 	"Load commands from ~/.config/opencode/commands/": "从 ~/.config/opencode/commands/ 加载命令",
-	"Load the default rules shipped with the agent (override individually with ttsr.disabledRules)": "加载随智能体附带的默认规则（可逐条用 ttsr.disabledRules 覆盖）",
+	"Load the default rules shipped with the agent (override individually with ttsr.disabledRules)":
+		"加载随智能体附带的默认规则（可逐条用 ttsr.disabledRules 覆盖）",
 	Local: "本地",
 	"Local SQLite recall/retain backend with optional embeddings": "本地 SQLite 召回/保留后端，可选嵌入",
 	"Local TTS Model": "本地 TTS 模型",
 	"Local TTS Voice": "本地 TTS 声音",
-	"Local embedding model family. en = stronger English model; multilingual = cross-language model. Changing this rebuilds existing memory embeddings on next start.": "本地向量模型系列。en 是更强的英文模型；multilingual 是跨语言模型。改动后会在下次启动时重建已有的记忆向量。",
+	"Local embedding model family. en = stronger English model; multilingual = cross-language model. Changing this rebuilds existing memory embeddings on next start.":
+		"本地向量模型系列。en 是更强的英文模型；multilingual 是跨语言模型。改动后会在下次启动时重建已有的记忆向量。",
 	"Local rollout summarisation pipeline (memory_summary.md)": "本地 rollout 摘要管道（memory_summary.md）",
 	"Loop Guard": "循环防护",
 	"Loop Guard Scan Prose": "循环防护扫描文本",
@@ -2891,23 +2984,31 @@ export const settings = {
 	"Max Task Recursion": "最大任务递归深度",
 	"Max Tool Timeout": "工具最大超时时间",
 	"Max visible items in autocomplete dropdown (3-20)": "自动完成下拉菜单中最大可见条目数（3-20）",
-	"Max wait for the first `direnv export` (a cold devenv shell can be slow); on timeout the session runs without the direnv env": "首次 `direnv export` 的最长等待（冷启动的 devenv shell 可能较慢）；超时会话将在没有 direnv 环境的情况下运行",
+	"Max wait for the first `direnv export` (a cold devenv shell can be slow); on timeout the session runs without the direnv env":
+		"首次 `direnv export` 的最长等待（冷启动的 devenv shell 可能较慢）；超时会话将在没有 direnv 环境的情况下运行",
 	"Maximum Per-Spawn Effort": "每次生成最大努力值",
 	"Maximum compatibility": "最大兼容性",
 	"Maximum composite screenshot height in pixels": "合成截图的最大高度（像素）",
 	"Maximum composite screenshot width in pixels": "合成截图的最大宽度（像素）",
-	"Maximum concurrent Ollama Cloud subagent runs per process; 0 disables the provider-specific limit": "每个进程内 Ollama Cloud 子代理的并发上限；0 表示不设该提供商专属限制",
-	"Maximum height in terminal rows for inline images (default 20). Set to 0 to use only the viewport-based limit (60% of terminal height).": "内联图片的最大高度（终端行数，默认 20）。设为 0 则只用基于视口的限制（终端高度的 60%）。",
+	"Maximum concurrent Ollama Cloud subagent runs per process; 0 disables the provider-specific limit":
+		"每个进程内 Ollama Cloud 子代理的并发上限；0 表示不设该提供商专属限制",
+	"Maximum height in terminal rows for inline images (default 20). Set to 0 to use only the viewport-based limit (60% of terminal height).":
+		"内联图片的最大高度（终端行数，默认 20）。设为 0 则只用基于视口的限制（终端高度的 60%）。",
 	"Maximum info with Nerd Font icons": "Nerd 字体图标的最大信息量",
-	"Maximum lines of tail content kept inline when output spills to artifact": "输出溢写为 artifact 时内联保留的尾部最大行数",
-	"Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit).": "同时保持为终端图形的最多内联图片数（默认 8）。超出上限后，较旧的图片在一次整屏重绘后退回文字占位。设为 0 则不限制，全部保留。",
+	"Maximum lines of tail content kept inline when output spills to artifact":
+		"输出溢写为 artifact 时内联保留的尾部最大行数",
+	"Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit).":
+		"同时保持为终端图形的最多内联图片数（默认 8）。超出上限后，较旧的图片在一次整屏重绘后退回文字占位。设为 0 则不限制，全部保留。",
 	"Maximum number of subagents running concurrently": "同时运行的子代理最大数量",
 	"Maximum number of todo reminders before giving up": "放弃前的最大 todo 提醒次数",
-	"Maximum reasoning effort allowed for the task tool's per-spawn effort hint. Lower values prevent callers from escalating subagents above this ceiling; the default preserves the model's full range.": "task 工具每次派生时允许的最高推理投入。较低的值会阻止调用方把子代理提升到该上限之上；默认保留模型的完整档位范围。",
+	"Maximum reasoning effort allowed for the task tool's per-spawn effort hint. Lower values prevent callers from escalating subagents above this ceiling; the default preserves the model's full range.":
+		"task 工具每次派生时允许的最高推理投入。较低的值会阻止调用方把子代理提升到该上限之上；默认保留模型的完整档位范围。",
 	"Maximum retry attempts on API errors": "API 错误时的最大重试次数",
 	"Maximum variety": "最大多样性",
-	"Maximum wait between retries, in ms. When the provider asks us to wait longer than this and no credential or model fallback succeeds, the request fails fast instead of sleeping (e.g. 3-hour Anthropic rate-limit windows).": "重试之间的最长等待（毫秒）。当提供商要求的等待超过该值、且没有凭证或模型回退可用时，请求直接失败而不进入长睡（例如 Anthropic 三小时的限流窗口）。",
-	"Maximum width in terminal columns for inline images (default 100). Set to 0 for unlimited (bounded only by terminal width).": "内联图片的最大宽度（终端列数，默认 100）。设为 0 则不限制（仅受终端宽度约束）。",
+	"Maximum wait between retries, in ms. When the provider asks us to wait longer than this and no credential or model fallback succeeds, the request fails fast instead of sleeping (e.g. 3-hour Anthropic rate-limit windows).":
+		"重试之间的最长等待（毫秒）。当提供商要求的等待超过该值、且没有凭证或模型回退可用时，请求直接失败而不进入长睡（例如 Anthropic 三小时的限流窗口）。",
+	"Maximum width in terminal columns for inline images (default 100). Set to 0 for unlimited (bounded only by terminal width).":
+		"内联图片的最大宽度（终端列数，默认 100）。设为 0 则不限制（仅受终端宽度约束）。",
 	Medium: "中",
 	Memory: "记忆",
 	"Memory Backend": "记忆后端",
@@ -2919,9 +3020,11 @@ export const settings = {
 	"Min P": "最小 P",
 	MiniMax: "MiniMax",
 	Minimal: "极简",
-	"Minimum delay between Exa web search requests in milliseconds; set 0 to disable pacing": "Exa 网页搜索请求之间的最小间隔（毫秒）；设为 0 关闭节流",
+	"Minimum delay between Exa web search requests in milliseconds; set 0 to disable pacing":
+		"Exa 网页搜索请求之间的最小间隔（毫秒）；设为 0 关闭节流",
 	"Minimum multiline block comment length before read summaries collapse it": "read 摘要折叠多行块注释的最小长度",
-	"Minimum multiline body or literal length before read summaries collapse it": "多行正文或字面量达到该长度后，读取摘要才会将其折叠",
+	"Minimum multiline body or literal length before read summaries collapse it":
+		"多行正文或字面量达到该长度后，读取摘要才会将其折叠",
 	"Minimum probability threshold (0-1, -1 = provider default)": "最小概率阈值（0-1，-1 = 提供商默认值）",
 	Mnemopi: "记忆索引",
 	"Mnemopi Auto Recall": "Mnemopi 自动召回",
@@ -2937,12 +3040,14 @@ export const settings = {
 	"Mnemopi LLM Base URL": "Mnemopi LLM 基础 URL",
 	"Mnemopi LLM Mode": "Mnemopi LLM 模式",
 	"Mnemopi LLM Model": "Mnemopi LLM 模型",
-	"Mnemopi LLM for fact extraction + consolidation: online (the TINY role from /models, else smol/remote) by default, or a local on-device model": "Mnemopi 用于事实抽取与归并的 LLM：默认走在线模型（/models 里的 TINY 角色，否则 smol 或远端），也可用本地端侧模型",
+	"Mnemopi LLM for fact extraction + consolidation: online (the TINY role from /models, else smol/remote) by default, or a local on-device model":
+		"Mnemopi 用于事实抽取与归并的 LLM：默认走在线模型（/models 里的 TINY 角色，否则 smol 或远端），也可用本地端侧模型",
 	"Mnemopi Polyphonic Recall": "Mnemopi 多声召回",
 	"Mnemopi Proactive Linking": "Mnemopi 主动链接",
 	"Mnemopi Scoping": "Mnemopi 范围",
 	Model: "模型",
-	"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.": "Gemini Google 搜索接地使用的模型 ID。默认 gemini-2.5-flash。",
+	"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.":
+		"Gemini Google 搜索接地使用的模型 ID。默认 gemini-2.5-flash。",
 	"Model Role Storage": "模型角色存储",
 	"Model decides when to delegate": "由模型决定何时委派",
 	"Model decides; no automatic todo list": "由模型决定；不自动创建待办列表",
@@ -2954,7 +3059,8 @@ export const settings = {
 	"Moderate context usage": "适中的上下文使用",
 	"Moderately early maintenance": "中等早期维护",
 	"Move the full system prompt to images, when that saves tokens.": "在能节省 token 时，将完整系统提示移动到图像。",
-	"Move the prompt's bottom border to a separate row so macOS IME preedit cannot displace it": "把输入框的下边框移到单独一行，避免 macOS 输入法预编辑把边框顶走",
+	"Move the prompt's bottom border to a separate row so macOS IME preedit cannot displace it":
+		"把输入框的下边框移到单独一行，避免 macOS 输入法预编辑把边框顶走",
 	"Multilingual (multilingual-e5-large)": "多语言（multilingual-e5-large）",
 	"Name shown to other collab participants (default: OS username)": "展示给其他协作参与者的名字（默认使用系统用户名）",
 	Native: "原生",
@@ -2962,7 +3068,7 @@ export const settings = {
 	"Near context limit": "接近上下文限制",
 	Nerd: "Nerd 字体",
 	"Nerd Font": "Nerd 字体",
-	"Never": "从不",
+	Never: "从不",
 	"Never interrupt; inject warning after completion": "从不中断；在完成后注入警告",
 	No: "否",
 	"No animation; static muted text": "无动画；静态弱化文字",
@@ -2978,9 +3084,12 @@ export const settings = {
 	"Notify when the agent stops with an error": "代理因错误停止时通知",
 	"Notify when the ask tool is waiting for input": "当询问工具等待输入时通知",
 	"Nucleus sampling cutoff (0-1, -1 = provider default)": "核采样截断值（0-1，-1 = 提供商默认值）",
-	"ONNX execution provider for local tiny models (titles + memory). Default uses CPU-only inference. The PI_TINY_DEVICE env var overrides this.": "本地微型模型（标题与记忆）使用的 ONNX 执行提供方。默认纯 CPU 推理。环境变量 PI_TINY_DEVICE 优先。",
-	"ONNX quantization/precision for local tiny models. Default uses each model's shipped dtype (q4); lower precision is faster, higher is more faithful. The PI_TINY_DTYPE env var overrides this.": "本地微型模型的 ONNX 量化/精度。默认使用各模型自带的精度（q4）；精度越低越快，越高越忠实。环境变量 PI_TINY_DTYPE 优先。",
-	"Obfuscate configured secrets and redact credential-shaped tokens before sending to AI providers": "发送给 AI 提供商之前，混淆已配置的密钥并遮蔽形似凭证的 token",
+	"ONNX execution provider for local tiny models (titles + memory). Default uses CPU-only inference. The PI_TINY_DEVICE env var overrides this.":
+		"本地微型模型（标题与记忆）使用的 ONNX 执行提供方。默认纯 CPU 推理。环境变量 PI_TINY_DEVICE 优先。",
+	"ONNX quantization/precision for local tiny models. Default uses each model's shipped dtype (q4); lower precision is faster, higher is more faithful. The PI_TINY_DTYPE env var overrides this.":
+		"本地微型模型的 ONNX 量化/精度。默认使用各模型自带的精度（q4）；精度越低越快，越高越忠实。环境变量 PI_TINY_DTYPE 优先。",
+	"Obfuscate configured secrets and redact credential-shaped tokens before sending to AI providers":
+		"发送给 AI 提供商之前，混淆已配置的密钥并遮蔽形似凭证的 token",
 	"Obsidian Vault": "Obsidian 库",
 	Off: "关闭",
 	"Off, MuseMem summaries, Mnemopi SQLite, or Hindsight remote memory":
@@ -2993,9 +3102,11 @@ export const settings = {
 	"One shared Mnemopi bank for every project": "每个项目使用一个共享 Mnemopi bank",
 	"One shared bank — every project sees the same memories": "一个共享 bank —— 所有项目共享相同的 memories",
 	"Online (tiny)": "在线（微型）",
-	"Only move loaded context-file instructions to images, when that saves tokens.": "仅在能省 token 时才把已加载的上下文文件指令转成图片。",
+	"Only move loaded context-file instructions to images, when that saves tokens.":
+		"仅在能省 token 时才把已加载的上下文文件指令转成图片。",
 	OpenAI: "OpenAI",
-	"OpenAI Responses and Codex response verbosity (low, medium, or high)": "OpenAI Responses 与 Codex 的回复详细程度（低、中、高）",
+	"OpenAI Responses and Codex response verbosity (low, medium, or high)":
+		"OpenAI Responses 与 Codex 的回复详细程度（低、中、高）",
 	"OpenAI WebSockets": "OpenAI WebSocket",
 	"OpenCode Project Commands": "OpenCode 项目命令",
 	"OpenCode User Commands": "OpenCode 用户命令",
@@ -3006,32 +3117,46 @@ export const settings = {
 	"Optional OpenAI-compatible embedding endpoint passed to Mnemopi": "传递给 Mnemopi 的可选 OpenAI 兼容嵌入端点",
 	"Optional SQLite DB path. Defaults to the agent memories directory.": "可选 SQLite 数据库路径。默认为代理记忆目录。",
 	"Optional embedding API key passed to Mnemopi": "传递给 Mnemopi 的可选嵌入 API 密钥",
-	"Optional path to an exact Julia executable. When set, automatic Julia runtime discovery is skipped.": "可选：精确指定 Julia 可执行文件路径。设置后将跳过自动发现 Julia 运行时。",
-	"Optional path to an exact Python executable. When set, automatic Python runtime discovery is skipped.": "可选：精确指定 Python 可执行文件路径。设置后将跳过自动发现 Python 运行时。",
-	"Optional path to an exact Ruby executable. When set, automatic Ruby runtime discovery is skipped.": "可选：精确指定 Ruby 可执行文件路径。设置后将跳过自动发现 Ruby 运行时。",
-	"Optional shared bank base name. Per-project modes derive project-local banks from it.": "可选的共享记忆库基名。按项目隔离的模式由它推导出项目本地库名。",
+	"Optional path to an exact Julia executable. When set, automatic Julia runtime discovery is skipped.":
+		"可选：精确指定 Julia 可执行文件路径。设置后将跳过自动发现 Julia 运行时。",
+	"Optional path to an exact Python executable. When set, automatic Python runtime discovery is skipped.":
+		"可选：精确指定 Python 可执行文件路径。设置后将跳过自动发现 Python 运行时。",
+	"Optional path to an exact Ruby executable. When set, automatic Ruby runtime discovery is skipped.":
+		"可选：精确指定 Ruby 可执行文件路径。设置后将跳过自动发现 Ruby 运行时。",
+	"Optional shared bank base name. Per-project modes derive project-local banks from it.":
+		"可选的共享记忆库基名。按项目隔离的模式由它推导出项目本地库名。",
 	"Orchestrate Keyword": "Orchestrate 关键词",
-	"Ordered bash command approval rules. Each item has match and approval fields; only '*' wildcards are supported.": "有序的 bash 命令审批规则。每项包含 match 与 approval 字段；仅支持 '*' 通配符。",
+	"Ordered bash command approval rules. Each item has match and approval fields; only '*' wildcards are supported.":
+		"有序的 bash 命令审批规则。每项包含 match 与 approval 字段；仅支持 '*' 通配符。",
 	"Output Column Cap": "输出列上限",
 	Overlayfs: "Overlayfs 覆盖层",
-	"Pair a second model (assigned to the 'advisor' role) that passively reviews each turn and injects notes.": "再配一个模型（分配给 advisor 角色），被动审阅每一轮并注入提示。",
+	"Pair a second model (assigned to the 'advisor' role) that passively reviews each turn and injects notes.":
+		"再配一个模型（分配给 advisor 角色），被动审阅每一轮并注入提示。",
 	Parallel: "并行",
-	"Past the soft TTL the cached row is returned and refreshed in the background; past the hard TTL it is dropped (seconds; default 7 days)": "超过软 TTL 时仍返回缓存行并在后台刷新；超过硬 TTL 则丢弃（秒；默认 7 天）",
+	"Past the soft TTL the cached row is returned and refreshed in the background; past the hard TTL it is dropped (seconds; default 7 days)":
+		"超过软 TTL 时仍返回缓存行并在后台刷新；超过硬 TTL 则丢弃（秒；默认 7 天）",
 	Patch: "补丁",
 	"Path and git only": "仅路径和 git",
-	"Pause the main agent for up to 30 seconds if the advisor falls behind by this many turns. Off disables catch-up delays.": "顾问落后这么多轮时，最多让主智能体暂停 30 秒。关闭则不因追赶而延迟。",
-	"Penalty for introducing already-present tokens (-1 = provider default)": "对重复已出现 token 的惩罚（-1 表示用提供商默认值）",
+	"Pause the main agent for up to 30 seconds if the advisor falls behind by this many turns. Off disables catch-up delays.":
+		"顾问落后这么多轮时，最多让主智能体暂停 30 秒。关闭则不因追赶而延迟。",
+	"Penalty for introducing already-present tokens (-1 = provider default)":
+		"对重复已出现 token 的惩罚（-1 表示用提供商默认值）",
 	"Penalty for repeated tokens (-1 = provider default)": "重复 token 的惩罚（-1 = 提供商默认值）",
 	"Per project": "按项目",
 	"Per project (tagged)": "按项目（带标签）",
 	"Per-Task Effort": "每任务努力值",
-	"Per-line byte cap for streaming tool outputs (bash, python, js eval) and `read`. Lines wider than this are ellipsis-truncated; remaining bytes up to the next newline are dropped. 0 disables.": "流式工具输出（bash、python、js eval）与 `read` 的单行字节上限。超宽的行会被省略号截断，直到下一个换行前的剩余字节被丢弃。0 表示不限制。",
+	"Per-line byte cap for streaming tool outputs (bash, python, js eval) and `read`. Lines wider than this are ellipsis-truncated; remaining bytes up to the next newline are dropped. 0 disables.":
+		"流式工具输出（bash、python、js eval）与 `read` 的单行字节上限。超宽的行会被省略号截断，直到下一个换行前的剩余字节被丢弃。0 表示不限制。",
 	"Per-project": "按项目",
-	"Per-request timeout for the inspect_image vision-model call, in milliseconds. A stalled provider fails fast with a timeout error instead of blocking until manual abort. Set to 0 to disable the timeout.": "inspect_image 调用视觉模型的单次请求超时（毫秒）。卡住的提供商会快速失败并报超时，而不是一直阻塞到手动中断。设为 0 关闭超时。",
-	"Per-tool approval policies. Set to 'allow' to auto-approve, 'prompt' to require confirmation, or 'deny' to block. Overrides are honored in every approval mode.": "按工具的审批策略。设为 allow 自动批准，prompt 要求确认，deny 直接阻止。这些覆盖在任何审批模式下都生效。",
-	"Percent threshold for context maintenance; set to Default to use legacy reserve-based behavior": "上下文维护的百分比阈值；设为「默认」则使用旧的按预留量计算的行为",
+	"Per-request timeout for the inspect_image vision-model call, in milliseconds. A stalled provider fails fast with a timeout error instead of blocking until manual abort. Set to 0 to disable the timeout.":
+		"inspect_image 调用视觉模型的单次请求超时（毫秒）。卡住的提供商会快速失败并报超时，而不是一直阻塞到手动中断。设为 0 关闭超时。",
+	"Per-tool approval policies. Set to 'allow' to auto-approve, 'prompt' to require confirmation, or 'deny' to block. Overrides are honored in every approval mode.":
+		"按工具的审批策略。设为 allow 自动批准，prompt 要求确认，deny 直接阻止。这些覆盖在任何审批模式下都生效。",
+	"Percent threshold for context maintenance; set to Default to use legacy reserve-based behavior":
+		"上下文维护的百分比阈值；设为「默认」则使用旧的按预留量计算的行为",
 	Personality: "个性",
-	"Picks a shape tuned for the current model, falling back to its provider family.": "挑选适合当前模型的形状，找不到时回退到其提供商系列。",
+	"Picks a shape tuned for the current model, falling back to its provider family.":
+		"挑选适合当前模型的形状，找不到时回退到其提供商系列。",
 	Pipe: "竖线",
 	"Plain unscii square cell with sentence-hue ink.": "纯 unscii 方形单元格，句子色调墨水。",
 	"Plan Mode": "计划模式",
@@ -3055,26 +3180,35 @@ export const settings = {
 	"Prefer Task Delegation": "偏好任务委派",
 	"Prefer concise responses": "偏好简洁回复",
 	"Prefer detailed responses": "偏好详细回复",
-	"Prefer local on-device TTS; route .mp3 output to xAI when credentials exist": "优先使用本地端侧 TTS；存在凭证时把 .mp3 输出路由到 xAI",
+	"Prefer local on-device TTS; route .mp3 output to xAI when credentials exist":
+		"优先使用本地端侧 TTS；存在凭证时把 .mp3 输出路由到 xAI",
 	Preferred: "首选",
 	"Prepend line numbers to read tool output by default": "默认在 read 工具输出前附加行号",
 	"Presence Penalty": "存在惩罚",
-	"Prevent editing of files that appear to be auto-generated (protoc, sqlc, swagger, etc.)": "阻止编辑看起来是自动生成的文件（protoc、sqlc、swagger 等）",
+	"Prevent editing of files that appear to be auto-generated (protoc, sqlc, swagger, etc.)":
+		"阻止编辑看起来是自动生成的文件（protoc、sqlc、swagger 等）",
 	"Prevent images from being sent to LLM providers": "阻止图片发送到 LLM 提供商",
-	"Prevent macOS sleep during active sessions. Each level is cumulative — it adds the flags of all lower levels.": "会话活动期间阻止 macOS 休眠。每一档都是累积的——会叠加所有更低档的 flag。",
+	"Prevent macOS sleep during active sessions. Each level is cumulative — it adds the flags of all lower levels.":
+		"会话活动期间阻止 macOS 休眠。每一档都是累积的——会叠加所有更低档的 flag。",
 	"Prioritize cheapest available provider": "优先选择最便宜的可用提供商",
 	"Prioritize throughput / lowest latency": "优先吞吐量 / 最低延迟",
-	"Prioritized providers for image generation; unlisted providers follow the active session provider and the built-in order": "图像生成的提供商优先级；未列出的提供商按当前会话提供商与内置顺序排在后面",
-	"Prioritized providers for the web_search tool; unlisted providers retain their default order afterward": "web_search 工具的提供商优先级；未列出的提供商随后保持其默认顺序",
+	"Prioritized providers for image generation; unlisted providers follow the active session provider and the built-in order":
+		"图像生成的提供商优先级；未列出的提供商按当前会话提供商与内置顺序排在后面",
+	"Prioritized providers for the web_search tool; unlisted providers retain their default order afterward":
+		"web_search 工具的提供商优先级；未列出的提供商随后保持其默认顺序",
 	Priority: "优先级",
-	"Priority serving path: higher reliability, premium per-token pricing": "优先服务路径：可靠性更高，按 token 计费更贵",
+	"Priority serving path: higher reliability, premium per-token pricing":
+		"优先服务路径：可靠性更高，按 token 计费更贵",
 	"Priority: native > trafilatura > lynx > parallel > jina": "优先级：native > trafilatura > lynx > parallel > jina",
-	"Processing tier for Gemini (Google AI Studio + Vertex) requests, and Google-family models routed via OpenRouter (none = omit). Sent as the top-level `serviceTier` field.": "Gemini（Google AI Studio + Vertex）请求以及经 OpenRouter 路由的 Google 系列模型的处理档位（none 表示不发送）。以顶层 `serviceTier` 字段发送。",
-	"Processing tier for OpenAI / OpenAI-Codex requests, and OpenAI-family models routed via OpenRouter (none = omit). Sent as `service_tier`.": "OpenAI / OpenAI-Codex 请求以及经 OpenRouter 路由的 OpenAI 系列模型的处理档位（none 表示不发送）。以 `service_tier` 发送。",
+	"Processing tier for Gemini (Google AI Studio + Vertex) requests, and Google-family models routed via OpenRouter (none = omit). Sent as the top-level `serviceTier` field.":
+		"Gemini（Google AI Studio + Vertex）请求以及经 OpenRouter 路由的 Google 系列模型的处理档位（none 表示不发送）。以顶层 `serviceTier` 字段发送。",
+	"Processing tier for OpenAI / OpenAI-Codex requests, and OpenAI-family models routed via OpenRouter (none = omit). Sent as `service_tier`.":
+		"OpenAI / OpenAI-Codex 请求以及经 OpenRouter 路由的 OpenAI 系列模型的处理档位（none 表示不发送）。以 `service_tier` 发送。",
 	ProjFS: "ProjFS 提供程序",
 	"Project knowledge": "项目知识",
 	"Project-local Mnemopi bank per cwd basename": "每个 cwd 基名使用项目本地 Mnemopi bank",
-	"Promote to a larger-context model on context overflow instead of compacting": "上下文溢出时提升到更大上下文的模型，而不是压缩",
+	"Promote to a larger-context model on context overflow instead of compacting":
+		"上下文溢出时提升到更大上下文的模型，而不是压缩",
 	Prompt: "提示",
 	"Prompt guidance plus a first-turn delegation reminder": "提示引导及首轮委托提醒",
 	"Prompt to summarize when leaving a branch": "离开分支时提示摘要",
@@ -3082,9 +3216,12 @@ export const settings = {
 	"Prose Summaries": "文本摘要",
 	Providers: "提供商",
 	"Providers that web_search should never use, even as fallbacks": "web_search 不应使用的提供商，即使作为后备也不行",
-	"Prune older read results when the same file is read again (cache-aware, runs every turn)": "同一文件再次读取时，清理较早的读取结果（感知缓存，每轮执行）",
-	"Prune tool results flagged contextually useless (no matches, timed-out waits) once consumed (cache-aware)": "被标记为上下文无用（无匹配、等待超时）的工具结果在消费后清理（感知缓存）",
-	"Push to a secret gist (needs authenticated gh), falling back to the share server": "推送到私密 gist（需要已认证的 gh），失败则回退到分享服务器",
+	"Prune older read results when the same file is read again (cache-aware, runs every turn)":
+		"同一文件再次读取时，清理较早的读取结果（感知缓存，每轮执行）",
+	"Prune tool results flagged contextually useless (no matches, timed-out waits) once consumed (cache-aware)":
+		"被标记为上下文无用（无匹配、等待超时）的工具结果在消费后清理（感知缓存）",
+	"Push to a secret gist (needs authenticated gh), falling back to the share server":
+		"推送到私密 gist（需要已认证的 gh），失败则回退到分享服务器",
 	"Python Eval Backend": "Python 执行后端",
 	"Python Interpreter": "Python 解释器",
 	"Python Kernel Mode": "Python 内核模式",
@@ -3099,7 +3236,8 @@ export const settings = {
 	"Read Summary Unfold Ceiling": "阅读摘要展开上限",
 	"Read Summary Unfold Target": "阅读摘要展开目标",
 	"Read URLs": "读取 URL",
-	"Read curated reflect summaries (mental models) into developer instructions at boot. Loads existing models on the bank — does not write. Pair with hindsight.mentalModelAutoSeed to also auto-create the built-in seed set.": "启动时把整理好的复盘摘要（心智模型）读入开发者指令。只加载记忆库中已有的模型，不写入。与 hindsight.mentalModelAutoSeed 配合还能自动创建内置种子集。",
+	"Read curated reflect summaries (mental models) into developer instructions at boot. Loads existing models on the bank — does not write. Pair with hindsight.mentalModelAutoSeed to also auto-create the built-in seed set.":
+		"启动时把整理好的复盘摘要（心智模型）读入开发者指令。只加载记忆库中已有的模型，不写入。与 hindsight.mentalModelAutoSeed 配合还能自动创建内置种子集。",
 	"Reader backend priority for the fetch/read URL tool": "fetch/read URL 工具的读取后端优先级",
 	"Reasoning depth for thinking-capable models": "支持思维功能的模型的推理深度",
 	"Recall local memories into the first turn of each session": "将本地记忆召回至每会话的第一轮",
@@ -3107,23 +3245,33 @@ export const settings = {
 	"Recursive copy": "递归复制",
 	Reflink: "Reflink 硬链接",
 	"Refresh Title on Replan": "重新规划时刷新标题",
-	"Refresh generated session titles after todo init replans unless the title was set by the user": "待办初始化重新规划后刷新自动生成的会话标题，但用户手动设置的标题除外",
+	"Refresh generated session titles after todo init replans unless the title was set by the user":
+		"待办初始化重新规划后刷新自动生成的会话标题，但用户手动设置的标题除外",
 	"Register skills as /skill:name commands": "将技能注册为 /skill:name 命令",
-	"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.": "安装源设为自定义时使用的注册表 URL。在下次安装插件时生效。",
-	"Reject edits anchored on lines a prior read/search never displayed in full": "拒绝锚定在先前读取/搜索从未完整展示过的行上的编辑",
+	"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.":
+		"安装源设为自定义时使用的注册表 URL。在下次安装插件时生效。",
+	"Reject edits anchored on lines a prior read/search never displayed in full":
+		"拒绝锚定在先前读取/搜索从未完整展示过的行上的编辑",
 	"Relay URL": "中继 URL",
 	"Relay used by /collab (wss://host[:port])": "/collab 使用的中继（wss://host[:port]）",
 	"Remind the agent to complete todos before stopping": "在停止前提醒 Agent 完成 todos",
 	Remote: "远程",
-	"Remove the 1-character horizontal padding from the left and right of the terminal output": "去掉终端输出左右各 1 个字符的水平内边距",
-	"Render Markdown H1 headings at 2x scale using Kitty's OSC 66 text-sizing protocol. Only takes effect on Kitty terminals; ignored everywhere else. Off by default.": "使用 Kitty 的 OSC 66 文本缩放协议，把 Markdown 的一级标题放大到 2 倍。仅在 Kitty 终端生效，其他地方忽略。默认关闭。",
-	"Render Markdown read results as formatted terminal Markdown previews instead of raw source": "把 Markdown 读取结果渲染成格式化的终端 Markdown 预览，而不是原始源码",
+	"Remove the 1-character horizontal padding from the left and right of the terminal output":
+		"去掉终端输出左右各 1 个字符的水平内边距",
+	"Render Markdown H1 headings at 2x scale using Kitty's OSC 66 text-sizing protocol. Only takes effect on Kitty terminals; ignored everywhere else. Off by default.":
+		"使用 Kitty 的 OSC 66 文本缩放协议，把 Markdown 的一级标题放大到 2 倍。仅在 Kitty 终端生效，其他地方忽略。默认关闭。",
+	"Render Markdown read results as formatted terminal Markdown previews instead of raw source":
+		"把 Markdown 读取结果渲染成格式化的终端 Markdown 预览，而不是原始源码",
 	"Render Mermaid Diagrams": "渲染 Mermaid 图表",
-	"Render full tool descriptors in the system prompt and strip top-level/nested descriptions from provider tool schemas so descriptor text is sent once. Auto enables this for Gemini models and disables it otherwise": "在系统提示词中渲染完整的工具描述符，并从提供商工具 schema 中去掉顶层与嵌套描述，使描述文本只发送一次。auto 会对 Gemini 模型开启，其余情况关闭",
+	"Render full tool descriptors in the system prompt and strip top-level/nested descriptions from provider tool schemas so descriptor text is sent once. Auto enables this for Gemini models and disables it otherwise":
+		"在系统提示词中渲染完整的工具描述符，并从提供商工具 schema 中去掉顶层与嵌套描述，使描述文本只发送一次。auto 会对 Gemini 模型开启，其余情况关闭",
 	"Render images inline in the terminal": "在终端中内联渲染图片",
-	"Render non-JSON MCP text results as Markdown in the transcript": "把非 JSON 的 MCP 文本结果以 Markdown 渲染在对话记录里",
-	"Render read tool results inline in the transcript instead of summary rows": "在对话记录中内联渲染 read 工具结果，而不是显示为摘要行",
-	"Render the workspace directory tree in the system prompt. WARNING: This can bust prompt caching across sessions when files are modified.": "在系统提示词中渲染工作区目录树。注意：文件被修改时，这可能让跨会话的提示词缓存失效。",
+	"Render non-JSON MCP text results as Markdown in the transcript":
+		"把非 JSON 的 MCP 文本结果以 Markdown 渲染在对话记录里",
+	"Render read tool results inline in the transcript instead of summary rows":
+		"在对话记录中内联渲染 read 工具结果，而不是显示为摘要行",
+	"Render the workspace directory tree in the system prompt. WARNING: This can bust prompt caching across sessions when files are modified.":
+		"在系统提示词中渲染工作区目录树。注意：文件被修改时，这可能让跨会话的提示词缓存失效。",
 	"Repeated grid with ink cycling six hues at sentence boundaries.": "重复网格，墨水在句子边界循环六种色调。",
 	"Repetition Penalty": "重复惩罚",
 	"Requires Nerd Font": "需要 Nerd 字体",
@@ -3133,7 +3281,8 @@ export const settings = {
 	"Reserve Margin": "预留余量",
 	"Reserve Policy": "预留策略",
 	Reset: "重置",
-	"Resize large images to 2000x2000 max for better model compatibility": "把大图缩放到最大 2000x2000，以获得更好的模型兼容性",
+	"Resize large images to 2000x2000 max for better model compatibility":
+		"把大图缩放到最大 2000x2000，以获得更好的模型兼容性",
 	"Retain completed conversation turns into local Mnemopi memory": "保留已完成的对话轮次到本地 Mnemopi 记忆",
 	"Retain transcript every N turns and at session boundaries": "每隔 N 轮对话以及在 Session 边界保留转录文本",
 	"Retry Attempts": "重试次数",
@@ -3141,35 +3290,48 @@ export const settings = {
 	"Retry Model Fallback": "重试模型回退",
 	"Return LSP diagnostics after editing code files": "编辑代码文件后返回 LSP 诊断信息",
 	"Return LSP diagnostics after writing code files": "写入代码文件后返回 LSP 诊断信息",
-	"Return structural code summaries when read is called without an explicit selector": "read 未显式指定选择器时返回结构化代码摘要",
+	"Return structural code summaries when read is called without an explicit selector":
+		"read 未显式指定选择器时返回结构化代码摘要",
 	"Return structural summaries for Markdown and plain text reads": "对 Markdown 和纯文本 read 返回结构化摘要",
 	"Return to the primary model after its suppression window ends": "在抑制窗口结束后返回主模型",
-	"Reveal assistant text and streamed tool input smoothly while chunks arrive": "分块到达时平滑地逐字显示助手文本与流式工具输入",
+	"Reveal assistant text and streamed tool input smoothly while chunks arrive":
+		"分块到达时平滑地逐字显示助手文本与流式工具输入",
 	"Rewrite Scrollback": "重写滚动历史",
-	"Rewrite assistant output into natural spoken prose with the tiny/smol model before synthesis (describes code, drops links and markdown). Falls back to mechanical cleanup on failure": "合成之前用 tiny/smol 模型把助手输出改写成自然口语（描述代码、去掉链接与 Markdown）。失败时回退到机械清理",
+	"Rewrite assistant output into natural spoken prose with the tiny/smol model before synthesis (describes code, drops links and markdown). Falls back to mechanical cleanup on failure":
+		"合成之前用 tiny/smol 模型把助手输出改写成自然口语（描述代码、去掉链接与 Markdown）。失败时回退到机械清理",
 	"Ruby Eval Backend": "Ruby 执行后端",
 	"Ruby Interpreter": "Ruby 解释器",
-	"Rule names to ignore entirely (applies to bundled defaults and your own rules)": "完全忽略的规则名（对内置默认规则和你自己的规则都生效）",
+	"Rule names to ignore entirely (applies to bundled defaults and your own rules)":
+		"完全忽略的规则名（对内置默认规则和你自己的规则都生效）",
 	"Run modes where active goals may auto-continue between turns": "运行模式，其中活跃目标可能在轮次间自动继续",
 	"Run modes where active goals may auto-continue between turns (interactive, daemon)":
 		"运行模式，其中活跃目标可能在轮次间自动继续（交互会话、守护进程）",
-	"Run the secret obfuscator over /share snapshots before upload (uses the secrets.* config)": "上传前对 /share 快照运行密钥混淆（使用 secrets.* 配置）",
+	"Run the secret obfuscator over /share snapshots before upload (uses the secrets.* config)":
+		"上传前对 /share 快照运行密钥混淆（使用 secrets.* 配置）",
 	"Running Turn Detail": "运行中回合显示多少",
 	"Sample from top-K tokens (-1 = provider default)": "从 top-K tokens 中采样（-1 = 提供商默认值）",
-	"Sampling temperature (0 = deterministic, 1 = creative, -1 = provider default)": "采样温度（0 为确定性，1 为发散，-1 用提供商默认值）",
-	"Save generated handoff documents to markdown files for the auto-handoff flow": "为自动交接流程把生成的交接文档保存为 markdown 文件",
-	"Save project role models in .musepi/config.yml; missing project roles use global defaults": "把项目的角色模型存进 .musepi/config.yml；未配置的项目角色使用全局默认值",
+	"Sampling temperature (0 = deterministic, 1 = creative, -1 = provider default)":
+		"采样温度（0 为确定性，1 为发散，-1 用提供商默认值）",
+	"Save generated handoff documents to markdown files for the auto-handoff flow":
+		"为自动交接流程把生成的交接文档保存为 markdown 文件",
+	"Save project role models in .musepi/config.yml; missing project roles use global defaults":
+		"把项目的角色模型存进 .musepi/config.yml；未配置的项目角色使用全局默认值",
 	"Save role models in the active profile config (current behavior)": "将角色模型保存在当前个人配置中（当前行为）",
 	"Screenshot Directory": "截图目录",
 	"SearXNG Endpoint": "SearXNG 端点",
-	"Seconds a model stream may stay silent between events; -1 uses provider/env defaults, 0 disables the watchdog": "模型流在事件之间允许静默的秒数；-1 使用提供商或环境默认值，0 关闭看门狗",
-	"Seconds to wait for the first model stream event; -1 uses provider/env defaults, 0 disables the watchdog": "等待模型流首个事件的秒数；-1 使用提供商或环境默认值，0 关闭看门狗",
+	"Seconds a model stream may stay silent between events; -1 uses provider/env defaults, 0 disables the watchdog":
+		"模型流在事件之间允许静默的秒数；-1 使用提供商或环境默认值，0 关闭看门狗",
+	"Seconds to wait for the first model stream event; -1 uses provider/env defaults, 0 disables the watchdog":
+		"等待模型流首个事件的秒数；-1 使用提供商或环境默认值，0 关闭看门狗",
 	"Seconds to wait while idle before compacting": "空闲等待多少秒后压缩",
 	"Seconds to wait while idle before showing the recap": "空闲多少秒后生成回顾",
 	Security: "安全",
-	"Select the edit tool variant (replace, patch, hashline, or apply_patch)": "选择编辑工具的变体（replace、patch、hashline 或 apply_patch）",
-	"Service Tier for spawned task/eval subagents. Inherit = match the main agent's live per-family tiers (tracks /fast); pick a value to apply it to whichever family the subagent's model belongs to.": "派生的 task/eval 子代理所用的服务层级。inherit 表示跟随主智能体按家族区分的实时档位（随 /fast 变化）；选一个具体值则应用到子代理模型所属的那个家族。",
-	"Service Tier for the advisor model. None = standard processing; Inherit = match the main agent's live per-family tiers; pick a value to apply it to the advisor model's family.": "顾问模型所用的服务层级。none 表示标准处理；inherit 表示跟随主智能体按家族区分的实时档位；选一个具体值则应用到顾问模型所属的家族。",
+	"Select the edit tool variant (replace, patch, hashline, or apply_patch)":
+		"选择编辑工具的变体（replace、patch、hashline 或 apply_patch）",
+	"Service Tier for spawned task/eval subagents. Inherit = match the main agent's live per-family tiers (tracks /fast); pick a value to apply it to whichever family the subagent's model belongs to.":
+		"派生的 task/eval 子代理所用的服务层级。inherit 表示跟随主智能体按家族区分的实时档位（随 /fast 变化）；选一个具体值则应用到子代理模型所属的那个家族。",
+	"Service Tier for the advisor model. None = standard processing; Inherit = match the main agent's live per-family tiers; pick a value to apply it to the advisor model's family.":
+		"顾问模型所用的服务层级。none 表示标准处理；inherit 表示跟随主智能体按家族区分的实时档位；选一个具体值则应用到顾问模型所属的家族。",
 	"Service Tier — Advisor": "服务层级 — 顾问",
 	"Service Tier — Anthropic": "服务层级 — Anthropic",
 	"Service Tier — Google": "服务层级 — Google",
@@ -3177,13 +3339,16 @@ export const settings = {
 	"Service Tier — Subagent": "服务层级 — 子代理",
 	"Session Accent": "会话强调色",
 	"Session Tree Filter": "会话树过滤器",
-	"Session-title model: online (the TINY role from /models, else @smol) by default, or a local on-device model": "会话标题模型：默认在线（/models 里的 TINY 角色，否则 @smol），也可用本地端侧模型",
+	"Session-title model: online (the TINY role from /models, else @smol) by default, or a local on-device model":
+		"会话标题模型：默认在线（/models 里的 TINY 角色，否则 @smol），也可用本地端侧模型",
 	"Setup Wizard": "设置向导",
 	"Share Secret Redaction": "分享密钥编辑",
 	"Share Server": "分享服务器",
 	"Share Store": "分享存储",
-	"Share viewer/upload base used by /share (encrypted blob upload + viewer; links are <base>/<id>#<key>)": "/share 使用的查看与上传地址（加密 blob 上传 + 查看页；链接形如 <base>/<id>#<key>）",
-	"Shared bank, retains tagged with project:<cwd>. Recall surfaces project + untagged global memories together": "共享记忆库，保留项带 project:<cwd> 标签。召回时会同时给出本项目记忆与未打标签的全局记忆",
+	"Share viewer/upload base used by /share (encrypted blob upload + viewer; links are <base>/<id>#<key>)":
+		"/share 使用的查看与上传地址（加密 blob 上传 + 查看页；链接形如 <base>/<id>#<key>）",
+	"Shared bank, retains tagged with project:<cwd>. Recall surfaces project + untagged global memories together":
+		"共享记忆库，保留项带 project:<cwd> 标签。召回时会同时给出本项目记忆与未打标签的全局记忆",
 	Shell: "Shell",
 	"Shell Minimizer": "Shell 精简器",
 	"Shell Minimizer Source Outline": "Shell 精简器源码大纲",
@@ -3197,17 +3362,22 @@ export const settings = {
 	"Show Resolved Model Badge": "显示已解析模型徽标",
 	"Show Startup Splash": "显示启动画面",
 	"Show Token Usage": "显示 Token 用量",
-	"Show a divider above an assistant turn whose request lost (missed) the prompt cache": "在提示词缓存未命中的助手回合上方显示一条分隔线",
+	"Show a divider above an assistant turn whose request lost (missed) the prompt cache":
+		"在提示词缓存未命中的助手回合上方显示一条分隔线",
 	"Show all": "全部显示",
-	"Show git branch, status, and PR information in the TUI and watch repository metadata.": "在 TUI 中显示 git 分支、状态与 PR 信息，并监视仓库元数据。",
+	"Show git branch, status, and PR information in the TUI and watch repository metadata.":
+		"在 TUI 中显示 git 分支、状态与 PR 信息，并监视仓库元数据。",
 	"Show newly added onboarding steps once per setup version": "每个设置版本显示一次新添加的引导步骤",
 	"Show per-turn token usage on assistant messages": "在助手消息上显示每轮 token 用量",
 	"Show release and change counts with a /changelog hint": "通过 /changelog 提示显示版本和更改计数",
 	"Show terminal cursor for IME support": "显示终端光标以支持 IME",
-	"Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' on Windows), '>' when it's your turn, '!' when the agent is waiting on you": "在终端标题的分隔符里显示智能体运行状态——工作时是转动的动画（Windows 上是静态的 ':'），轮到你是 '>'，等你就绪是 '!'",
-	"Show the full animated setup splash on normal interactive startup without rerunning setup. Quiet Startup still suppresses it.": "在普通交互式启动时显示完整的动画启动画面，但不会重跑设置向导。静默启动仍会抑制它。",
+	"Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' on Windows), '>' when it's your turn, '!' when the agent is waiting on you":
+		"在终端标题的分隔符里显示智能体运行状态——工作时是转动的动画（Windows 上是静态的 ':'），轮到你是 '>'，等你就绪是 '!'",
+	"Show the full animated setup splash on normal interactive startup without rerunning setup. Quiet Startup still suppresses it.":
+		"在普通交互式启动时显示完整的动画启动画面，但不会重跑设置向导。静默启动仍会抑制它。",
 	"Show the recent release notes in full": "完整显示最近的版本说明",
-	"Show the thinking level as a single icon on the model name instead of a separate ` · <level>` suffix.": "把思维层级显示为模型名上的单个图标，而不是另加 ` · <层级>` 后缀。",
+	"Show the thinking level as a single icon on the model name instead of a separate ` · <level>` suffix.":
+		"把思维层级显示为模型名上的单个图标，而不是另加 ` · <层级>` 后缀。",
 	"Show token budget alongside the goal indicator in the status line": "在状态行中目标指示器旁显示 token 预算",
 	"Silver 16, CJK": "Silver 16, CJK",
 	"Similarity threshold (0-1) for accepting fuzzy matches": "接受模糊匹配的相似度阈值（0-1）",
@@ -3223,10 +3393,12 @@ export const settings = {
 	"Soft Request Budget Notice": "软请求预算通知",
 	"Soft Subagent Request Budget": "软子代理请求预算",
 	"Soft cosine wave sweeping across the text": "柔和余弦波扫过文字",
-	"Soft per-subagent request budget (assistant requests per run). Crossing it injects a wrap-up steering notice (see task.softRequestBudgetNotice); at 1.5x the budget the run is force-stopped and the agent must yield its partial findings. 0 disables the guard. Bundled scout/sonic agents cap out at a lower built-in budget, so a value below that cap still applies to them.": "每个子代理的软请求预算（每次运行的助手请求数）。超出时注入一次收尾引导提示（见 task.softRequestBudgetNotice）；达到预算的 1.5 倍时强制停止，智能体必须交出已有的部分结论。0 关闭该保护。内置的 scout/sonic 智能体有更低的内置上限，低于该上限的取值对它们仍然生效。",
+	"Soft per-subagent request budget (assistant requests per run). Crossing it injects a wrap-up steering notice (see task.softRequestBudgetNotice); at 1.5x the budget the run is force-stopped and the agent must yield its partial findings. 0 disables the guard. Bundled scout/sonic agents cap out at a lower built-in budget, so a value below that cap still applies to them.":
+		"每个子代理的软请求预算（每次运行的助手请求数）。超出时注入一次收尾引导提示（见 task.softRequestBudgetNotice）；达到预算的 1.5 倍时强制停止，智能体必须交出已有的部分结论。0 关闭该保护。内置的 scout/sonic 智能体有更低的内置上限，低于该上限的取值对它们仍然生效。",
 	"Solid arrows (Nerd Font)": "实心箭头（Nerd 字体）",
 	"Solid blocks": "实心方块",
-	"Source outline mode for cat/read of source files: default or aggressive": "读取源文件（cat/read）时的源码大纲模式：default 或 aggressive",
+	"Source outline mode for cat/read of source files: default or aggressive":
+		"读取源文件（cat/read）时的源码大纲模式：default 或 aggressive",
 	"Space only": "仅空格",
 	"Speak the assistant's output aloud through the speakers as it streams": "助手输出流式生成时通过扬声器朗读",
 	"Speech Generation": "语音生成",
@@ -3258,8 +3430,10 @@ export const settings = {
 	"Standard symbols (default)": "标准符号（默认）",
 	"Start a new session, then re-submit the prompt": "开启新会话，然后重新提交提示词",
 	"Start in Plan Mode": "以计划模式启动",
-	"Start language servers on first use (lsp tool or editing a matching file type) instead of at session startup": "在首次使用时（调用 lsp 工具或编辑对应类型的文件）才启动语言服务器，而不是在会话启动时",
-	"Start on the active model, then switch to a fast/cheap model (default the 'smol' role) at the first edit/write after the plan nudge's todo list exists — the strong model plans, commits the todos, and starts the implementation before handing off. Overridable per session with --prewalk / --no-prewalk.": "先用当前模型起步，在计划提示生成待办列表后的第一次编辑/写入时切到快速廉价模型（默认 smol 角色）——强模型负责规划、提交待办并开始实现，然后交接。可按会话用 --prewalk / --no-prewalk 覆盖。",
+	"Start language servers on first use (lsp tool or editing a matching file type) instead of at session startup":
+		"在首次使用时（调用 lsp 工具或编辑对应类型的文件）才启动语言服务器，而不是在会话启动时",
+	"Start on the active model, then switch to a fast/cheap model (default the 'smol' role) at the first edit/write after the plan nudge's todo list exists — the strong model plans, commits the todos, and starts the implementation before handing off. Overridable per session with --prewalk / --no-prewalk.":
+		"先用当前模型起步，在计划提示生成待办列表后的第一次编辑/写入时切到快速廉价模型（默认 smol 角色）——强模型负责规划、提交待办并开始实现，然后交接。可按会话用 --prewalk / --no-prewalk 覆盖。",
 	"Startup Changelog": "启动更新日志",
 	"Static commit message": "静态提交信息",
 	"Status Line Preset": "状态栏预设",
@@ -3280,12 +3454,16 @@ export const settings = {
 	"Match the parent session's approval mode and surface prompts in its UI":
 		"跟随父会话的审批模式，并在其 UI 中显示审批提示",
 	"Auto-approve every tier; subagents never block on a UI prompt": "自动批准所有层级；子代理不会因 UI 提示而阻塞",
-	"Suggest emojis from `:name:` shortcodes and expand text emoticons like `:D` or `:-)`": "从 `:name:` 短码提示表情，并展开 `:D`、`:-)` 之类的文字表情",
+	"Suggest emojis from `:name:` shortcodes and expand text emoticons like `:D` or `:-)`":
+		"从 `:name:` 短码提示表情，并展开 `:D`、`:-)` 之类的文字表情",
 	"Suggests a todo list on the first message (reminder, not forced)": "在首条消息时建议 todo 列表（提醒，非强制）",
 	Summary: "摘要",
-	"Suppress post-edit LSP diagnostics already shown for a file; only surface new or changed ones": "抑制编辑后已经展示过的该文件 LSP 诊断；只呈现新增或变化的",
-	"Surface the active model identifier in the system prompt so the agent knows which model it is": "在系统提示词中给出当前模型标识，让智能体知道自己是谁",
-	"Switch the task tool to its batch shape: one call carries { context, tasks[] } — one subagent per item, with an optional per-item agent (defaulting to the session spawn-policy agent), per-item isolation, and a required shared context prepended to every assignment. With async.enabled=true, each spawn runs as an independent background agent with the normal idle/parked lifecycle; otherwise the call blocks for merged results. Disable to restore the flat single-spawn schema.": "把 task 工具切换为批量形态：一次调用携带 { context, tasks[] }——每项一个子代理，可为每项单独指定 agent（默认用会话的派生策略代理）、单独指定隔离方式，并把必填的共享上下文前置到每个任务。async.enabled=true 时每次派生都是独立的后台智能体，走正常的空闲/停放生命周期；否则调用会阻塞并返回合并结果。关闭后恢复为扁平的单次派生 schema。",
+	"Suppress post-edit LSP diagnostics already shown for a file; only surface new or changed ones":
+		"抑制编辑后已经展示过的该文件 LSP 诊断；只呈现新增或变化的",
+	"Surface the active model identifier in the system prompt so the agent knows which model it is":
+		"在系统提示词中给出当前模型标识，让智能体知道自己是谁",
+	"Switch the task tool to its batch shape: one call carries { context, tasks[] } — one subagent per item, with an optional per-item agent (defaulting to the session spawn-policy agent), per-item isolation, and a required shared context prepended to every assignment. With async.enabled=true, each spawn runs as an independent background agent with the normal idle/parked lifecycle; otherwise the call blocks for merged results. Disable to restore the flat single-spawn schema.":
+		"把 task 工具切换为批量形态：一次调用携带 { context, tasks[] }——每项一个子代理，可为每项单独指定 agent（默认用会话的派生策略代理）、单独指定隔离方式，并把必填的共享上下文前置到每个任务。async.enabled=true 时每次派生都是独立的后台智能体，走正常的空闲/停放生命周期；否则调用会阻塞并返回合并结果。关闭后恢复为扁平的单次派生 schema。",
 	"Symbol Preset": "符号预设",
 	Takeover: "接管",
 	TTSR: "TTSR",
@@ -3300,7 +3478,8 @@ export const settings = {
 	"Terse, evidence-first engineer; dense, action-oriented replies": "简洁、证据优先的工程师；紧凑、面向行动的回复",
 	"Text Verbosity": "文字详细程度",
 	"Text-to-Speech Provider": "文字转语音提供商",
-	"The original snapcompact shape (pre-shape-table sessions rendered this).": "snapcompact 的原始形状（尚未引入形状表的会话渲染的就是它）。",
+	"The original snapcompact shape (pre-shape-table sessions rendered this).":
+		"snapcompact 的原始形状（尚未引入形状表的会话渲染的就是它）。",
 	"Theme used when the terminal has a dark background": "终端为深色背景时使用的主题",
 	"Theme used when the terminal has a light background": "终端为浅色背景时使用的主题",
 	"Thin arrows (Nerd Font)": "细箭头（Nerd 字体）",
@@ -3320,8 +3499,10 @@ export const settings = {
 	"Tool Approval": "工具审批",
 	"Tool Approval Policies": "工具审批策略",
 	"Tool Calling Mode": "工具调用模式",
-	"Tool names that may repeat consecutively without triggering the cross-turn loop guard": "允许连续重复而不触发跨回合循环防护的工具名",
-	"Tool output above this size is saved as an artifact; tail is kept inline": "超过该体积的工具输出会另存为 artifact，尾部保持内联",
+	"Tool names that may repeat consecutively without triggering the cross-turn loop guard":
+		"允许连续重复而不触发跨回合循环防护的工具名",
+	"Tool output above this size is saved as an artifact; tail is kept inline":
+		"超过该体积的工具输出会另存为 artifact，尾部保持内联",
 	"Tool-Call Loop Exempt Tools": "工具调用循环豁免工具",
 	"Tool-Call Loop Guard": "工具调用循环防护",
 	"Tool-Call Loop Threshold": "工具调用循环阈值",
@@ -3330,7 +3511,8 @@ export const settings = {
 	"Top P": "Top P",
 	Trafilatura: "Trafilatura",
 	"Transparent Status Line": "透明状态栏",
-	"Treat a coding-plan model as near its limit below this remaining percentage. Unknown or unmapped usage keeps the primary model.": "编码套餐模型的剩余百分比低于该值时视为接近上限。用量未知或未映射时保持主模型。",
+	"Treat a coding-plan model as near its limit below this remaining percentage. Unknown or unmapped usage keeps the primary model.":
+		"编码套餐模型的剩余百分比低于该值时视为接近上限。用量未知或未映射时保持主模型。",
 	Triple: "三击",
 	"Try production endpoint, fail over to sandbox on 5xx/429": "尝试生产端点，在 5xx/429 时故障转移到沙箱",
 	"Two-column doc layout with sentence-hue ink.": "双栏文档版式，句子色调墨水。",
@@ -3341,7 +3523,8 @@ export const settings = {
 	Unicode: "Unicode 字符",
 	Unlimited: "不限",
 	Unset: "未设置",
-	"Upload to the share server (no GitHub account needed; avoids gist API rate limits)": "上传到分享服务器（无需 GitHub 账号；可避开 gist 接口限流）",
+	"Upload to the share server (no GitHub account needed; avoids gist API rate limits)":
+		"上传到分享服务器（无需 GitHub 账号；可避开 gist 接口限流）",
 	"Upsert one document per session (recommended)": "每个 Session 插入一份文档（推荐）",
 	"Usage-Aware Fallback": "用量感知回退",
 	"Use Anthropic-style in-band tool calls.": "使用 Anthropic 风格带内工具调用。",
@@ -3351,27 +3534,34 @@ export const settings = {
 	"Use Harmony-style in-band tool calls.": "使用 Harmony 风格带内工具调用。",
 	"Use Hermes-style in-band tool calls.": "使用 Hermes 风格带内工具调用。",
 	"Use Kimi-style in-band tool calls.": "使用 Kimi 风格带内工具调用。",
-	"Use Responses streaming compaction for compatible remote compaction models": "对兼容的远程压缩模型使用 Responses 流式压缩",
+	"Use Responses streaming compaction for compatible remote compaction models":
+		"对兼容的远程压缩模型使用 Responses 流式压缩",
 	"Use blue instead of green for diff additions": "差异新增使用蓝色而非绿色",
-	"Use cmux WKWebView surfaces for browser automation when a cmux socket is available. Set PI_BROWSER_CMUX=0 or PI_BROWSER_CMUX=1 to override.": "有 cmux socket 时，用 cmux 的 WKWebView 界面做浏览器自动化。可用 PI_BROWSER_CMUX=0 或 PI_BROWSER_CMUX=1 强制覆盖。",
+	"Use cmux WKWebView surfaces for browser automation when a cmux socket is available. Set PI_BROWSER_CMUX=0 or PI_BROWSER_CMUX=1 to override.":
+		"有 cmux socket 时，用 cmux 的 WKWebView 界面做浏览器自动化。可用 PI_BROWSER_CMUX=0 或 PI_BROWSER_CMUX=1 强制覆盖。",
 	"Use generic XML in-band tool calls.": "使用通用 XML 带内工具调用。",
 	"Use model/provider default websocket behavior": "使用模型/提供商默认的 websocket 行为",
 	"Use native tool calls unless the model is known not to support them.": "使用原生工具调用，除非已知模型不支持。",
-	"Use no LLM, the online tiny model (the TINY role from /models, else @smol), or a remote OpenAI-compatible endpoint": "不使用 LLM、使用在线微型模型（/models 里的 TINY 角色，否则 @smol），或使用远程 OpenAI 兼容端点",
+	"Use no LLM, the online tiny model (the TINY role from /models, else @smol), or a remote OpenAI-compatible endpoint":
+		"不使用 LLM、使用在线微型模型（/models 里的 TINY 角色，否则 @smol），或使用远程 OpenAI 兼容端点",
 	"Use percentage-based threshold": "使用基于百分比的阈值",
 	"Use provider default": "使用提供商默认值",
 	"Use provider defaults and PI_* timeout env vars": "使用提供商默认值和 PI_* 超时环境变量",
 	"Use provider-native tool calls.": "使用提供商原生工具调用。",
-	"Use reliable coding-plan quota reports to prefer same-provider accounts, then configured fallback models, before a hard usage limit. Ordinary configured API keys are excluded.": "在触及硬性用量上限之前，依据可靠的编码套餐配额报告，优先使用同一提供商的其他账号，其次使用已配置的回退模型。普通配置的 API key 不参与。",
+	"Use reliable coding-plan quota reports to prefer same-provider accounts, then configured fallback models, before a hard usage limit. Ordinary configured API keys are excluded.":
+		"在触及硬性用量上限之前，依据可靠的编码套餐配额报告，优先使用同一提供商的其他账号，其次使用已配置的回退模型。普通配置的 API key 不参与。",
 	"Use the Gemini owned dialect.": "使用 Gemini 专属方言。",
 	"Use the Gemma owned dialect.": "使用 Gemma 专属方言。",
 	"Use the MiniMax owned dialect.": "使用 MiniMax 专属方言。",
 	"Use the Mnemopi remote LLM settings below": "使用下方的 Mnemopi 远程 LLM 设置",
 	"Use the Qwen3 owned dialect.": "使用 Qwen3 专属方言。",
 	"Use the model's server-declared protocol": "使用模型服务器声明的协议",
-	"Use the online tiny model (the TINY role from /models, else @smol)": "使用在线微型模型（/models 里的 TINY 角色，否则 @smol）",
-	"Use the session name color for the editor border and status line gap": "用会话名称的颜色作为编辑器边框与状态栏间隙的颜色",
-	"Use the terminal's default background for the status line instead of the theme's `statusLineBg`. Powerline end caps are dropped because they need a contrasting fill to bridge into the surrounding terminal.": "状态栏使用终端的默认背景，而不是主题的 `statusLineBg`。Powerline 端帽会被丢弃，因为它们需要对比填充才能桥接到周围终端。",
+	"Use the online tiny model (the TINY role from /models, else @smol)":
+		"使用在线微型模型（/models 里的 TINY 角色，否则 @smol）",
+	"Use the session name color for the editor border and status line gap":
+		"用会话名称的颜色作为编辑器边框与状态栏间隙的颜色",
+	"Use the terminal's default background for the status line instead of the theme's `statusLineBg`. Powerline end caps are dropped because they need a contrasting fill to bridge into the surrounding terminal.":
+		"状态栏使用终端的默认背景，而不是主题的 `statusLineBg`。Powerline 端帽会被丢弃，因为它们需要对比填充才能桥接到周围终端。",
 	"User-defined segments": "用户自定义段落",
 	"Uses r.jina.ai reader (JINA_API_KEY optional)": "使用 r.jina.ai 读取器（JINA_API_KEY 可选）",
 	"Vectorize Hindsight remote memory service": "将 Hindsight 远程记忆服务向量化",
@@ -3387,20 +3577,30 @@ export const settings = {
 	"Web Search": "网络搜索",
 	"Web Search Provider Order": "网络搜索提供商顺序",
 	"Web UI URL": "Web 界面地址",
-	"Websocket policy for OpenAI Codex models (auto uses model defaults, on forces, off disables)": "OpenAI Codex 模型的 WebSocket 策略（auto 使用模型默认值，on 强制开启，off 强制关闭）",
-	"What happens between /loop iterations before re-submitting the prompt": "/loop 的每一轮之间、重新提交提示词之前做什么",
-	"What to do when every same-provider coding-plan account is inside the reserve margin.": "当同一提供商的所有编码套餐账号都进入预留余量区时如何处理。",
+	"Websocket policy for OpenAI Codex models (auto uses model defaults, on forces, off disables)":
+		"OpenAI Codex 模型的 WebSocket 策略（auto 使用模型默认值，on 强制开启，off 强制关闭）",
+	"What happens between /loop iterations before re-submitting the prompt":
+		"/loop 的每一轮之间、重新提交提示词之前做什么",
+	"What to do when every same-provider coding-plan account is inside the reserve margin.":
+		"当同一提供商的所有编码套餐账号都进入预留余量区时如何处理。",
 	"What to do with partial output when TTSR triggers": "TTSR 触发时如何处理部分输出",
-	"What to speak: all = assistant messages + thinking; assistant = messages only; yield = only the final message at turn end": "朗读什么：all 为助手消息 + 思考；assistant 仅消息；yield 仅在回合结束时朗读最后一条消息",
-	"When a Claude Fable 5 / Mythos 5 request is blocked by Anthropic's safety classifier, retry it on Claude Opus 4.8 server-side (Anthropic `server-side-fallback-2026-06-01` beta). Opt-in — leaving this off preserves the pre-fallback behavior for every request.": "当 Claude Fable 5 / Mythos 5 的请求被 Anthropic 安全分类器拦截时，在服务端改用 Claude Opus 4.8 重试（Anthropic `server-side-fallback-2026-06-01` beta）。需主动开启——关闭时所有请求保持回退机制之前的行为。",
-	"When a Gemini reasoning stream emits many consecutive planning headers without calling a tool, interrupt it and inject a reminder to issue a tool call (requires Loop Guard)": "当 Gemini 推理流连续输出大量规划标题却不调用工具时，打断它并注入一条提醒要求发起工具调用（需要开启循环防护）",
-	"When a paste reaches this many lines, offer a menu to wrap it in a code block, wrap it in XML tags, or save it to a file. 0 disables the menu (large pastes still collapse to a [Paste] marker).": "粘贴内容达到这么多行时，弹出菜单可选择包进代码块、包进 XML 标签或存成文件。0 表示不弹菜单（大量粘贴仍会折叠成 [Paste] 标记）。",
-	"When an image is attached to a model without vision support, save it under local:// and inject a description from a vision-capable model instead of dropping it": "图片被附加到不支持视觉的模型时，把它存到 local:// 并注入一段来自视觉模型的描述，而不是直接丢弃",
-	"When on, auto-run one private capture turn at stop (uses extra tokens). When off, only standing auto-learn guidance remains.": "开启时，在停止时自动跑一轮私有收集（会多花 token）。关闭时只保留常态的自动学习指引。",
+	"What to speak: all = assistant messages + thinking; assistant = messages only; yield = only the final message at turn end":
+		"朗读什么：all 为助手消息 + 思考；assistant 仅消息；yield 仅在回合结束时朗读最后一条消息",
+	"When a Claude Fable 5 / Mythos 5 request is blocked by Anthropic's safety classifier, retry it on Claude Opus 4.8 server-side (Anthropic `server-side-fallback-2026-06-01` beta). Opt-in — leaving this off preserves the pre-fallback behavior for every request.":
+		"当 Claude Fable 5 / Mythos 5 的请求被 Anthropic 安全分类器拦截时，在服务端改用 Claude Opus 4.8 重试（Anthropic `server-side-fallback-2026-06-01` beta）。需主动开启——关闭时所有请求保持回退机制之前的行为。",
+	"When a Gemini reasoning stream emits many consecutive planning headers without calling a tool, interrupt it and inject a reminder to issue a tool call (requires Loop Guard)":
+		"当 Gemini 推理流连续输出大量规划标题却不调用工具时，打断它并注入一条提醒要求发起工具调用（需要开启循环防护）",
+	"When a paste reaches this many lines, offer a menu to wrap it in a code block, wrap it in XML tags, or save it to a file. 0 disables the menu (large pastes still collapse to a [Paste] marker).":
+		"粘贴内容达到这么多行时，弹出菜单可选择包进代码块、包进 XML 标签或存成文件。0 表示不弹菜单（大量粘贴仍会折叠成 [Paste] 标记）。",
+	"When an image is attached to a model without vision support, save it under local:// and inject a description from a vision-capable model instead of dropping it":
+		"图片被附加到不支持视觉的模型时，把它存到 local:// 并注入一段来自视觉模型的描述，而不是直接丢弃",
+	"When on, auto-run one private capture turn at stop (uses extra tokens). When off, only standing auto-learn guidance remains.":
+		"开启时，在停止时自动跑一轮私有收集（会多花 token）。关闭时只保留常态的自动学习指引。",
 	"When steering messages interrupt tool execution": "引导消息何时中断工具执行",
 	"When to interrupt mid-stream vs inject warning after completion": "何时中途中断，以及在完成后注入警告",
 	"When to return to the primary model after a fallback": "回退后何时返回主模型",
-	"When xd:// Prompt Docs is Built-ins Only, inline dynamic devices whose names match these glob patterns (for example mcp__context_mode_*). Catalog Only ignores this setting.": "当 xd:// Prompt Docs 设为「仅内置」时，名称匹配这些 glob 模式（例如 mcp__context_mode_*）的动态设备仍会内联。设为「仅目录」时忽略此设置。",
+	"When xd:// Prompt Docs is Built-ins Only, inline dynamic devices whose names match these glob patterns (for example mcp__context_mode_*). Catalog Only ignores this setting.":
+		"当 xd:// Prompt Docs 设为「仅内置」时，名称匹配这些 glob 模式（例如 mcp__context_mode_*）的动态设备仍会内联。设为「仅目录」时忽略此设置。",
 	"Where /share uploads the encrypted session blob": "/share 上传加密会话 blob 的位置",
 	"Where model selector role assignments are saved": "模型选择器角色分配保存位置",
 	"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing":
@@ -3408,16 +3608,20 @@ export const settings = {
 	Widgets: "组件卡片",
 	"Windows FSCTL_DUPLICATE_EXTENTS_TO_FILE (NTFS/ReFS)": "Windows FSCTL_DUPLICATE_EXTENTS_TO_FILE（NTFS/ReFS）",
 	"Windows Projected File System": "Windows 投影文件系统",
-	"With in-band tool calls, stop the model immediately when it starts hallucinating a tool result mid-turn. Disable to let the model finish generating and discard the fabricated continuation instead.": "使用内联工具调用时，模型在回合中途开始臆造工具结果就立刻停止。关闭则让模型继续生成，事后丢弃臆造的续写。",
-	"Within this window, cached issue/PR view rows are returned directly (seconds; default 5 minutes)": "在该时间窗内直接返回缓存的 issue/PR 视图行（秒；默认 5 分钟）",
+	"With in-band tool calls, stop the model immediately when it starts hallucinating a tool result mid-turn. Disable to let the model finish generating and discard the fabricated continuation instead.":
+		"使用内联工具调用时，模型在回合中途开始臆造工具结果就立刻停止。关闭则让模型继续生成，事后丢弃臆造的续写。",
+	"Within this window, cached issue/PR view rows are returned directly (seconds; default 5 minutes)":
+		"在该时间窗内直接返回缓存的 issue/PR 视图行（秒；默认 5 分钟）",
 	"Workflow Keyword": "Workflow 关键词",
 	"Worktree Base Directory": "工作树基础目录",
-	"Wrap paths and URLs in OSC 8 hyperlinks for terminal-native click-to-open (auto: detect support; off: never; always: unconditional)": "用 OSC 8 超链接包裹路径与 URL，实现终端内点击打开（auto 自动探测支持，off 从不，always 无条件）",
+	"Wrap paths and URLs in OSC 8 hyperlinks for terminal-native click-to-open (auto: detect support; off: never; always: unconditional)":
+		"用 OSC 8 超链接包裹路径与 URL，实现终端内点击打开（auto 自动探测支持，off 从不，always 无条件）",
 	Write: "写入",
-	"Write to a project-local bank but merge project + shared recall results": "写入项目本地记忆库，但召回时合并项目与共享结果",
+	"Write to a project-local bank but merge project + shared recall results":
+		"写入项目本地记忆库，但召回时合并项目与共享结果",
 	XML: "XML",
 	Yes: "是",
-	"Yolo": "全自动",
+	Yolo: "全自动",
 	ZFS: "ZFS",
 	"ZFS snapshot + clone": "ZFS 快照 + 克隆",
 	always: "始终",
@@ -3428,11 +3632,15 @@ export const settings = {
 	"cmux Browser": "cmux 浏览器",
 	"direnv Auto-Load": "direnv 自动加载",
 	"direnv Load Timeout (ms)": "direnv 加载超时（毫秒）",
-	"full-session = upsert one document per session, last-turn = chunked": "full-session 每个会话写一份文档，last-turn 按轮分块",
+	"full-session = upsert one document per session, last-turn = chunked":
+		"full-session 每个会话写一份文档，last-turn 按轮分块",
 	"git worktree if available, otherwise recursive copy": "git worktree 可用时使用，否则使用 recursive copy",
-	"global = one shared bank; per-project = isolated bank per cwd; per-project-tagged = project-local writes plus global recall visibility": "global 一个共享库；per-project 按 cwd 隔离；per-project-tagged 写入项目本地但召回时可见全局",
-	"global = one shared bank; per-project = isolated bank per cwd; per-project-tagged = shared bank with project tags so global + project memories merge on recall": "global 一个共享库；per-project 按 cwd 隔离；per-project-tagged 共享库但打项目标签，召回时全局与项目记忆合并",
-	"intfloat/multilingual-e5-large (1024d), cross-language recall": "intfloat/multilingual-e5-large（1024 维），跨语言召回",
+	"global = one shared bank; per-project = isolated bank per cwd; per-project-tagged = project-local writes plus global recall visibility":
+		"global 一个共享库；per-project 按 cwd 隔离；per-project-tagged 写入项目本地但召回时可见全局",
+	"global = one shared bank; per-project = isolated bank per cwd; per-project-tagged = shared bank with project tags so global + project memories merge on recall":
+		"global 一个共享库；per-project 按 cwd 隔离；per-project-tagged 共享库但打项目标签，召回时全局与项目记忆合并",
+	"intfloat/multilingual-e5-large (1024d), cross-language recall":
+		"intfloat/multilingual-e5-large（1024 维），跨语言召回",
 	"macOS clonefile reflink (APFS)": "macOS clonefile 重链接（APFS）",
 	max: "最大",
 	never: "从不",
@@ -3551,8 +3759,10 @@ export const settings = {
 	"session default": "会话默认",
 	"Advisor for Subagents": "子代理顾问",
 	"Also enable the advisor on spawned task/eval subagents.": "也在生成的任务/eval 子代理上启用顾问。",
-	"Archive history onto dense bitmap images the model reads back; no LLM call": "把历史归档成密集位图，由模型读回；不调用 LLM",
-	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write.": "为内置的通用 `task` 子代理启用预走：它以解析后的模型起步、规划并开始实现，在第一次编辑/写入时移交给 smol 角色。",
+	"Archive history onto dense bitmap images the model reads back; no LLM call":
+		"把历史归档成密集位图，由模型读回；不调用 LLM",
+	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write.":
+		"为内置的通用 `task` 子代理启用预走：它以解析后的模型起步、规划并开始实现，在第一次编辑/写入时移交给 smol 角色。",
 	"Enable the Exa researcher tool for AI-powered deep research": "启用 Exa 研究员工具进行 AI 驱动的深度研究",
 	"Exa Researcher": "Exa 研究员",
 	"Exa Search": "Exa 搜索",
@@ -3593,7 +3803,8 @@ export const settings = {
 	"Memory Bank": "记忆库",
 	"Min Confidence": "最低置信度",
 	"Min Similarity": "最低相似度",
-	"Model (tasks) — the model used when the agent tool dispatches sub-agents for coding tasks": "模型（任务）——agent 工具派生子代理执行编码任务时所用的模型",
+	"Model (tasks) — the model used when the agent tool dispatches sub-agents for coding tasks":
+		"模型（任务）——agent 工具派生子代理执行编码任务时所用的模型",
 	"Model Picker Mode": "模型选择器模式",
 	"Model Selector Format": "模型选择器格式",
 	"Model Tags": "模型标签",
@@ -3688,7 +3899,8 @@ export const settings = {
 	"Web Search Provider": "网络搜索提供商",
 	"Working directory": "工作目录",
 	"Write Delay (ms)": "写入延迟（毫秒）",
-	"Write-and-continue (stream the first edit/write result, keep the rest)": "写入并继续（先流出首次编辑/写入的结果，其余保留）",
+	"Write-and-continue (stream the first edit/write result, keep the rest)":
+		"写入并继续（先流出首次编辑/写入的结果，其余保留）",
 	"Your AI coding agent.": "您的 AI 编程助手。",
 	"per-request": "每次请求",
 	"system theme": "系统主题",
@@ -3719,11 +3931,13 @@ export const settings = {
 	"~50K tokens": "约 50K tokens",
 	"~125K tokens": "约 125K tokens",
 	"~250K tokens": "约 250K tokens",
-	"Collapse pre-compaction history behind the summary divider on the live transcript; disable to keep the full transcript inline with dividers at each compaction point": "在实时对话记录中把压缩前的历史折叠到摘要分隔线之后；关闭则在每个压缩点保留完整记录并加分隔线",
+	"Collapse pre-compaction history behind the summary divider on the live transcript; disable to keep the full transcript inline with dividers at each compaction point":
+		"在实时对话记录中把压缩前的历史折叠到摘要分隔线之后；关闭则在每个压缩点保留完整记录并加分隔线",
 	"Render Mermaid fenced code blocks as ASCII diagrams": "将 Mermaid 围栏代码块渲染为 ASCII 图表",
 	"Show the agent run state in the terminal title's separator": "在终端标题分隔符中显示 agent 运行状态",
 	"Smooth Streaming": "平滑流式输出",
-	"Wrap paths and URLs in OSC 8 hyperlinks for terminal-native click-to-open": "用 OSC 8 超链接包裹路径与 URL，实现终端内点击打开",
+	"Wrap paths and URLs in OSC 8 hyperlinks for terminal-native click-to-open":
+		"用 OSC 8 超链接包裹路径与 URL，实现终端内点击打开",
 	"UI language for settings and interface text": "设置和界面文字的显示语言",
 	"Default language": "默认语言",
 	"Compaction Strategy": "压缩策略",
@@ -3745,65 +3959,96 @@ export const settings = {
 	"Enter to select": "按 Enter 选择",
 	"Enter/Space to toggle · Esc to go back": "按 Enter/空格 切换 · Esc 返回",
 	"Tab to switch tabs · Esc to close": "Tab 切换标签页 · Esc 关闭",
-	"↑/↓ to jump sections · Tab/Enter to settings · ←/→ to switch tabs · Esc to close": "↑/↓ 跳转分组 · Tab/Enter 进入设置项 · ←/→ 切换标签 · Esc 关闭",
+	"↑/↓ to jump sections · Tab/Enter to settings · ←/→ to switch tabs · Esc to close":
+		"↑/↓ 跳转分组 · Tab/Enter 进入设置项 · ←/→ 切换标签 · Esc 关闭",
 	"Tab to jump sections · ←/→ to switch tabs": "Tab 跳转分组 · ←/→ 切换标签",
 	"1 match": "1 个匹配",
 	"No matching settings": "无匹配设置",
 	"(preview not available)": "（预览不可用）",
-	"  Enter/Space to toggle · ←/→ move · 1-9 place at position · Esc to go back": "  Enter/空格 切换 · ←/→ 移动 · 1-9 放到指定位置 · Esc 返回",
+	"  Enter/Space to toggle · ←/→ move · 1-9 place at position · Esc to go back":
+		"  Enter/空格 切换 · ←/→ 移动 · 1-9 放到指定位置 · Esc 返回",
 	"  Enter/Space to toggle · Esc to go back": "  Enter/空格 切换 · Esc 返回",
 	"  Enter to edit provider · Esc to go back": "  Enter 编辑提供商 · Esc 返回",
-	"Select a provider, enter a positive number to cap concurrent LLM requests, or clear it for unlimited.": "选择一个提供商，输入正整数以限制并发 LLM 请求数，清空则表示不限制。",
+	"Select a provider, enter a positive number to cap concurrent LLM requests, or clear it for unlimited.":
+		"选择一个提供商，输入正整数以限制并发 LLM 请求数，清空则表示不限制。",
 	"Clear all limits": "清除所有限制",
 	"Make every provider unlimited": "使所有提供商无限制",
-	"Enter a positive number. Decimals round down. Clear the field to make this provider unlimited.": "请输入正整数。小数会向下取整。清空该字段表示此提供商不限制并发。",
+	"Enter a positive number. Decimals round down. Clear the field to make this provider unlimited.":
+		"请输入正整数。小数会向下取整。清空该字段表示此提供商不限制并发。",
 	"Limit must be a positive number.": "限制必须是正数。",
 	"Enter/Space to change · Tab to jump tabs · Esc to exit search": "Enter/空格 更改 · Tab 跳转标签 · Esc 退出搜索",
 	"Enter to change · Tab to jump tabs · Esc to exit search": "Enter 更改 · Tab 跳转标签 · Esc 退出搜索",
 	"Tab to switch tabs": "Tab 切换标签页",
-	"Language used by the setup wizard, settings panel, and built-in interface text.": "设置向导、设置面板与内置界面文案使用的语言。",
+	"Language used by the setup wizard, settings panel, and built-in interface text.":
+		"设置向导、设置面板与内置界面文案使用的语言。",
 	"English interface": "英语界面",
 	"Simplified Chinese interface": "简体中文界面",
-	"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.": "本地端侧语音模型。Parakeet TDT v3（sherpa-onnx）是默认的 SoTA 选择；Whisper base/small/large-v3-turbo 各档（transformers.js）用体积换取多语言覆盖。首次使用时下载。",
-	"Choose in-place context-full maintenance, auto-handoff, surgical shake (drop heavy content), snapcompact (archive history as dense images), or disable auto maintenance (off)": "选择就地满上下文维护、自动交接、精准裁剪（丢弃重内容）、snapcompact（把历史归档成密集图片），或关闭自动维护（off）",
+	"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.":
+		"本地端侧语音模型。Parakeet TDT v3（sherpa-onnx）是默认的 SoTA 选择；Whisper base/small/large-v3-turbo 各档（transformers.js）用体积换取多语言覆盖。首次使用时下载。",
+	"Choose in-place context-full maintenance, auto-handoff, surgical shake (drop heavy content), snapcompact (archive history as dense images), or disable auto maintenance (off)":
+		"选择就地满上下文维护、自动交接、精准裁剪（丢弃重内容）、snapcompact（把历史归档成密集图片），或关闭自动维护（off）",
 	"Summarize in-place and keep the current session": "原地摘要并保持当前会话",
-	"Drop heavy content (tool results + large blocks) in place; recover via artifact": "就地丢弃重内容（工具结果与大块内容）；可通过 artifact 恢复",
-	"Disable automatic context maintenance (same behavior as Auto-compact off)": "关闭自动上下文维护（与关闭自动压缩行为相同）",
-	"Fixed token limit for context maintenance; overrides percentage if set": "上下文维护的固定 token 上限；设置后覆盖百分比阈值",
-	"Use remote compaction endpoints when available instead of local summarization": "有可用远程压缩端点时使用远程压缩，而不是本地摘要",
-	"unscii square cell, black ink, every line printed twice with the copy on a pale highlight band.": "unscii 方形字格，黑墨，每行打印两遍，副本落在浅色高亮带上。",
+	"Drop heavy content (tool results + large blocks) in place; recover via artifact":
+		"就地丢弃重内容（工具结果与大块内容）；可通过 artifact 恢复",
+	"Disable automatic context maintenance (same behavior as Auto-compact off)":
+		"关闭自动上下文维护（与关闭自动压缩行为相同）",
+	"Fixed token limit for context maintenance; overrides percentage if set":
+		"上下文维护的固定 token 上限；设置后覆盖百分比阈值",
+	"Use remote compaction endpoints when available instead of local summarization":
+		"有可用远程压缩端点时使用远程压缩，而不是本地摘要",
+	"unscii square cell, black ink, every line printed twice with the copy on a pale highlight band.":
+		"unscii 方形字格，黑墨，每行打印两遍，副本落在浅色高亮带上。",
 	"Plain unscii square cell, single-printed lines, black ink.": "纯 unscii 方形单元格，单行打印，黑色墨水。",
-	"unscii squeezed to 6x6 — densest readable cell, fewest frames — in black ink.": "unscii 压缩到 6x6——最密集但仍可读的字格、最少的帧数——黑墨。",
+	"unscii squeezed to 6x6 — densest readable cell, fewest frames — in black ink.":
+		"unscii 压缩到 6x6——最密集但仍可读的字格、最少的帧数——黑墨。",
 	"Original X.org 5x8 glyphs on the 2576px frame, black ink.": "原始 X.org 5x8 字形，2576px 框架，黑色墨水。",
 	"X.org 6x12 glyphs, black ink, function words dimmed gray.": "X.org 6x12 字形，黑色墨水，功能词淡灰色。",
 	"X.org 8x13 glyphs, black ink.": "X.org 8x13 字形，黑色墨水。",
 	"8x13 glyphs on an 8x16 cell (extra leading), black ink.": "8x13 字形，8x16 单元格（额外行距），黑色墨水。",
-	"8x13 glyphs on an 8x22 cell — extra line spacing so rows don't crowd. Default for OpenAI/Google.": "8x13 字形放在 8x22 字格里——加大行距，让行与行不拥挤。OpenAI/Google 的默认。",
-	"8x13 glyphs on an 11x16 cell — extra letter spacing so characters don't merge. Default for Anthropic.": "8x13 字形放在 11x16 字格里——加大字距，让字符不粘连。Anthropic 的默认。",
-	"Two word-wrapped newspaper columns of 8x13 glyphs on a 16px pitch, black ink.": "两栏自动换行的报纸式排版，8x13 字形、16px 行距、黑墨。",
-	"Enable the select_tools tool for progressive tool disclosure. When disabled, the agent sees all tools immediately.": "启用 select_tools 工具做渐进式工具披露。关闭时智能体会立刻看到全部工具。",
-	"Enable native host-desktop screenshots and input for OpenAI computer use": "为 OpenAI computer use 启用原生宿主桌面截图与输入",
+	"8x13 glyphs on an 8x22 cell — extra line spacing so rows don't crowd. Default for OpenAI/Google.":
+		"8x13 字形放在 8x22 字格里——加大行距，让行与行不拥挤。OpenAI/Google 的默认。",
+	"8x13 glyphs on an 11x16 cell — extra letter spacing so characters don't merge. Default for Anthropic.":
+		"8x13 字形放在 11x16 字格里——加大字距，让字符不粘连。Anthropic 的默认。",
+	"Two word-wrapped newspaper columns of 8x13 glyphs on a 16px pitch, black ink.":
+		"两栏自动换行的报纸式排版，8x13 字形、16px 行距、黑墨。",
+	"Enable the select_tools tool for progressive tool disclosure. When disabled, the agent sees all tools immediately.":
+		"启用 select_tools 工具做渐进式工具披露。关闭时智能体会立刻看到全部工具。",
+	"Enable native host-desktop screenshots and input for OpenAI computer use":
+		"为 OpenAI computer use 启用原生宿主桌面截图与输入",
 	"Select automatic or explicit platform-native desktop capture and input": "选择自动或显式的平台原生桌面捕获和输入",
-	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace": "启用 MusePi 原生的安全扫描规划、执行以及只读的 security:// 资源命名空间",
-	"Maximum timeout in seconds the agent can set for any tool (0 = no limit)": "智能体可为任何工具设置的最长超时（秒，0 表示不限制）",
-	"Mount rarely-used (discoverable) tools under xd:// device URLs driven via read/write instead of shipping their schemas on every request. Disable to expose every enabled tool top-level.": "把少用（可发现）的工具挂到 xd:// 设备 URL 下、经 read/write 驱动，而不是每次请求都发送它们的 schema。关闭则把所有已启用的工具都放在顶层。",
-	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write. Per-agent overrides (task.agentPrewalk, toggled with P in /agents) and user agent `prewalk` frontmatter apply regardless of this toggle.": "为内置的通用 `task` 子代理启用预走：它以解析后的模型起步、规划并开始实现，在第一次编辑/写入时移交给 smol 角色。按代理的覆盖（task.agentPrewalk，在 /agents 中用 P 切换）与用户代理的 prewalk frontmatter 不受此开关影响。",
+	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace":
+		"启用 MusePi 原生的安全扫描规划、执行以及只读的 security:// 资源命名空间",
+	"Maximum timeout in seconds the agent can set for any tool (0 = no limit)":
+		"智能体可为任何工具设置的最长超时（秒，0 表示不限制）",
+	"Mount rarely-used (discoverable) tools under xd:// device URLs driven via read/write instead of shipping their schemas on every request. Disable to expose every enabled tool top-level.":
+		"把少用（可发现）的工具挂到 xd:// 设备 URL 下、经 read/write 驱动，而不是每次请求都发送它们的 schema。关闭则把所有已启用的工具都放在顶层。",
+	"Arm prewalk for the bundled generic `task` subagent: it starts on its resolved model, plans and begins the implementation, then hands off to the 'smol' role at its first edit/write. Per-agent overrides (task.agentPrewalk, toggled with P in /agents) and user agent `prewalk` frontmatter apply regardless of this toggle.":
+		"为内置的通用 `task` 子代理启用预走：它以解析后的模型起步、规划并开始实现，在第一次编辑/写入时移交给 smol 角色。按代理的覆盖（task.agentPrewalk，在 /agents 中用 P 切换）与用户代理的 prewalk frontmatter 不受此开关影响。",
 	"On-device neural TTS (Kokoro-82M); output is WAV/PCM16": "设备端神经 TTS（Kokoro-82M）；输出为 WAV/PCM16",
-	"On-device neural TTS model (Kokoro-82M) used by the local TTS backend": "本地 TTS 后端使用的端侧神经 TTS 模型（Kokoro-82M）",
-	"Kokoro voice used by the local TTS backend (American/British, female/male)": "本地 TTS 后端使用的 Kokoro 音色（美式/英式，女声/男声）",
-	"Use a small model to detect when the assistant says it will continue but stops without tool calls; automatically prompt it to continue.": "用小模型检测助手声称会继续、却在没有工具调用的情况下停下的情况；并自动提示它继续。",
-	"Classifier for unexpected-stop detection: online (the TINY role from /models, else smol) by default, or a local on-device model.": "异常停止检测所用的分类器：默认在线（/models 里的 TINY 角色，否则 smol），也可用本地端侧模型。",
-	"When a turn is blocked by the Codex weekly limit on the active account and no other account is available, run the conservative saved-reset check. unset asks before spending the first eligible reset, yes spends eligible resets without prompting, and no disables the check entirely. Requires retries enabled.": "当回合被当前账号的 Codex 每周上限挡住、且没有其他账号可用时，执行保守的已存重置检查。unset 在花掉第一次可用重置前询问，yes 直接花掉不再询问，no 完全关闭该检查。需要开启重试。",
-	"Only auto-redeem when the natural weekly reset is at least this many minutes away (don't spend a ~30-day credit to save a short wait).": "仅在自然每周重置至少还有这么多分钟时才自动兑换（别为了省一小段等待就花掉一张约 30 天的额度）。",
-	"Never auto-spend below this many saved resets (0 = the last credit may be spent automatically).": "已存重置低于该数量时绝不自动消耗（0 表示最后一张也可自动花掉）。",
+	"On-device neural TTS model (Kokoro-82M) used by the local TTS backend":
+		"本地 TTS 后端使用的端侧神经 TTS 模型（Kokoro-82M）",
+	"Kokoro voice used by the local TTS backend (American/British, female/male)":
+		"本地 TTS 后端使用的 Kokoro 音色（美式/英式，女声/男声）",
+	"Use a small model to detect when the assistant says it will continue but stops without tool calls; automatically prompt it to continue.":
+		"用小模型检测助手声称会继续、却在没有工具调用的情况下停下的情况；并自动提示它继续。",
+	"Classifier for unexpected-stop detection: online (the TINY role from /models, else smol) by default, or a local on-device model.":
+		"异常停止检测所用的分类器：默认在线（/models 里的 TINY 角色，否则 smol），也可用本地端侧模型。",
+	"When a turn is blocked by the Codex weekly limit on the active account and no other account is available, run the conservative saved-reset check. unset asks before spending the first eligible reset, yes spends eligible resets without prompting, and no disables the check entirely. Requires retries enabled.":
+		"当回合被当前账号的 Codex 每周上限挡住、且没有其他账号可用时，执行保守的已存重置检查。unset 在花掉第一次可用重置前询问，yes 直接花掉不再询问，no 完全关闭该检查。需要开启重试。",
+	"Only auto-redeem when the natural weekly reset is at least this many minutes away (don't spend a ~30-day credit to save a short wait).":
+		"仅在自然每周重置至少还有这么多分钟时才自动兑换（别为了省一小段等待就花掉一张约 30 天的额度）。",
+	"Never auto-spend below this many saved resets (0 = the last credit may be spent automatically).":
+		"已存重置低于该数量时绝不自动消耗（0 表示最后一张也可自动花掉）。",
 	"Master toggle for all Exa search tools": "所有 Exa 搜索工具的主开关",
-	"Enable Exa basic search, deep search, code search, and crawl tools": "启用 Exa 的基础搜索、深度搜索、代码搜索与爬取工具",
+	"Enable Exa basic search, deep search, code search, and crawl tools":
+		"启用 Exa 的基础搜索、深度搜索、代码搜索与爬取工具",
 	"Enable Exa webset management and enrichment tools": "启用 Exa webset 管理和丰富工具",
 	"Use /dump to copy the session to clipboard.": "使用 /dump 复制会话到剪贴板。",
 	"Session exported to: {0}": "会话已导出至：{0}",
 	"Failed to export session: {0}": "导出会话失败：{0}",
 	"LLM request JSON: {0}": "LLM 请求 JSON：{0}",
-	"This file persists on disk and may contain raw context/secrets — treat accordingly.": "该文件会落盘保存，可能包含原始上下文或密钥——请按此对待。",
+	"This file persists on disk and may contain raw context/secrets — treat accordingly.":
+		"该文件会落盘保存，可能包含原始上下文或密钥——请按此对待。",
 	"Session copied to clipboard": "会话已复制到剪贴板",
 	"LLM request JSON unavailable: {0}": "LLM 请求 JSON 不可用：{0}",
 	"Failed to copy session: {0}": "复制会话失败：{0}",
@@ -3852,7 +4097,8 @@ export const settings = {
 	"Keyboard Shortcuts": "键盘快捷键",
 	"Context usage is unavailable: no model is selected for this session.": "上下文使用情况不可用：当前会话未选择模型。",
 	"Context Usage": "上下文使用情况",
-	"Memory payload is empty (memory backend off, disabled, or no memory available).": "记忆载荷为空（记忆后端关闭、被禁用，或没有可用记忆）。",
+	"Memory payload is empty (memory backend off, disabled, or no memory available).":
+		"记忆载荷为空（记忆后端关闭、被禁用，或没有可用记忆）。",
 	"Memory Injection Payload": "记忆注入载荷",
 	"Memory data cleared and system prompt refreshed.": "记忆数据已清除，系统提示已刷新。",
 	"Memory clear failed: {0}": "记忆清除失败：{0}",
@@ -3868,7 +4114,8 @@ export const settings = {
 	"_(empty — background reflect may still be running)_": "（空 — 后台思考可能仍在运行）",
 	"mm show failed: {0}": "mm show 失败：{0}",
 	"Refresh queued for mental model {0}.": "已将心智模型 {0} 加入刷新队列。",
-	"No mental models opted into auto-refresh; {0} curated model(s) left untouched. Pass an explicit id to refresh one of them.": "没有心智模型选择自动刷新；{0} 个整理好的模型保持不变。传入明确的 id 可刷新其中之一。",
+	"No mental models opted into auto-refresh; {0} curated model(s) left untouched. Pass an explicit id to refresh one of them.":
+		"没有心智模型选择自动刷新；{0} 个整理好的模型保持不变。传入明确的 id 可刷新其中之一。",
 	"Refresh failed for {0}: {1}": "刷新 {0} 失败：{1}",
 	"; skipped {0} curated model(s)": "；已跳过 {0} 个精选模型",
 	"Refresh queued for {0}/{1} auto-refresh model(s){2}.": "已将 {0}/{1} 个自动刷新模型加入刷新队列{2}。",
@@ -3884,7 +4131,8 @@ export const settings = {
 	"Deleted mental model {0} from bank {1}.": "已从库 {1} 中删除心智模型 {0}。",
 	"mm delete failed: {0}": "mm delete 失败：{0}",
 	"New session started": "已开始新会话",
-	"Wait for the current response to finish or abort it before refreshing provider state.": "请等当前响应结束或先中止它，再刷新提供商状态。",
+	"Wait for the current response to finish or abort it before refreshing provider state.":
+		"请等当前响应结束或先中止它，再刷新提供商状态。",
 	"provider state": "提供商状态",
 	"provider states": "提供商状态",
 	"Fresh provider session started ({0} {1} pruned).": "新的提供商会话已启动（已精简 {0} {1}）。",
@@ -3899,8 +4147,10 @@ export const settings = {
 	"Move failed: {0}": "移动失败：{0}",
 	"Moved to {0}": "已移动到 {0}",
 	"Rename failed: {0}": "重命名失败：{0}",
-	"Wait for the current response to finish or abort it before changing directories.": "请等当前响应结束或先中止它，再切换目录。",
-	"Bash command completed, but MusePi failed to update its working directory: {0}": "bash 命令已完成，但 MusePi 更新工作目录失败：{0}",
+	"Wait for the current response to finish or abort it before changing directories.":
+		"请等当前响应结束或先中止它，再切换目录。",
+	"Bash command completed, but MusePi failed to update its working directory: {0}":
+		"bash 命令已完成，但 MusePi 更新工作目录失败：{0}",
 	"Bash command failed: {0}": "Bash 命令失败：{0}",
 	"Python execution failed: {0}": "Python 执行失败：{0}",
 	"Nothing to compact (no messages yet)": "无需压缩（尚无消息）",
@@ -3928,18 +4178,22 @@ export const settings = {
 	"Saved rate-limit resets": "已保存的速率限制重置",
 	"(/usage reset to spend)": "（使用 /usage 重置额度）",
 	"-- no limits": "-- 无限制",
-	" New fallback chain — Enter picks the model it protects, Esc cancels": " 新建回退链——Enter 选择它保护的模型，Esc 取消",
+	" New fallback chain — Enter picks the model it protects, Esc cancels":
+		" 新建回退链——Enter 选择它保护的模型，Esc 取消",
 	"Adding fallback for": "正在为...添加回退",
 	"Replacing fallback of": "替换...的回退",
 	" Assigning {0} — Enter assigns, Esc cancels": " 分配 {0} — Enter 确认分配，Esc 取消",
 	"Recently used models": "最近使用的模型",
-	"Model roles — f adds a retry fallback, cleared roles fall back to auto-selection": "模型角色——f 添加重试回退，清空的角色回退为自动选择",
+	"Model roles — f adds a retry fallback, cleared roles fall back to auto-selection":
+		"模型角色——f 添加重试回退，清空的角色回退为自动选择",
 	"Enter create + pick model · Esc cancel": "Enter 创建并选择模型 · Esc 取消",
 	"←/→ choose · Enter assign/clear · Esc cancel": "←/→ 选择 · Enter 分配/清除 · Esc 取消",
 	"←/→ save scope · Enter choose · Esc cancel": "←/→ 保存范围 · Enter 选择 · Esc 取消",
 	"←/→ thinking level · Enter apply · Esc keep": "←/→ 思考层级 · Enter 应用 · Esc 保持",
-	"Enter pick fallback · ↑/↓ providers · type to search · Esc cancel": "Enter 选择回退 · ↑/↓ 切换提供商 · 输入搜索 · Esc 取消",
-	"Enter pick the protected model · ↑/↓ providers · type to search · Esc cancel": "Enter 选择被保护的模型 · ↑/↓ 切换提供商 · 输入搜索 · Esc 取消",
+	"Enter pick fallback · ↑/↓ providers · type to search · Esc cancel":
+		"Enter 选择回退 · ↑/↓ 切换提供商 · 输入搜索 · Esc 取消",
+	"Enter pick the protected model · ↑/↓ providers · type to search · Esc cancel":
+		"Enter 选择被保护的模型 · ↑/↓ 切换提供商 · 输入搜索 · Esc 取消",
 	"Enter assign · ↑/↓ providers · type to search · Esc cancel": "Enter 分配 · ↑/↓ providers · 输入搜索 · Esc 取消",
 	"Enter log in · ↑/↓ providers · Esc close": "Enter 登录 · ↑/↓ providers · Esc 关闭",
 	"↑/↓ providers · Esc close": "↑/↓ providers · Esc 关闭",
@@ -3975,12 +4229,16 @@ export const settings = {
 	"Provider unavailable in this environment.": "该提供商在此环境中不可用。",
 	"  Plugins": "  插件",
 	"  No plugins installed": "  未安装插件",
-	"  Install npm plugins:        musepi plugin install <package>": "  安装 npm 插件:        musepi plugin install <package>",
-	"  Install marketplace plugins: musepi plugin install <name>@<marketplace>": "  安装市场插件:        musepi plugin install <name>@<marketplace>",
+	"  Install npm plugins:        musepi plugin install <package>":
+		"  安装 npm 插件:        musepi plugin install <package>",
+	"  Install marketplace plugins: musepi plugin install <name>@<marketplace>":
+		"  安装市场插件:        musepi plugin install <name>@<marketplace>",
 	"Session-only switch — role models stay unchanged": "仅会话切换 — 角色模型保持不变",
 	"Quick role switch — applies its model and thinking for this session": "快速角色切换 — 为本会话应用其模型与思维模式",
-	"↑/↓ models · Enter use for this session · type to search · @ quick roles · Esc close": "↑/↓ 切换模型 · Enter 本会话使用 · 输入搜索 · @ 快速角色 · Esc 关闭",
-	"↑/↓ roles · Enter apply role model · type to search · Esc close": "↑/↓ 切换角色 · Enter 应用角色模型 · 输入搜索 · Esc 关闭",
+	"↑/↓ models · Enter use for this session · type to search · @ quick roles · Esc close":
+		"↑/↓ 切换模型 · Enter 本会话使用 · 输入搜索 · @ 快速角色 · Esc 关闭",
+	"↑/↓ roles · Enter apply role model · type to search · Esc close":
+		"↑/↓ 切换角色 · Enter 应用角色模型 · 输入搜索 · Esc 关闭",
 	"Agent Hub": "代理中心",
 	"no subagents yet — task spawns appear here": "暂无子代理 — 任务生成将显示在此",
 	"j/k:select  Enter:open  r:revive  x:kill  Esc/←←:close": "j/k:选择  Enter:打开  r:恢复  x:终止  Esc/←←:关闭",
@@ -4094,16 +4352,17 @@ export const settings = {
 	"Summary Model": "摘要模型",
 	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
 		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
-	"Choose when speech dictation automatically submits: Never, Release (2+ words), Release with complete sentence, or When I Say Submit.": "选择语音听写何时自动提交：从不、松开时（2 个词以上）、松开且为完整句子，或说到「提交」时。",
-	"Release": "松开即提交",
+	"Choose when speech dictation automatically submits: Never, Release (2+ words), Release with complete sentence, or When I Say Submit.":
+		"选择语音听写何时自动提交：从不、松开时（2 个词以上）、松开且为完整句子，或说到「提交」时。",
+	Release: "松开即提交",
 	"Release with complete sentence": "完整句子后提交",
 	"When I Say Submit": "说到「提交」时",
 	"never automatically submit; insert dictation and remain in editor.": "绝不自动提交；插入听写文本并停留在编辑器中。",
-	"auto": "自动",
-	"min": "极低",
-	"low": "低",
-	"medium": "中",
-	"high": "高",
+	auto: "自动",
+	min: "极低",
+	low: "低",
+	medium: "中",
+	high: "高",
 	"Public Web": "公网网页",
 } as const;
 

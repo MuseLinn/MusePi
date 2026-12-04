@@ -316,9 +316,7 @@ export function BotManagePane({
 		>
 			<Folder size={16} className="bm-row-icon" aria-hidden />
 			<span className="bm-row-label">{t("agents.botsWorkspace")}</span>
-			<span className="bm-row-value">
-				{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}
-			</span>
+			<span className="bm-row-value">{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}</span>
 			<ChevronRight size={16} aria-hidden className="bm-row-go" />
 		</button>
 	);

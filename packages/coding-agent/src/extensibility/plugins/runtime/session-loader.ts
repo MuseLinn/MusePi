@@ -247,7 +247,8 @@ export async function loadSessionPlugins(
 	// in the terminal with a load warning instead of loading. It hangs off the
 	// runtime so a later hot reload mounts through the same ledger: recording
 	// only inside this loop left the reload path with no provider names at all.
-	const services = (runtime.sessionServices ??= new SessionServiceLedger());
+	if (runtime.sessionServices === undefined) runtime.sessionServices = new SessionServiceLedger();
+	const services = runtime.sessionServices;
 	// Declaration order decides who may depend on whom, so a provider that
 	// sorts after its consumer would be refused for no reason. Load order is
 	// dependency order; discovery order is a file-system accident.
@@ -314,11 +315,7 @@ export class SessionServiceLedger {
 	 * Call it only after a successful mount: retracting first would strip a
 	 * working plugin's names when its replacement fails to load.
 	 */
-	publish(
-		source: string,
-		entry: CordisPluginEntry | null,
-		published: Record<string, unknown> | undefined,
-	): void {
+	publish(source: string, entry: CordisPluginEntry | null, published: Record<string, unknown> | undefined): void {
 		const owner = entry?.name ?? source;
 		const declared = new Set(providedServices(entry));
 		for (const [name, record] of this.#provided) {
@@ -436,7 +433,10 @@ export async function reloadSessionPlugin(options: {
 	// Same ledger the first load populated: a plugin that `inject`s a service
 	// its sibling provides must remount against what that sibling published,
 	// not an empty registry that reports the dependency as missing.
-	const services = (options.runtime.sessionServices ??= new SessionServiceLedger());
+	if (options.runtime.sessionServices === undefined) {
+		options.runtime.sessionServices = new SessionServiceLedger();
+	}
+	const services = options.runtime.sessionServices;
 	const mounted = await mountPlugin({
 		entryPath: options.entryPath,
 		cwd: options.cwd,
