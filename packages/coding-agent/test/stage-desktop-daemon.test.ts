@@ -228,12 +228,15 @@ describe("desktop daemon staging", () => {
 			["agents/entry.ts", "agents/page.tsx", "Agents"],
 			["resources/entry.ts", "resources/ui/resources-section.tsx", "Resources"],
 		] as const) {
-			const rel = "./" + page.split("/").slice(1).join("/");
+			const rel = `./${page.split("/").slice(1).join("/")}`;
 			await Bun.write(
 				path.join(pluginDir, entry),
 				`export function apply(pi) { pi.registerComponent({ slot: "test", moduleUrl: ${JSON.stringify(rel)}, label: ${JSON.stringify(body)} }); }\nexport default apply;\n`,
 			);
-			await Bun.write(path.join(pluginDir, page), `export default function Page() { return <main>${body}</main>; }\n`);
+			await Bun.write(
+				path.join(pluginDir, page),
+				`export default function Page() { return <main>${body}</main>; }\n`,
+			);
 		}
 
 		await stageDaemon(options);
