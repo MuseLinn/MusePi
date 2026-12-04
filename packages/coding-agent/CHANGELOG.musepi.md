@@ -4,6 +4,14 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+
+### Fixed
+
+- **右侧面板里直接改 bot 的模型、预设和工作目录**：不必再点「bot 设置」弹窗；模型/预设在面板首页就能切换，「跟随默认」会带上当前默认模型名，点工作目录进入同一面板的编辑页。
+  - EN: **Edit a bot's model, preset, and folder in the right panel** — no centered settings dialog. Model and preset switch on the home list (Follow the default still names the resolved default); the folder row opens the same panel's editor page.
+- **bot 聊天顶部胶囊与面板同一张脸；新建 bot 会先说话或给出可见引导**：胶囊不再在身份未到时画成全局默认粉脸；空会话按「是否说过话」触发开场，失败或跳过时在对话里留提示而不是空白。
+  - EN: **The chat capsule matches the bot's face; a new bot greets or shows guidance** — the capsule no longer flashes the app-wide pink face while the identity loads; an empty chat fires the opening on spoken-message freshness, and a skipped/failed opening leaves a visible hint instead of a blank transcript.
+
 ### 改进
 
 - **输入框上方的审批卡与密钥卡现在和问答卡一起排队、折叠**：一个会话可能同时挂着好几张待办卡片，此前它们全部铺开，把对话盖住。现在审批、密钥与问答三类卡片都能折叠成一行标题（标题、位次、箭头、关闭），点标题展开；待处理的卡片默认展开，折叠只由人来决定，正在填的卡片不会自己收起。位次按同类卡片计算（「2 / 3」），只有同类不止一张时才出现。审批卡同时并入问答卡的外观：同一套卡片外壳、标题行与折叠标记，提示音、证据行、备注、「批准 / 本会话内批准 / 拒绝」和脉冲光边都保留；密钥名移到标题行，折叠后仍能看出是哪一项。桌面输入区与侧会话面板都适用。
