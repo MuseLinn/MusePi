@@ -47,6 +47,7 @@
  */
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
+import { botOpeningKickoff } from "../../bots/opening";
 import {
 	type BotFlags,
 	type BotIdentity,
@@ -86,6 +87,17 @@ export interface BotServiceDeps {
 	/** Fired after a successful identity, flag or persona write, so a listener
 	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
 	onChanged?(): void;
+	/**
+	 * Start (or resume) the bot's one conversation. Required for
+	 * {@link BotService.opening}; identity-only hosts leave it unset.
+	 */
+	ensureBotSession?(botId: string): Promise<string>;
+	/** True when the session has not yet spoken — the opening may fire. */
+	sessionIsFresh?(sessionId: string): boolean;
+	/** Deliver the synthetic kickoff on the live session. */
+	promptOpening?(sessionId: string, text: string): Promise<void>;
+	/** UI language for the kickoff wording, when the host knows it. */
+	uiLanguage?(): string | undefined;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -168,6 +180,7 @@ export class BotService implements DaemonService {
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
+		"bot.opening": "opening",
 		"bot.delete": "delete",
 	} as const;
 
@@ -330,6 +343,52 @@ export class BotService implements DaemonService {
 		} catch (error) {
 			throw new Error(`bot.duplicate: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	}
+
+	/**
+	 * Start the bot's opening turn on an empty conversation.
+	 *
+	 * The kickoff is synthetic: it never appears as a user bubble, and the bot
+	 * answers by greeting and asking where to begin. A session that already
+	 * has messages is left alone (`started: false`) so reopening a bot does
+	 * not replay the hello. Without a host that can prompt, this is a no-op.
+	 */
+	async opening(params: { id?: unknown; sessionId?: unknown } = {}): Promise<{
+		ok: true;
+		started: boolean;
+		sessionId?: string;
+	}> {
+		const ensure = this.#deps.ensureBotSession;
+		const prompt = this.#deps.promptOpening;
+		const fresh = this.#deps.sessionIsFresh;
+		if (!ensure || !prompt || !fresh) return { ok: true, started: false };
+
+		let sessionId = typeof params.sessionId === "string" && params.sessionId.trim() ? params.sessionId.trim() : null;
+		let botId: string | null = null;
+		if (typeof params.id === "string" && params.id.trim()) {
+			botId = assertBotId("bot.opening", params.id);
+		}
+		if (!sessionId) {
+			if (!botId) throw new Error("bot.opening: id or sessionId is required");
+			const identity = readBot(botId, this.#dir());
+			if (!identity) throw new Error(`bot.opening: unknown bot "${botId}"`);
+			sessionId = await ensure(botId);
+		} else if (botId) {
+			// Prefer the identity's own session when both are given, so a stale
+			// sessionId cannot open someone else's chat.
+			sessionId = await ensure(botId);
+		}
+		if (!fresh(sessionId)) return { ok: true, started: false, sessionId };
+
+		const identity = botId ? readBot(botId, this.#dir()) : null;
+		const name = identity?.name ?? "the bot";
+		const text = botOpeningKickoff({
+			name,
+			main: identity?.main === true,
+			language: this.#deps.uiLanguage?.(),
+		});
+		await prompt(sessionId, text);
+		return { ok: true, started: true, sessionId };
 	}
 
 	async delete(params: { id?: unknown } = {}): Promise<{ ok: boolean }> {

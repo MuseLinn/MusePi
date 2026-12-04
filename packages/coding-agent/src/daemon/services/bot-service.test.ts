@@ -462,3 +462,48 @@ second line`,
 		expect(calls).toBe(2);
 	});
 });
+
+
+describe("BotService opening", () => {
+	it("is a no-op without host prompt deps", async () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		await expect(service.opening({ id: "marvin" })).resolves.toEqual({ ok: true, started: false });
+	});
+
+	it("sends a synthetic kickoff on a fresh session once", async () => {
+		const agentDir = tempAgentDir();
+		new BotService(agentDir).upsert({ id: "marvin", name: "Marvin" });
+		const prompted: { sessionId: string; text: string }[] = [];
+		let fresh = true;
+		const service = new BotService(agentDir, {
+			botSession: () => "session-m",
+			deleteSession: async () => {},
+			ensureBotSession: async () => "session-m",
+			sessionIsFresh: () => fresh,
+			promptOpening: async (sessionId, text) => {
+				prompted.push({ sessionId, text });
+				fresh = false;
+			},
+		});
+		const first = await service.opening({ id: "marvin" });
+		expect(first).toEqual({ ok: true, started: true, sessionId: "session-m" });
+		expect(prompted).toHaveLength(1);
+		expect(prompted[0]?.text).toContain("Marvin");
+		const second = await service.opening({ id: "marvin" });
+		expect(second).toEqual({ ok: true, started: false, sessionId: "session-m" });
+		expect(prompted).toHaveLength(1);
+	});
+
+	it("refuses an unknown bot", async () => {
+		const service = new BotService(tempAgentDir(), {
+			botSession: () => null,
+			deleteSession: async () => {},
+			ensureBotSession: async () => "x",
+			sessionIsFresh: () => true,
+			promptOpening: async () => {},
+		});
+		await expect(service.opening({ id: "nobody" })).rejects.toThrow(/unknown bot/);
+	});
+});

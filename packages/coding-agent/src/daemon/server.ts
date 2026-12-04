@@ -769,6 +769,24 @@ export class DaemonServer {
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
 				botActivity: botId => this.#host.botActivity(botId),
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
+				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
+				sessionIsFresh: sessionId => {
+					const live = this.#host.get(sessionId);
+					if (!live) return true;
+					const entries = live.agentSession.sessionManager.getEntries();
+					return !entries.some(
+						entry =>
+							entry.type === "message" &&
+							(entry.message.role === "user" || entry.message.role === "assistant") &&
+							entry.message.synthetic !== true,
+					);
+				},
+				promptOpening: async (sessionId, text) => {
+					const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));
+					const agent = live.agentSession;
+					if (agent.isStreaming) await agent.followUp(text, undefined, { synthetic: true });
+					else await agent.prompt(text, { synthetic: true });
+				},
 			}),
 		);
 		// GroupService：房间身份 + 路由，会话面接宿主。房间自己的会话与 bot 的
@@ -7127,6 +7145,11 @@ export class DaemonServer {
 				return this.#services
 					.get<GroupService>("groups")
 					.route((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
+			}
+			case "bot.opening": {
+				return this.#services
+					.get<BotService>("bots")
+					.opening((params ?? {}) as { id?: unknown; sessionId?: unknown });
 			}
 			case "bot.delete": {
 				// Tears down the bot's own session as well; refuses one mid-turn.
