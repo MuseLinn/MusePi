@@ -2814,6 +2814,10 @@
     url = "https://registry.npmjs.org/ajv/-/ajv-8.20.0.tgz";
     hash = "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==";
   };
+  "animejs@3.2.2" = fetchurl {
+    url = "https://registry.npmjs.org/animejs/-/animejs-3.2.2.tgz";
+    hash = "sha512-Ao95qWLpDPXXM+WrmwcKbl6uNlC5tjnowlaRYtuVDHHoygjtIPfDUoK9NthrlZsQSKjZXlmji2TrBUAVbiH0LQ==";
+  };
   "ansi-regex@5.0.1" = fetchurl {
     url = "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz";
     hash = "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==";
@@ -4933,6 +4937,7 @@
   "musepi-memory-musemem" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/memory-musemem;
   "musepi-memory-sharpshooter" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/memory-sharpshooter;
   "musepi-memory-tools" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/memory-tools;
+  "musepi-notification-tools" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/notifications;
   "musepi-preset-chat" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-chat;
   "musepi-preset-creator" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-creator;
   "musepi-preset-design" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-design;

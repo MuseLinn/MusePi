@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-charts",
-	"version": "0.7.9",
+	"version": "0.8.0",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Zero-dependency responsive charts: bar, line, donut, gauge, K-line and sparkline.",
