@@ -25,6 +25,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -37,6 +38,7 @@ import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } fr
 import type { ToolRenderHost } from "../../tool-render";
 import type { PresentedFile } from "../../tool-render/presented.js";
 import { ImageLightbox } from "../image-lightbox";
+import { captureTopAnchor, rowOffset, shiftCorrection, type TopAnchor } from "./anchor-geometry";
 import { BashCard } from "./bash-card";
 import { BranchSummaryDivider } from "./branch-summary-divider";
 import { CompactionCard } from "./compaction-card";
@@ -2467,6 +2469,53 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		},
 		[virtualizer],
 	);
+	// Shift compensation (KiroCrew `useShiftCapture` / `useShiftCompensation`,
+	// narrowed): hold a RELEASED reader against heights that change above them.
+	//
+	// The virtualizer compensates a single item's size change, but a window
+	// recompute, a fold closing or a row mounting elsewhere moves the reader
+	// without any one item's delta describing it — measured here as up to 98px of
+	// content movement beyond the scroll itself. Capturing the top visible row
+	// BEFORE the commit and paying the difference back AFTER it is the mechanism
+	// that survives all of those, because it measures the outcome (where the row
+	// the reader is looking at ended up) rather than trying to attribute it.
+	const shiftAnchorRef = useRef<TopAnchor | null>(null);
+	const shiftFrameRef = useRef<HTMLDivElement | null>(null);
+	const captureShiftAnchor = useCallback((): void => {
+		const scroller = scrollerRef.current;
+		const root = rootRef.current;
+		if (scroller === null || root === null) return;
+		// Only a reader who owns the position gets held: while following, the
+		// bottom pin is authoritative and a second correction would move twice.
+		if (followingRef.current) return;
+		// Never overwrite an unconsumed capture: the layout effect below consumes
+		// the one taken before THIS commit, and replacing it mid-flight would
+		// re-baseline against a position the commit had already moved.
+		if (shiftAnchorRef.current !== null) return;
+		shiftAnchorRef.current = captureTopAnchor(scroller, root);
+	}, []);
+	useLayoutEffect(() => {
+		const anchorPoint = shiftAnchorRef.current;
+		shiftAnchorRef.current = null;
+		if (anchorPoint === null) return;
+		const scroller = scrollerRef.current;
+		const root = rootRef.current;
+		if (scroller === null || root === null) return;
+		if (followingRef.current) return;
+		const now = rowOffset(scroller, root, anchorPoint.key);
+		// The row unmounted: nothing to hold. Re-mounting it to satisfy the anchor
+		// would be the tail wagging the dog.
+		if (now === null) return;
+		const delta = shiftCorrection(now, anchorPoint.top);
+		if (delta === 0) return;
+		programmaticScrollRef.current = true;
+		scroller.scrollTop += delta;
+		lastObservedScrollTopRef.current = scroller.scrollTop;
+	});
+	// Render-phase capture (KiroCrew `useShiftCapture`): React may commit a new
+	// window during THIS render, so the reader's row must be measured before it.
+	// A scroll-event capture is too late — by then the layout has already moved.
+	if (typeof window !== "undefined") captureShiftAnchor();
 	const virtualItems = virtualizer.getVirtualItems();
 	// Test/SSR fallback: without a measurable scroller (happy-dom, SSR) the
 	// virtualizer's window is empty — render the full list so row-level tests
@@ -2717,10 +2766,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const onScrollEnd = (): void => {
 			smoothScrollRef.current = false;
 		};
+		// Capture happens on the scroll event, i.e. while the rows the reader is
+		// looking at are still the ones this commit mounted. The layout effect above
+		// consumes it after the following commit.
+		scroller.addEventListener("scroll", captureShiftAnchor, { passive: true });
 		scroller.addEventListener("scroll", onScroll);
 		scroller.addEventListener("scrollend", onScrollEnd);
 		return () => {
 			scroller.removeEventListener("scroll", onScroll);
+			scroller.removeEventListener("scroll", captureShiftAnchor);
 			scroller.removeEventListener("scrollend", onScrollEnd);
 		};
 	}, [setFollowing, updateScrolledAway]);
