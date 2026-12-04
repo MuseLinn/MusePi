@@ -11,6 +11,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **Bot 会话顶部胶囊使用该 bot 配置的头像，新建 bot 会主动打招呼，删除 bot 会关掉对应聊天标签**：此前胶囊只用会话 id 当种子，和 bot 设置里选的头像不一致；新建后会话是空的，要等用户先说话；删掉 bot 后标签页还留着。现在胶囊与尾部在场头像都读身份里的头像/颜色；空会话会发一条隐藏开场，让 bot 先问候并问从哪开始；删除时先记下对应会话再关标签，并在 `bots.changed` 时清掉已不存在的标签。
+  - EN: A bot chat's top capsule uses that bot's configured avatar, a new bot greets first, and deleting a bot closes its chat tab. The capsule used to seed only on the session id, so it ignored the face chosen in bot settings; a new chat stayed empty until the person typed; deleting a bot left its tab open. The capsule and tail presence now read the identity's avatar and color; an empty bot session sends a hidden opening so the bot greets and asks where to start; delete captures the session and closes the tab, and `bots.changed` also drops tabs whose sessions are gone.
+
 - **切换会话时不再继续显示上一个会话的滚动位置，长会话的回合导航也不再缺轮**：从一个已打开的会话切走时骨架屏立刻盖住旧对话，而不是再等 250ms 让旧滚动位置继续画在新选中项下面；回合导航向守护进程要完整索引而不再 limit: 200，长会话切过去时轨道不再只剩最近 200 轮，并且在新索引到达前先清空旧索引。导航在虚拟窗口里没有任何回合标记时，也改由绝对偏移直接定高亮，而不是「最新一轮除非更小」。
   - EN: Switching sessions no longer keeps painting the previous session's scroll position, and the turn navigator no longer drops turns on long sessions. Leaving an already-open session shows the loading skeleton immediately instead of waiting 250ms while the old scroll position keeps drawing under the new selection; the navigator asks the daemon for the full turn index (no limit: 200), clears the previous index until the new one arrives, and when the virtualized window has no mounted turn marker at all it takes the absolute-offset answer as authority rather than "latest unless smaller".
 
