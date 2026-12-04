@@ -584,7 +584,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 |---|---|---|---|---|
 | Tooltip | 共享 `gui-tooltip`、`RailTooltip` | **L2 float**：强玻璃底、边框、完整上下缘、sheen 与阴影 | 不移动焦点；触发器持有 `aria-describedby`；提示内容不是操作面 | 无 |
 | Toast | `ActionToast`、`UpdateToast`、client-core `Toasts` | **L2 float**，中性底色，状态由图标/accent 表达 | 非模态；动作与关闭钮可键盘到达；悬停或焦点暂停过期，错误须手动关闭 | 无 |
-| Alert / approval | `ApprovalCard`、需要决策的工具调用 | **L2 float**，共享玻璃上叠语义状态色 | `alertdialog` 语义但不全页锁焦；批准/拒绝控件各自处理激活键 | 无 |
+| Alert / approval | `ApprovalCard`、需要决策的工具调用 | **L2 float** 落在问答卡外壳上（`gui-ask-card` + 共享 `BorderBeam` 脉冲）；语义状态色保留在外壳内部 | `alertdialog` 语义但不全页锁焦；批准/拒绝控件各自处理激活键；标题行像等待中的问答卡一样可折叠正文 | 无 |
 | Drawer / sheet | `AgentDrawer`、`SessionsSheet`、能力抽屉 | 仅容器取 **L2 float**；内容行保持纸面感 | 共享 modal 栈：仅栈顶处理 Tab 与 Escape；关闭后归还可连接的 opener | 标准 |
 | Modal / palette | `DialogFrame`、`TaskModal`、看板/媒体覆盖层、`CommandPalette` | **L3 overlay** 完整玻璃配方 | 共享 modal 仅在栈顶锁焦；palette 聚焦输入框、支持方向键导航并以 Escape 关闭 | 标准；仅全屏导览/系统面使用重玻璃 |
 | Confirmation | Promise confirm、client-core `ConfirmDialog` | **L3 overlay** 紧凑尺寸；`ss-card--confirm` 与 L2 sheet 区分 | 普通确认 Enter 提交；危险确认 Enter 永不提交且初始焦点在 Cancel；仅栈顶 Escape 取消 | 标准 |

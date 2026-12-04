@@ -2234,7 +2234,6 @@ export const tools = {
 	"tools.secretHoverWhere": "Stored on this computer, readable only by you",
 	"tools.secretHoverOpen": "Open in Vault",
 	"tools.secretDismiss": "Dismiss",
-	"tools.secretNameLabel": "Name",
 	"tools.secretUseSavedLogin": "Already saved — pick one",
 	"tools.secretRevealHold": "Hold to show, release to hide",
 	"tools.secretReplaceTitle": "Replace the saved value",

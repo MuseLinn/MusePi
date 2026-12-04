@@ -2170,7 +2170,6 @@ export const tools = {
 	"tools.secretHoverWhere": "保存在本机，仅你可读",
 	"tools.secretHoverOpen": "在保险库中查看",
 	"tools.secretDismiss": "关闭",
-	"tools.secretNameLabel": "密钥名",
 	"tools.secretUseSavedLogin": "已保存的登录，可直接选用",
 	"tools.secretRevealHold": "按住显示，松开即隐藏",
 	"tools.secretReplaceTitle": "替换密钥值",

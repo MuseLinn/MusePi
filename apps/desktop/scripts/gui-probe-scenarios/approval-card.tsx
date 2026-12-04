@@ -41,8 +41,11 @@ const MCP_PROMPT = [
 
 const SELECTORS = {
 	card: ".gui-approval-card",
+	head: ".gui-ask-card-head",
 	title: ".gui-approval-title",
 	tool: ".gui-approval-tool",
+	chevron: ".gui-ask-card-chevron",
+	badge: ".gui-ask-card-badge",
 	prompt: ".gui-approval-prompt",
 	note: ".gui-approval-note",
 	origin: ".gui-approval-origin",
@@ -156,6 +159,44 @@ export default {
 			// Without a session allowance the row keeps Approve and Deny at full size.
 			approve: { "box.w": { min: 40 } },
 			deny: { "box.w": { min: 40 } },
+		},
+	},
+
+	"approval-card-folded": {
+		async render(root) {
+			// The dock holds several approvals; the one not being answered folds
+			// to its header. The alert role and the queue badge survive the fold.
+			await mount(
+				<ApprovalCard
+					requestId="r4"
+					tool="bash"
+					prompt={CMD_PROMPT}
+					onDecide={() => {}}
+					onAllowForSession={() => {}}
+					collapsed
+					onToggleCollapsed={() => {}}
+					badge="2 / 3"
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			const card = readElement(body.querySelector(".gui-approval-card"));
+			return {
+				elements: measure(body, SELECTORS),
+				cardHeight: card?.box.h ?? null,
+				actionsPresent: body.querySelector(".gui-approval-actions") !== null,
+				promptPresent: body.querySelector(".gui-approval-prompt") !== null,
+			};
+		},
+		expect: {
+			// Folded: the header (tool, badge, chevron) is all that is left.
+			head: { display: "flex" },
+			tool: { display: "block", "box.h": { min: 12, max: 32 } },
+			badge: { display: "block" },
+			chevron: { display: "block", "box.w": { min: 10, max: 20 } },
+			actionsPresent: false,
+			promptPresent: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

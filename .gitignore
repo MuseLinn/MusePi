@@ -24,6 +24,7 @@ target/
 .vscode/
 .zed/
 .idea/
+*.code-workspace
 *.swp
 *.swo
 *.kate-swp

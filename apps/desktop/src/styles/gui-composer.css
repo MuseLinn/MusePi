@@ -4,21 +4,19 @@
 	margin: 8px 14px 0;
 }
 
-/* Approval CARD (ApprovalCard.tsx) — an L2 float (docs/gui-design.md §层级表:
- * "ApprovalCard … 强底+缘+rim+泽+近环"). The material is `.gui-liquid-glass`;
- * this rule declares layout and radius only — a card that paints its own tint
- * drops out of the glass ladder and cannot follow the theme.
+/* Approval CARD (ApprovalCard.tsx) is an L2 float (docs/gui-design.md §层级表:
+ * "ApprovalCard … 强底+缘+rim+泽+近环") and belongs to the ask-card family:
+ * `.gui-ask-card` / `.gui-ask-card-head` in gui-misc.css own its shell, radius
+ * and folding header, because the dock holds approvals, secrets and questions
+ * side by side and three hand-copied shells read as three unrelated widgets.
  *
- * Reading order matches the decision order: identity → evidence → actions.
- * The note sits between the evidence and the actions because it is part of the
- * answer, not part of the question. */
-.gui-approval-card {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 10px 12px;
-	border-radius: var(--radius-lg);
-}
+ * `gui-approval-card` is therefore a MARKER with no layout of its own — the
+ * probe and the fold tests address it, and it must not grow a second shell.
+ * The metal comes from the shared shell; the pulse `BorderBeam` wraps it.
+ *
+ * Reading order inside the shell matches the decision order: identity →
+ * evidence → actions. The note sits between the evidence and the actions
+ * because it is part of the answer, not part of the question. */
 
 /* The approval-mode CHIP shares the `.gui-approval` name with the card for
  * historical reasons; it is a footer control, not an alert, so it keeps its own
@@ -46,26 +44,22 @@
 
 /* Identity: the alert mark, what kind of interruption this is, and the single
  * name it is about. The tool name carries the weight the generic title does
- * not — "需要审批" says nothing the card's presence has not already said. */
-.gui-approval-head {
-	display: flex;
-	align-items: center;
-	gap: 6px;
+ * not — "需要审批" says nothing the card's presence has not already said.
+ *
+ * This block sits where an ask card puts its title, so it takes the title's
+ * share of the header row; the shared `.gui-ask-card-head` still owns the
+ * folding behaviour, cursor and chevron. */
+.gui-approval-id {
+	flex: 1;
 	min-width: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
 }
-
 .gui-approval-icon {
 	color: var(--color-warning);
 	flex-shrink: 0;
 }
-
-.gui-approval-id {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	min-width: 0;
-}
-
 .gui-approval-title {
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);

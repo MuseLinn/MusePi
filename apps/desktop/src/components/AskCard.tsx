@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "../vendor/oc-icons";
+import { FoldHead } from "./DockFold";
 
 /** Enter-submit guard for the ask textareas (ZCode absorption #3): IME
  *  composition must never submit (guest Composer's shouldSubmitOnEnter
@@ -691,53 +692,27 @@ export function AskCard({
 			role="dialog"
 			aria-label={ask.title}
 		>
-			<div
-				className={`gui-ask-card-head${onToggleCollapsed ? " gui-ask-card-head--toggle" : ""}`}
-				onClick={
-					onToggleCollapsed
-						? e => {
-								// Fold/unfold from the header, but never swallow a click on the
-								// controls that live there (the cancel button).
-								if ((e.target as HTMLElement).closest("button")) return;
-								onToggleCollapsed();
-							}
-						: undefined
+			<FoldHead
+				collapsed={collapsed}
+				onToggleCollapsed={onToggleCollapsed}
+				badge={badge}
+				leading={<Icon name="chat-1" className="h-3.5 w-3.5 flex-none opacity-70" />}
+				trailing={
+					<button
+						type="button"
+						className="gui-ask-card-x"
+						aria-label={t("settings.cancel")}
+						title={t("settings.cancel")}
+						onClick={() => answerAndClear(null)}
+					>
+						<Icon name="close" className="h-3 w-3" />
+					</button>
 				}
-				role={onToggleCollapsed ? "button" : undefined}
-				tabIndex={onToggleCollapsed ? 0 : undefined}
-				onKeyDown={
-					onToggleCollapsed
-						? e => {
-								if (e.key === "Enter" || e.key === " ") {
-									e.preventDefault();
-									onToggleCollapsed();
-								}
-							}
-						: undefined
-				}
-				aria-expanded={onToggleCollapsed ? !collapsed : undefined}
 			>
-				<Icon name="chat-1" className="h-3.5 w-3.5 flex-none opacity-70" />
 				<span className="gui-ask-card-title">
 					{isDialog && !isSubmitTab ? (questions[activeTab]?.question ?? ask.title) : ask.title}
 				</span>
-				{badge ? <span className="gui-ask-card-badge">{badge}</span> : null}
-				{onToggleCollapsed ? (
-					<Icon
-						name="arrow-down-s"
-						className={`gui-ask-card-chevron${collapsed ? "" : " gui-ask-card-chevron--open"}`}
-					/>
-				) : null}
-				<button
-					type="button"
-					className="gui-ask-card-x"
-					aria-label={t("settings.cancel")}
-					title={t("settings.cancel")}
-					onClick={() => answerAndClear(null)}
-				>
-					<Icon name="close" className="h-3 w-3" />
-				</button>
-			</div>
+			</FoldHead>
 			{collapsed ? null : isDialog ? (
 				<>
 					{totalTabs > 2 && (

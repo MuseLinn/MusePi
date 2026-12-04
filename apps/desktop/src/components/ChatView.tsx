@@ -122,8 +122,7 @@ import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
 import { Icon } from "../vendor/oc-icons";
 import { AgentAvatar } from "./AgentAvatar";
-import { ApprovalCard } from "./ApprovalCard";
-import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
+import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
@@ -135,6 +134,7 @@ import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestC
 import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
 import { DialogFrame } from "./DialogFrame";
+import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import type { SessionMemoryMode } from "./MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
@@ -144,7 +144,7 @@ import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
 import { SaveImageDialog } from "./SaveImageDialog";
-import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
+import type { SecretAnswer, SecretRequest } from "./SecretCard";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { SessionArtifactPreviewDialog, type SessionArtifactPreviewRequest } from "./SessionArtifactPreviewDialog";
 import type { SessionComposerProps } from "./SessionComposer";
@@ -302,38 +302,6 @@ function clampDockRightWidth(width: number): number {
  * 的带子整块盖在空白头部带上,读成容器上边缘的高亮。
  */
 export const TRANSCRIPT_HEAD_INSET = 52;
-
-/**
- * One waiting question in the composer dock.
- *
- * The dock can hold several at once, so each card carries its own fold state:
- * an unanswered card that the person is not acting on stays folded to a
- * one-line header rather than covering the transcript. Pending cards start
- * open, and folding is only the person's choice — the card itself never hides
- * the controls while expanded.
- */
-function DockedAskCard({
-	ask,
-	index,
-	count,
-	onAnswer,
-}: {
-	ask: AskRequest;
-	index: number;
-	count: number;
-	onAnswer(answer: AskAnswer): void;
-}): ReactNode {
-	const [collapsed, setCollapsed] = useState(false);
-	return (
-		<AskCard
-			ask={ask}
-			onAnswer={onAnswer}
-			collapsed={collapsed}
-			onToggleCollapsed={() => setCollapsed(v => !v)}
-			badge={count > 1 ? `${index + 1} / ${count}` : undefined}
-		/>
-	);
-}
 
 /** 模块级冻结对象:两个 hook 都按引用比较依赖,内联对象会每次渲染重挂。 */
 const TRANSCRIPT_SCROLL_EDGE = { topInset: TRANSCRIPT_HEAD_INSET } as const;
@@ -4642,20 +4610,22 @@ export function ChatView({
 										verifyTranscript={verifyTranscript}
 									/>
 								)}
-								{snap?.approvals.map(a => (
-									<ApprovalCard
-										key={a.requestId}
-										requestId={a.requestId}
-										tool={a.tool}
-										prompt={a.prompt}
+								{snap?.approvals.map((approval, index) => (
+									<DockedApprovalCard
+										key={approval.requestId}
+										approval={approval}
+										index={index}
+										count={snap.approvals.length}
 										onDecide={onDecideApproval}
 										onAllowForSession={onAllowApprovalForSession}
 									/>
 								))}
-								{secretRequests.map(request => (
-									<SecretCard
+								{secretRequests.map((request, index) => (
+									<DockedSecretCard
 										key={request.requestId}
 										request={request}
+										index={index}
+										count={secretRequests.length}
 										onAnswer={answerSecret}
 										onOpenVault={onOpenSettingsSection ? () => onOpenSettingsSection("secrets") : undefined}
 										onSettled={requestId => {

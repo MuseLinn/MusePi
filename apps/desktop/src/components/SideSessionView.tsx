@@ -10,11 +10,11 @@ import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
 import { Icon } from "../vendor/oc-icons";
 import { AgentAvatar } from "./AgentAvatar";
-import { ApprovalCard } from "./ApprovalCard";
-import { type AskAnswer, AskCard, type AskRequest } from "./AskCard";
+import type { AskAnswer, AskRequest } from "./AskCard";
 import { Composer } from "./Composer";
+import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
-import { type SecretAnswer, SecretCard, type SecretRequest } from "./SecretCard";
+import type { SecretAnswer, SecretRequest } from "./SecretCard";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");
@@ -331,23 +331,31 @@ function SideSessionBody({
 
 			{snap.approvals.length > 0 || asks.length > 0 || secretRequests.length > 0 ? (
 				<div className="gui-side-session-approvals">
-					{snap.approvals.map(approval => (
-						<ApprovalCard
+					{snap.approvals.map((approval, index) => (
+						<DockedApprovalCard
 							key={approval.requestId}
-							requestId={approval.requestId}
-							tool={approval.tool}
-							prompt={approval.prompt}
+							approval={approval}
+							index={index}
+							count={snap.approvals.length}
 							onDecide={decide}
 							onAllowForSession={allowForSession}
 						/>
 					))}
-					{asks.map(ask => (
-						<AskCard key={ask.requestId} ask={ask} onAnswer={value => answer(ask, value)} />
+					{asks.map((ask, index) => (
+						<DockedAskCard
+							key={ask.requestId}
+							ask={ask}
+							index={index}
+							count={asks.length}
+							onAnswer={value => answer(ask, value)}
+						/>
 					))}
-					{secretRequests.map(request => (
-						<SecretCard
+					{secretRequests.map((request, index) => (
+						<DockedSecretCard
 							key={request.requestId}
 							request={request}
+							index={index}
+							count={secretRequests.length}
 							onAnswer={answerSecret}
 							onSettled={requestId => {
 								answeredSecretRequestsRef.current.delete(requestId);

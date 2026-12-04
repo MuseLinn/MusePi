@@ -12,8 +12,11 @@ import { type GuiScenario, clickText, countAll, measure, mount, readElement } fr
 
 const SELECTORS = {
 	card: ".gui-secret-card",
-	identity: ".gui-secret-identity",
+	head: ".gui-ask-card-head",
+	title: ".gui-ask-card-title",
 	chip: ".gui-secret-name-chip",
+	chevron: ".gui-ask-card-chevron",
+	badge: ".gui-ask-card-badge",
 	scope: ".gui-secret-scope",
 	scopeLabel: ".gui-secret-scope-label",
 	privacy: ".gui-secret-private-note",
@@ -60,7 +63,9 @@ export default {
 		},
 		expect: {
 			card: CARD_BOUND,
-			identity: { display: "flex" },
+			// The credential name rides the header now (it must survive a fold),
+			// so the chip is measured there, not on a body identity row.
+			chip: { "box.w": { min: 20, max: 200 } },
 			// The scope buttons speak for themselves: no sentence repeats the pick
 			// (verified by the privacyLines count this scenario reports).
 			scope: { display: "grid" },
@@ -135,7 +140,7 @@ export default {
 		},
 		expect: {
 			card: CARD_BOUND,
-			// The site has its own field; the identity line names the entry only.
+			// The header chip names the entry; the site has its own field below.
 			chip: { "box.w": { min: 20, max: 200 } },
 			check: { display: "flex" },
 			scope: { display: "grid" },
@@ -218,6 +223,48 @@ export default {
 			// A narrow column must shrink the card, not squeeze it into a stack.
 			card: { "box.w": { min: 260, max: 330 } },
 			scope: { display: "grid" },
+		},
+	},
+
+	"secret-card-folded": {
+		capture: ".gui-secret-card",
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s7",
+						name: "ACME_TOKEN",
+						purpose: "Read the ticket that reported this failure.",
+						kind: "fill",
+						delivery: "env",
+					}}
+					onAnswer={noop}
+					collapsed
+					onToggleCollapsed={noop}
+					badge="1 / 2"
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			const card = readElement(body.querySelector(".gui-secret-card"));
+			return {
+				elements: measure(body, SELECTORS),
+				cardHeight: card?.box.h ?? null,
+				bodyPresent: body.querySelector(".gui-secret-scope") !== null,
+				actionsPresent: body.querySelector(".gui-ask-summary-actions") !== null,
+			};
+		},
+		expect: {
+			// Folded: header only — title, credential name and queue badge stay
+			// readable; the form and its actions are gone.
+			head: { display: "flex" },
+			title: { display: "block", "box.w": { min: 20 } },
+			chip: { "box.w": { min: 20, max: 200 } },
+			badge: { display: "block" },
+			chevron: { display: "block", "box.w": { min: 10, max: 20 } },
+			bodyPresent: false,
+			actionsPresent: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
