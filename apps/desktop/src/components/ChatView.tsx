@@ -2644,8 +2644,15 @@ export function ChatView({
 			setDaemonTurns(null);
 			return;
 		}
+		// Drop the previous session's index immediately: keeping it while the
+		// new fetch is in flight painted the wrong rail on long sessions.
+		setDaemonTurns(null);
 		let cancelled = false;
-		rpc.request<{ turns: TurnIndexItem[] }>("session.turns", { sessionId: store.sessionId, limit: 200 })
+		const sessionId = store.sessionId;
+		// No `limit`: the daemon returns the full in-memory index. A limit of
+		// 200 silently dropped older turns on long sessions, so the rail looked
+		// empty / incomplete after a switch.
+		rpc.request<{ turns: TurnIndexItem[] }>("session.turns", { sessionId })
 			.then(res => {
 				if (!cancelled) setDaemonTurns(Array.isArray(res?.turns) ? res.turns : null);
 			})
@@ -2657,7 +2664,7 @@ export function ChatView({
 		return () => {
 			cancelled = true;
 		};
-	}, [rpc, store]);
+	}, [rpc, store, store?.sessionId]);
 	const loadedTurns = useMemo(() => buildTurnIndex(snap?.entries ?? []), [snap?.entries]);
 	const railTurns = useMemo(() => {
 		if (!daemonTurns) return loadedTurns;

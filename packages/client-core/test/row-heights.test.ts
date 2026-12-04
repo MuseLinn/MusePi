@@ -70,6 +70,18 @@ describe("estimateRowHeight", () => {
 		mean.set("reply", 300);
 		expect(estimateRowHeight("assistant", 96, mean)).toBe(300);
 	});
+
+	it("prices unmeasured rows from their own kind, not the tall-tail mean", () => {
+		// A frozen global mean from tall assistant replies used to overprice
+		// every short toolResult on the first pass (virt-cost ~112px median
+		// estimate error). Kind buckets keep the guesses local.
+		const mean = new RowHeightMean();
+		for (let i = 0; i < 12; i++) mean.set("a-" + i, 400, "assistant");
+		mean.set("t-0", 60, "toolResult");
+		expect(estimateRowHeight("assistant", 96, mean)).toBe(400);
+		expect(estimateRowHeight("toolResult", 56, mean)).toBe(60);
+	});
+
 });
 
 // Same storage stub the fold-persistence suite uses: the module reads

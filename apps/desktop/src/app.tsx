@@ -3166,7 +3166,10 @@ function AppInner(): ReactNode {
 			// a cold open — show the skeleton only when the wait actually
 			// exceeds the flicker threshold, clear it when the store lands.
 			if (sessionLoadingTimerRef.current !== null) clearTimeout(sessionLoadingTimerRef.current);
-			sessionLoadingTimerRef.current = setTimeout(() => {
+			// Switching away from an open session: show the skeleton immediately so
+			// the previous transcript's scroll does not keep painting under the new
+			// selection. From the welcome page, keep a short flicker threshold.
+			const armLoading = (): void => {
 				setSessionLoading(true);
 				// Elapsed counter for the skeleton: the wait is real work (a
 				// cold history open reactivates on demand), and a live number
@@ -3176,7 +3179,12 @@ function AppInner(): ReactNode {
 					setWaitSeconds(s => s + 1);
 				}, 1_000);
 				sessionLoadingTimerRef.current.unref?.();
-			}, 250);
+			};
+			if (previous !== null && previous.sessionId !== sessionId) {
+				armLoading();
+			} else {
+				sessionLoadingTimerRef.current = setTimeout(armLoading, 250);
+			}
 			setUnreadSessions(prev => {
 				if (!prev.has(sessionId)) return prev;
 				const next = new Set(prev);

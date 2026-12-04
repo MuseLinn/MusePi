@@ -152,6 +152,23 @@ export function entryViewKey(entry: SessionEntry, index: number): string {
 /** Per-kind initial row-height estimates — the virtualizer's pre-measure
  *  guess. Refined per row by measureElement; kept close to reality so the
  *  scrollbar doesn't visibly breathe while scrolling. */
+/** Rough text length for content-aware cold estimates. */
+function entryTextLen(e: SessionEntry): number {
+	const msg = e.type === "message" ? e.message : null;
+	if (!msg || !("content" in msg)) return 0;
+	const content = (msg as { content?: unknown }).content;
+	if (typeof content === "string") return content.length;
+	if (!Array.isArray(content)) return 0;
+	let n = 0;
+	for (const part of content) {
+		if (typeof part === "string") n += part.length;
+		else if (part && typeof part === "object" && "text" in part && typeof (part as { text: unknown }).text === "string") {
+			n += (part as { text: string }).text.length;
+		}
+	}
+	return n;
+}
+
 function estimateEntryHeight(e: SessionEntry | undefined): number {
 	if (!e) return 48;
 	switch (e.type) {
@@ -163,9 +180,12 @@ function estimateEntryHeight(e: SessionEntry | undefined): number {
 			return 40;
 		case "message": {
 			const role = e.message.role;
-			if (role === "user") return 72;
-			if (role === "assistant") return 96;
-			if (role === "toolResult") return 56;
+			const chars = entryTextLen(e);
+			// ~80 chars/line at transcript width, ~20px/line, plus chrome.
+			const fromChars = 40 + Math.ceil(chars / 80) * 20;
+			if (role === "user") return Math.min(220, Math.max(72, fromChars));
+			if (role === "assistant") return Math.min(900, Math.max(96, fromChars));
+			if (role === "toolResult") return Math.min(480, Math.max(56, fromChars));
 			if (role === "bashExecution") return 40;
 			return 48;
 		}
@@ -2416,7 +2436,21 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const kind = entry?.type === "message" ? entry.message.role : (entry?.type ?? "unknown");
 			return estimateRowHeight(kind, estimateEntryHeight(entry), rowMeanRef.current);
 		},
-		overscan: 8,
+		// Distance-based overscan (参考实现 uses a pixel budget, not a row
+		// count): a fixed 8 rows is 264px over summary lines and 1600px over
+		// long replies. Convert a ~1×viewport budget through the running mean,
+		// capped so a tiny mean cannot mount dozens of rows per side (virt-cost
+		// showed uncapped 1.5×viewport raising median frame from 17ms to 23ms).
+		overscan: Math.min(
+			12,
+			Math.max(
+				6,
+				Math.ceil(
+					Math.max(280, (scrollerEl?.clientHeight ?? 600)) /
+						Math.max(48, rowMeanRef.current.average(80)),
+				),
+			),
+		),
 	});
 	virtualizerRef.current = virtualizer;
 	// Measure-drift compensation, conditionally gated (scroll-anchor.ts): a fold or a
@@ -2461,11 +2495,23 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const key = virtualizer.options.getItemKey(index);
 			// Feed the mean from REAL measurements only: this is the value that
 			// prices every row the reader has not reached yet.
-			rowMeanRef.current.set(String(key), el.offsetHeight);
+			{
+				const row = renderRows[index];
+				const entry = row?.kind === "entry" ? entries[row.entryIdx] : undefined;
+				const kind =
+					row?.kind === "fold"
+						? "fold"
+						: row?.kind === "run"
+							? "run"
+							: entry?.type === "message"
+								? entry.message.role
+								: (entry?.type ?? "unknown");
+				rowMeanRef.current.set(String(key), el.offsetHeight, kind);
+			}
 			if (virtualizer.itemSizeCache.has(key)) return;
 			virtualizer.resizeItem(index, el.offsetHeight);
 		},
-		[virtualizer],
+		[virtualizer, renderRows, entries],
 	);
 	const virtualItems = virtualizer.getVirtualItems();
 	// Test/SSR fallback: without a measurable scroller (happy-dom, SSR) the

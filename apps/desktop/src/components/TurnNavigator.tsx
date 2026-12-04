@@ -277,12 +277,17 @@ export function TurnNavigator({
 		// happened to be mounted, which is how the highlight drifted. The turn
 		// index carries absolute entry offsets, so the reading position can be
 		// mapped without any DOM at all.
-		if (!sawMarker || index === turns.length - 1) {
+		if (!sawMarker) {
+			// No mounted marker at all (virtualized / placeholder window): the
+			// offset map is the only authority, not "latest unless smaller".
+			const byOffset = activeTurnByOffset(root, turnsData?.turns ?? [], turns.length);
+			if (byOffset !== null) index = byOffset;
+		} else if (index === turns.length - 1) {
 			const byOffset = activeTurnByOffset(root, turnsData?.turns ?? [], turns.length);
 			if (byOffset !== null && byOffset < index) index = byOffset;
 		}
 		setActive(index);
-	}, [activeTurnIndex, nodeTurns, rootRef, tsToIndex, turns.length]);
+	}, [activeTurnIndex, nodeTurns, rootRef, tsToIndex, turns.length, turnsData]);
 
 	useEffect(() => {
 		computeActive();

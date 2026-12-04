@@ -7,18 +7,13 @@
  * content below it, so on the first pass through a long transcript a flat guess
  * produces one correction per row.
  *
- * KiroCrew measured exactly this (`HeightCache.averageHeight`): pricing
- * unmeasured rows from the RUNNING MEAN of what has been measured beat a flat
- * per-kind constant — the flat guess was ~5x too small on their transcripts, so
- * the accumulating correction dwarfed a mean that ran ~17% high. The same
- * reasoning applies here, where a 33px summary row sits next to a reply
- * hundreds of px tall: one constant cannot describe both, but their mean is a
- * reasonable bet for a row nobody has looked at yet.
- *
- * So: per-kind guesses stay as the cold-start value and as a lower bound on
- * nonsense, and once real measurements exist they take over. The kind guess
- * still wins for rows whose kind is reliably small (boundaries, dividers), where
- * the mean would be wildly wrong in the other direction.
+ * A single running mean (as in the 参考实现 HeightCache.averageHeight) beat a
+ * flat per-kind constant when every row was roughly the same shape. Here a 33px
+ * summary sits next to a reply hundreds of px tall: a mean frozen from the tall
+ * tail then overprices every short tool row on the first pass (virt-cost measured
+ * tr-entry median error ~112px). So: per-kind means price unmeasured siblings,
+ * structural kinds keep their own constant, and a row we have measured before is
+ * always priced by its real height.
  */
 
 /** Kinds whose height is structural, not content-driven: a divider is a
@@ -47,6 +42,14 @@ const MIN_MEAN_PX = 24;
 const WARMUP_SAMPLES = 12;
 const MAX_MEAN_PX = 4000;
 
+interface KindBucket {
+	sum: number;
+	count: number;
+	frozen: number | null;
+	/** Heights by key inside this kind, so a re-measure can replace cleanly. */
+	heights: Map<string, number>;
+}
+
 /**
  * The running mean of measured heights, maintained incrementally.
  *
@@ -58,18 +61,55 @@ export class RowHeightMean {
 	private sum = 0;
 	private count = 0;
 	private readonly heights = new Map<string, number>();
-	/** Set once the warm-up completes; from then on the price never moves. */
+	/** Set once the warm-up completes; from then on the global price never moves. */
 	private frozen: number | null = null;
+	private readonly kindBuckets = new Map<string, KindBucket>();
+	private readonly keyKind = new Map<string, string>();
 
 	/** Record a measured height. Re-measuring the same row replaces its
-	 *  contribution instead of adding a second one. */
-	set(key: string, height: number): void {
+	 *  contribution instead of adding a second one. Pass `kind` when known so
+	 *  unmeasured siblings of that kind get a local price. */
+	set(key: string, height: number, kind?: string): void {
 		if (!Number.isFinite(height) || height < 0) return;
 		const previous = this.heights.get(key);
 		if (previous !== undefined) this.sum -= previous;
 		else this.count += 1;
 		this.heights.set(key, height);
 		this.sum += height;
+
+		if (kind !== undefined && kind !== "") {
+			const prevKind = this.keyKind.get(key);
+			if (prevKind !== undefined && prevKind !== kind) this.removeFromKind(prevKind, key);
+			this.writeKind(kind, key, height);
+			this.keyKind.set(key, kind);
+		}
+	}
+
+	private removeFromKind(kind: string, key: string): void {
+		const bucket = this.kindBuckets.get(kind);
+		if (bucket === undefined) return;
+		const old = bucket.heights.get(key);
+		if (old === undefined) return;
+		bucket.sum -= old;
+		bucket.count -= 1;
+		bucket.heights.delete(key);
+		bucket.frozen = null;
+		if (bucket.count <= 0) this.kindBuckets.delete(kind);
+	}
+
+	private writeKind(kind: string, key: string, height: number): void {
+		let bucket = this.kindBuckets.get(kind);
+		if (bucket === undefined) {
+			bucket = { sum: 0, count: 0, frozen: null, heights: new Map() };
+			this.kindBuckets.set(kind, bucket);
+		}
+		const previous = bucket.heights.get(key);
+		if (previous !== undefined) bucket.sum -= previous;
+		else bucket.count += 1;
+		bucket.heights.set(key, height);
+		bucket.sum += height;
+		// A replacement during warm-up must recompute the freeze candidate.
+		if (bucket.count < WARMUP_SAMPLES) bucket.frozen = null;
 	}
 
 	/** Mark a row as no longer describing its siblings: it stays measurable
@@ -82,6 +122,11 @@ export class RowHeightMean {
 		this.sum -= height;
 		this.count -= 1;
 		this.heights.delete(key);
+		const kind = this.keyKind.get(key);
+		if (kind !== undefined) {
+			this.removeFromKind(kind, key);
+			this.keyKind.delete(key);
+		}
 	}
 
 	/**
@@ -101,6 +146,25 @@ export class RowHeightMean {
 		if (settled !== null) return settled;
 		if (this.count <= 0) return fallback;
 		return Math.min(Math.max(this.sum / this.count, MIN_MEAN_PX), MAX_MEAN_PX);
+	}
+
+	/**
+	 * Kind-local guess for an unmeasured content row. Falls back to the global
+	 * mean (then the kind constant) when this kind has no samples yet — a warm
+	 * revisit still helps before the first measurement of that kind lands.
+	 */
+	averageFor(kind: string, fallback: number): number {
+		const bucket = this.kindBuckets.get(kind);
+		if (bucket !== undefined && bucket.count > 0) {
+			if (bucket.frozen !== null) return bucket.frozen;
+			const avg = Math.min(Math.max(bucket.sum / bucket.count, MIN_MEAN_PX), MAX_MEAN_PX);
+			if (bucket.count >= WARMUP_SAMPLES) {
+				bucket.frozen = avg;
+				return avg;
+			}
+			return avg;
+		}
+		return this.average(fallback);
 	}
 
 	/** The frozen price, once enough measurements exist to trust it. */
@@ -174,7 +238,10 @@ export function writeRowHeights(sessionKey: string, mean: RowHeightMean): void {
 		// Keep the NEWEST measurements: they describe the rows the reader last
 		// looked at, which are the ones a reopen lands near.
 		const capped = entries.slice(-HEIGHT_MAX_KEYS);
-		localStorage.setItem(`${HEIGHT_STORAGE_PREFIX}${sessionKey}`, JSON.stringify(Object.fromEntries(capped)));
+		localStorage.setItem(
+			`${HEIGHT_STORAGE_PREFIX}${sessionKey}`,
+			JSON.stringify(Object.fromEntries(capped)),
+		);
 	} catch {
 		// Storage full or blocked: the in-memory mean still drives this render.
 	}
@@ -183,12 +250,12 @@ export function writeRowHeights(sessionKey: string, mean: RowHeightMean): void {
 /**
  * Estimate for a row that has no measurement yet.
  *
- * `mean` is consulted first for content rows, because it reflects THIS
- * transcript; the per-kind constant is the cold-start value, i.e. what the mean
- * falls back to before anything has been measured.
+ * `mean` is consulted per-kind for content rows, because a single global mean
+ * from the tall tail cannot describe short tool rows; the per-kind constant is
+ * the cold-start value when neither that kind nor the global mean has samples.
  */
 export function estimateRowHeight(kind: string, kindFallback: number, mean: RowHeightMean): number {
 	const structural = STRUCTURAL[kind];
 	if (structural !== undefined) return structural;
-	return mean.average(kindFallback);
+	return mean.averageFor(kind, kindFallback);
 }
