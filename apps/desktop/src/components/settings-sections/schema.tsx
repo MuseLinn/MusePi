@@ -53,18 +53,21 @@ export function SchemaTabSection({
 			.then(async res => {
 				if (!alive) return;
 				const all = (res[tabs[0] ?? ""] ?? []) as SchemaItem[];
-				// `groups`/`excludeGroups` name a schema `ui.group` id and the
-				// comparison is exact, so a misspelling ("images" for "Images")
-				// matched nothing: the group rendered empty on one page while its
-				// rows leaked into the other. A name no row declares is a
-				// call-site mistake — reported, never silently empty.
+				// `groups` names a schema `ui.group` id and the comparison is
+				// exact, so a misspelling ("images" for "Images") matched nothing
+				// and the section rendered empty while its rows leaked into the
+				// other one. A name no row declares is a call-site mistake —
+				// reported, never silently empty.
 				//
-				// Only meaningful once rows arrive: an older daemon (or a tab whose
-				// plugin unit is unloaded) answers with nothing, and "no rows" there
-				// says nothing about the filter name.
-				const declared = new Set(all.map(i => i.ui?.group).filter((group): group is string => !!group));
-				if (all.length > 0) {
-					for (const name of [...(groups ?? []), ...(excludeGroups ?? [])]) {
+				// Only the INCLUDE filter is checked, and only once rows arrive.
+				// `excludeGroups` legitimately names a group another tab owns
+				// (the interaction page excludes "Speech", which the voice tab
+				// declares), so absence there is the expected case; and an older
+				// daemon (or an unloaded plugin unit) answering with nothing says
+				// nothing about a filter name.
+				if (groups && all.length > 0) {
+					const declared = new Set(all.map(i => i.ui?.group).filter((group): group is string => !!group));
+					for (const name of groups) {
 						if (declared.has(name)) continue;
 						throw new Error(
 							`SchemaTabSection: group "${name}" is not declared by any ${tabs.join(", ")} setting (declared: ${[...declared].join(", ")})`,

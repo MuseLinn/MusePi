@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { SchemaTabSection } from "../src/components/settings-sections/schema";
 import AppearanceSettingsPage from "../src/plugins/ui-settings-appearance/page";
 
 interface FakeRow {
@@ -125,5 +126,47 @@ describe("appearance page group split", () => {
 		// The page's own include filter asks for "Images"; the row declares
 		// "images", so the filter names a group no row carries.
 		expect(scope.textContent ?? "").toContain("is not declared by any appearance setting");
+	});
+
+	it("renders a section whose exclude filter names another tab's group", async () => {
+		// `excludeGroups` may legitimately name a group the requested tab does
+		// not declare: the interaction page excludes "Speech", which the voice
+		// tab owns. Validation covers the include filter only — checking the
+		// exclude list against this tab's rows threw and took out the page.
+		setLocale("en-US");
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "settings.schema") {
+					return {
+						interaction: [
+							{
+								key: "interaction.keep",
+								type: "boolean",
+								default: true,
+								ui: { tab: "interaction", group: "Notifications", label: "Completion Notification" },
+							},
+						],
+					};
+				}
+				return {};
+			},
+		};
+		const el = document.createElement("div");
+		document.body.appendChild(el);
+		root = createRoot(el);
+		act(() => {
+			root?.render(
+				<SchemaTabSection
+					rpc={rpc as never}
+					tabs={["interaction"]}
+					excludeGroups={["Speech", "Approvals", "Language"]}
+				/>,
+			);
+		});
+		host = el;
+		await act(async () => {});
+
+		expect(el.textContent ?? "").not.toContain("is not declared by any");
+		expect(el.querySelector('[data-setting-key="interaction.keep"]') !== null).toBe(true);
 	});
 });
