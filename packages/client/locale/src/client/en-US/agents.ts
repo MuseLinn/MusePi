@@ -81,6 +81,8 @@ export const agents = {
 	"agents.botsFieldModel": "Model",
 	"agents.botsModelPlaceholder": "Default model",
 	"agents.botsModelHint": "Runs on this model; choose Follow the default to use the global one.",
+	"agents.botOpeningSkipped": "It could not start the chat yet — pick a model in the right panel, or just type to begin.",
+	"agents.botOpeningFailed": "The opening did not send ({reason}). Pick a model and try again, or just type to begin.",
 	"agents.botsModelInherit": "Follow the default",
 	"agents.botsModelSearch": "Search models…",
 	"agents.botsModelEmpty": "No matching models",

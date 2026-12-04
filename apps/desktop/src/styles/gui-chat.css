@@ -9007,3 +9007,25 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 .gui-transcript .tr-root[data-show-thinking="false"] .tr-think {
 	display: none;
 }
+
+
+/* Bot capsule waits for the configured face — no global-preset flash. */
+.gui-agent-avatar--pending {
+	display: inline-block;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+}
+
+.gui-bot-opening-hint {
+	margin: 0 auto 12px;
+	max-width: 28rem;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--color-warning, #c9a227) 16%, var(--color-surface));
+	color: var(--color-text);
+	font-size: 13px;
+	line-height: 1.4;
+	text-align: center;
+}

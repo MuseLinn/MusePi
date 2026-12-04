@@ -43,6 +43,8 @@ export const sessionCreate = {
 const agentRoleSchema = Type.Object({
 	id: Type.String({ minLength: 1 }),
 	name: Type.Optional(Type.String()),
+	/** Bot (or room) id when the seat belongs to one — surfaces address it. */
+	ownerId: Type.Optional(Type.String({ minLength: 1 })),
 });
 
 /** Host-owned read state of one session (`sessionStatus.list` / the read-reason

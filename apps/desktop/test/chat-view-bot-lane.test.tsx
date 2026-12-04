@@ -63,20 +63,32 @@ function entriesWith(resultIsError: boolean): SessionEntry[] {
 async function render(
 	role: { id: string; name?: string; ownerId?: string },
 	resultIsError = false,
-	opts: { withMessages?: boolean } = {},
-): Promise<string> {
+	opts: { withMessages?: boolean; avatar?: string; opening?: { ok: true; started: boolean } | "throw" } = {},
+): Promise<{ html: string; openingCalls: Array<Record<string, unknown>> }> {
+	const openingCalls: Array<Record<string, unknown>> = [];
 	const rpc = {
-		request: async (method: string) => {
+		request: async (method: string, params?: Record<string, unknown>) => {
 			if (method.startsWith("models.list")) return [];
-			if (method === "session.list") return [{ id: "session-1", agentRole: role }];
+			if (method === "session.list")
+				return [
+					{
+						id: "session-1",
+						agentRole: role,
+						owner: role.ownerId ? { kind: "bot", id: role.ownerId } : undefined,
+					},
+				];
 			if (method === "bot.get")
 				return {
 					id: role.ownerId ?? "kimi",
 					name: role.name ?? "Kimi",
-					avatar: "punk:notes",
+					avatar: opts.avatar ?? "punk:notes",
 					color: "#4f7cff",
 				};
-			if (method === "bot.opening") return { ok: true, started: false };
+			if (method === "bot.opening") {
+				openingCalls.push(params ?? {});
+				if (opts.opening === "throw") throw new Error("no model");
+				return opts.opening ?? { ok: true, started: false };
+			}
 			if (method === "settings.get") return {};
 			return {};
 		},
@@ -117,20 +129,20 @@ async function render(
 	await act(async () => root.unmount());
 	host.remove();
 	store.dispose();
-	return html;
+	return { html, openingCalls };
 }
 
 describe("ChatView lane", () => {
 	it("keeps the workbench lane's tool card", async () => {
-		expect(await render({ id: "coder" })).toContain(TOOL_NAME);
+		expect((await render({ id: "coder" })).html).toContain(TOOL_NAME);
 	});
 
 	it("keeps a bot session's tool card out of the conversation", async () => {
-		expect(await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).not.toContain(TOOL_NAME);
+		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain(TOOL_NAME);
 	});
 
 	it("still shows a bot session's failed tool call", async () => {
-		expect(await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, true)).toContain(TOOL_NAME);
+		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, true)).html).toContain(TOOL_NAME);
 	});
 });
 
@@ -144,7 +156,7 @@ describe("ChatView lane", () => {
  */
 describe("a bot chat's identity chrome", () => {
 	it("tags the capsule as the bot lane, named after the bot", async () => {
-		const html = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		const { html } = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
 		expect(html).toContain('data-agent-role="bot"');
 		expect(html).toContain("Kimi");
 		// The workbench lane's name would mean the role never arrived.
@@ -154,15 +166,47 @@ describe("a bot chat's identity chrome", () => {
 		expect(html).toContain('data-bot-face="punk"');
 	});
 
+	it("draws a pet/companion body on the capsule, not a generic pink face", async () => {
+		// The screenshot regression: sidebar and pane showed the fruit body while
+		// the capsule kept the app-wide preset. Assert the configured family AND
+		// style reach the capsule hooks.
+		const { html } = await render(
+			{ id: "bot", name: "Bot123", ownerId: "bot123" },
+			false,
+			{ avatar: "pet/heart" },
+		);
+		expect(html).toContain('data-bot-face="pet"');
+		expect(html).toContain('data-bot-face-style="heart"');
+	});
+
 	it("wires the ownerId into the bot's own first-run intro", async () => {
 		// An empty bot conversation carries the identity's setup block, keyed by
 		// the BOT id — the contract `readAgentRole` used to drop.
 		const empty = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, { withMessages: false });
-		expect(empty).toContain('data-bot-intro="kimi"');
+		expect(empty.html).toContain('data-bot-intro="kimi"');
+	});
+
+	it("fires bot.opening on an empty bot chat and surfaces a skipped opening", async () => {
+		const empty = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			withMessages: false,
+			opening: { ok: true, started: false },
+		});
+		expect(empty.openingCalls.length).toBeGreaterThan(0);
+		expect(empty.openingCalls[0]).toMatchObject({ id: "kimi", sessionId: "session-1" });
+		expect(empty.html).toContain("data-bot-opening-hint");
+	});
+
+	it("does not swallow a failed opening permanently", async () => {
+		const empty = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, {
+			withMessages: false,
+			opening: "throw",
+		});
+		expect(empty.openingCalls.length).toBeGreaterThan(0);
+		expect(empty.html).toContain("data-bot-opening-hint");
 	});
 
 	it("does not put the bot intro on a workbench session", async () => {
 		const coder = await render({ id: "coder" }, false, { withMessages: false });
-		expect(coder).not.toContain("data-bot-intro");
+		expect(coder.html).not.toContain("data-bot-intro");
 	});
 });

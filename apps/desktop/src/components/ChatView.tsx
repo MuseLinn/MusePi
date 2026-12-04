@@ -1046,7 +1046,34 @@ export function ChatView({
 	/** The room this session is a timeline for, or null. Read here (not near its
 	 *  first render use) so the send path above can route through `group.send`. */
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
-	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? null) : null;
+	const [recoveredBotId, setRecoveredBotId] = useState<string | null>(null);
+	useEffect(() => {
+		if (agentRole.id !== "bot" || agentRole.ownerId || !rpc || !store?.sessionId) {
+			setRecoveredBotId(null);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<Array<{ owner?: { kind?: string; id?: string }; agentRole?: { ownerId?: string } }> | null>(
+				"session.list",
+				{ sessionId: store.sessionId },
+			)
+			.then(rows => {
+				if (!alive) return;
+				const row = rows?.[0];
+				const fromRole = row?.agentRole?.ownerId;
+				const fromOwner = row?.owner?.kind === "bot" ? row.owner.id : undefined;
+				setRecoveredBotId(fromRole || fromOwner || null);
+			})
+			.catch(() => {
+				if (alive) setRecoveredBotId(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
+	const sessionBotId =
+		agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
 	// The capsule's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot capsule's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
@@ -3435,25 +3462,61 @@ export function ChatView({
 				: null,
 		[sessionBot],
 	);
+	/** Spoken (non-synthetic) user/assistant turns — the same gate the daemon
+	 *  uses for `sessionIsFresh`. System / custom entries must not block the
+	 *  opening kickoff or hide BotIntro on a brand-new bot chat. */
+	const hasSpokenBotMessages = useMemo(() => {
+		for (const entry of snap?.entries ?? []) {
+			if (entry.type !== "message") continue;
+			const role = entry.message?.role;
+			if (role !== "user" && role !== "assistant") continue;
+			if (entry.message?.synthetic === true) continue;
+			return true;
+		}
+		return false;
+	}, [snap?.entries]);
 	const openingFiredFor = useRef<string | null>(null);
+	const [openingHint, setOpeningHint] = useState<string | null>(null);
 	useEffect(() => {
 		if (!rpc || !sessionBotId || !store?.sessionId) return;
 		if (agentRole.id !== "bot") return;
-		// Only an empty transcript gets an opening: a resumed chat must not
-		// greet again. visibleEntries is the same gate BotIntro uses.
-		if ((snap?.entries?.length ?? 0) > 0) return;
+		// Only a never-spoken transcript gets an opening: a resumed chat must
+		// not greet again. Match the daemon's freshness rule, not raw entry count.
+		if (hasSpokenBotMessages) {
+			setOpeningHint(null);
+			return;
+		}
 		if (openingFiredFor.current === store.sessionId) return;
-		openingFiredFor.current = store.sessionId;
+		const sessionId = store.sessionId;
+		openingFiredFor.current = sessionId;
+		setOpeningHint(null);
 		void rpc
 			.request<{ ok: true; started: boolean }>("bot.opening", {
 				id: sessionBotId,
-				sessionId: store.sessionId,
+				sessionId,
 			})
-			.catch(() => {
-				// Opening is best-effort: a missing model or older daemon must
-				// not block the chat. The person can still type.
+			.then(result => {
+				if (result?.started) {
+					setOpeningHint(null);
+					return;
+				}
+				// started:false — model missing, older host, or the session was
+				// not fresh after all. Leave a visible hint so the chat is not a
+				// blank composer with no guidance.
+				setOpeningHint(t("agents.botOpeningSkipped"));
+			})
+			.catch((error: unknown) => {
+				// Allow a later retry if the first attempt failed (daemon restart,
+				// model not ready yet). A swallowed permanent mark left the chat
+				// blank forever.
+				if (openingFiredFor.current === sessionId) openingFiredFor.current = null;
+				setOpeningHint(
+					t("agents.botOpeningFailed", {
+						reason: error instanceof Error ? error.message : String(error),
+					}),
+				);
 			});
-	}, [rpc, sessionBotId, store?.sessionId, agentRole.id, snap?.entries?.length]);
+	}, [rpc, sessionBotId, store?.sessionId, agentRole.id, hasSpokenBotMessages]);
 	// Opening a bot chat should land on its identity pane, not the
 	// workbench inspector that used to occupy this column. Remembered
 	// per session so a later tab switch inside the same chat is left alone.
@@ -3907,16 +3970,28 @@ export function ChatView({
 																	onOpenBot={botId => void openBotChat(botId)}
 																/>
 															) : (
-																<span data-bot-face={sessionFace?.preset ?? ""}>
-																	<AgentAvatar
-																		state={orb}
-																		size={28}
-																		signals={agentSignals}
-																		seed={sessionFace?.seed ?? store.sessionId}
-																		preset={sessionFace?.preset}
-																		style={sessionFace?.style}
-																		tint={sessionBot?.color}
-																	/>
+																<span
+																	data-bot-face={sessionFace?.preset ?? ""}
+																	data-bot-face-style={sessionFace?.style ?? ""}
+																>
+																	{/* A bot lane waits for the identity before drawing: seeding
+																	 *  on the session id (or the app-wide preset) while
+																	 *  `bot.get` is in flight painted a pink generic face
+																	 *  that disagreed with the pane's configured look. */}
+																	{agentRole.id === "bot" && !sessionFace ? (
+																		<span className="gui-agent-avatar gui-agent-avatar--pending" aria-hidden="true" />
+																	) : (
+																		<AgentAvatar
+																			key={sessionBot ? `${sessionBot.id}:${sessionBot.avatar ?? ""}` : store.sessionId}
+																			state={orb}
+																			size={28}
+																			signals={agentSignals}
+																			seed={sessionFace?.seed ?? (agentRole.id === "bot" ? sessionBotId ?? undefined : store.sessionId)}
+																			preset={sessionFace?.preset}
+																			style={sessionFace?.style}
+																			tint={sessionBot?.color}
+																		/>
+																	)}
 																</span>
 															))}
 													</span>
@@ -4155,20 +4230,27 @@ export function ChatView({
 																	 * note. Absent for every other lane and once
 																	 * the conversation has anything in it. */
 																	emptySlot={
-																		agentRole.id === "bot" && agentRole.ownerId ? (
-																			<BotIntro
-																				rpc={rpc}
-																				bot={{
-																					botId: agentRole.ownerId,
-																					name:
-																						sessionBot?.name ??
-																						agentRole.name ??
-																						t("general.agentRoleBot"),
-																					avatar: sessionBot?.avatar,
-																					color: sessionBot?.color,
-																				}}
-																				hasMessages={visibleEntries.length > 0}
-																			/>
+																		agentRole.id === "bot" && sessionBotId ? (
+																			<>
+																				{openingHint ? (
+																					<div className="gui-bot-opening-hint" data-bot-opening-hint="">
+																						{openingHint}
+																					</div>
+																				) : null}
+																				<BotIntro
+																					rpc={rpc}
+																					bot={{
+																						botId: sessionBotId,
+																						name:
+																							sessionBot?.name ??
+																							agentRole.name ??
+																							t("general.agentRoleBot"),
+																						avatar: sessionBot?.avatar,
+																						color: sessionBot?.color,
+																					}}
+																					hasMessages={hasSpokenBotMessages}
+																				/>
+																			</>
 																		) : undefined
 																	}
 																	jumpRequest={jumpRequest}

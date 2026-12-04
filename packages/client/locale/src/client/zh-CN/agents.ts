@@ -78,6 +78,8 @@ export const agents = {
 	"agents.botsFieldModel": "模型",
 	"agents.botsModelPlaceholder": "默认模型",
 	"agents.botsModelHint": "它固定跑在这个模型上；选「跟随默认」则用全局默认。",
+	"agents.botOpeningSkipped": "还不能主动开场：先在右侧面板选好模型，或直接打字开始。",
+	"agents.botOpeningFailed": "开场没发出去（{reason}）。选好模型后再试，或直接打字开始。",
 	"agents.botsModelInherit": "跟随默认",
 	"agents.botsModelSearch": "搜索模型…",
 	"agents.botsModelEmpty": "没有匹配的模型",
