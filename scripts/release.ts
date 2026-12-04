@@ -314,12 +314,25 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 	}
 	console.log();
 
-	// Update @musepi/* catalog entries in root package.json
+	// Update catalog entries that belong to this family. A blanket
+	// `@musepi/*` rewrite would also move other lines that happen to share
+	// the catalog (the TUI renderer is one: it is excluded from product
+	// and has its own tag prefix), and bun install then fails looking for
+	// a version that package does not have.
 	console.log("Updating root catalog versions...");
+	const familyNames = new Set<string>();
+	for (const pkgPath of familyTargets) {
+		const pkgJson = await Bun.file(pkgPath).json();
+		if (typeof pkgJson.name === "string") familyNames.add(pkgJson.name);
+	}
 	let rootPkgRaw = await Bun.file("package.json").text();
-	rootPkgRaw = rootPkgRaw.replace(/("@musepi\/[^"]+":\s*)"[^"]+"/g, `$1"${version}"`);
+	rootPkgRaw = rootPkgRaw.replace(/("@musepi\/[^"]+":\s*)"[^"]+"/g, (match, prefix: string) => {
+		const name = prefix.match(/"(@musepi\/[^"]+)":/)?.[1];
+		if (name !== undefined && familyNames.has(name)) return `${prefix}"${version}"`;
+		return match;
+	});
 	await Bun.write("package.json", rootPkgRaw);
-	console.log("  Updated root catalog @musepi/* entries");
+	console.log("  Updated root catalog entries in this family");
 
 	// Steps 3–4 write surfaces that belong to particular lines. A release syncs
 	// only its own family's surfaces: the terminal renderer shipping a patch must
