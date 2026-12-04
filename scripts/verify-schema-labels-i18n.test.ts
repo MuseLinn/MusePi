@@ -85,7 +85,7 @@ describe("schema-labels i18n gate", () => {
 		// The exact failure that shipped: Chinese added to the TUI dictionary
 		// only, so the desktop rendered English. Removing a key from ONE side
 		// must make the check fail for that dictionary.
-		const zh = path.join(ROOT, "packages/client-core/src/i18n/zh-CN/settings.ts");
+		const zh = path.join(ROOT, "packages/client/locale/src/client/zh-CN/settings.ts");
 		const original = readFileSync(zh, "utf8");
 		const line = '\t"Running Turn Detail": "运行中回合显示多少",\n';
 		expect(original).toContain(line);
@@ -93,8 +93,32 @@ describe("schema-labels i18n gate", () => {
 			writeFileSync(zh, original.replace(line, ""));
 			const { code, out } = run();
 			expect(code).toBe(1);
-			expect(out).toContain("client-core (GUI)");
+			expect(out).toContain("client-locale (GUI)");
 			expect(out).toContain("Running Turn Detail");
+		} finally {
+			writeFileSync(zh, original);
+		}
+	});
+
+	it("reads a single-quoted key, so its translation is not debt forever", () => {
+		// A key carrying a quotation mark can only be written with single
+		// quotes. The reader used to accept double quotes alone, so every such
+		// entry read as untranslated on each run — the debt never shrank and a
+		// second copy looked like the fix.
+		const zh = path.join(ROOT, "packages/coding-agent/src/i18n/zh-CN/settings.ts");
+		const original = readFileSync(zh, "utf8");
+		const key = 'Isolation backend for subagents. "auto" lets the native PAL';
+		expect(original).toContain(`\t'${key}`);
+		try {
+			// Drop the zh entry only. A reader that sees the entry must report
+			// the string as NEW debt; one that cannot see it stays green either
+			// way, which is the bug.
+			const start = original.indexOf(`\t'${key}`);
+			const end = original.indexOf("',\n", start) + 3;
+			writeFileSync(zh, original.slice(0, start) + original.slice(end));
+			const { code, out } = run();
+			expect(code).toBe(1);
+			expect(out).toContain("Isolation backend for subagents");
 		} finally {
 			writeFileSync(zh, original);
 		}

@@ -1,5 +1,5 @@
 # Consistency record for i18n.md / i18n.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/i18n
-i18n.md: 1fbd702f3e443091e9971353fa5d348c19214079
-i18n.zh-CN.md: 890e014cc5e4021a71022db553dd4c71bf42b00c
+i18n.md: ef5c413fee191141f652f805430f1dda9004a2de
+i18n.zh-CN.md: 43cd870c465a5efa8b4b86e9243850cff9e62f91

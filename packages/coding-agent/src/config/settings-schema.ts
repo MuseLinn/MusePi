@@ -597,15 +597,19 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 	"chat.messageLayout": {
-		type: "string",
+		type: "enum",
+		values: ["bubble", "flat"] as const,
 		default: "bubble",
-		enum: ["bubble", "flat"],
 		ui: {
 			tab: "appearance",
 			group: "Messages",
 			label: "Message layout",
 			description:
 				"Bubble puts each message in a rounded surface; flat runs it edge to edge in the column. A bot or room conversation starts on bubble, where several voices need their own shape.",
+			options: [
+				{ value: "bubble", label: "Bubble" },
+				{ value: "flat", label: "Flat" },
+			],
 		},
 	},
 	"chat.bubbleWidth": {
@@ -1185,12 +1189,8 @@ export const SETTINGS_SCHEMA = {
 	// Terminal backend seam: explicit provider overrides the default auto-fallback.
 	"terminal.provider": {
 		type: "enum",
+		values: ["auto", "bun-pty", "node-pty"] as const,
 		default: "auto",
-		options: [
-			{ value: "auto", label: "Auto (bun-pty → node-pty fallback)" },
-			{ value: "bun-pty", label: "Bun pty (native, lowest latency)" },
-			{ value: "node-pty", label: "Node pty (bridge process, more portable)" },
-		],
 		ui: {
 			tab: "appearance",
 			tuiOnly: true,
@@ -1198,6 +1198,11 @@ export const SETTINGS_SCHEMA = {
 			label: "Terminal Provider",
 			description:
 				"Explicit terminal backend selection. 'auto' falls back to node-pty on bun-pty failure; 'bun-pty' or 'node-pty' fail loud on unsupported platforms.",
+			options: [
+				{ value: "auto", label: "Auto (bun-pty → node-pty fallback)" },
+				{ value: "bun-pty", label: "Bun pty (native, lowest latency)" },
+				{ value: "node-pty", label: "Node pty (bridge process, more portable)" },
+			],
 		},
 	},
 
@@ -2882,14 +2887,18 @@ export const SETTINGS_SCHEMA = {
 	},
 
 	"dictation.globalTrigger": {
-		type: "string",
-		enum: ["toggle", "hold"],
+		type: "enum",
+		values: ["toggle", "hold"] as const,
 		default: "toggle",
 		ui: {
 			tab: "voice",
 			group: "Speech",
 			label: "Global dictation trigger",
 			description: "Press the shortcut twice to start/stop, or hold it while speaking (Windows)",
+			options: [
+				{ value: "toggle", label: "Press twice to toggle" },
+				{ value: "hold", label: "Hold while speaking" },
+			],
 		},
 	},
 

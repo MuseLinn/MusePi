@@ -7413,6 +7413,70 @@ export const settings = {
 	"Summary Model": "摘要模型",
 	"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id":
 		"留空则依次尝试 @smol、@tiny，最后用会话自己的模型。可以填角色别名（@smol）或 provider/model-id",
+
+	// ── Settings group headings (schema ui.group ids, rendered through t()) ──
+	Theme: "主题",
+	Messages: "消息",
+	Composer: "输入框",
+	Display: "显示",
+	Images: "图片",
+	Terminal: "终端",
+	Thinking: "思考",
+	Sampling: "采样",
+	Agent: "子智能体",
+	Advisor: "顾问",
+	Prewalk: "预走",
+	Vision: "视觉",
+	Input: "输入",
+	Approvals: "审批",
+	Notifications: "通知",
+	Collab: "协作",
+	Language: "语言",
+	Git: "Git",
+	Speech: "语音",
+	Editing: "编辑",
+	Reading: "阅读",
+	Presentation: "展示工具",
+	GitHub: "GitHub",
+	Execution: "执行",
+	Extensions: "扩展",
+	Developer: "开发者",
+	Modes: "模式",
+	Subagents: "子代理",
+	Isolation: "隔离",
+	Services: "服务",
+	Fireworks: "Fireworks",
+	Protocol: "协议",
+	Timeouts: "超时",
+	Privacy: "隐私",
+	Bubble: "气泡",
+	Flat: "平铺",
+	"Press twice to toggle": "按两次切换",
+	"Hold while speaking": "说话时按住",
+	// ── Schema copy the desktop dictionary lacked (collab, sharing, misc) ──
+	"Raw text": "原始文本",
+	Summarized: "已摘要",
+	"Sanitized (no code/markdown)": "净化后（不含代码与 Markdown）",
+	"Remote Exposure": "远程暴露",
+	"Cloudflare Tunnel": "Cloudflare 隧道",
+	"Cloudflare Hostname": "Cloudflare 主机名",
+	"Tailscale Serve": "Tailscale Serve",
+	"Share Time Limit (Minutes)": "分享时限（分钟）",
+	"Share until you stop it": "持续分享直到手动停止",
+	"Stop a LAN or tunnel share automatically after this many minutes; 0 keeps sharing until stopped":
+		"局域网或隧道分享在这么多分钟后自动停止；0 表示一直分享到手动停止",
+	"Transport used when a share leaves the local network (LAN is always available in the share dialog)":
+		"分享离开局域网时使用的传输方式（局域网在分享对话框中始终可用）",
+	"Quick tunnel with no account, or a named tunnel when a hostname and token are configured":
+		"无需账号的临时隧道；配置了主机名和令牌时改用命名隧道",
+	"Public URL; free tier needs a one-time authtoken": "公网 URL；免费档需要一次性填写 authtoken",
+	"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale":
+		"为你的 tailnet 内设备提供带真实证书的 HTTPS 链接；访客需要安装 Tailscale",
+	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel":
+		"指向命名 Cloudflare 隧道的主机名，例如 collab.example.com；留空则使用临时隧道",
+	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":
+		"/collab 链接使用的浏览器界面；留空则从 collab.relayUrl 推导；显式 http:// 只允许 localhost 或私有地址",
+	ngrok: "ngrok",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

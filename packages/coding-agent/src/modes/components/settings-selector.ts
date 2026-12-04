@@ -40,6 +40,7 @@ import type {
 	StatusLinePreset,
 	StatusLineSegmentId,
 	StatusLineSeparatorStyle,
+	SubmenuOption,
 } from "../../config/settings-schema";
 import { SETTING_TABS, TAB_METADATA } from "../../config/settings-schema";
 import { t } from "../../i18n/index.js";
@@ -476,7 +477,10 @@ function settingsSidebarWidth(): number {
 		let nameWidth = 0;
 		for (const tab of SETTING_TABS) {
 			for (const def of getSettingsForTab(tab)) {
-				if (def.group) nameWidth = Math.max(nameWidth, visibleWidth(def.group));
+				// Measure the rendered heading, not the schema id: a locale
+				// rename changes the column, and a CJK label is two cells per
+				// character.
+				if (def.group) nameWidth = Math.max(nameWidth, visibleWidth(t(def.group)));
 			}
 		}
 		cachedSidebarWidth = Math.min(22, nameWidth) + 4;
@@ -597,6 +601,10 @@ export class SettingsSelectorComponent implements Component {
 	}
 
 	refreshLocale(): void {
+		// The sidebar width is measured from the rendered headings, so a
+		// locale switch has to re-measure it (the cache is process-wide and
+		// keyed on nothing).
+		cachedSidebarWidth = undefined;
 		this.#tabBar.setTabs(getSettingsTabs());
 		// Rebuild the active content; #currentTabId may be "plugins", which
 		// #showSettingsTab cannot accept.
@@ -968,6 +976,7 @@ export class SettingsSelectorComponent implements Component {
 					description: def.description,
 					currentValue: currentValue ? "true" : "false",
 					values: ["true", "false"],
+					valueLabels: { true: t("On"), false: t("Off") },
 					changed,
 				};
 
@@ -987,6 +996,11 @@ export class SettingsSelectorComponent implements Component {
 					label: def.label,
 					description: def.description,
 					currentValue: this.#getSubmenuCurrentValue(def.path, currentValue),
+					// The row names the chosen option, not the stored id, so
+					// `box` reads as "圆角框（默认）" and `rebuild` as "重绘".
+					valueLabels: Object.fromEntries(
+						this.#effectiveOptions(def).map(option => [option.value, t(option.label)]),
+					),
 					submenu: (cv, done) => this.#createSubmenu(def, cv, done),
 					changed,
 				};
@@ -1053,6 +1067,30 @@ export class SettingsSelectorComponent implements Component {
 	}
 
 	/**
+	 * The choices a submenu actually offers, after runtime injection
+	 * (thinking levels, theme registry, extension composer shapes). Shared by
+	 * the row's value label and the submenu itself so the two cannot drift.
+	 */
+	#effectiveOptions(def: SettingDef & { type: "submenu" }): readonly SubmenuOption[] {
+		const options = def.options;
+		if (def.path === "defaultThinkingLevel") {
+			// Prepend `auto`; the rest are the model's runtime-supported efforts.
+			const levels: ConfiguredThinkingLevel[] = [AUTO_THINKING, ...this.context.availableThinkingLevels];
+			return levels.map(level => {
+				const baseOpt = options.find(o => o.value === level);
+				return baseOpt || { value: level, label: level };
+			});
+		}
+		if (def.path === "theme.dark" || def.path === "theme.light") {
+			return this.context.availableThemes.map(theme => ({ value: theme, label: theme }));
+		}
+		if (def.path === "composer.shape") {
+			return getComposerShapeOptions();
+		}
+		return options;
+	}
+
+	/**
 	 * Create a submenu for a submenu-type setting.
 	 */
 	#createSubmenu(
@@ -1060,21 +1098,7 @@ export class SettingsSelectorComponent implements Component {
 		currentValue: string,
 		done: (value?: string) => void,
 	): Container {
-		let options = def.options;
-
-		// Special case: inject runtime options for thinking level
-		if (def.path === "defaultThinkingLevel") {
-			// Prepend `auto`; the rest are the model's runtime-supported efforts.
-			const levels: ConfiguredThinkingLevel[] = [AUTO_THINKING, ...this.context.availableThinkingLevels];
-			options = levels.map(level => {
-				const baseOpt = options.find(o => o.value === level);
-				return baseOpt || { value: level, label: level };
-			});
-		} else if (def.path === "theme.dark" || def.path === "theme.light") {
-			options = this.context.availableThemes.map(t => ({ value: t, label: t }));
-		} else if (def.path === "composer.shape") {
-			options = getComposerShapeOptions();
-		}
+		const options = this.#effectiveOptions(def);
 
 		// Preview handlers
 		let onPreview: ((value: string) => void | Promise<void>) | undefined;

@@ -30,6 +30,13 @@ export interface SettingItem {
 	changed?: boolean;
 	/** Render as a non-interactive section heading. Skipped by navigation and search. */
 	heading?: boolean;
+	/**
+	 * Display labels for `currentValue` / `values` entries. The stored value
+	 * stays the machine id (the cycle and the change callback read it), while
+	 * the row prints the label — a boolean then reads "On"/"关闭" instead of
+	 * `true`, and a submenu prints its chosen option's name instead of the id.
+	 */
+	valueLabels?: Record<string, string>;
 }
 
 export interface SettingsListTheme {
@@ -88,6 +95,11 @@ export function getSettingItemFilterText(item: SettingItem): string {
 	}
 	if (item.values) {
 		text += ` ${item.values.join(" ")}`;
+	}
+	// The row prints a label where one exists, so the same label must be
+	// searchable — otherwise a row reading "关闭" is missed by typing it.
+	if (item.valueLabels) {
+		text += ` ${Object.values(item.valueLabels).join(" ")}`;
 	}
 	return sanitizeSingleLine(text);
 }
@@ -500,7 +512,8 @@ export class SettingsList implements Component {
 		const labelPadded = item.label + padding(Math.max(0, maxLabelWidth - visibleWidth(item.label)));
 		const separator = "  ";
 		const valueMaxWidth = rowWidth - prefixWidth - maxLabelWidth - visibleWidth(separator) - 2;
-		const valuePlain = truncateToWidth(String(item.currentValue ?? ""), valueMaxWidth, Ellipsis.Omit);
+		const rawValue = String(item.currentValue ?? "");
+		const valuePlain = truncateToWidth(item.valueLabels?.[rawValue] ?? rawValue, valueMaxWidth, Ellipsis.Omit);
 		const hovered = !isSelected && this.#theme.hovered !== undefined && item.id === this.#hoveredItemId;
 		// De-emphasized rows (outside the active section) render as plain text
 		// under one dim wash so inner label/value colors don't fight it.

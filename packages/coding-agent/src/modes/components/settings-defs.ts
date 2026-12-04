@@ -26,7 +26,7 @@ import {
 	type SubmenuOption,
 	TAB_GROUPS,
 } from "../../config/settings-schema";
-import { t } from "../../i18n/index.js";
+import { getLocale, t } from "../../i18n/index.js";
 
 /** Desktop capabilities, set by the shell that hosts this process. */
 export interface UiCapabilities {
@@ -344,23 +344,33 @@ function pathToSettingDef(path: SettingPath): SettingDef | null {
 // Public API
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Cache of generated definitions */
+/**
+ * Cache of generated definitions, keyed by the locale they were translated
+ * for. `pathToSettingDef` resolves labels and descriptions through `t()` at
+ * build time, so a cache that outlived a locale switch would keep serving the
+ * previous language — the panel then reads half-translated even though every
+ * dictionary entry exists.
+ */
 let cachedDefs: SettingDef[] | null = null;
+let cachedDefsLocale: string | undefined;
 
 // A provider/extension descriptor registered after first render (plugin mount,
 // reload) must rebuild the menu instead of serving the pre-plugin list.
 settingsRegistry.onDidChange(() => {
 	cachedDefs = null;
+	cachedDefsLocale = undefined;
 });
 
 /** Invalidate the cache (call after locale changes so defs rebuild with fresh translations). */
 export function invalidateSettingDefsCache(): void {
 	cachedDefs = null;
+	cachedDefsLocale = undefined;
 }
 
 /** Get all setting definitions with UI */
 export function getAllSettingDefs(): SettingDef[] {
-	if (cachedDefs) return cachedDefs;
+	const locale = getLocale();
+	if (cachedDefs && cachedDefsLocale === locale) return cachedDefs;
 
 	const defs: SettingDef[] = [];
 	for (const tab of SETTING_TABS) {
@@ -370,6 +380,7 @@ export function getAllSettingDefs(): SettingDef[] {
 		}
 	}
 	cachedDefs = defs;
+	cachedDefsLocale = locale;
 	return defs;
 }
 

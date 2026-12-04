@@ -56,6 +56,17 @@ export function handleInputOrEscape(
 	input.handleInput(data);
 }
 
+/**
+ * Display labels for the `"true"`/`"false"` rows this panel builds. Resolved
+ * per call, never at module load: the interface language can change while the
+ * process runs. The stored value stays the string the toggle writes; only the
+ * printed row is localized, so a plugin's on/off reads in the interface
+ * language instead of `true`.
+ */
+function toggleValueLabels(): Record<string, string> {
+	return { true: t("On"), false: t("Off") };
+}
+
 // =============================================================================
 // Plugin List Component
 // =============================================================================
@@ -255,6 +266,7 @@ export class PluginDetailComponent extends Container {
 			description: t("commands.enableDisablePlugin"),
 			currentValue: plugin.enabled ? "true" : "false",
 			values: ["true", "false"],
+			valueLabels: toggleValueLabels(),
 		});
 
 		// Feature toggles
@@ -275,6 +287,7 @@ export class PluginDetailComponent extends Container {
 					description: feat.description || `Enable ${featName} feature`,
 					currentValue: isEnabled ? "true" : "false",
 					values: ["true", "false"],
+					valueLabels: toggleValueLabels(),
 				});
 			}
 		}
@@ -294,6 +307,7 @@ export class PluginDetailComponent extends Container {
 						description: schema.description || `Configure ${key}`,
 						currentValue: currentValue ? "true" : "false",
 						values: ["true", "false"],
+						valueLabels: toggleValueLabels(),
 					});
 				} else if (schema.type === "enum") {
 					items.push({
@@ -423,6 +437,7 @@ export class MarketplacePluginDetailComponent extends Container {
 				description: t("commands.enableDisableMarketplacePlugin"),
 				currentValue: enabled ? "true" : "false",
 				values: ["true", "false"],
+				valueLabels: toggleValueLabels(),
 			},
 		];
 

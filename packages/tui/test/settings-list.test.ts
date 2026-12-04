@@ -71,6 +71,36 @@ describe("SettingsList", () => {
 		expect(output).not.toContain("[changed-label]Default");
 	});
 
+	it("prints a value label while keeping the stored id for cycling", () => {
+		const changes: Array<[string, string]> = [];
+		const list = new SettingsList(
+			[
+				{
+					id: "shimmer",
+					label: "Shimmer",
+					currentValue: "true",
+					values: ["true", "false"],
+					valueLabels: { true: "开启", false: "关闭" },
+				},
+			],
+			5,
+			testTheme,
+			(id, value) => {
+				changes.push([id, value]);
+			},
+			() => {},
+		);
+
+		const output = list.render(60).join("\n");
+		expect(output).toContain("开启");
+		expect(output).not.toMatch(/\btrue\b/);
+
+		// The cycle still advances the machine value, not the label.
+		list.handleInput("\n");
+		expect(changes).toEqual([["shimmer", "false"]]);
+		expect(list.render(60).join("\n")).toContain("关闭");
+	});
+
 	it("renders long settings tabs through a scrollbar viewport", () => {
 		const list = new SettingsList(
 			Array.from({ length: 6 }, (_, i) => ({

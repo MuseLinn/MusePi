@@ -34,7 +34,13 @@ const DICTIONARIES = [
 	{ label: "coding-agent (TUI)", dir: "packages/coding-agent/src/i18n/zh-CN" },
 ];
 
-const KEY_LINE = /^\t("[^"]+"|[A-Za-z_$][\w$]*)\s*:\s*(.*)$/;
+// Keys are written with either quote style. A dictionary entry whose key
+// contains a quotation mark (several schema descriptions do) can only be
+// written with single quotes, and the double-quote-only pattern this
+// replaced made every such entry invisible — the string then read as
+// untranslated on every run, paying the debt forever and inviting a
+// duplicate second copy.
+const KEY_LINE = /^\t(?:"((?:[^"\\]|\\.)+)"|'((?:[^'\\]|\\.)+)'|([A-Za-z_$][\w$]*))\s*:\s*(.*)$/;
 
 /** 每个词典域文件里的一级键 → 值首行（多行值时足以判定「是否仍是英文」）。 */
 function readDictionary(dir: string): Map<string, string> {
@@ -50,9 +56,10 @@ function readDictionary(dir: string): Map<string, string> {
 		for (let i = 0; i < lines.length; i++) {
 			const m = KEY_LINE.exec(lines[i]);
 			if (!m) continue;
-			const key = m[1].replace(/^"|"$/g, "");
+			const key = (m[1] ?? m[2] ?? m[3] ?? "").replace(/\\(["'\\])/g, "$1");
 			// A key may span two lines (value on the next line); take both.
-			const value = m[2].trim().startsWith('"') ? m[2] : (lines[i + 1] ?? "");
+			const rest = m[4] ?? "";
+			const value = rest.trim().startsWith('"') || rest.trim().startsWith("'") ? rest : (lines[i + 1] ?? "");
 			keys.set(key, value);
 		}
 	}
@@ -74,6 +81,76 @@ interface StringSite {
 	text: string;
 	kind: "label" | "description" | "option-label" | "option-description" | "group";
 	key: string;
+}
+
+/**
+ * Section-heading ids stay verbatim in every locale: product, protocol and
+ * vendor names (`Bash`, `GitHub`), a project name (`Hindsight`, `Mnemopi`).
+ * Their identity translation is deliberate, not debt.
+ */
+const VERBATIM_GROUPS = new Set(["Bash", "Fireworks", "Git", "GitHub", "LSP", "Hindsight", "Mnemopi"]);
+
+/**
+ * Modules that declare `ui.group` outside the core schema. A section heading
+ * is rendered through `t()` wherever it is declared, so these join the scan —
+ * otherwise a plugin lane ships an English heading with no gate noticing.
+ */
+const EXTRA_GROUP_SOURCES = [
+	"packages/coding-agent/src/hindsight/settings.ts",
+	"packages/coding-agent/src/mnemopi/settings.ts",
+];
+
+function parseModule(file: string): Babel.Node {
+	return parseBabel(fs.readFileSync(file, "utf8"), { sourceType: "module", plugins: ["typescript"] });
+}
+
+/** Every `ui.group` string literal plus the ordered TAB_GROUPS lists. */
+function collectGroups(): StringSite[] {
+	const sites: StringSite[] = [];
+	const add = (text: string, key: string) => {
+		if (text.length === 0 || VERBATIM_GROUPS.has(text)) return;
+		if (sites.some(site => site.text === text)) return;
+		sites.push({ text, kind: "group", key });
+	};
+
+	const ast = parseModule(SCHEMA);
+	const walk = (node: Babel.Node, path: Babel.Node[]): void => {
+		if (node.type === "ObjectProperty" && node.key) {
+			const name =
+				node.key.type === "Identifier" ? node.key.name : node.key.type === "StringLiteral" ? node.key.value : "";
+			// `group: "Theme"` inside a ui block, and the strings of TAB_GROUPS.
+			if (name === "group" && node.value.type === "StringLiteral") {
+				add(node.value.value, node.value.value);
+			}
+			if (name === "TAB_GROUPS" && node.value.type === "ObjectExpression") {
+				for (const entry of node.value.properties) {
+					if (entry.type !== "ObjectProperty" || entry.value.type !== "ArrayExpression") continue;
+					for (const element of entry.value.elements) {
+						if (element?.type === "StringLiteral") add(element.value, element.value);
+					}
+				}
+			}
+		}
+		for (const key of Object.keys(node) as Array<keyof Babel.Node>) {
+			if (key === "loc" || key === "leadingComments" || key === "trailingComments") continue;
+			const child = (node as unknown as Record<string, unknown>)[key as string];
+			if (Array.isArray(child)) {
+				for (const c of child)
+					if (c && typeof c === "object" && "type" in c) walk(c as Babel.Node, [...path, node]);
+			} else if (child && typeof child === "object" && "type" in (child as object)) {
+				walk(child as Babel.Node, [...path, node]);
+			}
+		}
+	};
+	if (ast.type === "File") walk(ast.program as unknown as Babel.Node, []);
+
+	for (const file of EXTRA_GROUP_SOURCES) {
+		const resolved = path.resolve(root, file);
+		if (!fs.existsSync(resolved)) continue;
+		const text = fs.readFileSync(resolved, "utf8");
+		for (const match of text.matchAll(/group:\s*"([^"]+)"/g)) add(match[1], path.basename(file));
+	}
+	return sites;
 }
 
 function collectSites(): StringSite[] {
@@ -152,6 +229,7 @@ function collectSites(): StringSite[] {
 	};
 
 	if (ast.type === "File") walk(ast.program as unknown as Babel.Node, []);
+	sites.push(...collectGroups());
 	return sites;
 }
 
