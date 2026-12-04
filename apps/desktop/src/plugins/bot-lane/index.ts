@@ -24,6 +24,8 @@ interface BotLanePluginApi {
 			icon: string;
 			morphIcon?: { idle: string; current: string };
 			panelId?: string;
+			/** Conversations opened here stay here (the lane owns the column). */
+			keepsLane?: boolean;
 			order?: number;
 		}): void;
 	};
@@ -53,6 +55,9 @@ export function apply(ctx: BotLanePluginApi): void {
 		// dropped and the static `icon` stands.
 		morphIcon: { idle: "bot", current: "bot" },
 		panelId: "bot",
+		// The lane's own conversations are chats, not places: opening a bot must
+		// fill this lane's column instead of swapping the whole workbench in.
+		keepsLane: true,
 		// Directly under 会话: the lane is a second list of conversations, so it
 		// belongs beside the first one rather than after the page destinations
 		// (tasks / board / capability), which are places, not conversations.

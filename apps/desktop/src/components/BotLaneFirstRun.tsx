@@ -148,13 +148,25 @@ export function BotLaneFirstRun({
 				onSaved={identity => {
 					setDraft(null);
 					// Opening the conversation is the form's own outcome: the bot
-					// exists now, and "created" means ready to talk to.
-					if (identity?.id) {
-						void rpc
-							?.request<{ sessionId: string }>("session.create", { botId: identity.id })
-							.then(result => onCreated(result.sessionId))
-							.catch(() => {});
-					}
+					// exists now, and "created" means ready to talk to. A refused
+					// create must be SAID: the identity is already written, so
+					// swallowing this left the page claiming no bot exists while
+					// the list beside it had one. The page stays (the lane now
+					// keys on the list, not on this outcome), so the person can
+					// press the row that does exist.
+					if (!identity?.id) return;
+					const client = rpc;
+					if (!client) return;
+					void client
+						.request<{ sessionId: string }>("session.create", { botId: identity.id })
+						.then(result => onCreated(result.sessionId))
+						.catch(error => {
+							pushActionToast({
+								kind: "error",
+								message: t("agents.botsStartFailed"),
+								details: error instanceof Error ? error.message : String(error),
+							});
+						});
 				}}
 			/>
 		</div>

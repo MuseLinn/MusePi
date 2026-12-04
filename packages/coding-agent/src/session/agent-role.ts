@@ -83,3 +83,31 @@ export function agentRoleOf(facts?: AgentRoleFacts | null): AgentRole {
 	// A fresh object: callers own the result and must not mutate the default.
 	return { id: "coder" };
 }
+
+/**
+ * The label a listing row shows for its session.
+ *
+ * Order: the stored title (auto-generated or a user rename), the transcript's
+ * first user message while auto-titling is on, then the LANE's own name. The
+ * last step exists for a bot: its chat is filtered out of the sidebar tree and
+ * has no title until it speaks, so without it every client displayed 未命名会话
+ * for a bot that already has a name. A `coder`, `subagent` or `advisor` row
+ * never borrows a name here — their lane label is the session's title, and a
+ * lane name would rename real sessions.
+ */
+export function sessionRowTitle(input: {
+	/** Persisted title slot, when the store has one. */
+	title?: string | null;
+	/** First user message, already gated on the session's auto-title setting. */
+	firstUserMessage?: string | null;
+	/** The row's lane. */
+	role: AgentRole;
+}): string | undefined {
+	const stored = input.title?.trim();
+	if (stored) return stored;
+	const first = input.firstUserMessage?.trim();
+	if (first) return first;
+	if (input.role.id !== "bot") return undefined;
+	const laneName = input.role.name?.trim();
+	return laneName ? laneName : undefined;
+}

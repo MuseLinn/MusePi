@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildPlugins } from "../scripts/build-plugins";
 import { declaresSurface, parseDeclaredSlots } from "../scripts/plugin-manifest";
 import { BotLaneFirstRun } from "../src/components/BotLaneFirstRun";
+import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import { identityFromImport } from "../src/lib/bot-identity";
 import { PromptProvider } from "../src/lib/prompt-dialog";
 import { hideBot, pinBot, setMainBot } from "../src/plugins/bot-lane/flags";
@@ -144,6 +145,15 @@ describe("bot-lane plugin", () => {
 		const { ctx, destinations } = fakeCtx();
 		apply(ctx as never);
 		expect(destinations).toEqual([expect.objectContaining({ id: "bot", panelId: "bot", label: expect.any(String) })]);
+	});
+
+	it("declares that its conversations stay in the lane", () => {
+		const { ctx, destinations } = fakeCtx();
+		apply(ctx as never);
+		// Without this the host cannot tell a conversation lane from a page, and
+		// opening a bot swapped the whole workbench in — the lane lost its rail,
+		// header, capsule and right pane in one click.
+		expect(destinations[0]).toEqual(expect.objectContaining({ keepsLane: true }));
 	});
 
 	it("registers the panel under its own prefix seat", () => {
@@ -1640,6 +1650,70 @@ describe("first run", () => {
 		// here because a room needs two members and this page exists with none.
 		expect(first.querySelector("[data-bot-firstrun-action='import']") !== null).toBe(true);
 		expect(first.textContent).toContain(t("agents.botsFirstMain"));
+	});
+
+	it("opens the new bot's chat after the form saves it", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const opened: string[] = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return [];
+				if (method === "bot.get") return null;
+				if (method === "bot.upsert") return { ok: true };
+				if (method === "session.create") return { sessionId: "session-new" };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotLaneFirstRun rpc={rpc as never} onCreated={sessionId => opened.push(sessionId)} />
+			</PromptProvider>,
+		);
+		await click(document.querySelector<HTMLElement>("[data-bot-firstrun-action='create']")!);
+		await flush(4);
+		// The commit button of the identity form; a draft needs only a name.
+		const commit = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings .gui-btn-primary")].find(
+			button => (button as HTMLButtonElement).disabled === false,
+		);
+		expect(commit !== undefined).toBe(true);
+		await click(commit!);
+		await flush(30);
+		expect(calls.filter(call => call.method === "session.create")).toEqual([
+			{ method: "session.create", params: { botId: "bot" } },
+		]);
+		// The chat opening is what takes the person off this page.
+		expect(opened).toEqual(["session-new"]);
+	});
+
+	it("reports a refused chat instead of silently staying on the page", async () => {
+		// The identity is already written when the open happens: swallowing the
+		// failure left a bot in the list while the column still said no bot
+		// existed, which is the lie this page must never tell.
+		for (const toast of getToasts()) dismissActionToast(toast.id);
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [];
+				if (method === "bot.get") return null;
+				if (method === "bot.upsert") return { ok: true };
+				if (method === "session.create") throw new Error("daemon busy");
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotLaneFirstRun rpc={rpc as never} onCreated={() => {}} />
+			</PromptProvider>,
+		);
+		await click(document.querySelector<HTMLElement>("[data-bot-firstrun-action='create']")!);
+		await flush(4);
+		const commit = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings .gui-btn-primary")].find(
+			button => (button as HTMLButtonElement).disabled === false,
+		);
+		await click(commit!);
+		await flush(30);
+		expect(getToasts().some(toast => toast.message === t("agents.botsStartFailed"))).toBe(true);
+		for (const toast of getToasts()) dismissActionToast(toast.id);
 	});
 });
 

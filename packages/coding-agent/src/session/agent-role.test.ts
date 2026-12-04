@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { agentRoleOf, DEFAULT_AGENT_ROLE } from "./agent-role";
+import { agentRoleOf, DEFAULT_AGENT_ROLE, sessionRowTitle } from "./agent-role";
 
 describe("agentRoleOf", () => {
 	it("puts a main session in the coder lane", () => {
@@ -60,5 +60,35 @@ describe("agentRoleOf: rooms", () => {
 	it("keeps a room distinct from a bot", () => {
 		expect(agentRoleOf({ bot: true, botName: "Hagen" })).toEqual({ id: "bot", name: "Hagen" });
 		expect(agentRoleOf({ group: true })).toEqual({ id: "group" });
+	});
+});
+
+describe("sessionRowTitle", () => {
+	it("prefers the stored title, then the first message", () => {
+		expect(sessionRowTitle({ title: "Fix the parser", firstUserMessage: "hello", role: { id: "coder" } })).toBe(
+			"Fix the parser",
+		);
+		expect(sessionRowTitle({ firstUserMessage: "hello", role: { id: "coder" } })).toBe("hello");
+	});
+
+	it("falls back to a bot's own name when it has nothing else", () => {
+		// The 0.8.0 regression: a bot chat is excluded from the sidebar tree and
+		// has no title until it speaks, so every client showed 未命名会话 for a
+		// bot that already had a name.
+		expect(sessionRowTitle({ role: { id: "bot", name: "Hagen" } })).toBe("Hagen");
+	});
+
+	it("never renames another lane from its lane name", () => {
+		// A coder / subagent / advisor label is the session's own title; using
+		// the lane's agent name here would rename real sessions.
+		expect(sessionRowTitle({ role: { id: "coder" } })).toBeUndefined();
+		expect(sessionRowTitle({ role: { id: "subagent", name: "sonic" } })).toBeUndefined();
+		expect(sessionRowTitle({ role: { id: "advisor" } })).toBeUndefined();
+		expect(sessionRowTitle({ role: { id: "group", name: "设计组" } })).toBeUndefined();
+	});
+
+	it("ignores a blank stored title and a blank bot name", () => {
+		expect(sessionRowTitle({ title: "   ", role: { id: "bot", name: "  " } })).toBeUndefined();
+		expect(sessionRowTitle({ title: "", firstUserMessage: "", role: { id: "bot" } })).toBeUndefined();
 	});
 });

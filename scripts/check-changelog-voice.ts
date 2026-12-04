@@ -67,7 +67,8 @@ const TITLE_TELLS: { pattern: RegExp; label: string }[] = [
 	{ pattern: /吸收|对标|复刻|搬运/, label: "provenance verb" },
 	{ pattern: /parity/i, label: "provenance (parity)" },
 	{
-		pattern: /openchamber|open-design|workdsh|zcode|kimi|deepseek-harness|kiro[\s-]*crew|openmausbot|\bds[\s-]*bot\b/i,
+		pattern:
+			/openchamber|open-design|workdsh|zcode|kimi|deepseek-harness|kiro[\s-]*crew|openmausbot|\bds[\s-]*bot\b/i,
 		label: "reference repo name",
 	},
 	{ pattern: /\bdsh\b|\bomp\b|\bkimi-code\b/, label: "internal project name" },

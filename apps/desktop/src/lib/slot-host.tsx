@@ -453,9 +453,12 @@ export interface ExtensionDestinationItem {
 	icon: string;
 	morphIcon?: { idle: string; current: string };
 	panelId?: string;
+	/** Conversations opened from this destination stay on it (see
+	 *  `ExtensionDestination.keepsLane`). The host reads it to decide whether a
+	 *  pane's "open session" leaves the lane or fills its column. */
+	keepsLane?: boolean;
+	/** Position in the rail; `undefined` sorts last. */
 	order?: number;
-	/** Which entry module contributed this row, for diagnostics. */
-	extensionPath: string;
 }
 
 /** One normalized capability entry in extensions.list (10 kinds, TUI

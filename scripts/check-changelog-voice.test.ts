@@ -164,10 +164,7 @@ describe("checkChangelogVoice", () => {
 		const result = checkChangelogVoice(
 			doc(
 				["- **干净的标题**：正文。"],
-				[
-					"- **提问卡留下来**：和 DS-Bot 的 ask_user 一样要留着。",
-					"- **管理改成分页**：粒度对齐 OpenMausBot。",
-				],
+				["- **提问卡留下来**：和 DS-Bot 的 ask_user 一样要留着。", "- **管理改成分页**：粒度对齐 OpenMausBot。"],
 			),
 		);
 		expect(result.problems).toHaveLength(2);
