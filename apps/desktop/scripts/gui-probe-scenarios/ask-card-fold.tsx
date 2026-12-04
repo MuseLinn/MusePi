@@ -42,7 +42,7 @@ export default {
 		async render(root) {
 			await mount(
 				<div className="gui-ask-float" style={{ position: "static", pointerEvents: "auto", width: 420 }}>
-					<AskCard ask={dialogAsk("a1", "Which database?")} onAnswer={() => {}} />
+					<AskCard ask={dialogAsk("a1", "Which database?")} onAnswer={() => {}} onToggleCollapsed={() => {}} />
 				</div>,
 				root,
 			);
@@ -51,10 +51,11 @@ export default {
 			return { elements: measure(body, SELECTORS) };
 		},
 		expect: {
-			// Expanded: the option list is present and the header carries no fold
-			// affordance until the host offers one.
+			// Expanded: the option list is present, and the header shows the
+			// collapse chevron (open) because the host offers folding here.
 			body: { display: "flex", "box.h": { min: 60 } },
 			head: { display: "flex" },
+			chevron: { display: "block", "box.w": { min: 10, max: 20 } },
 		},
 	},
 

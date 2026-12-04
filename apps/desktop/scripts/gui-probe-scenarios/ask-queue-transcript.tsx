@@ -73,7 +73,7 @@ export default {
 						className="gui-ask-float"
 						style={{ position: "static", pointerEvents: "auto", padding: "0 16px 12px" }}
 					>
-						<AskCard ask={dialogAsk("q-first", "Which database?")} onAnswer={() => {}} badge="1 / 2" />
+						<AskCard ask={dialogAsk("q-first", "Which database?")} onAnswer={() => {}} onToggleCollapsed={() => {}} badge="1 / 2" />
 						<AskCard
 							ask={dialogAsk("q-second", "Which migration tool?")}
 							onAnswer={() => {}}

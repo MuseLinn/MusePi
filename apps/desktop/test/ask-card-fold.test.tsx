@@ -49,9 +49,23 @@ describe("AskCard folding", () => {
 		expect(html).toContain("2 / 3");
 	});
 
+	it("shows the collapse chevron on an expanded card that can fold", () => {
+		// The live dock always offers folding, so an expanded card keeps the
+		// chevron visible (pointing down toward collapse) instead of losing the
+		// only affordance that closes it again.
+		const html = renderToStaticMarkup(<AskCard ask={dialogAsk()} onAnswer={() => {}} onToggleCollapsed={() => {}} />);
+		expect(html).toContain("gui-ask-card-chevron");
+		// Open state, not the collapsed orientation.
+		expect(html).toContain("gui-ask-card-chevron--open");
+		// The body is still expanded on an expanded card.
+		expect(html).toContain("gui-ask-opts");
+	});
+
 	it("does not make the header toggleable when no fold callback is given", () => {
 		const html = renderToStaticMarkup(<AskCard ask={dialogAsk()} onAnswer={() => {}} />);
 		expect(html).not.toContain("gui-ask-card-head--toggle");
+		// No callback, no chevron: nothing to open or close.
+		expect(html).not.toContain("gui-ask-card-chevron");
 	});
 
 	it("still answers from an expanded card", () => {
