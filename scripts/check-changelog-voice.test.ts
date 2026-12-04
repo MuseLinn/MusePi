@@ -5,7 +5,9 @@
  * it must catch a headline that reads as an engineering note, and it must
  * stay out of the way everywhere else. Each case below names the failure it
  * prevents — a gate that cries wolf gets deleted, and a gate that fires on
- * released history would break every build for no user benefit.
+ * ordinary released history would break every build for no user benefit.
+ * The forbidden-public-name layer is the one exception: that name is banned
+ * from the whole file because the file itself is the public notes source.
  */
 import { describe, expect, test } from "bun:test";
 import { checkChangelogVoice } from "./check-changelog-voice";
@@ -59,6 +61,8 @@ describe("checkChangelogVoice", () => {
 		const result = checkChangelogVoice(doc(["- **干净的标题**：正文。"], ["- **刻意不照抄 openchamber**：正文。"]));
 		// Failure mode if regressed: every build fails on shipped history, and
 		// the temptation to "fix" it grows into rewriting published releases.
+		// Ordinary tells stay scoped to [Unreleased] titles; the forbidden
+		// public name (tested below) is the only whole-file exception.
 		expect(result.problems).toHaveLength(0);
 		expect(result.checked).toBe(1);
 	});
@@ -106,5 +110,53 @@ describe("checkChangelogVoice", () => {
 		// One line, one fix — a report listing four labels for the same headline
 		// reads as four problems to fix.
 		expect(result.problems).toHaveLength(1);
+	});
+
+	test("flags KiroCrew in an [Unreleased] title as a reference repo name", () => {
+		const result = checkChangelogVoice(doc(["- **通知改成 KiroCrew 那套：侧边玻璃卡堆**：……"]));
+		// The name is in TITLE_TELLS so a headline is caught by the existing
+		// title gate (the whole-file layer then skips this line).
+		expect(result.problems).toHaveLength(1);
+		expect(result.problems[0]?.label).toBe("reference repo name");
+	});
+
+	test("flags the name in a released body — this file is the source of public notes", () => {
+		const result = checkChangelogVoice(
+			doc(["- **干净的标题**：正文。"], ["- **通知列表的滚动条按参考实现处理**：KiroCrew 的做法正是这两条。"]),
+		);
+		expect(result.problems).toHaveLength(1);
+		expect(result.problems[0]?.label).toBe("forbidden public name");
+		expect(result.checked).toBe(1);
+	});
+
+	test("flags the name in an [Unreleased] body, where ordinary provenance is otherwise allowed", () => {
+		const result = checkChangelogVoice(
+			doc(["- **翻页按轮次对齐：最老的一轮不再是个碎片**：此前一次翻页是 500 条平铺前置（Kiro Crew 的做法）。"]),
+		);
+		expect(result.problems).toHaveLength(1);
+		expect(result.problems[0]?.label).toBe("forbidden public name");
+		expect(result.checked).toBe(1);
+	});
+
+	test("flags every spelling of the name", () => {
+		const result = checkChangelogVoice(
+			doc(
+				["- **干净的标题**：正文。"],
+				["- **已发布标题**：contains kirocrew in the body.", "  - EN: Also Kiro-Crew in a child line."],
+			),
+		);
+		expect(result.problems).toHaveLength(2);
+		expect(result.problems.every(p => p.label === "forbidden public name")).toBe(true);
+	});
+
+	test("does not fire on 参考实现 or the reference", () => {
+		const result = checkChangelogVoice(
+			doc([
+				"- **通知改成侧边玻璃卡堆**：已读语义与参考实现一致。",
+				"- **输入框玻璃材质按参考实现重做**：Notifications now follow the reference shape.",
+			]),
+		);
+		expect(result.problems).toHaveLength(0);
+		expect(result.checked).toBe(2);
 	});
 });

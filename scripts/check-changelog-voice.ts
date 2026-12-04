@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Guard the *voice* of `CHANGELOG.musepi.md` entry titles.
+ * Guard the *voice* of `CHANGELOG.musepi.md`.
  *
  * Why this exists: that one file is the single source for every user-facing
  * release surface — the GUI what's-new panel (where a bullet's bold span
@@ -10,21 +10,27 @@
  * GitHub release page body. A title written as an engineering decision record
  * ("两处刻意不照抄 openchamber") therefore ships to users as a headline.
  *
- * Scope: **titles of `[Unreleased]` bullets only.** Two deliberate limits:
- *   - Title layer only. A bullet's body may still carry mechanism, rationale
- *     and provenance — the panel truncates it, and the engineering record is
- *     worth keeping. Only the part rendered as a headline is gated.
- *   - `[Unreleased]` only. Released sections are immutable (AGENTS.md →
- *     Changelog), and 0.5.0-0.5.3 predate this rule; re-judging shipped
- *     history in CI would fail every build for no user benefit.
+ * Scope, in two layers:
+ *   - Titles of `[Unreleased]` bullets, as before. A bullet's body may still
+ *     carry mechanism, rationale and provenance — the panel truncates it,
+ *     and the engineering record is worth keeping. Only the part rendered
+ *     as a headline is gated for ordinary tells. Released sections stay
+ *     immutable for those tells (AGENTS.md → Changelog); 0.5.0–0.5.3
+ *     predate the rule, and re-judging shipped history in CI would fail
+ *     every build for no user benefit.
+ *   - Exception: `KiroCrew` / `kirocrew` / `Kiro Crew` must not appear
+ *     anywhere in this file — titles or bodies, any section — because the
+ *     whole file is copied into GitHub / OTA / in-app notes. If a source
+ *     must be alluded to, write 参考实现 / the reference.
  *
  * Contract (see AGENTS.md → Changelog → "Voice"):
  *   - a title states what changed for the user, in the user's vocabulary;
  *   - provenance ("吸收 X" / "X parity" / internal cut numbers) belongs in
  *     the body or the PR, never in the headline.
  *
- * Exit 0 when compliant (or when `[Unreleased]` has no bulleted titles),
- * exit 1 with a per-bullet report otherwise.
+ * Exit 0 when compliant (or when `[Unreleased]` has no bulleted titles and
+ * the file is free of forbidden public names), exit 1 with a per-line
+ * report otherwise.
  */
 
 import * as fs from "node:fs";
@@ -34,7 +40,7 @@ const CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
 
 /** `- ` at column 0 opens a bullet; anything deeper is a child line. */
 const TOP_BULLET = /^- /;
-/** `## [Unreleased]` — the only section this gate judges. */
+/** `## [Unreleased]` — the only section the title-voice gate judges. */
 const UNRELEASED_HEADING = /^## \[Unreleased\]/;
 /** Any `## [` heading — closes the `[Unreleased]` section. */
 const ANY_RELEASE_HEADING = /^## \[/;
@@ -59,7 +65,7 @@ const TITLE_TELLS: { pattern: RegExp; label: string }[] = [
 	{ pattern: /吸收|对标|复刻|搬运/, label: "provenance verb" },
 	{ pattern: /parity/i, label: "provenance (parity)" },
 	{
-		pattern: /openchamber|open-design|workdsh|zcode|kimi|deepseek-harness/,
+		pattern: /openchamber|open-design|workdsh|zcode|kimi|deepseek-harness|kiro[\s-]*crew/i,
 		label: "reference repo name",
 	},
 	{ pattern: /\bdsh\b|\bomp\b|\bkimi-code\b/, label: "internal project name" },
@@ -75,7 +81,7 @@ const TITLE_TELLS: { pattern: RegExp; label: string }[] = [
 ];
 
 export interface VoiceProblem {
-	/** 1-based line number of the offending bullet. */
+	/** 1-based line number of the offending line. */
 	line: number;
 	/** The title text as written. */
 	title: string;
@@ -89,12 +95,28 @@ export interface VoiceCheckResult {
 	problems: VoiceProblem[];
 }
 
+/**
+ * Names that must not appear anywhere in this file. The patterns are
+ * case-insensitive and also catch `Kiro Crew` / `kiro-crew`.
+ */
+const FORBIDDEN_PUBLIC_NAME = /kiro[\s-]*crew/i;
+
 /** The gated region of a bullet line: bold span plus an adjacent parenthetical. */
 function titleRegion(line: string): string | null {
 	const withParen = ADJACENT_PAREN.exec(line);
 	if (withParen) return `${withParen[1]}（${withParen[2]}）`;
 	const span = TITLE_SPAN.exec(line);
 	return span ? span[0] : null;
+}
+
+function forbiddenExcerpt(line: string): string {
+	const m = FORBIDDEN_PUBLIC_NAME.exec(line);
+	if (!m) return line.trim();
+	const start = Math.max(0, m.index - 24);
+	const end = Math.min(line.length, m.index + m[0].length + 24);
+	const prefix = start > 0 ? "…" : "";
+	const suffix = end < line.length ? "…" : "";
+	return `${prefix}${line.slice(start, end).trim()}${suffix}`;
 }
 
 export function checkChangelogVoice(content: string): VoiceCheckResult {
@@ -135,6 +157,24 @@ export function checkChangelogVoice(content: string): VoiceCheckResult {
 		}
 	}
 
+	// Second layer: the forbidden public name may not appear anywhere —
+	// titles or bodies, released or unreleased. Skip a line already
+	// reported by the title gate so one headline does not become two
+	// problems.
+	const flagged = new Set(problems.map(p => p.line));
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i] ?? "";
+		if (flagged.has(i + 1)) continue;
+		if (FORBIDDEN_PUBLIC_NAME.test(line)) {
+			problems.push({
+				line: i + 1,
+				title: forbiddenExcerpt(line),
+				label: "forbidden public name",
+			});
+		}
+	}
+
+	problems.sort((a, b) => a.line - b.line);
 	return { checked, problems };
 }
 
@@ -155,8 +195,8 @@ function main(): number {
 		if (!quiet) {
 			console.log(
 				result.checked > 0
-					? `check-changelog-voice: OK — ${result.checked} [Unreleased] title(s) read as user-facing changes.`
-					: "check-changelog-voice: OK — no [Unreleased] titles to judge.",
+					? `check-changelog-voice: OK — ${result.checked} [Unreleased] title(s) read as user-facing changes; no forbidden public names.`
+					: "check-changelog-voice: OK — no [Unreleased] titles to judge; no forbidden public names.",
 			);
 		}
 		return 0;
@@ -171,6 +211,8 @@ function main(): number {
 	console.error("A [Unreleased] title is rendered verbatim as a what's-new card headline.");
 	console.error("State the user-visible change; move provenance and cut numbers into the body:");
 	console.error("  - **翻页按轮次对齐：最老的一轮不再是个碎片**：此前一次翻页是 500 条平铺前置……");
+	console.error("KiroCrew / kirocrew / Kiro Crew must not appear anywhere in this file");
+	console.error("(titles or bodies, any section). Allude to a source as 参考实现 / the reference.");
 	console.error('See AGENTS.md → Changelog → "Voice".');
 	return 1;
 }
