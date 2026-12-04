@@ -21,17 +21,17 @@ For packaged user-facing extension CLIs/features, see [`user-facing-packages.md`
 A new extension is a **Cordis plugin (Track A)** with a named entry and the `ctx.*` namespaces:
 
 ```ts
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent";
 
 export const name = "my-extension";
 export const inject = [] as const;
 
-export function apply(ctx: ExtensionAPI) {
+export function apply(ctx: PluginAPI, config?: Record<string, unknown>) {
   // ctx.tools / ctx.commands / ctx.prompts / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
 }
 ```
 
-The flat `pi.register*` surface below is the legacy API (Track B). Existing extensions that use `export default function (pi)` keep working, but new code follows `docs/plugin-tracks.md`, and the entry shape is enforced by the plugin conformance tests.
+The flat `pi.register*` surface and `export default (pi: ExtensionAPI)` are Track B only. Existing extensions that use `export default function (pi)` keep working, but new code follows `docs/plugin-tracks.md`, and the entry shape is enforced by the plugin conformance tests. Full `Config` declaration is in `docs/extensions-dev.md` §13.
 
 Extensions can combine all of the following in one module:
 
@@ -89,7 +89,9 @@ GUI daemon 的每个会话额外注入 5 个**会话级 CustomTool**(`extension-
 - **注**:这些是 agent 会话工具(由模型调用),**不是** daemon WS RPC。WS 面的扩展管理 RPC 只有 `extensions.list/raw/setEnabled/setForceEnabled/setProviderEnabled` 与 `ext.call`(设置「扩展」tab 用)。
 - 核心边界与接缝清单见 `docs/capability-seams.md`。
 
-## Quick start
+## Quick start (Track B / compatibility)
+
+This example uses the Track B compatibility surface (`export default (pi: ExtensionAPI)`); new plugins use the Track A entry above.
 
 ```ts
 import type { ExtensionAPI } from "@musepi/pi-coding-agent";
@@ -134,6 +136,8 @@ export default function (pi: ExtensionAPI) {
 ## Extension API surfaces
 
 ## 1) Registration and actions (`ExtensionAPI`)
+
+This section lists the Track B compatibility surface (`ExtensionAPI`). Track A plugins use the `ctx.*` namespaces from the entry example above.
 
 Core methods:
 
