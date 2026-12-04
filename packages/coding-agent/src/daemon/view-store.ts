@@ -628,6 +628,17 @@ export class ViewStore {
 	}
 
 	/** Load a session's persisted snapshot (recovery path), or undefined. */
+	/** Whether this session was ever materialized here.
+	 *
+	 *  Exists because "has no messages here" and "was never adopted by this
+	 *  daemon" are different facts, and only the second one is repairable by
+	 *  reading its jsonl transcript. Deliberately ONE indexed lookup: callers
+	 *  ask it on keystroke paths. */
+	hasSession(sessionId: string): boolean {
+		const row = this.#db.query("SELECT 1 AS hit FROM materialized_sessions WHERE session_id = ?").get(sessionId);
+		return row !== null && row !== undefined;
+	}
+
 	load(sessionId: string): SessionSnapshot | undefined {
 		const row = this.#db.query("SELECT * FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
 			snapshot: string;

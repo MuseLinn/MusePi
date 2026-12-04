@@ -734,7 +734,20 @@ export class DaemonServer {
 				cwd: () => this.#host.cwd(),
 			}),
 		);
-		this.#services.register(new ViewStoreService(host.viewStore));
+		// Views service: the store plus a way to seed a session this daemon
+		// never adopted. `host.snapshot` is the right reader — for a session
+		// with no live runtime it already projects the jsonl transcript
+		// (`jsonl-snapshot.ts`, read-only, no adoption) instead of failing,
+		// which is exactly the history `session.search` was missing. The write
+		// is the ordinary `upsert` the persist paths use, so the row behaves
+		// like any other materialized session afterwards.
+		this.#services.register(
+			new ViewStoreService(host.viewStore, async sessionId => {
+				const snapshot = await host.snapshot(sessionId);
+				host.viewStore.upsert(sessionId, snapshot as never, null, { force: true });
+				return { ok: host.viewStore.hasSession(sessionId) };
+			}),
+		);
 		this.#services.register(
 			new BoardService({
 				extensionRuntimeLoad: () => this.#services.get<ExtensionService>("extensions").getExtensionRuntimeLoad(),
@@ -3220,7 +3233,27 @@ export class DaemonServer {
 			case "session.search": {
 				// Cross-session message search（实现归 ViewStoreService，
 				// 分组语义不变：matches 全量 + 按会话计数）。
-				return this.#services.get<ViewStoreService>("views").search(params ?? {});
+				//
+				// 存储只覆盖本守护进程建过或恢复过的会话；CLI / 其他 profile 写
+				// 的 transcript 在盘上、session.list 看得见（合并了 SDK 扫描）、
+				// session.search 搜不到。回答不足就补几个再搜一次（上限 3 个，
+				// 按键路径不能变成目录扫描）。候选来自列表面本身，服务不扫盘。
+				return this.#services
+					.get<ViewStoreService>("views")
+					.searchRepairing(params ?? {}, async () => (await this.#host.knownSessions()).map(row => row.sessionId));
+			}
+			case "session.searchSeed": {
+				// Seed ONE session the search could not cover because this daemon
+				// never adopted it (CLI-created or another profile's transcript).
+				// The store only holds sessions that were created or resumed here,
+				// so those transcripts were on disk, listed by session.list, and
+				// unreachable by session.search. The caller passes the ids it
+				// expected matches in; answered true means "re-run your search".
+				// Bounded to one session per call on purpose — this runs on a
+				// keystroke path, so it must not become a directory scan.
+				const p = (params ?? {}) as { sessionId?: unknown };
+				if (typeof p.sessionId !== "string" || !p.sessionId) throw new Error("sessionId required");
+				return this.#services.get<ViewStoreService>("views").materializeSession(p);
 			}
 			case "session.subscribe": {
 				const p = (params ?? {}) as { sessionId: string };

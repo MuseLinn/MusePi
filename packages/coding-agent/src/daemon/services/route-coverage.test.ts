@@ -115,9 +115,10 @@ function buildRegistry(): HostServices {
 		}),
 	);
 	// ViewStore 只认领路由（本测试不触库），但构造真实实例成本极低，
-	// 用临时目录避免碰默认 journal 目录。
+	// 用临时目录避免碰默认 journal 目录。第二参数是「补齐从未被接管的会话」
+	// 的物化来源（session.searchSeed），本测试同样不触发。
 	const store = new ViewStore(join(mkdtempSync(join(tmpdir(), "musepi-views-")), "views.db"));
-	services.register(new ViewStoreService(store));
+	services.register(new ViewStoreService(store, async () => ({ ok: false })));
 	services.register(new BoardService());
 	// BotService：身份目录用隔离 temp（本测试不读写 bot.json）；会话面桩化——
 	// 本测试只校验路由归属，不删任何会话或工作目录。

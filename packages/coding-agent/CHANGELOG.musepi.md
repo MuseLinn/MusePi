@@ -19,6 +19,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **跨会话搜索不再漏掉没在本机打开过的会话**：物化视图库只收本守护进程建过或恢复过的会话，而会话列表另外合并了一次磁盘扫描——于是 CLI 或别的 profile 写的 transcript 在列表里看得见、搜索却搜不到，历史明明在盘上却不可达（实测某 profile：盘上 26 个会话文件，库里只有 6 行）。现在一次搜索的回答不足时会补齐至多三个「列表里有、库里没有」的会话再搜一遍：候选来自列表面本身，服务不扫目录；补齐失败的搜索原样返回首轮结果，不会把能用的结果变成报错或空列表。
+  - EN: Cross-session search no longer misses sessions that were never opened on this machine. The view store only holds sessions this daemon created or resumed, while the listing merges a separate disk scan — so a transcript written by the CLI or another profile was listed but unfindable by search: present on disk, unreachable. A short answer now repairs up to three sessions that the listing has and the store does not, then searches once more; candidates come from the listing surface itself so the service never scans a directory, and a failed repair leaves the first answer intact rather than turning a working search into an error or an empty list.
+
 - **更早的历史被压缩或替换后，不必重开会话就能继续往回翻**：此前守护进程只要拒答一次游标（journal 压缩吞掉了锚点，或 resume 换掉了视图），客户端就把「加载更早」当成终态——入口消失，且没有任何解释，唯一出路是关掉会话再打开。现在同一次手势里先取一份新快照，用守护进程仍然认得的游标重试一次；只有重试也被拒才收尾，并记下停下的原因（游标过期 / 无进展 / 读取失败），界面可以据此说明，而不是只把按钮藏起来。
   - EN: Older history that was compacted or replaced no longer requires reopening the conversation. One refused cursor (journal compaction swallowed the anchor, or a resume swapped the view) used to be terminal for the client: the load-more entry disappeared with no explanation and the only way back was closing and reopening the session. A single gesture now fetches a fresh snapshot first and retries once with a cursor the daemon still knows; only a second refusal ends paging, and the reason it stopped (stale cursor / no progress / read failure) is recorded so a surface can explain it instead of only hiding the control.
 

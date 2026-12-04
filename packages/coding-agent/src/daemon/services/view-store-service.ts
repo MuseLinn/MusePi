@@ -29,12 +29,90 @@ export class ViewStoreService implements DaemonService {
 		"history.messages": "messages",
 		"session.lastPrompts": "lastUserMessages",
 		"session.search": "search",
+		"session.searchSeed": "materializeSession",
 	} as const;
 
 	readonly #store: ViewStore;
 
-	constructor(store: ViewStore) {
+	/** Supplies a session's full snapshot for a session this daemon never
+	 *  adopted, and null when it cannot. Wired by the host: the store only
+	 *  holds rows for sessions that were created or resumed here, while a
+	 *  session the CLI (or another profile) wrote lives on disk as jsonl. */
+	readonly #materialize: ((sessionId: string) => Promise<{ ok: boolean }>) | null;
+
+	/** One attempt per session id per daemon lifetime. A miss is not worth
+	 *  repeating on every keystroke, and the journal/file it is missing may
+	 *  appear later without this process noticing. */
+	readonly #materialized = new Set<string>();
+
+	constructor(store: ViewStore, materialize?: (sessionId: string) => Promise<{ ok: boolean }>) {
 		this.#store = store;
+		this.#materialize = materialize ?? null;
+	}
+
+	/**
+	 * Seed one never-adopted session into the store so its messages become
+	 * searchable, then answer whether the caller should re-run the query.
+	 *
+	 * Deliberately bounded to ONE session per call and driven by the caller's
+	 * own result set: `session.search` is a keystroke path, so scanning the
+	 * whole session directory here would turn typing into disk I/O. The
+	 * command palette knows which sessions it did not find matches in; that is
+	 * the list worth materializing, and the public listing rarely covers more
+	 * than a screenful.
+	 */
+	async materializeSession(params: { sessionId?: unknown }): Promise<{ seeded: boolean }> {
+		const sessionId = params?.sessionId;
+		if (typeof sessionId !== "string" || !sessionId) throw new Error("sessionId required");
+		if (this.#materialize === null) return { seeded: false };
+		if (this.#materialized.has(sessionId)) return { seeded: false };
+		this.#materialized.add(sessionId);
+		if (this.#store.hasSession(sessionId)) return { seeded: false };
+		try {
+			const result = await this.#materialize(sessionId);
+			return { seeded: result.ok && this.#store.hasSession(sessionId) };
+		} catch {
+			// Unknown/undecodable session, unreadable jsonl, or a race with a
+			// delete: the search simply answers with what the store holds.
+			return { seeded: false };
+		}
+	}
+
+	/** True when the store already holds this session, so a caller can skip
+	 *  the candidate list it would otherwise try to materialize. */
+	isMaterialized(sessionId: string): boolean {
+		return this.#store.hasSession(sessionId);
+	}
+
+	/** Search, repairing the store once when the answer is short.
+	 *
+	 *  The store only covers sessions this daemon created or resumed, while
+	 *  `session.list` merges an SDK disk scan — so a transcript written by the
+	 *  CLI was listed but unreachable here. A short answer means "unknown", not
+	 *  "absent", so one bounded repair runs before answering again: seed up to
+	 *  three sessions the caller's own index knows about and that the store
+	 *  never held, then search once more. `candidates` is supplied by the
+	 *  caller because it already owns the listing surface; this service never
+	 *  scans the disk itself.
+	 */
+	async searchRepairing(
+		params: { query?: unknown; limit?: unknown; sessionId?: unknown },
+		candidates: () => Promise<readonly string[]>,
+	): Promise<{
+		matches: ReturnType<ViewStore["search"]>;
+		sessions: Array<{ sessionId: string; messageCount: number }>;
+	}> {
+		const first = this.search(params);
+		const want = Math.min(typeof params?.limit === "number" ? params.limit : 50, 40);
+		if (params?.sessionId !== undefined || first.matches.length >= want) return first;
+		const found = new Set(first.matches.map(m => m.sessionId));
+		const missing = (await candidates()).filter(id => !found.has(id) && !this.#store.hasSession(id));
+		let seeded = false;
+		for (const id of missing.slice(0, 3)) {
+			const result = await this.materializeSession({ sessionId: id });
+			seeded = seeded || result.seeded;
+		}
+		return seeded ? this.search(params) : first;
 	}
 
 	/** RPC history.messages：单会话消息行（会话管理页消息详情），直接出自
