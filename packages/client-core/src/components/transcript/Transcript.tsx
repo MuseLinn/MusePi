@@ -1942,6 +1942,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		rootRef.current = el;
 		const sc = el?.closest<HTMLElement>(".gui-transcript") ?? el ?? null;
 		scrollerRef.current = sc;
+		// Mark the element that actually scrolls. `useHoldAnchor` finds its host
+		// through this attribute so a fold closing above the viewport can restore
+		// the reader's position; the desktop host is the outer `.gui-transcript`,
+		// not `.tr-root`, so the marker has to follow the same resolution.
+		// A non-empty value keeps it visible to `closest("[data-…]")` everywhere.
+		if (sc !== null) sc.dataset.transcriptScroller = "1";
 		setScrollerEl(prev => (prev === sc ? prev : sc));
 	}, []);
 

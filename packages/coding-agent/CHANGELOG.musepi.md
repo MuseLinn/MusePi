@@ -14,6 +14,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 - **点击「工具调用汇总」那一行不再让它自己消失**：摘要行就是展开/收起的开关，但展开时它从列表里被整个移走，于是读者点过的那一行连同回退的路一起没了——只剩下面突然多出来的一串工具卡，看起来像「点了就消失」。现在摘要行在展开与收起两种状态下都留在原位（与 Kimi 的 `ar-head`、openchamber 的 ProgressiveGroup 一致：表头常驻、内容在它下面长出），再点一次即收回。
   - EN: Clicking the tool-call summary line no longer makes it disappear. That line is the control that expands and re-folds the run, but expanding it removed the row from the list entirely — so the line the reader had just clicked vanished along with the way back, leaving a sudden block of tool cards below it. The summary row now stays in place in both states, matching the Kimi client's `ar-head` and openchamber's ProgressiveGroup (the head stays mounted and the body grows under it); a second click folds the run again.
 
+- **折叠在视野上方收起时，正在读的内容不再被拽走**：这个保护本来就有，但它靠一个约定属性找到真正的滚动容器，而那个属性从未写进页面——于是一直静默失效，收起上方折叠时下面正文仍会往上跳一屏。现在属性写在真正滚动的那个元素上（桌面是外层 `.gui-transcript`，网页外壳是 `.tr-root`），并用非空值保存，查找它的选择器在两种外壳下都能命中。
+  - EN: Content you are reading no longer gets dragged away when a fold above the viewport closes. That protection already existed, but it found the real scroll host through a convention attribute that was never written into the page — so it silently did nothing and closing a fold above still yanked the text below up by its height. The attribute is now written on the element that actually scrolls (the outer `.gui-transcript` on desktop, `.tr-root` in the web shell) and carries a non-empty value, so the lookup finds it under either shell.
+
 ## [0.8.0] - 2026-12-04
 
 ### 修复
