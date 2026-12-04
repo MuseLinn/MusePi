@@ -2491,8 +2491,29 @@ export function ChatView({
 		if (!rpc || !store) return;
 		const anchor: TranscriptAnchor | null = anchorCtlRef.current?.capture() ?? null;
 		const sessionId = store.sessionId;
-		const loaded = await store.loadOlder(beforeId =>
-			rpc.request<HistoryPage>("session.history", { sessionId, beforeId, maxMessages: HISTORY_PAGE_MESSAGES }),
+		const cursorStale = (): boolean => store.historyBlockedReason === "stale";
+		const loaded = await store.loadOlder(
+			beforeId =>
+				rpc.request<HistoryPage>("session.history", { sessionId, beforeId, maxMessages: HISTORY_PAGE_MESSAGES }),
+			// A stale cursor is repair, not the end of the session: one round
+			// trip for a snapshot whose anchors the daemon still knows, then the
+			// same gesture pages. `verifyTranscript` already knows how to read
+			// that snapshot, so the repair costs no new protocol.
+			async () => {
+				if (!cursorStale()) return false;
+				return store.recoverHistory(async () => {
+					const res = await rpc.request<{
+						snapshot: {
+							entries: unknown[];
+							state?: unknown;
+							cursor: number;
+							roundDurations?: [number, number][];
+							tail?: { hasMore: boolean; beforeId: string | null };
+						};
+					}>("session.resume", { sessionId });
+					return res.snapshot;
+				});
+			},
 		);
 		if (!loaded || activeHistoryStoreRef.current !== store) return;
 		requestAnimationFrame(() => {

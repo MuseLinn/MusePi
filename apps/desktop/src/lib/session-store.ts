@@ -400,6 +400,8 @@ export class GuiSessionStore {
 	 *  control disappear — so without this flag the user just finds the
 	 *  affordance gone and no explanation. */
 	#historyBlocked = false;
+	/** Why paging stopped, so a surface can say which of the three it was. */
+	#historyBlockedReason: "stale" | "stalled" | "failed" | null = null;
 	/** Oldest loaded entry id — the session.history cursor. */
 	#beforeId: string | null = null;
 	#historyLoading = false;
@@ -416,12 +418,64 @@ export class GuiSessionStore {
 		return this.#historyBlocked;
 	}
 
+	/** Why paging became terminal, for a surface that explains it instead of
+	 *  only hiding the control. Absent while paging is still possible. */
+	get historyBlockedReason(): "stale" | "stalled" | "failed" | null {
+		return this.#historyBlocked ? this.#historyBlockedReason : null;
+	}
+
+	/** Attempt one recovery for a blocked history cursor.
+	 *
+	 *  A stale cursor cannot be repaired from what this store holds: the oldest
+	 *  loaded entry is normally the refused anchor itself. A fresh daemon
+	 *  snapshot does carry anchors the daemon still knows, so the caller
+	 *  fetches one; paging then resumes on the new cursor instead of staying
+	 *  walled off for the life of the conversation.
+	 *
+	 *  Use this as `loadOlder`'s `recover` argument. It returns false when
+	 *  there is nothing to recover, so a caller can tell "no reply yet" from
+	 *  "no recovery possible". */
+	recoverHistory(
+		fetchSnapshot: () => Promise<{
+			entries: readonly unknown[];
+			state?: unknown;
+			cursor: number;
+			roundDurations?: [number, number][];
+			tail?: { hasMore: boolean; beforeId: string | null };
+		} | null>,
+	): Promise<boolean> {
+		if (!this.#historyBlocked || this.#historyBlockedReason === "stalled") return Promise.resolve(false);
+		return (async (): Promise<boolean> => {
+			try {
+				const snapshot = await fetchSnapshot();
+				if (snapshot === null) return false;
+				this.#historyBlocked = false;
+				this.#historyBlockedReason = null;
+				this.reloadFromSnapshot({
+					entries: snapshot.entries as never,
+					state: snapshot.state as never,
+					cursor: snapshot.cursor,
+					roundDurations: snapshot.roundDurations,
+					tail: snapshot.tail,
+				});
+				return this.#hasMore;
+			} catch {
+				this.#historyBlocked = true;
+				this.#historyBlockedReason = "failed";
+				this.#hasMore = false;
+				this.#snapshot = this.#buildSnapshot();
+				this.#emit();
+				return false;
+			}
+		})();
+	}
+
 	/** session.history cursor for the next older page (null = exhausted). */
 	get historyBeforeId(): string | null {
 		return this.#beforeId;
 	}
 
-	loadOlder(fetchPage: FetchHistoryPage): Promise<boolean> {
+	loadOlder(fetchPage: FetchHistoryPage, recover?: () => Promise<boolean>): Promise<boolean> {
 		if (this.#historyRequest) return this.#historyRequest;
 		const firstCursor = this.#beforeId;
 		if (!this.#hasMore || !firstCursor) return Promise.resolve(false);
@@ -435,10 +489,29 @@ export class GuiSessionStore {
 				if (epoch !== this.#historyEpoch) return false;
 				if (batch.stale) {
 					this.markHistoryStale();
+					// One repair attempt per gesture: a fresh snapshot supplies a
+					// cursor the daemon still knows, and reading with it is a
+					// different request rather than the refused one again. Without
+					// this the reader had to close and reopen the conversation.
+					//
+					// Recovery legitimately moves the view, so it bumps the epoch
+					// and the pre-recovery guard no longer applies; the retry is
+					// guarded by the epoch it observes AFTER recovery instead.
+					if (recover !== undefined && (await recover())) {
+						const retryEpoch = this.#historyEpoch;
+						const recoveredCursor = this.#beforeId;
+						if (!this.#hasMore || recoveredCursor === null) return false;
+						const retry = await loadAlignedHistoryBatch(fetchPage, recoveredCursor);
+						if (retryEpoch !== this.#historyEpoch) return false;
+						if (retry.stale || retry.entries.length === 0) return false;
+						this.prependEntries(retry.entries, retry.remaining, retry.nextBeforeId);
+						return true;
+					}
 					return false;
 				}
 				if (batch.entries.length === 0) {
 					this.#historyBlocked = true;
+					this.#historyBlockedReason = "stalled";
 					this.#hasMore = false;
 					return false;
 				}
@@ -447,6 +520,7 @@ export class GuiSessionStore {
 			} catch {
 				if (epoch === this.#historyEpoch) {
 					this.#historyBlocked = true;
+					this.#historyBlockedReason = "failed";
 					this.#hasMore = false;
 				}
 				return false;
@@ -487,6 +561,7 @@ export class GuiSessionStore {
 					},
 				);
 				this.#historyBlocked = true;
+				this.#historyBlockedReason = "stalled";
 				this.#hasMore = false;
 				this.#snapshot = this.#buildSnapshot();
 				this.#emit();
@@ -513,6 +588,7 @@ export class GuiSessionStore {
 				olderCount: older.length,
 			});
 			this.#historyBlocked = true;
+			this.#historyBlockedReason = "stalled";
 			this.#hasMore = false;
 			this.#snapshot = this.#buildSnapshot();
 			this.#emit();
@@ -523,16 +599,30 @@ export class GuiSessionStore {
 		this.#emit();
 	}
 
-	/** The daemon reported the history cursor as stale (compaction dropped
-	 *  the anchor, resume swapped the view). Stop paging — every further
-	 *  scroll would re-issue the same cursor and get the same refusal —
-	 *  and surface it; the loaded window stays fully usable. */
+	/** The daemon reported the history cursor as stale: the id we anchored at
+	 *  is no longer among the daemon's materialized entries (journal compaction
+	 *  swallowed it, or a resume swapped the view).
+	 *
+	 *  This is NOT evidence that older history is gone, and it is not
+	 *  recoverable locally either — re-anchoring on the oldest loaded entry
+	 *  would re-issue the same id the daemon just refused, because that entry
+	 *  is normally the cursor itself. What the client needs is a cursor the
+	 *  daemon still knows, which only a fresh snapshot can supply; `loadOlder`'s
+	 *  `recover` option does exactly that and is what turns this from a
+	 *  permanent wall into one extra round trip. Reaching this method's
+	 *  terminal assignment therefore means the recovery was unavailable or
+	 *  failed. */
 	markHistoryStale(): void {
 		if (!this.#hasMore) return;
-		console.warn("[gui] session.history cursor is stale — older history needs a session reload to page again", {
-			sessionId: this.#sessionId,
-		});
+		console.warn(
+			"[gui] session.history cursor is stale and no recovery is available — older history needs a session reload",
+			{
+				sessionId: this.#sessionId,
+				beforeId: this.#beforeId,
+			},
+		);
 		this.#historyBlocked = true;
+		this.#historyBlockedReason = "stale";
 		this.#hasMore = false;
 		this.#snapshot = this.#buildSnapshot();
 		this.#emit();

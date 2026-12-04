@@ -124,10 +124,27 @@ describe("GuiSessionStore history paging (P0-3)", () => {
 			expect(store.historyBlocked).toBe(false);
 		});
 
-		it("is set when the daemon refuses the cursor as stale", () => {
+		it("is set when the daemon refuses the cursor as stale and no recovery was offered", () => {
 			const store = storeWithTail([msg("a")]);
 			store.markHistoryStale();
 			expect(store.historyBlocked).toBe(true);
+			expect(store.historyBlockedReason).toBe("stale");
+		});
+
+		it("says WHY paging stopped, so a surface can explain it instead of only hiding the control", () => {
+			const stale = storeWithTail([msg("a")]);
+			stale.markHistoryStale();
+			expect(stale.historyBlockedReason).toBe("stale");
+
+			const stalled = storeWithTail([msg("b")]);
+			stalled.prependEntries([], 4, null);
+			expect(stalled.historyBlockedReason).toBe("stalled");
+		});
+
+		it("reports no reason while paging is still possible", () => {
+			const store = storeWithTail([msg("a")]);
+			expect(store.historyBlocked).toBe(false);
+			expect(store.historyBlockedReason).toBeNull();
 		});
 
 		it("is set when a page advances nothing while history remains", () => {
@@ -225,6 +242,86 @@ describe("GuiSessionStore history loading state machine", () => {
 		expect(store.getSnapshot().historyLoading).toBe(false);
 		expect(store.historyBlocked).toBe(true);
 		expect(store.hasMore).toBe(false);
+	});
+
+	it("recovers from ONE stale answer with a fresh snapshot and pages in the same gesture", async () => {
+		const tail = msg("latest");
+		const store = storeWithTail([tail]);
+		const freshTail = msg("fresh tail");
+		const older = msg("older");
+		let reads = 0;
+		const loaded = store.loadOlder(
+			async beforeId => {
+				reads++;
+				if (reads === 1) {
+					// The first read is refused: the anchor is gone from the daemon.
+					return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+				}
+				// The retry uses the anchor the fresh snapshot supplied.
+				expect(beforeId).toBe(freshTail.id);
+				return { entries: [older], hasMore: false, remaining: 0, nextBeforeId: older.id };
+			},
+			async () => {
+				// Recovery replaces the view with a fresh daemon snapshot whose
+				// tail cursor the daemon still knows.
+				store.reloadFromSnapshot({
+					entries: [freshTail],
+					cursor: 9,
+					tail: { hasMore: true, beforeId: freshTail.id },
+				});
+				return true;
+			},
+		);
+
+		await expect(loaded).resolves.toBe(true);
+		// Two RPC reads total: the refused one and the retry. The reader never
+		// had to close and reopen the conversation.
+		expect(reads).toBe(2);
+		expect(store.getSnapshot().entries.map(entry => entry.id)).toEqual([older.id, freshTail.id]);
+		expect(store.historyBlocked).toBe(false);
+	});
+
+	it("stays blocked when the recovery round trip produces no usable cursor", async () => {
+		const tail = msg("latest");
+		const store = storeWithTail([tail]);
+		let reads = 0;
+		const loaded = store.loadOlder(
+			async () => {
+				reads++;
+				return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+			},
+			async () => false,
+		);
+
+		await expect(loaded).resolves.toBe(false);
+		// No retry against a cursor nothing supplied: that is the zero-progress
+		// loop P0-3 rules out.
+		expect(reads).toBe(1);
+		expect(store.historyBlocked).toBe(true);
+	});
+
+	it("does not retry when the recovered read is refused too", async () => {
+		const tail = msg("latest");
+		const freshTail = msg("fresh tail");
+		const store = storeWithTail([tail]);
+		let reads = 0;
+		const loaded = store.loadOlder(
+			async () => {
+				reads++;
+				return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+			},
+			async () => {
+				store.reloadFromSnapshot({
+					entries: [freshTail],
+					cursor: 9,
+					tail: { hasMore: true, beforeId: freshTail.id },
+				});
+				return true;
+			},
+		);
+
+		await expect(loaded).resolves.toBe(false);
+		expect(reads).toBe(2);
 	});
 
 	it("drops a page started before a snapshot reload", async () => {
