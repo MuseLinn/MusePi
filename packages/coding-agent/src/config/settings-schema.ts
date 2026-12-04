@@ -48,12 +48,7 @@ import {
 	TTS_LOCAL_VOICE_VALUES,
 } from "../tts/models";
 import { EDIT_MODES } from "../utils/edit-mode";
-import {
-	DEFAULT_WEB_SEARCH_TIMEOUT_SECONDS,
-	MAX_WEB_SEARCH_TIMEOUT_SECONDS,
-	SEARCH_PROVIDER_CHOICES,
-	type SearchProviderId,
-} from "../web/search/types";
+import { DEFAULT_WEB_SEARCH_TIMEOUT_SECONDS, SEARCH_PROVIDER_CHOICES, type SearchProviderId } from "../web/search/types";
 import {
 	SERVICE_TIER_ANTHROPIC_OPTIONS,
 	SERVICE_TIER_ANTHROPIC_VALUES,
@@ -5969,7 +5964,12 @@ export const SETTINGS_SCHEMA = {
 			tab: "providers",
 			group: "Services",
 			label: "Web Search Timeout",
-			description: `Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum ${MAX_WEB_SEARCH_TIMEOUT_SECONDS})`,
+			// A template literal cannot be a dictionary key: `t()` looks up
+			// exact text, so an interpolated sentence matched nothing and the
+			// panel printed English under zh-CN. The ceiling is a validation
+			// detail the number field already enforces, so the copy stays static.
+			description:
+				"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds",
 			options: [
 				{ value: "30", label: "30 seconds" },
 				{ value: "60", label: "1 minute" },

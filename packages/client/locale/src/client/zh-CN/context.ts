@@ -23,8 +23,7 @@ export const context = {
 	"context.rawMessageTruncated": "预览已截断，复制可获取完整消息",
 	"snapcompact savings": "Snapcompact 预计节省",
 	"model does not support images": "当前模型不支持图像输入",
-	"system prompt imaged: {text} text → {frames} frames (saves ~{saved})":
-		"system prompt imaged: {text} text → {frames} frames (saves ~{saved})",
+	"system prompt imaged: {text} text → {frames} frames (saves ~{saved})": "系统提示词已转图：{text} 字 → {frames} 帧（约省 {saved}）",
 	"system prompt stays text ({reason})": "系统提示保持文本（{reason}）",
 	"reason: empty": "内容为空",
 	"reason: insufficient savings": "节省不足",

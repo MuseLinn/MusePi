@@ -6631,6 +6631,8 @@ export const settings = {
 		"Submit if the utterance ends with a word containing 'submit' (strips that word before submitting).",
 	"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace":
 		"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace",
+	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds":
+		"每种提供商搜索通道在 web_search 换到下一个回退前的硬超时（秒）",
 	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)":
 		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)",
 	"Uses auth when configured; explicit selection falls back to anonymous search":

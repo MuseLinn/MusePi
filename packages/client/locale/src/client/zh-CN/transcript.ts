@@ -335,6 +335,7 @@ export const transcript = {
 	"transcript.turnFilesMoreOne": "还有 1 个文件",
 	"transcript.turnFilesShowLess": "收起",
 	"transcript.turnFilesDiffUnavailable": "此文件的改动无法逐项展示",
+	"transcript.turnFilesNoDiffShort": "无逐行改动",
 	"transcript.turnFilesRebuilding": "正在加载本轮改动…",
 	"transcript.turnFilesOpenFile": "打开文件",
 	"transcript.bootPreparing": "正在准备会话界面",

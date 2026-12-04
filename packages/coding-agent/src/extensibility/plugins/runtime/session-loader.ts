@@ -24,6 +24,7 @@
  *   queued provider / media-provider / design-system registrations land.
  */
 
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
 import type { Settings } from "../../../config/settings";
@@ -34,6 +35,8 @@ import type { Extension, LoadExtensionsResult } from "../../extensions/types";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import { readCompatibilityExemptions, resolveCompatibilityPath } from "../compat/compatibility-store";
 import { compatibilityGateForExtensionPath, pluginCompatibilityWarning } from "../compat/plugin-compatibility";
+import type { CordisPluginEntry, ServiceRegistry } from "./cordis-entry";
+import { HOST_SERVICES, providedServices } from "./cordis-entry";
 import { disposePluginPrimitives } from "./cordis-primitives";
 import { readDeclaredPluginConfig } from "./declared-config";
 import type { MountContext } from "./mount";
@@ -236,7 +239,19 @@ export async function loadSessionPlugins(
 	if (admissible.length === 0) return { extensions, errors, runtime };
 
 	const readConfig = options.readConfig ?? (await defaultSessionConfigReader(options.settings));
-	for (const entryPath of admissible) {
+
+	// Plugins resolve each other's declared `provide` names within one session.
+	// Without this registry every cross-plugin dependency failed the `inject`
+	// gate ("service-missing"), because nothing recorded what a sibling
+	// published — a plugin pair that works in the desktop daemon limped along
+	// in the terminal with a load warning instead of loading.
+	const services = new SessionServiceRegistry();
+	// Declaration order decides who may depend on whom, so a provider that
+	// sorts after its consumer would be refused for no reason. Load order is
+	// dependency order; discovery order is a file-system accident.
+	const ordered = orderByDeclaredServices(admissible);
+
+	for (const entryPath of ordered) {
 		// No `wrapApi`: `mountPlugin` builds the API itself from `ctx.runtime`,
 		// `cwd` and `eventBus` — the three things that make this the SESSION's
 		// plugin rather than a shared one. Overriding it here would hand the
@@ -249,15 +264,104 @@ export async function loadSessionPlugins(
 			readConfig,
 			fresh: options.fresh === true,
 			scope,
+			serviceRegistry: services.registry,
 		});
 		if (!mounted.ok) {
 			errors.push({ path: entryPath, error: `${mounted.code}: ${mounted.message}` });
 			continue;
 		}
+		// Publish what this plugin declared, so a later mount's `inject` finds it.
+		services.record(mounted.entry, mounted.extension.resolvedPath, mounted.published);
 		extensions.push(mounted.extension);
 	}
 
 	return { extensions, errors, runtime };
+}
+
+/**
+ * Service names one session's plugins publish to each other.
+ *
+ * Read by the `inject` gate before a mount and by `pi.service(name)` after it,
+ * from the same map — so a dependency that passed the gate is reachable, and a
+ * name never outlives the plugin that provided it (this registry dies with the
+ * session load that built it).
+ */
+class SessionServiceRegistry {
+	readonly #provided = new Map<string, { owner: string; service?: unknown }>();
+
+	readonly registry: ServiceRegistry = {
+		host: HOST_SERVICES,
+		hasProvided: name => this.#provided.has(name),
+		providerOf: name => this.#provided.get(name)?.owner,
+		resolve: <T = unknown>(name: string): T | undefined => this.#provided.get(name)?.service as T | undefined,
+	};
+
+	/** Record what one mounted plugin declared in `provide`. */
+	record(entry: CordisPluginEntry | null, fallbackOwner: string, published: Record<string, unknown> | undefined): void {
+		const owner = entry?.name ?? fallbackOwner;
+		for (const service of providedServices(entry)) {
+			// Each name takes its own field, so `pi.service("a")` never receives
+			// the whole publish object.
+			this.#provided.set(service, { owner, service: published?.[service] });
+		}
+	}
+}
+
+/**
+ * Order entries so every plugin mounts after the plugins whose `provide` it
+ * `inject`s. Discovery order comes from the file system (alphabetical), which
+ * put `board` before `visuals` and refused a dependency that was about to
+ * exist. Declaration order is the only correct order for this gate; a cycle
+ * keeps discovery order (neither can be satisfied first, and the gate already
+ * reports whichever one loses).
+ */
+function orderByDeclaredServices(paths: readonly string[]): string[] {
+	const declared = paths.map(entryPath => {
+		const entry = readDeclaredServiceNames(entryPath);
+		return { entryPath, provide: entry.provide, inject: entry.inject };
+	});
+	const byService = new Map<string, string>();
+	for (const item of declared) {
+		for (const service of item.provide) if (!byService.has(service)) byService.set(service, item.entryPath);
+	}
+
+	const ordered: string[] = [];
+	const placed = new Set<string>();
+	const visiting = new Set<string>();
+	const visit = (entryPath: string): void => {
+		if (placed.has(entryPath) || visiting.has(entryPath)) return;
+		visiting.add(entryPath);
+		const item = declared.find(candidate => candidate.entryPath === entryPath);
+		for (const service of item?.inject ?? []) {
+			const provider = byService.get(service);
+			if (provider !== undefined && provider !== entryPath) visit(provider);
+		}
+		visiting.delete(entryPath);
+		if (placed.has(entryPath)) return;
+		placed.add(entryPath);
+		ordered.push(entryPath);
+	};
+	for (const item of declared) visit(item.entryPath);
+	return ordered;
+}
+
+/** Names one plugin declares in a static `inject` / `provide` export. */
+function readDeclaredServiceNames(entryPath: string): { inject: readonly string[]; provide: readonly string[] } {
+	// A static read, not an import: ordering must not evaluate a plugin before
+	// its own mount (a plugin may register on import), and a gate that needs
+	// the module would be a second load of it.
+	let source: string;
+	try {
+		source = readFileSync(entryPath, "utf8");
+	} catch {
+		return { inject: [], provide: [] };
+	}
+	const read = (field: "inject" | "provide"): string[] => {
+		const array = new RegExp(`export\\s+const\\s+${field}\\s*=\\s*\\[([^\\]]*)\\]`, "u").exec(source);
+		if (!array) return [];
+		return [...array[1].matchAll(/"([^"]+)"|'([^']+)'/gu)].map(match => match[1] ?? match[2] ?? "");
+	};
+	return { inject: read("inject"), provide: read("provide") };
 }
 
 /** Apply the session's pre-flight policy: enablement condition + compatibility. */

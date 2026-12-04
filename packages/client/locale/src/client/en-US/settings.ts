@@ -2483,6 +2483,8 @@ export const settings = {
 		"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing",
 	"settings.enableMusepiNative.info":
 		"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace",
+	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds":
+		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds",
 	"settings.driveYourOwn.desc":
 		"Drive your own Chrome tabs through the musepi browser relay. Install the extension once (`musepi browser-relay install`); the relay server auto-starts when the browser tool needs it. Takes precedence over Browser CDP URL; set PI_BROWSER_RELAY=0 or PI_BROWSER_RELAY=1 to override.",
 	"settings.musepiBrowserRelayEndpoint": "musepi browser relay endpoint (default http://127.0.0.1:9224).",
@@ -2491,7 +2493,7 @@ export const settings = {
 	'Isolation backend for subagents. "auto" lets the native PAL pick the best available backend (CoW-aware filesystems, then overlayfs/ProjFS, then a git worktree / recursive-copy fallback).':
 		'Isolation backend for subagents. "auto" lets the native PAL pick the best available backend (CoW-aware filesystems, then overlayfs/ProjFS, then a git worktree / recursive-copy fallback).',
 	"settings.hardTimeoutEach.desc":
-		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum 300)",
+		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds",
 	'Serving path for Fireworks requests. Priority sends `service_tier: "priority"` for higher reliability during peak traffic at a higher price; Standard omits it. Fast (`-fast`) models ignore this — Fast is its own serving path.':
 		'Serving path for Fireworks requests. Priority sends `service_tier: "priority"` for higher reliability during peak traffic at a higher price; Standard omits it. Fast (`-fast`) models ignore this — Fast is its own serving path.',
 	"settings.usesAuthConfigured.info": "Uses auth when configured; explicit selection falls back to anonymous search",

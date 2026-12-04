@@ -1269,7 +1269,10 @@ export class SettingsSelectorComponent implements Component {
 	#formatMultiSelectValue(def: SettingDef & { type: "multiselect" }, value: unknown): string {
 		const ids = Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
 		if (ids.length === 0) return def.ordered ? t("settings.default3") : t("settings.none2");
-		const labels = ids.map(id => def.options.find(option => option.value === id)?.label ?? id);
+		// The summary joins option labels, so each one is a translation key —
+		// a schema option may spell its label as `settings.compaction.…title`
+		// and printing the raw key is exactly what the row used to show.
+		const labels = ids.map(id => t(def.options.find(option => option.value === id)?.label ?? id));
 		return def.ordered ? labels.join(" → ") : labels.join(", ");
 	}
 

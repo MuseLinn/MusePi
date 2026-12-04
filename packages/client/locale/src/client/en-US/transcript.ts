@@ -338,6 +338,7 @@ export const transcript = {
 	"transcript.turnFilesMoreOne": "1 more file",
 	"transcript.turnFilesShowLess": "Show less",
 	"transcript.turnFilesDiffUnavailable": "This file’s changes can’t be shown line by line",
+	"transcript.turnFilesNoDiffShort": "no line diff",
 	"transcript.turnFilesRebuilding": "Loading this turn’s changes…",
 	"transcript.turnFilesOpenFile": "Open file",
 	"transcript.bootPreparing": "Preparing the conversation",

@@ -56,26 +56,17 @@ export const swarm = {
 	"k ctx": "k 上下文",
 	"Other (type a model name)": "其他（输入模型名称）",
 	"Enter model name:": "输入模型名称:",
-	"Batch parallel: same template applied to multiple items. Each item gets an isolated sub-agent.":
-		"Batch parallel: same template applied to multiple items. Each item gets an isolated sub-agent.",
-	"agent_swarm — auto-routes models based on task type unless specified":
-		"agent_swarm — auto-routes models based on task type unless specified",
+	"Batch parallel: same template applied to multiple items. Each item gets an isolated sub-agent.": "批量并发：同一个模板应用到多个条目，每条目获得一个隔离的子代理。",
+	"agent_swarm — auto-routes models based on task type unless specified": "agent_swarm —— 未指定时按任务类型自动路由模型",
 	"Single agent dispatch: isolated sub-agent for a specific task.": "单个代理调度：为特定任务创建独立的子代理。",
 	"agent — single sub-agent with auto model routing": "agent — 单个子代理，自动模型路由",
-	"Model routing is automatic: if you don't specify 'model', the system picks the best model based on task type, current session model, and available capabilities.":
-		"Model routing is automatic: if you don't specify 'model', the system picks the best model based on task type, current session model, and available capabilities.",
-	"If the user mentions specific models (e.g., 'use deepseek' or '用mimo'), pass them through the 'model' or 'model_map' parameter.":
-		"If the user mentions specific models (e.g., 'use deepseek' or '用mimo'), pass them through the 'model' or 'model_map' parameter.",
-	"For multi-model swarms, use model_map to assign different models per item.":
-		"For multi-model swarms, use model_map to assign different models per item.",
-	"When uncertain which model is best, call ask_user_question to let the user choose — then pass their response as model/model_map.":
-		"When uncertain which model is best, call ask_user_question to let the user choose — then pass their response as model/model_map.",
-	"For image/multimodal tasks, the system automatically prefers multimodal-capable models.":
-		"For image/multimodal tasks, the system automatically prefers multimodal-capable models.",
-	"If the user mentions a specific model name, pass it via the 'model' parameter.":
-		"If the user mentions a specific model name, pass it via the 'model' parameter.",
-	"When uncertain which model to use, call ask_user_question to let the user choose.":
-		"When uncertain which model to use, call ask_user_question to let the user choose.",
+	"Model routing is automatic: if you don't specify 'model', the system picks the best model based on task type, current session model, and available capabilities.": "模型路由是自动的：不指定 model 时，系统会按任务类型、当前会话模型与可用能力挑最合适的模型。",
+	"If the user mentions specific models (e.g., 'use deepseek' or '用mimo'), pass them through the 'model' or 'model_map' parameter.": "用户提到具体模型（例如「用 deepseek」或「用 mimo」）时，通过 model 或 model_map 参数传入。",
+	"For multi-model swarms, use model_map to assign different models per item.": "多模型集群时，用 model_map 为每个条目指定不同模型。",
+	"When uncertain which model is best, call ask_user_question to let the user choose — then pass their response as model/model_map.": "不确定哪个模型最合适时，调用 ask_user_question 让用户选择，再把用户的选择作为 model/model_map 传入。",
+	"For image/multimodal tasks, the system automatically prefers multimodal-capable models.": "图像与多模态任务下，系统会自动优先选择支持多模态的模型。",
+	"If the user mentions a specific model name, pass it via the 'model' parameter.": "用户提到具体模型名时，通过 model 参数传入。",
+	"When uncertain which model to use, call ask_user_question to let the user choose.": "不确定该用哪个模型时，调用 ask_user_question 让用户选择。",
 } as const;
 
 /** Key union for the swarm domain (mirrors the guest-client locale split). */
