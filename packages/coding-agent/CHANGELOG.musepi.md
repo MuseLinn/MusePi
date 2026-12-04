@@ -2,10 +2,6 @@
 
 MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)与 `/changelog` 展示。
 
-<!-- 0.8.0 draft notes stay under [Unreleased] until Hagen publishes.
-     Do not retitle this section as a released [0.8.0], and do not change
-     the website v0.7.9 badge, until then. -->
-
 ## [Unreleased]
 
 ### 改进
@@ -83,8 +79,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
-- **bot 会话保留提问卡，且不再把人卡在卡片后面**：bot 模式只去掉 goal、task、workflow 三个编码专用工具；提问工具是 bot 的问卷卡（选项、多选、自定义文本），和 DS-Bot 的 `ask_user` 一样要留着。bot 会话里它默认走「非阻塞」形态：卡片照样出现等人回答，但这次回合继续往下走，答案以后续回合送达；显式 `background: false` 仍然阻塞。
-  - EN: A bot session keeps the question card and is no longer parked behind it. Bot mode drops only `goal`, `task` and `workflow`; the question tool is the bot's questionnaire (options, multi-select, custom text), the same card DS-Bot's `ask_user` renders. In a bot session it defaults to the non-blocking shape: the card still appears for the person, but the turn keeps going and the answer arrives in a later turn. An explicit `background: false` still blocks.
+- **bot 会话保留提问卡，且不再把人卡在卡片后面**：bot 模式只去掉 goal、task、workflow 三个编码专用工具；提问工具是 bot 的问卷卡（选项、多选、自定义文本），和参考实现的提问工具一样要留着。bot 会话里它默认走「非阻塞」形态：卡片照样出现等人回答，但这次回合继续往下走，答案以后续回合送达；显式 `background: false` 仍然阻塞。
+  - EN: A bot session keeps the question card and is no longer parked behind it. Bot mode drops only `goal`, `task` and `workflow`; the question tool is the bot's questionnaire (options, multi-select, custom text), the same card the reference client renders. In a bot session it defaults to the non-blocking shape: the card still appears for the person, but the turn keeps going and the answer arrives in a later turn. An explicit `background: false` still blocks.
 - **bot 的上下文压缩不再可见**：参考实现的这条通道压缩是静默的。压缩照常运行、从不关闭，但 bot 对话不显示「正在压缩上下文」的浮条与输入框状态行；工作台保留这两个标记。判定集中在一处（`showsCompactionMarks`），桌面、手机与访客端同一答案。
   - EN: A bot's context compression is invisible. Compaction still runs and is never disabled, but a bot conversation shows neither the "compacting context" toast nor the composer status line; the workbench keeps both. One predicate (`showsCompactionMarks`) answers for the desktop, phone and guest.
 - **等待中的问答卡可以排队、折叠，并可直接用一句话回答**：一个会话可以同时挂着好几个问题，此前只显示第一个。现在每个属于当前会话的卡片都会出现，带「2 / 3」这样的位次；每张卡片可折叠成一行标题（问题、位次、箭头），点标题展开，不会再把对话盖住。发送一条普通消息即可回答单选/填空类问题（参考实现同样如此），多点选问卷仍由卡片逐题提交。已完成的问答工具卡在折叠行上直接显示「问题 · 所选答案」。
@@ -93,8 +89,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Settings buttons and fields no longer look punched in. Pass 9 moved the shared `.gui-btn` / `.gui-input` onto the official `--control-*` recipe, which is explicitly a recessed fill and a one-sided inset rim, so Cancel, text fields and pickers read as wells. They now use the same liquid glass as the empty-state suggestion chips (`--glass-bg`, a top and bottom edge, a lift on hover). Primary actions (Create / Confirm) stay the theme accent. Search fields and similar controls may still use `--control-*`.
 - **bot 右侧面板补上了记忆和知识库**：管理栏原先只有面孔、模型、预设、目录和进入设置的入口。现在有一块资料库：记忆文件来自身份作用域的 `memory.workspace`，知识库笔记来自工作目录上已有的 `notes.list`（与 `knowledge` 工具和笔记标签页同一套）。「打开知识库」切到现成的笔记标签，不另做一套编辑器。人格、放置和例行事项仍在设置对话框里。
   - EN: The bot's right-hand pane now lists memory and the knowledge library. It used to show only the face, model, preset, folder and a way into settings. The library block shows identity-scoped memory files from `memory.workspace` and knowledge notes from `notes.list` on the working folder — the same store the `knowledge` tool and the Notes tab already use. "Open the knowledge library" switches to that existing tab rather than inventing a second editor. Persona, placement and routines stay in the settings dialog.
-- **bot 管理改成分页，手机和窄屏变成盖在对话上的 sheet**：详情首页只放摘要行（模型、预设、目录）和资料库入口（记忆 / 知识库 / 例行事项显示数量并推入下一页），不再把文件堆在首页上，粒度对齐 DS-Bot 和 OpenMausBot。宽桌面仍停靠右栏；紧凑或中等宽度从右侧栏打开同一块表面作为底部 sheet；手机在当前会话属于某个 bot 时从顶栏 Bot 按钮打开。访客宿主转发已有的 memory / notes / persona / flags RPC，没有新后端。没有发明会话附件库、运行时检查器或 Usage 页。
-  - EN: Bot manage is now a paged details home, and on a phone or narrow window it is a sheet over the chat. The home keeps summary rows (model, preset, folder) and Library entries (Memory / Knowledge / Routines show a count and push a page) instead of dumping files on the home, matching DS-Bot and OpenMausBot granularity. Wide desktop still docks the right column; compact and medium widths open the same surface as a bottom sheet from the right rail; the phone opens it from the header Bot button when the focused session is owned by a bot. The guest host forwards the existing memory, notes, persona and flags RPCs; there is no new backend. A thread-artifact library, a runtime inspector and a Usage page were not invented.
+- **bot 管理改成分页，手机和窄屏变成盖在对话上的 sheet**：详情首页只放摘要行（模型、预设、目录）和资料库入口（记忆 / 知识库 / 例行事项显示数量并推入下一页），不再把文件堆在首页上，粒度与参考实现一致。宽桌面仍停靠右栏；紧凑或中等宽度从右侧栏打开同一块表面作为底部 sheet；手机在当前会话属于某个 bot 时从顶栏 Bot 按钮打开。访客宿主转发已有的 memory / notes / persona / flags RPC，没有新后端。没有发明会话附件库、运行时检查器或 Usage 页。
+  - EN: Bot manage is now a paged details home, and on a phone or narrow window it is a sheet over the chat. The home keeps summary rows (model, preset, folder) and Library entries (Memory / Knowledge / Routines show a count and push a page) instead of dumping files on the home, matching the reference granularity. Wide desktop still docks the right column; compact and medium widths open the same surface as a bottom sheet from the right rail; the phone opens it from the header Bot button when the focused session is owned by a bot. The guest host forwards the existing memory, notes, persona and flags RPCs; there is no new backend. A thread-artifact library, a runtime inspector and a Usage page were not invented.
 - **重新打开 bot 会话时人格不再丢失**：创建时人格会追加到系统提示，但会话空闲关闭或 daemon 重启后再激活，只重建了桌面界面说明，没有再读 bot 的 IDENTITY / SOUL / USER。现在按创建时同一条路径补回人格，例行任务的 bot 归属和插件管理工具的工作目录也一并按身份恢复。
   - EN: A bot keeps its persona when its session is reopened. Creation already appended the identity files to the system prompt, but after an idle close or a daemon restart the activate path only rebuilt the desktop interface note and dropped IDENTITY / SOUL / USER. It now uses the same path as create. Scheduled-task ownership and plugin-manager tools also follow the bot's workspace again on resume.
 - **手机底栏与桌面共用同一套液态玻璃了**：Android 和移动 PWA 的悬浮底栏现在直接使用共享的 tint、亮带、暗线、模糊与边缘折射，不再自己另配一份材质；开启「减少透明效果」时保留实色表面与边缘。鸿蒙继续使用原生 ArkUI 底栏，不会叠出第二条导航。桌面材质也仍走同一份共享实现，直接挂载的玻璃面板同样会补上折射层。

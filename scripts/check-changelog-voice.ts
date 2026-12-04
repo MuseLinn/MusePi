@@ -18,10 +18,12 @@
  *     immutable for those tells (AGENTS.md → Changelog); 0.5.0–0.5.3
  *     predate the rule, and re-judging shipped history in CI would fail
  *     every build for no user benefit.
- *   - Exception: `KiroCrew` / `kirocrew` / `Kiro Crew` must not appear
- *     anywhere in this file — titles or bodies, any section — because the
- *     whole file is copied into GitHub / OTA / in-app notes. If a source
- *     must be alluded to, write 参考实现 / the reference.
+ *   - Exception: KiroCrew, OpenMausBot, and DS-Bot (any spacing or
+ *     capitalization) must not appear anywhere in this file — titles or
+ *     bodies, any section — because the whole file is copied into GitHub /
+ *     OTA / in-app notes. If a source must be alluded to, write 参考实现 /
+ *     the reference. Other reference names stay title-only for now, so
+ *     already-released sections are not rewritten in everyday CI.
  *
  * Contract (see AGENTS.md → Changelog → "Voice"):
  *   - a title states what changed for the user, in the user's vocabulary;
@@ -65,7 +67,7 @@ const TITLE_TELLS: { pattern: RegExp; label: string }[] = [
 	{ pattern: /吸收|对标|复刻|搬运/, label: "provenance verb" },
 	{ pattern: /parity/i, label: "provenance (parity)" },
 	{
-		pattern: /openchamber|open-design|workdsh|zcode|kimi|deepseek-harness|kiro[\s-]*crew/i,
+		pattern: /openchamber|open-design|workdsh|zcode|kimi|deepseek-harness|kiro[\s-]*crew|openmausbot|\bds[\s-]*bot\b/i,
 		label: "reference repo name",
 	},
 	{ pattern: /\bdsh\b|\bomp\b|\bkimi-code\b/, label: "internal project name" },
@@ -96,10 +98,12 @@ export interface VoiceCheckResult {
 }
 
 /**
- * Names that must not appear anywhere in this file. The patterns are
- * case-insensitive and also catch `Kiro Crew` / `kiro-crew`.
+ * Names that must not appear anywhere in this file. Case-insensitive;
+ * also catches `Kiro Crew`, `DS Bot`, and hyphenated spellings.
+ * `ds-bot` uses word boundaries so ordinary English like "feeds both"
+ * is not treated as a hit.
  */
-const FORBIDDEN_PUBLIC_NAME = /kiro[\s-]*crew/i;
+const FORBIDDEN_PUBLIC_NAME = /kiro[\s-]*crew|openmausbot|\bds[\s-]*bot\b/i;
 
 /** The gated region of a bullet line: bold span plus an adjacent parenthetical. */
 function titleRegion(line: string): string | null {
@@ -211,7 +215,7 @@ function main(): number {
 	console.error("A [Unreleased] title is rendered verbatim as a what's-new card headline.");
 	console.error("State the user-visible change; move provenance and cut numbers into the body:");
 	console.error("  - **翻页按轮次对齐：最老的一轮不再是个碎片**：此前一次翻页是 500 条平铺前置……");
-	console.error("KiroCrew / kirocrew / Kiro Crew must not appear anywhere in this file");
+	console.error("KiroCrew, OpenMausBot, and DS-Bot must not appear anywhere in this file");
 	console.error("(titles or bodies, any section). Allude to a source as 参考实现 / the reference.");
 	console.error('See AGENTS.md → Changelog → "Voice".');
 	return 1;

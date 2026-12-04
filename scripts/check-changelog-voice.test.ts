@@ -159,4 +159,28 @@ describe("checkChangelogVoice", () => {
 		expect(result.problems).toHaveLength(0);
 		expect(result.checked).toBe(2);
 	});
+
+	test("flags DS-Bot and OpenMausBot in a released body", () => {
+		const result = checkChangelogVoice(
+			doc(
+				["- **干净的标题**：正文。"],
+				[
+					"- **提问卡留下来**：和 DS-Bot 的 ask_user 一样要留着。",
+					"- **管理改成分页**：粒度对齐 OpenMausBot。",
+				],
+			),
+		);
+		expect(result.problems).toHaveLength(2);
+		expect(result.problems.every(p => p.label === "forbidden public name")).toBe(true);
+	});
+
+	test("does not treat ordinary English like 'feeds both' as DS-Bot", () => {
+		const result = checkChangelogVoice(
+			doc(
+				["- **干净的标题**：正文。"],
+				["- **可视化会主动用上**：One rule now feeds both the tool description and the prompt."],
+			),
+		);
+		expect(result.problems).toHaveLength(0);
+	});
 });
