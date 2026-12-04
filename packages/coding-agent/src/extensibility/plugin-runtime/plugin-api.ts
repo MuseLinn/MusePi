@@ -1373,6 +1373,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			icon: destination.icon,
 			...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
 			...(destination.panelId ? { panelId: destination.panelId } : {}),
+			...(destination.keepsLane === true ? { keepsLane: true } : {}),
 			...(destination.order !== undefined ? { order: destination.order } : {}),
 		};
 		const existing = this.extension.destinations.findIndex(candidate => candidate.id === entry.id);

@@ -26,6 +26,13 @@ export interface ExtensionDestination {
 	/** Second-tier panel this destination owns. Only a destination with a panel
 	 *  may float one on hover; without one the rail's empty band stays empty. */
 	panelId?: string;
+	/** Open this destination's conversations IN the destination instead of
+	 *  handing them to the workbench. A lane whose column already shows a
+	 *  transcript (the bot lane) declares this; a "place" destination leaves it
+	 *  unset, and a session it opens replaces the surface as the sidebar does.
+	 *  Without the declaration the host cannot tell a conversation lane from a
+	 *  page, and picking a bot looks like closing the bot lane. */
+	keepsLane?: boolean;
 	/** Position in the column; `undefined` sorts last. */
 	order?: number;
 }

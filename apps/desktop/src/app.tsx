@@ -109,6 +109,7 @@ import { type ActionToastInput, pushActionToast } from "./lib/action-toast";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "./lib/agent-signals";
 import { applyAgentEvent } from "./lib/agent-transcripts";
 import { applyAppearancePrefs } from "./lib/appearance";
+import { botFirstRunVisible, laneNameOf, laneOpenLeavesLane } from "./lib/bot-lane-open";
 import { writeBrowserSettingsTab } from "./lib/browser-preferences";
 import type { CompanionSessionCard, CompanionState } from "./lib/companion";
 import {
@@ -420,6 +421,11 @@ interface SessionMetaRow {
 	 *  but do not appear in ambient pet, welcome or tray projections. */
 	subagent?: boolean;
 	advisor?: boolean;
+	/** The lane row the daemon publishes (`session.list.agentRole`): `bot`
+	 *  rows carry the bot's own name here. It is the one place the GUI can read
+	 *  a bot chat's name without a `bot.list` round trip, so the header tab and
+	 *  the title never fall back to 未命名会话 for a named bot. */
+	agentRole?: { id: string; name?: string; ownerId?: string };
 	/** Structured presence from `session.list` / `session.presence`. */
 	presence?: SessionPresence;
 	/** Host-owned read state: the daemon compares completed turns, so the
@@ -441,6 +447,13 @@ function samePresence(a?: SessionPresence, b?: SessionPresence): boolean {
 	);
 }
 
+/** A row's lane, compared by value: a rename changes the bot's `name`, and the
+ *  poll must treat that as news so tabs and titles follow it. */
+function sameAgentRole(a?: SessionMetaRow["agentRole"], b?: SessionMetaRow["agentRole"]): boolean {
+	if (!a || !b) return a === b;
+	return a.id === b.id && a.name === b.name && a.ownerId === b.ownerId;
+}
+
 /** Poll-row equality at field granularity: every field the poll lane writes
  *  must match (missing payload fields fall back to the old row's value, the
  *  same merge the updater applies). Untouched fields (status/model) are not
@@ -459,6 +472,7 @@ function pollRowEquals(old: SessionMetaRow, r: SessionMetaRow & { id: string }):
 		old.agentCount === (r.agentCount ?? 0) &&
 		old.subagent === (r.subagent === true) &&
 		old.advisor === (r.advisor === true) &&
+		sameAgentRole(old.agentRole, r.agentRole ?? old.agentRole) &&
 		samePresence(old.presence, r.presence)
 	);
 }
@@ -1398,6 +1412,43 @@ function AppInner(): ReactNode {
 	/** The plugin destination the user selected, if any. Its own panel is the
 	 *  surface — a plugin destination has no page of its own. */
 	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(null);
+	/** How many bots exist (`bot.list`), or null until the first read lands.
+	 *  The bot lane's first-run page is a claim about the LIST, not about
+	 *  whether a chat is open: `selectedId` is the open session, so keying the
+	 *  page on it showed "还没有 bot" beside a populated lane. */
+	const [botCount, setBotCount] = useState<number | null>(null);
+	const readBotCount = useCallback(async (client: RpcClient | null): Promise<number | null> => {
+		if (!client) return null;
+		try {
+			const list = await client.request<unknown[]>("bot.list", {});
+			return Array.isArray(list) ? list.length : 0;
+		} catch {
+			// A failed read is not an answer: the last known count stands rather
+			// than the lane claiming it is empty.
+			return null;
+		}
+	}, []);
+	// The lane's own list is the only authority on "how many bots", so the
+	// shell reads the same route the panel polls and refreshes on the broadcast
+	// — one fact, one owner. A failed read keeps the last answer: a dropped
+	// socket must not flip a populated lane back to its first-run page.
+	useEffect(() => {
+		let alive = true;
+		const load = (): void => {
+			void readBotCount(rpc).then(count => {
+				if (alive && count !== null) setBotCount(count);
+			});
+		};
+		load();
+		const off = rpc?.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "bots.changed") load();
+		});
+		return () => {
+			alive = false;
+			off?.();
+		};
+	}, [rpc, readBotCount]);
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
 	// Notifications page: the bell's "open inbox" and the rail's entry both land
 	// here. A shell destination rather than a modal, so a reader can keep a note
@@ -2101,6 +2152,7 @@ function AppInner(): ReactNode {
 									agentCount: r.agentCount ?? 0,
 									subagent: r.subagent === true,
 									advisor: r.advisor === true,
+									agentRole: r.agentRole,
 									presence: r.presence,
 								},
 							]),
@@ -2152,6 +2204,7 @@ function AppInner(): ReactNode {
 								agentCount: r.agentCount ?? 0,
 								subagent: r.subagent === true,
 								advisor: r.advisor === true,
+								agentRole: r.agentRole ?? old?.agentRole,
 								presence: r.presence ?? old?.presence,
 							});
 						}
@@ -3496,21 +3549,80 @@ function AppInner(): ReactNode {
 		},
 		[openSession],
 	);
-	/** A lane opening one of its own conversations leaves the lane first.
+	/** Open a conversation FROM the contributed lane's own panel.
 	 *
-	 *  The lane's panel is a destination, and the conversation is the workbench:
-	 *  staying on the destination would swap the transcript in behind a docked
-	 *  lane and leave the rail claiming the lane is current while the column
-	 *  shows a session. Handing the opener the same path the sidebar uses keeps
-	 *  one definition of "open a session".
+	 *  Whether that leaves the lane is the destination's decision, not the
+	 *  opener's: a contribution that declares `keepsLane` (the bot lane) shows
+	 *  its conversations in its own column, so the rail must stay on it —
+	 *  clearing the destination there detached the bot chat from its lane and
+	 *  left the header, capsule and right pane describing the workbench. A
+	 *  "place" contribution (a page that merely lists sessions) still hands the
+	 *  conversation to the workbench, one definition of "open a session".
 	 */
 	const openSessionFromLane = useCallback(
 		(sessionId: string): void => {
-			setContributedDestinationId(null);
+			if (laneOpenLeavesLane(contributedDestinations, contributedDestinationId)) setContributedDestinationId(null);
 			selectSession(sessionId);
 		},
-		[selectSession],
+		[contributedDestinations, contributedDestinationId, selectSession],
 	);
+	/**
+	 * The bot lane with bots but no chat open lands on one of them.
+	 *
+	 * Selecting the lane used to leave the column on the lane's first-run page
+	 * even with bots in the list, because the page keyed on `selectedId`. A lane
+	 * that holds bots has a conversation to show, so the main bot (or the first
+	 * row) is opened once — after that the person's own picks win.
+	 *
+	 * Fired on LANE ENTRY, not on every count change: creating a bot also
+	 * changes the count, and a landing that answered that change would race the
+	 * panel's own open and steal the newly created bot.
+	 */
+	const botLaneEntryRef = useRef<{ previous: string | null; owed: boolean }>({ previous: null, owed: false });
+	useEffect(() => {
+		const state = botLaneEntryRef.current;
+		const entered = contributedDestinationId === "bot";
+		const wasEntered = state.previous === "bot";
+		state.previous = contributedDestinationId;
+		if (!entered) {
+			// Leaving the lane re-arms the landing: the next visit opens a
+			// conversation again instead of parking on a blank column.
+			state.owed = false;
+			return;
+		}
+		if (wasEntered) return;
+		// An entry with nothing open owes the lane a chat. An empty lane owes
+		// nothing: its column is the first-run page, and create is the door.
+		// Only an ENTRY (or the landing's own failure) arms this — arming it on
+		// a later "no session" render would fight "new session", which clears
+		// the selection on purpose.
+		state.owed = selectedId === null;
+	}, [contributedDestinationId, selectedId]);
+	useEffect(() => {
+		if (!botLaneEntryRef.current.owed) return;
+		if (contributedDestinationId !== "bot" || selectedId !== null || botCount === null || botCount === 0) return;
+		if (!rpc) return;
+		botLaneEntryRef.current.owed = false;
+		void (async () => {
+			try {
+				const bots = await rpc.request<Array<{ id: string; main?: boolean }>>("bot.list", {});
+				const target = (Array.isArray(bots) ? bots : []).find(bot => bot.main === true) ?? bots?.[0];
+				if (!target) return;
+				const { sessionId } = await rpc.request<{ sessionId: string }>("session.create", { botId: target.id });
+				// A pick that landed while this was in flight owns the column.
+				if (selectedIdRef.current !== null) return;
+				await openSession(sessionId);
+			} catch (error) {
+				// The lane must not sit on a placeholder that will never resolve:
+				// the failure is said, and the next visit retries.
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsStartFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			}
+		})();
+	}, [botCount, contributedDestinationId, openSession, rpc, selectedId]);
 	// Mini-chat: pop the row's session into the
 	// picture-in-picture mini window; on non-Electron hosts (browser dev)
 	// openMiniChat resolves false and we fall back to opening it in place.
@@ -5300,8 +5412,12 @@ function AppInner(): ReactNode {
 		rows.sort((a, b) => Number(b.working) - Number(a.working) || b.timestamp - a.timestamp);
 		return rows.slice(0, 20);
 	})();
-	// Tree label of the active session — the header shows it so renames
-	// stick (the message-stream fallback cannot see renamed titles).
+	// Title of the active session — the header shows it so renames stick (the
+	// message-stream fallback cannot see renamed titles). A bot row never
+	// reaches the tree (the daemon keeps the lane out of the sidebar's project
+	// buckets), and a bot chat has no generated title until it speaks, so its
+	// NAME is the answer: falling through to the tree left a named bot reading
+	// 未命名会话 in the header.
 	const activeSessionLabel = ((): string | null => {
 		if (!selectedId) return null;
 		const find = (nodes: SessionListNode[]): string | null => {
@@ -5312,7 +5428,7 @@ function AppInner(): ReactNode {
 			}
 			return null;
 		};
-		return find(tree);
+		return find(tree) ?? laneNameOf(sessionMeta.get(selectedId));
 	})();
 	activeLabelRef.current = activeSessionLabel;
 	// Remote-workspace badge: the session's cwd lives under the daemon's
@@ -5349,7 +5465,11 @@ function AppInner(): ReactNode {
 			const meta = sessionMeta.get(id);
 			rows.push({
 				id,
-				label: meta?.title?.trim() || treeLabelById.get(id)?.trim() || t("transcript.untitledSession"),
+				label:
+					meta?.title?.trim() ||
+					treeLabelById.get(id)?.trim() ||
+					laneNameOf(meta) ||
+					t("transcript.untitledSession"),
 				working: meta?.working === true && meta?.paused !== true,
 				unread: unreadSessions.has(id),
 				// No messages yet — the tab reads as a temporary draft (italic).
@@ -6174,17 +6294,30 @@ function AppInner(): ReactNode {
 													{chatSurface}
 												</div>
 											</div>
-											{contributedDestinationId === "bot" && selectedId === null ? (
+											{contributedDestinationId === "bot" && selectedId === null && botCount !== null ? (
 												/* The lane's first run belongs to the COLUMN, the way the
 												 * reference's is a page: a 260px panel can hold a hint but
 												 * not a mark, a sentence about what a bot is, and its
-												 * routes. `selectedId === null` keeps a conversation
-												 * visible the moment one is open. */
+												 * routes. It is a claim about the LIST — `botCount === 0` —
+												 * not about `selectedId`: the lane can hold bots while no
+												 * chat is open, and "还没有 bot" beside a populated list is
+												 * the lie this page must never tell. The bot count is read
+												 * first (`botCount !== null`) so the page never flashes while
+												 * the list is in flight; a populated lane with no chat shows
+												 * the mount placeholder while the landing chat opens. */
 												<ChatSurfaceShell>
-													<BotLaneFirstRun
-														rpc={rpc}
-														onCreated={sessionId => void openSession(sessionId)}
-													/>
+													{botFirstRunVisible({
+														destinationId: contributedDestinationId,
+														selectedId,
+														botCount,
+													}) ? (
+														<BotLaneFirstRun
+															rpc={rpc}
+															onCreated={sessionId => void openSession(sessionId)}
+														/>
+													) : (
+														<ChatBootPlaceholder />
+													)}
 												</ChatSurfaceShell>
 											) : leavingView === "board" ? (
 												/* Leaving board → chat: the board surface stays

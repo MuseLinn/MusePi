@@ -60,16 +60,26 @@ function entriesWith(resultIsError: boolean): SessionEntry[] {
 	] as unknown as SessionEntry[];
 }
 
-async function render(role: { id: string; name?: string }, resultIsError = false): Promise<string> {
+async function render(
+	role: { id: string; name?: string; ownerId?: string },
+	resultIsError = false,
+	opts: { withMessages?: boolean } = {},
+): Promise<string> {
 	const rpc = {
 		request: async (method: string) => {
 			if (method.startsWith("models.list")) return [];
 			if (method === "session.list") return [{ id: "session-1", agentRole: role }];
+			if (method === "bot.get") return { id: role.ownerId ?? "kimi", name: role.name ?? "Kimi" };
+			if (method === "settings.get") return {};
 			return {};
 		},
 		addEventListener: () => () => {},
 	} as unknown as RpcClient;
-	const store = new GuiSessionStore("session-1", { entries: entriesWith(resultIsError), cursor: 0 }, "C:/workspace");
+	const store = new GuiSessionStore(
+		"session-1",
+		{ entries: opts.withMessages === false ? [] : entriesWith(resultIsError), cursor: 0 },
+		"C:/workspace",
+	);
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = createRoot(host);
@@ -92,6 +102,10 @@ async function render(role: { id: string; name?: string }, resultIsError = false
 			/>,
 		);
 	});
+	// The role and the bot identity are read in effects; let them land.
+	await act(async () => {
+		for (let index = 0; index < 6; index++) await Bun.sleep(10);
+	});
 	const html = host.innerHTML;
 	await act(async () => root.unmount());
 	host.remove();
@@ -105,10 +119,40 @@ describe("ChatView lane", () => {
 	});
 
 	it("keeps a bot session's tool card out of the conversation", async () => {
-		expect(await render({ id: "bot", name: "Kimi" })).not.toContain(TOOL_NAME);
+		expect(await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).not.toContain(TOOL_NAME);
 	});
 
 	it("still shows a bot session's failed tool call", async () => {
-		expect(await render({ id: "bot", name: "Kimi" }, true)).toContain(TOOL_NAME);
+		expect(await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, true)).toContain(TOOL_NAME);
+	});
+});
+
+/**
+ * A bot's chat shows the BOT's chrome.
+ *
+ * `agentRole.ownerId` is the address every bot surface keys on: without it the
+ * capsule fell back to the workbench lane and the right pane opened the
+ * coding-session inspector. These assertions pin the consequence the
+ * 0.8.0 regression produced — a bot lane with workbench chrome.
+ */
+describe("a bot chat's identity chrome", () => {
+	it("tags the capsule as the bot lane, named after the bot", async () => {
+		const html = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		expect(html).toContain('data-agent-role="bot"');
+		expect(html).toContain("Kimi");
+		// The workbench lane's name would mean the role never arrived.
+		expect(html).not.toContain('data-agent-role="coder"');
+	});
+
+	it("wires the ownerId into the bot's own first-run intro", async () => {
+		// An empty bot conversation carries the identity's setup block, keyed by
+		// the BOT id — the contract `readAgentRole` used to drop.
+		const empty = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, { withMessages: false });
+		expect(empty).toContain('data-bot-intro="kimi"');
+	});
+
+	it("does not put the bot intro on a workbench session", async () => {
+		const coder = await render({ id: "coder" }, false, { withMessages: false });
+		expect(coder).not.toContain("data-bot-intro");
 	});
 });

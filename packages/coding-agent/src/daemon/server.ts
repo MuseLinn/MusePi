@@ -112,7 +112,7 @@ import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compa
 	type: "text",
 };
 import { createRemoteApprovalProvider } from "../remote-access/approval-provider";
-import { agentRoleOf } from "../session/agent-role";
+import { agentRoleOf, sessionRowTitle } from "../session/agent-role";
 import { BlobStore, isBlobRef, resolveImageData } from "../session/blob-store";
 import type { CompactMode } from "../session/compact-modes";
 import { collectPendingToolCalls } from "../session/exit-diagnostics";
@@ -2807,6 +2807,13 @@ export class DaemonServer {
 						updatedAt,
 						status: r.status,
 					});
+					// One lane derivation per row: the role is the row's contract,
+					// and a bot's own name doubles as its title fallback below.
+					const agentRole = agentRoleOf({
+						...r,
+						...botAgentFacts(r, this.#host.agentDir?.()),
+						...groupAgentFacts(r, this.#host.agentDir?.()),
+					});
 					return {
 						id: r.sessionId,
 						parentId: r.parentId,
@@ -2821,11 +2828,7 @@ export class DaemonServer {
 						 *  可读名由客户端本地化。bot 的名字在这里读并随行下发,不让每个
 						 *  客户端各取一次(改名后行才不会停在旧名)。无角色信息的历史会话
 						 *  回退 `coder`。 */
-						agentRole: agentRoleOf({
-							...r,
-							...botAgentFacts(r, this.#host.agentDir?.()),
-							...groupAgentFacts(r, this.#host.agentDir?.()),
-						}),
+						agentRole,
 						/** 是哪个子代理(`session_init.agent`):侧栏子行据此标注,
 						 *  行标题是实例 id,回答不了这个问题。 */
 						agentName: r.advisor === true ? undefined : r.agentName,
@@ -2852,13 +2855,19 @@ export class DaemonServer {
 						// the session file tail (complete/interrupted/aborted/
 						// error/pending) — lets the GUI color unfinished history.
 						status: r.status ?? undefined,
-						// Title = stored auto-title, else the first user message
-						// (session.tree parity; the history viewer shows it).
-						title:
-							r.title ??
-							(this.#host.get(r.sessionId)?.autoTitle !== false
-								? this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId)
-								: undefined),
+						// Title = stored auto-title, else the first user message, else a
+						// bot's own name (see `sessionRowTitle`). A bot chat that has
+						// not spoken yet has neither of the first two, and its name is
+						// the label every client already shows for it — reading
+						// 未命名会话 there was the identity row being ignored.
+						title: sessionRowTitle({
+							title: r.title,
+							firstUserMessage:
+								this.#host.get(r.sessionId)?.autoTitle !== false
+									? this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId)
+									: undefined,
+							role: agentRole,
+						}),
 					};
 				});
 			}

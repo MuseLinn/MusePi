@@ -1158,6 +1158,7 @@ export async function collectDestinations(
 					icon: destination.icon,
 					...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
 					...(destination.panelId ? { panelId: destination.panelId } : {}),
+					...(destination.keepsLane === true ? { keepsLane: true } : {}),
 					...(destination.order !== undefined ? { order: destination.order } : {}),
 					extensionPath: entry.path,
 				});

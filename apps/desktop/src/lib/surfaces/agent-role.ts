@@ -101,12 +101,21 @@ export function toolLaneOf(role: AgentRole): ToolLane {
 	return role.id === "bot" || role.id === "group" ? "bot" : "workbench";
 }
 
-/** Validate one `agentRole` payload from a session row. */
+/** Validate one `agentRole` payload from a session row.
+ *
+ *  `ownerId` is part of the contract, not decoration: a bot session's right
+ *  pane, its first-run intro and its private-chat chip all key on the BOT ID.
+ *  Dropping it here left every bot chat reading as a nameless lane with a
+ *  generic workbench inspector — the identity was published and discarded. */
 function readAgentRole(value: unknown): AgentRole | null {
 	if (!value || typeof value !== "object") return null;
-	const { id, name } = value as { id?: unknown; name?: unknown };
+	const { id, name, ownerId } = value as { id?: unknown; name?: unknown; ownerId?: unknown };
 	if (typeof id !== "string" || !id) return null;
-	return typeof name === "string" && name ? { id, name } : { id };
+	return {
+		id,
+		...(typeof name === "string" && name ? { name } : {}),
+		...(typeof ownerId === "string" && ownerId ? { ownerId } : {}),
+	};
 }
 
 /**
