@@ -1,4 +1,4 @@
-import { type TurnIndexItem, t } from "@musepi/client-core";
+import { nearBottomTolerancePx, type TurnIndexItem, t } from "@musepi/client-core";
 import { ArrowUp as ArrowUpIconData, LoaderCircle as LoaderCircleIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode, RefObject } from "react";
@@ -100,8 +100,6 @@ const OVERSCAN = 4;
 /** Fade band reserved at a scrollable end. */
 const FADE_PX = 24;
 const MAX_FRAME_PX = 420;
-/** Within this distance of the bottom the reader is following the tail. */
-const NEAR_BOTTOM_PX = 32;
 /** Reading line from the scrollport's top, capped for tall viewports. */
 const READING_LINE_MAX_PX = 96;
 /** Proximity wave: the previewed mark stretches, neighbours taper. */
@@ -212,14 +210,21 @@ export function TurnNavigator({
 		}
 		// Following the tail: the latest turn is what the reader is looking at,
 		// even when its start row sits below the reading line (a short turn).
+		// The tolerance is the SHARED one (`nearBottomTolerancePx`), so this
+		// highlight and the back-to-bottom button cannot disagree about whether
+		// the reader is at the tail.
 		const remaining = root.scrollHeight - root.scrollTop - root.clientHeight;
-		if (remaining <= NEAR_BOTTOM_PX) {
+		if (remaining <= nearBottomTolerancePx(root.clientHeight)) {
 			setActive(turns.length - 1);
 			return;
 		}
 		const rootTop = root.getBoundingClientRect().top;
 		const line = Math.min(READING_LINE_MAX_PX, root.clientHeight * 0.2);
-		let index = 0;
+		// Fall back to the LATEST turn, not the first: with the reading line above
+		// every mounted marker (exactly the state just after scrolling up from the
+		// tail) the loop below breaks on its first iteration, and defaulting to 0
+		// threw the highlight to the very top of the conversation.
+		let index = turns.length - 1;
 		for (const el of root.querySelectorAll<HTMLElement>(
 			".tr-row[data-turn-start-ts], .tr-round-fold[data-turn-start-ts]",
 		)) {

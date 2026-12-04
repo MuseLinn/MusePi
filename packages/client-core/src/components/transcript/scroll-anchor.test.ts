@@ -6,6 +6,7 @@ import {
 	distanceToBottom,
 	initialFollowing,
 	isAtBottom,
+	nearBottomTolerancePx,
 	reconcileFollowingForContentAnchor,
 	resolveFollowingAfterScroll,
 	shouldAdjustVirtualizerForItemSizeChange,
@@ -31,9 +32,18 @@ describe("distanceToBottom / isAtBottom", () => {
 		expect(isAtBottom(metrics(0, 800, 500))).toBe(true);
 	});
 
-	test("within epsilon counts as bottom", () => {
-		expect(isAtBottom(metrics(1200 - BOTTOM_ANCHOR_EPSILON_PX + 1))).toBe(true);
-		expect(isAtBottom(metrics(1200 - BOTTOM_ANCHOR_EPSILON_PX - 1))).toBe(false);
+	test("the bottom band is the shared, viewport-aware one", () => {
+		// One band for every affordance: on a short pane the 48px floor applies,
+		// on a tall pane it grows to 10% of the viewport. Two independent numbers
+		// here is what let the navigator call the last turn active while the
+		// back-to-bottom button said the reader had scrolled away.
+		expect(nearBottomTolerancePx(400)).toBe(BOTTOM_ANCHOR_EPSILON_PX);
+		expect(nearBottomTolerancePx(2000)).toBe(200);
+		// Just inside the band counts as the tail; just outside does not — the
+		// boundary follows the viewport, not a constant.
+		const tolerance = nearBottomTolerancePx(800);
+		expect(isAtBottom(metrics(1200 - tolerance + 1))).toBe(true);
+		expect(isAtBottom(metrics(1200 - tolerance - 1))).toBe(false);
 	});
 });
 

@@ -25,6 +25,21 @@
  *  sub-pixel scroll positions and the last row's padding. */
 export const BOTTOM_ANCHOR_EPSILON_PX = 48;
 
+/**
+ * ONE answer to "is the reader at the tail?", for every affordance that shows
+ * it — the back-to-bottom button, the follow state, and the turn navigator's
+ * highlight. Each used to carry its own number (48 here, 32 in the navigator),
+ * so between them the navigator said "you are on the last turn" while the
+ * button said "you have scrolled away".
+ *
+ * The band grows with the viewport (openchamber `scrollSpy` parity:
+ * `max(48, viewport × 0.1)`): on a tall pane 48px is a hair's width, and the
+ * reader is still reading the last turn while the mark has already moved.
+ */
+export function nearBottomTolerancePx(viewportHeight: number): number {
+	return Math.max(BOTTOM_ANCHOR_EPSILON_PX, Math.round(viewportHeight * 0.1));
+}
+
 export interface TimelineScrollMetrics {
 	/** Scroller scrollTop. */
 	scrollTop: number;
@@ -39,13 +54,18 @@ export function distanceToBottom(metrics: TimelineScrollMetrics): number {
 	return Math.max(0, metrics.contentHeight - metrics.viewportHeight - metrics.scrollTop);
 }
 
-export function isAtBottom(metrics: TimelineScrollMetrics, epsilonPx: number = BOTTOM_ANCHOR_EPSILON_PX): boolean {
+/** At the tail, by the shared viewport-aware band. Pass the scroller's own
+ *  clientHeight so every affordance answers with the same number. */
+export function isAtBottom(
+	metrics: TimelineScrollMetrics,
+	epsilonPx: number = nearBottomTolerancePx(metrics.viewportHeight),
+): boolean {
 	return distanceToBottom(metrics) <= epsilonPx;
 }
 
 function nextFollowingAfterScroll(
 	metrics: TimelineScrollMetrics,
-	epsilonPx: number = BOTTOM_ANCHOR_EPSILON_PX,
+	epsilonPx: number = nearBottomTolerancePx(metrics.viewportHeight),
 ): boolean {
 	return isAtBottom(metrics, epsilonPx);
 }
@@ -138,7 +158,9 @@ export function reconcileFollowingForContentAnchor(input: {
 	const userScrollIntent = input.userScrollIntent ?? "unknown";
 	if (userScrollIntent === "awayFromBottom") return false;
 	if (userScrollIntent === "none") return input.following;
-	if (isAtBottom(input.metrics, input.bottomEpsilonPx ?? BOTTOM_ANCHOR_EPSILON_PX)) {
+	if (
+		input.bottomEpsilonPx === undefined ? isAtBottom(input.metrics) : isAtBottom(input.metrics, input.bottomEpsilonPx)
+	) {
 		return true;
 	}
 	const unobservedUpscroll =

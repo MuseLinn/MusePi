@@ -123,6 +123,7 @@ export {
 	typingFadeOpacity,
 } from "./components/transcript/reveal";
 export { isTurnStart } from "./components/transcript/round-collapse";
+export { nearBottomTolerancePx } from "./components/transcript/scroll-anchor";
 export * from "./components/transcript/session-error-dock";
 export { ToolCard, type ToolCardProps } from "./components/transcript/ToolCard";
 export {

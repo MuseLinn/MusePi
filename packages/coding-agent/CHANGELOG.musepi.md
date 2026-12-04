@@ -11,6 +11,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **尾部往上滚一点时，回合导航不会再跳回第一轮**：导航高亮和「回到底部」按钮各自带着一套「离底部多近算在末尾」的判断（32px 与 48px），于是两者会同时给出相反结论；更要紧的是导航在阅读线以上找不到任何回合标记时，兜底值写的是「第一轮」，刚离开尾部就把高亮甩到整段对话的开头。现在两处共用一个随视口变化的下限（`max(48, 10% 视口高)`），兜底值改为最后一轮：读数一致，且只能在真正滚过一轮才改变高亮。
+  - EN: The turn navigator no longer jumps back to the first turn when you scroll up a little from the tail. The highlight and the back-to-bottom button each carried their own "how close to the bottom counts as the tail" rule (32px vs 48px), so the two could disagree at the same moment; worse, when no turn marker sat above the reading line the navigator fell back to "the first turn", throwing the highlight to the very top of the conversation just after leaving the tail. Both now share one viewport-aware floor (`max(48, 10% of the viewport)`) and the fallback is the last turn, so the readings agree and the highlight can only move once a turn is actually passed.
+
 - **外观页的「图片」一组不会再整块消失**：页面按分组 id 把 schema 行分给两个区块，比较是精确匹配，但两处调用都把 `Images` 写成了 `images`——于是「图片」区块一行都没渲染，本该在那里设置的行全落到下面「仅终端生效」的折叠区里。现在两个分组名都按 schema 的实际拼写传；同时，任何页面再写错分组名都会直接报出「没有任何设置声明该分组」，而不是静默渲染出一个空区块。
   - EN: The appearance page's 图片 section no longer disappears. The page splits schema rows between two blocks by group id and the comparison is exact, but both call sites spelled `Images` as `images` — so the section rendered no rows at all, and the settings meant for it fell into the terminal-only fold below. Both filters now pass the name the schema actually declares, and a page that names a group no setting declares reports it instead of silently rendering an empty section.
 
