@@ -273,7 +273,7 @@ export async function loadSessionPlugins(
 			continue;
 		}
 		// Publish what this plugin declared, so a later mount's `inject` finds it.
-		services.record(mounted.entry, mounted.extension.resolvedPath, mounted.published);
+		services.publish(mounted.extension.resolvedPath, mounted.entry, mounted.published);
 		extensions.push(mounted.extension);
 	}
 
@@ -291,7 +291,12 @@ export async function loadSessionPlugins(
  * loop that first created it.
  */
 export class SessionServiceLedger {
-	readonly #provided = new Map<string, { owner: string; service?: unknown }>();
+	/**
+	 * Keyed by service name. `source` is the resolved entry path, which stays
+	 * stable across a reload even when the replacement renames itself — that is
+	 * what lets a reload retract the names the previous instance published.
+	 */
+	readonly #provided = new Map<string, { owner: string; source: string; service?: unknown }>();
 
 	readonly registry: ServiceRegistry = {
 		host: HOST_SERVICES,
@@ -300,21 +305,29 @@ export class SessionServiceLedger {
 		resolve: <T = unknown>(name: string): T | undefined => this.#provided.get(name)?.service as T | undefined,
 	};
 
-	/** Record what one mounted plugin declared in `provide`. */
-	record(entry: CordisPluginEntry | null, fallbackOwner: string, published: Record<string, unknown> | undefined): void {
-		const owner = entry?.name ?? fallbackOwner;
-		for (const service of providedServices(entry)) {
+	/**
+	 * Publish what one entry declares, retracting names it no longer declares.
+	 *
+	 * A reload re-runs this for the same `source`, so a name the replacement
+	 * dropped must disappear rather than keep pointing at the instance it came
+	 * from — otherwise `hasProvided` answers yes for a service nothing serves.
+	 * Call it only after a successful mount: retracting first would strip a
+	 * working plugin's names when its replacement fails to load.
+	 */
+	publish(
+		source: string,
+		entry: CordisPluginEntry | null,
+		published: Record<string, unknown> | undefined,
+	): void {
+		const owner = entry?.name ?? source;
+		const declared = new Set(providedServices(entry));
+		for (const [name, record] of this.#provided) {
+			if (record.source === source && !declared.has(name)) this.#provided.delete(name);
+		}
+		for (const service of declared) {
 			// Each name takes its own field, so `pi.service("a")` never receives
 			// the whole publish object.
-			this.#provided.set(service, { owner, service: published?.[service] });
-		}
-	}
-
-	/** Forget every name one plugin published, so a replacement starts clean. */
-	forget(entry: CordisPluginEntry | null, fallbackOwner: string): void {
-		const owner = entry?.name ?? fallbackOwner;
-		for (const [name, record] of this.#provided) {
-			if (record.owner === owner) this.#provided.delete(name);
+			this.#provided.set(service, { owner, source, service: published?.[service] });
 		}
 	}
 }
@@ -435,9 +448,11 @@ export async function reloadSessionPlugin(options: {
 		serviceRegistry: services.registry,
 	});
 	if (mounted.ok) {
-		// Republish: the replacement may export a different `provide` set than
-		// the instance it replaced, and a stale name would outlive its owner.
-		services.record(mounted.entry, mounted.extension.resolvedPath, mounted.published);
+		// The replacement may declare a different `provide` set than the instance
+		// it replaced. Reconciling after a successful mount both publishes the
+		// new names and retracts the ones the old instance served, so a dropped
+		// name cannot keep answering `hasProvided` for a service nothing runs.
+		services.publish(mounted.extension.resolvedPath, mounted.entry, mounted.published);
 	}
 	return mounted.ok
 		? { extension: mounted.extension, errors: [] }

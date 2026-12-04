@@ -110,4 +110,48 @@ describe("session plugin services", () => {
 		expect(reloaded.errors).toEqual([]);
 		expect(reloaded.extension?.label).toBe("consumer:from-provider");
 	});
+
+	it("retracts a service name the replacement no longer declares", async () => {
+		const dir = TempDir.createSync("@session-services-retract-");
+		const provider = path.join(dir.path(), "provider.ts");
+		fs.writeFileSync(
+			provider,
+			`export const name = "test-provider";
+export const inject = [] as const;
+export const provide = ["first-service", "second-service"] as const;
+export function apply() {
+	return { "first-service": { id: 1 }, "second-service": { id: 2 } };
+}
+`,
+		);
+		const loaded = await loadSessionPlugins([provider], dir.path(), new EventBus());
+		expect(loaded.errors).toEqual([]);
+		const ledger = loaded.runtime.sessionServices;
+		expect(ledger?.registry.hasProvided("second-service")).toBe(true);
+
+		// The edit drops one declaration. Its name must stop resolving, or a
+		// later `inject` passes the gate for a service nothing serves.
+		fs.writeFileSync(
+			provider,
+			`export const name = "test-provider";
+export const inject = [] as const;
+export const provide = ["first-service"] as const;
+export function apply() {
+	return { "first-service": { id: 3 } };
+}
+`,
+		);
+		const reloaded = await reloadSessionPlugin({
+			entryPath: provider,
+			cwd: dir.path(),
+			runtime: loaded.runtime,
+			eventBus: new EventBus(),
+		});
+		dir.removeSync();
+
+		expect(reloaded.errors).toEqual([]);
+		expect(ledger?.registry.hasProvided("first-service")).toBe(true);
+		expect(ledger?.registry.hasProvided("second-service")).toBe(false);
+		expect(ledger?.registry.resolve<{ id: number }>("first-service")?.id).toBe(3);
+	});
 });
