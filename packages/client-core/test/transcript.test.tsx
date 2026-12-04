@@ -271,6 +271,26 @@ describe("work timer (已工作 X 秒, per-round)", () => {
 		expect(html).toMatch(/0:0[56]/);
 	});
 
+	it("does not call a busy turn quiet while a tool is still running", () => {
+		// The bug behind Linn's 5:55 row: `quietSince(entries)` measures from the
+		// newest committed row, and a running tool has no row yet — so 30s into a
+		// long call the presence said 「暂无新输出」 while the agent was working.
+		const entries = [userEntry(Date.now() - 300_000), assistantEntry({ timestamp: Date.now() - 295_000 })];
+		const running = new Map<string, ActiveTool>([
+			["dup", { toolCallId: "dup", toolName: "bash", args: {}, startedAt: Date.now() - 120_000 }],
+		]);
+		const html = renderTranscript({ entries, working: true, activeTools: running });
+		expect(countElements(html, ".presence-quiet")).toBe(0);
+		// And the phrase names the call rather than the thinking rotation.
+		expect(html).toContain(t("transcript.phaseCommands"));
+	});
+
+	it("still states silence when a turn really has nothing in flight", () => {
+		const entries = [userEntry(Date.now() - 300_000), assistantEntry({ timestamp: Date.now() - 295_000 })];
+		const html = renderTranscript({ entries, working: true, activeTools: new Map() });
+		expect(countElements(html, ".presence-quiet")).toBe(1);
+	});
+
 	it("stays anchored across remounts (switching sessions and back)", () => {
 		const entries = [userEntry(USER_TS), assistantEntry({ timestamp: ASSISTANT_TS })];
 		// Two independent mounts of the same data must report the SAME total —

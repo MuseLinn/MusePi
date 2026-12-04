@@ -625,7 +625,13 @@ describe("a row's face", () => {
 		expect(face("awaiting-input", true)).toBe("waiting");
 		expect(face("paused", false)).toBe("waiting");
 		expect(face("streaming", true)).toBe("composing");
-		expect(face("tool", true)).toBe("searching");
+		// A tool with a name is drawn from what it does; a phase that says only
+		// "tool" is honestly generic — inventing "searching" for it was the old
+		// mapping's guess.
+		expect(face("tool", true)).toBe("working");
+		expect(botFaceState({ text: "", working: true, phase: "tool", tool: "grep", updatedAt: 1 })).toBe("searching");
+		expect(botFaceState({ text: "", working: true, phase: "tool", tool: "bash", updatedAt: 1 })).toBe("working");
+		expect(botFaceState({ text: "", working: true, phase: "tool", tool: "write", updatedAt: 1 })).toBe("composing");
 		expect(face("thinking", true)).toBe("working");
 		expect(face("idle", false)).toBe("listening");
 		// Rows from a daemon that predates `phase` fall back on the boolean.

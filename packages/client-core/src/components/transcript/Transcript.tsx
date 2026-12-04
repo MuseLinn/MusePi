@@ -2762,6 +2762,20 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		return out;
 	}, [entries, stream, activeTools]);
 
+	/** The newest running tool, by start time. The phrase reads this — not
+	 *  `tailTools`, which by design drops every call already rendered as a
+	 *  toolCall block and is therefore usually empty exactly while a tool is
+	 *  running (that emptiness is what pinned a working turn on 「正在理清思路」).
+	 *  The stream's own tool blocks are not in `activeTools` yet, so a call
+	 *  whose card is still streaming is covered by the stream check beside it. */
+	const newestActiveTool = useMemo(() => {
+		let newest: ActiveTool | undefined;
+		for (const tool of activeTools.values()) {
+			if (newest === undefined || tool.startedAt >= newest.startedAt) newest = tool;
+		}
+		return newest;
+	}, [activeTools]);
+
 	// Back-to-bottom (M1.10 批次 A, L2 float 规格): visible only when the
 	// user has scrolled away (shouldShowBackToBottom semantics from the M1.3
 	// state machine). The click re-arms follow and smooth-scrolls; the
@@ -3084,7 +3098,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onOpenTrace === undefined
 								? undefined
 								: () => {
-										const trace = buildTurnTrace(entries, row.fold.startIdx, row.fold.endIdx);
+										// A round still running is traced live: its journal has no
+										// row for the tool it is waiting on, and its total is the
+										// time so far, not a finished duration.
+										const running = working && row.fold.endIdx === entries.length - 1;
+										const trace = buildTurnTrace(
+											entries,
+											row.fold.startIdx,
+											row.fold.endIdx,
+											running ? { now: Date.now(), active: [...activeTools.values()] } : undefined,
+										);
 										if (trace !== null) onOpenTrace(trace);
 									}
 						}
@@ -3288,14 +3311,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 								streaming: stream !== null,
 								approvals,
 								paused,
-								toolName: tailTools.at(-1)?.toolName,
+								toolName: newestActiveTool?.toolName ?? null,
 							})}
 							seed={sessionKey ?? ""}
 							since={lastUserTs}
-							/* While chunks arrive there is no silence to report, and the
-							 * stream is not in `entries`, so a count from entries would
-							 * call a busy turn quiet. Suppressed rather than guessed. */
-							quietMs={stream === null ? quietSince(entries) : undefined}
+							/* A quiet count only means "nothing is arriving": while a
+							 * tool or the stream is live, the turn is working and
+							 * `entries` simply has not been appended to. Reporting it
+							 * then is the bug that made a 5:55 tool run read as
+							 * 「暂无新输出」. */
+							quietMs={stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined}
 							avatar={tailAvatar}
 							detail={tailDetail}
 						/>

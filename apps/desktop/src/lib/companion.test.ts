@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
 	activeCompanionArt,
 	artFormatForPackage,
+	BUILTIN_AORA_ART_ID,
 	BUILTIN_SPRITE_PRESETS,
 	BUILTIN_VECTOR_ART_ID,
 	companionArtForId,
@@ -115,6 +116,24 @@ describe("default companion", () => {
 			kind: "builtin",
 			id: BUILTIN_VECTOR_ART_ID,
 		});
+	});
+
+	it("selects Aora as a companion in its own right", () => {
+		// Aora is a selectable desktop pet, not a hidden preset: the id must
+		// resolve to a drawable descriptor and round-trip through a push.
+		expect(companionArtForId(BUILTIN_AORA_ART_ID)).toEqual({
+			mode: "vector",
+			kind: "builtin",
+			id: BUILTIN_AORA_ART_ID,
+			renderer: "aora",
+		});
+		expect(companionArtFromPush({ kind: "builtin", id: BUILTIN_AORA_ART_ID, renderer: "aora" })).toMatchObject({
+			id: BUILTIN_AORA_ART_ID,
+			renderer: "aora",
+		});
+		setCompanionArtId(BUILTIN_AORA_ART_ID);
+		expect(companionArtId()).toBe(BUILTIN_AORA_ART_ID);
+		expect(activeCompanionArt()).toMatchObject({ id: BUILTIN_AORA_ART_ID, renderer: "aora" });
 	});
 });
 

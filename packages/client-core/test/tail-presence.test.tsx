@@ -116,6 +116,23 @@ describe("tail presence stylesheet contract", () => {
 		expect(rule).toContain("hidden");
 	});
 
+	it("anchors the sheen inside the phrase box so the bright copy sits on the glyphs", () => {
+		// The bug this pins: the sheen layer was a sibling of `.presence-phrase`
+		// inside the toggle, so its copy was offset by the toggle's padding and
+		// the sweep highlighted empty space a few pixels off the letters. The
+		// layer must be INSIDE the phrase, and the copy must repeat the phrase's
+		// padding rather than stack its own margin on top.
+		const html = render();
+		// `renderToStaticMarkup` separates text and child nodes with comments.
+		expect(html).toMatch(/class="presence-phrase"[^>]*>[\s\S]{0,80}?class="presence-sheen"/);
+		const copy = /\.presence-band::before\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+		expect(copy).toContain("padding: 0.3em 0.1em");
+		expect(copy).not.toContain("margin:");
+		const sheen = /\.presence-sheen\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+		expect(sheen).toContain("position: absolute");
+		expect(sheen).toContain("inset: 0");
+	});
+
 	it("puts the detail card on its own line instead of squeezing the phrase", () => {
 		// The bug this pins: `.presence-detail` is a child of the horizontal
 		// flex row, so `width: 100%` made it compete for the row's width and the

@@ -9,6 +9,7 @@
  */
 import { t } from "@musepi/client-core";
 import type { OrbState } from "../vendor/thinking-orbs";
+import { type AgentSignals, orbStateFromSignals } from "./agent-signals";
 import { thinkingOrbStateFromSession } from "./companion";
 import type { RpcClient } from "./rpc";
 import type { GuiSessionState } from "./session-store";
@@ -54,6 +55,11 @@ export function useAgentIdentity(
 	sessionId: string | null | undefined,
 	snap: Pick<GuiSessionState, "approvals" | "working" | "streaming"> | null | undefined,
 	fallback: AgentRole = DEFAULT_AGENT_ROLE,
+	/** The full presence contract when the caller holds it. Without it the orb
+	 *  can only say waiting / composing / working / listening; with it the face
+	 *  also reaches `searching` and `solving`, which is what makes it track the
+	 *  tool the turn is actually running. */
+	signals?: AgentSignals,
 ): AgentIdentity {
 	const role = useAgentRole(rpc, sessionId, fallback);
 	return {
@@ -61,6 +67,6 @@ export function useAgentIdentity(
 		displayName: agentDisplayName(role),
 		roleLabel: agentRoleLabel(role),
 		status: agentRunStatus(snap),
-		orb: thinkingOrbStateFromSession(snap),
+		orb: signals ? orbStateFromSignals(signals) : thinkingOrbStateFromSession(snap),
 	};
 }

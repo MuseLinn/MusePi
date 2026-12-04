@@ -5,6 +5,7 @@ import {
 	agentSignalsFromSnapshot,
 	BORED_AFTER_MS,
 	DROWSY_AFTER_MS,
+	orbStateFromSignals,
 } from "../src/lib/agent-signals";
 import { companionStateFromSignals } from "../src/lib/companion";
 
@@ -124,5 +125,43 @@ describe("companionStateFromSignals — richer facts", () => {
 	test("idle thresholds are distinct", () => {
 		expect(companionStateFromSignals({ idleMs: BORED_AFTER_MS })).toBe("idle");
 		expect(companionStateFromSignals({ idleMs: DROWSY_AFTER_MS })).toBe("drowsy");
+	});
+});
+
+describe("orbStateFromSignals — the one avatar projection", () => {
+	test("attention outranks work: an approval is waiting, not activity", () => {
+		expect(orbStateFromSignals({ phase: "tool", activity: "reading", approvals: 1 })).toBe("waiting");
+		expect(orbStateFromSignals({ phase: "paused" })).toBe("waiting");
+		expect(orbStateFromSignals({ awaitingInput: true })).toBe("waiting");
+	});
+
+	test("a failure is the alerting face the sphere has", () => {
+		expect(orbStateFromSignals({ phase: "error" })).toBe("solving");
+		expect(orbStateFromSignals({ toolFailed: true })).toBe("solving");
+	});
+
+	test("the tool kind picks the face, not just 'working'", () => {
+		// The wiring this replaced only knew working / composing / waiting, so
+		// every tool looked identical and `searching` was unreachable from a
+		// live session.
+		expect(orbStateFromSignals({ phase: "tool", activity: "reading" })).toBe("searching");
+		expect(orbStateFromSignals({ phase: "tool", activity: "searching" })).toBe("searching");
+		expect(orbStateFromSignals({ phase: "tool", activity: "browsing" })).toBe("searching");
+		expect(orbStateFromSignals({ phase: "tool", activity: "writing" })).toBe("composing");
+		expect(orbStateFromSignals({ phase: "tool", activity: "running-commands" })).toBe("working");
+		// A tool whose name says nothing keeps the honest generic face.
+		expect(orbStateFromSignals({ phase: "tool", toolName: "mcp__odd__thing" })).toBe("working");
+	});
+
+	test("streaming and thinking keep the reply and reasoning faces", () => {
+		expect(orbStateFromSignals({ streaming: true })).toBe("composing");
+		expect(orbStateFromSignals({ phase: "streaming" })).toBe("composing");
+		expect(orbStateFromSignals({ phase: "thinking" })).toBe("solving");
+	});
+
+	test("nothing in flight is listening, never a leftover work face", () => {
+		expect(orbStateFromSignals({})).toBe("listening");
+		expect(orbStateFromSignals({ phase: "idle" })).toBe("listening");
+		expect(orbStateFromSignals({ phase: "done" })).toBe("listening");
 	});
 });

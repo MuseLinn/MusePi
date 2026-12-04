@@ -126,6 +126,14 @@
 	height: var(--gui-pet-height);
 }
 
+/* Aora's body is square (its own engine draws inside the box), so the stage
+ * gives it an explicit width instead of following an SVG ratio. */
+.pet-window__pet-flip > .gui-pet--aora {
+	--gui-pet-size: calc(104px * var(--gui-pet-window-scale, 1));
+	width: var(--gui-pet-size);
+	height: var(--gui-pet-size);
+}
+
 .pet-window__pet:hover {
 	transform: translateY(-6px) scale(1.08);
 	filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5)) brightness(1.06);

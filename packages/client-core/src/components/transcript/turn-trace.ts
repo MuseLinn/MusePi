@@ -46,6 +46,8 @@ export interface TraceStep {
 	/** Absent when the row never recorded one (older journals, never-started calls). */
 	durationMs?: number;
 	status: TraceStepStatus;
+	/** Still executing when the trace was opened (live turn only). */
+	running?: boolean;
 	/** Position and width on the 0–100 axis of the turn's own span. */
 	offsetPct: number;
 	widthPct: number;
@@ -55,9 +57,27 @@ export interface TraceStep {
 	children?: TraceSubStep[];
 }
 
+/** Facts a LIVE turn has but its journal does not: the wall clock, and the
+ *  calls still executing. Without them a trace opened mid-turn claims the
+ *  turn ended at its last committed step and silently omits the tool the
+ *  person is watching the whole transcript wait on. */
+export interface TurnTraceLive {
+	now?: number;
+	/** Tools with no result row yet: `activeTools` from the session store. */
+	active?: readonly {
+		toolCallId: string;
+		toolName?: string;
+		startedAt?: number;
+		args?: unknown;
+		partialResult?: unknown;
+	}[];
+}
+
 export interface TurnTrace {
 	startedAt: number;
 	endedAt: number;
+	/** The turn is still running: the total is elapsed-so-far, not final. */
+	live?: boolean;
 	steps: TraceStep[];
 	totals: {
 		modelMs: number;
@@ -129,7 +149,12 @@ function subStepsOf(details: unknown): TraceSubStep[] | undefined {
  * Build the trace for the turn starting at `startIdx` (its user message) through
  * `endIdx` inclusive. Returns null when the span holds no step at all.
  */
-export function buildTurnTrace(entries: readonly SessionEntry[], startIdx: number, endIdx: number): TurnTrace | null {
+export function buildTurnTrace(
+	entries: readonly SessionEntry[],
+	startIdx: number,
+	endIdx: number,
+	live?: TurnTraceLive,
+): TurnTrace | null {
 	const span = entries.slice(Math.max(0, startIdx), Math.min(entries.length, endIdx + 1));
 	if (span.length === 0) return null;
 
@@ -165,7 +190,10 @@ export function buildTurnTrace(entries: readonly SessionEntry[], startIdx: numbe
 				...(usage
 					? {
 							tokens: {
-								input: usage.input,
+								// What the model READ is the whole input, cache included:
+								// leaving the cached prefix out made the hero total argue
+								// with the sum of the rows drawn under it.
+								input: usage.input + usage.cacheRead + usage.cacheWrite,
 								output: usage.output,
 								cached: usage.cacheRead + usage.cacheWrite,
 							},
@@ -204,11 +232,39 @@ export function buildTurnTrace(entries: readonly SessionEntry[], startIdx: numbe
 		}
 	}
 
+	// Calls still in flight, appended as running steps. Their elapsed time is
+	// real (it is the number the tail timer shows), so it is measured, not
+	// guessed; a call that already has a result row is never doubled.
+	if (live?.active !== undefined) {
+		const committed = new Set(raw.map(step => step.id));
+		const now = Math.max(0, live.now ?? Date.now());
+		for (const tool of live.active) {
+			if (committed.has(tool.toolCallId)) continue;
+			const startedAt = typeof tool.startedAt === "number" ? tool.startedAt : now;
+			raw.push({
+				id: tool.toolCallId,
+				kind: "tool",
+				label: tool.toolName ?? "tool",
+				...(callDetail(tool.args) === undefined ? {} : { detail: callDetail(tool.args) }),
+				startedAt,
+				durationMs: Math.max(0, now - startedAt),
+				status: "ok",
+				running: true,
+			});
+		}
+	}
+
 	if (raw.length === 0) return null;
 
 	const turnedAt = span.map(entry => entryStart(entry)).filter(n => Number.isFinite(n));
 	const startedAt = Math.min(...turnedAt);
-	const endedAt = Math.max(...raw.map(step => step.startedAt + (step.durationMs ?? 0)), ...turnedAt);
+	// A live turn has not ended: its span runs to now, so a tool that started
+	// two minutes ago is drawn at the right place instead of past the edge.
+	const endedAt = Math.max(
+		...raw.map(step => step.startedAt + (step.durationMs ?? 0)),
+		...turnedAt,
+		...(live?.now !== undefined && Number.isFinite(live.now) ? [live.now] : []),
+	);
 	const spanMs = Math.max(1, endedAt - startedAt);
 
 	const steps: TraceStep[] = raw.map(step => {
@@ -247,7 +303,7 @@ export function buildTurnTrace(entries: readonly SessionEntry[], startIdx: numbe
 		totals.cost += step.cost ?? 0;
 	}
 
-	return { startedAt, endedAt, steps, totals };
+	return { startedAt, endedAt, steps, totals, ...(live === undefined ? {} : { live: true }) };
 }
 
 function entryStart(entry: SessionEntry): number {

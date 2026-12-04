@@ -259,9 +259,9 @@ export function AgentInfoPane({
 	const pendingApprovals = snap?.approvals.length ?? 0;
 	// One identity contract with the chat capsule: role, name, lane, live
 	// state and the avatar animation all come from the same hook.
-	const identity = useAgentIdentity(rpc, sessionId, snap);
-	const { role, displayName, roleLabel, status, orb } = identity;
 	const signals = useMemo(() => agentSignalsFromSnapshot(snap, { now: Date.now() }), [snap]);
+	const identity = useAgentIdentity(rpc, sessionId, snap, undefined, signals);
+	const { role, displayName, roleLabel, status, orb } = identity;
 	const sessionTitle = title?.trim() || t("general.sessionInfoUntitled");
 
 	const contextWindow = usage?.contextWindow ?? null;

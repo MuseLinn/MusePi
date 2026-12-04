@@ -35,6 +35,7 @@ export const transcript = {
 	"transcript.roundFailedWithCount": "{count} failed",
 	"transcript.roundToolTime": "Tool time {duration}",
 	"transcript.traceTitle": "This turn",
+	"transcript.traceLive": "in progress",
 	"transcript.traceRequest": "Request",
 	"transcript.traceRestTime": "Elsewhere",
 	"transcript.traceOpen": "View trace",

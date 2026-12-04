@@ -1,7 +1,6 @@
 import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { type AgentSignals, activityVerbForTool } from "../lib/agent-signals";
-import type { OrbState } from "../vendor/thinking-orbs";
+import { type AgentSignals, activityVerbForTool, orbStateFromSignals } from "../lib/agent-signals";
 import { AgentAvatar } from "./AgentAvatar";
 
 /** Project a subagent's snapshot/progress onto the shared presence contract. */
@@ -41,28 +40,6 @@ export function subagentSignals(
 	return { phase: "idle" };
 }
 
-/** The classic presets still read OrbState; Aora reads the full signals. */
-export function orbStateForSubagent(signals: AgentSignals): OrbState {
-	if ((signals.approvals ?? 0) > 0 || signals.toolFailed || signals.phase === "error") return "waiting";
-	if (signals.phase === "streaming") return "composing";
-	if (signals.phase === "tool" || signals.working) {
-		switch (signals.activity) {
-			case "searching":
-			case "browsing":
-			case "reading":
-				return "searching";
-			case "writing":
-			case "coding":
-			case "generating":
-				return "composing";
-			default:
-				return "working";
-		}
-	}
-	if (signals.phase === "thinking") return "solving";
-	return "listening";
-}
-
 export function SubagentAvatar({
 	agent,
 	payload,
@@ -75,5 +52,5 @@ export function SubagentAvatar({
 	now?: number;
 }): ReactNode {
 	const signals = subagentSignals(agent, payload, now);
-	return <AgentAvatar state={orbStateForSubagent(signals)} signals={signals} seed={agent.id} size={size} />;
+	return <AgentAvatar state={orbStateFromSignals(signals)} signals={signals} seed={agent.id} size={size} />;
 }

@@ -203,3 +203,41 @@ describe("delegated members of a task call", () => {
 		expect(task.label).toBe("task");
 	});
 });
+
+describe("buildTurnTrace — a live turn", () => {
+	// The bug this defends: a turn opened while a long tool was running drew
+	// only its committed rounds, so the total stopped at the last finished step
+	// and the tool the whole transcript was waiting on was missing entirely.
+	it("keeps the span open to now and adds the tool still running", () => {
+		const entries = [user(1_000), model(2_000, { duration: 800 }), call(2_800, "c1", "bash")];
+		const trace = buildTurnTrace(entries, 0, entries.length - 1, {
+			now: 62_800,
+			active: [{ toolCallId: "c1", toolName: "bash", startedAt: 2_800, args: { command: "bun test" } }],
+		})!;
+		expect(trace.live).toBe(true);
+		// The total is elapsed-so-far, not the span of the committed rows.
+		expect(trace.endedAt).toBe(62_800);
+		const running = trace.steps.find(step => step.running === true)!;
+		expect(running.label).toBe("bash");
+		expect(running.detail).toBe("bun test");
+		expect(running.durationMs).toBe(60_000);
+		// Its time is real, so it counts toward the tool total.
+		expect(trace.totals.toolMs).toBe(60_000);
+	});
+
+	it("never doubles a call that already has a result row", () => {
+		const entries = [user(0), call(1_000, "c1"), result(4_000, "c1", { durationMs: 3_000 })];
+		const trace = buildTurnTrace(entries, 0, entries.length - 1, {
+			now: 10_000,
+			active: [{ toolCallId: "c1", toolName: "bash", startedAt: 1_000 }],
+		})!;
+		expect(trace.steps.filter(step => step.kind === "tool")).toHaveLength(1);
+		expect(trace.steps.some(step => step.running === true)).toBe(false);
+	});
+
+	it("leaves a settled trace without a live marker", () => {
+		const entries = [user(0), call(1_000, "c1"), result(2_000, "c1", { durationMs: 900 })];
+		const trace = buildTurnTrace(entries, 0, entries.length - 1)!;
+		expect(trace.live).toBeUndefined();
+	});
+});

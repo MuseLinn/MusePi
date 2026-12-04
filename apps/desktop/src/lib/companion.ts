@@ -18,7 +18,7 @@
 import type { SessionPresence } from "@musepi/pi-wire";
 import { dispatchPetChanged } from "../lib/companion-events";
 import type { OrbState } from "../vendor/thinking-orbs";
-import { type AgentSignals, activityVerbForTool, DROWSY_AFTER_MS } from "./agent-signals";
+import { type AgentSignals, activityVerbForTool, DROWSY_AFTER_MS, orbStateFromSignals } from "./agent-signals";
 
 export { type AgentSignals, DROWSY_AFTER_MS } from "./agent-signals";
 
@@ -330,6 +330,12 @@ export const BUILTIN_SPRITE_ART_ID = "musepi";
  *  vector companion carries its own id to stay selectable. */
 export const BUILTIN_VECTOR_ART_ID = "musepi-note-bot";
 
+/** Builtin Aora companion id. Aora is a second code-drawn body (its own
+ *  character engine, `AoraAvatar`), so it is a vector descriptor with a
+ *  renderer tag rather than a spritesheet: the picker, the composer pet and
+ *  the desktop pet window all dispatch on it. */
+export const BUILTIN_AORA_ART_ID = "musepi-aora";
+
 /** Builtin spritesheet presets — the MusePi sheet (AI-designed smooth art,
  * 2026-09-16) first, then sheets vendored from an MIT-licensed companion-pet
  * pack (Copyright 2026 CWing), downscaled to 768×936 (8×9 grid,
@@ -554,7 +560,7 @@ export interface SpritePackage {
  *  always a frame grid. Callers dispatch on `mode` — `format` stays package
  *  metadata and is not an alternative dispatch key. */
 export type CompanionArtDescriptor =
-	| { mode: "vector"; kind: "builtin"; id: string }
+	| { mode: "vector"; kind: "builtin"; id: string; renderer?: "note" | "aora" }
 	| { mode: "vector"; kind: "petdex"; pkg: SpritePackage }
 	| { mode: "sprite"; kind: "petdex"; pkg: SpritePackage };
 
@@ -577,7 +583,13 @@ export function companionArtFromPush(value: unknown): CompanionArtDescriptor | n
 	if (typeof value !== "object" || value === null) return null;
 	const wire = value as { kind?: unknown; id?: unknown; pkg?: Partial<SpritePackage> | null };
 	if (wire.kind === "builtin" && typeof wire.id === "string") {
-		return { mode: "vector", kind: "builtin", id: wire.id };
+		const renderer = (wire as { renderer?: unknown }).renderer;
+		return {
+			mode: "vector",
+			kind: "builtin",
+			id: wire.id,
+			...(renderer === "aora" || renderer === "note" ? { renderer } : {}),
+		};
 	}
 	const pkg = wire.pkg;
 	if (
@@ -837,6 +849,8 @@ export function saveSpritePackages(pets: SpritePackage[]): void {
 export function companionArtForId(id: string): CompanionArtDescriptor {
 	// The vector sphere is rendered by CompanionArt directly (no sheet).
 	if (id === BUILTIN_VECTOR_ART_ID) return { mode: "vector", kind: "builtin", id: BUILTIN_VECTOR_ART_ID };
+	if (id === BUILTIN_AORA_ART_ID)
+		return { mode: "vector", kind: "builtin", id: BUILTIN_AORA_ART_ID, renderer: "aora" };
 	const pkg = loadSpritePackages().find(p => p.id === id);
 	if (pkg) return { mode: artFormatForPackage(pkg), kind: "petdex", pkg };
 	const builtin = BUILTIN_SPRITE_PRESETS.find(p => p.id === id);
@@ -960,32 +974,22 @@ export function companionStateFromPresence(presence: SessionPresence): Companion
 	}
 }
 
-/** Map a session snapshot to the thinking-orb state — the single source the
- *  header and the chat view derive the agent avatar's animation from (the
- *  two previously duplicated the ternary and missed the approvals state,
- *  so the avatar spun on while the agent was actually blocked on a tool
- *  approval). Pending approvals pin the `waiting` state (the "paused for
- *  you" wave). */
+/** Map a session snapshot to the thinking-orb state.
+ *
+ *  A narrow reader (the header subscribes to `working`/`streaming`/approvals
+ *  rather than the transcript) still gets the right face: those flags are all
+ *  this projection needs to say waiting / streaming / working / idle. Anything
+ *  richer — the tool kind that separates `searching` from `solving` — belongs
+ *  to `orbStateFromSignals`, which a call site holding the full `AgentSignals`
+ *  must use instead. */
 export function thinkingOrbStateFromSession(
 	snap: { working?: boolean; streaming?: boolean; approvals?: readonly unknown[] } | null | undefined,
 ): OrbState {
-	return orbFromFlags({
+	return orbStateFromSignals({
 		working: snap?.working === true,
 		streaming: snap?.streaming === true,
-		hasApprovals: (snap?.approvals?.length ?? 0) > 0,
+		approvals: snap?.approvals?.length ?? 0,
 	});
-}
-
-/** The same mapping from the three facts alone.
- *
- *  Exists so a surface that subscribes to a NARROW slice of the session (the
- *  header reads only these flags, not the transcript) can derive the orb
- *  without holding the whole snapshot — passing a fabricated array just to
- *  reach the length check would be worse. */
-function orbFromFlags(signal: { working: boolean; streaming: boolean; hasApprovals: boolean }): OrbState {
-	if (signal.hasApprovals) return "waiting";
-	if (signal.working) return signal.streaming ? "composing" : "working";
-	return "listening";
 }
 
 /** Normalized pet body height (px) at scale 1 — every pet renders its

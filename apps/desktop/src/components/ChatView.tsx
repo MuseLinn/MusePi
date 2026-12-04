@@ -1068,6 +1068,7 @@ export function ChatView({
 		store?.sessionId ?? null,
 		snap,
 		readOnly ? ADVISOR_AGENT_ROLE : DEFAULT_AGENT_ROLE,
+		agentSignals,
 	);
 	const { role: agentRole, orb } = agentIdentity;
 	/** The room this session is a timeline for, or null. Read here (not near its
@@ -4976,9 +4977,13 @@ export function ChatView({
 				open={turnTrace !== null}
 				onClose={() => setTurnTrace(null)}
 				label={t("transcript.traceTitle")}
-				className="w-[620px] max-w-[92vw]"
+				className="gui-dialog--turn-trace"
 			>
-				{turnTrace !== null && <TurnTracePanel trace={turnTrace} />}
+				{turnTrace !== null && (
+					<div className="gui-turn-trace-body">
+						<TurnTracePanel trace={turnTrace} />
+					</div>
+				)}
 			</DialogFrame>
 			<SessionArtifactPreviewDialog rpc={rpc} request={artifactPreview} onClose={() => setArtifactPreview(null)} />
 		</main>

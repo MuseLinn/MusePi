@@ -2239,6 +2239,8 @@ export const settings = {
 	"settings.desktopPetNeedsDesktop": "悬浮桌面宠物与导入需要桌面版 MusePi",
 	"settings.builtinPet": "MusePi 音符机器人",
 	"settings.builtinPetDescription": "手绘 MusePi 音符机器人，纯矢量动画",
+	"settings.aoraPet": "Aora",
+	"settings.aoraPetDescription": "Aora 角色引擎绘制的桌宠，会跟随会话状态",
 	"settings.deletePet": "删除形象",
 	"settings.petPresets": "预设",
 	"settings.petImported": "已导入",

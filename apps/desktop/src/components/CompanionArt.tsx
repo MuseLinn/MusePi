@@ -20,6 +20,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { AgentSignals } from "../lib/agent-signals";
 import {
 	activeCompanionArt,
 	type CompanionArtDescriptor,
@@ -81,6 +82,7 @@ import {
 	motionTransform,
 } from "../lib/companion-motion";
 import { projectFaceRing, projectOpenPolyline, toOpenPath } from "../lib/companion-sphere";
+import { AoraAvatar } from "./AoraAvatar";
 
 export type { GazeVec } from "../lib/companion-gaze";
 
@@ -1333,6 +1335,29 @@ export function SpriteSheetArt({
  *
  *  `size` therefore only survives as the FALLBACK for a host that gives the
  *  box neither a width nor a height, so the mascot cannot collapse to 0. */
+/** Aora's pet-window identity. The window is one companion, not a roster, so
+ *  the seed is fixed: the body must not change shape between launches. */
+const AORA_PET_SEED = "musepi";
+
+/** The one fact the pet window holds about the agent is its mood (the same
+ *  five-row axis the spritesheets use). Project that onto the shared signals
+ *  rather than inventing a second state enum: Aora then draws its own reading
+ *  of "working"/"analyzing"/"waiting" and keeps one vocabulary with the app. */
+function aoraPetSignals(mood: SpriteMood): AgentSignals {
+	switch (mood) {
+		case "waiting":
+			return { phase: "awaiting-user", approvals: 1 };
+		case "working":
+			return { phase: "tool", working: true, activity: "working" };
+		case "analyzing":
+			return { phase: "thinking" };
+		case "error":
+			return { phase: "error", toolFailed: true };
+		default:
+			return { phase: "idle" };
+	}
+}
+
 export function CompanionArt({
 	mood,
 	state,
@@ -1388,6 +1413,18 @@ export function CompanionArt({
 	direction?: "left" | "right";
 	onActionEnd?(): void;
 }): ReactNode {
+	if (art.mode === "vector" && art.kind === "builtin" && art.renderer === "aora") {
+		// Aora is its own body engine: one state per signal, no sphere. The
+		// host's box owns the footprint, as it does for the sphere.
+		return (
+			<span
+				className="gui-pet gui-pet--aora"
+				style={{ "--gui-pet-fallback": `${size}px`, "--gui-pet-ratio": "1" } as CSSProperties}
+			>
+				<AoraAvatar signals={aoraPetSignals(mood)} size={size} seed={AORA_PET_SEED} still={frozen} />
+			</span>
+		);
+	}
 	if (art.mode === "vector" && art.kind === "builtin") {
 		// The builtin orb speaks hover/dragging natively — no face mapping.
 		// The box publishes its own ratio (see COMPANION_ART_BOX_RATIO) so no stylesheet

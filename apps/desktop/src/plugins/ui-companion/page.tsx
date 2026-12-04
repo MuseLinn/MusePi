@@ -11,11 +11,13 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchPetChanged } from "../../lib/companion-events";
 import "../../i18n/companion-style";
+import { AoraAvatar } from "../../components/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "../../components/CompanionArt";
 import { GuiSelect } from "../../components/GuiSelect";
 import { Reveal } from "../../components/Reveal";
 import {
 	artFormatForPackage,
+	BUILTIN_AORA_ART_ID,
 	BUILTIN_SPRITE_PRESETS,
 	BUILTIN_VECTOR_ART_ID,
 	COMPANION_SCALE_MAX,
@@ -74,7 +76,7 @@ interface CompanionGridEntry {
 	smooth?: boolean;
 	/** Code-owned renderer instead of a spritesheet — `src`/`width`/`height`
 	 *  are unused for these entries. */
-	renderer?: "note";
+	renderer?: "note" | "aora";
 	source: "preset" | "user";
 }
 
@@ -145,7 +147,9 @@ export function CompanionCard({
 				}}
 			>
 				<span className="gui-pet-card__thumb">
-					{entry.mode === "vector" && entry.renderer === "note" ? (
+					{entry.mode === "vector" && entry.renderer === "aora" ? (
+						<AoraAvatar size={48} still />
+					) : entry.mode === "vector" && entry.renderer === "note" ? (
 						<BuiltinCompanionArt mood="rest" />
 					) : (
 						<SpriteSheetArt
@@ -626,6 +630,17 @@ export default function PetSettingsPage(): ReactNode {
 	};
 	const presetEntries: CompanionGridEntry[] = [
 		builtinSvgEntry,
+		{
+			id: BUILTIN_AORA_ART_ID,
+			name: t("settings.aoraPet"),
+			description: t("settings.aoraPetDescription"),
+			mode: "vector",
+			src: "",
+			width: 0,
+			height: 0,
+			renderer: "aora",
+			source: "preset",
+		},
 		...BUILTIN_SPRITE_PRESETS.map(
 			(p): CompanionGridEntry => ({
 				id: p.id,
@@ -871,7 +886,9 @@ export default function PetSettingsPage(): ReactNode {
 							onClick={() => setExpanded(v => !v)}
 						>
 							<span className="gui-pet-trigger__thumb">
-								{selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+								{selectedEntry && selectedEntry.renderer === "aora" ? (
+									<AoraAvatar size={32} still />
+								) : selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
 									<SpriteSheetArt
 										mood="rest"
 										src={selectedEntry.src}

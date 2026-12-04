@@ -3917,6 +3917,33 @@
 	}
 }
 
+/* Turn trace (本轮轨迹): a reference panel, not the 600×420 settings box —
+ * the default box clipped the 590px trace inside a 620px frame with no
+ * scroll, which is why it read as a card floating in an empty window. Sized
+ * to its content, with one scrolling body and the breathing room the trace's
+ * own title needs. */
+.gui-dialog.gui-dialog--turn-trace {
+	width: min(620px, 92vw);
+	height: auto;
+	max-height: min(82vh, 760px);
+	overflow: hidden;
+}
+
+.gui-dialog--turn-trace > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.gui-turn-trace-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 16px 18px 18px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
 .gui-dialog.gui-dialog--artifact-preview {
 	width: min(1040px, 94vw);
 	height: auto;
