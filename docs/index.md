@@ -29,14 +29,9 @@ Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA25
 
 ## GUI & Desktop
 
-- [gui-design.md](gui-design.html) — **活文档** GUI design spec: layout / tokens / motion / component patterns / pet visual style
-- [gui-components.md](gui-components.html) — **活文档** reusable component and token catalog, including the glass pane contract
-- [gui-implementation.md](gui-implementation.html) — **活文档** GUI implementation notes: daemon RPC contracts, IPC shapes, pitfalls, verification workflows
 - [gui-context-and-session.md](gui-context-and-session.html) — **活文档** structured quote contexts, session subtree collapse, and role/fallback thinking levels
 - [i18n.md](i18n.html) — **活文档** i18n architecture: per-domain locale maps, compile-time en parity, plugin translation registration
-- [bot-lane.md](bot-lane.html) — **活文档** bot session lane: identity dir, workspace rules, one conversation per bot, guest fields
-- [gui-settings.md](gui-settings.html) — settings panel notes
-- [mobile-design.md](mobile-design.html) — **活文档** mobile companion design spec · [ota-mobile-design.md](ota-mobile-design.html) OTA / in-app update design
+- [ota-mobile-design.md](ota-mobile-design.html) — OTA / in-app update design
 
 ## Sessions & Context
 
@@ -84,7 +79,7 @@ needed to use it.
 
 - [blob-artifact-architecture.md](blob-artifact-architecture.html) · [fs-scan-cache-architecture.md](fs-scan-cache-architecture.html)
 - [native-crates.md](native-crates.html) · [natives-architecture.md](natives-architecture.html) · [natives-binding-contract.md](natives-binding-contract.html) · [natives-addon-loader-runtime.md](natives-addon-loader-runtime.html) · [natives-build-release-debugging.md](natives-build-release-debugging.html) · [natives-media-system-utils.md](natives-media-system-utils.html) · [natives-rust-task-cancellation.md](natives-rust-task-cancellation.html) · [natives-shell-pty-process.md](natives-shell-pty-process.html) · [natives-text-search-pipeline.md](natives-text-search-pipeline.html)
-- [remote-workspace.md](remote-workspace.html) · [rpc.md](rpc.html) · [sdk.md](sdk.html)
+- [rpc.md](rpc.html) · [sdk.md](sdk.html)
 
 ## Security & Config
 
@@ -112,6 +107,5 @@ decision; **not** a description of current behaviour.
 
 - [capability-seams.md](capability-seams.html) — index of declared capability seams
 - [porting-to-natives.md](porting-to-natives.html) · [porting-from-pi-mono.md](porting-from-pi-mono.html) — porting field notes
-- [windows-development.md](windows-development.html) — Windows build environment setup
 - [gui-verification/](gui-verification/) — GUI verification runs and screenshots (~28 files)
 - [adr/](adr/) — dated decision records, one per file; current behavior stays in the owning living doc
