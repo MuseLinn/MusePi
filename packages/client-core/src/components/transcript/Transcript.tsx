@@ -1777,8 +1777,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const holdActiveRef = useRef(false);
 	/** Stop the virtualizer's per-frame scroll compensation while a fold or run
 	 *  track animates, then measure once. Without this the track's height change
-	 *  and the compensation fight each frame (the reason useHoldAnchor has to mute
-	 *  transitions before closing). */
+	 *  and the compensation fight each frame. */
 	const markFoldTransition = useCallback((): void => {
 		sizeAdjustSuppressUntilRef.current = Math.max(
 			sizeAdjustSuppressUntilRef.current,
@@ -1794,19 +1793,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	 * Kimi parity for every disclosure header (`TurnFold.toggle` and
 	 * `ActivityRun.toggle` both call `pinScroll(headEl)`): hold the CLICKED row's
 	 * viewport offset across the height animation AND the re-measure that
-	 * follows it, in both directions. Not `useHoldAnchor` — that one only pins a
-	 * fold closing above the viewport and derives its height from the fold
-	 * slots, which is a different contract.
+	 * follows it, in both directions, whatever the click position.
 	 */
 	const beginHold = useCallback((head: HTMLElement | null): void => {
 		disclosureHoldRef.current?.stop();
 		disclosureHoldRef.current = null;
 		const scroller = scrollerRef.current;
 		if (head === null || scroller === null) return;
-		// Mark ownership SYNCHRONOUSLY, before the state update that triggers the
-		// disclosure: every other scroll writer in this component already reads
-		// it, and one of them runs in the same commit.
-		scroller.dataset.holdActive = "1";
 		// The disclosure re-renders this row, so the clicked node may be replaced.
 		// `locate` re-resolves it by its own data key, which is the same identity
 		// the virtualizer and the run/fold state use.
@@ -1824,7 +1817,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			},
 			onStop: () => {
 				holdActiveRef.current = false;
-				delete scroller.dataset.holdActive;
 			},
 			// Our own correction must not read as the reader scrolling, or the
 			// follow intent flips and the next tail-ward growth stops sticking.
@@ -1840,8 +1832,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			// Kimi parity (`TurnFold.toggle` → `pinScroll(headEl)`): the 活动 header
 			// keeps its viewport offset across BOTH directions, so a fold opening or
 			// closing under the reader does not carry the line they clicked away.
-			// `useHoldAnchor` is not reused here on purpose — it only pins a fold
-			// that closes ABOVE the viewport, which would filter this case out.
 			beginHold(head);
 			setRoundFoldStates(prev => {
 				const next = new Map(prev);
@@ -1999,12 +1989,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		rootRef.current = el;
 		const sc = el?.closest<HTMLElement>(".gui-transcript") ?? el ?? null;
 		scrollerRef.current = sc;
-		// Mark the element that actually scrolls. `useHoldAnchor` finds its host
-		// through this attribute so a fold closing above the viewport can restore
-		// the reader's position; the desktop host is the outer `.gui-transcript`,
-		// not `.tr-root`, so the marker has to follow the same resolution.
-		// A non-empty value keeps it visible to `closest("[data-…]")` everywhere.
-		if (sc !== null) sc.dataset.transcriptScroller = "1";
 		setScrollerEl(prev => (prev === sc ? prev : sc));
 	}, []);
 

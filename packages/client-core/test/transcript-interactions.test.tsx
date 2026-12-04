@@ -444,42 +444,6 @@ describe("tool-run summary stays mounted while expanded", () => {
 	});
 });
 
-describe("fold hold-anchor wiring", () => {
-	it("marks the element that actually scrolls, not the content column", async () => {
-		// Contract: `useHoldAnchor` finds its scroll host through
-		// `[data-transcript-scroller]`. The attribute is written at the ONE place
-		// that resolves the scroller (`resolveScroller`: the outer
-		// `.gui-transcript` on desktop, `.tr-root` on the web shell). Marking the
-		// JSX `.tr-root` instead pointed the hook at an element that never
-		// scrolls, so writing `scrollTop` on it silently did nothing and a fold
-		// closing above the reader still dragged the content up.
-		const outer = document.createElement("div");
-		outer.className = "gui-transcript";
-		document.body.appendChild(outer);
-		const inner = document.createElement("div");
-		outer.appendChild(inner);
-		const root = createRoot(inner);
-		await act(async () => {
-			root.render(transcriptEl(toolRound()));
-		});
-
-		const column = outer.querySelector<HTMLElement>(".tr-root");
-		expect(column).not.toBeNull();
-		// The resolved scroll host is the outer wrapper (desktop scrolls
-		// `.gui-transcript`, the web shell scrolls `.tr-root`); the content
-		// column must never claim to be it.
-		expect(outer.getAttribute("data-transcript-scroller")).toBe("1");
-		expect(column!.hasAttribute("data-transcript-scroller")).toBe(false);
-		// The hook's own lookup — the attribute must be findable from inside the
-		// transcript, which is the only thing that makes the anchor work.
-		expect(column!.closest("[data-transcript-scroller]")).toBe(outer);
-		await act(async () => root.unmount());
-		// Unmounting does not clear it: the ref callback is what writes it, and the
-		// next mount re-establishes it on the host it resolves. What matters is
-		// that it never lands on the content column.
-		outer.remove();
-	});
-});
 describe("message quote action", () => {
 	it("quotes the highlighted passage instead of the whole message", async () => {
 		const quoted: string[] = [];
