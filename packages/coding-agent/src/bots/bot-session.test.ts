@@ -353,12 +353,13 @@ describe("bot lane policy", () => {
 				throw new Error("bot session did not boot");
 			})();
 		const botTools = new Set(bot.agentSession.getEnabledToolNames());
-		for (const name of ["ask", "goal", "task", "workflow"]) {
+		for (const name of ["goal", "task", "workflow"]) {
 			expect(botTools.has(name)).toBe(false);
 		}
 		// Identity and everyday working tools are NOT part of the denylist: a bot
-		// edits its files, remembers its person and runs scheduled work.
-		for (const name of ["read", "write", "edit", "bot_profile", "knowledge", "todo"]) {
+		// edits its files, remembers its person, runs scheduled work — and asks
+		// its person through the same questionnaire card the workbench renders.
+		for (const name of ["read", "write", "edit", "ask", "bot_profile", "knowledge", "todo"]) {
 			expect(botTools.has(name)).toBe(true);
 		}
 

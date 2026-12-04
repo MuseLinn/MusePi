@@ -923,7 +923,14 @@ export class AskTool implements AgentTool<typeof askSchema, AskToolDetails> {
 			context?.abort();
 			throw new ToolAbortError("Ask tool requires interactive mode");
 		}
-		if (params.background === true) {
+		// A bot conversation defaults to the non-blocking shape: the card still
+		// appears for the person, but the turn is not parked behind it. An
+		// explicit `background: false` keeps the blocking behaviour, and a
+		// session without an async manager (no delivery channel) falls back to
+		// blocking rather than losing the question.
+		const background =
+			params.background ?? (this.session.botLane === true && this.session.asyncJobManager !== undefined);
+		if (background === true) {
 			return this.#executeBackground(toolCallId, params, context, context.ui);
 		}
 		return this.#ask(params, signal, context.ui, context, { abortTurnOnCancel: true });

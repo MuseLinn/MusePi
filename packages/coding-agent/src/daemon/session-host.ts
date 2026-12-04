@@ -1865,7 +1865,7 @@ export class DaemonSessionHost {
 				// settings clone only, so the shared discovery cache and every
 				// workbench session keep their own values.
 				...(bot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
-				...(bot ? { advisorLockedOff: true } : {}),
+				...(bot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
 		const live = await this.#adoptAgentSession(
@@ -2363,7 +2363,7 @@ export class DaemonSessionHost {
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
 				...(resumedBot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
-				...(resumedBot ? { advisorLockedOff: true } : {}),
+				...(resumedBot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
 		// The resumed manager adopts the transcript's header id; a mismatch

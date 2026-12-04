@@ -666,6 +666,13 @@ export interface CreateAgentSessionOptions {
 	 * into someone's conversation and the lane has no control to turn it off.
 	 */
 	advisorLockedOff?: boolean;
+	/**
+	 * Whether this session is a bot's own conversation. The lane keeps its
+	 * rule in `bots/lane-policy.ts`; the one behaviour that needs the runtime
+	 * rather than settings is the question tool, which defaults to a
+	 * non-blocking ask here so a bot is not parked waiting for an answer.
+	 */
+	botLane?: boolean;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -2344,6 +2351,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// this undefined so tools and session job snapshots refuse async work
 			// instead of silently routing into the owning session (issue #1923).
 			asyncJobManager: scopedAsyncJobManager,
+			...(options.botLane ? { botLane: true } : {}),
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.

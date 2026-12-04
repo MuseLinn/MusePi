@@ -352,6 +352,20 @@ Mobile and web guests do not read `session.list`; they render the host's `worksp
 
 The card also carries `ownerName`, because a guest has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
 
+## What a bot session deliberately without
+
+A bot runs the standard harness — the same tools, presets and prompt assembly as the workbench — minus a small, named set. The lane's rules live in one module (`src/bots/lane-policy.ts`) and are applied to that session's **settings clone**, never to the shared discovery cache other sessions read, so a workbench session keeps its own behaviour.
+
+- **No advisor.** `advisor.enabled` is forced off in the lane's clone *and* `SessionAdvisors` refuses every enable request for the session (`lockedOff`), so a global setting, `/advisor`, or `session.setAdvisorEnabled` all answer "off". An advisor exists to review a coding run; in someone's bot conversation it would speak a second voice the lane offers no control to silence. The workbench is unchanged. There is no bot-facing advisor surface to hide — the bot panel, manage sheet and settings never offered one.
+- **No coding-only tools.** `goal`, `task` and `workflow` are denied in bot sessions only, unioned with whatever the person already denies — the goal tool and delegation/subagents. `ask` is deliberately **kept**: it is the bot questionnaire (options, multi-select, custom text), and in a bot session it defaults to a non-blocking ask so the bot is not parked behind a card only a person can dismiss. Everything else stays: `bot_profile`, files, memory, knowledge, todo and scheduled tasks are the bot's working surface, not workbench extras.
+- **Identity memory on.** When nothing is configured, `memory.backend` becomes `mnemopi` (the bank the daemon already scopes to `bot:<id>`) and `autolearn.enabled` / `memory.idleEnqueueEnabled` switch on, so a bot follows up its own memory after a turn and tidies it while idle. A backend the person chose explicitly is left alone, and so is one that was deliberately set to `off`.
+
+The overrides are applied **before** the tool slate is built — `memory.backend` decides whether the memory tools exist at all, so a value applied afterwards could only prune, never add — and re-asserted after the preset so a preset cannot re-enable what the lane forbids. Resume rebuilds the rules too: reactivation constructs a fresh session from the persisted owner, not from the create call.
+
+### Compression stays unnoticeable
+
+The reference lane compresses silently. Here compaction still runs and is never disabled, but the lane withholds its marks: no "compacting context" toast, no composer status line. One predicate — `showsCompactionMarks(lane)` in client-core — is read by the desktop store, the composer and the guest client, so the workbench keeps both marks and a bot chat keeps neither. The `compacting` flag stays true on the guest path because the loading pill still needs it; only the visible notice is dropped.
+
 ## Memory belongs to the identity
 
 Long-term memory was scoped by `cwd` alone, which is wrong for a lane whose sessions are filed under an owner: a bot whose `workspace` points at one of the person's real projects answered from that project's store, and two bots sharing a folder answered from each other's memories.

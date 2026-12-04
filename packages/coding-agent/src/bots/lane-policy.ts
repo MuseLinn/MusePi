@@ -4,19 +4,24 @@
  * A bot runs the standard harness — the same tools, presets and prompt
  * assembly as the workbench — minus a small set of tools whose meaning assumes
  * a *coding* session. This mirrors DS-Bot's documented bot preset, which keeps
- * `standard` and removes exactly three families:
+ * `standard` and removes exactly the goal tool and delegation:
  *
- * - the question tool (`ask_user_question` there, `ask` here): a bot talks to
- *   its person in the conversation, it does not pop a form into the transcript;
  * - the goal tool: a bot does not run the workbench's persistent objective;
  * - delegation (`subagent`, `subagent_fork`, `workflow`): a subagent runs where
  *   the user cannot see or stop it and is cancelled when the conversation moves
  *   on, so its conclusion is lost. A bot that needs parallel work hands it to
  *   another bot.
  *
+ * `ask` is NOT on this list. The reference harness removes its own
+ * `ask_user_question` only because bots get a different questionnaire tool in
+ * its place (`ask_user`); MusePi has one question tool, and it already renders
+ * the same card (options, multi-select, custom text). A bot asks its person
+ * through that card like it does in the reference clients.
+ *
  * The list is deliberately short. Anything not named here stays available in a
- * bot session: file tools, memory, knowledge, scheduled tasks and the bot's own
- * `bot_profile` tool are the bot's working surface, not workbench-only extras.
+ * bot session: file tools, memory, knowledge, the question card, scheduled
+ * tasks and the bot's own `bot_profile` tool are the bot's working surface, not
+ * workbench-only extras.
  */
 
 import type { Settings } from "../config/settings";
@@ -25,13 +30,13 @@ import type { SettingPath } from "../config/settings-schema";
 /**
  * Built-in tools a bot session never offers.
  *
- * Names are MusePi's own: `ask` is this codebase's question tool, `task` is the
- * subagent spawner (its `subagent`/`subagent_fork` counterpart), and `workflow`
- * is the scripted fan-out across those subagents. `goal` is hidden in ordinary
- * sessions too; denying it here keeps a bot from acquiring it through a preset
- * or goal mode that would otherwise force the tool back in.
+ * Names are MusePi's own: `task` is the subagent spawner (its
+ * `subagent`/`subagent_fork` counterpart), and `workflow` is the scripted
+ * fan-out across those subagents. `goal` is hidden in ordinary sessions too;
+ * denying it here keeps a bot from acquiring it through a preset or goal mode
+ * that would otherwise force the tool back in.
  */
-export const BOT_DENIED_TOOL_NAMES: readonly string[] = ["ask", "goal", "task", "workflow"] as const;
+export const BOT_DENIED_TOOL_NAMES: readonly string[] = ["goal", "task", "workflow"] as const;
 
 /**
  * Settings one bot session runs under, derived from the settings it inherits.
@@ -45,7 +50,7 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = ["ask", "goal", "task", 
  * - `tools.disabled` gains {@link BOT_DENIED_TOOL_NAMES}, unioned with whatever
  *   the person already denies so their own denylist is never replaced.
  * - `advisor.enabled` is forced off. An advisor exists to review a coding run;
- *   in a bot conversation it would speak as a second voice into someone else's
+ *   in a bot conversation it would speak a second voice into someone else's
  *   chat, and the lane offers no control to turn it off.
  * - `memory.backend` becomes `mnemopi` when nothing is configured: a bot is an
  *   identity that remembers its person across conversations, and mnemopi is the
