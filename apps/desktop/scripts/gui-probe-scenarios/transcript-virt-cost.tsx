@@ -140,6 +140,7 @@ const scenarios = {
 			await sleep(400);
 
 			const keyOf = (row: Element): string => (row as HTMLElement).dataset.entryKey ?? "?";
+			let uncoveredCount = 0;
 			let previous = new Set([...body.querySelectorAll(".tr-vrow")].map(keyOf));
 			const mountedCounts: number[] = [];
 			const churn: number[] = [];
@@ -162,6 +163,21 @@ const scenarios = {
 						for (const key of previous) if (!current.has(key)) changed++;
 						churn.push(changed);
 						previous = current;
+						// Coverage of the pane's visible band this frame.
+						const pane = scroller.getBoundingClientRect();
+						const boxes = [...body.querySelectorAll<HTMLElement>(".tr-vrow")]
+							.map(r => r.getBoundingClientRect())
+							.filter(b => b.height > 0 && b.bottom > pane.top && b.top < pane.bottom)
+							.sort((a, b) => a.top - b.top);
+						let cursor = pane.top;
+						let worst = 0;
+						for (const b of boxes) {
+							const top = Math.max(b.top, pane.top);
+							if (top > cursor) worst = Math.max(worst, Math.min(top, pane.bottom) - cursor);
+							cursor = Math.max(cursor, Math.min(b.bottom, pane.bottom));
+						}
+						if (cursor < pane.bottom) worst = Math.max(worst, pane.bottom - cursor);
+						if (worst > 8) uncoveredCount++;
 						scroller.scrollTop -= 110;
 						scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -110, bubbles: true }));
 						resolve();
@@ -192,6 +208,10 @@ const scenarios = {
 				worstFrameMs: Math.round(Math.max(...intervals) * 10) / 10,
 				// A frame over ~32ms missed a 30fps budget; the reader sees a stutter.
 				slowFrames: intervals.filter(ms => ms > 32).length,
+				// What placeholders would actually remove: frames where the pane is
+				// not fully covered by real rows. If this is already ~0, a second
+				// rendering path buys nothing.
+				uncoveredFrames: uncoveredCount,
 				scrollHeight: finalHeight,
 				// Estimate accuracy: a row whose estimate is far from its real height
 				// is a row the virtualizer must re-measure, which shifts everything

@@ -126,6 +126,40 @@ function reducedMotion(): boolean {
 }
 
 /**
+ * Which turn is under the reading line, computed WITHOUT the DOM.
+ *
+ * The transcript is virtualized, so the row that starts a turn is frequently
+ * unmounted — and once rows can be placeholders, no marker node exists at all.
+ * Answering "which turn am I reading" from `querySelectorAll` then describes
+ * whichever rows happened to be mounted, which is exactly how the highlight
+ * drifted on a short upscroll.
+ *
+ * The turn index carries each turn's absolute entry offset (`startIdx`), and
+ * the documented row estimate is proportional to it, so the scroll fraction
+ * maps onto the entry range directly. This is a coarse answer by design: it is
+ * only consulted when the DOM cannot answer, and it never moves the highlight
+ * BACKWARD past a mounted marker that already spoke.
+ */
+function activeTurnByOffset(root: HTMLElement, turns: readonly TurnIndexItem[], count: number): number | null {
+	if (turns.length === 0 || count <= 0) return null;
+	const scrollable = root.scrollHeight - root.clientHeight;
+	if (scrollable <= 0) return turns.length - 1;
+	// Reading line, not the pane top: it is where the reader's eye sits.
+	const line = Math.min(READING_LINE_MAX_PX, root.clientHeight * 0.2);
+	const fraction = Math.min(1, Math.max(0, (root.scrollTop + line) / scrollable));
+	// Entry offsets are on the same axis as the scroll fraction because the
+	// document height is the sum of the rows the offsets enumerate.
+	const maxIdx = turns[turns.length - 1]?.startIdx ?? 0;
+	const targetIdx = fraction * maxIdx;
+	let found = 0;
+	for (let i = 0; i < turns.length; i++) {
+		if ((turns[i]?.startIdx ?? 0) <= targetIdx) found = i;
+		else break;
+	}
+	return found;
+}
+
+/**
  * Transcript turn navigator: one fixed-pitch mark per turn inside a scrollable
  * frame. Hover or focus previews the turn's prompt in a non-interactive
  * tooltip; click navigates. The active mark centres itself only while the
@@ -220,17 +254,32 @@ export function TurnNavigator({
 		}
 		const rootTop = root.getBoundingClientRect().top;
 		const line = Math.min(READING_LINE_MAX_PX, root.clientHeight * 0.2);
+		// DOM first: a mounted marker's own offset is the most direct answer.
 		// Fall back to the LATEST turn, not the first: with the reading line above
 		// every mounted marker (exactly the state just after scrolling up from the
 		// tail) the loop below breaks on its first iteration, and defaulting to 0
 		// threw the highlight to the very top of the conversation.
 		let index = turns.length - 1;
+		let sawMarker = false;
 		for (const el of root.querySelectorAll<HTMLElement>(
 			".tr-row[data-turn-start-ts], .tr-round-fold[data-turn-start-ts]",
 		)) {
 			if (el.getBoundingClientRect().top - rootTop > line) break;
 			const found = tsToIndex.get(el.dataset.turnStartTs ?? "");
-			if (found !== undefined) index = found;
+			if (found !== undefined) {
+				index = found;
+				sawMarker = true;
+			}
+		}
+		// The transcript is virtualized, so the marker under the reading line is
+		// often NOT MOUNTED — and a placeholder-rendered transcript has no marker
+		// node at all. Answering from the DOM alone then describes whichever rows
+		// happened to be mounted, which is how the highlight drifted. The turn
+		// index carries absolute entry offsets, so the reading position can be
+		// mapped without any DOM at all.
+		if (!sawMarker || index === turns.length - 1) {
+			const byOffset = activeTurnByOffset(root, turnsData?.turns ?? [], turns.length);
+			if (byOffset !== null && byOffset < index) index = byOffset;
 		}
 		setActive(index);
 	}, [activeTurnIndex, nodeTurns, rootRef, tsToIndex, turns.length]);
