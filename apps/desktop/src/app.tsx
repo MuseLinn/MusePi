@@ -1989,6 +1989,7 @@ function AppInner(): ReactNode {
 	// refs so onStatus (wired before openSession exists) can reach them.
 	const selectedIdRef = useRef<string | null>(null);
 	const openSessionRef = useRef<(sessionId: string) => Promise<void>>(async () => {});
+	const closeTabRef = useRef<(sessionId: string) => void>(() => {});
 	/** Bounded reconnect restore of the session on screen when the socket
 	 *  dropped; assigned below, once the open path exists. */
 	const restoreSessionRef = useRef<(sessionId: string) => void>(() => {});
@@ -2133,34 +2134,36 @@ function AppInner(): ReactNode {
 					const rows = await client.request<Array<SessionMetaRow & { id: string }>>("session.list");
 					const list = rows ?? [];
 					if (mSeq !== metaRefreshSeqRef.current) return;
-					setSessionMeta(
-						new Map(
-							list.map(r => [
-								r.id,
-								{
-									cwd: r.cwd,
-									model: r.model,
-									paused: r.paused === true,
-									working: r.working === true,
-									live: r.live === true,
-									messageCount: r.messageCount ?? 0,
-									title: r.title,
-									timestamp: r.timestamp,
-									updatedAt: r.updatedAt,
-									status: r.status,
-									agentPreset: r.agentPreset,
-									agentCount: r.agentCount ?? 0,
-									subagent: r.subagent === true,
-									advisor: r.advisor === true,
-									agentRole: r.agentRole,
-									presence: r.presence,
-								},
-							]),
-						),
+					const nextMeta = new Map(
+						list.map(r => [
+							r.id,
+							{
+								cwd: r.cwd,
+								model: r.model,
+								paused: r.paused === true,
+								working: r.working === true,
+								live: r.live === true,
+								messageCount: r.messageCount ?? 0,
+								title: r.title,
+								timestamp: r.timestamp,
+								updatedAt: r.updatedAt,
+								status: r.status,
+								agentPreset: r.agentPreset,
+								agentCount: r.agentCount ?? 0,
+								subagent: r.subagent === true,
+								advisor: r.advisor === true,
+								agentRole: r.agentRole,
+								presence: r.presence,
+							},
+						]),
 					);
+					// Eager: tab prune after bots.changed must not wait for a render.
+					sessionMetaRef.current = nextMeta;
+					setSessionMeta(nextMeta);
 					syncUnread(list);
 				} catch {
 					if (mSeq !== metaRefreshSeqRef.current) return;
+					sessionMetaRef.current = new Map();
 					setSessionMeta(new Map());
 				}
 			})();
@@ -2168,6 +2171,37 @@ function AppInner(): ReactNode {
 		},
 		[syncUnread],
 	);
+
+	// When a bot is deleted the daemon removes its session; prune header tabs
+	// that no longer exist and leave the open chat if it was that session.
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type !== "bots.changed") return;
+			void refreshSessions(rpc).then(() => {
+				if (!alive) return;
+				const aliveIds = sessionMetaRef.current;
+				const prev = tabIdsRef.current;
+				const next = prev.filter(id => aliveIds.has(id));
+				if (next.length !== prev.length) {
+					saveTabIds(next);
+					tabIdsRef.current = next;
+					setTabIds(next);
+				}
+				const selected = selectedIdRef.current;
+				if (selected && !aliveIds.has(selected)) {
+					closeTabRef.current?.(selected);
+				}
+			});
+		});
+		return () => {
+			alive = false;
+			off?.();
+		};
+	}, [rpc, refreshSessions]);
+
 	// Real-time session status (kimi 实时提醒 parity): poll session.list so
 	// the sidebar's 进行中 dot and the welcome reminders panel track sessions
 	// working in the background (streaming turns, cron runs), and the
@@ -5504,6 +5538,7 @@ function AppInner(): ReactNode {
 		if (nextId) void openSession(nextId);
 		else if (id === selectedId) startNewTask();
 	};
+	closeTabRef.current = handleCloseTab;
 	const handleCloseOtherTabs = (id: string): void => {
 		const next = closeOtherTabIds(tabIdsRef.current, id);
 		saveTabIds(next);
@@ -6070,6 +6105,9 @@ function AppInner(): ReactNode {
 								// tell the user to go find the session. The host owns session
 								// switching, so it hands the pane the same opener the sidebar uses.
 								onOpenSession={openSessionFromLane}
+								// bot.delete tears the session down on the daemon; the lane then
+								// asks the host to drop the matching header tab.
+								onCloseSession={handleCloseTab}
 							/>
 						) : null}
 					</div>

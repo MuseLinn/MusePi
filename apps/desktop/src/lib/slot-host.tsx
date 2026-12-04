@@ -778,6 +778,9 @@ export interface SlotComponentProps {
 	/** Host-owned navigation into another session (settings pages that list
 	 *  sessions). Absent when the host cannot switch sessions. */
 	onOpenSession?: (sessionId: string) => void;
+	/** Close a session's header tab without deleting it again — used when a
+	 *  lane already tore the session down (bot.delete) and the tab must go. */
+	onCloseSession?: (sessionId: string) => void;
 	/** Settings-page contract: hand an example sentence to the composer and
 	 *  leave settings. Present only on settings.section page mounts whose page
 	 *  offers "apply to composer" (connectors, marketplace examples). */
@@ -1200,6 +1203,7 @@ export function SlotComponentMount({
 	sessionId,
 	cwd,
 	onOpenSession,
+	onCloseSession,
 	onApplyPrompt,
 	onCreateChat,
 	settingsSection,
@@ -1222,6 +1226,7 @@ export function SlotComponentMount({
 	sessionId?: string | null;
 	cwd?: string;
 	onOpenSession?: SlotComponentProps["onOpenSession"];
+	onCloseSession?: SlotComponentProps["onCloseSession"];
 	onApplyPrompt?: SlotComponentProps["onApplyPrompt"];
 	onCreateChat?: SlotComponentProps["onCreateChat"];
 	settingsSection?: SlotComponentProps["settingsSection"];
@@ -1378,6 +1383,7 @@ export function SlotComponentMount({
 		sessionId,
 		cwd,
 		onOpenSession,
+		onCloseSession,
 		onApplyPrompt,
 		onCreateChat,
 		settingsSection,

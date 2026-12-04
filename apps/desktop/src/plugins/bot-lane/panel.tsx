@@ -463,7 +463,7 @@ export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
 	return ordered.filter(bot => bot.main === true || bot.pinned === true);
 }
 
-export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps): ReactNode {
+export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: SlotComponentProps): ReactNode {
 	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
@@ -860,16 +860,34 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 			if (!ok) return;
 			setBusy(true);
 			try {
+				// Capture the chat tab before teardown: bot.delete removes the
+				// session on the daemon, and session.list will no longer name it.
+				let sessionId: string | null = null;
+				try {
+					const rows = await rpc.request<Array<{ id: string; agentRole?: { id?: string; ownerId?: string } }>>(
+						"session.list",
+					);
+					for (const row of Array.isArray(rows) ? rows : []) {
+						if (row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) {
+							sessionId = row.id;
+							break;
+						}
+					}
+				} catch {
+					// A list failure must not block delete; the tab may linger until
+					// the next refresh.
+				}
 				await deleteBot(rpc, target.id);
 				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
 				if (selectedId === target.id) setSelectedId(null);
+				if (sessionId && onCloseSession) onCloseSession(sessionId);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
 			} finally {
 				setBusy(false);
 			}
 		},
-		[rpc, busy, confirm, selectedId],
+		[rpc, busy, confirm, selectedId, onCloseSession],
 	);
 
 	/**
@@ -1719,10 +1737,18 @@ export default function BotLanePanel({ rpc, onOpenSession }: SlotComponentProps)
 						setReloadToken(token => token + 1);
 						setSelectedId(identity.id);
 						setStartedId(null);
-						void startBotChat(rpc, identity.id).then(sessionId => {
-							if (onOpenSession) onOpenSession(sessionId);
-							else setStartedId({ kind: "bot", id: identity.id });
-						});
+						void startBotChat(rpc, identity.id)
+							.then(sessionId => {
+								if (onOpenSession) onOpenSession(sessionId);
+								else setStartedId({ kind: "bot", id: identity.id });
+							})
+							.catch(error => {
+								pushActionToast({
+									kind: "error",
+									message: t("agents.botsStartFailed"),
+									details: errorText(error),
+								});
+							});
 					}
 				}}
 			/>

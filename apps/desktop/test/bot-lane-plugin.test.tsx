@@ -1063,17 +1063,21 @@ describe("BotLanePanel drag", () => {
 describe("BotLanePanel delete and first run", () => {
 	it("asks before deleting, and removes the row only after the daemon answers", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
+		const closed: string[] = [];
 		const list = [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B" })];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
 				if (method === "bot.list") return list;
+				if (method === "session.list") {
+					return [{ id: "session-b", agentRole: { id: "bot", ownerId: "b", name: "B" } }];
+				}
 				return method === "bot.delete" ? { ok: true } : { ok: true };
 			},
 		};
 		const container = await mount(
 			<PromptProvider>
-				<BotLanePanel rpc={rpc as never} />
+				<BotLanePanel rpc={rpc as never} onCloseSession={id => closed.push(id)} />
 			</PromptProvider>,
 		);
 		// Delete lives in the row's action menu, not as an inline verb, and the
@@ -1094,6 +1098,8 @@ describe("BotLanePanel delete and first run", () => {
 			{ method: "bot.delete", params: { id: "b" } },
 		]);
 		expect(container.querySelector("[data-bot-id='b']") === null).toBe(true);
+		// The chat tab for that bot's session must close with the identity.
+		expect(closed).toEqual(["session-b"]);
 	});
 
 	it("hides the delete action on the main bot", async () => {
