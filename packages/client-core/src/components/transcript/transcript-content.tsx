@@ -52,7 +52,6 @@ import { TurnFilesCard } from "./turn-files-card.js";
 import type { TurnSources } from "./turn-sources.js";
 import { TurnSourcesCard } from "./turn-sources-card.js";
 import { isUsageReport, parseUsageReport, UsageCard } from "./usage-card";
-import { useHoldAnchor } from "./use-hold-anchor";
 import { useWorkingNow } from "./use-working-now";
 import { UserAttachmentCards } from "./user-attachment-cards";
 import { type AttachmentRef, parseAttachmentRefs } from "./user-attachments";
@@ -1026,15 +1025,21 @@ export function RoundFoldHeader({
 	 *  while the round is still executing. Omitted for settled rounds, which
 	 *  keep the category summary only. */
 	detail?: string;
-	onToggle(): void;
+	/** The clicked header element: the caller holds THIS row's viewport offset
+	 *  across the disclosure, the way Kimi's `TurnFold.toggle` → `pinScroll`. */
+	onToggle(head: HTMLElement | null): void;
 	/** Host-supplied: open this round's trace waterfall. Omitted on surfaces
 	 *  without one, which is why the affordance is conditional. */
 	onOpenTrace?(): void;
 }): ReactNode {
 	const changed = fold.filesChanged > 0;
-	// Keep the reader still when this fold closes above them. Without it the
-	// content below jumps up by the fold's height under someone reading the reply.
-	const headerRef = useHoldAnchor(open);
+	// Position holding lives with the CALLER (`beginHold` in Transcript), which
+	// pins this header across both directions at any scroll position — the same
+	// contract as Kimi's `TurnFold.toggle` → `pinScroll`. The old close-only pin
+	// here corrected the same header a second time and left it +26px off when the
+	// two disagreed, so it is gone; the ref is still needed to hand the element
+	// to the caller's hold.
+	const headerRef = useRef<HTMLButtonElement | null>(null);
 	// Summary segments: changes · explored · commands,
 	// falling back to the bare tool count for rounds with neither signal.
 	const segments: ReactNode[] = [];
@@ -1095,8 +1100,9 @@ export function RoundFoldHeader({
 			type="button"
 			className={`tr-round-fold${open ? " tr-round-fold--open" : ""}`}
 			data-turn-start-ts={startTs}
+			data-hold-key={`fold:${fold.startIdx}`}
+			onClick={(event: MouseEvent<HTMLButtonElement>) => onToggle(event.currentTarget)}
 			aria-expanded={open}
-			onClick={onToggle}
 		>
 			{/* Boxed glyph (openchamber's TurnActivity header): the box carries the
 			 *  expand affordance, so there is no separate free-standing chevron. */}
@@ -1249,6 +1255,7 @@ export function ToolRunLine({
 		<button
 			type="button"
 			className={`tr-run-summary${open ? " tr-run-summary--open" : ""}`}
+			data-hold-key={`run:${run.key}`}
 			onClick={(event: MouseEvent<HTMLButtonElement>) => onToggle(event.currentTarget)}
 			aria-expanded={open}
 		>

@@ -51,24 +51,37 @@ export interface HoldOptions {
 }
 
 /**
- * Keep `row` at its current viewport offset for {@link HOLD_MS}.
+ * Keep a row at its current viewport offset for {@link HOLD_MS}.
  *
- * `scroller` must be the element that actually scrolls. Corrections run in the
- * frame callback, i.e. after layout and before paint, so a row carried away by
- * an expanding track is put back without a visible jump.
+ * `scroller` must be the element that actually scrolls. `locate` resolves the
+ * row on every frame, because a disclosure re-render can REPLACE the clicked
+ * element: holding a detached node measures 0×0 and would slam the scroller to
+ * the top, while giving up leaves the reader to the jump the hold exists to
+ * prevent. The caller supplies the same lookup it uses for its own state, so
+ * the hold keeps following the row the reader is looking at.
+ *
+ * Corrections run in the frame callback, i.e. after layout and before paint, so
+ * a row carried away by an expanding track is put back without a visible jump.
  *
  * `onStart`/`onStop` are always paired: a caller that suspends the bottom pin
  * while `onStart` is in effect gets `onStop` exactly once, whether the hold ran
  * its full window or was stopped early.
  */
-export function holdRowPosition(scroller: HTMLElement, row: HTMLElement, options: HoldOptions = {}): HeldScroll {
+export function holdRowPosition(
+	scroller: HTMLElement,
+	locate: () => HTMLElement | null,
+	options: HoldOptions = {},
+): HeldScroll {
 	const now = options.now ?? Date.now;
+	const start = locate();
+	if (start === null) return { stop: () => {} };
 	// The offset is measured against the SCROLLER's own box, not the viewport:
 	// the transcript can sit under sticky chrome or inside a shifted pane, and an
 	// absolute screen Y would then hold the row at the wrong place (and drift if
 	// the shell moves).
-	const offsetIn = (): number => row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-	const wantedOffset = offsetIn();
+	const offsetOf = (node: HTMLElement): number =>
+		node.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+	const wantedOffset = offsetOf(start);
 	const until = now() + HOLD_MS;
 	let frame = 0;
 	let stopped = false;
@@ -86,7 +99,15 @@ export function holdRowPosition(scroller: HTMLElement, row: HTMLElement, options
 			release();
 			return;
 		}
-		const delta = holdCorrection(offsetIn(), wantedOffset);
+		// Re-resolve the row every frame: a disclosure re-render can replace the
+		// clicked element, and a detached node measures 0×0 at (0,0) — correcting
+		// against that slams the scroller to the top (measured: 1277 → 0).
+		const current = locate();
+		if (current === null) {
+			release();
+			return;
+		}
+		const delta = holdCorrection(offsetOf(current), wantedOffset);
 		if (delta !== 0) {
 			scroller.scrollTop += delta;
 			options.onCorrect?.();

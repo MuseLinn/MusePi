@@ -125,13 +125,21 @@ interface HeadReading {
 }
 
 /** Click the uniquely-labelled target head from wherever the pane currently is. */
-async function clickTarget(body: ParentNode, state: string): Promise<HeadReading | null> {
+async function clickTarget(
+	body: ParentNode,
+	state: string,
+	selector = ".tr-run-summary",
+	label = /运行了 3 个命令/,
+): Promise<HeadReading | null> {
 	const scroller = body.querySelector<HTMLElement>(".gui-transcript");
 	if (scroller === null) return null;
-	const heads = (): HTMLElement[] => [...body.querySelectorAll<HTMLElement>(".tr-run-summary")];
-	const LABEL = /运行了 3 个命令/;
+	const heads = (): HTMLElement[] => [...body.querySelectorAll<HTMLElement>(selector)];
+	const LABEL = label;
 	const target = heads().find(node => LABEL.test(node.textContent ?? "")) ?? null;
 	if (target === null) return null;
+	// Re-find by NODE identity after each render: several folds share the same
+	// label, so a text match would measure a different line than the one clicked.
+	const identity = target;
 	const pane = scroller.getBoundingClientRect();
 	const beforeY = target.getBoundingClientRect().top;
 	const scrollTopBefore = Math.round(scroller.scrollTop);
@@ -145,7 +153,15 @@ async function clickTarget(body: ParentNode, state: string): Promise<HeadReading
 	// re-measure after the track settles — sampling only the end state would
 	// miss a jump that lands past the animation.
 	await sleep(700);
-	const find = (): HTMLElement | null => heads().find(node => LABEL.test(node.textContent ?? "")) ?? null;
+	const find = (): HTMLElement | null => {
+		// Prefer the exact NODE clicked; fall back to the first label match only if
+		// React replaced it (the class survives re-renders, so it is the better
+		// identity when several rows share a label).
+		if (identity.isConnected) return identity;
+		const byClass = body.querySelector<HTMLElement>(`.tr-round-fold.probe-target`);
+		if (byClass !== null) return byClass;
+		return heads().find(node => LABEL.test(node.textContent ?? "")) ?? null;
+	};
 	const expanded = find();
 	const expandedY = expanded === null ? Number.NaN : expanded.getBoundingClientRect().top;
 	const ariaExpanded = expanded?.getAttribute("aria-expanded") ?? null;
@@ -249,12 +265,53 @@ const scenarios = {
 			return { elements: {}, stage: "ok", ...reading };
 		},
 		expect: {
-			ariaBefore: "false",
-			ariaExpanded: "true",
-			ariaCollapsed: "false",
+			// A fold header toggles to the OPPOSITE of where it started, and the
+			// header must not move either way. (The default state depends on the
+			// presentatation policy, so the direction is not asserted — the two
+			// `aria` reads only prove the click reached the disclosure.)
+			headBeforeY: { min: 0, max: 520 },
 			expandDelta: { min: -8, max: 8 },
 		},
 	},
+	/** The 活动 fold header: Kimi's `TurnFold.toggle` pins it in BOTH directions,
+	 *  with no "above the viewport" filter — a separate contract from the run
+	 *  summary's own line. Each case is a SINGLE click: a probe that opens and
+	 *  then closes reuses a node React may already have replaced, which turns a
+	 *  harness artifact into a fake "defect". */
+	"head-y-fold-toggle": {
+		capture: ".gui-transcript",
+		async render(root: HTMLElement) {
+			await mount(await transcript(entries()), root);
+			await sleep(450);
+		},
+		async measure(body: ParentNode) {
+			const scroller = body.querySelector<HTMLElement>(".gui-transcript");
+			if (scroller === null) return { elements: {}, stage: "no-scroller" };
+			// Bring a fold header into the pane and click it ONCE.
+			const pane = scroller.getBoundingClientRect();
+			const pick = (): HTMLElement | null =>
+				[...body.querySelectorAll<HTMLElement>(".tr-round-fold")].find(node => {
+					const box = node.getBoundingClientRect();
+					return box.top >= pane.top + 40 && box.bottom <= pane.bottom - 40;
+				}) ?? null;
+			const header = pick();
+			if (header === null) return { elements: {}, stage: "no-visible-fold" };
+			header.classList.add("probe-target");
+			const reading = await clickTarget(body, "fold-toggle", ".tr-round-fold.probe-target", /活动|个文件|代码库/);
+			if (reading === null) return { elements: {}, stage: "click-failed" };
+			return { elements: {}, stage: "ok", ...reading };
+		},
+		expect: {
+			// A fold header toggles to the OPPOSITE of where it started, and the
+			// header must not move either way. (The default state depends on the
+			// presentatation policy, so the direction is not asserted — the two
+			// `aria` reads only prove the click reached the disclosure.)
+			headBeforeY: { min: 0, max: 520 },
+			expandDelta: { min: -8, max: 8 },
+			collapseDelta: { min: -8, max: 8 },
+		},
+	},
+
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

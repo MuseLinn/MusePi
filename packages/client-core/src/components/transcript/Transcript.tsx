@@ -58,7 +58,6 @@ import {
 	createShouldAdjustForItemSizeChange,
 	initialFollowing,
 	isAtBottom,
-	isFoldPinning,
 	reconcileFollowingForContentAnchor,
 	resolveFollowingAfterScroll,
 	shouldShowBackToBottom,
@@ -1787,9 +1786,63 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		);
 		window.setTimeout(() => virtualizerMeasureRef.current?.(), FOLD_TRANSITION_MS + 40);
 	}, []);
+	/** The hold currently owning the viewport: one per transcript, whichever
+	 *  disclosure started last. A second toggle releases the first rather than
+	 *  letting two loops correct the same scroller. */
+	const disclosureHoldRef = useRef<HeldScroll | null>(null);
+	/**
+	 * Kimi parity for every disclosure header (`TurnFold.toggle` and
+	 * `ActivityRun.toggle` both call `pinScroll(headEl)`): hold the CLICKED row's
+	 * viewport offset across the height animation AND the re-measure that
+	 * follows it, in both directions. Not `useHoldAnchor` — that one only pins a
+	 * fold closing above the viewport and derives its height from the fold
+	 * slots, which is a different contract.
+	 */
+	const beginHold = useCallback((head: HTMLElement | null): void => {
+		disclosureHoldRef.current?.stop();
+		disclosureHoldRef.current = null;
+		const scroller = scrollerRef.current;
+		if (head === null || scroller === null) return;
+		// Mark ownership SYNCHRONOUSLY, before the state update that triggers the
+		// disclosure: every other scroll writer in this component already reads
+		// it, and one of them runs in the same commit.
+		scroller.dataset.holdActive = "1";
+		// The disclosure re-renders this row, so the clicked node may be replaced.
+		// `locate` re-resolves it by its own data key, which is the same identity
+		// the virtualizer and the run/fold state use.
+		const key = head.getAttribute("data-hold-key") ?? "";
+		const locate = (): HTMLElement | null => {
+			if (head.isConnected) return head;
+			if (key === "") return null;
+			return scroller.querySelector<HTMLElement>(`[data-hold-key="${key}"]`);
+		};
+		disclosureHoldRef.current = holdRowPosition(scroller, locate, {
+			// While held, the bottom pin stands down: re-sticking to the tail is
+			// exactly what would carry the clicked line out of the pane.
+			onStart: () => {
+				holdActiveRef.current = true;
+			},
+			onStop: () => {
+				holdActiveRef.current = false;
+				delete scroller.dataset.holdActive;
+			},
+			// Our own correction must not read as the reader scrolling, or the
+			// follow intent flips and the next tail-ward growth stops sticking.
+			onCorrect: () => {
+				programmaticScrollRef.current = true;
+				lastObservedScrollTopRef.current = scroller.scrollTop;
+			},
+		});
+	}, []);
 	const toggleFold = useCallback(
-		(key: string, open: boolean): void => {
+		(key: string, open: boolean, head: HTMLElement | null): void => {
 			markFoldTransition();
+			// Kimi parity (`TurnFold.toggle` → `pinScroll(headEl)`): the 活动 header
+			// keeps its viewport offset across BOTH directions, so a fold opening or
+			// closing under the reader does not carry the line they clicked away.
+			// `useHoldAnchor` is not reused here on purpose — it only pins a fold
+			// that closes ABOVE the viewport, which would filter this case out.
+			beginHold(head);
 			setRoundFoldStates(prev => {
 				const next = new Map(prev);
 				// Absolute state, not a deviation: the default moves with the
@@ -1804,7 +1857,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				return next;
 			});
 		},
-		[sessionKey],
+		[sessionKey, beginHold],
 	);
 	// Advisor-card expansion, stored at the transcript level keyed by the
 	// ENTRY ID (falling back to the entry timestamp): rows unmount once the
@@ -2079,50 +2132,31 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// across history prepends — same lesson as foldKeyOf): an expanded run
 	// renders its full row sequence plus the summary line (click re-folds).
 	const [runsExpanded, setRunsExpanded] = useState<ReadonlySet<string>>(() => new Set());
-	/** The run's hold, so a second click on the same line releases the first. */
-	const runHoldRef = useRef<HeldScroll | null>(null);
-	const toggleRun = useCallback((key: string, head: HTMLElement | null): void => {
-		markFoldTransition();
-		// Kimi parity (`ActivityRun.toggle` → `pinScroll(headEl)`): the line being
-		// clicked keeps its viewport offset for the whole disclosure. Before the
-		// hold existed, a bottom-pinned pane re-stuck to the tail and threw the
-		// head out of the pane, and a released pane let it drift — either way the
-		// reader lost the line they had just clicked.
-		runHoldRef.current?.stop();
-		runHoldRef.current = null;
-		const scroller = scrollerRef.current;
-		if (head !== null && scroller !== null) {
-			runHoldRef.current = holdRowPosition(scroller, head, {
-				// The hold owns the viewport for its window: the bottom pin would
-				// otherwise re-stick to the tail and undo every correction.
-				onStart: () => {
-					holdActiveRef.current = true;
-				},
-				onStop: () => {
-					holdActiveRef.current = false;
-				},
-				// Our own correction must not read as the reader scrolling, or the
-				// follow intent flips and the next tail-ward growth stops sticking.
-				onCorrect: () => {
-					programmaticScrollRef.current = true;
-					lastObservedScrollTopRef.current = scroller.scrollTop;
-				},
+	const toggleRun = useCallback(
+		(key: string, head: HTMLElement | null): void => {
+			markFoldTransition();
+			// Kimi parity (`ActivityRun.toggle` → `pinScroll(headEl)`): the line being
+			// clicked keeps its viewport offset for the whole disclosure. Without it a
+			// bottom-pinned pane re-stuck to the tail and threw the head out of the
+			// pane, and a released pane let it drift — either way the reader lost the
+			// line they had just clicked.
+			beginHold(head);
+			setRunsExpanded(prev => {
+				const next = new Set(prev);
+				if (next.has(key)) next.delete(key);
+				else next.add(key);
+				return next;
 			});
-		}
-		setRunsExpanded(prev => {
-			const next = new Set(prev);
-			if (next.has(key)) next.delete(key);
-			else next.add(key);
-			return next;
-		});
-	}, []);
+		},
+		[beginHold],
+	);
 	// A hold is bound to one DOM row: a session switch or unmount must release
 	// it, or the loop keeps correcting against a detached element (and the pin
 	// suspension would outlive the transcript it belonged to).
 	useEffect(
 		() => () => {
-			runHoldRef.current?.stop();
-			runHoldRef.current = null;
+			disclosureHoldRef.current?.stop();
+			disclosureHoldRef.current = null;
 		},
 		[sessionKey],
 	);
@@ -2341,7 +2375,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		estimateSize: (index: number) => {
 			const row = renderRows[index];
 			if (row === undefined) return 0;
-			if (row.kind !== "entry") return 34;
+			// Synthetic rows have no `SessionEntry` to estimate from. Measured: the
+			// 活动 header is 33px and a run summary 32px (one 12px line in a 3px
+			// padded row). A guess that differs from the real height makes the
+			// virtualizer re-measure the row while the reader is clicking it, which
+			// shifts everything below by the difference.
+			if (row.kind === "fold") return 33;
+			if (row.kind === "run") return 32;
 			if (collapsedSpanSet.has(row.entryIdx)) return 2;
 			if (folding && row.entryIdx < firstCompactionIdx) return 0;
 			return estimateEntryHeight(entries[row.entryIdx]);
@@ -2362,7 +2402,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	virtualizerMeasureRef.current = () => virtualizer.measure();
 	virtualizer.shouldAdjustScrollPositionOnItemSizeChange = createShouldAdjustForItemSizeChange({
 		isFollowing: () => followingRef.current,
-		isSuppressed: () => Date.now() < sizeAdjustSuppressUntilRef.current || isFoldPinning(scrollerRef.current),
+		isSuppressed: () =>
+			// A hold owns the viewport for the whole disclosure: a compensation
+			// write on top of its corrections would shift the clicked line.
+			holdActiveRef.current || Date.now() < sizeAdjustSuppressUntilRef.current,
 		getScrollTop: () => scrollerRef.current?.scrollTop ?? 0,
 	});
 	// First measurement must land inside the mount commit, not in the next
@@ -3151,7 +3194,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					<RoundFoldHeader
 						fold={row.fold}
 						open={foldOpenOf(row.fold)}
-						onToggle={() => toggleFold(foldKeyOf(row.fold), !foldOpenOf(row.fold))}
+						onToggle={head => toggleFold(foldKeyOf(row.fold), !foldOpenOf(row.fold), head)}
 						startTs={entries[row.fold.startIdx]?.timestamp}
 						detail={detail}
 						onOpenTrace={
