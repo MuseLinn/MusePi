@@ -17,15 +17,15 @@ import { useEffect, useState } from "react";
 
 export type FoldScreen = "outer" | "inner";
 
-const OUTER_POSTURES = new Set(["folded", "half"]);
+const INNER_POSTURES = new Set(["expanded", "dual"]);
 
 function readFoldScreen(): FoldScreen {
 	if (typeof document === "undefined") return "outer";
 	const posture = document.documentElement.dataset.harmonyFold?.trim() ?? "";
 	// `expanded` and `dual` both leave room beside the chat; `folded` and the
-	// laptop-style `half` are one-pane screens. An absent/unknown posture is the
-	// one-pane default, because that is what a browser and a plain phone are.
-	return posture === "" || OUTER_POSTURES.has(posture) ? "outer" : "inner";
+	// laptop-style `half` are one-pane screens. An absent or unknown posture is
+	// the one-pane default, because that is what a browser and a plain phone are.
+	return INNER_POSTURES.has(posture) ? "inner" : "outer";
 }
 
 /** React view of the current fold screen, kept live across posture changes. */

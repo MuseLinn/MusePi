@@ -152,7 +152,8 @@ export function HeaderBar({
 	/** Inner foldable screen. The chat survives beside a panel there, so the
 	 *  left control folds the sidebar open/closed instead of leaving the
 	 *  workspace the way a one-pane phone's back control does. */
-	const innerScreen = mobile && useFoldScreen() === "inner";
+	const foldScreen = useFoldScreen();
+	const innerScreen = mobile && foldScreen === "inner";
 	const header = useGuestSelector(client, s => s.header);
 	const state = useGuestSelector(client, s => s.state);
 	const phase = useGuestSelector(client, s => s.phase);

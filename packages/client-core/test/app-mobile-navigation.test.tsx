@@ -269,4 +269,21 @@ describe("inner foldable screen", () => {
 		expect(document.querySelector(".sh-panel")).not.toBeNull();
 		expect(document.querySelector(".sh-composer")).toBeNull();
 	});
+
+	it("treats an unknown posture as the one-pane outer screen", async () => {
+		document.documentElement.dataset.harmonyFold = "unknown";
+		await renderWorkspace(true);
+		await act(async () => {
+			const panels = [...document.querySelectorAll<HTMLButtonElement>(".sh-header-nav .sh-btn-icon")].at(0);
+			panels?.click();
+			await Bun.sleep(20);
+		});
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector(".sh-panel-modal")).toBeNull();
+		expect(document.querySelector(".sh-panel")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).toBeNull();
+	});
 });
