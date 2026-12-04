@@ -1370,7 +1370,7 @@
 .gui-ask-card-badge {
 	flex-shrink: 0;
 	padding: 1px 6px;
-	border-radius: var(--radius-full, 999px);
+	border-radius: var(--radius-full);
 	background: var(--control-bg);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);

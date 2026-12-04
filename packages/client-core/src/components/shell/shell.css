@@ -3983,7 +3983,7 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	border-radius: var(--radius-2xl, 20px);
+	border-radius: var(--radius-2xl);
 	background: var(--bg-elevated, var(--bg));
 	border: 1px solid var(--border-strong, var(--border));
 	box-shadow: var(--shadow-xl, 0 24px 64px rgba(0, 0, 0, 0.32));
