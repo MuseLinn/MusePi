@@ -303,6 +303,38 @@ function clampDockRightWidth(width: number): number {
  */
 export const TRANSCRIPT_HEAD_INSET = 52;
 
+/**
+ * One waiting question in the composer dock.
+ *
+ * The dock can hold several at once, so each card carries its own fold state:
+ * an unanswered card that the person is not acting on stays folded to a
+ * one-line header rather than covering the transcript. Pending cards start
+ * open, and folding is only the person's choice — the card itself never hides
+ * the controls while expanded.
+ */
+function DockedAskCard({
+	ask,
+	index,
+	count,
+	onAnswer,
+}: {
+	ask: AskRequest;
+	index: number;
+	count: number;
+	onAnswer(answer: AskAnswer): void;
+}): ReactNode {
+	const [collapsed, setCollapsed] = useState(false);
+	return (
+		<AskCard
+			ask={ask}
+			onAnswer={onAnswer}
+			collapsed={collapsed}
+			onToggleCollapsed={() => setCollapsed(v => !v)}
+			badge={count > 1 ? `${index + 1} / ${count}` : undefined}
+		/>
+	);
+}
+
 /** 模块级冻结对象:两个 hook 都按引用比较依赖,内联对象会每次渲染重挂。 */
 const TRANSCRIPT_SCROLL_EDGE = { topInset: TRANSCRIPT_HEAD_INSET } as const;
 
@@ -353,7 +385,7 @@ export function ChatView({
 	onMarkAllRead,
 	sessionLoading,
 	waitSeconds,
-	ask,
+	asks = [],
 	onAskAnswer,
 	mcpAuth,
 	onMcpAuthAuthorize,
@@ -481,11 +513,12 @@ export function ChatView({
 	sessionLoading?: boolean;
 	/** Seconds the open has been waiting, for the skeleton's elapsed readout. */
 	waitSeconds?: number;
-	/** Pending ask question (TUI ask parity): the daemon pushed an
-	 *  ask-request envelope — the floating card above the composer answers
-	 *  via onAskAnswer (session.askAnswer). */
-	ask?: AskRequest | null;
-	onAskAnswer?(answer: AskAnswer): void;
+	/** Pending ask questions (TUI ask parity), oldest first. The daemon can
+	 *  park several at once; the dock shows every one that belongs to this
+	 *  session, and each card answers its own request via onAskAnswer
+	 *  (session.askAnswer). */
+	asks?: readonly AskRequest[];
+	onAskAnswer?(requestId: string, answer: AskAnswer): void;
 	/** Pending MCP authorization: a tool call parked on a server's browser
 	 *  grant. Same slot as the ask card — placement belongs to this container,
 	 *  not to the card. */
@@ -3157,7 +3190,7 @@ export function ChatView({
 			observer.disconnect();
 			withdrawFloatingPanelClearance(column);
 		};
-	}, [ask]);
+	}, [asks]);
 	// Pre-toggle wrap top, captured during render (the DOM still shows the
 	// previous commit's layout). The morph animates translateY against it:
 	// the morph-window layout seats the wrap at its STEADY-STATE top, so a
@@ -4653,9 +4686,20 @@ export function ChatView({
 										/>
 									</div>
 								)}
-								{ask && onAskAnswer && (
+								{asks.length > 0 && onAskAnswer && (
 									<div className="gui-ask-float" ref={askFloatRef}>
-										<AskCard ask={ask} onAnswer={answer => onAskAnswer(answer)} />
+										{/* Every waiting question, oldest first. A folded card keeps
+										 * its header visible (so a second one is never hidden) and
+										 * expands in place to answer. */}
+										{asks.map((pending, index) => (
+											<DockedAskCard
+												key={pending.requestId}
+												ask={pending}
+												index={index}
+												count={asks.length}
+												onAnswer={answer => onAskAnswer(pending.requestId, answer)}
+											/>
+										))}
 									</div>
 								)}
 								{/* Layer-1 session-tree nav chrome: breadcrumb path + fork hint

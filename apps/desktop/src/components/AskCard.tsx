@@ -177,7 +177,23 @@ function clearDraft(requestId: string): void {
  * QuestionCard / proma AskUserBanner parity) — above the input, never a
  * centered modal: no backdrop, no focus trap, Escape cancels.
  */
-export function AskCard({ ask, onAnswer }: { ask: AskRequest; onAnswer(answer: AskAnswer): void }): ReactNode {
+export function AskCard({
+	ask,
+	onAnswer,
+	collapsed = false,
+	onToggleCollapsed,
+	badge,
+}: {
+	ask: AskRequest;
+	onAnswer(answer: AskAnswer): void;
+	/** Fold the body behind a one-line header (a docked card the person is not
+	 *  answering yet must not cover the transcript). Pending cards start open. */
+	collapsed?: boolean;
+	/** Present when the header is clickable to fold/unfold. */
+	onToggleCollapsed?(): void;
+	/** Optional queue marker ("2 / 3") shown beside the title. */
+	badge?: string;
+}): ReactNode {
 	const [custom, setCustom] = useState("");
 	const [otherMode, setOtherMode] = useState(false);
 	const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -675,11 +691,43 @@ export function AskCard({ ask, onAnswer }: { ask: AskRequest; onAnswer(answer: A
 			role="dialog"
 			aria-label={ask.title}
 		>
-			<div className="gui-ask-card-head">
+			<div
+				className={`gui-ask-card-head${onToggleCollapsed ? " gui-ask-card-head--toggle" : ""}`}
+				onClick={
+					onToggleCollapsed
+						? e => {
+								// Fold/unfold from the header, but never swallow a click on the
+								// controls that live there (the cancel button).
+								if ((e.target as HTMLElement).closest("button")) return;
+								onToggleCollapsed();
+							}
+						: undefined
+				}
+				role={onToggleCollapsed ? "button" : undefined}
+				tabIndex={onToggleCollapsed ? 0 : undefined}
+				onKeyDown={
+					onToggleCollapsed
+						? e => {
+								if (e.key === "Enter" || e.key === " ") {
+									e.preventDefault();
+									onToggleCollapsed();
+								}
+							}
+						: undefined
+				}
+				aria-expanded={onToggleCollapsed ? !collapsed : undefined}
+			>
 				<Icon name="chat-1" className="h-3.5 w-3.5 flex-none opacity-70" />
 				<span className="gui-ask-card-title">
 					{isDialog && !isSubmitTab ? (questions[activeTab]?.question ?? ask.title) : ask.title}
 				</span>
+				{badge ? <span className="gui-ask-card-badge">{badge}</span> : null}
+				{onToggleCollapsed ? (
+					<Icon
+						name="arrow-down-s"
+						className={`gui-ask-card-chevron${collapsed ? "" : " gui-ask-card-chevron--open"}`}
+					/>
+				) : null}
 				<button
 					type="button"
 					className="gui-ask-card-x"
@@ -690,7 +738,7 @@ export function AskCard({ ask, onAnswer }: { ask: AskRequest; onAnswer(answer: A
 					<Icon name="close" className="h-3 w-3" />
 				</button>
 			</div>
-			{isDialog ? (
+			{collapsed ? null : isDialog ? (
 				<>
 					{totalTabs > 2 && (
 						<div className="gui-ask-tabs" role="tablist" aria-label={t("settings.questions")}>

@@ -191,12 +191,34 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	const questions = questionsOf(args);
 	const first = questions[0];
 	if (!first) return <InvalidArg what="questions" />;
+	// Settled: the chosen answer rides the one-line header too, so a folded card
+	// reads as "question → what they picked" without expanding. The full option
+	// list stays behind the fold (Body).
+	const answered = result ? answersOf(detailsRecord(result)) : null;
+	const picked = chosenAnswer(first, answered);
 	return (
 		<>
 			<span>{truncate(normalizeWs(first.question), 70)}</span>
+			{picked !== undefined && (
+				<span className="tv-faint" aria-hidden="true">
+					{" · "}
+				</span>
+			)}
+			{picked !== undefined && <span className="tv-ok-text">{truncate(normalizeWs(picked), 40)}</span>}
 			{questions.length > 1 && <Badge>{t("tools.questionWithCount", { count: String(questions.length) })}</Badge>}
 		</>
 	);
+}
+
+/** The answer to show on a settled question's one-line header, if any. */
+function chosenAnswer(question: AskQuestion, answers: AskAnswer[] | null): string | undefined {
+	if (!answers) return undefined;
+	const answer = answers.find(a => a.id !== undefined && a.id === question.id) ?? answers[0];
+	if (!answer) return undefined;
+	if (answer.customInput !== undefined && answer.customInput.trim() !== "") return answer.customInput;
+	if (answer.selectedOptions.length > 0) return answer.selectedOptions.join(", ");
+	if (answer.timedOut) return t("composer.autoSelectedAfterTimeout");
+	return undefined;
 }
 
 function QuestionBlock({ q, answer }: { q: AskQuestion; answer: AskAnswer | undefined }): ReactNode {

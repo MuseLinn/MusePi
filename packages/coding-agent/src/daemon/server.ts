@@ -4352,6 +4352,22 @@ export class DaemonServer {
 							: (sendContent.find(c => c.type === "text")?.text ?? "");
 					if (textPart) live.agentSession.maybeStartTitleGeneration(textPart);
 				}
+				// A typed message can answer a waiting question card (the reference
+				// clients do the same): the person may just type the answer instead
+				// of tapping it. Only a plain prompt counts — a steer/follow-up is
+				// aimed at a running turn, not at a parked card — and only when the
+				// text is non-empty. The card is settled BEFORE the prompt is
+				// delivered so the tool call is no longer parked when the turn runs.
+				const typed =
+					(p.deliverAs === undefined || p.deliverAs === "prompt") && typeof p.text === "string"
+						? p.text.trim()
+						: "";
+				if (typed !== "" && live.approvals) {
+					const waiting = [...live.approvals.pendingAsks.values()].find(
+						record => record.mode === "input" || record.mode === "select",
+					);
+					if (waiting) live.approvals.resolveAsk(waiting.requestId, typed);
+				}
 				// Fire-and-forget: prompt()'s promise only settles at end-of-turn
 				// (minutes for a long run), while the GUI client enforces a hard
 				// 15s RPC timeout — awaiting the turn here always surfaced a false

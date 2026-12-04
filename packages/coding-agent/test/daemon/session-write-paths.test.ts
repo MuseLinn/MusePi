@@ -183,6 +183,76 @@ describe("daemon session.send displayContext forwarding", () => {
 	});
 });
 
+describe("daemon session.send settles a waiting question", () => {
+	function harness(pending: Map<string, { requestId: string; mode: "select" | "input" | "dialog" }>) {
+		const resolved: Array<{ requestId: string; answer: unknown }> = [];
+		const calls: unknown[] = [];
+		const live = {
+			autoTitle: false,
+			agentSession: {
+				sendUserMessage: async (content: unknown) => {
+					calls.push(content);
+					return undefined;
+				},
+			},
+			approvals: {
+				pendingAsks: pending,
+				resolveAsk: (requestId: string, answer: unknown) => {
+					if (!pending.has(requestId)) return false;
+					pending.delete(requestId);
+					resolved.push({ requestId, answer });
+					return true;
+				},
+			},
+		};
+		const host = {
+			setCollabToolProvider: () => {},
+			setScheduledTaskProvider: () => {},
+			setOnExtensionNotification: () => {},
+			setPluginManagementProvider: () => {},
+			setOnBotsChanged: () => {},
+			setMcpAuthFlow: () => {},
+			setConnectorConnectPort: () => {},
+			cwd: () => "/tmp",
+			get: () => live,
+			subscribe: async () => {},
+			touch: () => {},
+		} as unknown as DaemonSessionHost;
+		const server = new DaemonServer(host);
+		const conn = { id: "typed-ask", writableLength: () => 0, send: () => {} } as unknown as DaemonConnection;
+		return { server, conn, resolved, calls };
+	}
+
+	it("answers the parked card with the typed text and still sends the prompt", async () => {
+		// The reference clients let a normal message settle a waiting question —
+		// the person may just type the answer instead of tapping it.
+		const pending = new Map<string, { requestId: string; mode: "select" | "input" | "dialog" }>([
+			["a1", { requestId: "a1", mode: "select" }],
+		]);
+		const { server, conn, resolved, calls } = harness(pending);
+		await server.handle("session.send", { sessionId: "s1", text: "JWT please" }, conn);
+		expect(resolved).toEqual([{ requestId: "a1", answer: "JWT please" }]);
+		// The typed message is still delivered as the user's prompt.
+		expect(calls).toContain("JWT please");
+	});
+
+	it("leaves a dialog card alone and ignores a blank message", async () => {
+		// A multi-question dialog needs per-question results, so a bare line
+		// cannot answer it; a blank message answers nothing.
+		const pending = new Map<string, { requestId: string; mode: "select" | "input" | "dialog" }>([
+			["a2", { requestId: "a2", mode: "dialog" }],
+		]);
+		const first = harness(pending);
+		await first.server.handle("session.send", { sessionId: "s1", text: "hello" }, first.conn);
+		expect(first.resolved).toHaveLength(0);
+		expect(pending.has("a2")).toBe(true);
+
+		const second = harness(new Map([["a3", { requestId: "a3", mode: "input" }]]));
+		await second.server.handle("session.send", { sessionId: "s1", text: "   " }, second.conn);
+		expect(second.resolved).toHaveLength(0);
+	});
+});
+
 describe("daemon durable intent", () => {
 	it("flushes the adopted live journal before execute on create and reactivate", async () => {
 		const chunks = [
