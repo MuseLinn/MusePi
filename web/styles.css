@@ -942,6 +942,26 @@ body.mp-menu-open .mp-nav-toggle span:nth-child(3) { transform: translateY(-7px)
 .mp-section--quiet .mp-section-desc {
   max-width: 62ch;
 }
-.mp-badge-platforms {
-  white-space: normal;
+
+.mp-nowrap { white-space: nowrap; }
+
+/* English H1 is longer than the Chinese title. At the default display size
+   the middle clause wraps after "write", leaving "code:" alone on a line, and
+   the five-line heading pushes the download row below a 1280×800 fold. Keep
+   the same wording; cap the size so the three intended lines (and the CTA)
+   stay in view. */
+html[lang="en"] .mp-hero-title {
+  font-size: clamp(2.05rem, 4.15vw, 3.25rem);
+  text-wrap: pretty;
+}
+
+@media (max-height: 860px) and (min-width: 681px) {
+  .mp-hero {
+    padding: 48px 0 36px;
+  }
+  .mp-badge { margin-bottom: 18px; }
+  .mp-hero-sub { margin-top: 18px; }
+  .mp-cta-row { margin-top: 22px; }
+  .mp-hero-term { margin-top: 24px; }
+  .mp-hero-term--secondary { margin-top: 20px; }
 }

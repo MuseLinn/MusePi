@@ -26,7 +26,7 @@
     "hero.mobile.dev": "Android & HarmonyOS in development",
     "hero.term": "Terminal",
     "hero.title":
-      'Your <span class="mp-accent">AI partner</span> —<br />it does more than write code:<br class="mp-only-desktop" />rebuild it around your workflow.',
+      'Your <span class="mp-accent">AI partner</span> —<br />it does more than <span class="mp-nowrap">write code:</span><br />rebuild it around your workflow.',
     "hero.sub":
       "It writes code, runs commands, and drives a browser. Desktop and terminal share the same sessions and settings; models, tools, and the UI are parts you can reassemble. Free public testing, with the community edition free for good.",
     "hero.cta.community": "Ask / Report",
