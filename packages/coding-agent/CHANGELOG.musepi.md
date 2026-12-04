@@ -4,19 +4,17 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
-### 修复
-
-- **右侧面板里直接改 bot 的模型、预设和工作目录**：不必再点「bot 设置」弹窗；模型/预设在面板首页就能切换，「跟随默认」会带上当前默认模型名，点工作目录进入同一面板的编辑页。
-  - EN: **Edit a bot's model, preset, and folder in the right panel** — no centered settings dialog. Model and preset switch on the home list (Follow the default still names the resolved default); the folder row opens the same panel's editor page.
-- **bot 聊天顶部胶囊与面板同一张脸；新建 bot 会先说话或给出可见引导**：胶囊不再在身份未到时画成全局默认粉脸；空会话按「是否说过话」触发开场，失败或跳过时在对话里留提示而不是空白。
-  - EN: **The chat capsule matches the bot's face; a new bot greets or shows guidance** — the capsule no longer flashes the app-wide pink face while the identity loads; an empty chat fires the opening on spoken-message freshness, and a skipped/failed opening leaves a visible hint instead of a blank transcript.
-
 ### 改进
 
 - **输入框上方的审批卡与密钥卡现在和问答卡一起排队、折叠**：一个会话可能同时挂着好几张待办卡片，此前它们全部铺开，把对话盖住。现在审批、密钥与问答三类卡片都能折叠成一行标题（标题、位次、箭头、关闭），点标题展开；待处理的卡片默认展开，折叠只由人来决定，正在填的卡片不会自己收起。位次按同类卡片计算（「2 / 3」），只有同类不止一张时才出现。审批卡同时并入问答卡的外观：同一套卡片外壳、标题行与折叠标记，提示音、证据行、备注、「批准 / 本会话内批准 / 拒绝」和脉冲光边都保留；密钥名移到标题行，折叠后仍能看出是哪一项。桌面输入区与侧会话面板都适用。
   - EN: Approval and secret cards above the composer now queue and fold with the ask card. A session can hold several pending cards at once, and they used to sit fully open and cover the transcript. Approval, secret and ask cards all fold to a one-line header (title, position, chevron, close) that expands on click; pending cards start expanded, folding is only the person's choice, and a card being filled in never collapses itself. The position counts within its own kind ("2 / 3") and appears only when that kind has more than one waiting. The approval card also joins the ask card's look: one card shell, header row and fold mark, keeping its sound cue, evidence well, note, Approve / Approve for session / Deny and pulse border. The secret name moves onto the header row so a folded card still says which credential is waiting. Applies to both the desktop composer dock and the side session panel.
 
 ### 修复
+
+- **右侧面板里直接改 bot 的模型、预设和工作目录**：不必再点「bot 设置」弹窗；模型/预设在面板首页就能切换，「跟随默认」会带上当前默认模型名，点工作目录进入同一面板的编辑页。
+  - EN: **Edit a bot's model, preset, and folder in the right panel** — no centered settings dialog. Model and preset switch on the home list (Follow the default still names the resolved default); the folder row opens the same panel's editor page.
+- **bot 聊天顶部胶囊与面板同一张脸；新建 bot 会先说话或给出可见引导**：胶囊不再在身份未到时画成全局默认粉脸；空会话按「是否说过话」触发开场，失败或跳过时在对话里留提示而不是空白。
+  - EN: **The chat capsule matches the bot's face; a new bot greets or shows guidance** — the capsule no longer flashes the app-wide pink face while the identity loads; an empty chat fires the opening on spoken-message freshness, and a skipped/failed opening leaves a visible hint instead of a blank transcript.
 
 - **跨会话搜索不再漏掉没在本机打开过的会话**：物化视图库只收本守护进程建过或恢复过的会话，而会话列表另外合并了一次磁盘扫描——于是 CLI 或别的 profile 写的 transcript 在列表里看得见、搜索却搜不到，历史明明在盘上却不可达（实测某 profile：盘上 26 个会话文件，库里只有 6 行）。现在一次搜索的回答不足时会补齐至多三个「列表里有、库里没有」的会话再搜一遍：候选来自列表面本身，服务不扫目录；补齐失败的搜索原样返回首轮结果，不会把能用的结果变成报错或空列表。
   - EN: Cross-session search no longer misses sessions that were never opened on this machine. The view store only holds sessions this daemon created or resumed, while the listing merges a separate disk scan — so a transcript written by the CLI or another profile was listed but unfindable by search: present on disk, unreachable. A short answer now repairs up to three sessions that the listing has and the store does not, then searches once more; candidates come from the listing surface itself so the service never scans a directory, and a failed repair leaves the first answer intact rather than turning a working search into an error or an empty list.
