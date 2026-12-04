@@ -69,7 +69,14 @@ async function render(
 		request: async (method: string) => {
 			if (method.startsWith("models.list")) return [];
 			if (method === "session.list") return [{ id: "session-1", agentRole: role }];
-			if (method === "bot.get") return { id: role.ownerId ?? "kimi", name: role.name ?? "Kimi" };
+			if (method === "bot.get")
+				return {
+					id: role.ownerId ?? "kimi",
+					name: role.name ?? "Kimi",
+					avatar: "punk:notes",
+					color: "#4f7cff",
+				};
+			if (method === "bot.opening") return { ok: true, started: false };
 			if (method === "settings.get") return {};
 			return {};
 		},
@@ -142,6 +149,9 @@ describe("a bot chat's identity chrome", () => {
 		expect(html).toContain("Kimi");
 		// The workbench lane's name would mean the role never arrived.
 		expect(html).not.toContain('data-agent-role="coder"');
+		// The capsule must draw the bot's configured face, not a seed of the
+		// session id that ignores the identity's avatar.
+		expect(html).toContain('data-bot-face="punk"');
 	});
 
 	it("wires the ownerId into the bot's own first-run intro", async () => {

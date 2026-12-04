@@ -123,7 +123,9 @@ import { useStore } from "../lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
 import { Icon } from "../vendor/oc-icons";
+import { botFace } from "../lib/bot-face";
 import { AgentAvatar } from "./AgentAvatar";
+import { AVATAR_PRESETS } from "./avatar-presets";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
@@ -3399,6 +3401,38 @@ export function ChatView({
 			off?.();
 		};
 	}, [sessionBotId, rpc]);
+	/** The bot's configured face for the capsule and the tail presence — not
+	 *  the session id as a seed, which made every bot look like the app-wide
+	 *  preset no matter what its identity said. */
+	const sessionFace = useMemo(
+		() =>
+			sessionBot
+				? botFace(
+						{ id: sessionBot.id, avatar: sessionBot.avatar },
+						AVATAR_PRESETS.map(preset => preset.id),
+					)
+				: null,
+		[sessionBot],
+	);
+	const openingFiredFor = useRef<string | null>(null);
+	useEffect(() => {
+		if (!rpc || !sessionBotId || !store?.sessionId) return;
+		if (agentRole.id !== "bot") return;
+		// Only an empty transcript gets an opening: a resumed chat must not
+		// greet again. visibleEntries is the same gate BotIntro uses.
+		if ((snap?.entries?.length ?? 0) > 0) return;
+		if (openingFiredFor.current === store.sessionId) return;
+		openingFiredFor.current = store.sessionId;
+		void rpc
+			.request<{ ok: true; started: boolean }>("bot.opening", {
+				id: sessionBotId,
+				sessionId: store.sessionId,
+			})
+			.catch(() => {
+				// Opening is best-effort: a missing model or older daemon must
+				// not block the chat. The person can still type.
+			});
+	}, [rpc, sessionBotId, store?.sessionId, agentRole.id, snap?.entries?.length]);
 	// Opening a bot chat should land on its identity pane, not the
 	// workbench inspector that used to occupy this column. Remembered
 	// per session so a later tab switch inside the same chat is left alone.
@@ -3852,12 +3886,17 @@ export function ChatView({
 																	onOpenBot={botId => void openBotChat(botId)}
 																/>
 															) : (
-																<AgentAvatar
-																	state={orb}
-																	size={28}
-																	signals={agentSignals}
-																	seed={store.sessionId}
-																/>
+																<span data-bot-face={sessionFace?.preset ?? ""}>
+																	<AgentAvatar
+																		state={orb}
+																		size={28}
+																		signals={agentSignals}
+																		seed={sessionFace?.seed ?? store.sessionId}
+																		preset={sessionFace?.preset}
+																		style={sessionFace?.style}
+																		tint={sessionBot?.color}
+																	/>
+																</span>
 															))}
 													</span>
 													<span className="gui-agent-capsule-copy">
@@ -4284,7 +4323,10 @@ export function ChatView({
 																				state={orb}
 																				size={28}
 																				signals={agentSignals}
-																				seed={store.sessionId}
+																				seed={sessionFace?.seed ?? store.sessionId}
+																				preset={sessionFace?.preset}
+																				style={sessionFace?.style}
+																				tint={sessionBot?.color}
 																			/>
 																		) : undefined
 																	}
