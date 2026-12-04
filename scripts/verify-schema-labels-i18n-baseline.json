@@ -1,6 +1,6 @@
 {
 	"note": "Schema label/description strings that have no translation YET. Only shrink this list: a new entry means a new setting shipped untranslated.",
-	"count": 200,
+	"count": 198,
 	"pairs": [
 		"client-locale (GUI)\u00000",
 		"client-locale (GUI)\u00000 KB",
@@ -163,7 +163,6 @@
 		"coding-agent (TUI)\u000090%",
 		"coding-agent (TUI)\u000095%",
 		"coding-agent (TUI)\u0000AGENTS.md",
-		"coding-agent (TUI)\u0000AI",
 		"coding-agent (TUI)\u0000APFS",
 		"coding-agent (TUI)\u0000Anthropic",
 		"coding-agent (TUI)\u0000Bash",
@@ -194,7 +193,6 @@
 		"coding-agent (TUI)\u0000Top P",
 		"coding-agent (TUI)\u0000Trafilatura",
 		"coding-agent (TUI)\u0000XML",
-		"coding-agent (TUI)\u0000Yolo",
 		"coding-agent (TUI)\u0000ZFS",
 		"coding-agent (TUI)\u0000api.kimi.com",
 		"coding-agent (TUI)\u0000api.moonshot.ai",
