@@ -9,6 +9,8 @@ import {
 } from "@musepi/pi-tui";
 import { APP_NAME } from "@musepi/pi-utils";
 import { getLocale, t } from "../../i18n/index.js";
+import type { SceneName } from "../../render/theme/seasonal";
+import { SeasonalArtComponent } from "../../render/theme/seasonal-banner";
 import { theme } from "../../render/theme/theme";
 import tipsText from "./tips.txt" with { type: "text" };
 import tipsZhText from "./tips-zh.txt" with { type: "text" };
@@ -163,6 +165,12 @@ export class WelcomeComponent implements Component {
 		private providerName: string,
 		private recentSessions: RecentSession[] = [],
 		private lspServers: LspServerInfo[] = [],
+		/**
+		 * Seasonal art that replaces the block logo in the left column. Optional:
+		 * with no season active the welcome box keeps its animated π mark; with one,
+		 * the scene takes that slot instead of appearing beside it.
+		 */
+		private seasonalArt?: { scene: SceneName; taglineKey: string },
 	) {}
 	get tip(): string | undefined {
 		if (this.#selectedTip === undefined) {
@@ -279,14 +287,21 @@ export class WelcomeComponent implements Component {
 			return [];
 		}
 		const dualContentWidth = boxWidth - 3; // 3 = │ + │ + │
-		const preferredLeftCol = 26;
+		// A seasonal scene replaces the logo, and art needs more room than a
+		// five-row block mark: widening the left column is what lets the scene read
+		// as a picture instead of a smear. Without a season the logo keeps the
+		// original narrow column and the right side stays roomy.
+		const preferredLeftCol = this.seasonalArt ? 40 : 26;
 		const minLeftCol = 12; // logo width
-		const minRightCol = 20;
+		const minRightCol = this.seasonalArt ? 28 : 20;
 		// Dynamic model/provider labels are truncated inside the fixed column.
 		// Letting them influence the responsive breakpoint changes the box height
 		// when authoritative session data replaces the empty prepaint labels.
 		const leftMinContentWidth = Math.max(minLeftCol, visibleWidth(t("welcome.welcomeBack")));
-		const desiredLeftCol = Math.min(preferredLeftCol, Math.max(minLeftCol, Math.floor(dualContentWidth * 0.35)));
+		const desiredLeftCol = Math.min(
+			preferredLeftCol,
+			Math.max(minLeftCol, Math.floor(dualContentWidth * (this.seasonalArt ? 0.45 : 0.35))),
+		);
 		const dualLeftCol =
 			dualContentWidth >= minRightCol + 1
 				? Math.min(desiredLeftCol, dualContentWidth - minRightCol)
@@ -299,12 +314,18 @@ export class WelcomeComponent implements Component {
 		// Logo: pick a frame from the intro animation if active, else the resting frame.
 		const logoColored = this.#currentLogoFrame();
 
-		// Left column - centered content
+		// Left column - centered content. The seasonal scene takes the logo's
+		// slot when one is active: art on one side, session facts on the other,
+		// matching the partner CLI's composition. Rendering both would show two
+		// logos and push the box off the first screen.
+		const artLines = this.seasonalArt ? new SeasonalArtComponent(this.seasonalArt).render(leftCol) : [];
 		const leftLines = [
 			"",
 			this.#centerText(theme.bold(t("welcome.welcomeBack")), leftCol),
 			"",
-			...logoColored.map(l => this.#centerText(l, leftCol)),
+			...(artLines.length > 0
+				? artLines.map(line => this.#centerText(line, leftCol))
+				: logoColored.map(l => this.#centerText(l, leftCol))),
 			"",
 			this.#centerText(theme.fg("muted", this.modelName), leftCol),
 			this.#centerText(theme.fg("borderMuted", this.providerName), leftCol),

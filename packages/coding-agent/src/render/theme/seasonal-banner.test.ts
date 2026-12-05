@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { getScene, setActiveSeason } from "./seasonal";
-import { renderSceneRows, SeasonalBannerComponent, sceneCellHeight, sceneCellWidth } from "./seasonal-banner";
+import { getScene } from "./seasonal";
+import {
+	renderSceneRows,
+	SeasonalArtComponent,
+	sceneCellHeight,
+	sceneCellHeightForWidth,
+	sceneCellWidth,
+} from "./seasonal-banner";
 import { initThemeSync } from "./theme";
 
-// The banner paints through the global theme, which the host initializes before
+// The art paints through the global theme, which the host initializes before
 // the first frame; tests do the same so symbol and color lookups are live.
 initThemeSync();
 
@@ -13,21 +19,30 @@ function visibleCells(row: string): number {
 }
 
 describe("renderSceneRows", () => {
-	test("folds two pixel rows into one cell row", () => {
-		const scene = getScene("first-snow");
-		const rows = renderSceneRows("first-snow", scene.width);
-		expect(rows.length).toBe(Math.ceil(scene.height / 2));
-	});
-
-	test("emits one cell per pixel column", () => {
+	test("emits one cell per column at native width", () => {
 		const scene = getScene("first-snow");
 		const rows = renderSceneRows("first-snow", scene.width, "truecolor");
+		expect(rows.length).toBe(sceneCellHeight("first-snow"));
 		for (const row of rows) expect(visibleCells(row)).toBe(scene.width);
 	});
 
-	test("clamps to the requested width", () => {
-		const rows = renderSceneRows("fireside", 20, "truecolor");
+	test("scales down to a narrower column, keeping every row the same width", () => {
+		const rows = renderSceneRows("first-snow", 20, "truecolor");
 		for (const row of rows) expect(visibleCells(row)).toBe(20);
+		// Aspect is preserved, so a 20-column scene keeps its proportions instead
+		// of being cropped flat.
+		expect(rows.length).toBe(sceneCellHeightForWidth(20));
+	});
+
+	test("a scaled scene keeps its proportions against the native grid", () => {
+		const native = sceneCellHeight("first-snow");
+		expect(sceneCellHeightForWidth(sceneCellWidth("first-snow"))).toBe(native);
+		// Half the width is roughly half the height.
+		expect(Math.abs(sceneCellHeightForWidth(36) - native / 2)).toBeLessThanOrEqual(1);
+	});
+
+	test("never drops below a legible height", () => {
+		expect(sceneCellHeightForWidth(1)).toBeGreaterThanOrEqual(3);
 	});
 
 	test("uses 256-color escapes when truecolor is unavailable", () => {
@@ -41,57 +56,36 @@ describe("renderSceneRows", () => {
 		const rows = renderSceneRows("first-snow", 40, "truecolor");
 		expect(rows.join("").includes("\x1b[38;2;")).toBe(true);
 	});
-
-	test("cell dimensions describe the grid the rows produce", () => {
-		const scene = getScene("moonrise");
-		expect(sceneCellWidth("moonrise")).toBe(scene.width);
-		expect(sceneCellHeight("moonrise")).toBe(Math.ceil(scene.height / 2));
-	});
 });
 
-describe("SeasonalBannerComponent", () => {
-	test("draws art and a tagline when wide enough", () => {
-		setActiveSeason(undefined);
-		const banner = new SeasonalBannerComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
-		const lines = banner.render(sceneCellWidth("first-snow") + 4);
-		expect(lines.length).toBe(sceneCellHeight("first-snow") + 1);
+describe("SeasonalArtComponent", () => {
+	test("renders art at the width it is handed, then a blank line and tagline", () => {
+		const art = new SeasonalArtComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
+		const lines = art.render(30);
+		expect(lines.length).toBe(sceneCellHeightForWidth(30) + 2);
+		for (const row of lines.slice(0, -2)) expect(visibleCells(row)).toBe(30);
 	});
 
-	test("drops the art but keeps the tagline on a narrow terminal", () => {
-		const banner = new SeasonalBannerComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
-		const lines = banner.render(20);
-		expect(lines.length).toBe(1);
-		expect(visibleCells(lines[0]!)).toBeLessThanOrEqual(20);
+	test("the tagline is its own single row, truncated rather than wrapped", () => {
+		const art = new SeasonalArtComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
+		const lines = art.render(24);
+		expect(visibleCells(lines.at(-1)!)).toBeLessThanOrEqual(24);
 	});
 
-	test("caches the render for an unchanged width and recomputes on resize", () => {
-		const banner = new SeasonalBannerComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
-		const first = banner.render(80);
-		expect(banner.render(80)).toBe(first);
-		expect(banner.render(60)).not.toBe(first);
+	test("renders nothing below the minimum legible width", () => {
+		const art = new SeasonalArtComponent({ scene: "moonrise", taglineKey: "seasonal.tagline.moonrise" });
+		expect(art.render(6)).toEqual([]);
 	});
 
-	test("retires to native scrollback immediately (static art)", () => {
-		const banner = new SeasonalBannerComponent({ scene: "moonrise", taglineKey: "seasonal.tagline.moonrise" });
-		expect(banner.isTranscriptBlockFinalized()).toBe(true);
+	test("caches per width and recomputes when the column changes", () => {
+		const art = new SeasonalArtComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
+		const first = art.render(28);
+		expect(art.render(28)).toBe(first);
+		expect(art.render(36)).not.toBe(first);
 	});
 
-	test("centers the art on a wide terminal instead of gluing it left", () => {
-		const banner = new SeasonalBannerComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
-		const artWidth = sceneCellWidth("first-snow");
-		const termWidth = artWidth + 40;
-		const lines = banner.render(termWidth);
-		const rows = lines.slice(0, sceneCellHeight("first-snow"));
-		const expectedGutter = Math.floor((termWidth - artWidth) / 2);
-		// Leading blanks per row: the gutter, and no trailing pad that would make
-		// the block look ragged.
-		for (const row of rows) expect(row.length - row.trimStart().length).toBe(expectedGutter);
-	});
-
-	test("does not indent when the terminal is exactly the art width", () => {
-		const artWidth = sceneCellWidth("fireside");
-		const banner = new SeasonalBannerComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
-		const firstArtRow = banner.render(artWidth)[0]!;
-		expect(firstArtRow.length - firstArtRow.trimStart().length).toBe(0);
+	test("settles immediately so it never pins the live-region seam", () => {
+		const art = new SeasonalArtComponent({ scene: "moonrise", taglineKey: "seasonal.tagline.moonrise" });
+		expect(art.isTranscriptBlockFinalized()).toBe(true);
 	});
 });

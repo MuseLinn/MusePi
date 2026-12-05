@@ -1,14 +1,15 @@
 /**
- * Startup banner for the seasonal skin: a pixel scene folded two pixel rows per
- * terminal cell with the upper-half block, then the scene's tagline.
+ * Seasonal art for the welcome box: a pixel scene folded two pixel rows per
+ * terminal cell with the upper-half block, scaled to whatever column it is
+ * given, plus the season's tagline.
  *
  * Every cell is `▀` with the top pixel as foreground and the bottom pixel as
- * background, which is what makes a 72x36 grid fit a 72x18 cell block without
- * any image protocol. `▄` and `█` are only used when a pair simplifies to one
- * color, so a wide palette stays legible in a terminal that reports 256 colors.
+ * background, which is what makes a pixel grid render without any image
+ * protocol. `█` is only used when a pair collapses to one color, so a wide
+ * palette stays legible in a terminal that reports 256 colors.
  */
 import type { Component } from "@musepi/pi-tui";
-import { padding, TERMINAL, truncateToWidth, visibleWidth } from "@musepi/pi-tui";
+import { TERMINAL, truncateToWidth } from "@musepi/pi-tui";
 import { t } from "../../i18n/index.js";
 import { colorToAnsi } from "./color";
 import type { ColorMode } from "./schema";
@@ -19,20 +20,38 @@ import { fgOrPlain, theme } from "./theme";
 const UPPER = "\u2580";
 const FULL = "\u2588";
 
+/** Below this column width the scene stops reading as a picture. */
+const MIN_ART_WIDTH = 12;
+
 /**
- * Convert a scene to cell rows with per-pixel escapes. Spaces cover transparent
- * cells and are emitted unpainted so the banner sits on the terminal's own
- * background instead of a hard-coded night sky.
+ * Convert a scene to cell rows with per-pixel escapes, scaled to `cellWidth`
+ * cells. Spaces cover transparent cells and are emitted unpainted so the art
+ * sits on the terminal's own background instead of a hard-coded night sky.
+ *
+ * Scaling is nearest-neighbour in pixel space, so a 36-row scene still reads as
+ * the same scene in the ~8 rows a narrow column can spare: the moon stays round
+ * and the ridge keeps its shape instead of being cropped or truncated.
  */
-export function renderSceneRows(sceneName: SceneName, width: number, mode: ColorMode = terminalColorMode()): string[] {
+export function renderSceneRows(
+	sceneName: SceneName,
+	cellWidth: number,
+	mode: ColorMode = terminalColorMode(),
+): string[] {
 	const scene = getScene(sceneName);
+	const width = Math.max(1, Math.min(cellWidth, scene.width));
+	const cellHeight = sceneCellHeightForWidth(width);
+	// Two source pixel rows per target cell row, so the vertical sample step is
+	// half the horizontal one — that is what keeps the aspect correct, since a
+	// terminal cell is roughly twice as tall as it is wide.
 	const rows: string[] = [];
-	// Two pixel rows per cell row.
-	for (let y = 0; y < scene.height; y += 2) {
+	for (let cy = 0; cy < cellHeight; cy++) {
 		let row = "";
-		for (let x = 0; x < Math.min(width, scene.width); x++) {
-			const top = scene.palette[scene.rows[y]![x]!];
-			const bottom = scene.palette[scene.rows[y + 1]?.[x] ?? "-"];
+		for (let cx = 0; cx < width; cx++) {
+			const srcX = Math.min(scene.width - 1, Math.floor((cx * scene.width) / width));
+			const topY = Math.min(scene.height - 1, Math.floor((cy * 2 * scene.height) / (cellHeight * 2)));
+			const bottomY = Math.min(scene.height - 1, Math.floor(((cy * 2 + 1) * scene.height) / (cellHeight * 2)));
+			const top = scene.palette[scene.rows[topY]![srcX]!];
+			const bottom = scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"];
 			if (top === undefined && bottom === undefined) {
 				row += " ";
 				continue;
@@ -65,23 +84,43 @@ export function sceneCellWidth(sceneName: SceneName): number {
 	return getScene(sceneName).width;
 }
 
-/** Height of a scene in cells (two pixel rows per cell row). */
+/** Height of a scene in cells at its native width (two pixel rows per cell). */
 export function sceneCellHeight(sceneName: SceneName): number {
 	return Math.ceil(getScene(sceneName).height / 2);
 }
 
+/**
+ * Cell height a scene occupies when scaled to `cellWidth`.
+ *
+ * Derived from the native 2:1 visual aspect (a 72x36 pixel grid renders as
+ * 72x18 cells) rather than from the source row count, so a scaled-down scene
+ * keeps the same proportions — the moon stays round instead of squashing.
+ */
+export function sceneCellHeightForWidth(cellWidth: number): number {
+	const scene = getScene("first-snow");
+	const nativeCellWidth = scene.width;
+	const nativeCellHeight = Math.ceil(scene.height / 2);
+	const scaled = Math.round((cellWidth * nativeCellHeight) / nativeCellWidth);
+	return Math.max(3, Math.min(nativeCellHeight, scaled));
+}
+
 export interface SeasonalBannerOptions {
 	scene: SceneName;
-	/** i18n key for the tagline under the scene. */
+	/** i18n key for the tagline drawn under the art. */
 	taglineKey: string;
 }
 
 /**
- * The banner block: scene rows plus a `❄`-prefixed tagline, both horizontally
- * centered. Narrow terminals drop the art below a minimum width and keep the
- * tagline, so a small window still says what season it is.
+ * The seasonal art as a component: the scene scaled to the width it is given,
+ * plus its tagline underneath.
+ *
+ * Welcoming layout matters here — the scene takes the place of the block logo
+ * inside the welcome box's left column, so it sizes to that column rather than
+ * to the terminal. That is the partner CLI's composition: art on one side,
+ * session facts on the other. Stacking both would show two logos and push the
+ * welcome box off the first screen.
  */
-export class SeasonalBannerComponent implements Component {
+export class SeasonalArtComponent implements Component {
 	#cachedWidth = -1;
 	#cachedLines: readonly string[] | undefined;
 
@@ -92,52 +131,40 @@ export class SeasonalBannerComponent implements Component {
 		this.#cachedLines = undefined;
 	}
 
-	/**
-	 * Finalized immediately: the scene is static art, so the block retires to
-	 * native scrollback with the rest of the startup output and never keeps the
-	 * live-region seam open.
-	 */
+	/** Static art settles immediately, so it never pins the live-region seam. */
 	isTranscriptBlockFinalized(): boolean {
 		return true;
 	}
 
-	render(termWidth: number): readonly string[] {
-		if (this.#cachedLines && this.#cachedWidth === termWidth) return this.#cachedLines;
-		const lines = this.#renderLines(Math.max(1, termWidth));
+	render(width: number): readonly string[] {
+		const safeWidth = Math.max(1, width);
+		if (this.#cachedLines && this.#cachedWidth === safeWidth) return this.#cachedLines;
+		const lines = this.#renderLines(safeWidth);
 		this.#cachedLines = lines;
-		this.#cachedWidth = termWidth;
+		this.#cachedWidth = safeWidth;
 		return lines;
 	}
 
-	#renderLines(termWidth: number): string[] {
-		const sceneWidth = sceneCellWidth(this.options.scene);
-		const lines: string[] = [];
-		// Art needs its full cell width to read as a scene; below that, the
-		// tagline alone is the honest rendering. On a wider terminal the art is
-		// centered like the welcome box below it — left-aligned, a fixed-width
-		// block reads as a fragment glued to the transcript edge instead of a
-		// title card.
-		if (termWidth >= sceneWidth) {
-			const gutter = Math.max(0, Math.floor((termWidth - sceneWidth) / 2));
-			for (const row of renderSceneRows(this.options.scene, sceneWidth)) {
-				lines.push(gutter > 0 ? `${padding(gutter)}${row}` : row);
-			}
-		}
-		lines.push(...this.#tagline(termWidth));
+	#renderLines(width: number): string[] {
+		if (width < MIN_ART_WIDTH) return [];
+		const lines = renderSceneRows(this.options.scene, width);
+		lines.push("");
+		lines.push(this.#tagline(width));
 		return lines;
 	}
 
-	#tagline(termWidth: number): string[] {
-		// Read through the plain fallbacks: this component is also reachable from
-		// early-render paths where the global theme is not assigned yet.
+	/** Visible width of the tagline row, so the host can center it as one unit. */
+	tagline(width: number): string {
+		return this.#tagline(width);
+	}
+
+	#tagline(width: number): string {
+		// Read through the plain fallback: this is also reachable from early-render
+		// paths where the global theme is not assigned yet.
 		const glyph = theme === undefined ? "*" : theme.symbol("status.pending");
-		const text = t(this.options.taglineKey);
-		const plain = `${glyph} ${text}`;
-		// Center on the visible text, then paint: measuring the styled string would
-		// count escape bytes as columns.
-		const textWidth = visibleWidth(plain);
-		if (textWidth > termWidth) return [fgOrPlain("accent", truncateToWidth(plain, termWidth))];
-		const left = Math.max(1, Math.floor((termWidth - textWidth) / 2));
-		return [`${" ".repeat(left)}${fgOrPlain("accent", plain)}`];
+		const plain = `${glyph} ${t(this.options.taglineKey)}`;
+		// The tagline is prose, not art: truncate to the column rather than letting
+		// it wrap and change the block's height.
+		return truncateToWidth(fgOrPlain("accent", plain), width);
 	}
 }

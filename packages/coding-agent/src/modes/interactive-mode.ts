@@ -104,7 +104,6 @@ import { type AgentRegistry, MAIN_AGENT_ID } from "../registry/agent-registry";
 import { normalizeLocalScheme } from "../render/path-utils";
 import { replaceTabs, TRUNCATE_LENGTHS, truncateToWidth } from "../render/render-utils";
 import { clearMermaidCache } from "../render/theme/mermaid-cache";
-import { SeasonalBannerComponent } from "../render/theme/seasonal-banner";
 import { type ShimmerPalette, shimmerEnabled, shimmerSegments, shimmerText } from "../render/theme/shimmer";
 import type { Theme } from "../render/theme/theme";
 import {
@@ -1039,14 +1038,10 @@ export class InteractiveMode implements InteractiveModeContext {
 		}
 
 		if (!startupQuiet) {
-			// Seasonal banner sits above the welcome box: it is art, not chrome, so
-			// it gets its own block and the welcome box keeps its two-column layout.
-			// Only present while a season is active and the user opted in — both
-			// already resolved into the theme module before the first paint.
+			// Add welcome header. The seasonal scene rides inside the welcome box
+			// (it replaces the left column's logo), so it is passed to the component
+			// rather than mounted as a separate block above it.
 			const season = getActiveSeason();
-			if (season) {
-				this.ui.addChild(new SeasonalBannerComponent({ scene: season.scene, taglineKey: season.taglineKey }));
-			}
 			// Add welcome header
 			this.#welcomeComponent = new WelcomeComponent(
 				this.#version,
@@ -1054,6 +1049,7 @@ export class InteractiveMode implements InteractiveModeContext {
 				providerName,
 				recentSessions,
 				this.#getWelcomeLspServers(),
+				season ? { scene: season.scene, taglineKey: season.taglineKey } : undefined,
 			);
 
 			// Setup UI layout
