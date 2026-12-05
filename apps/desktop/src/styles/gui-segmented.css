@@ -1,0 +1,199 @@
+/* ── Segmented tabs (sliding indicator) ─────────────────────────────────
+ * The right panel's section switch: one pill trough holding an absolutely
+ * positioned thumb, with the active tab's label drawn over it.
+ *
+ * Why a travelling thumb instead of a background on the selected tab: a
+ * background swap is TWO changes — the old tab loses its fill, the new one
+ * gains one — and the frame between them has neither, which reads as a
+ * flicker. One continuous thumb is a single change the eye can follow, and
+ * its width animates too, because these tabs are not equal width ("审批"
+ * and "电脑操作" are three characters apart).
+ *
+ * Geometry is written by `useSlidingIndicator` (translateX + width in px,
+ * measured with offsetLeft/offsetWidth inside this track). Duration and
+ * easing come from the two custom properties the component sets from the
+ * same constants the JS uses, so the two can never drift.
+ *
+ * The thumb is decoration: it is aria-hidden and never in the tab order.
+ * Every fact lives on the buttons (`role="tab"`, `aria-selected`).
+ */
+:root {
+	/* One height for every segmented control in the app. 30px is the smallest
+	 * that keeps a 13px label off its own cap line while staying clearly
+	 * smaller than the 34px rows it sits above. */
+	--gui-segmented-height: 30px;
+	--gui-segmented-pad: 3px;
+	--gui-segmented-radius: calc(var(--gui-segmented-height) / 2);
+	/* The trough is a wash, not a card: it must read as a control, not as
+	 * another surface inside the panel. */
+	--gui-segmented-track: color-mix(in oklab, var(--color-text) 6%, transparent);
+	--gui-segmented-track-hairline: color-mix(in oklab, var(--color-text) 9%, transparent);
+	--gui-segmented-thumb: var(--color-surface);
+	--gui-segmented-thumb-rim: color-mix(in oklab, var(--color-text) 8%, transparent);
+	--gui-segmented-ink: color-mix(in oklab, var(--color-text) 62%, transparent);
+	--gui-segmented-ink-active: var(--color-text);
+	--gui-segmented-duration: 220ms;
+	--gui-segmented-easing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-segmented {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: var(--gui-segmented-height);
+	padding: var(--gui-segmented-pad);
+	border-radius: var(--gui-segmented-radius);
+	background: var(--gui-segmented-track);
+	box-shadow: inset 0 0 0 1px var(--gui-segmented-track-hairline);
+	isolation: isolate;
+}
+
+/* The scrolling row: thumb and tabs share ONE coordinate space, so the
+ * absolutely positioned thumb travels with the buttons when the strip
+ * scrolls. `useSlidingIndicator` measures inside this element, which is why
+ * `offsetLeft` already means "offset within the row". */
+.gui-segmented-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	width: 100%;
+	min-width: 0;
+	height: 100%;
+	border-radius: calc(var(--gui-segmented-radius) - var(--gui-segmented-pad));
+}
+/* Stretch: the strip fills its column. The tabs do NOT share the width
+ * equally — an equal share of a narrow panel is what truncated two of four
+ * Chinese labels while the longest tab had slack the others could not use.
+ *
+ * Each tab therefore takes its own content width (`flex: 0 0 auto`) plus a
+ * share of any leftover space (`flex-grow`), and the row scrolls only when the
+ * content genuinely does not fit. In CSS terms: `flex: 0 1 auto` with
+ * `min-width: max-content` keeps labels whole, and `flex-grow: 1` spends spare
+ * room. A label is then never ellipsised; a too-narrow panel scrolls. */
+.gui-segmented--stretch {
+	display: flex;
+	width: 100%;
+}
+.gui-segmented--stretch .gui-segmented-row {
+	width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+	/* The thumb's rim must not be clipped on the vertical axis; `hidden` on Y
+	 * with `auto` on X is exactly that, and the thumb fits inside the row's
+	 * 24px content box so nothing is lost. */
+}
+.gui-segmented--stretch .gui-segmented-row::-webkit-scrollbar {
+	display: none;
+}
+.gui-segmented--stretch .gui-segmented-tab {
+	flex: 1 0 auto;
+	/* The whole point: a tab may never shrink below its own label. Without
+	 * this an equal division squeezes "资料库" into "资…" while the strip has
+	 * no room to give — and the label's own ellipsis hides the fact. */
+	min-width: max-content;
+}
+
+.gui-segmented-thumb {
+	position: absolute;
+	top: var(--gui-segmented-pad);
+	bottom: var(--gui-segmented-pad);
+	left: 0;
+	z-index: 0;
+	border-radius: calc(var(--gui-segmented-radius) - var(--gui-segmented-pad));
+	background: var(--gui-segmented-thumb);
+	box-shadow:
+		0 1px 2px color-mix(in oklab, var(--color-text) 10%, transparent),
+		inset 0 0 0 1px var(--gui-segmented-thumb-rim);
+	/* Never intercepts a click: the tab buttons sit above it. */
+	pointer-events: none;
+}
+/* Only after the first placement. A transition on the very first frame would
+ * slide the thumb in from x=0 — an animation nobody asked for. */
+.gui-segmented-thumb[data-glide] {
+	transition:
+		transform var(--gui-segmented-duration) var(--gui-segmented-easing),
+		width var(--gui-segmented-duration) var(--gui-segmented-easing);
+}
+
+.gui-segmented-tab {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	box-sizing: border-box;
+	height: calc(var(--gui-segmented-height) - var(--gui-segmented-pad) * 2);
+	min-width: 0;
+	margin: 0;
+	/* Tight horizontal padding. The four labels in the right panel must fit
+	 * the panel's own width at its narrowest, and 11px per side over four
+	 * tabs is 88px of pure inset — enough to squeeze "资料库" into an
+	 * ellipsis while the strip still had room. 7px keeps the pill looking
+	 * padded without spending the labels' width. */
+	padding: 0 7px;
+	border: 0;
+	border-radius: calc(var(--gui-segmented-radius) - var(--gui-segmented-pad));
+	background: transparent;
+	color: var(--gui-segmented-ink);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	/* Colour only: the thumb carries the motion, so the label must not also
+	 * fade on its own schedule. */
+	transition: color 140ms var(--gui-segmented-easing);
+}
+.gui-segmented-tab:hover {
+	color: var(--gui-segmented-ink-active);
+}
+.gui-segmented-tab[data-active] {
+	color: var(--gui-segmented-ink-active);
+	font-weight: 600;
+}
+.gui-segmented-tab:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+/* The label truncates rather than widening the tab: a long name must not
+ * push the strip past the panel's own width. */
+.gui-segmented-tab-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-segmented-tab-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	box-sizing: border-box;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 8px;
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-size: 10.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+/* Reduced motion: the thumb jumps. It still exists (it is the selected-state
+ * marker, not an animation), it just does not travel. */
+@media (prefers-reduced-motion: reduce) {
+	.gui-segmented-thumb[data-glide] {
+		transition: none;
+	}
+}
+.gui-motion-off .gui-segmented-thumb[data-glide] {
+	transition: none;
+}

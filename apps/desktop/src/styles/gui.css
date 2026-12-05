@@ -16,6 +16,14 @@
 @import "./gui-connection.css";
 @import "./gui-settings.css";
 @import "./gui-chat.css";
+/* The segmented tab strip (sliding indicator) — the right panel's section
+ * switch. After gui-chat so its trough/thumb tokens win over the pane rules
+ * that style every control inside the panel body. */
+@import "./gui-segmented.css";
+/* The "this computer" window: its own surface with four tabs and a fixed
+ * workplace footer. After the panel sheets so its `cw-` namespace wins inside
+ * the panel it is mounted in. */
+@import "./gui-computer-window.css";
 @import "./gui-workspace.css";
 @import "./gui-creation.css";
 @import "./gui-pet.css";

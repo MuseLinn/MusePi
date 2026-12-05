@@ -8604,3 +8604,388 @@ button.bm-row:focus-visible {
 		animation: none;
 	}
 }
+
+/* ── Bot permission pane ───────────────────────────────────────────────
+ * A bot's own approval preset, one radio row per tier. The rows are taller
+ * than a settings row on purpose: each carries a sentence saying what it
+ * actually allows, because "review" and "yolo" name nothing a person could
+ * predict. A row is a whole-width target, and the mark on the left is the
+ * radio — a native one would sit at a different baseline in every platform
+ * font, so it is drawn here. */
+/* ── Bot panel tab strip ───────────────────────────────────────────────
+ * Full-bleed against the pane's 12px inset and sticky at the top, directly
+ * under the identity head. The head is the panel's own header (the island
+ * morphs into it), so this band scrolls under it rather than duplicating it.
+ * The negative margins mirror the head's own `-10px -12px 0` so both bands
+ * share the same left/right edge — a tab strip 12px narrower than the band
+ * above it reads as a mistake. */
+.gui-bot-manage-tabs {
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	margin: 2px -12px 0;
+	padding: 0 12px 8px;
+	background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+	backdrop-filter: blur(14px) saturate(1.4);
+	-webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+.bm-permission-hint {
+	margin: -2px 4px 8px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.bm-permission-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-permission-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	min-height: 48px;
+	padding: 9px 10px;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.bm-permission-row:hover,
+.bm-permission-row:focus-visible {
+	background: var(--glass-bg-strong);
+}
+
+.bm-permission-row[data-selected] {
+	background: var(--glass-bg-strong);
+}
+
+.bm-permission-row:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+/* The radio. Two rings: the outer one is the control, the inner dot is the
+ * selection. 16px because smaller than that reads as a bullet, not a target. */
+.bm-permission-mark {
+	flex: none;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+	border: 1.5px solid color-mix(in oklab, var(--color-text) 32%, transparent);
+	border-radius: 50%;
+	position: relative;
+	transition: border-color 120ms ease;
+}
+
+.bm-permission-row[data-selected] .bm-permission-mark {
+	border-color: var(--color-accent);
+}
+
+.bm-permission-row[data-selected] .bm-permission-mark::after {
+	content: "";
+	position: absolute;
+	inset: 2.5px;
+	border-radius: 50%;
+	background: var(--color-accent);
+}
+
+[data-tone="strict"] .bm-permission-mark {
+	border-color: color-mix(in oklab, var(--color-text) 45%, transparent);
+}
+
+[data-tone="loose"] .bm-permission-mark {
+	border-color: color-mix(in oklab, var(--color-danger, #d9534f) 55%, transparent);
+}
+
+.bm-permission-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.bm-permission-label {
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.35;
+}
+
+.bm-permission-row[data-selected] .bm-permission-label {
+	color: var(--color-text);
+	font-weight: 600;
+}
+
+.bm-permission-detail {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	text-wrap: pretty;
+}
+
+/* ── Approval history ──────────────────────────────────────────────────
+ * One line per settled decision: tool, outcome, risk, age. Deliberately not
+ * a card per row — this is a log a person scans, and the only column that
+ * varies in width is the tool name. */
+.bm-audit-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bm-audit-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 0 10px;
+	border-radius: var(--radius);
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.bm-audit-row:hover {
+	background: var(--glass-bg);
+}
+
+.bm-audit-tool {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.bm-audit-outcome {
+	flex: none;
+}
+
+.bm-audit-row[data-outcome="rejected"] .bm-audit-outcome {
+	color: var(--color-danger, #d9534f);
+}
+
+.bm-audit-row[data-outcome="manual"] .bm-audit-outcome {
+	color: var(--color-warning, #c8871f);
+}
+
+.bm-audit-risk {
+	flex: none;
+	padding: 0 5px;
+	border-radius: 4px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
+.bm-audit-risk[data-risk="high"],
+.bm-audit-risk[data-risk="critical"] {
+	background: color-mix(in oklab, var(--color-danger, #d9534f) 18%, transparent);
+	color: var(--color-danger, #d9534f);
+}
+
+.bm-audit-when {
+	flex: none;
+	min-width: 26px;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ── Bot library pane ──────────────────────────────────────────────────
+ * Read-only text blocks (the injected memory, the written summary) and file
+ * rows. The text block is a quiet inset: it is quoted material, not a card,
+ * so it carries no shadow and no border of its own — only a tint that
+ * separates it from the panel behind it. */
+.bm-text-block {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.bm-text-pre {
+	margin: 0;
+	padding: 9px 10px;
+	border-radius: var(--radius);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.bm-text-more {
+	align-self: flex-start;
+	margin-left: 2px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.bm-text-more:hover {
+	text-decoration: underline;
+}
+
+/* ── Bot computer pane ─────────────────────────────────────────────────
+ * Capability rows: what this machine lets the bot do. The state dot is the
+ * only colour; a granted capability is not a success banner, it is a fact. */
+.bm-cap-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-cap-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 8px 10px;
+	border-radius: var(--radius);
+}
+
+.bm-cap-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.bm-cap-label {
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.3;
+}
+
+.bm-cap-detail {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+
+.bm-cap-state {
+	flex: none;
+	box-sizing: border-box;
+	width: 8px;
+	height: 8px;
+	margin-top: 6px;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--color-text) 22%, transparent);
+}
+
+.bm-cap-row[data-ok] .bm-cap-state {
+	background: var(--color-success, #3fa66a);
+}
+
+/* ── Computer preview stage ────────────────────────────────────────────
+ * A 16:10 window onto the desktop the agent is driving. The proportion is
+ * fixed because a live frame arrives at the display's own aspect and a stage
+ * that resized with it would make the whole panel jump every time the agent
+ * moved to another display; `object-fit: cover` fills the letterbox instead.
+ *
+ * The frame is `aria-live`-free on purpose: it updates twice a second and
+ * announcing each one would bury a screen reader in noise. The live badge
+ * carries the state, and it is the only thing that changes colour. */
+.bm-computer-stage {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 16 / 10;
+	width: 100%;
+	overflow: hidden;
+	border-radius: var(--radius);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.bm-computer-frame {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	/* No transition: the frame is replaced wholesale twice a second, and a
+	 * fade between frames reads as flicker rather than as motion. */
+	display: block;
+}
+
+.bm-computer-idle {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 0 16px;
+	text-align: center;
+	color: var(--color-text-muted);
+}
+
+.bm-computer-idle-icon {
+	width: 28px;
+	height: 28px;
+	opacity: 0.5;
+}
+
+.bm-computer-idle-text {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	text-wrap: pretty;
+}
+
+/* The live badge: bottom-right, glass, and the only saturated colour here.
+ * It sits above the frame so a person can tell a moving desktop from a stale
+ * screenshot at a glance. */
+.bm-computer-live {
+	position: absolute;
+	right: 8px;
+	bottom: 8px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 20px;
+	padding: 0 8px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	pointer-events: none;
+}
+
+.bm-computer-live-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-success, #3fa66a);
+	animation: bm-computer-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes bm-computer-pulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bm-computer-live-dot {
+		animation: none;
+	}
+}

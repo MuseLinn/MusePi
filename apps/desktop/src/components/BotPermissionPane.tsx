@@ -1,0 +1,234 @@
+/**
+ * 一个 Bot 的权限档位，以及它的审批记录。
+ *
+ * 为什么把「权限」放在 Bot 面板里而不是只留在全局设置：一个 Bot 是独立
+ * 身份，它跑在什么权限下是它的一部分。主号可以随手放行，而一个会碰生产
+ * 环境的 Bot 应该一直走审查——这两件事同时成立，只有身份级设置能做到。
+ *
+ * 面板显示的是**结果**，不是开关：每一档写清它放的到底是什么（读？写？
+ * 执行？），因为"review"和"yolo"这两个词本身不说明任何行为。
+ *
+ * 审批记录读的是落盘账本，不是内存 pending 表。区别很重要：pending 是
+ * "还没定"，账本是"怎么定的"——而人来看这一块，问的永远是后者。
+ */
+import { t } from "@musepi/client-core";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { RpcClient } from "../lib/rpc";
+import { Icon } from "../vendor/oc-icons";
+
+/** 与 `tools.approvalMode` 同名的四档；`undefined` 表示跟随全局。 */
+export type BotPermission = "always-ask" | "write" | "review" | "yolo";
+
+interface PermissionChoice {
+	/** null = 跟随全局。 */
+	value: BotPermission | null;
+	label: string;
+	detail: string;
+	tone: "strict" | "normal" | "loose";
+}
+
+export interface PermissionRow {
+	id: string;
+	tool: string;
+	at: number;
+	outcome: "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded";
+	reasonCode: string;
+	reason: string;
+	riskLevel?: string | null;
+	authorization?: string | null;
+	model?: string;
+}
+
+interface BotPermissionPaneProps {
+	rpc: RpcClient;
+	botId: string;
+	/** 当前存档值；`undefined` = 跟随全局。 */
+	value: BotPermission | undefined;
+	/** 会话 id：审批记录按会话读；缺席时读全局最近记录。 */
+	sessionId?: string;
+	/** 是否已经配置了审批模型（决定 review 档能不能选）。 */
+	reviewAvailable?: boolean;
+	busy?: boolean;
+	onChange(next: BotPermission | undefined): void;
+}
+
+/** 五档（含"跟随全局"）各自放的到底是什么。 */
+function choices(): PermissionChoice[] {
+	return [
+		{
+			value: null,
+			label: t("agents.botManagePermissionInherit"),
+			detail: t("agents.botManagePermissionInheritDetail"),
+			tone: "normal",
+		},
+		{
+			value: "always-ask",
+			label: t("agents.botManagePermissionAlwaysAsk"),
+			detail: t("agents.botManagePermissionAlwaysAskDetail"),
+			tone: "strict",
+		},
+		{
+			value: "write",
+			label: t("agents.botManagePermissionWrite"),
+			detail: t("agents.botManagePermissionWriteDetail"),
+			tone: "normal",
+		},
+		{
+			value: "review",
+			label: t("agents.botManagePermissionReview"),
+			detail: t("agents.botManagePermissionReviewDetail"),
+			tone: "normal",
+		},
+		{
+			value: "yolo",
+			label: t("agents.botManagePermissionYolo"),
+			detail: t("agents.botManagePermissionYoloDetail"),
+			tone: "loose",
+		},
+	];
+}
+
+/** 终态 → 一句话。未知码不猜，原样显示——它本身是诊断信息。 */
+function outcomeLabel(outcome: PermissionRow["outcome"]): string {
+	switch (outcome) {
+		case "allowed-once":
+			return t("agents.botManagePermissionOutcomeAllowed");
+		case "rejected":
+			return t("agents.botManagePermissionOutcomeRejected");
+		case "manual":
+			return t("agents.botManagePermissionOutcomeManual");
+		case "cancelled":
+			return t("agents.botManagePermissionOutcomeCancelled");
+		case "superseded":
+			return t("agents.botManagePermissionOutcomeSuperseded");
+		default:
+			return outcome;
+	}
+}
+
+/** 相对时间：账本里存的是毫秒，人读的是"几分钟前"。 */
+function relativeTime(at: number, now: number): string {
+	const delta = Math.max(0, now - at);
+	const minutes = Math.floor(delta / 60_000);
+	if (minutes < 1) return "<1m";
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `${hours}h`;
+	return `${Math.floor(hours / 24)}d`;
+}
+
+export function BotPermissionPane({
+	rpc,
+	botId,
+	value,
+	sessionId,
+	reviewAvailable = true,
+	busy = false,
+	onChange,
+}: BotPermissionPaneProps): ReactNode {
+	const [rows, setRows] = useState<PermissionRow[] | null>(null);
+	const [failed, setFailed] = useState(false);
+	const now = Date.now();
+
+	const load = useCallback(async (): Promise<void> => {
+		try {
+			const res = await rpc.request<{ records?: PermissionRow[] }>("approval.audit", {
+				...(sessionId ? { sessionId } : {}),
+				limit: 20,
+			});
+			setRows(Array.isArray(res?.records) ? res.records : []);
+			setFailed(false);
+		} catch {
+			setRows([]);
+			setFailed(true);
+		}
+	}, [rpc, sessionId]);
+
+	useEffect(() => {
+		let alive = true;
+		void load().then(() => {
+			if (!alive) return;
+		});
+		return () => {
+			alive = false;
+		};
+	}, [load]);
+
+	const all = useMemo(choices, []);
+	const current = value ?? null;
+
+	return (
+		<div className="bm-page" data-bot-permission={botId}>
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botManagePermission")}</div>
+				<p className="bm-permission-hint">{t("agents.botManagePermissionHint")}</p>
+				<div className="bm-permission-list" role="radiogroup" aria-label={t("agents.botManagePermission")}>
+					{all.map(choice => {
+						const selected = choice.value === current;
+						// `review` 需要审批模型。没有模型时不隐藏它——那样用户会
+						// 以为没有这个能力；这里如实说它会退回哪一档。
+						const needsModel = choice.value === "review" && !reviewAvailable;
+						return (
+							<button
+								key={choice.value ?? "inherit"}
+								type="button"
+								role="radio"
+								aria-checked={selected}
+								className="bm-permission-row"
+								data-permission={choice.value ?? "inherit"}
+								data-selected={selected ? "" : undefined}
+								data-tone={choice.tone}
+								disabled={busy}
+								onClick={() => onChange(choice.value ?? undefined)}
+							>
+								<span className="bm-permission-mark" aria-hidden="true" />
+								<span className="bm-permission-copy">
+									<span className="bm-permission-label">{choice.label}</span>
+									<span className="bm-permission-detail">
+										{needsModel ? t("agents.botManagePermissionReviewNeedsModel") : choice.detail}
+									</span>
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			</section>
+
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botManagePermissionAudit")}</div>
+				{rows === null ? (
+					<p className="bm-empty">{t("agents.botManagePermissionAuditLoading")}</p>
+				) : rows.length === 0 ? (
+					<p className="bm-empty">
+						{failed ? t("agents.botManagePermissionAuditEmpty") : t("agents.botManagePermissionAuditEmpty")}
+					</p>
+				) : (
+					<ul className="bm-audit-list">
+						{rows.map(row => (
+							<li key={row.id} className="bm-audit-row" data-outcome={row.outcome}>
+								<span className="bm-audit-tool">{row.tool}</span>
+								<span className="bm-audit-outcome">{outcomeLabel(row.outcome)}</span>
+								{row.riskLevel ? (
+									<span className="bm-audit-risk" data-risk={row.riskLevel}>
+										{row.riskLevel}
+									</span>
+								) : null}
+								<span className="bm-audit-when" title={row.reason}>
+									{relativeTime(row.at, now)}
+								</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+
+			<div className="bm-actions">
+				<button type="button" className="bm-action" onClick={() => void load()}>
+					<Icon name="refresh" className="bm-row-icon" />
+					{t("general.retry")}
+				</button>
+			</div>
+		</div>
+	);
+}

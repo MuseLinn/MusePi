@@ -1717,7 +1717,10 @@ export function ContextPanel({
 						<BotManagePane
 							rpc={rpc}
 							bot={bot}
+							sessionId={snap?.sessionId}
+							activeTools={snap?.activeTools}
 							onSaved={onBotSaved}
+							onOpenRoutines={() => onViewChange?.("scheduled")}
 							onOpenKnowledge={() => onViewChange?.("notes")}
 						/>
 					</FadeScroll>

@@ -157,6 +157,11 @@ function stylesheetText() {
 	// unstyled tab strip (bare text where the shipped app draws pills) and
 	// "passed", which is exactly the failure mode the header of this file warns
 	// about. Entries append their own sheets; this list must follow them.
+	// `gui.css` itself pulls in `gui-segmented.css`, so its rules DO reach the
+	// page through the aggregated entry above — the list below is only for
+	// sheets that no entry imports. Adding it here as well would be a
+	// duplicate, and the duplicate would hide a real regression in the
+	// aggregate import order.
 	const entrySheets = [join(STYLES, "gui-taskcenter.css")];
 	const extra = [
 		transcript,

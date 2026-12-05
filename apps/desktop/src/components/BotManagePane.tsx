@@ -31,8 +31,31 @@ import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
 import { AgentAvatar } from "./AgentAvatar";
 import { AVATAR_PRESETS } from "./avatar-presets";
+import { BotComputerPane } from "./BotComputerPane";
+import { BotLibraryPane } from "./BotLibraryPane";
+import { BotPermissionPane } from "./BotPermissionPane";
+import { SegmentedTabs } from "./SegmentedTabs";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/**
+ * The four questions a person comes to this panel with, in the order they ask
+ * them: what is it (details), what does it keep (library), what may it do
+ * without asking (permission), what can it touch (computer).
+ *
+ * Permission is its own tab rather than a row inside details because it is a
+ * decision with consequences: a row that opens a page made it look like a
+ * setting nobody needed to read. On its own strip it carries both the tiers
+ * and the history of decisions already taken.
+ */
+const TABS = [
+	{ id: "details", labelKey: "agents.botManageTabDetails" },
+	{ id: "library", labelKey: "agents.botManageTabLibrary" },
+	{ id: "permission", labelKey: "agents.botManageTabPermission" },
+	{ id: "computer", labelKey: "agents.botManageTabComputer" },
+] as const;
+
+type BotTab = (typeof TABS)[number]["id"];
 
 interface ModelRow {
 	id: string;
@@ -88,18 +111,48 @@ function roleModelLabel(roleValue: string | null | undefined, options: readonly 
 export function BotManagePane({
 	rpc,
 	bot,
+	sessionId,
+	computerEnabled,
+	activeTools,
+	onComputerChanged,
+	onOpenRoutines,
 	onSaved,
 	onOpenKnowledge,
 }: {
 	rpc: RpcClient;
 	bot: BotIdentity;
+	/** The bot's conversation — the permission history is read per session. */
+	sessionId?: string;
+	/** Whether this conversation offers the `computer` tool. Absent means the
+	 *  caller has no computer surface, and the tab says so instead of
+	 *  pretending it is off. */
+	computerEnabled?: boolean;
+	/** Running tool calls from the live session snapshot. The computer tab
+	 *  reads its preview frames straight out of the running `computer` call —
+	 *  they travel on the tool-update bypass and never reach a transcript, so
+	 *  this is the only place they exist. */
+	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
+	/** The daemon accepted a new computer-tool state. */
+	onComputerChanged?(enabled: boolean): void;
+	/** Open the task center for routines. */
+	onOpenRoutines?(): void;
 	onSaved?(next: BotIdentity): void;
 	/** Open the existing notes / knowledge tab in this column. */
 	onOpenKnowledge?(): void;
 }): ReactNode {
 	const [appearOpen, setAppearOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [tab, setTab] = useState<BotTab>("details");
+	const [memoryFileCount, setMemoryFileCount] = useState(0);
+	const [computerOn, setComputerOn] = useState(computerEnabled === true);
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
+
+	// Stays in step with the caller without fighting a local toggle: the prop
+	// is the truth when it changes, and the local set keeps the switch
+	// responsive between the request and the next snapshot.
+	useEffect(() => {
+		setComputerOn(computerEnabled === true);
+	}, [computerEnabled]);
 	const [models, setModels] = useState<BotChoiceOption[]>([]);
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
 	const [defaultModelLabel, setDefaultModelLabel] = useState<string | null>(null);
@@ -156,6 +209,25 @@ export function BotManagePane({
 			.catch(() => {});
 	}, [rpc, models]);
 
+	// The badge on the library tab: how many memory files this bot keeps. One
+	// count, fetched once per bot — the tab itself reads the contents when it
+	// is opened, so a pane nobody opens costs a single small request.
+	useEffect(() => {
+		let alive = true;
+		void rpc
+			.request<{ files?: unknown[]; supported?: boolean }>("memory.workspace", { botId: bot.id })
+			.then(res => {
+				if (!alive) return;
+				setMemoryFileCount(res?.supported === false ? 0 : (res?.files?.length ?? 0));
+			})
+			.catch(() => {
+				if (alive) setMemoryFileCount(0);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot.id]);
+
 	const writeLook = async (next: { avatar?: string; color?: string }): Promise<void> => {
 		if (busy) return;
 		setBusy(true);
@@ -186,6 +258,32 @@ export function BotManagePane({
 			pushActionToast({
 				kind: "error",
 				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	/**
+	 * Turn the `computer` tool on or off for this conversation.
+	 *
+	 * Per SESSION, not per bot: the tool's presence is a property of the live
+	 * agent, and a bot may legitimately need it in one conversation and not
+	 * another. The bot's identity keeps the durable half (its permission), so
+	 * turning the tool on does not silently grant anything.
+	 */
+	const setComputer = async (next: boolean): Promise<void> => {
+		if (!sessionId || busy) return;
+		setBusy(true);
+		try {
+			await rpc.request("session.setComputerEnabled", { sessionId, enabled: next });
+			setComputerOn(next);
+			onComputerChanged?.(next);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botComputerToggleFailed"),
 				details: errorText(error),
 			});
 		} finally {
@@ -327,18 +425,6 @@ export function BotManagePane({
 			data-bot-manage={bot.id}
 			data-bot-appear-open={appearOpen ? "true" : "false"}
 		>
-			{page.id !== "home" && !appearOpen ? (
-				<button
-					type="button"
-					className="gui-btn bm-pane-back"
-					data-bot-manage-back=""
-					onClick={() => setPage(parentManagePage(page))}
-				>
-					<ChevronLeft size={16} aria-hidden />
-					{botManageTitle(page, bot.name)}
-				</button>
-			) : null}
-
 			{appearOpen ? (
 				<>
 					{hero}
@@ -358,18 +444,82 @@ export function BotManagePane({
 					/>
 				</>
 			) : (
-				<BotManagePages
-					bot={bot}
-					rpc={call}
-					page={page}
-					onNavigate={setPage}
-					onSaved={next => onSaved?.(next as BotIdentity)}
-					onOpenKnowledge={onOpenKnowledge}
-					hero={hero}
-					modelField={modelField}
-					presetField={presetField}
-					workspaceField={workspaceField}
-				/>
+				<>
+					{/* The island's tab strip. Full-bleed against the pane's own
+					 * 12px inset (same treatment as the identity head) and sticky,
+					 * so switching between "what it is", "what it keeps", "what it
+					 * may do" and "what it can touch" never requires scrolling
+					 * back up. The identity head is NOT repeated here: it sticks
+					 * above this band as the panel's own header. */}
+					<div className="gui-bot-manage-tabs">
+						<SegmentedTabs
+							tabs={TABS.map(tab => ({
+								id: tab.id,
+								label: t(tab.labelKey),
+								...(tab.id === "library" && memoryFileCount > 0 ? { badge: memoryFileCount } : {}),
+							}))}
+							active={tab}
+							onChange={setTab}
+							ariaLabel={t("agents.botManageTabs")}
+						/>
+					</div>
+
+					{tab === "details" ? (
+						<>
+							{page.id !== "home" ? (
+								<button
+									type="button"
+									className="gui-btn bm-pane-back"
+									data-bot-manage-back=""
+									onClick={() => setPage(parentManagePage(page))}
+								>
+									<ChevronLeft size={16} aria-hidden />
+									{botManageTitle(page, bot.name)}
+								</button>
+							) : null}
+							<BotManagePages
+								bot={bot}
+								rpc={call}
+								page={page}
+								onNavigate={setPage}
+								onSaved={next => onSaved?.(next as BotIdentity)}
+								onOpenKnowledge={onOpenKnowledge}
+								hero={page.id === "home" ? hero : undefined}
+								modelField={modelField}
+								presetField={presetField}
+								workspaceField={workspaceField}
+							/>
+						</>
+					) : tab === "library" ? (
+						<BotLibraryPane
+							rpc={rpc}
+							botId={bot.id}
+							onOpenFile={name => {
+								setTab("details");
+								setPage({ id: "memory-file", name });
+							}}
+							onOpenRoutines={onOpenRoutines}
+						/>
+					) : tab === "permission" ? (
+						<BotPermissionPane
+							rpc={rpc}
+							botId={bot.id}
+							value={bot.permission}
+							sessionId={sessionId}
+							busy={busy}
+							onChange={next => void writeField({ permission: next })}
+						/>
+					) : (
+						<BotComputerPane
+							rpc={rpc}
+							sessionId={sessionId}
+							enabled={computerOn}
+							busy={busy}
+							activeTools={activeTools}
+							onToggle={next => void setComputer(next)}
+						/>
+					)}
+				</>
 			)}
 		</div>
 	);
