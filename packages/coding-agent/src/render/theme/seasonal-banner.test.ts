@@ -58,6 +58,60 @@ describe("renderSceneRows", () => {
 	});
 });
 
+describe("SeasonalArtComponent intro", () => {
+	/** Strip styling so two frames can be compared by visible content only. */
+	function plain(lines: readonly string[]): string[] {
+		return lines.map(line => line.replace(/\x1b\[[0-9;]*m/g, ""));
+	}
+
+	test("starts settled and only pins the seam while animating", () => {
+		const art = new SeasonalArtComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
+		expect(art.getIntroProgress()).toBe(1);
+		expect(art.isTranscriptBlockFinalized()).toBe(true);
+
+		art.setIntroProgress(0.4);
+		expect(art.getIntroProgress()).toBeCloseTo(0.4);
+		expect(art.isTranscriptBlockFinalized()).toBe(false);
+
+		art.setIntroProgress(1);
+		expect(art.isTranscriptBlockFinalized()).toBe(true);
+	});
+
+	test("clamps out-of-range progress instead of rendering garbage", () => {
+		const art = new SeasonalArtComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
+		art.setIntroProgress(-5);
+		expect(art.getIntroProgress()).toBe(0);
+		art.setIntroProgress(99);
+		expect(art.getIntroProgress()).toBe(1);
+	});
+
+	test("progress invalidates the cached render so frames actually differ", () => {
+		const art = new SeasonalArtComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
+		const settled = art.render(30);
+		art.setIntroProgress(0);
+		expect(art.render(30)).not.toBe(settled);
+	});
+
+	test("the reveal front fades colors in rather than blanking cells", () => {
+		// The glyphs stay put (so the block never reflows mid-intro); the intro
+		// moves color, which is what makes it read as the art arriving instead of
+		// cells popping in and shifting the layout.
+		const early = renderSceneRows("first-snow", 40, "truecolor", 0.15);
+		const late = renderSceneRows("first-snow", 40, "truecolor", 1);
+		expect(early.length).toBe(late.length);
+		const glyphs = (rows: readonly string[]) => rows.map(r => r.replace(/\x1b\[[0-9;]*m/g, ""));
+		expect(glyphs(early)).toEqual(glyphs(late));
+		// ...while the painted colors genuinely differ.
+		expect(JSON.stringify(early)).not.toBe(JSON.stringify(late));
+	});
+
+	test("a fully revealed frame equals the resting frame", () => {
+		const atOne = renderSceneRows("fireside", 32, "truecolor", 1);
+		const atRest = renderSceneRows("fireside", 32, "truecolor");
+		expect(atOne).toEqual(atRest);
+	});
+});
+
 describe("SeasonalArtComponent", () => {
 	test("renders art at the width it is handed, then a blank line and tagline", () => {
 		const art = new SeasonalArtComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });

@@ -36,6 +36,7 @@ export function renderSceneRows(
 	sceneName: SceneName,
 	cellWidth: number,
 	mode: ColorMode = terminalColorMode(),
+	progress = 1,
 ): string[] {
 	const scene = getScene(sceneName);
 	const width = Math.max(1, Math.min(cellWidth, scene.width));
@@ -43,6 +44,7 @@ export function renderSceneRows(
 	// Two source pixel rows per target cell row, so the vertical sample step is
 	// half the horizontal one — that is what keeps the aspect correct, since a
 	// terminal cell is roughly twice as tall as it is wide.
+	const eased = easeOutCubic(Math.max(0, Math.min(1, progress)));
 	const rows: string[] = [];
 	for (let cy = 0; cy < cellHeight; cy++) {
 		let row = "";
@@ -50,8 +52,23 @@ export function renderSceneRows(
 			const srcX = Math.min(scene.width - 1, Math.floor((cx * scene.width) / width));
 			const topY = Math.min(scene.height - 1, Math.floor((cy * 2 * scene.height) / (cellHeight * 2)));
 			const bottomY = Math.min(scene.height - 1, Math.floor(((cy * 2 + 1) * scene.height) / (cellHeight * 2)));
-			const top = scene.palette[scene.rows[topY]![srcX]!];
-			const bottom = scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"];
+			// The sweep reveals the scene top-down as a soft diagonal front, so the
+			// night sky fills first and the ground/foreground settle last — the same
+			// top-to-bottom reading order the static art has.
+			const revealAt = revealThreshold(cx, cy, width, cellHeight);
+			const shown = eased >= revealAt;
+			let top = shown ? scene.palette[scene.rows[topY]![srcX]!] : undefined;
+			let bottom = shown ? scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"] : undefined;
+			// Before the front reaches a cell, its pixels are dimmed toward the
+			// background instead of blanked: a hard pop-in reads as a redraw glitch,
+			// a fade reads as the art arriving.
+			const dim = shown ? 1 : 0;
+			if (dim === 0) {
+				const srcTop = scene.palette[scene.rows[topY]![srcX]!];
+				const srcBottom = scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"];
+				top = srcTop === undefined ? undefined : fadeToward(srcTop, BACKGROUND, 0.86);
+				bottom = srcBottom === undefined ? undefined : fadeToward(srcBottom, BACKGROUND, 0.86);
+			}
 			if (top === undefined && bottom === undefined) {
 				row += " ";
 				continue;
@@ -69,6 +86,44 @@ export function renderSceneRows(
 		rows.push(row);
 	}
 	return rows;
+}
+
+/** Ease-out cubic, matching the welcome logo's intro deceleration. */
+function easeOutCubic(progress: number): number {
+	return 1 - (1 - progress) ** 3;
+}
+
+/**
+ * Reveal front for a cell: a diagonal from the top-left, so the sky arrives
+ * first and the ground last. Rows dominate the mix because the grid is wider
+ * than it is tall — a pure diagonal would finish the top band almost instantly.
+ */
+function revealThreshold(cx: number, cy: number, width: number, cellHeight: number): number {
+	const across = width <= 1 ? 0 : cx / (width - 1);
+	const down = cellHeight <= 1 ? 0 : cy / (cellHeight - 1);
+	return Math.min(1, down * 0.72 + across * 0.28);
+}
+
+/** The terminal's own background, as a fade target. */
+const BACKGROUND = "#101014";
+
+/** Blend `hex` toward `toward` by `amount` (0 = unchanged, 1 = fully toward). */
+function fadeToward(hex: string, toward: string, amount: number): string {
+	if (!hex.startsWith("#") || !toward.startsWith("#")) return hex;
+	const a = hexToRgb(hex);
+	const b = hexToRgb(toward);
+	if (!a || !b) return hex;
+	const mix = (x: number, y: number) => Math.round(x + (y - x) * amount);
+	return `#${[mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])].map(v => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function hexToRgb(hex: string): [number, number, number] | undefined {
+	if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return undefined;
+	return [
+		Number.parseInt(hex.slice(1, 3), 16),
+		Number.parseInt(hex.slice(3, 5), 16),
+		Number.parseInt(hex.slice(5, 7), 16),
+	];
 }
 
 function bgAnsiFor(hex: string, mode: ColorMode): string {
@@ -110,6 +165,9 @@ export interface SeasonalBannerOptions {
 	taglineKey: string;
 }
 
+/** Total length of the art's intro, matching the welcome logo's intro. */
+export const ART_INTRO_MS = 3000;
+
 /**
  * The seasonal art as a component: the scene scaled to the width it is given,
  * plus its tagline underneath.
@@ -123,6 +181,8 @@ export interface SeasonalBannerOptions {
 export class SeasonalArtComponent implements Component {
 	#cachedWidth = -1;
 	#cachedLines: readonly string[] | undefined;
+	/** Normalized intro progress; 1 is the resting frame. */
+	#progress = 1;
 
 	constructor(private readonly options: SeasonalBannerOptions) {}
 
@@ -131,9 +191,26 @@ export class SeasonalArtComponent implements Component {
 		this.#cachedLines = undefined;
 	}
 
-	/** Static art settles immediately, so it never pins the live-region seam. */
+	/**
+	 * Driven by the welcome box's own intro clock, so the art and the logo it
+	 * replaced arrive together at the same cadence. `progress` is normalized to
+	 * the intro's length; 1 settles on the resting frame.
+	 */
+	setIntroProgress(progress: number): void {
+		const next = Math.max(0, Math.min(1, progress));
+		if (next === this.#progress) return;
+		this.#progress = next;
+		this.invalidate();
+	}
+
+	/** Intro progress currently rendered. */
+	getIntroProgress(): number {
+		return this.#progress;
+	}
+
+	/** Settles immediately once the intro is over, so it never pins the seam. */
 	isTranscriptBlockFinalized(): boolean {
-		return true;
+		return this.#progress >= 1;
 	}
 
 	render(width: number): readonly string[] {
@@ -147,7 +224,7 @@ export class SeasonalArtComponent implements Component {
 
 	#renderLines(width: number): string[] {
 		if (width < MIN_ART_WIDTH) return [];
-		const lines = renderSceneRows(this.options.scene, width);
+		const lines = renderSceneRows(this.options.scene, width, terminalColorMode(), this.#progress);
 		lines.push("");
 		lines.push(this.#tagline(width));
 		return lines;

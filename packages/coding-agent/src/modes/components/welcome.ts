@@ -172,6 +172,20 @@ export class WelcomeComponent implements Component {
 		 */
 		private seasonalArt?: { scene: SceneName; taglineKey: string },
 	) {}
+
+	/**
+	 * The seasonal art instance, kept alive across renders so the intro's
+	 * progress can be pushed into it each tick instead of a fresh component
+	 * being constructed (and reset) per frame.
+	 */
+	#seasonalArtComponent: SeasonalArtComponent | undefined;
+
+	/** The art component for the active season, if any. */
+	get seasonalArtComponent(): SeasonalArtComponent | undefined {
+		if (!this.seasonalArt) return undefined;
+		this.#seasonalArtComponent ??= new SeasonalArtComponent(this.seasonalArt);
+		return this.#seasonalArtComponent;
+	}
 	get tip(): string | undefined {
 		if (this.#selectedTip === undefined) {
 			if (theme.getSymbolPreset() === "unicode" && Math.random() < 0.1) {
@@ -318,7 +332,12 @@ export class WelcomeComponent implements Component {
 		// slot when one is active: art on one side, session facts on the other,
 		// matching the partner CLI's composition. Rendering both would show two
 		// logos and push the box off the first screen.
-		const artLines = this.seasonalArt ? new SeasonalArtComponent(this.seasonalArt).render(leftCol) : [];
+		const art = this.seasonalArtComponent;
+		// Drive the seasonal art from the same clock as the logo it replaces, so
+		// the scene sweeps in on the intro's schedule instead of appearing fully
+		// formed while everything else is still settling.
+		if (art) art.setIntroProgress(this.#introProgress());
+		const artLines = art ? art.render(leftCol) : [];
 		const leftLines = [
 			"",
 			this.#centerText(theme.bold(t("welcome.welcomeBack")), leftCol),
@@ -498,6 +517,14 @@ export class WelcomeComponent implements Component {
 			return `${truncated}${ellipsis}`;
 		}
 		return str + padding(width - visLen);
+	}
+
+	/** Normalized intro progress; 1 once the intro is idle or finished. */
+	#introProgress(): number {
+		if (this.#animStart == null) return 1;
+		const elapsed = performance.now() - this.#animStart;
+		if (elapsed >= INTRO_MS) return 1;
+		return elapsed / INTRO_MS;
 	}
 
 	/** Pick the logo frame for the current intro phase, or the resting frame. */
