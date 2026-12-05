@@ -45,6 +45,14 @@
 	gap: 10px;
 }
 
+/* uto-fit collapses empty tracks, so a lone remaining card would stretch to
+ * the hero's full width and the two would read as twins instead of as an
+ * opening banner and the sets under it. Cap a solo card at a readable column;
+ * two or more still divide the row evenly. */
+.mpc-row > :only-child {
+	max-width: 460px;
+}
+
 .mpc-card {
 	position: relative;
 	display: flex;
@@ -88,7 +96,11 @@
 	gap: 16px;
 	padding: 18px 20px;
 	min-height: 128px;
-	background: color-mix(in oklab, var(--accent) 5%, var(--bg-raised));
+	/* A radial wash rather than a flat tint: a flat 5% tint on a full-width band
+	 * read as a slightly cream card, not as the page's opening statement. */
+	background:
+		radial-gradient(120% 200% at 0% 0%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 62%),
+		var(--bg-raised);
 }
 
 /* The artwork is generated from the members' own icons — a collection has no
@@ -112,8 +124,8 @@
 }
 
 .mpc-card--hero .mpc-card-art {
-	width: 80px;
-	height: 80px;
+	width: 88px;
+	height: 88px;
 	padding: 8px;
 	border-radius: var(--radius-xl);
 }

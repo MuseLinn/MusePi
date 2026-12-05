@@ -1,0 +1,104 @@
+/**
+ * The marketplace page as it ships: the collections layer above the grid.
+ *
+ * The isolated `marketplace-collections` scenario proves the cards and the
+ * sheet; this one proves the WIRING — that the grid renders the curated layer
+ * above its own toolbar, that a search folds it away, and that the entry cards
+ * below keep their own layout. Reading the JSX cannot show any of that.
+ */
+import { MarketplaceGrid, resolveCollections } from "@musepi/client-ui-plugin-market/client";
+import type { ReactNode } from "react";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readBox, typeInto } from "../gui-probe-helpers";
+
+const COLLECTIONS = [
+	{
+		id: "research-to-deliverable",
+		title: "从研究到成果",
+		blurb: "先把问题查清楚，再把结论写成能发出去的文档和演示稿。",
+		appRefs: ["research-lab", "papyrus", "pptx-maker"],
+	},
+	{
+		id: "ship-better-code",
+		title: "把工程纪律装进工作流",
+		blurb: "规划、测试、调试与交付各有一件趁手的工具，串成一条闭环。",
+		appRefs: ["spec-builder", "code-review-sage"],
+	},
+];
+
+const ENTRIES = [
+	{
+		name: "research-lab",
+		description: "多轮调研，读完再给结论",
+		category: "ai",
+		installed: true,
+		marketplace: "default",
+	},
+	{ name: "papyrus", description: "带实时预览的论文编辑器", category: "docs", marketplace: "default" },
+	{ name: "pptx-maker", description: "描述一页页，拿到 .pptx", category: "docs", marketplace: "default" },
+	{ name: "spec-builder", description: "把模糊需求写成可执行的规格", category: "productivity", marketplace: "default" },
+	{ name: "code-review-sage", description: "审阅、整改、再检查", category: "testing", marketplace: "default" },
+];
+
+const resolved = resolveCollections(COLLECTIONS, ENTRIES);
+
+const page = (node: ReactNode) => (
+	<div className="gui-main" style={{ width: 1080, height: 760 }}>
+		<div className="gui-page-card flex min-h-0 flex-1 flex-col" style={{ width: 1080, height: 760 }}>
+			{node}
+		</div>
+	</div>
+);
+
+const scenarios = {
+	"market-with-collections": {
+		capture: ".gui-page-card",
+		async render(root: HTMLElement) {
+			await mount(page(<MarketplaceGrid entries={ENTRIES} collections={COLLECTIONS} />), root);
+		},
+		async measure(body: ParentNode) {
+			const layer = readBox(body.querySelector(".mpc-section"));
+			const toolbar = readBox(body.querySelector(".mp-grid-toolbar"));
+			const hero = readBox(body.querySelector(".mpc-card--hero"));
+			const firstCard = readBox(body.querySelector(".mp-card"));
+			return {
+				hasLayer: layer !== null,
+				// The curated layer sits ABOVE the search toolbar.
+				layerAboveToolbar: layer !== null && toolbar !== null ? layer.top < toolbar.top : null,
+				heroPresent: hero !== null,
+				heroIsWidest: hero !== null && layer !== null ? hero.w >= layer.w - 24 : null,
+				entryCards: body.querySelectorAll(".mp-card").length,
+				firstCardTop: firstCard?.top ?? null,
+			};
+		},
+		expect: {
+			hasLayer: true,
+			layerAboveToolbar: true,
+			heroPresent: true,
+			entryCards: 5,
+		},
+	},
+	"market-search-folds-layer": {
+		capture: ".gui-page-card",
+		async render(root: HTMLElement) {
+			await mount(page(<MarketplaceGrid entries={ENTRIES} collections={COLLECTIONS} />), root);
+			const input = root.querySelector<HTMLInputElement>(".mp-search");
+			if (!input) throw new Error("no search field");
+			await typeInto(input, "papyrus");
+		},
+		async measure(body: ParentNode) {
+			return {
+				// Searching must give the results the whole page: the curated layer
+				// is guidance for "where do I start", not a permanent banner.
+				layerFolded: body.querySelector(".mpc-section") === null,
+				results: body.querySelectorAll(".mp-card").length,
+			};
+		},
+		expect: {
+			layerFolded: true,
+			results: 1,
+		},
+	},
+} satisfies Record<string, GuiScenario>;
+
+export default scenarios;
