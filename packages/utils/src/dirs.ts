@@ -322,6 +322,15 @@ class DirResolver {
 			cache: xdgCache ?? this.configRoot,
 		};
 		// XDG flattens the agent/ prefix: ~/.musepi/agent/sessions → $XDG_DATA_HOME/musepi/sessions
+		//
+		// Without XDG (Windows, and any POSIX box with the vars unset) all three
+		// categories resolve to the SAME `agent` dir, so data/state/cache are not
+		// separated there. That is a real shortcoming and it is NOT an oversight
+		// to "fix" in passing: changing the fallback to `agent/data`,
+		// `agent/state`, `agent/cache` relocates every existing user's sessions,
+		// blobs, agent.db and history.db, and the old paths would simply stop
+		// being read — a silent data loss dressed as a cleanup. It needs a
+		// migration that moves or aliases the existing tree first.
 		this.#agentDirs = {
 			data: xdgData ?? this.agentDir,
 			state: xdgState ?? this.agentDir,
@@ -847,6 +856,21 @@ export function getHistoryDbPath(agentDir?: string): string {
 /** Get the path to models.db (model cache database). */
 export function getModelDbPath(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "models.db", "data");
+}
+
+/**
+ * Get the approval-audit ledger path (~/.musepi/agent/approval-audit.db).
+ *
+ * Deliberately NOT under the daemon's runtime dir. That directory lives in
+ * `os.tmpdir()` because it holds a socket, a pid file and journals that must
+ * never collide between two running daemons — but an audit ledger is not
+ * runtime state. It answers "why did this action run without asking me", which
+ * is a question asked days later, and a temp-directory sweep must not be able
+ * to erase the answer. It is `data`, not `cache` and not `state`: the rows are
+ * the record, not a resumable position.
+ */
+export function getApprovalAuditPath(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "approval-audit.db", "data");
 }
 
 /** Get the tiny title model cache directory (~/.musepi/agent/cache/tiny-models). */

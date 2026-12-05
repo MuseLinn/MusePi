@@ -29,6 +29,7 @@ import { getBundledProviders } from "@musepi/pi-catalog/models";
 import { DesktopSession, getWorkProfile } from "@musepi/pi-natives";
 import {
 	getAgentDir,
+	getApprovalAuditPath,
 	getBlobsDir,
 	getConfigRootDir,
 	getMCPConfigPath,
@@ -56,8 +57,8 @@ import type {
 } from "@musepi/pi-wire";
 import { messageKey } from "@musepi/sdk";
 import { YAML } from "bun";
-import { JobLedger } from "../async/job-ledger";
 import { ApprovalLedger } from "../approval/ledger";
+import { JobLedger } from "../async/job-ledger";
 import { AsyncJobManager } from "../async/job-manager";
 import { reset as resetCapabilities } from "../capability";
 import {
@@ -7287,7 +7288,11 @@ export async function startDaemon(
 	}
 	// 审批裁决账本：一次审批一行终态。它存在是为了回答事后的问题——"这次
 	// 为什么没问我"。写在审批桥的 settle 路径上，所以账本与事实同源。
-	const approvalLedger = new ApprovalLedger(path.join(JOURNAL_DIR, "approval-audit.db"));
+	//
+	// 路径刻意不在 `JOURNAL_DIR` 下：那是 socket + journal 的运行期目录，
+	// 落在 os.tmpdir() 里，一个临时目录清理就能把"为什么没问我"的答案抹掉。
+	// 审计是数据，不是运行期状态。
+	const approvalLedger = new ApprovalLedger(getApprovalAuditPath(host.settings()?.getAgentDir() ?? getAgentDir()));
 	host.setApprovalLedger(approvalLedger);
 	const server = new DaemonServer(host);
 

@@ -2848,6 +2848,33 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	// Plaintext PII in a prompt. The secret obfuscator only knows values that
+	// were registered (typed into a secret card, pasted as a key); an ID number
+	// or card number a person types in passing is outside it by construction.
+	"privacy.redactPii": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "interaction",
+			group: "Privacy",
+			label: "Mask personal data in prompts",
+			description:
+				"Replace identity-card numbers, bank cards, phone numbers and email addresses in what you send with labelled placeholders before it reaches the model. Values are checked against their own rules (GB 11643 checksum, Luhn), so an ordinary order number is not touched, and code blocks are never scanned.",
+		},
+	},
+
+	"privacy.redactPiiKinds": {
+		type: "array",
+		default: ["cn-id", "bank-card", "phone", "email"],
+		ui: {
+			tab: "interaction",
+			group: "Privacy",
+			label: "Which personal data to mask",
+			description:
+				"Which kinds to detect. IP addresses are off by default because a version number looks exactly like an intranet address and version numbers are far more common.",
+		},
+	},
+
 	// Speech-to-text
 	"stt.enabled": {
 		type: "boolean",

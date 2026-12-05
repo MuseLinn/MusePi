@@ -159,6 +159,17 @@ export {
 	obfuscateProviderContext,
 } from "./message-transform";
 export { type SecretEntry, SecretObfuscator } from "./obfuscator";
+export {
+	DEFAULT_PII_KINDS,
+	detectPii,
+	isValidChineseId,
+	maskPii,
+	type PiiKind,
+	type PiiMatch,
+	passesLuhn,
+	placeholderFor,
+	redactPlaintextPii,
+} from "./pii";
 export { secretEntriesNeedPlaceholderKey, secretEntryNeedsPlaceholderKey } from "./placeholder";
 
 /**

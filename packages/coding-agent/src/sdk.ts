@@ -193,6 +193,7 @@ import {
 	deobfuscateToolArguments,
 	obfuscateMessages,
 	obfuscateProviderContext,
+	redactPlaintextPii,
 	type SecretObfuscator,
 } from "./secrets";
 import { AgentSession, type InitialRetryFallbackState, type PlanYolo, type Prewalk } from "./session/agent-session";
@@ -4137,11 +4138,25 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		};
 
 		// Final convertToLlm: live provider replay drops API-level refusal errors,
-		// then applies secret obfuscation to the remaining outbound context.
+		// then applies secret obfuscation to the remaining outbound context, then
+		// masks plaintext personal data.
+		//
+		// The two layers are separate on purpose. `obfuscateMessages` only knows
+		// values that were REGISTERED as secrets — anything typed into a secret
+		// card, pasted as a key, or matched by a configured pattern. An identity
+		// card number a person types in passing is outside it by construction, and
+		// because the obfuscator short-circuits on `hasSecrets()`, a session with
+		// no registered secrets was sending those through untouched.
+		//
+		// Order matters: secrets first, PII second. A registered secret can itself
+		// look like a phone number or a card, and masking it first would leave the
+		// PII pass looking at a placeholder — and, worse, would mean the secret's
+		// own exact form never got replaced by the placeholder the deobfuscation
+		// path knows how to restore.
 		const convertToLlmFinal = (messages: AgentMessage[]): Message[] => {
 			const converted = filterProviderReplayMessages(convertToLlmWithBlockImages(messages));
-			if (!obfuscator?.hasSecrets()) return converted;
-			return obfuscateMessages(obfuscator, converted);
+			const withSecrets = obfuscator?.hasSecrets() === true ? obfuscateMessages(obfuscator, converted) : converted;
+			return redactPlaintextPii(withSecrets, settings);
 		};
 
 		const transformContext = async (messages: AgentMessage[], _signal?: AbortSignal) => {
