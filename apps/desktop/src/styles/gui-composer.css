@@ -223,9 +223,9 @@
 	position: absolute;
 	left: -1px;
 	right: -1px;
-	bottom: calc(100% - 17px);
+	bottom: calc(100% - 33px);
 	width: calc(100% + 2px);
-	height: 92px;
+	height: 108px;
 	pointer-events: none;
 	z-index: 1;
 }

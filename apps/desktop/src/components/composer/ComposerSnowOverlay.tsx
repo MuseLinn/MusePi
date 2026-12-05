@@ -1,10 +1,11 @@
 import { motionDisabled } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-const SNOW_CANVAS_HEIGHT = 92;
-const SNOW_CAP_OVERLAP = 18;
+const SNOW_CANVAS_HEIGHT = 108;
+const SNOW_CAP_OVERLAP = 34;
 const DEFAULT_SHELL_RADIUS = 16;
 const MAX_DPR = 2;
+const EDITING_CONTROL_KEYS = new Set(["Backspace", "Delete", "Enter"]);
 
 interface Snowflake {
 	x: number;
@@ -15,6 +16,29 @@ interface Snowflake {
 	swayFreq: number;
 	phase: number;
 	alpha: number;
+}
+
+export interface ShedFlake {
+	x: number;
+	y: number;
+	vx: number;
+	vy: number;
+	r: number;
+	alpha: number;
+	life: number;
+	maxLife: number;
+}
+
+export interface SnowCapSimulation {
+	width: number;
+	radius: number;
+	baseTopY: number;
+	accum: Float32Array;
+	capFill: Float32Array;
+	shedFlakes: ShedFlake[];
+	shakeEnergy: number;
+	shakePhase: number;
+	idleSeconds: number;
 }
 
 /**
@@ -113,31 +137,103 @@ function createFlakes(width: number, height: number): Snowflake[] {
 	return flakes;
 }
 
-function drawSnowCap(
+export function createSnowCapSimulation(width: number, radius: number, baseTopY: number): SnowCapSimulation {
+	const len = Math.max(1, width + 1);
+	const capFill = new Float32Array(len);
+	capFill.fill(1);
+	return {
+		width,
+		radius,
+		baseTopY,
+		accum: new Float32Array(len),
+		capFill,
+		shedFlakes: [],
+		shakeEnergy: 0,
+		shakePhase: 0,
+		idleSeconds: 0,
+	};
+}
+
+/** Whether a keyboard event represents a text-editing keystroke that should jostle the snow cap. */
+export function isSnowShakeKey(event: {
+	key: string;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	altKey?: boolean;
+	isComposing?: boolean;
+}): boolean {
+	if (event.ctrlKey || event.metaKey || event.altKey) return false;
+	if (event.isComposing) return true;
+	if (EDITING_CONTROL_KEYS.has(event.key)) return true;
+	return event.key.length === 1;
+}
+
+/**
+ * Apply a typing tremor impulse to the snow cap: dislodges localized snow patches
+ * along the rounded top rim and spawns tumbling snow crumbs from the shaken spots.
+ */
+export function applySnowShakeImpulse(sim: SnowCapSimulation, intensity = 1): void {
+	const { width, radius, baseTopY, accum, capFill, shedFlakes } = sim;
+	if (width <= 12) return;
+
+	const clamped = Math.max(0.35, Math.min(1.8, intensity));
+	sim.shakeEnergy = Math.min(1.6, sim.shakeEnergy + 0.72 * clamped);
+	sim.idleSeconds = 0;
+
+	const minX = Math.max(6, radius * 0.55);
+	const maxX = Math.max(minX + 4, width - minX);
+	const span = maxX - minX;
+	const clusters = 2 + Math.floor(Math.random() * 2);
+
+	for (let c = 0; c < clusters; c++) {
+		const center = minX + Math.random() * span;
+		const halfSpread = 12 + Math.random() * 18;
+		const start = Math.max(1, Math.floor(center - halfSpread));
+		const end = Math.min(width - 1, Math.ceil(center + halfSpread));
+		const strength = (0.18 + Math.random() * 0.16) * clamped;
+
+		let shedBudget = 0;
+		for (let ix = start; ix <= end; ix++) {
+			const dist = Math.abs(ix - center) / halfSpread;
+			if (dist >= 1) continue;
+			const falloff = (1 - dist * dist) ** 2;
+			const prevFill = capFill[ix] ?? 1;
+			const prevAccum = accum[ix] ?? 0;
+
+			const nextFill = Math.max(0, prevFill - strength * falloff);
+			const nextAccum = Math.max(0, prevAccum - strength * 2.1 * falloff);
+			capFill[ix] = nextFill;
+			accum[ix] = nextAccum;
+			shedBudget += prevFill - nextFill + (prevAccum - nextAccum) * 0.35;
+		}
+
+		const spawnCount = Math.min(5, Math.max(1, Math.round(shedBudget * 0.45)));
+		for (let s = 0; s < spawnCount; s++) {
+			if (shedFlakes.length >= 140) shedFlakes.shift();
+			const sx = Math.max(4, Math.min(width - 4, center + (Math.random() - 0.5) * halfSpread * 1.3));
+			const edgeY = shellTopEdgeY(sx, width, radius, baseTopY);
+			const outward = sx < width * 0.3 ? -1 : sx > width * 0.7 ? 1 : Math.random() < 0.5 ? -1 : 1;
+			shedFlakes.push({
+				x: sx,
+				y: edgeY - (0.5 + Math.random() * 2.2),
+				vx: outward * (6 + Math.random() * 18) + (Math.random() - 0.5) * 10,
+				vy: 12 + Math.random() * 24,
+				r: 0.75 + Math.random() * 1.35,
+				alpha: 0.62 + Math.random() * 0.34,
+				life: 0,
+				maxLife: 0.48 + Math.random() * 0.42,
+			});
+		}
+	}
+}
+
+function drawSnowCapRun(
 	ctx: CanvasRenderingContext2D,
-	width: number,
-	radius: number,
-	baseTopY: number,
-	accum: Float32Array,
+	topPoints: Array<[number, number]>,
+	bottomPoints: Array<[number, number]>,
 	light: boolean,
 ): void {
-	const step = 2;
-	const insetX = Math.min(5, width * 0.05);
-	const span = Math.max(0, width - insetX * 2);
-	const cols = Math.max(2, Math.ceil(span / step) + 1);
-	const topPoints: Array<[number, number]> = [];
-	const bottomPoints: Array<[number, number]> = [];
-
-	for (let i = 0; i < cols; i++) {
-		const x = Math.min(width - insetX, insetX + i * step);
-		const edgeY = shellTopEdgeY(x, width, radius, baseTopY);
-		const idx = Math.min(accum.length - 1, Math.max(0, Math.round(x)));
-		const extra = accum[idx] ?? 0;
-		const thickness = baseSnowThickness(x, width, radius) + extra;
-		topPoints.push([x, edgeY - thickness]);
-		bottomPoints.push([x, edgeY + 0.6]);
-	}
-
+	if (topPoints.length < 2) return;
 	ctx.save();
 	ctx.beginPath();
 	ctx.moveTo(topPoints[0][0], topPoints[0][1]);
@@ -173,6 +269,47 @@ function drawSnowCap(
 		ctx.fill();
 	}
 	ctx.restore();
+}
+
+function drawSnowCap(
+	ctx: CanvasRenderingContext2D,
+	width: number,
+	radius: number,
+	baseTopY: number,
+	accum: Float32Array,
+	capFill: Float32Array,
+	light: boolean,
+): void {
+	const step = 2;
+	const insetX = Math.min(5, width * 0.05);
+	const span = Math.max(0, width - insetX * 2);
+	const cols = Math.max(2, Math.ceil(span / step) + 1);
+	let topPoints: Array<[number, number]> = [];
+	let bottomPoints: Array<[number, number]> = [];
+
+	const flush = (): void => {
+		if (topPoints.length >= 2) {
+			drawSnowCapRun(ctx, topPoints, bottomPoints, light);
+		}
+		topPoints = [];
+		bottomPoints = [];
+	};
+
+	for (let i = 0; i < cols; i++) {
+		const x = Math.min(width - insetX, insetX + i * step);
+		const edgeY = shellTopEdgeY(x, width, radius, baseTopY);
+		const idx = Math.min(accum.length - 1, Math.max(0, Math.round(x)));
+		const extra = accum[idx] ?? 0;
+		const fill = capFill[idx] ?? 1;
+		const thickness = baseSnowThickness(x, width, radius) * fill + extra;
+		if (thickness <= 0.18) {
+			flush();
+			continue;
+		}
+		topPoints.push([x, edgeY - thickness]);
+		bottomPoints.push([x, edgeY + 0.6]);
+	}
+	flush();
 }
 
 function acquireCanvas2D(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
@@ -214,9 +351,17 @@ export function ComposerSnowCap(): ReactNode {
 		let radius = DEFAULT_SHELL_RADIUS;
 		let dpr = 1;
 		let flakes: Snowflake[] = [];
-		let accum = new Float32Array(0);
+		let sim = createSnowCapSimulation(0, DEFAULT_SHELL_RADIUS, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP);
 		let rafId = 0;
 		let lastTime = 0;
+		let lastShakeAt = 0;
+		let shellTransformActive = false;
+
+		const clearShellTransform = (): void => {
+			if (!shellTransformActive) return;
+			shell.style.transform = "";
+			shellTransformActive = false;
+		};
 
 		const syncSize = (): void => {
 			const rect = shell.getBoundingClientRect();
@@ -231,7 +376,9 @@ export function ComposerSnowCap(): ReactNode {
 				canvas.width = Math.round(width * dpr);
 				canvas.height = Math.round(SNOW_CANVAS_HEIGHT * dpr);
 				flakes = createFlakes(width, SNOW_CANVAS_HEIGHT);
-				accum = new Float32Array(width + 1);
+				sim = createSnowCapSimulation(width, radius, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP);
+			} else {
+				sim.radius = radius;
 			}
 		};
 
@@ -239,23 +386,61 @@ export function ComposerSnowCap(): ReactNode {
 			if (!ctx || width <= 0) return;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, width, SNOW_CANVAS_HEIGHT);
-			drawSnowCap(ctx, width, radius, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP, accum, light);
+			drawSnowCap(ctx, width, radius, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP, sim.accum, sim.capFill, light);
+		};
+
+		const triggerShake = (intensity = 1): void => {
+			if (reducedMotion || width <= 0) return;
+			const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+			if (now - lastShakeAt < 22) return;
+			lastShakeAt = now;
+			applySnowShakeImpulse(sim, intensity);
+			if (!rafId && !document.hidden) {
+				rafId = requestAnimationFrame(stepFrame);
+			}
+		};
+
+		const onShellInput = (): void => {
+			triggerShake(1);
+		};
+
+		const onShellKeyDown = (event: KeyboardEvent): void => {
+			if (!isSnowShakeKey(event)) return;
+			triggerShake(event.key === "Enter" ? 1.2 : 0.92);
 		};
 
 		const stepFrame = (now: number): void => {
 			rafId = 0;
 			if (!ctx || width <= 0) return;
-			if (document.hidden) return;
+			if (document.hidden) {
+				clearShellTransform();
+				return;
+			}
 
 			const dt = lastTime === 0 ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000);
 			lastTime = now;
 			const t = now / 1000;
 			const baseTopY = SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP;
+			sim.baseTopY = baseTopY;
+			sim.idleSeconds += dt;
+
+			if (sim.shakeEnergy > 0.015) {
+				sim.shakePhase += dt * 44;
+				sim.shakeEnergy *= Math.exp(-14 * dt);
+				const offsetY = Math.sin(sim.shakePhase) * sim.shakeEnergy * 1.35;
+				const offsetX = Math.cos(sim.shakePhase * 0.7) * sim.shakeEnergy * 0.45;
+				shell.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0)`;
+				shellTransformActive = true;
+			} else {
+				sim.shakeEnergy = 0;
+				clearShellTransform();
+			}
 
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, width, SNOW_CANVAS_HEIGHT);
 
 			const particleRgb = light ? "125, 170, 232" : "255, 255, 255";
+			const { accum, capFill, shedFlakes } = sim;
 
 			for (let i = 0; i < flakes.length; i++) {
 				const f = flakes[i];
@@ -267,9 +452,15 @@ export function ComposerSnowCap(): ReactNode {
 					const ix = Math.round(drawX);
 					if (ix >= 4 && ix < accum.length - 4) {
 						const fade = smoothstep(2, Math.max(8, radius * 0.95), Math.min(ix, width - ix));
-						accum[ix] = Math.min(3.5, accum[ix] + 0.38 * fade);
-						accum[ix - 1] = Math.min(3.5, accum[ix - 1] + 0.22 * fade);
-						accum[ix + 1] = Math.min(3.5, accum[ix + 1] + 0.22 * fade);
+						if ((capFill[ix] ?? 1) < 1) {
+							capFill[ix] = Math.min(1, (capFill[ix] ?? 0) + 0.22 * fade);
+							capFill[ix - 1] = Math.min(1, (capFill[ix - 1] ?? 0) + 0.14 * fade);
+							capFill[ix + 1] = Math.min(1, (capFill[ix + 1] ?? 0) + 0.14 * fade);
+						} else {
+							accum[ix] = Math.min(3.5, accum[ix] + 0.38 * fade);
+							accum[ix - 1] = Math.min(3.5, accum[ix - 1] + 0.22 * fade);
+							accum[ix + 1] = Math.min(3.5, accum[ix + 1] + 0.22 * fade);
+						}
 					}
 					f.x = Math.random() * width;
 					f.y = -4 - Math.random() * 14;
@@ -289,12 +480,42 @@ export function ComposerSnowCap(): ReactNode {
 				ctx.fill();
 			}
 
-			// Smooth and gently melt dynamic accumulation so snow never piles past the cap.
-			for (let i = 1; i < accum.length - 1; i++) {
-				accum[i] = (accum[i - 1] * 0.15 + accum[i] * 0.7 + accum[i + 1] * 0.15) * 0.996;
+			// Render snow crumbs dislodged from the rim when typing.
+			const shedRgb = light ? "148, 188, 242" : "245, 250, 255";
+			for (let i = shedFlakes.length - 1; i >= 0; i--) {
+				const p = shedFlakes[i];
+				p.life += dt;
+				if (p.life >= p.maxLife || p.y >= SNOW_CANVAS_HEIGHT) {
+					shedFlakes.splice(i, 1);
+					continue;
+				}
+				p.vy += 68 * dt;
+				p.vx *= Math.exp(-2.8 * dt);
+				p.x += p.vx * dt;
+				p.y += p.vy * dt;
+
+				const progress = p.life / p.maxLife;
+				const fade = (1 - progress * progress) * (1 - smoothstep(SNOW_CANVAS_HEIGHT - 14, SNOW_CANVAS_HEIGHT, p.y));
+				const alpha = p.alpha * fade;
+				if (alpha <= 0.01) continue;
+
+				ctx.fillStyle = `rgba(${shedRgb}, ${alpha.toFixed(3)})`;
+				ctx.beginPath();
+				ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+				ctx.fill();
 			}
 
-			drawSnowCap(ctx, width, radius, baseTopY, accum, light);
+			// Smooth and gently melt dynamic accumulation; slowly regrow shaken snow after typing pauses.
+			const regrow = sim.idleSeconds > 1.2 ? 1 - Math.exp(-0.16 * dt) : 0;
+			for (let i = 1; i < accum.length - 1; i++) {
+				accum[i] = (accum[i - 1] * 0.15 + accum[i] * 0.7 + accum[i + 1] * 0.15) * 0.996;
+				if (regrow > 0 && capFill[i] < 1) {
+					const neighborAvg = (capFill[i - 1] + capFill[i] + capFill[i + 1]) / 3;
+					capFill[i] = Math.min(1, neighborAvg + (1 - neighborAvg) * regrow);
+				}
+			}
+
+			drawSnowCap(ctx, width, radius, baseTopY, accum, capFill, light);
 			rafId = requestAnimationFrame(stepFrame);
 		};
 
@@ -304,6 +525,9 @@ export function ComposerSnowCap(): ReactNode {
 		} else {
 			rafId = requestAnimationFrame(stepFrame);
 		}
+
+		shell.addEventListener("input", onShellInput, true);
+		shell.addEventListener("keydown", onShellKeyDown, true);
 
 		const ro =
 			typeof ResizeObserver !== "undefined"
@@ -318,6 +542,7 @@ export function ComposerSnowCap(): ReactNode {
 			if (document.hidden) {
 				if (rafId) cancelAnimationFrame(rafId);
 				rafId = 0;
+				clearShellTransform();
 				return;
 			}
 			lastTime = 0;
@@ -329,6 +554,9 @@ export function ComposerSnowCap(): ReactNode {
 
 		return () => {
 			if (rafId) cancelAnimationFrame(rafId);
+			clearShellTransform();
+			shell.removeEventListener("input", onShellInput, true);
+			shell.removeEventListener("keydown", onShellKeyDown, true);
 			ro?.disconnect();
 			document.removeEventListener("visibilitychange", onVisibility);
 		};

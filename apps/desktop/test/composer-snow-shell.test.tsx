@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { baseSnowThickness, shellTopEdgeY } from "../src/components/composer/ComposerSnowOverlay";
+import {
+	applySnowShakeImpulse,
+	baseSnowThickness,
+	createSnowCapSimulation,
+	isSnowShakeKey,
+	shellTopEdgeY,
+} from "../src/components/composer/ComposerSnowOverlay";
 import { ComposerFrame } from "../src/lib/composer-frame";
 
 const roots = new Set<Root>();
@@ -187,9 +193,40 @@ describe("composer nested shell and snow overlay", () => {
 				),
 			);
 
+			const textarea = host.querySelector("textarea")!;
+			textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+			textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
 			expect(rafSpy).not.toHaveBeenCalled();
+			expect(host.querySelector<HTMLElement>(".gui-composer-shell")!.style.transform).toBe("");
 		} finally {
 			HTMLCanvasElement.prototype.getContext = origGetContext;
 		}
+	});
+
+	it("dislodges snow cap patches and spawns tumbling flakes on typing impulses", () => {
+		const sim = createSnowCapSimulation(640, 16, 74);
+		sim.accum.fill(1.5);
+		sim.idleSeconds = 4;
+
+		applySnowShakeImpulse(sim, 1);
+
+		expect(sim.shakeEnergy).toBeGreaterThan(0);
+		expect(sim.idleSeconds).toBe(0);
+		expect(sim.shedFlakes.length).toBeGreaterThan(0);
+		expect(Array.from(sim.capFill).some(v => v < 1)).toBe(true);
+		expect(Array.from(sim.accum).some(v => v < 1.5)).toBe(true);
+		for (const flake of sim.shedFlakes) {
+			expect(flake.vy).toBeGreaterThan(0);
+			expect(flake.maxLife).toBeGreaterThan(0);
+		}
+
+		expect(isSnowShakeKey({ key: "a" })).toBe(true);
+		expect(isSnowShakeKey({ key: "Backspace" })).toBe(true);
+		expect(isSnowShakeKey({ key: "Enter" })).toBe(true);
+		expect(isSnowShakeKey({ key: "Process", isComposing: true })).toBe(true);
+		expect(isSnowShakeKey({ key: "a", ctrlKey: true })).toBe(false);
+		expect(isSnowShakeKey({ key: "k", metaKey: true })).toBe(false);
+		expect(isSnowShakeKey({ key: "Escape" })).toBe(false);
 	});
 });

@@ -107,7 +107,7 @@ export default {
 			},
 			snow: {
 				canvasWidth: { min: 1 },
-				canvasHeight: { min: 1 },
+				canvasHeight: 216,
 				pointerEvents: "none",
 			},
 			frost: {
