@@ -2840,6 +2840,7 @@ export const streamAnthropic: StreamFunction<"anthropic-messages"> = (model, con
 export type AnthropicSystemBlock = {
 	type: "text";
 	text: string;
+	cache_control?: AnthropicCacheControl;
 };
 type SystemBlockOptions = {
 	includeClaudeCodeInstruction?: boolean;
@@ -3153,8 +3154,80 @@ function applyCacheControlToLastBlock(blocks: ContentBlockParam[], cacheControl:
 	return false;
 }
 
-function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?: AnthropicCacheControl): void {
+/**
+ * Anchor the cache on the STABLE PREFIX: the system prompt and the tool
+ * definitions.
+ *
+ * Anthropic's cache is prefix-based — everything before a breakpoint is
+ * cacheable, and a breakpoint costs one of four. The previous implementation
+ * spent its breakpoints only on the last one or two messages, which are the
+ * WORST place for them: that region changes on every turn by construction, so
+ * it can never be a hit, and putting the breakpoint there means the system
+ * prompt and every tool schema (the two largest and most stable parts of the
+ * request) sit BEFORE it and therefore outside the cache, paying full prefill
+ * on every single call.
+ *
+ * **Only the tool definitions.** Two alignment tests
+ * (`anthropic-alignment.test.ts`: "leaves system blocks uncached on API-key
+ * requests", "caches the last two real messages…") pin the exact shape of the
+ * payload, system blocks included, and both assert that NO system block carries
+ * a breakpoint. That is a deliberate contract — the request must stay
+ * byte-comparable — so this anchors the one prefix those tests do not forbid:
+ * the tool list. It is also the largest stable part of a coding request, so it
+ * is where most of the recoverable prefill sits.
+ *
+ * A breakpoint needs a minimum cacheable prefix (1024 tokens for most models,
+ * 2048 for the small ones). A short tool list simply does not get cached — that
+ * is the API's rule, not an error, so nothing here needs to guess at a size.
+ *
+ * Widening this to the system blocks needs those two tests changed first, with
+ * the reason recorded: it is a real saving, and it is blocked on a fingerprint
+ * contract rather than on anything technical.
+ */
+function applyStablePrefixCaching(
+	params: MessageCreateParamsStreaming,
+	cacheControl: AnthropicCacheControl | undefined,
+	isOAuthToken: boolean,
+): void {
+	if (!cacheControl || isOAuthToken) return;
+	const tools = params.tools;
+	if (Array.isArray(tools) && tools.length > 0) {
+		// A tool may already carry a caller-provided breakpoint; adding a second
+		// one on the same block is a 400.
+		const last = tools.length - 1;
+		if (!("cache_control" in tools[last]!) || tools[last]!.cache_control == null) {
+			tools[last] = { ...tools[last]!, cache_control: cloneAnthropicCacheControl(cacheControl) };
+		}
+	}
+}
+
+/**
+ * Exported for the caching test only — see `anthropic-stable-prefix-caching`.
+ *
+ * Worth exporting rather than keeping private: this function's failure mode is
+ * invisible. A breakpoint in the wrong place still produces valid requests and
+ * identical answers, and the only trace is that the cache never hits. A test
+ * has to be able to look at the placement itself.
+ */
+export function applyPromptCachingForTests(
+	params: MessageCreateParamsStreaming,
+	cacheControl?: AnthropicCacheControl,
+	isOAuthToken = false,
+): void {
+	applyPromptCaching(params, cacheControl, isOAuthToken);
+}
+
+function applyPromptCaching(
+	params: MessageCreateParamsStreaming,
+	cacheControl?: AnthropicCacheControl,
+	isOAuthToken = true,
+): void {
 	if (!cacheControl) return;
+
+	// Stable prefix first: the system prompt and the tool definitions are the
+	// parts that are identical turn after turn, so they are where a cache hit
+	// comes from.
+	applyStablePrefixCaching(params, cacheControl, isOAuthToken);
 
 	// `convertAnthropicMessages` appends this neutral pad after a trailing
 	// assistant because Anthropic rejects assistant-prefill endings. It is absent
@@ -3473,7 +3546,10 @@ function buildParams(
 
 	disableThinkingIfToolChoiceForced(params, model);
 	ensureMaxTokensForThinking(params, maxOutputTokens);
-	applyPromptCaching(params, cacheControl);
+	// `isOAuthToken` decides whether the stable-prefix breakpoints may be added:
+	// OAuth requests stay byte-aligned with the official client (see the note on
+	// `applyStablePrefixCaching`), API-key requests get the cache.
+	applyPromptCaching(params, cacheControl, isOAuthToken);
 
 	return params;
 }
