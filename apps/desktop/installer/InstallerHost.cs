@@ -840,13 +840,30 @@ namespace MusePiInstallerHost
         /// <summary>
         /// The installer runs its own sections silently; it cannot report how far
         /// a File copy has got. So this reports what is observable and true: the
-        /// phase the installer published, and the bytes that actually exist under
-        /// the target directory. No percentage is invented.
+        /// phase the installer published, and how much has been written INTO the
+        /// target since the install started. No percentage is invented.
+        ///
+        /// **Measuring the target's total size is wrong**, and it is what the
+        /// 0.8.0 installer shipped: the wizard lets the user pick any directory,
+        /// so installing over an existing folder (a program files tree, or a
+        /// directory that already held a previous copy) made the number include
+        /// everything that was there before. That is how "已写入 1723 MB" appeared
+        /// for a 1241 MB product.
+        ///
+        /// So the baseline is taken the moment the install is accepted, and the
+        /// reported figure is the growth since then. The number is also clamped
+        /// monotonic: an installer that deletes a stale file mid-copy would
+        /// otherwise make the progress visibly go backwards, which reads as a
+        /// failed install even though it is working.
         /// </summary>
         private void WatchInstall()
         {
             string lastPhase = "";
             long lastBytes = -1;
+            // The installer publishes the target's size before the first file
+            // lands; fall back to measuring it here when it did not.
+            long baselineBytes = InstallerStatus.ReadBaseline(_options.StatusFile);
+            long reportedBytes = 0;
             DateTime lastMeasure = DateTime.MinValue;
             DateTime started = DateTime.UtcNow;
 
@@ -885,8 +902,14 @@ namespace MusePiInstallerHost
                 if (phase == "installing" && lastPhase != "installing")
                 {
                     lastPhase = "installing";
+                    // The payload total travels with the first "installing"
+                    // report: the UI needs the denominator before it draws a
+                    // determinate bar, and a second message just to carry it
+                    // would let the bar start indeterminate and then jump.
+                    long total = InstallerStatus.ReadTotal(_options.StatusFile);
                     Post("{\"type\":\"progress\",\"phase\":\"installing\",\"upgrade\":"
-                         + (_targetHadFiles ? "true" : "false") + "}");
+                         + (_targetHadFiles ? "true" : "false")
+                         + (total > 0 ? ",\"total\":" + total : "") + "}");
                     CapturePageAfter("3-progress", 900);
                 }
 
@@ -902,18 +925,34 @@ namespace MusePiInstallerHost
                     && (DateTime.UtcNow - lastMeasure).TotalMilliseconds >= 900)
                 {
                     lastMeasure = DateTime.UtcNow;
-                    long bytes = MeasureBytes(_target);
-                    if (bytes > 0 && bytes != lastBytes)
+                    long measured = MeasureBytes(_target);
+                    // First sample when the installer published no baseline: the
+                    // copy may already be under way, so this under-reports the
+                    // total — a bar that finishes slightly early, not one that
+                    // starts from someone else's files.
+                    if (baselineBytes < 0)
                     {
-                        lastBytes = bytes;
-                        Post("{\"type\":\"progress\",\"phase\":\"installing\",\"bytes\":" + bytes + "}");
+                        baselineBytes = measured;
+                    }
+                    long written = measured - baselineBytes;
+                    if (written < 0) written = 0;
+                    // Monotonic: never let the readout fall back. A copy that
+                    // removes a stale file before writing the new one would
+                    // otherwise report a smaller total mid-flight.
+                    if (written > reportedBytes)
+                    {
+                        reportedBytes = written;
+                    }
+                    if (reportedBytes != lastBytes)
+                    {
+                        lastBytes = reportedBytes;
+                        Post("{\"type\":\"progress\",\"phase\":\"installing\",\"bytes\":" + reportedBytes + "}");
                     }
                 }
 
                 Thread.Sleep(180);
             }
         }
-
         private void Succeed()
         {
             _installSucceeded = true;
@@ -1717,6 +1756,73 @@ namespace MusePiInstallerHost
                 }
             }
             return "";
+        }
+
+        /// <summary>
+        /// The target directory's size before this install began, as the
+        /// installer itself measured it, or -1 when it did not say.
+        ///
+        /// Preferred over the host's own first reading: the installer takes it
+        /// after it knows the final `$INSTDIR` and before the first file lands,
+        /// while the host can only sample and may catch the copy already running.
+        /// A directory that already held files (a program-files tree, a previous
+        /// copy) makes the difference large — reading the total instead is what
+        /// reported 1723 MB for a 1241 MB product in 0.8.0.
+        /// </summary>
+        public static long ReadBaseline(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return -1;
+            string text = ReadTextShared(path);
+            if (text == null) return -1;
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("baseline=", StringComparison.Ordinal)) continue;
+                long parsed;
+                if (long.TryParse(
+                        line.Substring("baseline=".Length).Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out parsed)
+                    && parsed >= 0)
+                {
+                    return parsed;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// The payload size the installer will write, or 0 when it did not say.
+        ///
+        /// This is the denominator for the progress bar. The installer knows how
+        /// many bytes it is about to lay down (its file list is compile-time
+        /// knowledge); the host looking at a directory does not, because a
+        /// directory cannot separate "about to be written" from "was already
+        /// there". Zero means "no denominator" — the UI then shows the raw count
+        /// and no percentage rather than inventing one.
+        /// </summary>
+        public static long ReadTotal(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return 0;
+            string text = ReadTextShared(path);
+            if (text == null) return 0;
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("total=", StringComparison.Ordinal)) continue;
+                long parsed;
+                if (long.TryParse(
+                        line.Substring("total=".Length).Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out parsed)
+                    && parsed > 0)
+                {
+                    return parsed;
+                }
+            }
+            return 0;
         }
 
         private static string ReadTextShared(string path)

@@ -52,6 +52,7 @@
 !define MUSE_SETUP_MUTEX "Local\MusePi.Installer.Setup"
 !define MUSE_HOST_MUTEX  "Local\MusePi.Installer.Host"
 
+
 !include "LogicLib.nsh"
 !include "TextFunc.nsh"
 
@@ -82,7 +83,12 @@
       Call MuseApplyHostAnswers
       StrCpy $MuseDriven "1"
       StrCpy $MusePhase "installing"
+      ; 顺序有意义：MusePublishPhase 用 'w' 重写整份文件（它是权威写入者），
+      ; MusePublishTotalSize 随后以 'a' 追加总量。反过来写会让 total 被覆盖。
       Call MusePublishPhase
+      ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
+      ; 目录时，"已写入"也只算本次真正写下的部分。
+      Call MusePublishBaseline
       ; 在页面创建之前切静默：原生进度页/完成页从此不存在。
       SetSilent silent
     ${ElseIf} $MuseHostDecision == "cancel"
@@ -263,6 +269,34 @@ Function MusePublishPhase
     FileWrite $R1 "phase=$MusePhase$\r$\n"
     FileClose $R1
   ${EndIf}
+  Pop $R1
+FunctionEnd
+
+; 记录安装前 $INSTDIR 已占的字节数，写进状态文件。
+;
+; 为什么需要它：宿主靠"目标目录相对基线增长了多少"来算写入量，而那个基线
+; 只能由这里给出——只有 NSIS 知道 $INSTDIR 此刻的准确状态（用户可能选了一个
+; 已经装了别的东西的目录，0.8.0 就是这样把别人的文件也算进了"已写入"，显示
+; 出 1723 MB 而产物只有 1241 MB）。
+;
+; 用 ${GetSize} 求的是**未压缩**的目录体量，正好是宿主度量用的同一口径。
+; 目录不存在时 ${GetSize} 会失败，所以先判存在。
+Function MusePublishBaseline
+  Push $R1
+  Push $R2
+  Push $R3
+  ${If} ${FileExists} "$INSTDIR\*.*"
+    ${GetSize} "$INSTDIR" "/S=0K" $R1 $R2 $R3
+    ; ${GetSize} 以 KB 给出；转成字节，与宿主的 MeasureBytes 同一单位。
+    IntOp $R1 $R1 * 1024
+    FileOpen $R3 "$MuseStatusFile" a
+    ${If} $R3 != ""
+      FileWrite $R3 "baseline=$R1$\r$\n"
+      FileClose $R3
+    ${EndIf}
+  ${EndIf}
+  Pop $R3
+  Pop $R2
   Pop $R1
 FunctionEnd
 
