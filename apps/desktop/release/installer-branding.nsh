@@ -83,8 +83,9 @@
       Call MuseApplyHostAnswers
       StrCpy $MuseDriven "1"
       StrCpy $MusePhase "installing"
-      ; 顺序有意义：MusePublishPhase 用 'w' 重写整份文件（它是权威写入者），
-      ; MusePublishTotalSize 随后以 'a' 追加总量。反过来写会让 total 被覆盖。
+      ; 顺序有意义：MusePublishPhase 用 'w' 重写整份文件，所以 baseline 必须
+      ; 在它之后追加（'a'）。反过来写，baseline 会被那次重写抹掉，宿主的
+      ; "已写入"就失去了起点。
       Call MusePublishPhase
       ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
       ; 目录时，"已写入"也只算本次真正写下的部分。
@@ -261,7 +262,14 @@ Function MuseHostAlive
   ${EndIf}
 FunctionEnd
 
-; 宿主读取的阶段标记，每个阶段只有一行 "phase=<名称>"。
+; 宿主读取的阶段标记，写成一行 "phase=<名称>"。
+;
+; 整份覆盖是正确的：这个函数会被调用两次（开头 installing、收尾 done），
+; 而这正是它的语义——阶段只有一个值，后来者取代前者。
+;
+; 它同时会抹掉同一文件里的 baseline，但这不打紧：宿主在进入监视循环时就把
+; baseline 读进了局部变量，之后不再重读。真正的约束是"baseline 必须在第一次
+; 写阶段之后落盘"——见调用点的顺序说明。
 Function MusePublishPhase
   Push $R1
   FileOpen $R1 "$MuseStatusFile" w

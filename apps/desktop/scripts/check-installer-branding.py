@@ -231,13 +231,31 @@ def check_rollback_contract() -> list[str]:
         )
     if "QuietUninstallString" not in host:
         problems.append("InstallerHost.cs: QuietUninstallString is not considered for rollback")
-    if "if (!removeFiles) return;" not in host:
+    # The upgrade guard: a target that already had files must not have its
+    # shortcuts or registry written off — it belongs to the previous install, and
+    # "run setup again to repair" only reaches the same folder while that
+    # registration still names it.
+    #
+    # The guard is checked as an early return on `removeFiles`, which is how it
+    # has been written since the contract existed. It now also restores the
+    # pre-upgrade backup before returning, which is a change to the target's own
+    # files and not to the registration — so the assertion is that the guard
+    # exists AND that registry cleanup comes after it.
+    guard = "if (!removeFiles)"
+    if guard not in host:
         problems.append(
-            "InstallerHost.cs: Rollback must return before touching anything when the target "
-            "already had files (an upgrade keeps its registration)"
+            "InstallerHost.cs: Rollback must branch on the upgrade target before touching anything "
+            "(an upgrade keeps its registration)"
         )
-    elif host.find("if (!removeFiles) return;") > host.find("RemoveRegistryInstallInfo(target);"):
+    elif host.find(guard) > host.find("RemoveRegistryInstallInfo(target);"):
         problems.append("InstallerHost.cs: registry cleanup runs before the upgrade guard")
+    if "RestoreUpgradeBackup" not in host:
+        problems.append(
+            "InstallerHost.cs: a failed upgrade must restore the backup it took "
+            "(otherwise the folder is left half-written and the app no longer runs)"
+        )
+    if "PrepareUpgradeBackup" not in host:
+        problems.append("InstallerHost.cs: an upgrade must copy the previous version aside before installing")
     if "ShouldRemoveShortcut" not in host:
         problems.append("InstallerHost.cs: shortcut cleanup has no testable predicate")
 

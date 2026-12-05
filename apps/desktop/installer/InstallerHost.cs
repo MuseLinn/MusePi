@@ -922,14 +922,12 @@ namespace MusePiInstallerHost
                 if (phase == "installing" && lastPhase != "installing")
                 {
                     lastPhase = "installing";
-                    // The payload total travels with the first "installing"
-                    // report: the UI needs the denominator before it draws a
-                    // determinate bar, and a second message just to carry it
-                    // would let the bar start indeterminate and then jump.
-                    long total = InstallerStatus.ReadTotal(_options.StatusFile);
+                    // No total travels with this: the file section runs silent, so
+                    // there is no denominator and the UI keeps its indeterminate
+                    // band. Reporting a made-up one would put a percentage on
+                    // screen that the installer cannot honour.
                     Post("{\"type\":\"progress\",\"phase\":\"installing\",\"upgrade\":"
-                         + (_targetHadFiles ? "true" : "false")
-                         + (total > 0 ? ",\"total\":" + total : "") + "}");
+                         + (_targetHadFiles ? "true" : "false") + "}");
                     CapturePageAfter("3-progress", 900);
                 }
 
@@ -1092,11 +1090,13 @@ namespace MusePiInstallerHost
             // belong to the previous install, and "run setup again to repair" only
             // reaches the same folder while that registration still names it. Only
             // a fresh install has anything of its own to remove.
+            //
+            // A FAILED upgrade still has work to do here — the folder is
+            // half-written and "leave it alone" is not the same as "put it back".
+            // The restore touches only the target's own files: no shortcuts, no
+            // registry, which is what this guard has always protected.
             if (!removeFiles)
             {
-                // …but a FAILED upgrade has left the folder half-written, and
-                // "keep it as it was" is not the same as "leave it alone". Put the
-                // previous files back, so the app the user had still runs.
                 RestoreUpgradeBackup();
                 return;
             }
@@ -2021,39 +2021,6 @@ namespace MusePiInstallerHost
                 }
             }
             return -1;
-        }
-
-        /// <summary>
-        /// The payload size the installer will write, or 0 when it did not say.
-        ///
-        /// This is the denominator for the progress bar. The installer knows how
-        /// many bytes it is about to lay down (its file list is compile-time
-        /// knowledge); the host looking at a directory does not, because a
-        /// directory cannot separate "about to be written" from "was already
-        /// there". Zero means "no denominator" — the UI then shows the raw count
-        /// and no percentage rather than inventing one.
-        /// </summary>
-        public static long ReadTotal(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return 0;
-            string text = ReadTextShared(path);
-            if (text == null) return 0;
-            foreach (string raw in text.Split('\n'))
-            {
-                string line = raw.Trim();
-                if (!line.StartsWith("total=", StringComparison.Ordinal)) continue;
-                long parsed;
-                if (long.TryParse(
-                        line.Substring("total=".Length).Trim(),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out parsed)
-                    && parsed > 0)
-                {
-                    return parsed;
-                }
-            }
-            return 0;
         }
 
         private static string ReadTextShared(string path)

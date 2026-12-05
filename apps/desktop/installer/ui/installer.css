@@ -383,8 +383,10 @@ body {
     background: oklch(1 0 0 / 9%);
     overflow: hidden;
 }
-/* Indeterminate by default: a silent NSIS file section has no percentage to
-   report, and a moving band says "working" without inventing a number. */
+/* Indeterminate on purpose: a silent NSIS file section has no percentage to
+   report, and a moving band says "working" without inventing a number. The byte
+   counter beside it is the real, measured quantity; a fraction of an unknown
+   total would not be. */
 .track > .fill {
     height: 100%;
     width: 38%;
@@ -396,18 +398,6 @@ body {
 @keyframes track-sweep {
     from { transform: translateX(-110%); }
     to   { transform: translateX(285%); }
-}
-/* Determinate: the installer told us the payload size, so the band becomes a
-   real fill that only grows. The animation stops — a sweeping band over a
-   measurable percentage reads as "still finding out" while the number beside
-   it says otherwise. */
-.track[data-determinate="true"] > .fill {
-    width: var(--progress, 0%);
-    animation: none;
-    transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-    .track[data-determinate="true"] > .fill { transition: none; }
 }
 .progress-meta {
     display: flex;

@@ -157,15 +157,18 @@ const bytesLabel = document.getElementById("progress-bytes");
 const headingStep = document.getElementById("progress-step");
 
 /**
- * Total payload bytes, when the installer reported one.
+ * Bytes written so far, kept as a high-water mark.
  *
- * With a denominator the bar can be determinate — a real percentage that only
- * moves forward. Without one it stays the sweeping band: a number with no total
- * beside it is what shipped in 0.8.0, where "已写入 1723 MB" was shown for a
- * 1241 MB product because the figure counted files that were in the target
- * folder before the install began.
+ * The number is real: the host reports how much has landed in the target since
+ * the install began. What it is NOT is a fraction of a known total — the file
+ * section runs silent, so there is no denominator, and the bar stays a sweeping
+ * band rather than a percentage. `scripts/check-installer-branding.py` rejects a
+ * percentage label for exactly that reason.
+ *
+ * The counter only moves forward. An installer that replaces a stale file before
+ * writing the new one reports a smaller total for a moment, and a readout that
+ * ticks backwards mid-install reads as a failure.
  */
-let totalBytes = 0;
 let shownBytes = 0;
 
 /**
@@ -176,43 +179,20 @@ function setPhase(text) {
 	headingStep.textContent = text;
 }
 
-/** Determinate once a total is known, indeterminate otherwise. */
-function renderBar() {
-	if (totalBytes > 0) {
-		const percent = Math.max(0, Math.min(100, Math.round((shownBytes / totalBytes) * 100)));
-		bar.removeAttribute("aria-busy");
-		bar.dataset.determinate = "true";
-		bar.style.setProperty("--progress", `${percent}%`);
-		return;
-	}
-	bar.removeAttribute("data-determinate");
-	bar.style.removeProperty("--progress");
-	bar.setAttribute("aria-busy", "true");
-}
-
 function setBytes(bytes) {
 	const value = Number(bytes);
 	if (!value || value <= 0) {
 		bytesLabel.textContent = "";
 		shownBytes = 0;
-		renderBar();
 		return;
 	}
-	// The host already reports a monotonic, baseline-relative figure; keeping
-	// the high-water mark here as well means a dropped or reordered message can
-	// never make the readout jump backwards.
 	if (value > shownBytes) shownBytes = value;
-	if (totalBytes > 0) {
-		bytesLabel.textContent = locale.bytesOfTotal
-			.replace("{done}", formatSize(shownBytes))
-			.replace("{total}", formatSize(totalBytes));
-	} else if (shownBytes < 1024 * 1024) {
+	if (shownBytes < 1024 * 1024) {
 		const kilobytes = Math.max(1, Math.round(shownBytes / 1024));
 		bytesLabel.textContent = locale.bytesWrittenKb.replace("{size}", String(kilobytes));
 	} else {
 		bytesLabel.textContent = locale.bytesWritten.replace("{size}", formatSize(shownBytes));
 	}
-	renderBar();
 }
 
 /** MB with one decimal, or KB below a megabyte — the same shape either way. */
@@ -226,9 +206,9 @@ function resetProgress() {
 	// accepts the answers (the host then also knows whether this is an upgrade).
 	cancelButton.disabled = true;
 	cancelConfirm.hidden = true;
-	totalBytes = 0;
+	bar.setAttribute("aria-busy", "true");
 	shownBytes = 0;
-	renderBar();
+	bytesLabel.textContent = "";
 	setPhase(locale.preparing);
 }
 
@@ -278,9 +258,8 @@ function handleHostMessage(message) {
 			} else if (message.phase === "installing") {
 				upgradeMode = message.upgrade === true;
 				cancelButton.disabled = false;
-				// The total arrives with this message; adopt it before the first
-				// byte figure so the bar is determinate from its first paint.
-				if (typeof message.total === "number" && message.total > 0) totalBytes = message.total;
+				// No percentage: the file section runs silent, so there is no
+				// denominator to divide by and the bar stays a sweeping band.
 				setPhase(locale.writingFiles);
 			} else if (message.phase === "cancelling") {
 				cancelButton.disabled = true;
