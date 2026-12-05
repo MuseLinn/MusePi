@@ -1414,6 +1414,12 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"slot": "settings.item.appearance.rail",
 				"source": "apps/desktop/src/plugins/ui-theme/index.ts",
 				"plugin": "musepi-ui-theme"
+			},
+			{
+				"slot": "settings.item.appearance.seasonal",
+				"source": "apps/desktop/src/plugins/ui-seasonal-touches/index.ts",
+				"plugin": "musepi-ui-seasonal-touches",
+				"id": "seasonal-touches"
 			}
 		]
 	},

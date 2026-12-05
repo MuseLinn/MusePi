@@ -85,6 +85,7 @@ export const EXTENSION_HOST_MODULES = [
 	 *  plugin bundle, and it must read the SAME contributed/imported catalog
 	 *  the appearance picker writes. */
 	{ key: "scrollbar-skins", path: "plugins/ui-theme/skins" },
+	{ key: "seasonal-touches", path: "lib/seasonal-touches" },
 	/** Shared task-center nav store: a compiled sidebar panel must read the
 	 *  SAME snapshot the page publishes, not a bundled copy of the store. */
 	{ key: "task-nav", path: "lib/scheduled-task-nav" },

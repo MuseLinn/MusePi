@@ -1,0 +1,14 @@
+{
+	"name": "musepi-ui-seasonal-touches",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Seasonal composer theme plugin: interactive snow, sakura, fireflies, and autumn leaves.",
+	"type": "module",
+	"musepi": {
+		"icon": "❄️",
+		"label": "Seasonal Touches",
+		"category": "theme",
+		"description": "Seasonal composer skins and interactive ambient effects.",
+		"extensions": ["./index.ts"]
+	}
+}

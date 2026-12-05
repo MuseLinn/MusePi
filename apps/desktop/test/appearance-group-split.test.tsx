@@ -72,6 +72,7 @@ function mountWithSchema(rows: FakeRow[] = ROWS): HTMLDivElement {
 			if (method === "settings.get") return {};
 			return {};
 		},
+		addEventListener: () => () => {},
 	};
 	const el = document.createElement("div");
 	document.body.appendChild(el);

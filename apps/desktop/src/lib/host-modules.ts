@@ -19,6 +19,7 @@ import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "./prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
+import * as seasonalTouches from "./seasonal-touches";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
@@ -63,6 +64,7 @@ const hostModules = {
 	"panel-maximize": panelMaximize,
 	suggestions: suggestions,
 	"scrollbar-skins": scrollbarSkins,
+	"seasonal-touches": seasonalTouches,
 	"task-nav": scheduledTaskNav,
 	"capability-nav": capabilityNav,
 	"client-core": clientCore,

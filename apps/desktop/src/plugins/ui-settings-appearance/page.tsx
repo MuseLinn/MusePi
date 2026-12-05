@@ -104,7 +104,7 @@ import {
 	writeSeasonalEnabled,
 	writeSeasonalMode,
 } from "../../lib/seasonal-touches";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
 import { useFloatingMenu } from "../../lib/use-floating-menu";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
@@ -732,36 +732,44 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<span className="gui-toggle-knob" />
 					</button>
 				</div>
-				<div className="gui-settings-row">
-					<div className="flex-1">
-						<div className="gui-settings-row-label">{t("settings.seasonalTouches")}</div>
-						<div className="gui-settings-row-desc">{t("settings.seasonalTouchesDesc")}</div>
-					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={seasonal.enabled}
-						className={`gui-toggle${seasonal.enabled ? " gui-toggle--on" : ""}`}
-						onClick={() => writeSeasonalEnabled(!seasonal.enabled)}
-						aria-label={t("settings.seasonalTouches")}
-					>
-						<span className="gui-toggle-knob" />
-					</button>
-				</div>
-				<Reveal open={seasonal.enabled}>
-					<div className="gui-settings-field">
-						<div className="gui-settings-field-label">{t("settings.seasonalMode")}</div>
-						<div className="gui-settings-field-hint">{t("settings.seasonalModeDesc")}</div>
-						<div className="gui-settings-field-control">
-							<Segmented
-								ariaLabel={t("settings.seasonalMode")}
-								value={seasonal.mode}
-								options={SEASONAL_MODE_SEGMENTS}
-								onChange={writeSeasonalMode}
-							/>
-						</div>
-					</div>
-				</Reveal>
+				<SlotComponentHost
+					rpc={rpc ?? null}
+					slot="settings.item.appearance.seasonal"
+					fallback={
+						<>
+							<div className="gui-settings-row">
+								<div className="flex-1">
+									<div className="gui-settings-row-label">{t("settings.seasonalTouches")}</div>
+									<div className="gui-settings-row-desc">{t("settings.seasonalTouchesDesc")}</div>
+								</div>
+								<button
+									type="button"
+									role="switch"
+									aria-checked={seasonal.enabled}
+									className={`gui-toggle${seasonal.enabled ? " gui-toggle--on" : ""}`}
+									onClick={() => writeSeasonalEnabled(!seasonal.enabled)}
+									aria-label={t("settings.seasonalTouches")}
+								>
+									<span className="gui-toggle-knob" />
+								</button>
+							</div>
+							<Reveal open={seasonal.enabled}>
+								<div className="gui-settings-field">
+									<div className="gui-settings-field-label">{t("settings.seasonalMode")}</div>
+									<div className="gui-settings-field-hint">{t("settings.seasonalModeDesc")}</div>
+									<div className="gui-settings-field-control">
+										<Segmented
+											ariaLabel={t("settings.seasonalMode")}
+											value={seasonal.mode}
+											options={SEASONAL_MODE_SEGMENTS}
+											onChange={writeSeasonalMode}
+										/>
+									</div>
+								</div>
+							</Reveal>
+						</>
+					}
+				/>
 			</div>
 
 			{/* ── Agent 头像 — the conversation avatar's animation style. The
