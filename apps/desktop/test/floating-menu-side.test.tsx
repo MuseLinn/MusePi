@@ -82,7 +82,11 @@ function stubAnchor(rect: { left: number; top: number; right: number; bottom: nu
 }
 
 /** Renders an open menu for `anchor` using `side`; returns the portalled wrapper. */
-function renderMenu(side: "bottom" | "left", anchor: HTMLElement, options: { flip?: boolean } = {}): HTMLDivElement {
+function renderMenu(
+	side: "bottom" | "left" | "right",
+	anchor: HTMLElement,
+	options: { flip?: boolean } = {},
+): HTMLDivElement {
 	const host = document.createElement("div");
 	host.id = "root";
 	document.body.appendChild(host);
@@ -167,5 +171,38 @@ describe("useFloatingMenu flyout side", () => {
 		const menu = renderMenu("bottom", anchor, { flip: false });
 		expect(num(menu.style.top)).toBeGreaterThanOrEqual(bottom);
 		expect(menu.style.bottom).toBe("auto");
+	});
+
+	test("side=right opens a flyout beside its menu card, not on top of it", () => {
+		// The app-menu case: the anchor is a group row INSIDE a portalled menu
+		// card that is `overflow: hidden` and mid-enter (scaled to 96%). Reading
+		// either as the flyout's room covered the first-level menu.
+		const card = document.createElement("div");
+		card.className = "gui-menu-popup";
+		document.body.appendChild(card);
+		Object.defineProperty(card, "offsetWidth", { configurable: true, get: () => 188 });
+		card.getBoundingClientRect = () =>
+			({
+				left: 100,
+				right: 100 + 188 * 0.96,
+				top: 50,
+				bottom: 300,
+				width: 188 * 0.96,
+				height: 250,
+				x: 100,
+				y: 50,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		const row = stubAnchor({ left: 104, top: 180, right: 284, bottom: 208 });
+		card.appendChild(row);
+
+		const menu = renderMenu("right", row);
+
+		// Beside the card's LAYOUT right edge (100 + 188), not the scaled one.
+		expect(num(menu.style.left)).toBeGreaterThanOrEqual(100 + 188);
+		// Vertical origin follows the row at its SETTLED position: the row sits
+		// 130px below the card's scaled top, so once the enter animation ends it
+		// is at 50 + 130 / 0.96. Pinning the mid-animation 180 would drift.
+		expect(Math.abs(num(menu.style.top) - (50 + 130 / 0.96))).toBeLessThanOrEqual(1);
 	});
 });

@@ -285,6 +285,7 @@ lang: zh-CN
 - **「被裁剪」是这套组件的头号故障,且不是样式写法问题**:`.gui-right-rail` 是 44px 卡片且 `overflow: hidden`(圆角卡片必须裁,否则子元素溢出圆角);任何 `position: absolute` 画在它里面的浮层都会被整块裁掉。这不是某个组件"属性配错了",而是**裁剪容器 + 绝对定位子元素**这个组合本身不允许出现。两条硬规则:
   - **浮层的定位属性(`position/top/right/z-index/animation`)归浮层壳(`.gui-menu-popup`),不归内容类**。内容类只写内部布局(`display/gap/min-width/padding`);壳的 inline `position: fixed` 负责跑出裁剪树。同族先例:`.gui-context-menu` / `.gui-select-menu`。
   - **贴窗口边缘的触发器要往"有空间"的方向开**:右缘 rail 的浮层必须用 `side: "left"`(`useFloatingMenu`)向左 flyout。向下开会被视口 shift 夹成一条——这跟裁剪是两个独立故障,只修 portal 不修方向仍然不可用。
+  - **二级菜单所属的那张菜单卡片不是它的可用空间**:`side: "right"` 以承载该行的卡片为锚(`flyoutAnchor`),不以行为锚、更不读卡片的 `overflow`。卡片为圆角而裁剪,但它是 portal 出来的浮层——把它当边界就会把每个子菜单夹回它自己所属的菜单上(「二级菜单遮挡一级菜单」);以行为锚则会卡在卡片内边距处。取卡片的**布局盒**而不是 `getBoundingClientRect()`:入场关键帧会缩放卡片,rect 读到的是动画中途值(188px 读成 180.48px),之后也没有任何重新测量。右侧放不下时翻到卡片左侧;只有窗口窄到两侧都放不下,子菜单才会盖住父菜单。
 - **手写规则的调研与适用范围**：[ADR 2026-11-29](adr/2026-11-29-floating-layer-positioning.md) 记录了参考实现调研、定位为什么手写 floating-ui 的 flip/shift/clamp、拖拽排序为什么改用 `@dnd-kit`，以及调用点为什么不需要 `portal` 开关。
 
 ### 拖拽排序规范(2026-09-14 定稿,openchamber 对照)

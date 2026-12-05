@@ -59,4 +59,33 @@ describe("menuRoom", () => {
 		document.body.append(outer);
 		expect(menuRoom(inner, { width: 1200 })).toEqual({ left: 200, right: 480 });
 	});
+
+	it("skips a menu card's own overflow when measuring a flyout", () => {
+		// A menu card is `overflow: hidden` for its rounded corners, but it is a
+		// portalled layer: its flyout is not clipped by it, so counting it as the
+		// room pinned every flyout on top of the menu that opened it.
+		const card = document.createElement("div");
+		card.className = "gui-menu-popup";
+		card.style.overflowX = "hidden";
+		card.getBoundingClientRect = () => box(100, 288);
+		const inner = document.createElement("button");
+		card.append(inner);
+		document.body.append(card);
+		expect(menuRoom(inner, { width: 1000 })).toEqual({ left: 0, right: 1000 });
+	});
+
+	it("still respects a real clipper OUTSIDE the menu card", () => {
+		const panel = document.createElement("div");
+		panel.style.overflowX = "clip";
+		panel.getBoundingClientRect = () => box(80, 500);
+		const card = document.createElement("div");
+		card.className = "gui-menu-popup";
+		card.style.overflowX = "hidden";
+		card.getBoundingClientRect = () => box(100, 288);
+		const inner = document.createElement("button");
+		card.append(inner);
+		panel.append(card);
+		document.body.append(panel);
+		expect(menuRoom(inner, { width: 1000 })).toEqual({ left: 80, right: 500 });
+	});
 });

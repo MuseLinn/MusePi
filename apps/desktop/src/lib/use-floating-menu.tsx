@@ -119,18 +119,53 @@ const SIDEWAYS_CLIP = new Set(["hidden", "clip", "auto", "scroll", "overlay"]);
 /** The left and right edges the menu can be seen between: the window, cut
  *  to the nearest ancestor that clips sideways. A side panel, a dialog
  *  scroller or a peek card all shrink that room; measuring only the
- *  window lets the popup sit under the column that is clipping it. */
+ *  window lets the popup sit under the column that is clipping it.
+ *
+ *  Menu cards are skipped: they are portaled layers, so their own
+ *  `overflow` clips nothing. Counting the card that owns a flyout as its
+ *  room clamped every flyout back onto the menu that opened it — the
+ *  「二级菜单遮挡一级菜单」 report. */
 export function menuRoom(
 	from: Element | null,
 	viewport: { width: number } = { width: typeof window !== "undefined" ? window.innerWidth : 0 },
 ): { left: number; right: number } {
 	const viewW = viewport.width;
 	for (let node = from?.parentElement ?? null; node; node = node.parentElement) {
+		if (node.classList.contains("gui-menu-popup")) continue;
 		if (!SIDEWAYS_CLIP.has(getComputedStyle(node).overflowX)) continue;
 		const box = node.getBoundingClientRect();
 		return { left: Math.max(0, box.left), right: Math.min(viewW, box.right) };
 	}
 	return { left: 0, right: viewW };
+}
+
+/** The attach box for a flyout: the card that owns its row, measured in LAYOUT
+ *  units, plus the row's own vertical offset inside that card.
+ *
+ *  The card is `position: fixed` with inline `left`/`top`, and the enter
+ *  keyframes scale it from its anchor corner — so `getBoundingClientRect()`
+ *  answers with a mid-animation box (188px wide read as 180.48px on the frame
+ *  the flyout opens). A flyout pinned to THAT box stopped a few pixels short of
+ *  the card's edge and nothing re-measured it once the animation ended. Layout
+ *  width and the inline offsets are stable from the first frame, and the row
+ *  offset divided by that same scale is the row's real position. */
+function flyoutAnchor(card: HTMLElement, rowRect: { top: number }): { left: number; right: number; top: number } {
+	const rect = card.getBoundingClientRect();
+	const px = (value: string): number | null =>
+		value.endsWith("px") && Number.isFinite(Number.parseFloat(value)) ? Number.parseFloat(value) : null;
+	const left =
+		px(card.style.left) ??
+		(px(card.style.right) !== null
+			? window.innerWidth - (px(card.style.right) as number) - card.offsetWidth
+			: rect.left);
+	// A menu that opened upward carries inline `bottom` instead of `top`.
+	const top =
+		px(card.style.top) ??
+		(px(card.style.bottom) !== null
+			? window.innerHeight - (px(card.style.bottom) as number) - card.offsetHeight
+			: rect.top);
+	const scale = card.offsetWidth > 0 && rect.width > 0 ? rect.width / card.offsetWidth : 1;
+	return { left, right: left + card.offsetWidth, top: top + (rowRect.top - rect.top) / scale };
 }
 
 export function useFloatingMenu(
@@ -240,17 +275,30 @@ export function useFloatingMenu(
 		// axis prefers a top alignment with the anchor and only lifts the
 		// menu as far as it must to fit; tall content scrolls inside.
 		// Flyout toward the RIGHT (submenu inside a menu): pin the menu's left
-		// edge to the anchor's right edge, so a group opens beside its row
-		// instead of below the whole menu.
+		// edge to the CARD's right edge, so a group opens beside the menu
+		// instead of on top of it. The card, not the row, is the attach box —
+		// a row stops at the card's inner padding, so anchoring to it tucked
+		// the flyout under the card's border.
 		if (side === "right") {
-			const left = Math.max(room.left + MENU_EDGE_PAD, Math.min(r.right + gap, room.right - menuW - MENU_EDGE_PAD));
+			const card = anchor instanceof HTMLElement ? anchor.closest<HTMLElement>(".gui-menu-popup") : null;
+			const attach = card ? flyoutAnchor(card, r) : { left: r.left, right: r.right, top: r.top };
+			// Beside the card; when that side has no room, flip to the other
+			// one. Only a window too narrow for either side lets the flyout
+			// cover its parent, and then the side that covers less wins.
+			const beside = attach.right + gap;
+			const before = attach.left - gap - menuW;
+			const overflowRight = beside + menuW - (room.right - MENU_EDGE_PAD);
+			const overflowLeft = room.left + MENU_EDGE_PAD - before;
+			const left =
+				overflowRight <= 0 ? beside : overflowLeft <= 0 ? before : overflowRight <= overflowLeft ? beside : before;
+			const clampedLeft = Math.max(room.left + MENU_EDGE_PAD, Math.min(left, room.right - MENU_EDGE_PAD - menuW));
 			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
 			const clampedH = Math.min(menuH, availH);
-			const top = Math.max(MENU_EDGE_PAD, Math.min(r.top, window.innerHeight - clampedH - MENU_EDGE_PAD));
+			const top = Math.max(MENU_EDGE_PAD, Math.min(attach.top, window.innerHeight - clampedH - MENU_EDGE_PAD));
 			setPos(prev =>
-				prev?.left === left && prev.top === top && prev.bottom === undefined && prev.maxH === availH
+				prev?.left === clampedLeft && prev.top === top && prev.bottom === undefined && prev.maxH === availH
 					? prev
-					: { left, top, up: false, maxH: availH },
+					: { left: clampedLeft, top, up: false, maxH: availH },
 			);
 			return;
 		}
