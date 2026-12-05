@@ -7,6 +7,7 @@ import { ansi256ToHex, resolveThemeColors, resolveVarRefs } from "./color";
 import { type CreateThemeOptions, getBuiltinThemes, loadTheme, loadThemeJson, loadThemeSync } from "./loader";
 import type { ThemeColor, ThemeJson } from "./schema";
 import { isValidThemeColor } from "./schema";
+import { getActiveSeason, type SeasonDefinition, setActiveSeason } from "./seasonal";
 import type { SymbolPreset } from "./symbols";
 import { SYMBOL_PRESETS } from "./symbols";
 import type { Theme } from "./theme-class";
@@ -14,6 +15,20 @@ import type { Theme } from "./theme-class";
 export { getLanguageFromPath, isMarkdownPath } from "../../utils/lang-from-path";
 export { getAvailableThemes, getAvailableThemesWithPaths, getThemeByName, type ThemeInfo } from "./loader";
 export { isValidThemeColor, type ThemeBg, type ThemeColor } from "./schema";
+export {
+	getActiveSeason,
+	getScene,
+	getSeasonalThemeOverride,
+	isWithinWindow,
+	type PixelScene,
+	resolveSeason,
+	type SceneName,
+	SEASONS,
+	type SeasonDefinition,
+	type SeasonName,
+	type SeasonWindow,
+	setActiveSeason,
+} from "./seasonal";
 export {
 	getAvailableSymbolPresets,
 	isValidSymbolPreset,
@@ -410,6 +425,37 @@ export function onThemeChange(callback: (event: ThemeChangeEvent) => void): () =
 			onThemeChangeCallback = undefined;
 		}
 	};
+}
+
+/**
+ * Apply a seasonal skin (or clear it with `undefined`) and repaint every cached
+ * render. The palette reaches the live `Theme` because a reload re-runs
+ * `createTheme`, which reads the season through the loader; the spinner frames
+ * ride along in that same construction.
+ *
+ * Exported so the host owns the policy decision (the calendar window plus the
+ * user's opt-in) while this module stays free of settings dependencies.
+ */
+export async function applySeason(season: SeasonDefinition | undefined): Promise<void> {
+	if (getActiveSeason()?.name === season?.name) return;
+	setActiveSeason(season);
+	// Rebuild through the normal load path so the delta lands in one place: the
+	// resolved palette, the spinner overrides, and the render cache epoch.
+	if (!currentThemeName) {
+		notifyThemeChange({ ephemeral: true });
+		return;
+	}
+	const name = currentThemeName;
+	const requestId = ++themeLoadRequestId;
+	try {
+		const loadedTheme = await loadTheme(name, getCurrentThemeOptions());
+		if (requestId !== themeLoadRequestId || currentThemeName !== name) return;
+		theme = loadedTheme;
+	} catch (error) {
+		logger.warn("Failed to apply seasonal theme", { error: String(error) });
+		return;
+	}
+	notifyThemeChange({ ephemeral: true });
 }
 
 /**

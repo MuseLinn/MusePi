@@ -104,9 +104,11 @@ import { type AgentRegistry, MAIN_AGENT_ID } from "../registry/agent-registry";
 import { normalizeLocalScheme } from "../render/path-utils";
 import { replaceTabs, TRUNCATE_LENGTHS, truncateToWidth } from "../render/render-utils";
 import { clearMermaidCache } from "../render/theme/mermaid-cache";
+import { SeasonalBannerComponent } from "../render/theme/seasonal-banner";
 import { type ShimmerPalette, shimmerEnabled, shimmerSegments, shimmerText } from "../render/theme/shimmer";
 import type { Theme } from "../render/theme/theme";
 import {
+	getActiveSeason,
 	getEditorTheme,
 	getMarkdownTheme,
 	getSymbolTheme,
@@ -787,6 +789,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		this.ui = new TUI(new ProcessTerminal(), settings.get("showHardwareCursor"));
 		this.ui.setMaxInlineImages(settings.get("tui.maxInlineImages"));
 		this.ui.setScrollbackRebuild(settings.get("tui.scrollbackRebuild"));
+		this.ui.setFullscreenSession(settings.get("tui.fullscreen"));
 		// OSC 66 text-sizing is Kitty-only; resolve the setting against the terminal's
 		// capability (`TERMINAL.textSizing` defaults on for Kitty) so it stays off
 		// unless the user opts in, and never emits raw escapes on other terminals.
@@ -1036,6 +1039,14 @@ export class InteractiveMode implements InteractiveModeContext {
 		}
 
 		if (!startupQuiet) {
+			// Seasonal banner sits above the welcome box: it is art, not chrome, so
+			// it gets its own block and the welcome box keeps its two-column layout.
+			// Only present while a season is active and the user opted in — both
+			// already resolved into the theme module before the first paint.
+			const season = getActiveSeason();
+			if (season) {
+				this.ui.addChild(new SeasonalBannerComponent({ scene: season.scene, taglineKey: season.taglineKey }));
+			}
 			// Add welcome header
 			this.#welcomeComponent = new WelcomeComponent(
 				this.#version,
@@ -1090,6 +1101,18 @@ export class InteractiveMode implements InteractiveModeContext {
 		this.ui.addChild(this.hookWidgetContainerAbove);
 		this.ui.addChild(this.editorContainer);
 		this.ui.addChild(this.hookWidgetContainerBelow);
+		// The prompt block is what fullscreen session mode pins to the bottom; the
+		// engine measures these components itself, so a composer that grows to
+		// several rows reserves exactly that many and the transcript scrolls above
+		// them.
+		this.ui.setFullscreenPinnedTail([
+			this.statusContainer,
+			this.attachmentChipsContainer,
+			this.statusLine,
+			this.hookWidgetContainerAbove,
+			this.editorContainer,
+			this.hookWidgetContainerBelow,
+		]);
 		this.ui.setFocus(this.editor);
 
 		this.#inputController.setupKeyHandlers();

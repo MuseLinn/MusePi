@@ -7,6 +7,7 @@ import darkThemeJson from "./dark.json" with { type: "json" };
 import { defaultThemes } from "./defaults";
 import lightThemeJson from "./light.json" with { type: "json" };
 import { type ColorMode, type ThemeBg, type ThemeColor, type ThemeJson, themeJsonSchema } from "./schema";
+import { getSeasonalThemeOverride } from "./seasonal";
 import { normalizeSpinnerFramesOverride, type SymbolPreset } from "./symbols";
 import { Theme } from "./theme-class";
 
@@ -159,6 +160,21 @@ export function createTheme(themeJson: ThemeJson, options: CreateThemeOptions = 
 		}
 	}
 
+	// Seasonal skin: one palette merged over whatever theme is active, so the
+	// accent/border/status tokens follow the calendar without a second theme
+	// file to keep in sync. Applied after color-blind mode (that adjustment is
+	// scoped to the diff color, which seasonal palettes leave alone).
+	const seasonal = getSeasonalThemeOverride();
+	if (seasonal?.colors) {
+		// The override names both foreground and background tokens (a seasonal
+		// status bar is part of the skin), so it is merged by key before the
+		// fg/bg split below rather than into either half alone.
+		const merged = resolvedColors as Record<string, string | number>;
+		for (const [key, value] of Object.entries(seasonal.colors)) {
+			if (value !== undefined) merged[key] = value;
+		}
+	}
+
 	const fgColors: Record<ThemeColor, string | number> = {} as Record<ThemeColor, string | number>;
 	const bgColors: Record<ThemeBg, string | number> = {} as Record<ThemeBg, string | number>;
 	const bgColorKeys: Set<string> = new Set([
@@ -180,7 +196,13 @@ export function createTheme(themeJson: ThemeJson, options: CreateThemeOptions = 
 	// Extract symbol configuration - settings override takes precedence over theme
 	const symbolPreset: SymbolPreset = symbolPresetOverride ?? themeJson.symbols?.preset ?? "unicode";
 	const symbolOverrides = themeJson.symbols?.overrides ?? {};
-	const spinnerFramesOverrides = normalizeSpinnerFramesOverride(themeJson.symbols?.spinnerFrames);
+	const spinnerFramesOverrides = {
+		...(seasonal?.spinnerFrames ?? {}),
+		// A theme that states its own frames keeps them: that is an explicit
+		// authoring decision inside one theme file, while the seasonal skin is a
+		// time-boxed ambient default.
+		...normalizeSpinnerFramesOverride(themeJson.symbols?.spinnerFrames),
+	};
 	return new Theme(
 		fgColors,
 		bgColors,

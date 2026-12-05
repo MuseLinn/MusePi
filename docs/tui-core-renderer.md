@@ -140,6 +140,33 @@ pane history).
 The ordinary update path never emits ED2/ED3 or an absolute cursor home —
 several terminal families snap a scrolled reader to the bottom on those.
 
+### Fullscreen session mode
+
+`TUI.setFullscreenSession(true)` moves the whole frame onto the alternate buffer
+for the process lifetime (`tui.fullscreen` setting). It is a *second* alt-buffer
+mode beside the fullscreen-overlay borrow, and the difference is ownership:
+
+| Mode | Enters on | Leaves on | Normal-screen accounting |
+| ---- | --------- | --------- | ------------------------ |
+| fullscreen overlay (`#renderAltFrame`) | topmost visible overlay requests it | that overlay closing | untouched (deferred exit fuses into the replacement paint) |
+| fullscreen session (`#renderSessionAltFrame`) | the setting | the setting flipping back / `stop()` | untouched (exit forces a repaint) |
+
+While the session owns the buffer, a fullscreen overlay on top paints alone
+(`#renderAltFrame`); other overlays composite over the session frame, so a
+dialog stays inline inside the fullscreen view. The two modes never nest 1049
+cycles: the overlay entry guard skips when `#sessionAltActive` is set, and the
+session's own switch writes its `1049h/l` pair independently.
+
+Scrolling is app-owned because the terminal has no history to scroll. The frame
+is composed exactly as inline, then the window is taken from
+`frameLength - height - scrollBack` and padded to the full height; `scrollBack`
+counts rows up from the tail (`scrollSession` takes pager direction, so negative
+moves toward older content). Reaching zero resumes following — the pager
+convention that keeps a live turn from fighting the reader for the viewport.
+The composer is the frame tail, so it stays pinned without any special-casing.
+Commits are irrelevant here: the emitter writes sync brackets, a cursor home,
+and per-row rewrites only, never ED3, an append tail, or a scrollback byte.
+
 ### The commit-boundary seam (the load-bearing app contract)
 
 `NativeScrollbackLiveRegion` has one boundary and one optional policy:

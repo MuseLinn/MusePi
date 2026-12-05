@@ -35,7 +35,9 @@ import {
 import { setLocale } from "../../i18n/index.js";
 import type { InteractiveModeContext } from "../../modes/types";
 import { shortenPath } from "../../render/render-utils";
+import { resolveSeason } from "../../render/theme/seasonal";
 import {
+	applySeason,
 	getAvailableThemes,
 	getSymbolTheme,
 	previewTheme,
@@ -634,6 +636,20 @@ export class SelectorController {
 			case "tui.scrollbackRebuild":
 				this.ctx.ui.setScrollbackRebuild(value as boolean);
 				break;
+
+			case "tui.fullscreen":
+				// The engine swaps buffers on its next frame and forces the repaint the
+				// restored normal screen needs, so no reset is requested here.
+				this.ctx.ui.setFullscreenSession(value as boolean);
+				break;
+
+			case "startup.seasonalThemes": {
+				// The banner is startup-only, so the palette/spinner switch applies
+				// live while the art appears on the next start. Out of season the row
+				// is hidden, so `value` only reaches here inside a window.
+				void applySeason(value === true ? resolveSeason(new Date()) : undefined);
+				break;
+			}
 
 			case "tui.renderMermaid":
 				setMarkdownMermaidRendering(value as boolean);

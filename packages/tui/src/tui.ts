@@ -1418,6 +1418,29 @@ export class TUI extends Container {
 	// atomically. It must survive a deferred Ghostty image frame.
 	#pendingAltExit = "";
 
+	// Fullscreen session mode: the whole frame lives on the alternate buffer for
+	// the process lifetime, so the terminal's own scrollback goes unused and the
+	// transcript is scrolled by the app instead. Distinct from #altActive (which
+	// belongs to a transient overlay borrow): entering and leaving this mode is a
+	// deliberate user setting, so it never times out or falls back to inline.
+	#fullscreenSession = false;
+	// Rows the viewport is scrolled up from the frame's tail. 0 follows new
+	// output; anything larger parks the reader where they scrolled to.
+	#sessionScrollBack = 0;
+	// Frame length observed by the most recent fullscreen-session render, so a
+	// scroll request clamps against real content rather than a stale guess.
+	#sessionFrameRows = 0;
+
+	// Whether the terminal is currently on the alternate buffer for the session
+	// (as opposed to the transient overlay borrow tracked by #altActive).
+	#sessionAltActive = false;
+	#sessionAltPreviousLines: string[] = [];
+	// Tail components that never scroll: the composer and status chrome. The
+	// engine renders them itself to learn their height, then pins that many rows
+	// at the bottom of every fullscreen frame so the reader can browse history
+	// without losing the prompt.
+	#fullscreenPinnedTail: readonly Component[] = [];
+
 	// Persistent composed frame. The render override splices only rows at/after
 	// the stable prefix each frame; cursor markers are stripped at ingestion so
 	// the frame never carries them. Returned to render() callers — treated as
@@ -1871,6 +1894,92 @@ export class TUI extends Container {
 		this.#scrollbackRebuildEnabled = enabled;
 	}
 
+	/** Whether the session is currently rendering on the alternate buffer. */
+	getFullscreenSession(): boolean {
+		return this.#fullscreenSession;
+	}
+
+	/**
+	 * Switch the session between inline (terminal scrollback) and fullscreen
+	 * (app-owned viewport on the alternate buffer). The setting is durable for the
+	 * process; flipping it takes effect on the next frame.
+	 */
+	setFullscreenSession(enabled: boolean): void {
+		if (this.#fullscreenSession === enabled) return;
+		this.#fullscreenSession = enabled;
+		this.#sessionScrollBack = 0;
+		this.#sessionAltPreviousLines = [];
+		this.requestRender(true);
+	}
+
+	/**
+	 * Scroll the fullscreen session viewport by `rows` in pager direction
+	 * (positive = toward newer content, negative = toward older). A no-op outside
+	 * fullscreen mode, where the terminal owns the scrollback.
+	 *
+	 * The stored offset counts rows up from the tail, so moving toward older
+	 * content grows it. Reaching the tail resumes following: that is what every
+	 * pager does, and it keeps a live turn from fighting the reader for the
+	 * viewport.
+	 */
+	scrollSession(rows: number): void {
+		if (!this.#fullscreenSession) return;
+		// Scroll room is what sits above the pinned tail, not the whole terminal.
+		const maxScrollBack = Math.max(0, this.#sessionFrameRows - this.#scrollWindowHeight());
+		const next = Math.max(0, Math.min(maxScrollBack, this.#sessionScrollBack - rows));
+		if (next === this.#sessionScrollBack) return;
+		this.#sessionScrollBack = next;
+		this.requestRender();
+	}
+
+	/**
+	 * Declare the components that must stay visible at the bottom of a fullscreen
+	 * session frame (the composer, attachment chips, status rows). The engine
+	 * measures them itself and reserves their rows, so scrolling up only moves
+	 * the scrollable region above them.
+	 *
+	 * Order is paint order; heights are the components' own render output at the
+	 * live width, so a multi-line composer reserves exactly the rows it needs.
+	 */
+	setFullscreenPinnedTail(components: readonly Component[]): void {
+		if (this.#fullscreenPinnedTail === components) return;
+		this.#fullscreenPinnedTail = components;
+		if (this.#fullscreenSession) this.requestRender();
+	}
+
+	/** Rows the fullscreen session viewport is scrolled up from the tail. */
+	getSessionScrollBack(): number {
+		return this.#sessionScrollBack;
+	}
+
+	/** Jump the fullscreen session viewport to the top or bottom of the frame. */
+	scrollSessionToEdge(edge: "top" | "bottom"): void {
+		if (!this.#fullscreenSession) return;
+		const maxScrollBack = Math.max(0, this.#sessionFrameRows - this.#scrollWindowHeight());
+		const next = edge === "top" ? maxScrollBack : 0;
+		if (next === this.#sessionScrollBack) return;
+		this.#sessionScrollBack = next;
+		this.requestRender();
+	}
+
+	/** Whether the fullscreen session viewport is following new output. */
+	isSessionFollowing(): boolean {
+		return this.#fullscreenSession && this.#sessionScrollBack === 0;
+	}
+
+	/**
+	 * Height of the scrollable region: the terminal minus the rows the pinned
+	 * tail occupies. Shared by the renderer and the scroll clamp so a request can
+	 * never reach past what the next frame will actually show.
+	 */
+	#scrollWindowHeight(): number {
+		const pinned = this.#fullscreenPinnedTail.reduce(
+			(sum, component) => sum + component.render(this.terminal.columns).length,
+			0,
+		);
+		return Math.max(1, this.terminal.rows - Math.min(this.terminal.rows, pinned));
+	}
+
 	getShowHardwareCursor(): boolean {
 		return this.#showHardwareCursor;
 	}
@@ -2322,6 +2431,14 @@ export class TUI extends Container {
 			this.#altMouseTrackingActive = false;
 			this.#altPreviousLines = [];
 			this.#pendingAltExit = "";
+		}
+		// Fullscreen session: the same buffer restore, without an overlay's
+		// deferred-exit dance — nothing is waiting to replace the screen behind it.
+		if (this.#sessionAltActive) {
+			this.terminal.write(`${MOUSE_TRACKING_OFF}${this.#keyboardEnhancementExit()}\x1b[?1049l`);
+			setAltScreenActive(false);
+			this.#sessionAltActive = false;
+			this.#sessionAltPreviousLines = [];
 		}
 		this.#purgeInlineImages();
 		this.#clearSixelProbeState();
@@ -3354,14 +3471,42 @@ export class TUI extends Container {
 		const componentScopedOnly = this.#pendingRenderComponentsOnly;
 		this.#pendingRenderComponentsOnly = false;
 
+		// Fullscreen session mode owns the alternate buffer for the process
+		// lifetime. Entering or leaving it is independent of the overlay borrow
+		// below: a fullscreen overlay on top of a fullscreen session is the same
+		// buffer, and the overlay compositing already handles the topmost surface.
+		if (this.#fullscreenSession !== this.#sessionAltActive) {
+			if (this.#fullscreenSession) {
+				this.terminal.write(`\x1b[?1049h${this.#keyboardEnhancementEnter()}${MOUSE_TRACKING_ON}`);
+				setAltScreenActive(true);
+				this.#sessionAltActive = true;
+				this.#sessionAltPreviousLines = [];
+				this.#forgetHardwareCursorState();
+			} else {
+				this.terminal.write(`${MOUSE_TRACKING_OFF}${this.#keyboardEnhancementExit()}\x1b[?1049l`);
+				setAltScreenActive(false);
+				this.#sessionAltActive = false;
+				this.#sessionAltPreviousLines = [];
+				this.#forgetHardwareCursorState();
+				// The normal screen was restored underneath us by the terminal; the
+				// inline accounting no longer describes what is visible, so the next
+				// frame must repaint from scratch rather than diff.
+				this.#forceViewportRepaintOnNextRender = true;
+				this.#resizeEventPending = true;
+			}
+		}
+
 		// Fullscreen alt-screen short-circuit. While the topmost visible overlay
 		// requests it, borrow the terminal's alternate buffer and paint only the
 		// modal there; the normal screen and all accounting stay untouched.
 		let deferredAltExit = this.#pendingAltExit;
 		const topOverlay = this.#getTopmostVisibleOverlay();
 		const wantAlt = topOverlay?.options?.fullscreen === true;
-		const wantMouseTracking = wantAlt && topOverlay.options?.mouseTracking !== false;
-		if (wantAlt && !this.#altActive) {
+		// A fullscreen session already holds the alternate buffer. Re-entering it
+		// for an overlay would nest two 1049 cycles and the second exit would
+		// restore a buffer the session is still painting on.
+		const wantMouseTracking = (wantAlt || this.#sessionAltActive) && topOverlay?.options?.mouseTracking !== false;
+		if (wantAlt && !this.#altActive && !this.#sessionAltActive) {
 			// Enhanced keyboard modes can be buffer-local: re-push the active
 			// modified-key reporting sequence on the freshly entered alternate
 			// screen, or Esc/modified keys revert to legacy encoding inside
@@ -3408,13 +3553,28 @@ export class TUI extends Container {
 				this.#resizeEventPending = true;
 				if (width === this.#altEnterWidth) this.#altToggleResizesInPlace = true;
 			}
-		} else if (wantMouseTracking !== this.#altMouseTrackingActive) {
+		} else if (!this.#sessionAltActive && wantMouseTracking !== this.#altMouseTrackingActive) {
 			this.terminal.write(wantMouseTracking ? MOUSE_TRACKING_ON : MOUSE_TRACKING_OFF);
 			this.#altMouseTrackingActive = wantMouseTracking;
 		}
 		if (this.#altActive) {
 			this.#componentRenderTargets.clear();
 			this.#renderAltFrame(width, height);
+			return;
+		}
+
+		// Fullscreen session mode: the frame's tail fills the whole alternate
+		// buffer and the reader scrolls the app instead of terminal history. It
+		// shares the alternate buffer with the overlay borrow above but not its
+		// lifecycle: this one is a user setting, so it is restored on every frame
+		// until the setting flips back.
+		if (this.#fullscreenSession) {
+			this.#componentRenderTargets.clear();
+			// A fullscreen overlay on top of the session paints alone (the modal
+			// covers the whole buffer); anything else composites over the session
+			// frame so transient dialogs stay inline inside the fullscreen view.
+			if (topOverlay?.options?.fullscreen === true) this.#renderAltFrame(width, height);
+			else this.#renderSessionAltFrame(width, height);
 			return;
 		}
 
@@ -4985,6 +5145,95 @@ export class TUI extends Container {
 		this.#extractCursorMarkers(lines);
 		lines = this.#prepareLinesArray(lines, width);
 		this.#emitAltFrame(lines, width, height);
+	}
+
+	/**
+	 * Compose and paint one fullscreen-session frame on the alt buffer.
+	 *
+	 * The live component tree is rendered exactly as the inline path renders it,
+	 * then the window is taken from the frame tail minus {@link #sessionScrollBack}
+	 * rows and padded to the full terminal height. That single offset is what
+	 * makes scrolling app-owned: the terminal keeps no history to scroll, and the
+	 * composer stays at the bottom of the frame while the reader browses above it.
+	 *
+	 * Normal-screen accounting is deliberately untouched (the terminal restores
+	 * that buffer on exit), so leaving the mode only needs a forced repaint.
+	 */
+	#renderSessionAltFrame(width: number, height: number): void {
+		this.#imageBudget.beginPass();
+		const rawFrame = this.render(width);
+		this.#imageBudget.endPass();
+		this.#sessionFrameRows = rawFrame.length;
+
+		// The declared tail (composer, status chrome) is pinned: it is measured
+		// separately and always occupies the bottom rows, so scrolling moves only
+		// the scrollable region above it. Without a declared tail the whole frame
+		// scrolls, which is the correct fallback for a caller that has not opted
+		// into pinning.
+		const pinnedRows: string[] = [];
+		for (const component of this.#fullscreenPinnedTail) {
+			for (const line of component.render(width)) pinnedRows.push(line);
+		}
+		const pinnedHeight = Math.min(height, pinnedRows.length);
+		const scrollWindowHeight = Math.max(1, height - pinnedHeight);
+		// Drop the pinned rows from the bottom of the composed frame: they are
+		// painted from `pinnedRows` instead, at an exact height the components own.
+		const scrollable = pinnedHeight > 0 ? rawFrame.slice(0, Math.max(0, rawFrame.length - pinnedHeight)) : rawFrame;
+
+		const maxScrollBack = Math.max(0, scrollable.length - scrollWindowHeight);
+		const scrollBack = Math.min(this.#sessionScrollBack, maxScrollBack);
+		this.#sessionScrollBack = scrollBack;
+		const windowTop = Math.max(0, scrollable.length - scrollWindowHeight - scrollBack);
+
+		const lines: string[] = [];
+		for (let row = 0; row < scrollWindowHeight; row++) lines.push(scrollable[windowTop + row] ?? "");
+		// Pin the tail's last rows; if the composer grew taller than its budget the
+		// top of it is what gets dropped, keeping the cursor row visible.
+		for (let row = 0; row < pinnedHeight; row++) {
+			lines.push(pinnedRows[pinnedRows.length - pinnedHeight + row] ?? "");
+		}
+		while (lines.length < height) lines.push("");
+
+		this.#extractCursorMarkers(lines);
+		const prepared = this.#prepareLinesArray(lines.slice(0, height), width);
+		this.#emitSessionAltFrame(prepared, width, height);
+	}
+
+	/**
+	 * Full per-row rewrite on the alt buffer for the session view. Mirrors the
+	 * overlay emitter's isolation: sync-output brackets, a cursor home and row
+	 * rewrites only — never ED3, an append tail, or any scrollback byte.
+	 */
+	#emitSessionAltFrame(lines: string[], width: number, height: number): void {
+		const fitted: string[] = new Array(height);
+		for (let r = 0; r < height; r++) fitted[r] = lines[r] ?? "";
+		const imageTransmits = this.#imageBudget.takeTransmits();
+		if (imageTransmits.length > 0) {
+			let transmitBuffer = "";
+			for (const seq of imageTransmits) transmitBuffer += seq;
+			this.terminal.write(transmitBuffer);
+		}
+		const force = this.#forceViewportRepaintOnNextRender;
+		this.#forceViewportRepaintOnNextRender = false;
+		if (!force && this.#sessionAltPreviousLines.length === height) {
+			let same = true;
+			for (let r = 0; r < height; r++) {
+				if (fitted[r] !== this.#sessionAltPreviousLines[r]) {
+					same = false;
+					break;
+				}
+			}
+			if (same) return;
+		}
+		let buffer = `${this.#paintBeginSequence}\x1b[H`;
+		for (let r = 0; r < height; r++) {
+			if (r > 0) buffer += "\r\n";
+			buffer += this.#lineRewriteSequence(fitted[r], width, r, -1, -1, this.#osc66SpacerGlyphWidth(fitted, r));
+		}
+		buffer += this.#paintEndSequence;
+		this.terminal.write(buffer);
+		this.#sessionAltPreviousLines = fitted;
+		this.#fullRedrawCount += 1;
 	}
 
 	/**

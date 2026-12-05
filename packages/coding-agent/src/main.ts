@@ -74,6 +74,7 @@ import type { SubmittedUserInput } from "./modes/types";
 import { createWarpEventBridgeExtension } from "./modes/warp-events";
 import { ensureHostHalfPluginsLoaded } from "./plugins-runtime/loader";
 import { AgentLifecycleManager } from "./registry/agent-lifecycle";
+import { resolveSeason, setActiveSeason } from "./render/theme/seasonal";
 import { initTheme, stopThemeWatcher } from "./render/theme/theme";
 import {
 	type CreateAgentSessionOptions,
@@ -1429,6 +1430,15 @@ export async function runRootCommand(
 	if (parsedArgs.externalThinking) {
 		settingsInstance.override("externalThinking", true);
 	}
+
+	// Resolve the seasonal skin before the theme loads: the palette and spinner
+	// frames are part of theme construction, so a season discovered after render
+	// would need a second reload. Opt-in is a setting; the window is the calendar.
+	// Written through the theme module rather than the theme object so a live
+	// reload (the watcher, an extension token change) keeps the skin.
+	const seasonalEnabled =
+		isInteractive && settingsInstance.get("startup.seasonalThemes") === true ? resolveSeason(new Date()) : undefined;
+	setActiveSeason(seasonalEnabled);
 
 	await logger.time(
 		"initTheme:final",

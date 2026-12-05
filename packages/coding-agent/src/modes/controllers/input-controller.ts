@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { ThinkingLevel } from "@musepi/pi-agent-core";
 import type { ImageContent } from "@musepi/pi-ai";
-import { type AutocompleteProvider, matchesKey, type SlashCommand } from "@musepi/pi-tui";
+import { type AutocompleteProvider, matchesKey, parseSgrMouse, type SlashCommand } from "@musepi/pi-tui";
 import { isEnoent, logger, sanitizeText } from "@musepi/pi-utils";
 import { isSettingsInitialized, settings } from "../../config/settings";
 import { resolveLocalRoot } from "../../internal-urls";
@@ -180,6 +180,7 @@ export class InputController {
 	#btwBranchListenerInstalled = false;
 	#btwCopyListenerInstalled = false;
 	#expandToolsListenerInstalled = false;
+	#fullscreenScrollListenerInstalled = false;
 	// Tap counter for the double-← gesture; reset whenever a quiet gap
 	// (>= LEFT_DOUBLE_TAP_MAX_GAP_MS) starts a fresh sequence. See
 	// #detectLeftDoubleTap.
@@ -239,6 +240,37 @@ export class InputController {
 
 	#abortStreamingTurn(): void {
 		void this.ctx.session.abort({ reason: USER_INTERRUPT_LABEL });
+	}
+
+	/**
+	 * Translate wheel and page gestures into viewport scrolling while the session
+	 * is fullscreen. Returns the listener result so it composes with the other
+	 * input listeners: `undefined` leaves the key for whatever handles it next.
+	 */
+	#handleFullscreenSessionScroll(data: string): { consume: boolean } | undefined {
+		if (!this.ctx.ui.getFullscreenSession()) return undefined;
+		if (this.ctx.ui.hasOverlay()) return undefined;
+
+		if (data.startsWith("\x1b[<")) {
+			const event = parseSgrMouse(data);
+			if (!event || event.wheel === null) return undefined;
+			// Three rows per notch matches the coalescing the engine's inline scroll
+			// path uses, so a trackpad flick advances the same distance in both modes.
+			// The engine takes pager direction, so a wheel-down (1) moves toward
+			// newer content rather than up from the tail.
+			this.ctx.ui.scrollSession(event.wheel * 3);
+			return { consume: true };
+		}
+
+		if (matchesKey(data, "pageUp")) {
+			this.ctx.ui.scrollSession(-Math.max(1, this.ctx.ui.terminal.rows - 3));
+			return { consume: true };
+		}
+		if (matchesKey(data, "pageDown")) {
+			this.ctx.ui.scrollSession(Math.max(1, this.ctx.ui.terminal.rows - 3));
+			return { consume: true };
+		}
+		return undefined;
 	}
 
 	setupKeyHandlers(): void {
@@ -302,6 +334,15 @@ export class InputController {
 				this.toggleToolOutputExpansion();
 				return { consume: true };
 			});
+		}
+		if (!this.#fullscreenScrollListenerInstalled) {
+			this.#fullscreenScrollListenerInstalled = true;
+			// Fullscreen session browsing. The engine owns the viewport offset
+			// because the terminal has no scrollback to scroll: it renders the frame
+			// tail into the alternate buffer and shifts the window instead. The
+			// listener only translates gestures, and defers while any overlay is up
+			// so a dialog or picker keeps its own wheel handling.
+			this.ctx.ui.addInputListener(data => this.#handleFullscreenSessionScroll(data));
 		}
 		this.ctx.editor.onEscape = () => {
 			// `/mcp test` advertises Esc until each owner's post-settlement grace expires.

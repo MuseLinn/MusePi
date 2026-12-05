@@ -57,4 +57,7 @@ export const welcome: TranslationMap = {
 	"welcome.useTanForkCurrent": "Use /tan to fork the current conversation into a background agent",
 	"welcome.welcomeBack": "Welcome back!",
 	"welcome.youCanBtwAsk": "You can /btw to ask a side question",
+	"seasonal.tagline.firstSnow": "First snow, first commit.",
+	"seasonal.tagline.fireside": "Tailing logs by the fire.",
+	"seasonal.tagline.moonrise": "Ship it before midnight.",
 };

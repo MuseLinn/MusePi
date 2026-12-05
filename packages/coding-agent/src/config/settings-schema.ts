@@ -1497,6 +1497,19 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"tui.fullscreen": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "appearance",
+			tuiOnly: true,
+			group: "Display",
+			label: "Fullscreen Session",
+			description:
+				"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.",
+		},
+	},
+
 	"display.shimmer": {
 		type: "enum",
 		values: ["classic", "kitt", "disabled"] as const,
@@ -2443,6 +2456,20 @@ export const SETTINGS_SCHEMA = {
 			group: "Startup & Updates",
 			label: "Quiet Startup",
 			description: "Skip welcome screen and startup status messages",
+		},
+	},
+
+	"startup.seasonalThemes": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "interaction",
+			tuiOnly: true,
+			group: "Startup & Updates",
+			label: "Seasonal Themes",
+			description:
+				"Swap in seasonal colors, spinner and startup banner while a holiday window is in season. The row only appears while one is.",
+			condition: "seasonalThemeInSeason",
 		},
 	},
 

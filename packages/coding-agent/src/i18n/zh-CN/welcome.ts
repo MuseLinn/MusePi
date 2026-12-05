@@ -7,6 +7,11 @@ export const welcome = {
 	"welcome.tip": "提示: ",
 	"welcome.new": "新!",
 
+	// ── Seasonal banner taglines ────────────────────────
+	"seasonal.tagline.firstSnow": "初雪，首次提交。",
+	"seasonal.tagline.fireside": "围着炉火追日志。",
+	"seasonal.tagline.moonrise": "午夜前上线。",
+
 	// ── Welcome tips ────────────────────────────────────────────────────────────
 	"Tired of typing \"keep going\"? Just send a '.'": "厌倦了打“继续”？发一个 '.' 就行",
 	"welcome.youCanBtwAsk": "可用 /btw 提出旁路问题",

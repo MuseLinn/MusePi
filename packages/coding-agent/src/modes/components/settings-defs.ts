@@ -27,6 +27,7 @@ import {
 	TAB_GROUPS,
 } from "../../config/settings-schema";
 import { getLocale, t } from "../../i18n/index.js";
+import { resolveSeason } from "../../render/theme/seasonal";
 
 /** Desktop capabilities, set by the shell that hosts this process. */
 export interface UiCapabilities {
@@ -126,6 +127,10 @@ const CONDITIONS: Record<string, () => boolean> = {
 	// only a shell that declares the capability shows the switch.
 	lidPower: () => uiCapabilities.lidPower,
 	hasImageProtocol: () => !!TERMINAL.imageProtocol,
+	// The seasonal row is an opt-in for a skin that only exists for a few weeks
+	// a year, so it is hidden (not disabled) out of season: a permanent switch
+	// that does nothing for 11 months is worse than an absent one.
+	seasonalThemeInSeason: () => resolveSeason(new Date()) !== undefined,
 	advisorEnabled: () => {
 		try {
 			return Settings.instance.get("advisor.enabled") === true;
