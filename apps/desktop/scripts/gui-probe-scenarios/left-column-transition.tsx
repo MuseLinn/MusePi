@@ -187,6 +187,240 @@ const scenarios = {
 			};
 		},
 	},
+	"bot-face-suppressed-during-clip": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="gui-workspace-keeper" style={{ width: 1100, height: 640 }}>
+					<div className="gui-main relative flex min-h-0 flex-1">
+						{rail(false)}
+						<div
+							className="gui-side-keeper"
+							data-panel="bot"
+							data-docked-panel="bot"
+							style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
+						>
+							<SidebarToggleButton
+								collapsed={false}
+								panelId="bot"
+								onToggle={() => {}}
+								sessions={[]}
+								onSelectSession={() => {}}
+								onNewSession={() => {}}
+							/>
+							<aside className="gui-pane-side gui-pane-side--immersive gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden">
+								<span data-bot-face="bot-a" style={{ viewTransitionName: "bot-face-bot-a" }}>
+									A
+								</span>
+							</aside>
+						</div>
+					</div>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const face = body.querySelector<HTMLElement>("[data-bot-face]")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			pane.style.viewTransitionName = "gui-sidebar-surface";
+			const before = getComputedStyle(face).viewTransitionName;
+			document.documentElement.classList.add("gui-vt-clip-to-anchor");
+			const duringCollapse = getComputedStyle(face).viewTransitionName;
+			const paneDuringCollapse = pane.style.viewTransitionName;
+			document.documentElement.classList.remove("gui-vt-clip-to-anchor");
+			document.documentElement.classList.add("gui-vt-clip-from-anchor");
+			const duringExpand = getComputedStyle(face).viewTransitionName;
+			const paneDuringExpand = pane.style.viewTransitionName;
+			document.documentElement.classList.remove("gui-vt-clip-from-anchor");
+			pane.style.viewTransitionName = "";
+			return {
+				before,
+				duringCollapse,
+				duringExpand,
+				paneDuringCollapse,
+				paneDuringExpand,
+			};
+		},
+		expect: {
+			before: "bot-face-bot-a",
+			duringCollapse: "none",
+			duringExpand: "none",
+			paneDuringCollapse: "gui-sidebar-surface",
+			paneDuringExpand: "gui-sidebar-surface",
+		},
+	},
+	"panel-clip-group-geometry": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(false, false), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			const paneRect = pane.getBoundingClientRect();
+			const readPseudo = (pseudo: string) => {
+				const style = getComputedStyle(document.documentElement, pseudo);
+				return {
+					top: style.top,
+					left: style.left,
+					width: style.width,
+					height: style.height,
+					transform: style.transform,
+					clipPath: style.clipPath,
+					animationName: style.animationName,
+					opacity: style.opacity,
+				};
+			};
+			const sample = () => ({
+				group: readPseudo("::view-transition-group(gui-sidebar-surface)"),
+				pair: readPseudo("::view-transition-image-pair(gui-sidebar-surface)"),
+				old: readPseudo("::view-transition-old(gui-sidebar-surface)"),
+				fresh: readPseudo("::view-transition-new(gui-sidebar-surface)"),
+			});
+			/** The group must sit exactly on the pinned rect and carry NO transform:
+			 *  a non-`none` transform is the browser's own group animation walking the
+			 *  panel to the collapsed origin — the reported "jumps right and down". */
+			const groupPinned = (frame: ReturnType<typeof sample>) => {
+				const box = document.documentElement.style;
+				return {
+					transform: frame.group.transform,
+					top: frame.group.top === box.getPropertyValue("--gui-vt-surface-top"),
+					left: frame.group.left === box.getPropertyValue("--gui-vt-surface-left"),
+					width: frame.group.width === box.getPropertyValue("--gui-vt-surface-w"),
+					height: frame.group.height === box.getPropertyValue("--gui-vt-surface-h"),
+				};
+			};
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					keeper.removeAttribute("data-panel");
+					pane.classList.add("gui-pane-side--collapsed");
+					pane.style.width = "0px";
+					anchor.dataset.collapsed = "true";
+				},
+				{ direction: "to-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			const first = sample();
+			await sleep(120);
+			const mid = sample();
+			// Freeze at the mid frame so the screenshot shows the geometry the
+			// assertions describe instead of the settled end state.
+			for (const animation of document.getAnimations()) {
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				if (pseudo && pseudo.includes("view-transition")) {
+					animation.pause();
+					animation.currentTime = 140;
+				}
+			}
+			const midPinned = groupPinned(mid);
+			return {
+				pane: {
+					top: Math.round(paneRect.top),
+					left: Math.round(paneRect.left),
+					w: Math.round(paneRect.width),
+					h: Math.round(paneRect.height),
+				},
+				surfaceBox: {
+					top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
+					left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
+					width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
+					height: document.documentElement.style.getPropertyValue("--gui-vt-surface-h"),
+				},
+				groupPinnedFirst: groupPinned(first).transform,
+				groupPinnedMid: midPinned,
+				clipDrivesMorph: mid.old.animationName === "gui-sidebar-clip-to-anchor" && mid.old.clipPath !== "none",
+				freshHidden: mid.fresh.opacity === "0",
+			};
+		},
+		expect: {
+			groupPinnedFirst: "none",
+			groupPinnedMid: { transform: "none", top: true, left: true, width: true, height: true },
+			clipDrivesMorph: true,
+			freshHidden: true,
+		},
+	},
+	"panel-expand-group-geometry": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			// A FOLDED keeper: no `--peek` (that is the floating hover card with
+			// `height: auto`), no `data-panel`, and the pane already collapsed to
+			// zero width — the exact state the fold control expands FROM.
+			await mount(
+				<div className="gui-workspace-keeper" style={{ width: 1100, height: 640 }}>
+					<div className="gui-main relative flex min-h-0 flex-1">
+						{rail(false)}
+						<div
+							className="gui-side-keeper"
+							data-docked-panel="scheduled"
+							style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
+						>
+							<SidebarToggleButton
+								collapsed={true}
+								panelId="scheduled"
+								onToggle={() => {}}
+								sessions={[{ id: "demo", label: "Demo session" }]}
+								onSelectSession={() => {}}
+								onNewSession={() => {}}
+							/>
+							<ScheduledTasksPanel width={PANE_W} collapsed={true} />
+						</div>
+						<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
+							<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
+							<div className="gui-chat-column flex-1" />
+						</div>
+					</div>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			const readGroup = () => {
+				const style = getComputedStyle(document.documentElement, "::view-transition-group(gui-sidebar-surface)");
+				return { top: style.top, left: style.left, width: style.width, height: style.height, transform: style.transform };
+			};
+			const readClip = () => {
+				const style = getComputedStyle(document.documentElement, "::view-transition-new(gui-sidebar-surface)");
+				return { animationName: style.animationName, clipPath: style.clipPath };
+			};
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					keeper.setAttribute("data-panel", "scheduled");
+					pane.classList.remove("gui-pane-side--collapsed");
+					pane.style.width = "";
+					anchor.dataset.collapsed = "false";
+				},
+				{ direction: "from-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			await sleep(120);
+			const midGroup = readGroup();
+			const midClip = readClip();
+			for (const animation of document.getAnimations()) {
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				if (pseudo && pseudo.includes("view-transition")) {
+					animation.pause();
+					animation.currentTime = 140;
+				}
+			}
+			return {
+				midGroup,
+				midTransform: midGroup.transform,
+				clipDrivesMorph: midClip.animationName === "gui-sidebar-clip-from-anchor" && midClip.clipPath !== "none",
+			};
+		},
+		expect: {
+			midTransform: "none",
+			clipDrivesMorph: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

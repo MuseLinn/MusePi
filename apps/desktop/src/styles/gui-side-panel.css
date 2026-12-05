@@ -243,6 +243,19 @@ html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side {
 	transition: none !important;
 }
 
+/* During a panel-level clip morph (fold / expand), only the panel itself owns
+ * a view-transition-name. Persistent child names (such as `bot-face-*` kept
+ * live for pin/unpin morphs) would otherwise be captured into separate
+ * top-layer `::view-transition-group(*)` layers that animate independently from
+ * the collapsed 2x2 zero-width box to the expanded card while the panel clips,
+ * floating outside the panel card. Scoped to all `.gui-pane-side` descendants
+ * so every second-tier panel (home, scheduled, capability, and plugins) shares
+ * the same contract. */
+html.gui-vt-clip-from-anchor .gui-side-keeper > .gui-pane-side *,
+html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side * {
+	view-transition-name: none !important;
+}
+
 /* ── The fold's shared element ───────────────────────────────────────────
  * The browser sizes `::view-transition-group` from the NEW state by default.
  * A fold's new state is a zero-width pane, so the group collapsed to a 2×2 box
@@ -250,23 +263,49 @@ html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side {
  * the panel shrank toward nothing at the wrong place instead of into the
  * button. Pinning the group to the rect the morph was measured against (set by
  * `morphSurfaceClip`) keeps the snapshot at its real size, so the clip inset is
- * the only thing that animates. */
+ * the only thing that animates.
+ *
+ * `transform: none !important` is load-bearing, not defensive. The browser ALSO
+ * runs its own group animation that translates the group from the old box to
+ * the new one. `animation: none` loses to it (a UA animation outranks a normal
+ * declaration, and the pinned `top`/`left` do not constrain the animated
+ * `transform`), so the group sat at the pinned rect and was then translated by
+ * the collapsed pane's own origin — measured mid-fold as
+ * `matrix(1,0,0,1,98,20)`, i.e. the panel jumping ~98px right and ~20px down.
+ * An `!important` declaration is the one thing the cascade puts ABOVE
+ * animations, so it freezes the group at the pinned box and leaves `clip-path`
+ * as the only moving part. */
 ::view-transition-group(gui-sidebar-surface) {
-	animation: none;
+	animation: none !important;
+	transform: none !important;
 	top: var(--gui-vt-surface-top, auto);
 	left: var(--gui-vt-surface-left, auto);
 	width: var(--gui-vt-surface-w, auto);
 	height: var(--gui-vt-surface-h, auto);
 }
 
+/* Keep the image-pair and snapshots from stretching/re-centering inside the
+ * pinned group: in `to-anchor` the browser's NEW snapshot is 2×2 while the
+ * group is pinned to the pre-fold box, and in `from-anchor` the OLD snapshot
+ * is 2×2. `mix-blend-mode: normal` + explicit 100% size on the active snapshot
+ * ensures the panel content stays 1:1 with the panel rect while only
+ * `clip-path` animates. */
+::view-transition-image-pair(gui-sidebar-surface) {
+	isolation: isolate;
+}
+
 html.gui-vt-clip-from-anchor::view-transition-new(gui-sidebar-surface) {
 	animation: gui-sidebar-clip-from-anchor var(--duration-one-take) var(--ease-one-take) both;
 	mix-blend-mode: normal;
+	width: 100%;
+	height: 100%;
 }
 
 html.gui-vt-clip-to-anchor::view-transition-old(gui-sidebar-surface) {
 	animation: gui-sidebar-clip-to-anchor var(--duration-one-take) var(--ease-one-take) both;
 	mix-blend-mode: normal;
+	width: 100%;
+	height: 100%;
 }
 
 html.gui-vt-clip-from-anchor::view-transition-old(gui-sidebar-surface),
