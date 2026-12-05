@@ -103,6 +103,7 @@ import { getHostService } from "../extensibility/plugins/runtime/host-services";
 import { buildSkillPromptMessage, parseSkillInvocation } from "../extensibility/skills";
 import { loadSlashCommands } from "../extensibility/slash-commands";
 import { copyLocalArtifacts, resolveLocalRoot, resolveLocalUrlToPath } from "../internal-urls/local-protocol";
+import { MemoryReviewScheduler } from "../memories/review-scheduler";
 import { resolveApprovedPlan, resolvePlanTitle } from "../plan-mode/approved-plan";
 import { listPlanFiles, readPlanFile, writePlanFile } from "../plan-mode/plan-files";
 import { getDesignSystem } from "../presets/design-systems";
@@ -1336,6 +1337,11 @@ export class DaemonServer {
 			// there is nothing to do and never blocks the turn that produced
 			// it — a summary is a derived convenience, not part of the reply.
 			void this.#refreshSummaryAfterTurn(live);
+			// Memory review: the turn may have taught the agent something, and
+			// nothing folds it in until the next startup otherwise. Coalesced per
+			// memory root and delayed until the conversation goes quiet — see
+			// `memories/review-scheduler.ts` for why both of those matter.
+			this.#scheduleMemoryReview(live);
 		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
@@ -1401,6 +1407,18 @@ export class DaemonServer {
 	#channelTyping = new Set<string>();
 	/** Directory for hot-pluggable channel plugins (game-mod style). */
 	#channelPluginDir = "";
+	/**
+	 * The after-idle memory review, one coalescing timer per workspace.
+	 *
+	 * Owned by the server rather than a session because it must outlive any one
+	 * conversation: a session that closes two seconds after its last turn would
+	 * otherwise cancel the review that turn had earned.
+	 */
+	readonly #memoryReview = new MemoryReviewScheduler({
+		onError: (key, error) => {
+			logger.warn("memory review failed", { workspace: key, error: String(error) });
+		},
+	});
 
 	/** Native typing indicator toward every peer bound to this session. */
 	#startChannelTyping(sessionId: string): void {
@@ -1587,6 +1605,39 @@ export class DaemonServer {
 	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:
 	 *  the gates inside decide whether anything is worth spending, and a failed
 	 *  pass keeps the previous cache rather than clearing it. */
+	/** Stop every pending memory review. Called on daemon shutdown. */
+	disposeMemoryReviews(): void {
+		this.#memoryReview.dispose();
+	}
+
+	/**
+	 * Arm the after-idle memory review for this session's workspace.
+	 *
+	 * Keyed by the workspace rather than the session: two conversations in one
+	 * project share a `learned.md`, so a per-session key would let two reviews
+	 * fold the same change twice.
+	 *
+	 * The review itself is `enqueueMemoryConsolidation` — the same call the
+	 * startup pass and the `/memory enqueue` command use, so a background review
+	 * and a manual one cannot disagree about what "consolidated" means.
+	 */
+	#scheduleMemoryReview(live: LiveSession): void {
+		const settings = this.#host.settings();
+		if (!settings) return;
+		// A bot's memory is its identity's; a workbench session's is its project.
+		const backend = String(settings.get("memory.backend") ?? "off");
+		if (backend === "off") return;
+		const cwd = live.cwd;
+		this.#memoryReview.schedule({
+			key: cwd,
+			run: async () => {
+				const { enqueueMemoryConsolidation } = await import("../memories");
+				const { getAgentDir } = await import("@musepi/pi-utils");
+				enqueueMemoryConsolidation(getAgentDir(), cwd);
+			},
+		});
+	}
+
 	async #refreshSummaryAfterTurn(live: LiveSession): Promise<void> {
 		const agent = live.agentSession;
 		const result = await generateAndStore(
@@ -7503,6 +7554,10 @@ export async function startDaemon(
 			if (artifacts) await artifacts.close();
 			unsubscribePause();
 			for (const socket of sockets) socket.destroy();
+			// Drop pending memory reviews before the host goes away: a timer that
+			// fires against a disposed host would run a consolidation on a torn-down
+			// agent for no reason.
+			server.disposeMemoryReviews();
 			await server.disposeHostContext();
 			host.dispose();
 			AsyncJobManager.setLedger(null);

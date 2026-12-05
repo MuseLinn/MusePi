@@ -175,6 +175,25 @@ export type SessionStreamEvent =
 	| { kind: "global-pause-state"; seq: number; payload: { paused: boolean; pausedAt: number | null } }
 	| { kind: "stream-end"; seq: number; payload: { reason: string } }
 	| { kind: "recap"; seq: number; payload: { text: string; at: number } }
+	/**
+	 * The memory system wrote something, so a surface can show it for a moment.
+	 *
+	 * Not a transcript entry and not journaled (`seq: 0`, like recap): the write
+	 * already lands in the memory files, and this envelope exists only to let the
+	 * interface say "it remembered something". A client that misses it loses a
+	 * glance, not a fact.
+	 */
+	| {
+			kind: "memory-activity";
+			seq: number;
+			payload: {
+				kind: "learned" | "noted" | "consolidated" | "cleared";
+				backend: string;
+				scope: "project" | "thread" | "global";
+				count?: number;
+				at: number;
+			};
+	  }
 	// Session title changed (auto-generated after the first user message, or
 	// a replan refresh) — the GUI refreshes its session tree label on this.
 	| { kind: "title"; seq: number; payload: { title: string | null } }

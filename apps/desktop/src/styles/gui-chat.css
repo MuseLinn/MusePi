@@ -7452,6 +7452,133 @@ body.gui-resizing .gui-pane-right {
 .gui-agent-island[data-agent-status="waiting"] .gui-agent-island-status {
 	color: var(--color-warning);
 }
+
+/* ── Live-status stretch (the "dynamic island" move) ────────────────────
+ * While a notice is up the island leaves its two-line resting shape and
+ * stretches WIDE: one row, the face and the name on the left, the notice to the
+ * right of a hairline, exactly the shape a phone's dynamic island takes when it
+ * has something to say. It then shrinks back to the stacked pill.
+ *
+ * Why width and not height: the island sits in a 52px band the transcript
+ * reserves for it. Growing taller would push content or be clipped; growing
+ * wider has room (the band spans the column) and reads as the same object
+ * getting more to say.
+ *
+ * The transition is on `max-width` plus a container query-free content swap.
+ * `max-width` rather than `width: auto` because an auto width cannot animate —
+ * the pill would snap to the new size in one frame, which is the "it just
+ * jumps" version of this effect. */
+.gui-agent-island {
+	/* One duration/easing for the stretch, the copy's reflow and the go-arrow's
+	 * fade: three properties that must arrive together or the shape looks like
+	 * it is fighting itself. */
+	--gui-island-stretch-ms: 260ms;
+	--gui-island-stretch-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	transition:
+		max-width var(--gui-island-stretch-ms) var(--gui-island-stretch-ease),
+		background-color 200ms linear,
+		border-color 200ms linear;
+}
+/* The notice is wider than the state line it replaces, so the pill needs a
+ * larger ceiling while it is up. `min(92%, 520px)` keeps it inside the column
+ * on a narrow window instead of pushing past the pane. */
+.gui-agent-island[data-notice] {
+	max-width: min(92%, 520px);
+	max-height: 40px;
+	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--glass-hairline));
+	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
+}
+/* Flattening to one row: the copy column must stop stacking so the name and the
+ * notice share a baseline. The name gives up its truncation budget first —
+ * the notice is the transient content, the name is always available on hover
+ * and in the panel. */
+.gui-agent-island[data-notice] .gui-agent-island-copy {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+}
+.gui-agent-island[data-notice] .gui-agent-island-line {
+	min-width: 0;
+}
+.gui-agent-island[data-notice] .gui-agent-island-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The role tag gives up its space first: the notice is the transient content,
+ * and the name beside it still identifies the bot. The class is
+ * `gui-agent-role-tag` (shared with the Agent tab's head), not an
+ * island-scoped name — an earlier version of this rule used the wrong one and
+ * silently matched nothing. */
+.gui-agent-island[data-notice] .gui-agent-role-tag {
+	display: none;
+}
+/* The meta slot turns into the notice's own row-on-the-right. */
+.gui-agent-island[data-notice] .gui-agent-island-meta {
+	flex: none;
+	font-size: 11.5px;
+	line-height: 1;
+	color: var(--color-text-muted);
+}
+/* A vertical hairline where the notice begins — the same separator the meta row
+ * uses, turned upright so it reads as "and also this". */
+.gui-agent-island[data-notice] .gui-agent-island-meta::before {
+	content: "";
+	flex: none;
+	width: 1px;
+	height: 11px;
+	background: var(--border);
+}
+
+.gui-agent-island-notice {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: var(--color-text-muted);
+	animation: gui-island-notice-in 200ms var(--gui-island-stretch-ease) both;
+}
+.gui-agent-island-notice-icon {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--color-accent);
+}
+.gui-agent-island-notice-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* An error notice reads as a problem without needing a second label. */
+.gui-agent-island-notice[data-kind="error"] .gui-agent-island-notice-icon {
+	color: var(--color-danger);
+}
+@keyframes gui-island-notice-in {
+	from {
+		opacity: 0;
+		transform: translateY(2px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+/* Motion off, and reduced motion: the island still changes shape (it has to —
+ * the notice must be readable) but it does so at once and without the slide. */
+.gui-motion-off .gui-agent-island,
+.gui-motion-off .gui-agent-island-notice {
+	transition: none;
+	animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-agent-island {
+		transition: none;
+	}
+	.gui-agent-island-notice {
+		animation: none;
+	}
+}
+
 /* The sides of the head row (Chat|Canvas, parent-back, tree, info) need the
  * middle band before the pill can show its text; below that it degrades to
  * orb + role + state rather than colliding with them. The role tag stays: it

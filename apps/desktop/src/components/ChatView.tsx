@@ -77,6 +77,7 @@ import { containingBlockOrigin } from "../lib/containing-block-origin";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import { useChatHighlight } from "../lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
+import { useIslandNotice } from "../lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import { dispatchNotification } from "../lib/notify";
@@ -1516,6 +1517,40 @@ export function ChatView({
 	 * avatar inside it. */
 	const agentIslandRef = useRef<HTMLButtonElement | null>(null);
 	const agentIslandAvatarRef = useRef<HTMLSpanElement | null>(null);
+	/* Brief notices that stretch the island wide for a moment — a memory write
+	 * landing is the first one. The hook owns the timer so this component only
+	 * has to say "this just happened". */
+	const { notice: islandNotice, post: postIslandNotice } = useIslandNotice();
+	/* A memory write lands as an event, not a transcript row: the island says so
+	 * for a couple of seconds and then goes back to its resting shape. Driven off
+	 * the store's monotonic seq so the same write is never announced twice, and a
+	 * remount still shows the latest one. */
+	const memoryActivity = snap?.memoryActivity;
+	const memoryActivitySeq = useRef<number | null>(null);
+	useEffect(() => {
+		if (!memoryActivity) return;
+		if (memoryActivitySeq.current === memoryActivity.seq) return;
+		memoryActivitySeq.current = memoryActivity.seq;
+		// Only the labels the notice can actually say. `consolidated` covers a
+		// background pass over unknown entries, so it does not carry a count.
+		const label =
+			memoryActivity.kind === "noted"
+				? t("agents.islandNoticeNoted")
+				: memoryActivity.kind === "consolidated"
+					? t("agents.islandNoticeConsolidated")
+					: memoryActivity.kind === "cleared"
+						? t("agents.islandNoticeCleared")
+						: t("agents.islandNoticeLearned");
+		postIslandNotice({
+			kind: "memory",
+			text: label,
+			title: t("agents.islandNoticeMemoryTitle", {
+				backend: memoryActivity.backend,
+				scope: memoryActivity.scope,
+				count: memoryActivity.count ?? 0,
+			}),
+		});
+	}, [memoryActivity, postIslandNotice]);
 	const toggleAgentInfo = useCallback((): void => {
 		const sessionId = store?.sessionId;
 		if (!sessionId) return;
@@ -3979,6 +4014,7 @@ export function ChatView({
 														snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
 													}
 													data-agent-role={agentRole.id}
+													data-notice={islandNotice ? islandNotice.kind : undefined}
 													aria-expanded={agentInfoExpanded}
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
@@ -4040,14 +4076,46 @@ export function ChatView({
 															)}
 														</span>
 														<span className="gui-agent-island-meta">
-															<span className="gui-agent-island-dot" aria-hidden="true" />
-															<span className="gui-agent-island-status">
-																{agentIdentity.status.label}
-															</span>
-															{agentLastActivity && (
+															{/* A notice REPLACES the state line rather than joining it.
+															 * The island is 40px tall inside a 52px band; a third
+															 * element would either wrap or eat the name's width.
+															 * The notice is also the more urgent of the two — it
+															 * is news, while the state is always there. */}
+															{islandNotice ? (
+																<span
+																	className="gui-agent-island-notice"
+																	data-kind={islandNotice.kind}
+																	title={islandNotice.title ?? islandNotice.text}
+																>
+																	<Icon
+																		name={
+																			islandNotice.kind === "memory"
+																				? "database-2"
+																				: islandNotice.kind === "error"
+																					? "alert"
+																					: "check"
+																		}
+																		className="gui-agent-island-notice-icon"
+																		aria-hidden="true"
+																	/>
+																	<span className="gui-agent-island-notice-text">
+																		{islandNotice.text}
+																	</span>
+																</span>
+															) : (
 																<>
-																	<span className="gui-agent-island-sep" aria-hidden="true" />
-																	<span className="gui-agent-island-time">{agentLastActivity}</span>
+																	<span className="gui-agent-island-dot" aria-hidden="true" />
+																	<span className="gui-agent-island-status">
+																		{agentIdentity.status.label}
+																	</span>
+																	{agentLastActivity && (
+																		<>
+																			<span className="gui-agent-island-sep" aria-hidden="true" />
+																			<span className="gui-agent-island-time">
+																				{agentLastActivity}
+																			</span>
+																		</>
+																	)}
 																</>
 															)}
 														</span>

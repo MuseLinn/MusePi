@@ -15,6 +15,7 @@ import {
 	saveLearnedLesson,
 	startMemoryStartupTask,
 } from "../memories";
+import { reportMemoryActivity } from "./activity";
 import { memoryDirectoryFor } from "./memory-directory";
 import type { MemoryBackend } from "./types";
 
@@ -237,7 +238,19 @@ export const musememBackend: MemoryBackend = {
 				return { backend: "musemem", stored: 0, message: "This conversation has no file to keep notes beside." };
 			}
 			const written = await appendThreadNote(context.agentDir, context.cwd, sessionFile, input);
-			if (written.stored > 0) clearMemoryToolDeveloperInstructionsCache(context.session);
+			if (written.stored > 0) {
+				clearMemoryToolDeveloperInstructionsCache(context.session);
+				// Reported after the write succeeded, never before: a surface that
+				// announced a memory update for a write that then failed would be
+				// telling the person something untrue.
+				reportMemoryActivity({
+					kind: "noted",
+					backend: "musemem",
+					scope: "thread",
+					count: written.stored,
+					...(context.session ? { sessionId: context.session.sessionId } : {}),
+				});
+			}
 			return { backend: "musemem", ...written };
 		}
 		const result = await saveLearnedLesson(context.agentDir, context.cwd, input);
@@ -245,6 +258,15 @@ export const musememBackend: MemoryBackend = {
 		// snapshot so the next prompt rebuild carries the new lesson instead of
 		// the frozen one.
 		clearMemoryToolDeveloperInstructionsCache(context.session);
+		if (result.stored > 0) {
+			reportMemoryActivity({
+				kind: "learned",
+				backend: "musemem",
+				scope: input.scope === "global" ? "global" : "project",
+				count: result.stored,
+				...(context.session ? { sessionId: context.session.sessionId } : {}),
+			});
+		}
 		return result;
 	},
 	workspaceDir(agentDir, cwd) {

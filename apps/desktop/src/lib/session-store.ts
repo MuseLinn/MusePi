@@ -107,6 +107,17 @@ export interface GuiSessionState {
 	projections: ReadonlyMap<string, unknown>;
 	/** Latest idle recap (TUI parity) — cleared on any new wire activity. */
 	recap: { text: string; at: number } | null;
+	/** Newest memory write this session reported, for the island's brief notice.
+	 *  Not cleared on read: the notice's own hook owns the display window, so
+	 *  this is transport that a remounting consumer can still pick up. */
+	memoryActivity: {
+		seq: number;
+		kind: string;
+		backend: string;
+		scope: string;
+		count?: number;
+		at: number;
+	} | null;
 	/** Frozen per-round totals (final assistant msg ts → ms) — each completed
 	 *  round's "已工作 X 秒" stays under its final message. */
 	roundDurations: ReadonlyMap<number, number>;
@@ -259,6 +270,19 @@ export class GuiSessionStore {
 	 *  resume and one change list per committed event afterwards. */
 	#projections = new Map<string, unknown>();
 	#recap: { text: string; at: number } | null = null;
+	/**
+	 * The newest memory write this session reported.
+	 *
+	 * Kept with a monotonic sequence rather than cleared on read: the island's
+	 * notice hook already owns the display window, so this is only the transport.
+	 * A consumer that was not mounted when it arrived still sees the latest one
+	 * on subscribe, which is what makes a notice survive a panel remount.
+	 */
+	#memoryActivity: { seq: number; kind: string; backend: string; scope: string; count?: number; at: number } | null =
+		null;
+	/** Bumped per memory activity so a repeat of the same text is still a new
+	 *  event to a consumer that keys on identity. */
+	#memoryActivitySeq = 0;
 	#roundDurations: Map<number, number>;
 	#listeners = new Set<() => void>();
 	/** 乐观回显:发送瞬间本地插入的用户消息(TUI startPendingSubmission
@@ -881,6 +905,7 @@ export class GuiSessionStore {
 			approvals: [...this.#approvals.values()],
 			projections: this.#projections,
 			recap: this.#recap,
+			memoryActivity: this.#memoryActivity,
 			roundDurations: this.#roundDurations,
 			structureRev: snap.structureRev,
 		};
@@ -914,6 +939,7 @@ export class GuiSessionStore {
 			event.kind === "approval-request-end" ||
 			event.kind === "ask-request-end" ||
 			event.kind === "recap" ||
+			event.kind === "memory-activity" ||
 			event.kind === "projection"
 		) {
 			if (this.#applyNow(event)) this.#commit();
@@ -1273,6 +1299,28 @@ export class GuiSessionStore {
 			const p = event.payload as { text?: unknown; at?: unknown };
 			if (typeof p?.text !== "string") return false;
 			this.#recap = { text: p.text, at: typeof p.at === "number" ? p.at : Date.now() };
+			return true;
+		}
+		// A memory write landed somewhere in this session. Not a transcript row —
+		// the island shows it for a couple of seconds and forgets it, so it rides
+		// its own field instead of becoming an entry nobody can edit.
+		if (event.kind === "memory-activity") {
+			const p = event.payload as {
+				kind?: unknown;
+				backend?: unknown;
+				scope?: unknown;
+				count?: unknown;
+				at?: unknown;
+			};
+			if (typeof p?.kind !== "string" || typeof p.backend !== "string" || typeof p.scope !== "string") return false;
+			this.#memoryActivity = {
+				seq: ++this.#memoryActivitySeq,
+				kind: p.kind,
+				backend: p.backend,
+				scope: p.scope,
+				...(typeof p.count === "number" ? { count: p.count } : {}),
+				at: typeof p.at === "number" ? p.at : Date.now(),
+			};
 			return true;
 		}
 		const payload = event.payload as AgentEvent | undefined;
