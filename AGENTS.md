@@ -25,7 +25,7 @@ This file is the always-loaded hot path: execution boundaries, repository routin
 | `packages/tui` | Terminal UI and differential rendering |
 | `packages/wire`, `packages/collab-proto` | Persisted/wire and GUI/daemon contracts |
 | `packages/utils`, `packages/natives`, `crates/pi-natives` | Shared utilities and native operations |
-| `apps/mobile`, `apps/harmony` | Capacitor app from `packages/client-core`; HarmonyOS is native ArkTS, not a WebView shell |
+| `apps/mobile`, `apps/harmony` | Capacitor app from `packages/client-core`; HarmonyOS is an ArkTS shell hosting the same mobile bundle in a `Web` component, with native pages for settings |
 | `tools/metaharness`, `tools/typescript-edit-benchmark` | Developer tooling and benchmarks; never shipped |
 
 Layout: `apps/` holds deployable surfaces, `packages/` holds reusable libraries, `tools/` holds developer tooling. Package names stay `@musepi/*` wherever a package lives, so a directory move never changes an import.
