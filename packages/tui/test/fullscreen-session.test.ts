@@ -272,6 +272,86 @@ describe("pinned composer", () => {
 	});
 });
 
+describe("alternate-buffer ownership", () => {
+	test("a fullscreen overlay borrows and returns the buffer when the session is inline", async () => {
+		const terminal = new RecordingTerminal();
+		const tui = makeTui(terminal);
+		tui.addChild(new TallRoot(30));
+		tui.requestRender(true);
+		await Bun.sleep(20);
+		terminal.drain();
+
+		const handle = tui.showOverlay(new PinnedTail("panel"), {
+			width: "100%",
+			margin: 0,
+			fullscreen: true,
+		});
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		const opened = terminal.drain();
+		expect((opened.match(/\x1b\[\?1049h/g) ?? []).length).toBe(1);
+		expect((opened.match(/\x1b\[\?1049l/g) ?? []).length).toBe(0);
+
+		handle.hide();
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		const closed = terminal.drain();
+		expect((closed.match(/\x1b\[\?1049l/g) ?? []).length).toBe(1);
+	});
+
+	test("enabling the session while an overlay holds the buffer does not re-enter it", async () => {
+		// The settings panel is itself a fullscreen overlay, so the switch is
+		// always flipped while someone else owns the buffer. Entering it twice
+		// would make the overlay's close restore a screen the session is painting
+		// on — the bug where the mode only took effect after a restart.
+		const terminal = new RecordingTerminal();
+		const tui = makeTui(terminal);
+		tui.addChild(new TallRoot(30));
+		tui.requestRender(true);
+		await Bun.sleep(20);
+
+		const handle = tui.showOverlay(new PinnedTail("panel"), {
+			width: "100%",
+			margin: 0,
+			fullscreen: true,
+		});
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		terminal.drain();
+
+		tui.setFullscreenSession(true);
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		expect((terminal.drain().match(/\x1b\[\?1049h/g) ?? []).length).toBe(0);
+
+		// Closing the panel hands the buffer to the session instead of exiting it.
+		handle.hide();
+		tui.requestRender(true);
+		await Bun.sleep(40);
+		const afterClose = terminal.drain();
+		expect((afterClose.match(/\x1b\[\?1049l/g) ?? []).length).toBe(0);
+		expect(tui.getFullscreenSession()).toBe(true);
+
+		// The session is still painting the whole screen afterwards.
+		expect(afterClose.split("\r\n").length).toBeGreaterThanOrEqual(terminal.rows);
+	});
+
+	test("turning the session off returns the buffer", async () => {
+		const terminal = new RecordingTerminal();
+		const tui = makeTui(terminal);
+		tui.addChild(new TallRoot(30));
+		tui.setFullscreenSession(true);
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		terminal.drain();
+
+		tui.setFullscreenSession(false);
+		tui.requestRender(true);
+		await Bun.sleep(30);
+		expect((terminal.drain().match(/\x1b\[\?1049l/g) ?? []).length).toBe(1);
+	});
+});
+
 describe("ScrollView remains the inline-scroll primitive", () => {
 	test("scrolls inside its own viewport without the TUI's session flags", () => {
 		const view = new ScrollView(["a", "b", "c", "d", "e"], { height: 2 });

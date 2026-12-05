@@ -1165,6 +1165,9 @@ export function findCommittedPrefixResync(
 /**
  * TUI - Main class for managing terminal UI with differential rendering
  */
+/** Which surface owns the terminal's alternate buffer this frame. */
+type AltMode = "none" | "overlay" | "session";
+
 export class TUI extends Container {
 	terminal: Terminal;
 	#previousFrameLength = 0;
@@ -3471,89 +3474,80 @@ export class TUI extends Container {
 		const componentScopedOnly = this.#pendingRenderComponentsOnly;
 		this.#pendingRenderComponentsOnly = false;
 
-		// Fullscreen session mode owns the alternate buffer for the process
-		// lifetime. Entering or leaving it is independent of the overlay borrow
-		// below: a fullscreen overlay on top of a fullscreen session is the same
-		// buffer, and the overlay compositing already handles the topmost surface.
-		if (this.#fullscreenSession !== this.#sessionAltActive) {
-			if (this.#fullscreenSession) {
-				this.terminal.write(`\x1b[?1049h${this.#keyboardEnhancementEnter()}${MOUSE_TRACKING_ON}`);
-				setAltScreenActive(true);
-				this.#sessionAltActive = true;
-				this.#sessionAltPreviousLines = [];
-				this.#forgetHardwareCursorState();
-			} else {
-				this.terminal.write(`${MOUSE_TRACKING_OFF}${this.#keyboardEnhancementExit()}\x1b[?1049l`);
-				setAltScreenActive(false);
-				this.#sessionAltActive = false;
-				this.#sessionAltPreviousLines = [];
-				this.#forgetHardwareCursorState();
-				// The normal screen was restored underneath us by the terminal; the
-				// inline accounting no longer describes what is visible, so the next
-				// frame must repaint from scratch rather than diff.
-				this.#forceViewportRepaintOnNextRender = true;
-				this.#resizeEventPending = true;
-			}
-		}
-
-		// Fullscreen alt-screen short-circuit. While the topmost visible overlay
-		// requests it, borrow the terminal's alternate buffer and paint only the
-		// modal there; the normal screen and all accounting stay untouched.
-		let deferredAltExit = this.#pendingAltExit;
+		// Alternate-buffer arbitration. Two surfaces want this buffer — a
+		// fullscreen overlay's borrow and the fullscreen session — and the
+		// terminal must see exactly one 1049 cycle at a time. Treating them as
+		// independent state machines double-enters when a setting flips while an
+		// overlay already holds the buffer (settings panel → toggle → close), and
+		// the overlay's exit then restores a screen the session still paints on.
+		// So: one decision per frame, and a switch between the two paint modes
+		// writes nothing — only entering or leaving the buffer does.
 		const topOverlay = this.#getTopmostVisibleOverlay();
-		const wantAlt = topOverlay?.options?.fullscreen === true;
-		// A fullscreen session already holds the alternate buffer. Re-entering it
-		// for an overlay would nest two 1049 cycles and the second exit would
-		// restore a buffer the session is still painting on.
-		const wantMouseTracking = (wantAlt || this.#sessionAltActive) && topOverlay?.options?.mouseTracking !== false;
-		if (wantAlt && !this.#altActive && !this.#sessionAltActive) {
-			// Enhanced keyboard modes can be buffer-local: re-push the active
-			// modified-key reporting sequence on the freshly entered alternate
-			// screen, or Esc/modified keys revert to legacy encoding inside
-			// fullscreen overlays (Ghostty/kitty/iTerm2).
-			const mouseEnter = wantMouseTracking ? MOUSE_TRACKING_ON : "";
-			this.terminal.write(`\x1b[?1049h${this.#keyboardEnhancementEnter()}${mouseEnter}`);
-			setAltScreenActive(true);
-			this.terminal.hideCursor();
-			this.#forgetHardwareCursorState();
-			this.#recordHardwareCursorHidden();
-			this.#altActive = true;
-			this.#altMouseTrackingActive = wantMouseTracking;
-			this.#altPreviousLines = [];
-			this.#altEnterWidth = width;
-			this.#altEnterHeight = height;
-			this.#altWidthEpochBoundary = this.captureNativeScrollbackWidthEpoch();
-		} else if (!wantAlt && this.#altActive) {
-			const mouseExit = this.#altMouseTrackingActive ? MOUSE_TRACKING_OFF : "";
-			const enhancementExit = this.#keyboardEnhancementExit();
-			const exitSequence = `${mouseExit}${enhancementExit}\x1b[?1049l`;
-			// Session replacement can finish while a fullscreen selector is still
-			// covering the old normal buffer. Keep the overlay visible until the
-			// replacement is ready, then fuse the buffer restore into that full paint;
-			// a standalone exit exposes the stale session for one terminal frame.
-			if (this.#clearScrollbackOnNextRender) {
-				this.#pendingAltExit = exitSequence;
-				deferredAltExit = exitSequence;
-			} else this.terminal.write(exitSequence);
-			setAltScreenActive(false);
-			this.#forgetHardwareCursorState();
-			this.#altActive = false;
-			this.#altMouseTrackingActive = false;
-			this.#altPreviousLines = [];
-			this.#altWidthEpochBoundary = undefined;
-			// A resize while on the alt buffer reflowed the terminal's saved
-			// normal screen; it no longer matches our accounting, so force the
-			// geometry rebuild path instead of a stale diff. A pure height change
-			// across the alt-buffer boundary (width unchanged) is the signature of
-			// a terminal that re-reports its size whenever the alternate screen
-			// toggles — the Warp-class quirk. Latch the in-place resize path so
-			// this exit and the revert SIGWINCH repaint without an ED3 scrollback
-			// rewrap instead of flashing a destructive full paint (#6511).
-			if (width !== this.#altEnterWidth || height !== this.#altEnterHeight) {
-				this.#resizeEventPending = true;
-				if (width === this.#altEnterWidth) this.#altToggleResizesInPlace = true;
+		const overlayWantsAlt = topOverlay?.options?.fullscreen === true;
+		const nextAltMode: AltMode = overlayWantsAlt ? "overlay" : this.#fullscreenSession ? "session" : "none";
+		const currentAltMode: AltMode = this.#altActive ? "overlay" : this.#sessionAltActive ? "session" : "none";
+		let deferredAltExit = this.#pendingAltExit;
+		const wantMouseTracking = nextAltMode !== "none" && topOverlay?.options?.mouseTracking !== false;
+
+		if (nextAltMode !== currentAltMode) {
+			if (currentAltMode === "none") {
+				// Entering the buffer: enhanced keyboard modes can be buffer-local,
+				// so re-push the active modified-key reporting on the freshly
+				// entered alternate screen, or Esc/modified keys revert to legacy
+				// encoding inside it (Ghostty/kitty/iTerm2).
+				const mouseEnter = wantMouseTracking ? MOUSE_TRACKING_ON : "";
+				this.terminal.write(`\x1b[?1049h${this.#keyboardEnhancementEnter()}${mouseEnter}`);
+				setAltScreenActive(true);
+				this.terminal.hideCursor();
+				this.#forgetHardwareCursorState();
+				this.#recordHardwareCursorHidden();
+			} else if (nextAltMode === "none") {
+				const mouseExit = this.#altMouseTrackingActive || this.#sessionAltActive ? MOUSE_TRACKING_OFF : "";
+				const exitSequence = `${mouseExit}${this.#keyboardEnhancementExit()}\x1b[?1049l`;
+				// Session replacement can finish while a fullscreen selector is still
+				// covering the old normal buffer. Keep it visible until the
+				// replacement is ready, then fuse the buffer restore into that full
+				// paint; a standalone exit exposes the stale session for one frame.
+				if (this.#altActive && this.#clearScrollbackOnNextRender) {
+					this.#pendingAltExit = exitSequence;
+					deferredAltExit = exitSequence;
+				} else this.terminal.write(exitSequence);
+				setAltScreenActive(false);
+				this.#forgetHardwareCursorState();
+				// A resize while on the alt buffer reflowed the terminal's saved
+				// normal screen; it no longer matches our accounting, so force the
+				// geometry rebuild path instead of a stale diff. A pure height change
+				// across the alt-buffer boundary (width unchanged) is the signature of
+				// a terminal that re-reports its size whenever the alternate screen
+				// toggles — the Warp-class quirk. Latch the in-place resize path so
+				// this exit and the revert SIGWINCH repaint without an ED3 scrollback
+				// rewrap instead of flashing a destructive full paint (#6511).
+				if (width !== this.#altEnterWidth || height !== this.#altEnterHeight) {
+					this.#resizeEventPending = true;
+					if (width === this.#altEnterWidth) this.#altToggleResizesInPlace = true;
+				}
+				if (this.#altActive) this.#altWidthEpochBoundary = undefined;
+			} else {
+				// Switching between the two paint modes on the buffer we already hold:
+				// no terminal byte, just a different surface and a fresh repaint cache.
+				this.#forgetHardwareCursorState();
 			}
-		} else if (!this.#sessionAltActive && wantMouseTracking !== this.#altMouseTrackingActive) {
+
+			this.#altActive = nextAltMode === "overlay";
+			this.#sessionAltActive = nextAltMode === "session";
+			this.#altPreviousLines = [];
+			this.#sessionAltPreviousLines = [];
+			this.#altMouseTrackingActive = wantMouseTracking;
+			if (nextAltMode === "overlay" && currentAltMode === "none") {
+				this.#altEnterWidth = width;
+				this.#altEnterHeight = height;
+				this.#altWidthEpochBoundary = this.captureNativeScrollbackWidthEpoch();
+			}
+			// A fresh buffer holds nothing, and a buffer we just released put the
+			// terminal back on a normal screen our accounting never painted. Both
+			// need the next frame to compose from scratch rather than diff.
+			this.#forceViewportRepaintOnNextRender = true;
+		} else if (nextAltMode !== "none" && wantMouseTracking !== this.#altMouseTrackingActive) {
 			this.terminal.write(wantMouseTracking ? MOUSE_TRACKING_ON : MOUSE_TRACKING_OFF);
 			this.#altMouseTrackingActive = wantMouseTracking;
 		}
@@ -3568,13 +3562,9 @@ export class TUI extends Container {
 		// shares the alternate buffer with the overlay borrow above but not its
 		// lifecycle: this one is a user setting, so it is restored on every frame
 		// until the setting flips back.
-		if (this.#fullscreenSession) {
+		if (this.#sessionAltActive) {
 			this.#componentRenderTargets.clear();
-			// A fullscreen overlay on top of the session paints alone (the modal
-			// covers the whole buffer); anything else composites over the session
-			// frame so transient dialogs stay inline inside the fullscreen view.
-			if (topOverlay?.options?.fullscreen === true) this.#renderAltFrame(width, height);
-			else this.#renderSessionAltFrame(width, height);
+			this.#renderSessionAltFrame(width, height);
 			return;
 		}
 

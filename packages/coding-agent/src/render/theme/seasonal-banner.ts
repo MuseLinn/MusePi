@@ -8,7 +8,7 @@
  * color, so a wide palette stays legible in a terminal that reports 256 colors.
  */
 import type { Component } from "@musepi/pi-tui";
-import { TERMINAL, truncateToWidth, visibleWidth } from "@musepi/pi-tui";
+import { padding, TERMINAL, truncateToWidth, visibleWidth } from "@musepi/pi-tui";
 import { t } from "../../i18n/index.js";
 import { colorToAnsi } from "./color";
 import type { ColorMode } from "./schema";
@@ -113,9 +113,15 @@ export class SeasonalBannerComponent implements Component {
 		const sceneWidth = sceneCellWidth(this.options.scene);
 		const lines: string[] = [];
 		// Art needs its full cell width to read as a scene; below that, the
-		// tagline alone is the honest rendering.
+		// tagline alone is the honest rendering. On a wider terminal the art is
+		// centered like the welcome box below it — left-aligned, a fixed-width
+		// block reads as a fragment glued to the transcript edge instead of a
+		// title card.
 		if (termWidth >= sceneWidth) {
-			lines.push(...renderSceneRows(this.options.scene, sceneWidth));
+			const gutter = Math.max(0, Math.floor((termWidth - sceneWidth) / 2));
+			for (const row of renderSceneRows(this.options.scene, sceneWidth)) {
+				lines.push(gutter > 0 ? `${padding(gutter)}${row}` : row);
+			}
 		}
 		lines.push(...this.#tagline(termWidth));
 		return lines;

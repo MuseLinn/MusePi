@@ -1,6 +1,7 @@
 import type { Settings } from "../../config/settings";
 import { CURRENT_SETUP_VERSION } from "../setup-version";
 import type { InteractiveModeContext } from "../types";
+import { displayModeSetupScene } from "./scenes/display-mode";
 import { glyphSetupScene } from "./scenes/glyph";
 import { languageSetupScene } from "./scenes/language";
 import { modelSetupScene } from "./scenes/model";
@@ -18,6 +19,7 @@ export const ALL_SCENES = [
 	providersSetupScene,
 	modelSetupScene,
 	glyphSetupScene,
+	displayModeSetupScene,
 	themeSetupScene,
 ] as const satisfies readonly SetupScene[];
 

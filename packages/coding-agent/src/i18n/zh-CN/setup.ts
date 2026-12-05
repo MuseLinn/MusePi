@@ -50,6 +50,14 @@ export const setup = {
 
 	// ── Setup wizard ───────────────────────────────────────
 	"setup.chooseGlyphMode": "选择字形模式",
+	"setup.chooseDisplayMode": "选择显示模式",
+	"setup.displayModeExplain": "全屏模式把输入框钉在底部，用 PgUp/PgDn 或滚轮在应用内滚动对话——和 vim/less 一个套路。",
+	"setup.displayFullscreen": "全屏",
+	"setup.displayFullscreenDesc": "对话在应用内滚动，输入框始终看得见（推荐）。",
+	"setup.displayInline": "内联",
+	"setup.displayInlineDesc": "直接写进终端历史，用终端自带的滚动条翻。",
+	"setup.escKeepsCurrent": "按 Esc 保留当前设置，以后可在 /settings 里改。",
+	"setup.pickHowSessionScrolls": "选择会话怎么滚动，立即生效。",
 	"setup.pickRowRendersCleanly": "选择在终端中清晰显示的行。",
 	"setup.rowShowsBoxes.info": "如果某行显示方框、乱码或对齐错误的图标，请选另一行。",
 	"setup.setUpYourProviders": "设置您的提供商",

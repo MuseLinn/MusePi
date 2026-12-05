@@ -157,6 +157,18 @@ dialog stays inline inside the fullscreen view. The two modes never nest 1049
 cycles: the overlay entry guard skips when `#sessionAltActive` is set, and the
 session's own switch writes its `1049h/l` pair independently.
 
+**Ownership is one arbitration, not two state machines.** `#doRender` resolves a
+single `AltMode` per frame (`overlay` wins, then `session`, else `none`) and
+compares it with the mode currently held. Only *entering or leaving* the buffer
+writes `1049h`/`1049l`; switching between the two paint modes on a buffer
+already held writes nothing and just clears the repaint caches. This matters
+because the settings panel is itself a fullscreen overlay: flipping
+`tui.fullscreen` always happens while something else owns the buffer. Treating
+the two as independent caused the toggle to enter twice (overlay borrow, then a
+bare session `1049h`), and the overlay's close then emitted `1049l` — restoring
+the normal screen the session was painting on, which is why the mode only
+appeared to work after a restart.
+
 Scrolling is app-owned because the terminal has no history to scroll. The frame
 is composed exactly as inline, then the window is taken from
 `frameLength - height - scrollBack` and padded to the full height; `scrollBack`

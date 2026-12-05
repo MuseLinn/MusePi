@@ -75,4 +75,23 @@ describe("SeasonalBannerComponent", () => {
 		const banner = new SeasonalBannerComponent({ scene: "moonrise", taglineKey: "seasonal.tagline.moonrise" });
 		expect(banner.isTranscriptBlockFinalized()).toBe(true);
 	});
+
+	test("centers the art on a wide terminal instead of gluing it left", () => {
+		const banner = new SeasonalBannerComponent({ scene: "first-snow", taglineKey: "seasonal.tagline.firstSnow" });
+		const artWidth = sceneCellWidth("first-snow");
+		const termWidth = artWidth + 40;
+		const lines = banner.render(termWidth);
+		const rows = lines.slice(0, sceneCellHeight("first-snow"));
+		const expectedGutter = Math.floor((termWidth - artWidth) / 2);
+		// Leading blanks per row: the gutter, and no trailing pad that would make
+		// the block look ragged.
+		for (const row of rows) expect(row.length - row.trimStart().length).toBe(expectedGutter);
+	});
+
+	test("does not indent when the terminal is exactly the art width", () => {
+		const artWidth = sceneCellWidth("fireside");
+		const banner = new SeasonalBannerComponent({ scene: "fireside", taglineKey: "seasonal.tagline.fireside" });
+		const firstArtRow = banner.render(artWidth)[0]!;
+		expect(firstArtRow.length - firstArtRow.trimStart().length).toBe(0);
+	});
 });
