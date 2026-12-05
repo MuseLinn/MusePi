@@ -5,7 +5,15 @@ import * as path from "node:path";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import { type ApiKey, completeSimple, Effort, type Model } from "@musepi/pi-ai";
 import { clampThinkingLevelForModel } from "@musepi/pi-catalog/model-thinking";
-import { getAgentDbPath, getMemoriesDir, isEnoent, logger, parseJsonlLenient, prompt } from "@musepi/pi-utils";
+import {
+	getAgentDbPath,
+	getMemoriesDir,
+	isEnoent,
+	logger,
+	parseJsonlLenient,
+	prompt,
+	writeFileAtomic,
+} from "@musepi/pi-utils";
 
 import type { ModelRegistry } from "../config/model-registry";
 import { getModelMatchPreferences, resolveModelRoleValue } from "../config/model-resolver";
@@ -17,6 +25,7 @@ import readPathTemplate from "../prompts/memories/read-path.md" with { type: "te
 import stageOneInputTemplate from "../prompts/memories/stage_one_input.md" with { type: "text" };
 import stageOneSystemTemplate from "../prompts/memories/stage_one_system.md" with { type: "text" };
 import type { AgentSession } from "../session/agent-session";
+import { appendJournalRow, journalRow } from "./journal";
 import {
 	claimStage1Jobs,
 	clearMemoryData as clearMemoryDataInDb,
@@ -968,7 +977,7 @@ async function syncPhase2Artifacts(memoryRoot: string, outputs: Stage1OutputRow[
 		const body = [`thread_id: ${row.threadId}`, `updated_at: ${row.sourceUpdatedAt}`, "", row.rolloutSummary].join(
 			"\n",
 		);
-		await Bun.write(path.join(summariesDir, filename), `${body.trim()}\n`);
+		await writeMemoryFile(path.join(summariesDir, filename), `${body.trim()}\n`);
 	}
 
 	const currentFiles = await fs.readdir(summariesDir).catch(() => [] as string[]);
@@ -979,7 +988,7 @@ async function syncPhase2Artifacts(memoryRoot: string, outputs: Stage1OutputRow[
 	}
 
 	const rawBody = buildRawMemoriesMarkdown(outputs);
-	await Bun.write(path.join(memoryRoot, "raw_memories.md"), rawBody);
+	await writeMemoryFile(path.join(memoryRoot, "raw_memories.md"), rawBody);
 }
 
 async function cleanupConsolidatedArtifacts(memoryRoot: string): Promise<void> {
@@ -1113,8 +1122,25 @@ async function applyConsolidation(
 		}>;
 	},
 ): Promise<void> {
-	await Bun.write(path.join(memoryRoot, "MEMORY.md"), `${consolidated.memoryMd.trim()}\n`);
-	await Bun.write(path.join(memoryRoot, "memory_summary.md"), `${consolidated.memorySummary.trim()}\n`);
+	// Both files are replaced atomically, and MEMORY.md goes down first: it is
+	// the source of truth, and the summary is derived from it. If the process
+	// dies between the two, the memory is still internally consistent — the
+	// summary is merely one consolidation behind, which the next pass fixes.
+	// The reverse order would leave a summary describing memory that does not
+	// exist, which reads as corruption.
+	await writeMemoryFile(path.join(memoryRoot, "MEMORY.md"), `${consolidated.memoryMd.trim()}\n`);
+	await writeMemoryFile(path.join(memoryRoot, "memory_summary.md"), `${consolidated.memorySummary.trim()}\n`);
+	// One row for the pass, not one per file: a consolidation is a single
+	// decision ("this is what memory says now"), and splitting it into per-file
+	// rows would make the log read as several unrelated edits.
+	try {
+		await appendJournalRow(
+			memoryRoot,
+			journalRow({ op: "rewrite", file: "MEMORY.md", after: `${consolidated.memoryMd.trim()}\n` }),
+		);
+	} catch {
+		// The consolidation already landed; history is the convenience here.
+	}
 	const skillsDir = path.join(memoryRoot, "skills");
 	await fs.mkdir(skillsDir, { recursive: true });
 	const keep = new Set<string>();
@@ -1135,7 +1161,7 @@ async function applyConsolidation(
 		}
 
 		for (const [relativePath, content] of [...files.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-			await Bun.write(path.join(dir, ...relativePath.split("/")), content);
+			await writeMemoryFile(path.join(dir, ...relativePath.split("/")), content);
 		}
 
 		const keepFiles = new Set(files.keys());
@@ -1611,6 +1637,22 @@ function stripLessonProvenance(line: string): string {
 	return line.replace(/\s*_\(from [^)]*\)_\s*$/, "");
 }
 
+/**
+ * Replace one file in the memory root, atomically.
+ *
+ * Memory files are the agent's only record of what it learned, and they are
+ * rewritten in place. `Bun.write` truncates first, so a crash in that window
+ * leaves an empty or half-written `learned.md` — data loss with nothing to
+ * recover from, since no other copy exists. `writeFileAtomic` writes a sibling
+ * temp file and renames over the target, which is atomic on every platform this
+ * ships on.
+ *
+ * Memory files are per-user data, so a new one is created owner-only.
+ */
+function writeMemoryFile(target: string, content: string): Promise<void> {
+	return writeFileAtomic(target, content, { private: true });
+}
+
 async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (line: string) => string): Promise<void> {
 	let existing = "";
 	try {
@@ -1649,7 +1691,27 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 			lessonCount--;
 		}
 	}
-	await Bun.write(filePath, `${out.join("\n")}\n`);
+	await writeMemoryFile(filePath, `${out.join("\n")}\n`);
+	// Record the change AFTER the file is safely written, never before: a journal
+	// row that claims a change the disk never got would make history lie, and the
+	// journal's whole purpose is to be the authority on what happened.
+	const memoryRoot = path.dirname(filePath);
+	const replaced = lines.filter(l => isLesson(l) && key(l.trim()) === incoming);
+	try {
+		await appendJournalRow(
+			memoryRoot,
+			journalRow({
+				op: replaced.length > 0 ? "remove" : "add",
+				file: path.basename(filePath),
+				...(replaced[0] !== undefined ? { before: replaced[0] } : {}),
+				after: line,
+			}),
+		);
+	} catch {
+		// History is a convenience; the lesson is already stored. Failing the
+		// store now would report success as failure and lose the new lesson on
+		// the retry path.
+	}
 	if (evicted.length > 0) await archiveLessons(filePath, evicted);
 }
 
@@ -1672,7 +1734,7 @@ async function archiveLessons(filePath: string, evicted: readonly string[]): Pro
 		const body = existing.replace(/\n+$/, "");
 		const stamp = new Date().toISOString().slice(0, 10);
 		const moved = evicted.map(line => `${line.trimEnd()} _(archived ${stamp})_`);
-		await Bun.write(archive, `${body ? `${body}\n` : ""}${moved.join("\n")}\n`);
+		await writeMemoryFile(archive, `${body ? `${body}\n` : ""}${moved.join("\n")}\n`);
 	} catch {
 		// The lesson is already out of the live file; failing loudly here would
 		// report a successful store as failed.
