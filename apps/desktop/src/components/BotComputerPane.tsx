@@ -68,6 +68,8 @@ interface BotComputerPaneProps {
 	busy?: boolean;
 	/** 运行中的工具表（会话快照的 `activeTools`）：实时帧从这里读。 */
 	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
+	/** 打开「这台电脑」窗口。缺席时屏幕是一张不能点的图（CLI/测试里没有窗口）。 */
+	onOpenWindow?(): void;
 }
 
 /** 一行"它能做什么"，带可用状态。 */
@@ -103,6 +105,7 @@ export function BotComputerPane({
 	onToggle,
 	busy = false,
 	activeTools,
+	onOpenWindow,
 }: BotComputerPaneProps): ReactNode {
 	const [caps, setCaps] = useState<ComputerCapabilities | null | undefined>(undefined);
 	const [error, setError] = useState<string | null>(null);
@@ -179,12 +182,28 @@ export function BotComputerPane({
 	return (
 		<div className="bm-page" data-bot-computer={sessionId ?? ""}>
 			<section className="bm-section" data-computer-section="preview">
-				<div className="bm-section-label">{t("tools.computerPreview")}</div>
-				{/* The preview is a 16:10 stage, the same proportion the panel's
-				 * own picture-in-picture uses: a desktop screenshot left at its
-				 * native aspect makes the page jump between frames, and 16:10 is
-				 * the shape every display in the shipped catalog reports. */}
-				<div className="bm-computer-stage" data-live={running ? "" : undefined} data-empty={frame ? undefined : ""}>
+				<div className="bm-section-label">
+					<span>{t("tools.computerPreview")}</span>
+					{onOpenWindow ? (
+						<button type="button" className="bm-section-action" data-bot-computer-open="" onClick={onOpenWindow}>
+							{t("tools.computerWindowOpen")}
+							<Icon name="arrow-right-s" className="bm-section-action-icon" />
+						</button>
+					) : null}
+				</div>
+				{/* The stage is the way into the full window. A separate "open"
+				 * row underneath would make the picture look like a readout and
+				 * the row like the real control; the picture IS the control, and
+				 * clicking it is what everyone tries first. */}
+				<button
+					type="button"
+					className="bm-computer-stage"
+					data-live={running ? "" : undefined}
+					data-empty={frame ? undefined : ""}
+					aria-label={t("tools.computerWindowOpen")}
+					onClick={() => onOpenWindow?.()}
+					disabled={!onOpenWindow}
+				>
 					{frame ? (
 						<img
 							className="bm-computer-frame"
@@ -206,7 +225,7 @@ export function BotComputerPane({
 							{t("tools.computerViewerLive")}
 						</span>
 					) : null}
-				</div>
+				</button>
 			</section>
 
 			<section className="bm-section">

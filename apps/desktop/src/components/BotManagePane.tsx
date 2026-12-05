@@ -26,6 +26,9 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useM
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../lib/bot-tints";
+import type { ComputerControl } from "../lib/computer-control";
+import type { ComputerPlace } from "../lib/computer-place";
+import { currentFrame, findComputerTool } from "../lib/computer-viewer";
 import type { RpcClient } from "../lib/rpc";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
@@ -34,6 +37,7 @@ import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
+import { ComputerWindow } from "./ComputerWindow";
 import { SegmentedTabs } from "./SegmentedTabs";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
@@ -56,6 +60,29 @@ const TABS = [
 ] as const;
 
 type BotTab = (typeof TABS)[number]["id"];
+
+/**
+ * 从"现在有没有 computer 在跑"推出控制状态。
+ *
+ * 这是整套接管功能里唯一一处判断，所以它必须只有一个答案来源：运行中的
+ * 工具表。`computerOn` 只表示工具在表里，不表示它正在动——一个开着的工具
+ * 可以一整天不碰你的屏幕。
+ *
+ * `approvalWaiting` 优先于一切：一张待答的审批卡意味着 agent 停在那里等你，
+ * 那时说"它在操作"是错的。
+ */
+function controlOf(
+	activeTools: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }> | undefined,
+	approvalWaiting: boolean,
+): ComputerControl {
+	if (approvalWaiting) return { state: "waiting", waitingFor: "approval" };
+	if (findComputerTool(activeTools)) return { state: "agent" };
+	// Nothing is running. Whether the tool is enabled does NOT change this: a
+	// tool being available is not a claim that anything is happening, and
+	// inventing a state for it would make the bar say "operating" on an idle
+	// machine.
+	return { state: "idle" };
+}
 
 interface ModelRow {
 	id: string;
@@ -114,6 +141,7 @@ export function BotManagePane({
 	sessionId,
 	computerEnabled,
 	activeTools,
+	approvalWaiting = false,
 	onComputerChanged,
 	onOpenRoutines,
 	onSaved,
@@ -132,6 +160,9 @@ export function BotManagePane({
 	 *  they travel on the tool-update bypass and never reach a transcript, so
 	 *  this is the only place they exist. */
 	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
+	/** A decision is waiting on the person. When one is, the bar must not say
+	 *  the agent is operating — it is parked, not working. */
+	approvalWaiting?: boolean;
 	/** The daemon accepted a new computer-tool state. */
 	onComputerChanged?(enabled: boolean): void;
 	/** Open the task center for routines. */
@@ -145,7 +176,14 @@ export function BotManagePane({
 	const [tab, setTab] = useState<BotTab>("details");
 	const [memoryFileCount, setMemoryFileCount] = useState(0);
 	const [computerOn, setComputerOn] = useState(computerEnabled === true);
+	const [computerWindowOpen, setComputerWindowOpen] = useState(false);
+	const [computerPlace, setComputerPlace] = useState<ComputerPlace>("auto");
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
+
+	// The preview frame, read from the running computer call. Shared between the
+	// tab's stage and the full window so both show the same instant — two
+	// readers would drift by a frame and look like two machines.
+	const preview = useMemo(() => currentFrame(activeTools, undefined), [activeTools]);
 
 	// Stays in step with the caller without fighting a local toggle: the prop
 	// is the truth when it changes, and the local set keeps the switch
@@ -516,11 +554,46 @@ export function BotManagePane({
 							enabled={computerOn}
 							busy={busy}
 							activeTools={activeTools}
+							onOpenWindow={() => setComputerWindowOpen(true)}
 							onToggle={next => void setComputer(next)}
 						/>
 					)}
 				</>
 			)}
+
+			{/* The full window rides OVER the panel rather than inside its tab
+			 * body: it is a surface of its own, and mounting it in the scroller
+			 * would give it the panel's width and the panel's scroll. It only
+			 * exists while open, so a bot nobody inspects pays nothing. */}
+			{computerWindowOpen ? (
+				<div
+					className="bm-computer-overlay"
+					role="dialog"
+					aria-modal="true"
+					aria-label={t("tools.computerWindowTitle")}
+				>
+					<ComputerWindow
+						botName={bot.name}
+						control={controlOf(activeTools, approvalWaiting)}
+						frame={preview.frame}
+						live={preview.live}
+						cwd={bot.workspace ?? null}
+						place={computerPlace}
+						busy={busy}
+						onPlaceChange={next => {
+							setComputerPlace(next);
+							// The workplace and the tool's availability are one
+							// decision, not two: `off` really turns the tool off,
+							// and any other choice needs it on. Leaving them able
+							// to disagree is how a bar says "off" while the agent
+							// keeps driving.
+							void setComputer(next !== "off");
+						}}
+						onStop={() => void setComputer(false)}
+						onClose={() => setComputerWindowOpen(false)}
+					/>
+				</div>
+			) : null}
 		</div>
 	);
 }
