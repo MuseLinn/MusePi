@@ -331,6 +331,33 @@ export function clearMemoryToolDeveloperInstructionsCache(session: MemoryInstruc
 }
 
 /**
+ * Note that a `learn` write touched this root, WITHOUT invalidating the running
+ * conversation's snapshot.
+ *
+ * Why not just clear the cache: the memory section is part of the system prompt,
+ * and the provider caches that prefix. Re-reading `learned.md` mid-conversation
+ * changes those bytes, which throws away the cached prefix for every remaining
+ * turn of the session — the exact cost this whole mechanism exists to avoid. The
+ * reference implementation states the rule plainly: each session freezes its
+ * memory section the first time it renders, and only "a fresh part, or a
+ * checkpoint" freezes it anew.
+ *
+ * So a write made during a turn is picked up by the NEXT conversation (it re-reads
+ * from disk for a session it has no snapshot for), while the session that made it
+ * keeps reading the memory it started with. That is a real trade — the agent does
+ * not see its own newest lesson until the next chat — and it is the right one:
+ * the alternative charges every subsequent turn for a fact the agent just wrote
+ * down and already knows.
+ */
+export function noteMemoryRootChanged(agentDir: string, cwd: string, memoryDirectory?: string): void {
+	const root = getMemoryRoot(agentDir, memoryDirectory ?? cwd);
+	// The by-root baseline seeds a session that has no snapshot of its own, and
+	// that baseline must NOT carry the stale value forward — drop it so the next
+	// conversation reads from disk.
+	memoryToolDeveloperInstructionsByRoot.delete(root);
+}
+
+/**
  * Refresh the active session's consolidated-memory snapshot after startup maintenance.
  *
  * Startup may finish after the first prompt build and write `memory_summary.md`;

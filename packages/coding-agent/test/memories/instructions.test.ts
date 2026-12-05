@@ -7,6 +7,7 @@ import {
 	buildMemoryToolDeveloperInstructions,
 	clearMemoryToolDeveloperInstructionsCache,
 	getMemoryRoot,
+	noteMemoryRootChanged,
 } from "@musepi/pi-coding-agent/memories";
 import { removeWithRetries } from "@musepi/pi-utils";
 
@@ -131,6 +132,68 @@ describe("issue #41 — the memory cache is invalidated by a workspace switch", 
 			clearMemoryToolDeveloperInstructionsCache(session);
 			const after = await buildMemoryToolDeveloperInstructions(agentDir, settings, session);
 			expect(after).toContain("Rewritten summary.");
+		});
+	});
+});
+
+/**
+ * The memory section is part of the system prompt, and the provider caches that
+ * prefix. A `learn` write must therefore NOT be re-read into the conversation
+ * that made it: changing those bytes mid-session throws away the cached prefix
+ * for every remaining turn.
+ *
+ * The reference implementation states the rule plainly — each session freezes its
+ * memory section on first render, and only "a fresh part, or a checkpoint" freezes
+ * it anew. The `learn` prompt already tells the model its lesson surfaces "next
+ * session", so this is the documented contract, not a compromise.
+ *
+ * This test exists because the obvious-looking "fix" is to clear the cache on
+ * every write, which is what the code did before — and it looks correct until
+ * you measure the cache hit rate.
+ */
+describe("a memory write does not invalidate the running conversation's section", () => {
+	it("keeps serving the frozen value after noteMemoryRootChanged", async () => {
+		await withTempDir(async agentDir => {
+			const cwd = path.join(agentDir, "proj-a");
+			await seedSummary(agentDir, cwd, "What it knew at the start.");
+
+			const session = stubSession("/sessions/same.jsonl");
+			const settings = Settings.isolated({ "memories.enabled": true });
+			await settings.reloadForCwd(cwd);
+
+			const first = await buildMemoryToolDeveloperInstructions(agentDir, settings, session);
+			expect(first).toContain("What it knew at the start.");
+
+			// A `learn` lands: the file changes and the root is flagged.
+			await seedSummary(agentDir, cwd, "A lesson written mid-turn.");
+			noteMemoryRootChanged(agentDir, cwd);
+
+			const still = await buildMemoryToolDeveloperInstructions(agentDir, settings, session);
+			expect(still).toContain("What it knew at the start.");
+			expect(still).not.toContain("A lesson written mid-turn.");
+			// Byte-stability is the whole point: an identical string is what lets
+			// the provider's prefix cache keep holding.
+			expect(still).toBe(first);
+		});
+	});
+
+	it("serves the new lesson to the NEXT conversation", async () => {
+		await withTempDir(async agentDir => {
+			const cwd = path.join(agentDir, "proj-a");
+			await seedSummary(agentDir, cwd, "Old knowledge.");
+
+			const settings = Settings.isolated({ "memories.enabled": true });
+			await settings.reloadForCwd(cwd);
+
+			const firstSession = stubSession("/sessions/first.jsonl");
+			await buildMemoryToolDeveloperInstructions(agentDir, settings, firstSession);
+			await seedSummary(agentDir, cwd, "Fresh lesson.");
+			noteMemoryRootChanged(agentDir, cwd);
+
+			// A different conversation has no snapshot, so it reads from disk.
+			const secondSession = stubSession("/sessions/second.jsonl");
+			const second = await buildMemoryToolDeveloperInstructions(agentDir, settings, secondSession);
+			expect(second).toContain("Fresh lesson.");
 		});
 	});
 });

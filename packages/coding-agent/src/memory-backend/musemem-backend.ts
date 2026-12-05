@@ -11,6 +11,7 @@ import {
 	getGlobalMemoryRoot,
 	getMemoryRoot,
 	loadMemoryConfig,
+	noteMemoryRootChanged,
 	readLearnedLessons,
 	saveLearnedLesson,
 	startMemoryStartupTask,
@@ -239,7 +240,10 @@ export const musememBackend: MemoryBackend = {
 			}
 			const written = await appendThreadNote(context.agentDir, context.cwd, sessionFile, input);
 			if (written.stored > 0) {
-				clearMemoryToolDeveloperInstructionsCache(context.session);
+				// NOT `clearMemoryToolDeveloperInstructionsCache`: the running
+				// conversation keeps the memory it started with (see
+				// `noteMemoryRootChanged`). The next conversation reads the new note.
+				noteMemoryRootChanged(context.agentDir, context.cwd);
 				// Reported after the write succeeded, never before: a surface that
 				// announced a memory update for a write that then failed would be
 				// telling the person something untrue.
@@ -254,10 +258,12 @@ export const musememBackend: MemoryBackend = {
 			return { backend: "musemem", ...written };
 		}
 		const result = await saveLearnedLesson(context.agentDir, context.cwd, input);
-		// The injected instructions read `learned.md`; drop this session's cached
-		// snapshot so the next prompt rebuild carries the new lesson instead of
-		// the frozen one.
-		clearMemoryToolDeveloperInstructionsCache(context.session);
+		// A lesson written now is part of the memory the NEXT conversation reads.
+		// Re-reading `learned.md` in this one would change the system prompt's
+		// bytes mid-session and drop the provider's cached prefix for every
+		// remaining turn — the `learn` prompt already tells the model its lesson
+		// surfaces "next session".
+		if (result.stored > 0) noteMemoryRootChanged(context.agentDir, context.cwd);
 		if (result.stored > 0) {
 			reportMemoryActivity({
 				kind: "learned",
