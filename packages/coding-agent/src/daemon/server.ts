@@ -2748,6 +2748,10 @@ export class DaemonServer {
 				return {
 					...created,
 					additionalDirectories: manager.getAdditionalDirectories(),
+					// Project roots are inherited defaults, not caller requests: the
+					// registry already normalizes/dedupes them on write, so their
+					// resolution cannot produce a duplicate worth surfacing. Only
+					// caller-supplied roots report `duplicates`.
 					duplicates: [...(requested?.duplicates ?? [])],
 				};
 			}
