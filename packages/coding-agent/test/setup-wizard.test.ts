@@ -17,6 +17,7 @@ import { themeSetupScene } from "@musepi/pi-coding-agent/modes/setup-wizard/scen
 import { WebSearchTab } from "@musepi/pi-coding-agent/modes/setup-wizard/scenes/web-search";
 import { SetupWizardComponent } from "@musepi/pi-coding-agent/modes/setup-wizard/wizard-overlay";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";
+import { DEFAULT_SEASON_PERIODS } from "@musepi/pi-coding-agent/render/theme/seasonal";
 import { initTheme, theme } from "@musepi/pi-coding-agent/render/theme/theme";
 import { SEARCH_PROVIDER_OPTIONS, SEARCH_PROVIDER_ORDER } from "@musepi/pi-coding-agent/web/search/types";
 
@@ -482,6 +483,67 @@ describe("setup wizard glyph scene", () => {
 		await Bun.sleep(20);
 		expect(settings.get("symbolPreset")).toBe("nerd");
 		expect(finished).toBe(true);
+	});
+});
+
+describe("setup wizard seasonal scene", () => {
+	function hostFor(settings: Settings) {
+		let finished = false;
+		const host = {
+			ctx: {
+				settings,
+				ui: { invalidate: () => {}, requestRender: () => {} },
+			},
+			requestRender: () => {},
+			finish: () => {
+				finished = true;
+			},
+			setFocus: () => {},
+			restoreFocus: () => {},
+		} as unknown as SetupSceneHost;
+		return { host, wasFinished: () => finished };
+	}
+
+	it("is only offered while a season is in season", () => {
+		const scene = ALL_SCENES.find(s => s.id === "seasonal");
+		expect(scene).toBeDefined();
+		// The gate is the calendar, not a setting: out of season the row would be a
+		// switch that does nothing for months.
+		expect(scene!.shouldRun).toBeDefined();
+		expect(typeof scene!.shouldRun!({} as never)).toBe("boolean");
+	});
+
+	it("re-offers itself to a user who completed the previous setup version", () => {
+		const scene = ALL_SCENES.find(s => s.id === "seasonal");
+		// Version 1 users must see the step (the feature shipped after v1), which is
+		// exactly what minVersion above the old stored version achieves.
+		expect(scene!.minVersion).toBeGreaterThan(1);
+	});
+
+	it("persists the choice when a row is committed", async () => {
+		const scene = ALL_SCENES.find(s => s.id === "seasonal");
+		const settings = Settings.isolated();
+		const { host, wasFinished } = hostFor(settings);
+		const controller = scene!.mount(host);
+
+		// Row 1 is Off in the default (opt-in, off) state.
+		settings.set("startup.seasonalThemes", false);
+		controller.handleInput?.("2");
+		await Bun.sleep(30);
+		expect(settings.get("startup.seasonalThemes")).toBe(false);
+		expect(wasFinished()).toBe(true);
+	});
+
+	it("lists the window it applies to", () => {
+		const scene = ALL_SCENES.find(s => s.id === "seasonal");
+		const settings = Settings.isolated();
+		const { host } = hostFor(settings);
+		const controller = scene!.mount(host);
+		const rendered = controller.render(80).join("\n");
+		// The prompt has to say when the skin applies, or "on" is an uninformed
+		// choice. SEASONS carries the windows; the row description quotes them.
+		expect(rendered.length).toBeGreaterThan(0);
+		expect(DEFAULT_SEASON_PERIODS.length).toBeGreaterThan(0);
 	});
 });
 

@@ -6,6 +6,7 @@ import { glyphSetupScene } from "./scenes/glyph";
 import { languageSetupScene } from "./scenes/language";
 import { modelSetupScene } from "./scenes/model";
 import { providersSetupScene } from "./scenes/providers";
+import { seasonalSetupScene } from "./scenes/seasonal";
 import { themeSetupScene } from "./scenes/theme";
 import type { SetupScene } from "./scenes/types";
 import { SetupWizardComponent } from "./wizard-overlay";
@@ -20,6 +21,7 @@ export const ALL_SCENES = [
 	modelSetupScene,
 	glyphSetupScene,
 	displayModeSetupScene,
+	seasonalSetupScene,
 	themeSetupScene,
 ] as const satisfies readonly SetupScene[];
 

@@ -93,6 +93,25 @@ export const SEASONS: readonly SeasonDefinition[] = [
 	},
 ];
 
+/** Short month name for a 1-based month number. */
+const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Human-readable window of a season, e.g. `Dec 5 – Jan 1`.
+ *
+ * Derived from {@link SEASONS} when no argument is given, so the wizard cannot
+ * advertise a window that drifted from the one actually applied.
+ */
+export function formatPeriod(start: { month: number; day: number }, end?: { month: number; day: number }): string {
+	const label = (d: { month: number; day: number }) => `${MONTH_LABELS[d.month - 1] ?? "?"} ${d.day}`;
+	return end === undefined ? label(start) : `${label(start)} – ${label(end)}`;
+}
+
+/** Every shipped season's window as a label, in declaration order. */
+export const DEFAULT_SEASON_PERIODS: readonly string[] = SEASONS.map(season =>
+	formatPeriod(season.window.start, season.window.end),
+);
+
 /** Compare a date against a month/day window, including new-year wraparound. */
 export function isWithinWindow(month: number, day: number, window: SeasonWindow): boolean {
 	const value = month * 100 + day;

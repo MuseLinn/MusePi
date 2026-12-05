@@ -16,6 +16,8 @@ export { getLanguageFromPath, isMarkdownPath } from "../../utils/lang-from-path"
 export { getAvailableThemes, getAvailableThemesWithPaths, getThemeByName, type ThemeInfo } from "./loader";
 export { isValidThemeColor, type ThemeBg, type ThemeColor } from "./schema";
 export {
+	DEFAULT_SEASON_PERIODS,
+	formatPeriod,
 	getActiveSeason,
 	getScene,
 	getSeasonalThemeOverride,
