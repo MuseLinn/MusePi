@@ -37,7 +37,7 @@ The pipe carries what the line reads **in the broken build** (empty deletes it),
 Tests must be safe in the full suite:
 
 - Prefer per-test `vi.spyOn()` and `vi.restoreAllMocks()`; avoid persistent mutation of `Bun.*`, `process.platform`, or environment variables when a narrower seam exists.
-- Never use `mock.module()`; it leaks through Bun's global registry. Spy on imported module objects instead.
+- Never use `mock.module()`; `scripts/check-no-module-mocking.ts` rejects it (Bun's global registry leaks across files). Spy on imported module objects instead.
 - Trigger real failure paths rather than instantiating errors or inspecting private metadata.
 - Do not source-grep implementation text. Test behavior, generated output, runtime wiring, types, or lint-enforced structure instead.
 - Exact strings and ordering are asserted only when a consumer depends on those bytes.
