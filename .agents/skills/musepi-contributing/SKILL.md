@@ -39,38 +39,24 @@ release 模板与硬性规范，供 agent 代表用户起草与执行提交流�
    （含 Windows native）/ **MusePi version**（`musepi --version` 输出，非 omp）/
    Bun version；Provider / Area 下拉选最贴近项。
 
-## Commit 与 changelog 惯例
+## Commit、分支与 changelog
 
-- **完成即提交**：一个可交付的改动通过聚焦检查后就地 commit，不必等用户说“提交”；
-  多个独立改动分开提交，只 stage 本次涉及的路径。提交时机与分支/工作树的完整规则
-  由 `.agents/rules/git.md` 持有。
-- 标题用 conventional commits（`fix(scope): …` / `feat(scope): …` /
-  `chore: …` / `docs: …`），正文可中文详述。
-- 用户可见变更要在 `CHANGELOG.musepi.md` 的 `[Unreleased]` 下补条目
-  （中文要点 + `EN:` 英文版，对齐 0.4.20 条目的双语格式），随功能 commit 一起提交。
-- 改了源码必须过该包/全仓 check（`bun run check` 风格），Rust 文件要
-  `cargo fmt`，import 顺序要 biome organize（只跑 tsgo 会被全仓 check 拦下）。
-- 涉及 win32 spawn 的改动参考仓库既有模式（windowsHide / CREATE_NO_WINDOW，
-  避免 cmd.exe shim 孙进程闪窗），不要引入新的 console 泄漏。
+提交时机、路径级 stage、分支/worktree、禁止 `git stash` / `git add -A`：见 `.agents/rules/git.md`。完成即本地 commit；push / PR / 发布仍需用户明确指令。
 
-## 分支与清理
-
-提交时机、分支、工作树与清理规则统一由 `.agents/rules/git.md` 持有：完成即本地提交，
-push/PR/发布才需要明确指令；一个任务一个分支/工作树，清理前确认内容已落地、工作树干净。
-本技能不重复这些规则。
+- 标题：Conventional Commits（`fix(scope):` / `feat(scope):` / `chore:` / `docs:`），正文可中文。
+- 用户可见变更：按 `.agents/rules/release.md` 写入 `CHANGELOG.musepi.md` 的 `[Unreleased]`（中文要点 + 一行 `EN:`），随功能 commit 提交。
+- 源码改动过该包/全仓 check（`bun check`）；Rust 跑 `cargo fmt`；import 顺序靠 biome organize。
+- win32 spawn：沿用既有 `windowsHide` / `CREATE_NO_WINDOW`，避免 cmd.exe shim 闪窗。
 
 ## 发布（release）
 
-- 全自动脚本：`bun scripts/release.ts patch`（要求 main 分支 + clean 工作树）：
-  版本 bump → 锁文件重生成 → changelog 归档 → 全仓 check → commit
-  `chore: bump version to X.Y.Z` → tag `vX.Y.Z` + push → watch CI。
-- 中途失败（bun install EPERM、check 报格式）→ `git reset --hard HEAD` 修好后重跑；
-  bump 中间态不要手工提交，release 会在最后统一 commit。
-- CI 单 job flake（如 runner 下载原生包失败）→ run 结束后
-  `gh run rerun --failed` 重跑，不要动代码。
-- models.json 是 `bun run gen:models` 生成物；本机 codex OAuth discovery 是
-  账号范围的，全量重生成会把 openai-codex 缩水（9→4）——需要全量 regen 时在
-  凭证完整的环境做，或只做定向合并。
+权威流程与 changelog 门禁：`.agents/rules/release.md`。入口：`bun scripts/release.ts patch|minor|major`（要求 main + clean tree）。
+
+贡献场景注意：
+
+- 中途失败（install EPERM、check 报格式）→ `git reset --hard HEAD` 修好后重跑；不要手工提交 bump 中间态。
+- CI 单 job flake（如 runner 下载原生包失败）→ run 结束后 `gh run rerun --failed`，不要改代码碰运气。
+- `models.json` 由 `bun run gen:models` 生成；本机 codex OAuth discovery 是账号范围的，全量 regen 可能把 openai-codex 缩水——全量 regen 只在凭证完整的环境做，或只做定向合并。
 
 ## 回答纪律
 
