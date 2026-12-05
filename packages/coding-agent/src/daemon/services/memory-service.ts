@@ -31,6 +31,12 @@ export class MemoryService implements DaemonService {
 		"memory.workspace": "workspace",
 		"memory.workspaceRead": "workspaceRead",
 		"memory.workspaceReveal": "workspaceReveal",
+		// The memory dialog: one saved fact per row, and the ability to correct or
+		// remove one.
+		"memory.entries": "entries",
+		"memory.entryEdit": "entryEdit",
+		// One input that either answers a question about memory or changes it.
+		"memory.ask": "ask",
 	} as const;
 
 	constructor(private readonly host: Pick<DaemonSessionHost, "cwd" | "settings" | "allSessions">) {}
@@ -274,5 +280,144 @@ export class MemoryService implements DaemonService {
 			Bun.spawn(["xdg-open", path.dirname(target)], { stdout: "ignore", stderr: "ignore" });
 		}
 		return { ok: true };
+	}
+
+	/**
+	 * The saved facts, one row each, for the memory dialog.
+	 *
+	 * `sessionId` matters only for `thread` entries — a conversation's own notes
+	 * are per-conversation, so the caller says which one it means. Everything else
+	 * is the workspace's.
+	 */
+	async entries(params: unknown): Promise<unknown> {
+		const settings = this.host.settings();
+		if (!settings) throw new Error("settings unavailable");
+		const p = (params ?? {}) as { sessionId?: unknown };
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const backend = await resolveMemoryBackend(settings);
+		if (!backend.listEntries) {
+			// Not an error: a backend with an opaque store simply has no list to
+			// show, and the dialog shows the summary alone.
+			return { supported: false, entries: [] };
+		}
+		const session =
+			typeof p.sessionId === "string"
+				? [...this.host.allSessions()].find(live => live.sessionId === p.sessionId)?.agentSession
+				: undefined;
+		const entries = await backend.listEntries({
+			agentDir: getAgentDir(),
+			cwd: this.host.cwd(),
+			...(session ? { session } : {}),
+		});
+		return { supported: true, entries };
+	}
+
+	/**
+	 * Change or remove one saved fact.
+	 *
+	 * The session is resolved the same way as `entries`, so a `thread` entry is
+	 * edited in the conversation whose notes it belongs to rather than in whichever
+	 * one happens to be open.
+	 */
+	async entryEdit(params: unknown): Promise<unknown> {
+		const settings = this.host.settings();
+		if (!settings) throw new Error("settings unavailable");
+		const p = (params ?? {}) as { sessionId?: unknown; op?: unknown; id?: unknown; text?: unknown };
+		const op = p.op;
+		if (op !== "update" && op !== "forget") throw new Error("op must be update or forget");
+		if (typeof p.id !== "string" || !p.id) throw new Error("id is required");
+		if (op === "update" && typeof p.text !== "string") throw new Error("text is required for update");
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const backend = await resolveMemoryBackend(settings);
+		if (!backend.editEntry) throw new Error("this memory backend cannot edit individual entries");
+		const session =
+			typeof p.sessionId === "string"
+				? [...this.host.allSessions()].find(live => live.sessionId === p.sessionId)?.agentSession
+				: undefined;
+		const result = await backend.editEntry(
+			{ agentDir: getAgentDir(), cwd: this.host.cwd(), ...(session ? { session } : {}) },
+			op === "update" ? { op: "update", id: p.id, text: p.text as string } : { op: "forget", id: p.id },
+		);
+		return result;
+	}
+
+	/**
+	 * Answer a question about memory, or change it, from one sentence.
+	 *
+	 * The model runs beside the conversation, never inside it: the request carries
+	 * the numbered entries and the person's sentence and nothing else. Pulling in
+	 * the last turns would both answer from the wrong place and throw away the
+	 * prompt cache of whatever turn is in flight.
+	 *
+	 * Changes are applied one by one and each reports its own outcome, so a partial
+	 * success says which part happened. The list is returned with the answer so the
+	 * dialog never has to guess what the new state is.
+	 */
+	async ask(params: unknown): Promise<unknown> {
+		const settings = this.host.settings();
+		if (!settings) throw new Error("settings unavailable");
+		const p = (params ?? {}) as { text?: unknown; sessionId?: unknown; language?: unknown };
+		const text = typeof p.text === "string" ? p.text.trim() : "";
+		if (!text) throw new Error("Type a question or a change first.");
+		const live =
+			typeof p.sessionId === "string"
+				? [...this.host.allSessions()].find(session => session.sessionId === p.sessionId)
+				: undefined;
+		if (!live) throw new Error("open a conversation first: the memory model runs on its session");
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const backend = await resolveMemoryBackend(settings);
+		if (!backend.listEntries) throw new Error("this memory backend has nothing to ask about");
+		const context = { agentDir: getAgentDir(), cwd: live.cwd, session: live.agentSession };
+		const entries = await backend.listEntries(context);
+
+		const { planMemoryChanges, runMemoryAsk } = await import("../../memories/ask");
+		// A session with no model cannot answer, and that is an ordinary state
+		// (a bot whose model was never picked): say so instead of throwing from
+		// inside the model call.
+		const model = live.agentSession.model;
+		if (!model) throw new Error("pick a model for this conversation first, then ask again");
+		const answer = await runMemoryAsk({
+			model,
+			apiKey: live.agentSession.modelRegistry.resolver(model, live.sessionId),
+			entries,
+			text,
+			...(typeof p.language === "string" ? { language: p.language } : {}),
+		});
+
+		const plan = planMemoryChanges(answer.changes, entries);
+		const failures: string[] = [];
+		if (backend.save) {
+			for (const fact of plan.adds) {
+				try {
+					await backend.save(context, { content: fact, scope: "project" });
+				} catch (failure) {
+					failures.push(failure instanceof Error ? failure.message : String(failure));
+				}
+			}
+		} else if (plan.adds.length > 0) {
+			failures.push("this memory backend cannot save new entries from here");
+		}
+		if (backend.editEntry) {
+			for (const edit of plan.edits) {
+				try {
+					const result = await backend.editEntry(context, edit);
+					if (!result.ok) failures.push(result.error ?? "the entry could not be changed");
+				} catch (failure) {
+					failures.push(failure instanceof Error ? failure.message : String(failure));
+				}
+			}
+		} else if (plan.edits.length > 0) {
+			failures.push("this memory backend cannot edit individual entries");
+		}
+		// A change that named an entry outside the list is not a silent no-op: the
+		// person asked for something and should know it did not happen.
+		for (const number of plan.rejected) failures.push(`entry ${number} is not in the list`);
+
+		const listed = await backend.listEntries(context);
+		return {
+			reply: answer.reply,
+			changes: { applied: plan.adds.length + plan.edits.length, failures },
+			entries: listed,
+		};
 	}
 }

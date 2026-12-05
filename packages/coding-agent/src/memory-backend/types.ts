@@ -60,6 +60,8 @@ export interface MemoryBackendStatus {
 		diagnose?: boolean;
 		queue?: boolean;
 		clearGlobal?: boolean;
+		/** The memory dialog can list and edit individual saved facts. */
+		entries?: boolean;
 	};
 }
 
@@ -166,6 +168,56 @@ export interface MemoryPromptPreparation {
 	commit(): boolean;
 }
 
+/**
+ * One saved fact, as the memory dialog shows it.
+ *
+ * The dialog lists these one per row so a person can point at a single thing and
+ * say "that one is wrong". That is why the entry carries its own stable `id` and
+ * why it is not simply a line of `learned.md`: the backend owns how a fact is
+ * stored, and a UI that parsed the file would break the moment the format moved.
+ */
+export interface MemoryEntry {
+	/** Stable within one list call; what `editEntry` takes. Opaque to the UI. */
+	id: string;
+	/** The fact itself, one sentence, as it will be injected. */
+	text: string;
+	/** Where it lives: this project, this conversation, or every project. */
+	scope: "project" | "thread" | "global";
+	/** The file (or topic) it came from, for a hint under the row. */
+	source?: string;
+	/** ISO date the entry was added, when the store records one. */
+	added?: string;
+}
+
+/** What the memory dialog can do to one entry. */
+export type MemoryEntryEdit =
+	/** Replace the text, keeping the entry's place and identity. */
+	| { op: "update"; id: string; text: string }
+	/** Delete it. */
+	| { op: "forget"; id: string };
+
+export interface MemoryEntryEditResult {
+	ok: boolean;
+	/** Why it failed, when it did. */
+	error?: string;
+}
+
+/** What a host may offer for this backend, derived from the hooks it actually implements. */
+export function memoryBackendCapabilities(
+	backend: Pick<MemoryBackend, "stats" | "diagnose" | "queuePreview" | "clearGlobal" | "listEntries" | "editEntry">,
+): NonNullable<MemoryBackendStatus["capabilities"]> {
+	return {
+		stats: typeof backend.stats === "function",
+		diagnose: typeof backend.diagnose === "function",
+		queue: typeof backend.queuePreview === "function",
+		clearGlobal: typeof backend.clearGlobal === "function",
+		// A browsable list is what the memory dialog needs to show one saved fact
+		// per row and let a person remove or correct one. Without both hooks the
+		// dialog can only show the summary, which is derived text.
+		entries: typeof backend.listEntries === "function" && typeof backend.editEntry === "function",
+	};
+}
+
 export interface MemoryBackend {
 	readonly id: MemoryBackendId;
 
@@ -210,6 +262,26 @@ export interface MemoryBackend {
 
 	/** Explicit user-facing save operation. */
 	save?(context: MemoryBackendOperationContext, input: MemoryBackendSaveInput): Promise<MemoryBackendSaveResult>;
+
+	/**
+	 * List the saved facts this backend holds, for the memory dialog.
+	 *
+	 * One entry per row a person can act on. `thread` scope is this
+	 * conversation's own notes, so a caller passes the session whose notes it
+	 * means. Backends with an opaque store omit this and the dialog falls back to
+	 * the summary alone.
+	 */
+	listEntries?(context: MemoryBackendOperationContext): Promise<MemoryEntry[]>;
+
+	/**
+	 * Change or remove one saved fact.
+	 *
+	 * The `id` is the one `listEntries` returned. Implementations must reject an
+	 * unknown id rather than guessing: "forget the entry I meant" is not a safe
+	 * guess, and the dialog reloads the list straight after, so a silent no-op
+	 * would look like the change was applied.
+	 */
+	editEntry?(context: MemoryBackendOperationContext, edit: MemoryEntryEdit): Promise<MemoryEntryEditResult>;
 
 	/** Render backend-specific memory statistics as markdown (`/memory stats`). */
 	stats?(agentDir: string, cwd: string, session?: AgentSession): Promise<string | undefined>;
@@ -262,16 +334,4 @@ export interface MemoryBackend {
 		session?: AgentSession,
 		signal?: AbortSignal,
 	): Promise<string | undefined>;
-}
-
-/** What a host may offer for this backend, derived from the hooks it actually implements. */
-export function memoryBackendCapabilities(
-	backend: Pick<MemoryBackend, "stats" | "diagnose" | "queuePreview" | "clearGlobal">,
-): NonNullable<MemoryBackendStatus["capabilities"]> {
-	return {
-		stats: typeof backend.stats === "function",
-		diagnose: typeof backend.diagnose === "function",
-		queue: typeof backend.queuePreview === "function",
-		clearGlobal: typeof backend.clearGlobal === "function",
-	};
 }

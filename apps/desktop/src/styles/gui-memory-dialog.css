@@ -1,0 +1,388 @@
+/* The memory dialog: what the agent remembers, and one input that answers a
+ * question or changes it.
+ *
+ * The shape is deliberate: a fixed head (whose memory, how many facts), a
+ * scrollable body (the summary, or the list), and a footer that never moves. The
+ * input is the point of the dialog, so it must not scroll away from the content
+ * it is about — a long summary would otherwise push the only affordance off the
+ * bottom.
+ */
+
+.gui-mem-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	background: color-mix(in oklab, var(--bg-inset) 62%, transparent);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	animation: gui-mem-backdrop-in 160ms ease-out both;
+}
+
+.gui-mem {
+	display: flex;
+	flex-direction: column;
+	width: min(720px, 100%);
+	max-height: min(78vh, 760px);
+	border-radius: 16px;
+	border: 1px solid var(--glass-hairline);
+	background: var(--color-surface-raised);
+	box-shadow:
+		0 24px 64px rgb(0 0 0 / 32%),
+		0 2px 8px rgb(0 0 0 / 18%);
+	color: var(--color-text);
+	animation: gui-mem-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gui-mem-backdrop-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes gui-mem-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ── Head ──────────────────────────────────────────────────────────────── */
+.gui-mem-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 16px 16px 12px 20px;
+	/* The hairline is what separates "which memory" from "what is in it",
+	 * without a second colour or a heavier border. */
+	border-bottom: 1px solid var(--border);
+}
+.gui-mem-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.gui-mem-subject {
+	font-size: 13px;
+	color: var(--color-text-muted);
+	/* The name identifies the dialog's subject; it truncates before the count
+	 * does, because the count is the thing that changes. */
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 22ch;
+}
+.gui-mem-status {
+	font-size: 12px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+.gui-mem-head-gap {
+	flex: 1 1 auto;
+}
+
+/* ── Body ──────────────────────────────────────────────────────────────── */
+.gui-mem-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 18px 20px;
+	/* Reading text: a comfortable measure, and the scroll thumb is styled by
+	 * the app's global rules. */
+	font-size: 14px;
+	line-height: 1.65;
+}
+.gui-mem-summary {
+	/* Rendered Markdown, not pre-wrapped text: the summary uses `## ` headings and
+	 * the transcript's renderer turns those into real headings. Keeping `pre-wrap`
+	 * here would double the vertical rhythm the Markdown blocks already carry. */
+	white-space: normal;
+}
+/* The transcript's heading styles are scoped to `.tr-think-body`, so inside this
+ * dialog a rendered `##` came out at body size — the section structure was there
+ * in the DOM and invisible on screen. These give the summary its own hierarchy:
+ * small, quiet headings that separate sections without competing with the
+ * dialog's own title. */
+.gui-mem-summary h1,
+.gui-mem-summary h2,
+.gui-mem-summary h3,
+.gui-mem-summary h4 {
+	margin: 18px 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0;
+	color: var(--color-text);
+}
+.gui-mem-summary > :first-child {
+	margin-top: 0;
+}
+.gui-mem-summary p {
+	margin: 0 0 10px;
+}
+.gui-mem-summary ul,
+.gui-mem-summary ol {
+	margin: 0 0 10px;
+	padding-left: 20px;
+}
+.gui-mem-summary li {
+	margin: 2px 0;
+}
+.gui-mem-summary code {
+	font-size: 12.5px;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+/* The last block must not add trailing space above the footer's hairline. */
+.gui-mem-summary > :last-child {
+	margin-bottom: 0;
+}
+
+.gui-mem-note {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: 13px;
+}
+
+.gui-mem-empty {
+	display: grid;
+	justify-items: center;
+	gap: 8px;
+	padding: 28px 12px;
+	text-align: center;
+}
+.gui-mem-empty-mark {
+	width: 28px;
+	height: 28px;
+	color: var(--color-text-faint);
+}
+.gui-mem-empty-title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 500;
+}
+.gui-mem-empty-text {
+	margin: 0;
+	max-width: 46ch;
+	font-size: 13px;
+	color: var(--color-text-muted);
+}
+
+/* ── Entry list ────────────────────────────────────────────────────────── */
+.gui-mem-entries {
+	margin-top: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.gui-mem-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-mem-group-title {
+	font-size: 11.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--color-text-faint);
+	padding: 0 4px 4px;
+}
+.gui-mem-entry {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 7px 4px 7px 8px;
+	border-radius: 8px;
+	/* Hover is what reveals the remove button: the row's default state is
+	 * reading, and a delete affordance on every line of a quiet list is noise. */
+	transition: background-color 120ms ease-out;
+}
+.gui-mem-entry:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+.gui-mem-entry-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 13.5px;
+	line-height: 1.5;
+}
+.gui-mem-entry-remove {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition:
+		opacity 120ms ease-out,
+		color 120ms ease-out,
+		background-color 120ms ease-out;
+}
+.gui-mem-entry:hover .gui-mem-entry-remove,
+.gui-mem-entry-remove:focus-visible {
+	opacity: 1;
+}
+.gui-mem-entry-remove:hover {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+}
+.gui-mem-entry-remove:disabled {
+	cursor: progress;
+	opacity: 0.5;
+}
+
+/* ── Foot ──────────────────────────────────────────────────────────────── */
+.gui-mem-foot {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 16px 16px;
+	border-top: 1px solid var(--border);
+}
+.gui-mem-answer {
+	position: relative;
+	padding: 10px 32px 10px 12px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	font-size: 13px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+.gui-mem-answer-dismiss {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+.gui-mem-ask {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 6px 6px 14px;
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: var(--color-surface);
+	transition: border-color 140ms ease-out;
+}
+.gui-mem-ask:focus-within {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+}
+.gui-mem-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	border: none;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 13.5px;
+	font-family: inherit;
+	outline: none;
+}
+.gui-mem-input::placeholder {
+	color: var(--color-text-faint);
+}
+.gui-mem-send {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border: none;
+	border-radius: 50%;
+	background: var(--color-accent);
+	color: var(--color-accent-contrast);
+	cursor: pointer;
+	transition:
+		opacity 120ms ease-out,
+		transform 120ms ease-out;
+}
+.gui-mem-send:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+.gui-mem-send:not(:disabled):active {
+	transform: scale(0.94);
+}
+.gui-mem-spin {
+	width: 13px;
+	height: 13px;
+	border-radius: 50%;
+	border: 2px solid color-mix(in oklab, currentColor 30%, transparent);
+	border-top-color: currentColor;
+	animation: gui-mem-spin 700ms linear infinite;
+}
+@keyframes gui-mem-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Skeleton while the list loads: the same three-line shape the summary will
+ * take, so the dialog does not resize under the pointer when it arrives. */
+.gui-mem-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 6px 0;
+}
+.gui-mem-skeleton > span {
+	height: 12px;
+	border-radius: 6px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	animation: gui-mem-skel 1.4s ease-in-out infinite;
+}
+.gui-mem-skeleton > span:nth-child(2) {
+	animation-delay: 120ms;
+}
+.gui-mem-skeleton > span:nth-child(3) {
+	animation-delay: 240ms;
+}
+@keyframes gui-mem-skel {
+	0%,
+	100% {
+		opacity: 0.5;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* Motion off, and reduced motion: the dialog still appears and still works; it
+ * just does not travel. */
+.gui-motion-off .gui-mem,
+.gui-motion-off .gui-mem-backdrop,
+.gui-motion-off .gui-mem-skeleton > span,
+.gui-motion-off .gui-mem-spin {
+	animation: none;
+	transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-mem,
+	.gui-mem-backdrop,
+	.gui-mem-skeleton > span,
+	.gui-mem-spin {
+		animation: none;
+	}
+}

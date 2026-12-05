@@ -78,6 +78,7 @@ import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import { useChatHighlight } from "../lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "../lib/history-batch";
 import { useIslandNotice } from "../lib/island-notice";
+import { MemoryDialog } from "./MemoryDialog";
 import { type JumpTarget, resolveJumpEntryId } from "../lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "../lib/leaf-walk";
 import { dispatchNotification } from "../lib/notify";
@@ -1521,6 +1522,18 @@ export function ChatView({
 	 * landing is the first one. The hook owns the timer so this component only
 	 * has to say "this just happened". */
 	const { notice: islandNotice, post: postIslandNotice } = useIslandNotice();
+	/** The memory dialog: opened by the island's memory notice (the notice is a
+	 *  door once it has been read, not just a passing line) or by the panel's
+	 *  memory row. */
+	const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+	// The panel's "Memory" row opens the same dialog. It sits under ContextPanel,
+	// which cannot reach this component, so it asks over the window event the
+	// codebase already uses for cross-panel intent.
+	useEffect(() => {
+		const onOpen = (): void => setMemoryDialogOpen(true);
+		window.addEventListener("musepi-gui-open-memory", onOpen);
+		return () => window.removeEventListener("musepi-gui-open-memory", onOpen);
+	}, []);
 	/* A memory write lands as an event, not a transcript row: the island says so
 	 * for a couple of seconds and then goes back to its resting shape. Driven off
 	 * the store's monotonic seq so the same write is never announced twice, and a
@@ -1554,6 +1567,16 @@ export function ChatView({
 	const toggleAgentInfo = useCallback((): void => {
 		const sessionId = store?.sessionId;
 		if (!sessionId) return;
+		// A memory notice is a door, not a decoration: while it is up the island's
+		// click opens memory instead of the panel. The pill is the only thing on
+		// screen saying "memory just changed", so the obvious next thought — "what
+		// changed?" — should land there rather than in the identity pane. A nested
+		// button inside the island would be invalid markup, so the island's own
+		// handler carries it.
+		if (islandNotice?.kind === "memory") {
+			setMemoryDialogOpen(true);
+			return;
+		}
 		const avatar = agentIslandAvatarRef.current;
 		if (agentInfoExpanded && onToggleRightPanel) {
 			const panelAvatar = document.querySelector<HTMLElement>(
@@ -1580,6 +1603,7 @@ export function ChatView({
 		else open();
 	}, [
 		agentInfoExpanded,
+		islandNotice,
 		store?.sessionId,
 		onToggleRightPanel,
 		panelTabs.open,
@@ -3848,6 +3872,18 @@ export function ChatView({
 		>
 			{/* Selection→ask popover (session-scoped throwaway turns). */}
 			<AskPopover rpc={rpc} sessionId={store?.sessionId ?? null} />
+			{/* The memory dialog, portalled to the body by its own fixed backdrop.
+			 * Mounted here rather than in the panel so it survives the panel
+			 * closing — opening it from a notice must not require the side panel
+			 * to be open, and the panel's own memory row cannot outlive it. */}
+			<MemoryDialog
+				open={memoryDialogOpen}
+				onClose={() => setMemoryDialogOpen(false)}
+				rpc={rpc}
+				{...(sessionBotId ? { botId: sessionBotId } : {})}
+				{...(store?.sessionId ? { sessionId: store.sessionId } : {})}
+				{...(agentIdentity.displayName ? { name: agentIdentity.displayName } : {})}
+			/>
 			{/* OS file drops: one anchor for the active scene's card, staging the
 			 * files on whichever composer is mounted (session or welcome). */}
 			<ChatDropAnchor resolveTarget={resolveDropTarget} onFiles={stageDroppedFiles} />

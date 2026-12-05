@@ -48,6 +48,8 @@ interface AgentInfoPaneProps {
 	snap?: GuiSessionState | null;
 	onOpenSurface?(id: string): void;
 	onOpenSettings?(section?: string): void;
+	/** Open the memory dialog for this session's agent. */
+	onOpenMemory?(): void;
 	onAddProvider?(): void;
 }
 
@@ -118,6 +120,7 @@ export function AgentInfoPane({
 	snap = null,
 	onOpenSurface,
 	onOpenSettings,
+	onOpenMemory,
 	onAddProvider,
 }: AgentInfoPaneProps): ReactNode {
 	const [info, setInfo] = useState<ThinkingInfo | null>(null);
@@ -461,7 +464,22 @@ export function AgentInfoPane({
 							<span>{label}</span>
 						</button>
 					))}
-					<button type="button" className="gui-agent-info-link" onClick={() => onOpenSettings?.("memory")}>
+					<button
+						type="button"
+						className="gui-agent-info-link"
+						onClick={() => {
+							// The dialog, not the settings page: "what do you remember" is a
+							// question about this agent, and sending someone to a settings
+							// section to read it puts the answer two navigations away.
+							//
+							// A window event rather than another prop threaded through three
+							// components: `ChatView` owns the dialog, and this pane sits under
+							// `ContextPanel`, which has no way to reach it. The codebase already
+							// crosses panels this way (the toast, the quote appender).
+							if (onOpenMemory) onOpenMemory();
+							else window.dispatchEvent(new CustomEvent("musepi-gui-open-memory"));
+						}}
+					>
 						<Icon name="brain" className="gui-agent-info-row-icon" />
 						<span>{t("general.agentInfoMemory")}</span>
 					</button>

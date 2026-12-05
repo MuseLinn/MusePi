@@ -20,6 +20,7 @@
  * workplace footer. After the panel sheets so its `cw-` namespace wins inside
  * the panel it is mounted in. */
 @import "./gui-computer-window.css";
+@import "./gui-memory-dialog.css";
 @import "./gui-workspace.css";
 @import "./gui-creation.css";
 @import "./gui-pet.css";

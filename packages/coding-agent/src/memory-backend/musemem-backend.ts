@@ -15,7 +15,9 @@ import {
 	readLearnedLessons,
 	saveLearnedLesson,
 	startMemoryStartupTask,
+	threadNotePath,
 } from "../memories";
+import { editMemoryEntry, listMemoryEntries } from "../memories/entries";
 import { reportMemoryActivity } from "./activity";
 import { memoryDirectoryFor } from "./memory-directory";
 import type { MemoryBackend } from "./types";
@@ -228,6 +230,37 @@ export const musememBackend: MemoryBackend = {
 	},
 	async enqueue(agentDir, cwd) {
 		enqueueMemoryConsolidation(agentDir, cwd);
+	},
+	async listEntries(context) {
+		// The conversation's own notes are listed beside the project lessons: the
+		// dialog is about "what do you remember", and a note kept for this chat is
+		// part of the answer.
+		const sessionFile = context.session?.sessionManager.getSessionFile();
+		const memoryRoot = getMemoryRoot(context.agentDir, context.cwd);
+		return listMemoryEntries(memoryRoot, {
+			...(sessionFile ? { threadFile: threadNotePath(context.agentDir, context.cwd, sessionFile) } : {}),
+		});
+	},
+	async editEntry(context, edit) {
+		const sessionFile = context.session?.sessionManager.getSessionFile();
+		const memoryRoot = getMemoryRoot(context.agentDir, context.cwd);
+		const result = await editMemoryEntry(memoryRoot, edit, {
+			...(sessionFile ? { threadFile: threadNotePath(context.agentDir, context.cwd, sessionFile) } : {}),
+		});
+		// Same rule as a `learn` write: the running conversation keeps the memory
+		// it started with, and the change lands in the next one. Removing a fact
+		// is also a prompt change, so it takes the same path.
+		if (result.ok) noteMemoryRootChanged(context.agentDir, context.cwd);
+		if (result.ok) {
+			reportMemoryActivity({
+				kind: edit.op === "forget" ? "cleared" : "noted",
+				backend: "musemem",
+				scope: edit.id.startsWith("thread notes:") ? "thread" : "project",
+				count: 1,
+				...(context.session ? { sessionId: context.session.sessionId } : {}),
+			});
+		}
+		return result;
 	},
 	async save(context, input) {
 		// A conversation's own notes live in the identity's memory root, keyed by
