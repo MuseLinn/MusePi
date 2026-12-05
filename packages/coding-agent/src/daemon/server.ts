@@ -53,7 +53,6 @@ import type {
 	SessionEntry,
 	AgentEvent as WireAgentEvent,
 	WireMessage,
-	WorkspaceDuplicateDirectory,
 } from "@musepi/pi-wire";
 import { messageKey } from "@musepi/sdk";
 import { YAML } from "bun";
@@ -411,12 +410,11 @@ import { ViewStoreService } from "./services/view-store-service";
 import { VoiceService } from "./services/voice-service";
 import { WidgetService } from "./services/widget-service";
 import {
-	isSafeAdditionalDirectory,
+	filterSafeWorkspaceDirectories,
 	resolveWorkspaceDirectories,
 	sessionHiddenByWorkspace,
 	WorkspaceRegistry,
 	WorkspaceService,
-	workspaceDirectoryExists,
 } from "./services/workspace-registry";
 import type { DaemonConnection, DaemonOptions, LiveSession, RpcRequest } from "./session-host";
 import {
@@ -2177,6 +2175,8 @@ export class DaemonServer {
 	async #applyProjectDirectories(project: { root: string; additionalDirs: readonly string[] }): Promise<void> {
 		if (project.additionalDirs.length === 0) return;
 		const root = path.resolve(project.root);
+		const safeDirs = await filterSafeWorkspaceDirectories(root, project.additionalDirs);
+		if (safeDirs.length === 0) return;
 		for (const live of this.#host.allSessions()) {
 			const manager = live.agentSession.sessionManager;
 			if (path.resolve(manager.getCwd()) !== root) continue;
@@ -2184,7 +2184,7 @@ export class DaemonServer {
 			// session activation picks the directory up.
 			if (isLiveSessionBusy(live)) continue;
 			const current = manager.getAdditionalDirectories();
-			const merged = [...new Set([...current, ...project.additionalDirs])];
+			const merged = [...new Set([...current, ...safeDirs])];
 			if (merged.length === current.length) continue;
 			try {
 				await manager.setAdditionalDirectories(merged);
@@ -2732,31 +2732,14 @@ export class DaemonServer {
 				// away is skipped instead of blocking every new session.
 				const requested =
 					requestedDirs.length === 0 ? undefined : await resolveWorkspaceDirectories(cwd, requestedDirs);
-				const projectDirs = await this.#services.get<WorkspaceService>("workspaces").directoriesForRoot(cwd);
-				const existingProjectDirs: string[] = [];
-				for (const directory of projectDirs) {
-					if ((await workspaceDirectoryExists(directory)) && (await isSafeAdditionalDirectory(directory))) {
-						existingProjectDirs.push(directory);
-					}
-				}
-				const project: {
-					directories: string[];
-					duplicates: WorkspaceDuplicateDirectory[];
-				} =
-					existingProjectDirs.length === 0
-						? { directories: [], duplicates: [] }
-						: await resolveWorkspaceDirectories(cwd, existingProjectDirs);
-				if (requested === undefined && project.directories.length === 0) return this.#host.createSession(p);
+				const projectDirs = await this.#services.get<WorkspaceService>("workspaces").safeDirectoriesForRoot(cwd);
+				if (requested === undefined && projectDirs.length === 0) return this.#host.createSession(p);
 				const created = await this.#host.createSession(p);
 				const live = this.#host.get(created.sessionId);
 				if (!live) throw new Error(`Session not live after create: ${created.sessionId}`);
 				const manager = live.agentSession.sessionManager;
 				const merged = [
-					...new Set([
-						...manager.getAdditionalDirectories(),
-						...project.directories,
-						...(requested?.directories ?? []),
-					]),
+					...new Set([...manager.getAdditionalDirectories(), ...projectDirs, ...(requested?.directories ?? [])]),
 				];
 				await manager.setAdditionalDirectories(merged);
 				// Skills are preloaded from the primary root; the added roots'
@@ -2765,7 +2748,7 @@ export class DaemonServer {
 				return {
 					...created,
 					additionalDirectories: manager.getAdditionalDirectories(),
-					duplicates: [...project.duplicates, ...(requested?.duplicates ?? [])],
+					duplicates: [...(requested?.duplicates ?? [])],
 				};
 			}
 			case "subagents.live": {
@@ -5813,16 +5796,11 @@ export class DaemonServer {
 					const previousDirectories = manager.getAdditionalDirectories();
 					const addedDirectories: string[] = [];
 					try {
-						const projectDirs = await this.#services.get<WorkspaceService>("workspaces").directoriesForRoot(cwd);
-						const existingProjectDirs: string[] = [];
-						for (const directory of projectDirs) {
-							if ((await workspaceDirectoryExists(directory)) && (await isSafeAdditionalDirectory(directory))) {
-								existingProjectDirs.push(directory);
-							}
-						}
-						if (existingProjectDirs.length > 0) {
-							const resolved = await resolveWorkspaceDirectories(cwd, existingProjectDirs);
-							const merged = [...new Set([...previousDirectories, ...resolved.directories])];
+						const projectDirs = await this.#services
+							.get<WorkspaceService>("workspaces")
+							.safeDirectoriesForRoot(cwd);
+						if (projectDirs.length > 0) {
+							const merged = [...new Set([...previousDirectories, ...projectDirs])];
 							if (merged.length !== previousDirectories.length) {
 								await manager.setAdditionalDirectories(merged);
 								addedDirectories.push(...merged.filter(directory => !previousDirectories.includes(directory)));

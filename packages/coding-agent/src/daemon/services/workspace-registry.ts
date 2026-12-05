@@ -5,7 +5,11 @@ import { homedir } from "node:os";
 import * as path from "node:path";
 import { getConfigRootDir, isEnoent, logger } from "@musepi/pi-utils";
 import type { SessionDirectoryInfo, WorkspaceDuplicateDirectory, WorkspaceProject } from "@musepi/pi-wire";
-import { MAX_WORKSPACE_DIRECTORIES, normalizeWorkspaceDirectory } from "../../session/session-workspace";
+import {
+	isSafeAdditionalDirectory,
+	MAX_WORKSPACE_DIRECTORIES,
+	normalizeWorkspaceDirectory,
+} from "../../session/session-workspace";
 import type { DaemonService } from "./types";
 
 /**
@@ -172,6 +176,43 @@ export async function workspaceDirectoryExists(directory: string): Promise<boole
 		return (await fs.stat(directory)).isDirectory();
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Leniently filter candidate additional directories against `root`:
+ * skips missing paths, non-directories, home/filesystem roots, duplicates,
+ * and entries beyond {@link MAX_WORKSPACE_DIRECTORIES} without throwing.
+ */
+export async function filterSafeWorkspaceDirectories(root: string, directories: readonly string[]): Promise<string[]> {
+	const existing: string[] = [];
+	for (const directory of directories) {
+		if ((await workspaceDirectoryExists(directory)) && (await isSafeAdditionalDirectory(directory))) {
+			existing.push(directory);
+		}
+	}
+	if (existing.length === 0) return [];
+	try {
+		const resolved = await resolveWorkspaceDirectories(root, existing);
+		return resolved.directories;
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Non-throwing lookup of inherited project directories for non-daemon hosts
+ * (such as standalone CLI startup).
+ */
+export async function resolveInheritedProjectDirectories(
+	root: string,
+	registry: WorkspaceRegistry = new WorkspaceRegistry(),
+): Promise<string[]> {
+	try {
+		return await registry.safeDirectoriesForRoot(root);
+	} catch (error) {
+		logger.warn("Failed to resolve inherited project directories", { root, error: String(error) });
+		return [];
 	}
 }
 
@@ -375,6 +416,16 @@ export class WorkspaceRegistry {
 		const file = await this.#read();
 		const project = file.projects.find(row => row.root === normalized);
 		return project ? [...project.additionalDirs] : [];
+	}
+
+	/**
+	 * Leniently resolve registered additional directories for `root`, skipping
+	 * missing, non-directory, or unsafe paths without throwing.
+	 */
+	async safeDirectoriesForRoot(root: string): Promise<string[]> {
+		const registered = await this.directoriesForRoot(root);
+		if (registered.length === 0) return [];
+		return filterSafeWorkspaceDirectories(root, registered);
 	}
 
 	/**
@@ -690,6 +741,11 @@ export class WorkspaceService implements DaemonService {
 	/** Project directories a new session rooted at `root` inherits. */
 	async directoriesForRoot(root: string): Promise<string[]> {
 		return this.#deps.registry.directoriesForRoot(root);
+	}
+
+	/** Leniently resolved project directories a session rooted at `root` inherits. */
+	async safeDirectoriesForRoot(root: string): Promise<string[]> {
+		return this.#deps.registry.safeDirectoriesForRoot(root);
 	}
 
 	/** Removed-workspace evidence for the session-list filter. */

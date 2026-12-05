@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import {
 	MAX_WORKSPACE_DIRECTORIES,
+	resolveInheritedProjectDirectories,
 	resolveWorkspaceDirectories,
 	sessionHiddenByWorkspace,
 	WorkspaceDirectoryError,
@@ -259,6 +260,66 @@ describe("WorkspaceRegistry", () => {
 		await expect(resolveWorkspaceDirectories(projectRoot, [parse(projectRoot).root])).rejects.toMatchObject({
 			code: "WORKSPACE_DIRECTORY_UNSAFE",
 		});
+	});
+
+	it("safeDirectoriesForRoot skips missing, non-directory, unsafe, and duplicate entries", async () => {
+		const root = tempRoot();
+		const projectRoot = join(root, "project");
+		const validA = join(root, "valid-a");
+		const validB = join(root, "valid-b");
+		const filePath = join(root, "not-a-dir.txt");
+		mkdirSync(projectRoot);
+		mkdirSync(validA);
+		mkdirSync(validB);
+		writeFileSync(filePath, "x");
+		const missing = join(root, "missing");
+
+		writeFileSync(
+			join(root, "projects.json"),
+			JSON.stringify({
+				version: 1,
+				projects: [
+					{
+						id: "wm_test",
+						root: normalizeWorkspaceDirectory(projectRoot),
+						name: "Test",
+						kind: "managed",
+						additionalDirs: [validA, missing, filePath, homedir(), parse(projectRoot).root, validA, validB],
+						createdAt: 1,
+						lastOpenedAt: 1,
+					},
+				],
+				deletedRoots: [],
+				deletedRootTimes: {},
+			}),
+		);
+
+		const registry = registryAt(root);
+		expect(await registry.safeDirectoriesForRoot(projectRoot)).toEqual([
+			normalizeWorkspaceDirectory(validA),
+			normalizeWorkspaceDirectory(validB),
+		]);
+	});
+
+	it("resolveInheritedProjectDirectories reads from the given registry and returns empty on failure", async () => {
+		const root = tempRoot();
+		const projectRoot = join(root, "project");
+		const extraDir = join(root, "extra");
+		mkdirSync(projectRoot);
+		mkdirSync(extraDir);
+		const registry = registryAt(root);
+		await registry.create({ root: projectRoot, additionalDirs: [extraDir] });
+
+		expect(await resolveInheritedProjectDirectories(projectRoot, registry)).toEqual([
+			normalizeWorkspaceDirectory(extraDir),
+		]);
+
+		const brokenRegistry = {
+			safeDirectoriesForRoot: async () => {
+				throw new Error("boom");
+			},
+		} as unknown as WorkspaceRegistry;
+		expect(await resolveInheritedProjectDirectories(projectRoot, brokenRegistry)).toEqual([]);
 	});
 });
 

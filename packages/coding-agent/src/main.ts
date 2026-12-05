@@ -44,6 +44,7 @@ import {
 import { ModelsConfigFile } from "./config/models-config";
 import { serviceTierSettingToTier } from "./config/service-tier";
 import { getDefault, type SettingPath, Settings, type SettingValue, settings } from "./config/settings";
+import { resolveInheritedProjectDirectories } from "./daemon/services/workspace-registry";
 import { readSessionOwner, sessionLocksDir } from "./daemon/session-owner-lock";
 import { initializeWithSettings } from "./discovery";
 import {
@@ -953,8 +954,9 @@ export async function buildSessionOptions(
 	modelRegistry: ModelRegistry,
 	activeSettings: Settings,
 ): Promise<CreateAgentSessionOptions> {
+	const cwd = parsed.cwd ?? getProjectDir();
 	const options: CreateAgentSessionOptions = {
-		cwd: parsed.cwd ?? getProjectDir(),
+		cwd,
 		autoApprove: parsed.autoApprove ?? false,
 	};
 	const restoringSession = Boolean(parsed.continue || parsed.resume || isForeignSessionImport(parsed));
@@ -963,8 +965,9 @@ export async function buildSessionOptions(
 	}
 	const cliDirs = parsed.addDir ?? [];
 	const settingsDirs = activeSettings.get("workspace.additionalDirectories");
-	if (cliDirs.length > 0 || settingsDirs.length > 0) {
-		options.additionalDirectories = [...new Set([...cliDirs, ...settingsDirs])];
+	const projectDirs = await resolveInheritedProjectDirectories(cwd);
+	if (cliDirs.length > 0 || settingsDirs.length > 0 || projectDirs.length > 0) {
+		options.additionalDirectories = [...new Set([...cliDirs, ...settingsDirs, ...projectDirs])];
 	}
 	if (parsed.maxTime !== undefined) {
 		options.deadline = Date.now() + parsed.maxTime * 1000;
