@@ -8,7 +8,7 @@ const DEFAULT_SHELL_RADIUS = 16;
 const MAX_DPR = 2;
 const EDITING_CONTROL_KEYS = new Set(["Backspace", "Delete", "Enter"]);
 const GRAVITY_PX_S2 = 165;
-const FROST_CLEAR_TEXT_LEN = 48;
+const FROST_CLEAR_TEXT_LEN = 16;
 /** Settled once the painted value is this close to its target. */
 const FROST_SETTLE_EPSILON = 0.004;
 /** Grow/recede rate: smooth crystalline creep (~1/e of remaining distance per ~360ms). */
@@ -18,7 +18,7 @@ const FROST_SEED = 20261205;
 
 /**
  * Inverse text-length mapping: empty composer (`textLength = 0`) has full
- * corner frost (`1`), typing decreases it smoothly toward `0` (clear at 48
+ * corner frost (`1`), typing decreases it smoothly toward `0` (clear at 16
  * chars), and deleting text regrows it.
  */
 export function frostIntensityForLength(textLength: number): number {

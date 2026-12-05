@@ -239,12 +239,12 @@ describe("composer nested shell and snow overlay", () => {
 
 	it("scales frost intensity inversely with composer text length", () => {
 		expect(frostIntensityForLength(0)).toBe(1);
-		const shortLen = frostIntensityForLength(8);
-		const mediumLen = frostIntensityForLength(24);
+		const shortLen = frostIntensityForLength(4);
+		const mediumLen = frostIntensityForLength(8);
 		expect(shortLen).toBeLessThan(1);
 		expect(shortLen).toBeGreaterThan(mediumLen);
 		expect(mediumLen).toBeGreaterThan(0);
-		expect(frostIntensityForLength(48)).toBe(0);
+		expect(frostIntensityForLength(16)).toBe(0);
 		expect(frostIntensityForLength(160)).toBe(0);
 	});
 

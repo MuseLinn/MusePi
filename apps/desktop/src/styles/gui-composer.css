@@ -342,11 +342,14 @@
 	container-type: inline-size;
 }
 
-/* Inner card: the EDGE belongs to the shared liquid-glass material, which draws
- * it as inset shadows that fade through the corner arcs. Drop the outer
- * 0 ±0.5px hairline shadow inside the shell because `0 0.5px` / `0 -0.5px`
- * without blur extends slightly outside the rounded corners as a faint
- * rectangular edge, and keep the outer drop shadow on .gui-composer-shell. */
+/* Inner card inside the concentric shell:
+ * The outer shell (.gui-composer-shell) already owns the card border/shadow.
+ * Inside the shell, the shared `.gui-liquid-glass::after` draws full-width
+ * horizontal `inset 0 ±2px` lit bands + `inset ±1px 0` side lines whose sharp
+ * horizontal bands meet the rounded corners as square-looking edge artifacts
+ * in light mode. Disable `::after` and the redundant `gui-liquid-glass-warp`
+ * on the nested inner card and give it one clean concentric hairline shadow so
+ * all four corners stay crisp and seamlessly rounded. */
 .gui-composer-shell > .gui-composer-frame {
 	border: none;
 	border-radius: var(--radius-xl);
@@ -354,6 +357,15 @@
 	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
 	--glass-pane-hairline: transparent;
 	--glass-pane-shadow: none;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.gui-composer-shell > .gui-composer-frame::after {
+	content: none;
+}
+
+.gui-composer-shell > .gui-composer-frame > .gui-liquid-glass-warp {
+	display: none;
 }
 
 /* Clip the inner card's own backdrop/glow/frost layers cleanly to its rounded
@@ -366,6 +378,7 @@
 [data-theme="light"] .gui-composer-shell > .gui-composer-frame,
 [data-color-scheme="light"] .gui-composer-shell > .gui-composer-frame {
 	--glass-pane-tint: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 .gui-composer-frame[data-enhancing]::after {

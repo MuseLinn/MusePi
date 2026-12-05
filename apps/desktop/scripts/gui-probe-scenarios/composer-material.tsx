@@ -57,10 +57,11 @@ export default {
 				elements: {
 					frame: {
 						radius: fs.borderTopLeftRadius,
-						// The card's edge is a MATERIAL (inset shadows), never a box border:
-						// a 1px border here sits outside the padding box and cuts the frost.
+						// The card's edge is a single concentric inset shadow, never a
+						// CSS border or liquid-glass ::after band that draws sharp corner lines.
 						borderWidth: fs.borderTopWidth,
-						edgeShadows: fsAfter.boxShadow === "none" ? 0 : fsAfter.boxShadow.split(",").length,
+						hasAfterContent: fsAfter.content !== "none",
+						hasInsetShadow: fs.boxShadow !== "none",
 					},
 					chip: {
 						radius: cs.borderTopLeftRadius,
@@ -74,8 +75,8 @@ export default {
 			frame: {
 				radius: "12px",
 				borderWidth: "0px",
-				// Side lines, bands, hairline and bevel: the shared glass outline.
-				edgeShadows: { min: 6 },
+				hasAfterContent: false,
+				hasInsetShadow: true,
 			},
 			chip: {
 				// Full pill, never a square box around it.
