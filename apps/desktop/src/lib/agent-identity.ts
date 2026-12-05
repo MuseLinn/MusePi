@@ -1,5 +1,5 @@
 /**
- * The agent identity as both the chat capsule and the Agent tab read it.
+ * The agent identity as both the chat island and the Agent tab read it.
  *
  * Status, orb state and role/name projection used to be duplicated between
  * `ChatView` and `AgentInfoPane`, which is how the two surfaces drifted. They
@@ -21,9 +21,9 @@ import {
 	useAgentRole,
 } from "./surfaces/agent-role";
 
-/** CSS `view-transition-name` shared by the capsule avatar (old snapshot) and
- *  the Agent tab's avatar (new snapshot) for the one-take morph. */
-export const AGENT_AVATAR_TRANSITION = "agent-identity-avatar";
+/** CSS `view-transition-name` shared by the island (old snapshot) and the
+ *  Agent tab's identity head (new snapshot) for the one-take morph. */
+export const AGENT_ISLAND_TRANSITION = "agent-island-surface";
 
 type AgentRunStatusKey = "waiting" | "working" | "idle";
 
@@ -32,14 +32,14 @@ interface AgentRunStatus {
 	label: string;
 }
 
-/** The capsule/head's one live-state line. Approvals lead: the agent is
+/** The island/head's one live-state line. Approvals lead: the agent is
  *  parked on a decision, which is the one state the human can act on. */
 function agentRunStatus(snap: Pick<GuiSessionState, "approvals" | "working"> | null | undefined): AgentRunStatus {
 	if ((snap?.approvals.length ?? 0) > 0) {
-		return { key: "waiting", label: t("general.agentCapsuleWaiting") };
+		return { key: "waiting", label: t("general.agentIslandWaiting") };
 	}
-	if (snap?.working === true) return { key: "working", label: t("general.agentCapsuleWorking") };
-	return { key: "idle", label: t("general.agentCapsuleIdle") };
+	if (snap?.working === true) return { key: "working", label: t("general.agentIslandWorking") };
+	return { key: "idle", label: t("general.agentIslandIdle") };
 }
 
 export interface AgentIdentity {

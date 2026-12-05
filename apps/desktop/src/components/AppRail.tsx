@@ -130,7 +130,7 @@ function useGitUser(rpc: RpcClient | null, cwd: string): GitUser | null {
  *
  * Owned by the rail because the account control is the only place the
  * picture appears: the per-row user avatar is gone and the agent orb lives
- * in the chat capsule.
+ * in the chat island.
  */
 function UserAvatar({ rpc, cwd }: { rpc: RpcClient | null; cwd: string }): ReactNode {
 	const user = useGitUser(rpc, cwd);

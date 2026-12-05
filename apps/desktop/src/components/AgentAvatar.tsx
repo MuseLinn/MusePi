@@ -16,7 +16,7 @@ import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_
  * Theme-aware via data-theme. The orb engine ships three hand-tuned designs —
  * 20, 32 and 64 — and they are separate designs rather than one scaled: each
  * carries its own dot count and radius. Any other box size is allowed (a 28px
- * chat capsule), but it renders the nearest design's parameters into that
+ * chat island), but it renders the nearest design's parameters into that
  * canvas, so the grid is a little denser than the tuned sizes. Prefer 20/32/64
  * when the layout lets you choose.
  *

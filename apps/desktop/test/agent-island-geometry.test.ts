@@ -5,9 +5,9 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
 /**
- * Agent capsule geometry (puppeteer, real cascade).
+ * Agent island geometry (puppeteer, real cascade).
  *
- * The capsule replaced the per-row orb; the facts below are geometric and
+ * The island replaced the per-row orb; the facts below are geometric and
  * cannot be asserted in happy-dom:
  *  1. it is centered against the CHAT COLUMN (so the right panel, side panel
  *     and rail all move its center with the column, never the window), and it
@@ -89,25 +89,25 @@ const FIXTURE = `
 			<div class="gui-chat-column gui-float-card flex min-h-0 min-w-0 flex-1 flex-col" style="height: 620px; width: 760px; background: var(--color-surface)">
 				<div class="gui-chat-head">
 					<div class="gui-chat-head-left"><div class="gui-surface-mode"><button type="button">对话</button></div></div>
-					<button type="button" class="gui-agent-capsule" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
-						<span class="gui-agent-capsule-avatar">
+					<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
+						<span class="gui-agent-island-avatar">
 							<span class="gui-agent-avatar" role="img" aria-label="agent listening">
 								<svg width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor"/></svg>
 							</span>
 						</span>
-						<span class="gui-agent-capsule-copy">
-							<span class="gui-agent-capsule-line">
-								<span class="gui-agent-capsule-name">助手</span>
+						<span class="gui-agent-island-copy">
+							<span class="gui-agent-island-line">
+								<span class="gui-agent-island-name">助手</span>
 								<span class="gui-agent-role-tag">编码</span>
 							</span>
-							<span class="gui-agent-capsule-meta">
-								<span class="gui-agent-capsule-dot" aria-hidden="true"></span>
-								<span class="gui-agent-capsule-status">空闲</span>
-								<span class="gui-agent-capsule-sep" aria-hidden="true"></span>
-								<span class="gui-agent-capsule-time">2 小时前</span>
+							<span class="gui-agent-island-meta">
+								<span class="gui-agent-island-dot" aria-hidden="true"></span>
+								<span class="gui-agent-island-status">空闲</span>
+								<span class="gui-agent-island-sep" aria-hidden="true"></span>
+								<span class="gui-agent-island-time">2 小时前</span>
 							</span>
 						</span>
-						<span class="gui-agent-capsule-go" aria-hidden="true">
+						<span class="gui-agent-island-go" aria-hidden="true">
 							<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor"/></svg>
 						</span>
 					</button>
@@ -133,22 +133,22 @@ const FIXTURE = `
 	     used to jump. -->
 	<div class="gui-effect-preview" id="preview" style="width: 420px; margin-top: 24px">
 		<div class="gui-effect-preview-identity">
-			<button type="button" class="gui-agent-capsule" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
-				<span class="gui-agent-capsule-avatar">
+			<button type="button" class="gui-agent-island" aria-expanded="false" data-agent-status="idle" data-agent-role="coder">
+				<span class="gui-agent-island-avatar">
 					<span class="gui-agent-avatar" role="img" aria-label="agent listening">
 						<svg width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor"/></svg>
 					</span>
 				</span>
-				<span class="gui-agent-capsule-copy">
-					<span class="gui-agent-capsule-line">
-						<span class="gui-agent-capsule-name">助手</span>
+				<span class="gui-agent-island-copy">
+					<span class="gui-agent-island-line">
+						<span class="gui-agent-island-name">助手</span>
 						<span class="gui-agent-role-tag">编码</span>
 					</span>
-					<span class="gui-agent-capsule-meta">
-						<span class="gui-agent-capsule-dot" aria-hidden="true"></span>
-						<span class="gui-agent-capsule-status">空闲</span>
-						<span class="gui-agent-capsule-sep" aria-hidden="true"></span>
-						<span class="gui-agent-capsule-time">2 小时前</span>
+					<span class="gui-agent-island-meta">
+						<span class="gui-agent-island-dot" aria-hidden="true"></span>
+						<span class="gui-agent-island-status">空闲</span>
+						<span class="gui-agent-island-sep" aria-hidden="true"></span>
+						<span class="gui-agent-island-time">2 小时前</span>
 					</span>
 				</span>
 			</button>
@@ -231,7 +231,7 @@ async function readBoxes() {
 		};
 		const select = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 		const column = select(".gui-chat-column");
-		const capsule = select(".gui-agent-capsule");
+		const capsule = select(".gui-agent-island");
 		const rows = [...document.querySelectorAll<HTMLElement>(".gui-transcript .tr-row")];
 		const assistantBodies = rows
 			.filter(row => row.classList.contains("tr-row--assistant"))
@@ -244,16 +244,16 @@ async function readBoxes() {
 			column: box(column),
 			capsule: box(capsule),
 			capsuleOpacity: getComputedStyle(capsule).opacity,
-			capsuleName: box(select(".gui-agent-capsule-name")),
-			capsuleNameDisplay: getComputedStyle(select(".gui-agent-capsule-name")).display,
-			roleTag: box(select(".gui-agent-capsule .gui-agent-role-tag")),
-			roleTagDisplay: getComputedStyle(select(".gui-agent-capsule .gui-agent-role-tag")).display,
-			capsuleSep: box(select(".gui-agent-capsule-sep")),
-			capsuleSepDisplay: getComputedStyle(select(".gui-agent-capsule-sep")).display,
-			capsuleStatus: box(select(".gui-agent-capsule-status")),
-			capsuleTime: box(select(".gui-agent-capsule-time")),
-			capsuleTimeDisplay: getComputedStyle(select(".gui-agent-capsule-time")).display,
-			avatar: box(select(".gui-agent-capsule .gui-agent-avatar")),
+			capsuleName: box(select(".gui-agent-island-name")),
+			capsuleNameDisplay: getComputedStyle(select(".gui-agent-island-name")).display,
+			roleTag: box(select(".gui-agent-island .gui-agent-role-tag")),
+			roleTagDisplay: getComputedStyle(select(".gui-agent-island .gui-agent-role-tag")).display,
+			capsuleSep: box(select(".gui-agent-island-sep")),
+			capsuleSepDisplay: getComputedStyle(select(".gui-agent-island-sep")).display,
+			capsuleStatus: box(select(".gui-agent-island-status")),
+			capsuleTime: box(select(".gui-agent-island-time")),
+			capsuleTimeDisplay: getComputedStyle(select(".gui-agent-island-time")).display,
+			avatar: box(select(".gui-agent-island .gui-agent-avatar")),
 			headMode: box(select(".gui-surface-mode")),
 			infoToggle: box(select(".gui-chat-info-toggle")),
 			firstRow: box(rows[0]!),
@@ -274,12 +274,12 @@ async function setColumnWidth(width: number): Promise<void> {
 	);
 }
 
-describe("agent capsule geometry", () => {
+describe("agent island geometry", () => {
 	test("centered against the chat column, inside the reserved top band", async () => {
 		const before = await readBoxes();
 		const capsuleCenter = before.capsule.left + before.capsule.width / 2;
 		const columnCenter = before.column.left + before.column.width / 2;
-		// ±1px: the capsule is a fixed-width pill and both edges round.
+		// ±1px: the island is a fixed-width pill and both edges round.
 		expect(Math.abs(capsuleCenter - columnCenter)).toBeLessThanOrEqual(1);
 		// The scroller reserves 52px for the head row; the pill must end inside it
 		// so the first message row is never covered at rest.
@@ -313,7 +313,7 @@ describe("agent capsule geometry", () => {
 		}
 	});
 
-	test("pinned, not faded: scrolling moves rows and leaves the capsule alone", async () => {
+	test("pinned, not faded: scrolling moves rows and leaves the island alone", async () => {
 		const before = await readBoxes();
 		await page.evaluate(() => {
 			document.querySelector<HTMLElement>(".gui-transcript")!.scrollTop = 420;
@@ -328,7 +328,7 @@ describe("agent capsule geometry", () => {
 	test("is the head row's only pointer target", async () => {
 		const events = await page.evaluate(() => {
 			const head = document.querySelector<HTMLElement>(".gui-chat-head")!;
-			const capsule = document.querySelector<HTMLElement>(".gui-agent-capsule")!;
+			const capsule = document.querySelector<HTMLElement>(".gui-agent-island")!;
 			return {
 				headEvents: getComputedStyle(head).pointerEvents,
 				capsuleEvents: getComputedStyle(capsule).pointerEvents,
@@ -342,7 +342,7 @@ describe("agent capsule geometry", () => {
 
 	test("activates from the keyboard as a button", async () => {
 		await page.evaluate(() => {
-			const capsule = document.querySelector<HTMLElement>(".gui-agent-capsule")!;
+			const capsule = document.querySelector<HTMLElement>(".gui-agent-island")!;
 			capsule.dataset.pressed = "0";
 			capsule.addEventListener("click", () => {
 				capsule.dataset.pressed = "1";
@@ -350,16 +350,16 @@ describe("agent capsule geometry", () => {
 			capsule.focus();
 		});
 		await page.keyboard.press("Enter");
-		expect(
-			await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-capsule")!.dataset.pressed),
-		).toBe("1");
+		expect(await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-island")!.dataset.pressed)).toBe(
+			"1",
+		);
 	});
 
 	test("hover, keyboard focus and the expanded state reveal the trailing arrow", async () => {
 		const read = () =>
 			page.evaluate(() => {
-				const arrow = document.querySelector<HTMLElement>(".gui-agent-capsule-go")!;
-				const capsule = document.querySelector<HTMLElement>(".gui-agent-capsule")!;
+				const arrow = document.querySelector<HTMLElement>(".gui-agent-island-go")!;
+				const capsule = document.querySelector<HTMLElement>(".gui-agent-island")!;
 				const style = getComputedStyle(arrow);
 				return {
 					opacity: style.opacity,
@@ -374,34 +374,34 @@ describe("agent capsule geometry", () => {
 			);
 
 		await page.mouse.move(0, 0);
-		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-capsule")!.blur());
+		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-island")!.blur());
 		await settle();
 		// Resting: muted, pulled back.
 		const resting = await read();
 		expect(Number(resting.opacity)).toBeLessThan(0.5);
 
-		await page.hover(".gui-agent-capsule");
+		await page.hover(".gui-agent-island");
 		await settle();
 		const hovered = await read();
 		expect(hovered.opacity).toBe("1");
 
 		await page.mouse.move(0, 0);
-		await page.focus(".gui-agent-capsule");
+		await page.focus(".gui-agent-island");
 		await settle();
 		const focused = await read();
 		expect(focused.opacity).toBe("1");
 		// The glyph rotates to point back towards the chat once its tab is open.
-		await page.evaluate(() => document.querySelector(".gui-agent-capsule")!.setAttribute("aria-expanded", "true"));
+		await page.evaluate(() => document.querySelector(".gui-agent-island")!.setAttribute("aria-expanded", "true"));
 		await settle();
 		const expanded = await read();
 		expect(expanded.expanded).toBe("true");
 		expect(expanded.opacity).toBe("1");
 		expect(expanded.transform.startsWith("matrix(-1")).toBe(true);
-		await page.evaluate(() => document.querySelector(".gui-agent-capsule")!.setAttribute("aria-expanded", "false"));
-		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-capsule")!.blur());
+		await page.evaluate(() => document.querySelector(".gui-agent-island")!.setAttribute("aria-expanded", "false"));
+		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-island")!.blur());
 	});
 
-	// @guard: revert apps/desktop/src/styles/gui-chat.css:7060 | --gui-capsule-press: scale(1);
+	// @guard: revert apps/desktop/src/styles/gui-chat.css:7060 | --gui-island-press: scale(1);
 	// @guard: test presses in place: the centre holds and the scale applies
 	test("presses in place: the centre holds and the scale applies, in the chat and in the preview", async () => {
 		/** Read each pill's box and its composed transform. `centre` is the
@@ -415,14 +415,14 @@ describe("agent capsule geometry", () => {
 					return {
 						centre: box.left + box.width / 2,
 						width: box.width,
-						shift: style.getPropertyValue("--gui-capsule-shift").trim(),
-						press: style.getPropertyValue("--gui-capsule-press").trim(),
+						shift: style.getPropertyValue("--gui-island-shift").trim(),
+						press: style.getPropertyValue("--gui-island-press").trim(),
 						transform: style.transform,
 					};
 				};
 				return {
-					chat: measure("#shell .gui-agent-capsule"),
-					preview: measure("#preview .gui-agent-capsule"),
+					chat: measure("#shell .gui-agent-island"),
+					preview: measure("#preview .gui-agent-island"),
 				};
 			});
 
@@ -435,7 +435,7 @@ describe("agent capsule geometry", () => {
 
 		/** Hold the REAL `:active` state on both pills through CDP's
 		 *  `CSS.forcePseudoState`, so the assertion is about the shipped
-		 *  `.gui-agent-capsule:active` rule — an injected `--gui-capsule-press`
+		 *  `.gui-agent-island:active` rule — an injected `--gui-island-press`
 		 *  would only prove the variable works, and stayed green with the bug
 		 *  restored. */
 		const client = await page.createCDPSession();
@@ -444,8 +444,8 @@ describe("agent capsule geometry", () => {
 		const { root } = (await client.send("DOM.getDocument")) as { root: { nodeId: number } };
 		const nodeIds: Record<"chat" | "preview", number> = { chat: 0, preview: 0 };
 		for (const [surface, selector] of [
-			["chat", "#shell .gui-agent-capsule"],
-			["preview", "#preview .gui-agent-capsule"],
+			["chat", "#shell .gui-agent-island"],
+			["preview", "#preview .gui-agent-island"],
 		] as const) {
 			const { nodeId } = (await client.send("DOM.querySelector", {
 				nodeId: root.nodeId,
@@ -501,7 +501,7 @@ describe("agent capsule geometry", () => {
 
 	test("keeps a visible focus ring outside the pill, unclipped", async () => {
 		const ring = await page.evaluate(() => {
-			const capsule = document.querySelector<HTMLElement>(".gui-agent-capsule")!;
+			const capsule = document.querySelector<HTMLElement>(".gui-agent-island")!;
 			const column = document.querySelector<HTMLElement>(".gui-chat-column")!;
 			const head = document.querySelector<HTMLElement>(".gui-chat-head")!;
 			capsule.focus();
@@ -534,14 +534,14 @@ describe("agent capsule geometry", () => {
 		// not fit, and the ring keeps its full extent inside it.
 		expect(ring.headOverflow).toBe("visible");
 		for (const edge of Object.values(ring.slack)) expect(edge).toBeGreaterThanOrEqual(ring.extent);
-		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-capsule")!.blur());
+		await page.evaluate(() => document.querySelector<HTMLElement>(".gui-agent-island")!.blur());
 	});
 
 	test("drops the arrow transition under reduced motion", async () => {
 		await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
 		const durations = await page.evaluate(() => {
-			const capsule = document.querySelector<HTMLElement>(".gui-agent-capsule")!;
-			const arrow = document.querySelector<HTMLElement>(".gui-agent-capsule-go")!;
+			const capsule = document.querySelector<HTMLElement>(".gui-agent-island")!;
+			const arrow = document.querySelector<HTMLElement>(".gui-agent-island-go")!;
 			return [getComputedStyle(capsule).transitionDuration, getComputedStyle(arrow).transitionDuration];
 		});
 		// Chromium normalizes a zero duration to `1e-05s`; compare the time.
@@ -559,7 +559,7 @@ describe("agent capsule geometry", () => {
 			document.querySelector<HTMLElement>(".gui-transcript")!.scrollTop = 0;
 		});
 		const narrow = await readBoxes();
-		// The name and its separator fold; the role tag — what the capsule exists
+		// The name and its separator fold; the role tag — what the island exists
 		// to show — and the live state stay.
 		expect(narrow.capsuleNameDisplay).toBe("none");
 		expect(narrow.capsuleSepDisplay).toBe("none");

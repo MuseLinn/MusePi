@@ -1441,7 +1441,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 
 /* ── Effects preview (Settings → 外观 → 效果预览) ────────────────────────
  * One mock scene for the whole effects block (code-preview parity): the
- * transcript rows reuse the REAL tr-* classes, the identity capsule reuses
+ * transcript rows reuse the REAL tr-* classes, the agent island reuses
  * the real pill, and the live status line hangs above a mock input card —
  * exactly like the real composer column. */
 .gui-effect-preview {
@@ -1454,9 +1454,9 @@ html.gui-vt-surface-only::view-transition-new(root),
 	flex-direction: column;
 }
 
-/* The capsule is pinned inside the chat head; the preview has no head, so it
+/* The island is pinned inside the chat head; the preview has no head, so it
  * gets its own centered band and drops that absolute positioning. The centring
- * rides `--gui-capsule-shift`, NOT `transform`: the pill still owns a real
+ * rides `--gui-island-shift`, NOT `transform`: the pill still owns a real
  * press gesture, and overriding `transform` here is what used to leave
  * `:active`'s translate in place (a click shifted the pill half its width
  * left). Zeroing the shift keeps the press scaling in place. */
@@ -1466,13 +1466,13 @@ html.gui-vt-surface-only::view-transition-new(root),
 	justify-content: center;
 	padding: 2px 0 8px;
 }
-.gui-effect-preview-identity > .gui-agent-capsule {
+.gui-effect-preview-identity > .gui-agent-island {
 	position: static;
 	top: auto;
 	/* `translateX(0)`, not `none`: the press composes with this value, and
 	 * `none scale(0.97)` is an invalid transform that would drop the whole
 	 * declaration — the preview would lose its press entirely. */
-	--gui-capsule-shift: translateX(0);
+	--gui-island-shift: translateX(0);
 }
 
 .gui-effect-preview .tr-gutter {
@@ -1585,7 +1585,7 @@ html.gui-vt-surface-only::view-transition-new(root),
  * rail (side panel folded — a real state), all built from the components and
  * tokens the app uses, so theme, accent, fonts, density and transparency
  * change this scene the way they change the app. The chat card keeps the
- * capsule floating over the transcript's reserved head band and the composer
+ * island floating over the transcript's reserved head band and the composer
  * docked on the bottom edge, the same three seats ChatView gives them. */
 .gui-appearance-hero {
 	margin-top: calc(18px * var(--gui-density, 1));
@@ -6805,7 +6805,7 @@ body.gui-resizing .gui-pane-right {
 /* ── Transcript rows: one avatar per conversation ─────────────────────
  * The avatar columns stay part of the transcript contract (side sessions and
  * subagent drawers still paint an orb gutter), but the main chat now passes
- * empty gutters: the agent orb lives in the head capsule and the user's
+ * empty gutters: the agent orb lives in the head island and the user's
  * picture in the rail account button. The rules below give that width back to
  * the text at EVERY width — the shared transcript only collapses the rail at
  * ≥641px, and this surface's orb column is 64px, so narrow windows (mini
@@ -7212,44 +7212,52 @@ body.gui-resizing .gui-pane-right {
 	flex: 1;
 	min-width: 0;
 }
-/* ── Agent identity capsule ────────────────────────────────────────────
+/* ── Agent island ──────────────────────────────────────────────────────
  * ONE avatar per conversation instead of one per row. The orb, the assistant
- * name, the agent's role tag and the live state sit in a pill centered over
+ * name, the agent's role tag and the live state sit in an island centered over
  * the transcript's top band; the scroller reserves 52px for this row
- * (`.gui-chat-column .gui-transcript`), so the pill covers no message at rest
+ * (`.gui-chat-column .gui-transcript`), so the island covers no message at rest
  * and nothing of the sticky ask or the composer.
  *
- * The pill stays HORIZONTAL. The tall, pinned identity head belongs to the
+ * Why "island" and not "capsule": MusePi has three other capsules (the
+ * open-in capsule in the header, the model capsule in the composer, the usage
+ * pills). "Capsule" named the SHAPE this control shares with them; "island"
+ * names what is only true of this one — it floats alone on the transcript
+ * band, expands in place, and morphs into the Agent tab. The old
+ * `.gui-agent-capsule` / `--gui-capsule-*` names are gone on purpose: a
+ * half-rename would leave two vocabularies for one control.
+ *
+ * The island stays HORIZONTAL. The tall, pinned identity head belongs to the
  * right panel's Agent tab (`.gui-agent-info-head`), where the role and the
  * session title get a column of their own; the chat keeps a one-line chrome
  * strip so the transcript keeps its top band.
  *
  * Positioning is against the CHAT COLUMN (`left: 50%` inside the head, which
  * spans the column), not the window: opening the right rail, the side panel
- * or the page destinations changes the column and the pill re-centers with
- * it. Verified by test/agent-capsule-geometry.test.ts.
+ * or the page destinations changes the column and the island re-centers with
+ * it. Verified by test/agent-island-geometry.test.ts.
  *
- * Scroll behaviour is PINNED, not faded: the pill is chrome, so the messages
- * scroll beneath it and the capsule never moves or dims — the live state is
+ * Scroll behaviour is PINNED, not faded: the island is chrome, so the messages
+ * scroll beneath it and the island never moves or dims — the live state is
  * worth reading at any scroll position, and a fade would make the agent
  * vanish exactly when a long answer is being read. */
-.gui-agent-capsule {
+.gui-agent-island {
 	position: absolute;
 	left: 50%;
 	/* 6px, not 4: the focus ring is drawn OUTSIDE the pill (2px + 2px offset)
 	 * and the card clips its overflow, so the pill keeps that room inside the
 	 * reserved band instead of letting the top of the ring be cut off. */
 	top: 6px;
-	/* TWO parts, separate on purpose: `--gui-capsule-shift` is the centring
-	 * the absolute placement needs (`left: 50%`), `--gui-capsule-press` is the
+	/* TWO parts, separate on purpose: `--gui-island-shift` is the centring
+	 * the absolute placement needs (`left: 50%`), `--gui-island-press` is the
 	 * gesture. A surface that centres the pill by LAYOUT instead (the settings
 	 * effects preview, see `.gui-effect-preview-identity`) zeroes only the
 	 * shift, so its press still scales. Before the split `:active` re-applied
 	 * `translateX(-50%)` and the preview pill jumped half its width left on
 	 * every click. */
-	--gui-capsule-shift: translateX(-50%);
-	--gui-capsule-press: scale(1);
-	transform: var(--gui-capsule-shift) var(--gui-capsule-press);
+	--gui-island-shift: translateX(-50%);
+	--gui-island-press: scale(1);
+	transform: var(--gui-island-shift) var(--gui-island-press);
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -7277,16 +7285,16 @@ body.gui-resizing .gui-pane-right {
 /* The orb ships as an inline span around an inline svg; inside the pill it
  * must own exactly its size (a baseline descender would otherwise add ~4px
  * and grow the pill past its height). */
-.gui-agent-capsule > .gui-agent-capsule-avatar > .gui-agent-avatar {
+.gui-agent-island > .gui-agent-island-avatar > .gui-agent-avatar {
 	display: block;
 	line-height: 0;
 	flex: none;
 }
 /* Avatars off: the empty wrapper must not leave a leading gap. */
-.gui-agent-capsule-avatar:empty {
+.gui-agent-island-avatar:empty {
 	display: none;
 }
-.gui-agent-capsule-avatar {
+.gui-agent-island-avatar {
 	display: flex;
 	align-items: center;
 	flex: none;
@@ -7295,7 +7303,7 @@ body.gui-resizing .gui-pane-right {
 /* The copy is the pill's reading column: identity on top, live state below.
  * min-width:0 on both the column and the name lets long subagent names
  * truncate instead of squeezing the state out of the pill. */
-.gui-agent-capsule-copy {
+.gui-agent-island-copy {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
@@ -7304,15 +7312,15 @@ body.gui-resizing .gui-pane-right {
 	min-width: 0;
 	max-width: 100%;
 }
-.gui-agent-capsule-line,
-.gui-agent-capsule-meta {
+.gui-agent-island-line,
+.gui-agent-island-meta {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
 	max-width: 100%;
 }
-.gui-agent-capsule-meta {
+.gui-agent-island-meta {
 	gap: 5px;
 	font-size: 10.5px;
 	line-height: 1.15;
@@ -7321,7 +7329,7 @@ body.gui-resizing .gui-pane-right {
 /* Live-state dot: one 5px marker, colour-coded by the state the pill
  * already carries in `data-agent-status`. It reads before the text at a
  * glance without adding a third label. */
-.gui-agent-capsule-dot {
+.gui-agent-island-dot {
 	flex: none;
 	width: 5px;
 	height: 5px;
@@ -7329,18 +7337,18 @@ body.gui-resizing .gui-pane-right {
 	background: currentColor;
 	opacity: 0.55;
 }
-.gui-agent-capsule[data-agent-status="working"] .gui-agent-capsule-dot {
+.gui-agent-island[data-agent-status="working"] .gui-agent-island-dot {
 	background: var(--color-accent);
 	opacity: 1;
 }
-.gui-agent-capsule[data-agent-status="waiting"] .gui-agent-capsule-dot {
+.gui-agent-island[data-agent-status="waiting"] .gui-agent-island-dot {
 	background: var(--color-warning);
 	opacity: 1;
 }
 /* A control, and the only opaque hit target in the head row: the row stays
  * hit-transparent so a message underneath keeps its hover and quote pointer,
  * and the pill re-enables its own pointer through the head's button rule. */
-.gui-agent-capsule {
+.gui-agent-island {
 	appearance: none;
 	cursor: pointer;
 	font: inherit;
@@ -7351,8 +7359,8 @@ body.gui-resizing .gui-pane-right {
 		color 140ms ease,
 		transform 120ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
-.gui-agent-capsule:hover,
-.gui-agent-capsule:focus-visible {
+.gui-agent-island:hover,
+.gui-agent-island:focus-visible {
 	border-color: var(--glass-rim-hi);
 	background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
 	color: var(--color-text);
@@ -7360,17 +7368,17 @@ body.gui-resizing .gui-pane-right {
 /* Press feedback only in the pressed state: the resting pill never scales,
  * so its measured box stays inside the reserved band. The shift is untouched
  * — a press must scale the pill in place, never nudge it. */
-.gui-agent-capsule:active {
-	--gui-capsule-press: scale(0.97);
+.gui-agent-island:active {
+	--gui-island-press: scale(0.97);
 }
-.gui-agent-capsule:focus-visible {
+.gui-agent-island:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 }
 /* Trailing affordance: a right arrow at rest, the same glyph rotated to a left
  * arrow once the tab is open. Hover and keyboard focus light it up, so the pill
  * reads as a control before it is clicked. */
-.gui-agent-capsule-go {
+.gui-agent-island-go {
 	display: inline-flex;
 	align-items: center;
 	flex: none;
@@ -7381,25 +7389,25 @@ body.gui-resizing .gui-pane-right {
 		opacity 160ms ease,
 		transform 160ms ease;
 }
-.gui-agent-capsule:hover .gui-agent-capsule-go,
-.gui-agent-capsule:focus-visible .gui-agent-capsule-go {
+.gui-agent-island:hover .gui-agent-island-go,
+.gui-agent-island:focus-visible .gui-agent-island-go {
 	opacity: 1;
 	transform: translateX(0);
 }
-.gui-agent-capsule[aria-expanded="true"] .gui-agent-capsule-go {
+.gui-agent-island[aria-expanded="true"] .gui-agent-island-go {
 	opacity: 1;
 	transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: reduce) {
-	.gui-agent-capsule,
-	.gui-agent-capsule-go {
+	.gui-agent-island,
+	.gui-agent-island-go {
 		transition: none;
 	}
-	.gui-agent-capsule:active {
-		--gui-capsule-press: scale(1);
+	.gui-agent-island:active {
+		--gui-island-press: scale(1);
 	}
 }
-.gui-agent-capsule-name {
+.gui-agent-island-name {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -7409,7 +7417,7 @@ body.gui-resizing .gui-pane-right {
 	color: var(--color-text);
 }
 /* The lane the agent runs in (`编码`/`Coder`, `子代理`, `顾问`) — one chip,
- * shared by the chat capsule and the Agent tab's identity head. Short by
+ * shared by the chat island and the Agent tab's identity head. Short by
  * design: it must never squeeze the live state beside it. */
 .gui-agent-role-tag {
 	flex: none;
@@ -7421,74 +7429,84 @@ body.gui-resizing .gui-pane-right {
 	line-height: 1.4;
 	white-space: nowrap;
 }
-.gui-agent-capsule-sep {
+.gui-agent-island-sep {
 	flex: none;
 	width: 1px;
 	height: 8px;
 	background: var(--border);
 }
-.gui-agent-capsule-status {
+.gui-agent-island-status {
 	flex: none;
 	color: var(--color-text-muted);
 }
-.gui-agent-capsule-time {
+.gui-agent-island-time {
 	flex: none;
 	overflow: hidden;
 	color: var(--color-text-faint);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.gui-agent-capsule[data-agent-status="working"] .gui-agent-capsule-status {
+.gui-agent-island[data-agent-status="working"] .gui-agent-island-status {
 	color: var(--color-accent);
 }
-.gui-agent-capsule[data-agent-status="waiting"] .gui-agent-capsule-status {
+.gui-agent-island[data-agent-status="waiting"] .gui-agent-island-status {
 	color: var(--color-warning);
 }
 /* The sides of the head row (Chat|Canvas, parent-back, tree, info) need the
  * middle band before the pill can show its text; below that it degrades to
  * orb + role + state rather than colliding with them. The role tag stays: it
- * is the identity the capsule exists to show. */
+ * is the identity the island exists to show. */
 @media (max-width: 720px) {
-	.gui-agent-capsule-name,
-	.gui-agent-capsule-sep,
-	.gui-agent-capsule-time {
+	.gui-agent-island-name,
+	.gui-agent-island-sep,
+	.gui-agent-island-time {
 		display: none;
 	}
 }
 
-/* ── Capsule ⇄ Agent tab: one shared avatar (2026-11-24) ───────────────
- * The capsule's orb is the old snapshot; the Agent tab's 64px orb carries the
- * same name in the new snapshot, so the browser morphs one rectangle into the
- * other instead of cross-fading two different avatars. The name is scoped to
- * an OPEN, transition-marked panel: while the panel is folded the capsule is
- * the only named element, and the view-transition helper assigns that name
- * inline for the old snapshot. The panel's own content slide is suppressed
- * for the transition window so the new snapshot is measured at its final
- * position, not 18px into the slide. */
+/* ── Island ⇄ Agent tab: one control, two sizes (2026-11-24, widened 12-05)
+ * The ISLAND is the old snapshot and the Agent tab's identity head is the new
+ * one, so the reader sees the pill they clicked expand into the panel's head
+ * instead of an orb flying out of a pill that stays behind. The avatar used to
+ * be the named surface; that read as "the orb moved" while the rest of the
+ * pill popped in and out around it.
+ *
+ * The name is scoped to an OPEN, transition-marked panel: while the panel is
+ * folded the island is the only named element, and the view-transition helper
+ * assigns that name inline for the old snapshot. The panel's own content slide
+ * is suppressed for the transition window so the new snapshot is measured at
+ * its final position, not 18px into the slide.
+ *
+ * Content is not cross-faded: an enlarged copy of the island's copy over a
+ * cross-fade of the head's own text is two identities sliding past each other.
+ * Only the NEW side paints (it carries the destination's own name/state), and
+ * the group interpolates the rectangle. Reduced motion drops the whole thing
+ * in `sharedSurfaceTransitionAllowed`, and the click falls through to a plain
+ * state change. */
 html.gui-view-transition
 	.gui-pane-right--inner:not(.gui-pane-right--inner--closed)
-	.gui-agent-info-head
-	> .gui-agent-avatar {
-	view-transition-name: agent-identity-avatar;
+	.gui-agent-info-head {
+	view-transition-name: agent-island-surface;
 }
 html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
 	transition: none;
 }
-::view-transition-group(agent-identity-avatar) {
+::view-transition-group(agent-island-surface) {
 	z-index: 2;
 }
-/* Geometry only: the new orb is painted at the old rect and grows into the
- * panel. Keeping the old snapshot visible would read as two stacked orbs. */
-::view-transition-old(agent-identity-avatar) {
+/* Geometry only: the new head is painted at the island's rect and grows into
+ * the panel. Keeping the old snapshot visible would read as two stacked
+ * identities at once. */
+::view-transition-old(agent-island-surface) {
 	display: none;
 }
-::view-transition-new(agent-identity-avatar) {
+::view-transition-new(agent-island-surface) {
 	animation: none;
 	mix-blend-mode: normal;
 }
 
 /* ── Agent info tab ────────────────────────────────────────────────────
- * The capsule's tab body: identity head, the model list, the thinking ladder
+ * The island's tab body: identity head, the model list, the thinking ladder
  * and the session's metadata. One column, section labels at the panel's own
  * rhythm — no cards inside a card. */
 .gui-agent-info {
@@ -9015,7 +9033,7 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 }
 
 
-/* Bot capsule waits for the configured face — no global-preset flash. */
+/* Bot island waits for the configured face — no global-preset flash. */
 .gui-agent-avatar--pending {
 	display: inline-block;
 	width: 28px;

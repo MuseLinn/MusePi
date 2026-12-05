@@ -5,7 +5,7 @@
  * same tr-* classes the chat surface renders), so a setting toggle reads in
  * the preview exactly as it lands in a conversation:
  *
- *  - one agent identity capsule (.gui-agent-capsule, the real pill) over the
+ *  - one agent island (.gui-agent-island, the real control) over the
  *    rows: its orb follows the avatar toggle while the status text stays, so
  *    the toggle previews what it does in the chat (the user picture lives in
  *    the rail's account entry and is not part of this preview)
@@ -20,7 +20,7 @@
  *    look of the real input frame); voice overrides it with a live mic
  *
  * `framed` turns the whole scene into the session card itself (appearance
- * hero): the chat surface, the capsule floating over the head band and the
+ * hero): the chat surface, the island floating over the head band and the
  * composer docked on the bottom edge. The default is the plain settings box.
  *
  * Message bodies render through the shared Markdown component — the same
@@ -48,34 +48,32 @@ import { AgentAvatar } from "./AgentAvatar";
 import { ComposerFrostCorners, ComposerSnowCap } from "./composer/ComposerSnowOverlay";
 
 /**
- * Agent identity capsule for the mock — the real `.gui-agent-capsule` pill,
- * centered in its own band because the chat's absolutely-positioned head row
- * has no counterpart here. Same two-line reading as the chat's: the 28px orb
- * beside a copy column whose first line is the agent name + lane tag and whose
- * second line is the state dot, live state and recency. `showAvatar` is the
- * 显示头像 toggle: it drops the orb and keeps the copy, exactly as the real
- * capsule behaves.
+ * Agent island for the mock — the real `.gui-agent-island` control, centered
+ * in its own band because the chat's absolutely-positioned head row has no
+ * counterpart here. Same two-line reading as the chat's: the 28px orb beside a
+ * copy column whose first line is the agent name + lane tag and whose second
+ * line is the state dot, live state and recency. `showAvatar` is the 显示头像
+ * toggle: it drops the orb and keeps the copy, exactly as the real island
+ * behaves.
  */
-function MockAgentCapsule({ showAvatar = true }: { showAvatar?: boolean }): ReactNode {
+function MockAgentIsland({ showAvatar = true }: { showAvatar?: boolean }): ReactNode {
 	const role = DEFAULT_AGENT_ROLE;
 	const displayName = agentDisplayName(role);
 	const roleLabel = agentRoleLabel(role);
 	return (
 		<div className="gui-effect-preview-identity">
-			<div className="gui-agent-capsule" data-agent-status="idle" data-agent-role={role.id} title={displayName}>
-				<span className="gui-agent-capsule-avatar">
-					{showAvatar && <AgentAvatar state="listening" size={28} />}
-				</span>
-				<span className="gui-agent-capsule-copy">
-					<span className="gui-agent-capsule-line">
-						<span className="gui-agent-capsule-name">{displayName}</span>
+			<div className="gui-agent-island" data-agent-status="idle" data-agent-role={role.id} title={displayName}>
+				<span className="gui-agent-island-avatar">{showAvatar && <AgentAvatar state="listening" size={28} />}</span>
+				<span className="gui-agent-island-copy">
+					<span className="gui-agent-island-line">
+						<span className="gui-agent-island-name">{displayName}</span>
 						{roleLabel !== displayName && <span className="gui-agent-role-tag">{roleLabel}</span>}
 					</span>
-					<span className="gui-agent-capsule-meta">
-						<span className="gui-agent-capsule-dot" aria-hidden="true" />
-						<span className="gui-agent-capsule-status">{t("general.agentCapsuleIdle")}</span>
-						<span className="gui-agent-capsule-sep" aria-hidden="true" />
-						<span className="gui-agent-capsule-time">{t("transcript.justNow")}</span>
+					<span className="gui-agent-island-meta">
+						<span className="gui-agent-island-dot" aria-hidden="true" />
+						<span className="gui-agent-island-status">{t("general.agentIslandIdle")}</span>
+						<span className="gui-agent-island-sep" aria-hidden="true" />
+						<span className="gui-agent-island-time">{t("transcript.justNow")}</span>
 					</span>
 				</span>
 			</div>
@@ -100,7 +98,7 @@ export function MockUserRow({ markdown }: { markdown: string; showAvatar?: boole
 }
 
 /** Mock assistant message — the transcript's assistant-row markup with an
- *  empty gutter (the orb is the capsule above); `actions` mounts into the
+ *  empty gutter (the orb is the island above); `actions` mounts into the
  *  real .tr-actions slot (voice passes its read-aloud button there).
  *  `showAvatar` is accepted for existing callers and no longer affects the
  *  row. */
@@ -211,9 +209,9 @@ export function MockComposer({
 	);
 }
 
-/** Assembled simulated conversation: identity capsule → sample user turn →
+/** Assembled simulated conversation: agent island → sample user turn →
  *  活动 fold → sample assistant reply, over the mock composer. Setting
- *  toggles drive the chrome (capsule orb / info status bar);
+ *  toggles drive the chrome (island orb / info status bar);
  *  `extraMessages` appends rows before the composer (voice accumulates
  *  dictated user messages there); `composer` replaces the static mock input
  *  card with a live one. */
@@ -227,7 +225,7 @@ export function MockConversationPreview({
 	framed = false,
 	activity = "expanded",
 }: {
-	/** 显示头像 toggle — drives the capsule's orb (rows carry no avatars). */
+	/** 显示头像 toggle — drives the island's orb (rows carry no avatars). */
 	showAvatars?: boolean;
 	/** Sample user message (defaults to the appearance sample). */
 	userMarkdown?: string;
@@ -240,7 +238,7 @@ export function MockConversationPreview({
 	/** Composer footer override (voice passes a live-mic composer). */
 	composer?: ReactNode;
 	/** Render as the session card itself (appearance hero): the surface the
-	 *  chat paints, the capsule floating over the transcript's head band and
+	 *  chat paints, the island floating over the transcript's head band and
 	 *  the composer docked at the bottom edge. Off keeps the plain settings
 	 *  box the voice test mounts. */
 	framed?: boolean;
@@ -250,7 +248,7 @@ export function MockConversationPreview({
 }): ReactNode {
 	return (
 		<div className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}`}>
-			<MockAgentCapsule showAvatar={showAvatars} />
+			<MockAgentIsland showAvatar={showAvatars} />
 			<div className="gui-effect-preview-body">
 				<MockUserRow markdown={userMarkdown ?? t("general.previewUserMessage")} />
 				{/* One block, both fold states: the collapsed header is the resting

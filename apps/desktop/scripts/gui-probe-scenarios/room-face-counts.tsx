@@ -97,7 +97,7 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const stack = body.querySelector<HTMLElement>(".gui-room-faces")!;
 			const buttons = [...body.querySelectorAll<HTMLElement>(".gui-room-face--link")];
-			// Focus the first one and read its ring: the capsule it sits in is
+			// Focus the first one and read its ring: the island it sits in is
 			// itself a button, so a face that cannot take focus is unreachable.
 			buttons[0]?.focus();
 			const ring = buttons[0] ? getComputedStyle(buttons[0]) : null;

@@ -43,7 +43,7 @@ export const DEFAULT_AGENT_ROLE: AgentRole = { id: "coder" };
 export const ADVISOR_AGENT_ROLE: AgentRole = { id: "advisor" };
 
 /** Readable name for the lane a role runs in. Short by design — it rides
- *  beside the live state in the capsule as a tag. Known ids are localized; a
+ *  beside the live state in the island as a tag. Known ids are localized; a
  *  subagent lane reads as its lane (its definition name is the agent's NAME,
  *  see {@link agentDisplayName}); anything else falls back to the name/id the
  *  daemon sent so a future lane still renders. */

@@ -172,7 +172,7 @@ export function BotSettingsDialog({
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
 	/** The identity's face: a preset id, optionally followed by `:seed`.
-	 *  {@link botFace} reads it, the same way the lane and the room capsule do,
+	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
 	const [avatar, setAvatar] = useState(bot?.avatar ?? (draft ? (AVATAR_PRESETS[0]?.id ?? "") : ""));
 	const [color, setColor] = useState(bot?.color ?? "");

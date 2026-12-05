@@ -1,6 +1,6 @@
 /**
  * 设置 → 外观 opens on the session itself: a hero card that carries the real
- * capsule / transcript rows / composer, so the page answers "what will this
+ * island / transcript rows / composer, so the page answers "what will this
  * look like" before it lists the switches that change it. The theme rows come
  * first under it, and the separate 效果预览 section is gone — a second copy of
  * the same sample below the fold was the page's largest redundancy.
@@ -45,7 +45,7 @@ describe("appearance hero", () => {
 		const scope = mount();
 		const hero = scope.querySelector(".gui-appearance-hero .gui-effect-preview--session");
 		if (!hero) throw new Error("hero session card missing");
-		expect(hero.querySelector(".gui-agent-capsule") !== null).toBe(true);
+		expect(hero.querySelector(".gui-agent-island") !== null).toBe(true);
 		expect(hero.querySelector(".gui-effect-preview-composer") !== null).toBe(true);
 		expect(hero.querySelectorAll(".tr-row").length).toBeGreaterThan(0);
 

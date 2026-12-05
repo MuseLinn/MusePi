@@ -12,11 +12,11 @@ import { GuiSessionStore } from "../src/lib/session-store";
  * One agent identity per conversation.
  *
  * The per-row orb / user chip are gone: the agent orb lives in the centered
- * capsule above the transcript, and every row receives an EMPTY gutter so the
+ * island above the transcript, and every row receives an EMPTY gutter so the
  * body reclaims that column (geometry is pinned by
- * agent-capsule-geometry.test.ts — happy-dom lays nothing out).
+ * agent-island-geometry.test.ts — happy-dom lays nothing out).
  *
- * These assertions are structural: one capsule inside the chat head, correct
+ * These assertions are structural: one island inside the chat head, correct
  * status projection, the role read from the session's `session.list` row, and
  * no avatar (and no reserved gutter content) anywhere in the transcript rows.
  */
@@ -114,7 +114,7 @@ async function mount(
 beforeEach(() => {
 	setLocale("zh-CN");
 	// The orb itself is a canvas animation; keep it out of this structural test
-	// so the assertion is about the capsule, not the renderer.
+	// so the assertion is about the island, not the renderer.
 	localStorage.setItem("musepi-gui-avatars", "0");
 });
 
@@ -127,16 +127,16 @@ afterAll(() => {
 	setLocale("en-US");
 });
 
-describe("agent identity capsule", () => {
-	it("renders exactly one capsule inside the chat head", async () => {
+describe("agent island", () => {
+	it("renders exactly one island inside the chat head", async () => {
 		const { rpc } = makeRpc();
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
 		const heads = host.querySelectorAll(".gui-chat-head");
 		expect(heads.length).toBe(1);
-		expect(heads[0]?.querySelectorAll(".gui-agent-capsule").length).toBe(1);
-		// The capsule is chrome, never a second transcript row.
-		expect(host.querySelector(".gui-transcript .gui-agent-capsule") === null).toBe(true);
+		expect(heads[0]?.querySelectorAll(".gui-agent-island").length).toBe(1);
+		// The island is chrome, never a second transcript row.
+		expect(host.querySelector(".gui-transcript .gui-agent-island") === null).toBe(true);
 		await unmount();
 	});
 
@@ -144,14 +144,14 @@ describe("agent identity capsule", () => {
 		const { rpc, calls } = makeRpc();
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
-		const capsule = host.querySelector<HTMLElement>(".gui-agent-capsule");
-		expect(capsule?.dataset.agentStatus).toBe("idle");
-		expect(capsule?.dataset.agentRole).toBe("coder");
-		expect(capsule?.querySelector(".gui-agent-capsule-name")?.textContent).toBe("助手");
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island?.dataset.agentStatus).toBe("idle");
+		expect(island?.dataset.agentRole).toBe("coder");
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("助手");
 		// The lane rides as a compact tag beside the name, never replacing the
 		// live state.
-		expect(capsule?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
-		expect(capsule?.querySelector(".gui-agent-capsule-status")?.textContent).toBe("空闲");
+		expect(island?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
+		expect(island?.querySelector(".gui-agent-island-status")?.textContent).toBe("空闲");
 		// One row read, scoped to this session.
 		expect(calls.filter(method => method === "session.list")).toHaveLength(1);
 		await unmount();
@@ -161,10 +161,10 @@ describe("agent identity capsule", () => {
 		const { rpc } = makeRpc({ role: "fail" });
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
-		const capsule = host.querySelector<HTMLElement>(".gui-agent-capsule");
-		expect(capsule?.dataset.agentRole).toBe("coder");
-		expect(capsule?.querySelector(".gui-agent-capsule-name")?.textContent).toBe("助手");
-		expect(capsule?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island?.dataset.agentRole).toBe("coder");
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("助手");
+		expect(island?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
 		await unmount();
 	});
 
@@ -172,24 +172,24 @@ describe("agent identity capsule", () => {
 		const { rpc } = makeRpc({ role: { id: "subagent", name: "sonic" } });
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
-		const capsule = host.querySelector<HTMLElement>(".gui-agent-capsule");
-		expect(capsule?.dataset.agentRole).toBe("subagent");
-		expect(capsule?.querySelector(".gui-agent-capsule-name")?.textContent).toBe("sonic");
-		expect(capsule?.querySelector(".gui-agent-role-tag")?.textContent).toBe("子代理");
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island?.dataset.agentRole).toBe("subagent");
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("sonic");
+		expect(island?.querySelector(".gui-agent-role-tag")?.textContent).toBe("子代理");
 		await unmount();
 	});
 
 	it("starts an advisor transcript as the advisor before the row lands", async () => {
-		// The app already knows a read-only transcript is an advisor; the capsule
+		// The app already knows a read-only transcript is an advisor; the island
 		// must not flash the workbench's coder while the row read is in flight.
 		const { rpc } = makeRpc({ role: "fail" });
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc, { readOnly: true });
-		const capsule = host.querySelector<HTMLElement>(".gui-agent-capsule");
-		expect(capsule?.dataset.agentRole).toBe("advisor");
-		expect(capsule?.querySelector(".gui-agent-capsule-name")?.textContent).toBe("顾问");
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island?.dataset.agentRole).toBe("advisor");
+		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("顾问");
 		// The lane tag would repeat the name, so it is not rendered.
-		expect(capsule?.querySelector(".gui-agent-role-tag") === null).toBe(true);
+		expect(island?.querySelector(".gui-agent-role-tag") === null).toBe(true);
 		await unmount();
 	});
 
@@ -198,20 +198,20 @@ describe("agent identity capsule", () => {
 		const pendingApprovals = [{ requestId: "approval-1", tool: "bash", prompt: "Run the test suite?" }];
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0, pendingApprovals }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
-		const capsule = host.querySelector<HTMLElement>(".gui-agent-capsule");
-		expect(capsule?.dataset.agentStatus).toBe("waiting");
-		expect(capsule?.querySelector(".gui-agent-capsule-status")?.textContent).toBe("等待批准");
+		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		expect(island?.dataset.agentStatus).toBe("waiting");
+		expect(island?.querySelector(".gui-agent-island-status")?.textContent).toBe("等待批准");
 		await unmount();
 	});
 
-	it("leaves the head row in focus mode, which hides the capsule with it", async () => {
+	it("leaves the head row in focus mode, which hides the island with it", async () => {
 		const { rpc } = makeRpc();
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc, { focusMode: true });
 		const head = host.querySelector<HTMLElement>(".gui-chat-head");
 		expect(head?.classList.contains("gui-chat-head--focused-hidden")).toBe(true);
-		// Still the one capsule — it must not float over the full-screen composer.
-		expect(head?.querySelectorAll(".gui-agent-capsule").length).toBe(1);
+		// Still the one island — it must not float over the full-screen composer.
+		expect(head?.querySelectorAll(".gui-agent-island").length).toBe(1);
 		await unmount();
 	});
 
@@ -229,14 +229,14 @@ describe("agent identity capsule", () => {
 		await unmount();
 	});
 
-	it("gives the tail presence row the same 28px orb the capsule carries", async () => {
+	it("gives the tail presence row the same 28px orb the island carries", async () => {
 		// A working session with no reply yet: the presence row stands where the
-		// answer will land, and it must carry the SAME identity as the capsule
+		// answer will land, and it must carry the SAME identity as the island
 		// rather than a second, differently-sized mark. The store marks itself
 		// working on the user's own message, which is the real trigger.
 		//
 		// The suite's beforeEach turns the orb off (musepi-gui-avatars=0) so the
-		// capsule assertions stay structural; this case is ABOUT the mark, so it
+		// island assertions stay structural; this case is ABOUT the mark, so it
 		// turns it back on and restores the suite default afterwards.
 		localStorage.setItem("musepi-gui-avatars", "1");
 		try {

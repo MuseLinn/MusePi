@@ -71,7 +71,7 @@ export interface SurfaceDescriptor {
 
 export const COMPACTION_PANEL_SURFACE = "ext:panel.tab.compaction";
 
-/** The agent's own session metadata tab, opened from the chat capsule. */
+/** The agent's own session metadata tab, opened from the chat island. */
 export const AGENT_INFO_SURFACE = "session.agent";
 
 /** One tab per session (the target and the dedupe key are the session id). */
@@ -241,9 +241,9 @@ export const SURFACES: SurfaceDescriptor[] = [
 		defaultWidthFraction: 0.5,
 	},
 	// The ACTIVE session's own identity and controls, opened by the chat
-	// capsule: the agent's orb and live state, the model list, the thinking
+	// island: the agent's orb and live state, the model list, the thinking
 	// ladder, and the metadata the composer no longer carries. Tertiary —
-	// the capsule is its launcher, never the rail.
+	// the island is its launcher, never the rail.
 	{
 		id: AGENT_INFO_SURFACE,
 		label: "general.agentInfoTab",

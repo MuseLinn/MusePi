@@ -341,7 +341,7 @@ export function agentSignalsFromPresence(
  * The compact orb/companion vocabulary (`ThinkingOrb` and the built-in
  * companion both draw from it). One projection for every avatar host.
  *
- * Before this existed each call site improvised: the chat capsule asked a
+ * Before this existed each call site improvised: the chat island asked a
  * three-flag helper about `working`/`streaming`/approvals and therefore never
  * drew `searching`/`solving`/`shaping`, the subagent panel had a second
  * hand-written switch, and the bot lane a third. Tool kind is the fact that

@@ -5,7 +5,7 @@
  * a way no component test could see:
  *
  *  - a lane that shows its own conversations (the bot lane) had its destination
- *    cleared whenever a bot was opened, so the rail, header, capsule and right
+ *    cleared whenever a bot was opened, so the rail, header, island and right
  *    pane all switched to the workbench;
  *  - the lane's first-run page was keyed on the open session instead of the
  *    bot list, so a populated lane with no chat open claimed "no bots yet";

@@ -1,8 +1,8 @@
 /**
- * A room's header capsule: the room IS its members.
+ * A room's header island: the room IS its members.
  *
  * A single avatar would claim the room is one identity, which is the one thing
- * a room is not. The stack has to fit the capsule's avatar slot, so three faces
+ * a room is not. The stack has to fit the island's avatar slot, so three faces
  * must overlap rather than push the name out.
  */
 import type { CSSProperties } from "react";
@@ -15,10 +15,10 @@ const members = [
 	{ id: "ruanqing", name: "阮青·画师" },
 ];
 
-const capsule = (
+const island = (
 	<div
 		className="gui-probe-room-host"
-		// `position: relative` because the capsule is absolutely placed with
+		// `position: relative` because the island is absolutely placed with
 		// `left: 50%` — without a containing block it overflows the probe.
 		style={
 			{
@@ -34,8 +34,8 @@ const capsule = (
 	>
 		<div className="gui-chat-head" style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}>
 		<div className="gui-chat-head-left" />
-		<button type="button" className="gui-agent-capsule" data-agent-role="group">
-			<span className="gui-agent-capsule-avatar">
+		<button type="button" className="gui-agent-island" data-agent-role="group">
+			<span className="gui-agent-island-avatar">
 				<span className="gui-room-faces">
 					{members.map(member => (
 						<span key={member.id} className="gui-room-face">
@@ -44,13 +44,13 @@ const capsule = (
 					))}
 				</span>
 			</span>
-			<span className="gui-agent-capsule-copy">
-				<span className="gui-agent-capsule-line">
-					<span className="gui-agent-capsule-name">设计组</span>
+			<span className="gui-agent-island-copy">
+				<span className="gui-agent-island-line">
+					<span className="gui-agent-island-name">设计组</span>
 				</span>
-				<span className="gui-agent-capsule-meta">
-					<span className="gui-agent-capsule-dot" aria-hidden="true" />
-					<span className="gui-agent-capsule-status">空闲</span>
+				<span className="gui-agent-island-meta">
+					<span className="gui-agent-island-dot" aria-hidden="true" />
+					<span className="gui-agent-island-status">空闲</span>
 				</span>
 			</span>
 		</button>
@@ -59,7 +59,7 @@ const capsule = (
 );
 
 /** A private chat: the same stack, but each face is a link to its bot. */
-const directCapsule = (
+const directIsland = (
 	<div
 		className="gui-probe-room-host"
 		style={
@@ -75,8 +75,8 @@ const directCapsule = (
 		}
 	>
 		<div className="gui-chat-head" style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}>
-			<button type="button" className="gui-agent-capsule" data-agent-role="group">
-				<span className="gui-agent-capsule-avatar">
+			<button type="button" className="gui-agent-island" data-agent-role="group">
+				<span className="gui-agent-island-avatar">
 					<span className="gui-room-faces">
 						{members.map(member => (
 							<button
@@ -91,13 +91,13 @@ const directCapsule = (
 						))}
 					</span>
 				</span>
-				<span className="gui-agent-capsule-copy">
-					<span className="gui-agent-capsule-line">
-						<span className="gui-agent-capsule-name">Hagen ↔ 阮青</span>
+				<span className="gui-agent-island-copy">
+					<span className="gui-agent-island-line">
+						<span className="gui-agent-island-name">Hagen ↔ 阮青</span>
 					</span>
-					<span className="gui-agent-capsule-meta">
-						<span className="gui-agent-capsule-dot" aria-hidden="true" />
-						<span className="gui-agent-capsule-status">空闲</span>
+					<span className="gui-agent-island-meta">
+						<span className="gui-agent-island-dot" aria-hidden="true" />
+						<span className="gui-agent-island-status">空闲</span>
 					</span>
 				</span>
 			</button>
@@ -106,10 +106,10 @@ const directCapsule = (
 );
 
 const scenarios = {
-	"bot-room-direct-capsule": {
+	"bot-room-direct-island": {
 		capture: ".gui-probe-room-host",
 		async render(root: HTMLElement) {
-			await mount(directCapsule, root);
+			await mount(directIsland, root);
 			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 		},
 		async measure(body: ParentNode) {
@@ -126,33 +126,33 @@ const scenarios = {
 			first: { "box.w": { min: 16, max: 40 } },
 		},
 	},
-	"bot-room-capsule": {
+	"bot-room-island": {
 		capture: ".gui-probe-room-host",
 		async render(root: HTMLElement) {
-			await mount(capsule, root);
+			await mount(island, root);
 			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 		},
 		async measure(body: ParentNode) {
 			const faces = Array.from(body.querySelectorAll<HTMLElement>(".gui-room-face"));
 			const boxes = faces.map(face => face.getBoundingClientRect());
-			const name = body.querySelector<HTMLElement>(".gui-agent-capsule-name");
+			const name = body.querySelector<HTMLElement>(".gui-agent-island-name");
 			return {
 				elements: {
-					capsule: readElement(body.querySelector(".gui-agent-capsule")),
+					island: readElement(body.querySelector(".gui-agent-island")),
 					faces: readElement(body.querySelector(".gui-room-faces")),
 					name: readElement(name),
 				},
 				faceCount: faces.length,
 				// Overlap: the second face starts before the first one ends.
 				overlapped: boxes.length > 1 ? boxes[1]!.left < boxes[0]!.right : false,
-				// The stack must not push the room's name out of the capsule.
+				// The stack must not push the room's name out of the island.
 				nameVisible: Boolean(name && name.textContent?.trim()),
 				faceSize: boxes[0] ? Math.round(boxes[0].width) : 0,
 			};
 		},
 		expect: {
 			faces: { "box.w": { min: 30, max: 80 } },
-			capsule: { "box.h": { min: 28 } },
+			island: { "box.h": { min: 28 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

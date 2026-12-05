@@ -1,7 +1,7 @@
 /**
  * Agent info pane — the session's own tab.
  *
- * Opened by the chat capsule: the one place that answers "who is this agent
+ * Opened by the chat island: the one place that answers "who is this agent
  * and what is it running with". Identity head, the current model (shown as the
  * `provider/id` reference, never a bare id), the model's real thinking ladder,
  * and the session metadata that used to sit in the composer as chips.
@@ -58,7 +58,7 @@ function errorText(error: unknown): string {
 /**
  * Two-phase open: `true` on the frame AFTER the first painted one.
  *
- * Opening the capsule changes the panel's width and mounts this tab in the
+ * Opening the island changes the panel's width and mounts this tab in the
  * same click. The shell — identity head, the model card's `provider/id`
  * readout, the session rows — is what the click is asking for, so it renders
  * on that frame; everything that derives from a session read mounts once the
@@ -257,7 +257,7 @@ export function AgentInfoPane({
 	);
 
 	const pendingApprovals = snap?.approvals.length ?? 0;
-	// One identity contract with the chat capsule: role, name, lane, live
+	// One identity contract with the chat island: role, name, lane, live
 	// state and the avatar animation all come from the same hook.
 	const signals = useMemo(() => agentSignalsFromSnapshot(snap, { now: Date.now() }), [snap]);
 	const identity = useAgentIdentity(rpc, sessionId, snap, undefined, signals);
@@ -278,7 +278,7 @@ export function AgentInfoPane({
 		<div className="gui-agent-info">
 			{/* Identity head: the agent's avatar, name, lane and live state, stacked
 			 * and pinned to the scroller's top so the sections below scroll beneath
-			 * it. The chat capsule carries the same facts in a compact two-line
+			 * it. The chat island carries the same facts in a compact two-line
 			 * strip; this is the full reading, with the session title. */}
 			<header className="gui-agent-info-head" data-agent-role={role.id}>
 				<AgentAvatar state={orb} size={64} seed={sessionId} signals={signals} />

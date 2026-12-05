@@ -1678,7 +1678,7 @@ export function ContextPanel({
 				onOpenSession={onOpenSession}
 			/>
 		) : bodyView === AGENT_INFO_SURFACE ? (
-			// A room's capsule opens the ROOM, not an agent: there is no single
+			// A room's island opens the ROOM, not an agent: there is no single
 			// identity to describe, and what a person wants here are the room's own
 			// facts — its members, its notice, who answers, its shared list.
 			// `room !== undefined` is the LANE test, not a data test: the chat passes

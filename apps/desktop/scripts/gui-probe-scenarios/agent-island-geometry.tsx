@@ -1,5 +1,5 @@
 /**
- * The chat's identity capsule is a FIXED 40px pill that has to sit inside the
+ * The chat's agent island is a FIXED 40px pill that has to sit inside the
  * 52px band the scroller reserves for it. Its avatar is the one part of the
  * pill whose size comes from a prop rather than from CSS, so this pins two
  * things that no other probe covers:
@@ -25,15 +25,15 @@ const framed = (
 );
 
 const scenarios = {
-	"agent-capsule-geometry": {
-		capture: ".gui-agent-capsule",
+	"agent-island-geometry": {
+		capture: ".gui-agent-island",
 		async render(root: HTMLElement) {
 			await mount(framed, root);
 			// The orb draws in an effect; give the canvas a frame.
 			await new Promise(resolve => setTimeout(resolve, 120));
 		},
 		async measure(body: ParentNode) {
-			const pill = body.querySelector<HTMLElement>(".gui-agent-capsule");
+			const pill = body.querySelector<HTMLElement>(".gui-agent-island");
 			const avatar = pill?.querySelector<HTMLElement>(".gui-agent-avatar");
 			const canvas = avatar?.querySelector("canvas");
 			const pillBox = pill?.getBoundingClientRect();

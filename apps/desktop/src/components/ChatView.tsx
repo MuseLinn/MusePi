@@ -53,7 +53,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { pushActionToast } from "../lib/action-toast";
-import { AGENT_AVATAR_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
+import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "../lib/agent-identity";
 import { type AgentOutcome, agentSignalsFromSnapshot } from "../lib/agent-signals";
 import { botFace } from "../lib/bot-face";
 import { browserPanelDescriptor } from "../lib/browser-panel-tabs";
@@ -1027,11 +1027,11 @@ export function ChatView({
 	);
 	// Avatar display toggle lives in Settings → appearance (musepi-gui-avatars).
 	// The per-row avatars are gone (one identity per conversation), so this now
-	// decides whether the agent capsule carries the orb or the text alone.
+	// decides whether the agent island carries the orb or the text alone.
 	const showAvatars = localStorage.getItem("musepi-gui-avatars") !== "0";
 	// The agent's identity (role/name/live state/orb) is the same contract the
 	// Agent tab consumes. The daemon's `session.list` row is the source, with a
-	// synchronous fallback so the capsule never waits to show an identity — the
+	// synchronous fallback so the island never waits to show an identity — the
 	// workbench lane's `coder`, or `advisor` for the read-only transcript the app
 	// already identified. A subagent session reads back as its own agent; it is
 	// never relabeled as the session's coder.
@@ -1073,8 +1073,8 @@ export function ChatView({
 		};
 	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
 	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
-	// The capsule's second line pairs the live state with how long ago the last
-	// activity landed (the reference bot capsule's hierarchy). The 15s clock
+	// The island's second line pairs the live state with how long ago the last
+	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
 	const agentLastActivity = useMemo(() => {
 		const last = snap?.entries[snap.entries.length - 1];
@@ -1497,7 +1497,7 @@ export function ChatView({
 		},
 		[openBrowserPanel, panelTabs.open, tabLabelFor, store?.sessionId],
 	);
-	// The capsule's tab: one per session, opened in the right panel. Clicking
+	// The island's tab: one per session, opened in the right panel. Clicking
 	// while it is the visible tab folds the panel (the rail's own rule) instead
 	// of leaving the user on a tab they just asked to close.
 	const agentInfoTabOpen =
@@ -1506,17 +1506,21 @@ export function ChatView({
 	 * the dialog shell, so the shared layer never reaches for a desktop one. */
 	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
 	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen && !focusMode;
-	const capsuleAvatarRef = useRef<HTMLSpanElement | null>(null);
+	/* The island itself is the morph's old snapshot, not its avatar: the whole
+	 * 40px pill grows into the Agent tab's identity head, so the reader sees
+	 * one control expand rather than one orb fly out of a pill that stays put.
+	 * The avatar keeps its own hooks for the face, not for the transition. */
+	const agentIslandRef = useRef<HTMLButtonElement | null>(null);
 	const toggleAgentInfo = useCallback((): void => {
 		const sessionId = store?.sessionId;
 		if (!sessionId) return;
-		const capsuleAvatar = capsuleAvatarRef.current?.querySelector<HTMLElement>(".gui-agent-avatar") ?? null;
+		const island = agentIslandRef.current;
 		if (agentInfoExpanded && onToggleRightPanel) {
-			const panelAvatar = document.querySelector<HTMLElement>(".gui-agent-info-head > .gui-agent-avatar");
-			// Reverse one-take: the panel avatar is the old snapshot and the
-			// capsule avatar is the destination the browser morphs back into.
-			if (capsuleAvatar && panelAvatar) {
-				morphSurfaceBack(panelAvatar, capsuleAvatar, AGENT_AVATAR_TRANSITION, onToggleRightPanel, {
+			const panelHead = document.querySelector<HTMLElement>(".gui-agent-info-head");
+			// Reverse one-take: the head is the old snapshot and the island is
+			// the destination the browser morphs back into.
+			if (island && panelHead) {
+				morphSurfaceBack(panelHead, island, AGENT_ISLAND_TRANSITION, onToggleRightPanel, {
 					surfaceOnly: true,
 				});
 			} else {
@@ -1528,10 +1532,9 @@ export function ChatView({
 			panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
 			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 		};
-		// The capsule's orb is the old snapshot; the Agent tab's avatar carries
-		// the same name in CSS. Without an avatar (settings toggle off) the
-		// click is a plain state change.
-		if (capsuleAvatar) morphSurfaceFrom(capsuleAvatar, AGENT_AVATAR_TRANSITION, open, { surfaceOnly: true });
+		// Without the island (the head row is unmounted in focus mode) the click
+		// is a plain state change.
+		if (island) morphSurfaceFrom(island, AGENT_ISLAND_TRANSITION, open, { surfaceOnly: true });
 		else open();
 	}, [
 		agentInfoExpanded,
@@ -3382,13 +3385,13 @@ export function ChatView({
 	 * the render path when this session is not a bot's own chat.
 	 */
 	const [otherBots, setOtherBots] = useState<Array<{ id: string; name: string }>>([]);
-	/** A room's members, for its capsule: the room IS those faces. */
+	/** A room's members, for its island: the room IS those faces. */
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
 	/** The room itself, so its settings pane opens from this conversation rather
 	 *  than only from the lane: the panel needs the notice, the answering rule
-	 *  and the shared list, not just the faces the capsule draws. */
+	 *  and the shared list, not just the faces the island draws. */
 	const [room, setRoom] = useState<RoomSettingsValue | null>(null);
 	useEffect(() => {
 		if (!roomId || !rpc) {
@@ -3448,7 +3451,7 @@ export function ChatView({
 			off?.();
 		};
 	}, [sessionBotId, rpc]);
-	/** The bot's configured face for the capsule and the tail presence — not
+	/** The bot's configured face for the island and the tail presence — not
 	 *  the session id as a seed, which made every bot look like the app-wide
 	 *  preset no matter what its identity said. */
 	const sessionFace = useMemo(
@@ -3767,7 +3770,7 @@ export function ChatView({
 				cwd: store.cwd,
 				attachApiRef,
 				welcome: showWelcome,
-				// The capsule opens the agent info tab; the chip would duplicate it.
+				// The island opens the agent info tab; the chip would duplicate it.
 				keepModelChip: false,
 				quotes,
 				onQuotesChange: setQuotes,
@@ -3931,23 +3934,32 @@ export function ChatView({
 													</div>
 												)}
 											</div>
-											{/* Agent identity capsule — the conversation's ONE agent avatar,
+											{/* Agent island — the conversation's ONE agent identity,
 											 * centered inside the band the scroller reserves for the
 											 * head row, so it covers no message, none of the sticky
 											 * prompt and none of the composer; scrolling moves only
 											 * the rows beneath it (pinned chrome, never faded).
 											 * Two-line hierarchy: the orb beside a stacked copy —
 											 * name plus lane tag on the first line, live state plus
-											 * last-activity recency on the second. The taller pill
+											 * last-activity recency on the second. The taller island
 											 * still fits the reserved band; the Agent tab keeps the
-											 * large vertical identity. Chat only: the canvas has its
-											 * own top controls and no reserved band.
-											 * `data-agent-status` / `data-agent-role` are the stable
-											 * hooks the geometry and role tests assert on. */}
+											 * large vertical identity.
+											 *
+											 * It is called an island, not a capsule, because three
+											 * other capsules exist (open-in, model, usage pills) and
+											 * "capsule" only named the shared shape. This control is
+											 * the one that floats on the transcript band, expands in
+											 * place and morphs into the Agent tab.
+											 *
+											 * Chat only: the canvas has its own top controls and no
+											 * reserved band. `data-agent-status` / `data-agent-role`
+											 * are the stable hooks the geometry and role tests assert
+											 * on. */}
 											{viewMode === "chat" && (
 												<button
+													ref={agentIslandRef}
 													type="button"
-													className={`gui-agent-capsule${snap?.working ? " gui-agent-capsule--working" : ""}`}
+													className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
 													data-agent-status={
 														snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
 													}
@@ -3956,7 +3968,7 @@ export function ChatView({
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
 												>
-													<span className="gui-agent-capsule-avatar" ref={capsuleAvatarRef}>
+													<span className="gui-agent-island-avatar">
 														{showAvatars &&
 															(agentRole.id === "group" && roomMembers.length > 0 ? (
 																// A room is its members: a stack of faces says
@@ -4005,27 +4017,27 @@ export function ChatView({
 																</span>
 															))}
 													</span>
-													<span className="gui-agent-capsule-copy">
-														<span className="gui-agent-capsule-line">
-															<span className="gui-agent-capsule-name">{agentIdentity.displayName}</span>
+													<span className="gui-agent-island-copy">
+														<span className="gui-agent-island-line">
+															<span className="gui-agent-island-name">{agentIdentity.displayName}</span>
 															{agentIdentity.roleLabel !== agentIdentity.displayName && (
 																<span className="gui-agent-role-tag">{agentIdentity.roleLabel}</span>
 															)}
 														</span>
-														<span className="gui-agent-capsule-meta">
-															<span className="gui-agent-capsule-dot" aria-hidden="true" />
-															<span className="gui-agent-capsule-status">
+														<span className="gui-agent-island-meta">
+															<span className="gui-agent-island-dot" aria-hidden="true" />
+															<span className="gui-agent-island-status">
 																{agentIdentity.status.label}
 															</span>
 															{agentLastActivity && (
 																<>
-																	<span className="gui-agent-capsule-sep" aria-hidden="true" />
-																	<span className="gui-agent-capsule-time">{agentLastActivity}</span>
+																	<span className="gui-agent-island-sep" aria-hidden="true" />
+																	<span className="gui-agent-island-time">{agentLastActivity}</span>
 																</>
 															)}
 														</span>
 													</span>
-													<span className="gui-agent-capsule-go" aria-hidden="true">
+													<span className="gui-agent-island-go" aria-hidden="true">
 														<Icon name="arrow-right-s" className="h-3 w-3" />
 													</span>
 												</button>
@@ -4421,7 +4433,7 @@ export function ChatView({
 																	onSaveImage={text => setSaveImageText(text)}
 																	/* One identity per conversation, not one per
 																	 * row: the agent's orb lives in the centered
-																	 * capsule above the transcript and the user's
+																	 * island above the transcript and the user's
 																	 * picture is the rail's account button. Empty
 																	 * gutters let every row reclaim the 64px orb /
 																	 * 28px user column (`.tr-gutter:empty`,
@@ -4430,7 +4442,7 @@ export function ChatView({
 																	userGutter=""
 																	agentGutter=""
 																	/* The tail presence's mark: the same 28px orb the
-																	 * capsule carries, so the conversation keeps ONE
+																	 * island carries, so the conversation keeps ONE
 																	 * identity while the work row stands where the reply
 																	 * will land. */
 																	tailAvatar={
@@ -4903,7 +4915,7 @@ export function ChatView({
 								rpc,
 								cwd: store?.cwd ?? project ?? "",
 								sessionTitle: sessionTitle ?? null,
-								// A room's capsule opens the room's own settings: there is no
+								// A room's island opens the room's own settings: there is no
 								// single agent identity to describe, and its facts are what a
 								// person looks for while reading the shared timeline.
 								// `undefined` says "not a room"; a value (null included) says

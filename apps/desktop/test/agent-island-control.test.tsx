@@ -10,13 +10,13 @@ import { GuiSessionStore } from "../src/lib/session-store";
 import { AGENT_INFO_SURFACE } from "../src/lib/surfaces/registry";
 
 /**
- * The agent capsule is the agent info tab's launcher.
+ * The agent island is the agent info tab's launcher.
  *
  * Structural assertions only (happy-dom lays nothing out): the pill is a real
  * button with the expanded state exposed, one session has one tab, a click
  * opens-or-focuses it while expanding a folded panel, and a click on the tab
  * that is already visible folds the panel — the rail's own toggle rule. The
- * geometry and focus-ring rules live in agent-capsule-geometry.test.ts.
+ * geometry and focus-ring rules live in agent-island-geometry.test.ts.
  */
 
 const PANEL_KEY = "musepi-gui-panel-tabs-session-1";
@@ -133,44 +133,46 @@ afterAll(() => {
 	setLocale("en-US");
 });
 
-describe("agent capsule control", () => {
+describe("agent island control", () => {
 	it("is a button that reports its expanded state and the agent's role", async () => {
 		const { host, unmount } = await mount({
 			rightPanelOpen: false,
 			onExpandRightPanel: () => {},
 			onToggleRightPanel: () => {},
 		});
-		const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule");
-		expect(capsule?.tagName).toBe("BUTTON");
-		expect(capsule?.getAttribute("type")).toBe("button");
-		expect(capsule?.getAttribute("aria-expanded")).toBe("false");
-		expect(capsule?.querySelector(".gui-agent-capsule-go") !== null).toBe(true);
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island");
+		expect(island?.tagName).toBe("BUTTON");
+		expect(island?.getAttribute("type")).toBe("button");
+		expect(island?.getAttribute("aria-expanded")).toBe("false");
+		expect(island?.querySelector(".gui-agent-island-go") !== null).toBe(true);
 		// The role id is data; the visible name is its localized reading (the
 		// workbench lane's coder before any row lands).
-		expect(capsule?.dataset.agentRole).toBe("coder");
+		expect(island?.dataset.agentRole).toBe("coder");
 		// The visible reading IS the accessible name: no aria-label may replace
 		// "助手 编码 · 空闲" (label-in-name), and the action is the tooltip.
-		expect(capsule?.getAttribute("aria-label") === null).toBe(true);
-		expect(capsule?.textContent).toContain("助手");
-		expect(capsule?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
-		expect(capsule?.textContent).toContain("空闲");
-		expect(capsule?.getAttribute("title")).toBe("展开 Agent 详情");
+		expect(island?.getAttribute("aria-label") === null).toBe(true);
+		expect(island?.textContent).toContain("助手");
+		expect(island?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
+		expect(island?.textContent).toContain("空闲");
+		expect(island?.getAttribute("title")).toBe("展开 Agent 详情");
 		await unmount();
 	});
 
-	it("morphs the capsule avatar into the Agent tab's avatar", async () => {
+	it("morphs the island into the Agent tab's identity head", async () => {
 		// The shared-element transition is the browser's; assert the primitive
-		// is driven with the capsule orb as the old named snapshot.
+		// is driven with the ISLAND as the old named snapshot. It used to be the
+		// island's avatar, which read as an orb flying out of a pill that stayed
+		// behind — the whole control now grows into the tab's head.
 		localStorage.setItem("musepi-gui-avatars", "1");
 		const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
 		const original = doc.startViewTransition;
 		let calls = 0;
 		let oldName: string | null = null;
+		let oldIsland: Element | null = null;
 		doc.startViewTransition = update => {
 			calls += 1;
-			oldName =
-				document.querySelector<HTMLElement>(".gui-agent-capsule .gui-agent-avatar")?.style.viewTransitionName ??
-				null;
+			oldIsland = document.querySelector<HTMLElement>(".gui-agent-island");
+			oldName = oldIsland?.style.viewTransitionName ?? null;
 			update();
 			return { finished: Promise.resolve() };
 		};
@@ -180,11 +182,13 @@ describe("agent capsule control", () => {
 				onExpandRightPanel: () => {},
 				onToggleRightPanel: () => {},
 			});
-			const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule")!;
-			expect(capsule.querySelector(".gui-agent-avatar") !== null).toBe(true);
-			await act(async () => capsule.click());
+			const island = host.querySelector<HTMLButtonElement>(".gui-agent-island")!;
+			expect(island.querySelector(".gui-agent-avatar") !== null).toBe(true);
+			await act(async () => island.click());
 			expect(calls).toBe(1);
-			expect(oldName).toBe("agent-identity-avatar");
+			// The named old snapshot is the island itself, not a descendant.
+			expect(oldIsland).toBe(island);
+			expect(oldName).toBe("agent-island-surface");
 			await unmount();
 		} finally {
 			doc.startViewTransition = original;
@@ -200,8 +204,8 @@ describe("agent capsule control", () => {
 			},
 			onToggleRightPanel: () => {},
 		});
-		const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule")!;
-		await act(async () => capsule.click());
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island")!;
+		await act(async () => island.click());
 		expect(expanded).toBe(1);
 		const state = JSON.parse(localStorage.getItem(PANEL_KEY) ?? "null") as {
 			tabs: Array<{ surface: string; target: string; dedupeKey: string }>;
@@ -222,8 +226,8 @@ describe("agent capsule control", () => {
 			onExpandRightPanel: () => {},
 			onToggleRightPanel: () => {},
 		});
-		const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule");
-		expect(capsule?.getAttribute("aria-expanded")).toBe("true");
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island");
+		expect(island?.getAttribute("aria-expanded")).toBe("true");
 		await unmount();
 	});
 
@@ -240,8 +244,8 @@ describe("agent capsule control", () => {
 				toggled += 1;
 			},
 		});
-		const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule")!;
-		await act(async () => capsule.click());
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island")!;
+		await act(async () => island.click());
 		expect(toggled).toBe(1);
 		expect(expanded).toBe(0);
 		await unmount();
@@ -254,8 +258,8 @@ describe("agent capsule control", () => {
 			onExpandRightPanel: () => {},
 			onToggleRightPanel: () => {},
 		});
-		const capsule = host.querySelector<HTMLButtonElement>(".gui-agent-capsule");
-		expect(capsule?.getAttribute("aria-expanded")).toBe("false");
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island");
+		expect(island?.getAttribute("aria-expanded")).toBe("false");
 		await unmount();
 	});
 

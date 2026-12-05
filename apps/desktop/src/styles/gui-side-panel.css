@@ -2412,7 +2412,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	height: 100%;
 }
 
-/* ── A room's capsule faces ─────────────────────────────────────────────
+/* ── A room's island faces ───────────────────────────────────────────────
  * The count decides the arrangement, not a fixed stack clipped by width:
  * 1 full size, 2 side by side, 3 in a fan, 4+ as `3 + N`. Four 22px faces in
  * a 40px slot would be three pixels each, which carries no identity — the

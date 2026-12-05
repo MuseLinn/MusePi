@@ -103,7 +103,7 @@ export interface BotRow extends BotIdentity {
  * The identity's `avatar` names a face (`preset` or `preset:seed`); the id is
  * the seed when it names none, which keeps every bot written before faces were
  * selectable exactly as it looked. {@link botFace} owns the grammar so the lane,
- * the room capsule and the settings preview cannot read it three ways.
+ * the room island and the settings preview cannot read it three ways.
  */
 function faceOf(bot: { id: string; avatar?: string }): BotFace {
 	return botFace(bot, FACE_IDS);

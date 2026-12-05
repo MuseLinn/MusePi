@@ -8,7 +8,7 @@
  * runs. The create flow still uses BotSettingsDialog elsewhere; this pane only
  * manages an identity that already exists.
  *
- * The identity head still uses `gui-agent-info-head` so the capsule morph finds
+ * The identity head still uses `gui-agent-info-head` so the island morph finds
  * `.gui-agent-info-head > .gui-agent-avatar`.
  */
 

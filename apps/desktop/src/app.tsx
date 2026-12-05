@@ -3590,7 +3590,7 @@ function AppInner(): ReactNode {
 	 *  opener's: a contribution that declares `keepsLane` (the bot lane) shows
 	 *  its conversations in its own column, so the rail must stay on it —
 	 *  clearing the destination there detached the bot chat from its lane and
-	 *  left the header, capsule and right pane describing the workbench. A
+	 *  left the header, island and right pane describing the workbench. A
 	 *  "place" contribution (a page that merely lists sessions) still hands the
 	 *  conversation to the workbench, one definition of "open a session".
 	 */

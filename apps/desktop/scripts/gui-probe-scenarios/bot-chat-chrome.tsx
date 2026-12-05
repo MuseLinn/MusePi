@@ -1,5 +1,5 @@
 /**
- * A bot's chat, on the bot lane: the capsule names the bot and the right panel
+ * A bot's chat, on the bot lane: the island names the bot and the right panel
  * describes THAT identity.
  *
  * This is the 0.8.0 regression seen from the two surfaces that showed it. The
@@ -7,7 +7,7 @@
  *
  *  1. `agentRole.ownerId` reaches the chat (the GUI used to drop it, so the
  *     lane was known and the ADDRESS was not);
- *  2. the capsule therefore reads the bot lane and shows the bot's name;
+ *  2. the island therefore reads the bot lane and shows the bot's name;
  *  3. the right panel opens the bot's manage pane instead of the workbench
  *     inspector.
  *
@@ -139,22 +139,22 @@ const panel = (
 );
 
 export default {
-	"bot-chat-capsule": {
-		capture: ".gui-agent-capsule",
+	"bot-chat-island": {
+		capture: ".gui-agent-island",
 		async render(root: HTMLElement) {
 			await mount(chat, root);
 			// The role and identity reads are effects; let them land.
 			await new Promise(resolve => setTimeout(resolve, 400));
 		},
 		measure(body: ParentNode) {
-			const capsule = body.querySelector<HTMLElement>(".gui-agent-capsule");
+			const island = body.querySelector<HTMLElement>(".gui-agent-island");
 			return {
-				elements: { capsule: readElement(capsule) },
-				role: capsule?.dataset.agentRole ?? null,
-				status: capsule?.dataset.agentStatus ?? null,
-				name: capsule?.querySelector(".gui-agent-capsule-name")?.textContent ?? null,
+				elements: { island: readElement(island) },
+				role: island?.dataset.agentRole ?? null,
+				status: island?.dataset.agentStatus ?? null,
+				name: island?.querySelector(".gui-agent-island-name")?.textContent ?? null,
 				// The workbench tag would mean the role never arrived.
-				tag: capsule?.querySelector(".gui-agent-role-tag")?.textContent ?? null,
+				tag: island?.querySelector(".gui-agent-role-tag")?.textContent ?? null,
 			};
 		},
 		expect: {

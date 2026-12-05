@@ -1,5 +1,5 @@
 /**
- * A room's faces, in the header capsule and anywhere a room needs a face.
+ * A room's faces, in the header island and anywhere a room needs a face.
  *
  * HOW MANY is the design question, and the reference answers it per count
  * rather than by clipping a fixed stack:
@@ -25,7 +25,7 @@ export interface RoomFace {
 	name: string;
 }
 
-/** How many faces the capsule draws, and whether the rest are counted. */
+/** How many faces the island draws, and whether the rest are counted. */
 export type FaceLayout =
 	| { kind: "single" }
 	| { kind: "pair" }
@@ -92,7 +92,7 @@ export function RoomFaceStack({
 						aria-label={t("agents.botDirectOpen", { name: member.name })}
 						title={t("agents.botDirectOpen", { name: member.name })}
 						onClick={event => {
-							// The capsule is itself a button; this click must not also
+							// The island is itself a button; this click must not also
 							// toggle the agent panel behind it.
 							event.stopPropagation();
 							open(member.id);

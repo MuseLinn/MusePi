@@ -181,7 +181,12 @@ scope:
 
 ## 按压手势（居中的控件在原地按压）
 
-按压只是**缩放，不是位移**。若控件静止态的 transform 同时承担居中（`left: 50%` 下的 `translateX(-50%)`），两者必须放进各自独立的自定义属性——`.gui-agent-capsule` 用 `--gui-capsule-shift` 承担居中、`--gui-capsule-press` 承担手势——这样改用**布局**居中的表面只需把位移清零，仍保留按压。设置里的效果预览（`.gui-effect-preview-identity`）就是这种表面：一行 flex 居中同一个真实药丸，此前因为 `:active` 重新声明了完整 transform，点击时会左跳半个自身宽度。清零要写 `translateX(0)` 而不是 `none`——`none scale(0.97)` 是非法 transform，会把手势整个丢掉。`test/agent-capsule-geometry.test.ts` 通过 CDP `CSS.forcePseudoState` 驱动**真实**的 `:active`（注入一条只设置 `--gui-capsule-press` 的规则只能证明变量可用，把 bug 还原后照样全绿），断言两处按压后的药丸中心 x 不变、且两处都确实变窄。任何新的、把居中 transform 与按压组合在一起的药丸都遵循同样的拆分。
+按压只是**缩放，不是位移**。若控件静止态的 transform 同时承担居中（`left: 50%` 下的 `translateX(-50%)`），两者必须放进各自独立的自定义属性——`.gui-agent-island` 用 `--gui-island-shift` 承担居中、`--gui-island-press` 承担手势——这样改用**布局**居中的表面只需把位移清零，仍保留按压。设置里的效果预览（`.gui-effect-preview-identity`）就是这种表面：一行 flex 居中同一个真实控件，此前因为 `:active` 重新声明了完整 transform，点击时会左跳半个自身宽度。清零要写 `translateX(0)` 而不是 `none`——`none scale(0.97)` 是非法 transform，会把手势整个丢掉。`test/agent-island-geometry.test.ts` 通过 CDP `CSS.forcePseudoState` 驱动**真实**的 `:active`（注入一条只设置 `--gui-island-press` 的规则只能证明变量可用，把 bug 还原后照样全绿），断言两处按压后的控件中心 x 不变、且两处都确实变窄。任何新的、把居中 transform 与按压组合在一起的药丸都遵循同样的拆分。
+
+## 命名要指控件，不要指形状
+
+对话里的 agent 身份是一枚 **island**，不是胶囊。MusePi 另外还有三个胶囊——标题栏的 open-in 胶囊、输入区的模型胶囊、用量胶囊——所以「胶囊」只说明了它们共有的**形状**，读的人分不清一句话在讲哪个控件；「island」只对一样东西成立：它单独浮在转录的预留带上方、就地展开、并形变成 Agent 标签页。标识符跟着这个词走（`.gui-agent-island`、`--gui-island-*`、`AGENT_ISLAND_TRANSITION`、`agent-island-surface`）；半途改名等于把它修掉的两套词汇问题重新造回来。
+
 
 ## 打开成本（点击挂载的表面先出首帧）
 

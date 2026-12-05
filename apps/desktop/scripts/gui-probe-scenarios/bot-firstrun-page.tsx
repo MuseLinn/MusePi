@@ -97,7 +97,7 @@ export default {
 	"bot-click-keeps-the-lane": {
 		// The click contract, not a picture: opening a bot from the lane must
 		// leave the destination selected. Clearing it here is what turned the
-		// rail, header, capsule and right pane into the workbench's on one click.
+		// rail, header, island and right pane into the workbench's on one click.
 		capture: "viewport",
 		async render(root) {
 			root.style.width = "900px";
