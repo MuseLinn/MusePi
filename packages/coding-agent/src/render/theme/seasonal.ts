@@ -153,13 +153,30 @@ export interface PixelScene {
 	height: number;
 	/** Palette letter -> hex color. Absent letters are transparent. */
 	palette: Record<string, string>;
-	/** Row-major palette letters, `height` strings of `width` characters. */
-	rows: string[];
+	/**
+	 * Row-major palette letters, `height` strings of `width` characters.
+	 *
+	 * A scene is a loop, not a still: each entry is one frame of the same grid,
+	 * and the banner cycles through them. That is how the partner CLI's art
+	 * moves — pre-rendered frames of one scene — so the layout never changes
+	 * between frames, only the pixels do.
+	 */
+	frames: string[][];
 }
+
+/** Milliseconds per frame of the idle loop. */
+export const SCENE_FRAME_MS = 420;
 
 /** Scene canvas size in pixels. Two pixel rows fold into one terminal row. */
 const SCENE_WIDTH = 72;
 const SCENE_HEIGHT = 36;
+
+/**
+ * Frames in one idle loop. The partner CLI ships three pre-rendered frames per
+ * scene; four here keeps the cycle smooth at the welcome screen's own cadence
+ * while staying small enough that the loop does not read as a slideshow.
+ */
+const SCENE_FRAME_COUNT = 4;
 
 /** Deterministic 32-bit hash, so a scene's speckle is stable across runs. */
 function hash2(x: number, y: number, seed: number): number {
@@ -236,19 +253,35 @@ function paintGround(canvas: string[][], topY: number, seed: number, tones: read
 	}
 }
 
-/** Scatter snowflakes over the sky above `belowY`, avoiding the moon disc. */
-function paintSnowfall(canvas: string[][], belowY: number, seed: number): void {
-	for (let y = 0; y < belowY; y++) {
-		for (let x = 0; x < SCENE_WIDTH; x++) {
+/**
+ * Scatter snowflakes over the sky above `belowY`. `phase` (0..1) advances the
+ * flakes one step down the fall, wrapping at the horizon.
+ *
+ * Each candidate cell is a flake with its own start row derived from its hash,
+ * so the population is stable frame to frame and only the flakes move: a field
+ * that re-randomises each frame reads as noise, not snow.
+ */
+function paintSnowfall(canvas: string[][], belowY: number, seed: number, phase = 0): void {
+	const step = Math.round(phase * belowY);
+	for (let x = 0; x < SCENE_WIDTH; x++) {
+		for (let y = 0; y < belowY; y++) {
 			const letter = canvas[y]![x]!;
 			if (letter !== "1" && letter !== "2" && letter !== "3" && letter !== "4") continue;
-			if (hash2(x, y, seed) > 0.986) canvas[y]![x] = "S";
+			// Only a sparse, fixed subset of cells are flake spawn points; the hash
+			// is over the cell, so the same columns stay snowy across frames.
+			if (hash2(x, 0, seed) > 0.94) continue;
+			const startRow = Math.floor(hash2(x, 1, seed) * belowY);
+			// The flake's row advances with the step, wrapping at the horizon, which
+			// is what makes the population look like it is falling rather than
+			// blinking in place.
+			const row = (startRow + step) % belowY;
+			if (row === y) canvas[y]![x] = "S";
 		}
 	}
 }
 
 /** A cabin with a lit window: the fireside scene's subject. */
-function paintCabin(canvas: string[][], cx: number, baseY: number): void {
+function paintCabin(canvas: string[][], cx: number, baseY: number, phase = 0): void {
 	const halfWidth = 13;
 	const wallTop = baseY - 14;
 	for (let y = wallTop; y <= baseY; y++) {
@@ -262,10 +295,12 @@ function paintCabin(canvas: string[][], cx: number, baseY: number): void {
 		const spread = halfWidth + 3 - Math.floor(i * 1.8);
 		for (let x = cx - spread; x <= cx + spread; x++) setPixel(canvas, x, y, "r");
 	}
-	// Lit windows.
+	// Lit windows. They alternate between two warm tones across the loop, the
+	// closest a pixel grid gets to a fire flickering inside.
+	const windowTone = Math.sin(phase * Math.PI * 2) > 0 ? "w" : "W";
 	for (let wy = wallTop + 3; wy < wallTop + 8; wy++) {
-		for (let wx = cx - 6; wx < cx - 2; wx++) setPixel(canvas, wx, wy, "w");
-		for (let wx = cx + 2; wx < cx + 6; wx++) setPixel(canvas, wx, wy, "w");
+		for (let wx = cx - 6; wx < cx - 2; wx++) setPixel(canvas, wx, wy, windowTone);
+		for (let wx = cx + 2; wx < cx + 6; wx++) setPixel(canvas, wx, wy, windowTone);
 	}
 	// Chimney with a smoke plume.
 	for (let y = wallTop - 10; y < wallTop - 4; y++) {
@@ -331,41 +366,55 @@ export function getScene(name: SceneName): PixelScene {
 }
 
 function buildScene(name: SceneName): PixelScene {
-	const canvas = blankCanvas();
-	switch (name) {
-		case "first-snow": {
-			paintSky(canvas, ["1", "2", "3", "4"], 3);
-			paintDisc(canvas, 54, 8, 4.2, "m", "M");
-			paintSnowfall(canvas, 26, 11);
-			paintGround(canvas, 27, 1.2, ["S", "s", "x"]);
-			paintPine(canvas, 14, 27, 17, ["P", "p", "q"]);
-			paintPine(canvas, 26, 29, 11, ["P", "p", "q"]);
-			paintPine(canvas, 64, 28, 13, ["P", "p", "q"]);
-			break;
+	const frames: string[][] = [];
+	for (let f = 0; f < SCENE_FRAME_COUNT; f++) {
+		const canvas = blankCanvas();
+		// `phase` advances one scene step per frame; every moving element reads it
+		// so the whole scene cycles together instead of each layer drifting on its
+		// own clock.
+		const phase = f / SCENE_FRAME_COUNT;
+		switch (name) {
+			case "first-snow": {
+				paintSky(canvas, ["1", "2", "3", "4"], 3);
+				// The moon rises a hair each frame, so the loop reads as a slow drift
+				// rather than a slideshow reset.
+				paintDisc(canvas, 54, 8 - Math.round(Math.sin(phase * Math.PI * 2) * 0.9), 4.2, "m", "M");
+				paintSnowfall(canvas, 26, 11, phase);
+				paintGround(canvas, 27, 1.2, ["S", "s", "x"]);
+				paintPine(canvas, 14, 27, 17, ["P", "p", "q"]);
+				paintPine(canvas, 26, 29, 11, ["P", "p", "q"]);
+				paintPine(canvas, 64, 28, 13, ["P", "p", "q"]);
+				break;
+			}
+			case "fireside": {
+				paintSky(canvas, ["1", "2", "3"], 5);
+				paintDisc(canvas, 12, 7, 3.4, "m", "M");
+				paintSnowfall(canvas, 28, 23, phase);
+				paintGround(canvas, 29, 2.6, ["S", "s", "x"]);
+				// Flicker: the lit windows breathe between two warm tones.
+				paintCabin(canvas, 38, 29, phase);
+				paintPine(canvas, 8, 30, 12, ["P", "p", "q"]);
+				paintPine(canvas, 66, 30, 14, ["P", "p", "q"]);
+				break;
+			}
+			case "moonrise": {
+				paintSky(canvas, ["5", "6", "7", "8"], 9);
+				paintDisc(canvas, 50, 9 - Math.round(Math.sin(phase * Math.PI * 2) * 1.1), 6.4, "M", "m");
+				paintSnowfall(canvas, 22, 31, phase);
+				paintGround(canvas, 26, 4.1, ["7", "8", "9"]);
+				// The bats flap: two wing poses per cycle, offset so the pair never
+				// lands on the same pose and the loop has four distinct frames.
+				const flap = [1, -1, 0, -1][f % 4]!;
+				paintBat(canvas, 20, 8 + (flap < 0 ? 1 : 0), 7 + flap);
+				paintBat(canvas, 30, 13 + (f % 2 === 0 ? 0 : 1), 5 + (f % 2 === 0 ? 0 : 2));
+				paintPumpkin(canvas, 60, 33, 6);
+				paintPumpkin(canvas, 72 - 8, 34, 4);
+				break;
+			}
 		}
-		case "fireside": {
-			paintSky(canvas, ["1", "2", "3"], 5);
-			paintDisc(canvas, 12, 7, 3.4, "m", "M");
-			paintSnowfall(canvas, 28, 23);
-			paintGround(canvas, 29, 2.6, ["S", "s", "x"]);
-			paintCabin(canvas, 38, 29);
-			paintPine(canvas, 8, 30, 12, ["P", "p", "q"]);
-			paintPine(canvas, 66, 30, 14, ["P", "p", "q"]);
-			break;
-		}
-		case "moonrise": {
-			paintSky(canvas, ["5", "6", "7", "8"], 9);
-			paintDisc(canvas, 50, 9, 6.4, "M", "m");
-			paintSnowfall(canvas, 22, 31);
-			paintGround(canvas, 26, 4.1, ["7", "8", "9"]);
-			paintBat(canvas, 20, 8, 7);
-			paintBat(canvas, 30, 13, 5);
-			paintPumpkin(canvas, 60, 33, 6);
-			paintPumpkin(canvas, 72 - 8, 34, 4);
-			break;
-		}
+		frames.push(canvas.map(row => row.join("")));
 	}
-	return { width: SCENE_WIDTH, height: SCENE_HEIGHT, palette: SCENE_PALETTE, rows: canvas.map(row => row.join("")) };
+	return { width: SCENE_WIDTH, height: SCENE_HEIGHT, palette: SCENE_PALETTE, frames };
 }
 
 /** Shared palette across scenes. One character per entry: a cell holds exactly
@@ -397,6 +446,7 @@ const SCENE_PALETTE: Record<string, string> = {
 	r: "#5d4430",
 	d: "#4a3324",
 	w: "#ffcf5e",
+	W: "#ffb437",
 	// Pumpkin body ribs, stem, carved features.
 	O: "#f0821f",
 	o: "#c25c12",

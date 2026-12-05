@@ -13,7 +13,7 @@ import { TERMINAL, truncateToWidth } from "@musepi/pi-tui";
 import { t } from "../../i18n/index.js";
 import { colorToAnsi } from "./color";
 import type { ColorMode } from "./schema";
-import { getScene, type SceneName } from "./seasonal";
+import { getScene, SCENE_FRAME_MS, type SceneName } from "./seasonal";
 import { fgOrPlain, theme } from "./theme";
 
 /** Upper/lower half block, and the full block for a same-color pair. */
@@ -37,10 +37,16 @@ export function renderSceneRows(
 	cellWidth: number,
 	mode: ColorMode = terminalColorMode(),
 	progress = 1,
+	frame = 0,
 ): string[] {
 	const scene = getScene(sceneName);
 	const width = Math.max(1, Math.min(cellWidth, scene.width));
 	const cellHeight = sceneCellHeightForWidth(width);
+	// The idle loop and the one-shot intro are separate inputs: `frame` picks
+	// which pre-rendered pose to draw, `progress` gates how much has been
+	// revealed. Wrapping keeps the loop seamless — the partner CLI loops a
+	// handful of pre-rendered frames exactly this way.
+	const pose = scene.frames[((frame % scene.frames.length) + scene.frames.length) % scene.frames.length]!;
 	// Two source pixel rows per target cell row, so the vertical sample step is
 	// half the horizontal one — that is what keeps the aspect correct, since a
 	// terminal cell is roughly twice as tall as it is wide.
@@ -57,15 +63,15 @@ export function renderSceneRows(
 			// top-to-bottom reading order the static art has.
 			const revealAt = revealThreshold(cx, cy, width, cellHeight);
 			const shown = eased >= revealAt;
-			let top = shown ? scene.palette[scene.rows[topY]![srcX]!] : undefined;
-			let bottom = shown ? scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"] : undefined;
+			let top = shown ? scene.palette[pose[topY]![srcX]!] : undefined;
+			let bottom = shown ? scene.palette[pose[bottomY]?.[srcX] ?? "-"] : undefined;
 			// Before the front reaches a cell, its pixels are dimmed toward the
 			// background instead of blanked: a hard pop-in reads as a redraw glitch,
 			// a fade reads as the art arriving.
 			const dim = shown ? 1 : 0;
 			if (dim === 0) {
-				const srcTop = scene.palette[scene.rows[topY]![srcX]!];
-				const srcBottom = scene.palette[scene.rows[bottomY]?.[srcX] ?? "-"];
+				const srcTop = scene.palette[pose[topY]![srcX]!];
+				const srcBottom = scene.palette[pose[bottomY]?.[srcX] ?? "-"];
 				top = srcTop === undefined ? undefined : fadeToward(srcTop, BACKGROUND, 0.86);
 				bottom = srcBottom === undefined ? undefined : fadeToward(srcBottom, BACKGROUND, 0.86);
 			}
@@ -183,8 +189,52 @@ export class SeasonalArtComponent implements Component {
 	#cachedLines: readonly string[] | undefined;
 	/** Normalized intro progress; 1 is the resting frame. */
 	#progress = 1;
+	/** Current frame of the idle loop. */
+	#frame = 0;
+	#loopTimer: NodeJS.Timeout | undefined;
+	#requestRender: (() => void) | undefined;
 
 	constructor(private readonly options: SeasonalBannerOptions) {}
+
+	/**
+	 * Start the idle loop. The scene keeps moving while the welcome box is on
+	 * screen — that is the point of it — so this runs until {@link stopLoop} or
+	 * the component is disposed. Safe to call repeatedly.
+	 */
+	startLoop(requestRender: () => void): void {
+		this.stopLoop();
+		this.#requestRender = requestRender;
+		this.#loopTimer = setInterval(() => {
+			this.#frame = (this.#frame + 1) % getScene(this.options.scene).frames.length;
+			this.invalidate();
+			this.#requestRender?.();
+		}, SCENE_FRAME_MS);
+		// Never hold the process open for a decorative loop.
+		this.#loopTimer.unref?.();
+	}
+
+	/** Stop the idle loop, leaving the current frame on screen. */
+	stopLoop(): void {
+		if (this.#loopTimer !== undefined) {
+			clearInterval(this.#loopTimer);
+			this.#loopTimer = undefined;
+		}
+		this.#requestRender = undefined;
+	}
+
+	/** Whether the idle loop is running. */
+	isLoopRunning(): boolean {
+		return this.#loopTimer !== undefined;
+	}
+
+	/** Current loop frame index. */
+	getFrame(): number {
+		return this.#frame;
+	}
+
+	dispose(): void {
+		this.stopLoop();
+	}
 
 	invalidate(): void {
 		this.#cachedWidth = -1;
@@ -224,7 +274,7 @@ export class SeasonalArtComponent implements Component {
 
 	#renderLines(width: number): string[] {
 		if (width < MIN_ART_WIDTH) return [];
-		const lines = renderSceneRows(this.options.scene, width, terminalColorMode(), this.#progress);
+		const lines = renderSceneRows(this.options.scene, width, terminalColorMode(), this.#progress, this.#frame);
 		lines.push("");
 		lines.push(this.#tagline(width));
 		return lines;

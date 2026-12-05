@@ -80,21 +80,54 @@ describe("seasonal theme override", () => {
 });
 
 describe("pixel scenes", () => {
-	test("every declared scene builds a complete rectangular grid", () => {
+	test("every frame of every scene is a complete rectangular grid", () => {
 		for (const season of SEASONS) {
 			const scene = getScene(season.scene);
-			expect(scene.rows.length).toBe(scene.height);
-			for (const row of scene.rows) expect(row.length).toBe(scene.width);
+			expect(scene.frames.length).toBeGreaterThan(1);
+			for (const frame of scene.frames) {
+				expect(frame.length).toBe(scene.height);
+				for (const row of frame) expect(row.length).toBe(scene.width);
+			}
 		}
 	});
 
-	test("every pixel resolves to a palette color", () => {
+	test("every pixel in every frame resolves to a palette color", () => {
 		for (const season of SEASONS) {
 			const scene = getScene(season.scene);
-			for (const row of scene.rows) {
-				for (const letter of row) {
-					expect(letter === "-" || scene.palette[letter] !== undefined).toBe(true);
+			for (const frame of scene.frames) {
+				for (const row of frame) {
+					for (const letter of row) {
+						expect(letter === "-" || scene.palette[letter] !== undefined).toBe(true);
+					}
 				}
+			}
+		}
+	});
+
+	test("frames differ, so the loop actually moves", () => {
+		for (const season of SEASONS) {
+			const scene = getScene(season.scene);
+			const distinct = new Set(scene.frames.map(frame => frame.join("\n")));
+			expect(distinct.size).toBe(scene.frames.length);
+		}
+	});
+
+	test("consecutive frames change only a minority of cells", () => {
+		// A loop whose every frame is a full repaint reads as a slideshow; the
+		// point is small local motion (snow drifting, windows flickering).
+		for (const season of SEASONS) {
+			const scene = getScene(season.scene);
+			for (let f = 1; f < scene.frames.length; f++) {
+				let changed = 0;
+				const a = scene.frames[f - 1]!;
+				const b = scene.frames[f]!;
+				for (let y = 0; y < scene.height; y++) {
+					for (let x = 0; x < scene.width; x++) {
+						if (a[y]![x] !== b[y]![x]) changed++;
+					}
+				}
+				expect(changed).toBeGreaterThan(0);
+				expect(changed).toBeLessThan(scene.width * scene.height * 0.35);
 			}
 		}
 	});
@@ -103,13 +136,13 @@ describe("pixel scenes", () => {
 		const first = getScene("first-snow");
 		const second = getScene("first-snow");
 		expect(second).toBe(first);
-		expect(second.rows).toEqual(first.rows);
+		expect(second.frames).toEqual(first.frames);
 	});
 
 	test("scenes are not blank", () => {
 		for (const season of SEASONS) {
 			const scene = getScene(season.scene);
-			const painted = scene.rows.join("").replace(/-/g, "").length;
+			const painted = scene.frames[0]!.join("").replace(/-/g, "").length;
 			expect(painted).toBeGreaterThan(scene.width * 5);
 		}
 	});

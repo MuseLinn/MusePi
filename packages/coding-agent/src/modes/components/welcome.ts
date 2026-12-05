@@ -206,6 +206,10 @@ export class WelcomeComponent implements Component {
 	}
 	/** The intro keeps the welcome block mutable; settling lets it retire to history. */
 	isTranscriptBlockFinalized(): boolean {
+		// A running idle loop keeps the block live as well: rows that retire into
+		// native scrollback are immutable by contract, so letting them settle
+		// would freeze the scene mid-frame and strand the animation.
+		if (this.seasonalArtComponent?.isLoopRunning() === true) return false;
 		return this.#animTimer == null;
 	}
 
@@ -226,6 +230,10 @@ export class WelcomeComponent implements Component {
 			}
 			this.#requestRender?.();
 		}, INTRO_TICK_MS);
+		// The seasonal scene keeps moving after the intro: the idle loop is what
+		// makes it read as live art rather than a screenshot. It shares the same
+		// render callback, so it stops when the host stops listening.
+		this.seasonalArtComponent?.startLoop(requestRender);
 	}
 
 	#stopAnimation(): void {
@@ -233,6 +241,7 @@ export class WelcomeComponent implements Component {
 			clearInterval(this.#animTimer);
 			this.#animTimer = null;
 		}
+		this.seasonalArtComponent?.stopLoop();
 		this.#animStart = null;
 		this.#requestRender = null;
 		// The settled (resting) frame differs from the last intro frame.
