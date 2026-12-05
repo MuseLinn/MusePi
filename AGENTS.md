@@ -25,7 +25,7 @@ This file is the always-loaded hot path: execution boundaries, repository routin
 | `packages/tui` | Terminal UI and differential rendering |
 | `packages/wire`, `packages/collab-proto` | Persisted/wire and GUI/daemon contracts |
 | `packages/utils`, `packages/natives`, `crates/pi-natives` | Shared utilities and native operations |
-| `apps/mobile`, `apps/harmony` | Capacitor mobile app and HarmonyOS WebView shell |
+| `apps/mobile`, `apps/harmony` | Capacitor app from `packages/client-core`; HarmonyOS is an ArkTS shell hosting the same mobile bundle in a `Web` component, with native pages for settings |
 | `tools/metaharness`, `tools/typescript-edit-benchmark` | Developer tooling and benchmarks; never shipped |
 
 Layout: `apps/` holds deployable surfaces, `packages/` holds reusable libraries, `tools/` holds developer tooling. Package names stay `@musepi/*` wherever a package lives, so a directory move never changes an import.
@@ -54,18 +54,16 @@ The nearest package README and local code/test precedent supply local convention
 
 ## Always-on constraints
 
-- Model identity is `provider/id`, never a bare id. Session model selection stays session-scoped; role effort choices use the selected model's supported ladder, including `auto` when supported. Bare-id ambiguity names the chosen provider and its alternatives; an unscoped prefix never resolves to a longer sibling id.
-- Agent-facing capabilities are designed with the model contract and UI together: review tool schema/description, static prompt guidance, structured results, user rendering, and behavior tests in the same change; if no prompt change is needed, record why.
-- Reuse central utilities before adding a helper. Git/jj process execution goes through `packages/coding-agent/src/utils/git.ts` or `jj.ts`.
-- Cross-package imports use the package name and a declared dependency; `scripts/check-package-boundaries.ts` rejects undeclared imports, `src/` paths that leave the package, and library packages depending on `apps/` or `tools/`. Generated artifacts must match their generator (`scripts/verify-generated.ts`).
-- Converge on evidence: the same interaction or helper appearing in a second place is a signal, and a third is a defect. Before a fourth copy, extract a named primitive and record its contract in the owning doc; do not build a generic abstraction with fewer than two real consumers. For hover-revealed controls, the contract is hover plus `:focus-visible` (never `:focus-within`) with sibling readouts switching in the same state set — see `docs/gui-design.md`.
-- The connector catalog accepts remote `http`/`sse` endpoints, local `stdio` commands, and managed CLI packages; stdio/CLI mount only after per-fingerprint user approval, CLI installs stay in the isolated prefix, enabling a connector is user state, never model state, the agent-facing catalog tool stays read-only, and Token values never leave the encrypted connector secret store.
-- Never edit `packages/catalog/src/models.json` directly; change its generator/resolver and regenerate.
+Cross-cutting only. TypeScript/Bun helpers, package/catalog boundaries, test isolation, git checkpoints, docs/changelog, and CI topology live in the Rule routing table — load those files; do not restate them here.
+
+- Model identity is `provider/id`, never a bare id. Session model selection stays session-scoped; role effort uses the selected model's supported ladder, including `auto` when supported. Bare-id ambiguity names the chosen provider and alternatives; an unscoped prefix never resolves to a longer sibling id.
+- Agent-facing capabilities ship with the model contract and UI together: tool schema/description, static prompt guidance, structured results, user rendering, and behavior tests in the same change; if no prompt change is needed, record why.
+- Converge on evidence: a second copy of the same interaction or helper is a signal; a third is a defect. Before a fourth, extract a named primitive and record its contract in the owning doc; do not invent a generic abstraction with fewer than two real consumers. Hover-revealed controls: hover plus `:focus-visible` (never `:focus-within`), sibling readouts switching in the same state set — `docs/gui-design.md`.
+- Connector catalog: remote `http`/`sse`, local `stdio`, and managed CLI packages; stdio/CLI mount only after per-fingerprint user approval; CLI installs stay in the isolated prefix; enabling a connector is user state, never model state; the agent-facing catalog tool is read-only; Token values never leave the encrypted connector secret store.
+- Never edit `packages/catalog/src/models.json` directly; change its generator/resolver and regenerate (`bun run gen:models`).
 - Keep secrets and production user data out of source, tests, logs, and generated artifacts. Tests and smoke runs must never write the production session store or share the production daemon directory.
-- For GUI work, hierarchy, restraint, and polish are part of correctness. Avoid unnecessary secondary labels and descriptions; let layout, spacing, typography, and grouping communicate structure. Keep essential guidance and accessible names, remove redundant copy and chrome, and verify the composed interface rather than accepting a functionally complete but cluttered or awkward result.
-- User-facing changes update the owning docs, both locales of paired docs, and `packages/coding-agent/CHANGELOG.musepi.md` under `[Unreleased]` with the inline English translation. Released sections are immutable.
+- GUI hierarchy, restraint, and polish are part of correctness: avoid unnecessary secondary labels; let layout, spacing, typography, and grouping communicate structure; keep essential guidance and accessible names; verify the composed interface, not only functional completeness.
 - Use `bun check`, never `tsc` or `npx tsc`. Package `package.json` scripts are the command source of truth.
-- Commit subjects are Conventional Commits with a user-visible summary of at most 72 characters and no process jargon.
 
 ## Delivery contract
 

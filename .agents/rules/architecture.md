@@ -19,13 +19,9 @@ Run `bun run gen:models` and deliver the regenerated file with the source change
 
 ## Package boundaries
 
-跨包引用只走包名，并在引用方 `package.json` 声明依赖。`scripts/check-package-boundaries.ts` 拒绝三类写法：
+跨包引用只走包名，并在引用方 `package.json` 声明依赖。三类拒绝条件与失败信息由 `scripts/check-package-boundaries.ts` 强制（未声明 workspace 引用、`src/` 相对路径爬出本包、库包反向依赖 `apps/`/`tools/`）。
 
-- 未声明的 workspace 包引用（本地靠符号链接能解析，干净安装或发布后才失败）。
-- `src/` 里用相对路径爬出本包（测试可以跨包取无导出的内部实现，已由 `scripts/package-boundaries-baseline.json` 记账，只挡新增）。
-- `packages/*` 库包反向依赖 `apps/*` 或 `tools/*`。
-
-修法是补依赖声明（已发布的包用 `catalog:`，未发布的用 `workspace:*`），不是把违规记进 baseline。baseline 只留“没有导出可替代”的测试期例外。
+修法是补依赖声明（已发布用 `catalog:`，未发布用 `workspace:*`），不是把违规记进 baseline。`scripts/package-boundaries-baseline.json` 只留“没有导出可替代”的测试期例外，且只挡新增。
 
 ## Model identity
 
@@ -39,9 +35,7 @@ Resolution runs in `packages/coding-agent/src/config/model-resolver.ts`:
 
 ## Generated artifacts
 
-`gen:tool-views` 写入 `packages/coding-agent/src/export/html/tool-views.generated.js`；`scripts/verify-generated.ts` 在内存里重建并逐行比对，渲染层改了却忘记重生成会让 `check:tools` 失败。新增确定性的生成器注册到该脚本的 `ARTIFACTS`。
-
-`models.json` 仍是本地生成步骤：发现流程需要 provider 网络与本地凭据，裸 CI 无法复现，所以没有字节级漂移门禁；它的回归测试仍打在 resolver 与 descriptor 上。
+Deterministic generators register in `scripts/verify-generated.ts` `ARTIFACTS` (e.g. `gen:tool-views` → `tool-views.generated.js`); the gate rebuilds in memory and fails `check:tools` on drift. `models.json` stays outside that gate — see Package and catalog boundaries above.
 
 ## Workers
 
