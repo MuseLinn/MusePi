@@ -1657,7 +1657,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 
 /* The composer is the card's bottom edge, not the last flow row: auto top
  * margin keeps it docked however short the sample is. */
-.gui-effect-preview--session > .gui-effect-preview-composer {
+.gui-effect-preview--session > .gui-effect-preview-composer-shell {
 	position: relative;
 	z-index: 2;
 	margin: auto calc(12px * var(--gui-density, 1)) calc(12px * var(--gui-density, 1));

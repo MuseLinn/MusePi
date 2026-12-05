@@ -41,9 +41,11 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import "../i18n/preview";
+import { useSeasonalTouches } from "../lib/seasonal-touches";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "../lib/surfaces/agent-role";
 import { Icon } from "../vendor/oc-icons";
 import { AgentAvatar } from "./AgentAvatar";
+import { ComposerFrostCorners, ComposerSnowCap } from "./composer/ComposerSnowOverlay";
 
 /**
  * Agent identity capsule for the mock — the real `.gui-agent-capsule` pill,
@@ -169,9 +171,8 @@ function MockActivity({ open }: { open: boolean }): ReactNode {
 	);
 }
 
-/** Mock composer card — the frosted-glass input frame look. `mic` mounts a
- *  real control before the send glyph (the voice test passes its dictation
- *  button); `input` replaces the placeholder (recording status / level). */
+/** Mock composer card — the concentric outer shell + frosted inner card.
+ *  Mirrors the real ComposerFrame geometry and live Seasonal Touches state. */
 export function MockComposer({
 	mic,
 	input,
@@ -180,25 +181,31 @@ export function MockComposer({
 	/** Input-area override; defaults to the localized placeholder. */
 	input?: ReactNode;
 }): ReactNode {
+	const seasonal = useSeasonalTouches();
 	return (
-		<div className="gui-effect-preview-composer gui-liquid-glass">
-			<div className="gui-effect-preview-inputrow">
-				<span className="gui-effect-preview-input">{input ?? t("composer.askAnythingCommands.info")}</span>
-			</div>
-			{/* Footer line mirrors the real composer: mode agent, model, then the
-			 * send target on the right. Static — this is a styling preview, not
-			 * an input the reader can type into. */}
-			<div className="gui-effect-preview-tools">
-				<span className="gui-effect-preview-chip">
-					<Icon name="sparkling" className="h-3 w-3" />
-					{t("settings.agent")}
-				</span>
-				<span className="gui-effect-preview-chip">{t("preview statusbar model")}</span>
-				{mic}
-				<span className="gui-effect-preview-spacer" />
-				<span className="gui-effect-preview-send" aria-hidden>
-					<Icon name="send-plane" className="h-3.5 w-3.5" />
-				</span>
+		<div
+			className="gui-composer-shell gui-effect-preview-composer-shell"
+			data-snow={seasonal.enabled ? "true" : undefined}
+			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+		>
+			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
+			<div className="gui-effect-preview-composer gui-composer-frame gui-liquid-glass">
+				{seasonal.enabled && <ComposerFrostCorners textLength={48} season={seasonal.activeSeason} />}
+				<div className="gui-effect-preview-inputrow">
+					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>
+				</div>
+				<div className="gui-effect-preview-tools">
+					<span className="gui-effect-preview-chip">
+						<Icon name="sparkling" className="h-3 w-3" />
+						{t("settings.agent")}
+					</span>
+					<span className="gui-effect-preview-chip">{t("preview statusbar model")}</span>
+					{mic}
+					<span className="gui-effect-preview-spacer" />
+					<span className="gui-effect-preview-send" aria-hidden>
+						<Icon name="send-plane" className="h-3.5 w-3.5" />
+					</span>
+				</div>
 			</div>
 		</div>
 	);

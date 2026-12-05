@@ -1593,6 +1593,7 @@ export function HeroComposer({
 						hero
 						heroActive={beamOn}
 						chatInput
+						textLength={text.length}
 						onEditTextAttachment={onEditPaste}
 						shellHeader={projectChipsRow}
 						pet={

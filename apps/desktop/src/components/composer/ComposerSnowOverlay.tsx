@@ -1,11 +1,20 @@
 import { motionDisabled } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { SeasonId } from "../../lib/seasonal-touches";
 
 const SNOW_CANVAS_HEIGHT = 108;
 const SNOW_CAP_OVERLAP = 34;
 const DEFAULT_SHELL_RADIUS = 16;
 const MAX_DPR = 2;
 const EDITING_CONTROL_KEYS = new Set(["Backspace", "Delete", "Enter"]);
+const GRAVITY_PX_S2 = 165;
+const FROST_TEXT_LEN_MAX = 240;
+
+export function frostIntensityForLength(textLength: number): number {
+	if (!Number.isFinite(textLength) || textLength <= 0) return 0;
+	const t = Math.min(1, textLength / FROST_TEXT_LEN_MAX);
+	return 0.18 + 0.82 * Math.sqrt(t);
+}
 
 interface Snowflake {
 	x: number;
@@ -36,8 +45,6 @@ export interface SnowCapSimulation {
 	accum: Float32Array;
 	capFill: Float32Array;
 	shedFlakes: ShedFlake[];
-	shakeEnergy: number;
-	shakePhase: number;
 	idleSeconds: number;
 }
 
@@ -148,8 +155,6 @@ export function createSnowCapSimulation(width: number, radius: number, baseTopY:
 		accum: new Float32Array(len),
 		capFill,
 		shedFlakes: [],
-		shakeEnergy: 0,
-		shakePhase: 0,
 		idleSeconds: 0,
 	};
 }
@@ -177,7 +182,6 @@ export function applySnowShakeImpulse(sim: SnowCapSimulation, intensity = 1): vo
 	if (width <= 12) return;
 
 	const clamped = Math.max(0.35, Math.min(1.8, intensity));
-	sim.shakeEnergy = Math.min(1.6, sim.shakeEnergy + 0.72 * clamped);
 	sim.idleSeconds = 0;
 
 	const minX = Math.max(6, radius * 0.55);
@@ -207,23 +211,131 @@ export function applySnowShakeImpulse(sim: SnowCapSimulation, intensity = 1): vo
 			shedBudget += prevFill - nextFill + (prevAccum - nextAccum) * 0.35;
 		}
 
-		const spawnCount = Math.min(5, Math.max(1, Math.round(shedBudget * 0.45)));
+		const spawnCount = Math.min(6, Math.max(1, Math.round(shedBudget * 0.55)));
 		for (let s = 0; s < spawnCount; s++) {
-			if (shedFlakes.length >= 140) shedFlakes.shift();
+			if (shedFlakes.length >= 160) shedFlakes.shift();
 			const sx = Math.max(4, Math.min(width - 4, center + (Math.random() - 0.5) * halfSpread * 1.3));
 			const edgeY = shellTopEdgeY(sx, width, radius, baseTopY);
 			const outward = sx < width * 0.3 ? -1 : sx > width * 0.7 ? 1 : Math.random() < 0.5 ? -1 : 1;
+			// Roughly 70% of crumbs hop upward first before gravity pulls them down.
+			const popsUp = Math.random() < 0.7;
+			const vy = popsUp ? -(26 + Math.random() * 44) * clamped : 8 + Math.random() * 22;
 			shedFlakes.push({
 				x: sx,
-				y: edgeY - (0.5 + Math.random() * 2.2),
-				vx: outward * (6 + Math.random() * 18) + (Math.random() - 0.5) * 10,
-				vy: 12 + Math.random() * 24,
+				y: edgeY - (0.6 + Math.random() * 2.2),
+				vx: outward * (8 + Math.random() * 22) + (Math.random() - 0.5) * 14,
+				vy,
 				r: 0.75 + Math.random() * 1.35,
-				alpha: 0.62 + Math.random() * 0.34,
+				alpha: 0.65 + Math.random() * 0.32,
 				life: 0,
-				maxLife: 0.48 + Math.random() * 0.42,
+				maxLife: 0.62 + Math.random() * 0.45,
 			});
 		}
+	}
+}
+
+function drawSeasonalParticleFrame(
+	ctx: CanvasRenderingContext2D,
+	flakes: Snowflake[],
+	shedFlakes: ShedFlake[],
+	season: Exclude<SeasonId, "winter">,
+	width: number,
+	radius: number,
+	baseTopY: number,
+	t: number,
+	dt: number,
+	light: boolean,
+): void {
+	for (let i = 0; i < flakes.length; i++) {
+		const f = flakes[i];
+		if (season === "summer") {
+			// Fireflies drift gently upward/sideways with soft pulsing glow.
+			f.y -= f.vy * 0.28 * dt;
+			f.x += Math.sin(t * f.swayFreq + f.phase) * f.swayAmp * 0.55 * dt;
+			if (f.y < -6 || f.x < -12 || f.x > width + 12) {
+				f.x = Math.random() * width;
+				f.y = baseTopY - 4 - Math.random() * 14;
+				f.phase = Math.random() * Math.PI * 2;
+				continue;
+			}
+			const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.4 + f.phase * 2));
+			const edgeFade = smoothstep(0, 24, Math.min(f.x, width - f.x));
+			const topFade = smoothstep(0, 18, f.y);
+			const alpha = f.alpha * pulse * edgeFade * topFade;
+			if (alpha <= 0.01) continue;
+			const glowRgb = light ? "217, 152, 24" : "253, 224, 118";
+			ctx.save();
+			ctx.fillStyle = `rgba(${glowRgb}, ${alpha.toFixed(3)})`;
+			ctx.shadowColor = `rgba(${glowRgb}, ${(alpha * 0.9).toFixed(3)})`;
+			ctx.shadowBlur = 6;
+			ctx.beginPath();
+			ctx.arc(f.x, f.y, f.r * 1.15, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.restore();
+			continue;
+		}
+
+		// Spring sakura petals / Autumn maple-gold leaves drift down and tumble.
+		const speedScale = season === "spring" ? 0.85 : 1.05;
+		f.y += f.vy * speedScale * dt;
+		const drawX = f.x + Math.sin(t * f.swayFreq + f.phase) * (f.swayAmp * 1.35);
+		const edgeY = shellTopEdgeY(drawX, width, radius, baseTopY);
+		if (f.y >= edgeY - 1 || drawX < -10 || drawX > width + 10) {
+			f.x = Math.random() * width;
+			f.y = -4 - Math.random() * 14;
+			f.phase = Math.random() * Math.PI * 2;
+			continue;
+		}
+		const topFade = smoothstep(0, 22, f.y);
+		const bottomFade = 1 - smoothstep(edgeY - 10, edgeY, f.y);
+		const edgeFade = smoothstep(0, 24, Math.min(drawX, width - drawX));
+		const alpha = f.alpha * topFade * bottomFade * edgeFade;
+		if (alpha <= 0.01) continue;
+
+		const rgb =
+			season === "spring" ? (light ? "236, 138, 166" : "255, 198, 218") : light ? "212, 118, 52" : "245, 162, 86";
+		const angle = t * 1.6 + f.phase;
+		ctx.save();
+		ctx.translate(drawX, f.y);
+		ctx.rotate(angle);
+		ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, f.r * 2.1, f.r * 1.05, 0, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.restore();
+	}
+
+	// Render typing-disturbed seasonal particles hopping up then drifting down.
+	const shedRgb =
+		season === "spring"
+			? light
+				? "236, 138, 166"
+				: "255, 206, 224"
+			: season === "summer"
+				? light
+					? "217, 152, 24"
+					: "253, 224, 118"
+				: light
+					? "212, 118, 52"
+					: "245, 162, 86";
+	for (let i = shedFlakes.length - 1; i >= 0; i--) {
+		const p = shedFlakes[i];
+		p.life += dt;
+		if (p.life >= p.maxLife || p.y >= SNOW_CANVAS_HEIGHT) {
+			shedFlakes.splice(i, 1);
+			continue;
+		}
+		p.vy += GRAVITY_PX_S2 * 0.72 * dt;
+		p.vx *= Math.exp(-2.4 * dt);
+		p.x += p.vx * dt;
+		p.y += p.vy * dt;
+		const progress = p.life / p.maxLife;
+		const alpha = p.alpha * (1 - progress * progress);
+		if (alpha <= 0.01) continue;
+		ctx.fillStyle = `rgba(${shedRgb}, ${alpha.toFixed(3)})`;
+		ctx.beginPath();
+		ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+		ctx.fill();
 	}
 }
 
@@ -335,7 +447,7 @@ function acquireCanvas2D(canvas: HTMLCanvasElement): CanvasRenderingContext2D | 
  * Falling snow particles and rounded-edge snow accumulation cap anchored to the
  * top border of `.gui-composer-shell`.
  */
-export function ComposerSnowCap(): ReactNode {
+export function ComposerSnowCap({ season = "winter" }: { season?: SeasonId } = {}): ReactNode {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const { light, reducedMotion } = useComposerVisualState();
 
@@ -355,13 +467,6 @@ export function ComposerSnowCap(): ReactNode {
 		let rafId = 0;
 		let lastTime = 0;
 		let lastShakeAt = 0;
-		let shellTransformActive = false;
-
-		const clearShellTransform = (): void => {
-			if (!shellTransformActive) return;
-			shell.style.transform = "";
-			shellTransformActive = false;
-		};
 
 		const syncSize = (): void => {
 			const rect = shell.getBoundingClientRect();
@@ -386,7 +491,9 @@ export function ComposerSnowCap(): ReactNode {
 			if (!ctx || width <= 0) return;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, width, SNOW_CANVAS_HEIGHT);
-			drawSnowCap(ctx, width, radius, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP, sim.accum, sim.capFill, light);
+			if (season === "winter") {
+				drawSnowCap(ctx, width, radius, SNOW_CANVAS_HEIGHT - SNOW_CAP_OVERLAP, sim.accum, sim.capFill, light);
+			}
 		};
 
 		const triggerShake = (intensity = 1): void => {
@@ -412,10 +519,7 @@ export function ComposerSnowCap(): ReactNode {
 		const stepFrame = (now: number): void => {
 			rafId = 0;
 			if (!ctx || width <= 0) return;
-			if (document.hidden) {
-				clearShellTransform();
-				return;
-			}
+			if (document.hidden) return;
 
 			const dt = lastTime === 0 ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000);
 			lastTime = now;
@@ -424,23 +528,18 @@ export function ComposerSnowCap(): ReactNode {
 			sim.baseTopY = baseTopY;
 			sim.idleSeconds += dt;
 
-			if (sim.shakeEnergy > 0.015) {
-				sim.shakePhase += dt * 44;
-				sim.shakeEnergy *= Math.exp(-14 * dt);
-				const offsetY = Math.sin(sim.shakePhase) * sim.shakeEnergy * 1.35;
-				const offsetX = Math.cos(sim.shakePhase * 0.7) * sim.shakeEnergy * 0.45;
-				shell.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0)`;
-				shellTransformActive = true;
-			} else {
-				sim.shakeEnergy = 0;
-				clearShellTransform();
-			}
-
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, width, SNOW_CANVAS_HEIGHT);
 
-			const particleRgb = light ? "125, 170, 232" : "255, 255, 255";
 			const { accum, capFill, shedFlakes } = sim;
+
+			if (season !== "winter") {
+				drawSeasonalParticleFrame(ctx, flakes, shedFlakes, season, width, radius, baseTopY, t, dt, light);
+				rafId = requestAnimationFrame(stepFrame);
+				return;
+			}
+
+			const particleRgb = light ? "125, 170, 232" : "255, 255, 255";
 
 			for (let i = 0; i < flakes.length; i++) {
 				const f = flakes[i];
@@ -480,7 +579,7 @@ export function ComposerSnowCap(): ReactNode {
 				ctx.fill();
 			}
 
-			// Render snow crumbs dislodged from the rim when typing.
+			// Render snow crumbs dislodged from the rim when typing (part pops upward, then arcs down).
 			const shedRgb = light ? "148, 188, 242" : "245, 250, 255";
 			for (let i = shedFlakes.length - 1; i >= 0; i--) {
 				const p = shedFlakes[i];
@@ -489,8 +588,8 @@ export function ComposerSnowCap(): ReactNode {
 					shedFlakes.splice(i, 1);
 					continue;
 				}
-				p.vy += 68 * dt;
-				p.vx *= Math.exp(-2.8 * dt);
+				p.vy += GRAVITY_PX_S2 * dt;
+				p.vx *= Math.exp(-2.6 * dt);
 				p.x += p.vx * dt;
 				p.y += p.vy * dt;
 
@@ -542,7 +641,6 @@ export function ComposerSnowCap(): ReactNode {
 			if (document.hidden) {
 				if (rafId) cancelAnimationFrame(rafId);
 				rafId = 0;
-				clearShellTransform();
 				return;
 			}
 			lastTime = 0;
@@ -554,13 +652,12 @@ export function ComposerSnowCap(): ReactNode {
 
 		return () => {
 			if (rafId) cancelAnimationFrame(rafId);
-			clearShellTransform();
 			shell.removeEventListener("input", onShellInput, true);
 			shell.removeEventListener("keydown", onShellKeyDown, true);
 			ro?.disconnect();
 			document.removeEventListener("visibilitychange", onVisibility);
 		};
-	}, [light, reducedMotion]);
+	}, [light, reducedMotion, season]);
 
 	return <canvas ref={canvasRef} className="gui-composer-snow-canvas" aria-hidden="true" />;
 }
@@ -635,20 +732,28 @@ function drawCrystalBranch(
 	}
 }
 
-function paintFrostTexture(ctx: CanvasRenderingContext2D, width: number, height: number, light: boolean): void {
+function paintFrostTexture(
+	ctx: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+	light: boolean,
+	intensity: number,
+	season: SeasonId,
+): void {
 	ctx.clearRect(0, 0, width, height);
+	if (season !== "winter" || intensity <= 0.01) return;
 	const rand = mulberry32(20261205);
-	const reach = Math.min(168, Math.max(88, width * 0.22));
+	const reach = Math.min(180, Math.max(76, width * (0.14 + 0.14 * intensity)));
 
 	// Soft frost haze anchored at the top-right corner.
 	const haze = ctx.createRadialGradient(width, 0, 0, width, 0, reach * 0.92);
 	if (light) {
-		haze.addColorStop(0, "rgba(182, 214, 248, 0.36)");
-		haze.addColorStop(0.42, "rgba(196, 222, 248, 0.15)");
+		haze.addColorStop(0, `rgba(182, 214, 248, ${(0.38 * intensity).toFixed(3)})`);
+		haze.addColorStop(0.42, `rgba(196, 222, 248, ${(0.16 * intensity).toFixed(3)})`);
 		haze.addColorStop(1, "rgba(210, 230, 252, 0)");
 	} else {
-		haze.addColorStop(0, "rgba(225, 240, 255, 0.13)");
-		haze.addColorStop(0.42, "rgba(215, 232, 255, 0.05)");
+		haze.addColorStop(0, `rgba(225, 240, 255, ${(0.15 * intensity).toFixed(3)})`);
+		haze.addColorStop(0.42, `rgba(215, 232, 255, ${(0.06 * intensity).toFixed(3)})`);
 		haze.addColorStop(1, "rgba(215, 232, 255, 0)");
 	}
 	ctx.fillStyle = haze;
@@ -656,22 +761,31 @@ function paintFrostTexture(ctx: CanvasRenderingContext2D, width: number, height:
 
 	// Subtle secondary cool mist at the bottom-left corner.
 	const leftHaze = ctx.createRadialGradient(0, height, 0, 0, height, reach * 0.45);
-	leftHaze.addColorStop(0, light ? "rgba(182, 214, 248, 0.14)" : "rgba(225, 240, 255, 0.045)");
+	leftHaze.addColorStop(
+		0,
+		light
+			? `rgba(182, 214, 248, ${(0.16 * intensity).toFixed(3)})`
+			: `rgba(225, 240, 255, ${(0.055 * intensity).toFixed(3)})`,
+	);
 	leftHaze.addColorStop(1, "rgba(225, 240, 255, 0)");
 	ctx.fillStyle = leftHaze;
 	ctx.fillRect(0, 0, width, height);
 
 	const strokeColor = light ? "rgb(134, 178, 234)" : "rgb(235, 245, 255)";
-	const crystalAlpha = light ? 0.25 : 0.17;
+	const crystalAlpha = (light ? 0.28 : 0.2) * intensity;
 
 	ctx.save();
 	ctx.lineCap = "round";
 
 	// Dense feathery plumes along the top-right corner and right rim.
-	const trPlumes = 16;
+	const trPlumes = Math.max(4, Math.round(16 * intensity));
 	for (let i = 0; i < trPlumes; i++) {
-		const alongTop = i < 9;
-		const offset = alongTop ? (i / 9) * (reach * 0.72) : ((i - 9) / 7) * Math.min(height * 0.75, reach * 0.65);
+		const alongTop = i < Math.ceil(trPlumes * 0.56);
+		const topCount = Math.max(1, Math.ceil(trPlumes * 0.56));
+		const sideCount = Math.max(1, trPlumes - topCount);
+		const offset = alongTop
+			? (i / topCount) * (reach * 0.72)
+			: ((i - topCount) / sideCount) * Math.min(height * 0.75, reach * 0.65);
 		const sx = alongTop ? width - offset : width - 0.5;
 		const sy = alongTop ? 0.5 : offset;
 		const baseAngle = alongTop ? Math.PI * (0.58 + rand() * 0.34) : Math.PI * (0.76 + rand() * 0.34);
@@ -680,7 +794,8 @@ function paintFrostTexture(ctx: CanvasRenderingContext2D, width: number, height:
 	}
 
 	// Whisper-light frost needles in the bottom-left corner.
-	for (let i = 0; i < 4; i++) {
+	const blPlumes = Math.max(1, Math.round(4 * intensity));
+	for (let i = 0; i < blPlumes; i++) {
 		const len = reach * (0.14 + rand() * 0.1);
 		drawCrystalBranch(
 			ctx,
@@ -700,13 +815,14 @@ function paintFrostTexture(ctx: CanvasRenderingContext2D, width: number, height:
 
 	// Fine crystalline frost specks near the top-right perimeter.
 	ctx.fillStyle = strokeColor;
-	for (let i = 0; i < 42; i++) {
+	const speckCount = Math.round(42 * intensity);
+	for (let i = 0; i < speckCount; i++) {
 		const dist = rand() ** 1.6 * reach * 0.78;
 		const theta = Math.PI * (0.52 + rand() * 0.46);
 		const px = width + Math.cos(theta) * dist;
 		const py = Math.sin(theta) * dist;
 		if (px < 0 || px > width || py < 0 || py > height) continue;
-		ctx.globalAlpha = (light ? 0.24 : 0.18) * (1 - dist / reach);
+		ctx.globalAlpha = (light ? 0.24 : 0.18) * intensity * (1 - dist / reach);
 		ctx.beginPath();
 		ctx.arc(px, py, 0.45 + rand() * 0.65, 0, Math.PI * 2);
 		ctx.fill();
@@ -716,12 +832,19 @@ function paintFrostTexture(ctx: CanvasRenderingContext2D, width: number, height:
 
 /**
  * Static dendritic frost texture clipped to the inner composer card's rounded
- * corners, matching the winter frost vignette on light and dark surfaces.
+ * corners, scaling dynamically with the composer's current text length.
  */
-export function ComposerFrostCorners(): ReactNode {
+export function ComposerFrostCorners({
+	textLength = 0,
+	season = "winter",
+}: {
+	textLength?: number;
+	season?: SeasonId;
+} = {}): ReactNode {
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const { light } = useComposerVisualState();
+	const intensity = frostIntensityForLength(textLength);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -740,14 +863,14 @@ export function ComposerFrostCorners(): ReactNode {
 			canvas.width = Math.round(w * dpr);
 			canvas.height = Math.round(h * dpr);
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			paintFrostTexture(ctx, w, h, light);
+			paintFrostTexture(ctx, w, h, light, intensity, season);
 		};
 
 		render();
 		const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(render) : null;
 		ro?.observe(host);
 		return () => ro?.disconnect();
-	}, [light]);
+	}, [light, intensity, season]);
 
 	return (
 		<div ref={hostRef} className="gui-composer-frost" aria-hidden="true">

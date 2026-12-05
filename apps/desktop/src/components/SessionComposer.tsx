@@ -2083,6 +2083,7 @@ export function SessionComposer({
 			 * status line is gone; only the compaction spinner remains while compacting. */}
 			{compacting && showsCompactionMarks && <CompactionStatusLine onCancel={cancelCompaction} />}
 			<ComposerFrame
+				textLength={text.length}
 				onEditTextAttachment={onEditPaste}
 				belowRow={
 					<>

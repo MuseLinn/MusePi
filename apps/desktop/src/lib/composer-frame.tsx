@@ -8,6 +8,7 @@ import { ComposerFrostCorners, ComposerSnowCap } from "../components/composer/Co
 import { BorderBeam } from "../vendor/border-beam";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
+import { type SeasonId, useSeasonalTouches, writeSeasonalEnabled } from "./seasonal-touches";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "./view-transition";
 
 /**
@@ -345,6 +346,7 @@ export function ComposerFrame({
 	pet = null,
 	chatInput = false,
 	snow = true,
+	textLength = 0,
 	shellHeader = null,
 }: {
 	className?: string;
@@ -413,11 +415,24 @@ export function ComposerFrame({
 	 *  openchamber parity) so global selection capture never re-quotes
 	 *  what is being typed. */
 	chatInput?: boolean;
-	/** Render winter snow cap, falling particles, and corner frost on the composer. */
+	/** Render seasonal touches (snow/frost/particles) on the composer. */
 	snow?: boolean;
+	/** Current composer text length — scales winter corner frost intensity. */
+	textLength?: number;
 	/** Optional header row seated inside the outer shell above the inner card. */
 	shellHeader?: ReactNode;
 }): ReactNode {
+	const seasonal = useSeasonalTouches();
+	const activeSeason: SeasonId = seasonal.activeSeason;
+	const seasonalActive = snow && seasonal.enabled;
+	const hideSeasonLabel =
+		activeSeason === "winter"
+			? t("composer.hideSnow")
+			: activeSeason === "spring"
+				? t("composer.hideSpringTouches")
+				: activeSeason === "summer"
+					? t("composer.hideSummerTouches")
+					: t("composer.hideAutumnTouches");
 	// Click-to-preview lightbox for image attachment thumbnails (before
 	// send); the gallery covers image chips only — file chips are inert
 	// icon cards with nothing to zoom. The origin rect captured at open
@@ -508,7 +523,7 @@ export function ComposerFrame({
 			data-chat-input={chatInput ? "true" : undefined}
 			data-pet={pet ? "true" : undefined}
 		>
-			{snow && <ComposerFrostCorners />}
+			{seasonalActive && <ComposerFrostCorners textLength={textLength} season={activeSeason} />}
 			{!shellHeader && petNode}
 			{children}
 			{/* The attach row exists to hold chips. With no attachments it used
@@ -589,10 +604,25 @@ export function ComposerFrame({
 	const shell = (
 		<div
 			className="gui-composer-shell"
-			data-snow={snow ? "true" : undefined}
+			data-snow={seasonalActive ? "true" : undefined}
+			data-season={seasonalActive ? activeSeason : undefined}
 			data-has-header={shellHeader ? "true" : undefined}
 		>
-			{snow && <ComposerSnowCap />}
+			{seasonalActive && (
+				<div className="gui-seasonal-hide-zone">
+					<button
+						type="button"
+						className="gui-seasonal-hide-btn"
+						title={t("composer.hideSeasonalTouches")}
+						aria-label={hideSeasonLabel}
+						onClick={() => writeSeasonalEnabled(false)}
+					>
+						<span>{hideSeasonLabel}</span>
+						<Icon name="close" className="h-3 w-3" />
+					</button>
+				</div>
+			)}
+			{seasonalActive && <ComposerSnowCap season={activeSeason} />}
 			{shellHeader && <div className="gui-composer-shell-head">{shellHeader}</div>}
 			{shellHeader && petNode}
 			{frame}
@@ -634,7 +664,7 @@ export function ComposerFrame({
 			<>
 				{aboveRow}
 				<BorderBeam
-					className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${snow ? " gui-border-beam--snow" : ""}`}
+					className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${seasonalActive ? " gui-border-beam--snow" : ""}`}
 					size="md"
 					colorVariant="ocean"
 					theme="auto"

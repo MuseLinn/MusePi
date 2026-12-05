@@ -8,10 +8,12 @@ import {
 	applySnowShakeImpulse,
 	baseSnowThickness,
 	createSnowCapSimulation,
+	frostIntensityForLength,
 	isSnowShakeKey,
 	shellTopEdgeY,
 } from "../src/components/composer/ComposerSnowOverlay";
 import { ComposerFrame } from "../src/lib/composer-frame";
+import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "../src/lib/seasonal-touches";
 
 const roots = new Set<Root>();
 
@@ -22,6 +24,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 	document.head.innerHTML = "";
 	document.documentElement.classList.remove("gui-motion-off");
+	localStorage.clear();
 });
 
 function mountComposerStyles(): void {
@@ -204,20 +207,24 @@ describe("composer nested shell and snow overlay", () => {
 		}
 	});
 
-	it("dislodges snow cap patches and spawns tumbling flakes on typing impulses", () => {
+	it("dislodges snow cap patches and spawns upward-bouncing flakes without shaking the shell", () => {
 		const sim = createSnowCapSimulation(640, 16, 74);
 		sim.accum.fill(1.5);
 		sim.idleSeconds = 4;
 
-		applySnowShakeImpulse(sim, 1);
+		const spy = vi.spyOn(Math, "random").mockReturnValue(0.2);
+		try {
+			applySnowShakeImpulse(sim, 1);
+		} finally {
+			spy.mockRestore();
+		}
 
-		expect(sim.shakeEnergy).toBeGreaterThan(0);
 		expect(sim.idleSeconds).toBe(0);
 		expect(sim.shedFlakes.length).toBeGreaterThan(0);
 		expect(Array.from(sim.capFill).some(v => v < 1)).toBe(true);
 		expect(Array.from(sim.accum).some(v => v < 1.5)).toBe(true);
 		for (const flake of sim.shedFlakes) {
-			expect(flake.vy).toBeGreaterThan(0);
+			expect(flake.vy).toBeLessThan(0);
 			expect(flake.maxLife).toBeGreaterThan(0);
 		}
 
@@ -228,5 +235,53 @@ describe("composer nested shell and snow overlay", () => {
 		expect(isSnowShakeKey({ key: "a", ctrlKey: true })).toBe(false);
 		expect(isSnowShakeKey({ key: "k", metaKey: true })).toBe(false);
 		expect(isSnowShakeKey({ key: "Escape" })).toBe(false);
+	});
+
+	it("scales frost intensity monotonically with composer text length", () => {
+		expect(frostIntensityForLength(0)).toBe(0);
+		const shortLen = frostIntensityForLength(12);
+		const mediumLen = frostIntensityForLength(80);
+		const longLen = frostIntensityForLength(300);
+		expect(shortLen).toBeGreaterThan(0);
+		expect(mediumLen).toBeGreaterThan(shortLen);
+		expect(longLen).toBe(1);
+	});
+
+	it("supports auto/manual seasons and the hover-revealed Hide snow button", async () => {
+		expect(seasonForDate(new Date("2026-04-10"))).toBe("spring");
+		expect(seasonForDate(new Date("2026-07-15"))).toBe("summer");
+		expect(seasonForDate(new Date("2026-10-10"))).toBe("autumn");
+		expect(seasonForDate(new Date("2026-12-05"))).toBe("winter");
+		expect(resolveSeason("spring", new Date("2026-12-05"))).toBe("spring");
+
+		writeSeasonalEnabled(true);
+		writeSeasonalMode("winter");
+
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.add(root);
+
+		await act(async () =>
+			root.render(
+				<ComposerFrame
+					attachments={[]}
+					onRemoveAttachment={() => {}}
+					onEditSketch={() => {}}
+					footerLeft={null}
+					footerRight={null}
+				>
+					<textarea />
+				</ComposerFrame>,
+			),
+		);
+
+		const hideBtn = host.querySelector<HTMLButtonElement>(".gui-seasonal-hide-btn");
+		expect(hideBtn !== null).toBe(true);
+		await act(async () => {
+			hideBtn!.click();
+		});
+		expect(host.querySelector(".gui-composer-snow-canvas") === null).toBe(true);
+		expect(host.querySelector(".gui-composer-frost") === null).toBe(true);
 	});
 });

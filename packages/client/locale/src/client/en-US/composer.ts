@@ -30,6 +30,11 @@ export const composer = {
 	"composer.removeTask": "Remove task",
 	"composer.addTask": "Add a task…",
 	"composer.viewOnly": "View-only",
+	"composer.hideSeasonalTouches": "Hide seasonal touches",
+	"composer.hideSnow": "Hide snow",
+	"composer.hideSpringTouches": "Hide petals",
+	"composer.hideSummerTouches": "Hide fireflies",
+	"composer.hideAutumnTouches": "Hide leaves",
 
 	// ── Ask editor ────────────────────────────────────────────────────────────
 	"composer.text": "(Recommended)",

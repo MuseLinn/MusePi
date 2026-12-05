@@ -28,6 +28,11 @@ export const composer = {
 	"composer.removeTask": "删除任务",
 	"composer.addTask": "添加任务…",
 	"composer.viewOnly": "仅查看",
+	"composer.hideSeasonalTouches": "隐藏季节氛围",
+	"composer.hideSnow": "隐藏积雪",
+	"composer.hideSpringTouches": "隐藏春樱",
+	"composer.hideSummerTouches": "隐藏夏萤",
+	"composer.hideAutumnTouches": "隐藏秋枫",
 
 	// ── Ask editor ────────────────────────────────────────────────────────────
 	"composer.text": "（推荐）",

@@ -230,6 +230,62 @@
 	z-index: 1;
 }
 
+/* Hover-revealed "Hide snow / seasonal touches" pill above the top-right shoulder
+ * of the composer shell (hover + :focus-visible contract; never :focus-within). */
+.gui-seasonal-hide-zone {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 2px);
+	width: 172px;
+	height: 52px;
+	display: flex;
+	align-items: flex-end;
+	justify-content: flex-end;
+	padding-bottom: 6px;
+	z-index: 3;
+	pointer-events: auto;
+}
+
+.gui-seasonal-hide-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 1.3;
+	box-shadow: 0 2px 10px oklch(0 0 0 / 16%);
+	opacity: 0;
+	transform: translateY(3px);
+	transition:
+		opacity 150ms ease,
+		transform 150ms ease,
+		color 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+	cursor: pointer;
+}
+
+.gui-seasonal-hide-zone:hover .gui-seasonal-hide-btn,
+.gui-seasonal-hide-btn:focus-visible {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+.gui-seasonal-hide-btn:hover,
+.gui-seasonal-hide-btn:focus-visible {
+	color: var(--color-text);
+	border-color: color-mix(in srgb, var(--fg) 24%, transparent);
+	background: var(--bg-raised);
+	outline: none;
+}
+
 .gui-composer-frost {
 	position: absolute;
 	inset: 0;
