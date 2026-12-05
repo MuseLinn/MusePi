@@ -304,13 +304,16 @@
 	outline: none;
 }
 
+/* The frost reaches the card's VISIBLE edge: the frame paints no border now,
+ * so `inset: 0` already lands on the painted outline, and the layer clips
+ * itself with the frame's own radius (rounded, never a square cut). */
 .gui-composer-frost {
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
 	overflow: hidden;
 	pointer-events: none;
-	z-index: -1;
+	z-index: 0;
 }
 
 .gui-composer-frost-canvas {
@@ -339,24 +342,21 @@
 	container-type: inline-size;
 }
 
+/* Inner card: the EDGE belongs to the shared liquid-glass material, which draws
+ * it as inset shadows that fade through the corner arcs. A real `border` here
+ * painted a second, hard 1px ring 1px inside the frame's own outline — and
+ * because a border sits outside the padding box, the frost layer (inset: 0)
+ * stopped short of it, exposing that ring as a rectangle around the card. */
 .gui-composer-shell > .gui-composer-frame {
-	border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
+	border: none;
 	border-radius: var(--radius-xl);
 	outline: none;
 	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
 }
 
-.gui-composer-shell > .gui-composer-frame.gui-liquid-glass::after {
-	box-shadow: none;
-}
-
 [data-theme="light"] .gui-composer-shell > .gui-composer-frame,
 [data-color-scheme="light"] .gui-composer-shell > .gui-composer-frame {
-	border-color: color-mix(in srgb, var(--fg) 10%, transparent);
 	--glass-pane-tint: color-mix(in oklab, var(--bg-raised) 88%, transparent);
-	box-shadow:
-		0 1px 3px color-mix(in srgb, var(--fg) 6%, transparent),
-		inset 0 1px 0 color-mix(in srgb, var(--bg-raised) 95%, transparent);
 }
 
 .gui-composer-frame[data-enhancing]::after {
