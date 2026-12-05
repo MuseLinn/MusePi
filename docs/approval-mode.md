@@ -19,9 +19,45 @@ Configure with `tools.approvalMode`:
 | ---------------- | ----------------------- | --------------- |
 | `always-ask`     | `read`                  | `write`, `exec` |
 | `write`          | `read`, `write`         | `exec`          |
+| `review`         | `read`, `write`         | `exec`, unless the approval model grades it |
 | `yolo` (default) | `read`, `write`, `exec` | none            |
 
 `--auto-approve` and `--yolo` force `tools.approvalMode: yolo` for the session.
+
+### Review mode
+
+`review` is `write` plus one thing: an `exec` call is handed to the approval
+model before it becomes a card. The model reports a risk level and how far the
+user's authorization actually reaches; the **host** folds both through a fixed
+matrix and decides. Low and medium risk run; high risk runs only with verified
+authorization at or above medium; anything it cannot grade opens the card with
+a stated reason.
+
+Three properties hold by construction, not by convention:
+
+- **The model can only narrow.** `matrixDecision` never reads the model's
+  rationale, and no path lets a model's `allow` outvote the matrix. A
+  `critical` grading is an unconditional refusal.
+- **A deterministic floor runs first.** Recursive deletion of a system root or
+  home directory, and credential material visibly leaving for the network, are
+  refused before any context is gathered or any model called. A later model
+  reply, evidence drift or human click cannot overturn that.
+- **Failure opens the card.** No model, a bad reply, a timeout, evidence that
+  changed mid-review, or a reviewer that throws all read as `manual`. A review
+  that could not conclude is not a verdict on the action.
+
+Provider safety checks are never graded away: those are the provider saying the
+action needs a human acknowledgement, and a model is not that human.
+
+`approval.model` names the model (a plain `provider/id` or a role such as
+`@smol`); empty keeps the session's own model, and `none` turns automatic
+review off so `review` behaves exactly like `write`. `approval.timeoutSeconds`
+bounds the whole review — it is not refreshed by an inspection round.
+
+Every decision is written to an on-disk ledger (`approval-audit.db`, next to the
+session journals) as one terminal row: allowed once, rejected, manual, cancelled
+or superseded. It exists to answer "why didn't this ask me" after the fact, so a
+row is never rewritten — a later event appends a new one instead.
 
 ### Resolution order
 
@@ -35,7 +71,7 @@ Cursor bridge, the render path — agrees on the order and the default:
 | `auto-approve` | `--auto-approve` | Outranks every selection below: a narrower layer must not take back a session-wide unattended grant. |
 | `turn` | One submission | A one-off choice. |
 | `session` | The session | Overrides the identity preset for one session. |
-| `identity` | An owning identity | A bot lane's bot, or a subagent's own mode. |
+| `identity` | An owning identity | A bot lane's bot, or a subagent's own mode. A bot's own `permission` field lands here, as a session override of `tools.approvalMode`. |
 | `global` | `tools.approvalMode` (default `yolo`) | The floor. |
 
 The resolver also reports which layer decided (`source`), so a surface can say

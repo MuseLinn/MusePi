@@ -49,6 +49,7 @@ import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
 import { botOpeningKickoff } from "../../bots/opening";
 import {
+	BOT_PERMISSIONS,
 	type BotFlags,
 	type BotIdentity,
 	deleteBot,
@@ -154,11 +155,30 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	const id = assertBotId(route, params.id);
 	if (typeof params.name !== "string" || !params.name.trim()) throw new Error(`${route}: name required`);
 	const identity: BotIdentity = { id, name: params.name.trim() };
-	for (const key of OPTIONAL_BOT_FIELDS) {
+	const text = (key: string): string | undefined => {
 		const value = params[key];
-		if (value === undefined) continue;
+		if (value === undefined) return undefined;
 		if (typeof value !== "string") throw new Error(`${route}: ${key} must be a string`);
-		identity[key] = value;
+		return value;
+	};
+	const avatar = text("avatar");
+	if (avatar !== undefined) identity.avatar = avatar;
+	const color = text("color");
+	if (color !== undefined) identity.color = color;
+	const preset = text("preset");
+	if (preset !== undefined) identity.preset = preset;
+	const model = text("model");
+	if (model !== undefined) identity.model = model;
+	const workspace = text("workspace");
+	if (workspace !== undefined) identity.workspace = workspace;
+	// `permission` 只能是四个档位之一。拒绝而不是丢弃：一个被静默丢掉的
+	// 权限设置，用户会以为自己已经收紧了这个 bot。
+	const permission = text("permission");
+	if (permission !== undefined) {
+		if (!BOT_PERMISSIONS.has(permission)) {
+			throw new Error(`${route}: permission must be one of ${[...BOT_PERMISSIONS].join(", ")}`);
+		}
+		identity.permission = permission as BotIdentity["permission"];
 	}
 	// Checked here so a bot the create path would refuse is never minted: the
 	// session lane resolves this path at create time and has no repair path.

@@ -4363,17 +4363,20 @@ export const SETTINGS_SCHEMA = {
 	// Default tool approval mode (interaction tab, but governs the tool wrapper).
 	//   "always-ask" — auto-approves read-tier tools only; prompts for write/exec.
 	//   "write"      — auto-approves read and write-tier tools; prompts for exec.
+	//   "review"     — like "write", but an exec call the model can grade is
+	//                  decided by the approval model instead of interrupting;
+	//                  anything it cannot grade still opens the card.
 	//   "yolo"       — auto-approves every tier.
 	"tools.approvalMode": {
 		type: "enum",
-		values: ["always-ask", "write", "yolo"] as const,
+		values: ["always-ask", "write", "review", "yolo"] as const,
 		default: "yolo",
 		ui: {
 			tab: "interaction",
 			group: "Approvals",
 			label: "Tool Approval",
 			description:
-				"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Yolo' auto-approves all tiers; user policy may still prompt or block.",
+				"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Review' lets the approval model decide exec calls it can grade, and asks you about the rest. 'Yolo' auto-approves all tiers; user policy may still prompt or block.",
 			options: [
 				{
 					value: "always-ask",
@@ -4387,11 +4390,51 @@ export const SETTINGS_SCHEMA = {
 						"Auto-approve read-only and write tools; require confirmation for exec tools such as bash, eval, browser, and task.",
 				},
 				{
+					value: "review",
+					label: "Review for me",
+					description:
+						"Auto-approve read and write tools. For exec tools, the approval model grades the action first: low and medium risk run without asking, and anything it cannot grade or that needs your authorization still opens the card.",
+				},
+				{
 					value: "yolo",
 					label: "Yolo",
 					description:
 						"Auto-approve read, write, and exec tools. User policy can still require confirmation or block calls.",
 				},
+			],
+		},
+	},
+
+	// The model that grades an exec call in "review" mode. Empty keeps the
+	// session's own model — a workspace that never configured one still gets
+	// automatic review through the provider stack it already runs on.
+	"approval.model": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "interaction",
+			group: "Approvals",
+			label: "Approval model",
+			description:
+				"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.",
+		},
+	},
+
+	// How long an automatic review may take before the card opens instead.
+	"approval.timeoutSeconds": {
+		type: "number",
+		default: 30,
+		ui: {
+			tab: "interaction",
+			group: "Approvals",
+			label: "Approval review timeout",
+			description:
+				"Seconds an automatic review may take before the request goes to you instead. A review that runs out of time is not a verdict on the action.",
+			options: [
+				{ value: "10", label: "10 seconds" },
+				{ value: "20", label: "20 seconds" },
+				{ value: "30", label: "30 seconds", description: "Default." },
+				{ value: "60", label: "60 seconds" },
 			],
 		},
 	},

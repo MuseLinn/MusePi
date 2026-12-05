@@ -102,8 +102,8 @@ export const launchHelp = {
 			description: "Auto-approve all tool calls (skip approval prompts)",
 		}),
 		"approval-mode": Flags.string({
-			options: ["always-ask", "write", "yolo"],
-			description: "Override tools.approvalMode for this session (always-ask|write|yolo)",
+			options: ["always-ask", "write", "review", "yolo"],
+			description: "Override tools.approvalMode for this session (always-ask|write|review|yolo)",
 		}),
 	},
 	examples: [

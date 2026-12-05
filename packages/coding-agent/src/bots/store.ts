@@ -22,6 +22,16 @@ export interface BotIdentity {
 	model?: string;
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
+	/**
+	 * 这个 bot 自己的权限档位（`tools.approvalMode` 的四档）。
+	 *
+	 * 为什么放在身份上而不是只留在全局设置里：一个 bot 是**独立身份**，
+	 * 它跑在什么权限下是它的一部分，而不是整台机器的属性。主号可能希望
+	 * 自己随手 yolo，而让某个会碰生产环境的 bot 一直走 review。
+	 *
+	 * 缺席 = 跟随全局 `tools.approvalMode`（以及 `--auto-approve`）。
+	 */
+	permission?: BotPermission;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
@@ -38,6 +48,13 @@ export interface BotIdentity {
 	hidden?: boolean;
 }
 
+/** 一个 bot 可以自己选定的权限档位（与 `tools.approvalMode` 同名同义）。 */
+export type BotPermission = "always-ask" | "write" | "review" | "yolo";
+
+const BOT_PERMISSIONS: ReadonlySet<string> = new Set(["always-ask", "write", "review", "yolo"]);
+
+export { BOT_PERMISSIONS };
+
 const BOT_FILE = "bot.json";
 const IDENTITY_FILE = "IDENTITY.md";
 const SOUL_FILE = "SOUL.md";
@@ -48,7 +65,7 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。导出供 RPC 面在同一份
  *  名单上校验形状——两份名单会让"能写进去"和"能读回来"分叉。 */
-export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "workspace"] as const;
+export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "workspace", "permission"] as const;
 
 /** Boolean identity facts, kept apart from {@link OPTIONAL_BOT_FIELDS} because
  *  an upsert cannot tell `false` from "not sent" — these are written by their
@@ -94,9 +111,16 @@ function botDir(id: string, agentDir: string): string {
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
 function pickIdentity(identity: BotIdentity): BotIdentity {
 	const picked: BotIdentity = { id: identity.id, name: identity.name };
-	for (const key of OPTIONAL_BOT_FIELDS) {
-		const value = identity[key];
-		if (value !== undefined) picked[key] = value;
+	if (identity.avatar !== undefined) picked.avatar = identity.avatar;
+	if (identity.color !== undefined) picked.color = identity.color;
+	if (identity.preset !== undefined) picked.preset = identity.preset;
+	if (identity.model !== undefined) picked.model = identity.model;
+	if (identity.workspace !== undefined) picked.workspace = identity.workspace;
+	// `permission` 是枚举而不是自由字符串：一个拼错的档位若原样落盘，
+	// 它读回来时会被当成"没有设置"，于是悄悄退回全局默认——而用户的
+	// 意图恰恰是给这个 bot 一个更严格的档位。写不进去比写错好。
+	if (identity.permission !== undefined && BOT_PERMISSIONS.has(identity.permission)) {
+		picked.permission = identity.permission;
 	}
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
@@ -111,10 +135,22 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	const { id, name } = value;
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
-	for (const key of OPTIONAL_BOT_FIELDS) {
-		const field = value[key];
-		if (typeof field === "string") identity[key] = field;
-	}
+	const text = (key: "avatar" | "color" | "preset" | "model" | "workspace"): string | undefined =>
+		typeof value[key] === "string" ? (value[key] as string) : undefined;
+	const avatar = text("avatar");
+	if (avatar !== undefined) identity.avatar = avatar;
+	const color = text("color");
+	if (color !== undefined) identity.color = color;
+	const preset = text("preset");
+	if (preset !== undefined) identity.preset = preset;
+	const model = text("model");
+	if (model !== undefined) identity.model = model;
+	const workspace = text("workspace");
+	if (workspace !== undefined) identity.workspace = workspace;
+	// 盘上可能留着旧版本或手改写入的无效档位：读不出来的当"没有设置"，
+	// 而不是让整份身份读失败。
+	const permission = typeof value.permission === "string" ? value.permission : undefined;
+	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;

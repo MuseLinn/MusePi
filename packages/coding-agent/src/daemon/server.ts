@@ -57,6 +57,7 @@ import type {
 import { messageKey } from "@musepi/sdk";
 import { YAML } from "bun";
 import { JobLedger } from "../async/job-ledger";
+import { ApprovalLedger } from "../approval/ledger";
 import { AsyncJobManager } from "../async/job-manager";
 import { reset as resetCapabilities } from "../capability";
 import {
@@ -841,6 +842,7 @@ export class DaemonServer {
 		this.#services.register(
 			new ApprovalService({
 				get: sessionId => this.#host.get(sessionId),
+				ledger: () => this.#host.approvalLedger(),
 			}),
 		);
 		this.#services.register(
@@ -7283,6 +7285,10 @@ export async function startDaemon(
 			jobIds: lostJobs.slice(0, 10).map(job => job.id),
 		});
 	}
+	// 审批裁决账本：一次审批一行终态。它存在是为了回答事后的问题——"这次
+	// 为什么没问我"。写在审批桥的 settle 路径上，所以账本与事实同源。
+	const approvalLedger = new ApprovalLedger(path.join(JOURNAL_DIR, "approval-audit.db"));
+	host.setApprovalLedger(approvalLedger);
 	const server = new DaemonServer(host);
 
 	// P2：服务挂载全部落定后才开监听——半装配的 daemon 不接受任何连接。
@@ -7499,6 +7505,8 @@ export async function startDaemon(
 			host.dispose();
 			AsyncJobManager.setLedger(null);
 			jobLedger.close();
+			host.setApprovalLedger(null);
+			approvalLedger.close();
 			await new Promise<void>(resolve => netServer.close(() => resolve()));
 			try {
 				await fs.promises.unlink(socketPath);

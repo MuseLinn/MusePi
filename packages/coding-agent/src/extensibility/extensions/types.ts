@@ -310,6 +310,24 @@ export interface ExtensionUIContext {
 	/** This host can answer a held `widget` page through `widget.answer`
 	 *  (the desktop/web GUI). Absent in the TUI, which cannot render a page. */
 	widgetAnswers?: boolean;
+	/**
+	 * Let the host's approval model grade a tool call before it becomes a card.
+	 *
+	 * Only the daemon bridge implements this, and the wrapper only asks when the
+	 * session runs `tools.approvalMode: review`. `allow` and `reject` are the
+	 * host's own verdicts (the model proposes, the risk matrix decides);
+	 * `manual` means the review could not conclude and the ordinary card must
+	 * open. A host that cannot review simply omits the method, which reads as
+	 * `manual` — the wrapper never treats a missing reviewer as an approval.
+	 */
+	reviewApproval?(input: {
+		tool: string;
+		args: unknown;
+		/** The rendered approval prompt body, for the reviewer's context. */
+		prompt: string;
+		reason?: string;
+		signal?: AbortSignal;
+	}): Promise<{ decision: "allow" | "reject" | "manual"; reasonCode: string; reason: string }>;
 	/** Show a selector and return the selected label, even when an option also includes a description. */
 	select(
 		title: string,

@@ -26,6 +26,7 @@
 
 import type { Settings } from "../config/settings";
 import type { SettingPath } from "../config/settings-schema";
+import type { BotPermission } from "./store";
 
 /**
  * Built-in tools a bot session never offers.
@@ -75,4 +76,20 @@ export function botLaneSettings(inherited: Pick<Settings, "get" | "isConfigured"
 	// none.
 	if (!inherited.isConfigured("memory.backend")) overrides.push(["memory.backend", "mnemopi"]);
 	return overrides;
+}
+
+/**
+ * 一个 bot 自己选定的权限档位折算成会话设置。
+ *
+ * 为什么在会话层生效而不是每次审批时去查 bot.json：审批在工具包装器里
+ * 同步判定，那里没有 bot 存储；而一个会话属于哪个 bot 在创建时就定了，
+ * 不会中途变。把档位折算成 `tools.approvalMode` 的会话覆盖，包装器读的
+ * 就是同一份设置，不需要知道"bot"这个概念。
+ *
+ * 缺席时返回空数组：跟随全局设置与 `--auto-approve`，一个没设过权限的
+ * bot 与以前完全一样。
+ */
+export function botPermissionSettings(permission: BotPermission | undefined): Array<[SettingPath, unknown]> {
+	if (!permission) return [];
+	return [["tools.approvalMode", permission]];
 }

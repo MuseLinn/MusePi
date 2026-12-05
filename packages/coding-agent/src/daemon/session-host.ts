@@ -41,7 +41,7 @@ import {
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
-import { botLaneSettings } from "../bots/lane-policy";
+import { botLaneSettings, botPermissionSettings } from "../bots/lane-policy";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
 import { type BotIdentity, botNameForListing, readBot, resolveBotWorkspace } from "../bots/store";
@@ -361,6 +361,10 @@ import {
 	TASK_SUBAGENT_PROGRESS_CHANNEL,
 } from "../task/types";
 import { EventBus } from "../utils/event-bus";
+import { copyFor } from "../approval/matrix";
+import { collectReviewContext } from "../approval/context";
+import type { ApprovalLedger } from "../approval/ledger";
+import { type ReviewDeps, reviewApproval } from "../approval/review";
 import {
 	type ApprovalBridge,
 	approvalRequestPayload,
@@ -1287,6 +1291,34 @@ export class DaemonSessionHost {
 		if (!port) throw new Error("This host cannot enable a connector.");
 		return await port(id);
 	}
+
+	/**
+	 * 自动审批裁决的落盘账本。
+	 *
+	 * 宿主持有它而不是服务持有，因为写入点在审批桥的 settle 路径上——那里
+	 * 是唯一知道"这次审批真正怎么结束"的地方。缺席（单测、CLI 直跑）时
+	 * 审计静默跳过，裁决本身照常工作。
+	 */
+	#approvalLedger: ApprovalLedger | null = null;
+
+	setApprovalLedger(ledger: ApprovalLedger | null): void {
+		this.#approvalLedger = ledger;
+	}
+
+	approvalLedger(): ApprovalLedger | null {
+		return this.#approvalLedger;
+	}
+
+	/**
+	 * 自动裁决需要的依赖（模型注册表 + 设置）。缺席表示这个宿主还没有
+	 * registry——此时裁决返回"没有可用模型"，卡片照常打开。
+	 */
+	async #approvalReviewDeps(): Promise<ReviewDeps | null> {
+		const registry = this.#registry ?? (await this.ensureRegistry());
+		const settings = this.#settings;
+		if (!registry || !settings) return null;
+		return { registry, settings };
+	}
 	/** TTL cache of the SDK session-dir scan (history rows the view-store
 	 *  never journaled) + the two-level sub-agent transcript scan. Refreshed
 	 *  on demand; 10s covers GUI list refreshes without re-scanning the whole
@@ -1863,8 +1895,18 @@ export class DaemonSessionHost {
 				// The bot lane's own rules: no advisor, the denied tools, and the
 				// identity-scoped memory follow-up. Applied to this session's
 				// settings clone only, so the shared discovery cache and every
-				// workbench session keep their own values.
-				...(bot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
+				// workbench session keep their own values. A bot that carries its
+				// own permission preset contributes one more override — the
+				// wrapper then reads `tools.approvalMode` as usual and never needs
+				// to know a bot exists.
+				...(bot
+					? {
+							sessionSettingsOverrides: [
+								...botLaneSettings(discovery.settings),
+								...botPermissionSettings(bot.permission),
+							],
+						}
+					: {}),
 				...(bot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
@@ -2306,6 +2348,7 @@ export class DaemonSessionHost {
 		// advisor lock and the memory follow-up — because reactivation builds a
 		// fresh AgentSession from the persisted owner, not from the create call.
 		const resumedBot = persistedOwner?.kind === "bot";
+		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -2362,7 +2405,20 @@ export class DaemonSessionHost {
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
-				...(resumedBot ? { sessionSettingsOverrides: botLaneSettings(discovery.settings) } : {}),
+				...(resumedBot
+					? {
+							sessionSettingsOverrides: [
+								...botLaneSettings(discovery.settings),
+								// The bot's own permission preset, re-read on every
+								// resume: a person who tightened a bot's permissions
+								// expects the next conversation to honour it, not only
+								// the one that happened to be created after the change.
+								...botPermissionSettings(
+									resumedBotId ? readBot(resumedBotId, this.agentDir())?.permission : undefined,
+								),
+							],
+						}
+					: {}),
 				...(resumedBot ? { advisorLockedOff: true, botLane: true } : {}),
 			}),
 		);
@@ -2505,6 +2561,56 @@ export class DaemonSessionHost {
 						} catch {
 							// subscriber socket died; removed on close
 						}
+					}
+				},
+				// 自动裁决：只有 `tools.approvalMode: review` 的会话会走到这里，
+				// 而且裁决失败一律回到人工卡片。会话对象是懒读的——桥在
+				// `live` 还不存在时就构造了（下面几行的闭包引用它），所以这里
+				// 不能在构造时捕获 `live`，否则是一次 TDZ。
+				review: async input => {
+					const host = this;
+					const owner = live;
+					const deps = await host.#approvalReviewDeps();
+					if (!deps) {
+						return {
+							decision: "manual" as const,
+							reasonCode: "model-unavailable" as const,
+							reason: copyFor("model-unavailable"),
+						};
+					}
+					const context = collectReviewContext(owner.agentSession.messages);
+					const currentModel = owner.agentSession.model;
+					const decided = await reviewApproval(
+						deps,
+						{
+							action: {
+								tool: input.tool,
+								arguments: input.args,
+								cwd: owner.cwd,
+								sessionId: owner.sessionId,
+							},
+							context,
+							...(currentModel ? { currentModel } : {}),
+							...(input.signal ? { signal: input.signal } : {}),
+							onModel: () => {},
+						},
+					);
+					return {
+						decision: decided.decision,
+						reasonCode: decided.reasonCode,
+						reason: copyFor(decided.reasonCode),
+						riskLevel: decided.riskLevel ?? null,
+						authorization: decided.authorization ?? null,
+						context: decided.context,
+					};
+				},
+				// 审计：一次审批请求一行，写在 settle 之后。桥是唯一知道终态的
+				// 地方，宿主只负责落盘。
+				onAudited: record => {
+					try {
+						this.#approvalLedger?.record({ ...record, sessionId: live.sessionId });
+					} catch (error) {
+						logger.debug("approval audit write failed", { error: String(error) });
 					}
 				},
 			},

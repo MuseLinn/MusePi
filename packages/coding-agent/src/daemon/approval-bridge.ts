@@ -14,6 +14,16 @@
  * internal to session creation — the daemon cannot subscribe, so the request
  * carries the rendered prompt only.)
  */
+
+import type { ContextLine } from "../approval/matrix";
+import { copyFor } from "../approval/matrix";
+import type {
+	ApprovalAuditRecord,
+	ApprovalReasonCode,
+	ApprovalTerminalOutcome,
+	AuthorizationLevel,
+	RiskLevel,
+} from "../approval/types";
 import type {
 	ExtensionAskDialogQuestion,
 	ExtensionAskDialogResult,
@@ -26,6 +36,8 @@ export interface PendingApproval {
 	requestId: string;
 	tool: string;
 	prompt: string;
+	/** 触发这次审批的原始参数。裁决要拿它看动作本身，卡片也据此显示细节。 */
+	args?: unknown;
 	/** `note` is the operator's free-text reason (TUI ask-dialog "✎ note"
 	 *  parity). On DENY it becomes part of the denial the agent sees;
 	 *  on approve it is recorded on the request only (the approval label
@@ -246,7 +258,36 @@ export interface ApprovalBridgeOptions {
 	onConnectorRequest?: (record: PendingConnectorRequest) => void;
 	/** Called after a connector request settles, including the timeout decline. */
 	onConnectorResolved?: (requestId: string) => void;
+	/**
+	 * Automatic review for `tools.approvalMode: review` sessions.
+	 *
+	 * The wrapper calls this before it ever shows a card. Absent means the
+	 * session has no reviewer — which reads as `manual`, so a review-mode
+	 * session without one behaves exactly like `write`. That direction matters:
+	 * a missing reviewer must never look like an approval.
+	 */
+	review?: ApprovalReviewer;
+	/** Called after every settled approval so the host can write its audit row. */
+	onAudited?: (record: ApprovalAuditRecord) => void;
 }
+
+/** What the bridge needs from a reviewer. Structural, so tests pass a stub. */
+export type ApprovalReviewer = (input: {
+	tool: string;
+	args: unknown;
+	prompt: string;
+	reason?: string;
+	sessionId?: string;
+	signal?: AbortSignal;
+}) => Promise<{
+	decision: "allow" | "reject" | "manual";
+	reasonCode: ApprovalReasonCode;
+	reason: string;
+	riskLevel?: RiskLevel | null;
+	authorization?: AuthorizationLevel | null;
+	model?: string;
+	context?: ContextLine[];
+}>;
 
 export function createApprovalBridge(
 	onRequest: (record: PendingApproval) => void,
@@ -326,6 +367,38 @@ export function createApprovalBridge(
 	};
 	const notifyApprovals = (): void => {
 		for (const listener of listeners) listener();
+	};
+
+	/**
+	 * 写下一条审计。宿主侧只关心"终态是什么"，行本身由 `onAudited` 落盘。
+	 *
+	 * 为什么审计写在桥里而不是宿主里：桥是唯一知道"这次审批真正怎么结束"
+	 * 的地方——超时、用户点了什么、模型判了什么，都在它的 settle 路径上。
+	 * 让宿主去猜只会让账本与事实分叉。
+	 */
+	const audit = (input: {
+		id: string;
+		tool: string;
+		outcome: ApprovalTerminalOutcome;
+		reasonCode: ApprovalReasonCode;
+		reason: string;
+		riskLevel?: RiskLevel | null;
+		authorization?: AuthorizationLevel | null;
+		model?: string;
+		note?: string;
+	}): void => {
+		options.onAudited?.({
+			id: input.id,
+			tool: input.tool,
+			at: Date.now(),
+			outcome: input.outcome,
+			reasonCode: input.reasonCode,
+			reason: input.reason,
+			...(input.riskLevel ? { riskLevel: input.riskLevel } : {}),
+			...(input.authorization ? { authorization: input.authorization } : {}),
+			...(input.model ? { model: input.model } : {}),
+			...(input.note ? { note: input.note } : {}),
+		});
 	};
 
 	const makeAskId = (): string => `daemon-ask-${Date.now()}-${++counter}`;
@@ -410,10 +483,27 @@ export function createApprovalBridge(
 				record.resolve(false, "approval timed out");
 				onResolved?.(requestId, false, "approval timed out");
 				rememberApproval(requestId, false, "approval timed out");
+				audit({
+					id: requestId,
+					tool: record.tool,
+					outcome: "cancelled",
+					reasonCode: "timeout",
+					reason: "the approval request timed out",
+				});
 			});
 			onRequest(record);
 			notifyApprovals();
 			const answer = await promise;
+			// Audit the human decision once, on the settle path, so the panel can
+			// answer "who decided this" for every request that ever showed a card.
+			audit({
+				id: requestId,
+				tool: record.tool,
+				outcome: answer.approved ? "allowed-once" : "rejected",
+				reasonCode: answer.approved ? "policy-manual" : "policy-denied",
+				reason: answer.approved ? "you approved this action once" : "you denied this action",
+				...(answer.note ? { note: answer.note } : {}),
+			});
 			if (!answer.approved && answer.note) {
 				// The label contract has no room for a reason, so a noted denial
 				// travels as the rejection error instead: the wrapper's catch
@@ -422,6 +512,59 @@ export function createApprovalBridge(
 				throw new Error(`Tool call denied by user: ${record.tool}\n\nUser note: ${answer.note}`);
 			}
 			return answer.approved ? "Approve" : "Deny";
+		},
+		// Automatic review: the wrapper asks before it shows a card. The result is
+		// a *decision*, never an implicit approval — `manual` means "open the
+		// card", and a reviewer that throws is turned into `manual` here rather
+		// than propagating, because a broken reviewer must degrade to the human
+		// path, not to a failed tool call.
+		async reviewApproval(input) {
+			const reviewer = options.review;
+			if (!reviewer) {
+				return {
+					decision: "manual" as const,
+					reasonCode: "model-unavailable" as const,
+					reason: copyFor("model-unavailable"),
+				};
+			}
+			const reviewId = `daemon-review-${Date.now()}-${++counter}`;
+			let result: Awaited<ReturnType<ApprovalReviewer>>;
+			try {
+				result = await reviewer({
+					tool: input.tool,
+					args: input.args,
+					prompt: input.prompt,
+					...(input.reason ? { reason: input.reason } : {}),
+					...(input.signal ? { signal: input.signal } : {}),
+				});
+			} catch (error) {
+				const code = (error as { code?: ApprovalReasonCode })?.code ?? "model-failed";
+				audit({
+					id: reviewId,
+					tool: input.tool,
+					outcome: "manual",
+					reasonCode: code,
+					reason: copyFor(code),
+				});
+				return { decision: "manual" as const, reasonCode: code, reason: copyFor(code) };
+			}
+			const outcome: ApprovalTerminalOutcome =
+				result.decision === "allow" ? "allowed-once" : result.decision === "reject" ? "rejected" : "manual";
+			audit({
+				id: reviewId,
+				tool: input.tool,
+				outcome,
+				reasonCode: result.reasonCode,
+				reason: result.reason || copyFor(result.reasonCode),
+				...(result.riskLevel ? { riskLevel: result.riskLevel } : {}),
+				...(result.authorization ? { authorization: result.authorization } : {}),
+				...(result.model ? { model: result.model } : {}),
+			});
+			return {
+				decision: result.decision,
+				reasonCode: result.reasonCode,
+				reason: result.reason || copyFor(result.reasonCode),
+			};
 		},
 		confirm: () => Promise.resolve(false),
 		// Generic ask path: `ui.input` (custom text for "Other", direct

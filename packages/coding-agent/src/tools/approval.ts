@@ -12,7 +12,17 @@ import { t } from "../i18n";
 export type { ToolApproval, ToolApprovalDecision, ToolTier } from "@musepi/pi-agent-core";
 
 export type ApprovalPolicy = "allow" | "deny" | "prompt";
-export type ApprovalMode = "always-ask" | "write" | "yolo";
+
+/**
+ * How much a session asks before a tool runs.
+ *
+ * - `always-ask` auto-approves read only.
+ * - `write` auto-approves read and write.
+ * - `review` auto-approves read and write, and hands exec calls to the
+ *   approval model: a graded action runs, anything it cannot grade asks.
+ * - `yolo` auto-approves every tier.
+ */
+export type ApprovalMode = "always-ask" | "write" | "review" | "yolo";
 
 type ApprovalSubject = Pick<AgentTool, "name" | "approval" | "formatApprovalDetails">;
 
@@ -38,6 +48,12 @@ const TIER_RANK: Record<ToolTier, number> = {
 const APPROVAL_MODE_MAX_TIER: Record<ApprovalMode, ToolTier> = {
 	"always-ask": "read",
 	write: "write",
+	// `review` auto-approves up to write exactly like `write`; the difference is
+	// what happens to an exec call — the wrapper hands it to the approval model
+	// instead of the card. Keeping the tier ceiling here means a review-mode
+	// session never *silently* runs an exec call: the tier still fails this
+	// check and the wrapper decides.
+	review: "write",
 	yolo: "exec",
 };
 

@@ -328,6 +328,49 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 				pendingSafetyChecks.length > 0
 					? `${basePrompt}\nProvider safety checks:\n${safetyCheckLines(pendingSafetyChecks).join("\n")}`
 					: basePrompt;
+
+			// Review mode: let the host's approval model grade this call before it
+			// becomes a card. Three properties matter and are enforced below, not
+			// assumed:
+			//   1. The reviewer can only ever settle the call — `manual` falls
+			//      through to the ordinary card, so a reviewer that cannot decide
+			//      never becomes an approval.
+			//   2. A provider safety check is never graded away. Those checks are
+			//      the provider telling us the action needs a human acknowledgement;
+			//      a model is not that human.
+			//   3. A rejection is a rejection: the agent reads the host's reason,
+			//      which is keyed by the diagnostic code and never the model's
+			//      rationale.
+			let settledByReview = false;
+			if (
+				approvalMode === "review" &&
+				pendingSafetyChecks.length === 0 &&
+				typeof uiContext.reviewApproval === "function"
+			) {
+				let reviewed: { decision: "allow" | "reject" | "manual"; reasonCode: string; reason: string } | undefined;
+				try {
+					reviewed = await uiContext.reviewApproval({
+						tool: this.tool.name,
+						args: resolvedArgs,
+						prompt: basePrompt,
+						...(approvalCheck.reason ? { reason: approvalCheck.reason } : {}),
+						...(signal ? { signal } : {}),
+					});
+				} catch {
+					// A reviewer that throws is a reviewer that could not decide. The
+					// card below is the fallback, never an implicit approval.
+					reviewed = undefined;
+				}
+				if (reviewed?.decision === "reject") {
+					await emitApprovalResolved(false, reviewed.reason);
+					throw new Error(`Tool call denied by review: ${this.tool.name}\n\n${reviewed.reason}`);
+				}
+				if (reviewed?.decision === "allow") {
+					await emitApprovalResolved(true, `approved by review: ${reviewed.reasonCode}`);
+					settledByReview = true;
+				}
+				// `manual` (or no reviewer): fall through to the card.
+			}
 			// The two answers are display text, so they follow the interface language.
 			// The host learns what this dialog is from `purpose`, not from the labels —
 			// it used to sniff "Approve"/"Deny", which would have turned every
@@ -335,16 +378,18 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 			const approveLabel = t("Approve");
 			const denyLabel = t("Deny");
 			let choice: string | undefined;
-			try {
-				choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], { purpose: "approval" });
-			} catch (err) {
-				await emitApprovalResolved(false, err instanceof Error ? err.message : "approval aborted");
-				throw err;
-			}
-			const approved = choice === approveLabel;
-			await emitApprovalResolved(approved, approved ? undefined : "denied by user");
-			if (!approved) {
-				throw new Error(`Tool call denied by user: ${this.tool.name}`);
+			if (!settledByReview) {
+				try {
+					choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], { purpose: "approval" });
+				} catch (err) {
+					await emitApprovalResolved(false, err instanceof Error ? err.message : "approval aborted");
+					throw err;
+				}
+				const approved = choice === approveLabel;
+				await emitApprovalResolved(approved, approved ? undefined : "denied by user");
+				if (!approved) {
+					throw new Error(`Tool call denied by user: ${this.tool.name}`);
+				}
 			}
 			if (pendingSafetyChecks.length > 0) {
 				if (!context) throw new Error("Provider safety approval context is unavailable");

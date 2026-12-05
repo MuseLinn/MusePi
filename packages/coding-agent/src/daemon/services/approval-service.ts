@@ -34,6 +34,11 @@ export interface ApprovalLiveSession {
 
 export interface ApprovalServiceHostAccess {
 	get(sessionId: string): ApprovalLiveSession | undefined;
+	/** 审批账本（缺席时审计列表返回空，不抛错）。 */
+	ledger?(): {
+		list(limit?: number, sessionId?: string): unknown[];
+		countByOutcome(sessionId: string): Record<string, number>;
+	} | null;
 }
 
 export class ApprovalService implements DaemonService {
@@ -43,6 +48,8 @@ export class ApprovalService implements DaemonService {
 		"tool.approve": "approve",
 		"tool.deny": "deny",
 		"tool.allowForSession": "allowForSession",
+		"approval.audit": "audit",
+		"approval.summary": "summary",
 	} as const;
 
 	readonly #deps: ApprovalServiceHostAccess;
@@ -107,5 +114,27 @@ export class ApprovalService implements DaemonService {
 		if (!live.approvals.resolveAsk(p.requestId, p.answer ?? null))
 			throw new Error(`Unknown ask request: ${p.requestId}`);
 		return { ok: true };
+	}
+
+	/**
+	 * RPC approval.audit：读审批账本（新到旧）。
+	 *
+	 * 面板要回答的是"这次为什么没问我"，所以这条路由返回的是**终态记录**，
+	 * 不是 pending 表——pending 是"还没定"，账本是"怎么定的"。
+	 */
+	audit(params: { sessionId?: string; limit?: number }): { records: unknown[] } {
+		const p = (params ?? {}) as { sessionId?: string; limit?: number };
+		const ledger = this.#deps.ledger?.();
+		if (!ledger) return { records: [] };
+		const limit = Math.max(1, Math.min(Number(p.limit) || 50, 200));
+		return { records: ledger.list(limit, p.sessionId) };
+	}
+
+	/** RPC approval.summary：某会话按终态分组的计数（面板概览用，不必取回全部行）。 */
+	summary(params: { sessionId: string }): { counts: Record<string, number> } {
+		const p = (params ?? {}) as { sessionId: string };
+		const ledger = this.#deps.ledger?.();
+		if (!ledger) return { counts: {} };
+		return { counts: ledger.countByOutcome(p.sessionId) };
 	}
 }
