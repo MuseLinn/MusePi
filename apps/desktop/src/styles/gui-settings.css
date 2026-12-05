@@ -3980,21 +3980,15 @@
 	border-radius: var(--radius-lg);
 }
 
-/* Segmented option selectors (ZCode appearance settings). Two-option
- * GuiSelect renders as a segmented toggle — buttons must be EQUAL width
- * regardless of label length ("中文" vs "English"), so the container
- * stretches to fill its row and segments flex evenly. */
-.gui-segmented {
-	display: inline-flex;
-	width: 100%;
-	min-width: 160px;
-	max-width: 260px;
-	gap: 2px;
-	padding: 2px;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-text) 7%, transparent);
-}
-
+/* Segment buttons for the rows the sliding thumb cannot express: multi-select
+ * membership chips (SchemaSettings) and paged page/slide strips (the Office
+ * preview and editor). The equal-width two-way choice they were originally
+ * written for is `Segmented` from `@musepi/client-core` now, so the container
+ * class (`.gui-segmented`) is gone — it had no renderer left, and a second
+ * segmented control is what `docs/gui-design.md § Segmented control` forbids
+ * and `scripts/check-segmented-single-source.ts` enforces.
+ *
+ * Buttons stay equal-width within their own row: the callers above rely on it. */
 .gui-seg-btn {
 	flex: 1 1 0;
 	min-width: 0;
