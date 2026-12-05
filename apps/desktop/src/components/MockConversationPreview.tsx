@@ -188,7 +188,7 @@ export function MockComposer({
 		>
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
 			<div className="gui-effect-preview-composer gui-composer-frame gui-liquid-glass">
-				{seasonal.enabled && <ComposerFrostCorners textLength={48} season={seasonal.activeSeason} />}
+				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
 				<div className="gui-effect-preview-inputrow">
 					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>
 				</div>

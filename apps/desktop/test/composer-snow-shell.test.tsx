@@ -237,14 +237,15 @@ describe("composer nested shell and snow overlay", () => {
 		expect(isSnowShakeKey({ key: "Escape" })).toBe(false);
 	});
 
-	it("scales frost intensity monotonically with composer text length", () => {
-		expect(frostIntensityForLength(0)).toBe(0);
+	it("scales frost intensity inversely with composer text length", () => {
+		expect(frostIntensityForLength(0)).toBe(1);
 		const shortLen = frostIntensityForLength(12);
 		const mediumLen = frostIntensityForLength(80);
-		const longLen = frostIntensityForLength(300);
-		expect(shortLen).toBeGreaterThan(0);
-		expect(mediumLen).toBeGreaterThan(shortLen);
-		expect(longLen).toBe(1);
+		expect(shortLen).toBeLessThan(1);
+		expect(shortLen).toBeGreaterThan(mediumLen);
+		expect(mediumLen).toBeGreaterThan(0);
+		expect(frostIntensityForLength(160)).toBe(0);
+		expect(frostIntensityForLength(300)).toBe(0);
 	});
 
 	it("supports auto/manual seasons and the hover-revealed Hide snow button", async () => {
