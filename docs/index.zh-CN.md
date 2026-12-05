@@ -28,14 +28,9 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 
 ## GUI 与桌面
 
-- [gui-design.md](gui-design.html) — **活文档** GUI 设计规范：布局 / token / 动效 / 组件模式 / 桌宠视觉风格
-- [gui-components.md](gui-components.html) — **活文档** 可复用组件与 token 目录，含玻璃 pane 契约
-- [gui-implementation.md](gui-implementation.html) — **活文档** GUI 实现笔记：daemon RPC 契约、IPC 形状、踩坑、验证工作流
 - [gui-context-and-session.md](gui-context-and-session.html) — **活文档** 结构化引用、子会话折叠和角色/回退模型思考等级
 - [i18n.md](i18n.html) — **活文档** i18n 架构：按域 locale 表、编译期英文对等、插件翻译注册
-- [bot-lane.md](bot-lane.html) — **活文档** bot 会话通道：身份目录、工作目录规则、每个 bot 一条连续对话、访客端字段
-- [gui-settings.md](gui-settings.html) — 设置面板笔记
-- [mobile-design.md](mobile-design.html) — **活文档** 移动端设计规范 · [ota-mobile-design.md](ota-mobile-design.html) OTA / 应用内更新设计
+- [ota-mobile-design.md](ota-mobile-design.html) — OTA / 应用内更新设计
 
 ## 会话与上下文
 
@@ -82,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 
 - [blob-artifact-architecture.md](blob-artifact-architecture.html) · [fs-scan-cache-architecture.md](fs-scan-cache-architecture.html)
 - [native-crates.md](native-crates.html) · [natives-architecture.md](natives-architecture.html) · [natives-binding-contract.md](natives-binding-contract.html) · [natives-addon-loader-runtime.md](natives-addon-loader-runtime.html) · [natives-build-release-debugging.md](natives-build-release-debugging.html) · [natives-media-system-utils.md](natives-media-system-utils.html) · [natives-rust-task-cancellation.md](natives-rust-task-cancellation.html) · [natives-shell-pty-process.md](natives-shell-pty-process.html) · [natives-text-search-pipeline.md](natives-text-search-pipeline.html)
-- [remote-workspace.md](remote-workspace.html) · [rpc.md](rpc.html) · [sdk.md](sdk.html)
+- [rpc.md](rpc.html) · [sdk.md](sdk.html)
 
 ## 安全与配置
 
@@ -107,11 +102,7 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 
 规划、核查与历史。接手工作或还原某项决策时有用；**不描述当前行为**。
 
-- [0.5.0-roadmap.md](review/0.5.0-roadmap.html) — 路线图 + 真实未完成事项的核查台账
 - [capability-seams.md](capability-seams.html) — 能力缝声明索引
-- [zcode-absorption-todos.md](review/zcode-absorption-todos.html) · [openchamber-absorption-todos.md](review/openchamber-absorption-todos.html) — 带逐项结论的吸收清单
 - [porting-to-natives.md](porting-to-natives.html) · [porting-from-pi-mono.md](porting-from-pi-mono.html) — 移植现场笔记
-- [windows-development.md](windows-development.html) — Windows 构建环境搭建
-- [review/](review/) — 评审中的设计稿与验证记录（约 50 份）
 - [gui-verification/](gui-verification/) — GUI 验证记录与截图（约 28 份）
 - [adr/](adr/) — 按日期归档的决策记录，一事一份；现行行为留在对应的 living 文档

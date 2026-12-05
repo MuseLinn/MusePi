@@ -24,6 +24,44 @@ const OUT_DIR = path.join(REPO_ROOT, "web");
 /** The Pages site root. baseurl in _config.yml is /MusePi. */
 const SITE = "https://muselinn.github.io";
 const BASE = "/MusePi";
+const CONFIG_PATH = path.join(REPO_ROOT, "_config.yml");
+
+/** Paths Jekyll will not publish, from `_config.yml` `exclude`. */
+function loadPagesExcludes(): { files: Set<string>; prefixes: string[] } {
+	const files = new Set<string>();
+	const prefixes: string[] = [];
+	if (!fs.existsSync(CONFIG_PATH)) return { files, prefixes };
+	const lines = fs.readFileSync(CONFIG_PATH, "utf8").split(/\r?\n/);
+	let inExclude = false;
+	for (const raw of lines) {
+		if (!inExclude) {
+			if (raw.trim() === "exclude:" || raw.startsWith("exclude:")) inExclude = true;
+			continue;
+		}
+		const trimmed = raw.trim();
+		if (trimmed === "" || trimmed.startsWith("#")) continue;
+		const match = raw.match(/^\s+-\s+(?:"([^"]+)"|(\S+))\s*$/);
+		if (!match) {
+			if (!/^\s/.test(raw) && trimmed !== "") break;
+			continue;
+		}
+		const item = (match[1] ?? match[2] ?? "").replace(/\\ /g, " ");
+		if (!item.includes(".") || item.endsWith("/")) {
+			prefixes.push(`${item.replace(/\/$/, "")}/`);
+		} else {
+			files.add(item);
+		}
+	}
+	return { files, prefixes };
+}
+
+function isExcludedFromPages(repoRelativePath: string): boolean {
+	const { files, prefixes } = loadPagesExcludes();
+	if (files.has(repoRelativePath)) return true;
+	return prefixes.some(
+		prefix => repoRelativePath === prefix.slice(0, -1) || repoRelativePath.startsWith(prefix),
+	);
+}
 
 if (!fs.existsSync(DOCS_DIR)) {
 	console.error("[sitemap] docs/ not found");
@@ -53,6 +91,7 @@ entries.push({
 const docs = fs
 	.readdirSync(DOCS_DIR)
 	.filter(name => name.endsWith(".md"))
+	.filter(name => !isExcludedFromPages(`docs/${name}`))
 	.sort();
 
 for (const name of docs) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderSiteChangelog, renderSiteChangelogSection } from "./build-site-changelog.ts";
+import { listPublicSiteSections, renderSiteChangelog, renderSiteChangelogSection } from "./build-site-changelog.ts";
 import { countReleaseEntries, listReleaseSections } from "./render-release-notes.ts";
 
 const CHANGELOG = [
@@ -75,15 +75,51 @@ describe("renderSiteChangelog", () => {
 		expect(html).toContain('<span class="mp-changelog-zh">第二条。</span>');
 	});
 
-	test("renders the real changelog without dropping released sections", async () => {
+	test("renders the real changelog without dropping published sections", async () => {
 		const changelog = await Bun.file("packages/coding-agent/CHANGELOG.musepi.md").text();
-		const sections = listReleaseSections(changelog);
-		const html = renderSiteChangelog(changelog);
+		const publicVersion = (JSON.parse(await Bun.file("web/public-release.json").text()) as { version: string }).version;
+		const sections = listPublicSiteSections(changelog, publicVersion);
+		const html = renderSiteChangelog(changelog, { publicVersion });
 		expect(sections.length).toBeGreaterThan(1);
+		expect(sections[0]!.version).toBe(publicVersion);
 		expect((html.match(/<details class="mp-changelog-release"/g) ?? []).length).toBe(sections.length);
 		const expectedEntries = sections.reduce((total, section) => total + countReleaseEntries(section.body).total, 0);
 		expect((html.match(/<li>/g) ?? []).length).toBe(expectedEntries);
-		expect(html).toContain(`id="v${sections[0]!.version.replaceAll(".", "-")}" open`);
+		expect(html).toContain(`id="v${publicVersion.replaceAll(".", "-")}" open`);
+		expect(html).toContain(`<span class="mp-brand-ver">v${publicVersion}</span>`);
+		expect(html).not.toContain("/releases/tag/v0.8.0");
+		expect(html).not.toContain('class="mp-brand-ver">v0.8.0');
+		expect(html).not.toContain('mp-changelog-version">v0.8.0');
+	});
+
+	test("omits unpublished versions newer than the public marketing release", () => {
+		const changelog = [
+			"# MusePi Changelog",
+			"",
+			"## [0.8.0] - 2026-12-04",
+			"",
+			"### 改进",
+			"",
+			"- 未发布的草稿条目。",
+			"  - EN: Unpublished draft entry.",
+			"",
+			"## [0.7.9] - 2026-11-28",
+			"",
+			"### 修复",
+			"",
+			"- 已发布的修复。",
+			"  - EN: Published fix.",
+			"",
+		].join("\n");
+		const html = renderSiteChangelog(changelog, { publicVersion: "0.7.9" });
+		expect((html.match(/<details class="mp-changelog-release"/g) ?? []).length).toBe(1);
+		expect(html).toContain('<details class="mp-changelog-release" id="v0-7-9" open>');
+		expect(html).toContain('<span class="mp-brand-ver">v0.7.9</span>');
+		expect(html).toContain("已发布的修复");
+		expect(html).toContain("/releases/tag/v0.7.9");
+		expect(html).not.toContain("未发布的草稿条目");
+		expect(html).not.toContain("/releases/tag/v0.8.0");
+		expect(html).not.toContain("v0.8.0");
 	});
 
 	test("builds the changelog during Pages deployment and links it from the landing page", async () => {
