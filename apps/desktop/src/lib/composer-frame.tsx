@@ -345,6 +345,7 @@ export function ComposerFrame({
 	pet = null,
 	chatInput = false,
 	snow = true,
+	shellHeader = null,
 }: {
 	className?: string;
 	/** Textarea + any floating menus the composer needs (absolute). */
@@ -414,6 +415,8 @@ export function ComposerFrame({
 	chatInput?: boolean;
 	/** Render winter snow cap, falling particles, and corner frost on the composer. */
 	snow?: boolean;
+	/** Optional header row seated inside the outer shell above the inner card. */
+	shellHeader?: ReactNode;
 }): ReactNode {
 	// Click-to-preview lightbox for image attachment thumbnails (before
 	// send); the gallery covers image chips only — file chips are inert
@@ -496,6 +499,7 @@ export function ComposerFrame({
 		if (fromId === toId) return;
 		onReorderAttachments(fromId, toId);
 	};
+	const petNode = pet ? <ComposerPet>{pet}</ComposerPet> : null;
 	const frame = (
 		<SpotlightCard
 			className={`${className} gui-composer-frame gui-liquid-glass gui-composer-spotlight`}
@@ -505,7 +509,7 @@ export function ComposerFrame({
 			data-pet={pet ? "true" : undefined}
 		>
 			{snow && <ComposerFrostCorners />}
-			{pet && <ComposerPet>{pet}</ComposerPet>}
+			{!shellHeader && petNode}
 			{children}
 			{/* The attach row exists to hold chips. With no attachments it used
 			 * to still render — and with `onAddAttachment` always wired by the
@@ -583,8 +587,14 @@ export function ComposerFrame({
 		</SpotlightCard>
 	);
 	const shell = (
-		<div className="gui-composer-shell" data-snow={snow ? "true" : undefined}>
+		<div
+			className="gui-composer-shell"
+			data-snow={snow ? "true" : undefined}
+			data-has-header={shellHeader ? "true" : undefined}
+		>
 			{snow && <ComposerSnowCap />}
+			{shellHeader && <div className="gui-composer-shell-head">{shellHeader}</div>}
+			{shellHeader && petNode}
 			{frame}
 		</div>
 	);

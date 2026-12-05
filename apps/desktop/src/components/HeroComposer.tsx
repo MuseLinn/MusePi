@@ -1287,6 +1287,210 @@ export function HeroComposer({
 		sendText(trimmed);
 	};
 
+	const projectChipsRow = onProject ? (
+		<div className="gui-project-row flex w-full min-w-0 items-center gap-1.5">
+			<SlotComponentHost
+				rpc={rpc}
+				slot={HERO_WORKSPACE_SLOT}
+				cwd={project ?? undefined}
+				fallback={
+					<div className="relative z-20" ref={projAnchorRef}>
+						<button
+							type="button"
+							className="gui-project-chip gui-liquid-glass"
+							onClick={() => setProjOpen(v => !v)}
+							aria-label={t("settings.currentProject")}
+						>
+							<Icon name="folder" className="h-3.5 w-3.5" />
+							<span className="max-w-[200px] truncate">
+								{project ? (savedLabels.get(project) ?? projectName(project)) : t("settings.notProject")}
+							</span>
+							<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
+						</button>
+						{renderProjMenu(
+							<>
+								{project && (
+									<button
+										type="button"
+										className="gui-view-opt gui-view-opt--active"
+										onClick={() => setProjOpen(false)}
+									>
+										<Icon name="folder" className="h-3.5 w-3.5" />
+										<span className="min-w-0 flex-1 truncate">
+											{savedLabels.get(project) ?? projectName(project)}
+										</span>
+										<Icon name="check" className="h-3 w-3 flex-shrink-0" />
+									</button>
+								)}
+								{savedProjects.filter(p => p !== project).length > 0 && (
+									<>
+										<div className="gui-proj-menu-label">{t("settings.savedWorkspaces")}</div>
+										{savedProjects
+											.filter(p => p !== project)
+											.map(p => (
+												<button
+													key={p}
+													type="button"
+													className="gui-view-opt"
+													title={p}
+													onClick={() => {
+														setProjOpen(false);
+														onProject?.(p);
+													}}
+												>
+													<Icon name="folder" className="h-3.5 w-3.5" />
+													<span className="min-w-0 flex-1 truncate">
+														{savedLabels.get(p) ?? projectName(p)}
+													</span>
+												</button>
+											))}
+										<div className="gui-proj-menu-sep" />
+									</>
+								)}
+								<button
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setProjOpen(false);
+										onProject("add");
+									}}
+								>
+									<Icon name="folder-add" className="h-3.5 w-3.5" />
+									<span>{t("settings.addProject")}</span>
+								</button>
+								<button
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setProjOpen(false);
+										onProject("remote");
+									}}
+								>
+									<Icon name="server" className="h-3.5 w-3.5" />
+									<span>{t("settings.remoteConnection")}</span>
+								</button>
+								{project && (
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setProjOpen(false);
+											onProject("none");
+										}}
+									>
+										<Icon name="folder" className="h-3.5 w-3.5" />
+										<span>{t("settings.notProject")}</span>
+									</button>
+								)}
+							</>,
+						)}
+					</div>
+				}
+			/>
+			<SlotComponentHost
+				rpc={rpc}
+				slot={HERO_AGENT_PRESET_SLOT}
+				cwd={project ?? undefined}
+				fallback={
+					modes ? (
+						<div className="relative z-20 flex-shrink-0" ref={presetAnchorRef}>
+							<button
+								type="button"
+								className="gui-project-chip gui-liquid-glass"
+								onClick={() => setPresetOpen(v => !v)}
+								aria-label={t("settings.modesTitle")}
+							>
+								<Icon name="stack" className="h-3.5 w-3.5" />
+								<span className="max-w-[160px] truncate">{resolveModeLabel(activeModeId, modes)}</span>
+								<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
+							</button>
+							{renderPresetMenu(
+								modes.map(m => {
+									const desc = resolveModeDescription(m.id);
+									return (
+										<button
+											key={m.id}
+											type="button"
+											className={`gui-view-opt${activeModeId === m.id ? " gui-view-opt--active" : ""}${desc ? " gui-view-opt--desc" : ""}`}
+											onClick={() => {
+												onModeChange?.(m.id);
+												setPresetOpen(false);
+											}}
+										>
+											<span className="min-w-0 flex-1 truncate">{resolveModeLabel(m.id, modes)}</span>
+											{activeModeId === m.id && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+											{desc && <span className="gui-view-opt-desc">{desc}</span>}
+										</button>
+									);
+								}),
+							)}
+						</div>
+					) : null
+				}
+			/>
+			{branchInfo && (
+				<div className="relative z-20" ref={branchAnchorRef}>
+					<button
+						type="button"
+						className="gui-project-chip gui-liquid-glass"
+						onClick={() => setBranchOpen(v => !v)}
+						aria-label={t("general.gitBranch")}
+						title={t("general.gitBranch")}
+					>
+						<Icon name="git-branch" className="h-3.5 w-3.5" />
+						<span className="max-w-[160px] truncate">{branchInfo.current ?? "—"}</span>
+						<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
+					</button>
+					{renderBranchMenu(
+						branchInfo.branches.map(b => (
+							<button
+								key={b}
+								type="button"
+								className={`gui-view-opt${b === branchInfo.current ? " gui-view-opt--active" : ""}`}
+								disabled={switchingBranch}
+								onClick={() => {
+									if (b === branchInfo.current) {
+										setBranchOpen(false);
+										return;
+									}
+									void switchBranch(b);
+								}}
+							>
+								<Icon name="git-branch" className="h-3.5 w-3.5" />
+								<span className="min-w-0 flex-1 truncate">{b}</span>
+								{b === branchInfo.current && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+							</button>
+						)),
+					)}
+				</div>
+			)}
+			{onMemoryModeChange && <MemoryModeChip value={memoryMode} onChange={onMemoryModeChange} />}
+			{connectorServers.length > 0 && (
+				<ConnectorChip
+					open={connectorsOpen}
+					onToggle={() => setConnectorsOpen(v => !v)}
+					anchorRef={connectorsAnchorRef}
+					serverCount={connectorServers.length}
+					chosenCount={connectorChosen}
+					menu={renderConnectorsMenu(
+						<ConnectorPanel
+							snapshot={connectorSnapshot}
+							loadFailed={connectorsLoadFailed}
+							onToggleServer={name =>
+								connectorSnapshot && setConnectorSelection(nextSelection(connectorSnapshot, name))
+							}
+							onToggleServers={names =>
+								setConnectorSelection(names.length === connectorSnapshot?.servers.length ? null : names)
+							}
+							onSelectAll={() => setConnectorSelection([])}
+							onUseAll={() => setConnectorSelection(null)}
+						/>,
+					)}
+				/>
+			)}
+		</div>
+	) : null;
+
 	const heroBody = (
 		<>
 			<div className="relative z-10 flex w-full max-w-[720px] flex-col items-center gui-welcome-inner">
@@ -1360,228 +1564,8 @@ export function HeroComposer({
 						}}
 					/>
 				</Reveal>
-				{/* Project target — an independent row above the composer,
-				 * left-aligned. */}
-				{onProject && (
-					<div className="gui-project-row mb-2 flex w-full min-w-0 items-center gap-1.5 px-0.5">
-						<SlotComponentHost
-							rpc={rpc}
-							slot={HERO_WORKSPACE_SLOT}
-							cwd={project ?? undefined}
-							fallback={
-								<div className="relative z-20" ref={projAnchorRef}>
-									<button
-										type="button"
-										className="gui-project-chip gui-liquid-glass"
-										onClick={() => setProjOpen(v => !v)}
-										aria-label={t("settings.currentProject")}
-									>
-										<Icon name="folder" className="h-3.5 w-3.5" />
-										<span className="max-w-[200px] truncate">
-											{project
-												? (savedLabels.get(project) ?? projectName(project))
-												: t("settings.notProject")}
-										</span>
-										<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
-									</button>
-									{renderProjMenu(
-										<>
-											{project && (
-												<button
-													type="button"
-													className="gui-view-opt gui-view-opt--active"
-													onClick={() => setProjOpen(false)}
-												>
-													<Icon name="folder" className="h-3.5 w-3.5" />
-													<span className="min-w-0 flex-1 truncate">
-														{savedLabels.get(project) ?? projectName(project)}
-													</span>
-													<Icon name="check" className="h-3 w-3 flex-shrink-0" />
-												</button>
-											)}
-											{/* Saved workspaces (sidebar 项目 tab parity): every folder
-											 * the app knows, one tap to switch. Current project is
-											 * already listed above with the check — skip it here. */}
-											{savedProjects.filter(p => p !== project).length > 0 && (
-												<>
-													<div className="gui-proj-menu-label">{t("settings.savedWorkspaces")}</div>
-													{savedProjects
-														.filter(p => p !== project)
-														.map(p => (
-															<button
-																key={p}
-																type="button"
-																className="gui-view-opt"
-																title={p}
-																onClick={() => {
-																	setProjOpen(false);
-																	onProject?.(p);
-																}}
-															>
-																<Icon name="folder" className="h-3.5 w-3.5" />
-																<span className="min-w-0 flex-1 truncate">
-																	{savedLabels.get(p) ?? projectName(p)}
-																</span>
-															</button>
-														))}
-													<div className="gui-proj-menu-sep" />
-												</>
-											)}
-											<button
-												type="button"
-												className="gui-view-opt"
-												onClick={() => {
-													setProjOpen(false);
-													onProject("add");
-												}}
-											>
-												<Icon name="folder-add" className="h-3.5 w-3.5" />
-												<span>{t("settings.addProject")}</span>
-											</button>
-											<button
-												type="button"
-												className="gui-view-opt"
-												onClick={() => {
-													setProjOpen(false);
-													onProject("remote");
-												}}
-											>
-												<Icon name="server" className="h-3.5 w-3.5" />
-												<span>{t("settings.remoteConnection")}</span>
-											</button>
-											{project && (
-												<button
-													type="button"
-													className="gui-view-opt"
-													onClick={() => {
-														setProjOpen(false);
-														onProject("none");
-													}}
-												>
-													<Icon name="folder" className="h-3.5 w-3.5" />
-													<span>{t("settings.notProject")}</span>
-												</button>
-											)}
-										</>,
-									)}
-								</div>
-							}
-						/>
-						{/* 预设(mode)chip:与项目 chip 并排一行,
-						 * 新会话创建时应用。样式与项目选择同款(按钮 + 浮层菜单)。 */}
-						<SlotComponentHost
-							rpc={rpc}
-							slot={HERO_AGENT_PRESET_SLOT}
-							cwd={project ?? undefined}
-							fallback={
-								modes ? (
-									<div className="relative z-20 flex-shrink-0" ref={presetAnchorRef}>
-										<button
-											type="button"
-											className="gui-project-chip gui-liquid-glass"
-											onClick={() => setPresetOpen(v => !v)}
-											aria-label={t("settings.modesTitle")}
-										>
-											<Icon name="stack" className="h-3.5 w-3.5" />
-											<span className="max-w-[160px] truncate">{resolveModeLabel(activeModeId, modes)}</span>
-											<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
-										</button>
-										{renderPresetMenu(
-											<>
-												{/* 无"默认(无预设)":agentPreset 恒非 null(默认 work),
-												 * 每次新建都带一个预设。 */}
-												{modes.map(m => {
-													const desc = resolveModeDescription(m.id);
-													return (
-														<button
-															key={m.id}
-															type="button"
-															className={`gui-view-opt${activeModeId === m.id ? " gui-view-opt--active" : ""}${desc ? " gui-view-opt--desc" : ""}`}
-															onClick={() => {
-																onModeChange?.(m.id);
-																setPresetOpen(false);
-															}}
-														>
-															<span className="min-w-0 flex-1 truncate">
-																{resolveModeLabel(m.id, modes)}
-															</span>
-															{activeModeId === m.id && (
-																<Icon name="check" className="h-3 w-3 flex-shrink-0" />
-															)}
-															{desc && <span className="gui-view-opt-desc">{desc}</span>}
-														</button>
-													);
-												})}
-											</>,
-										)}
-									</div>
-								) : null
-							}
-						/>
-						{branchInfo && (
-							<div className="relative z-20" ref={branchAnchorRef}>
-								<button
-									type="button"
-									className="gui-project-chip gui-liquid-glass"
-									onClick={() => setBranchOpen(v => !v)}
-									aria-label={t("general.gitBranch")}
-									title={t("general.gitBranch")}
-								>
-									<Icon name="git-branch" className="h-3.5 w-3.5" />
-									<span className="max-w-[160px] truncate">{branchInfo.current ?? "—"}</span>
-									<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
-								</button>
-								{renderBranchMenu(
-									branchInfo.branches.map(b => (
-										<button
-											key={b}
-											type="button"
-											className={`gui-view-opt${b === branchInfo.current ? " gui-view-opt--active" : ""}`}
-											disabled={switchingBranch}
-											onClick={() => {
-												if (b === branchInfo.current) {
-													setBranchOpen(false);
-													return;
-												}
-												void switchBranch(b);
-											}}
-										>
-											<Icon name="git-branch" className="h-3.5 w-3.5" />
-											<span className="min-w-0 flex-1 truncate">{b}</span>
-											{b === branchInfo.current && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
-										</button>
-									)),
-								)}
-							</div>
-						)}
-						{onMemoryModeChange && <MemoryModeChip value={memoryMode} onChange={onMemoryModeChange} />}
-						{connectorServers.length > 0 && (
-							<ConnectorChip
-								open={connectorsOpen}
-								onToggle={() => setConnectorsOpen(v => !v)}
-								anchorRef={connectorsAnchorRef}
-								serverCount={connectorServers.length}
-								chosenCount={connectorChosen}
-								menu={renderConnectorsMenu(
-									<ConnectorPanel
-										snapshot={connectorSnapshot}
-										loadFailed={connectorsLoadFailed}
-										onToggleServer={name =>
-											connectorSnapshot && setConnectorSelection(nextSelection(connectorSnapshot, name))
-										}
-										onToggleServers={names =>
-											setConnectorSelection(
-												names.length === connectorSnapshot?.servers.length ? null : names,
-											)
-										}
-										onSelectAll={() => setConnectorSelection([])}
-										onUseAll={() => setConnectorSelection(null)}
-									/>,
-								)}
-							/>
-						)}
-					</div>
-				)}
+				{/* Project target chips live inside the outer composer shell above the
+				 * inner card so they sit between the concentric double borders. */}
 				{/* composer 是创建页的永久锚点(opendesign 铁律):任何 chip
 				 * 选中态下输入框都保持可见可用——template chip 选中时模板 rail
 				 * 在 composer 下方展开(见 form 之后的 TemplateRail),输入框
@@ -1610,6 +1594,7 @@ export function HeroComposer({
 						heroActive={beamOn}
 						chatInput
 						onEditTextAttachment={onEditPaste}
+						shellHeader={projectChipsRow}
 						pet={
 							pet.enabled && pet.mode === "input"
 								? ({ hovered, hopping }) => (

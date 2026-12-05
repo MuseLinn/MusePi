@@ -1892,6 +1892,7 @@
 .gui-welcome[data-focused] .gui-welcome-mark,
 .gui-welcome[data-focused] .gui-welcome-greet,
 .gui-welcome[data-focused] .gui-brand,
+.gui-welcome[data-focused] .gui-composer-shell-head,
 .gui-welcome[data-focused] .gui-project-row,
 .gui-welcome[data-focused] .gui-suggest-reveal,
 .gui-welcome[data-focused] .gui-tip {
