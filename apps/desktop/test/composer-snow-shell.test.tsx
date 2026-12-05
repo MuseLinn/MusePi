@@ -90,7 +90,7 @@ describe("composer nested shell and snow overlay", () => {
 		expect(getComputedStyle(shell!).paddingTop).toBe("4px");
 		expect(getComputedStyle(shell!).borderRadius).toBe("16px");
 		expect(getComputedStyle(frame!).borderRadius).toBe("12px");
-		expect(getComputedStyle(frame!).overflow).toBe("visible");
+		expect(getComputedStyle(frame!).overflow).toBe("hidden");
 		expect(getComputedStyle(frost!).overflow).toBe("hidden");
 		expect(getComputedStyle(frost!).pointerEvents).toBe("none");
 		expect(getComputedStyle(snow!).pointerEvents).toBe("none");

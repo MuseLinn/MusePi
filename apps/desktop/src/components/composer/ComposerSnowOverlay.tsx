@@ -11,8 +11,8 @@ const GRAVITY_PX_S2 = 165;
 const FROST_CLEAR_TEXT_LEN = 160;
 /** Settled once the painted value is this close to its target. */
 const FROST_SETTLE_EPSILON = 0.004;
-/** Grow/recede rate: ~1/e of the remaining distance per 180ms. */
-const FROST_EASE_PER_S = 5.5;
+/** Grow/recede rate: smooth crystalline creep (~1/e of remaining distance per ~360ms). */
+const FROST_EASE_PER_S = 2.8;
 /** Seed of the corner dendrites; fixed so one card always grows one shape. */
 const FROST_SEED = 20261205;
 
@@ -813,6 +813,9 @@ interface FrostStroke {
 	width: number;
 	/** Ink strength as fraction of the corner's full ink, before the annulus fade. */
 	alpha: number;
+	/** Normalized radial distance from the corner [0..1] where this stroke starts/ends. */
+	startFrac: number;
+	endFrac: number;
 }
 
 interface FrostGlyph {
@@ -822,7 +825,7 @@ interface FrostGlyph {
 	reach: number;
 	strokes: FrostStroke[];
 	/** Frozen ink blobs in the same space as the strokes. */
-	specks: { x: number; y: number; r: number; alpha: number }[];
+	specks: { x: number; y: number; r: number; alpha: number; distFrac: number }[];
 	/** Stable identity of the SHAPE — same dendrites, same fingerprint. */
 	fingerprint: string;
 }
@@ -875,12 +878,26 @@ function buildFrostGlyph(width: number, height: number, season: SeasonId, rand: 
 		const ex = x + Math.cos(angle + bend) * length;
 		const ey = y + Math.sin(angle + bend) * length;
 
-		const dist = Math.hypot(ex - cornerX, ey - cornerY);
+		const dist1 = Math.hypot(x - cornerX, y - cornerY);
+		const dist2 = Math.hypot(ex - cornerX, ey - cornerY);
 		// Geometric, not animated: this keeps the glyph inside its own fan.
-		const falloff = 1 - smoothstep(reach * 0.18, reach, dist);
+		const falloff = 1 - smoothstep(reach * 0.18, reach, dist2);
 		const alpha = alphaAtBirth * (0.35 + depth * 0.16) * falloff;
+		const startFrac = Math.max(0, Math.min(1, Math.min(dist1, dist2) / reach));
+		const endFrac = Math.max(startFrac + 0.02, Math.min(1.05, Math.max(dist1, dist2) / reach));
 		if (alpha > 0.008)
-			strokes.push({ x1: x, y1: y, mx, my, x2: ex, y2: ey, width: Math.max(0.32, depth * 0.22), alpha });
+			strokes.push({
+				x1: x,
+				y1: y,
+				mx,
+				my,
+				x2: ex,
+				y2: ey,
+				width: Math.max(0.32, depth * 0.22),
+				alpha,
+				startFrac,
+				endFrac,
+			});
 
 		const subCount = depth >= 3 ? 4 : 3;
 		for (let i = 0; i < subCount; i++) {
@@ -931,6 +948,7 @@ function buildFrostGlyph(width: number, height: number, season: SeasonId, rand: 
 			y: py,
 			r: season === "summer" ? 1.2 + rand() * 2.2 : 0.55 + rand() * 0.85,
 			alpha: 1 - dist / reach,
+			distFrac: Math.max(0, Math.min(1, dist / reach)),
 		});
 	}
 
@@ -1047,26 +1065,40 @@ function paintCornerGrowthTexture(
 
 	ctx.save();
 	ctx.lineCap = "round";
-	// The recorded glyph is only TRANSFORMED from here on: scale it about the
-	// corner it grows from and draw its fixed strokes. Consecutive frames
-	// therefore differ by one scalar, which is what reads as continuous growth.
-	const growth = 0.22 + 0.78 * progress;
-	ctx.translate(width, 0);
-	ctx.scale(growth, growth);
-	ctx.translate(-width, 0);
+	// Progressive crystal growth: the recorded dendrite geometry stays anchored
+	// to the corner (never scaled/zoomed as a rigid sticker), while the growth
+	// front `progress` sweeps radially outward so each branch extends tip-by-tip
+	// from its base to its tip as frost forms and melts back tip-first when typing.
 	ctx.strokeStyle = strokeColor;
 	for (const stroke of glyph.strokes) {
-		ctx.globalAlpha = crystalAlpha * stroke.alpha * 3.5;
+		if (progress <= stroke.startFrac) continue;
+		const segT = Math.min(1, (progress - stroke.startFrac) / Math.max(0.06, stroke.endFrac - stroke.startFrac));
+		if (segT <= 0.01) continue;
+		ctx.globalAlpha = crystalAlpha * stroke.alpha * 3.5 * Math.min(1, segT * 1.4);
 		ctx.lineWidth = stroke.width;
 		ctx.beginPath();
 		ctx.moveTo(stroke.x1, stroke.y1);
-		ctx.quadraticCurveTo(stroke.mx, stroke.my, stroke.x2, stroke.y2);
+		if (segT >= 0.995) {
+			ctx.quadraticCurveTo(stroke.mx, stroke.my, stroke.x2, stroke.y2);
+		} else {
+			// Quadratic Bezier De Casteljau split at parameter `segT`:
+			// draws only the grown prefix [0, segT] of the curved branch.
+			const qx = stroke.x1 + (stroke.mx - stroke.x1) * segT;
+			const qy = stroke.y1 + (stroke.my - stroke.y1) * segT;
+			const rx = stroke.mx + (stroke.x2 - stroke.mx) * segT;
+			const ry = stroke.my + (stroke.y2 - stroke.my) * segT;
+			const px = qx + (rx - qx) * segT;
+			const py = qy + (ry - qy) * segT;
+			ctx.quadraticCurveTo(qx, qy, px, py);
+		}
 		ctx.stroke();
 	}
 
 	ctx.fillStyle = season === "summer" ? (light ? "rgb(224, 162, 34)" : "rgb(253, 224, 118)") : strokeColor;
 	for (const speck of glyph.specks) {
-		ctx.globalAlpha = (light ? 0.26 : 0.2) * progress * speck.alpha;
+		if (progress <= speck.distFrac) continue;
+		const fadeIn = Math.min(1, (progress - speck.distFrac) / 0.14);
+		ctx.globalAlpha = (light ? 0.26 : 0.2) * progress * speck.alpha * fadeIn;
 		ctx.beginPath();
 		ctx.arc(speck.x, speck.y, speck.r, 0, Math.PI * 2);
 		ctx.fill();

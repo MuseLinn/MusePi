@@ -59,9 +59,14 @@ export default {
 			const f = frame.getBoundingClientRect();
 			const r = frost.getBoundingClientRect();
 			const cs = getComputedStyle(frost);
+			const fcs = getComputedStyle(frame);
 			return {
 				elements: {
-					frame: { box: { w: Math.round(f.width), h: Math.round(f.height) } },
+					frame: {
+						box: { w: Math.round(f.width), h: Math.round(f.height) },
+						overflow: fcs.overflow,
+						hairline: fcs.getPropertyValue("--glass-pane-hairline").trim(),
+					},
 					frost: {
 						inset: cs.inset,
 						radius: cs.borderTopLeftRadius,
@@ -77,6 +82,10 @@ export default {
 			} as Record<string, unknown>;
 		},
 		expect: {
+			frame: {
+				overflow: "hidden",
+				hairline: "transparent",
+			},
 			frost: {
 				// The frost must reach the card's own painted outline on all four
 				// sides. A 1px CSS border on the frame pushed the layer inward and

@@ -214,7 +214,7 @@ function treeGuides(indent: number, continuations: readonly boolean[]): ReactNod
 				className={`gui-tree-guide${branch ? " gui-tree-guide--branch" : ""}${
 					branch && !continues ? " gui-tree-guide--last" : ""
 				}`}
-				style={{ left: `${21 + i * 8}px` }}
+				style={{ left: `${17 + i * 8}px` }}
 			/>
 		);
 	});

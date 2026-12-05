@@ -2868,16 +2868,27 @@
 .gui-tree-agent {
 	flex-shrink: 0;
 	margin-left: 4px;
-	max-width: 84px;
+	max-width: 72px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	padding: 1px 4px;
+	padding: 1px 5px;
 	border-radius: var(--radius-sm);
-	font-size: 10.5px;
-	line-height: 1.2;
+	font-size: 10px;
+	line-height: 1.25;
 	color: var(--color-text-faint);
 	background: color-mix(in oklab, var(--color-text-faint) 12%, transparent);
+}
+
+/* Advisor transcript badge: muted accent tint so it stays quieter than the
+ * selected row or active status indicator. */
+.gui-tree-advisor {
+	flex-shrink: 0;
+	margin-left: 2px;
+	display: inline-flex;
+	align-items: center;
+	color: var(--color-text-faint);
+	opacity: 0.85;
 }
 
 /* Context-drawer stats (right panel): two compact stat tiles + action row. */

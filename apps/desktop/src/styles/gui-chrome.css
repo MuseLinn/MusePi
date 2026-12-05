@@ -882,7 +882,7 @@
 .gui-session-list {
 	list-style: none;
 	margin: 0;
-	padding: 0 8px 8px;
+	padding: 0 4px 8px;
 	/* Scroll lives on the outer .flex-1 overflow-y-auto container (the
 	 * list's own overflow/flex here were dead — its parent is not a flex
 	 * container, so flex:1 never applied and the list never overflowed). */
@@ -894,9 +894,9 @@
 	align-items: center;
 	gap: 6px;
 	width: 100%;
+	min-height: 30px;
 	text-align: left;
-	padding: 5px 10px 5px 14px;
-	/* ZCode row: ~36px tall (2×5 padding + 26 content) */
+	padding: 4px 8px 4px 10px;
 	border-radius: var(--radius-md);
 	border: 1px solid transparent;
 	background: transparent;
@@ -946,11 +946,11 @@
  * unknown/unset (no fill), so only meaningful state reads as color. */
 .gui-session-status {
 	flex: none;
-	width: 8px;
-	height: 8px;
+	width: 7px;
+	height: 7px;
 	border-radius: var(--radius-xs);
 	background: transparent;
-	margin-left: 2px;
+	margin-left: 0;
 }
 
 .gui-session-row:hover {
@@ -1070,9 +1070,9 @@
 	 * would truncate its title at a different x. Tabular digits keep the
 	 * right edge steady between values. */
 	flex-shrink: 0;
-	min-width: 3.4em;
+	min-width: 2.5em;
 	text-align: right;
-	font-size: var(--ui-font-size-sm);
+	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-faint);
 	font-variant-numeric: tabular-nums;
 }

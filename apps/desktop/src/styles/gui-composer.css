@@ -343,15 +343,24 @@
 }
 
 /* Inner card: the EDGE belongs to the shared liquid-glass material, which draws
- * it as inset shadows that fade through the corner arcs. A real `border` here
- * painted a second, hard 1px ring 1px inside the frame's own outline — and
- * because a border sits outside the padding box, the frost layer (inset: 0)
- * stopped short of it, exposing that ring as a rectangle around the card. */
+ * it as inset shadows that fade through the corner arcs. Drop the outer
+ * 0 ±0.5px hairline shadow inside the shell because `0 0.5px` / `0 -0.5px`
+ * without blur extends slightly outside the rounded corners as a faint
+ * rectangular edge, and keep the outer drop shadow on .gui-composer-shell. */
 .gui-composer-shell > .gui-composer-frame {
 	border: none;
 	border-radius: var(--radius-xl);
 	outline: none;
 	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+	--glass-pane-hairline: transparent;
+	--glass-pane-shadow: none;
+}
+
+/* Clip the inner card's own backdrop/glow/frost layers cleanly to its rounded
+ * corners so neither SpotlightCard's glow nor any child box paints a square
+ * corner outside --radius-xl. */
+.gui-composer-shell > .gui-composer-frame.gui-composer-spotlight {
+	overflow: hidden;
 }
 
 [data-theme="light"] .gui-composer-shell > .gui-composer-frame,
