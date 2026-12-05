@@ -12,7 +12,7 @@
  * `.gui-agent-info-head > .gui-agent-avatar`.
  */
 
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import {
 	type BotManagePage,
 	BotManagePages,
@@ -38,7 +38,6 @@ import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { ComputerWindow } from "./ComputerWindow";
-import { SegmentedTabs } from "./SegmentedTabs";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
@@ -490,15 +489,23 @@ export function BotManagePane({
 					 * back up. The identity head is NOT repeated here: it sticks
 					 * above this band as the panel's own header. */}
 					<div className="gui-bot-manage-tabs">
-						<SegmentedTabs
-							tabs={TABS.map(tab => ({
-								id: tab.id,
-								label: t(tab.labelKey),
-								...(tab.id === "library" && memoryFileCount > 0 ? { badge: memoryFileCount } : {}),
+						<Segmented<BotTab>
+							value={tab}
+							options={TABS.map(item => ({
+								value: item.id,
+								// A count on the library tab belongs in the tooltip,
+								// not the label: `Segmented` sizes every segment to
+								// its longest label, so embedding a number would let
+								// the count resize the whole strip.
+								label: t(item.labelKey),
+								title:
+									item.id === "library" && memoryFileCount > 0
+										? t("agents.botManageTabLibraryWithCount", { count: memoryFileCount })
+										: t(item.labelKey),
 							}))}
-							active={tab}
 							onChange={setTab}
 							ariaLabel={t("agents.botManageTabs")}
+							className="gui-seg--wide"
 						/>
 					</div>
 

@@ -142,6 +142,7 @@ export const agents = {
 	"agents.botManageTabs": "Bot 面板",
 	"agents.botManageTabDetails": "详情",
 	"agents.botManageTabLibrary": "资料库",
+	"agents.botManageTabLibraryWithCount": "资料库 · {count} 个记忆文件",
 	"agents.botManageTabPermission": "权限",
 	"agents.botManageTabComputer": "电脑操作",
 	"agents.botComputerToggleFailed": "无法切换电脑操作",

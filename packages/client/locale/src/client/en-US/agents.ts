@@ -146,6 +146,7 @@ export const agents = {
 	"agents.botManageTabs": "Bot panel",
 	"agents.botManageTabDetails": "Details",
 	"agents.botManageTabLibrary": "Library",
+	"agents.botManageTabLibraryWithCount": "Library · {count} memory files",
 	"agents.botManageTabPermission": "Permission",
 	"agents.botManageTabComputer": "Computer",
 	"agents.botComputerToggleFailed": "Could not switch computer use",
