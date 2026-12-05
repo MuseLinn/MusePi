@@ -1,0 +1,421 @@
+/* Curated collections above the plugin catalog.
+ *
+ * Same surface language as `.mp-card`: one row of cards, a hero that opens the
+ * page, one sheet for the members. The hero exists because the top of the page
+ * should say WHY these plugins belong together before it lists what can be
+ * installed — a grid of equal cards answers "what is there" but never "where
+ * do I start".
+ */
+
+.mpc-section {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.mpc-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.mpc-title {
+	color: var(--fg);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.mpc-hint {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The hero owns a full row of its own; the rest share the next one. A single
+ * grid for everything let the hero claim one track and left the remaining
+ * cards occupying fractions of a row, which read as a broken layout rather
+ * than as a hierarchy. */
+.mpc-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 10px;
+}
+
+.mpc-card {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	gap: 12px;
+	padding: 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--bg-raised);
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+	transition:
+		border-color 140ms ease-out,
+		background 140ms ease-out,
+		transform 140ms var(--spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.mpc-card:hover {
+	border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
+	background: var(--color-hover);
+	transform: translateY(-1px);
+}
+
+.mpc-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+/* A completed set is a state, not a badge the reader has to decode: the card
+ * keeps a quiet accent rim so a fully installed workflow reads as done. */
+.mpc-card[data-installed="true"] {
+	border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
+}
+
+.mpc-card--hero {
+	grid-column: 1 / -1;
+	align-items: center;
+	gap: 16px;
+	padding: 18px 20px;
+	min-height: 128px;
+	background: color-mix(in oklab, var(--accent) 5%, var(--bg-raised));
+}
+
+/* The artwork is generated from the members' own icons — a collection has no
+ * shipped illustration, and a placeholder image would promise art that does
+ * not exist. Members sit side by side as separate tiles: overlapping discs on
+ * one tinted square merged into a single pale blob at 64px, and the point of
+ * the artwork is that a collection holds several distinct things. */
+.mpc-card-art {
+	position: relative;
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-evenly;
+	gap: 3px;
+	width: 66px;
+	height: 66px;
+	padding: 6px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--accent) 11%, transparent);
+	color: var(--accent);
+}
+
+.mpc-card--hero .mpc-card-art {
+	width: 80px;
+	height: 80px;
+	padding: 8px;
+	border-radius: var(--radius-xl);
+}
+
+.mpc-card-art-icon {
+	display: grid;
+	place-items: center;
+	/* A FIXED square, not a percentage of the container: a percentage tile
+	 * plus its aspect ratio grew past the padded box and the glyphs spilled
+	 * over the tinted square they belong to. */
+	flex: 0 0 auto;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-sm, 6px);
+	background: var(--bg-raised);
+	color: var(--accent);
+	box-shadow: 0 1px 4px color-mix(in oklab, #000 8%, transparent);
+}
+
+.mpc-card--hero .mpc-card-art-icon {
+	width: 26px;
+	height: 26px;
+}
+
+.mpc-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
+	justify-content: center;
+}
+
+.mpc-eyebrow {
+	color: var(--accent);
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.mpc-card-title {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--fg);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.35;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mpc-card--hero .mpc-card-title {
+	font-size: 17px;
+}
+
+.mpc-card-blurb {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	line-height: 1.45;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.mpc-card--hero .mpc-card-blurb {
+	font-size: 12.5px;
+}
+
+.mpc-card-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+	color: var(--fg-faint);
+	font-size: 11px;
+}
+
+.mpc-card-meta-sep {
+	opacity: 0.6;
+}
+
+.mpc-card-state--done {
+	color: var(--accent);
+}
+
+/* ── Member sheet ─────────────────────────────────────────────────────── */
+.mpc-sheet-layer {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-modal);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background: color-mix(in oklab, var(--bg) 55%, transparent);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.mpc-sheet {
+	display: flex;
+	flex-direction: column;
+	width: min(520px, 100%);
+	max-height: min(560px, 100%);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2xl);
+	background: var(--bg-raised);
+	box-shadow: 0 24px 60px color-mix(in oklab, #000 32%, transparent);
+	overflow: hidden;
+}
+
+.mpc-sheet-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 16px 16px 12px;
+	border-bottom: 1px solid var(--border);
+}
+
+.mpc-sheet-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+	flex: 1;
+}
+
+.mpc-sheet-title {
+	margin: 0;
+	color: var(--fg);
+	font-size: 17px;
+	font-weight: 650;
+	line-height: 1.3;
+}
+
+.mpc-sheet-blurb {
+	margin: 0;
+	color: var(--fg-muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.mpc-sheet-close {
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.mpc-sheet-close:hover {
+	background: var(--color-hover);
+	color: var(--fg);
+}
+
+.mpc-sheet-list {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 6px;
+	list-style: none;
+	overflow-y: auto;
+}
+
+.mpc-sheet-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px;
+	border-radius: var(--radius-lg);
+}
+
+.mpc-sheet-row:hover {
+	background: var(--color-hover);
+}
+
+.mpc-sheet-open {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.mpc-sheet-icon {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--accent) 10%, transparent);
+	color: var(--accent);
+}
+
+.mpc-sheet-text {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.mpc-sheet-name {
+	color: var(--fg);
+	font-size: 12.5px;
+	font-weight: 550;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mpc-sheet-desc {
+	color: var(--fg-muted);
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mpc-sheet-installed {
+	flex: 0 0 auto;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+	color: var(--accent);
+	font-size: 11px;
+}
+
+.mpc-sheet-install {
+	flex: 0 0 auto;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border));
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--accent);
+	font: inherit;
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.mpc-sheet-install:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+.mpc-sheet-install:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.mpc-sheet-foot {
+	display: flex;
+	justify-content: flex-end;
+	padding: 10px 16px;
+	border-top: 1px solid var(--border);
+}
+
+.mpc-sheet-install-all {
+	padding: 6px 14px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: var(--accent);
+	color: var(--accent-fg);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.mpc-sheet-install-all:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+@media (max-width: 720px) {
+	.mpc-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.mpc-card--hero {
+		grid-column: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mpc-card,
+	.mpc-card:hover {
+		transform: none;
+		transition: none;
+	}
+}

@@ -9,7 +9,12 @@
  * chrome.
  */
 
-export type { MarketplaceCardAction, MarketplaceCardEntry } from "@musepi/client-ui-plugin-market/client";
+export type {
+	MarketplaceCardAction,
+	MarketplaceCardEntry,
+	MarketplaceCollection,
+	ResolvedCollection,
+} from "@musepi/client-ui-plugin-market/client";
 /** Marketplace plugin store (GUI ↔ guest-client shared). The Marketplace
  *  panel itself stays in-app (it binds to SessionClient); the market
  *  surfaces live in `@musepi/client-ui-plugin-market`. */
@@ -19,6 +24,7 @@ export {
 	MarketplaceCard,
 	MarketplaceGrid,
 	resolveCardIcon,
+	resolveCollections,
 	saveMarketplaceDetailPreference,
 } from "@musepi/client-ui-plugin-market/client";
 export { attachScrollShadow, useDeepScrollShadow, useScrollShadow } from "@musepi/client-ui-primitives/client";

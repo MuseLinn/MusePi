@@ -506,9 +506,25 @@
 	 * the collection view's create bar. */
 	height: 100%;
 	min-height: 0;
-	padding: 12px 16px 16px;
+	/* NO side padding: this shell wraps BOTH the board home (which owns a
+	 * shared page header) and the canvases. Padding it here put the board's
+	 * title 16px right of and 12px below every other destination's title,
+	 * because the header already paints the page inset. The canvases carry
+	 * their own inset below instead. */
+	padding: 0;
 	gap: 12px;
 	box-sizing: border-box;
+}
+
+/* A canvas view (a board's own surface) is not a page with a header — it
+ * needs its own breathing room around the cards. The canvas rule below owns
+ * that inset; this wrapper only stacks header + canvas. */
+.gui-board-canvas-wrap {
+	padding: 12px 16px 16px;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
 }
 
 .gui-board-head {
@@ -565,6 +581,10 @@
 	position: relative;
 	flex: 1;
 	min-height: 0;
+	/* The canvas view's own inset. `.gui-board` no longer pads its children
+	 * (a header-bearing page owns its inset), so the canvas carries the
+	 * breathing room the shell used to give it. */
+	padding: 12px 16px 16px;
 	/* Chroma-grid pointer coordinate (board view writes --cg-x/--cg-y). */
 	--cg-x: 50%;
 	--cg-y: 50%;
@@ -2056,7 +2076,9 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 .gui-board-home {
 	display: flex;
 	flex-direction: column;
-	padding: 20px 24px;
+	/* No side padding: the shared page header owns the page inset (see
+	 * `--gui-page-inset`), and the grid below reads it. */
+	padding: 0 0 var(--gui-page-inset);
 	overflow-y: auto;
 	/* Fill the board view so the create bar can stick to the bottom. */
 	flex: 1;
@@ -2068,6 +2090,7 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 }
 .gui-board-home-grid {
 	margin-bottom: 14px;
+	padding: 0 var(--gui-page-inset);
 }
 
 .gui-board-home-head {
@@ -2212,7 +2235,10 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	bottom: 14px;
 	display: flex;
 	gap: 8px;
-	width: min(760px, 100%);
+	/* Never wider than the page's own content column: with the page root's side
+	 * padding gone (see `.gui-board-home`), a full-width window would otherwise
+	 * let the create bar touch the card edges while the grid above it was inset. */
+	width: min(760px, calc(100% - var(--gui-page-inset) * 2));
 	margin: auto auto 0;
 	flex-shrink: 0;
 	padding: 8px;

@@ -220,6 +220,7 @@ import { sfxFor } from "./lib/sfx";
 import { eventMatches } from "./lib/shortcut-registry";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
+import { dockedPane } from "./lib/sidebar-surface";
 import {
 	BROWSER_HOST_SLOT,
 	CAPABILITY_CENTER_SLOT,
@@ -1167,15 +1168,7 @@ function AppInner(): ReactNode {
 			const anchor = _anchor ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
 			const keeper =
 				anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
-			const panelId = keeper?.dataset.dockedPanel;
-			const surface =
-				panelId === "scheduled"
-					? keeper?.querySelector<HTMLElement>(".gui-scheduled-slot")
-					: panelId === "capability"
-						? keeper?.querySelector<HTMLElement>(".gui-capability-slot")
-						: keeper?.querySelector<HTMLElement>(
-								".gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot)",
-							);
+			const surface = dockedPane(keeper, keeper?.dataset.dockedPanel);
 			morphSurfaceClip(
 				surface ?? null,
 				anchor,

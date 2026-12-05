@@ -3,7 +3,9 @@ import { SearchField, useScrollShadow } from "@musepi/client-ui-primitives/clien
 import { PackageOpen, RefreshCw, SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type MarketplaceCollection as MarketCollection, resolveCollections } from "./collections";
 import { MarketplaceCard } from "./MarketplaceCard";
+import { MarketplaceCollections } from "./MarketplaceCollections";
 import { loadMarketplaceViewPreferences, saveMarketplaceViewPreferences } from "./marketplace-preferences";
 import type { MarketplaceCardAction, MarketplaceCardEntry, MarketplaceSource } from "./types";
 import "./marketplace.css";
@@ -41,6 +43,8 @@ export interface MarketplaceGridProps {
 	 *  count so the host can confirm it. Without it the grid calls
 	 *  `marketplace.upgrade` directly. */
 	onUpgradeAll?(count: number): Promise<void> | void;
+	/** Curated sets shown above the catalog; resolved against what loaded. */
+	collections?: readonly MarketCollection[];
 	/** Optional placeholder when no client is wired (testing/storybook). */
 	loading?: boolean;
 }
@@ -80,6 +84,7 @@ export function MarketplaceGrid({
 	onAction,
 	onUpgradeAll,
 	loading,
+	collections,
 }: MarketplaceGridProps): ReactNode {
 	const [entries, setEntries] = useState<readonly MarketplaceCardEntry[]>(initialEntries ?? []);
 	const [fetchError, setFetchError] = useState<string | null>(null);
@@ -351,9 +356,17 @@ export function MarketplaceGrid({
 	const showSegments = client != null;
 	const showCatalogControls = segment !== "sources";
 	const sourcesLoading = sources === null && sourcesError === null;
+	const resolvedCollections = useMemo(() => resolveCollections(collections ?? [], entries), [collections, entries]);
 
 	return (
 		<div ref={shellRef} className="mp-grid-shell" aria-busy={showLoading ? "true" : "false"}>
+			{resolvedCollections.length > 0 && segment !== "sources" && !hasFilter ? (
+				<MarketplaceCollections
+					collections={resolvedCollections}
+					onAction={onAction}
+					onOpenEntry={entry => onAction?.({ kind: "open", entry })}
+				/>
+			) : null}
 			{/* The row is layout, not a surface. `gui-liquid-glass` carries the whole
 			 * material — tint, lit bands, hairlines, inner spill and lift — so
 			 * applying it here made the search field, the buttons and the empty

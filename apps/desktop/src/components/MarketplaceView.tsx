@@ -6,6 +6,7 @@ import {
 	t,
 } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { MARKETPLACE_COLLECTIONS } from "../lib/marketplace-collections";
 import { useConfirm } from "../lib/prompt-dialog";
 import type { RpcClient } from "../lib/rpc";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
@@ -177,7 +178,12 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	return (
 		<div className="gui-ext-marketplace">
-			<MarketplaceGrid client={client} onAction={handleAction} onUpgradeAll={handleUpgradeAll} />
+			<MarketplaceGrid
+				client={client}
+				collections={MARKETPLACE_COLLECTIONS}
+				onAction={handleAction}
+				onUpgradeAll={handleUpgradeAll}
+			/>
 			<MarketplaceDetailDialog
 				open={detail !== null}
 				entry={shownDetail}

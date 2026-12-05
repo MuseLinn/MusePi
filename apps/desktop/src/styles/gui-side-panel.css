@@ -243,8 +243,20 @@ html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side {
 	transition: none !important;
 }
 
+/* ── The fold's shared element ───────────────────────────────────────────
+ * The browser sizes `::view-transition-group` from the NEW state by default.
+ * A fold's new state is a zero-width pane, so the group collapsed to a 2×2 box
+ * in the window's top-left corner and the old snapshot was squeezed into it:
+ * the panel shrank toward nothing at the wrong place instead of into the
+ * button. Pinning the group to the rect the morph was measured against (set by
+ * `morphSurfaceClip`) keeps the snapshot at its real size, so the clip inset is
+ * the only thing that animates. */
 ::view-transition-group(gui-sidebar-surface) {
 	animation: none;
+	top: var(--gui-vt-surface-top, auto);
+	left: var(--gui-vt-surface-left, auto);
+	width: var(--gui-vt-surface-w, auto);
+	height: var(--gui-vt-surface-h, auto);
 }
 
 html.gui-vt-clip-from-anchor::view-transition-new(gui-sidebar-surface) {
@@ -1047,8 +1059,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* Search narrows the list; it is not an action, so it sits on the panel's own
- * inset and takes the control height rather than a row's. */
-.gui-side-panel-search {
+ * inset and takes the control height rather than a row's.
+ *
+ * SCOPED to a DIRECT child of the pane. The bot lane drops the field straight
+ * into the pane (there is no primary action above it), and it needs the pane's
+ * inset as a margin. The task and capability panels put the same field INSIDE
+ * `.gui-side-panel-head > .gui-side-panel-tools`, which already carries that
+ * inset as padding — applying the margin there as well inset it twice, so the
+ * search box sat ~10px right of, and 6px above, the primary action it belongs
+ * to. One ownership rule: the head owns the inset for its children. */
+.gui-pane-side > .gui-side-panel-search {
 	display: flex;
 	align-items: center;
 	gap: 6px;

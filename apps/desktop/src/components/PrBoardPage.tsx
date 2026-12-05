@@ -112,7 +112,7 @@ export function PrBoardPage({ rpc, onBack }: { rpc: RpcClient | null; onBack(): 
 					) : undefined
 				}
 			/>
-			<div className="gui-prboard-body min-h-0 flex-1 px-4 pb-4">
+			<div className="gui-prboard-body min-h-0 flex-1">
 				{rpc && cwd ? (
 					<PrCenter rpc={rpc} cwd={cwd} />
 				) : (

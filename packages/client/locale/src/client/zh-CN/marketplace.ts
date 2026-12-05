@@ -10,6 +10,16 @@ export const marketplace = {
 	"marketplace.upgradeToVersion": "升级到 v{version}",
 	"marketplace.replaceConfirm":
 		"{name} 现在改为从 “{source}” 读取，与已装副本不是同一来源。要从那里重新安装 v{version} 吗？",
+	"marketplace.collections": "合集",
+	"marketplace.collectionsHint": "一组放在一起才成立的插件：装齐了才是那条完整的工作流。",
+	"marketplace.collectionEyebrow": "合集",
+	"marketplace.collectionMembers": "{count} 个插件",
+	"marketplace.collectionInstalled": "已装 {count}/{total}",
+	"marketplace.collectionInstallAll": "全部安装",
+	"marketplace.collectionInstalling": "正在安装…",
+	"marketplace.collectionOpen": "查看合集",
+	"marketplace.collectionMemberMissing": "未收录",
+	"marketplace.featured": "精选",
 } as const;
 
 /** Key union for the marketplace domain (source of truth). */

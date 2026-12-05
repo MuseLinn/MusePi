@@ -389,6 +389,13 @@
 }
 
 .gui-taskcenter-tab {
+	/* Icon and label on ONE line. Without an explicit row the button's two
+	 * children stacked (a 16px glyph above the word), which at `padding: 5px
+	 * 12px` rendered as a tall circle instead of the chip every other
+	 * destination's segmented control draws. */
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	padding: 5px 12px;
 	border: 1px solid var(--border);
 	border-radius: 999px;
@@ -396,6 +403,8 @@
 	color: var(--color-text-muted);
 	font-size: 12.5px;
 	font-family: inherit;
+	line-height: 18px;
+	white-space: nowrap;
 	cursor: pointer;
 	transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
@@ -412,6 +421,10 @@
 	flex: 1;
 	min-height: 0;
 	overflow: hidden;
+	/* The page inset belongs to the header and to every region under it, so
+	 * the body starts on the same line as the title instead of 20px left of
+	 * anything else on the page. */
+	padding: 0 var(--gui-page-inset);
 }
 
 .gui-taskcal {

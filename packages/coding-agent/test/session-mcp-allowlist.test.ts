@@ -170,3 +170,73 @@ describe("M4 P1 per-session MCP connector allowlist", () => {
 		expect(session.getSelectedMCPToolNames()).toEqual([]);
 	});
 });
+
+/**
+ * `tools.disabled` and MCP tools.
+ *
+ * Builtins consult the per-tool denylist in `tools/index.ts` and extension
+ * tools in `registered-tool-gate.ts`; a connector tool used to reach the slate
+ * without ever reading it. That made the denylist — the mechanism a preset is
+ * built from — unable to turn a connector tool off, so a minimal preset still
+ * shipped every connected server's tools.
+ */
+describe("tools.disabled reaches MCP tools", () => {
+	const sessions: AgentSession[] = [];
+
+	afterEach(async () => {
+		for (const session of sessions.splice(0)) {
+			await session.dispose();
+		}
+		vi.restoreAllMocks();
+	});
+
+	function newSession(settings: Record<string, unknown> = {}): AgentSession {
+		const readTool = createBasicTool("read", "Read");
+		const agent = new Agent({
+			getApiKey: () => "test-key",
+			initialState: { model: createModel(), systemPrompt: ["initial"], tools: [readTool], messages: [] },
+			convertToLlm,
+		});
+		const session = new AgentSession({
+			agent,
+			sessionManager: SessionManager.inMemory(),
+			settings: Settings.isolated({ "compaction.enabled": false, ...settings }),
+			modelRegistry: { getApiKey: async () => "test-key" } as never,
+			toolRegistry: new Map([[readTool.name, readTool]]),
+			builtInToolNames: ["read"],
+			ensureWriteRegistered: async () => false,
+			rebuildSystemPrompt: async toolNames => ({ systemPrompt: [`tools:${toolNames.join(",")}`] }),
+		});
+		sessions.push(session);
+		return session;
+	}
+
+	const MCP_TOOLS = [createMcpCustomTool("mcp__alpha_search", "alpha", "search")];
+
+	it("a denied MCP tool stays registered but never reaches the slate", async () => {
+		const session = newSession({ "tools.disabled": ["mcp__alpha_search"] });
+		await session.refreshMCPTools(MCP_TOOLS);
+		// Failure mode: the preset disables the tool on paper while the model
+		// still gets it — a restricted preset that is not actually restricted.
+		expect(session.getSelectedMCPToolNames()).toEqual([]);
+		expect(session.getActiveToolNames()).not.toContain("mcp__alpha_search");
+		// Registered, so clearing the denylist re-exposes it without a reconnect.
+		expect(session.getToolByName("mcp__alpha_search")).toBeDefined();
+	});
+
+	it("a denylisted MCP tool does not return on the next refresh", async () => {
+		const session = newSession({ "tools.disabled": ["mcp__alpha_search"] });
+		await session.refreshMCPTools(MCP_TOOLS);
+		await session.refreshMCPTools([...MCP_TOOLS, createMcpCustomTool("mcp__beta_run", "beta", "run")]);
+		expect(session.getSelectedMCPToolNames()).toEqual(["mcp__beta_run"]);
+	});
+
+	it("the denylist and the connector allowlist compose", async () => {
+		const session = newSession({ "tools.disabled": ["mcp__beta_run"] });
+		await session.refreshMCPTools([...MCP_TOOLS, createMcpCustomTool("mcp__beta_run", "beta", "run")]);
+		await session.setMCPServerAllowlist(["alpha", "beta"]);
+		// Both gates apply: alpha passes both, beta is allowed by the server
+		// list but denied by the tool list.
+		expect(session.getSelectedMCPToolNames()).toEqual(["mcp__alpha_search"]);
+	});
+});

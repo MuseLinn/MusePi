@@ -1300,6 +1300,13 @@
 :root {
 	--cap-card-min: 220px;
 	--cap-card-gap: 12px;
+	/* First-class page geometry. One inset for the title row AND everything
+	 * under it, so a destination's title, its body and the next destination's
+	 * title all start on the same vertical line. A page root adds no side
+	 * padding of its own; it reads these. */
+	--gui-page-inset: 20px;
+	--gui-page-top: 16px;
+	--gui-page-head-bottom: 10px;
 }
 
 .gui-cap-grid,
@@ -4960,7 +4967,7 @@
  * 叠加了三层缩进（页头 18 + tab 槽 34 + 本行 20 = 72px），比正文右移
  * 50px，读起来像悬在中间：tab 是整页的分段，必须与下面的列表左缘对齐。 */
 .gui-capability-page .gui-workspace-header {
-	padding: 14px 20px 8px;
+	padding: var(--gui-page-top) var(--gui-page-inset) var(--gui-page-head-bottom);
 }
 
 /* 2026-11-08: 技能 / 插件 / 插件市场 三个目的地入口已搬到 rail 的二级左栏
@@ -4973,7 +4980,7 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	padding: 4px 20px 10px;
+	padding: 4px var(--gui-page-inset) 10px;
 	border-bottom: 1px solid var(--border);
 	flex-shrink: 0;
 }
@@ -5002,7 +5009,7 @@
 }
 
 .gui-capability-body {
-	--cap-body-pad: 14px;
+	--cap-body-pad: var(--gui-page-head-bottom);
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
@@ -5010,7 +5017,7 @@
 	 * is now an inset glass card. Keep the padding box as the clip so a wide
 	 * child can never turn into a horizontal scrollbar. */
 	overflow-x: hidden;
-	padding: var(--cap-body-pad) 20px 20px;
+	padding: var(--cap-body-pad) var(--gui-page-inset) var(--gui-page-inset);
 }
 
 /* 吸顶行的包含块是 pane（从内容边开始），无法自动盖住滚动体的上缘内边距；
@@ -6898,13 +6905,22 @@ button.traj-error-note:hover {
 	white-space: nowrap;
 }
 
-/* First-class workspace pages share one quiet, consistent title skeleton. */
+/* First-class workspace pages share one quiet, consistent title skeleton.
+ *
+ * ONE owner for the page inset. The header paints the page's own left/right
+ * gutter, so a page root must not add a second one around it — that is how the
+ * same title ended up at 18px in one destination, 20px in another, 24px in the
+ * board and 38px in the task center (page padding + header padding), and why
+ * the title rows did not line up with each other or with their own content.
+ * Page roots therefore use `padding: 0` horizontally and their body regions use
+ * the same token. Protocol: <page root> has no side padding; the header and
+ * every body region below it start on `--gui-page-inset`. */
 .gui-workspace-header {
 	display: flex;
 	flex-direction: column;
 	flex-shrink: 0;
 	gap: 10px;
-	padding: 14px 18px 10px;
+	padding: var(--gui-page-top) var(--gui-page-inset) var(--gui-page-head-bottom);
 }
 
 .gui-workspace-header-main {
@@ -6969,10 +6985,16 @@ button.traj-error-note:hover {
 	flex: 0 0 auto;
 }
 
+/* The tab row lives under the title, so it starts on the TITLE BLOCK's left
+ * edge, not on the back button's. The back button is 26px and the main row's
+ * gap is 10px, but the button also carries a 1px border and sits on its own
+ * baseline offset — guessing `26 + 10` landed 2px left of the copy block it
+ * was meant to line up with. The indent is declared once, next to the back
+ * button it depends on, so the tab row follows it instead of re-deriving it. */
 .gui-workspace-header-tabs {
 	display: flex;
 	min-width: 0;
-	padding-left: 34px;
+	margin-left: calc(26px + 2px + 10px);
 }
 
 /* PR/issue workspace: list and reading pane share the available width. */
@@ -7402,6 +7424,9 @@ button.traj-error-note:hover {
 .gui-prboard-body {
 	width: 100%;
 	container-type: inline-size;
+	/* The header owns the page inset; the body matches it instead of adding the
+	 * old `px-4` on top of a header that was already inset. */
+	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
 }
 
 /* 无工作区时的引导空态（曾经挂着一个永远的「加载中…」——这里没有任何

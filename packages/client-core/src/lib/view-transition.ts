@@ -198,10 +198,51 @@ interface ActiveClipMorph {
 	id: number;
 	viewTransitionName: string;
 	anchorClip: string;
+	/** The surface rectangle published for this morph, restored with it. */
+	surfaceBox: { top: string; left: string; width: string; height: string };
 }
 
 const activeClipMorphs = new WeakMap<HTMLElement, ActiveClipMorph>();
 let clipMorphSequence = 0;
+
+/** The named surface's border box, published as the transition's coordinate space.
+ *
+ *  A fold changes the surface's box to nothing (`width: 0`), and the browser
+ *  sizes `::view-transition-group` from the NEW state unless told otherwise.
+ *  The group then collapses to a 2×2 box in the window's top-left corner and
+ *  the old snapshot is squeezed into it — the panel visibly "disappears" and
+ *  the clip lands somewhere else entirely. Pinning the group to the box the
+ *  morph is measured against (the folded-away rect when folding, the expanded
+ *  rect when unfolding) keeps the snapshot at its real size, so the inset is
+ *  the only thing that moves. */
+function publishSurfaceBox(root: HTMLElement, surface: HTMLElement): void {
+	const rect = surface.getBoundingClientRect();
+	root.style.setProperty("--gui-vt-surface-top", `${Math.round(rect.top)}px`);
+	root.style.setProperty("--gui-vt-surface-left", `${Math.round(rect.left)}px`);
+	root.style.setProperty("--gui-vt-surface-w", `${Math.round(rect.width)}px`);
+	root.style.setProperty("--gui-vt-surface-h", `${Math.round(rect.height)}px`);
+}
+
+function readSurfaceBox(root: HTMLElement): ActiveClipMorph["surfaceBox"] {
+	return {
+		top: root.style.getPropertyValue("--gui-vt-surface-top"),
+		left: root.style.getPropertyValue("--gui-vt-surface-left"),
+		width: root.style.getPropertyValue("--gui-vt-surface-w"),
+		height: root.style.getPropertyValue("--gui-vt-surface-h"),
+	};
+}
+
+function restoreSurfaceBox(root: HTMLElement, box: ActiveClipMorph["surfaceBox"]): void {
+	for (const [name, value] of [
+		["--gui-vt-surface-top", box.top],
+		["--gui-vt-surface-left", box.left],
+		["--gui-vt-surface-w", box.width],
+		["--gui-vt-surface-h", box.height],
+	] as const) {
+		if (value) root.style.setProperty(name, value);
+		else root.style.removeProperty(name);
+	}
+}
 
 /** Clip one named surface from or back to its persistent trigger rectangle. */
 export function morphSurfaceClip(
@@ -224,6 +265,7 @@ export function morphSurfaceClip(
 		id: ++clipMorphSequence,
 		viewTransitionName: previous?.viewTransitionName ?? surfaceElement.style.viewTransitionName,
 		anchorClip: previous?.anchorClip ?? root.style.getPropertyValue("--gui-vt-anchor-clip"),
+		surfaceBox: previous?.surfaceBox ?? readSurfaceBox(root),
 	};
 	activeClipMorphs.set(surfaceElement, active);
 	const anchorRect = anchorElement.getBoundingClientRect();
@@ -233,14 +275,20 @@ export function morphSurfaceClip(
 		if (rect.width === 0 || rect.height === 0) return;
 		root.style.setProperty("--gui-vt-anchor-clip", clipPathForAnchor(anchorRect, rect, radius));
 	};
-	if (options.direction === "to-anchor") publishClip();
+	if (options.direction === "to-anchor") {
+		publishClip();
+		publishSurfaceBox(root, surfaceElement);
+	}
 	surfaceElement.style.viewTransitionName = name;
 	const directionClass = `gui-vt-clip-${options.direction}`;
 	const transition = beginTransition(
 		doc,
 		() => {
 			update();
-			if (options.direction === "from-anchor") publishClip();
+			if (options.direction === "from-anchor") {
+				publishClip();
+				publishSurfaceBox(root, surfaceElement);
+			}
 		},
 		[...transitionClasses(options, true), directionClass],
 		options.onFinished,
@@ -250,6 +298,7 @@ export function morphSurfaceClip(
 		surfaceElement.style.viewTransitionName = active.viewTransitionName;
 		if (active.anchorClip) root.style.setProperty("--gui-vt-anchor-clip", active.anchorClip);
 		else root.style.removeProperty("--gui-vt-anchor-clip");
+		restoreSurfaceBox(root, active.surfaceBox);
 		activeClipMorphs.delete(surfaceElement);
 	});
 }

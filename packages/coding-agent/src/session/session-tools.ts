@@ -1746,7 +1746,7 @@ export class SessionTools {
 		// Extension-owned MCP tools retain their prior selection while both sets
 		// share one registry.
 		const retainedActiveExtensionToolNames = previousActiveMcpToolNames.filter(
-			name => this.#extensionMcpTools.has(name) && this.#toolRegistry.has(name),
+			name => this.#extensionMcpTools.has(name) && this.#toolRegistry.has(name) && !this.#mcpToolDenied(name),
 		);
 		const nextActive = [
 			...new Set([
@@ -1771,17 +1771,36 @@ export class SessionTools {
 	}
 
 	/**
+	 * Whether this MCP tool name is denied by the session's own settings.
+	 *
+	 * MCP tools were the one family that reached the slate without ever reading
+	 * `tools.disabled`: builtins check it in `tools/index.ts` and extension
+	 * tools in `registered-tool-gate.ts`, but a connector tool was filtered only
+	 * by the per-session server allowlist. That made `tools.disabled` — the
+	 * mechanism a preset is built from — unable to turn a connector tool off, so
+	 * a minimal preset still shipped every connected server's tools. Same list,
+	 * same meaning as the other two gates.
+	 */
+	#mcpToolDenied(name: string): boolean {
+		const disabled = this.#host.settings.get("tools.disabled");
+		return Array.isArray(disabled) && (disabled as string[]).includes(name);
+	}
+
+	/**
 	 * M4 P1:白名单过滤后的 manager 工具名。`undefined` = 未配置,维持存量
 	 * 「连接即启用」;已配置时仅名单内 server 的工具通过,来源 server 未知
 	 * (映射缺失)的一律不放行——安全边界宁可误杀不可漏放。
 	 */
 	#activeManagerToolNames(): string[] {
-		if (this.#mcpServerAllowlist === undefined) return [...this.#mcpManagerToolNames];
 		const allowlist = this.#mcpServerAllowlist;
-		return [...this.#mcpManagerToolNames].filter(name => {
-			const server = this.#mcpManagerToolServers.get(name);
-			return server !== undefined && allowlist.has(server);
-		});
+		const allowlisted =
+			allowlist === undefined
+				? [...this.#mcpManagerToolNames]
+				: [...this.#mcpManagerToolNames].filter(name => {
+						const server = this.#mcpManagerToolServers.get(name);
+						return server !== undefined && allowlist.has(server);
+					});
+		return allowlisted.filter(name => !this.#mcpToolDenied(name));
 	}
 
 	/**
@@ -1798,7 +1817,7 @@ export class SessionTools {
 		this.#mcpServerAllowlist = servers === null ? undefined : new Set(servers);
 		if (this.#host.isDisposed()) return;
 		const retainedActiveExtensionToolNames = this.getEnabledToolNames().filter(
-			name => this.#extensionMcpTools.has(name) && this.#toolRegistry.has(name),
+			name => this.#extensionMcpTools.has(name) && this.#toolRegistry.has(name) && !this.#mcpToolDenied(name),
 		);
 		const nextActive = [
 			...new Set([

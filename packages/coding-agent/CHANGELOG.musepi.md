@@ -4,12 +4,23 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **插件市场有了「合集」：一组要装齐才成立的插件，可以一次看完再一次装齐**：市场顶部按策展顺序排出若干合集（如「从研究到成果」= 调研 + 文档 + 演示），第一组是整宽主卡，其余并排；点开是一张紧凑弹窗，列出这组里每个插件、它的说明、是否已装，以及一个「全部安装」。合集是独立于插件的一条策展记录，只持有成员名字，所以重排策展不必改任何插件的清单；成员少于两个、没有标题、或成员在本机源里根本不存在的合集整条不显示——宁可不展示，也不承诺一个装不上的东西。全部安装走的是与单个卡片完全相同的安装路径，不绕过确认。
+  - EN: The plugin market gained collections: a set of plugins that only works once it is complete, reviewable and installable in one go. The top of the market lays curated sets in order (e.g. research-to-deliverable = research + docs + deck), the first as a full-width hero and the rest in a row; opening one shows a compact sheet with each member, its description, whether it is installed, and an Install all. A collection is its own curated record holding only member names, so reshuffling curation never touches a plugin manifest; a set with fewer than two members, no title, or members absent from the configured sources is not shown at all — better no promise than an uninstallable one. Install all routes through the same per-plugin path as a card and bypasses no confirmation.
+
 ### 改进
+
+- **插件市场的顶部现在先讲「从哪开始」，再列清单**：市场页此前只有一条搜索栏和一整片等价的插件卡，看得见有什么、看不出该从哪入手。现在目录上方先给出按用途组织的一组组插件与一句说明，点开能看到这组要到齐哪几件、还差哪几件；搜索或筛选时才收起这一层，让结果占满整页。
+  - EN: The plugin market now says where to start before it lists what exists. The page used to be one search bar over a wall of equal cards: you could see what there was, never where to begin. Sets organized by purpose and their one-line explanation now sit above the catalog, and opening one shows which pieces the set needs and which are still missing; searching or filtering folds that layer away so the results own the page.
 
 - **输入框上方的审批卡与密钥卡现在和问答卡一起排队、折叠**：一个会话可能同时挂着好几张待办卡片，此前它们全部铺开，把对话盖住。现在审批、密钥与问答三类卡片都能折叠成一行标题（标题、位次、箭头、关闭），点标题展开；待处理的卡片默认展开，折叠只由人来决定，正在填的卡片不会自己收起。位次按同类卡片计算（「2 / 3」），只有同类不止一张时才出现。审批卡同时并入问答卡的外观：同一套卡片外壳、标题行与折叠标记，提示音、证据行、备注、「批准 / 本会话内批准 / 拒绝」和脉冲光边都保留；密钥名移到标题行，折叠后仍能看出是哪一项。桌面输入区与侧会话面板都适用。
   - EN: Approval and secret cards above the composer now queue and fold with the ask card. A session can hold several pending cards at once, and they used to sit fully open and cover the transcript. Approval, secret and ask cards all fold to a one-line header (title, position, chevron, close) that expands on click; pending cards start expanded, folding is only the person's choice, and a card being filled in never collapses itself. The position counts within its own kind ("2 / 3") and appears only when that kind has more than one waiting. The approval card also joins the ask card's look: one card shell, header row and fold mark, keeping its sound cue, evidence well, note, Approve / Approve for session / Deny and pulse border. The secret name moves onto the header row so a folded card still says which credential is waiting. Applies to both the desktop composer dock and the side session panel.
 
 ### 修复
+
+- **极简预设现在真的能关掉连接器工具**：内置工具和扩展工具都会检查 `tools.disabled`，唯独通过 MCP 连接进来的工具从来不看这份名单——于是「极简对话」这类预设名义上禁用了工具，模型手上仍然握着每个已连接服务端的全部工具。现在这条路径与其他两类同一份名单、同一个含义，且与按会话的连接器允许名单叠加生效。
+  - EN: A minimal preset can turn connector tools off now. Builtins and extension tools both consult `tools.disabled`, but a tool arriving over MCP never read that list — so a preset like Chat denied its tools on paper while the model still held every connected server's tools. That path now uses the same list with the same meaning as the other two, and composes with the per-session connector allowlist.
 
 - **右侧面板里直接改 bot 的模型、预设和工作目录**：不必再点「bot 设置」弹窗；模型/预设在面板首页就能切换，「跟随默认」会带上当前默认模型名，点工作目录进入同一面板的编辑页。
   - EN: **Edit a bot's model, preset, and folder in the right panel** — no centered settings dialog. Model and preset switch on the home list (Follow the default still names the resolved default); the folder row opens the same panel's editor page.

@@ -73,10 +73,10 @@ describe("composer nested shell and snow overlay", () => {
 		const snow = host.querySelector<HTMLElement>(".gui-composer-snow-canvas");
 		const frost = host.querySelector<HTMLElement>(".gui-composer-frost");
 
-		expect(shell).not.toBeNull();
-		expect(frame).not.toBeNull();
-		expect(snow).not.toBeNull();
-		expect(frost).not.toBeNull();
+		expect(shell !== null).toBe(true);
+		expect(frame !== null).toBe(true);
+		expect(snow !== null).toBe(true);
+		expect(frost !== null).toBe(true);
 
 		expect(getComputedStyle(shell!).paddingTop).toBe("4px");
 		expect(getComputedStyle(shell!).borderRadius).toBe("16px");
@@ -110,9 +110,9 @@ describe("composer nested shell and snow overlay", () => {
 			),
 		);
 
-		expect(host.querySelector(".gui-composer-shell")).not.toBeNull();
-		expect(host.querySelector(".gui-composer-snow-canvas")).toBeNull();
-		expect(host.querySelector(".gui-composer-frost")).toBeNull();
+		expect(host.querySelector(".gui-composer-shell") !== null).toBe(true);
+		expect(host.querySelector(".gui-composer-snow-canvas") === null).toBe(true);
+		expect(host.querySelector(".gui-composer-frost") === null).toBe(true);
 	});
 
 	it("renders shellHeader inside the outer shell above the inner composer frame", async () => {
@@ -140,10 +140,10 @@ describe("composer nested shell and snow overlay", () => {
 		const head = shell?.querySelector(":scope > .gui-composer-shell-head");
 		const frame = shell?.querySelector(":scope > .gui-composer-frame");
 		expect(shell?.getAttribute("data-has-header")).toBe("true");
-		expect(head).not.toBeNull();
-		expect(head?.querySelector(".gui-project-row")).not.toBeNull();
-		expect(frame).not.toBeNull();
-		expect(frame?.querySelector(".gui-composer-shell-head")).toBeNull();
+		expect(head !== null).toBe(true);
+		expect(head?.querySelector(".gui-project-row") !== null).toBe(true);
+		expect(frame !== null).toBe(true);
+		expect(frame?.querySelector(".gui-composer-shell-head") === null).toBe(true);
 	});
 
 	it("does not schedule particle animation frames when gui-motion-off is set", async () => {

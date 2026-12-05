@@ -369,7 +369,10 @@
 	flex-direction: column;
 	height: 100%;
 	min-height: 0;
-	padding: 18px 20px;
+	/* No side padding: the shared page header paints the page inset, and the
+	 * body regions below read the same token. Adding it here too put the task
+	 * center's title 38px in while every other destination sat at 18-24px. */
+	padding: 0 0 var(--gui-page-inset);
 	gap: 14px;
 	overflow-y: auto;
 	overflow-x: hidden;
@@ -427,6 +430,7 @@
 	flex: 1;
 	min-height: 260px;
 	text-align: center;
+	padding: 0 var(--gui-page-inset);
 }
 .gui-scheduled-empty-icon {
 	font-size: 34px;
@@ -616,6 +620,7 @@
 	gap: 12px;
 	flex: 1;
 	min-height: 0;
+	padding: 0 var(--gui-page-inset);
 }
 /* The sidebar panel's surface language lives in gui-side-panel.css — one
  * spec shared by every destination and by plugin-contributed panels. */
@@ -6266,7 +6271,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	padding: 0 16px 12px;
+	padding: 0 var(--gui-page-inset) 12px;
 }
 
 .gui-notification-stat {
@@ -6308,7 +6313,7 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 0 16px 10px;
+	padding: 0 var(--gui-page-inset) 10px;
 }
 
 /* Kind filter chips: the inbox is where a long history piles up, so one kind
@@ -6385,7 +6390,7 @@
 	gap: 12px;
 	flex: 1;
 	min-height: 0;
-	padding: 0 16px;
+	padding: 0 var(--gui-page-inset);
 }
 
 /* With nothing selected the list keeps the same readable column it has beside

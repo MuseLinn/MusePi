@@ -131,20 +131,44 @@ function stylesheetText() {
 	// sitting above the input. Every sheet under that package is appended.
 	const primitiveSheets = readdirSync(join(REPO_ROOT, "packages/client/ui-primitives/src/client"))
 		.filter(file => file.endsWith(".css"))
-		.map(file => join(REPO_ROOT, "packages/client/ui-primitives/src/client", file));
+		.map(file => join(REPO_ROOT, "packages/client/ui-primitives/src/client", file)); // Every shared client package ships its sheets INSIDE the components that use
+	// them (import "./marketplace-collections.css"). The day a scenario renders
+	// one of those components, the bundle carries the component but the page has
+	// no stylesheet for it, and the render is bare markup that still "passes"
+	// whatever it measured. Gathering every sheet under the shared UI packages
+	// removes that whole class of false green.
+	const sharedUiSheets = readdirSync(join(REPO_ROOT, "packages/client"))
+		.filter(name => name.startsWith("ui-"))
+		.flatMap(name => {
+			const dir = join(REPO_ROOT, "packages/client", name, "src/client");
+			if (!existsSync(dir)) return [];
+			return readdirSync(dir)
+				.filter(file => file.endsWith(".css"))
+				.map(file => join(dir, file));
+		});
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup.
 	const petWindow = join(STYLES, "pet-window.css");
+	// Sheets imported by an ENTRY file rather than by gui.css. `gui.css` is not
+	// the only source of desktop styles: the task center's tabs, calendar and
+	// board live in `gui-taskcenter.css`, which `app.tsx` and `main.tsx` import
+	// directly. A scenario that rendered the task center without it measured an
+	// unstyled tab strip (bare text where the shipped app draws pills) and
+	// "passed", which is exactly the failure mode the header of this file warns
+	// about. Entries append their own sheets; this list must follow them.
+	const entrySheets = [join(STYLES, "gui-taskcenter.css")];
 	const extra = [
 		transcript,
 		shellCss,
 		imageStackCss,
 		...primitiveSheets,
+		...sharedUiSheets,
 		dictation,
 		petWindow,
 		mobileCss,
 		foldPostureCss,
+		...entrySheets,
 	]
 		.filter(file => existsSync(file))
 		.map(file => readFileSync(file, "utf8"))
