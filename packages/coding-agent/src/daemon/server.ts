@@ -2730,9 +2730,7 @@ export class DaemonServer {
 				if (p.botId) return this.#host.createSession(p);
 				const cwd = path.resolve(p.cwd ?? this.#host.cwd());
 				const requestedDirs = p.additionalDirectories ?? [];
-				// Caller-supplied roots are strict: a missing path is a request
-				// error. Project roots are defaults, so a directory the user moved
-				// away is skipped instead of blocking every new session.
+				// Caller roots fail loudly; inherited project roots are defaults and skip stale paths.
 				const requested =
 					requestedDirs.length === 0 ? undefined : await resolveWorkspaceDirectories(cwd, requestedDirs);
 				const projectDirs = await this.#services.get<WorkspaceService>("workspaces").safeDirectoriesForRoot(cwd);
@@ -2751,10 +2749,9 @@ export class DaemonServer {
 				return {
 					...created,
 					additionalDirectories: manager.getAdditionalDirectories(),
-					// Project roots are inherited defaults, not caller requests: the
-					// registry already normalizes/dedupes them on write, so their
-					// resolution cannot produce a duplicate worth surfacing. Only
-					// caller-supplied roots report `duplicates`.
+					// The response's `duplicates` covers caller-supplied roots only:
+					// inherited project roots are already normalized and deduped by the
+					// registry on write.
 					duplicates: [...(requested?.duplicates ?? [])],
 				};
 			}
