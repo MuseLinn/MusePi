@@ -5194,9 +5194,16 @@ export class TUI extends Container {
 		}
 		while (lines.length < height) lines.push("");
 
-		this.#extractCursorMarkers(lines);
+		// Place the hardware cursor at the composer caret. Fullscreen overlays hide
+		// it because the modal draws its own caret, but the session view hosts the
+		// real editor: without this the prompt would have no visible insertion
+		// point (and IME candidate windows would have nothing to anchor to).
+		// Extraction strips the markers and reports their positions bottom-most
+		// first, so the first entry is the caret the reader sees.
+		const markers = this.#extractCursorMarkers(lines);
+		const cursorPos = markers[0] ?? null;
 		const prepared = this.#prepareLinesArray(lines.slice(0, height), width);
-		this.#emitSessionAltFrame(prepared, width, height);
+		this.#emitSessionAltFrame(prepared, width, height, cursorPos);
 	}
 
 	/**
@@ -5204,7 +5211,12 @@ export class TUI extends Container {
 	 * overlay emitter's isolation: sync-output brackets, a cursor home and row
 	 * rewrites only — never ED3, an append tail, or any scrollback byte.
 	 */
-	#emitSessionAltFrame(lines: string[], width: number, height: number): void {
+	#emitSessionAltFrame(
+		lines: string[],
+		width: number,
+		height: number,
+		cursorPos: { row: number; col: number } | null,
+	): void {
 		const fitted: string[] = new Array(height);
 		for (let r = 0; r < height; r++) fitted[r] = lines[r] ?? "";
 		const imageTransmits = this.#imageBudget.takeTransmits();
@@ -5229,6 +5241,15 @@ export class TUI extends Container {
 		for (let r = 0; r < height; r++) {
 			if (r > 0) buffer += "\r\n";
 			buffer += this.#lineRewriteSequence(fitted[r], width, r, -1, -1, this.#osc66SpacerGlyphWidth(fitted, r));
+		}
+		// Park the cursor on the caret row after the last row is written. The
+		// marker row is screen-local here (the frame is exactly one screen tall),
+		// so the sequence is a direct absolute move.
+		if (cursorPos) {
+			buffer += `\x1b[${cursorPos.row + 1};${cursorPos.col + 1}H`;
+			buffer += "\x1b[?25h";
+		} else {
+			buffer += "\x1b[?25l";
 		}
 		buffer += this.#paintEndSequence;
 		this.terminal.write(buffer);

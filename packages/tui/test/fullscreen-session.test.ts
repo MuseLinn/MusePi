@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Component, ScrollView, TUI } from "@musepi/pi-tui";
+import { type Component, CURSOR_MARKER, ScrollView, TUI } from "@musepi/pi-tui";
 import { withoutTerminalMultiplexer } from "./helpers/terminal-multiplexer";
 
 withoutTerminalMultiplexer();
@@ -47,6 +47,14 @@ class PinnedTail implements Component {
 	constructor(private readonly label: string) {}
 	render(): string[] {
 		return [this.label];
+	}
+}
+
+/** A composer row carrying the editor's caret marker, like the real editor. */
+class CaretTail implements Component {
+	constructor(private readonly prefix: string) {}
+	render(): string[] {
+		return [`${this.prefix}${CURSOR_MARKER}`];
 	}
 }
 
@@ -243,6 +251,24 @@ describe("pinned composer", () => {
 		await Bun.sleep(20);
 		// 60 content rows scroll inside (rows - 2 pinned) visible rows.
 		expect(tui.getSessionScrollBack()).toBe(60 - (terminal.rows - 2));
+	});
+
+	test("the composer caret gets the hardware cursor, not a hidden one", async () => {
+		const terminal = new RecordingTerminal();
+		const tui = makeTui(terminal);
+		tui.addChild(new TallRoot(20));
+		const caret = new CaretTail("> type here ");
+		tui.addChild(caret);
+		tui.setFullscreenPinnedTail([caret]);
+		tui.setFullscreenSession(true);
+		tui.requestRender(true);
+		await Bun.sleep(20);
+		const bytes = terminal.writes.join("");
+		const frame = bytes.slice(bytes.lastIndexOf("\x1b[H"));
+		// The marker never reaches the wire, and the caret row is addressed with
+		// the cursor made visible for it.
+		expect(frame.includes(CURSOR_MARKER)).toBe(false);
+		expect(frame.includes("\x1b[?25h")).toBe(true);
 	});
 });
 
