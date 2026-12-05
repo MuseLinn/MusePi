@@ -24,9 +24,9 @@ Run `bun run check:docs`. Moving a document out of legacy debt requires valid fr
 
 ## Living docs and the diary ratchet
 
-A current-state doc states behavior in the present tense; a dated decision belongs in one `docs/adr/` file, and a user-visible change belongs in the changelog. `scripts/check-doc-hygiene.ts` freezes each living doc's dated-marker count and `scripts/check-doc-budgets.ts` freezes hot-doc word ceilings; both only fall. Touching a topic means migrating its history to an ADR and lowering the baseline, not appending a dated entry.
+A current-state doc states behavior in the present tense; a dated decision belongs in one `docs/adr/` file; a user-visible change belongs in the changelog. `scripts/check-doc-hygiene.ts` (dated-marker counts) and `scripts/check-doc-budgets.ts` (hot-doc word ceilings) only fall — touching a topic migrates history to an ADR and lowers the baseline, rather than appending a dated entry.
 
-The second consumer of a hand-written surface converges; the third extracts one primitive before a fourth copy. Extraction ships one owner, tokens for every value, a documented API, a contract test, and deletion of the call-site copies. Call-site tests that re-prove the primitive are deleted; a real-browser check proves only the cascade and pixels it measures.
+Second consumer of a hand-written surface → converge; third → extract one primitive before a fourth copy. Extraction ships one owner, tokens for every value, a documented API, a contract test, and deletion of the call-site copies. Call-site tests that re-prove the primitive are deleted; a real-browser check proves only the cascade and pixels it measures.
 
 ## Bilingual pairs
 
