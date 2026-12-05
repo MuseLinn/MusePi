@@ -19,7 +19,7 @@
  * - 检视入口：本目录与 `packages/coding-agent/test/plugins/send-notification.test.ts`。
  */
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
-import type { PluginAPI } from "../../../extensibility/extensions/types";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { DismissNotificationTool } from "./dismiss-tool";
 import { registerNotificationToolPrompts } from "./prompts";
 import { SendNotificationTool } from "./tool";

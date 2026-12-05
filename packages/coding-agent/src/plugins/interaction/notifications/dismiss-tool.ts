@@ -1,8 +1,8 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
-import type { ExtensionUIContext } from "../../../extensibility/extensions/types";
-import type { OutputMeta } from "../../../tools/output-meta";
-import { toolResult } from "../../../tools/tool-result";
+import type { ExtensionUIContext } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import type { OutputMeta } from "@musepi/pi-coding-agent/tools/output-meta";
+import { toolResult } from "@musepi/pi-coding-agent/tools/tool-result";
 
 const dismissSchema = type({
 	key: type("string").describe("the key the note was published with"),

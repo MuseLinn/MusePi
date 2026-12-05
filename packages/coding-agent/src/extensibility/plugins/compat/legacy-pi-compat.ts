@@ -2859,6 +2859,30 @@ export async function loadLegacyPiModule(
  * This replaces a directory-based test ("is it under bundled-plugins/"), which
  * was wrong in kind: shipping location is not the property that decides the
  * cost — what the entry imports is.
+ *
+ * ## 0.8.0 startup regression: the cost is real, "skip the snapshot" is not the fix
+ *
+ * A bundled entry inlines its dependency tree, so the relative specifiers it
+ * still carries (`./module`, `./config`, `./known-module`) name files that do
+ * not exist beside it. Nothing in such an entry points at the host's `src/`.
+ *
+ * Measured on the shipped 0.8.0 bundles: 5.5 MB → ~1.0 M Babel AST nodes →
+ * 1.3 s just to parse, and `collectScopedAstNodes` re-walks every node several
+ * times on top, for **9.1 s per package**. Eight such packages are mounted
+ * serially before the daemon binds, which is the 68 s startup that never
+ * happens in a source checkout.
+ *
+ * The obvious fix — "no host imports, so skip the snapshot" — was tried and is
+ * WRONG: those eight packages fail to load without it. The snapshot is not
+ * only a rewrite mechanism; it is what lets a bundled entry resolve the
+ * inlined specifiers it still carries. So the decision below stays as it was,
+ * and the cost has to be paid somewhere else: at BUILD time (pre-generate the
+ * snapshot the bundle will produce, so startup reads a file instead of
+ * re-deriving it) or by not shipping 5.5 MB single-file bundles of first-party
+ * code at all.
+ *
+ * Recorded here because the reasoning is not obvious from the code, and the
+ * cheap-looking change is a load failure.
  */
 export async function entryNeedsGraphSnapshot(entryPath: string): Promise<boolean> {
 	let source: string;

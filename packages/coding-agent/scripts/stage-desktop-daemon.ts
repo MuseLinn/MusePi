@@ -68,7 +68,25 @@ async function bundleEntry(source: string, destination: string): Promise<void> {
 			// Plain JavaScript dependencies must travel with each staged plugin:
 			// the installed vendor directory has no repository node_modules above
 			// it. Only native/heavy runtimes stay external to the desktop package.
+			//
+			// `@musepi/pi-coding-agent` is external for a different reason, and it
+			// is a startup-cost one (0.8.0 regression): a plugin imports five host
+			// subpaths (`config/settings`, the hook bridge, its scanner, the row
+			// config, the type module), and inlining those dragged the whole host
+			// behind them — the model catalog, 43 theme palettes, protobuf
+			// descriptors, every prompt template. Each plugin became a 5.3 MB
+			// single file, and the daemon's legacy-plugin compat layer then had to
+			// Babel-parse and re-walk ~1 M AST nodes per plugin before it could
+			// bind: 9.1 s each, eight such plugins mounted serially, 68 s to
+			// startup.
+			//
+			// Externalising the host package makes the same plugin 2 KB, and the
+			// host modules it names are already served by the compiled daemon's
+			// `omp-legacy-pi-modules` registry (1519 entries generated from the
+			// package's own `exports`). The compat snapshot then has nothing to
+			// rewrite and costs ~0 ms instead of ~9 s.
 			external: [
+				"@musepi/pi-coding-agent",
 				"@musepi/pi-natives",
 				"@huggingface/transformers",
 				"bun-pty",

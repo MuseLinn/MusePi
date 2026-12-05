@@ -175,6 +175,31 @@ export async function collectBundledPiEntries(): Promise<BundledPiEntry[]> {
 		}
 	}
 
+	// Root-level source modules the desktop's first-party plugins import.
+	//
+	// The catch-all `./*` export is deliberately skipped above, because
+	// expanding it would pull CLI entrypoints (`main`, `cli`, `musepi`) and a
+	// startup splash into every compiled binary. But "skip the catch-all" is not
+	// the same as "no root modules are needed": staging externalises
+	// `@musepi/pi-coding-agent` so a plugin stops inlining the whole host, and a
+	// plugin that imports one of these root modules would then have nowhere to
+	// resolve it at load time.
+	//
+	// The list is exactly what the 69 first-party plugins name — three
+	// specifiers, of which `edit` and `task` already resolve as directories
+	// below. Only `plugin-config` needed adding. Growth here should come from
+	// that measurement, not from widening the pattern.
+	const ROOT_MODULE_SUBPATHS = ["plugin-config"] as const;
+	for (const subpath of ROOT_MODULE_SUBPATHS) {
+		const source = path.join(packageDir, "src", `${subpath}.ts`);
+		if (!(await Bun.file(source).exists())) continue;
+		addEntry(
+			`@musepi/pi-coding-agent/${subpath}`,
+			bindingForSubpath("PiCodingAgent", subpath),
+			`@musepi/pi-coding-agent/${subpath}`,
+		);
+	}
+
 	addEntry(TYPEBOX_MODULE_KEY, "bundledTypeBoxShim", shimSpecifier(TYPEBOX_COMPAT_MODULE));
 	return entries;
 }
