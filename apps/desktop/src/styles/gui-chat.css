@@ -1226,6 +1226,7 @@ html.gui-vt-surface-only::view-transition-new(root),
  * chases the wrap's per-frame layout during the morph and adds a second
  * layout pass per frame — suppress it for the window too. */
 .gui-composer-wrap--morphing textarea,
+.gui-composer-wrap--morphing .gui-composer-shell,
 .gui-composer-wrap--morphing .gui-composer-frame {
 	transition: none !important;
 }
@@ -1243,11 +1244,16 @@ html.gui-vt-surface-only::view-transition-new(root),
 /* Hero mode wraps the frame in a BorderBeam — the beam must flex too, or
  * the frame's flex:1 hangs off a non-flex parent and the composer stays
  * at its content height instead of filling the surface. */
-.gui-composer--focused .gui-border-beam {
+.gui-composer--focused .gui-border-beam,
+.gui-composer--focused .gui-composer-shell {
 	flex: 1;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
+}
+
+.gui-composer--focused .gui-composer-snow-canvas {
+	display: none;
 }
 
 .gui-composer--focused .gui-composer-frame {

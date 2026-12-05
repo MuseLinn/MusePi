@@ -1943,6 +1943,7 @@
  * the same reason — it double-drove the WAAPI morph on the same
  * property, two competing 280ms curves fighting every frame. */
 .gui-welcome-form.gui-morphing textarea,
+.gui-welcome-form.gui-morphing .gui-composer-shell,
 .gui-welcome-form.gui-morphing .gui-welcome-input,
 .gui-welcome-form.gui-morphing {
 	transition: none !important;
@@ -1961,16 +1962,21 @@
 	animation-play-state: paused !important;
 }
 
-.gui-welcome[data-focused] form > .gui-border-beam {
+.gui-welcome[data-focused] form > .gui-border-beam,
+.gui-welcome[data-focused] .gui-composer-shell {
 	flex: 1;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
 }
 
+.gui-welcome[data-focused] .gui-composer-snow-canvas {
+	display: none;
+}
+
 .gui-welcome[data-focused] .gui-welcome-input {
 	flex: 1;
-	min-height: 100%;
+	min-height: 0;
 }
 
 .gui-welcome[data-focused] .gui-welcome-ta-wrap {

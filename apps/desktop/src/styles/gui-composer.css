@@ -181,6 +181,60 @@
 	border-top: none;
 }
 
+/* Nested concentric composer tray: outer shell (--radius-2xl, 4px bezel)
+ * holds the snow cap and wraps .gui-composer-frame (--radius-xl = 16 - 4 = 12px). */
+.gui-composer-shell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 52%, var(--bg-inset));
+	box-shadow:
+		0 8px 24px oklch(0 0 0 / 28%),
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+[data-theme="light"] .gui-composer-shell,
+[data-color-scheme="light"] .gui-composer-shell {
+	border-color: color-mix(in srgb, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--bg-inset) 84%, var(--bg-overlay));
+	box-shadow:
+		0 6px 20px color-mix(in srgb, var(--fg) 7%, transparent),
+		inset 0 1px 0 color-mix(in srgb, var(--bg-raised) 82%, transparent);
+}
+
+.gui-border-beam.gui-border-beam--snow {
+	overflow: visible;
+}
+
+.gui-composer-snow-canvas {
+	position: absolute;
+	left: -1px;
+	right: -1px;
+	bottom: calc(100% - 17px);
+	width: calc(100% + 2px);
+	height: 92px;
+	pointer-events: none;
+	z-index: 1;
+}
+
+.gui-composer-frost {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: -1;
+}
+
+.gui-composer-frost-canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
 /* AI Agent Input (aicss) — floating card, hairline ring + soft shadow,
  * no hard border. data-enhancing sweeps a conic ring around the frame. */
 .gui-composer-frame {
@@ -199,6 +253,20 @@
 	 * frame's width is driven by the surface, unlike the pill whose width
 	 * is content-driven — a pill self-context would never shrink). */
 	container-type: inline-size;
+}
+
+.gui-composer-shell > .gui-composer-frame {
+	border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
+	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+}
+
+[data-theme="light"] .gui-composer-shell > .gui-composer-frame,
+[data-color-scheme="light"] .gui-composer-shell > .gui-composer-frame {
+	border-color: color-mix(in srgb, var(--fg) 10%, transparent);
+	--glass-pane-tint: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	box-shadow:
+		0 1px 3px color-mix(in srgb, var(--fg) 6%, transparent),
+		inset 0 1px 0 color-mix(in srgb, var(--bg-raised) 95%, transparent);
 }
 
 .gui-composer-frame[data-enhancing]::after {

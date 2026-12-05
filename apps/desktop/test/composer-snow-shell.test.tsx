@@ -1,0 +1,164 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it, vi } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { baseSnowThickness, shellTopEdgeY } from "../src/components/composer/ComposerSnowOverlay";
+import { ComposerFrame } from "../src/lib/composer-frame";
+
+const roots = new Set<Root>();
+
+afterEach(async () => {
+	vi.restoreAllMocks();
+	for (const root of roots) await act(async () => root.unmount());
+	roots.clear();
+	document.body.innerHTML = "";
+	document.head.innerHTML = "";
+	document.documentElement.classList.remove("gui-motion-off");
+});
+
+function mountComposerStyles(): void {
+	const sheet = document.createElement("style");
+	sheet.textContent = [
+		readFileSync(resolve(import.meta.dir, "../../../packages/client-core/src/styles/tokens.css"), "utf8"),
+		readFileSync(resolve(import.meta.dir, "../../../packages/client-core/src/styles/liquid-glass.css"), "utf8"),
+		readFileSync(resolve(import.meta.dir, "../src/styles/gui-composer.css"), "utf8"),
+	].join("\n");
+	document.head.appendChild(sheet);
+}
+
+describe("composer nested shell and snow overlay", () => {
+	it("traces the rounded shell shoulders and tapers snow thickness at the corners", () => {
+		const width = 640;
+		const radius = 16;
+		const baseTopY = 74;
+
+		expect(shellTopEdgeY(width / 2, width, radius, baseTopY)).toBe(baseTopY);
+		expect(shellTopEdgeY(0, width, radius, baseTopY)).toBeCloseTo(baseTopY + radius, 4);
+		expect(shellTopEdgeY(width, width, radius, baseTopY)).toBeCloseTo(baseTopY + radius, 4);
+		expect(shellTopEdgeY(8, width, radius, baseTopY)).toBeGreaterThan(baseTopY);
+
+		expect(baseSnowThickness(0, width, radius)).toBe(0);
+		expect(baseSnowThickness(width, width, radius)).toBe(0);
+		const mid = baseSnowThickness(width / 2, width, radius);
+		expect(mid).toBeGreaterThan(0.4);
+		expect(mid).toBeLessThan(6);
+	});
+
+	it("mounts the concentric double-border shell with non-interactive frost and snow layers", async () => {
+		mountComposerStyles();
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.add(root);
+
+		await act(async () =>
+			root.render(
+				<ComposerFrame
+					hero
+					attachments={[]}
+					onRemoveAttachment={() => {}}
+					onEditSketch={() => {}}
+					footerLeft={<span>left</span>}
+					footerRight={<span>right</span>}
+				>
+					<textarea />
+				</ComposerFrame>,
+			),
+		);
+
+		const shell = host.querySelector<HTMLElement>(".gui-composer-shell");
+		const frame = host.querySelector<HTMLElement>(".gui-composer-frame");
+		const snow = host.querySelector<HTMLElement>(".gui-composer-snow-canvas");
+		const frost = host.querySelector<HTMLElement>(".gui-composer-frost");
+
+		expect(shell).not.toBeNull();
+		expect(frame).not.toBeNull();
+		expect(snow).not.toBeNull();
+		expect(frost).not.toBeNull();
+
+		expect(getComputedStyle(shell!).paddingTop).toBe("4px");
+		expect(getComputedStyle(shell!).borderRadius).toBe("16px");
+		expect(getComputedStyle(frame!).borderRadius).toBe("12px");
+		expect(getComputedStyle(frame!).overflow).toBe("visible");
+		expect(getComputedStyle(frost!).overflow).toBe("hidden");
+		expect(getComputedStyle(frost!).pointerEvents).toBe("none");
+		expect(getComputedStyle(snow!).pointerEvents).toBe("none");
+		expect(snow!.getAttribute("aria-hidden")).toBe("true");
+		expect(frost!.getAttribute("aria-hidden")).toBe("true");
+	});
+
+	it("omits snow and frost layers when snow is disabled", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.add(root);
+
+		await act(async () =>
+			root.render(
+				<ComposerFrame
+					snow={false}
+					attachments={[]}
+					onRemoveAttachment={() => {}}
+					onEditSketch={() => {}}
+					footerLeft={null}
+					footerRight={null}
+				>
+					<textarea />
+				</ComposerFrame>,
+			),
+		);
+
+		expect(host.querySelector(".gui-composer-shell")).not.toBeNull();
+		expect(host.querySelector(".gui-composer-snow-canvas")).toBeNull();
+		expect(host.querySelector(".gui-composer-frost")).toBeNull();
+	});
+
+	it("does not schedule particle animation frames when gui-motion-off is set", async () => {
+		document.documentElement.classList.add("gui-motion-off");
+		const rafSpy = vi.spyOn(window, "requestAnimationFrame");
+		const origGetContext = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = (() => ({
+			setTransform: () => {},
+			clearRect: () => {},
+			createRadialGradient: () => ({ addColorStop: () => {} }),
+			fillRect: () => {},
+			save: () => {},
+			restore: () => {},
+			beginPath: () => {},
+			moveTo: () => {},
+			lineTo: () => {},
+			quadraticCurveTo: () => {},
+			closePath: () => {},
+			fill: () => {},
+			stroke: () => {},
+			arc: () => {},
+		})) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+		try {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			const root = createRoot(host);
+			roots.add(root);
+
+			await act(async () =>
+				root.render(
+					<ComposerFrame
+						attachments={[]}
+						onRemoveAttachment={() => {}}
+						onEditSketch={() => {}}
+						footerLeft={null}
+						footerRight={null}
+					>
+						<textarea />
+					</ComposerFrame>,
+				),
+			);
+
+			expect(rafSpy).not.toHaveBeenCalled();
+		} finally {
+			HTMLCanvasElement.prototype.getContext = origGetContext;
+		}
+	});
+});

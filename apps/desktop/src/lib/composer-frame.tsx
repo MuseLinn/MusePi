@@ -4,6 +4,7 @@ import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sort
 import { CSS } from "@dnd-kit/utilities";
 import { ImageLightbox, SpotlightCard, t } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ComposerFrostCorners, ComposerSnowCap } from "../components/composer/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
@@ -343,6 +344,7 @@ export function ComposerFrame({
 	enhancing = false,
 	pet = null,
 	chatInput = false,
+	snow = true,
 }: {
 	className?: string;
 	/** Textarea + any floating menus the composer needs (absolute). */
@@ -410,6 +412,8 @@ export function ComposerFrame({
 	 *  openchamber parity) so global selection capture never re-quotes
 	 *  what is being typed. */
 	chatInput?: boolean;
+	/** Render winter snow cap, falling particles, and corner frost on the composer. */
+	snow?: boolean;
 }): ReactNode {
 	// Click-to-preview lightbox for image attachment thumbnails (before
 	// send); the gallery covers image chips only — file chips are inert
@@ -500,6 +504,7 @@ export function ComposerFrame({
 			data-chat-input={chatInput ? "true" : undefined}
 			data-pet={pet ? "true" : undefined}
 		>
+			{snow && <ComposerFrostCorners />}
 			{pet && <ComposerPet>{pet}</ComposerPet>}
 			{children}
 			{/* The attach row exists to hold chips. With no attachments it used
@@ -577,6 +582,12 @@ export function ComposerFrame({
 			</div>
 		</SpotlightCard>
 	);
+	const shell = (
+		<div className="gui-composer-shell" data-snow={snow ? "true" : undefined}>
+			{snow && <ComposerSnowCap />}
+			{frame}
+		</div>
+	);
 	const lightbox = (
 		<ImageLightbox
 			items={preview?.items ?? []}
@@ -613,17 +624,17 @@ export function ComposerFrame({
 			<>
 				{aboveRow}
 				<BorderBeam
-					className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}`}
+					className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${snow ? " gui-border-beam--snow" : ""}`}
 					size="md"
 					colorVariant="ocean"
 					theme="auto"
-					// Same radius as the frame (14px): the beam stroke, the
-					// wrapper-carried shadow and the input card all share one
-					// corner so nothing looks misaligned.
-					borderRadius={14}
+					// Same radius as the outer shell (16px = --radius-2xl): the beam
+					// stroke, the outer tray and the concentric 12px inner card share
+					// one corner geometry.
+					borderRadius={16}
 					active={heroActive}
 				>
-					{frame}
+					{shell}
 				</BorderBeam>
 				{belowRow}
 				{lightbox}
@@ -632,7 +643,7 @@ export function ComposerFrame({
 	return (
 		<>
 			{aboveRow}
-			{frame}
+			{shell}
 			{belowRow}
 			{lightbox}
 		</>
