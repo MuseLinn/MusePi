@@ -1,175 +1,59 @@
-import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
-import { tapFeedback } from "../lib/haptic";
-import { useFloatingMenu } from "../lib/use-floating-menu";
-import { Icon } from "../vendor/oc-icons";
-import { THINKING_LEVELS, thinkingLabel } from "./thinking-selector-shared";
+import { LadderSlider } from "./LadderSlider";
+import { type ThinkingLevel, thinkingLabel } from "./thinking-selector-shared";
 
-/** Thinking effort ladder + auto (per-model default, TUI /settings
- * defaultThinkingLevel parity). */
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number] | "auto";
-
-const LEVEL_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
+/** Re-exported so every existing `ThinkingLevel` import site keeps one home. */
+export type { ThinkingLevel } from "./thinking-selector-shared";
 
 /**
- * Thinking-effort selector (openchamber/opencode model-row parity): a
- * capsule button showing the current level with a dropdown of the six
- * efforts plus off. Controlled — the parent owns persistence (daemon
- * session.setThinkingLevel). The menu is portaled into body like the model
- * selector so no ancestor clips it.
+ * The thinking block of a model menu: the same ladder the agent-island pane
+ * draws (`LadderSlider`), seated under the model list.
  *
- * When `efforts` is provided (the current model's exact ladder from
- * getSupportedEfforts, TUI /model parity) the menu renders off/auto plus
- * exactly those rungs; without it the full fixed ladder shows.
+ * The composer used to spend two buttons on one decision — a model trigger and
+ * a separate thinking trigger, each with its own popup. The reference (ds-bot)
+ * puts the ladder at the foot of the model menu instead, so this is a section,
+ * not a selector: the menu already belongs to the model it would apply to, and
+ * the rungs are the only thing left to choose.
+ *
+ * `efforts` is the current model's REAL ladder (`models.detail` /
+ * `session.thinkingInfo`): an empty ladder has no track at all, so the block
+ * renders nothing rather than a dead slider or a disabled-looking one. Rungs
+ * above `ceiling` stay visible as hollow dots — a model's limit is a fact
+ * worth reading, and `LadderSlider` already clamps what a commit may land on.
  */
-export function ThinkingSelector({
+export function ThinkingSection({
 	value,
-	configValue,
-	onChange,
-	ceiling,
+	resolved = null,
 	efforts,
-	capsule = false,
+	ceiling = null,
+	onCommit,
 }: {
+	/** Configured state: an effort, `auto`, or null for off. */
 	value: string | null | undefined;
-	/** Configured selector state (auto vs pinned) for menu highlight;
-	 *  defaults to `value`. The chip label shows `value` — in auto mode
-	 *  the chip shows the RESOLVED effort while the menu keeps "auto"
-	 *  highlighted (TUI status-line / selector parity). */
-	configValue?: string | null | undefined;
-	onChange(level: ThinkingLevel | null): void;
-	/** Per-model effort cap — rungs above it are disabled (TUI parity). */
+	/** Effort `auto` resolved to for the current turn (secondary readout). */
+	resolved?: string | null;
+	/** The model's supported efforts, lowest first. Empty = no ladder. */
+	efforts: readonly string[] | null | undefined;
+	/** Model's top supported rung. */
 	ceiling?: string | null;
-	/** Exact effort ladder of the current model; undefined = full ladder. */
-	efforts?: readonly string[] | null;
-	/** Capsule mode (ModelThinkingCapsule): the trigger renders as a
-	 *  transparent segment inside the shared pill — no own pill surface,
-	 *  no leading icon, no chevron; the menu itself is unchanged. */
-	capsule?: boolean;
+	onCommit(level: ThinkingLevel | null): void;
 }): ReactNode {
-	const [open, setOpen] = useState(false);
-	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen);
-
-	useEffect(() => {
-		const onDoc = (e: MouseEvent): void => {
-			const path = e.composedPath();
-			if (
-				path.some(
-					el =>
-						el instanceof HTMLElement &&
-						(el.classList?.contains("gui-model-btn") ||
-							el.classList?.contains("gui-model-capsule-seg-btn") ||
-							el.classList?.contains("gui-menu-popup")),
-				)
-			) {
-				return;
-			}
-			setOpen(false);
-		};
-		document.addEventListener("mousedown", onDoc);
-		return () => document.removeEventListener("mousedown", onDoc);
-	}, []);
-
+	if (!efforts || efforts.length === 0) return null;
 	return (
-		<div className={capsule ? "gui-model-capsule-seg" : "gui-model"} ref={capsule ? undefined : anchorRef}>
-			<button
-				type="button"
-				className={capsule ? "gui-model-capsule-seg-btn" : "gui-model-btn"}
-				ref={capsule ? anchorRef : undefined}
-				onClick={() => setOpen(v => !v)}
-				title={
-					capsule ? `${t("transcript.thinkingLevel")} · ${thinkingLabel(value)}` : t("transcript.thinkingLevel")
-				}
-				aria-label={t("transcript.thinkingLevel")}
-			>
-				{!capsule && <Icon name="brain" className="h-3.5 w-3.5" />}
-				<span className="gui-model-capsule-seg-text gui-model-capsule-seg-text--thinking max-w-[120px] truncate">
-					{thinkingLabel(value)}
-				</span>
-			</button>
-			{renderMenu(
-				<div className="gui-model-menu gui-model-menu--compact">
-					<button
-						type="button"
-						className={`gui-model-opt${(configValue ?? value) == null ? " gui-model-opt--active" : ""}`}
-						onClick={() => {
-							tapFeedback(1);
-							onChange(null);
-							setOpen(false);
-						}}
-					>
-						<span className="min-w-0 flex-1 truncate">{t("transcript.thinkingOff")}</span>
-						{value == null && <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-model-opt${(configValue ?? value) === "auto" ? " gui-model-opt--active" : ""}`}
-						onClick={() => {
-							tapFeedback(1);
-							onChange("auto");
-							setOpen(false);
-						}}
-					>
-						<span className="min-w-0 flex-1 truncate">{t("transcript.thinkingAuto")}</span>
-						{value === "auto" && <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />}
-					</button>
-					{efforts !== undefined && efforts !== null
-						? efforts.map(level => {
-								const capped =
-									ceiling !== null &&
-									ceiling !== undefined &&
-									LEVEL_ORDER.indexOf(level) > LEVEL_ORDER.indexOf(ceiling);
-								return (
-									<button
-										key={level}
-										type="button"
-										disabled={capped}
-										className={`gui-model-opt${(configValue ?? value) === level ? " gui-model-opt--active" : ""}${capped ? " gui-model-opt--capped" : ""}`}
-										title={capped ? t("transcript.thinkingCappedModel") : undefined}
-										onClick={() => {
-											if (capped) return;
-											tapFeedback(1);
-											onChange(level as ThinkingLevel);
-											setOpen(false);
-										}}
-									>
-										<span className="min-w-0 flex-1 truncate">{thinkingLabel(level)}</span>
-										{capped && <span className="gui-provider-chip">{t("transcript.modelCap")}</span>}
-										{value === level && !capped && (
-											<Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />
-										)}
-									</button>
-								);
-							})
-						: THINKING_LEVELS.map(level => {
-								const capped =
-									ceiling !== null &&
-									ceiling !== undefined &&
-									LEVEL_ORDER.indexOf(level) > LEVEL_ORDER.indexOf(ceiling);
-								return (
-									<button
-										key={level}
-										type="button"
-										disabled={capped}
-										className={`gui-model-opt${(configValue ?? value) === level ? " gui-model-opt--active" : ""}${capped ? " gui-model-opt--capped" : ""}`}
-										title={capped ? t("transcript.thinkingCappedModel") : undefined}
-										onClick={() => {
-											if (capped) return;
-											tapFeedback(1);
-											onChange(level);
-											setOpen(false);
-										}}
-									>
-										<span className="min-w-0 flex-1 truncate">{thinkingLabel(level)}</span>
-										{capped && <span className="gui-provider-chip">{t("transcript.modelCap")}</span>}
-										{value === level && !capped && (
-											<Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />
-										)}
-									</button>
-								);
-							})}
-				</div>,
-			)}
+		<div className="gui-model-think" data-model-think="">
+			<LadderSlider
+				efforts={efforts}
+				value={value ?? null}
+				resolved={resolved}
+				ceiling={ceiling}
+				onCommit={level => onCommit(level as ThinkingLevel | null)}
+			/>
 		</div>
 	);
+}
+
+/** Readout of the configured level, for triggers that show it as text. */
+export function thinkingValueLabel(value: string | null | undefined, resolved?: string | null): string {
+	if (value === "auto" && resolved) return `${thinkingLabel("auto")} · ${thinkingLabel(resolved)}`;
+	return thinkingLabel(value);
 }

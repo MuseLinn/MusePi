@@ -18,15 +18,18 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, us
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "../../components/DialogFrame";
+import { thinkingLabel } from "../../components/thinking-selector-shared";
 import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
 import { usePrompt } from "../../lib/prompt-dialog";
 import type { SlotComponentProps } from "../../lib/slot-host";
 import { BotAppearancePicker } from "./appearance";
+import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { writeBotFlags } from "./flags";
 import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
+import { useModelLadder } from "./use-model-ladder";
 
 type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
 
@@ -168,6 +171,9 @@ export function BotSettingsDialog({
 }: BotSettingsDialogProps): ReactNode {
 	const isDraft = draft;
 	const [name, setName] = useState(bot?.name ?? "");
+	/** The identity's model selector, WITH the level suffix (`provider/id:level`)
+	 *  — one stored value, so the ladder below edits a field rather than a
+	 *  second copy of it. */
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
@@ -322,6 +328,20 @@ export function BotSettingsDialog({
 	}, [open, rpc]);
 
 	const fallbackId = bot?.id ?? "bot";
+	/** The bot's thinking level, carried inside the model selector as a
+	 *  `:level` suffix — the daemon resolves that grammar when the bot's
+	 *  conversation starts, so the picker edits the same one string the
+	 *  identity stores. */
+	const modelLevel = useMemo(() => splitBotModel(model), [model]);
+	const ladder = useModelLadder(rpc, modelLevel.model);
+	/** A newly chosen model carries no level of its own: showing the old
+	 *  model's suffix would claim a rung the new model may not have. */
+	const pickModel = useCallback((next: string): void => {
+		setModel(next);
+	}, []);
+	const commitLevel = useCallback((level: BotThinkingSuffix | null): void => {
+		setModel(current => joinBotModel(splitBotModel(current).model, level));
+	}, []);
 	// A draft's seed is the minted id, not the live name. Using the name as the
 	// seed wrote it into `avatar` whenever no face had been picked yet (the
 	// token became the name itself). Colour still follows the name until a
@@ -570,14 +590,26 @@ export function BotSettingsDialog({
 						 *  reads as configured rather than blank. */}
 						<BotChoicePicker
 							field="model"
-							value={model}
+							value={modelLevel.model}
 							options={models}
-							onChange={setModel}
+							onChange={pickModel}
 							inheritLabel={t("agents.botsModelInherit")}
 							placeholder={t("agents.botsModelPlaceholder")}
 							searchPlaceholder={t("agents.botsModelSearch")}
 							emptyLabel={t("agents.botsModelEmpty")}
 							ariaLabel={t("agents.botsFieldModel")}
+							trailing={
+								modelLevel.level ? (
+									<span className="gui-bot-picker-level" data-bot-picker-level={modelLevel.level}>
+										{thinkingLabel(modelLevel.level)}
+									</span>
+								) : null
+							}
+							thinking={{
+								level: modelLevel.level,
+								ladder,
+								onCommit: level => commitLevel(level),
+							}}
 						/>
 						{!isDraft ? (
 							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>

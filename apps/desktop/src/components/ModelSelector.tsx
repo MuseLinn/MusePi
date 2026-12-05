@@ -16,6 +16,8 @@ import { Icon } from "../vendor/oc-icons";
 import { FillWipeIcon } from "./FillWipeIcon";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { Reveal } from "./Reveal";
+import { ThinkingSection } from "./ThinkingSelector";
+import type { ThinkingLevel } from "./thinking-selector-shared";
 
 export interface WireModel {
 	id: string;
@@ -250,6 +252,8 @@ export function ModelSelector({
 	onSwitchError,
 	onAddProvider,
 	allowNone = false,
+	thinking,
+	trailing,
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
@@ -300,6 +304,26 @@ export function ModelSelector({
 	 *  model; opt in where "no pick" is a real state (role pickers falling
 	 *  back to auto selection). */
 	allowNone?: boolean;
+	/** Extra marks rendered after the model label inside the trigger — the
+	 *  composer's thinking-level readout. It is text, not a control: the level
+	 *  is chosen in the menu the trigger opens. */
+	trailing?: ReactNode;
+	/** The current model's thinking ladder, seated at the foot of the menu.
+	 *  One menu, one decision: the model rows choose what runs, the ladder
+	 *  chooses how hard it thinks. Offering it as a SECOND trigger beside the
+	 *  model button made the two halves of one choice look like two choices.
+	 *  Omitted (or an empty `efforts`) renders no ladder at all. */
+	thinking?: {
+		/** Configured level: an effort, `auto`, or null for off. */
+		value?: string | null;
+		/** What `auto` classified the turn as — the secondary readout. */
+		resolved?: string | null;
+		/** The model's real ladder; empty means it has no controllable one. */
+		efforts?: readonly string[] | null;
+		/** Model's top supported rung. */
+		ceiling?: string | null;
+		onCommit?(level: ThinkingLevel | null): void;
+	};
 }): ReactNode {
 	const [open, setOpen] = useState(false);
 	// Seeded from the cache so a RE-CREATED selector (a tab switch away and
@@ -882,6 +906,22 @@ export function ModelSelector({
 					</button>
 				)}
 			</div>
+			{/* The ladder closes the menu: the rows choose WHAT runs, this chooses
+			 * how hard. It sits before the keybind hint so the hint still owns
+			 * the bottom edge, and it keeps its own row so the list's budget
+			 * never eats it. Guarded on the ladder itself: an empty block would
+			 * paint a separator over nothing (and hold the taller menu open). */}
+			{thinking && (thinking.efforts?.length ?? 0) > 0 && (
+				<div className="gui-model-menu-think">
+					<ThinkingSection
+						value={thinking.value}
+						resolved={thinking.resolved ?? null}
+						efforts={thinking.efforts}
+						ceiling={thinking.ceiling ?? null}
+						onCommit={level => thinking.onCommit?.(level)}
+					/>
+				</div>
+			)}
 			<div className="gui-model-menu-foot">{t("settings.modelMenuHint")}</div>
 		</div>
 	);
@@ -908,6 +948,7 @@ export function ModelSelector({
 					<span className="gui-model-capsule-seg-text truncate" style={{ maxWidth: maxLabelWidth }}>
 						{label}
 					</span>
+					{trailing}
 					{!capsule && <Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />}
 				</button>
 			)}

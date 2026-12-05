@@ -43,7 +43,7 @@ async function flush(): Promise<void> {
 }
 
 function chip(container: HTMLElement): string {
-	return container.querySelector(".gui-model-capsule-seg-text--thinking")?.textContent ?? "";
+	return container.querySelector(".gui-model-capsule-level")?.textContent ?? "";
 }
 
 describe("empty-state thinking level follows the selected model", () => {

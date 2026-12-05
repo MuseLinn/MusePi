@@ -1,21 +1,22 @@
+import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import type { RpcClient } from "../lib/rpc";
 import { ModelSelector } from "./ModelSelector";
-import { type ThinkingLevel, ThinkingSelector } from "./ThinkingSelector";
+import { thinkingValueLabel } from "./ThinkingSelector";
+import type { ThinkingLevel } from "./thinking-selector-shared";
 
 /**
- * Composer model/thinking capsule (dsh single-trigger parity): ONE pill
- * showing the current model AND thinking level, split into two segments —
- * the left opens the model menu, the right the thinking-effort menu. Each
- * segment keeps its own floating menu (mutex in useFloatingMenu allows
- * only one open at a time, so the pill never shows two menus). The pill
- * itself is a plain flex row of the two capsule-mode selectors plus a
- * divider; both selectors keep their full menu content (search, favorites,
- * DEFAULT pin / effort ladder with per-model ceiling) unchanged.
+ * The composer's model trigger — ONE pill, one menu.
  *
- * Width budget: at narrow composer widths the model label collapses to its
- * brand icon via the container query on the pill; the thinking label stays
- * as the segment's only mark. The menus still carry the full labels.
+ * It used to be two segments (model | thinking) with two floating menus. The
+ * two halves were always about the same thing, so a user who wanted to change
+ * how hard the model thinks had to know which button owned that. The model menu
+ * now carries the thinking ladder at its foot (`ThinkingSection`), which is
+ * what the reference does, so the pill is a single button again: the model name,
+ * the level it runs at, and the brand icon.
+ *
+ * The level is part of the trigger's own label rather than a second control —
+ * it is a readout of the value chosen inside, not an affordance of its own.
  */
 export function ModelThinkingCapsule({
 	rpc,
@@ -26,6 +27,7 @@ export function ModelThinkingCapsule({
 	currentModelId,
 	thinkingLevel,
 	thinkingConfigLevel,
+	thinkingResolved,
 	thinkingCeiling,
 	thinkingEfforts,
 	allowSetDefault = false,
@@ -38,16 +40,20 @@ export function ModelThinkingCapsule({
 	presetModelId?: string | null;
 	currentModelId?: string | null;
 	thinkingLevel?: string | null;
-	/** Configured selector state (auto vs pinned) — menu highlight; the
-	 *  chip label shows thinkingLevel (the resolved effort). */
+	/** Configured selector state (auto vs pinned) for the ladder highlight;
+	 *  the trigger's text shows `thinkingLevel` (the resolved effort). */
 	thinkingConfigLevel?: string | null;
+	/** What `auto` classified the turn as, when the daemon says so. */
+	thinkingResolved?: string | null;
 	thinkingCeiling?: string | null;
 	thinkingEfforts?: readonly string[] | null;
 	allowSetDefault?: boolean;
-	/** Top-menu 添加新提供商 action — opens the
-	 *  settings providers page; omitted where no opener is reachable. */
+	/** Top-menu 添加新提供商 action — opens the settings providers page;
+	 *  omitted where no settings opener is reachable. */
 	onAddProvider?(): void;
 }): ReactNode {
+	const configured = thinkingConfigLevel ?? thinkingLevel ?? null;
+	const label = thinkingValueLabel(configured, thinkingResolved ?? null);
 	return (
 		<div className="gui-model-capsule">
 			<ModelSelector
@@ -59,20 +65,29 @@ export function ModelThinkingCapsule({
 				onAddProvider={onAddProvider}
 				onSelect={onModelSelect}
 				capsule
+				trailing={
+					onSetThinking ? (
+						<span
+							className="gui-model-capsule-level"
+							title={`${t("transcript.thinkingLevel")} · ${label}`}
+							data-model-level={configured ?? "off"}
+						>
+							{label}
+						</span>
+					) : null
+				}
+				thinking={
+					onSetThinking
+						? {
+								value: configured,
+								resolved: thinkingResolved ?? null,
+								efforts: thinkingEfforts,
+								ceiling: thinkingCeiling ?? null,
+								onCommit: onSetThinking,
+							}
+						: undefined
+				}
 			/>
-			{onSetThinking && (
-				<>
-					<div className="gui-model-capsule-sep" aria-hidden="true" />
-					<ThinkingSelector
-						value={thinkingLevel}
-						configValue={thinkingConfigLevel}
-						onChange={onSetThinking}
-						ceiling={thinkingCeiling}
-						efforts={thinkingEfforts}
-						capsule
-					/>
-				</>
-			)}
 		</div>
 	);
 }

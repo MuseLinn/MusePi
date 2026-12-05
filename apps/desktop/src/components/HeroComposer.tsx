@@ -1668,6 +1668,7 @@ export function HeroComposer({
 									sessionId={null}
 									presetModelId={presetModelId ?? modelId}
 									thinkingLevel={thinking}
+									thinkingConfigLevel={thinking}
 									thinkingEfforts={thinkingEfforts}
 									allowSetDefault
 									onAddProvider={onAddProvider}

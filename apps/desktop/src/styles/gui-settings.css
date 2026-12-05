@@ -307,27 +307,39 @@
 	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
 }
 
-/* Thinking-effort selector (ThinkingSelector): content-sized. The fixed
- * 320px shell above exists to pin the model selector's search box above a
- * long scrollable list; a 2-8 row ladder must hug its rows instead —
- * constant height left a mostly-empty glass box at any item count. */
-.gui-model-menu--compact {
-	height: auto;
-	max-height: 320px;
-	overflow-y: auto;
-	overflow-x: hidden;
-	overscroll-behavior: contain;
+/* The model menu keeps ONE height whether or not it carries the ladder: the
+ * floating layer already clamps the popup to the viewport, and growing the
+ * shell past that clamp would clip the ladder's bottom (the taller shell has
+ * nowhere to go on a short window). The list is the flexible band — it gives
+ * ~60px back to the ladder and still scrolls its rows. */
+
+/* Ladder seat: a separator puts it in its own band, and the block itself is
+ * padding only — the track's material belongs to the slider family. */
+.gui-model-menu-think {
+	flex-shrink: 0;
+	padding: 6px 8px 2px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
 
-/* ── Model/thinking capsule (ModelThinkingCapsule, dsh single-trigger
- *    parity): ONE pill, TWO segments — model left, thinking effort right,
- *    each opening its own unchanged menu. Inside the capsule neither
- *    segment carries a chevron or leading icon; the model brand icon and
- *    the level text are the only marks. When the composer frame (its
- *    nearest container ancestor) is narrow the model label gives way to
- *    its brand icon — the `@container` queries below resolve against
- *    .gui-composer-frame's inline size, so the pill shrinks with the
- *    surface, not with itself. ── */
+/* The bot picker's ladder takes the same seat in its own panel. */
+.gui-bot-picker-think {
+	padding: 6px 12px 4px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* The level on a closed trigger: a quiet suffix after the model name. It is a
+ * readout, not a target — the trigger is one button, and the level is chosen
+ * inside it. */
+.gui-model-capsule-level,
+.gui-bot-picker-level {
+	flex: none;
+	font-size: 10.5px;
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
 .gui-model-capsule {
 	display: inline-flex;
 	align-items: center;
@@ -337,21 +349,10 @@
 	 * recipe in gui-composer.css — this file loads AFTER it, so any
 	 * background declared here would override the group. Layout only. */
 	/* Shrinks before the composer row wraps: a cramped frame truncates the
-	 * model label (the thinking label keeps its size) instead of pushing the
-	 * action group onto a second line. min-width stays `auto` so the
-	 * automatic minimum still includes the thinking segment. */
+	 * model label and its level readout instead of pushing the action group
+	 * onto a second line. */
 	flex-shrink: 1;
-}
-
-/* The model segment absorbs the shrink; the thinking segment after the
- * divider keeps its size. */
-.gui-model-capsule-seg:first-child {
-	flex: 1 1 auto;
 	min-width: 0;
-}
-
-.gui-model-capsule-sep + .gui-model-capsule-seg {
-	flex: none;
 }
 
 .gui-model-capsule-seg {
@@ -360,6 +361,7 @@
 	align-items: center;
 	height: 100%;
 	min-width: 0;
+	flex: 1 1 auto;
 }
 
 .gui-model-capsule-seg-btn {
@@ -379,22 +381,6 @@
 	transition: background 150ms var(--spring), color 150ms var(--spring);
 }
 
-/* Segment hover highlight hugs the pill's capsule shape instead of painting
- * a rectangle: first segment rounds the left half, last the right half, a
- * lone segment (no thinking selector) is a full pill — matching the
- * standalone .gui-model-btn hover. */
-.gui-model-capsule-seg:first-child > .gui-model-capsule-seg-btn {
-	border-radius: 999px 0 0 999px;
-}
-
-.gui-model-capsule-seg:last-child > .gui-model-capsule-seg-btn {
-	border-radius: 0 999px 999px 0;
-}
-
-.gui-model-capsule-seg:only-child > .gui-model-capsule-seg-btn {
-	border-radius: 999px;
-}
-
 .gui-model-capsule-seg-btn:hover {
 	background: color-mix(in oklab, var(--color-text) 10%, transparent);
 	color: var(--color-text);
@@ -405,17 +391,8 @@
 	box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
-.gui-model-capsule-sep {
-	width: 1px;
-	height: 14px;
-	flex: none;
-	background: color-mix(in oklab, var(--color-text) 12%, transparent);
-	opacity: 1;
-	transition: opacity 180ms var(--spring);
-}
-
-/* Segment label: fades out before the icon-only collapse so the shrink
- * reads as a morph (text → icon), not a pop. */
+/* Label: fades out before the icon-only collapse so the shrink reads as a
+ * morph (text → icon), not a pop. */
 .gui-model-capsule-seg-text {
 	opacity: 1;
 	flex: 0 1 auto;
@@ -423,36 +400,25 @@
 	transition: opacity 180ms var(--spring);
 }
 
-/* The thinking label is that segment's only mark — never collapse it, and
- * don't let the sibling's shrink eat it either. */
-.gui-model-capsule-seg-text--thinking {
-	flex: none;
-}
-
-
-/* Narrow composer: the model label yields to its brand icon, then the
- * divider goes — at thresholds where the composer frame is genuinely
- * cramped (not at normal desktop widths). Only the MODEL label collapses:
- * the thinking label is the right segment's only content, so hiding it left
- * an empty pill (user report). */
+/* Narrow composer: the model label yields to its brand icon, and the level
+ * readout goes with it — at thresholds where the composer frame is genuinely
+ * cramped (not at normal desktop widths). The two collapse together: a pill
+ * showing only a level says nothing about what runs. */
 @container (max-width: 380px) {
-	.gui-model-capsule-seg:first-child .gui-model-capsule-seg-text {
+	.gui-model-capsule-seg .gui-model-capsule-seg-text,
+	.gui-model-capsule-level {
 		opacity: 0;
 		width: 0;
 		padding: 0;
 		overflow: hidden;
 	}
-	.gui-model-capsule-sep {
-		opacity: 0;
-		width: 0;
-	}
 }
 
-/* Motion off: the label/divider collapses instantly instead of fading
- * (the transition below would otherwise animate on every window resize). */
+/* Motion off: the label collapses instantly instead of fading (the
+ * transition would otherwise animate on every window resize). */
 .gui-motion-off .gui-model-capsule-seg-btn,
 .gui-motion-off .gui-model-capsule-seg-text,
-.gui-motion-off .gui-model-capsule-sep {
+.gui-motion-off .gui-model-capsule-level {
 	transition: none !important;
 }
 
@@ -1902,9 +1868,20 @@
 .gui-welcome[data-focused] .gui-welcome-inner {
 	max-width: none;
 	height: 100%;
+	/* The column is now a fill container: its form takes the remaining height,
+	 * so it must be allowed to shrink instead of keeping its content floor. */
+	min-height: 0;
 	/* Match the session composer's bottom gutter (pb-3 = 12px) so the
 	 * focused input card doesn't sit flush against the surface edge. */
 	padding-bottom: 12px;
+}
+
+/* The form is what fills the surface. Stretching only the inner column left
+ * the form at its autosized height, so every rule below (shell flex:1, the
+ * editor flex:1) had nothing to grow into and focus mode painted the small
+ * card at the top of an empty surface instead of a maximized input. */
+.gui-welcome[data-focused] .gui-welcome-form {
+	flex: 1 1 auto;
 }
 
 .gui-welcome-form {
@@ -1987,8 +1964,26 @@
 	flex-direction: column;
 }
 
-.gui-welcome[data-focused] .gui-welcome-input textarea {
-	flex: 1;
+/* The editor stack (CodeMirror host) is the node that must absorb the extra
+ * height — the old `textarea { flex: 1 }` rule stopped matching when the
+ * composer became a CodeMirror editor. */
+.gui-welcome[data-focused] .gui-ta-stack,
+.gui-welcome[data-focused] .musepi-composer-editor {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* …and CodeMirror's own three boxes have to follow it down: the scroller is
+ * what `height: 100%` reaches, and the content has to claim the whole column
+ * or the big card is only tall while its clickable text area stays three
+ * rows (a click below the last line would land on the card, not the caret). */
+.gui-welcome[data-focused] .musepi-composer-editor .cm-editor,
+.gui-welcome[data-focused] .musepi-composer-editor .cm-scroller {
+	flex: 1 1 auto;
+	height: 100%;
+}
+
+.gui-welcome[data-focused] .musepi-composer-editor .cm-content {
 	min-height: 100%;
 }
 

@@ -19,8 +19,11 @@
  * whole dialog before the list it sits over.
  */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ThinkingSection } from "../../components/ThinkingSelector";
 import { matchesFuzzyQuery } from "../../lib/fuzzy-model-match";
 import { useFloatingMenu } from "../../lib/use-floating-menu";
+import type { BotThinkingSuffix } from "./bot-model-level";
+import type { ModelLadder } from "./use-model-ladder";
 
 /** One selectable identity and how the list presents it. */
 export interface BotChoiceOption {
@@ -46,6 +49,21 @@ export interface BotChoicePickerProps {
 	/** Stable hook for the probe and the tests: `model` or `preset`. */
 	field: "model" | "preset";
 	disabled?: boolean;
+	/** Marks rendered after the trigger's text — the model field's level
+	 *  readout, so the closed trigger says what the bot will run at. */
+	trailing?: ReactNode;
+	/** Thinking ladder of the highlighted MODEL, seated under the list — the
+	 *  same place the composer's model menu puts it. Only meaningful on the
+	 *  model field: the level is part of a bot's model selector
+	 *  (`provider/id:level`), so choosing it here is choosing how the bot
+	 *  thinks on the model it runs. */
+	thinking?: {
+		level: BotThinkingSuffix | null;
+		/** `null` = the highlighted model has no controllable ladder. */
+		ladder: ModelLadder | null;
+		/** Rungs above this one are capped (the model's own top). */
+		onCommit(level: BotThinkingSuffix | null): void;
+	};
 }
 
 interface VisibleRow {
@@ -98,6 +116,8 @@ export function BotChoicePicker({
 	ariaLabel,
 	field,
 	disabled = false,
+	thinking,
+	trailing,
 }: BotChoicePickerProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -253,6 +273,7 @@ export function BotChoicePicker({
 				<span className={`gui-bot-picker-text${value === "" ? " gui-bot-picker-text--empty" : ""}`}>
 					{value === "" ? placeholder : storedLabel}
 				</span>
+				{trailing}
 				<Chevron />
 			</button>
 			{renderMenu(
@@ -280,6 +301,22 @@ export function BotChoicePicker({
 					<div className="gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
 						{rows.length === 0 ? <div className="gui-bot-picker-empty">{emptyLabel}</div> : listRows}
 					</div>
+					{/* The ladder closes the panel, the same seat it takes in the
+					 *  composer's model menu. It belongs to the HIGHLIGHTED model
+					 *  rather than the committed one: a model change re-reads the
+					 *  ladder, and offering rungs of the previous model while a new
+					 *  row is highlighted would commit a level that model may not
+					 *  have. */}
+					{thinking?.ladder ? (
+						<div className="gui-bot-picker-think">
+							<ThinkingSection
+								value={thinking.level}
+								efforts={thinking.ladder.efforts}
+								ceiling={thinking.ladder.ceiling}
+								onCommit={level => thinking.onCommit(level as BotThinkingSuffix | null)}
+							/>
+						</div>
+					) : null}
 				</div>,
 			)}
 		</div>

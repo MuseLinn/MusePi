@@ -201,7 +201,18 @@ describe("bot-lane plugin", () => {
 			// chat opens the same pane), so the fixture carries them at the path the
 			// re-exporting files resolve to: <root>/components/.
 			await fs.mkdirSync(path.join(root, "components"), { recursive: true });
-			for (const shared of ["RoomSettingsPane.tsx", "Routines.tsx", "ColorPicker.tsx"]) {
+			for (const shared of [
+				"RoomSettingsPane.tsx",
+				"Routines.tsx",
+				"ColorPicker.tsx",
+				// The model picker's thinking ladder is the host's slider, so the
+				// fixture needs the same two files the app renders it from. They
+				// are bundled (not host-table entries): a missing one fails the
+				// compile exactly as it would in the real build.
+				"ThinkingSelector.tsx",
+				"LadderSlider.tsx",
+				"thinking-selector-shared.ts",
+			]) {
 				await fs.copyFileSync(path.join(APP_SRC, "components", shared), path.join(root, "components", shared));
 			}
 			// Pure helpers are bundled rather than shared through the host module
@@ -221,6 +232,8 @@ describe("bot-lane plugin", () => {
 				"settings.tsx",
 				"appearance.tsx",
 				"model-picker.tsx",
+				"bot-model-level.ts",
+				"use-model-ladder.ts",
 				"room-settings.tsx",
 				"routines.tsx",
 				"create-room.tsx",

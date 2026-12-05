@@ -4,6 +4,10 @@ import { t } from "@musepi/client-core";
  * default, TUI /settings defaultThinkingLevel parity). */
 export const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
+/** A thinking selector as the composer stores it: a rung of the ladder, the
+ *  per-turn `auto` classifier, or null for off. */
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number] | "auto";
+
 /** zh label for a level; null/undefined = off (no thinking blocks). */
 export function thinkingLabel(level: string | null | undefined): string {
 	switch (level) {

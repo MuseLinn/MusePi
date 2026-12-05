@@ -31,13 +31,16 @@ import type { ComputerPlace } from "../lib/computer-place";
 import { currentFrame, findComputerTool } from "../lib/computer-viewer";
 import type { RpcClient } from "../lib/rpc";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
+import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";
+import { useModelLadder } from "../plugins/bot-lane/use-model-ladder";
 import { AgentAvatar } from "./AgentAvatar";
 import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { ComputerWindow } from "./ComputerWindow";
+import { thinkingLabel } from "./thinking-selector-shared";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
@@ -197,6 +200,11 @@ export function BotManagePane({
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const tintColor = bot.color?.trim() || tintFromText(bot.name || bot.id);
 	const tint = { "--bot-tint": tintColor } as CSSProperties;
+	/** The identity's model selector, split into the model and its `:level`
+	 *  suffix. The suffix is what the thinking ladder edits, and the bare model
+	 *  is what the catalog rows match — one stored string, two readings. */
+	const modelState = splitBotModel(bot.model);
+	const modelLadder = useModelLadder(rpc, modelState.model);
 	const badges = [
 		bot.main === true ? t("agents.botsMain") : null,
 		bot.pinned === true ? t("agents.botsPinned") : null,
@@ -406,7 +414,7 @@ export function BotManagePane({
 			<div className="bm-row-control">
 				<BotChoicePicker
 					field="model"
-					value={bot.model ?? ""}
+					value={modelState.model}
 					options={models}
 					onChange={value => void writeField({ model: value || undefined })}
 					inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
@@ -415,6 +423,18 @@ export function BotManagePane({
 					emptyLabel={t("agents.botsModelEmpty")}
 					ariaLabel={t("agents.botsFieldModel")}
 					disabled={busy}
+					trailing={
+						modelState.level ? (
+							<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
+								{thinkingLabel(modelState.level)}
+							</span>
+						) : null
+					}
+					thinking={{
+						level: modelState.level,
+						ladder: modelLadder,
+						onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
+					}}
 				/>
 			</div>
 		</div>
