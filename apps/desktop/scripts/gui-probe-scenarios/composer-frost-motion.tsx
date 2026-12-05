@@ -33,9 +33,9 @@ function Harness(): React.ReactElement {
 		let current = 0;
 		let direction = 1;
 		const tick = window.setInterval(() => {
-			current += direction * 12;
-			if (current >= 160) {
-				current = 160;
+			current += direction * 4;
+			if (current >= 48) {
+				current = 48;
 				direction = -1;
 			}
 			if (current <= 0) {

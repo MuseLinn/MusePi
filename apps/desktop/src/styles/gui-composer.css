@@ -3583,7 +3583,7 @@ textarea.gui-input,
 }
 
 .gui-composer-frame.gui-composer-spotlight {
-	overflow: visible;
+	overflow: hidden;
 }
 
 .gui-composer-spotlight .gui-spotlight-glow {
