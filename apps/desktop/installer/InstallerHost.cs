@@ -292,6 +292,18 @@ namespace MusePiInstallerHost
         private int _exitCode = ExitCancelled;
 
         /// <summary>
+        /// Where an upgrade keeps the copy it can put back when the new one fails.
+        ///
+        /// Outside `$INSTDIR` on purpose: the failing installer may have removed
+        /// or half-written the target, and a backup inside it would go with it.
+        /// Under `LOCALAPPDATA` beside the app's own state, and one per target
+        /// path so installing to two folders cannot cross-contaminate.
+        /// </summary>
+        private string _upgradeBackupDir;
+        /// <summary>True once a backup exists and has not been discarded.</summary>
+        private bool _upgradeBackupReady;
+
+        /// <summary>
         /// Convert CSS pixels to physical pixels for the current display.
         ///
         /// Uses the SYSTEM DPI rather than a per-window DPI so this can run in the
@@ -816,6 +828,14 @@ namespace MusePiInstallerHost
                 _target = target;
                 _targetHadFiles = DirectoryHasFiles(target);
                 ValidateDirectory(target);
+                // Before the installer may touch anything: an upgrade that fails
+                // halfway must be able to put the previous version back, and the
+                // only moment its files are intact is now.
+                if (_targetHadFiles)
+                {
+                    Post("{\"type\":\"progress\",\"phase\":\"backingUp\"}");
+                    PrepareUpgradeBackup(target);
+                }
                 WriteAnswers(_options.AnswersPath, target, _language, desktopShortcut, startMenu);
                 Post("{\"type\":\"progress\",\"phase\":\"awaiting\",\"upgrade\":"
                      + (_targetHadFiles ? "true" : "false") + "}");
@@ -958,6 +978,9 @@ namespace MusePiInstallerHost
             _installSucceeded = true;
             _installing = false;
             _exitCode = ExitSuccess;
+            // The new version is in place and verified by its own installer, so
+            // the previous copy has done its job.
+            DiscardUpgradeBackup();
             // The launcher reads this receipt after the installer exits; write it
             // when the outcome is known, not when the window finally closes.
             WriteHostStatus(ExitSuccess);
@@ -972,12 +995,18 @@ namespace MusePiInstallerHost
         private void FailInstall(string reason)
         {
             bool upgrade = _targetHadFiles;
+            // For an upgrade this now restores the previous files; the flag says
+            // whether that actually happened, because "we tried" and "your app
+            // still runs" are different things to tell someone.
+            bool restored = upgrade && _upgradeBackupReady;
             Rollback(_target, !upgrade);
+            restored = restored && !_upgradeBackupReady;
             _installing = false;
             _exitCode = ExitFailed;
             WriteHostStatus(ExitFailed);
             Post("{\"type\":\"failed\",\"reason\":\"" + Escape(reason)
-                 + "\",\"upgrade\":" + (upgrade ? "true" : "false") + "}");
+                 + "\",\"upgrade\":" + (upgrade ? "true" : "false")
+                 + (restored ? ",\"restored\":true" : "") + "}");
             if (_options.UiFlow)
             {
                 CapturePageAfter("6-failed", 400);
@@ -999,11 +1028,14 @@ namespace MusePiInstallerHost
             // would lie about stopping it.
             TerminateInstaller(ExitCancelled);
             bool upgrade = _targetHadFiles;
+            bool restored = upgrade && _upgradeBackupReady;
             Rollback(_target, !upgrade);
+            restored = restored && !_upgradeBackupReady;
             _installing = false;
             _exitCode = ExitCancelled;
             WriteHostStatus(ExitCancelled);
-            Post("{\"type\":\"cancelled\",\"upgrade\":" + (upgrade ? "true" : "false") + "}");
+            Post("{\"type\":\"cancelled\",\"upgrade\":" + (upgrade ? "true" : "false")
+                 + (restored ? ",\"restored\":true" : "") + "}");
             if (_options.UiFlow)
             {
                 CapturePageAfter("5-cancelled", 400);
@@ -1060,7 +1092,14 @@ namespace MusePiInstallerHost
             // belong to the previous install, and "run setup again to repair" only
             // reaches the same folder while that registration still names it. Only
             // a fresh install has anything of its own to remove.
-            if (!removeFiles) return;
+            if (!removeFiles)
+            {
+                // …but a FAILED upgrade has left the folder half-written, and
+                // "keep it as it was" is not the same as "leave it alone". Put the
+                // previous files back, so the app the user had still runs.
+                RestoreUpgradeBackup();
+                return;
+            }
 
             try
             {
@@ -1070,6 +1109,130 @@ namespace MusePiInstallerHost
 
             RemoveShortcuts(target);
             RemoveRegistryInstallInfo(target);
+        }
+
+        /// <summary>
+        /// Copy the installed app aside before an upgrade overwrites it.
+        ///
+        /// Size is the reason this copies rather than renames: a rename would be
+        /// atomic and cheap, but the installer needs the originals in place to
+        /// replace them. The copy is the only way to keep a runnable previous
+        /// version, and an upgrade that fails halfway is otherwise unrecoverable —
+        /// the uninstall entry still points at a folder that no longer works.
+        ///
+        /// Best-effort by design: a full disk or a locked file leaves no backup,
+        /// and the upgrade proceeds. Refusing to install because a backup could
+        /// not be made would be worse than installing without one.
+        /// </summary>
+        private void PrepareUpgradeBackup(string target)
+        {
+            _upgradeBackupReady = false;
+            if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return;
+            try
+            {
+                if (!File.Exists(Path.Combine(target, _options.AppExe))) return;
+
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (string.IsNullOrEmpty(localAppData)) return;
+                // One backup per target path: a hash keeps concurrent installs to
+                // different folders from overwriting each other's copy.
+                string key = StablePathKey(target);
+                _upgradeBackupDir = Path.Combine(localAppData, "MusePi", "installer-rollback", key);
+
+                if (Directory.Exists(_upgradeBackupDir))
+                {
+                    try { Directory.Delete(_upgradeBackupDir, true); }
+                    catch (Exception) { return; }
+                }
+                CopyDirectory(target, _upgradeBackupDir);
+                _upgradeBackupReady = File.Exists(Path.Combine(_upgradeBackupDir, _options.AppExe));
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("[install] upgrade backup skipped: "
+                    + error.GetType().Name + ": " + error.Message);
+                _upgradeBackupReady = false;
+            }
+        }
+
+        /// <summary>
+        /// Put the pre-upgrade files back after a failed or cancelled upgrade.
+        ///
+        /// Only the files the backup holds are written; whatever the failed
+        /// installer added stays (it is inert once the old executable is back, and
+        /// deleting unknown paths is a worse risk than leaving them).
+        /// </summary>
+        private void RestoreUpgradeBackup()
+        {
+            if (!_upgradeBackupReady || string.IsNullOrEmpty(_upgradeBackupDir)) return;
+            if (string.IsNullOrEmpty(_target)) return;
+            try
+            {
+                if (!Directory.Exists(_upgradeBackupDir)) return;
+                CopyDirectory(_upgradeBackupDir, _target);
+                _upgradeBackupReady = false;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("[install] upgrade restore failed: "
+                    + error.GetType().Name + ": " + error.Message);
+            }
+        }
+
+        /// <summary>Drop the backup once the new version is in place.</summary>
+        private void DiscardUpgradeBackup()
+        {
+            _upgradeBackupReady = false;
+            if (string.IsNullOrEmpty(_upgradeBackupDir)) return;
+            try
+            {
+                if (Directory.Exists(_upgradeBackupDir)) Directory.Delete(_upgradeBackupDir, true);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Recursive copy that creates directories and tolerates locked files.</summary>
+        private static void CopyDirectory(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string file in Directory.GetFiles(from))
+            {
+                try
+                {
+                    File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+                }
+                catch (Exception) { }
+            }
+            foreach (string directory in Directory.GetDirectories(from))
+            {
+                try
+                {
+                    CopyDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
+                }
+                catch (Exception) { }
+            }
+        }
+
+        /// <summary>
+        /// A stable, filesystem-safe key for one install path.
+        ///
+        /// Not `GetHashCode()`: that is randomised per process, so the backup
+        /// written by one run would never be found by the next.
+        /// </summary>
+        private static string StablePathKey(string target)
+        {
+            string normalized = target.TrimEnd('\\', '/').ToLowerInvariant();
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(normalized);
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(bytes);
+                StringBuilder text = new StringBuilder(16);
+                for (int index = 0; index < 8; index++)
+                {
+                    text.Append(digest[index].ToString("x2", CultureInfo.InvariantCulture));
+                }
+                return text.ToString();
+            }
         }
 
         private void RemoveShortcuts(string target)
@@ -1327,12 +1490,38 @@ namespace MusePiInstallerHost
             return "1";
         }
 
+        /// <summary>
+        /// Prove the chosen folder can be installed into before the copy starts.
+        ///
+        /// Three rights, in the order an install needs them: create a file,
+        /// overwrite it (an upgrade replaces `app.asar` and the executable in
+        /// place), then delete it. A folder whose ACLs allow adding but not
+        /// modifying passes a create-only probe and then fails halfway through an
+        /// update.
+        ///
+        /// All three run on ONE probe file, never on a file that was already
+        /// there. An earlier version of this opened the installed executable to
+        /// test replacement, which made the pre-check itself able to damage an
+        /// install — a check must never be able to do the harm it exists to
+        /// prevent. Overwriting the probe file exercises the same write right
+        /// without touching the payload.
+        /// </summary>
         private static void ValidateDirectory(string target)
         {
             Directory.CreateDirectory(target);
             string probe = Path.Combine(target, ".musepi-install-probe");
-            File.WriteAllText(probe, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-            File.Delete(probe);
+            string stamp = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            File.WriteAllText(probe, stamp);
+            try
+            {
+                // Overwrite: the upgrade case, which adds no new file and only
+                // rewrites existing ones. A create-only probe never exercises it.
+                File.WriteAllText(probe, stamp + "-replace");
+            }
+            finally
+            {
+                File.Delete(probe);
+            }
         }
 
         /// <summary>
@@ -1503,6 +1692,48 @@ namespace MusePiInstallerHost
                     "an older shortcut is kept");
             Require(!ShouldRemoveShortcut(true, started.AddSeconds(5), started),
                     "a usable install keeps its shortcut");
+
+            // Upgrade backup: an install folder is copied aside and put back
+            // byte-for-byte. This is the whole point of the upgrade safeguard, so
+            // it is proven on a real directory rather than only compiled.
+            string backupRoot = Path.Combine(
+                Path.GetTempPath(), "musepi-backup-self-test-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string source = Path.Combine(backupRoot, "installed");
+                string backup = Path.Combine(backupRoot, "backup");
+                Directory.CreateDirectory(Path.Combine(source, "resources"));
+                File.WriteAllText(Path.Combine(source, "MusePi.exe"), "old-exe");
+                File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "old-asar");
+
+                CopyDirectory(source, backup);
+                Require(File.Exists(Path.Combine(backup, "MusePi.exe")), "the executable was copied aside");
+                Require(File.Exists(Path.Combine(backup, "resources", "app.asar")), "nested files were copied");
+
+                // Simulate a failed upgrade: the folder is left half-written.
+                File.WriteAllText(Path.Combine(source, "MusePi.exe"), "half-written");
+                File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "half-written");
+
+                CopyDirectory(backup, source);
+                Require(File.ReadAllText(Path.Combine(source, "MusePi.exe")) == "old-exe",
+                        "the restore put the previous executable back");
+                Require(File.ReadAllText(Path.Combine(source, "resources", "app.asar")) == "old-asar",
+                        "the restore put nested files back");
+
+                // One backup per target path, and it must survive a second process:
+                // a randomised hash would make the next run's restore find nothing.
+                string firstKey = StablePathKey("C:\\Programs\\MusePi");
+                string sameKey = StablePathKey("C:\\Programs\\Musepi\\");
+                string differentKey = StablePathKey("C:\\Programs\\Other");
+                Require(firstKey == sameKey, "the same folder yields the same backup key");
+                Require(firstKey != differentKey, "different folders yield different backup keys");
+                Require(firstKey.Length == 16, "the backup key is a stable 16-character digest");
+            }
+            finally
+            {
+                try { Directory.Delete(backupRoot, true); }
+                catch (Exception) { }
+            }
 
             // End-to-end: a disposable Add/Remove Programs entry that points into
             // a temp folder must disappear; entries for other folders must not.

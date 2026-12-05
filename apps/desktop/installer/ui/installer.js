@@ -263,6 +263,11 @@ function handleHostMessage(message) {
 		case "progress":
 			if (message.phase === "preparing") {
 				setPhase(locale.preparing);
+			} else if (message.phase === "backingUp") {
+				// An upgrade copies the installed app aside before touching it, so
+				// the wait is real work rather than a stall.
+				cancelButton.disabled = false;
+				setPhase(locale.backingUp);
 			} else if (message.phase === "closing") {
 				cancelButton.disabled = true;
 				setPhase(locale.closing);
@@ -290,14 +295,29 @@ function handleHostMessage(message) {
 			break;
 		case "cancelled":
 			installing = false;
-			showFinished(locale.cancelledTitle, message.upgrade ? locale.cancelledUpgrade : locale.cancelledFresh);
+			showFinished(
+				locale.cancelledTitle,
+				message.restored
+					? locale.cancelledUpgradeRestored
+					: message.upgrade
+						? locale.cancelledUpgrade
+						: locale.cancelledFresh,
+			);
 			break;
 		case "failed":
 			installing = false;
-			showFinished(locale.failedTitle,
+			showFinished(
+				locale.failedTitle,
 				message.reason === "installerExited"
-					? (message.upgrade ? locale.failedUpgrade : locale.failedFresh)
-					: locale.failedSilent);
+					? message.restored
+						// The previous version was put back, so say what is true:
+						// the update failed, the app still works.
+						? locale.failedUpgradeRestored
+						: message.upgrade
+							? locale.failedUpgrade
+							: locale.failedFresh
+					: locale.failedSilent,
+			);
 			break;
 		case "error":
 			installing = false;
