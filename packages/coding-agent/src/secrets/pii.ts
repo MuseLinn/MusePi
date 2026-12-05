@@ -254,10 +254,30 @@ export function placeholderFor(kind: PiiKind): string {
 interface OutboundMessage {
 	role?: string;
 	content?: unknown;
+	/** `user` | `agent` — who this line is from, in MusePi's own vocabulary. */
+	attribution?: string;
 }
 
-/** 只处理这些角色：助手自己写的内容不该被改写，工具结果里是数据不是人话。 */
-const PII_ROLES: ReadonlySet<string> = new Set(["user", "developer"]);
+/**
+ * 这条出站消息里有没有**人**写的文本。
+ *
+ * `user` 一直是，但 `developer` 是混的，不能一刀切：
+ *
+ * - `synthetic: true` 的提示词续跑、todo 提醒、压缩后的恢复提示会被写成
+ *   `developer` 且 `attribution: "agent"`——那是 agent 给自己的话，扫它没有
+ *   意义，还可能把提示词里的示例号码打成占位符。
+ * - 一条带图的消息在转成 provider 消息时会被**拆成两半**：文字块落进
+ *   `developer`，图片块落进 `user`（`session/messages.ts`）。于是同一句用户
+ *   原话，有没有配图决定了它的角色名。按角色名排除 `developer` 就会漏掉
+ *   每个带图消息里的文字。
+ *
+ * 所以判据是 `attribution`，不是 `role`：`agent` 明确标了，其余（含缺席）
+ * 都按人写的算——默认保护，而不是默认放行。
+ */
+function isHumanAuthored(message: OutboundMessage): boolean {
+	if (message.role !== "user" && message.role !== "developer") return false;
+	return message.attribution !== "agent";
+}
 
 /** 一个设置读取面，与 `Settings.get` 同形；避免把整份 Settings 类型带进来。 */
 interface PiiSettings {
@@ -269,8 +289,11 @@ interface PiiSettings {
  *
  * 三条边界，每条都有代价考虑：
  *
- * - **只碰用户侧文本**。助手自己写的、工具返回的都跳过：工具结果里常出现
- *   日志与测试数据，扫它等于把整个工具输出打满占位符，而那是模型推理的原料。
+ * - **只碰人写的文本**。判据是 `attribution` 而不是角色名，原因见
+ *   {@link isHumanAuthored}：`developer` 既承载 agent 自己的续跑提示，也承载
+ *   一条带图消息被拆出来的用户原文。助手自己写的、工具返回的都跳过：工具
+ *   结果里常出现日志与测试数据，扫它等于把整个输出打满占位符，而那是模型
+ *   推理的原料。
  * - **不经 `obfuscator`**。那些值没有被登记成秘密，模型看不到就不需要还原；
  *   走秘密通道会在一次会话里累积出几百个"秘密"，把真正的凭据淹没。
  * - **开关默认开，但可关**。隐私默认应该是保护，而误伤需要出口。
@@ -292,7 +315,7 @@ export function redactPlaintextPii<T extends OutboundMessage>(messages: T[], set
 
 	let changed = false;
 	const out = messages.map(message => {
-		if (!message || typeof message.role !== "string" || !PII_ROLES.has(message.role)) return message;
+		if (!message || typeof message.role !== "string" || !isHumanAuthored(message)) return message;
 		const content = message.content;
 		if (typeof content === "string") {
 			const masked = maskPii(content, kinds);

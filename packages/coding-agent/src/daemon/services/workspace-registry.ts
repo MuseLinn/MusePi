@@ -180,24 +180,25 @@ export async function workspaceDirectoryExists(directory: string): Promise<boole
 }
 
 /**
- * Leniently filter candidate additional directories against `root`:
- * skips missing paths, non-directories, home/filesystem roots, duplicates,
- * and entries beyond {@link MAX_WORKSPACE_DIRECTORIES} without throwing.
+ * Leniently filter candidate additional directories against `root`: skips
+ * missing paths, non-directories, home/filesystem roots, duplicates, and any
+ * entry past {@link MAX_WORKSPACE_DIRECTORIES}. Never throws — inherited roots
+ * are defaults, so one stale entry must not block a session.
  */
 export async function filterSafeWorkspaceDirectories(root: string, directories: readonly string[]): Promise<string[]> {
-	const existing: string[] = [];
+	const normalizedRoot = normalizeWorkspaceDirectory(root);
+	const seen = new Set<string>([normalizedRoot]);
+	const kept: string[] = [];
 	for (const directory of directories) {
-		if ((await workspaceDirectoryExists(directory)) && (await isSafeAdditionalDirectory(directory))) {
-			existing.push(directory);
-		}
+		if (kept.length >= MAX_WORKSPACE_DIRECTORIES) break;
+		const resolved = normalizeWorkspaceDirectory(directory, normalizedRoot);
+		if (seen.has(resolved)) continue;
+		if (!(await workspaceDirectoryExists(resolved))) continue;
+		if (!(await isSafeAdditionalDirectory(resolved))) continue;
+		seen.add(resolved);
+		kept.push(resolved);
 	}
-	if (existing.length === 0) return [];
-	try {
-		const resolved = await resolveWorkspaceDirectories(root, existing);
-		return resolved.directories;
-	} catch {
-		return [];
-	}
+	return kept;
 }
 
 /**

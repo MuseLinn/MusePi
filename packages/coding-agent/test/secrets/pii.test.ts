@@ -222,3 +222,41 @@ describe("redactPlaintextPii（出站消息）", () => {
 		expect(out[0]!.content).toBe("手机 [手机号]");
 	});
 });
+
+/**
+ * `developer` 是混的角色，判据必须是 `attribution` 而不是角色名。
+ *
+ * 这两条测试是同一件事的两半：一刀切排除 `developer` 会漏掉带图消息里的
+ * 文字（一条带图消息被拆成 developer 文字块 + user 图片块），一刀切包含
+ * 它又会去改 agent 自己的续跑提示。
+ */
+describe("developer 消息按 attribution 判", () => {
+	test("an agent-authored developer line is left alone", () => {
+		// Synthetic prompts, todo reminders and post-compaction nudges carry
+		// `attribution: "agent"` — they are the agent talking to itself.
+		const messages = [
+			{ role: "developer", content: [{ type: "text", text: "call 13800138000" }], attribution: "agent" },
+		];
+		expect(redactPlaintextPii(messages, settings())).toBe(messages);
+	});
+
+	test("a user-authored developer line IS masked", () => {
+		// `messages.ts` splits an image message: text → developer, image → user.
+		// The same sentence therefore changes role depending on whether it had a
+		// picture attached, so excluding by role name would miss every one of them.
+		const messages = [
+			{ role: "developer", content: [{ type: "text", text: "这是我手机 13800138000" }], attribution: "user" },
+		];
+		const out = redactPlaintextPii(messages, settings());
+		const text = (out[0]!.content as Array<{ text: string }>)[0]!.text;
+		expect(text).toBe("这是我手机 [手机号]");
+	});
+
+	test("a developer line with no attribution is treated as human", () => {
+		// Absent attribution is the conservative case: protect, do not pass.
+		const messages = [{ role: "developer", content: [{ type: "text", text: "手机 13800138000" }] }];
+		const out = redactPlaintextPii(messages, settings());
+		const text = (out[0]!.content as Array<{ text: string }>)[0]!.text;
+		expect(text).toContain("[手机号]");
+	});
+});
