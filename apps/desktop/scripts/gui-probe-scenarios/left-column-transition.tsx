@@ -421,6 +421,405 @@ const scenarios = {
 			clipDrivesMorph: true,
 		},
 	},
+	"peek-vs-docked-x": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, false, true), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const railBox = body.querySelector<HTMLElement>(".gui-rail")!;
+			const geometry = () => {
+				const box = (el: Element) => {
+					const r = el.getBoundingClientRect();
+					return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+				};
+				const style = getComputedStyle(pane);
+				return {
+					rail: box(railBox),
+					keeper: box(keeper),
+					pane: box(pane),
+					margin: style.margin,
+					position: style.position,
+				};
+			};
+			// The floating card, settled.
+			await sleep(260);
+			const peek = geometry();
+			// Now dock it exactly the way `toggleSidebar` does, and compare.
+			keeper.removeAttribute("data-peek");
+			keeper.removeAttribute("data-peek-open");
+			keeper.classList.remove("gui-side-keeper--peek");
+			keeper.setAttribute("data-panel", "scheduled");
+			pane.classList.remove("gui-pane-side--collapsed");
+			await sleep(400);
+			const docked = geometry();
+			return {
+				peek,
+				docked,
+				deltaLeft: peek.pane.left - docked.pane.left,
+				deltaTop: peek.pane.top - docked.pane.top,
+				deltaWidth: peek.pane.w - docked.pane.w,
+			};
+		},
+		expect: {
+			deltaLeft: 0,
+			deltaTop: 0,
+			deltaWidth: 0,
+		},
+	},
+	/** The reported expand bug: the panel appears left of its final seat and
+	 *  then snaps right. Run it from the PEEK state (a folded panel whose rail
+	 *  row is hovered), which is how a user expands after looking at a preview.
+	 */
+	"panel-expand-from-peek-frames": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, false, true), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			await sleep(260);
+			const readGroup = () => {
+				const style = getComputedStyle(document.documentElement, "::view-transition-group(gui-sidebar-surface)");
+				return { top: style.top, left: style.left, width: style.width, height: style.height, transform: style.transform };
+			};
+			const readPane = () => {
+				const box = pane.getBoundingClientRect();
+				return { left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
+			};
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					// Exactly what the app's update does on expand.
+					keeper.removeAttribute("data-peek");
+					keeper.removeAttribute("data-peek-open");
+					keeper.classList.remove("gui-side-keeper--peek");
+					keeper.setAttribute("data-panel", "scheduled");
+					pane.classList.remove("gui-pane-side--collapsed");
+					pane.style.width = "";
+					anchor.dataset.collapsed = "false";
+				},
+				{ direction: "from-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			const frames: Array<Record<string, unknown>> = [];
+			for (let i = 0; i < 9; i++) {
+				await sleep(40);
+				frames.push({
+					at: (i + 1) * 40,
+					group: readGroup(),
+					pane: readPane(),
+					// Once the transition class leaves, the group goes back to
+					// `auto`/`none` — that is the settled state, not a mismatch.
+					active: document.documentElement.classList.contains("gui-vt-clip-from-anchor"),
+				});
+			}
+			const surface = {
+				top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
+				left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
+				width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
+				height: document.documentElement.style.getPropertyValue("--gui-vt-surface-h"),
+			};
+			// The snapshot must sit on the pane's real seat from the first frame:
+			// a group one gutter left of the pane is the panel snapping right at
+			// the end of the animation.
+			const mismatched = frames.filter(frame => {
+				if (!frame.active) return false;
+				const group = frame.group as { left: string; top: string };
+				const paneNow = frame.pane as { left: number; top: number };
+				return (
+					Number.parseFloat(group.left) !== paneNow.left || Number.parseFloat(group.top) !== paneNow.top
+				);
+			});
+			return { surface, frames, mismatchedFrames: mismatched.length, firstFrame: frames[0] };
+		},
+		expect: {
+			mismatchedFrames: 0,
+		},
+	},
+	"panel-expand-frames": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(
+				<div className="gui-workspace-keeper" style={{ width: 1100, height: 640 }}>
+					<div className="gui-main relative flex min-h-0 flex-1">
+						{rail(false)}
+						<div
+							className="gui-side-keeper"
+							data-docked-panel="scheduled"
+							style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
+						>
+							<SidebarToggleButton
+								collapsed={true}
+								panelId="scheduled"
+								onToggle={() => {}}
+								sessions={[{ id: "demo", label: "Demo session" }]}
+								onSelectSession={() => {}}
+								onNewSession={() => {}}
+							/>
+							<ScheduledTasksPanel width={PANE_W} collapsed={true} />
+						</div>
+						<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
+							<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
+							<div className="gui-chat-column flex-1" />
+						</div>
+					</div>
+				</div>,
+				root,
+			);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			const read = (pseudo: string) => {
+				const style = getComputedStyle(document.documentElement, pseudo);
+				return {
+					top: style.top,
+					left: style.left,
+					width: style.width,
+					height: style.height,
+					transform: style.transform,
+					inset: style.inset,
+					objectFit: style.objectFit,
+					objectPosition: style.objectPosition,
+					clipPath: style.clipPath,
+					animationName: style.animationName,
+					animationDuration: style.animationDuration,
+				};
+			};
+			const samplePseudo = () => ({
+				group: read("::view-transition-group(gui-sidebar-surface)"),
+				pair: read("::view-transition-image-pair(gui-sidebar-surface)"),
+				old: read("::view-transition-old(gui-sidebar-surface)"),
+				fresh: read("::view-transition-new(gui-sidebar-surface)"),
+			});
+			const paneRect = () => {
+				const box = pane.getBoundingClientRect();
+				return { left: Math.round(box.left), w: Math.round(box.width) };
+			};
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					keeper.setAttribute("data-panel", "scheduled");
+					pane.classList.remove("gui-pane-side--collapsed");
+					pane.style.width = "";
+					anchor.dataset.collapsed = "false";
+				},
+				{ direction: "from-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			const frames: Array<Record<string, unknown>> = [];
+			for (const at of [0, 30, 60, 90, 120, 160, 220]) {
+				await sleep(at === 0 ? 0 : 30);
+				frames.push({ at, pane: paneRect(), ...samplePseudo() });
+			}
+			return { frames, surfaceBox: {
+				top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
+				left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
+				width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
+			} };
+		},
+	},
+	"peek-frames": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, false, false), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const read = () => {
+				const box = pane.getBoundingClientRect();
+				const style = getComputedStyle(pane);
+				return {
+					left: Math.round(box.left * 10) / 10,
+					top: Math.round(box.top * 10) / 10,
+					w: Math.round(box.width * 10) / 10,
+					position: style.position,
+					transform: style.transform,
+					opacity: style.opacity,
+				};
+			};
+			keeper.setAttribute("data-panel", "scheduled");
+			keeper.setAttribute("data-peek-open", "true");
+			const frames: Array<Record<string, unknown>> = [];
+			for (let i = 0; i < 8; i++) {
+				frames.push({ at: i * 40, ...read() });
+				await sleep(40);
+			}
+			return { frames };
+		},
+	},
+	/** Mid-expand screenshot WITH the transition frozen, so the frame the user
+	 *  sees when a folded panel opens is evidence instead of inference. */
+	"panel-expand-frozen": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, false, true), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			await sleep(260);
+			const before = (() => {
+				const r = pane.getBoundingClientRect();
+				return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width) };
+			})();
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					keeper.removeAttribute("data-peek");
+					keeper.removeAttribute("data-peek-open");
+					keeper.classList.remove("gui-side-keeper--peek");
+					keeper.setAttribute("data-panel", "scheduled");
+					pane.classList.remove("gui-pane-side--collapsed");
+					pane.style.width = "";
+					anchor.dataset.collapsed = "false";
+				},
+				{ direction: "from-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			await sleep(90);
+			for (const animation of document.getAnimations()) {
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				if (pseudo && pseudo.includes("view-transition")) {
+					animation.pause();
+					animation.currentTime = 90;
+				}
+			}
+			const group = getComputedStyle(document.documentElement, "::view-transition-group(gui-sidebar-surface)");
+			const fresh = getComputedStyle(document.documentElement, "::view-transition-new(gui-sidebar-surface)");
+			return {
+				before,
+				surfaceBox: {
+					top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
+					left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
+					width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
+				},
+				group: { top: group.top, left: group.left, width: group.width, height: group.height },
+				freshClip: fresh.clipPath,
+				anchorClipVar: document.documentElement.style.getPropertyValue("--gui-vt-anchor-clip"),
+			};
+		},
+	},
+	/** High-density sampling of the expand: the report is a LEFT-then-RIGHT
+	 *  jump, so read the pane and the chat column every ~8ms instead of every
+	 *  40ms. A left edge that starts left of its final seat is the bug.
+	 */
+	"panel-expand-early-frames": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, false, true), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			const chat = body.querySelector<HTMLElement>(".gui-chat-col")!;
+			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
+			await sleep(300);
+			const read = (el: HTMLElement) => {
+				const box = el.getBoundingClientRect();
+				return { left: Math.round(box.left * 10) / 10, right: Math.round(box.right * 10) / 10, w: Math.round(box.width * 10) / 10 };
+			};
+			const samples: Array<Record<string, unknown>> = [];
+			morphSurfaceClip(
+				pane,
+				anchor,
+				"gui-sidebar-surface",
+				() => {
+					keeper.removeAttribute("data-peek");
+					keeper.removeAttribute("data-peek-open");
+					keeper.classList.remove("gui-side-keeper--peek");
+					keeper.setAttribute("data-panel", "scheduled");
+					pane.classList.remove("gui-pane-side--collapsed");
+					pane.style.width = "";
+					anchor.dataset.collapsed = "false";
+				},
+				{ direction: "from-anchor", surfaceOnly: true, extraClass: "gui-vt-left-col" },
+			);
+			for (let i = 0; i < 40; i++) {
+				samples.push({ at: i * 8, pane: read(pane), chat: read(chat) });
+				await sleep(8);
+			}
+			const settled = samples[samples.length - 1].pane as { left: number; right: number };
+			// Any frame whose pane left edge sits LEFT of the final seat is the
+			// reported "opens slightly left, then snaps right".
+			const leftOfSeat = samples.filter(sample => {
+				const box = sample.pane as { left: number };
+				return box.left < settled.left - 0.5;
+			});
+			return {
+				settled,
+				first: samples[0],
+				minPaneLeft: Math.min(...samples.map(sample => (sample.pane as { left: number }).left)),
+				minChatLeft: Math.min(...samples.map(sample => (sample.chat as { left: number }).left)),
+				leftOfSeatFrames: leftOfSeat.length,
+				samples,
+			};
+		},
+		expect: {
+			leftOfSeatFrames: 0,
+		},
+	},
+	/** Wide rail + peek: the floating card must follow the keeper (no rail-width
+	 *  token to keep in sync), and it must still paint ABOVE the chat column —
+	 *  `position: fixed` used to place it in the root stacking context, so the
+	 *  keeper-local box needs `z-index` to win against a sibling column.
+	 */
+	"peek-wide-rail": {
+		capture: ".gui-main",
+		async render(root: HTMLElement) {
+			await mount(shell(true, true, true), root);
+		},
+		async measure(body: ParentNode) {
+			const keeper = body.querySelector<HTMLElement>(".gui-side-keeper")!;
+			const pane = body.querySelector<HTMLElement>(".gui-pane-side")!;
+			await sleep(300);
+			const peek = (() => {
+				const box = pane.getBoundingClientRect();
+				return { left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width) };
+			})();
+			// Topmost element at the card's centre must be inside the card.
+			const centre = pane.getBoundingClientRect();
+			const hit = document.elementFromPoint(
+				Math.round(centre.left + centre.width / 2),
+				Math.round(centre.top + centre.height / 2),
+			);
+			const paintsAboveChat = hit !== null && pane.contains(hit);
+			keeper.removeAttribute("data-peek");
+			keeper.removeAttribute("data-peek-open");
+			keeper.classList.remove("gui-side-keeper--peek");
+			keeper.setAttribute("data-panel", "scheduled");
+			pane.classList.remove("gui-pane-side--collapsed");
+			await sleep(400);
+			const docked = (() => {
+				const box = pane.getBoundingClientRect();
+				return { left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width) };
+			})();
+			return {
+				peek,
+				docked,
+				deltaLeft: peek.left - docked.left,
+				deltaTop: peek.top - docked.top,
+				paintsAboveChat,
+				hitTag: hit?.className?.toString().slice(0, 60) ?? null,
+			};
+		},
+		expect: {
+			deltaLeft: 0,
+			deltaTop: 0,
+			paintsAboveChat: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

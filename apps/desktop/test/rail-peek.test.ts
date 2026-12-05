@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
 
 const base = {
@@ -71,5 +73,44 @@ describe("resolveSidebarPanel", () => {
 				activePanelId: "scheduled",
 			}),
 		).toBeNull();
+	});
+});
+
+/**
+ * The floating card and the docked card must be the SAME BOX. A preview that
+ * sits somewhere else is the reported "expanding shows it slightly left, then
+ * it jumps right": hovering showed one seat and committing moved to another.
+ *
+ * The seat is therefore expressed in the keeper's coordinate space, not from
+ * viewport math. `position: fixed` plus rail-width tokens drifted 30px left and
+ * 20px up, and needed a `--gui-rail-w-current` token kept in sync with the wide
+ * rail. Absolute in the keeper cannot drift: the keeper IS the docked slot.
+ */
+describe("peek card geometry", () => {
+	const sheet = readFileSync(join(import.meta.dir, "../src/styles/gui-side-panel.css"), "utf8");
+	const rule = (() => {
+		const start = sheet.indexOf('.gui-side-keeper[data-peek="true"] > .gui-pane-side');
+		expect(start).toBeGreaterThan(-1);
+		const open = sheet.indexOf("{", start);
+		const close = sheet.indexOf("}", open);
+		// Comments explain the failure mode and name the rejected properties;
+		// the assertions below are about the DECLARATIONS only.
+		return sheet.slice(open, close).replace(/\/\*[\s\S]*?\*\//g, "");
+	})();
+
+	test("sits in the keeper's box instead of the viewport", () => {
+		expect(rule).toContain("position: absolute");
+		expect(rule).not.toContain("position: fixed");
+		// No viewport/rail arithmetic may decide the seat.
+		expect(rule).not.toContain("--gui-rail-w");
+		expect(rule).not.toContain("100vw");
+	});
+
+	test("reproduces the docked card's offsets", () => {
+		expect(rule).toMatch(/top:\s*calc\(var\(--gui-header-h\) \+ var\(--gui-card-gutter\)\)/);
+		expect(rule).toContain("bottom: calc(var(--gui-card-gutter) * 2)");
+		expect(rule).toContain("left: var(--gui-card-gutter)");
+		// An absolute card needs its own layer to paint over the chat column.
+		expect(rule).toContain("z-index:");
 	});
 });

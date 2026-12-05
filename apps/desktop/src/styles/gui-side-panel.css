@@ -371,17 +371,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-side-keeper[data-peek="true"] > .gui-pane-side {
 	/* The docked active-pane selector is more specific; these geometry
 	 * overrides must win or the floating card keeps its in-flow box. */
-	position: fixed !important;
+	position: absolute !important;
 	top: calc(var(--gui-header-h) + var(--gui-card-gutter));
 	bottom: calc(var(--gui-card-gutter) * 2);
-	/* The rail is a card now, so three gutters sit between its right edge and
-	 * the pane's card: the rail's own side margin, the pane's side margin, and
-	 * the gutter its row consumes before the card starts. The floating card must
-	 * land on the docked card's x, or the peek visibly sits left of the card it
-	 * grows into (measured 88 vs 96 with the old two-gutter formula). */
-	/* Follows the rail wherever it is: a wide rail must not leave the floating
-	 * card computing from the collapsed strip. */
-	left: calc(var(--gui-rail-w-current, var(--gui-rail-w)) + var(--gui-card-gutter) * 3);
+	/* The floating card reuses the DOCKED card's box, expressed in the keeper's
+	 * own coordinate space: the keeper IS the docked slot, so its edges are what
+	 * the in-flow card is measured against. `position: fixed` plus rail-width
+	 * arithmetic cannot know that — it put the preview 30px left, 20px high and
+	 * 60px taller than the card it previews, so hovering showed one box and
+	 * committing showed another (reported as the pane "expanding slightly left,
+	 * then jumping right"). Absolute in the keeper also follows a wide rail for
+	 * free: no token has to be kept in sync. */
+	left: var(--gui-card-gutter);
+	right: auto;
 	z-index: var(--z-dropdown);
 	height: auto !important;
 	margin: 0 !important;

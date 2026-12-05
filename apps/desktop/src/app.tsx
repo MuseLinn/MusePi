@@ -1122,7 +1122,7 @@ function AppInner(): ReactNode {
 		const onMove = (event: PointerEvent): void => {
 			const keeper = document.querySelector<HTMLElement>(".gui-side-keeper");
 			if (!keeper) return;
-			// The floating pane is `position: fixed`, so the keeper's own box is
+			// The floating pane is out of flow, so the keeper's own box is
 			// zero-width while peeking — take the union of the keeper and its
 			// pane boxes. The left bound is deliberately not tested: the rail
 			// sits left of the panel and crossing its 8px gutter must not close
@@ -5864,11 +5864,6 @@ function AppInner(): ReactNode {
 			style={
 				{
 					"--gui-side-w": `${sideWidth}px`,
-					// The rail's LIVE width. `--gui-rail-w` is the collapsed strip and
-					// stays that (the header spacer subtracts it); consumers that must
-					// follow the rail wherever it is — the band and the peek card — read
-					// this one, so a wide rail cannot leave them computing from 52px.
-					"--gui-rail-w-current": railExpanded ? "var(--gui-rail-w-wide)" : "var(--gui-rail-w)",
 				} as CSSProperties
 			}
 		>
