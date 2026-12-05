@@ -1297,7 +1297,7 @@ export function HeroComposer({
 					<div className="relative z-20" ref={projAnchorRef}>
 						<button
 							type="button"
-							className="gui-project-chip gui-liquid-glass"
+							className="gui-project-chip"
 							onClick={() => setProjOpen(v => !v)}
 							aria-label={t("settings.currentProject")}
 						>
@@ -1396,7 +1396,7 @@ export function HeroComposer({
 						<div className="relative z-20 flex-shrink-0" ref={presetAnchorRef}>
 							<button
 								type="button"
-								className="gui-project-chip gui-liquid-glass"
+								className="gui-project-chip"
 								onClick={() => setPresetOpen(v => !v)}
 								aria-label={t("settings.modesTitle")}
 							>
@@ -1432,7 +1432,7 @@ export function HeroComposer({
 				<div className="relative z-20" ref={branchAnchorRef}>
 					<button
 						type="button"
-						className="gui-project-chip gui-liquid-glass"
+						className="gui-project-chip"
 						onClick={() => setBranchOpen(v => !v)}
 						aria-label={t("general.gitBranch")}
 						title={t("general.gitBranch")}

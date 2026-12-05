@@ -215,6 +215,24 @@
 	padding-inline: 0;
 }
 
+.gui-composer-shell-head .gui-project-chip,
+.gui-composer-shell-head .gui-memory-chip,
+.gui-composer-shell-head .gui-connector-chip {
+	border: none;
+	outline: none;
+	border-radius: var(--radius-full);
+	background: var(--glass-bg);
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
+}
+
+.gui-composer-shell-head .gui-project-chip:hover,
+.gui-composer-shell-head .gui-memory-chip:hover,
+.gui-composer-shell-head .gui-connector-chip:hover {
+	background: var(--glass-bg-strong);
+}
+
 .gui-border-beam.gui-border-beam--snow {
 	overflow: visible;
 }
@@ -323,7 +341,13 @@
 
 .gui-composer-shell > .gui-composer-frame {
 	border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
+	border-radius: var(--radius-xl);
+	outline: none;
 	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+}
+
+.gui-composer-shell > .gui-composer-frame.gui-liquid-glass::after {
+	box-shadow: none;
 }
 
 [data-theme="light"] .gui-composer-shell > .gui-composer-frame,
