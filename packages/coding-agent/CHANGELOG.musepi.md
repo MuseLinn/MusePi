@@ -41,6 +41,12 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **bot 不再每次点进去都重新打招呼**：判断「这个对话是不是还没开始」时，此前找的是「有没有用户说过话」。但那句开场白本身被存成 `developer` 消息，所以它自己的问候看不见——于是对话永远算「还没开始」，每次打开都再招呼一次。现在判据是「里面有没有任何消息」，开场白落盘之后就算是开始了。首次进入照常打招呼，之后不再重复。
+  - EN: A bot no longer greets again on every visit. The "has this chat started?" check looked for a user message, but the opening kickoff is itself stored as a `developer` message — so the greeting was invisible to the check that existed to prevent a second one, and every reopen counted as fresh. The gate is now "does the transcript hold any message at all", so once the opening lands the chat has begun. The first visit still gets its greeting.
+
+- **顶栏头像岛展开右侧面板时，共享元素转场改为只让头像走**：此前参与形变的是整枚 island，点开时看到的是一个矩形横向拉伸成面板的身份横幅，还把 island 自己的文字一起拖过去。这个手势要表达的是「这张脸现在是面板的头」，所以现在只有头像参与转场：两端是同一张脸，28px 放大到 64px，中间一段短暂的交叉淡入淡出把两个位置连起来，文字留在原处不动。
+  - EN: Opening the side panel from the header island now morphs only the avatar. The whole island used to take part, so the transition read as a rectangle stretching sideways into the panel's identity band and dragging the island's own text along with it. The gesture means "this face is now the panel's head", so only the face travels: the same identity at both ends, 28px growing to 64px, joined by a short cross-fade, with the copy staying where it was.
+
 - **极简预设现在真的能关掉连接器工具**：内置工具和扩展工具都会检查 `tools.disabled`，唯独通过 MCP 连接进来的工具从来不看这份名单——于是「极简对话」这类预设名义上禁用了工具，模型手上仍然握着每个已连接服务端的全部工具。现在这条路径与其他两类同一份名单、同一个含义，且与按会话的连接器允许名单叠加生效。
   - EN: A minimal preset can turn connector tools off now. Builtins and extension tools both consult `tools.disabled`, but a tool arriving over MCP never read that list — so a preset like Chat denied its tools on paper while the model still held every connected server's tools. That path now uses the same list with the same meaning as the other two, and composes with the per-session connector allowlist.
 

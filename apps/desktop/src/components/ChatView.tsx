@@ -1506,21 +1506,28 @@ export function ChatView({
 	 * the dialog shell, so the shared layer never reaches for a desktop one. */
 	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
 	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen && !focusMode;
-	/* The island itself is the morph's old snapshot, not its avatar: the whole
-	 * 40px pill grows into the Agent tab's identity head, so the reader sees
-	 * one control expand rather than one orb fly out of a pill that stays put.
-	 * The avatar keeps its own hooks for the face, not for the transition. */
+	/* The AVATAR is the morph's shared element — not the island.
+	 *
+	 * Naming the whole 40px pill made the transition read as a rectangle
+	 * stretching into the panel's identity band, dragging the island's own text
+	 * with it. What the gesture says is "this face is now the panel's head", so
+	 * the face is what travels: the same size at both ends, a short hop right.
+	 * `agentIslandRef` stays for the click target and focus; the morph uses the
+	 * avatar inside it. */
 	const agentIslandRef = useRef<HTMLButtonElement | null>(null);
+	const agentIslandAvatarRef = useRef<HTMLSpanElement | null>(null);
 	const toggleAgentInfo = useCallback((): void => {
 		const sessionId = store?.sessionId;
 		if (!sessionId) return;
-		const island = agentIslandRef.current;
+		const avatar = agentIslandAvatarRef.current;
 		if (agentInfoExpanded && onToggleRightPanel) {
-			const panelHead = document.querySelector<HTMLElement>(".gui-agent-info-head");
-			// Reverse one-take: the head is the old snapshot and the island is
-			// the destination the browser morphs back into.
-			if (island && panelHead) {
-				morphSurfaceBack(panelHead, island, AGENT_ISLAND_TRANSITION, onToggleRightPanel, {
+			const panelAvatar = document.querySelector<HTMLElement>(
+				".gui-pane-right--inner:not(.gui-pane-right--inner--closed) .gui-agent-info-head > .gui-agent-avatar",
+			);
+			// Reverse one-take: the panel's face is the old snapshot and the
+			// island's face is the destination the browser morphs back into.
+			if (avatar && panelAvatar) {
+				morphSurfaceBack(panelAvatar, avatar, AGENT_ISLAND_TRANSITION, onToggleRightPanel, {
 					surfaceOnly: true,
 				});
 			} else {
@@ -1532,9 +1539,9 @@ export function ChatView({
 			panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
 			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 		};
-		// Without the island (the head row is unmounted in focus mode) the click
-		// is a plain state change.
-		if (island) morphSurfaceFrom(island, AGENT_ISLAND_TRANSITION, open, { surfaceOnly: true });
+		// Without the avatar (avatars switched off, or the island unmounted in
+		// focus mode) the click is a plain state change.
+		if (avatar) morphSurfaceFrom(avatar, AGENT_ISLAND_TRANSITION, open, { surfaceOnly: true });
 		else open();
 	}, [
 		agentInfoExpanded,
@@ -3464,15 +3471,16 @@ export function ChatView({
 				: null,
 		[sessionBot],
 	);
-	/** Spoken user turns — the same gate the daemon uses for `sessionIsFresh`.
-	 *  System / custom entries must not block the opening kickoff or hide BotIntro
-	 *  on a brand-new bot chat. A synthetic prompt (the opening itself) is stored
-	 *  as a `developer` message, so "the person has spoken" is exactly "there is
-	 *  a user message". */
+	/** Has the bot chat said anything at all?
+	 *
+	 *  Not "has the person spoken": the opening kickoff is stored as a
+	 *  `developer` message, so a transcript whose only content is the bot's own
+	 *  greeting counted as untouched and got greeted again on every visit. Any
+	 *  message means the chat has begun; only non-message entries (compaction,
+	 *  model changes) stay neutral. */
 	const hasSpokenBotMessages = useMemo(() => {
 		for (const entry of snap?.entries ?? []) {
-			if (entry.type !== "message") continue;
-			if (entry.message?.role === "user") return true;
+			if (entry.type === "message") return true;
 		}
 		return false;
 	}, [snap?.entries]);
@@ -3492,12 +3500,19 @@ export function ChatView({
 		openingFiredFor.current = sessionId;
 		setOpeningHint(null);
 		void rpc
-			.request<{ ok: true; started: boolean }>("bot.opening", {
+			.request<{ ok: true; started: boolean; reason?: "not-empty" | "unsupported" }>("bot.opening", {
 				id: sessionBotId,
 				sessionId,
 			})
 			.then(result => {
 				if (result?.started) {
+					setOpeningHint(null);
+					return;
+				}
+				// A chat that already has content is the ordinary answer on a
+				// revisit — the greeting is already there, nothing was skipped.
+				// Only a real refusal deserves a warning.
+				if (result?.reason === "not-empty") {
 					setOpeningHint(null);
 					return;
 				}
@@ -3968,7 +3983,7 @@ export function ChatView({
 													title={t(agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow")}
 													onClick={toggleAgentInfo}
 												>
-													<span className="gui-agent-island-avatar">
+													<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
 														{showAvatars &&
 															(agentRole.id === "group" && roomMembers.length > 0 ? (
 																// A room is its members: a stack of faces says

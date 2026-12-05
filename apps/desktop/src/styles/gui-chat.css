@@ -7483,9 +7483,23 @@ body.gui-resizing .gui-pane-right {
  * the group interpolates the rectangle. Reduced motion drops the whole thing
  * in `sharedSurfaceTransitionAllowed`, and the click falls through to a plain
  * state change. */
+/* The AVATAR is the shared element, not the island.
+ *
+ * An earlier version named the whole 40px pill and morphed it into the panel's
+ * identity head. That reads as the entire control stretching into a wide band
+ * — a rectangle changing size, not an identity moving — and it drags the
+ * island's own text along with it. What the gesture means is "this face is now
+ * the head of the panel", so the face is what travels: same size at both ends,
+ * a short hop right and up.
+ *
+ * Both sides carry the same name and only one of them is ever mounted at a
+ * time (the island is in the chat, the head is in the panel), which is what
+ * makes this a shared element rather than two animations. */
+html.gui-view-transition .gui-agent-island-avatar,
 html.gui-view-transition
 	.gui-pane-right--inner:not(.gui-pane-right--inner--closed)
-	.gui-agent-info-head {
+	.gui-agent-info-head
+	> .gui-agent-avatar {
 	view-transition-name: agent-island-surface;
 }
 html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
@@ -7494,15 +7508,29 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 ::view-transition-group(agent-island-surface) {
 	z-index: 2;
 }
-/* Geometry only: the new head is painted at the island's rect and grows into
- * the panel. Keeping the old snapshot visible would read as two stacked
- * identities at once. */
+/* The outgoing face fades out over the incoming one: both ends are the SAME
+ * avatar at the same size, so a pure geometry slide would show the face
+ * snapping between two positions with nothing connecting them. A short
+ * cross-fade is what makes it read as one face moving. */
 ::view-transition-old(agent-island-surface) {
-	display: none;
+	animation: 180ms cubic-bezier(0.22, 1, 0.36, 1) both agent-avatar-out;
 }
 ::view-transition-new(agent-island-surface) {
-	animation: none;
+	animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both agent-avatar-in;
 	mix-blend-mode: normal;
+}
+@keyframes agent-avatar-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes agent-avatar-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 /* ── Agent info tab ────────────────────────────────────────────────────

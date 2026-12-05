@@ -468,7 +468,14 @@ describe("BotService opening", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		await expect(service.opening({ id: "marvin" })).resolves.toEqual({ ok: true, started: false });
+		// `unsupported` rather than a bare false: a caller needs to tell "this
+		// host cannot greet" from "this chat already has content", or it shows a
+		// warning for the ordinary revisit case.
+		await expect(service.opening({ id: "marvin" })).resolves.toEqual({
+			ok: true,
+			started: false,
+			reason: "unsupported",
+		});
 	});
 
 	it("sends a synthetic kickoff on a fresh session once", async () => {
@@ -490,8 +497,10 @@ describe("BotService opening", () => {
 		expect(first).toEqual({ ok: true, started: true, sessionId: "session-m" });
 		expect(prompted).toHaveLength(1);
 		expect(prompted[0]?.text).toContain("Marvin");
+		// A chat that already has content answers `not-empty`, which is not a
+		// failure — the UI must not warn about it.
 		const second = await service.opening({ id: "marvin" });
-		expect(second).toEqual({ ok: true, started: false, sessionId: "session-m" });
+		expect(second).toEqual({ ok: true, started: false, reason: "not-empty", sessionId: "session-m" });
 		expect(prompted).toHaveLength(1);
 	});
 

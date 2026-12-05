@@ -57,7 +57,6 @@ import {
 	invalidBotIdMessage,
 	isValidBotId,
 	listBots,
-	OPTIONAL_BOT_FIELDS,
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
@@ -376,12 +375,16 @@ export class BotService implements DaemonService {
 	async opening(params: { id?: unknown; sessionId?: unknown } = {}): Promise<{
 		ok: true;
 		started: boolean;
+		/** Why nothing started, when nothing did. `not-empty` is the normal
+		 *  answer for a chat that already has content and is not a failure —
+		 *  a caller must not show a warning for it. */
+		reason?: "not-empty" | "unsupported";
 		sessionId?: string;
 	}> {
 		const ensure = this.#deps.ensureBotSession;
 		const prompt = this.#deps.promptOpening;
 		const fresh = this.#deps.sessionIsFresh;
-		if (!ensure || !prompt || !fresh) return { ok: true, started: false };
+		if (!ensure || !prompt || !fresh) return { ok: true, started: false, reason: "unsupported" };
 
 		let sessionId = typeof params.sessionId === "string" && params.sessionId.trim() ? params.sessionId.trim() : null;
 		let botId: string | null = null;
@@ -398,8 +401,7 @@ export class BotService implements DaemonService {
 			// sessionId cannot open someone else's chat.
 			sessionId = await ensure(botId);
 		}
-		if (!fresh(sessionId)) return { ok: true, started: false, sessionId };
-
+		if (!fresh(sessionId)) return { ok: true, started: false, reason: "not-empty", sessionId };
 		const identity = botId ? readBot(botId, this.#dir()) : null;
 		const name = identity?.name ?? "the bot";
 		const text = botOpeningKickoff({

@@ -60,6 +60,7 @@ import { YAML } from "bun";
 import { ApprovalLedger } from "../approval/ledger";
 import { JobLedger } from "../async/job-ledger";
 import { AsyncJobManager } from "../async/job-manager";
+import { transcriptHasBegun } from "../bots/opening";
 import { reset as resetCapabilities } from "../capability";
 import {
 	ChannelCommandHandler,
@@ -786,13 +787,12 @@ export class DaemonServer {
 				sessionIsFresh: sessionId => {
 					const live = this.#host.get(sessionId);
 					if (!live) return true;
-					const entries = live.agentSession.sessionManager.getEntries();
-					// A synthetic prompt (the opening kickoff) is stored as a
-					// `developer` message, not a user one — see the prompt branch
-					// in agent-session. So "has the person spoken" is simply "is
-					// there a user message"; reading `synthetic` here would be a
-					// field no message in these two branches can carry.
-					return !entries.some(entry => entry.type === "message" && entry.message.role === "user");
+					// "Fresh" is "empty", not "the person has not spoken": the
+					// opening kickoff is stored as a `developer` message, so a
+					// user-only gate never saw the greeting it had just sent and
+					// greeted again on every reopen. The predicate is shared with
+					// its test in `bots/opening.ts`.
+					return !transcriptHasBegun(live.agentSession.sessionManager.getEntries());
 				},
 				promptOpening: async (sessionId, text) => {
 					const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));

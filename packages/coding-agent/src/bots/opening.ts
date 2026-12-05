@@ -39,3 +39,19 @@ export function botOpeningKickoff(input: BotOpeningInput): string {
 		writeIn
 	);
 }
+
+/**
+ * Has this transcript begun?
+ *
+ * "Fresh" means EMPTY, not "the person has not spoken". The kickoff this module
+ * builds is itself stored as a `developer` message, so a gate that looked for a
+ * `user` message never saw the greeting it had just sent: every reopen counted
+ * as fresh and greeted again. That was the reported bug — a bot greeted the user
+ * on each visit instead of once.
+ *
+ * Only `message` entries count. A session also carries compaction, model-change
+ * and retry entries, and none of those mean the bot has said hello.
+ */
+export function transcriptHasBegun(entries: ReadonlyArray<{ type?: string }>): boolean {
+	return entries.some(entry => entry.type === "message");
+}
