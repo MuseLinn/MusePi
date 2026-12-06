@@ -103,7 +103,7 @@ gui-main (flex ROW)
 
 ## 8. Settings controls, pages & their contracts
 
-> These stated design intent in docs/gui/design.md "Composer chrome and floating layers". They are the settings
+> These stated design intent in the design spec before the settings panel had its own document. They are the settings
 > panel's own contracts, so they live here now; §4 keeps only what is about
 > composer chrome and floating layers.
 

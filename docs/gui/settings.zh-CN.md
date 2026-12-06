@@ -104,7 +104,7 @@ gui-main (flex ROW)
 
 ## 9. 设置控件、设置页与契约
 
-> 这些条目原本陈述于 docs/gui/design.zh-CN.md "Composer chrome and floating layers" 的设计意图。它们是设置面板自己的契约，所以放在这里；§4 只保留输入卡周边与浮层的内容。
+> 这些条目原本陈述于设计规范里（在设置面板有自己的文档之前）。它们是设置面板自己的契约，所以放在这里。
 
 - **设置行**:`gui-settings-row` = label+desc 左、控件右;`PrefToggle`(开关,`storageKey` + 可选 `onClass` 反相挂 documentElement)/`PrefSegmented`(分段选择)是两个标准控件,新设置优先复用。每个设置独占一个兄弟行，不得把一个设置嵌进另一设置的行内。所有数组编辑器(胶囊、优先级、值列表、JSON 列表)按内容定宽且较宽,独占标签下方整行,不再挤压标签列。
 - **分段控件 = 单一滑块**:所有多选一都渲染共享的 `Segmented`(`packages/client-core/src/components/shell/Segmented.tsx`,样式在 `guest-client/src/styles/tokens.css` § Segmented control)——不要再新写 `.gui-segmented`/`.gui-seg-btn` 一行,也不要让每个按钮各自换背景(N 次重绘 + 硬跳;滑块只是一次合成的 transform)。几何契约:段为 `flex: 1 1 0` 且**没有 gap**,所以滑块宽恰为 `calc((100% - 4px) / var(--seg-count))`,并以自身宽度步进 `translateX(calc(var(--seg-index) * 100%))`;React 只写 `--seg-count`/`--seg-index`,其余几何归 CSS。手感规则:悬停**预览**落点(`thumbIndex = hoverIndex ?? activeIndex`),点击只是落定;transition 在挂载后一帧才 arm(`gui-seg--armed`),否则每个控件都会从第 0 格滑进来;重复点击的抖动动画用独立 `translate` 属性,绝不用 `transform`——`transform` 存着段位移,动画它会让滑块弹回第 0 格;`gui-motion-off`(设置 动效 → 关闭)与 `prefers-reduced-motion` 都会去掉滑动。变体:默认(拉伸到 `max-width: 260px`)、`gui-seg--compact`(贴合内容——弹层、预览条)、`gui-seg--icon`(纯图标,顶栏主题开关)。键盘:roving tabindex + ←/→/Home/End。标签永不被裁:等宽段共享同一个宽度,所以组件量出最宽标签及其 padding、图标和间距（不计入拉伸产生的空闲空间），把内容所需宽度写进 `--seg-min`,CSS 用它把控件下界定成 `var(--seg-count) × var(--seg-min)`(`min-width` 压过 260px 上限)。否则 `flex: 1 1 0` 的自动宽容器分的是各标签宽度**之和**——右栏任务面板的「运行中」+「全部」正是这样被裁的。两选项的 `GuiSelect` 会自动渲染成它,二值设置无需额外处理。不适用:多选 chip 行(一个滑块表达不了 N 个选中);变宽 tab 条不用共享的等宽控件,而是自己的实测滑块——SessionSidebar 的分组/项目胶囊按标签定宽、按当前 pill 实测滑块位置,并用一份隐藏的标签副本判断整行是否还放得下文字,放不下时整条胶囊 morph 成纯图标 pill(tooltip + `aria-label`)。

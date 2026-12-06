@@ -8087,7 +8087,7 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 		scale 120ms ease;
 }
 /* Hover lift is gated on the enabled state: a control that cannot act must
- * not change its fill or scale on hover (docs/gui/design.md "Composer chrome and floating layers" "Disabled
+ * not change its fill or scale on hover (docs/gui/design.md "Component and overlay patterns" "Disabled
  * controls never react to the pointer"). */
 .gui-slider:not([data-disabled="true"]) .gui-slider-track:hover .gui-slider-knob,
 .gui-slider-track[data-dragging] .gui-slider-knob {

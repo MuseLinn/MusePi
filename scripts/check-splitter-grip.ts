@@ -2,7 +2,7 @@
 
 /**
  * Guard the splitter grip component boundary (design spec 2026-11-16,
- * docs/gui/design.md "Composer chrome and floating layers", docs/gui/components.md).
+ * docs/gui/design.md "Component and overlay patterns", docs/gui/components.md).
  *
  * Why this exists: the grip pill was hand-written as
  * `<span className="gui-split-grip" />` at FOUR call sites (sidebar seam,
