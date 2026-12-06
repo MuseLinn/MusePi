@@ -20,6 +20,7 @@ import type { AgentRef } from "../registry/agent-registry";
 import { AgentRegistry } from "../registry/agent-registry";
 import type { SessionEntry } from "../session/session-entries";
 import { formatSessionHistoryMarkdown } from "../session/session-history-format";
+import { listAllSessions } from "../session/session-listing";
 import { loadSessionMessagesReadOnly } from "../session/session-loader";
 import { sessionFilesFromDisk } from "./registry-helpers";
 import type { InternalResource, InternalUrl, ProtocolHandler, ResolveContext, UrlCompletion } from "./types";
@@ -266,6 +267,19 @@ export class HistoryProtocolHandler implements ProtocolHandler {
 				sessionFile = file;
 				if (id === agentId) break;
 			}
+		}
+		if (!matchedId || !sessionFile) {
+			// Top-level conversations live under `<agentDir>/sessions/<workspace>/<id>.jsonl`,
+			// not under a registered session's artifacts dir, so the scan above
+			// never sees a conversation this daemon has not loaded. An `@`
+			// reference can name exactly such a session; fall back to the full
+			// session listing so `read history://<id>` resolves any transcript
+			// on disk, the way a referenced log path does in the reference client.
+			const listed = await listAllSessions();
+			const hit = listed.find(session => session.id === agentId || session.id.toLowerCase() === lower);
+			if (!hit) return undefined;
+			matchedId = hit.id;
+			sessionFile = hit.path;
 		}
 		if (!matchedId || !sessionFile) return undefined;
 		const messages = await loadSessionMessagesReadOnly(sessionFile);

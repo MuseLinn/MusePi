@@ -159,6 +159,12 @@ describe("DisplayContext contract", () => {
 		expect(textWithoutDisplayContext("> an ordinary blockquote", undefined)).toBe("> an ordinary blockquote");
 	});
 
+	it("hides a trailing referenced_sessions block appended for the model", () => {
+		const body =
+			'请看这个会话 @history://abc\n\n<referenced_sessions>\n<session id="abc" title="T" ref="history://abc" />\n</referenced_sessions>';
+		expect(textWithoutDisplayContext(body, undefined)).toBe("请看这个会话 @history://abc");
+	});
+
 	it("carries an optional quote anchor through persistence without touching the prompt", () => {
 		const anchor = { text: "rendered fragment", prefix: "before ", suffix: " after", start: 12 };
 		const context = createChatQuoteContext({ messageId: "user-1", quote: "**rendered** fragment", anchor });

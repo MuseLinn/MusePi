@@ -86,6 +86,7 @@ import { PlanPanel } from "./composer/plan-panel";
 import { QueuePanel } from "./composer/queue-panel";
 import { QuoteCards } from "./composer/quote-cards";
 import { SessionModeToggles } from "./composer/session-mode-toggles";
+import { withSessionReferences } from "./composer/session-references";
 import { SlashCommandTip } from "./composer/slash-command-tip";
 import { QueueToggleChip, SwarmChip, TodoChip } from "./composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
@@ -113,7 +114,7 @@ import {
 } from "./composer/use-attachments";
 import { useCompletion } from "./composer/use-completion";
 import { useComposerIntake } from "./composer/use-composer-intake";
-import { useComposerMarks } from "./composer/use-composer-marks";
+import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
 import { useDesignSystems } from "./composer/use-design-systems";
 import { useDictation } from "./composer/use-dictation";
 import { useDraftPersistence } from "./composer/use-draft-persistence";
@@ -1733,8 +1734,11 @@ export function SessionComposer({
 						);
 						return;
 					}
-					const wireText = refs.length > 0 ? `${refs.join("\n")}\n\n${finalMsg}`.trim() : finalMsg;
-					pushHistory(wireText);
+					const baseText = refs.length > 0 ? `${refs.join("\n")}\n\n${finalMsg}`.trim() : finalMsg;
+					// Name the @-referenced conversations for the model; the reader's
+					// own view strips the block (see textWithoutDisplayContext).
+					const wireText = withSessionReferences(baseText, lookupSessionTitle);
+					pushHistory(baseText);
 					dispatchSend(wireText, {
 						images: imageParts,
 						deliverAs: delivery,
@@ -1746,8 +1750,9 @@ export function SessionComposer({
 				})();
 				return;
 			}
+			const wireText = withSessionReferences(finalMsg, lookupSessionTitle);
 			pushHistory(finalMsg);
-			dispatchSend(finalMsg, {
+			dispatchSend(wireText, {
 				images: imageParts,
 				// Working → steer (TUI Enter parity: processed immediately);
 				// "/queue"/"=>" → followUp (after the current turn yields);

@@ -248,5 +248,8 @@ export function textWithoutDisplayContext(text: string, value: MessageDisplayCon
 			remaining = remaining.slice(0, -context.prompt.length).replace(/\n{1,2}$/, "");
 		}
 	}
-	return remaining;
+	// A trailing `<referenced_sessions>` block is model-only context: the client
+	// appends it when a draft cites another conversation via `@history://<id>`,
+	// so the reader sees their own words rather than the pointer block.
+	return remaining.replace(/\n*<referenced_sessions>[\s\S]*?<\/referenced_sessions>\s*$/, "");
 }

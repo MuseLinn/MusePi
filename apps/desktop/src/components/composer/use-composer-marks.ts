@@ -9,6 +9,12 @@ import type { ComposerAttachment } from "./use-attachments";
  *  worth a re-fetch per keystroke. */
 const sessionTitles = new Map<string, string>();
 
+/** Title the send-time `<referenced_sessions>` block uses for a session id —
+ *  the same cache the @ menu and the chip resolver already fill. */
+export function lookupSessionTitle(id: string): string | undefined {
+	return sessionTitles.get(id);
+}
+
 interface SessionListRow {
 	id: string;
 	/** Authoritative display title from the daemon (`session.list.title`,
