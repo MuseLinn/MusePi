@@ -30,6 +30,7 @@ import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
 import { knowledgeRenderer } from "./tools/knowledge";
 import { lspRenderer } from "./tools/lsp";
+import { learnRenderer } from "./tools/memory-learn";
 import { recallRenderer } from "./tools/memory-recall";
 import { reflectRenderer } from "./tools/memory-reflect";
 import { retainRenderer } from "./tools/memory-retain";
@@ -118,6 +119,7 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	poll: jobRenderer,
 	cancel_job: jobRenderer,
 	lsp: lspRenderer,
+	learn: learnRenderer,
 	recall: recallRenderer,
 	reflect: reflectRenderer,
 	retain: retainRenderer,

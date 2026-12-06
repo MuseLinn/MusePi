@@ -58,6 +58,7 @@ export const TOOL_RENDER_CARD_TOOLS: readonly string[] = [
 	"job",
 	"js",
 	"knowledge",
+	"learn",
 	"lsp",
 	"notebook",
 	"notify_user",

@@ -162,7 +162,15 @@ function stylesheetText() {
 	// sheets that no entry imports. Adding it here as well would be a
 	// duplicate, and the duplicate would hide a real regression in the
 	// aggregate import order.
-	const entrySheets = [join(STYLES, "gui-taskcenter.css")];
+	const entrySheets = [
+		join(STYLES, "gui-taskcenter.css"),
+		// The tool-render sheet is imported by `ToolView.tsx`, not by any page entry.
+		// Without it every `tv-` token is undefined, so `color-mix(in oklch,
+		// var(--tv-accent) 16%, transparent)` computes to nothing and a badge renders
+		// as bare text with no background — while the scenario still "passes" whatever
+		// it measured. A `learn` row probe hit exactly that.
+		join(REPO_ROOT, "packages/client-core/src/tool-render/tool-render.css"),
+	];
 	const extra = [
 		transcript,
 		shellCss,
