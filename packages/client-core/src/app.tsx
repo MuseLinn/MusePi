@@ -48,7 +48,7 @@ import { enableNativeGlass } from "./lib/native-glass";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
 import { loadSlotSnapshot } from "./lib/slot-snapshot";
-import { isMobileSurface } from "./lib/surface";
+import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { useFoldScreen } from "./lib/use-fold-screen";
