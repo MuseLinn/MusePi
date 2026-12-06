@@ -106,12 +106,12 @@ export function ThinkingBlock({
 	// remount (no replay on expand); only NEW sentences (mounting while
 	// streaming) animate.
 	const sentences = useMemo(() => (redacted ? [] : splitThinkingSentences(text)), [text, redacted]);
-	// Long-thinking budget: render only the first MAX_THINK_SENTENCES
-	// (a 500-sentence reasoning dump costs 500 Markdown mounts even while
-	// collapsed); 展开全部 swaps in the rest.
-	const [showAll, setShowAll] = useState(false);
-	const shownSentences = showAll ? sentences : sentences.slice(0, MAX_THINK_SENTENCES);
-	const thinkTruncated = !showAll && sentences.length > MAX_THINK_SENTENCES;
+	// Every sentence renders. There is no render budget and no 展开全部: the
+	// body is a bounded inline scroller (transcript.css `.tr-think-scroll`), so
+	// a long reasoning dump costs the same fixed height whether it holds 8
+	// sentences or 800, and the reader scrolls the thought in place instead of
+	// a button swapping in a page-tall block that pushes the answer away.
+	const shownSentences = sentences;
 	// Settled label detail: the duration distinguishes a settled thought row
 	// from a bare status line. Compact mode drops it.
 	const showDuration = settledDetail && !streaming && !redacted && durationMs !== undefined;
@@ -139,37 +139,40 @@ export function ThinkingBlock({
 				</span>
 			</button>
 			<FoldRegion open={open}>
-				<div className="tr-think-body">
-					{redacted ? (
-						t("transcript.text")
-					) : shownSentences.length > 1 ? (
-						shownSentences.map((s, i) => (
-							// Sentences are anonymous text splits — the index is their identity.
-							// Each sentence renders through Markdown (TUI parity: thinking
-							// supports inline markdown); the div wrapper keeps the reveal
-							// animation outside the markdown tree.
-							<div key={i} className={`tr-think-sentence${streaming ? " tr-think-sentence--live" : ""}`}>
-								<Markdown text={s} repair="off" />
-							</div>
-						))
-					) : (
-						<Markdown text={text} repair="off" />
-					)}
-					{thinkTruncated && (
-						<button type="button" className="tr-think-more" onClick={() => setShowAll(true)}>
-							{t("settings.expandAll")}（{sentences.length.toLocaleString()}）
-						</button>
-					)}
+				{/* One bounded scroller, not a truncation button: the thought keeps
+				 *  its own scroll position and never grows the transcript without
+				 *  limit. The scrollbar is hidden by contract (see
+				 *  `docs/gui-design.md` §3c) — wheel, keyboard and touch still
+				 *  scroll it. */}
+				<div className="tr-think-scroll">
+					<div className="tr-think-body">
+						{redacted ? (
+							t("transcript.text")
+						) : shownSentences.length > 1 ? (
+							shownSentences.map((s, i) => (
+								// Sentences are anonymous text splits — the index is their identity.
+								// Each sentence renders through Markdown (TUI parity: thinking
+								// supports inline markdown); the div wrapper keeps the reveal
+								// animation outside the markdown tree.
+								<div key={i} className={`tr-think-sentence${streaming ? " tr-think-sentence--live" : ""}`}>
+									<Markdown text={s} repair="off" />
+								</div>
+							))
+						) : (
+							<Markdown text={text} repair="off" />
+						)}
+					</div>
 				</div>
 			</FoldRegion>
 		</div>
 	);
 }
 
-/** Long-thinking budget: only this many sentences render initially; the
- *  rest mount when the user hits 展开全部 (a giant reasoning block pays
- *  ~100 Markdown mounts otherwise, even while the body is collapsed). */
-export const MAX_THINK_SENTENCES = 80;
+/** Long-thinking display: the body is an inline scroll box with this maximum
+ *  height (see `docs/gui-design.md` §3c). Past it the thought scrolls in place
+ *  rather than growing the transcript, so the answer below never gets pushed
+ *  off screen by a reasoning dump. */
+export const THINK_MAX_H = "min(40vh, 340px)";
 
 export function msgText(msg: { content?: unknown }): string {
 	const c = msg.content;

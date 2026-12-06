@@ -910,6 +910,44 @@ button.tr-display-context-source:hover {
 	}
 }
 
+/* A thought is an inline scroller with a fixed ceiling, never an expanding
+ * block. Two failures this replaces, both reported from real sessions:
+ *   1. No ceiling at all — a long reasoning dump pushed the answer it belongs
+ *      to far below the fold, so the reader scrolled the page to reach the
+ *      response while the "thought" was still going.
+ *   2. A 展开全部 button — the same unbounded page, reached by a click, and a
+ *      button whose only job was to undo the truncation above it.
+ * The ceiling keeps the round's shape stable however much the model thinks;
+ * the reader scrolls the thought in place.
+ *
+ * The scrollbar is hidden on purpose. This is a bounded preview of a process
+ * log, not a pane the reader parks in, and a permanent bar inside the
+ * transcript's left rule reads as damaged chrome. Wheel, keyboard (the box is
+ * focusable), and touch all still scroll it. */
+.tr-think-scroll {
+	max-height: var(--tr-think-max-h, min(40vh, 340px));
+	overflow-y: auto;
+	/* The counterpart axis is declared, per the overflow contract: a rule that
+	 * scrolls one axis must name the other. A thought wraps, so it never needs
+	 * to scroll sideways. */
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+
+.tr-think-scroll::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+	display: none;
+}
+
+/* The reveal track clips; the scroller must still be able to measure its own
+ * content, so the two never fight over the same height. */
+.tr-think-scroll > .tr-think-body {
+	max-height: none;
+}
+
 .tr-think-body {
 	align-self: stretch;
 	margin: 2px 0;
@@ -961,10 +999,9 @@ button.tr-display-context-source:hover {
 	padding-left: 20px;
 }
 
-/* Expand buttons for long content (long-message budget): subtle link-style
- * chip under the truncated message / thinking body. */
-.tr-long-expand,
-.tr-think-more {
+/* Expand button for long user messages (the long-message budget). The thinking
+ * block deliberately has no counterpart: it scrolls in place instead. */
+.tr-long-expand {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
@@ -980,15 +1017,9 @@ button.tr-display-context-source:hover {
 	transition: background 120ms ease, color 120ms ease;
 }
 
-.tr-long-expand:hover,
-.tr-think-more:hover {
+.tr-long-expand:hover {
 	background: color-mix(in oklab, var(--fg) 9%, transparent);
 	color: var(--fg);
-}
-
-.tr-think-more {
-	margin-left: 2px;
-	margin-top: 4px;
 }
 
 .tr-think-body .tr-md h1,
