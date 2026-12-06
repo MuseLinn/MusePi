@@ -1138,7 +1138,11 @@ export function resolveManagedBrowserPanelTab(options?: {
  *
  *  `fallback` 属于「该槽位必须有内容」的宿主(信息卡的分区):没有任何可渲染
  *  贡献时渲染宿主内置实现,而不是留白。编译失败的贡献(`error` 有值、`code`
- *  为空)同样按不可用处理 —— 卡片里放一个错误框不如继续显示内置读数。 */
+ *  为空)同样按不可用处理 —— 卡片里放一个错误框不如继续显示内置读数。
+ *
+ *  `overlay` 是给「fallback 里持有状态」的槽位用的(输入卡草稿、DOM 状态):
+ *  它让 fallback **永久挂载**,有贡献时把它包进一个隐藏容器而不是卸载,所以
+ *  插件接管时草稿不会丢。参考实现的同一条规则:fallback 只隐藏、不卸载。 */
 export function SlotComponentHost({
 	rpc,
 	slot,
@@ -1151,6 +1155,7 @@ export function SlotComponentHost({
 	browser,
 	sessionInfo,
 	fallback,
+	overlay,
 	children,
 }: {
 	rpc: RpcClient | null;
@@ -1165,14 +1170,32 @@ export function SlotComponentHost({
 	sessionInfo?: SlotComponentProps["sessionInfo"];
 	/** 无可用贡献时渲染的内容(不传则保持原有「无贡献即空白」语义)。 */
 	fallback?: ReactNode;
+	/** 让 fallback 永久挂载:有贡献时隐藏而非卸载,保住它持有的状态(输入卡
+	 *  草稿、DOM 状态)。只有 fallback 带状态的槽位才配这个。 */
+	overlay?: boolean;
 	/** hoc 席位的宿主内容:有贡献时交给组件包装,无贡献时直接渲染。 */
 	children?: ReactNode;
 }): ReactNode {
 	const items = useSlotComponents(rpc, slot);
 	const renderable = fallback === undefined ? items : items.filter(item => item.error === undefined);
-	if (fallback !== undefined && renderable.length === 0) return <>{fallback}</>;
+	if (fallback !== undefined && renderable.length === 0 && !overlay) return <>{fallback}</>;
 	return (
 		<>
+			{/* overlay: the fallback keeps its tree position for good. The wrapper is
+			 *  always mounted — `display: contents` makes it generate no box, so the
+			 *  fallback lays out as if it were a direct child — and only switching to
+			 *  `display: none` hides it when a contribution wins. Rendering it
+			 *  conditionally (or unmounting it) would destroy the state it holds:
+			 *  the composer slot's fallback IS the real Composer, so its draft lives
+			 *  here. Same technique as the reference's chain overlay. */}
+			{fallback !== undefined && overlay ? (
+				<div
+					data-slot-overlay-fallback={slot}
+					style={{ display: renderable.length === 0 ? "contents" : "none" }}
+				>
+					{fallback}
+				</div>
+			) : null}
 			{renderable.map(item => (
 				<SlotComponentMount
 					key={`${item.extensionId}:${item.id ?? item.slot}`}

@@ -64,6 +64,15 @@ The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` o
 
 A UI capability owns one package at `packages/client/<capability>`, named `@musepi/client-<capability>` (dsh's `dsh-client-<capability>` collapses into our product scope). Components and their CSS Modules live in `src/client/`, seats are declared in `src/client/contract/slots.ts`, and the desktop host renders one adapter per seat. Declare a seat only with a real consumer; components move in with their seats and tests.
 
+### Seats, contributions and the fallback rule
+
+The default UI is itself a contribution to the seat, not a hardcoded copy beside it: a seat renders what is registered, and an unregistered seat renders nothing. Writing the app's own implementation twice — once as a plugin contribution, once as a hardcoded `fallback` — gives one setting two homes that drift. The reference clients both work this way (`ds-bot` registers its default settings rows with `slots.register({ name: 'settings.general.item', … })` and never keeps a slot fallback; `dsh` makes the default UI a plugin and reserves its fallback for the narrow cases below).
+
+`SlotComponentHost`'s `fallback` exists for exactly two cases:
+
+- **The seat must never be blank** — a readout panel whose owner ships a built-in reading. The fallback renders only when no contribution is renderable.
+- **`overlay` — the fallback holds state.** The composer seat's fallback *is* the real composer, so the draft lives inside it. With `overlay` the fallback stays mounted for the whole life of the seat: wrapped in a `display: contents` box while it is the visible content (so it lays out as a direct child), and switched to `display: none` when a contribution takes over. Never render it conditionally or unmount it — that is how a draft disappears mid-typing. `test/slot-host-overlay.test.tsx` pins both the identity and the two display modes.
+
 | Package | Owns | Status |
 | --- | --- | --- |
 | `@musepi/client-ui-slots` | `defineSlot` and the declaration authority | landed |

@@ -5009,6 +5009,7 @@ export function ChatView({
 											slot={COMPOSER_BAR_SLOT}
 											composer={sessionComposerProps}
 											fallback={<Composer {...sessionComposerProps} />}
+											overlay
 										/>
 									) : null
 								) : (
@@ -5017,6 +5018,7 @@ export function ChatView({
 										slot={COMPOSER_BAR_SLOT}
 										composer={heroComposerProps}
 										fallback={<Composer {...heroComposerProps} />}
+										overlay
 									/>
 								)}
 							</div>
