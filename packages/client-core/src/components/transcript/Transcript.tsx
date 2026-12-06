@@ -24,6 +24,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -51,7 +52,6 @@ import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
 import { roundTimerKeyByRow } from "./render-units";
 import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
-import { type RowHeightMean, readRowHeights, writeRowHeights } from "./row-heights";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
 import {
 	anchorActionAfterContentChange,
@@ -92,8 +92,10 @@ import { TRANSCRIPT_PREFS_CHANGED_EVENT } from "./transcript-prefs.js";
 import {
 	resolveTranscriptWindow,
 	TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS,
+	TRANSCRIPT_WINDOW_MIN_AHEAD_PX,
 	type TranscriptWindowBounds,
 	tailWindowStart,
+	windowAfterPrepend,
 	windowAround,
 	windowEarlier,
 	windowLater,
@@ -146,56 +148,6 @@ export function entryViewKey(entry: SessionEntry, index: number): string {
 		if (typeof identity === "string" && identity !== "") return identity;
 	}
 	return entry.id ?? `pos:${index}`;
-}
-
-/** Per-kind initial row-height estimates — the virtualizer's pre-measure
- *  guess. Refined per row by measureElement; kept close to reality so the
- *  scrollbar doesn't visibly breathe while scrolling. */
-/** Rough text length for content-aware cold estimates. */
-function entryTextLen(e: SessionEntry): number {
-	const msg = e.type === "message" ? e.message : null;
-	if (!msg || !("content" in msg)) return 0;
-	const content = (msg as { content?: unknown }).content;
-	if (typeof content === "string") return content.length;
-	if (!Array.isArray(content)) return 0;
-	let n = 0;
-	for (const part of content) {
-		if (typeof part === "string") n += part.length;
-		else if (
-			part &&
-			typeof part === "object" &&
-			"text" in part &&
-			typeof (part as { text: unknown }).text === "string"
-		) {
-			n += (part as { text: string }).text.length;
-		}
-	}
-	return n;
-}
-
-function estimateEntryHeight(e: SessionEntry | undefined): number {
-	if (!e) return 48;
-	switch (e.type) {
-		case "compaction":
-			return 36;
-		case "model_change":
-			return 24;
-		case "custom_message":
-			return 40;
-		case "message": {
-			const role = e.message.role;
-			const chars = entryTextLen(e);
-			// ~80 chars/line at transcript width, ~20px/line, plus chrome.
-			const fromChars = 40 + Math.ceil(chars / 80) * 20;
-			if (role === "user") return Math.min(220, Math.max(72, fromChars));
-			if (role === "assistant") return Math.min(900, Math.max(96, fromChars));
-			if (role === "toolResult") return Math.min(480, Math.max(56, fromChars));
-			if (role === "bashExecution") return 40;
-			return 48;
-		}
-		default:
-			return 48;
-	}
 }
 
 /** Top inset for a jump landing: the row must not sit flush against the
@@ -2164,13 +2116,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		},
 		[beginHold],
 	);
-	// Persist measured heights so a revisit starts warm. Flushed on session switch
-	// and unmount only: measurements arrive in ResizeObserver batches, and
-	// serializing the whole map per measurement would cost more than it saves.
-	useEffect(() => {
-		const key = sessionKey ?? "";
-		return () => writeRowHeights(key, rowMeanRef.current);
-	}, [sessionKey]);
+	// (Row-height persistence lived here. It existed so the virtualizer could start a
+	// revisit with a warm estimate; the window keeps every mounted row at its natural
+	// height and never estimates, so there is nothing to persist or read back.)
 	// A hold is bound to one DOM row: a session switch or unmount must release
 	// it, or the loop keeps correcting against a detached element (and the pin
 	// suspension would outlive the transcript it belonged to).
@@ -2397,15 +2345,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		[renderPos, renderRows],
 	);
 
-	// ── Entry-level virtualization (M2/P0①) ──────────────────────────────
+	// ── The mounted window over `renderRows` ──────────────────────────────
 	// The scroll host resolves in the ref callback below (desktop scrolls an
 	// outer .gui-transcript, the web shell scrolls .tr-root itself).
 	const [scrollerEl, setScrollerEl] = useState<HTMLElement | null>(null);
-	/** Running mean of MEASURED row heights (see row-heights.ts): the guess for a
-	 *  row nobody has looked at yet. A flat per-kind constant is ~5x off on a
-	 *  real transcript, and every row whose guess is replaced shifts the content
-	 *  below it. */
-	const rowMeanRef = useRef<RowHeightMean>(readRowHeights(sessionKey ?? ""));
 	/**
 	 * How many of `renderRows` are mounted, as a sliding index window.
 	 *
@@ -2437,6 +2380,31 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// not mounted.
 	const windowed = resolveTranscriptWindow(renderRows, windowBounds);
 	const windowRows = windowed.visible;
+	/**
+	 * Keep the window on the same rows when older history is prepended.
+	 *
+	 * Loading an earlier page inserts rows at the FRONT, so every mounted row's index
+	 * grows by the number inserted. A window that kept its numbers would silently show
+	 * a completely different part of the conversation — the reader's position jumps
+	 * while their scrollTop does not move. The window is shifted by the inserted count
+	 * instead.
+	 *
+	 * Detected by the first row's key rather than by a length delta: a length change
+	 * cannot say whether rows arrived above or below, and compaction can remove rows
+	 * from the bottom in the same commit.
+	 */
+	const firstRowKeyRef = useRef<string | null>(null);
+	useLayoutEffect(() => {
+		const firstKey = renderRows[0]?.key ?? null;
+		const previous = firstRowKeyRef.current;
+		firstRowKeyRef.current = firstKey;
+		if (previous === null || firstKey === null || previous === firstKey) return;
+		// The row that used to be first is now somewhere below: everything above it is
+		// newly prepended history.
+		const inserted = renderRows.findIndex(row => row.key === previous);
+		if (inserted <= 0) return;
+		setWindowBounds(current => windowAfterPrepend(current, inserted, renderRows.length));
+	}, [renderRows]);
 	// Slide the window a step before the reader reaches its edge.
 	//
 	// This is the whole reason the window is invisible: the next step is taken while
@@ -2449,7 +2417,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const step = (): void => {
 			const top = scroller.scrollTop;
 			const height = scroller.clientHeight;
-			const ahead = Math.max(240, height * TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS);
+			const ahead = Math.max(TRANSCRIPT_WINDOW_MIN_AHEAD_PX, height * TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS);
 			// Near the top edge: bring older rows in.
 			if (top < ahead && windowed.startIndex > 0) {
 				setWindowBounds(current => windowEarlier(current, renderRows.length));
@@ -2468,8 +2436,54 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// rAF left 23 uncovered frames across one screen of scrolling.
 		scroller.addEventListener("scroll", step, { passive: true });
 		step();
-		return () => scroller.removeEventListener("scroll", step);
+		// A window whose rows do not fill the viewport yet keeps growing until they do.
+		// Without this, a transcript opened in a tall window shows its newest rows and
+		// then a band of empty space below them, with nothing to scroll to pull the rest
+		// in. The reference implementation fills the same case (`fillNow`).
+		const fill = (): void => {
+			if (scroller.scrollHeight > scroller.clientHeight + 4) return;
+			if (windowed.startIndex === 0) return;
+			setWindowBounds(current => windowEarlier(current, renderRows.length));
+		};
+		const observer = new ResizeObserver(fill);
+		observer.observe(scroller);
+		return () => {
+			scroller.removeEventListener("scroll", step);
+			observer.disconnect();
+		};
 	}, [scrollerEl, windowed.startIndex, windowed.endIndex, renderRows.length]);
+	/**
+	 * Keep the reading position when the window grows upward.
+	 *
+	 * There is no spacer, so the document is exactly the mounted rows. Adding rows
+	 * above grows the document by their height, and at a fixed scrollTop that shows
+	 * the reader content they were not looking at — the transcript appears to scroll
+	 * backwards under them. Writing the added height into scrollTop cancels it: same
+	 * rows, same place on screen.
+	 *
+	 * The reference implementation does the same (`scrollTop + scrollHeight -
+	 * heightBefore`). Only a growth at the TOP needs it; rows appended at the bottom
+	 * do not move what is above them.
+	 */
+	const pinnedHeightRef = useRef<{ height: number; startIndex: number } | null>(null);
+	useLayoutEffect(() => {
+		const scroller = scrollerEl;
+		if (scroller === null) return;
+		const previous = pinnedHeightRef.current;
+		const height = scroller.scrollHeight;
+		pinnedHeightRef.current = { height, startIndex: windowed.startIndex };
+		if (previous === null) return;
+		// Only when the window moved DOWN (older rows joined at the top) and those rows
+		// added height: that is the case where content shifted under a fixed scrollTop.
+		if (windowed.startIndex <= previous.startIndex) return;
+		const grew = height - previous.height;
+		if (grew <= 0) return;
+		const wasAtBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 4;
+		if (wasAtBottom) return;
+		programmaticScrollRef.current = true;
+		scroller.scrollTop += grew;
+		lastObservedScrollTopRef.current = scroller.scrollTop;
+	}, [scrollerEl, windowed.startIndex]);
 	const topSpacerHeight = 0;
 	const bottomSpacerHeight = 0;
 	// Sticky current-turn prompt: the round's user message pinned to the

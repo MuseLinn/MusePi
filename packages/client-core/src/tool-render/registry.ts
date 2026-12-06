@@ -210,8 +210,40 @@ export function toolCallTitle(name: string, renderer: ToolRenderer): string {
 	let label: string | null = null;
 	if (explicit !== undefined && explicit.length > 0) label = explicit;
 	else if (labelKey !== undefined) label = tLoose(labelKey);
-	if (label === null || label.length === 0) return name;
-	return label;
+	if (label !== null && label.length > 0) return label;
+	// No label of its own: make the wire name readable rather than printing it raw.
+	return readableToolName(name);
+}
+
+/**
+ * A wire tool name as something a reader can scan.
+ *
+ * An unknown tool used to keep its raw wire name, which for an MCP server looks like
+ * `mcp__foo__search_threads` — an identifier in the middle of prose. The reference
+ * client derives words from the name instead (`read_image` → "Read image") and falls
+ * back to a generic phrase only when nothing readable remains.
+ *
+ * Deliberately conservative: it only reshapes the name, never invents a meaning. A
+ * tool called `foo` reads "Foo", not "Foo something".
+ */
+export function readableToolName(name: string): string {
+	const trimmed = name.trim();
+	if (trimmed.length === 0) return name;
+	// An MCP tool carries its server and method: `mcp__server__method`. The method is
+	// the part that says what happened; the server is context the card already has
+	// room for elsewhere.
+	const withoutServer = trimmed.replace(/^mcp__[^_]*(?:__|_)/i, "");
+	const spaced = withoutServer
+		// camelCase and PascalCase → words
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		// Separators → spaces
+		.replace(/[_\-.:]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	if (spaced.length === 0) return trimmed;
+	// Only the first character is raised; the rest keeps whatever shape the name had,
+	// so `toolCallTitle` becomes "Tool call title" and not "Tool Call Title".
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 /** Wire tool names with a builtin card renderer (the built-in contribution

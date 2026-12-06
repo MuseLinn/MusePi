@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getLocaleSnapshot, setLocale, t } from "../src/i18n/index.js";
 import { TOOL_RENDER_CARD_LABELS, TOOL_RENDER_CARD_TOOLS } from "../src/tool-render/card-tools";
-import { resolveToolRenderer, toolCallTitle } from "../src/tool-render/registry";
+import { readableToolName, resolveToolRenderer, toolCallTitle } from "../src/tool-render/registry";
 import { ToolView } from "../src/tool-render/ToolView";
 
 const INITIAL_LOCALE = getLocaleSnapshot();
@@ -49,14 +49,17 @@ describe("tool card titles", () => {
 		);
 	});
 
-	it("falls back to the raw wire name for unknown tools", () => {
+	it("makes an unknown tool's wire name readable instead of printing it raw", () => {
+		// A raw `mcp__server__method` name is an identifier in the middle of prose.
+		// The method is what happened, so that is what the title says.
 		const renderer = resolveToolRenderer("mcp__fixture__ping");
-		expect(toolCallTitle("mcp__fixture__ping", renderer)).toBe("mcp__fixture__ping");
+		expect(toolCallTitle("mcp__fixture__ping", renderer)).toBe("Ping");
 
 		const html = renderToStaticMarkup(
 			<ToolView name="mcp__fixture__ping" args={{ query: "health" }} result={{ content: [] }} />,
 		);
-		expect(html).toContain("mcp__fixture__ping");
+		expect(html).toContain("Ping");
+		expect(html).not.toContain("mcp__fixture__ping");
 		expect(html).toContain("health");
 	});
 
@@ -185,5 +188,49 @@ describe("tool card titles", () => {
 	it("keeps old ext_* transcript names on the Cordis card", () => {
 		expect(toolCallTitle("ext_define", resolveToolRenderer("ext_define"))).toBe(t("tools.toolCordisDefine"));
 		expect(toolCallTitle("ext_run", resolveToolRenderer("ext_run"))).toBe(t("tools.toolCordisRun"));
+	});
+});
+
+/**
+ * A tool with no label of its own used to keep its raw wire name. For an MCP tool
+ * that is `mcp__foo__search_threads` — an identifier in the middle of prose, which
+ * is the one thing a row should never be.
+ */
+describe("readable tool names", () => {
+	it("turns separators into words", () => {
+		expect(readableToolName("read_image")).toBe("Read image");
+		expect(readableToolName("search_threads")).toBe("Search threads");
+	});
+
+	it("splits camelCase", () => {
+		// One separator is enough: the run of capitals from a camelCase name stays
+		// together rather than being re-cased word by word.
+		expect(readableToolName("readFileSync")).toBe("Read File Sync");
+	});
+
+	it("drops the MCP server prefix and keeps the method", () => {
+		// The server is context; the method is what happened.
+		expect(readableToolName("mcp__mail__search_threads")).toBe("Search threads");
+		expect(readableToolName("mcp__agents__mcp_server")).toBe("Mcp server");
+	});
+
+	it("never invents meaning beyond reshaping the name", () => {
+		expect(readableToolName("foo")).toBe("Foo");
+		expect(readableToolName("x")).toBe("X");
+	});
+
+	it("leaves an already-readable name readable", () => {
+		expect(readableToolName("bash")).toBe("Bash");
+	});
+
+	it("does not blank out a name it cannot reshape", () => {
+		// An all-separator name has nothing to split; the raw name is better than "".
+		expect(readableToolName("___").length).toBeGreaterThan(0);
+	});
+
+	it("reaches an unlabelled tool through toolCallTitle", () => {
+		const title = toolCallTitle("some_unknown_tool", resolveToolRenderer("some_unknown_tool"));
+		expect(title).not.toContain("_");
+		expect(title).toBe("Some unknown tool");
 	});
 });

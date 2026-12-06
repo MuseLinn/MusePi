@@ -43,6 +43,16 @@ export const TRANSCRIPT_WINDOW_STEP = 20;
  */
 export const TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS = 1.5;
 
+/**
+ * Floor for the step-ahead distance.
+ *
+ * A short pane would otherwise step ahead by only a few dozen pixels, which is less
+ * than one row of this transcript (a single long reply is over 1000px). The
+ * reference client keeps the same floor — `Math.max(250, ...)` — for exactly this
+ * reason.
+ */
+export const TRANSCRIPT_WINDOW_MIN_AHEAD_PX = 250;
+
 /** An index range; a null `end` reaches the newest row and grows with it. */
 export interface TranscriptWindowBounds {
 	start: number;

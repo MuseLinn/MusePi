@@ -74,7 +74,7 @@ const scenarios = {
 			const entries = mixedSession(140);
 			await mount(
 				(
-					<div className="gui-transcript" style={{ width: 760, height: 520, overflow: "auto" }}>
+					<div className="gui-transcript" style={{ width: "100%", maxWidth: 900, height: 520, overflow: "auto", padding: "12px 20px" }}>
 						<Transcript
 							entries={entries as never}
 							stream={null}
