@@ -29,7 +29,8 @@ Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA25
 
 ## GUI & Desktop
 
-- [gui-design.md](gui-design.html) — **活文档** GUI design spec: layout / tokens / motion / component patterns / pet visual style
+- [gui-design.md](gui-design.html) — **活文档** GUI design spec: layout / tokens / motion / component patterns
+- [gui-companion-spec.md](gui-companion-spec.html) — **活文档** desktop companion: identity, sizing, decoration, interaction axes, windows, bubbles, quick bar
 - [gui-components.md](gui-components.html) — **活文档** reusable component and token catalog, including the glass pane contract
 - [gui-implementation.md](gui-implementation.html) — **活文档** GUI implementation notes: daemon RPC contracts, IPC shapes, pitfalls, verification workflows
 - [gui-context-and-session.md](gui-context-and-session.html) — **活文档** structured quote contexts, session subtree collapse, and role/fallback thinking levels

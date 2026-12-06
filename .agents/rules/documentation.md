@@ -16,6 +16,8 @@ Use progressive disclosure:
 
 Do not create summary/handoff documents as repository deliverables unless requested. Scratch plans and reports stay in ignored work areas.
 
+**Split by owner, not by length.** A subsystem whose contracts a reader consults on their own gets its own living doc, and the design spec links to it. The pattern already in `docs/`: `gui-dialog-spec.md` (dialogs), `gui-widget-spec.md` (board and inline widgets), `gui-slider-spec.md` (sliders), `gui-companion-spec.md` (desktop companion). When a section of `gui-design.md` grows its own vocabulary, windows or process, extract it the same way rather than appending another numbered section to the design spec. A design spec that owns everything answers nothing well: a reader editing the pet has to scan modal motion, and a reader editing a dialog has to scan the pet.
+
 ## Living-document metadata
 
 `docs/documentation.md` and its Chinese pair own the metadata schema, status meanings, splitting criteria, and change checklist. New docs and adopted living docs require `title`, `status`, `summary`, and `scope`; do not add manually maintained dates.
