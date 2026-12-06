@@ -14,6 +14,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
@@ -597,6 +598,87 @@ export function ModelSelector({
 	useLayoutEffect(() => {
 		placeThumb();
 	}, [placeThumb, filter, providers]);
+	// Rail name tip: drawn BESIDE the icon rather than by the browser, because a
+	// native tooltip lands under the pointer and covers the icon below it. The
+	// first hover in a while waits 450ms, then moving to a neighbour is instant;
+	// scrolling the rail hides it.
+	const [railTip, setRailTip] = useState<{ text: string; left: number; top: number; flip: boolean } | null>(null);
+	const railTipTimer = useRef(0);
+	const railTipShownAt = useRef(0);
+	const hideRailTip = useCallback((): void => {
+		window.clearTimeout(railTipTimer.current);
+		setRailTip(null);
+		railTipShownAt.current = performance.now();
+	}, []);
+	const showRailTip = useCallback((el: HTMLElement, immediate: boolean): void => {
+		window.clearTimeout(railTipTimer.current);
+		const warm = performance.now() - railTipShownAt.current < 400;
+		const show = (): void => {
+			if (!el.isConnected) return;
+			const label = el.getAttribute("aria-label") ?? "";
+			if (!label) return;
+			const box = el.getBoundingClientRect();
+			// Beside the rail when there is room, on its other side when not. The
+			// flipped side is pinned by its own width in CSS, not measured here.
+			const flip = box.right + 16 + 240 > window.innerWidth;
+			setRailTip({ text: label, left: flip ? box.left - 8 : box.right + 8, top: box.top + box.height / 2, flip });
+			railTipShownAt.current = performance.now();
+		};
+		if (immediate || warm) show();
+		else railTipTimer.current = window.setTimeout(show, 450);
+	}, []);
+	useEffect(() => () => window.clearTimeout(railTipTimer.current), []);
+	// The list crosses over when the filter changes: out in 75ms toward the side
+	// the selection left, the rows swapped while it is transparent, then in from
+	// the side it arrived from in 190ms. Motion off swaps the rows in place.
+	const listAnimRef = useRef<Animation | null>(null);
+	const switchFilter = useCallback(
+		(next: string): void => {
+			setFilter(prev => prev);
+			const list = listRef.current;
+			if (filter === next) return;
+			const rail = railRef.current;
+			const rows = [...(rail?.querySelectorAll<HTMLElement>("[data-rail-key]") ?? [])];
+			const calm =
+				!list ||
+				document.documentElement.classList.contains("gui-motion-off") ||
+				window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+			if (calm) {
+				setFilter(next);
+				searchRef.current?.focus();
+				return;
+			}
+			const from = rows.findIndex(row => row.dataset.railKey === filter);
+			const to = rows.findIndex(row => row.dataset.railKey === next);
+			const direction = to >= from ? 1 : -1;
+			listAnimRef.current?.cancel();
+			const out = list.animate(
+				[
+					{ opacity: 1, transform: "translate3d(0, 0, 0)" },
+					{ opacity: 0, transform: `translate3d(${-direction * 5}px, 0, 0)` },
+				],
+				{ duration: 75, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" },
+			);
+			listAnimRef.current = out;
+			setFilter(next);
+			searchRef.current?.focus();
+			out.finished
+				.then(() => {
+					out.cancel();
+					if (listAnimRef.current !== out) return;
+					const incoming = list.animate(
+						[
+							{ opacity: 0, transform: `translate3d(${direction * 7}px, 0, 0)` },
+							{ opacity: 1, transform: "translate3d(0, 0, 0)" },
+						],
+						{ duration: 190, easing: "cubic-bezier(.22, 1, .36, 1)" },
+					);
+					listAnimRef.current = incoming;
+				})
+				.catch(() => {});
+		},
+		[filter],
+	);
 	// The rail owns ↑↓ while it holds focus: its rows are one axis, the model
 	// list's highlight another, and the two must not move together.
 	const onRailKeyDown = useCallback((e: React.KeyboardEvent): void => {
@@ -905,6 +987,18 @@ export function ModelSelector({
 					autoFocus={!inline}
 				/>
 			</div>
+			{railTip &&
+				createPortal(
+					<span
+						role="tooltip"
+						className="gui-model-rail-tip gui-model-rail-tip--on"
+						data-flip={railTip.flip ? "" : undefined}
+						style={{ left: railTip.left, top: railTip.top }}
+					>
+						{railTip.text}
+					</span>,
+					document.getElementById("root") ?? document.body,
+				)}
 			<div className="gui-model-body">
 				{!inline && (
 					<div
@@ -913,6 +1007,7 @@ export function ModelSelector({
 						aria-label={t("settings.modelFilter")}
 						ref={setRail}
 						onKeyDown={onRailKeyDown}
+						onScroll={hideRailTip}
 					>
 						{/* One thumb for the whole rail: it slides to the active row so
 						 * the selection reads as a position, not a fresh highlight. */}
@@ -922,14 +1017,18 @@ export function ModelSelector({
 							role="option"
 							aria-selected={filter === "all"}
 							aria-label={t("settings.allModels")}
-							title={t("settings.allModels")}
 							data-rail-key="all"
 							data-rail-active={filter === "all" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "all" ? " gui-model-rail-item--on" : ""}`}
+							onPointerEnter={e => showRailTip(e.currentTarget, false)}
+							onPointerLeave={hideRailTip}
+							onFocus={e => {
+								if (e.currentTarget.matches(":focus-visible")) showRailTip(e.currentTarget, true);
+							}}
+							onBlur={hideRailTip}
 							onClick={() => {
 								tapFeedback(1);
-								setFilter("all");
-								searchRef.current?.focus();
+								switchFilter("all");
 							}}
 						>
 							<Icon name="apps-2-ai" className="h-4 w-4" />
@@ -939,14 +1038,18 @@ export function ModelSelector({
 							role="option"
 							aria-selected={filter === "fav"}
 							aria-label={t("settings.favoriteModels")}
-							title={t("settings.favoriteModels")}
 							data-rail-key="fav"
 							data-rail-active={filter === "fav" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "fav" ? " gui-model-rail-item--on" : ""}`}
+							onPointerEnter={e => showRailTip(e.currentTarget, false)}
+							onPointerLeave={hideRailTip}
+							onFocus={e => {
+								if (e.currentTarget.matches(":focus-visible")) showRailTip(e.currentTarget, true);
+							}}
+							onBlur={hideRailTip}
 							onClick={() => {
 								tapFeedback(1);
-								setFilter("fav");
-								searchRef.current?.focus();
+								switchFilter("fav");
 							}}
 						>
 							<Icon name="star" className="h-4 w-4" />
@@ -961,14 +1064,18 @@ export function ModelSelector({
 									role="option"
 									aria-selected={on}
 									aria-label={group.provider}
-									title={group.provider}
 									data-rail-key={group.provider}
 									data-rail-active={on ? "" : undefined}
 									className={`gui-model-rail-item${on ? " gui-model-rail-item--on" : ""}`}
+									onPointerEnter={e => showRailTip(e.currentTarget, false)}
+									onPointerLeave={hideRailTip}
+									onFocus={e => {
+										if (e.currentTarget.matches(":focus-visible")) showRailTip(e.currentTarget, true);
+									}}
+									onBlur={hideRailTip}
 									onClick={() => {
 										tapFeedback(1);
-										setFilter(group.provider);
-										searchRef.current?.focus();
+										switchFilter(group.provider);
 									}}
 								>
 									<ModelBrandIcon provider={group.provider} modelId={group.sampleId} size={16} />

@@ -87,6 +87,10 @@ function snapshot(body: ParentNode) {
 }
 
 let states: Record<string, ReturnType<typeof snapshot>> = {};
+let tipText = "";
+let tipShown: HTMLElement | null = null;
+let tipVisible = false;
+let tipHiddenAfterLeave = false;
 
 const scenarios = {
 	"model-menu-filter-rail": {
@@ -109,6 +113,25 @@ const scenarios = {
 			document.body.querySelector<HTMLElement>('[data-rail-key="beta"]')?.click();
 			await sleep(280);
 			states.beta = snapshot(document.body);
+
+			// The rail names its rows itself: a pill beside the icon, gone when the
+			// pointer leaves (the reference's own tip; a native title would sit under
+			// the pointer and cover the icon below).
+			const gammaRow = document.body.querySelector<HTMLElement>('[data-rail-key="gamma"]');
+			// React translates a bubbling `pointerover`/`pointerout` pair into
+			// enter/leave, so that is what a real pointer sends.
+			gammaRow?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+			// The FIRST hover in a while waits 450ms (a tooltip's own delay); a
+			// neighbour right after is instant.
+			await sleep(520);
+			tipShown = document.body.querySelector<HTMLElement>(".gui-model-rail-tip");
+			tipText = (tipShown?.textContent ?? "").trim();
+			// Read opacity while the node is still mounted: hiding it unmounts it,
+			// and a detached node reports no computed style at all.
+			tipVisible = tipShown !== null && getComputedStyle(tipShown).visibility === "visible";
+			gammaRow?.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+			await sleep(140);
+			tipHiddenAfterLeave = document.body.querySelector(".gui-model-rail-tip") === null;
 
 			document.body.querySelector<HTMLElement>('[data-rail-key="fav"]')?.click();
 			await sleep(280);
@@ -159,6 +182,9 @@ const scenarios = {
 				favClosedExpanded: states.favClosed?.expanded ?? [],
 				favClosedCollapsed: states.favClosed?.collapsed ?? -1,
 				railSelectedFavClosed: states.favClosed?.railSelected ?? -1,
+				tipText,
+				tipVisible,
+				tipHiddenAfterLeave,
 				elements: {
 					menu: readElement(menu),
 					rail: readElement(rail),
@@ -173,7 +199,9 @@ const scenarios = {
 			railProviderLabels: ["alpha", "beta", "gamma"],
 			// One line per row: a two-line row made a 260-model list scroll like a
 			// table.
-			rowHeight: { min: 24, max: 34 },
+			// The reference's row: one 34px line, so the probe allows its real size
+			// plus the one-pixel optical rounding a headless frame reports.
+			rowHeight: { min: 30, max: 36 },
 			// Favorites + 3 provider groups: the pin gets its own foldable header.
 			headersAll: 4,
 			// 6 models + the pinned a1 also listed under alpha = 7 rows.
@@ -188,7 +216,7 @@ const scenarios = {
 			// Every row opens with the provider's brand mark (the chip that used to
 			// repeat the section is gone).
 			rowBrands: 7,
-			thumbWidth: { min: 26, max: 30 },
+			thumbWidth: { min: 29, max: 33 },
 			// One thumb, positioned by the active row, not painted per row.
 			thumbAlignedAll: true,
 			railActiveCountAll: 1,
@@ -210,8 +238,12 @@ const scenarios = {
 			favClosedCollapsed: 1,
 			// …and the selection stays on the rail while the list folds.
 			railSelectedFavClosed: 1,
-			rail: { "box.w": { min: 34, max: 46 } },
-			railThumb: { "box.h": { min: 26, max: 30 } },
+			// Reference geometry: a 43px column of 31px squares.
+			rail: { "box.w": 43 },
+			railThumb: { "box.w": 31, "box.h": 31 },
+			tipText: "gamma",
+			tipVisible: true,
+			tipHiddenAfterLeave: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

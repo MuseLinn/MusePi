@@ -307,80 +307,99 @@
 	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
 }
 
-/* ── Model menu body: filter rail + list ───────────────────────────────────
+/* ── Model menu body: filter rail + list (the reference picker's geometry) ──
  * The rail is navigation, the list is the choice. One filter at a time: a
  * model in two groups at once (pinned AND provider) is intentional, but the
  * provider filter hiding it was not — the pin is a shortcut, not an
  * exclusive view. */
 .gui-model-body {
 	display: flex;
-	gap: 2px;
-	flex: 1 1 auto;
 	min-height: 0;
+	flex: 1 1 auto;
 }
 
 /**
- * The model menu is a rail + list. The rail is ICONS ONLY: a 28px column whose
- * items are the grid (all), the star (favorites), then one brand mark per
- * provider. A label plus a count turned it into a second table to read and
- * pushed the list off-centre; the tooltip and the aria-label carry the name,
- * the list's own section header or the brand mark says which provider is on.
+ * The rail is ICONS ONLY: a 43px column of 31px squares — the grid (all), the
+ * star (favorites), a separator, then one brand mark per provider. A label plus
+ * a count turned it into a second table to read; the tip beside the pointer and
+ * the aria-label carry the name. Its own scrollbar is hidden and one traveling
+ * thumb paints the selection, exactly as the reference rail does.
  */
 .gui-model-rail {
 	position: relative;
 	flex: none;
-	width: 40px;
+	width: 43px;
 	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	padding: 6px 5px;
 	overflow-y: auto;
 	overflow-x: hidden;
 	overscroll-behavior: contain;
-	padding: 2px;
 	border-right: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	/* It draws its own thumb (.gui-model-rail-thumb). */
+	scrollbar-width: none;
 }
 
-/* The traveling selection wash. Positioned from the active row's own layout
- * (offsetTop/offsetHeight), so scrolling the rail moves it with the rows
- * instead of needing a second source of truth. */
+.gui-model-rail::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+}
+
+/* The traveling selection wash: ONE tile that moves to the active row, so a
+ * filter change reads as a move rather than a second row lighting up. Placed
+ * from the active row's own layout (offsetTop/offsetHeight). */
 .gui-model-rail-thumb {
 	position: absolute;
-	left: 6px;
+	z-index: 0;
 	top: 0;
-	width: 28px;
-	height: 28px;
-	border-radius: var(--radius-md);
+	left: 5px;
+	width: 31px;
+	height: 31px;
+	border-radius: 8px;
 	background: var(--glass-active);
-	box-shadow: inset 0 0 0 1px var(--glass-hairline-strong);
+	box-shadow:
+		inset 0 0 0 1px var(--glass-hairline-strong),
+		0 1px 2px rgb(0 0 0 / 6%);
 	opacity: 0;
 	pointer-events: none;
-	transition: transform 220ms var(--spring), height 180ms var(--spring), opacity 140ms ease;
+	transition:
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 100ms ease-out;
+	will-change: transform;
 }
 
 .gui-model-rail-item {
 	position: relative;
 	z-index: 1;
-	display: flex;
+	flex: none;
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
-	margin: 1px auto;
+	width: 31px;
+	height: 31px;
 	padding: 0;
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: 8px;
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
-	transition: color 120ms ease, transform 120ms ease;
+	transition:
+		color 150ms ease-out,
+		transform 150ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-/* Same state set as the rows: hover and keyboard focus read identically, and a
- * press answers with a press. */
-.gui-model-rail-item:hover,
+.gui-model-rail-item:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+
+/* Keyboard focus reads as the same state the pointer paints. */
 .gui-model-rail-item:focus-visible {
 	color: var(--color-text);
-}
-
-.gui-model-rail-item:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
 	outline: none;
 	box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
@@ -393,25 +412,90 @@
 .gui-model-rail-item--on,
 .gui-model-rail-item--on:hover {
 	color: var(--color-text);
+	background: transparent;
+}
+
+/* The mark grows a breath when its row is chosen (220ms, matching the thumb). */
+.gui-model-rail-item > svg {
+	transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-model-rail-item--on > svg {
+	transform: scale(1.04);
 }
 
 .gui-model-rail-sep {
 	flex: none;
-	width: 20px;
+	width: 24px;
 	height: 1px;
-	margin: 4px auto;
+	margin: 2px 0;
 	background: color-mix(in oklab, var(--border) 70%, transparent);
 }
 
-/* Motion off: the thumb jumps to its row instead of gliding there. */
+/* The rail icon's name, drawn beside it: fixed so it can flip to the left of a
+ * rail docked at the window edge, and inverted so it reads as a tooltip rather
+ * than a second label. */
+.gui-model-rail-tip {
+	position: fixed;
+	z-index: var(--z-menu);
+	top: 0;
+	left: 0;
+	max-width: 260px;
+	overflow: hidden;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: var(--color-text);
+	color: var(--color-bg);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 16px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+	transform: translate(-3px, -50%);
+	transition:
+		opacity 90ms ease-out,
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s 90ms;
+}
+
+/* Flipped to the rail's left: pinned to the icon's left edge and slid back by
+ * its own width, so no measured width is needed before the first paint. */
+.gui-model-rail-tip[data-flip] {
+	transform: translate(calc(-100% + 3px), -50%);
+}
+
+.gui-model-rail-tip--on {
+	opacity: 1;
+	visibility: visible;
+	transform: translate(0, -50%);
+	transition:
+		opacity 90ms ease-out,
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-model-rail-tip[data-flip].gui-model-rail-tip--on {
+	transform: translate(-100%, -50%);
+}
+
+/* Motion off: the thumb jumps to its row instead of gliding there, the mark
+ * does not grow, and the tip appears in place. */
 .gui-motion-off .gui-model-rail-thumb,
-.gui-motion-off .gui-model-rail-item {
+.gui-motion-off .gui-model-rail-item,
+.gui-motion-off .gui-model-rail-item > svg,
+.gui-motion-off .gui-model-rail-tip {
 	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-model-rail-thumb,
-	.gui-model-rail-item {
+	.gui-model-rail-item,
+	.gui-model-rail-item > svg,
+	.gui-model-rail-tip,
+	.gui-model-rail-tip--on {
 		transition: none;
 	}
 }
@@ -533,13 +617,38 @@
 
 /* The search box is pinned above the list — only the model rows scroll. */
 .gui-model-list {
-	flex: 1;
+	flex: 1 1 auto;
+	min-width: 0;
 	min-height: 0;
 	overflow-y: auto;
 	/* Rows are truncate-designed; a stray horizontal scrollbar must never
-	 * appear (provider chips / long ids overflow otherwise). */
+	 * appear (provider ids / long names overflow otherwise). */
 	overflow-x: hidden;
 	overscroll-behavior: contain;
+	/* The reference paints the list in its own box: nothing inside can widen
+	 * an ancestor, and the scroller composites as one layer. */
+	contain: paint;
+}
+
+/* The list's bar is a thin rounded thumb, not the OS's arrows-and-track: the
+ * menu is a frosted card, and a native gutter beside it reads as a second
+ * panel. Hover darkens it without moving a row (the gutter stays reserved). */
+.gui-model-list::-webkit-scrollbar {
+	width: var(--mp-scrollbar-width, 5px);
+	background: transparent;
+}
+
+.gui-model-list::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.gui-model-list::-webkit-scrollbar-thumb {
+	border-radius: 999px;
+	background-color: color-mix(in oklab, var(--color-text-faint) 55%, transparent);
+}
+
+.gui-model-list::-webkit-scrollbar-thumb:hover {
+	background-color: color-mix(in oklab, var(--color-text-muted) 75%, transparent);
 }
 
 /* Content-boundary feather (sessions-list parity) is NOT used here: a
@@ -801,27 +910,25 @@
 	}
 }
 
+/* One line per model (the reference's model-picker row): brand mark · name ·
+ * capabilities · context · pin/star/check at 34px, 7px radius. A second line
+ * for the provider chip doubled every row and made a large catalog scroll like
+ * a table; the mark at the start already says which provider serves it. */
 .gui-model-opt {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 9px;
 	width: 100%;
-	padding: 6px 8px;
-	border-radius: var(--radius-md);
+	min-height: 34px;
+	padding: 0 8px;
+	border-radius: 7px;
 	border: none;
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	cursor: pointer;
 	text-align: left;
-}
-
-/* One line per model (magpie density): brand mark · name · capabilities ·
- * context · pin/star/check. A second line for the provider chip doubled every
- * row's height and made a 260-model catalog scroll like a table; the mark at
- * the start already says which provider serves it. */
-.gui-model-opt {
-	padding: 5px 8px;
+	white-space: nowrap;
 }
 
 .gui-model-opt-name {
