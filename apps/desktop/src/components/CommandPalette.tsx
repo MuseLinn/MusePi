@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
 import type { RpcClient } from "../lib/rpc";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
-import { shortcutLabel } from "../lib/shortcuts";
+import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "../vendor/oc-icons";

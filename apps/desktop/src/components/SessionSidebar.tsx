@@ -19,7 +19,7 @@ import { pathBaseName, projectLabel, projectLabels } from "../lib/project-label"
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import type { RemoteHost } from "../lib/remote-hosts";
 import type { RpcClient } from "../lib/rpc";
-import { shortcutLabel } from "../lib/shortcuts";
+import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import {
 	addSessionDirectory,

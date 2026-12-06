@@ -22,7 +22,7 @@ import { projectLabels } from "../lib/project-label";
 import type { RpcClient } from "../lib/rpc";
 import { onSettingsChanged } from "../lib/settings-events";
 import { sfxFor } from "../lib/sfx";
-import { modLabel } from "../lib/shortcuts";
+import { modLabel } from "@musepi/client-ui-primitives";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_INPUT_DOCK_SLOT,

@@ -1,5 +1,7 @@
 import { createRoot } from "react-dom/client";
+import { setShortcutPlatform } from "@musepi/client-ui-primitives";
 import { App } from "./app";
+import { shellPlatform } from "./lib/electron";
 import { initTooltips } from "./lib/tooltips";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/generated/layout-tokens.css";
@@ -50,6 +52,11 @@ window.addEventListener("unhandledrejection", event => {
 		reason instanceof Error ? `${reason.message}\n${reason.stack ?? ""}` : String(reason),
 	);
 });
+
+// Shortcut labels are platform-dependent (⌘ vs Ctrl) and live in the shared
+// primitives package, which cannot reach into this shell to ask. Declared once
+// here, before the first render, so every label the UI paints agrees.
+setShortcutPlatform(shellPlatform());
 
 // Unified tooltip layer: replace native `title` tooltips (clipped at the
 // window edge in Electron) with one clamped floating tooltip.
