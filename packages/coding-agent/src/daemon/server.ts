@@ -3624,6 +3624,12 @@ export class DaemonServer {
 				// 否则每 10s 一次的轮询会推几十 MB。
 				return this.#services.get<ExtensionService>("extensions").list(params);
 			}
+			case "extensions.slots": {
+				// A read-only snapshot of which slot seats exist, safe to hand a
+				// remote guest: labels and placement only, never the compiled
+				// module (`extensions.list` carries that and stays host-side).
+				return this.#services.get<ExtensionService>("extensions").slotSnapshots();
+			}
 			case "extensions.raw": {
 				return this.#services.get<ExtensionService>("extensions").raw(params ?? {});
 			}

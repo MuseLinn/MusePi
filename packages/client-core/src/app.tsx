@@ -47,12 +47,13 @@ import { loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
+import { loadSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { useFoldScreen } from "./lib/use-fold-screen";
 import { type SessionClient, useGuestSelector } from "./lib/use-guest";
-import { useMobileSurface } from "./lib/use-mobile-surface";
+import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
@@ -229,8 +230,14 @@ export function App(): ReactNode {
 	// no settings destination at all before, and a tab bar that disappears on
 	// disconnect reads as a broken app rather than a two-state layout.
 	const mobileSurface = useMobileSurface();
+	// A desktop window (HarmonyOS PC / MatePad desktop mode) gets the desktop
+	// ladder: no floating pill, and `data-surface="desktop"` so the existing
+	// desktop rules apply without a second breakpoint. The shell reports the
+	// capability; this page only records the label.
+	const desktopSurface = useDesktopSurface();
+	const tabSurfaceLabel = desktopSurface ? "desktop" : mobileSurface ? "mobile" : undefined;
 	const [mobileTab, setMobileTab] = useState<MobileTab>("connect");
-	const showTabBar = mobileSurface;
+	const showTabBar = mobileSurface && !desktopSurface;
 
 	useEffect(() => {
 		const root = document.documentElement;
@@ -328,7 +335,7 @@ export function App(): ReactNode {
 				 *  ladder — silently skipped the connect screen. Measured on a
 				 *  HarmonyOS device: `.sh-app` count was 0 while the connect card
 				 *  was on screen. */}
-				<div className="sh-tab-scene" key={mobileTab} data-surface={mobileSurface ? "mobile" : undefined}>
+				<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurfaceLabel}>
 					{mobileTab === "settings" ? (
 						<div className="sh-tab-page">
 							{/* Saved computers work offline: `connect` is the same
@@ -890,7 +897,15 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		};
 		const applyForm = (raw: string): void => {
 			try {
-				const form = JSON.parse(raw) as { width?: string; height?: string; fold?: string; rail?: number };
+				const form = JSON.parse(raw) as {
+					width?: string;
+					height?: string;
+					fold?: string;
+					rail?: number;
+					desktopMode?: boolean;
+					pointer?: string;
+					hasHardwareKeyboard?: boolean;
+				};
 				root.dataset.harmonyWindow = form.width ?? "";
 				root.dataset.harmonyHeight = form.height ?? "";
 				root.dataset.harmonyFold = form.fold ?? "";
@@ -898,6 +913,17 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 				// breakpoint (72/84/96vp) plus any landscape cutout on the left.
 				if (root.dataset.harmonyChrome === "rail" && form.rail && form.rail > 0) {
 					root.style.setProperty("--harmony-rail", `${form.rail}px`);
+				}
+				// Desktop capability. The shell is the only party that can tell a
+				// desktop window from a large phone: an unfolded foldable is ~940
+				// CSS px with a finger for input. Width alone cannot answer it, so
+				// the shell reports the combination and this page just records it.
+				if (typeof form.desktopMode === "boolean") {
+					setReportedDesktopCapability({
+						desktopMode: form.desktopMode,
+						pointer: form.pointer === "fine" ? "fine" : "coarse",
+						hasHardwareKeyboard: form.hasHardwareKeyboard === true,
+					});
 				}
 			} catch {
 				// Malformed payload — the previous form keeps describing the window.
@@ -1115,13 +1141,33 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	);
 
 	const hostMode = client instanceof HostClient;
+	/**
+	 * Surface label for the CSS ladder.
+	 *
+	 * A shell that reports a desktop window with a fine pointer gets `"desktop"`,
+	 * so the existing desktop rules apply as they are — the 840px cut stays
+	 * where it is (it is deliberately aligned with `shellLayoutForViewport`, and
+	 * `mobile.css` records the 72px dead zone a second, lower breakpoint
+	 * caused). Only the label changes, so the stylesheet keeps reading one
+	 * attribute and the decision has one source.
+	 */
+	const desktop = useDesktopSurface();
+	// Fetch the host's slot seats once per connection. This is discovery only —
+	// the guest never receives a compiled module — and it is deliberately fired
+	// here rather than per surface: the daemon compiles its extension graph on a
+	// cold call, so four components asking at mount would be one compile and
+	// three waits on the same in-flight promise.
+	useEffect(() => {
+		void loadSlotSnapshot(client);
+	}, [client]);
+	const surfaceLabel = desktop ? "desktop" : mobile ? "mobile" : undefined;
 	return (
 		<div
 			className={["sh-app", isCompatShell() ? "sh-app--compat" : null, hostMode ? "sh-app--host" : null]
 				.filter(Boolean)
 				.join(" ")}
 			data-layout={layout}
-			data-surface={mobile ? "mobile" : undefined}
+			data-surface={surfaceLabel}
 		>
 			{isCompatShell() && <div className="compat-titlebar" aria-hidden="true" />}
 			<HeaderBar

@@ -229,6 +229,7 @@ export class ExtensionService implements DaemonService {
 	readonly key = "extensions";
 	readonly routes = {
 		"extensions.list": "list",
+		"extensions.slots": "slotSnapshots",
 		"extensions.raw": "raw",
 		"extensions.setEnabled": "setEnabled",
 		"extensions.setForceEnabled": "setForceEnabled",
@@ -438,6 +439,60 @@ export class ExtensionService implements DaemonService {
 		} finally {
 			this.#runtimeLoadInflight = undefined;
 		}
+	}
+
+	/** RPC extensions.slots — the read-only slot snapshot a remote guest may see.
+	 *
+	 * A guest (phone, browser, another machine) must be able to render the
+	 * plugin surfaces the host already has, without ever receiving an execution
+	 * surface. `extensions.list` is not that: it ships `code` / `codeFile` /
+	 * `cssFile` per contribution — the compiled module the renderer evaluates —
+	 * and re-serving it to a remote peer would hand anyone holding a share link
+	 * the ability to execute host-authored JavaScript in their client.
+	 *
+	 * So this route returns only what a renderer needs to PLACE a surface:
+	 * slot id, the extension that declared it, its label, order, entry id and
+	 * icon. Nothing here is executable, and there is deliberately no field a
+	 * future caller could fill with code — the omission is the contract.
+	 *
+	 * `on-demand` contributions are filtered out. They name seats that open
+	 * from session content or an explicit host action; a guest has neither, and
+	 * shipping them would advertise entries that cannot be opened.
+	 *
+	 * Scope: this is the declaration plane only. A data-shaped seat still needs
+	 * its own read route (the host decides what that seat shows); this one
+	 * answers "which seats exist and what are they called".
+	 */
+	async slotSnapshots(): Promise<{
+		slots: Array<{
+			slot: string;
+			extensionId: string;
+			label?: string;
+			order?: number;
+			id?: string;
+		}>;
+		version: string;
+	}> {
+		const extensions = await this.getExtensions();
+		const { collectSlotComponents } = await import("../extension-artifact-compiler");
+		const components = await collectSlotComponents(
+			extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
+			this.#deps.cwd(),
+		);
+		// Declarative projection only. Listed field by field rather than by
+		// omitting keys from a spread, so a field added to SlotComponent later
+		// cannot reach a guest by accident.
+		const slots = components
+			.filter(component => component.availability !== "on-demand")
+			.map(component => ({
+				slot: component.slot,
+				extensionId: component.extensionId,
+				...(component.label ? { label: component.label } : {}),
+				...(component.order !== undefined ? { order: component.order } : {}),
+				...(component.id ? { id: component.id } : {}),
+			}))
+			.sort((a, b) => a.slot.localeCompare(b.slot));
+		return { slots, version: componentVersionOf(extensions) };
 	}
 
 	/** RPC extensions.list：扩展控制中心统一数据源（TUI /extensions parity）。

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isMobileSurface, subscribeSurfaceChange } from "./surface.js";
+import { isDesktopSurface, isMobileSurface, subscribeDesktopCapability, subscribeSurfaceChange } from "./surface.js";
 
 /**
  * React view of `isMobileSurface()`, re-read on rotation, folding, window
@@ -18,4 +18,23 @@ export function useMobileSurface(): boolean {
 		return subscribeSurfaceChange(sync);
 	}, []);
 	return mobile;
+}
+
+/**
+ * React view of `isDesktopSurface()` — the shell said this is a desktop window
+ * with a fine pointer.
+ *
+ * Separate from `useMobileSurface` because the two answer different questions:
+ * a page can be both (a phone-shaped shell running in a desktop window is
+ * still a native shell), and a consumer that needs the desktop arrangement
+ * cares about the capability, not about the shell's shape.
+ */
+export function useDesktopSurface(): boolean {
+	const [desktop, setDesktop] = useState(isDesktopSurface);
+	useEffect(() => {
+		const sync = (): void => setDesktop(isDesktopSurface());
+		sync();
+		return subscribeDesktopCapability(sync);
+	}, []);
+	return desktop;
 }

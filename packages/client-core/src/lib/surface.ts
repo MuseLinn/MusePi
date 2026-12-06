@@ -82,6 +82,84 @@ export function hasNativeKeyboard(): boolean {
 }
 
 /**
+ * Desktop capability reported by the native shell, or null when it has not
+ * reported one.
+ *
+ * A phone-shaped page on a real desktop window is the case this exists for:
+ * HarmonyOS PC and the MatePad Edge desktop mode run the same bundle the phone
+ * does, and the person there expects the desktop arrangement — the session
+ * rail, a resizable column, no floating pill taking a strip off the transcript.
+ *
+ * Why the shell reports a COMBINATION rather than one boolean: an unfolded
+ * foldable is about 940 CSS px, past the 840px cut, while its only input is a
+ * finger. Width alone therefore cannot distinguish "desktop window" from "big
+ * phone". The shell is the only party that can tell them apart, and it reports
+ * what it knows: `desktopMode`, `pointer` and `hasHardwareKeyboard`.
+ *
+ * `hasHardwareKeyboard` deliberately does NOT participate in the decision. It
+ * is the shell's own evidence for `desktopMode`; a WebView cannot see a
+ * keyboard attach reliably (the event lags the dock event, and a soft keyboard
+ * reports nothing at all), so the page must not try to infer it a second time.
+ */
+export interface DesktopCapability {
+	desktopMode: boolean;
+	/** `"fine"` for a mouse/trackpad. The shell reports it, not a media query. */
+	pointer: "fine" | "coarse";
+	/** The shell's own evidence; consumed by the shell, not by this page. */
+	hasHardwareKeyboard: boolean;
+}
+
+let reportedDesktop: DesktopCapability | null = null;
+const desktopListeners = new Set<() => void>();
+
+/**
+ * Read the last capability the native shell reported.
+ *
+ * Null until the shell says something. That is the correct default: a phone
+ * whose shell has not reported yet must keep the phone layout rather than
+ * briefly flashing a desktop one.
+ */
+export function reportedDesktopCapability(): DesktopCapability | null {
+	return reportedDesktop;
+}
+
+/** Record what the shell reported and notify subscribers. */
+export function setReportedDesktopCapability(next: DesktopCapability | null): void {
+	const same =
+		(next === null && reportedDesktop === null) ||
+		(next !== null &&
+			reportedDesktop !== null &&
+			next.desktopMode === reportedDesktop.desktopMode &&
+			next.pointer === reportedDesktop.pointer &&
+			next.hasHardwareKeyboard === reportedDesktop.hasHardwareKeyboard);
+	if (same) return;
+	reportedDesktop = next;
+	for (const listener of [...desktopListeners]) listener();
+}
+
+/**
+ * Should this page present the desktop arrangement?
+ *
+ * Both halves are required: a desktop MODE with a fine pointer. A desktop mode
+ * driven by a finger (a tablet docked into a keyboard-less stand) still gets
+ * touch-shaped layout, and a fine pointer on a phone-shaped device (a foldable
+ * with a trackpad) keeps the phone IA — the rail would cover a transcript that
+ * has nowhere else to go.
+ */
+export function isDesktopSurface(): boolean {
+	const reported = reportedDesktop;
+	return reported !== null && reported.desktopMode === true && reported.pointer === "fine";
+}
+
+/** Subscribe to changes in the reported desktop capability. */
+export function subscribeDesktopCapability(listener: () => void): () => void {
+	desktopListeners.add(listener);
+	return () => {
+		desktopListeners.delete(listener);
+	};
+}
+
+/**
  * True when this page can drive the camera scanner itself.
  *
  * `getUserMedia` is a web capability, not a native one, so gating the scan

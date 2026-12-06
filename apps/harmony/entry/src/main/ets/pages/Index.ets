@@ -9,9 +9,11 @@ import { scanBarcode, scanCore } from '@kit.ScanKit';
 import BuildProfile from 'BuildProfile';
 import {
 	ChromeLayout,
+	DesktopCapability,
 	Insets,
 	WindowMetrics,
 	clampPaneWidth,
+	desktopCapabilityOf,
 	listPaneWidthOf,
 	metricsOf,
 	parseInsets,
@@ -150,6 +152,20 @@ interface MuseWindowForm {
 	height: string;
 	fold: string;
 	rail: number;
+	/**
+	 * Desktop-window capability, reported as a combination because one boolean
+	 * cannot express it.
+	 *
+	 * An unfolded foldable is about 940 CSS px — past the page's 840px cut — with
+	 * a finger as its only input. Width alone therefore cannot separate "desktop
+	 * window" from "big phone", and the page must not guess: a WebView cannot see
+	 * a hardware keyboard attach reliably (the event lags the dock event, and a
+	 * soft keyboard reports nothing). The shell knows both facts, so it states
+	 * them and the page applies `desktopMode && pointer === "fine"`.
+	 */
+	desktopMode: boolean;
+	pointer: string;
+	hasHardwareKeyboard: boolean;
 }
 
 /** Shape of the javaScriptProxy bridge the page calls. */
@@ -264,6 +280,21 @@ struct Index {
 	 * the same area change, and every one of them deserves the same answer.
 	 */
 	@State metrics: WindowMetrics = metricsOf(360, 780);
+	/**
+	 * Input facts behind the desktop-capability answer.
+	 *
+	 * Initialised from the platform's device class, which is the signal that is
+	 * available before any input arrives: PC-class hardware is driven by a mouse
+	 * or trackpad. Everything else starts at the honest default — `coarse`, no
+	 * keyboard — so a tablet that has not yet seen a pointing device keeps the
+	 * phone layout instead of flashing a desktop rail.
+	 *
+	 * The PAGE must not derive either fact itself: inside a WebView a hardware
+	 * keyboard attach event lags the dock event, and a soft keyboard reports
+	 * nothing. The shell holds the state and states the conclusion.
+	 */
+	@State pointerFine: boolean = false;
+	@State hardwareKeyboardAttached: boolean = false;
 	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
 	@State materialStyle: number = 0;
 	/**
@@ -326,6 +357,10 @@ struct Index {
 		// after layout, so without this an unfolded foldable or a tablet paints
 		// one frame of phone chrome and then jumps to the rail.
 		this.seedWindowSize();
+		// PC-class hardware drives a mouse or trackpad, so its pointer is fine
+		// before any input has been observed. Everything else keeps the honest
+		// default (`coarse`) until a pointing device is actually seen.
+		this.pointerFine = Index.isPcClassDevice();
 		// Settings live here now: open the preference store before the first
 		// overlay build, otherwise the first open would show defaults and the
 		// user's choice would appear to reset.
@@ -1053,26 +1088,59 @@ struct Index {
 
 	/** The page's CSS needs the form (reading column, wide-sheet placement). */
 	private pushWindowForm(): void {
-		const form: MuseWindowForm = {
-			width: this.metrics.width,
-			height: this.metrics.height,
-			fold: this.foldForm,
-			rail: this.railTotalWidth(),
-		};
-		const json = JSON.stringify(form).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+		const json = this.windowFormJson().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 		this.controller
 			.runJavaScript(`window.__harmonyWindow && window.__harmonyWindow("${json}")`)
 			.catch(() => {});
 	}
 
 	getWindowForm(): string {
+		return this.windowFormJson();
+	}
+
+	/**
+	 * The form both the push and the synchronous read answer with.
+	 *
+	 * One builder because the two paths must never disagree: the pull is what
+	 * recovers a push that landed before the page registered, so a field missing
+	 * from one of them is invisible until the next window change.
+	 */
+	private windowFormJson(): string {
+		const desktop: DesktopCapability = this.desktopCapability();
 		const form: MuseWindowForm = {
 			width: this.metrics.width,
 			height: this.metrics.height,
 			fold: this.foldForm,
 			rail: this.railTotalWidth(),
+			desktopMode: desktop.desktopMode,
+			pointer: desktop.pointer,
+			hasHardwareKeyboard: desktop.hasHardwareKeyboard,
 		};
 		return JSON.stringify(form);
+	}
+
+	/**
+	 * Desktop-window capability as the shell sees it.
+	 *
+	 * Three inputs, all owned here rather than re-derived by the page: the
+	 * platform's device class, whether the window is wide enough to read as a
+	 * desktop, and whether a hardware keyboard is attached. `deviceInfo.deviceType`
+	 * is the platform's own answer for PC-class hardware (`2in1` on HarmonyOS PC
+	 * and the MatePad Edge desktop mode).
+	 */
+	private desktopCapability(): DesktopCapability {
+		return desktopCapabilityOf(
+			deviceInfo.deviceType,
+			this.metrics.widthVp,
+			this.pointerFine,
+			this.hardwareKeyboardAttached,
+		);
+	}
+
+	/** The platform's own answer for "PC-class hardware". */
+	private static isPcClassDevice(): boolean {
+		const kind: string = deviceInfo.deviceType;
+		return kind === '2in1' || kind === 'pc';
 	}
 
 	/** Rail → page: the page owns the session rows, so the rail only asks its
