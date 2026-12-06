@@ -1286,20 +1286,44 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 								setMenu({ bot, anchor: event.currentTarget });
 							}}
 						>
-							<span
-								className="gui-bot-tile-face"
-								data-bot-face={bot.id}
-								style={faceBoxStyle(bot, { transition: true })}
-							>
-								<AgentAvatar
-									state={botFaceState(bot.activity)}
-									signals={botFaceSignals(bot.activity)}
-									size={64}
-									preset={faceOf(bot).preset}
-									seed={faceOf(bot).seed}
-									style={faceOf(bot).style}
-									tint={bot.color}
-								/>
+							{/* The face and its marks share ONE positioning context. The crown
+							 *  used to be placed against the whole tile, which also holds the
+							 *  name line — so it landed on the name whenever the face was
+							 *  drawn smaller than the tile. Anchoring the mark to the face
+							 *  itself is what makes it a corner OF the picture. */}
+							<span className="gui-bot-tile-mark">
+								<span
+									className="gui-bot-tile-face"
+									data-bot-face={bot.id}
+									style={faceBoxStyle(bot, { transition: true })}
+								>
+									<AgentAvatar
+										state={botFaceState(bot.activity)}
+										signals={botFaceSignals(bot.activity)}
+										size={64}
+										preset={faceOf(bot).preset}
+										seed={faceOf(bot).seed}
+										style={faceOf(bot).style}
+										tint={bot.color}
+									/>
+								</span>
+								{/* One mark, on one tile. Being in this row already IS the
+								 *  pin — a star on every pinned tile repeats what the row
+								 *  says — so only the main bot's role is drawn, as the
+								 *  reference's chief badge: a star at the picture's
+								 *  bottom-right, ringed in the pane's own colour so it
+								 *  separates from whatever it covers. A role is read from
+								 *  the picture, not from a corner of the tile. */}
+								{bot.main === true ? (
+									<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
+										<svg viewBox="0 0 24 24" aria-hidden="true">
+											<path
+												d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94z"
+												strokeLinejoin="round"
+											/>
+										</svg>
+									</span>
+								) : null}
 							</span>
 							<span className="gui-bot-tile-name">{bot.name}</span>
 							{/* The dot follows the bot, not the row: pinning one with unread
@@ -1308,24 +1332,6 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 							 *  pin star uses. */}
 							{unread.has(bot.id) ? (
 								<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
-							) : null}
-							{/* One mark, on one tile. Being in this row already IS the
-							 *  pin — a star on every pinned tile repeats what the row
-							 *  says — so only the main bot's role is drawn, as the
-							 *  reference's chief badge. */}
-							{bot.main === true ? (
-								<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
-									{/* The crown sits ON the face, bottom-right, the
-									 *  reference's chief badge — a role is read from the
-									 *  picture, not from a corner of the tile. The path is
-									 *  lucide's `Crown`, inlined for the same reason as the
-									 *  bin: a compiled plugin cannot render the host's
-									 *  icon components. */}
-									<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-										<path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
-										<path d="M5 21h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-									</svg>
-								</span>
 							) : null}
 						</button>
 					))}

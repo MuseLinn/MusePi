@@ -661,6 +661,21 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	max-width: 95px;
 }
 
+/* The face and every mark that belongs to it share one positioning context.
+ * A mark anchored to the whole TILE lands on the name line instead, because the
+ * tile is the face plus its name — that is what put the main bot's star over
+ * "Whale" whenever the face drew smaller than the 95px tile. Anchored here, the
+ * corner is a corner OF the picture at any column width. */
+.gui-bot-tile-mark {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	max-width: 64px;
+	flex-shrink: 0;
+}
+
 .gui-bot-tile-face {
 	display: flex;
 	/* The face follows the column: the grid resolves to three columns in a
@@ -721,27 +736,46 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	line-height: 1;
 }
 
-/* The main bot's mark is the reference's chief badge: an orange disc at the
- * face's bottom-right corner, carrying the crown in white. It is the row's only
- * badge — the row itself already says which tiles are pinned. */
+/* The main bot's mark is the reference's chief badge: a star at the picture's
+ * bottom-right, its own ink stroked in the pane's colour (`paint-order: stroke`
+ * keeps the stroke behind the fill) so it separates from whatever it covers
+ * instead of needing a filled disc. It rides `.gui-bot-tile-mark`, NOT the tile,
+ * so it can never drift onto the name.
+ *
+ * The offset is measured, not guessed: the orb is a dot matrix painted on a
+ * square canvas, and the art fills only ~52x48.5 of that 64px box (measured
+ * insets 6 left, 9 top, 6 right, 6.5 bottom) because the rig keeps room for its
+ * own motion. Anchored to the box corner the star floats in that blank margin
+ * and reads as detached from the picture. These values put the star's CENTRE on
+ * the sphere's 45-degree edge — for the 59px box the ink radius is 26/24.25, so
+ * 29.5 + 18.4 = 47.9 from the left means 11.1 from the right, minus the 7px
+ * half-star. Recompute if the rig padding changes. */
 .gui-bot-tile-badge--main {
 	top: auto;
-	right: calc(var(--gui-bot-tile-face) / 2 - 14px);
-	bottom: 22px;
+	right: 4px;
+	bottom: 5px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
-	border-radius: 999px;
-	background: #e8993a;
-	color: #fff;
-	box-shadow: 0 0 0 2px var(--color-surface, var(--color-bg));
+	width: 14px;
+	height: 14px;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
 }
 
 .gui-bot-tile-badge--main svg {
-	width: 9px;
-	height: 9px;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.gui-bot-tile-badge--main path {
+	fill: #e8993a;
+	stroke: var(--color-surface, var(--color-bg));
+	stroke-width: 2.6;
+	stroke-linejoin: round;
+	paint-order: stroke;
 }
 
 /* A drop zone lights up only while a drag it would accept is in flight, so the
