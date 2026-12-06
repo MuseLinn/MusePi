@@ -632,29 +632,12 @@ widget 数据代理、TUI `/trace` + `/tree`、`musepi ps`、遥测命名空间�
 dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
 [ADR 2026-08-26](adr/2026-08-26-landed-features.md)。
 
-## 19. GUI 吸收轮（2026-08-29）：git 图谱 / 浮动状态卡 / 奖励弹窗 / 最大化层级
+## 19. GUI 吸收轮
 
-- **`git.log` 结构化契约（对旧形状是破坏性变更）**：默认返回 `{ commits: [{ hash, shortHash, author, timestamp(ms), refs: [{kind: "head"|"local"|"remote"|"tag", name}], parents: string[], subject }], hasMore }` —— 由 `git log --all --topo-order --pretty=format:%H%x1f%h%x1f%an%x1f%at%x1f%D%x1f%P%x1f%s%x1e` 解析（`limit` 默认 100，多取一条得 `hasMore`；`skip` 翻页）。远端 ref 以 `git remote` 名单分类（本地 `feature/x` 不会误判为 `origin/...`）。参数 `{ cwd?, limit?, skip?, graph? }`；`graph: true` 保留旧 ASCII 字符串（GUI 已不再使用）。**异步 spawn + 10s kill 守卫**——不再用 spawnSync（曾冻结整个 daemon 事件循环，同 git.status 教训）。GUI：`ContextPanel` 的 `GitLogPane` 经车道求解器 `apps/desktop/src/lib/git-graph-lanes.ts`（`solveGraphLanes`，纯函数 + `apps/desktop/test/git-graph-lanes.test.ts`）渲染 ZCode 风格表格：first parent 保道、其余 parent 开道/并入、滞留列以 `kind: "join"` 汇入节点。加载更多 = 累积 commits 整表重算，跨页车道连续。行点击复制完整 hash（1.2s「已复制」反馈）。
-- **`git.status` `numstat` 参数**：`{ numstat: true }` 额外返回 `git diff HEAD --numstat` 的增删行合计（二进制 "-" 行跳过）——浮动状态卡的 +N/−M 徽章消费。
-- **会话信息分区**：旧的浮动状态卡已移除。Git 改动、连接器、运行中插件、子代理与待办进度都是同一张会话信息卡里的分区（卡片是聊天列与右面板之间的一个工作区列，行宽够就与展开的面板并排；浮卡只用于行宽不足时的显式展开）；子代理行同时显示 `AgentProgress.cost` 与结束后的实际 `durationMs`，运行中已用时仍按本挂载首次 sighting 计时（wire 载荷无起始时间戳），待办进度扫描最新 `todo` toolResult 的 `details.phases`。两个座位都做进出场：停靠座的外层常驻 flex 行并折叠到 0 宽（`.gui-session-info-seat`），卡片本身经 `useExitPresence` 保留到出场结束；若改为条件挂载卡片，整行会在一帧内重排，transcript 瞬跳 288px。对话/地图切换与信息卡开关放在会话卡顶部行（`.gui-chat-head`），不再绝对定位压在 transcript 上——浮层会盖住首行悬浮的引用胶囊并吞掉它的点击。
-- **Transcript `jumpRequest` prop**（`{ timestamp, nonce }`）：消息树/轨迹/画布/分支条跳转的唯一入口。先扩展尾部窗口（目标索引 − 20 行上下文）与压缩折叠（`setCompactedOpen`）直到目标行挂载，再 scrollIntoView + `tr-flash-highlight`（定义在 transcript.css，宿主无关）。旧的 `apps/desktop/src/lib/transcript-jump.ts`（行未挂载时回退 scrollTop 0）已删除——调用方传 `requestJump(ts)`，nonce 由 ChatView 持有。
-- **奖励弹窗**（`apps/desktop/src/components/RewardOverlay.tsx`）：`changelog.startup` 返回 `reward` 时由 AnnouncementOverlay 挂载（读可选 `<agentDir>/reward.json`：`{ id, amount` 必填，brand/label/subtitle/expires/success/primaryUrl/secondary 可选`}`）。只弹一次语义走既有公告流（force peek 可重开）。动效分层——tilt 包裹层（指针写 `--tilt-x/--tilt-y`）、idle 漂浮、一次性入场——同一 `transform` 永远只有一个动画源；数额用 CountUp 滚动；打开时 `sfxFor("complete")`；`gui-motion-off`/reduced-motion 全部降级。新增 i18n 域 `reward.ts`（zh+en，两侧 index.ts 查重守卫同步注册）。**新功能日志按语言裁剪**：`localizeChangelogMarkdown` 在 `parseChangelogHighlights` 之前运行，亮点卡与完整日志共用同一份投影——中文界面去掉所有缩进的 `- EN:` 子行，英文界面把 EN 正文提升为同一加粗标题下的内容（没有 EN 的旧条目保留中文行）。日志体走 `FadeScroll`，上下边缘柔和淡出而不是硬切一条线。
-- **最大化层级（用户：前后内容重叠）**：三处修复——(1) `.gui-pane-maximize-backdrop` 遮罩（fixed、top 48px、z-840、点击还原）垫在 z-850 面板下；(2) `.gui-float-scrollbar` z 100000 → 30（fixed 元素此前画在最大化面板之上；层级降为转写局部）；(3) 最大化期间抑制 agent 浏览自动切视图（`onManagedBrowserState` → `onViewChange("browser")`，经 `maximizedRef` 镜像）。**坑**：fixed 定位元素进根层叠上下文——任何高于浮动面板的 z-index 都会穿透；新增浮层前先 grep 审计 `z-index`。
-- **原生视图的布局/遮挡机制已整体删除**(随 2026-09-12 的 `<webview>` 迁移,见 §23):slot 投影、重投影信号(scroll/focus/visibilitychange)、几何遮挡判定(`lib/overlay-block.ts`)、页面加载 epoch/revision 水位线、4px 手柄让位——它们存在的唯一理由都是「页面是恒定画在 DOM 之上的原生视图」。dev 主进程仍带 `--remote-debugging-port=9224`(与管理浏览器自己的 CDP 桥 9230 是两个不同服务)。
-- **扩展中心加载失败相位**（dsh PluginInventory 对齐）：`stateLabel` 以 `loadError` 优先（「加载失败」），列表行（主树 + 搜索结果）显示红点（`gui-ext-dot--error`）+ `gui-ext-item-tag--err` 徽章——坏扩展不必点进详情即可见。
-
-### 侧栏排序 / tab 动效 / 切换卡顿打磨（2026-08-29，用户反馈第二轮）
-
-- **会话列表点击重排修复**:`SessionList` 的 `statusTime` 排序曾以 `working(+2)/unread(+1)` 为主键——但两个标志都会因点击行而翻转(打开清未读、离开掉 working),行在光标下每次切换都上下跳动。现排序纯按最后活跃时间(`sessionSortKey` 降序 + 稳定 id 决胜);working/未读保留为纯视觉行标记(脉动点、加粗)。分组(`GroupedSessionList` 日期桶)本就按最后活跃。
-- **分组/项目 tab 动效**:胶囊新增滑动 thumb(`.gui-tab-thumb`,`data-tab` 驱动 `translateX(calc(100% + 2px))`,200ms spring——两个 pill 固定宽,几何确定无需测量),胶囊内激活 pill 自身填充转透明(类的基础 `--active` 填充保留给其他使用方)。列表容器按视图 key(`archived | groups | projects`)重挂载并 160ms 淡入(`.gui-tab-pane-in`)。
-- **切换错峰动画收紧**:错峰 reveal(guest-client `transcript.css`,`data-switched` 标记来自 ChatView)存在两份冲突阶梯——apps/desktop/src/styles/gui-pet.css 以不同延迟复制了 guest-client 规则,胜负取决于打包顺序。已删重复(transcript.css 单一来源),时长 300→240ms、尾延迟 210→120ms(最后一行 ~360ms 就绪,原 ~510ms),并补 motion-off/reduced-motion 全关。
-- **骨架屏闪烁阈值 150→250ms**:快速本地切换期间旧会话内容保持可见(加载期间不卸载),只有真正慢的打开(历史会话重激活)才出骨架。
-- **发送路径审计(无需改动)**:composer 立即清空文本(`onSend` 即发即忘),store 按约 10 Hz 合批流事件突发(见 §50)并折叠连续 `message_update`,快照尾部截断 200 条(`tailSnapshot`),`session.send` 的侧栏刷新挂在发送 ack。感知延迟在 daemon 侧,不在 GUI。
-- **dsh 上游扫描(用户已 pull)**:新提交为 code-mode→PTC 改名、Connection 自持 RPC 传输(移除 ApiProxy)与 session-export 下载路由——结构性清理,本轮对 musepi GUI 无可吸收项;此前吸收的缝(Notifier 帧脏合并、插件清单)未变。
-### 透明审计 + compat 壳玻璃（2026-08-29，「该透明的区域仍没有透明」）
-
-- **审计结论**:gui(本地 bundle)的玻璃管线端到端完好——Electron 主进程以 `backgroundColor #00000000` + Win11 `backgroundMaterial:"acrylic"` / macOS `vibrancy` 建窗,`gui-vibrancy` 切换材质与底色,`gui-base.css` 以 `html:root, html:root body { background: transparent }`(特异性压过 guest-client base.css 的实心 `var(--bg))` 保根层透明,`.gui-main`/`.gui-pane-side--immersive` 铺半透明 scrim。若本地 bundle 仍不透明,按序排查:设置 → 外观 → 窗口透明开关(`musepi-gui-glass-enabled`,关=强制 `--gui-glass-overlay:100%` + 不透明窗底)、Windows 个性化 → 颜色 → 透明效果(系统级关闭会让 DWM acrylic 渲染成实色,应用侧无解)、insider 构建 DWM 偶发异常。
-- **实际缺口已修复**:玻璃契约此前只存在于 gui bundle。壳加载 SERVE 的 guest-client 渲染器时(compat 链——`MUSEPI_GUI_COMPAT_URL` 或 daemon `web.port` 发现文件且 `shell.enabled` 默认开),页面通篇实心 `--bg`:侧栏、顶栏、主体四周永远不可能透明。修复:`guest-client/src/lib/native-glass.ts`——当 compat 标记(`?shell=1`)与 Electron bridge(`setWindowGlass`)同在,渲染器加 `sh-native-glass`(html/body 透明、`sh-app` scrim 100%→38%、头栏/侧轨混合 80%→45%,见 shell.css)并把主题镜像到窗口材质;`enableNativeGlass()` 在 app 导入时执行,首帧即玻璃。纯浏览器 guest(无 bridge/标记)保持实心画法;Android/移动壳不受影响。
+该轮的 git 图谱、会话信息分区、奖励弹窗、最大化层级与兼容壳玻璃的决策及其
+踩过的坑，记录在 [ADR 2026-08-29](adr/2026-08-29-gui-absorption-round.md)。它们
+当前的契约留在各自所属的章节里——会话信息卡见 §4、跳转接缝见 §16、受管浏览器
+见 §23。
 
 ## 20. Windows NSIS 快捷方式持久化(2026-08-30)
 
