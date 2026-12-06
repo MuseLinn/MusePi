@@ -8,7 +8,7 @@
  * Without them the row degrades to the phrase and the timer, which is what the
  * mobile surface and the subagent panel want.
  *
- * Three rules it must keep (docs/gui/design.md §3a and the design spec):
+ * Three rules it must keep (docs/gui/design.md "Status transitions" and the design spec):
  *   1. the glyphs never move — the band sweeps and the bright copy inside it
  *      counter-translates, so only the light travels (the stylesheet's
  *      `presence-band` / `presence-bright` pair is the whole contract);

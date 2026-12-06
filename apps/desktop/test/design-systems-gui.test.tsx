@@ -14,7 +14,7 @@ import type { RpcClient } from "../src/lib/rpc";
 import { setComposerDoc } from "./composer-test-utils";
 
 /**
- * M3.7b GUI 路契约（docs/review/0.5.0-m3-mode-page-redesign.md §3.3/§6 3.7b 行）：
+ * M3.7b GUI 路契约（docs/review/0.5.0-m3-mode-page-redesign.md "Motion".3/§6 3.7b 行）：
  *
  * 1. 预览 rail：design armed 时渲染 120×72 卡横排（色卡条 + 体系名 + 内置/
  *    扩展徽章），数据源自 design.systems.list RPC；RPC 挂掉回退内置五套。

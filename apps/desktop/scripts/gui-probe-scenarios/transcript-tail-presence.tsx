@@ -1,7 +1,7 @@
 /**
  * The transcript's tail presence, measured against the sheen contract.
  *
- * The one non-negotiable rule (docs/gui/design.md §3b): the glyphs never move —
+ * The one non-negotiable rule (docs/gui/design.md "The transcript's tail row"): the glyphs never move —
  * the mask band sweeps while the bright copy inside it counter-translates by
  * the same amount, so on screen only the light travels. A test on the
  * stylesheet can read the keyframes; only the browser can prove the two

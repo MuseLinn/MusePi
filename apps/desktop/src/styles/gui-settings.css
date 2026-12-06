@@ -7539,7 +7539,7 @@ body.gui-resizing {
 }
 
 /* ── Settings: 预设页分组卡片 + 「查看配置」只读视图 ─────────────────────
- * 样式契约(液态玻璃批次规范 gui/design.md §5s):
+ * 样式契约(液态玻璃批次规范 gui/design.md "Liquid-glass material and motion"):
  *  - 分组标题/卡片本体零新视觉 token——卡片复用上方 .gui-agent-card(L1
  *    卡:玻璃底 color-mix surface-raised + 缘 var(--border)),默认高亮沿用
  *    卡片行既有的 accent 描边 + check 图标;

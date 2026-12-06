@@ -108,7 +108,7 @@ export function DesignSystemPreviewCard({ entry }: { entry: DesignSystemEntry })
  * 左侧（§3.3「空间不够自动换边」），纵向钳进视口。进出场复用
  * gui-menu-popup 的两段式（useTwoPhaseEnter 喂 `gui-menu-popup--entered`）：
  * opacity 0→1 一步翻转、transform 提供动量，gui-motion-off 下既有规则
- * 归零为即时出现（gui/design.md §5u）。
+ * 归零为即时出现（gui/design.md "Dialog motion and style"）。
  */
 export function DesignSystemHoverCard({
 	entry,

@@ -136,7 +136,7 @@ export function ChatDropAnchor({
 		const onKeyDown = (event: KeyboardEvent): void => {
 			if (event.key !== "Escape" || !shownRef.current) return;
 			// Claim the key: an unclaimed bare Escape leaks into the window
-			// shortcut and interrupts the running turn (docs/gui/design.md §5e).
+			// shortcut and interrupts the running turn (docs/gui/design.md "Dialog, keyboard and rail interactions").
 			event.preventDefault();
 			hide();
 		};

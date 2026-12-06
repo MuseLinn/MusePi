@@ -17,7 +17,7 @@ lang: zh-CN
 >
 > 本文不拥有：实现契约与验证流程（`docs/gui/implementation.md`）、组件与 token 目录（`docs/gui/components.md`，含玻璃 pane 契约）、弹窗（`docs/gui/dialogs.md`）、看板与内联卡片几何（`docs/gui/widgets.md`）、桌宠（`docs/gui/companion.md`）、设置（`docs/gui/settings.md`）、i18n（`docs/i18n.md`）与移动端（`docs/mobile-design.md`）。本文与代码不一致时以代码为准，并回头修正本文。
 
-## 0. 树 / 轨迹术语表
+## 术语表：树与轨迹
 
 | 术语 | 指代 | 组件/承载 | 备注 |
 |---|---|---|---|
@@ -28,7 +28,7 @@ lang: zh-CN
 
 **命名铁律**：代码、文档与 UI 文案中，「会话树」只指消息树（`/tree` 语义）；会话语义的树一律叫「会话列表」；时间轴一律叫「轨迹」。
 
-## 1. 布局
+## 布局
 
 ### 1.1 原则
 
@@ -61,7 +61,7 @@ lang: zh-CN
 - **Composer 与文档面**：`conversation.input.left` 芯片与连接器共用输入框上方的状态行，队列芯片同一前对齐。可视 Markdown 用紧凑横向边距 + 36px 工具栏。受管浏览器用真实 URL 判断可见性，等 renderer 就绪再建 guest，关闭以 target detach 完成。HTML 预览相对资源按当前文件解析，但不削弱 sandbox。
 - **特性表面**：连接管理、插件市场、插件/扩展控制中心、问题/PR、任务日历、会话地图与轨迹的现行契约分别在 `docs/gui/implementation.md`、`docs/gui/settings.md` 与各自组件测试中；本文只固定它们必须遵守的共享布局、材质与交互规则。
 
-## 2. 设计 token 与主题
+## 设计 token 与主题
 
 - **三个正交轴**：DOM 始终携带已解析值——`data-theme`（明/暗）、`data-accent`（强调色预设）、`data-ui-theme`（独立 UI 预设）。DOM 层没有「system」值。
 - **深色文字对比度**：每个深色预设按自身表面亮度推导文字亮度，而不是共用一个下限；正文、次要、弱文字在四种表面上都满足 WCAG AA（≥ 4.5:1），包括浮层。浅色主题不变。契约：`test/theme-contrast.test.ts`。
@@ -73,7 +73,7 @@ lang: zh-CN
 - **主题自带强调色**：每个 `UiThemeId` 提供 `--theme-hue`；`data-accent="theme"` 据此与当前明暗的亮度/前景色解析整族 `--accent`。品牌、单色、海洋、翡翠、自定义 hex 仍是显式覆盖。卡片填充、hairline、rim、hover 与会话羽化带都由当前主题的 `--bg-*` / `--fg` 派生，不写死 hue。契约：`test/theme-palette.test.ts`。
 - **渐进模糊**：transcript 上下带叠三层 backdrop（整带 2px、内侧 62% 6px、内侧 34% 14px，mask 逐层更短），模糊强度向边缘递增，而不是画一块不透明色。头部与带共用 `--gui-card-surface-veil`，表面连续。`@supports not (backdrop-filter)` 回退不透明渐变。契约：`test/progressive-blur-dock.test.ts`。
 
-## 3. 动效
+## 动效
 
 | 场景 | 组件 | 机制 |
 |---|---|---|
@@ -105,7 +105,7 @@ lang: zh-CN
 - **keeper 永不模糊。** 靠切换 `display` 隐藏自己的元素，每次显出都会重启动画，所以把入场动画放在 keeper 基类上就会每往返一次重播一遍。keeper 的状态靠保留 DOM 维持，而非重播入场：设置栏 keeper 不动任何动画，备选页 keeper 用 160ms 透明度淡入（`gui-keeper-reveal`）显形。它们此前共用 `gui-view-blur-in`，即每次关掉设置都要把整列离屏光栅化一次。真正的视图进场保留模糊。
 - **由** `apps/desktop/test/keeper-entrance-motion.test.ts` **守住**。
 
-## 3a. 状态过渡
+## 状态过渡
 
 状态文案是固定槽，不是出现又消失的块。`StatusText`（`packages/client-core/src/components/shell/StatusText.tsx`，共享样式在 `shell.css`）是唯一实现：旧串与新串共用一个 grid 单元，按 `--gui-motion-fade-out` / `--gui-motion-fade-in`（160ms）交叉淡入淡出，配 `--gui-motion-slide-y`（6px）。`gui-motion-off` 与 `prefers-reduced-motion` 直接切换，不留离场层。外层拥有 `role="status"` + `aria-live="polite"`，离场串 `aria-hidden`，`text: null` 清空。不重挂、不跳高、不闪烁。
 
@@ -115,7 +115,7 @@ lang: zh-CN
 
 **启动页**（`StartupSplash.tsx` / `useBootStatus`）是参考应用：`probe` / `spawn` / `gate` / `connect` 各有预算（`BOOT_TIMINGS.budgets`：8s / 20s / 15s / 8s），两个阈值在每次阶段切换时重置；某阶段超过 `budget + 15s`，或启动超过 60s，升级为 `stalled`。阶段与提示是两个 `StatusText` 槽，放在固定宽度的居中列里，正常的多秒版本门只显示阶段，稍后显示信息性提示。
 
-## 3b. 转录尾部的在场行
+## 转录尾行
 
 回合在跑、还没有回复时，站在「回复将要落下」那个位置的这一行是 `TailPresence`（`packages/client-core/src/components/transcript/TailPresence.tsx`，样式在 `transcript.css`）：agent 的头像、它此刻在做什么、以及本回合已用的时间。它取代了那个槽位里只有计时的旧行，同一个锚点现在还会说明在做什么。它是唯一实现；再出现第二份这样的行就是缺陷。
 
@@ -129,7 +129,7 @@ lang: zh-CN
 
 - **身份与详情由宿主注入。** `tailAvatar` 与 `tailDetail` 来自调用方：client-core 不得去取桌面端的 `AgentAvatar`；移动端与子代理面板两个都不传，退化为文案加计时。`approvals` 与 `paused` 同样由宿主提供，因为转录本身不接收它们；不传时那两个阶段就是不可达的。
 
-## 4. 组件与设置模式
+## 输入卡周边与浮层
 
 > 设置行、设置控件、设置页及其契约现在由 [`docs/gui/settings.md`](settings.md) 拥有。本文只保留输入卡周边与服务于它的浮层。
 
@@ -156,7 +156,7 @@ lang: zh-CN
 
 - **伙伴（桌宠）**：形象身份、尺寸、装饰、两条状态轴、两个窗口、气泡与快捷胶囊由 [`docs/gui/companion.md`](companion.md) 拥有。本文只保留它作为挂靠小球落在输入卡上的那个座位（见 §4 语音与输入卡条目）。
 
-## 5. i18n 与音效
+## 文案与音效
 
 - **i18n**:文案 key 即英文回退,zh 翻译按域拆在 `guest-client/src/i18n/zh-CN/<domain>.ts`(en 侧 `en-US/` 编译级 parity,详见 §i18n 契约与 `docs/i18n.md`);`t()` 调用点渲染(模块级 const 不随语言切换)。数字/时间格式化显式传 locale,禁依赖浏览器默认。
 - **音效(2026-08-07 活动化改造)**:cuelume(Web Audio 合成,14 个 recipe);统一经 `apps/desktop/src/lib/sfx.ts`:
@@ -166,7 +166,7 @@ lang: zh-CN
   - **设置 UI**:通知与音效 tab = 每活动一行(名称 + 触发说明 + 默认音色)+ 音色下拉 + ▶ 预览 + 14 色 palette 网格(`ALL_SOUNDS`/`WIRED_SOUNDS`/`previewSound`);新触发点接入后同步 WIRED_SOUNDS 与中文用途文案。
   - **验证坑**:cuelume 有 `navigator.userActivation` 浏览器策略 gate——CDP 合成输入不产生真实激活,音效播放无法自动化验证(配置读取/持久化可测,播放需真实点击)。
 
-## 5b. 动画与库选型(2026-08-07 评估)
+## 动画与库选型
 
 - **原则:CSS 优先 + 自研 hook**。现有动效体系全部手写 CSS/JS(Reveal/HeightMorph/useCollapse、BorderBeam、DotMatrixMark、ThinkingOrbs、KITT 扫光、两阶段浮层、宠伴帧动画)——桌面 GUI 的动效需求是"精致克制的 UI 反馈",CSS transition/keyframes 足够且零运行时开销、天然尊重 `prefers-reduced-motion`(`gui-motion-off` 偏好)。
 - **已用第三方**:`cuelume`(音效)、`lucide-react`/`lucide`(图标)、`morphicons`(Composer 发送/停止图标 morph)、`beautiful-mermaid`(guest-client Mermaid 渲染)、`@xterm/xterm`(终端)、`EmbedPDF`(PDF)。**motion(原 Framer Motion)曾依赖但零引用——已移除**(2026-08-07)。
@@ -175,7 +175,7 @@ lang: zh-CN
 - **store 变更通知必须在 swap 回调内 emit(2026-08-14 教训)**:`setThemePreference`/`setAccentPreference` 经 `withColorTransition` 延时(340ms)执行切换——**`emit()`/`emitAccent()` 必须放在 `withColorTransition(fn)` 的 `fn` 内部**(preference/accent 已更新后),不能放在调用之后:在外部同步 emit 会广播**旧值**,`useSyncExternalStore` 订阅者(设置页 segmented/色板按钮)读到旧 preference——按钮状态**滞后一次点击**(点了浅色、主题已切、按钮还在"跟随系统";下次点击显示的是上一次的选择)。
 - **React Bits 评估(源码参考,不装包)**:140+ 开源动画组件(MIT 系,github.com/DavidHDev/react-bits)。与现有"参考仓库抄模式"工作流一致——候选组件(按需复制):`BlurText`/`ShinyText`(欢迎页品牌文字)、`CountUp`(数字滚动:状态栏 token/统计)、`SpotlightCard`(设置卡 hover 光效)、`Aurora`/`Particles`(欢迎页背景备选,现有 DotMatrixMark 优先)。BorderBeam 我们已有自研版(参考 opencode),reactbits 同款可对照参数。
 
-## 5c. 参考资源(设计与实现对照)
+## 参考资源
 
 | 资源 | 对照用途 | 备注 |
 |---|---|---|
@@ -189,11 +189,11 @@ lang: zh-CN
 | `../ui-references/cuelume/` `border-beam/` `thinking-orbs/` | 音效/光束/思维球参考 | 自研组件的灵感源 |
 | reactbits.dev(2026-08-07 起) | 动画组件源码参考 | 已落地:CountUp/BlurText/ShinyText/SpotlightCard(全部零依赖变体);候选:字体粒子背景(需 WebGL,未采用) |
 
-## 5d. 设计缺口与跟进
+## 设计缺口与跟进
 
 2026-08-07 在此处登记的三个缺口现由 `docs/review/0.5.0-roadmap.md` §7 第 8–10 项跟踪。没有排期的清单是工作队列而非规范：条目只有在承载设计决策之后才应回到这里。
 
-## 5f. 设计资产扩展点(插件化,2026-08-16 定稿)
+## 设计资产扩展点
 
 内置设计资产以 **token + 覆盖机制** 组织,第三方/主题/动效包通过覆盖 token 扩展,不 fork 组件。
 
@@ -225,7 +225,7 @@ lang: zh-CN
 2. 进场动画走两阶段(`useTwoPhaseEnter` 或 `opacity:0` + 下一帧 `--entered`),防 Chromium 跳过 backdrop 采样。
 3. 尊重 `gui-motion-off`(禁用态直显,不播动画)。
 4. 复用 `gui-menu-in/out` / `gui-fade-in/out` keyframes 或同参数自建(命名 `gui-<name>-in/out`)。
-## 5e. 弹窗、键盘与选择器(2026-08-14 定稿)
+## 弹窗、键盘与 rail 交互
 
 ### 弹窗动画与键盘优先级
 
@@ -314,20 +314,20 @@ openchamber 全线拖拽(14 处:模型收藏/供应商、右栏面板排序、�
 - **搜索规则（2026-11-21）**：列表搜索按用户的输入方式匹配，而不是按数据的存储方式。匹配折叠全半角、大小写与变音符号（`web` 命中 `ＷＥＢ`，`lodz` 命中 `Łódź`），名称接受词首子序列（`cpt` 命中 `Compact`）；描述、配置键与不透明 id 只接受连续子串，散落在长句里的字母不会变成噪声。标签的每种语言都是独立键，所以设置行、设置页、命令与会话标题在任一界面语言下都能用中文或英文命中。结果按「标签优先」分层——精确、前缀、子串、词首子序列、描述——空查询保持列表自身顺序而不是重新排序。唯一实现是 `TextSearchIndex`（`packages/client-core/src/lib/text-search.ts`，契约见 `docs/gui/components.md`）；新增搜索框必须用它，不得再写 `toLowerCase().includes`。会话正文搜索（`session.search`）与插件市场保留各自的索引。
 - **新建空白项目**(kimiwork parity):侧栏项目 tab「添加项目/远程」菜单 + composer 项目菜单 → DialogFrame(名称 + 父路径 native picker)→ daemon `fs.mkdir { cwd: 父路径, path: 名称 }` → 打开 + `musepi-gui-project-added`;保存按钮双字段齐备才启用,失败内联展示。字段 = label 上控件下的紧凑布局(`gui-settings-field` 两列 grid 在紧凑弹窗里会把 input 挤到 76px)。
 
-## 5g. 落地记录
+## 更早的落地特性
 
 2026-08-24 → 2026-08-26 落地的右栏 rail 分组、看板/widget 画布、composer 与状态行设置、
 win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图编辑器、菜单行悬停配方，
 契约仍写在各自所属小节；原始记录见 [ADR 2026-08-26](../adr/2026-08-26-landed-features.md)。
 
-## 5h. 悬浮状态卡、浮层与 Git 表格(2026-08-29)
+## 悬浮状态卡、浮层与 Git 表格
 
 - **浮动状态卡**(会话右上角,ZCode 悬浮卡对齐):紧凑磨砂启动卡(Git / 智能体 / 待办),248px 宽,`gui-menu-in` 入场;可折叠为细药丸(持久化 `musepi-gui-status-cards`);全部为空时整栈消失——不为空闲会话装饰。点击穿透打开对应 surface;除分支切换器外不复刻 surface 内部 UI。
 - **奖励票券弹窗**(活动版 what's-new 形态):星空 + 3D 倾斜漂浮票券,变换分层(tilt / float / entrance 各在独立元素——每个 `transform` 只有一个动画源);数额 CountUp 滚动;`gui-motion-off`/`prefers-reduced-motion` 下全部静止。领取反馈耦合完成音效。
 - **右侧面板最大化**是模态:遮罩(z-840,自 48px 头栏之下起,点击还原)垫在 z-850 面板之后——浮动 fixed 层(浮层滚动条、tooltip)必须低于遮罩层,否则会被读成面板内容。
 - **Git 图谱表格**(提交历史子标签):车道求解 SVG 图轨 + 徽章(HEAD=home/强调色,本地分支=branch,远端=cloud/弱化,tag=琥珀) + 日期/作者/哈希列;点击哈希复制,1.2s 反馈。会话级 i18n key 在 settings 域(`subject/date/author/commit column`、`load more`)。
 
-## 5i. 会话悬浮卡与 design 空态(2026-09-19)
+## 会话与项目悬浮卡
 
 - **会话悬浮卡**:行上悬浮 ~350ms 在行右侧浮出卡片——标题(2 行截断)、模式 chip、fork 来源、任务工作空间(cwd basename,title 全路径)、最后活跃 + 创建时间。架构:行经**模块级 bus**(`SessionHoverCard.tsx` 的 `reportSessionHover`/`clearSessionHover`)上报——不给 memo 化的 `SessionRow` 加任何 props;卡片(每侧栏一实例)从 `sessionMeta` 现查 cwd/modeId 并 **portal 到 document.body**(侧栏的玻璃/transform 祖先会劫持 fixed 定位)。卡片取代行原生 `title` 气泡;滚动(capture)/点击行/离行即收,跨行移动有 120ms 宽限。**表面、字号阶梯、行盒与入场属于共用的悬停卡配方**(`gui-chrome.css` 的 `.gui-hover-card`,部件与两张卡的合理差异记录在 `docs/gui/components.md` → 悬停卡)——本卡只贡献自己的宽度、两行标题截断与元信息行(模式 chip · 更新于)。第三张悬停卡消费这份配方,而不是再抄六条声明。
 - **需要你**:卡片新增「需要你」区块(288 → 360px):欠东西的行带警示点,悬停后多出概要/需要你/快捷回复,审批就地决定。记录见[会话意图摘要](../adr/2026-11-29-session-intent-summaries.md)与[需要你区块](../adr/2026-11-29-session-hover-card-needs-you.md)。
@@ -338,14 +338,14 @@ win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图�
 **溢出契约(2026-11-22):** 滚动容器要声明它用哪个轴,以及它**不许**用哪个轴。只设置 `overflow-x`/`overflow-y` 之一时另一个会计算为 `auto`,于是纵向列表悄悄变成横向滚动容器,第一个比内容盒宽的行就长出滚动条。规则是:**一个轴滚动,另一个轴显式声明**(`hidden`/`clip`),**`nowrap` 内容用省略号或换行**(绝不用滚动条去揭示一个本来就完整显示的值),**只有明示并登记的地方才允许横向滚动**。`scripts/check-overflow-axis.ts` 强制执行「声明」这一半,并携带真正需要横向滚动的白名单(每项都写理由);`docs/gui/components.md` 记录契约并指明这份白名单。
 - **design 预设空态**(设计稿 08 欢迎页对齐):design 预设 armed 时欢迎页输入框与会话 composer 同款——同一行风格 chips(`composer/design-styles.tsx`,共享 `DesignStyleChips` + `DESIGN_STYLES`)渲染在输入卡上方,点风格即写入 `design style brief update {style}` 句;placeholder 从静态基础提示切为 `design empty placeholder`。模式 chip 背后的数据链:daemon `session.modes`/header → view-store `mode_id` 列(幂等迁移)→ `session.list` → app `sessionMeta` → 悬浮卡。
 
-## 5k. Composer footer 胶囊（审批模式与设计风格）
+## 输入卡底排控件
 
 - **footer 控件是输入框托盘上的填充**(`gui-composer.css`):审批、设计风格、圆图标、模型胶囊与发送控件共用**同一套配方**——托盘自身的玻璃上叠 `--glass-bg`,高光边(`--glass-edge-hi` / `--glass-edge-lo`)作 inset box-shadow,`::before` 上对角 `--glass-sheen`,按下走 `--spring-liquid`。它们**不带** `backdrop-filter`:挂在 opaque 托盘里的子元素只能采样托盘自己的填充,弯不到任何东西。**这圈边不是 border**——999px 圆角上真画 1px border 就会渲染出一圈可见环。armed 状态保持同一玻璃面,只让**颜色**承载状态;底排右侧统一 26px 高。欢迎页的建议 chip 落在托盘下方,所以它们本身就是 pane。
 - **一个 class 只有一个归属:`.gui-approval` 属于审批卡片,不属于 footer 胶囊。** 这个 class 同时被审批**卡片**(`ApprovalCard.tsx`,它画 `--color-warning-soft` 是正当的)和 footer 胶囊(`approval-mode-button.tsx`)使用,改这个共享类就会给无边框胶囊底下画出一整个警告色胶囊。所以 footer 胶囊带 `--pill` 修饰类清掉 padding/radius/background(`padding: 0; border-radius: 0; background: transparent`),而不是把共享类改透明。**改共享 class 前先 grep 全部使用点。**
 
 **伙伴。** 桌宠——眼动、头像预设、主题跟随色板、尺寸、装饰、配饰、两个窗口、气泡与快捷胶囊——由 [`docs/gui/companion.md`](companion.md) 拥有。
 
-## 5n. 语音输入交互:只承动效的麦克风按钮与输入框内状态条
+## 输入卡里的语音输入
 
 - **30px 胶囊是动效预算,不是文案预算**(`composer/action-buttons.tsx` 的 `VoiceButton`):按钮只通过染色 + 脉冲(录音中)与 spinner(转写中)承载状态——秒数时钟、相位文案、取消提示永不回灌。控件装不下自己的反馈时,把反馈挪到装得下的地方;在胶囊里缩小字号读作坏了,不是紧凑。
 - **反馈长在输入卡内部，但不再套一层方框**(`VoiceStatusStrip`,composer children、textarea 上方——与错误胶囊同位)：紧凑状态带以玻璃麦克风、阶段文案和实时识别文字为主，波形只辅助显示音量；右侧使用 Esc 键帽与取消文案。录音显示红色麦克风和计时，转写切换为品牌色处理环，整个等待期都保留反馈。经 `role="status"` / `aria-live="polite"` 播报。
@@ -354,7 +354,7 @@ win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图�
 - **声纹录入使用固定且垂直居中的 `DialogFrame`**：四段朗读加一次独立验证，显示真实进度，只保留一个主操作。液态玻璃圆球区分准备、录音、处理、单段通过、失败和完成；录音由真实 RMS 驱动，处理态旋转，通过与完成提供短促的落定反馈。失败保留当前段并提供重试，完成后显示明确的完成操作。减少动态效果时保留静态进度、状态文本与错误。音频计算向量后立即释放，本机只保存声纹向量。
 - **语音设置保持完整且可管理**：权威的 `voice` 标签与 `Speech` 分组统一承载语音输入、朗读、语音供应商和 Live Voice 控件，不再拆分到供应商与交互页面。语音包详情与完整设置页共用同一输入设备控件：设备菜单旁直接显示实时 RMS 电平，支持热插拔刷新以及内联权限或可用性反馈。不需要独立检测按钮，也不增加另一块录音面板；关闭或隐藏所属界面立即停止采集。停用 STT 或 TTS 包只隐藏对应依赖控件、模型选择器和测试操作，持久化的领域设置保持不变，重新启用后恢复显示。已缓存 STT/TTS 模型经确认后可删除；先停止对应 worker 再清缓存，当前页面不会立刻重新下载刚删除的模型。
 
-## 5q. M1 轮渲染语义在 desktop 的落地（2026-09-21，roadmap M1.9）
+## 轮渲染语义
 
 **架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 guest-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/guest-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
 
@@ -370,7 +370,7 @@ win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图�
 
 **验收**：desktop-app `tsgo --noEmit` + biome 全绿（已达成）；人工走查：折叠态/展开态/审批等待三视图（desktop 真机 daemon 会话）。
 
-## 5r. 轮渲染视觉语言（M1，2026-09-21 转正）
+## 轮渲染视觉语言
 
 参照 ZCode v4 轮渲染单元语义（`zcode/packages/ui/src/v4/conversationTurnRenderUnits.ts`）。**设计基线**：全部视觉值取自 `packages/client-core/src/styles/tokens.css` 暗色段，禁止发明新 token；品牌 accent #d9a441 金禁止改。
 
@@ -410,7 +410,7 @@ turn
 
 **遗留决策点**（随实现推进裁定，未裁定前按现状执行）：① turn header 是否保留模型名段（多模型场景有用，单模型是噪声——现状：接线后缺省不显示）；② 段摘要的 i18n 模板句 vs 规则拼接；③ token 用量行 settings 开关；④ hook 行是否默认聚合 "N 个 hook · 展开"。
 
-## 5s. 液态玻璃材质与动效语言——全产品视觉总纲（M1.10，2026-09-21 转正）
+## 液态玻璃材质与动效
 
 > 总纲：**整个产品统一液态玻璃视觉与交互效果，动效丰富流畅，一镜到底。** 双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
 
@@ -450,7 +450,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 
 **验收**：映射表与层级表即本章（已合入）；逐面板收敛 biome+tsgo 全绿、无"表外" token、motion-off 无中间帧；Windows blur 缺席下与 macOS 并排截图对比可读性；动效抽查（无黑场、entrance 全走 `--spring-liquid`、时长落阶梯）。
 
-## 5t. 顶栏（titlebar）架构定稿：避让三件套与"无 tab"原则（2026-09-22，替代 §3.1 A2 的内联 tabs strip）
+## 顶栏架构
 
 > 背景：A2 批次曾在顶栏内联加入会话 tabs strip（与会话标题 pill 并排），评审认定"四不像"——tab 与标题挤在顶栏同一层级、折叠侧栏时标题 pill 与浮动控制簇重叠。本章为顶栏的最终设计约束，后续顶栏改动以本章为准。
 
@@ -484,7 +484,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - 簇宽变化（dev server 启动出现预览按钮）后 spacer 自动跟随，无重叠帧。
 - mac/win 双平台 data-platform 分支各自生效。
 
-## 5u. 弹窗动效与样式规范（2026-09-26 定稿，评审决策①-⑧全按默认建议执行）
+## 弹窗动效与样式
 
 > 对桌面 GUI 全部模态弹窗 / 全屏覆盖层生效。**以下全部取值为现存值收编**——§5s M1.10 阶梯 + 各组件现行值；禁止为弹窗发明新 token、新曲线、新 scrim 配方。组件盘点依据 `.workbuddy/tasks/2026-09-26-installer-update-dialogs.report.md` §3.3。
 
@@ -555,7 +555,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - Dialog、TaskModal、palette 与确认卡均为 **L3 overlay**（§5s 层级表）：`--glass-bg-strong` + 边框 + 完整上下缘 + `--glass-sheen` + `--glass-shadow`。玻璃只属于容器，卡内内容保持纸面感。
 - `gui-motion-off` / `prefers-reduced-motion` 同时取消入场和出场，不留中间帧。`prefers-reduced-transparency`、不支持 `backdrop-filter` 以及 Windows 无 blur 时使用不透明可读底色，保留边框、上下缘、sheen 和阴影；scrim 也转为不透明。
 
-## 5v. 右栏标签带：tab-primary 补全（M1.12，2026-09-29 批复；交互原型 `docs/review/tab-primary-prototype.html` v2）
+## 右栏标签带
 
 > 背景：tab-primary 模型（`lib/panel-tabs.ts`，openchamber ContextPanel parity——一条标签带容纳所有表面的视图，rail 只是 launcher）自 2026-09-15 已在架构层落地，但交互层一直缺位：rail 点击开出的是无 target 的占位标签（身份恒 `surface::`），每个表面永远只有一个 rail 开的标签，标签带退化成 rail 的一对一镜像。M1.12 补的就是交互层，模型层不动。**中心浮面多表面容器已评估并否决**（2026-09-29，小袁总）：产品维持 codex 式布局——主会话独占中心浮面，终端/代码/看板/预览等附加表面全部由右侧面板标签承载。
 
@@ -629,7 +629,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 
 内置 `android-emulator` 插件复用现有标签模型，不新增第二套面板或顶栏标签。它由会话提供：未使用时不出现在 rail、空状态或新建菜单中，Agent 成功截图后打开对应设备标签。内容区以实时设备画面为主，设备/AVD 选择和调试操作使用带标签的原生控件。画面随可用宽度缩放，但坐标仍映射到设备像素。主指针点按与拖拽直接操作设备，Pointer Capture 保证拖出画面后手势不丢失；只有画面禁止原生触摸滚动和选择。返回/主页/最近任务、文本、APK/Activity、UI 树、logcat 和截图操作均保留键盘焦点，错误通过 alert 区域呈现。单行文本输入仅支持可打印 ASCII。
 
-## 5w. Composer 统计行：「性能与用量」丸条（M1.10 批次 C 增补，2026-09-29 批复；源 `.workbuddy/tasks/2026-09-29-m1.10c-composer-stats-pills.md`，dsh-v0.2.0-rc.1 StatsPills 对标）
+## 输入卡统计行
 
 > 范围：一条跟随 composer 常驻的统计行——时间/用量两颗丸，把会话性能与 token 账目摆在输入框旁，吸收 dsh 0.2.0 的 composer-dock 统计，**零新增统计 RPC**。
 
@@ -672,7 +672,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - 全空（无步数、无 token）→ 稳定行显示 `—`；纯用户消息的窗口只把计数丸显示为纯读数。
 - 数字不随分页/压缩跳动：token 数字有投影背书；窗口数字只在窗口 settled 内容变化时变化。
 
-## 5ac. Composer 周边修正：dock 座位回到下方、连接器面板设计、tail-inset 暖机（2026-10-21）
+## 输入卡周边细节
 
 composer 周边的四个回归，同一个根因模式：布局没有为异步挂载的行预留位置。
 
@@ -681,7 +681,7 @@ composer 周边的四个回归，同一个根因模式：布局没有为异步�
 - **Tail-inset 暖机**（`lib/composer-tail-inset.ts`）：resting 高度的最小值只在首个真实测量后的 2 秒窗口结束后才开始锁存。结构性行（连接器 chip 在其 RPC 之后、插件行在 registry import 之后）都在该窗口内落地；把异步前的最小值锁存会冻结预留高度过小，转录区最后一行会整个会话藏在那些行下面。暖机期内只预留当前高度；暖机结束后恢复原「史上最小」语义（打字增长仍吸进 80px 间隙）。
 - **连接器面板设计**：弹窗行换自绘复选框（accent 底 + clip-path 勾选，`appearance: none`——原生蓝色方块破坏玻璃材质），头部带标题（面板名 + 服务器数，操作链接右对齐），280px 上限。收窄态 chip 只读 `{已选}/{总数}`——「连接器」字样只留在默认态。
 
-## 5x. 查找栏、撤销 toast、命令面板增量（2026-10-02，openchamber v2.1.0 parity）
+## 查找栏、撤销 toast 与命令面板
 
 三件低风险吸收同批落地。实现契约与它们暴露出的工具链陷阱见
 `implementation.md` §45。
@@ -728,7 +728,7 @@ composer 周边的四个回归，同一个根因模式：布局没有为异步�
   而不是像出了 bug。
 - **面板记住上一次的 query**（关闭时捕获、打开时回填），所以重新打开不会抹掉敲了一半的
   搜索词。
-## 5y. 表面 keep-alive 纪律 + 入口/Escape 不变量（2026-10-15，openchamber A4 审计 + A6）
+## 表面 keep-alive 与入口不变量
 
 - **keep-alive 铁律——必须活过表面切换的状态不得放在 pane 组件内部。**`ContextPanel` 的
   `renderPanelBody` 只挂载当前 tab 的 body，pane 内 `useState` 跨表面切换即死。清单（已审计，
@@ -776,7 +776,7 @@ composer 周边的四个回归，同一个根因模式：布局没有为异步�
 - **Escape 不变量（现状追认）**：弹窗在 `document` 捕获阶段认领 Escape（`DialogFrame`、
   prompt-dialog 前例）；无人认领的 Escape 中断当前轮次（`lib/escape-stop`）；portalled 菜单自理
   关闭。新层按此顺序来，不自创新语义。
-## 5z. 顶栏会话标签页：多会话工作集（2026-10-21）
+## 顶栏会话标签页
 
 对 §5t「顶栏不放内联标签带」原则的修订——开一个**可选**逃生门：默认仍是单会话标题，现状不变；打开设置后，最近使用的会话以标签带形式进入顶栏。
 
@@ -792,7 +792,7 @@ composer 周边的四个回归，同一个根因模式：布局没有为异步�
 - **共享菜单**：尾部「⋯」与右键渲染同一组 `ContextMenu` 项，右键不激活标签。保持打开、重命名、复制 ID、导出、mini chat、工作树、归档、删除、关闭其他与关闭均按菜单所属标签 id 执行；归档非当前标签不切换会话。
 - **测试**：六个会话标签/Markdown 测试文件（每种入口 locale 各 43 例：preview 迁移、持久化、尺寸、固定手势、共享菜单、tab 模式导航、跨文件 locale/DOM 隔离与精确 pre-seed locale 恢复）。
 
-## 5aa. PR/问题面板：侧栏入口 → 主视图整页（2026-10-21）
+## PR 与问题看板页
 
 PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git 面板只保留「工作区改动 + 提交历史」两页签）。侧栏菜单新增「问题与拉取请求」入口（git-pull-request 图标，打开时按下高亮），经应用既有的视图切换机制把聊天列换成面板页——与看板 / 定时任务 / 能力中心同一套模式（聊天保持挂载在底下、`ChatSurfaceShell` 模糊过渡、`leavingView` 让页面撑过 150ms 退出）。
 
@@ -808,14 +808,14 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **daemon RPC**（`packages/coding-agent/src/daemon/server.ts`）：共享助手 `runGh(cwd, args, timeoutMs)`（token 注入 + 默认 15s 超时；`exitCode === null` 表示 gh 未安装）。`github.prStatus`（当前分支 PR；无 PR 返回 `{pr: null}` 而非报错）、`github.issues`（打开/已关闭/全部，支持 `--label`/`--author`）、`github.prCreate`（标题必填；正文缺省用标题；可选 `--draft`；30s 超时；PR URL 用正则从 stdout 解析）、`git.push`（报无上游时以 `-u origin HEAD` 重试）。
 - **纯函数助手**（`apps/desktop/src/lib/pr-status.ts`）：`rollupCheckState`（FAILURE/TIMED_OUT/ACTION_REQUIRED/CANCELLED/STARTUP_FAILURE → 失败；SUCCESS/SKIPPED/NEUTRAL → 通过；畸形/缺省 → 进行中/null）；`prVisualState`（{isDraft, state} → draft/open/merged/closed 徽章档）；`branchToTitle`（分支名 → Title Case，含 `/` 的分隔符都转空格）。`test/pr-status.test.ts` 覆盖。
 
-## 5ab. 顶栏减法：按钮归位与实例入口迁移（2026-10-21）
+## 顶栏减法
 
 顶栏右上角只留工作状态与运行控制。本轮减法：**「终端」挪进会话右缘 RightRail 底部组**（与面板折叠钮相邻，dsh 同款位置；`RightRail` 新增 `terminalOpen`/`onToggleTerminal` prop，app.tsx 把 `toggleTerminalDock` 改喂 ChatView）；**「board」「切换面板」按钮移除**——board 入口仍在侧栏菜单，右侧面板折叠由 RightRail 底部钮兜底。**实例信息（本地/远程守护进程、版本、延迟、浏览器桥诊断）迁出顶栏**，落成自包含组件 `apps/desktop/src/components/InstanceButton.tsx`（状态全自管：meta 轮询、hosts 表单、browserHost 外部 store；props 只有连接事实与增删改回调），挂**侧栏 footer 左侧**（`justify-between`，右侧仍为设置/协作/断开组）；GuiHeader 卸下 `connected/daemonUrl/onReconnect/hosts/onSwitchHost/onAddHost/onRemoveHost` 七个 prop。header 的开发服务器按钮与项目动作仍保留 `terminalOpen/onToggleTerminal`（运行命令要先开 dock）。EN 版 §5t 右侧功能簇条目已同步。
 - **子页签持久化**：`musepi-gui-prcenter-tab` 存储键；PR 草稿勾选记在 `musepi-gui-pr-draft`。
 - **i18n**（general 域）：`pr board`、`open pull requests`、`issues`、`state open/closed/all`、`no open issues`、`no pr for branch`、`pr no checks`、`pr checks passing/failing/pending`、`pr mergeable`、`pr has conflicts`、`pr review approved/changes/required`、`pr title placeholder`、`pr base branch`、`pr description`、`create as draft`、`push and create`、`pr ahead count`、`pr search placeholder`、`pr open link`。
 - **CSS**（`gui-workspace.css`）：`gui-pr-card`、`gui-pr-meta`、`gui-pr-check(--success/--failure/--pending)` + `gui-pr-check-dot`、`gui-pr-merge--ok/--conflict`、`gui-pr-review`、`gui-pr-actions`、`gui-pr-create*` 表单族、`gui-issue-label`、`gui-prboard-title/body`、`gui-pr-search-row` + 复用 `gui-ext-plugins-search` 胶囊、`gui-skeleton-row`（首载骨架，与 `gui-cap-diag-skeleton` 同配方）；徽章档复用 `gui-changes-badge` + `gui-pr-badge--{open,draft,merged,closed}`。圆角只用 token（`--radius-xl/lg`，胶囊 999px）。
 
-## 5ak. PR/问题看板：行内详情预览 + 行操作（2026-10-22）
+## PR 与问题看板行
 
 看板列表行不再是「跳外部浏览器」的发射钮——点击行在列表下方切换展开**行内详情预览**（`pr-center.tsx` 的 `PrDetail` / `IssueDetail`），与参考看板「列表 → 预览」的约定对齐：
 
@@ -827,7 +827,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **圆点配色修复**：列表行用的 `gui-pr-check-dot--{success,failure,pending}` 类在标记里早就有，但样式表缺对应规则（行上的圆点一直是无色的）；修饰规则现与 `gui-pr-detail` 并排放在 `gui-workspace.css`，颜色与卡片里的父级选择器一致。
 - **i18n**（general 域，中英同 key）：`pr merge`、`pr merge method merge/squash/rebase`、`pr merge confirm`、`pr close`、`pr reopen`、`pr reviewers`、`pr assignees`、`pr add labels placeholder`、`pr add reviewers placeholder`、`pr comments {count}`、`pr no description`、`filter by label`、`filter by author`。
 
-## 5al. 右栏 git 面板：储藏页签、同步行、看板状态过滤、账号卡来源（2026-10-22）
+## 右栏 git 面板
 
 右栏 git 面板补齐与完整 git 客户端的差距，全部落在现有子页签壳内：
 
@@ -840,7 +840,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 本轮明确的非目标：hunk 级暂存/丢弃（需要字节级补丁校验）、历史里的合并/变基/cherry-pick、分支删除/重命名、GitHub 多账号（daemon 单 token）、GitLab/Linear 供应商。
 
-## 5ab. 会话列表渲染稳定性：字段级 meta 合并 + 管线 memo 化（2026-10-21）
+## 会话列表渲染
 
 侧栏会话列表此前在 `SessionSidebar` **每次**渲染时都对全部会话重新排序、重新分组——搜索键入、右键菜单、悬停状态、5 秒状态轮询，各自都会触发每个日期分组的一次完整 `sortSessionTree`（递归重建节点 + 每组排序）、折叠剪枝、扁平化、子计数 map 和 fork 父级查找。此外轮询每 5 秒把整个 `session.list` 载荷 JSON 序列化一遍，且只要任何后台会话的 messageCount 变化，就重建**每一条** meta 行对象，使侧栏里所有下游 `useMemo` 全部失效。修复分三层：
 
@@ -850,7 +850,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 明确不做的事：不做列表虚拟化（memo 行 + memo 管线已让单次渲染开销随可见行数线性增长；仅当数百会话的 profile 仍显示吃紧时再回头做）；不做 `session.list` 的守护进程侧分页（载荷本就很小，成本在客户端重复派生，不在 RPC）。
 
-## 5ad. 统一标注工具：浏览器页面与 widget 卡片共用一套（2026-10-21）
+## 标注工具
 
 一套标注界面服务所有可视宿主——受管浏览器的实时页面和任何 HTML widget 卡片——工具相同（选元素、框选区域、自由绘制）外加带序号的注释钉。浏览器里"选元素"不再是独立的一次性拾取模式，已并入同一套叠加层。
 
@@ -868,14 +868,14 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **iframe 生命周期与交互（2026-11-08）**：首次 load 或尺寸上报之前保持 `opacity: 0`，深色主题下虚拟列表重挂不再白闪（空间按记住的高度占住）。页面按内容高度显示（下限 48px、上限 20000px）——启动样式不再给 html/body 设 `height:100%`，那会让上报高度变成循环——根字号跟随对话正文，并同步 `--page-rem`，让 kit 样式与 rem 标记一致。页面获得焦点时保留所有按键，bootstrap 把自己没有处理的 ⌘/Ctrl 组合键转发出去（复制/全选/撤销除外，页面自己的输入框内除外），宿主在 frame 元素上回放；滚轮或滑动被页面自己的滚动容器处理掉时不上报，其余情况宿主回放，让对话围着页面滚动。需要用户选择的页面（`awaitAnswer`）在下方保留「等待你的选择」，直到页面提交回答。
 - **i18n**：`annotation.*`（13 个 key）+ `tools.browserDevTools`，tools 域，中英同步。
 
-## 5ad.2. 用户消息的附件卡（2026-11-08）
+## 用户消息附件卡
 
 - 非图片附件以参考行 `[Attachment] blob://<hash> (name)` 传输，因为模型就是靠它寻址。transcript 只在**渲染时**把这些行剥离（存储与提示词逐字节不变），改渲染成一排文件卡：扩展名徽标、文件名、`attachment.stat` 的大小、预览、复制引用。`[Attachment:名]`（只有名字、没有地址）不生成卡片，原样留在正文。
 - 预览按 8 MiB 分页走 `attachment.get`。首字节含 NUL 或 UTF-8 解码失败的内容判为二进制，不解码；宿主提供 `save` 时该状态变成另存动作。
 - 能力是可选的（`ToolRenderHost.attachment`：stat/read/save）。缺失时卡片照常渲染、预览动作不出现，guest 与 HTML 导出不会因此报错。
 - 手机与浏览器访客的输入框用同一套 RPC 发附件：8 MiB 以内 `attachment.put`，更大走 `attachment.begin/chunk/commit`（3 MiB 分片）。远程客户端不能用 `attachment.putFile`——路径在设备上，不在 daemon 宿主机上。
 
-## 5ad.1. 浏览器 Agent 控制与操作转录（2026-10-25）
+## 浏览器 Agent 控制
 
 - **控制界面**：agent 驱动当前可见受管标签时，accent 细环框住页面，底部液态玻璃胶囊显示当前动作、已控制时长和「我来接管」按钮。细环不是装饰：环内铺着一层指针拦截层，点击、双击、右键与拖拽都停在这里，不会作用到 agent 正在操作的页面上。被拒绝的交互由胶囊自己回应——细环与胶囊转成危险色，胶囊抖一下，第二行改成「Agent 正在操作此页，接管后才能点击」，1.4 秒后回到实时动作。滚动与键盘不拦：阅读页面是被动的，而在 agent 驱动的标签上键盘输入本来就在主进程里完成同一次移交。后台标签的工作显示同一胶囊与「Agent 正在使用浏览器」「查看 Agent 标签页」动作，不在当前页面上绘制细环，也不拦截任何东西——那张页面属于用户。细环绝不移动、隐藏或重挂 webview。动作变化经 polite live region 播报，每秒计时只做视觉更新、不重复播报。窄容器收起次要文字；减少动态效果时去掉入场、退出位移与抖动（危险色保留）。接管是控制权移交，不是终止回合：胶囊消失、标签归用户，agent 在这张标签上的下一条命令会带着可读原因失败，让它等待用户而不是和指针抢。已接管的标签保留「你已接管此标签 / 交还控制」胶囊，交还是 agent 重新获得该标签的唯一方式（不会自动恢复）。
 - **接管**：按钮把现有页面交给用户，并结算该标签上进行中的 agent 命令；回合继续。它绝不关闭 agent 标签、重载文档或丢弃登录/DOM 状态。后续新消息开启新的自动化回合，不伪造暂停/恢复协议。
@@ -884,7 +884,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **动作结果**：视觉坐标检查只找到附近交互候选时，卡片明确显示「未执行点击」并列出候选，绝不把它们呈现成已点击目标。元素文本卡保留范围与快照身份；面板激活卡展示宿主权威可见性，不暗示标签已切换。这些状态沿用现有紧凑行与按需展开的原始数据，不增加新的卡片层级。
 - **材质**：胶囊使用 `.gui-liquid-glass`、玻璃边缘/光泽/阴影和 190ms 入場。操作结束后保留最后一条活动，经过 180ms 淡出/滑动退出再卸载；接管按钮在取消期间进入单个进行中的暂停状态，防止重复请求。玻璃关闭时由全局 overlay token 提供不透明回退，不另造主题或模糊开关。
 
-## 5ae. 工作态尾部预留与悬浮面板 clearance（2026-10-21）
+## 工作态尾部预留与面板 clearance
 
 "最新消息被悬浮输入框盖住"的两个修复：一个处理工作态，一个处理提问卡。
 
@@ -892,7 +892,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **悬浮面板 clearance**（`lib/composer-inset-readers.ts`）：提问卡位于输入框上方，`position: absolute; bottom: calc(100% + 4px)`——高度永远进不了 wrap 的 ResizeObserver 测量，不另开通道就会在它弹出时盖住末尾消息。面板挂载期间发布 `ceil(height + 4px)` 为 `--chat-floating-panel-clearance`（ResizeObserver 监听面板，卸载时 withdraw）；尾部 spacer 与末尾渐隐带都加上这个变量。两条通道都只写到 reader 叶子上，绝不写列（列上的自定义属性会让每个虚拟行重排样式）。
 - **回到底部按钮 clearance**：按钮叠加同一组实测 composer inset 与浮动面板 clearance，再保留 24px 安全间距。输入文本、附件/引用卡和统计行改变整个 composer 高度时，按钮始终位于其上方安全区。工作条是被测 wrap 的子节点，因此不需要单独的 `--chat-status-row-clearance`。
 
-## 5af. 连接器进工作状态面板 + 空态选择（2026-10-21）
+## 工作状态面板中的连接器
 
 连接器在输入框上方胶囊之外有了第二个宿主，欢迎页（无会话）输入框也能选连接器了。
 
@@ -901,7 +901,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **选择态唯一来源**：`selected` 仅在存在 sessionId 时读取；cwd 回退快照不带选择态，也从不虚构。
 - **展开面板头部预留**（`ChatView.tsx`）：工作状态卡绝对定位锚在会话视图右上角，展开面板原先会盖住右侧最新几行消息。面板展开时按 `46px（卡的 top 偏移）+ 实测面板高 + 8px` 在 transcript 滚动器顶部插入 spacer（static 包装 div 上挂 ResizeObserver），收回胶囊时撤掉——折叠态不预留，常态全宽。滚动内容从面板下经过可接受（与一切悬浮面板同性质）。
 
-## 5ag. 液态玻璃边缘折射配方（2026-10-21）
+## 液态玻璃边缘折射
 
 磨砂玻璃模糊背景；液态玻璃还弯折边缘。共享样式与运行时服务桌面卡片和 Android／移动 PWA 底栏；鸿蒙底栏保持原生。
 
@@ -910,7 +910,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **边缘高光**：`::after` 用 inset 阴影画亮边——上下 2 px 实心带、一层柔和 spill、左右 1 px 侧线与外侧发丝线。inset 阴影跟随 border-radius，所以亮边会顺着圆角弧线走；被替换掉的两条矩形渐变溢出在圆角处是直着撞上弧线再被裁掉的，这正是「玻璃边缘和承载面边界对不上」的来源。
 - **安全门**：弯折只作用于带 `data-lg-filter` 的面板，该标记在实测尺寸后置位；没有它（JS 关闭、注入失败、非 Chromium 引擎）面板渲染为普通磨砂。
 
-## 5ah. 尾部预留移进滚动容器 + 边缘渐变革新（2026-10-22）
+## 转录尾部预留与边缘渐变
 
 悬浮输入框的预留间距只有成为滚动内容的一部分，才能真正护住最后一行。
 
@@ -920,7 +920,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **层级**：两条带子 `z-index: 1`，位于所有悬浮控件之下——回合导轨（20）、Chat/Canvas 切换（30）、会话树触发钮/面板（20/40）、sticky 的回到底部钮（5），recap 行补了显式 `z-index: 3`（不补的话，常亮的 end 带会盖过绝对定位的 recap）。
 - **测试**：`floating-composer.test.ts` 的 "fades the transcript's end with a band fed by the composer inset" 经计算样式断言：`data-live-tail` 下带子变浅（纯色短边）、静止时变深（完整渐变），并断言 top 带默认 `display: none`。
 
-## 5aj. 设置壳层边角：折叠导航、芯片编辑器归属、插件面板位置（2026-10-22）
+## 设置壳层边角
 
 - **设置导航折叠（≤900px）**：导航列与侧栏槽一起折成 64px 图标栏（两条宽度必须在同一条媒体查询里——分开写就是当年漂移的根因）。搜索框不能被挤成「放大镜加一条缝」：`SettingsNav` 用 `matchMedia` hook 镜像断点，把行内 `<label>` 搜索换成居中的放大镜按钮；点击弹出 React 渲染的悬浮面板（输入框 + 实时过滤的分区列表，自带标签/分组样式——图标栏会隐藏 `.gui-settings-nav-label` / `.gui-settings-nav-group`），点外部或按 Esc 收起。纯 CSS 的 `:focus-within` 下拉试过又放弃：点图标根本不能可靠聚焦到隐藏的输入框。
 - **侧栏拖拽柄随所属面板一起隐藏**：设置页保留会话侧栏挂载（display:none）。`.gui-resize-x--side` 以前在它隐藏时照常渲染，在设置页上留一条贯穿的细线（位置 `left: sideWidth - 3`）。现在只有侧栏真的可见时才挂载拖拽柄。
@@ -928,7 +928,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 - **插件设置面板的三个家**：`settings.tab.<id>` 整页进设置导航；`settings.extensions`（插件自带管理面板）与 `settings.item.*` 紧凑卡进插件详情弹窗的「插件设置」区；「扩展与插件」清单底部只放每行 `settings.item.*` 卡——整页面板永不出现，卡片标题一律经扩展注册表解析显示名，不用入口文件 basename。
 - **设置槽位只有两种：页，或某页里的一行——命名空间说了是哪种**：页是 `settings.section` 列表里的一个条目，自带导航身份（`id`、`label`、`order`、`icon`、`keywords`）；同名内置页存在时接管它那一行（内置行的 id、关键词与深链都保留，只有真正新出现的 id 才补一行 `ext:`）。页内行是 `settings.item.<page>.<row>`：由**被点名的那一页**在自己内容之后渲染，永远不会单独得到导航行。这条规则防的是插件自己的卡片出现两次——一次在所属页里，一次变成同名的第二个设置页（`ui-theme` 旧的行座位，标签「滚动进度轨」，就曾在「外观」旁边这样多出一页）。
 
-## 5ak. 远程主机管理
+## 远程主机管理
 
 Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换、重命名、删除和添加。宽屏使用液态玻璃对话框，手机使用底部玻璃 Sheet，最大高度为 `min(76dvh, 680px)`，内容在内部滚动；共享焦点、Escape 和 Android 返回键层栈保持一致。删除当前电脑或选择添加电脑会回到连接页。列表只显示电脑名称、连接地址和已知路径类型，不显示房间密钥或写入令牌。手机上的会话标题保持单行省略，顶栏以轻量玻璃动作组保留面板、电脑、子代理和退出；外观控件仍可在连接页调整。连接页是开放的远程工作区页面，不再是一整块技术表单卡：品牌与任务导向的大标题在前，随后是已保存电脑、扫描桌面二维码主按钮，以及折叠的配对码／链接次级入口。主题、强调色和语言控件放在同一行。点阵和 accent 洗光保留在内容后方，只使用装饰性对比度。桌面分享对话框命名为 `RemoteAccessDialog`，当前 RPC 使用 `remote-access.*`；旧 `collab.*` RPC 和旧链接继续兼容。
 
@@ -938,7 +938,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 
 待发送消息在桌面使用内联队列面板，在 compact／移动壳使用底部玻璃 Sheet。两端都支持暂停／恢复、取回、删除、立即发送和清空；桌面另支持编辑和同组拖拽排序。暂停只停止队列投递，不中止当前回合。消息文本、附件、稳定行 ID、顺序和暂停状态在应用重启后保留，空闲会话也能继续查看和操作队列。只读协作链接可以查看宿主队列，但不能修改。
 
-## 6. 品牌图标
+## 品牌图标
 
 上线的标识是已认可的香槟金球加修订后的耳机，放在官方 S5 超椭圆卡上，再从这张 1024 母稿缩放。`apps/desktop/build/icon.png` 就是这张母稿（1024×1024 RGBA，四周 100px 透明边）。`build/icon-dock.png` 与它字节相同。`build/icon.png` 同时是打包源和 win32 窗口图标（`ICON_PATH`）。
 
@@ -953,7 +953,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 - **不要用 `scripts/regen-brand-icons.py` 重生成这套文件。** 该脚本仍把 SVG 当成按尺寸分开的矢量母稿，并会改写 favicon PNG、Android 光栅，以及 `apps/desktop/electron/tray.cjs` 里的托盘 base64 帧。仓库里的文件就是已认可的字节。32px 及以上是 1024 母稿的缩放；16px 是轻描边帧，不是重新光栅化的矢量。
 - **不属于这张母稿**：`apps/desktop/build/ic_stat_musepi.xml` 与 `apps/mobile/android/app/src/main/res/drawable/ic_stat_musepi.xml` 仍是 24dp 矢量。`apps/desktop/electron/tray.cjs` 里嵌着的托盘帧不会因为 `build/icon-tray-*.svg` 更新而改写。营销横幅和 OG 图（`assets/banner.png`、`assets/readme-banner.png`、`web/assets/og-card.png`、`web/assets/og-card.jpg`、`packages/client-core/public/og-image.png`）是另一套图。鸿蒙的 `connect_*.svg` / `tab_*.svg` 是界面图标，不是应用图标。
 
-## 7. 图标 morph 与色彩管线（定稿 2026-09-18）
+## 图标 morph 与色彩管线
 
 ### 图标 morph 三则（StateIcon，规范板「图标 morph 规范与缺口清零」）
 
@@ -970,11 +970,11 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 - **tokens.css 手调 oklch 值负责**：静态真相（预设、表面、图表色）。不要用脚本生成它们——这些值本身就是设计决策。
 - **回归锁**：`packages/client-core/test/derive-custom-accent.test.ts` —— 8 组强调色 × 双主题 accent-fg ≥ 4.5:1；旧 sRGB 派生在品牌金上只有 2.2:1。
 
-## 5ad.2. 引用、会话层级与角色模型
+## 引用、会话层级与角色模型
 
 结构化引用、子会话折叠、会话阅读状态和角色/回退模型思考等级见 **`docs/gui/context-and-session.md`**。批注现在暂存 display context，不再把原始 prompt 直接插入输入框。
 
-## 8. 文件工作区、导入面板与浏览器设备栏（2026-11-04）
+## 文件工作区与浏览器设备栏
 
 - **文件树行**：文件夹与文件共用 28px 行高、14px 展开槽与 14px 图标槽；只有左侧缩进移动文字列，跨层级文件名因此对齐。图标按文件族选择（代码、配置、数据、图片、表格、文档、音视频、压缩包），不再统一用通用文档图标。行操作仍放在悬停操作区，不加逐行文字标签。
 - **打开方式胶囊**：一个控件——左侧胶囊用记住的应用打开，右侧 chevron 展开应用菜单。胶囊显示记住应用的真实图标（已知应用有回退字形），菜单标记当前应用，选择经 `musepi-gui-openin-app` 与顶栏打开方式共享。「用默认应用打开」与「重新扫描」是菜单行，不占页头。
@@ -988,7 +988,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 - **会话列表与输入区**：子会话引导线画在折叠槽里（标题与父会话同列；最后一个子会话用 ⌊ 收口，不再延伸进下一个根会话，祖先分支结束后也不再画多余竖线），无标题的顾问行显示「顾问会话」，思考标签不再竖排，运行中插件 chip 与连接器同处输入框上方一行。设置的插件管理是带分隔线的紧凑清单，能力中心保持带图标磁贴与安装动作的发现式卡片。
 
 
-## 9. KimiCode 对齐:消息附件、右侧面板与浏览器浮层(2026-11-05)
+## 消息附件、右栏与浏览器浮层
 
 - **拖拽文件到会话添加附件(2026-11-06)**:从系统拖文件到窗口任意位置时，当前会话卡上浮出一条虚线提示「松开鼠标添加附件」，指针位于卡片（或欢迎页卡片）内才显示；松手即把文件交给当前挂载的 composer，图片按既有规则在前端缩放成 data-URL chip，其他文件成文件 chip。整个窗口里无人认领的文件拖拽都由这个锚点接管：已处理 `dragover` 的表面保留自己的 `dropEffect`，指针位于弹窗表面时不落盘；在卡片外松手不会产生附件，也不会让 Chromium 把窗口导航到该文件；按 Esc 或移出卡片即撤销提示。提示层本身不接收指针，覆盖范围随活动场景（会话 / 欢迎页）切换。
 - **拖入锚点的浮层约束（2026-11-06）**：提示层不是 dialog-like 浮层，用 `--z-overlay`（低于 `--z-modal`），入场 130ms 对齐 menu 浮层档；Esc 必须 `preventDefault()` 认领按键，防止裸 Esc 中断正在运行的轮次。每次 `dragover` 用同一次布局读取同时得到命中判定与绘制矩形，右栏弹簧或场景切换移动卡片时，虚线卡不会留在旧位置。两个输入框各自阻止 `dragover` 默认行为，锚点是兜底而不是它们唯一的拖入通道。
@@ -1007,7 +1007,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 - **引用评论**:选中文本后的浮条新增「评论」。点击后在同一条浮层里展开引用预览、评论输入与取消/添加;回车添加、Esc 关闭、点外部只丢弃草稿。评论随引用卡进入输入框,可继续编辑,发送时作为引用正文的一部分。
 - **HTML 文件在侧边面板浏览器打开**:HTML 预览头部提供一个侧边面板浏览器按钮,用受管浏览器的本地预览通道完整渲染页面(样式、脚本、相对资源),相对链接与锚点在页面内继续导航,而不是只在文件面板的沙箱 iframe 里查看。
 - **引用锚点与原文高亮**:引用记录选中文本及其上下文位置,源消息中被引用的文字以强调色高亮;点击引用卡滚动到原文并闪烁一次,锚点失效时退回按消息跳转。
-- **表格与复制**:表格工具栏可加宽/恢复默认宽度,复制与下载仍提供 CSV/TSV/Markdown;会话菜单可复制全部对话为 Markdown 或仅复制最终总结。
+- **表格与复制**:表格工具栏可加宽/恢复默认宽度,复制与下载仍提供 CSV/TSV/Markdown;会话菜单可复制全部对话为 Markdown 或仅复制最终总结。在单元格之间拖出矩形即选中一个区域:只高亮行列(浏览器那层蓝色文字选中高亮会被清掉),由通用选择工具栏的引用到聊天/评论/复制/新建会话/添加到笔记以该区域的 Markdown(含表头)引用,表格上方不再单独浮出「引用该区域」按钮。选中范围包含表格之外的正文时按文字选区处理:正文与该选区经过的每张表的所涉行(带该表真实表头)一起引用。
 - **结构化标注卡**:元素标注显示标签/类名、定位与几何、语义与状态、data-* 属性、页面与捕获信息，评论区与「引用发送截图」开关在同一张卡内；区域与手绘只保留几何与评论。分区可折叠，关闭开关后发送内容不含截图。
 - **连接器管理归 MCP 设置**:不设独立「集成」页或集成概念;MCP 连接器在设置 → MCP 服务器管理与启停,插件在扩展与插件市场中安装。需要平台专属工具/面板的能力以 Cordis 插件发布并默认关闭,由用户按需启用。
 - **粘性当轮提问**:向上滚动后,当前轮次的用户提问以单行玻璃胶囊钉在消息区顶部,点击回到该提问并释放底部跟随;提问行本身可见、滚到顶部或该轮由顾问开启时不显示。
@@ -1016,7 +1016,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 - **复制会话快捷键**:`Mod+Alt+C` 复制全部对话为 Markdown,`Mod+Alt+Shift+C` 只复制最终总结;输入框、文本域和可编辑区域内保持原生复制。
 - **会话行以年龄读数（2026-11-24）**：侧栏行尾时间改成紧凑的最后活跃年龄——`刚刚`、`5m`、`12h`、`3d`、`2w`、`4mo`、`1y`（Kimi Code 对齐），不再对今天显示时钟时间、对更早的行显示月/日。阈值统一由 `compactAge`（`packages/client-core/src/lib/format.ts`）决定；`.gui-session-time` 是 `3.4em` 右对齐的 `tabular-nums` 固定槽，单位变化不会移动标题的截断位置。模块级 30s 时钟（`useSyncExternalStore`）让空闲行在两次 `session.tree` 刷新之间继续走时；行 tooltip 仍保留最后活跃与创建的完整时间戳。
 
-## 10. 设置页分段控件与用户头像来源(2026-11-07)
+## 分段控件与账户头像
 
 - **三选换成真正的分段控件**(`settings-sections/git.tsx`):这行原本把 `自动 / 像素脸 / 首字母` 塞进三个 38px 见方的 `.gui-avatar-opt`——那是给图标按钮定的盒子(引导流程的个性化步骤仍在用),文字在里面竖排折行,「自动(GitHub → 像素)」被切成四段,三个选项读成一团色块。现在直接复用下方「更改视图」的 `Segmented`:等宽分段、单一滑块位移、方向键/Home/End 键盘路径,两行的控件宽度与位置因此对齐。标签压成 `自动 / 像素脸 / 首字母`,回退链(GitHub 照片 → 身份派生的像素脸 → 首字母)交给行描述,不再由一个被截断的按钮承担解释。
 - **选项改为每次渲染构造**:`t()` 读的是当前语言,而模块级常量在 bundle 导入时就固化了文案——切换语言后控件仍显示旧语种。两个分段列表(更改视图、头像来源)都改成函数,渲染时现取。
@@ -1029,18 +1029,18 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 
 - **一对一会话去掉角色栏与真正的平板带（2026-11-16）**：会话只有两个具名参与者时，角色 gutter 输出空串并撤掉整列（`:has(> .tr-gutter:empty)`），助手正文从内容边缘开始而不是缩进 40px。600–839px 之间正文与输入区限制在 760px 阅读列，文件面板恢复两栏，toast 抬到底栏之上。鸿蒙原生 Tab 图标改为描边感的填充环（ArkUI 只给 fill 着色），设置从“录音圆环”改成三条滑杆。
 
-## 11. 一段会话只有一个身份：智能体胶囊与账户入口
+## 智能体胶囊与账户入口
 
 会话胶囊打开 Agent 标签页，并把头像形变为该页身份；账户入口承载设置、快捷键与远程访问。完整几何、交互与设计记录见 [Agent 身份 ADR](../adr/2026-11-21-agent-identity.md)。
 
-## 12. 会话未读与失败标记（2026-11-21）
+## 会话未读与失败标记
 
 - **两个标记，一个位置。** 普通未读行保留标题后的 6px accent 点（`.gui-session-row--unread .gui-session-title::after`）；未读且最近完成轮失败的行走另一条路：`SessionList` 撤掉未读类，改画 `.gui-session-failed`（共享 `.gui-dot .gui-dot-danger` 原语，8px、`--color-danger`），并带 `role="img"` 与「未读 · 最近一轮失败」的可访问名称。两个标记不共存——一个失败行同时画 accent 点和 danger 点，会让「未读」和「未读且失败」读成两种可叠加状态。移动端 `SessionsSheet` 用行首同一个 8px 槽位：`.ss-item-dot--unread` 取 `--accent`，`.ss-item-dot--failed` 取 `--err`（行首点几何不变，行不左右跳），状态名并入行按钮的名字。
 - **失败来自阅读状态，不来自生命周期。** 危险点只在「未读 + 最近完成轮失败」时出现；`session.list` 的持久化生命周期状态可能描述更早一轮，不能用它推导失败标记。打开会话或显式已读后，两个点一起消失；之后成功的一轮也会清掉失败。
 - **权威端是 daemon。** 记录（完成轮计数、已读游标、`lastFailed`、手动未读）由 `SessionReadStateService` 保存并持久化，因此桌面窗口、手机壳、重启后的 daemon 看到同一个答案。语义与 RPC 细节见 `docs/gui/context-and-session.md#会话阅读状态`；GUI 不再保存消息计数游标。
 - **标记动作。** 侧栏右键菜单的 标记为已读/未读 发送 `sessionStatus.mark`，行立即更新、5 秒轮询再对账；「全部已读」发送 `sessionStatus.markAll` 并同时清掉两个本地集合，桌宠角标与欢迎页提醒面板消费同一集合。手机端打开行即发送已读，桌面点随之消失。
 
-## 13. 流式听写直接落在输入框里
+## 流式听写
 
 听写预览在落稿前不进入文档，写入只作用于一个冻结区间；全局听写在 MusePi 内驱动当前输入框，在外部应用使用不抢焦点的 HUD。完整协议与设计记录见 [实时听写 ADR](../adr/2026-11-27-live-dictation.md)。
 

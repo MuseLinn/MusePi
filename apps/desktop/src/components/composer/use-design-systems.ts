@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { RpcClient } from "../../lib/rpc";
 
 /**
- * 设计体系数据源（M3.7b，docs/review/0.5.0-m3-mode-page-redesign.md §3）——
+ * 设计体系数据源（M3.7b，docs/review/0.5.0-m3-mode-page-redesign.md "Motion"）——
  * `design.systems.list` RPC（session-less，builtin + extension 合并视图）
  * 的 GUI 侧消费。会话 composer 的风格胶囊与欢迎页预览 rail 共用本
  * hook，保证两处选中态同源（各自面内一次拉取，列表是宿主级只读视图，

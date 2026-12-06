@@ -48,7 +48,7 @@
  *
  * DSH-style extension: every primitive reads its duration / easing /
  * travel / blur from a token — a gui-motion pack (or a theme) overrides
- * the token, never the keyframes. Convention (docs/gui/design.md §3):
+ * the token, never the keyframes. Convention (docs/gui/design.md "Motion"):
  * menus 130ms, fade 160ms, height/morph 240ms (capped 480ms), chip
  * 180ms, blur 280ms. */
 :root {

@@ -17,7 +17,7 @@
  * 校验哲学(fail-soft,回退保护①):manifest 是用户可写 JSON,逐字段
  * 校验——坏字段进结构化 errors 被丢弃,好字段照常通过,不让一个坏
  * 字段拖垮整个扩展的登记。解析器本体在 `@musepi/pi-wire`(daemon 与
- * GUI 共用契约,见 docs/review/0.5.0-m2-cordis-builtin-capabilities-design.md §4)。
+ * GUI 共用契约,见 docs/review/0.5.0-m2-cordis-builtin-capabilities-design.md "Composer chrome and floating layers")。
  *
  * 生命周期:每次扩展扫描(loadAllExtensions)对每个 extension-module
  * 调用一次;extensions.list 有 TTL 缓存,代价有界。

@@ -10,7 +10,7 @@ import type { RpcClient } from "../src/lib/rpc";
 import { CapabilityCenterPage } from "../src/plugins/capability-center/page";
 
 /**
- * M3.7d GUI 路契约（docs/review/0.5.0-m3-mode-page-redesign.md §3.2 末段与
+ * M3.7d GUI 路契约（docs/review/0.5.0-m3-mode-page-redesign.md "Motion".2 末段与
  * §6 3.7d 验收行「能力中心可安装设计体系包并即见」）：
  *
  * 1. ＋市场卡：设计体系 rail 排尾追加 dashed 入口卡（结构从属卡片排：

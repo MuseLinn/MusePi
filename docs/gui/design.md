@@ -16,7 +16,7 @@ English | [中文](design.zh-CN.md)
 >
 > It does not own implementation contracts or verification workflows (`docs/gui/implementation.md`), the component and token catalog (`docs/gui/components.md`, including the glass pane contract), dialogs (`docs/gui/dialogs.md`), board and widget geometry (`docs/gui/widgets.md`), the desktop companion (`docs/gui/companion.md`), settings (`docs/gui/settings.md`), i18n (`docs/i18n.md`) or mobile (`docs/mobile-design.md`). When this file and the code disagree, the code wins and this file is corrected.
 
-## 0. Tree / trajectory glossary
+## Glossary: tree and trajectory
 
 | Term | Refers to | Component/carrier | Notes |
 |---|---|---|---|
@@ -27,7 +27,7 @@ English | [中文](design.zh-CN.md)
 
 **Naming rule**: in code, docs and UI copy, "session tree" may only mean the message tree (`/tree` semantics); a tree in the session sense is always the "session list"; a timeline is always the "trajectory".
 
-## 1. Layout
+## Layout
 
 ### 1.1 Principles
 
@@ -60,7 +60,7 @@ English | [中文](design.zh-CN.md)
 - **Composer and document surfaces**: `conversation.input.left` chips share the above-input status row with connectors, and queue chips use the same leading alignment. Visual Markdown uses compact horizontal margins and a 36px toolbar. The managed browser uses real URLs for visibility, waits for renderer readiness before creating guests, and completes close on target detach. HTML previews resolve relative resources against the current file without weakening the sandbox.
 - **Feature surfaces**: the connection manager, marketplace, plugin/extensions control center, issue/PR workspace, task calendar, session map and trajectory keep their own contracts in `docs/gui/implementation.md`, `docs/gui/settings.md` and the owning component tests. This file only fixes the shared layout, material and interaction rules they must follow.
 
-## 2. Design tokens & theme
+## Design tokens and theme
 
 - **Three orthogonal axes**: the DOM carries resolved values — `data-theme` (light/dark), `data-accent` (accent preset), `data-ui-theme` (independent UI preset). There is no "system" value at the DOM layer.
 - **Dark text contrast**: each dark preset derives text lightness from its own surface lightness rather than one shared floor, so body, secondary and faint text clear WCAG AA (≥ 4.5:1) on all four surfaces, including floating overlays. Light themes are unchanged. Contract: `test/theme-contrast.test.ts`.
@@ -72,7 +72,7 @@ English | [中文](design.zh-CN.md)
 - **Theme-native accent**: every `UiThemeId` supplies `--theme-hue`; `data-accent="theme"` resolves the whole `--accent` family from that hue plus the scheme's lightness and ink. Brand, mono, ocean, jade and custom hex remain explicit overrides. Card fills, hairlines, rims, hover states and transcript fade bands derive from the active theme's `--bg-*` / `--fg`, never a literal hue. Contract: `test/theme-palette.test.ts`.
 - **Progressive blur**: transcript edge bands stack three backdrop layers (2px full band, 6px inner 62%, 14px inner 34%, each masked shorter) so blur strength grows toward the edge instead of painting an opaque slab. The head and bands share `--gui-card-surface-veil`, so the surface stays continuous. `@supports not (backdrop-filter)` restores the opaque ramp. Contract: `test/progressive-blur-dock.test.ts`.
 
-## 3. Motion
+## Motion
 
 | Scenario | Component | Mechanism |
 |---|---|---|
@@ -105,7 +105,7 @@ A sent prompt lands as itself: the bubble that appears in the transcript perform
 - **A keeper never blurs.** An element that hides itself by toggling `display` restarts its animations on every reveal, so an entrance on a keeper's base class replays on each round-trip. Keeper state is preserved by keeping the DOM, not by re-playing an entrance: the settings column keeper animates nothing, and the alt-page keepers reveal with a 160ms opacity fade (`gui-keeper-reveal`). They used to share `gui-view-blur-in`, i.e. a full-column offscreen rasterization each time Settings closed. A real view entrance keeps the blur.
 - **Held by** `apps/desktop/test/keeper-entrance-motion.test.ts`.
 
-## 3a. Status transitions
+## Status transitions
 
 State copy is a fixed slot, not a block that appears and disappears. `StatusText` (`packages/client-core/src/components/shell/StatusText.tsx`, shared CSS in `shell.css`) is the single implementation: outgoing and incoming strings share one grid cell and cross-fade at `--gui-motion-fade-out` / `--gui-motion-fade-in` (160ms) with `--gui-motion-slide-y` (6px). `gui-motion-off` and `prefers-reduced-motion` swap instantly with no leaving layer. The wrapper owns `role="status"` + `aria-live="polite"`, the leaving copy is `aria-hidden`, and `text: null` clears the line. No remount, height jump or blink.
 
@@ -115,7 +115,7 @@ State copy is a fixed slot, not a block that appears and disappears. `StatusText
 
 **Startup splash** (`StartupSplash.tsx` / `useBootStatus`) is the reference application: `probe` / `spawn` / `gate` / `connect` each own a budget (`BOOT_TIMINGS.budgets`: 8s / 20s / 15s / 8s); both thresholds reset on every phase change; a phase stalled past `budget + 15s`, or a boot past 60s, escalates to `stalled`. Phase and notice are two `StatusText` slots in a fixed-width centered column, so a normal multi-second version gate shows only its phase and later the informational note.
 
-## 3b. The transcript's tail presence
+## The transcript's tail row
 
 While a turn runs and has not answered yet, the row that stands where the reply will land is `TailPresence` (`packages/client-core/src/components/transcript/TailPresence.tsx`, styles in `transcript.css`): the agent's mark, what it is doing right now, and the turn's elapsed time. It replaces the bare ticker in that slot, so the same anchor now also says what the work is. It is the single implementation; a second copy of this row is a defect.
 
@@ -129,7 +129,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 
 - **The host injects identity and detail.** `tailAvatar` and `tailDetail` come from the caller: client-core must not reach for the desktop's `AgentAvatar`, and the mobile surface and the subagent panel pass neither, degrading to the phrase and the timer. `approvals` and `paused` are host-supplied too, because the transcript does not otherwise receive them; without them those two phases are simply unreachable.
 
-## 4. Component & settings patterns
+## Composer chrome and floating layers
 
 > Settings rows, their controls, the settings pages and their contracts now live in
 > [`docs/gui/settings.md`](settings.md). What remains here is composer chrome and
@@ -158,7 +158,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 
 - **Companion (desktop pet)**: the mascot's identity, sizing, decoration, interaction axes, its two windows, bubbles and quick bar are owned by [`docs/gui/companion.md`](companion.md). This file keeps only the docked-orb seat inside composer chrome (§4 voice and composer entries).
 
-## 5. i18n & sound effects
+## Copy and sound effects
 
 - **i18n**: copy keys double as English fallbacks; zh translations split by domain under `guest-client/src/i18n/zh-CN/<domain>.ts` (en side `en-US/` compile-level parity, see the §i18n contract and `docs/i18n.md`); `t()` called at render points (module-level consts don't follow locale switches). Number/time formatting explicitly passes locale; relying on browser defaults is forbidden.
 - **Sound effects (event-driven overhaul 2026-08-07)**: cuelume (Web Audio synthesis, 14 recipes); routed uniformly through `apps/desktop/src/lib/sfx.ts`:
@@ -168,7 +168,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
   - **Settings UI**: notifications & sound tab = one row per event (name + trigger description + default voice) + voice dropdown + ▶ preview + a 14-swatch palette grid (`ALL_SOUNDS`/`WIRED_SOUNDS`/`previewSound`); when wiring a new trigger point, update WIRED_SOUNDS and the Chinese usage copy in sync.
   - **Verification gotcha**: cuelume honors the `navigator.userActivation` browser policy gate — CDP synthetic input produces no real activation, so playback can't be automated (config read/persist is testable; playback needs real clicks).
 
-## 5b. Animation & library choices (evaluated 2026-08-07)
+## Animation and library choices
 
 - **Principle: CSS first + hand-rolled hooks**. The entire existing motion system is handwritten CSS/JS (Reveal/HeightMorph/useCollapse, BorderBeam, DotMatrixMark, ThinkingOrbs, the KITT sweep, two-phase float layers, companion frame animation) — desktop GUI motion needs are "refined, restrained UI feedback"; CSS transition/keyframes suffice at zero runtime cost and natively respect `prefers-reduced-motion` (the `gui-motion-off` preference).
 - **Third-party in use**: `cuelume` (sound), `lucide-react`/`lucide` (icons), `morphicons` (composer send/stop icon morph), `beautiful-mermaid` (guest-client Mermaid rendering), `@xterm/xterm` (terminal), `EmbedPDF` (PDF). **motion (formerly Framer Motion) was a dependency with zero references — removed** (2026-08-07).
@@ -177,7 +177,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 - **Store change notifications must emit inside the swap callback (lesson 2026-08-14)**: `setThemePreference`/`setAccentPreference` execute the switch delayed (340ms) via `withColorTransition` — **`emit()`/`emitAccent()` must live inside `withColorTransition(fn)`'s `fn`** (after preference/accent have been updated), not after the call: emitting synchronously outside broadcasts the **old value**, so `useSyncExternalStore` subscribers (settings segmented/palette buttons) read the old preference — button state **lags one click** (you clicked light, the theme switched, the button still says "follow system"; the next click displays the previous choice).
 - **React Bits evaluation (source reference, no package installs)**: 140+ open-source animation components (MIT family, github.com/DavidHDev/react-bits). Consistent with our existing "borrow patterns from reference repos" workflow — candidates (copy on demand): `BlurText`/`ShinyText` (welcome brand text), `CountUp` (rolling numbers: status-bar tokens/stats), `SpotlightCard` (settings-card hover glow), `Aurora`/`Particles` (welcome-background alternatives; the existing DotMatrixMark takes priority). BorderBeam we already have self-built (referencing opencode); reactbits' version works for parameter comparison.
 
-## 5c. Reference resources (design ↔ implementation mapping)
+## Reference resources
 
 | Resource | Used for | Notes |
 |---|---|---|
@@ -191,13 +191,13 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 | `../ui-references/cuelume/` `border-beam/` `thinking-orbs/` | Sound/beams/thinking-orbs references | Inspiration sources for self-built components |
 | reactbits.dev (since 2026-08-07) | Animation-component source reference | Landed: CountUp/BlurText/ShinyText/SpotlightCard (all zero-dependency variants); candidate: glyph particle background (needs WebGL, not adopted) |
 
-## 5d. Design gaps & follow-ups
+## Design gaps and follow-ups
 
 Three gaps were logged here on 2026-08-07 and are now tracked as items 8–10 of
 `docs/review/0.5.0-roadmap.md` §7. A backlog with no schedule is a work queue, not a spec:
 entries belong here only once they carry a design decision.
 
-## 5f. Design asset extension points (pluggable, finalized 2026-08-16)
+## Design asset extension points
 
 Built-in design assets are organized around **tokens + an override mechanism**; third-party/theme/motion packs extend by overriding tokens, never by forking components.
 
@@ -230,7 +230,7 @@ Built-in design assets are organized around **tokens + an override mechanism**; 
 3. Respect `gui-motion-off` (disabled state appears directly, no animation).
 4. Reuse the `gui-menu-in/out` / `gui-fade-in/out` keyframes or build same-parameter ones (named `gui-<name>-in/out`).
 
-## 5e. Dialogs, keyboard & selectors (finalized 2026-08-14)
+## Dialog, keyboard and rail interactions
 
 ### Dialog animation & keyboard priority
 
@@ -284,43 +284,7 @@ Every openchamber drag (14 sites: model favorites/providers, context-rail surfac
 - **Rail and panel are shell-level (2026-11-08)**: the workspace row holds the scene stack (welcome or chat), the panel shell and the rail as siblings, so the rail survives the scene swap and the welcome screen keeps it (OpenChamber layout parity). The panel opens there onto its zero-tab page. Registry descriptors may set `requiresSession`; without a session the rail hides those surfaces, while the empty-state page and the "+" menu list them disabled with a `general.sessionRequired` hint. The pre-session tab set is keyed by the selected project, and creating a session starts a session-keyed set (workspace tabs do not migrate).
 - **One window inset for both rails**: the left rail's card gutter IS the window's inset, because it is a direct child of `.gui-main`. The right rail is the last card inside `.gui-chat-surface`, which already carries that same window gutter, so it keeps only its inline-start gutter (the rail-to-card seam) and drops its trailing one; its own trailing gutter stacked a second 8px and made the right edge read twice as wide as the left. Top and bottom stay doubled like every other card — the surface has no vertical gutter at its bottom and folds its top one away. Asserted by `test/rail-window-inset.test.ts`.
 
-### Model selector (provider compound key)
-
-- **Model identity = `provider/id`**, never the bare id — two providers can expose the same bare id (opencode-go / opencode-zen both ship `deepseek-v4-flash`): favorites (`musepi-gui-fav-models`), the DEFAULT pin (`modelRoles.default`), selection state, and role-row assignment are all keyed by `provider/id` (legacy bare-id entries match compatibly and are cleaned up on toggle); `session.setModel` carries `provider` so the daemon resolves precisely (daemon-side provider-scoped lookup added).
-- **Composer/welcome** model menu rows = model name + provider badge + favorite star + **DEFAULT pin** (target icon, filled for the current default) — tapping the pin writes `modelRoles.default` (same key as the settings-page DEFAULT role, consistent on both sides); the menu is a fixed 480px wide and 420px tall, clamped to `calc(100vw - 24px)` on a narrow window.
-- **Single trigger, one menu (ds-bot parity)**: the composer/welcome pill is ONE button — model brand icon + model name + the thinking level as a quiet trailing readout (`gui-model-capsule-level`, not a control). The level is chosen INSIDE the model menu: `ThinkingSection` seats the agent-island ladder (`LadderSlider`, one dot per rung of the model's real efforts, `off` and `auto` included, rungs above the model's ceiling hollow) under the model list, ON AN INNER CARD: the popup surface is `--radius-xl` plus a 4px bezel, so the card takes `--radius-lg` (12 − 4) and sits concentric with the card holding it — the same outer-shell/inner-frame recipe the composer uses. A full-width band with a `border-top` read as a second section bolted under the list; a recessed card reads as the menu's own material, because the level is the other half of the same decision. Two buttons for one decision made the user guess which one owned the level; the model rows choose WHAT runs and the ladder under them chooses how hard. Omitted or empty `efforts` renders no ladder and no separator. The bot dialog's model picker (`BotChoicePicker`) carries the same section, because a bot stores its level inside its model selector (`provider/id:level`). When the composer frame lacks width the model label and the level collapse together to the brand icon (`@container` queries against `.gui-composer-frame`, 180ms fade, instant under `gui-motion-off`); the pill shrinks before the footer wraps, so a crowded action row neither squeezes it out nor pushes the controls onto a second line. Hover highlight hugs the capsule. No new RPC: `models.detail` / `session.thinkingInfo` supply the ladder and `getSupportedEfforts` semantics are unchanged.
-- **Filter rail (magpie parity)**: the menu body is a rail beside the list, and the rail follows the reference's own geometry — a 43px column of 31px squares with 3px gaps, one traveling thumb of the same size, and its native scrollbar hidden because that thumb is the only thing that should move. Every rail item is a mark and nothing else: the grid (all models), the star (favorites), a 24px separator, then one brand mark per provider. Names come from a tip the rail draws itself (fixed beside the icon, flipped to its left near the window edge, 450ms on the first hover then instant on siblings, hidden while the rail scrolls) — never from a native title, which lands under the pointer and covers the icon below. Hover paints the row, a press scales it to .94, and the active row's mark grows 4% on the same 220ms curve as the thumb. Changing the filter crosses the LIST over: 75ms out toward the side the selection left, the rows swapped while transparent, 190ms in from the side it arrived on (instant under `gui-motion-off` / reduced motion). It lists one group at a time, so no visible row repeats. A favorite is a SHORTCUT, not an exclusive view: the pinned model also stays in its provider group. The favorites filter lists favorites only (no provider regrouping); recents stay a shortcut and are not duplicated under providers. The rail is omitted in the inline seat (agent tab, bot picker). ↑↓ inside the rail moves rail focus without disturbing the list's keyboard highlight.
-- **One menu, one width**: the card is `width: 480px` (clamped to `calc(100vw - 24px)`), never `min-width`/`max-width`. As a flex child of a width-sized popup, a narrower group used to shrink the whole card, so switching the rail made the search box hop and the rows re-truncate. A fixed width turns a filter change into a content change. Height is a constant 420px for the same reason in the other axis: with `max-height` the search + list re-measured on scrollbar and row-loading state and the bottom-anchored popup visibly jumped.
-- **Both scrollers feather, and the wash is measured**: the rail and the list carry `gui-fade-scroll` and are subscribed with `useScrollShadow`, so each fades its own content at the edge it overflows from — a hard cut mid-row reads as a truncated list rather than one that continues, and the rail overflows as soon as a catalog carries more providers than the menu has rows for. The traveling thumb takes its offset, size and travel from the active row on BOTH axes (`offsetLeft`/`offsetTop`/`offsetWidth`/`offsetHeight`), never from a padded constant: the rail's padding, divider and hidden scrollbar gutter all shift the content box, and a hardcoded `left: 5px` sat the wash 3px off every mark.
-- **Rows grow on scroll, no "show more" button**: the list mounts `MODEL_LIST_INITIAL_ROWS` provider rows and adds `MODEL_LIST_GROWTH_ROWS` every time the reader comes within `LIST_GROW_AT_PX` of the end. Scrolling IS the request for more; a button in the middle of a list reads as a fold the reader has to operate, and on a 400-model catalog it sat permanently between the rows and the ladder. Favorites and recents always render in full (they are user-pinned, usually few, and the favorites section owns drag ordering that must see its whole set).
-- **A fold that eases, and a filter that cannot be locked out**: folding a section animates its height (240ms, `cubic-bezier(.22,1,.36,1)`) — a section's rows stay MOUNTED while it folds, because the budget that decides how many rows to mount must never also decide visibility: zeroing it in the same render that starts the fold left `Reveal` with nothing to measure and the transition ran `0 → 0` (a snap). Visibility belongs to the fold, not to the row budget. Selecting a provider on the rail is a request to SEE that provider's models, so a fold recorded earlier must not intercept it: the filtered view always shows the rows, and its header stays suppressed (there is nothing left to fold, and the rail already names the provider). Before this, a provider folded in the all-models list showed an EMPTY list when selected on the rail, with the header — its only control — suppressed too.
-- **One radius family inside one inset**: the popup rounds at `xl` (12) and every surface it holds rounds at `lg` (8) inside its 4px bezel — the composer's own 16 → 12 step, one rung down the ladder. That is the whole rule: with one inset there is no way for two child corners to disagree about where their arc starts, which is exactly what read as "these corners don't match the composer". The search box used to be the only child 12px in (an 8px margin on top of the bezel) while still rounding at 8, so its arc began in a different place from the rows right under it. Header, rows and the keybind footer also share ONE 8px text edge — three different insets (10 / 8 / 12) put the caption, the model names and the hint on three verticals.
-- **One line per row in a provider group, two where the provider is unknown**: a provider-group row is `brand icon · name · capability icons · context · pin/star/check` at 34px with a 7px radius, and the list paints inside its own box (`contain: paint`). A shortcut section (favorites, recents) MIXES providers, so its rows add a muted second line with the provider name (10.5px/12px, `--color-text-faint`) and grow to 42px: two providers can ship the same NAME and the same brand mark (`agnes` / `agnes-global`), and the mark alone cannot tell them apart. The provider chip that repeated the section header is gone from provider groups (the mark and the active rail row say it), the "text input" glyph is gone (every chat model has it), and the star/target are one sprite glyph each rather than the two-layer fill-wipe. The list's bar is a thin rounded thumb in the theme's faint/muted tints, not the OS arrows-and-track — a scripted gutter beside a frosted card reads as a second panel.
-- **Model brand icons (`@lobehub/icons`, MIT)**: the capsule's left segment and menu rows render brand logos per `provider` (Mono monochrome variants, `size 14`; `model-brand-icon.tsx` inlines a 24-entry provider→icon map + modelId-substring fallback); unknown providers fall back to oc-icons `ai-agent`; deep imports (`@lobehub/icons/es/<Brand>`) guarantee tree-shaking bundles only the brands in use.
-- **Role thinking levels are dynamic**: role-row thinking selects render `resolvedRoleModels[role].efforts` (daemon `getSupportedEfforts`; empty for models without thinking support) — never a fixed seven levels; every role-model change routes through `applyRoleModels` (re-fetch resolvedRoleModels after a successful set) so the "auto-select" derived rows and the level list refresh immediately.
-- **Provider setup actions follow the actual authentication method**: browser/device authorization providers offer Login, while API-key-only providers offer a single Import API key action rather than two paths to the same prompt. Settings and first-run onboarding share this rule. Import failures remain visible in the dialog.
-
-### Fetch available models (custom provider form)
-
-- **Config surface shape**: adding a custom provider is a **properly designed dialog** (DialogFrame, `gui-dialog--settings`), opened from "Add custom provider" inside the "Custom Providers" tab — **not a standalone tab** (user feedback: adding a custom provider belongs in a designed dialog; the old add-tab was removed). Once Base URL and API protocol (openai-completions / openai-responses) are set, press "Fetch available models" — **only OpenAI-compatible protocols can be queried**: anthropic-messages / google-generative-ai expose no readable model list; the error guides manual entry (discover-models philosophy: a one-time query against the draft during configuration, writes nothing anywhere). **The onboarding (OnboardingOverlay ProviderSetup) custom form offers the same "Fetch available models"** — no hand-typing model ids.
-- **Query-is-draft**: RPC params = the form's current values (baseUrl/api/apiKey/provider name); **the apiKey serves this one query only — the daemon never persists it**; without a baseUrl the button is disabled with the hover hint "Fill in Base URL first".
-- **Candidates dialog** (DialogFrame, permanently mounted, driven by `candidates !== null`, nested inside the config dialog): checkbox list (id + name, endpoint order) + select-all/deselect-all ("Deselect all" while all selected) + "Add selected"; adopted candidates merge into the form's model list (`adopted`), each row deletable; errors (protocol unsupported/401/404/endpoint has no models) display inline beneath the button, never a dialog.
-- **Submit semantics**: the `models.add` models array = adopted list merged with the manually entered single entry (modelId/modelName/compactionModel); validation changed to "provider name, Base URL, and at least one model required" — the single entry and the adopted list must satisfy at least one.
-- **Success feedback**: saving closes the dialog and returns to the "Custom Providers" tab, briefly showing "Provider added" at the add button's original spot (dismisses after 2.5s); onboarding shows the added card.
-
-### Board canvas & group glow
-
-- **Canvas adaptation**: `.gui-board-surface` layout width is fixed at BASE_W (1092), fitted to the window via `transform: scale(containerWidth/1092)`; the effect depends on `activeId` (home-view ref null at mount → deps `[]` left the scale stuck at 1 forever, the 1092 layout overflowing clipped — fixed); `overflow-x: hidden` + `overflow-y: auto` (transforms don't change layout; narrow windows would otherwise show horizontal-scrollbar artifacts).
-- **ChromaGroup glow** (reactbits ChromaGrid parity, `components/ChromaGroup.tsx`): the container's pointermove writes `--cg-x/--cg-y` (zero re-render); `.gui-chroma-glow` is pure-CSS three-layer RGB-offset radial gradients + `mix-blend-mode: screen` + hover fade-in + hidden under `gui-motion-off` — **one shared glow lights every card in the group** (board canvas + model provider grid); companion presets/desktop-pet market **do not apply** (a whole-background bloom over dense scrolling small-card grids + a fixed inset-0 getting clipped in scroll containers — reverted after user testing).
-- **Collection previews are static, concentric card faces**: previews fit both axes without enlarging, and inner radii step down from the preview cell's padding. Market, history, music and video faces keep their dark identity while sharing the standard glass sheen, border, shadow and accent tokens. Live requests, refresh timers, audio analysis and playback belong to the real board, not the collection.
-
-### Settings search & new project
-
-- **Settings search**: the sidebar search filters at **config-item level** (section label or `SECTION_SEARCH_TERMS` keyword hits, bilingual); matching rows in the content area get `.gui-settings-match` (accent 13% fill + 24% outline) highlighted imperatively + the first match `scrollIntoView`s (one scroll per new query/section switch; continued typing doesn't re-scroll, avoiding jitter); `aria-hidden/inert` collapsed rows are skipped.
-- **Search rule (2026-11-21)**: a list search matches the way the user types, not the way the data is stored. Matching folds width, case and diacritics (`web` finds `ＷＥＢ`, `lodz` finds `Łódź`) and accepts a word-start subsequence of a name (`cpt` finds `Compact`); descriptions, config keys and opaque ids match only as a contiguous substring, so letters scattered through a sentence are not noise. Each language of a label is its own key, so a settings row, page, command or session title matches in Chinese and English whichever UI language is active. Hits rank label-first — exact, prefix, substring, word-start subsequence, description — and a blank query keeps the list's own order instead of ranking it. One primitive implements this (`TextSearchIndex`, `packages/client-core/src/lib/text-search.ts`, contract in `docs/gui/components.md`); a new search box uses it rather than `toLowerCase().includes`. Session content search (`session.search`) and the plugin market keep their own indexes.
-- **New blank project** (kimiwork parity): sidebar projects tab "Add project/remote" menu + composer project menu → DialogFrame (name + parent-path native picker) → daemon `fs.mkdir { cwd: parentPath, path: name }` → opens + `musepi-gui-project-added`; the save button enables only when both fields are filled, failures shown inline. Fields = compact label-above-control layout (the `gui-settings-field` two-column grid squeezes inputs down to 76px inside compact dialogs).
-
-## 5g. Landed-feature record
+## Earlier landed features
 
 The 2026-08-24 → 2026-08-26 features — right-panel rail grouping, board/widget canvas,
 composer and status-line settings, win32 frosted glass, OTA update UI, bilingual docs
@@ -328,14 +292,14 @@ convention, SketchPad parity, screenshot editor, menu-row hover — keep their c
 where they are described; the original record is
 [ADR 2026-08-26](../adr/2026-08-26-landed-features.md).
 
-## 5h. Floating status cards, overlays & git table (2026-08-29)
+## Floating status cards, overlays and the git table
 
 - **Floating status cards** (chat top-right, ZCode 悬浮卡 parity): compact frosted launchers (git / agents / todo), 248px wide, `gui-menu-in` entrance; collapse to a slim pill (persisted `musepi-gui-status-cards`); the stack disappears entirely when empty — never decorate an idle session. Click-through opens the owning surface; cards never duplicate surface UI beyond the branch switcher.
 - **Reward ticket overlay** (campaign what's-new variant): starfield sky + floating 3D-tilt ticket, layered transforms (tilt / float / entrance on separate elements — one animation owner per `transform`); CountUp on the amount; all motion dies under `gui-motion-off`/`prefers-reduced-motion`. Claim feedback couples to the completion sfx.
 - **Maximized right panel** is modal: a scrim (z-840, starts below the 48px header, click restores) backs the z-850 panel — floating fixed layers (float scrollbar, tooltips) must tier BELOW the scrim or they read as panel content.
 - **Git graph table** (commits tab): lane-solved SVG rail + ref badges (HEAD=home/accent, local=branch, remote=cloud/muted, tag=amber) + date/author/hash columns; hash click copies with 1.2s feedback. Session-scoped i18n keys live in the settings domain (`subject/date/author/commit column`, `load more`).
 
-## 5i. Session hover card & design empty state (2026-09-19)
+## Session and project hover cards
 
 - **Session hover card**: hovering a session row ~350ms floats a card right of the row — title (2-line clamp), mode chip, fork source, workspace (cwd basename, full path on title), last-active + created timestamps. Architecture: rows report through a **module-level bus** (`SessionHoverCard.tsx` `reportSessionHover`/`clearSessionHover`) — no new props on the memoized `SessionRow`; the card (one instance per sidebar) looks cwd/modeId up in `sessionMeta` and **portals to document.body** (the sidebar's glass/transform ancestors would hijack fixed positioning). The card replaces the row's native `title` tooltip; scroll (capture) / row click / leave-dismiss with a 120ms cross-row grace. **Surface, type scale, row box and entrance are the shared hover-card recipe** (`.gui-hover-card` in `gui-chrome.css`, recorded with its parts and the two cards' legitimate differences in `docs/gui/components.md` → Hover cards) — this card contributes its width, its two-line title clamp and its meta line (mode chip · updated). A third hover card consumes that recipe; it does not copy six declarations.
 - **需要你**: the card grew a needs-me block (288 → 360px): a marker on rows that owe the person something, and 概要 / 需要你 / 快捷回复 blocks that decide approvals in place. Records: [intent summaries](../adr/2026-11-29-session-intent-summaries.md), [the needs-me block](../adr/2026-11-29-session-hover-card-needs-you.md).
@@ -346,14 +310,14 @@ where they are described; the original record is
 **The overflow contract (2026-11-22):** a scroll container declares the axis it uses and the axis it must not use. Setting one of `overflow-x`/`overflow-y` leaves the other computing to `auto`, so a vertical list silently becomes a horizontal scroller and the first row wider than the content box grows a bar. The rule is: **one axis scrolls, the counterpart is explicit** (`hidden`/`clip`), **nowrap content ellipsizes or wraps** (never scrolls to reveal a value it already holds), and **horizontal scrolling only where it is declared and named**. `scripts/check-overflow-axis.ts` enforces the declaration half and carries the allowlist of genuine horizontal scrollers with a reason each; `docs/gui/components.md` records the contract and names the allowlist.
 - **Design preset empty state** (设计稿 08 welcome parity): the welcome composer now mirrors the session composer when the design preset is armed — the same style chips row (`composer/design-styles.tsx`, shared `DesignStyleChips` + `DESIGN_STYLES`) renders above the input and picking a style writes the `design style brief update {style}` sentence in; the placeholder switches to `design empty placeholder` instead of the static base hint. The data chain behind the mode chip: daemon `session.modes`/header → view-store `mode_id` column (idempotent migration) → `session.list` → app `sessionMeta` → hover card.
 
-## 5k. Composer footer pills (approval mode & design style)
+## Composer footer controls
 
 - **Footer controls are fills on the composer tray** (`gui-composer.css`): the approval, design-style, round-icon, model-capsule and send controls share one recipe — `--glass-bg` over the tray's own glass, the two specular edges (`--glass-edge-hi` / `--glass-edge-lo`) as an INSET box-shadow, the diagonal `--glass-sheen` on an unclaimed `::before`, and `--spring-liquid` on press. They carry **no** `backdrop-filter`: a child of the opaque tray would sample the tray's fill and bend nothing. **The edge is never a border** — a real 1px border on a 999px pill renders as a visible ring. Armed states keep that surface and let COLOUR carry the state, and the right cluster shares one 26px height; welcome suggestion chips sit on the page below the tray, so they wear the pane itself.
 - **One class, one owner: `.gui-approval` belongs to the approval card, not the footer chip.** The class is used by BOTH the approval CARD (`ApprovalCard.tsx`, which paints `--color-warning-soft`) and the footer pill (`approval-mode-button.tsx`); restyling the shared class put a warning capsule behind the borderless chip. The footer chip therefore carries a `--pill` modifier that strips padding/radius/background (`padding: 0; border-radius: 0; background: transparent`) instead of making the shared class transparent. **Grep every consumer before restyling a shared class.**
 
 **Companion.** The desktop pet — its gaze, avatar preset, accent-following palette, size, decoration, accessories, the two windows, bubbles and quick bar — is owned by [`docs/gui/companion.md`](companion.md).
 
-## 5n. Voice input interaction: the motion-only mic button & the in-input status strip
+## Voice input in the composer
 
 - **A 30px capsule is a motion budget, not a copy budget** (`composer/action-buttons.tsx` `VoiceButton`): the button carries state through tint + pulse (recording) and a spinner (transcribing) only — the seconds clock, the phase copy and the cancel hint never go back in. When a control is too small for its feedback, move the feedback to where there is room; shrinking the type inside the capsule reads as broken, not compact.
 - **Feedback lives INSIDE the input card without a second box** (`VoiceStatusStrip`, composer children above the textarea — the same slot as the error capsule): a compact status row prioritizes a glass microphone, the current phase, and live recognized text; the waveform is only a level aid, with an Esc keycap and cancel copy on the right. Recording shows a red microphone and timer, while transcription switches to an accent processing ring and retains feedback for the whole wait. Announced via `role="status"` / `aria-live="polite"`.
@@ -362,7 +326,7 @@ where they are described; the original record is
 - **Enrollment uses one fixed, vertically centered `DialogFrame`**: four prompts plus independent verification, visible progress, and a single primary action. The liquid-glass orb distinguishes idle, preparing, recording, processing, accepted, error, and complete. Recording responds to actual RMS; processing rotates; acceptance and completion use short settled feedback. An error retains the current clip and exposes Retry, while completion restores a Done action. Reduced motion retains static progress, status text, and errors. Raw clips are released after embedding, and only the local voiceprint vectors are stored.
 - **Voice settings remain complete and manageable**: the authoritative `voice` tab and `Speech` group keep speech input, read-aloud, speech-provider, and Live Voice controls together instead of splitting them across Providers and Interaction. The package detail and full settings page share one input-device control: a device menu beside a live RMS meter, with hot-plug refresh and inline permission or availability feedback. There is no separate detection button and no extra recording panel; closing or hiding the owning surface stops capture immediately. Disabling the STT or TTS package hides only its dependent controls, model picker, and test actions; persisted domain settings remain intact and reappear when the package is re-enabled. Cached STT/TTS models can be deleted after confirmation; the corresponding worker stops before cache removal, and the current view does not immediately download the deleted tier again.
 
-## 5q. M1 轮渲染语义在 desktop 的落地（2026-09-21，roadmap M1.9）
+## Turn rendering semantics
 
 **架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 guest-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/guest-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
 
@@ -378,7 +342,7 @@ where they are described; the original record is
 
 **验收**：desktop-app `tsgo --noEmit` + biome 全绿（已达成）；人工走查：折叠态/展开态/审批等待三视图（desktop 真机 daemon 会话）。
 
-## 5r. 轮渲染视觉语言（M1，2026-09-21 转正）
+## Turn rendering visual language
 
 参照 ZCode v4 轮渲染单元语义（`zcode/packages/ui/src/v4/conversationTurnRenderUnits.ts`）。**设计基线**：全部视觉值取自 `packages/client-core/src/styles/tokens.css` 暗色段，禁止发明新 token；品牌 accent #d9a441 金禁止改。
 
@@ -418,7 +382,7 @@ turn
 
 **遗留决策点**（随实现推进裁定，未裁定前按现状执行）：① turn header 是否保留模型名段（多模型场景有用，单模型是噪声——现状：接线后缺省不显示）；② 段摘要的 i18n 模板句 vs 规则拼接；③ token 用量行 settings 开关；④ hook 行是否默认聚合 "N 个 hook · 展开"。
 
-## 5s. 液态玻璃材质与动效语言——全产品视觉总纲（M1.10，2026-09-21 转正）
+## Liquid-glass material and motion
 
 > 总纲：**整个产品统一液态玻璃视觉与交互效果，动效丰富流畅，一镜到底。** 双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
 
@@ -458,7 +422,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 
 **验收**：映射表与层级表即本章（已合入）；逐面板收敛 biome+tsgo 全绿、无"表外" token、motion-off 无中间帧；Windows blur 缺席下与 macOS 并排截图对比可读性；动效抽查（无黑场、entrance 全走 `--spring-liquid`、时长落阶梯）。
 
-## 5t. 顶栏（titlebar）架构定稿：避让三件套与"无 tab"原则（2026-09-22，替代 §3.1 A2 的内联 tabs strip）
+## Title-bar architecture
 
 > 背景：A2 批次曾在顶栏内联加入会话 tabs strip（与会话标题 pill 并排），评审认定"四不像"——tab 与标题挤在顶栏同一层级、折叠侧栏时标题 pill 与浮动控制簇重叠。本章为顶栏的最终设计约束，后续顶栏改动以本章为准。
 
@@ -492,7 +456,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - 簇宽变化（dev server 启动出现预览按钮）后 spacer 自动跟随，无重叠帧。
 - mac/win 双平台 data-platform 分支各自生效。
 
-## 5u. Dialog motion & style spec (finalized 2026-09-26, review decisions ①-⑧ approved as-is)
+## Dialog motion and style
 
 > Normative for every modal dialog / full-screen overlay in the desktop GUI. **Every value below is a codified existing value** — the §5s M1.10 ladder plus current component values; inventing new tokens, curves, or scrim recipes for dialogs is prohibited. Verified against the component inventory in `.workbuddy/tasks/2026-09-26-installer-update-dialogs.report.md` §3.3.
 
@@ -563,7 +527,7 @@ New dialog-like components land **only** in the 3000/4000/9999 bands; 120/200/21
 - Dialog, TaskModal, palette and confirmation cards are **L3 overlay** (§5s tier table): `--glass-bg-strong` + border + complete top/bottom rim + `--glass-sheen` + `--glass-shadow`. Glass belongs to the container; card content stays paper-like.
 - `gui-motion-off` / `prefers-reduced-motion` disable both entrance and exit with no intermediate frames. `prefers-reduced-transparency`, unsupported `backdrop-filter`, and Windows without blur use an opaque readable fill while retaining border, rim, sheen and shadow; scrims become opaque.
 
-## 5v. Right-panel tab strip: tab-primary completion (M1.12, approved 2026-09-29; interactive prototype `docs/review/tab-primary-prototype.html` v2)
+## Right-panel tab strip
 
 > Background: the tab-primary model (`lib/panel-tabs.ts`, openchamber ContextPanel parity — ONE tab strip hosts every open view regardless of surface; the rail is a launcher) has been in place since 2026-09-15, but the interaction layer never arrived: rail clicks open a target-less placeholder tab (`surface::`), so each surface hosts exactly one rail-opened tab and the strip degenerates into a 1:1 mirror of the rail. M1.12 completes the interaction layer; the model layer is untouched. **A center-pane multi-surface container was evaluated and rejected** (2026-09-29, 小袁总): the product keeps the codex-style layout — the main conversation owns the center pane exclusively; every auxiliary surface (terminal/code/board/previews) is carried by right-panel tabs.
 
@@ -637,7 +601,7 @@ All additions ride the §5s ladder: tab open = shared-element grow from the invo
 
 The bundled `android-emulator` plugin uses the existing tab model; it adds no second panel or title-bar tab. It is session-provided: no unused rail launcher or empty/new-tab entry appears, and a successful Agent screenshot opens the device tab. Its content keeps device/AVD selection and debugging controls in native labeled controls, with the live device image as the primary surface. The image scales to the available width without changing device-pixel coordinates. Primary-pointer tap and drag operate the device, Pointer Capture preserves a drag outside the image, and only this image suppresses native touch scrolling and selection. Back/Home/Recents, text, APK/activity, UI-tree, logcat, and screenshot actions remain ordinary keyboard-focusable controls; errors use an alert region. Single-line text input is limited to printable ASCII.
 
-## 5w. Composer stats row: the「性能与用量」pill line (M1.10 batch C addendum, approved 2026-09-29; source `.workbuddy/tasks/2026-09-29-m1.10c-composer-stats-pills.md`, dsh-v0.2.0-rc.1 StatsPills parity)
+## Composer stats row
 
 > Scope: a persistent statistics line docked with the composer — two pills (time / usage) that surface session performance and token accounting next to the input, absorbing dsh 0.2.0's composer-dock stats without adding any statistics RPC.
 
@@ -680,7 +644,7 @@ The bundled `android-emulator` plugin uses the existing tab model; it adds no se
 - Both empty (no steps, no tokens) → the stable row shows `—`; a window of pure user messages shows the counts pill as a plain reading.
 - Figures never move because of paging or compaction: token figures are projection-backed; window figures only change when the window's settled content changes.
 
-## 5ac. Composer chrome corrections: dock seat below, connector panel design, tail-inset warmup (2026-10-21)
+## Composer chrome details
 
 Four regressions around the composer's chrome, one root pattern: async-mounted rows the layout did not account for.
 
@@ -689,7 +653,7 @@ Four regressions around the composer's chrome, one root pattern: async-mounted r
 - **Tail-inset warmup** (`lib/composer-tail-inset.ts`): the resting-height minimum only latches after a 2s window from the first real measurement. Structural rows (connector chip after its RPC, plugin rows after the registry import) land inside that window; latching the pre-async minimum froze the reservation too small and the transcript's last row hid under those rows for the whole session. During warmup the current height is reserved; after it, the min-ever semantics are unchanged (typing growth still absorbs into the 80px gap).
 - **Connector panel design**: popup rows get a custom drawn checkbox (accent fill + clip-path check, `appearance: none` — the native blue square broke the glass), a titled header (面板名 + 服务器数, links right-aligned), and a 280px max height. The narrowed chip reads `{chosen}/{total}` — the word 连接器 stays only in the default state.
 
-## 5x. Find bar, undo-action toast, palette deltas (2026-10-02, openchamber v2.1.0 parity)
+## Find bar, undo toast and command palette
 
 Three low-risk absorptions landed together. Implementation contracts and the
 toolchain traps they exposed live in `implementation.md` §45.
@@ -741,7 +705,7 @@ toolchain traps they exposed live in `implementation.md` §45.
   its own subtitle so the match reads as deliberate rather than as a glitch.
 - **The palette remembers its last query** across a ⌘K toggle (captured on close, re-seeded
   on open) so re-opening does not wipe a half-typed search.
-## 5y. Surface keep-alive discipline + entry/Escape invariants (2026-10-15, openchamber A4 audit + A6)
+## Surface keep-alive and entry invariants
 
 - **Keep-alive rule — state that must survive a surface switch lives outside the
   pane component.** `ContextPanel`'s `renderPanelBody` mounts only the active tab's
@@ -849,7 +813,7 @@ toolchain traps they exposed live in `implementation.md` §45.
   `document` capture phase (`DialogFrame`, prompt-dialog); an unclaimed Escape
   interrupts the running turn (`lib/escape-stop`); portalled menus dismiss
   themselves. New layers follow this order, they do not invent their own.
-## 5z. Header session tabs: the multi-session working set (2026-10-21)
+## Header session tabs
 
 Amends §5t's "no inline tabs" principle with an OPT-IN escape hatch: the default single-session title is unchanged; enabling the setting puts the window's horizontal working set of sessions into the header as a tab strip.
 
@@ -865,7 +829,7 @@ Amends §5t's "no inline tabs" principle with an OPT-IN escape hatch: the defaul
 - **Shared menu**: the trailing「⋯」and right-click render the same `ContextMenu` items. Right-click does not activate the tab. Keep open, rename, copy ID, export, mini chat, worktree, archive, delete, close others and close all target the menu's tab id; archiving an inactive tab does not switch sessions.
 - **Tests**: six session-tab/markdown test files (43 cases per locale entry: preview migration, persistence, geometry, pin gestures, shared menus, tab-mode navigation and cross-file locale/DOM isolation, including exact pre-seed locale restoration).
 
-## 5aa. PR/issue board: sidebar entry → main-view page (2026-10-21)
+## PR and issue board page
 
 The PR/issue center is a **main-view page**, not a right-panel tab (the right git panel keeps only workspace changes + commit history). The sidebar menu gains a「问题与拉取请求」entry (`git-pull-request` icon, pressed state while open) that swaps the chat column for the board page via the app's view-swap machinery — same pattern as board / scheduled / capability (chat stays mounted underneath, `ChatSurfaceShell` blur transition, `leavingView` keeps the page through the 150ms leave).
 
@@ -886,7 +850,7 @@ The PR/issue center is a **main-view page**, not a right-panel tab (the right gi
 - **i18n** (general domain): `pr board`, `open pull requests`, `issues`, `state open/closed/all`, `no open issues`, `no pr for branch`, `pr no checks`, `pr checks passing/failing/pending`, `pr mergeable`, `pr has conflicts`, `pr review approved/changes/required`, `pr title placeholder`, `pr base branch`, `pr description`, `create as draft`, `push and create`, `pr ahead count`.
 - **CSS** (`gui-workspace.css`): `gui-pr-card`, `gui-pr-meta`, `gui-pr-check(--success/--failure/--pending)` + `gui-pr-check-dot`, `gui-pr-merge--ok/--conflict`, `gui-pr-review`, `gui-pr-actions`, `gui-pr-create*` form family, `gui-issue-label`, `gui-prboard-title/body`, `gui-pr-search-row` + the reused `gui-ext-plugins-search` capsule, `gui-skeleton-row` (first-load skeleton, same recipe as `gui-cap-diag-skeleton`); badge tiers reuse `gui-changes-badge` + `gui-pr-badge--{open,draft,merged,closed}`. Radius tokens only (`--radius-xl/lg`, pills 999px).
 
-## 5ak. PR/issue board: inline detail preview + row actions (2026-10-22)
+## PR and issue board rows
 
 The board's list rows are no longer external-browser launchers — clicking a row toggles an **inline detail preview** under the list (`PrDetail` / `IssueDetail` in `pr-center.tsx`), aligned with the reference board's "list → preview" contract:
 
@@ -898,7 +862,7 @@ The board's list rows are no longer external-browser launchers — clicking a ro
 - **Dot-color fix**: the list-row classes `gui-pr-check-dot--{success,failure,pending}` existed in markup but had no stylesheet rules (rows rendered colourless dots); the modifier rules now live beside `gui-pr-detail` in `gui-workspace.css` and match the card's parent-selector colors.
 - **i18n** (general domain, zh+en same keys): `pr merge`, `pr merge method merge/squash/rebase`, `pr merge confirm`, `pr close`, `pr reopen`, `pr reviewers`, `pr assignees`, `pr add labels placeholder`, `pr add reviewers placeholder`, `pr comments {count}`, `pr no description`, `filter by label`, `filter by author`.
 
-## 5al. Right-rail git panel: stash tab, sync row, board state filter, auth-card source (2026-10-22)
+## Right-rail git panel
 
 The right git panel closes the remaining gaps against a full git client, in the same sub-tab shell:
 
@@ -911,7 +875,7 @@ The right git panel closes the remaining gaps against a full git client, in the 
 
 Non-goals this round (deliberate): hunk-level stage/discard (needs byte-exact patch validation), merge/rebase/cherry-pick from history, branch delete/rename, multi-account GitHub (single daemon-owned token), GitLab/Linear providers.
 
-## 5ab. Session list rendering stability: field-level meta merge + memoized pipelines (2026-10-21)
+## Session list rendering
 
 The sidebar's session list re-sorted and re-grouped every session on **every** render of `SessionSidebar` — search keystrokes, context menus, hover state, and the 5s status poll each triggered a full `sortSessionTree` (recursive node rebuild + per-sibling-group sort), collapse-prune, flatten, child-count map and fork-parent lookup **per date group**. On top of that, the poll serialized the whole `session.list` payload to JSON every 5s and, when anything changed (any background session's message count), rebuilt **every** meta row object, invalidating every downstream `useMemo` in the sidebar. Fixes, in three layers:
 
@@ -921,7 +885,7 @@ The sidebar's session list re-sorted and re-grouped every session on **every** r
 
 Non-goals (deliberate): no list virtualization (memoized rows + memoized pipelines keep per-render cost linear in visible rows; revisit only if hundreds-of-sessions profiles still hurt), no daemon-side pagination of `session.list` (the payload is small metadata; the cost was client-side re-derivation, not the RPC).
 
-## 5ad. Unified annotation tool: browser pages and widget cards (2026-10-21)
+## Annotation tool
 
 One annotation surface serves every visual host — the managed browser's live page and any HTML widget card — with the same three tools (element pick, region box, free draw) plus numbered comment pins. Picking an element in the browser used to be a separate one-shot "element picker" mode; it is gone, absorbed into the same overlay.
 
@@ -941,14 +905,14 @@ One annotation surface serves every visual host — the managed browser's live p
 
 Structured quote contexts, session subtree collapse, session read state, and role/fallback thinking levels are specified in **`docs/gui/context-and-session.md`**. That document also replaces the older attachment-channel description: annotations stage display contexts rather than inserting raw prompt text into the draft.
 
-## 5ad.2. User-message attachment cards (2026-11-08)
+## Message attachment cards
 
 - A non-image attachment travels as a reference line, `[Attachment] blob://<hash> (name)`, which is how the model addresses the bytes. The transcript strips those lines **for display only** — stored text and the prompt stay byte-identical — and renders a row of file cards instead: extension badge, name, size from `attachment.stat`, preview, copy reference. `[Attachment:name]` (a mention with no address) has no card and stays inline.
 - Preview pages through `attachment.get` in 8 MiB slices. Content whose first bytes contain NUL, or that fails UTF-8 decoding, is reported as binary rather than decoded; a host-provided `save` turns that state into a save action.
 - The capability is optional (`ToolRenderHost.attachment`: stat/read/save). Without it the cards still render and the preview action is absent, so guests and HTML exports never crash.
 - The phone and browser guest composer attaches files over the same RPC: `attachment.put` up to 8 MiB, `attachment.begin/chunk/commit` in 3 MiB slots above that. A remote client cannot use `attachment.putFile` — the path lives on the device, not on the daemon host.
 
-## 5ad.1. Browser agent control and operation transcript (2026-10-25)
+## Browser agent control
 
 - **Control surface**: while the agent drives the visible managed tab, an accent ring frames the page and a bottom liquid-glass capsule shows the current action, elapsed control time and a **Take over** button. The ring is not decoration: a pointer blocker fills it, so clicks, double-clicks, context menus and drags stop there instead of acting on a page the agent is operating. A refused interaction answers on the capsule itself — ring and capsule turn to the danger tone, the capsule shakes once, and its second line reads **The agent is driving this page — take over to click** for 1.4s before returning to the live action. Scrolling and typing stay free: reading the page is passive, and keyboard input on an agent-driven tab already performs the handoff in the main process. Work on a background tab shows the same capsule with **Agent is using the browser** and a **View agent tab** action instead of drawing a ring over the current page, and blocks nothing — that page is the user's. The ring never moves, hides or reparents the webview. Action changes use a polite live region, but the once-per-second clock is visual-only. Narrow containers collapse secondary text, and reduced-motion mode removes entrance and exit movement as well as the shake (the danger tone stays). Takeover is an ownership handoff, not a turn stop: the capsule disappears, the tab belongs to the user, and the next agent command on it fails with a readable reason, so the agent can wait for the user instead of fighting the pointer. The handed-over tab keeps a "You control this tab / Hand back" pill instead of the agent capsule; handing it back is the only way the agent regains it (nothing resumes on its own).
 - **Takeover**: the button hands the existing page to the user and settles the agent's in-flight command on that tab; the turn continues. It must not close the agent tab, reload the document or discard login/DOM state. A later prompt starts a new automation turn; there is no fake pause/resume protocol.
@@ -957,7 +921,7 @@ Structured quote contexts, session subtree collapse, session read state, and rol
 - **Action outcomes**: a visual-point inspection that finds only nearby interactive candidates says **No click performed** and lists those candidates without presenting them as a clicked target. Element-text cards retain scope and snapshot identity, and the panel-activation card shows authoritative panel visibility without implying a tab switch. These states use the existing compact rows and progressive raw-data disclosure rather than adding another card hierarchy.
 - **Material**: the capsule uses `.gui-liquid-glass`, glass rim/sheen/shadow and a 190ms entrance. Settling an operation keeps the last activity visible for a 180ms fade/slide exit before unmounting. The takeover button becomes a single in-flight pause state until cancellation settles, preventing duplicate requests. The global overlay token supplies the opaque fallback when glass is disabled; no second theme or blur switch is introduced.
 
-## 5ae. Working-tail reservation & floating-panel clearance (2026-10-21)
+## Working-tail reservation and panel clearance
 
 Two fixes for "the newest message ends up under the floating composer", one while working, one from the ask card.
 
@@ -965,7 +929,7 @@ Two fixes for "the newest message ends up under the floating composer", one whil
 - **Floating-panel clearance** (`lib/composer-inset-readers.ts`): the ask card above the composer is `position: absolute; bottom: calc(100% + 4px)` — its height never enters the wrap's ResizeObserver measurement, so without an extra channel it covered the last rows whenever it was up. The panel publishes `ceil(height + 4px)` as `--chat-floating-panel-clearance` while mounted (ResizeObserver on the panel, withdraw on unmount); the tail spacer and the end-fade band add the variable. Both channels are written onto the reader leaves, never the column (a custom property on the column restyles every virtualized row).
 - **Jump-to-bottom clearance**: the button adds the same measured composer inset and floating-panel clearance, plus a 24px safe gap. It therefore stays above the full composer stack as the textarea, attachment/quote cards and stats row change height. The working strip needs no separate `--chat-status-row-clearance` because it is a child of the measured wrap.
 
-## 5af. Connectors in the work-status panel + empty-state selection (2026-10-21)
+## Connectors in the work-status panel
 
 Connectors get a second host beside the composer-above capsule, and the welcome (no-session) composer can now select them too.
 
@@ -974,7 +938,7 @@ Connectors get a second host beside the composer-above capsule, and the welcome 
 - **Selection source of truth**: `selected` is read only when a sessionId exists; the cwd fallback snapshot carries selection state from the session-scoped store and never invents one.
 - **Expanded-panel head reservation** (`ChatView.tsx`): the status card is absolutely pinned to the transcript's top-right, so its expanded panel used to cover the newest message rows on the right edge. When the panel expands, a spacer of `46px (card top offset) + measured panel height + 8px` is inserted at the top of the transcript scroller (ResizeObserver on the static wrapper), and withdrawn when it collapses back to the capsule — collapsed reserves nothing, so the steady state keeps full width. Scroll-under content is accepted (same nature as any overlay panel).
 
-## 5ag. Liquid-glass edge refraction recipe (2026-10-21)
+## Liquid-glass edge refraction
 
 Frosted glass blurs the backdrop; liquid glass bends its rim. Shared `liquid-glass.css` and `lib/liquid-glass.ts` serve desktop cards and Android/PWA tabs. HarmonyOS tabs stay native.
 
@@ -983,7 +947,7 @@ Frosted glass blurs the backdrop; liquid glass bends its rim. Shared `liquid-gla
 - **Rim highlight**: `::after` paints the lit edges as inset shadows (2 px band + soft spill), which follow the border-radius through the corner arcs; the rectangular gradients they replaced were cut off at the arc and read as detached from the boundary.
 - **Safety gate**: the warp applies only on a pane carrying `data-lg-filter`, armed after measurement; without it the panes render as plain frosted glass.
 
-## 5ah. Tail reservation inside the scroller + edge fade bands (2026-10-22)
+## Transcript tail reservation and edge fades
 
 The floating composer's reservation only protects the last row if the reserved band is part of the scroll content.
 
@@ -993,7 +957,7 @@ The floating composer's reservation only protects the last row if the reserved b
 - **Stacking**: the bands sit at `z-index: 1` under every floating control — turn rail (20), surface switcher (30), message-tree toggle/panel (20/40), the sticky jump-to-bottom (5), and the recap row (now explicitly `z-index: 3`, without it the always-on end band painted over the absolute-positioned recap).
 - **Test**: `floating-composer.test.ts` "fades the transcript's end with a band fed by the composer inset" asserts via computed style that the band is shallow (solid edge) while `data-live-tail` and deep (full ramp) at rest, and that the top band defaults to `display: none`.
 
-## 5aj. Settings-shell edge cases: collapsed nav, chip editor ownership, plugin panel placement (2026-10-22)
+## Settings-shell edge cases
 
 - **Collapsed settings nav (≤900px)**: the nav column folds to a 64px icon rail together with the sidebar slot (one media query owns both widths — splitting them is how they drifted). The search box must not be squeezed into a magnifier-plus-sliver: `SettingsNav` mirrors the breakpoint with a `matchMedia` hook and swaps the inline `<label>` search for a centered magnifier button; clicking it opens a React-rendered floating panel (input + live-filtered section list with its own label/group styles, since the rail hides `.gui-settings-nav-label` / `.gui-settings-nav-group`), dismissed by outside pointer-down or Escape. A CSS-only `:focus-within` drop was tried and abandoned: clicking the icon never reliably focused the hidden input.
 - **The sidebar's width drag handle hides with its pane**: settings keep the session sidebar mounted (display:none). The `.gui-resize-x--side` handle used to keep rendering while hidden, leaving a full-height hairline across the settings page at `left: sideWidth - 3`. The handle now mounts only when the sidebar is actually visible.
@@ -1001,7 +965,7 @@ The floating composer's reservation only protects the last row if the reserved b
 - **Plugin settings surfaces have exactly three homes**: `settings.tab.<id>` full pages live in the settings nav; `settings.extensions` (a plugin's own management panel) and `settings.item.*` compact cards live in the plugin detail dialog's 插件设置 section; the Extensions & Plugins inventory footer hosts only per-row `settings.item.*` cards — never the full-page panel, and card titles resolve through the extension registry's display name, never the entry file basename.
 - **A settings slot is either a page or a seat, and the namespace says which**: a page is one entry in the `settings.section` list, carrying its nav identity (`id`, `label`, `order`, `icon`, `keywords`); it takes over the built-in row of the same id when one exists (the built-in row's id, keywords and deep links survive; only genuinely new ids add an `ext:` row). A page-owned row is `settings.item.<page>.<row>`: the NAMED page renders it after its own content, so it never gets a nav row of its own. The bug this rule prevents is a plugin's own card showing up twice — once inside its page and once as a second page with the same label (`ui-theme`'s old row seat, label 滚动进度轨, did exactly that beside 外观).
 
-## 5ak. Remote host management
+## Remote host management
 
 The guest/mobile header uses `HostManager` for saved-computer switching, renaming, removal, and adding another computer. The manager is a liquid-glass dialog on wide screens and a bottom glass Sheet on phones, capped at `min(76dvh, 680px)` with internal scrolling; it participates in the shared focus, Escape, and Android-back layers. Removing the active computer or choosing Add computer returns to the connect screen. Rows show only the computer label, connection address, and known path type—never the room key or write token. On phones, the session title stays on one ellipsized line and the header retains Panels, Computer, Agents, and Leave as a lightweight glass action group; appearance controls remain available on the connect screen. The connect screen is an open remote-workspace page rather than a technical form card: brand and a task-oriented heading lead into saved computers, a primary Scan desktop QR action, and collapsed pair-code/link alternatives. Theme, accent, and language controls share one row. The dot matrix and accent wash remain behind the content at decorative contrast. The desktop share dialog is named `RemoteAccessDialog`; its current RPC vocabulary is `remote-access.*`, while legacy `collab.*` RPCs and links remain compatible.
 
@@ -1011,7 +975,7 @@ The desktop sidebar instance button opens one `InstanceManagerDialog` for both d
 
 Pending messages use an inline queue panel on desktop and a bottom glass Sheet in the compact/mobile shell. Both expose pause/resume, restore, delete, send-now, and clear; desktop also supports editing and same-group drag ordering. Pausing stops queue delivery without aborting the active turn. Message text, attachments, stable row ids, order, and pause state survive application restart, and the queue remains accessible while the session is idle. Read-only collaboration links can inspect but never mutate the host queue.
 
-## 6. Brand icon
+## Brand icon
 
 The shipped mark is the approved champagne-gold orb with the revised headset, placed on the official S5 squircle card and scaled from the 1024 master. `apps/desktop/build/icon.png` is that master (1024×1024 RGBA, 100px transparent margin). `build/icon-dock.png` is the same bytes. `build/icon.png` is the packaging source and the win32 window icon (`ICON_PATH`).
 
@@ -1026,7 +990,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **Do not regenerate this set with `scripts/regen-brand-icons.py`.** That script still treats the SVGs as per-size vector masters and rewrites the favicon PNGs, the Android rasters, and the base64 tray frames in `apps/desktop/electron/tray.cjs`. The checked-in files are the approved bytes. 32px and larger are scales of the 1024 master; 16px is the hinted frame, not a fresh vector rasterization.
 - **Not this master**: `apps/desktop/build/ic_stat_musepi.xml` and `apps/mobile/android/app/src/main/res/drawable/ic_stat_musepi.xml` stay 24dp vectors. Tray frames embedded in `apps/desktop/electron/tray.cjs` are not rewritten from `build/icon-tray-*.svg`. Marketing banners and OG images (`assets/banner.png`, `assets/readme-banner.png`, `web/assets/og-card.png`, `web/assets/og-card.jpg`, `packages/client-core/public/og-image.png`) are separate art. Harmony `connect_*.svg` / `tab_*.svg` are UI icons, not the app icon.
 
-## 7. Icon morph & color pipeline (finalized 2026-09-18)
+## Icon morph and colour pipeline
 
 ### Icon morph rules (StateIcon, spec board「图标 morph 规范与缺口清零」)
 
@@ -1043,7 +1007,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **tokens.css hand-tuned oklch values own**: the static truth (presets, surfaces, chart colors). Do not generate them with a script — the values ARE the design decisions.
 - **Regression lock**: `packages/client-core/test/derive-custom-accent.test.ts` — accent-fg ≥ 4.5:1 for 8 accents × both schemes; the previous sRGB derivation scored 2.2:1 on the brand gold itself.
 
-## 8. File workspace, import sheet & browser device bar (2026-11-04)
+## File workspace and browser device bar
 
 - **File tree rows**: folders and files share one 28px row with a 14px disclosure slot and a 14px glyph slot; only the left indent moves the text column, so names align across depths. Glyphs select by file family (code, config, data, image, sheet, document, audio/video, archive) rather than one generic document icon. Row actions stay in the existing hover rail; no per-row labels.
 - **Open-with capsule**: one control — a leading pill that launches the remembered app and a chevron that opens the app menu. The pill shows the remembered app's real icon (fallback glyph per known app), the menu marks the active app, and the choice is shared with the top-bar open-in control through `musepi-gui-openin-app`. "Open default app" and "Rescan" are menu rows, not header chrome.
@@ -1057,7 +1021,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **Session list & composer chrome**: child sessions draw their thread in the disclosure gutter (titles share the parent edge; the last child closes with an elbow instead of leaking into the next root, and an ancestor's line stops once that branch has ended), untitled advisor rows read "Advisor session", the thinking label never wraps vertically, and the running-plugin chip shares the connector row above the input. Settings plugin management is a compact divided list; the marketplace keeps discovery cards with icon tiles and install actions.
 
 
-## 9. KimiCode alignment: message attachments, right panel, browser overlays (2026-11-05)
+## Message attachments, right panel and browser overlays
 
 - **Drop files onto the session to attach (2026-11-06)**: dragging OS files anywhere over the window raises a dashed "Drop to attach files" anchor on the active chat card, shown only while the pointer is inside that card (or the welcome card). Releasing stages the files on whichever composer is mounted — images become front-resized data-URL chips, other files become file chips, both by the existing rules. The anchor claims every *unclaimed* file drag for the whole window: a surface that already handled `dragover` keeps its own `dropEffect`, a modal surface under the pointer stages nothing, and releasing outside the card never lets Chromium navigate the window to the dropped file. Escape or leaving the card withdraws the invitation. The anchor layer takes no pointer events, and its footprint follows the active scene (session or welcome).
 - **Drop anchor layer contract (2026-11-06)**: the invitation is not a dialog-like floater — it uses `--z-overlay` (below `--z-modal`), enters at the 130ms menu-floater tier, and claims Escape with `preventDefault()` so a bare Escape cannot interrupt a running turn. One layout read per `dragover` feeds both the hit test and the painted rect, so a card moved by the right-panel spring or a scene cross-fade cannot leave the dashed card behind. Both composer textareas prevent `dragover` themselves; the anchor is a fallback, not their only drop enabler.
@@ -1076,7 +1040,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **Quote comments**: the selection toolbar gains Comment. It expands in place with a one-line quote preview, a comment field, and cancel/add; Enter adds, Escape closes, and an outside click discards only the draft. The comment travels with the quote card into the composer, stays editable, and is sent as part of the quoted body.
 - **HTML files open in the side panel browser**: the HTML preview header offers a side-panel-browser action that renders the page fully through the managed browser's local preview channel — styles, scripts, and relative assets included — and keeps relative links and anchors navigating inside the page instead of staying in the file pane's sandboxed iframe.
 - **Quote anchors and source highlight**: a quote records the selected text plus its surrounding position, and the source message highlights the quoted span. Clicking the quote card scrolls to the source and flashes once; when the anchor no longer resolves, it falls back to a message jump.
-- **Tables and copying**: tables can widen and restore their default width, while copy/download still offer CSV/TSV/Markdown; the session menu can copy the whole conversation as Markdown or only the final summary.
+- **Tables and copying**: tables can widen and restore their default width, while copy/download still offer CSV/TSV/Markdown; the session menu can copy the whole conversation as Markdown or only the final summary. Dragging across cells selects a cell rectangle: only rows and columns highlight (the native blue text highlight is cleared), and the ordinary selection toolbar quotes it through 引用到聊天 / 评论 / 复制 / 新建会话 / 添加到笔记 with the region's Markdown, header included — there is no second "quote this region" button floating over the table. A selection that reaches prose outside the table is a text selection: it quotes the prose plus the touched rows of every table it crosses, with that table's real header.
 - **Structured annotation card**: element annotations show tag and classes, position and geometry, semantics and state, data-* attributes, and page/capture info in collapsible sections, with the comment field and Include screenshot toggle in the same card. Regions and strokes keep geometry and comment only; turning the toggle off sends no screenshot.
 - **Connectors live in MCP settings**: there is no separate Integrations page or concept. MCP connectors are managed and toggled in Settings → MCP servers, while plugins are installed from Extensions & plugins. Capabilities that need platform-specific tools or panels ship as Cordis plugins, disabled by default until the user enables them.
 - **Sticky current-turn prompt**: after scrolling up, the current turn's user prompt stays pinned at the transcript top as a one-line glass pill; clicking it returns to that prompt and releases follow. It hides when the prompt row is visible, at the top, or when the turn was opened by an advisor.
@@ -1085,7 +1049,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 - **Copy shortcuts**: `Mod+Alt+C` copies the whole conversation as Markdown, and `Mod+Alt+Shift+C` copies only the final summary; inputs, textareas, and editable regions keep native copy.
 - **Session rows read as ages**: the sidebar row time is the compact last-activity age — `Just now`, `5m`, `12h`, `3d`, `2w`, `4mo`, `1y` (Kimi Code parity) — instead of a clock time for today and a month/day date for older rows. `compactAge` (`packages/client-core/src/lib/format.ts`) owns the thresholds; `.gui-session-time` is a `3.4em` right-aligned `tabular-nums` gutter, so a unit change never moves the title's truncation point. A module-level 30s clock (`useSyncExternalStore`) keeps idle rows aging between `session.tree` refreshes, and the row tooltip still carries the full last-active and created timestamps.
 
-## 10. Settings segmented controls and the user avatar source (2026-11-07)
+## Segmented controls and the account avatar
 
 - **The three-way pick is a real segmented control** (`settings-sections/git.tsx`): the row used to pack Auto / Pixel face / Initial into three 38px `.gui-avatar-opt` boxes — a square sized for icon buttons (the onboarding personalization step still uses them) — so the labels wrapped vertically, "Auto (GitHub → pixel)" broke into four lines, and the options read as one blob. It now reuses the `Segmented` control from the Changes view row below it: equal-width segments, one sliding thumb, arrow keys plus Home/End, and both rows finally share a control width and position. Labels shorten to Auto / Pixel face / Initial, and the fallback chain (GitHub photo → identity-derived pixel face → initial letter) moves into the row description instead of riding on clipped button text.
 - **Segments are built per render**: `t()` reads the live locale, while a module-level constant freezes its copy at import — after a language switch the control kept the old language. Both segment lists (Changes view, avatar source) are now functions that read at render time.
@@ -1098,18 +1062,18 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 
 - **Quiet one-to-one transcripts and a real tablet band (2026-11-16)**: when a session has two named participants the role gutters render empty and their columns collapse (`:has(> .tr-gutter:empty)`), so replies start at the content edge instead of 40px in. Between 600 and 839px the transcript and composer cap at a 760px reading column, the files panel regains its two panes, and toasts clear the floating tab bar. Harmony's native tab glyphs were redrawn as outlined fill rings (ArkUI tints fill, not stroke) with sliders replacing the ring that read as a record button.
 
-## 11. One identity per conversation: the agent capsule and the account control
+## The agent capsule and the account control
 
 The session capsule opens the Agent tab and morphs its avatar into that tab's identity; the account control owns settings, shortcuts and remote-access actions. The detailed geometry, interaction and design record lives in [the Agent identity ADR](../adr/2026-11-21-agent-identity.md).
 
-## 12. Session unread and failure markers (2026-11-21)
+## Session unread and failure markers
 
 - **Two markers, one slot.** A plain unread row keeps the 6px accent dot after its title (`.gui-session-row--unread .gui-session-title::after`). An unread row whose latest completed turn failed takes the other branch instead: `SessionList` drops the unread class and paints `.gui-session-failed` — the shared `.gui-dot .gui-dot-danger` primitive (8px, `--color-danger`) — with `role="img"` and the 「未读 · 最近一轮失败」 accessible name. The markers never coexist: drawing both an accent and a danger dot on one row would read as two additive states instead of "unread" versus "unread and failed". The mobile `SessionsSheet` uses the same 8px leading slot: `.ss-item-dot--unread` takes `--accent`, `.ss-item-dot--failed` takes `--err`, the slot keeps the idle dot's geometry so the row never shifts, and the state name joins the row button's name.
 - **Failure is a read state, not a lifecycle badge.** The danger dot appears only for "unread + the latest completed turn failed"; the persisted lifecycle status in `session.list` may describe an older turn, so it never feeds this marker. Opening the session or marking it read removes both dots, and a later successful completion clears the failure too.
 - **The daemon is the authority.** `SessionReadStateService` owns the record (completed-turn count, read cursor, `lastFailed`, manual unread) and persists it, so every desktop window, the phone shell and a restarted daemon see one answer. The model and RPC details live in `docs/gui/context-and-session.md#session-read-state`; the GUI no longer keeps a message-count cursor.
 - **Marking.** The sidebar context menu's 标记为已读/未读 sends `sessionStatus.mark`; the row reacts at once and the 5s poll reconciles. 全部已读 sends `sessionStatus.markAll` and clears both local sets, because the pet badge and the welcome reminders panel consume the same unread set. Opening a row on the phone sends the read mark, and the desktop dot disappears on its next poll.
 
-## 13. Live dictation lands in the composer
+## Live dictation
 
 Dictation previews stay outside the document until committed, writes target one frozen range, and global dictation uses the focused composer inside MusePi and the non-focusable HUD outside it. The full protocol and design record lives in [the live dictation ADR](../adr/2026-11-27-live-dictation.md).
 

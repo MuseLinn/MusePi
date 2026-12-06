@@ -11,7 +11,7 @@ import { type DesignSystemEntry, designSystemLabel } from "./use-design-systems"
  * Design style picker — 会话 composer（Composer.tsx footerLeft）与欢迎页
  * （HeroComposer，design 预设 armed 时）共用的同一颗选择胶囊。
  *
- * M3.7b（docs/review/0.5.0-m3-mode-page-redesign.md §3）：数据源是
+ * M3.7b（docs/review/0.5.0-m3-mode-page-redesign.md "Motion"）：数据源是
  * `design.systems.list` RPC（useDesignSystems，调用方传入；RPC 不可用时
  * 回退内置五套静态镜像）。内置五 id 走 i18n 词表 label，扩展体系用
  * RPC 原样 label/description。

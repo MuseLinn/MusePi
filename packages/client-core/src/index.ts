@@ -92,7 +92,7 @@ export { LanguageToggle } from "./components/shell/LanguageToggle";
 export { Segmented, type SegmentedOption } from "./components/shell/Segmented";
 export { ShinyText } from "./components/shell/ShinyText";
 export { SpotlightCard } from "./components/shell/SpotlightCard";
-/** Shared in-place cross-fade for state copy (docs/gui/design.md §3a). */
+/** Shared in-place cross-fade for state copy (docs/gui/design.md "Status transitions"). */
 export { ThemeToggle } from "./components/shell/ThemeToggle";
 export {
 	type ExtensionMarkdownBlockArtifact,

@@ -193,3 +193,9 @@ registry 组件只能用本项目的 token 与组件：**不 fetch、不引 CDN�
 
 - `docs/gui/dialogs.md` —— 卡片头「⋯」菜单是浮层，尺寸、portal、Escape 归属按那篇。
 - `docs/gui/design.md` —— 主界面设计规范。**第 4 节的 accent 规则与主界面相反且是有意的**：主界面用 accent 标可交互，widget 内部不用。
+
+## 看板画布与组辉光
+
+- **画布适配**：`.gui-board-surface` 的布局宽度固定为 BASE_W(1092)，通过 `transform: scale(容器宽度/1092)` 适配窗口；这个效果依赖 `activeId`（首页视图在挂载时 ref 为 null，deps 写成 `[]` 会让缩放永远停在 1，1092 的布局溢出被裁切——已修）；`overflow-x: hidden` + `overflow-y: auto`（transform 不改变布局，窄窗口否则会出现横向滚动条残留）。
+- **ChromaGroup 辉光**（reactbits ChromaGrid 对等，`components/ChromaGroup.tsx`）：容器的 pointermove 写入 `--cg-x/--cg-y`（零重渲染）；`.gui-chroma-glow` 是纯 CSS 的三层 RGB 偏移径向渐变 + `mix-blend-mode: screen` + hover 淡入 + `gui-motion-off` 下隐藏——**一团共享辉光照亮组内每张卡**（看板画布 + 模型供应商网格）；伙伴预置与桌宠市场**不适用**（整块背景泛光叠在密集滚动的小卡网格上，且固定 inset-0 在滚动容器里会被裁切——用户实测后回退）。
+- **合集预览是静态的同心卡面**：预览在两个轴上都不放大即可容纳，内层圆角从预览格的 padding 逐级递减。市场、历史、音乐与视频卡面保持各自的深色身份，同时共用标准玻璃高光、描边、阴影与 accent 档位。实时请求、刷新计时器、音频分析与播放属于真正的看板，不属于合集。

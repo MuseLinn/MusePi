@@ -39,7 +39,7 @@ import type { DesignSystemConfig } from "../extensibility/extensions/types";
 /**
  * Built-in design systems (stable ids — persisted sessions reference them).
  * swatches/tokens fragments reuse the existing gui token ladder
- * (client-core tokens.css / docs/gui/design.md §5s); no new tokens.
+ * (client-core tokens.css / docs/gui/design.md "Liquid-glass material and motion"); no new tokens.
  *
  * `promptSection.text` here is the `design.systems.list` metadata mirror of the
  * briefs owned by `plugins/prompt/design-guidance`; prompt injection uses the

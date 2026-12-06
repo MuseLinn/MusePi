@@ -1,6 +1,6 @@
 /**
  * Contract: the design system registry behind `design.systems.list`
- * (docs/review/0.5.0-m3-mode-page-redesign.md §3).
+ * (docs/review/0.5.0-m3-mode-page-redesign.md "Motion").
  *
  * Why this exists: the preview rail renders straight from this RPC, and the
  * anti-collision guarantee is what keeps extension systems from shadowing the
