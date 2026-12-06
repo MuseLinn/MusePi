@@ -28,7 +28,7 @@ function conversation(rounds: number): SessionEntry[] {
 			id: `u-${ts}`,
 			parentId: null,
 			timestamp: ni(),
-			message: { role: "user", content: `第 ${r} 轮`, timestamp: ts },
+			message: { role: "user", content: `第 ${r} 轮：请检查这块界面的滚动是否连续，并确认长会话能一路读回开头。`, timestamp: ts },
 		});
 		const ats = nt();
 		out.push({
