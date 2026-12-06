@@ -374,13 +374,7 @@ function fencesBalanced(s: string): boolean {
  * the lookup is not in the block: a block receives props, and the map is the
  * pipeline's, not the component's.
  */
-function TableFragment({
-	hash,
-	labels,
-}: {
-	hash: string;
-	labels: MarkdownBlockLabels;
-}): ReactNode {
+function TableFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const payload = tableBlocks.get(hash);
 	const def = markdownBlockDef("table");
 	const Block = def?.Component;
@@ -1372,11 +1366,7 @@ export const Markdown = memo(function Markdown({
 							dangerouslySetInnerHTML={{ __html: fragment.html }}
 						/>
 					) : fragment.kind === "table" ? (
-						<TableFragment
-							key={`table:${fragment.hash}`}
-							hash={fragment.hash}
-							labels={blockLabels}
-						/>
+						<TableFragment key={`table:${fragment.hash}`} hash={fragment.hash} labels={blockLabels} />
 					) : fragment.kind === "code" ? (
 						<CodeFragment
 							key={`code:${fragment.hash}`}

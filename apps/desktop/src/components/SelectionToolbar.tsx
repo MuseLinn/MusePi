@@ -1,4 +1,10 @@
-import { publishTableRegionEvent, t, TABLE_REGION_EVENT, type TableRegionEvent, type TableRegionQuote } from "@musepi/client-core";
+import {
+	publishTableRegionEvent,
+	TABLE_REGION_EVENT,
+	type TableRegionEvent,
+	type TableRegionQuote,
+	t,
+} from "@musepi/client-core";
 import { captureQuoteAnchor, findQuoteRoot } from "@musepi/client-core/src/components/transcript/quote-anchor";
 import type { ChatQuoteAnchor, OfficeQuoteAnchor, PdfQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -134,7 +140,9 @@ function sourceTableFor(table: Element): HTMLTableElement | null {
 	const hash = wrapper?.getAttribute("data-table-hash");
 	if (!hash) return null;
 	const escaped =
-		typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(hash) : hash.replace(/["\\]/g, "\\$&");
+		typeof CSS !== "undefined" && typeof CSS.escape === "function"
+			? CSS.escape(hash)
+			: hash.replace(/["\\]/g, "\\$&");
 	return document.querySelector<HTMLTableElement>(`.tr-table[data-table-hash="${escaped}"] table`);
 }
 
@@ -173,7 +181,9 @@ function serializeSelectionTable(table: Element): string {
 	if (!rows.some(cells => cells.some(cell => coordinates(cell) !== null))) return positionalTable(rows);
 	const columns = Array.from(
 		new Set(
-			rows.flatMap(cells => cells.map(cell => coordinates(cell)?.column)).filter((c): c is number => c !== undefined),
+			rows
+				.flatMap(cells => cells.map(cell => coordinates(cell)?.column))
+				.filter((c): c is number => c !== undefined),
 		),
 	).sort((a, b) => a - b);
 	if (columns.length === 0) return positionalTable(rows);

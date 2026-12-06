@@ -208,6 +208,10 @@ function TableBlock({
 	const [copied, setCopied] = useState(false);
 	const [selection, setSelection] = useState<{ anchor: Point; active: Point } | null>(null);
 	const [dragging, setDragging] = useState(false);
+	/** A rectangle is being painted: `user-select: none` while it is, but not
+	 *  before the drag leaves the anchor cell — a drag inside one cell is the
+	 *  reader selecting text. */
+	const [selecting, setSelecting] = useState(false);
 	const [dialog, setDialog] = useState(false);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const tableRef = useRef<HTMLTableElement | null>(null);
@@ -375,7 +379,7 @@ function TableBlock({
 
 	// The drag listeners live on the document, not on the table: a rectangle
 	// clamped at the table's edge must keep tracking a pointer that has left it.
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!dragging) return;
 		const root = rootRef.current;
 		if (!root) return;
@@ -402,6 +406,7 @@ function TableBlock({
 				current.moved = true;
 				current.active = current.kind === "column" ? { row: rowCount - 1, column: point.column } : point;
 				event.preventDefault();
+				setSelecting(true);
 				// Clear whatever the browser already started painting: a cell
 				// rectangle shows one highlight, never the text one beside it.
 				window.getSelection?.()?.removeAllRanges();
@@ -419,6 +424,7 @@ function TableBlock({
 			if (!current || (current.pointerId !== undefined && event.pointerId !== current.pointerId)) return;
 			drag.current = null;
 			setDragging(false);
+			setSelecting(false);
 			window.getSelection?.()?.removeAllRanges();
 			if (!current.moved) {
 				// A text drag inside the anchor cell leaves the browser's selection
@@ -426,9 +432,7 @@ function TableBlock({
 				if (current.text) return;
 				if (current.kind === "column" || event.shiftKey) {
 					const active =
-						current.kind === "column"
-							? { row: rowCount - 1, column: current.anchor.column }
-							: current.anchor;
+						current.kind === "column" ? { row: rowCount - 1, column: current.anchor.column } : current.anchor;
 					commitRegion(current.anchor, active);
 				}
 				return;
@@ -443,6 +447,7 @@ function TableBlock({
 		const onCancel = (): void => {
 			drag.current = null;
 			setDragging(false);
+			setSelecting(false);
 		};
 		document.addEventListener("pointermove", onMove);
 		document.addEventListener("pointerup", onUp);
@@ -512,7 +517,7 @@ function TableBlock({
 	return (
 		<div
 			ref={rootRef}
-			className={`tr-table${wide ? " tr-table--wide" : ""}${dragging ? " tr-table--selecting" : ""}`}
+			className={`tr-table${wide ? " tr-table--wide" : ""}${selecting ? " tr-table--selecting" : ""}`}
 			data-table-hash={hash}
 		>
 			<div className="tr-table-bar">
@@ -586,11 +591,7 @@ function TableBlock({
 				</button>
 			</div>
 			<div className="tr-table-scroll">
-				<table
-					ref={tableRef}
-					onPointerDown={onPointerDown}
-					onKeyDown={onTableKeyDown}
-				>
+				<table ref={tableRef} onPointerDown={onPointerDown} onKeyDown={onTableKeyDown}>
 					<thead>
 						<tr>{table.header.map((payload, column) => cell(payload, 0, column, true))}</tr>
 					</thead>

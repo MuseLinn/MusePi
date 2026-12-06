@@ -2,12 +2,6 @@ export { MarkdownCodeBlock, type MarkdownCodeBlockProps } from "./blocks/code";
 export { katexMarkupToReact, MarkdownMathBlock, type MarkdownMathBlockProps } from "./blocks/math";
 export { MarkdownMermaidBlock, type MarkdownMermaidBlockProps } from "./blocks/mermaid";
 export { MarkdownTableBlock } from "./blocks/table";
-export {
-	type TableRegionEvent,
-	type TableRegionQuote,
-	publishTableRegionEvent,
-	TABLE_REGION_EVENT,
-} from "./table-region";
 export { BLOCK_GLYPH_SIZE, type BlockGlyphName, blockGlyph, setBlockGlyph } from "./glyphs";
 export {
 	type MarkdownBlockDef,
@@ -28,6 +22,12 @@ export {
 	renderStreamingBlocks,
 	stableTokenCount,
 } from "./stream-boundary";
+export {
+	publishTableRegionEvent,
+	TABLE_REGION_EVENT,
+	type TableRegionEvent,
+	type TableRegionQuote,
+} from "./table-region";
 export {
 	advanceTail,
 	EMPTY_TAIL,

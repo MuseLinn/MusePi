@@ -9,6 +9,12 @@
  * chrome.
  */
 
+export {
+	publishTableRegionEvent,
+	TABLE_REGION_EVENT,
+	type TableRegionEvent,
+	type TableRegionQuote,
+} from "@musepi/client-markdown";
 export type {
 	MarketplaceCardAction,
 	MarketplaceCardEntry,
@@ -95,12 +101,6 @@ export {
 export { type CodeHighlightFn, highlightToCodeHtml } from "./components/transcript/highlight";
 export { CodeHighlightProvider, useCodeHighlight } from "./components/transcript/highlight-context";
 export { Markdown } from "./components/transcript/Markdown";
-export {
-	type TableRegionEvent,
-	type TableRegionQuote,
-	publishTableRegionEvent,
-	TABLE_REGION_EVENT,
-} from "@musepi/client-markdown";
 export {
 	type MermaidMode,
 	mermaidFallbackHtml,

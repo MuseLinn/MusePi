@@ -262,11 +262,7 @@ describe("table region selection", () => {
 
 	/** Each step gets its own `act`: React batches state updates, and a drag
 	 *  that is dispatched as one blob would leave the move unrendered. */
-	async function drag(
-		table: HTMLElement,
-		from: [number, number],
-		to: [number, number],
-	): Promise<void> {
+	async function drag(table: HTMLElement, from: [number, number], to: [number, number]): Promise<void> {
 		const fire = async (type: string, target: HTMLElement, x: number, y: number): Promise<void> => {
 			await act(async () => {
 				const event = new Event(type, { bubbles: true });
@@ -321,6 +317,9 @@ describe("table region selection", () => {
 
 		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
 		expect(regions.published.filter(entry => entry.quote !== null)).toHaveLength(0);
+		// Text selection inside the cell keeps the browser's behavior: the table
+		// never applies `user-select: none` to a one-cell gesture.
+		expect(table.classList.contains("tr-table--selecting")).toBe(false);
 		await unmount({ container, root });
 	});
 
@@ -372,9 +371,7 @@ describe("table region selection", () => {
 		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(2);
 
 		await act(async () => {
-			window.dispatchEvent(
-				new CustomEvent("musepi-gui-table-region", { detail: { element: table, quote: null } }),
-			);
+			window.dispatchEvent(new CustomEvent("musepi-gui-table-region", { detail: { element: table, quote: null } }));
 		});
 		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
 		await unmount({ container, root });

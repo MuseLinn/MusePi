@@ -647,6 +647,28 @@ describe("rangeToMarkdown", () => {
 		expect(rangeToMarkdown(range, document.body)).toBe("| Name | Count |\n| --- | ---: |\n| alpha | 2 |");
 	});
 
+	it("quotes only the body rows a selection reaches, with the table's real header", () => {
+		const root = mountMarkdown(`
+			<div class="tr-table" data-table-hash="t2">
+				<div class="tr-table-scroll"><table>
+					<thead><tr><th data-row="0" data-column="0">Name</th><th data-row="0" data-column="1" align="right">Count</th></tr></thead>
+					<tbody>
+						<tr><td data-row="1" data-column="0">alpha</td><td data-row="1" data-column="1">2</td></tr>
+						<tr><td data-row="2" data-column="0">beta</td><td data-row="2" data-column="1">5</td></tr>
+					</tbody>
+				</table></div>
+			</div>`);
+		const cells = root.querySelectorAll("td");
+		const range = document.createRange();
+		range.setStart(cells[0]!.firstChild!, 1);
+		range.setEnd(cells[3]!.firstChild!, 1);
+		// A body-only selection clones no <thead>; the header comes from the live
+		// table so the fragment is still a valid table.
+		expect(rangeToMarkdown(range, document.body)).toBe(
+			"| Name | Count |\n| --- | ---: |\n| lpha | 2 |\n| beta | 5 |",
+		);
+	});
+
 	it("falls back to the plain text outside rendered markdown", () => {
 		document.body.innerHTML = `<div class="file-preview">plain editor text</div>`;
 		const range = document.createRange();
@@ -746,5 +768,69 @@ describe("SelectionToolbar quote fidelity", () => {
 		await act(async () => rootElement.querySelectorAll<HTMLButtonElement>(".gui-select-pop-btn")[0]?.click());
 
 		expect(calls[0]).toEqual({ text: "preview", source: undefined });
+	});
+
+	it("quotes a table cell region through the toolbar's quote action", async () => {
+		document.body.innerHTML = `<div class="tr-root"><div data-entry-id="src-3"><div class="tr-body"><div class="tr-md"><div class="tr-table" data-table-hash="h3"><div class="tr-table-scroll"><table><thead><tr><th data-row="0" data-column="0">a</th><th data-row="0" data-column="1">b</th></tr></thead><tbody><tr><td data-row="1" data-column="0">1</td><td data-row="1" data-column="1">2</td></tr></tbody></table></div></div></div></div></div></div>`;
+		const container = document.querySelector<HTMLElement>(".tr-root")!;
+		const table = document.querySelector<HTMLElement>(".tr-table")!;
+		const calls: Array<{ text: string; source: SelectionQuoteSource | undefined }> = [];
+		const cleared: Array<{ element: HTMLElement; quote: unknown }> = [];
+		const listen = (event: Event): void => {
+			const detail = (event as CustomEvent<{ element: HTMLElement; quote: unknown }>).detail;
+			if (detail.quote === null) cleared.push(detail);
+		};
+		window.addEventListener("musepi-gui-table-region", listen);
+		const rootElement = await mountToolbar(container, (value, source) => calls.push({ text: value, source }));
+
+		await act(async () => {
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-table-region", {
+					detail: {
+						element: table,
+						quote: {
+							markdown: "| a | b |\n| --- | --- |\n| 1 | 2 |",
+							rect: { left: 100, top: 200, right: 160, bottom: 220 },
+							messageId: "src-3",
+						},
+					},
+				}),
+			);
+		});
+		expect(document.querySelector(".gui-select-pop") === null).toBe(false);
+
+		await act(async () => rootElement.querySelectorAll<HTMLButtonElement>(".gui-select-pop-btn")[0]?.click());
+		window.removeEventListener("musepi-gui-table-region", listen);
+
+		// The region's Markdown is what lands in the composer — the cell text
+		// selection the old path flattened never reaches the quote.
+		expect(calls).toEqual([{ text: "| a | b |\n| --- | --- |\n| 1 | 2 |", source: { messageId: "src-3" } }]);
+		// Dismissing the toolbar clears the table highlight on the same channel.
+		expect(cleared).toHaveLength(1);
+		expect(cleared[0]?.element).toBe(table);
+		await act(async () => {
+			await Bun.sleep(MENU_ANIM_MS + 10);
+		});
+	});
+
+	it("ignores a table region published by another host", async () => {
+		document.body.innerHTML = `<div class="tr-root"><div class="tr-md"><p>elsewhere</p></div></div><div class="other"><div class="tr-table" data-table-hash="h4"><table><tbody><tr><td>x</td></tr></tbody></table></div></div>`;
+		const container = document.querySelector<HTMLElement>(".tr-root")!;
+		const foreign = document.querySelector<HTMLElement>(".other .tr-table")!;
+		const calls: string[] = [];
+		const rootElement = await mountToolbar(container, value => calls.push(value));
+
+		await act(async () => {
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-table-region", {
+					detail: {
+						element: foreign,
+						quote: { markdown: "| x |\n| --- |", rect: { left: 0, top: 0, right: 1, bottom: 1 } },
+					},
+				}),
+			);
+		});
+		expect(document.querySelector(".gui-select-pop") === null).toBe(true);
+		expect(rootElement.querySelectorAll(".gui-select-pop-btn")).toHaveLength(0);
 	});
 });
