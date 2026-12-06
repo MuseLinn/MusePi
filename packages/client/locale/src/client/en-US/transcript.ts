@@ -57,6 +57,8 @@ export const transcript = {
 	"transcript.thinkingInProgress": "Thinking…",
 	"transcript.thinkingProcess": "Thinking",
 	"transcript.thinkingDone": "Thinking done",
+	"transcript.botNoteSilent": "Silent note",
+	"transcript.botNoteUnknownSender": "Another bot",
 	// ── Transcript ────────────────────────────────────────────────────────────
 	"transcript.redacted": " · redacted",
 	"transcript.turnUsage": "Usage this turn",

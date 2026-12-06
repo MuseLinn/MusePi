@@ -56,6 +56,8 @@ export const transcript = {
 	"transcript.thinkingInProgress": "思考中",
 	"transcript.thinkingProcess": "思考过程",
 	"transcript.thinkingDone": "思考完成",
+	"transcript.botNoteSilent": "静默留言",
+	"transcript.botNoteUnknownSender": "另一个 bot",
 	// ── Transcript ────────────────────────────────────────────────────────────
 	"transcript.redacted": " · 已隐去",
 	"transcript.turnUsage": "本轮用量",

@@ -6285,6 +6285,88 @@ a.tr-tool-search-title:hover {
 	}
 }
 
+/* A silent note from another bot (`bot_message(mode: "note")`). It is an aside
+ * INSIDE the conversation, so it takes the L1 aside treatment — tint plus a
+ * hairline — rather than a floating card: a note must not outrank the messages it
+ * is quieter than. */
+.tr-bot-note {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-width: min(70%, 620px);
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+}
+
+.tr-bot-note-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--fg-faint);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+.tr-bot-note-face {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+	border-radius: var(--radius-full);
+}
+
+.tr-bot-note-who {
+	overflow: hidden;
+	color: var(--fg-muted);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The reason the note was sent (a task name, a decision id), when the sender
+ * supplies one. Muted and truncating: it qualifies the note, it is not the note. */
+.tr-bot-note-context {
+	overflow: hidden;
+	min-width: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tr-bot-note-context::before {
+	content: "·";
+	margin-right: 4px;
+	color: var(--fg-faint);
+}
+
+/* The mode, stated once. A reader who cannot tell a note from a message cannot
+ * tell whether the bot was woken — which is the only thing that separates them. */
+.tr-bot-note-tag {
+	flex: none;
+	margin-left: auto;
+	padding: 0 6px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-full);
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	line-height: 15px;
+	white-space: nowrap;
+}
+
+.tr-bot-note-body {
+	min-width: 0;
+	color: var(--fg-muted);
+	font-size: var(--tr-font-size, 14px);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 .tr-inline-ref {
 	display: inline-flex;
 	align-items: baseline;

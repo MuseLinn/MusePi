@@ -1094,6 +1094,39 @@ function renderCustomMessage({
 			</Row>
 		);
 	}
+	if (customType === "bot-note") {
+		// A silent note from another bot: `bot_message(mode: "note")`. It is drawn
+		// as its own row so the reader can tell it apart from a message that woke
+		// this bot — the mode exists precisely because those differ.
+		const note =
+			details !== null && typeof details === "object"
+				? (details as { fromBotId?: unknown; name?: unknown; context?: unknown })
+				: {};
+		const fromName = typeof note.name === "string" && note.name.trim() ? note.name : undefined;
+		const fromId = typeof note.fromBotId === "string" ? note.fromBotId : undefined;
+		const contextLabel = typeof note.context === "string" && note.context.trim() ? note.context : undefined;
+		return (
+			<Row kind="custom" gutter="" title={timestamp}>
+				<div className="tr-bot-note" data-bot-note="">
+					<span className="tr-bot-note-head">
+						{fromId && roomAvatar ? (
+							<span className="tr-bot-note-face" aria-hidden="true">
+								{roomAvatar(fromId)}
+							</span>
+						) : null}
+						<span className="tr-bot-note-who">{fromName ?? t("transcript.botNoteUnknownSender")}</span>
+						{contextLabel ? <span className="tr-bot-note-context">{contextLabel}</span> : null}
+						{/* The one fact a reader needs about the mode: this did not wake
+						 * the bot. Without it the row looks like an interruption. */}
+						<span className="tr-bot-note-tag">{t("transcript.botNoteSilent")}</span>
+					</span>
+					<div className="tr-bot-note-body">
+						<MsgContent content={content} onPreviewImage={onPreviewImage} />
+					</div>
+				</div>
+			</Row>
+		);
+	}
 	if (customType === "ttsr") {
 		const rules =
 			details !== null && typeof details === "object" && "rules" in details && Array.isArray(details.rules)
