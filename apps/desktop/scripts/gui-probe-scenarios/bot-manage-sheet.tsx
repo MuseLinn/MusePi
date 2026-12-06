@@ -3,6 +3,7 @@
  * paged details home, and a pushed knowledge page.
  */
 import type { CSSProperties, ReactNode } from "react";
+import { t } from "@musepi/client-core";
 import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
 import type { GuestSnapshot, SessionClient } from "@musepi/client-core/src/lib/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
@@ -42,6 +43,14 @@ async function request(method: string, params?: unknown): Promise<unknown> {
 	if (method === "bot.upsert") return { ...bot, ...(params as object) };
 	if (method === "bot.persona") return { identity: "", soul: "Keep the weekly brief short.", user: "" };
 	if (method === "cron.list") return { tasks: [{ id: "r1", name: "Morning check-in", enabled: true, botId: "hagen" }] };
+	if (method === "cron.toggle") return { tasks: [{ id: "r1", name: "Morning check-in", enabled: false, botId: "hagen" }] };
+	if (method === "cron.runNow") return { ok: true };
+	if (method === "models.listAvailable")
+		return [
+			{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" },
+			{ id: "beta", name: "Beta Long Name That Must Not Push The Row", provider: "mock", providerLabel: "Mock" },
+		];
+	if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }, { id: "chat", label: "Chat" }] };
 	if (method === "memory.workspace") return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
 	if (method === "memory.workspaceRead") return { content: "Hagen remembers the 0.8.0 plan." };
 	if (method === "notes.list") return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
@@ -176,7 +185,7 @@ export default {
 					knowledge: readElement(document.querySelector("[data-bot-manage-knowledge]")),
 					persona: readElement(document.querySelector("[data-bot-manage-persona]")),
 				},
-				hasPersona: (sheet?.textContent ?? "").includes("Persona"),
+				hasPersona: (sheet?.textContent ?? "").includes(t("agents.botsPersona")),
 				hasManageLabel: (sheet?.textContent ?? "").includes("Manage"),
 				dumpsFilesOnHome: (sheet?.textContent ?? "").includes("MEMORY.md"),
 			};
@@ -210,6 +219,115 @@ export default {
 			};
 		},
 	},
+	"bot manage sheet model picker": {
+		capture: "viewport",
+		rootClasses: ["sh-mobile"],
+		async render(root) {
+			await mount(phoneScene(header), root);
+			await sleep(200);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
+			await sleep(250);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click();
+			await sleep(250);
+			return undefined;
+		},
+		measure() {
+			const page = document.querySelector<HTMLElement>("[data-bot-manage-page='model']");
+			const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-bot-picker='model']"));
+			const inherit = document.querySelector<HTMLElement>("[data-bot-picker-value='inherit']");
+			return {
+				elements: {
+					page: readElement(page),
+					search: readElement(document.querySelector("[data-bot-manage-page='model'] input")),
+					first: readElement(rows[0] ?? null),
+					last: readElement(rows[rows.length - 1] ?? null),
+					inherit: readElement(inherit),
+				},
+				rowCount: rows.length,
+				// The selected row is the one already stored on the identity.
+				selected: rows.filter(row => row.getAttribute("aria-checked") === "true").map(row => row.dataset.botPickerValue),
+			};
+		},
+		expect: {
+			page: { display: "flex", "box.w": { min: 320 } },
+			search: { "box.h": { min: 36 } },
+			// A full-width touch target: the whole row is the radio, not a 16px dot.
+			first: { "box.w": { min: 280 }, "box.h": { min: 48 } },
+			last: { "box.w": { min: 280 }, "box.h": { min: 48 } },
+			rowCount: 3,
+			selected: ["mock/alpha"],
+		},
+	},
+	"bot manage sheet model picker narrow": {
+		capture: "viewport",
+		rootClasses: ["sh-mobile"],
+		async render(root) {
+			await mount(phoneScene(header), root);
+			await sleep(200);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
+			await sleep(250);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click();
+			await sleep(250);
+			return undefined;
+		},
+		measure() {
+			const page = document.querySelector<HTMLElement>("[data-bot-manage-page='model']");
+			const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-bot-picker='model']"));
+			const long = rows[2];
+			const label = long?.querySelector<HTMLElement>(".bm-permission-label");
+			return {
+				elements: {
+					page: readElement(page),
+					long: readElement(label),
+				},
+				// A catalog name longer than the row must wrap inside it, not push
+				// the row wider than the card.
+				overflowsCard: long && page ? long.getBoundingClientRect().right > page.getBoundingClientRect().right + 1 : null,
+				labelWiderThanRow: label && long ? label.getBoundingClientRect().width > long.getBoundingClientRect().width : null,
+			};
+		},
+		expect: {
+			overflowsCard: false,
+			labelWiderThanRow: false,
+		},
+	},
+	"bot manage sheet routines": {
+		capture: "viewport",
+		rootClasses: ["sh-mobile"],
+		async render(root) {
+			await mount(phoneScene(header), root);
+			await sleep(200);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
+			await sleep(250);
+			document.querySelector<HTMLButtonElement>("[data-bot-manage-routines]")?.click();
+			await sleep(250);
+			return undefined;
+		},
+		measure() {
+			const row = document.querySelector<HTMLElement>("[data-routine-id='r1']");
+			return {
+				elements: {
+					row: readElement(row),
+					run: readElement(document.querySelector("[data-routine-action='run']")),
+					toggle: readElement(document.querySelector("[data-routine-action='toggle']")),
+				},
+				// The two controls are the only targets on the row; both must be
+				// touch-sized rather than icon-sized.
+				runIsTouch: (() => {
+					const node = document.querySelector<HTMLElement>("[data-routine-action='run']");
+					if (!node) return null;
+					const box = node.getBoundingClientRect();
+					return box.width >= 44 && box.height >= 44;
+				})(),
+			};
+		},
+		expect: {
+			row: { display: "flex", "box.h": { min: 52 } },
+			run: { display: "flex", "box.h": { min: 44 }, "box.w": { min: 44 } },
+			toggle: { "box.h": { min: 44 } },
+			runIsTouch: true,
+		},
+	},
 	"bot manage pane paged": {
 		capture: ".gui-bot-manage",
 		async render(root) {
@@ -232,7 +350,7 @@ export default {
 					memory: readElement(body.querySelector("[data-bot-manage-memory]")),
 					persona: readElement(body.querySelector("[data-bot-manage-persona]")),
 				},
-				hasPersona: (pane?.textContent ?? "").includes("Persona"),
+				hasPersona: (pane?.textContent ?? "").includes(t("agents.botsPersona")),
 				hasManageLabel: (pane?.textContent ?? "").includes("Manage"),
 				dumpsFilesOnHome: (pane?.textContent ?? "").includes("MEMORY.md"),
 			};

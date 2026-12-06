@@ -4027,6 +4027,20 @@
 	overflow: hidden auto;
 }
 
+/* A panel on the phone shell owns the bottom strip too.
+ *
+ * The connected settings destination renders MobileSettings inside this panel
+ * rather than inside `.sh-tab-page`, so it never inherited that page's
+ * `--sh-tabbar-space` reserve — measured on a HarmonyOS device: the last row
+ * ("电脑") sat half under the native pill. `.sh-app`'s own reserve is zeroed on
+ * HarmonyOS (the native bar floats rather than owning layout), so the panel is
+ * the surface that has to clear it. Same rule as `.sh-tab-page`, one owner per
+ * scroll host. */
+.sh-has-tabbar .sh-panel {
+	padding-bottom: calc(18px + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space, 0px));
+	scroll-padding-bottom: calc(18px + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space, 0px));
+}
+
 .sh-panel-head {
 	display: flex;
 	align-items: baseline;
@@ -7388,8 +7402,32 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 }
 
 .sh-tabbar-item--active {
-	background: var(--color-accent);
+	background: transparent;
 	color: var(--accent-fg);
+}
+
+/* The accent tile behind the active item.
+ *
+ * It is one element for the whole bar rather than a background on whichever
+ * button happens to be active: a background cannot travel, so switching tabs
+ * made the accent blink off in one slot and on in another. The tile is
+ * positioned by `MobileTabBar` from the active slot's measured box and flies
+ * between slots with the shared one-take motion. Items above it keep
+ * `background: transparent` so the tile is the only fill. */
+.sh-tabbar-indicator {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	border-radius: 999px;
+	background: var(--color-accent);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.sh-tabbar-item {
+	position: relative;
+	z-index: 1;
 }
 
 .sh-tabbar-item:disabled {
@@ -8270,10 +8308,81 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 /* Phone chrome keeps its glass. The floating tab bar consumes the shared
  * liquid-glass primitive; the header retains its own continuous band. */
 @media (max-width: 640px) {
+	/* The header is the one full-width band that must NOT sample its backdrop.
+	 * Measured on a device (0.8.0): the header and the floating bar both
+	 * compositing over a scrolling transcript held a 33ms median per frame
+	 * (30fps); dropping either one returned 17ms (60fps). The floating bar keeps
+	 * the blur — it is small and reads as an object over the page — and the
+	 * header becomes a solid band whose lower edge dissolves into the content
+	 * (see the immersive-chrome block below). `backdrop-filter: none` also
+	 * matches what ArkWeb needs: it does not composite backdrop filters over
+	 * scrolling content, so a tinted header there let clipped bubbles show as
+	 * sharp lines under the title. */
 	.sh-header {
-		background: color-mix(in oklab, var(--bg) 58%, transparent);
-		backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
-		-webkit-backdrop-filter: blur(var(--blur-2xl)) saturate(175%);
+		background: var(--bg);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
+/* ── Phone immersive chrome ───────────────────────────────────────────────
+ * A phone has no room for two solid bands stacked above and below a strip of
+ * conversation, and the 0.8.0 measurement stands: with BOTH the header and the
+ * floating bar doing a live `backdrop-filter`, a scrolling transcript held a
+ * 33ms median (30fps); removing either one returned 17ms (60fps). So the
+ * blurred object is the FLOATING one (the tab bar, a small pill that reads as
+ * an object over the page) and everything full-width dissolves instead.
+ *
+ * Resolution is the content's own edge mask, never the bar's backdrop mask:
+ * masking a `backdrop-filter` element makes Chromium skip the sampling and
+ * paint only the tint (measured — see docs/gui/implementation.md), while
+ * masking the scroller fades content that is already there. The header keeps a
+ * solid fill because ArkWeb does not composite `backdrop-filter` over scrolling
+ * content, and a 58%-tint band let clipped bubbles show as sharp lines under
+ * the title.
+ *
+ * Both edges are driven by the scroll-shadow attributes the transcript writes,
+ * so a conversation that fits shows no fade at all. */
+@media (max-width: 640px) {
+	/* The reading column feathers at whichever edge is actually covered. The
+	 * mask lives on the SCROLLER (`.tr-root`), not on a blurred sibling: it fades
+	 * the transcript's own pixels and costs one composite layer. 20px reads as
+	 * dissolved rather than faded out.
+	 *
+	 * Only the scroller is faded. The header is in flow (the transcript starts
+	 * below it), so there is no content passing under it to feather — and a
+	 * static mask on the header would also fade the lower edge of its buttons.
+	 * Content dissolves as it scrolls toward the header; the bar itself stays
+	 * a clean band. */
+	.sh-transcript .tr-root[data-top-scroll="true"] {
+		-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+		mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+	}
+
+	.sh-transcript .tr-root[data-bottom-scroll="true"] {
+		-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+		mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	}
+
+	/* Both edges covered at once (a long conversation mid-scroll): one mask with
+	 * two ramps. A second `mask-image` declaration would replace the first, so
+	 * this rule has to be the union rather than two independent ones. */
+	.sh-transcript .tr-root[data-top-scroll="true"][data-bottom-scroll="true"] {
+		-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px calc(100% - 20px), transparent 100%);
+		mask-image: linear-gradient(to bottom, transparent 0, #000 20px calc(100% - 20px), transparent 100%);
+	}
+
+	/* The composer dock keeps painting over the transcript; on a phone its
+	 * gradient has to reach the top of its own box, so rows dissolve into the
+	 * dock instead of meeting a line where the gradient starts. */
+	.sh-composer {
+		background: linear-gradient(
+			to bottom,
+			transparent 0,
+			color-mix(in oklab, var(--bg) 64%, transparent) 22%,
+			color-mix(in oklab, var(--bg) 92%, transparent) 46%,
+			var(--bg) 68%
+		);
 	}
 }
 
@@ -8442,6 +8551,63 @@ button.bm-row:focus-visible {
 .bm-row-go {
 	flex: none;
 	color: var(--color-text-muted);
+}
+
+/* A routine row: the name owns the width, the two actions sit after it. They
+ * are 44px hit targets because they are the only controls on the row. */
+.bm-routine-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 52px;
+	padding: 4px 4px 4px 10px;
+}
+
+.bm-routine-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.bm-routine-state {
+	flex: none;
+	font-size: 13px;
+	color: var(--color-text-muted);
+}
+
+.bm-routine-action {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.bm-routine-action--text {
+	padding: 0 10px;
+	font-size: 13px;
+}
+
+.bm-routine-action:hover,
+.bm-routine-action:focus-visible {
+	background: var(--glass-bg-strong);
+	color: var(--color-text);
+}
+
+.bm-routine-action:disabled {
+	opacity: 0.55;
+	cursor: default;
 }
 
 .bm-teaser,

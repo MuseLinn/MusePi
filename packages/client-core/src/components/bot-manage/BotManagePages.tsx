@@ -8,10 +8,11 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
-import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Sparkles, User } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Folder, Play, Sparkles, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
 
 export type BotManageRpc = {
@@ -37,6 +38,8 @@ export type BotManagePage =
 	| { id: "knowledge" }
 	| { id: "routines" }
 	| { id: "settings" }
+	| { id: "model" }
+	| { id: "preset" }
 	| { id: "memory-file"; name: string }
 	| { id: "note"; noteId: string };
 
@@ -46,6 +49,13 @@ type KnowledgeNote = { id: string; body?: string };
 type Persona = { identity: string; soul: string; user: string };
 type PersonaPart = keyof Persona;
 type RoutineView = { id: string; name: string; enabled: boolean };
+
+/** One row of a catalog-backed picker (a model or a preset). */
+type BotChoice = { value: string; label: string; detail?: string };
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
 
 const LOOK_COLORS = [
 	"#4f7cff",
@@ -76,6 +86,10 @@ export function botManageTitle(page: BotManagePage, botName: string): string {
 			return t("agents.botRoutines");
 		case "settings":
 			return t("agents.botsSettings");
+		case "model":
+			return t("agents.botsFieldModel");
+		case "preset":
+			return t("agents.botsFieldPreset");
 	}
 }
 
@@ -153,6 +167,12 @@ export function BotManagePages({
 	const [nameDraft, setNameDraft] = useState(bot.name);
 	const [folderDraft, setFolderDraft] = useState(bot.workspace ?? "");
 	const [busy, setBusy] = useState(false);
+	/** Catalog rows for the pushed model/preset pages; null until loaded. */
+	const [models, setModels] = useState<BotChoice[] | null>(null);
+	const [presets, setPresets] = useState<BotChoice[] | null>(null);
+	const [choiceQuery, setChoiceQuery] = useState("");
+	const [choiceFailed, setChoiceFailed] = useState(false);
+	const [routineBusy, setRoutineBusy] = useState(false);
 
 	useEffect(() => {
 		setNameDraft(bot.name);
@@ -224,6 +244,66 @@ export function BotManagePages({
 		};
 	}, [rpc, bot.id]);
 
+	// The model/preset pages are pushed on demand and read the same catalogs the
+	// desktop pickers read. Loading only when the page opens keeps the sheet's
+	// first paint to the identity it already has.
+	useEffect(() => {
+		if (page.id !== "model" && page.id !== "preset") return;
+		setChoiceQuery("");
+		setChoiceFailed(false);
+		if (page.id === "model" && models !== null) return;
+		if (page.id === "preset" && presets !== null) return;
+		let alive = true;
+		if (page.id === "model") {
+			void rpc
+				.call<Array<{ id?: unknown; name?: unknown; provider?: unknown; providerLabel?: unknown }>>(
+					"models.listAvailable",
+					{},
+				)
+				.then(list => {
+					if (!alive) return;
+					setModels(
+						(Array.isArray(list) ? list : [])
+							.filter(row => typeof row?.id === "string" && row.id !== "")
+							.map(row => ({
+								value: `${String(row.provider ?? "")}/${String(row.id)}`,
+								label: typeof row.name === "string" && row.name ? row.name : String(row.id),
+								...(typeof row.providerLabel === "string" && row.providerLabel
+									? { detail: row.providerLabel }
+									: {}),
+							})),
+					);
+				})
+				.catch(() => {
+					if (alive) setChoiceFailed(true);
+				});
+		} else {
+			void rpc
+				.call<{ modes?: Array<{ id?: unknown; label?: unknown }> } | Array<{ id?: unknown; label?: unknown }>>(
+					"presets.list",
+					{},
+				)
+				.then(reply => {
+					if (!alive) return;
+					const rows = Array.isArray(reply) ? reply : (reply?.modes ?? []);
+					setPresets(
+						(Array.isArray(rows) ? rows : [])
+							.filter(row => typeof row?.id === "string" && row.id !== "")
+							.map(row => ({
+								value: String(row.id),
+								label: typeof row.label === "string" && row.label ? row.label : String(row.id),
+							})),
+					);
+				})
+				.catch(() => {
+					if (alive) setChoiceFailed(true);
+				});
+		}
+		return () => {
+			alive = false;
+		};
+	}, [page.id, rpc, models, presets]);
+
 	useEffect(() => {
 		if (page.id !== "memory-file") {
 			setFileText(null);
@@ -288,14 +368,21 @@ export function BotManagePages({
 	}, [rpc, bot]);
 
 	const writeIdentity = useCallback(
-		async (patch: Partial<BotManageIdentity>): Promise<void> => {
-			if (readOnly || busy) return;
+		async (patch: Partial<BotManageIdentity>): Promise<boolean> => {
+			if (readOnly || busy) return false;
 			setBusy(true);
 			try {
 				const current = await currentIdentity();
 				const next = { ...current, ...patch };
 				await rpc.call("bot.upsert", next);
 				onSaved?.(next);
+				return true;
+			} catch (error) {
+				// The daemon refuses a workspace it would not accept at create time
+				// and a name the store cannot hold. The field keeps the draft, so an
+				// unspoken failure reads as a saved edit that silently reverts.
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+				return false;
 			} finally {
 				setBusy(false);
 			}
@@ -304,12 +391,16 @@ export function BotManagePages({
 	);
 
 	const writeFlags = useCallback(
-		async (flag: "pinned" | "hidden", next: boolean): Promise<void> => {
-			if (readOnly || busy) return;
+		async (flag: "pinned" | "hidden", next: boolean): Promise<boolean> => {
+			if (readOnly || busy) return false;
 			setBusy(true);
 			try {
 				await rpc.call("bot.flags", { id: bot.id, [flag]: next });
 				onSaved?.({ ...bot, [flag]: next });
+				return true;
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+				return false;
 			} finally {
 				setBusy(false);
 			}
@@ -326,11 +417,91 @@ export function BotManagePages({
 		[bot.id, readOnly, rpc],
 	);
 
+	/** Run one routine now. The daemon answers after it has queued the run. */
+	const runRoutine = useCallback(
+		(id: string): void => {
+			if (readOnly || routineBusy) return;
+			setRoutineBusy(true);
+			void rpc
+				.call("cron.runNow", { id })
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.groupRoutinesRunFailed"),
+						details: errorText(error),
+					});
+				})
+				.finally(() => setRoutineBusy(false));
+		},
+		[readOnly, routineBusy, rpc],
+	);
+
+	/** Pause or resume one routine; the reply carries the fresh list. */
+	const toggleRoutine = useCallback(
+		(routine: RoutineView): void => {
+			if (readOnly || routineBusy) return;
+			setRoutineBusy(true);
+			void rpc
+				.call<{ tasks?: Record<string, unknown>[] }>("cron.toggle", {
+					id: routine.id,
+					enabled: !routine.enabled,
+				})
+				.then(res => setRoutines(routinesFor(res?.tasks ?? [], bot.id)))
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.groupRoutinesToggleFailed"),
+						details: errorText(error),
+					});
+				})
+				.finally(() => setRoutineBusy(false));
+		},
+		[bot.id, readOnly, routineBusy, rpc],
+	);
+
 	const badges = [
 		bot.main === true ? t("agents.botsMain") : null,
 		bot.pinned === true ? t("agents.botsPinned") : null,
 		bot.hidden === true ? t("agents.botsHide") : null,
 	].filter((item): item is string => item !== null);
+
+	/**
+	 * A catalog-backed identity field as a home row.
+	 *
+	 * Desktop passes its own `modelField`/`presetField` (a floating picker that
+	 * would be wrong on a phone); the phone pushes a full-width list page
+	 * instead, which is the same interaction the rest of this sheet uses.
+	 */
+	const catalogRow = (kind: "model" | "preset", value: string): ReactNode => {
+		const label = t(kind === "model" ? "agents.botsFieldModel" : "agents.botsFieldPreset");
+		const icon = <Sparkles size={16} className="bm-row-icon" aria-hidden />;
+		if (readOnly) {
+			return (
+				<div className="bm-row bm-row--static" data-bot-manage-catalog={kind}>
+					{icon}
+					<span className="bm-row-label">{label}</span>
+					<span className="bm-row-value" title={value}>
+						{value}
+					</span>
+				</div>
+			);
+		}
+		return (
+			<button
+				type="button"
+				className="bm-row"
+				data-bot-manage-catalog={kind}
+				onClick={() => onNavigate({ id: kind })}
+			>
+				{icon}
+				<span className="bm-row-label">{label}</span>
+				<span className="bm-row-value" title={value}>
+					{value}
+				</span>
+				<ChevronRight size={16} aria-hidden className="bm-row-go" />
+			</button>
+		);
+	};
 
 	const defaultHero = (
 		<header className="bm-hero">
@@ -449,15 +620,104 @@ export function BotManagePages({
 				) : (
 					<ul className="bm-list">
 						{routines.map(routine => (
-							<li key={routine.id} className="bm-row bm-row--static">
-								<span className="bm-row-label">{routine.name}</span>
+							<li key={routine.id} className="bm-routine-row" data-routine-id={routine.id}>
+								<span className="bm-routine-name">{routine.name}</span>
 								{routine.enabled ? null : (
-									<span className="bm-row-value">{t("agents.groupRoutinesPaused")}</span>
+									<span className="bm-routine-state">{t("agents.groupRoutinesPaused")}</span>
+								)}
+								{readOnly ? null : (
+									<>
+										<button
+											type="button"
+											className="bm-routine-action"
+											data-routine-action="run"
+											disabled={routineBusy}
+											title={t("agents.groupRoutinesRunNow")}
+											aria-label={t("agents.groupRoutinesRunNow")}
+											onClick={() => runRoutine(routine.id)}
+										>
+											<Play size={16} aria-hidden />
+										</button>
+										<button
+											type="button"
+											className="bm-routine-action bm-routine-action--text"
+											data-routine-action="toggle"
+											disabled={routineBusy}
+											title={
+												routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")
+											}
+											onClick={() => toggleRoutine(routine)}
+										>
+											{routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
+										</button>
+									</>
 								)}
 							</li>
 						))}
 					</ul>
 				)}
+			</div>
+		);
+	}
+
+	if (page.id === "model" || page.id === "preset") {
+		const kind = page.id;
+		const rows = kind === "model" ? models : presets;
+		const currentValue = (kind === "model" ? bot.model : bot.preset)?.trim() ?? "";
+		const fieldLabel = t(kind === "model" ? "agents.botsFieldModel" : "agents.botsFieldPreset");
+		const inheritLabel = t(kind === "model" ? "agents.botsModelInherit" : "agents.botsPresetInherit");
+		const query = choiceQuery.trim().toLowerCase();
+		const filtered = (rows ?? []).filter(
+			row => !query || row.label.toLowerCase().includes(query) || row.value.toLowerCase().includes(query),
+		);
+		const choose = (value: string): void => {
+			const patch = kind === "model" ? { model: value || undefined } : { preset: value || undefined };
+			void writeIdentity(patch).then(ok => {
+				if (ok) onNavigate({ id: "home" });
+			});
+		};
+		const option = (value: string, label: string, detail?: string): ReactNode => (
+			<button
+				key={value || "inherit"}
+				type="button"
+				role="radio"
+				aria-checked={value === currentValue}
+				className="bm-permission-row"
+				data-bot-picker={kind}
+				data-bot-picker-value={value || "inherit"}
+				data-selected={value === currentValue ? "" : undefined}
+				disabled={busy}
+				onClick={() => choose(value)}
+			>
+				<span className="bm-permission-mark" aria-hidden />
+				<span className="bm-permission-copy">
+					<span className="bm-permission-label">{label}</span>
+					{detail ? <span className="bm-permission-detail">{detail}</span> : null}
+				</span>
+			</button>
+		);
+		return (
+			<div className="bm-page" data-bot-manage-page={kind}>
+				<label className="bm-field">
+					<span className="bm-field-label">{fieldLabel}</span>
+					<input
+						className="bm-input"
+						value={choiceQuery}
+						placeholder={t(kind === "model" ? "agents.botsModelSearch" : "agents.botsPresetSearch")}
+						onChange={event => setChoiceQuery(event.target.value)}
+					/>
+				</label>
+				<div className="bm-permission-list" role="radiogroup" aria-label={fieldLabel}>
+					{option("", inheritLabel)}
+					{rows === null ? (
+						<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
+					) : filtered.length === 0 ? (
+						<p className="bm-empty">{t(kind === "model" ? "agents.botsModelEmpty" : "agents.botsPresetEmpty")}</p>
+					) : (
+						filtered.map(row => option(row.value, row.label, row.detail))
+					)}
+				</div>
+				{choiceFailed ? <p className="bm-empty">{t("agents.botsLoadFailed")}</p> : null}
 			</div>
 		);
 	}
@@ -585,24 +845,8 @@ export function BotManagePages({
 		<div className="bm-page" data-bot-manage-page="home" data-bot-manage={bot.id}>
 			{hero ?? defaultHero}
 			<section className="bm-section">
-				{modelField ?? (
-					<div className="bm-row bm-row--static">
-						<Sparkles size={16} className="bm-row-icon" aria-hidden />
-						<span className="bm-row-label">{t("agents.botsFieldModel")}</span>
-						<span className="bm-row-value" title={model}>
-							{model}
-						</span>
-					</div>
-				)}
-				{presetField ?? (
-					<div className="bm-row bm-row--static">
-						<Sparkles size={16} className="bm-row-icon" aria-hidden />
-						<span className="bm-row-label">{t("agents.botsFieldPreset")}</span>
-						<span className="bm-row-value" title={preset}>
-							{preset}
-						</span>
-					</div>
-				)}
+				{modelField ?? catalogRow("model", model)}
+				{presetField ?? catalogRow("preset", preset)}
 				{workspaceField ?? (
 					<div className="bm-row bm-row--static" title={folder}>
 						<Folder size={16} className="bm-row-icon" aria-hidden />

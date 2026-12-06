@@ -1,3 +1,4 @@
+import { freeBotId } from "@musepi/pi-utils/bot-id";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	ArrowLeft,
@@ -630,25 +631,20 @@ export function HeaderBar({
 					}}
 					onCreateBot={name => {
 						setSheetOpen(false);
-						// The daemon's own id grammar decides the id, but a guest needs
-						// one to send, so it is slugged here from the same name the
-						// desktop would have used.
-						const id =
-							name
-								.toLowerCase()
-								.replace(/[^a-z0-9._-]+/g, "-")
-								.replace(/^[.-]+|-+$/g, "")
-								.slice(0, 40) || "bot";
-						void client
-							.rpc<{ id?: string }>("bot.upsert", { id, name })
-							.then(res => {
-								const botId = res?.id ?? id;
-								return client.rpc<{ sessionId?: string }>("bot.open", { botId });
-							})
-							.then(res => {
-								if (res?.sessionId) onSelectSession(res.sessionId);
-							})
-							.catch(() => {});
+						// `bot.upsert` replaces the whole identity, so the id is minted
+						// against the lane's existing ids: re-deriving the slug here and
+						// sending it blind would overwrite the bot that already owns it
+						// (its model, preset and folder). Same rule as the desktop lane.
+						void (async () => {
+							const list = await client.rpc<unknown>("bot.list").catch(() => null);
+							const taken = Array.isArray(list)
+								? list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "")
+								: [];
+							const id = freeBotId(name, taken);
+							const created = await client.rpc<{ id?: string }>("bot.upsert", { id, name });
+							const opened = await client.rpc<{ sessionId?: string }>("bot.open", { botId: created?.id ?? id });
+							if (opened?.sessionId) onSelectSession(opened.sessionId);
+						})().catch(() => {});
 					}}
 					onDeleteBot={botId => {
 						// The list is re-read on the next open, so the row leaves by

@@ -1,3 +1,4 @@
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
 import { play } from "cuelume";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
@@ -777,6 +778,8 @@ interface EntryRowProps {
 	results: ReadonlyMap<string, ToolResultMessage>;
 	active: ReadonlyMap<string, ActiveTool>;
 	host?: ToolRenderHost;
+	/** Open the bot a `@mention` names, where a roster exists. */
+	onOpenBot?(botName: string): void;
 	/** A room line's face, by bot id — injected by the host, like the transcript's
 	 *  own `tailAvatar`. Omitted leaves the line name-only. */
 	roomAvatar?(botId: string): ReactNode;
@@ -837,6 +840,9 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Open the full-size image preview lightbox (transcript-level state). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
+	/** Open the bot a `@mention` names. Supplied only where a roster exists (a bot
+	 *  conversation or a room); elsewhere the mention stays an inert chip. */
+	onOpenBot?(botName: string): void;
 	/** Open the full summary for a compaction entry in the host UI. */
 	onOpenCompaction?(entry: Extract<SessionEntry, { type: "compaction" }>): void;
 	/** True when THIS compaction entry's summary panel is the open, focused tab. */
@@ -1297,6 +1303,7 @@ const EntryRow = memo(function EntryRow({
 	results,
 	active,
 	host,
+	onOpenBot,
 	roomAvatar,
 	userGutter,
 	agentGutter,
@@ -1399,6 +1406,7 @@ const EntryRow = memo(function EntryRow({
 									onJumpToMessage={onJumpToMessage}
 									onPreviewImage={onPreviewImage}
 									host={host}
+									onOpenBot={onOpenBot}
 								/>
 							</Row>
 						);
@@ -1973,6 +1981,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		scrollerRef.current = sc;
 		setScrollerEl(prev => (prev === sc ? prev : sc));
 	}, []);
+
+	// Scroll-edge feather for the immersive mobile shell. The hook writes
+	// `data-top-scroll` / `data-bottom-scroll` only when the container really
+	// overflows past that edge, so a short conversation keeps clean edges and a
+	// long one dissolves into the header and the composer instead of being cut
+	// by a hard line. Desktop never reads those attributes.
+	useScrollShadow(scrollerRef);
 
 	// In-flight round boundary: entries after the last user message while the
 	// agent works. That span is never suppressed — watching the agent work IS

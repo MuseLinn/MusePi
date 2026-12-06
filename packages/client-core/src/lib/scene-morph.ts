@@ -35,6 +35,41 @@ export function sessionTitleMorphId(sessionId: string): string {
 }
 
 /**
+ * Shared-element identity for a tab destination, used by both ends of the
+ * mobile tab↔tab morph.
+ *
+ * The pair is not two elements: only one tab bar item is "active" at a time, so
+ * the SAME id is carried by whichever item is active before and after the
+ * switch. That makes the accent tint and the glyph the thing that travels,
+ * rather than the whole page cross-fading around a stationary control — which
+ * is what a person reads as "I moved to that tab".
+ */
+export function tabMorphId(tab: string): string {
+	return `tab-destination-${tab}`;
+}
+
+/**
+ * Fly an element from the rect cached for it, generalised over the key.
+ *
+ * `useMorphTarget` covers the "mounted element carries the id" case. A tab bar
+ * is the other case: the element that must travel is a single accent tile that
+ * MOVES between two fixed slots, so there is no id on the new element to hang a
+ * hook on — the caller passes the destination rect itself. Same keyframes and
+ * same motion pair, so the two paths cannot drift.
+ */
+export function flyElement(el: HTMLElement | null, origin: MorphRect | null): void {
+	if (!el || !origin || motionDisabled()) return;
+	const r = el.getBoundingClientRect();
+	const frames = sceneKeyframes(origin, { left: r.left, top: r.top, width: r.width, height: r.height });
+	if (!frames) return;
+	const motion = oneTakeMotion();
+	el.animate(
+		frames.map(transform => ({ transform, transformOrigin: "top left" })),
+		{ duration: motion.durationMs, easing: motion.easing },
+	);
+}
+
+/**
  * 高度形变时长阶梯 (§3.2): delta/6, clamped to [240, 480] — the HeightMorph
  * standard, so a full-screen collapse eases slower than a small panel.
  */

@@ -1,16 +1,22 @@
 /**
- * Reading and minting bot identities from files.
+ * Reading bot identities from files.
  *
- * This logic used to exist three times — the bot lane's panel, the first-run
- * page and the settings dialog each had their own copy of the import rule and
- * the id slug — which meant an import could be accepted by one entry point and
- * rejected by another. It lives here so the daemon-facing grammar has one
- * author, and so a field the store gains is added once.
+ * The import rule used to exist three times — the bot lane's panel, the
+ * first-run page and the settings dialog each had their own copy — which meant
+ * an import could be accepted by one entry point and rejected by another. It
+ * lives here so a field the store gains is added once.
+ *
+ * The id grammar is not desktop-only: the phone's session sheet mints ids with
+ * the same rule, so it lives in `@musepi/pi-utils/bot-id` and is re-exported
+ * here for the desktop callers that already import from this module.
  *
  * Why `lib/` and not the plugin: a host component must not reach into a plugin,
  * and the first-run page is a host component. `lib/` is the seam both sides may
  * depend on.
  */
+import { freeBotId } from "@musepi/pi-utils/bot-id";
+
+export { freeBotId };
 
 /** The fields an imported file may set. Everything else is dropped: a file is
  *  input, and an identity carries exactly what `bot.upsert` accepts. */
@@ -24,26 +30,6 @@ const IMPORTABLE: ReadonlySet<string> = new Set([
 	"pinned",
 	"hidden",
 ]);
-
-/**
- * Slug a name into a free id, suffixing until it does not collide.
- *
- * One rule for every entry point: a created bot and an imported one must land
- * on the same id grammar, or an import could mint a bot the create path would
- * have refused. The store's grammar is letters, digits, dot, dash and
- * underscore, and an id may not start with a dot.
- */
-export function freeBotId(name: string, taken: readonly string[]): string {
-	const base =
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9._-]+/g, "-")
-			.replace(/^[.-]+|-+$/g, "")
-			.slice(0, 40) || "bot";
-	let id = base;
-	for (let suffix = 2; taken.includes(id); suffix += 1) id = `${base}-${suffix}`;
-	return id;
-}
 
 /**
  * A bot identity read from a file, ready to be written.

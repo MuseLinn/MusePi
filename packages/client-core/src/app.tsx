@@ -274,6 +274,18 @@ export function App(): ReactNode {
 
 	const selectTab = useCallback(
 		(tab: MobileTab): void => {
+			// One-take tab switch: the leaving scene freezes and collapses while
+			// the incoming one plays its enter beat. Without this the switch was a
+			// bare fade-in — the outgoing screen vanished on the same frame, which
+			// on a phone reads as a page reload rather than a move. Same mechanism
+			// the workspace ↔ session switch already uses.
+			if (tab !== mobileTab) {
+				const leaving = document.querySelector<HTMLElement>(".sh-tab-scene");
+				if (leaving) {
+					cacheMorphRects(document);
+					stageLeavingScene(leaving);
+				}
+			}
 			setMobileTab(tab);
 			if (isHarmonyShell()) {
 				// Keep the native Tabs bar in sync. ArkTS marks this as
@@ -289,7 +301,7 @@ export function App(): ReactNode {
 			// screen (the same explicit leave MobileSettings offers).
 			if (tab === "connect" && clientRef.current !== null) leave();
 		},
-		[leave],
+		[leave, mobileTab],
 	);
 
 	// HarmonyOS native bar → page. The page stays the source of truth for
