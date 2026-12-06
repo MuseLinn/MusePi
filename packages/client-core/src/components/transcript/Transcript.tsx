@@ -15,7 +15,6 @@ function hapticTap(): void {
 	}
 }
 
-import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	type CSSProperties,
 	createContext,
@@ -52,11 +51,10 @@ import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
 import { roundTimerKeyByRow } from "./render-units";
 import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
-import { estimateRowHeight, type RowHeightMean, readRowHeights, writeRowHeights } from "./row-heights";
+import { type RowHeightMean, readRowHeights, writeRowHeights } from "./row-heights";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
 import {
 	anchorActionAfterContentChange,
-	createShouldAdjustForItemSizeChange,
 	initialFollowing,
 	isAtBottom,
 	reconcileFollowingForContentAnchor,
@@ -67,16 +65,8 @@ import {
 	timelineKeyboardScrollIntent,
 	timelineTouchScrollIntent,
 	timelineWheelScrollIntent,
-	VIEWPORT_COVERAGE_TICK_MS,
-	VIEWPORT_COVERAGE_YIELD_MS,
-	viewportUncovered,
 } from "./scroll-anchor";
-import {
-	pickStickyUserEntry,
-	type StickyUserCandidate,
-	StickyUserMessage,
-	visibleEntryRange,
-} from "./sticky-user-message";
+import { pickStickyUserEntry, type StickyUserCandidate, StickyUserMessage } from "./sticky-user-message";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
 import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
@@ -99,6 +89,15 @@ import {
 	UserMsgContent,
 } from "./transcript-content";
 import { TRANSCRIPT_PREFS_CHANGED_EVENT } from "./transcript-prefs.js";
+import {
+	resolveTranscriptWindow,
+	TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS,
+	type TranscriptWindowBounds,
+	tailWindowStart,
+	windowAround,
+	windowEarlier,
+	windowLater,
+} from "./transcript-window";
 import { createTurnDeriveCache, deriveTurns } from "./turn-derive.js";
 import { collectTurnFiles, type TurnFileChange } from "./turn-files.js";
 import { collectTurnPresented, mergePresentedFiles, presentedEntryFiles } from "./turn-presented.js";
@@ -1812,7 +1811,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			sizeAdjustSuppressUntilRef.current,
 			Date.now() + FOLD_TRANSITION_MS,
 		);
-		window.setTimeout(() => virtualizerMeasureRef.current?.(), FOLD_TRANSITION_MS + 40);
+		// No re-measure to schedule: rows keep their natural height under the window,
+		// so a fold that changes a row's height only moves the rows below it, and the
+		// scroll-anchor hold (below) is what keeps the reading position.
 	}, []);
 	/** The hold currently owning the viewport: one per transcript, whichever
 	 *  disclosure started last. A second toggle releases the first rather than
@@ -2405,188 +2406,93 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	 *  real transcript, and every row whose guess is replaced shifts the content
 	 *  below it. */
 	const rowMeanRef = useRef<RowHeightMean>(readRowHeights(sessionKey ?? ""));
-	const virtualizerMeasureRef = useRef<(() => void) | null>(null);
-	/** Latest virtualizer instance for callbacks that must not re-subscribe (the
-	 *  coverage watchdog reads live geometry from it between renders). */
-	const virtualizerRef = useRef<ReturnType<typeof useVirtualizer<HTMLElement, Element>> | null>(null);
-	const virtualizer = useVirtualizer({
-		count: renderRows.length,
-		getScrollElement: () => scrollerEl,
-		getItemKey: (index: number) => renderRows[index]?.key ?? index,
-		estimateSize: (index: number) => {
-			const row = renderRows[index];
-			if (row === undefined) return 0;
-			// Synthetic rows have no `SessionEntry` to estimate from. Measured: the
-			// 活动 header is 33px and a run summary 32px (one 12px line in a 3px
-			// padded row). A guess that differs from the real height makes the
-			// virtualizer re-measure the row while the reader is clicking it, which
-			// shifts everything below by the difference.
-			if (row.kind === "fold") return 33;
-			if (row.kind === "run") return 32;
-			if (collapsedSpanSet.has(row.entryIdx)) return 2;
-			if (folding && row.entryIdx < firstCompactionIdx) return 0;
-			// A row we have measured before is priced by its REAL height (warm
-			// revisit), then the running mean, then the per-kind cold guess. The
-			// discovery order matters: an average cannot describe a transcript whose
-			// rows vary 10x, which is the case here.
-			//
-			// `row.key` carries the disclosure STATE for the two synthetic kinds
-			// (`fold:<i>:open|closed`, `run:<id>:open|closed`), because the same fold
-			// is 33px closed and hundreds open — one key for both would serve the
-			// collapsed height to the expanded row and vice versa.
-			const known = rowMeanRef.current.get(String(row.key));
-			if (known !== undefined) return known;
-			const entry = entries[row.entryIdx];
-			const kind = entry?.type === "message" ? entry.message.role : (entry?.type ?? "unknown");
-			return estimateRowHeight(kind, estimateEntryHeight(entry), rowMeanRef.current);
-		},
-		// Distance-based overscan (参考实现 uses a pixel budget, not a row
-		// count): a fixed 8 rows is 264px over summary lines and 1600px over
-		// long replies. Convert a ~1×viewport budget through the running mean,
-		// capped so a tiny mean cannot mount dozens of rows per side (virt-cost
-		// showed uncapped 1.5×viewport raising median frame from 17ms to 23ms).
-		overscan: Math.min(
-			12,
-			Math.max(
-				6,
-				Math.ceil(Math.max(280, scrollerEl?.clientHeight ?? 600) / Math.max(48, rowMeanRef.current.average(80))),
-			),
-		),
-	});
-	virtualizerRef.current = virtualizer;
-	// Measure-drift compensation, conditionally gated (scroll-anchor.ts): a fold or a
-	// measurement correction animating ENTIRELY above the viewport writes its
-	// height delta back into scrollTop every frame, so the reading position
-	// stays anchored instead of being pushed away by the shrinking content
-	// (the collapsed-state upscroll jitter). Gate conditions, evaluated per
-	// measurement frame: following → the bottom pin owns the tail; prepend
-	// restore window → the caller's key-based anchor restore owns anchoring;
-	// partially-visible items are never compensated (the user is looking at
-	// them).
-	// Latest measure handle for the fold-transition settle (assigned during
-	// render on purpose: a ref callback here would re-subscribe the virtualizer).
-	virtualizerMeasureRef.current = () => virtualizer.measure();
-	virtualizer.shouldAdjustScrollPositionOnItemSizeChange = createShouldAdjustForItemSizeChange({
-		isFollowing: () => followingRef.current,
-		isSuppressed: () =>
-			// A hold owns the viewport for the whole disclosure: a compensation
-			// write on top of its corrections would shift the clicked line.
-			holdActiveRef.current || Date.now() < sizeAdjustSuppressUntilRef.current,
-		getScrollTop: () => scrollerRef.current?.scrollTop ?? 0,
-	});
-	// First measurement must land inside the mount commit, not in the next
-	// frame's ResizeObserver batch: while the user is scrolling, the stock
-	// measureElement gate defers the first measure of a freshly mounted row
-	// (isScrolling && !scrollState). The row then commits with its real
-	// height while the top spacer only releases the estimate, so the document
-	// shifts by Δ (real − estimate) under a fixed scrollTop and paints one
-	// displaced frame — for a long advisor card straddling the landing point
-	// that Δ is 1460px. The RO batch then applies the scrollTop compensation
-	// and snaps it back: the user-visible jitter. resizeItem here runs inside
-	// the commit (pre-paint), so the Δ displacement and its compensation land
-	// in the same frame and cancel. Only on cache miss (first measure): when
-	// !isScrolling the stock ref already measured and the cache hit skips;
-	// smooth-scroll runs keep their stock gate (streaming/fold animation).
-	const measureVirtualRow = useCallback(
-		(el: HTMLDivElement | null) => {
-			virtualizer.measureElement(el);
-			if (el === null) return;
-			const index = virtualizer.indexFromElement(el);
-			if (index < 0) return;
-			const key = virtualizer.options.getItemKey(index);
-			// Feed the mean from REAL measurements only: this is the value that
-			// prices every row the reader has not reached yet.
-			{
-				const row = renderRows[index];
-				const entry = row?.kind === "entry" ? entries[row.entryIdx] : undefined;
-				const kind =
-					row?.kind === "fold"
-						? "fold"
-						: row?.kind === "run"
-							? "run"
-							: entry?.type === "message"
-								? entry.message.role
-								: (entry?.type ?? "unknown");
-				rowMeanRef.current.set(String(key), el.offsetHeight, kind);
-			}
-			if (virtualizer.itemSizeCache.has(key)) return;
-			virtualizer.resizeItem(index, el.offsetHeight);
-		},
-		[virtualizer, renderRows, entries],
-	);
-	const virtualItems = virtualizer.getVirtualItems();
-	// Test/SSR fallback: without a measurable scroller (happy-dom, SSR) the
-	// virtualizer's window is empty — render the full list so row-level tests
-	// and first-paint SSR keep working. Browsers always have a sized scroller
-	// here (the ref callback resolves before paint).
-	const virtualEnabled = (scrollerEl?.clientHeight ?? 0) > 0;
-	const firstVirtualItem = virtualItems[0];
-	const lastVirtualItem = virtualItems.at(-1);
-	const topSpacerHeight = virtualEnabled ? (firstVirtualItem?.start ?? 0) : 0;
-	const bottomSpacerHeight =
-		virtualEnabled && lastVirtualItem ? Math.max(0, virtualizer.getTotalSize() - lastVirtualItem.end) : 0;
-	// Viewport-coverage watchdog (scroll-anchor.ts `viewportUncovered`; the
-	// backstop for "3+ seconds of bare spacer mid-stream").
-	// Every self-motion source is supposed to leave the viewport inside the
-	// mounted window; a displacement with NO follow-up event — the reader sits
-	// still, nothing scrolls, no row resizes — otherwise leaves bare spacer on
-	// screen until something unrelated happens to run.
-	const lastRecomputeAtRef = useRef(0);
-	lastRecomputeAtRef.current = performance.now();
+	/**
+	 * How many of `renderRows` are mounted, as a sliding index window.
+	 *
+	 * This replaced row virtualization. Virtualization measured every row and
+	 * mounted only those intersecting the viewport, which on this transcript swapped
+	 * ~5 rows per frame while scrolling — new rows entered the screen before they
+	 * were mounted, so the reader saw bare background until the next frame. Rows here
+	 * vary about 10x in height (a 33px status against a 1600px advisor card), so no
+	 * row-count overscan can be right for both ends.
+	 *
+	 * A window has neither problem: rows keep their natural height, nothing is
+	 * measured, and the window slides ahead of the reader so the rows they are about
+	 * to reach are already mounted.
+	 */
+	const [windowBounds, setWindowBounds] = useState<TranscriptWindowBounds>(() => ({
+		start: tailWindowStart(renderRows.length),
+		end: null,
+	}));
+
+	// The window over `renderRows`: which slice is mounted.
+	//
+	// No spacers. A spacer has to be given a height, and the only height available
+	// before a row is mounted is an estimate — but rows here vary about 10x (a 33px
+	// status against a 1600px advisor card), so the estimate is wrong by hundreds of
+	// pixels and the scroll position lands inside the spacer: bare background until
+	// the next step. Rendering the window's rows without a spacer keeps every pixel
+	// accounted for by a real row; the only cost is that the scrollbar describes the
+	// window rather than the whole history, which is honest — the history beyond it is
+	// not mounted.
+	const windowed = resolveTranscriptWindow(renderRows, windowBounds);
+	const windowRows = windowed.visible;
+	// Slide the window a step before the reader reaches its edge.
+	//
+	// This is the whole reason the window is invisible: the next step is taken while
+	// the edge is still a viewport and a half away, so the rows are mounted long
+	// before they can be seen. Steps are TRANSCRIPT_WINDOW_STEP rows, small enough
+	// that mounting them does not cost a long frame.
 	useEffect(() => {
 		const scroller = scrollerEl;
 		if (scroller === null) return;
-		const id = window.setInterval(() => {
-			// An event-driven path ran recently: its pricing may legitimately trail
-			// the DOM mid-stream, so stand down (see VIEWPORT_COVERAGE_YIELD_MS).
-			if (performance.now() - lastRecomputeAtRef.current < VIEWPORT_COVERAGE_YIELD_MS) return;
-			const count = renderRows.length;
-			if (count <= 0) return;
-			const items = virtualizerRef.current?.getVirtualItems() ?? [];
-			if (items.length === 0) return;
-			const start = items[0]?.index ?? 0;
-			const end = (items.at(-1)?.index ?? 0) + 1;
-			const uncovered = viewportUncovered({
-				viewTop: scroller.scrollTop,
-				viewportHeight: scroller.clientHeight,
-				start,
-				end,
-				count,
-				offsetOf: (index: number) => virtualizerRef.current?.measurementsCache[index]?.start ?? 0,
-				heightOf: (index: number) => virtualizerRef.current?.measurementsCache[index]?.size ?? 0,
-			});
-			if (!uncovered) return;
-			// Recovery is stick-aware. Following the tail: the window is tail-
-			// anchored, so remounting at a displaced position would endorse a place
-			// the reader never chose — re-pin instead. Reading history: the reader
-			// owns the position; re-cover it where it lies.
-			if (followingRef.current) {
-				const sc = scrollerRef.current;
-				if (sc !== null) {
-					programmaticScrollRef.current = true;
-					sc.scrollTop = sc.scrollHeight;
-					lastObservedScrollTopRef.current = sc.scrollTop;
-				}
+		const step = (): void => {
+			const top = scroller.scrollTop;
+			const height = scroller.clientHeight;
+			const ahead = Math.max(240, height * TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS);
+			// Near the top edge: bring older rows in.
+			if (top < ahead && windowed.startIndex > 0) {
+				setWindowBounds(current => windowEarlier(current, renderRows.length));
 				return;
 			}
-			virtualizerRef.current?.measure();
-		}, VIEWPORT_COVERAGE_TICK_MS);
-		return () => window.clearInterval(id);
-	}, [scrollerEl, renderRows.length]);
+			// Near the bottom edge: bring newer rows in. At the live tail the window
+			// follows the newest rows, so there is nothing to do.
+			const remaining = scroller.scrollHeight - (top + height);
+			if (windowed.endIndex < renderRows.length && remaining < ahead) {
+				setWindowBounds(current => windowLater(current, renderRows.length));
+			}
+		};
+		// Synchronously on the scroll event, not on a later frame: a step taken in the
+		// next frame is a frame in which the viewport can already sit past the window's
+		// edge, and that frame paints bare background. Measured: deferring the step to
+		// rAF left 23 uncovered frames across one screen of scrolling.
+		scroller.addEventListener("scroll", step, { passive: true });
+		step();
+		return () => scroller.removeEventListener("scroll", step);
+	}, [scrollerEl, windowed.startIndex, windowed.endIndex, renderRows.length]);
+	const topSpacerHeight = 0;
+	const bottomSpacerHeight = 0;
 	// Sticky current-turn prompt: the round's user message pinned to the
 	// transcript top once its own row scrolls out while the round still fills
-	// the viewport. Judged from the mounted window (overscan included) against
-	// the scroller's live geometry — the virtualizer re-renders on every scroll
-	// step, so this memo tracks scrolling without its own scroll listener.
+	// the viewport. Judged from the mounted rows against the scroller's live
+	// geometry.
 	const stickyUser = useMemo(() => {
 		if (!stickyUserPrompt) return null;
-		if (!virtualEnabled || scrollerEl === null) return null;
-		const listRange = visibleEntryRange(virtualItems, scrollerEl.scrollTop, scrollerEl.clientHeight);
-		if (listRange === null) return null;
+		const scroller = scrollerEl;
+		if (scroller === null) return null;
+		// With a window there is no per-row geometry table to read: the mounted rows
+		// ARE the DOM, so the visible span is measured from their offsets. A row
+		// outside the window is not visible by definition, which is exactly what this
+		// memo asks.
+		const top = scroller.scrollTop;
+		const bottom = top + scroller.clientHeight;
 		let firstEntry: number | undefined;
 		let lastEntry: number | undefined;
-		for (let pos = Math.floor(listRange.first); pos <= Math.floor(listRange.last); pos++) {
-			const row = renderRows[pos];
+		for (const el of scroller.querySelectorAll<HTMLElement>("[data-row-index]")) {
+			const index = Number(el.dataset.rowIndex);
+			if (!Number.isFinite(index)) continue;
+			if (el.offsetTop + el.offsetHeight < top || el.offsetTop > bottom) continue;
+			const row = renderRows[index];
 			if (row?.kind !== "entry") continue;
 			if (firstEntry === undefined || row.entryIdx < firstEntry) firstEntry = row.entryIdx;
 			if (lastEntry === undefined || row.entryIdx > lastEntry) lastEntry = row.entryIdx;
@@ -2598,7 +2504,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// sense — pinning it would offer a jump into hidden content.
 		if (candidate !== null && folding && candidate.index < firstCompactionIdx) return null;
 		return candidate;
-	}, [entries, firstCompactionIdx, folding, renderRows, stickyUserPrompt, virtualEnabled, scrollerEl, virtualItems]);
+	}, [entries, firstCompactionIdx, folding, renderRows, stickyUserPrompt, scrollerEl, windowRows]);
 
 	// Top sentinel (M1.11): entering the pane pages the next older chunk from
 	// session.history (daemon tail is 200; pages are 500 entries).
@@ -2646,12 +2552,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			pendingJumpRef.current = null;
 			return;
 		}
-		// Wait until the target row is actually mounted (it mounts with the
-		// next virtual window after scrollToIndex).
-		if (!virtualItems.some(vi => vi.index === pos)) return;
+		// Wait until the target row is actually mounted: the window moves in the
+		// jump, and the flash must not run against a row that is not on screen yet.
+		if (pos < windowed.startIndex || pos >= windowed.endIndex) return;
 		pendingJumpRef.current = null;
 		jumpFlashRow(rootRef.current, pending.entryId);
-	}, [virtualItems, entries, rowPosForEntry]);
+	}, [windowed.startIndex, windowed.endIndex, entries, rowPosForEntry]);
 	useEffect(() => {
 		if (!jumpRequest || jumpRequest.nonce === lastJumpNonceRef.current) return;
 		lastJumpNonceRef.current = jumpRequest.nonce;
@@ -2659,8 +2565,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		if (idx < 0) return;
 		if (folding && idx < firstCompactionIdx) setCompactedOpen(true);
 		pendingJumpRef.current = { entryId: jumpRequest.entryId, nonce: jumpRequest.nonce };
-		virtualizer.scrollToIndex(idx, { align: "center" });
-	}, [jumpRequest, entries, folding, firstCompactionIdx, virtualizer]);
+		const pos = rowPosForEntry(idx);
+		if (pos !== undefined) scrollToRowRef.current?.(pos, "center");
+	}, [jumpRequest, entries, folding, firstCompactionIdx, rowPosForEntry]);
 
 	// Sticky-prompt click: same jump machinery as an external jump request, but
 	// landing the prompt at the top (align start + the flash's top inset) reads
@@ -2674,9 +2581,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			setFollowing(false);
 			scrollIntentRef.current = undefined;
 			pendingJumpRef.current = { entryId: candidate.entry.id, nonce: 0 };
-			virtualizer.scrollToIndex(idx, { align: "start" });
+			const pos = rowPosForEntry(idx);
+			if (pos !== undefined) scrollToRowRef.current?.(pos, "start");
 		},
-		[entries, setFollowing, virtualizer],
+		[entries, setFollowing, rowPosForEntry],
 	);
 
 	// Key-based prepend anchoring (see anchorCtlRef prop): capture = first
@@ -2685,14 +2593,54 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// frame. The anchor row was mounted at capture time, so its measurement
 	// survives the prepend (cache is keyed by entry id) and the restore
 	// lands accurately — no scrollHeight arithmetic anywhere.
+	// Scroll the row at `index` into view, and move the window to hold it.
+	//
+	// The window has to come first: a row outside the window is not mounted, so
+	// scrolling to it before widening the window lands on the spacer and the jump
+	// is lost. The scroll then writes the mounted row's offset in a layout effect,
+	// because the row's position only exists after the window commit.
+	const scrollRowIntoView = useCallback(
+		(index: number, align: "center" | "start"): void => {
+			const total = renderRows.length;
+			if (index < 0 || index >= total) return;
+			setWindowBounds(windowAround(index, total));
+			requestAnimationFrame(() => {
+				const scroller = scrollerRef.current;
+				if (!scroller) return;
+				const el = scroller.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
+				if (!el) return;
+				programmaticScrollRef.current = true;
+				const top = el.offsetTop - (align === "center" ? (scroller.clientHeight - el.offsetHeight) / 2 : 0);
+				scroller.scrollTop = Math.max(0, top);
+				lastObservedScrollTopRef.current = scroller.scrollTop;
+			});
+		},
+		[renderRows.length],
+	);
+	// Jump points are declared before this callback in source order (the pending-jump
+	// effect and the sticky-prompt handler), so they reach it through a ref rather
+	// than forcing a declaration reorder that would be invisible at the call site.
+	const scrollToRowRef = useRef<((index: number, align: "center" | "start") => void) | null>(null);
+	scrollToRowRef.current = scrollRowIntoView;
 	const anchorCtl = useMemo<TranscriptAnchorCtl>(
 		() => ({
 			capture: () => {
 				const scroller = scrollerRef.current;
 				if (!scroller) return null;
-				const first = virtualItems.find(vi => vi.end > scroller.scrollTop);
-				if (!first) return null;
-				return { key: String(first.key), offset: first.start - scroller.scrollTop };
+				// The first mounted row whose bottom edge is below the viewport top:
+				// with a window, iteration is over the DOM, which IS the mounted set.
+				const top = scroller.scrollTop;
+				let best: { key: string; offset: number; order: number } | null = null;
+				for (const el of scroller.querySelectorAll<HTMLElement>("[data-row-index]")) {
+					const index = Number(el.dataset.rowIndex);
+					const key = el.dataset.entryKey;
+					if (!Number.isFinite(index) || key === undefined) continue;
+					if (el.offsetTop + el.offsetHeight <= top) continue;
+					if (best === null || index < best.order) {
+						best = { key, offset: el.offsetTop - top, order: index };
+					}
+				}
+				return best === null ? null : { key: best.key, offset: best.offset };
 			},
 			restore: anchor => {
 				const scroller = scrollerRef.current;
@@ -2703,7 +2651,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const pos = renderRows.findIndex(row => row.kind === "entry" && row.key === anchor.key);
 				if (pos < 0) return;
 				programmaticScrollRef.current = true;
-				virtualizer.scrollToIndex(pos, { align: "start" });
+				scrollRowIntoView(pos, "start");
 				// scrollToIndex lands the row top at the viewport top; shift by
 				// the captured offset so it returns to exactly its prior spot.
 				requestAnimationFrame(() => {
@@ -2713,7 +2661,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				});
 			},
 		}),
-		[virtualItems, renderRows, virtualizer],
+		[renderRows, scrollRowIntoView],
 	);
 	useEffect(() => {
 		if (anchorCtlRef) anchorCtlRef.current = anchorCtl;
@@ -3437,41 +3385,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					aria-hidden="true"
 				/>
 			)}
-			{virtualEnabled
-				? virtualItems.map(vi => {
-						const row = renderRows[vi.index];
-						if (row === undefined) return null;
-						return (
-							<div
-								key={row.key}
-								ref={measureVirtualRow}
-								data-index={vi.index}
-								data-entry-key={row.key}
-								data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
-								data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
-								className="tr-vrow"
-								aria-hidden={
-									row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined
-								}
-							>
-								{renderRow(row)}
-							</div>
-						);
-					})
-				: renderRows.map(row => (
-						<div
-							key={row.key}
-							data-entry-key={row.key}
-							data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
-							data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
-							className="tr-vrow"
-							aria-hidden={
-								row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined
-							}
-						>
-							{renderRow(row)}
-						</div>
-					))}
+			{windowRows.map((row, offset) => (
+				<div
+					key={row.key}
+					data-row-index={windowed.startIndex + offset}
+					data-entry-key={row.key}
+					data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
+					data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
+					className="tr-vrow"
+					aria-hidden={row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined}
+				>
+					{renderRow(row)}
+				</div>
+			))}
 			{bottomSpacerHeight > 0 && (
 				<div
 					className="tr-virtual-spacer tr-virtual-spacer--bottom"
