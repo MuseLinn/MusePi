@@ -43,3 +43,19 @@ export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Pro
 export async function hideBot(rpc: BotRpc, botId: string, hidden: boolean): Promise<void> {
 	await writeBotFlags(rpc, botId, { hidden });
 }
+
+/**
+ * Retire a bot without deleting it.
+ *
+ * Hidden and archived both leave the plain list, but they answer different
+ * questions. Hidden says "not now, keep it handy"; archived says "this role is
+ * finished". The record survives either way — that is the whole point of having
+ * the state, since `bot.delete` takes the conversations with it.
+ *
+ * Its own route (`bot.archive`) rather than a fourth field of `bot.flags`:
+ * `flags` writes booleans and this writes a timestamp, and the daemon refuses to
+ * archive the main bot, which is a rule about this mark alone.
+ */
+export async function archiveBot(rpc: BotRpc, botId: string, archived: boolean): Promise<void> {
+	await rpc.request("bot.archive", { id: botId, archived });
+}

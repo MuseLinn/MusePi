@@ -1094,14 +1094,86 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	align-items: flex-start;
 }
 
+/* Name + role label on ONE line. The row's second line already carries what the
+ * bot last did, so the title rides beside the name instead of taking a third
+ * line — three stacked lines in a 40px row reads as a card, not a list row. */
 .gui-bot-row-name {
+	display: flex;
 	max-width: 100%;
-	overflow: hidden;
+	align-items: baseline;
+	gap: 6px;
 	font-size: var(--ui-font-size-sm);
 	font-weight: 500;
 	line-height: 18px;
+}
+
+/* The name owns the line: it may shrink (a very long name still ellipsizes)
+ * but it starts from its full width, and the label below yields to it. */
+.gui-bot-row-name-text {
+	overflow: hidden;
+	flex: 0 1 auto;
+	min-width: 2.5em;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The role label is a quiet inline tag, not a chip with a fill: it qualifies the
+ * name, and a bordered pill beside every name would make the list read as a wall
+ * of badges. Muted ink and a hairline separator carry it. */
+/* The name is the label; the title qualifies it. So the name starts from its
+ * own width and the title yields to it — first by shrinking, and finally by
+ * vanishing. The ceiling is what makes that ordering real: with only
+ * `flex: 0 1 auto` both items shrank proportionally, so a 178px label left a
+ * two-character name 19px and read as "鲸娘 · 主…". */
+/* The name is the label; the title qualifies it. So the name starts from its
+ * own width and the title yields to it — first by shrinking, and finally by
+ * vanishing entirely. The ceiling is what makes that ordering real: with only
+ * `flex: 0 1 auto` both items shrank proportionally, so a 178px label left a
+ * two-character name 19px and read as "鲸娘 · 主…". */
+.gui-bot-row-title {
+	overflow: hidden;
+	flex: 0 1 auto;
+	/* Never more than a third of the line: the name has to stay the label. */
+	max-width: 33%;
+	/* Three characters plus the separator is the smallest USEFUL label. Below
+	 * that the ellipsis would be most of the label ("鲸娘 · …"), which reads as a
+	 * rendering fault rather than a shortened word — so the item shrinks to zero
+	 * instead and the name takes the line. 3.6em is not arbitrary: at 3.4em the
+	 * box came out 1px short of "· 主理人" and ellipsized it. */
+	min-width: 3.6em;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 400;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The separator belongs to the label, so it cannot survive on its own. */
+.gui-bot-row-title::before {
+	content: "· ";
+	color: var(--color-text-faint);
+}
+
+/* Archived is a state, not an error: muted ink, no alarm colour. It sits last so
+ * the name still reads first, and it never truncates — a clipped "已归档" would
+ * be worse than none. */
+.gui-bot-row-archived {
+	flex-shrink: 0;
+	padding: 0 6px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-full);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-weight: 400;
+	line-height: 15px;
+	white-space: nowrap;
+}
+
+/* An archived row is still a real row: it keeps its face and its name at full
+ * strength and only its trailing detail recedes, because fading the whole row
+ * would say "disabled" about something that is merely retired. */
+.gui-bot-row[data-archived="true"] .gui-bot-row-activity {
+	color: var(--color-text-faint);
 }
 
 /* The preview is supporting text, so it takes the muted ink rather than a
