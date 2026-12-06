@@ -39,8 +39,6 @@ function conversation(rounds: number): SessionEntry[] {
 			message: {
 				role: "assistant",
 				content: [{ type: "text", text: `回复 ${r}：${"内容。".repeat(6)}` }],
-				api: "openai-responses",
-				provider: "openai",
 				model: "test",
 				usage: usage(),
 				stopReason: "stop",

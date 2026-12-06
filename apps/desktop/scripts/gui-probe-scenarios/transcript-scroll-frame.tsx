@@ -53,8 +53,6 @@ function mixedSession(rounds: number): SessionEntry[] {
 									: `较长的回复 ${r}：${"这一行用来撑高行高，模拟真实会话里的长回答。".repeat(8)}`,
 						},
 					],
-					api: "openai-responses",
-					provider: "openai",
 					model: "test",
 					usage: usage(),
 					stopReason: "stop",
@@ -68,7 +66,7 @@ function mixedSession(rounds: number): SessionEntry[] {
 
 const scenarios = {
 	"transcript-scroll-frame": {
-		capture: "body",
+		capture: ".gui-transcript",
 		async render(root: HTMLElement) {
 			const { Transcript } = await import("@musepi/client-core/src/components/transcript/Transcript");
 			const entries = mixedSession(140);

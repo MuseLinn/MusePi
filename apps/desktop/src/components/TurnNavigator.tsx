@@ -128,17 +128,15 @@ function reducedMotion(): boolean {
 /**
  * Which turn is under the reading line, computed WITHOUT the DOM.
  *
- * The transcript is virtualized, so the row that starts a turn is frequently
- * unmounted — and once rows can be placeholders, no marker node exists at all.
- * Answering "which turn am I reading" from `querySelectorAll` then describes
- * whichever rows happened to be mounted, which is exactly how the highlight
- * drifted on a short upscroll.
+ * Written when the transcript was virtualized: the row that starts a turn was
+ * frequently unmounted, so `querySelectorAll` described whichever rows happened to
+ * be mounted and the highlight drifted on a short upscroll.
  *
- * The turn index carries each turn's absolute entry offset (`startIdx`), and
- * the documented row estimate is proportional to it, so the scroll fraction
- * maps onto the entry range directly. This is a coarse answer by design: it is
- * only consulted when the DOM cannot answer, and it never moves the highlight
- * BACKWARD past a mounted marker that already spoke.
+ * The transcript now mounts a contiguous window, so the DOM is the better authority
+ * wherever a marker was seen — this is the fallback for when none was. The turn
+ * index carries each turn's absolute entry offset (`startIdx`), and the scroll
+ * fraction maps onto that range, which holds while the document height and the turn
+ * span agree.
  */
 function activeTurnByOffset(root: HTMLElement, turns: readonly TurnIndexItem[], count: number): number | null {
 	if (turns.length === 0 || count <= 0) return null;
@@ -271,18 +269,22 @@ export function TurnNavigator({
 				sawMarker = true;
 			}
 		}
-		// The transcript is virtualized, so the marker under the reading line is
-		// often NOT MOUNTED — and a placeholder-rendered transcript has no marker
-		// node at all. Answering from the DOM alone then describes whichever rows
-		// happened to be mounted, which is how the highlight drifted. The turn
-		// index carries absolute entry offsets, so the reading position can be
-		// mapped without any DOM at all.
+		// The transcript mounts a window of rows, so the marker under the reading line
+		// is usually mounted and the DOM answers. The offset map below exists for the
+		// case it does not: it was written when the transcript was virtualized (the
+		// row starting a turn was frequently unmounted, and once rows could be
+		// placeholders no marker node existed at all). Under a window the mounted set
+		// is contiguous, so this is now a narrow fallback rather than the main path —
+		// and because it maps a scroll FRACTION onto the turn list, it is only right
+		// while the document height and the turn span agree, which is why the DOM is
+		// preferred whenever a marker was seen.
 		if (!sawMarker) {
-			// No mounted marker at all (virtualized / placeholder window): the
-			// offset map is the only authority, not "latest unless smaller".
+			// No mounted marker at all: the offset map is the only authority left.
 			const byOffset = activeTurnByOffset(root, turnsData?.turns ?? [], turns.length);
 			if (byOffset !== null) index = byOffset;
 		} else if (index === turns.length - 1) {
+			// The last marker sits above the reading line but the reader may still be
+			// between turns; the offset estimate can place them earlier.
 			const byOffset = activeTurnByOffset(root, turnsData?.turns ?? [], turns.length);
 			if (byOffset !== null && byOffset < index) index = byOffset;
 		}
