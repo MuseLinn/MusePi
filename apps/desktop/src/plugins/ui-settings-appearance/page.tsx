@@ -98,12 +98,6 @@ import { PET_CHANGED_EVENT } from "../../lib/companion-events";
 import { applyGlassMaterial } from "../../lib/glass";
 import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
-import {
-	type SeasonalMode,
-	useSeasonalTouches,
-	writeSeasonalEnabled,
-	writeSeasonalMode,
-} from "../../lib/seasonal-touches";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
 import { useFloatingMenu } from "../../lib/use-floating-menu";
@@ -136,14 +130,6 @@ const MOTION_SEGMENTS: SegmentedOption<"full" | "reduced" | "off">[] = [
 	{ value: "full", label: t("settings.full") },
 	{ value: "reduced", label: t("settings.reduced") },
 	{ value: "off", label: t("settings.off") },
-];
-
-const SEASONAL_MODE_SEGMENTS: SegmentedOption<SeasonalMode>[] = [
-	{ value: "auto", label: t("general.auto") },
-	{ value: "spring", label: t("settings.seasonSpring") },
-	{ value: "summer", label: t("settings.seasonSummer") },
-	{ value: "autumn", label: t("settings.seasonAutumn") },
-	{ value: "winter", label: t("settings.seasonWinter") },
 ];
 
 /** Separate light/dark presets vs one unified preset — Segmented keys on a
@@ -275,7 +261,6 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	// the host plumbing callbacks into this page.
 	const showAvatars = useAvatarPreference();
 	const brandIconStyle = useBrandIconStyle();
-	const seasonal = useSeasonalTouches();
 	// Picking the already-active theme (theme.ts setThemePreference) emits
 	// musepi-theme-toggle-shake — jiggle the active segmented button instead
 	// of running another overlay. The class is removed on animationend (no
@@ -732,44 +717,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						<span className="gui-toggle-knob" />
 					</button>
 				</div>
-				<SlotComponentHost
-					rpc={rpc ?? null}
-					slot="settings.item.appearance.seasonal"
-					fallback={
-						<>
-							<div className="gui-settings-row">
-								<div className="flex-1">
-									<div className="gui-settings-row-label">{t("settings.seasonalTouches")}</div>
-									<div className="gui-settings-row-desc">{t("settings.seasonalTouchesDesc")}</div>
-								</div>
-								<button
-									type="button"
-									role="switch"
-									aria-checked={seasonal.enabled}
-									className={`gui-toggle${seasonal.enabled ? " gui-toggle--on" : ""}`}
-									onClick={() => writeSeasonalEnabled(!seasonal.enabled)}
-									aria-label={t("settings.seasonalTouches")}
-								>
-									<span className="gui-toggle-knob" />
-								</button>
-							</div>
-							<Reveal open={seasonal.enabled}>
-								<div className="gui-settings-field">
-									<div className="gui-settings-field-label">{t("settings.seasonalMode")}</div>
-									<div className="gui-settings-field-hint">{t("settings.seasonalModeDesc")}</div>
-									<div className="gui-settings-field-control">
-										<Segmented
-											ariaLabel={t("settings.seasonalMode")}
-											value={seasonal.mode}
-											options={SEASONAL_MODE_SEGMENTS}
-											onChange={writeSeasonalMode}
-										/>
-									</div>
-								</div>
-							</Reveal>
-						</>
-					}
-				/>
+				<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 			</div>
 
 			{/* ── Agent 头像 — the conversation avatar's animation style. The

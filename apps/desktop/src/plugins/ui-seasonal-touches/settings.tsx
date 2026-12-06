@@ -16,6 +16,17 @@ const SEASONAL_MODE_SEGMENTS: SegmentedOption<SeasonalMode>[] = [
 	{ value: "winter", label: t("settings.seasonWinter") },
 ];
 
+/**
+ * The `settings.item.appearance.seasonal` seat occupant: one enable switch plus,
+ * while enabled, the season picker.
+ *
+ * This is the ONLY implementation of the row. The appearance page renders the
+ * slot without a fallback, because in this architecture the default UI is itself
+ * a plugin — a hardcoded copy beside it would be a second implementation of one
+ * setting, free to drift. `SlotComponentHost` therefore draws nothing when no
+ * contribution exists, which is the correct empty state: the row belongs to the
+ * plugin that owns the seasonal skin.
+ */
 export default function SeasonalTouchesSettings(): ReactNode {
 	const seasonal = useSeasonalTouches();
 	return (
