@@ -220,33 +220,9 @@ lang: zh-CN
 2. 进场动画走两阶段(`useTwoPhaseEnter` 或 `opacity:0` + 下一帧 `--entered`),防 Chromium 跳过 backdrop 采样。
 3. 尊重 `gui-motion-off`(禁用态直显,不播动画)。
 4. 复用 `gui-menu-in/out` / `gui-fade-in/out` keyframes 或同参数自建(命名 `gui-<name>-in/out`)。
-## 弹窗、键盘与 rail 交互
+## 拖拽排序与 rail 交互
 
-### 弹窗动画与键盘优先级
-
-- **DialogFrame 契约**:宿主**无条件渲染** + `open` 驱动(`{x && <DialogFrame/>}` 条件挂载会丢退出动画——180ms closing 相位);prompt/confirm(`lib/prompt-dialog.tsx`)同款两阶段 enter + closing,`finish()` 延迟到退出动画完成后才 resolve promise。
-- **模态持有键盘**:DialogFrame 打开时在 `document` **capture 阶段**监听 Esc → onClose(赢过背后 handler,composer 不再吞 Enter 发消息),焦点移入弹窗第一个可聚焦元素、关闭后恢复;confirm 框 Enter = 确认(焦点落在确认按钮);引导面板 Enter = 下一步(输入框聚焦时保留输入框自己的 Enter)、Esc = 上一步/第一步关闭,面板打开即聚焦;公告面板 Esc = 关闭。
-- **紧凑弹窗**:小内容确认框用 `gui-dialog--confirm`(auto 尺寸 + max-width 380 + 22×24 padding)——基类 `.gui-dialog` 是 600×420 设置框,desc+两按钮装在里面读起来是坏的(看板删除/新建项目/定时删除均踩过)。
-- **hooks 铁律**:所有 hook 声明必须在**任何早退 return 之前**(`if (!open) return null` 之后的 hook 会在 open 切换时崩 "Rendered more hooks than during the previous render"——AnnouncementOverlay 回归实测)。
-
-### 浮窗定位规范(2026-08-25 定稿,openchamber v1.20.0 对照)
-
-**单一入口铁律**:所有弹出浮层(菜单/dropdown/上下文菜单/颜色选择器/附件菜单)必须经 `components/Pop.tsx` → `lib/use-floating-menu.tsx`(唯一实现:portal 到 React root + 全局互斥 + `gui-menu-in/out` 动画)。**禁止手写 `position: fixed/absolute` 的弹出浮层**——openchamber 用 @base-ui/react(floating-ui popper 内部引擎),我们手写同语义、不相依:
-- **碰撞语义(flip + shift)**:垂直方向 = 锚点下方放不下(或上方空间更多)时向上翻转(flip);水平方向 = 左/右溢出时整体移入视口(clamp 到 `[8, innerWidth − menuW − 8]`,shift 不翻转)——右对齐菜单右缘钉锚点右缘,空间不足时右移保命,不被窗口边缘截断。
-- **两阶段测量**:首次 open 时菜单未挂载 → 260×300 估算定位 → 挂载帧一次性重测 `offsetWidth/Height` 精确重定位(`measuredRef` 防循环);右对齐菜单右缘因此仍精确落在锚点上。
-- **上下翻转含高度**:`flipUpForBottomOverflow = r.bottom + 6 + menuH > innerHeight − 8` —— 高菜单挂在低锚点下也向上翻,不许底部溢出。
-- **常驻浮卡(非弹出)**:btw 侧问卡/角标卡等 fixed 角卡必须自带视口 clamp(`maxWidth: calc(100vw − 48px)` + `max-height: min(60vh,520px)` + body 滚动),禁止裸 fixed 无边界。
-- **键盘**:浮卡/浮菜单的 Esc 承诺必须接线(如 btw 卡 hint「Esc closes」↔ onKeyDown Escape),不许提示与行为脱节。
-- **四个必须(2026-10-18 定稿;滚动归属 2026-11-19/2026-11-29)**:每个浮层合入前必须同时满足——
-  1. **可关闭**:外部点击 + Esc 关闭,Esc 还要 `preventDefault` 认领(否则漏到窗口级 bare-Esc,把正在跑的一轮对话打断)。
-  2. **视口内**:flip/shift/max-height clamp,永不出窗、永远内部滚动而不是被截断。
-  3. **不被裁剪**:逃出所有 `overflow`/`transform`/`backdrop-filter` 祖先(即走 portal),且不被相邻元素盖住。
-  4. **滚动归属**:浮层自己拥有滚轮。指针落在浮层内的滚动容器上时由该容器原生滚动,到边界就停住,不转发给背景;指针落在浮层的非滚动部分(搜索框、标题、内边距)时,滚轮驱动浮层内第一个可滚动容器;浮层内没有任何可滚动容器时由浮层吸收,不交给菜单所依附的表面。只有允许页面滚动的浮层(`blockPage=false`的引用卡片)例外。浮层自己的滚动容器声明 `overscroll-behavior: contain`。
-- **「被裁剪」是这套组件的头号故障,且不是样式写法问题**:`.gui-right-rail` 是 44px 卡片且 `overflow: hidden`(圆角卡片必须裁,否则子元素溢出圆角);任何 `position: absolute` 画在它里面的浮层都会被整块裁掉。这不是某个组件"属性配错了",而是**裁剪容器 + 绝对定位子元素**这个组合本身不允许出现。两条硬规则:
-  - **浮层的定位属性(`position/top/right/z-index/animation`)归浮层壳(`.gui-menu-popup`),不归内容类**。内容类只写内部布局(`display/gap/min-width/padding`);壳的 inline `position: fixed` 负责跑出裁剪树。同族先例:`.gui-context-menu` / `.gui-select-menu`。
-  - **贴窗口边缘的触发器要往"有空间"的方向开**:右缘 rail 的浮层必须用 `side: "left"`(`useFloatingMenu`)向左 flyout。向下开会被视口 shift 夹成一条——这跟裁剪是两个独立故障,只修 portal 不修方向仍然不可用。
-  - **二级菜单所属的那张菜单卡片不是它的可用空间**:`side: "right"` 以承载该行的卡片为锚(`flyoutAnchor`),不以行为锚、更不读卡片的 `overflow`。卡片为圆角而裁剪,但它是 portal 出来的浮层——把它当边界就会把每个子菜单夹回它自己所属的菜单上(「二级菜单遮挡一级菜单」);以行为锚则会卡在卡片内边距处。取卡片的**布局盒**而不是 `getBoundingClientRect()`:入场关键帧会缩放卡片,rect 读到的是动画中途值(188px 读成 180.48px),之后也没有任何重新测量。右侧放不下时翻到卡片左侧;只有窗口窄到两侧都放不下,子菜单才会盖住父菜单。
-- **手写规则的调研与适用范围**：[ADR 2026-11-29](../adr/2026-11-29-floating-layer-positioning.md) 记录了参考实现调研、定位为什么手写 floating-ui 的 flip/shift/clamp、拖拽排序为什么改用 `@dnd-kit`，以及调用点为什么不需要 `portal` 开关。
+> 弹窗与浮层的行为——尺寸、滚动、焦点、键盘、叠层、动效与材质——见 [`docs/gui/dialogs.md`](dialogs.md)。本节保留拖拽排序配方，因为共享列表在弹窗之外也用它。
 
 ### 拖拽排序规范(2026-09-14 定稿,openchamber 对照)
 
@@ -411,77 +387,6 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - 展开侧栏：spacer 宽 0，头部无多余留白。
 - 簇宽变化（dev server 启动出现预览按钮）后 spacer 自动跟随，无重叠帧。
 - mac/win 双平台 data-platform 分支各自生效。
-
-## 弹窗动效与样式
-
-> 对桌面 GUI 全部模态弹窗 / 全屏覆盖层生效。**以下全部取值为现存值收编**——§5s M1.10 阶梯 + 各组件现行值；禁止为弹窗发明新 token、新曲线、新 scrim 配方。组件盘点依据 `.workbuddy/tasks/2026-09-26-installer-update-dialogs.report.md` §3.3。
-
-### 浮层选择：六类表面
-
-| 类别 | 用途与示例 | 材质 | 键盘与焦点 | scrim |
-|---|---|---|---|---|
-| Tooltip | 共享 `gui-tooltip`、`RailTooltip` | **L2 float**：强玻璃底、边框、完整上下缘、sheen 与阴影 | 不移动焦点；触发器持有 `aria-describedby`；提示内容不是操作面 | 无 |
-| Toast | `ActionToast`、`UpdateToast`、client-core `Toasts` | **L2 float**，中性底色，状态由图标/accent 表达 | 非模态；动作与关闭钮可键盘到达；悬停或焦点暂停过期，错误须手动关闭 | 无 |
-| Alert / approval | `ApprovalCard`、需要决策的工具调用 | **L2 float** 落在问答卡外壳（`gui-ask-card`、共享 `BorderBeam` 脉冲），语义状态色在外壳内 | `alertdialog` 语义但不全页锁焦；批准/拒绝控件各自处理激活键；标题行像问答卡一样可折叠正文 | 无 |
-| Drawer / sheet | `AgentDrawer`、`SessionsSheet`、能力抽屉 | 仅容器取 **L2 float**；内容行保持纸面感 | 共享 modal 栈：仅栈顶处理 Tab 与 Escape；关闭后归还可连接的 opener | 标准 |
-| Modal / palette | `DialogFrame`、`TaskModal`、看板/媒体覆盖层、`CommandPalette` | **L3 overlay** 完整玻璃配方 | 共享 modal 仅在栈顶锁焦；palette 聚焦输入框、支持方向键导航并以 Escape 关闭 | 标准；仅全屏导览/系统面使用重玻璃 |
-| Confirmation | Promise confirm、client-core `ConfirmDialog` | **L3 overlay** 紧凑尺寸；`ss-card--confirm` 与 L2 sheet 区分 | 普通确认 Enter 提交；危险确认 Enter 永不提交且初始焦点在 Cancel；仅栈顶 Escape 取消 | 标准 |
-
-`gui-motion-off` 与 `prefers-reduced-motion` 同时取消入场和出场动画。`prefers-reduced-transparency`、不支持 `backdrop-filter` 以及 Windows 无 blur 时，保留边框、上下缘、sheen 和阴影，底色切换为不透明可读表面；常驻 transcript 与 composer 不得新增浮层 blur。
-
-### 出入场动效阶梯
-
-| 场景 | 曲线 | 时长 | 说明 |
-|---|---|---|---|
-| 弹窗/覆盖层**背板入场** | ease（纯 opacity） | **160ms**（`--gui-motion-fade-in` 档） | DialogFrame / onboarding / TaskModal / palette 背板均为 160ms |
-| 弹窗**卡片入场** | `--spring-liquid` | **240ms**（高度/位移档） | DialogFrame 与 TaskModal（`gui-focus-zoom 240ms`）；palette 保留 130ms `gui-menu-in`——菜单浮层语义，成文例外；UpdateToast 保留 260ms spring（非模态浮件，非弹窗卡） |
-| **出场（背板+卡片）** | `--spring-snappy` | **140ms**，宿主保持挂载 **180ms** 后卸载 | DialogFrame 为基准（140/180）；onboarding 系（Onboarding/Announcement/Reward）已对齐 140/180。例外：UpdateToast 180ms ease-in（非模态 chip 档）、palette 130ms `gui-menu-out`（菜单档） |
-| GlobalPause（系统级例外） | `--spring` transition | 进入 240ms / 退出 320ms | 整屏接管属 M1.10 §3.3 明文的整屏动画例外 |
-| 位移幅度 | — | 出场下滑 **4px**（小位移子档，6px 内）；入场无位移（scale 0.94→1 承担） | `gui-dialog-out` translateY(4px) 保持——决策⑥：弹窗出场是"收拢"不是"位移"，阶梯的 10px 大位移档对弹窗不适用 |
-
-### scrim 规范（两档制）
-
-| 档 | 配方 | 适用 |
-|---|---|---|
-| **标准 scrim** | `color-mix(in oklab, var(--color-bg) 55%, transparent)` + `blur(6px)` | DialogFrame 系全部模态、TaskModal、CommandPalette（自裸黑 35% 迁入，决策⑦） |
-| **重玻璃 scrim** | bg 42-55% + `blur(24px) saturate(150%)` | 仅"接管全屏"的系统级/导览面：Onboarding、Announcement、Reward、GlobalPause、（预留）强制更新层 |
-
-判据：需要继续感知被覆盖内容的用重玻璃（导览、冻结）；纯阻断注意力的用标准 scrim。**禁止第三种配方。**
-
-### 圆角与尺寸档位
-
-| 档 | 圆角 | 尺寸 | 适用 |
-|---|---|---|---|
-| compact | `--radius-xl` | max-width 380px、auto 高、padding 22×24 | confirm / prompt / 更新决策卡（`gui-dialog--confirm`） |
-| standard | `--radius-2xl` | 600×420（`min(600px, 90vw)` × `min(420px, 80vh)`） | 设置类/表单类弹窗（`gui-dialog` 基类） |
-| wide | `--radius-2xl` | 内容定义（SaveImage 760px、palette 620px、Connect 向导、技能抽屉 480px 侧边抽屉） | 预览/多列/向导/侧边抽屉 |
-| 导览 | `--radius-2xl` | 居中浮动、四边留 ≥80px 玻璃边；各卡自定阅读宽度：引导 `min(1000px, vw−160)` × `min(620px, vh−160)`、新功能 `min(680px, vw−160)` × `min(560px, vh−160)`、奖励 `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
-
-### z-index 层级表
-
-| 带 | z | 内容 |
-|---|---|---|
-| 内容浮层 | ≤120 | 历史容器内浮层（现无成员） |
-| 导览/系统覆盖 | 200 / 卡 210 | onboarding 系、GlobalPause 卡（GlobalPause 背板 9999 见下） |
-| 非模态浮件 | 900 | UpdateToast |
-| 模态弹窗 | **3000** | DialogFrame 系全部、TaskModal（自 120 迁入） |
-| 命令面板 | **4000** | CommandPalette——必须压过一切模态：它可能从模态内唤起 |
-| 系统级阻断 | **9999** | GlobalPauseOverlay（及未来强制更新层） |
-
-新增弹窗类组件**只允许落 3000/4000/9999 三带**；120/200/210/900 是历史存量带，迁移或废弃时随手归带。既定例外：onboarding 系保持 200，为其内部 portal 浮层（卡 210）保留越出背板的能力——说明写在 gui-widgets.css 对应规则处。
-
-### 键盘契约
-
-1. **只有共享栈顶模态拥有键盘**：Escape 在 `document` **capture 相位**认领；嵌套底层保持打开，但不处理 Tab 或 Escape。
-2. **焦点进出**：打开移焦至首个可聚焦元素（prompt 类聚焦输入框，危险确认聚焦 Cancel）；关闭栈顶后归还可连接的 opener，关闭底层绝不抢焦点。
-3. **普通 confirm 弹窗 Enter=确认、Escape=取消**；prompt 输入框内 Enter=提交。**危险确认绝不以 Enter 提交**——初始焦点在 Cancel，必须显式激活确认按钮；栈顶 Escape 仍取消。
-4. **强制/系统级覆盖层吞 Escape**：GlobalPause 的 Escape=恢复（语义等价关闭）；未来强制更新层 Escape 无效且需吞掉按住的 Enter/Space。
-5. **DialogFrame 常驻挂载驱动 `open`**；prompt/confirm 关闭延迟 promise 兑现至 180ms 出场完毕——AGENTS.md GUI 规则原样重申，作为本规范第 5 条。
-
-### 材质与降级
-
-- Dialog、TaskModal、palette 与确认卡均为 **L3 overlay**（§5s 层级表）：`--glass-bg-strong` + 边框 + 完整上下缘 + `--glass-sheen` + `--glass-shadow`。玻璃只属于容器，卡内内容保持纸面感。
-- `gui-motion-off` / `prefers-reduced-motion` 同时取消入场和出场，不留中间帧。`prefers-reduced-transparency`、不支持 `backdrop-filter` 以及 Windows 无 blur 时使用不透明可读底色，保留边框、上下缘、sheen 和阴影；scrim 也转为不透明。
 
 ## 查找栏、撤销 toast 与命令面板
 

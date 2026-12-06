@@ -226,34 +226,9 @@ Built-in design assets are organized around **tokens + an override mechanism**; 
 3. Respect `gui-motion-off` (disabled state appears directly, no animation).
 4. Reuse the `gui-menu-in/out` / `gui-fade-in/out` keyframes or build same-parameter ones (named `gui-<name>-in/out`).
 
-## Dialog, keyboard and rail interactions
+## Drag-reorder and rail interactions
 
-### Dialog animation & keyboard priority
-
-- **DialogFrame contract**: hosts render **unconditionally** + driven by `open` (`{x && <DialogFrame/>}` conditional mounting loses the exit animation — the 180ms closing phase); prompt/confirm (`lib/prompt-dialog.tsx`) use the same two-phase enter + closing; `finish()` resolves the promise only after the exit animation completes.
-- **Modals hold the keyboard**: while a DialogFrame is open, Esc is listened for on `document` in the **capture phase** → onClose (wins over handlers beneath; the composer stops swallowing Enter-to-send); focus moves into the dialog's first focusable element and restores on close; confirm boxes: Enter = confirm (focus lands on the confirm button); onboarding panels: Enter = next step (a focused input keeps its own Enter), Esc = previous step/close from the first step, panel focuses itself on open; announcement panels: Esc = close.
-- **Compact dialogs**: small-content confirmation boxes use `gui-dialog--confirm` (auto size + max-width 380 + 22×24 padding) — the base `.gui-dialog` is a 600×420 settings box; desc + two buttons inside reads broken (board delete / new project / scheduled delete all tripped on this).
-- **Hooks iron rule**: all hook declarations must precede **any early return** (hooks after `if (!open) return null` crash with "Rendered more hooks than during the previous render" when open toggles — AnnouncementOverlay regression, observed live).
-
-### Floating positioning standard (finalized 2026-08-25, benchmarked against openchamber v1.20.0)
-
-**Single-entry iron rule**: all popup float layers (menus/dropdowns/context menus/color pickers/attachment menus) must route through `components/Pop.tsx` → `lib/use-floating-menu.tsx` (the only implementation: portal to React root + global exclusivity + `gui-menu-in/out` animation). **Hand-written `position: fixed/absolute` popup floats are forbidden** — openchamber uses @base-ui/react (floating-ui popper engine internally); we hand-write the same semantics without the dependency:
-
-- **Collision semantics (flip + shift)**: vertical = flip upward when it doesn't fit below the anchor (or more room above) (flip); horizontal = shift wholly into the viewport on left/right overflow (clamped to `[8, innerWidth − menuW − 8]`, shift never flips) — right-aligned menus pin their right edge to the anchor's right edge and nudge right to survive tight spaces instead of being truncated by window edges.
-- **Two-phase measurement**: at first open the menu isn't mounted yet → estimate position at 260×300 → re-measure `offsetWidth/Height` once on the mount frame for exact repositioning (`measuredRef` guards loops); right-aligned menus therefore still land precisely on the anchor.
-- **Vertical flip accounts for height**: `flipUpForBottomOverflow = r.bottom + 6 + menuH > innerHeight − 8` — tall menus hanging under low anchors flip up too; bottom overflow is never allowed.
-- **Persistent floating cards (non-popups)**: fixed corner cards like the btw ask-card/badge cards must clamp themselves to the viewport (`maxWidth: calc(100vw − 48px)` + `max-height: min(60vh,520px)` + body scrolling); bare boundary-less fixed is forbidden.
-- **Keyboard**: floating cards/menus must wire their Esc promises (e.g. the btw card's "Esc closes" hint ↔ onKeyDown Escape); hints and behavior must not diverge.
-- **Four requirements (finalized 2026-10-18; wheel ownership 2026-11-19 / 2026-11-29)** — every floating layer must satisfy all four before merge:
-  1. **Dismissable**: outside click and Escape both close it, and Escape must `preventDefault` to claim the key (an unclaimed Escape leaks into the window-level bare-Esc binding and interrupts the running turn).
-  2. **Viewport-fitting**: flip/shift/max-height clamp — never off-window, always internal scroll rather than truncation.
-  3. **Unclipped**: it escapes every `overflow` / `transform` / `backdrop-filter` ancestor (i.e. it portals) and is never covered by a neighbouring element.
-  4. **Wheel ownership**: the floating layer owns the wheel. A scroll container under the pointer scrolls natively and stops at either edge, never forwarding to the background; a wheel over the layer's non-scrolling chrome (search field, header row, padding) drives the first scrollable container inside the layer; a layer with nothing scrollable swallows the wheel, and only a layer that documents the page (`blockPage: false`, quote cards) still forwards. The layer's own scroll container declares `overscroll-behavior: contain`.
-- **"Clipped" is this component family's dominant failure, and it is not a styling mistake**: `.gui-right-rail` is a 44px card with `overflow: hidden` (a rounded card must clip, or children spill past its corners); any `position: absolute` layer drawn inside it is clipped away whole. The cause is not one component's "wrong property" but the **clipping container + absolutely-positioned child** combination, which must not exist at all. Two hard rules:
-  - **The floating shell (`.gui-menu-popup`) owns position (`position/top/right/z-index/animation`); the content class owns internal layout only** (`display/gap/min-width/padding`). The shell's inline `position: fixed` is what lifts the layer out of the clipping tree. Precedent in the same family: `.gui-context-menu` / `.gui-select-menu`.
-  - **A trigger docked to the window edge must open toward the space it has.** The right-edge rail's layer must use `side: "left"` (`useFloatingMenu`) and fly out leftward. Opening downward gets clamped to a sliver by the viewport shift — a second, independent defect from the clip: fixing the portal alone still leaves it unusable.
-  - **A flyout's own menu card is not its room.** `side: "right"` measures against the card that owns the row (`flyoutAnchor`), never the row and never the card's `overflow`. A card clips for its rounded corners, but it is a portalled layer: counting it as the room clamped every flyout back onto the menu that opened it (`二级菜单遮挡一级菜单`), and a row anchor stops at the card's inner padding. Read the card's LAYOUT box, not `getBoundingClientRect()` — the enter keyframes scale it, so the rect answers mid-animation (188px read as 180.48px) and nothing re-measures afterwards. Flip to the card's left side when the right has no room; only a window too narrow for either side lets a flyout cover its parent.
-- **Survey and scope of the hand-written rule**: [ADR 2026-11-29](../adr/2026-11-29-floating-layer-positioning.md) records the reference survey, why positioning reproduces floating-ui's flip/shift/clamp by hand, why drag sorting takes `@dnd-kit` instead, and why no call site carries a `portal` flag.
+> Dialog and overlay behaviour — sizing, scrolling, focus, keyboard, stacking, motion and material — lives in [`docs/gui/dialogs.md`](dialogs.md). This section keeps the drag-reorder recipe, which shared lists use beyond dialogs.
 
 ### Drag-reorder spec (2026-09-14, openchamber parity)
 
@@ -420,77 +395,6 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - 展开侧栏：spacer 宽 0，头部无多余留白。
 - 簇宽变化（dev server 启动出现预览按钮）后 spacer 自动跟随，无重叠帧。
 - mac/win 双平台 data-platform 分支各自生效。
-
-## Dialog motion and style
-
-> Normative for every modal dialog / full-screen overlay in the desktop GUI. **Every value below is a codified existing value** — the §5s M1.10 ladder plus current component values; inventing new tokens, curves, or scrim recipes for dialogs is prohibited. Verified against the component inventory in `.workbuddy/tasks/2026-09-26-installer-update-dialogs.report.md` §3.3.
-
-### Overlay selection: six surface types
-
-| Type | Use and examples | Material | Keyboard and focus | Scrim |
-|---|---|---|---|---|
-| Tooltip | Shared `gui-tooltip`, `RailTooltip` | **L2 float**: strong glass fill, border, complete top/bottom rim, sheen and shadow | Never moves focus; the anchor owns `aria-describedby`; tooltip content is not an action surface | None |
-| Toast | `ActionToast`, `UpdateToast`, client-core `Toasts` | **L2 float**, neutral fill with status carried by icon/accent | Non-modal; actions and close buttons are keyboard reachable; hover or focus pauses expiry, errors persist until dismissed | None |
-| Alert / approval | `ApprovalCard`, blocking tool decisions | **L2 float** on the ask-card shell (`gui-ask-card`, shared `BorderBeam` pulse), semantic status colours inside | `alertdialog` semantics, no page-wide focus trap; approve/deny own activation keys; the header folds the body like an ask card | None |
-| Drawer / sheet | `AgentDrawer`, `SessionsSheet`, capability drawer | **L2 float** on the container only; content rows stay paper-like | Shared modal stack: only the top layer handles Tab and Escape; closing restores a connected opener | Standard |
-| Modal / palette | `DialogFrame`, `TaskModal`, board/media overlays, `CommandPalette` | **L3 overlay** with the shared glass recipe | Shared modals trap focus only at the stack top; palette focuses its input, supports arrow navigation and closes on Escape | Standard; heavy glass only for full-screen tour/system surfaces |
-| Confirmation | Promise confirm, client-core `ConfirmDialog` | **L3 overlay**, compact size; `ss-card--confirm` distinguishes it from an L2 sheet | Ordinary Enter confirms; destructive Enter never confirms and starts on Cancel; Escape cancels only at the stack top | Standard |
-
-`gui-motion-off` and `prefers-reduced-motion` remove both entrance and exit animation. `prefers-reduced-transparency`, lack of `backdrop-filter`, and Windows without blur retain border, rim, sheen and shadow over an opaque readable surface; the persistent transcript and composer never acquire overlay blur.
-
-### Enter/exit motion ladder
-
-| Surface | Curve | Duration | Notes |
-|---|---|---|---|
-| Dialog/overlay **backdrop enter** | ease (pure opacity) | **160ms** (`--gui-motion-fade-in` tier) | DialogFrame / onboarding / TaskModal / palette backdrops all 160ms |
-| Dialog **card enter** | `--spring-liquid` | **240ms** (height/offset tier) | DialogFrame and TaskModal (`gui-focus-zoom 240ms`); palette keeps 130ms `gui-menu-in` — menu-floater semantics, codified exception; UpdateToast keeps its 260ms spring (non-modal floater, not a dialog card) |
-| **Exit (backdrop + card)** | `--spring-snappy` | **140ms**, host stays mounted **180ms** before unmount | DialogFrame is the reference (140/180); the onboarding family (Onboarding/Announcement/Reward) is aligned to 140/180. Exceptions: UpdateToast 180ms ease-in (non-modal chip tier), palette 130ms `gui-menu-out` (menu tier) |
-| GlobalPause (system-level exception) | `--spring` transition | enter 240ms / exit 320ms | full-screen takeover is the M1.10 §3.3 whole-screen-animation exception |
-| Offset amplitude | — | exit slides down **4px** (small-offset sub-tier, ≤6px); enter has no translate (scale 0.94→1 carries the offset) | `gui-dialog-out` translateY(4px) stays — decision ⑥: a dialog exit "gathers", it does not travel; the ladder's 10px large-offset tier does not apply to dialogs |
-
-### Scrim spec (two tiers only)
-
-| Tier | Recipe | Applies to |
-|---|---|---|
-| **Standard scrim** | `color-mix(in oklab, var(--color-bg) 55%, transparent)` + `blur(6px)` | all DialogFrame modals, TaskModal, CommandPalette (migrated from bare black 35%, decision ⑦) |
-| **Heavy-glass scrim** | bg 42-55% + `blur(24px) saturate(150%)` | only screen-takeover system/tour surfaces: Onboarding, Announcement, Reward, GlobalPause, (reserved) forced-update layer |
-
-Judgment rule: heavy glass when the user must keep perceiving the covered content (tour, freeze); standard scrim for pure attention blocking. **A third recipe is prohibited.**
-
-### Radius & size tiers
-
-| Tier | Radius | Size | Applies to |
-|---|---|---|---|
-| compact | `--radius-xl` | max-width 380px, auto height, 22×24 padding | confirm / prompt / update decision cards (`gui-dialog--confirm`) |
-| standard | `--radius-2xl` | 600×420 (`min(600px, 90vw)` × `min(420px, 80vh)`) | settings/form dialogs (`gui-dialog` base) |
-| wide | `--radius-2xl` | content-defined (SaveImage 760px, palette 620px, Connect wizard, skill drawer 480px side drawer) | preview / multi-column / wizard / side drawer |
-| tour | `--radius-2xl` | one centered float with ≥80px glass margin on all four sides; each card sets its own reading width: Onboarding `min(1000px, vw−160)` × `min(620px, vh−160)`, Announcement `min(680px, vw−160)` × `min(560px, vh−160)`, Reward `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
-
-### z-index bands
-
-| Band | z | Contents |
-|---|---|---|
-| In-content floats | ≤120 | legacy container-scoped overlays (no current members) |
-| Tour / system overlay | 200 / card 210 | onboarding family, GlobalPause card (GlobalPause backdrop 9999, below) |
-| Non-modal floater | 900 | UpdateToast |
-| Modal dialogs | **3000** | all DialogFrame modals, TaskModal (migrated from 120) |
-| Command palette | **4000** | CommandPalette — must outrank every modal, since it can be summoned from inside one |
-| System-level block | **9999** | GlobalPauseOverlay (and a future forced-update layer) |
-
-New dialog-like components land **only** in the 3000/4000/9999 bands; 120/200/210/900 are legacy bands — fold them in when the component is touched. Standing exception: the onboarding family keeps 200 so its internal portal floaters (card 210) can still escape the backdrop — documented at the CSS rule in gui-widgets.css.
-
-### Keyboard contract
-
-1. **Only the top shared modal owns the keyboard**: Escape is claimed on `document` in the **capture phase**; lower nested modals stay open but do not handle Tab or Escape.
-2. **Focus in/out**: opening moves focus to the first focusable element (prompt dialogs focus the input, destructive confirms focus Cancel); closing the top layer restores a still-connected opener, while closing a lower layer never steals focus.
-3. **Ordinary confirm: Enter = confirm, Escape = cancel**; prompt inputs: Enter submits. **Destructive confirmations never confirm on Enter** — Cancel has initial focus and an explicit confirm-button activation is required; Escape still cancels at the stack top.
-4. **Forced/system-level overlays swallow Escape**: GlobalPause's Escape = resume (semantically a close); a future forced-update layer ignores Escape and must swallow held Enter/Space.
-5. **DialogFrame stays mounted and is driven by `open`**; prompt/confirm close defers its promise resolution until the 180ms exit finishes — restated verbatim from the AGENTS.md GUI rules as rule 5 of this spec.
-
-### Material & degradation
-
-- Dialog, TaskModal, palette and confirmation cards are **L3 overlay** (§5s tier table): `--glass-bg-strong` + border + complete top/bottom rim + `--glass-sheen` + `--glass-shadow`. Glass belongs to the container; card content stays paper-like.
-- `gui-motion-off` / `prefers-reduced-motion` disable both entrance and exit with no intermediate frames. `prefers-reduced-transparency`, unsupported `backdrop-filter`, and Windows without blur use an opaque readable fill while retaining border, rim, sheen and shadow; scrims become opaque.
 
 ## Find bar, undo toast and command palette
 

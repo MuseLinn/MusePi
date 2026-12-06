@@ -1,152 +1,210 @@
 ---
 layout: default
-title: 弹窗与浮层契约
+title: Dialog and overlay contracts
 status: living
-summary: 所有 Dialog、Panel、Popover、Sheet、Menu、Modal、Overlay 的尺寸、滚动、焦点、键盘与叠层契约。
+summary: Base and shared focus, size tiers, modifier classes, scrollers, focus and stacking, the review checklist, size morph, shared-element transitions, floating-layer positioning, motion ladder, scrim, tiers and material.
 scope:
   - apps/desktop/src/components
   - packages/client-core/src/components
+  - apps/desktop/src/lib
+  - apps/desktop/src/styles
 ---
 
-# 弹窗与浮层契约
+# Dialog and overlay contracts
 
-本文件规定尺寸、滚动、焦点与键盘契约；六类浮层的选择与材质见 `docs/gui/design.md` §5u。
+English | [中文](dialogs.zh-CN.md)
 
----
+> This file owns every Dialog, Panel, Popover, Sheet, Menu, Modal and Overlay: how it sizes, scrolls, holds focus, claims the keyboard, stacks, and moves. The shell's general motion language is `docs/gui/design.md`; the component catalog is `docs/gui/components.md`. When this file and the code disagree, the code wins — it records the constraints the implementation actually enforces.
 
-## 1. 基座与共享焦点
+## Base and shared focus
 
-| 层         | 入口                                                          | 何时用                                             |
-| ---------- | ------------------------------------------------------------- | -------------------------------------------------- |
-| 模态对话框 | `DialogFrame`；client-core 危险/普通确认使用 `ConfirmDialog` | 需要用户先处理完才能继续的：设置、确认、快捷键说明 |
-| 非模态浮层 | `ContextMenu` / `MenuPopup` / `AskPopover`                    | 锚定在元素上的菜单、气泡                           |
-| 内嵌面板   | 右栏 / 底部 dock 的既有容器（`gui-surface-tabpanel` 一族）    | 与主内容并存的常驻区域                             |
+| Layer | Entry point | When to use |
+| --- | --- | --- |
+| Modal dialog | `DialogFrame`; `ConfirmDialog` for destructive/ordinary confirms in client-core | The user must deal with it before continuing: settings, confirmations, shortcut reference |
+| Non-modal float | `ContextMenu` / `MenuPopup` / `AskPopover` | Menus and bubbles anchored to an element |
+| Embedded panel | The existing containers in the right panel and bottom dock (`gui-surface-tabpanel` family) | A persistent region that coexists with the main content |
 
-`DialogFrame` 已提供、**不得重复实现**的行为：
+Behaviour `DialogFrame` already provides and that **must not be reimplemented**:
 
-- **两阶段进出场**：首帧 opacity 0 且不带动画类，让磨砂背板先合成，避免"透明→玻璃"闪一下；随后 `--entered` 跑缩放淡入。`open` 翻 false 后组件保持挂载直到退场动画结束。
-- **常驻挂载**：宿主必须无条件渲染并用 `open` 驱动。**不要条件挂载**（`{open && <DialogFrame/>}` 会丢掉退场动画）。
-- **键盘归属**：只有共享栈顶弹窗处理 Escape；普通确认允许 Enter，危险确认禁止 Enter 提交。任何按键都不得漏给背后的 composer。
-- **焦点**：共享 `useModalFocus` 在打开时移焦（第一个可聚焦元素，否则弹窗本身），关闭栈顶时归还可连接的 opener；Tab / Shift+Tab 仅在栈顶循环。
-- **`label` 必填**：作为 `role="dialog"` 的可访问名称。
+- **Two-phase enter/exit**: the first frame is opacity 0 with no animation class, so the frosted backdrop composites first and there is no "transparent → glass" flash; then `--entered` runs the scale-and-fade. After `open` flips false the component stays mounted until the exit animation finishes.
+- **Persistent mounting**: the host renders it unconditionally and drives it with `open`. **Never mount conditionally** — `{open && <DialogFrame/>}` loses the exit animation.
+- **Keyboard ownership**: only the shared stack top handles Escape; an ordinary confirm allows Enter, a destructive one forbids Enter-submit. No key may leak to the composer behind it.
+- **Focus**: the shared `useModalFocus` moves focus on open (first focusable element, otherwise the dialog itself) and returns it to a still-connected opener when the top closes; Tab / Shift+Tab cycle only at the top.
+- **`label` is required**: it is the accessible name for `role="dialog"`.
 
-其他私有 modal、drawer、sheet 不强制改用 `DialogFrame`，但必须复用 `useModalFocus` / `isTopModal`，不得另写平行焦点栈。
+Other private modals, drawers and sheets are not forced onto `DialogFrame`, but they must reuse `useModalFocus` / `isTopModal` and must not build a parallel focus stack.
 
----
+## Size tiers
 
-## 2. 尺寸：四档，不许自定义
+`.gui-dialog`'s default is a **600×420 settings box**. That is the base class, not a dialog's default size — putting a two-column shortcut table in it crushes the content.
 
-`.gui-dialog` 的默认值是 **600×420 的设置框**。它是基类，不是弹窗的默认尺寸 —— 用它装一张两栏的快捷键表就是把内容挤爆。
+| Tier | Radius | Size | Applies to |
+| --- | --- | --- | --- |
+| compact | `--radius-xl` | `width: auto; max-width: 380px`, auto height, 22×24 padding | confirm / prompt / update-decision cards (`gui-dialog--confirm`, `--prompt`) |
+| standard | `--radius-2xl` | `min(600px, 90vw)` × `min(420px, 80vh)` | single-column form dialogs, settings panels |
+| wide | `--radius-2xl` | `min(1040px, 94vw)`, height `auto` with `min-height: min(58vh, 620px)` | multi-group lists and reference panels that need a scroller (`.gui-dialog--shortcuts`), and content-defined widths — SaveImage 760px, palette 620px, connect wizard, skill drawer 480px |
+| full-screen panel | `--radius-2xl` | capped at `min(88vh, 880px)` | settings centre, extensions centre |
+| tour | `--radius-2xl` | one centred float with ≥80px glass margin on all four sides; each card sets its own reading width — Onboarding `min(1000px, vw−160)` × `min(620px, vh−160)`, Announcement `min(680px, vw−160)` × `min(560px, vh−160)`, Reward `min(520px, vw−120)` × auto | Onboarding / Announcement / Reward |
 
-| 档位     | 宽 × 高                                                         | 用于                                                           |
-| -------- | --------------------------------------------------------------- | -------------------------------------------------------------- |
-| 紧凑     | `width: auto; max-width: 380px`                                 | 确认框、输入框（已有 `.gui-dialog--confirm` / `--prompt`）     |
-| 标准     | `min(600px, 90vw)` × `min(420px, 80vh)`                         | 单列表单类设置面板                                             |
-| 宽       | `min(1040px, 94vw)`，高 `auto` + `min-height: min(58vh, 620px)` | 多分组列表、需要滚动容器的参考面板（`.gui-dialog--shortcuts`） |
-| 全屏面板 | `min(88vh, 880px)` 上限                                         | 设置中心、扩展中心                                             |
+**A dialog's height is grown by its content, not by a fixed value.** Give `min-height` only when the content may exceed the viewport, and increase the line spacing to fill it at the same time — `min-height` alone leaves a block of dead space unrelated to the content.
 
-**弹窗高度由内容撑开，不由固定值撑开。** 只在"内容可能超过视口"时才给 `min-height`，并同时加大行距去填满它 —— 只给 `min-height` 会留下一块与内容无关的死空间。
+**The gap between the scroller and the content must exceed the gap inside a group.** Otherwise several groups read as one long list.
 
-**滚动区与内容区的间距必须大于组内间距。** 否则多个分组会读成一整串列表。
+### Confirmations: the title states the action, the explanation goes in the body
 
-### 确认框：标题只写动作，解释进正文
+`confirm(message)`'s `message` is a **title**: one line saying what this operation will do ("Revert this turn?", "Delete 3 sessions?"). When the consequences, a constraint or quoted text need explaining, put it in the third argument's `body`; the body is paragraph-split on blank lines and carries `--ui-font-size-sm` and `--color-text-muted`.
 
-`confirm(message)` 的 `message` 是**标题**：一行说明这次操作会做什么（「撤回这一回合？」「删除 3 个会话？」）。需要解释后果、补充约束或引用原文时，把说明放进第三个参数的 `body`；正文按空行分段，正文区自带 `--ui-font-size-sm` 与 `--color-text-muted`。
+- Do not stuff the explanation into the title: `.gui-dialog--confirm h3` is a 17px/600 heading step, so a paragraph set there is typeset as a heading (user report: the revert dialog read as one block of bold body text).
+- Do not repeat in the body the quoted text the title already cites.
+- When the body is too tall `.gui-dialog-body` scrolls itself (`max-height: min(46vh, 320px)`); the dialog does not grow with it and the buttons stay visible.
 
-- 不要把整段说明塞进标题：`.gui-dialog--confirm h3` 是 17px/600 的标题字阶，整段正文会被当成标题排版（用户报告：「撤回」弹窗读起来像一整块粗体正文）。
-- 标题里已经引用过的原文不要在正文重复一遍。
-- 正文过高时由 `.gui-dialog-body` 自己滚动（`max-height: min(46vh, 320px)`），弹窗不跟着长高，按钮始终可见。
+## Modifier classes must be written as `.gui-dialog` + the modifier
 
----
+This is the most important rule in this file, because its failure is silent.
 
-## 3. 修饰类必须写成 `.gui-dialog` + 修饰名
-
-这是本文件最重要的一条，因为它的失败是静默的。
-
-`gui.css` 的 `@import` 顺序是固定的：`gui-chrome.css` 在 `gui-composer.css` **之前**。而 `.gui-dialog` 定义在 `gui-composer.css`。同特异度下**后加载的样式表赢**，所以只写修饰类、且该修饰类所在文件比基类更早时，修饰类里的每一条声明都不生效。
+`gui.css`'s `@import` order is fixed: `gui-chrome.css` comes **before** `gui-composer.css`, and `.gui-dialog` is defined in `gui-composer.css`. At equal specificity **the later stylesheet wins**, so when a modifier class is written alone and its file loads before the base class, every declaration in it is inert.
 
 ```css
-/* 错：这条规则可能从未生效，且没有任何报错 */
+/* Wrong: this rule may never have applied, and nothing reports it */
 .gui-dialog--shortcuts {
   width: min(1040px, 94vw);
 }
 
-/* 对：靠特异度取胜，不依赖 import 顺序 */
+/* Right: wins on specificity, independent of import order */
 .gui-dialog.gui-dialog--shortcuts {
   width: min(1040px, 94vw);
 }
 ```
 
-**规则：新增修饰类一律写成 `.gui-dialog.<修饰名>`。** 已在 `gui-composer.css` 内、且位置在 `.gui-dialog` 之后的修饰类（`--confirm` / `--prompt` / `--pending` / `--entered` / `--closing`）是历史遗留的例外，不要模仿。
+**Rule: a new modifier is always written `.gui-dialog.<modifier>`.** The modifiers already inside `gui-composer.css` and positioned after `.gui-dialog` (`--confirm`, `--prompt`, `--pending`, `--entered`, `--closing`) are legacy exceptions; do not copy them.
 
-配套检查：`bun run check:tools` 的 `css-structure` 门禁只管括号平衡，**不管遮蔽**。遮蔽靠这条约定 + review。
+Supporting check: the `css-structure` guard in `bun run check:tools` only checks bracket balance, **not shadowing**. Shadowing depends on this convention plus review.
 
----
+## Scrollers and edge feathering
 
-## 4. 滚动容器：两侧羽化，且只羽化被遮住的一侧
+A scrollable list hard-clipped on a rounded border reads as a rendering fault.
 
-可滚动列表硬裁在圆角边框上，看起来像渲染故障。
+- The scroll container needs `min-height: 0` and `overflow-y: auto`, and must take the remaining space in the flex chain (`flex: 1 1 auto`).
+- **A dialog's primary action lives outside the scroller.** A dialog whose content may exceed `max-height` is three parts: a fixed title, exactly one scroll container, and a footer carrying the one decisive action for the current state. Leaving the button at the end of the scrolled content hides it in a small window.
+- **`DialogFrame`'s `.gui-dialog-morph` is block-level by default.** A block wrapper silently defeats the body's `flex: 1 1 auto`, so the content is clipped at `max-height` instead of scrolling; a dialog that needs to scroll must continue that layer as a flex column itself (`display: flex; flex-direction: column; min-height: 0; overflow: hidden`) and then let the scroll container declare `flex: 1 1 auto; min-height: 0`. See `.gui-collab-dialog`.
+- **Do not write a fixed `mask` feather.** When the content fits, a fixed mask fades the first and last line too, which is wrong. The correct shape is for the component to set `data-scrolled-top` / `data-scrolled-bottom` from the live scroll position, with CSS fading only the covered side.
+- Reference implementation: `.gui-shortcuts-grid` plus `ShortcutsDialog`'s `measure()`.
+- **Do not express row spacing with a Tailwind utility such as `gap-N`.** The generated `tailwind.out.css` is content-scanned and contains only the utilities it found; an arbitrary `gap-8` neither errors nor applies. Spacing goes into the owning CSS rule.
 
-- 滚动容器必须有 `min-height: 0` 和 `overflow-y: auto`，并且在 flex 链上拿到剩余空间（`flex: 1 1 auto`）。
-- **弹窗的主动作在滚动区之外。** 内容可能超过 `max-height` 的弹窗由三段组成：固定标题、唯一滚动容器、承载当前状态唯一决定性动作的底栏。按钮留在滚动内容末尾，等于在小窗口里把它藏起来。
-- **`DialogFrame` 的 `.gui-dialog-morph` 默认是块级。** 块级包装会让正文的 `flex: 1 1 auto` 静默失效，内容随 `max-height` 被裁掉而不是滚动；需要滚动的弹窗必须自己把这一层续成 flex 列（`display: flex; flex-direction: column; min-height: 0; overflow: hidden`），再让滚动容器声明 `flex: 1 1 auto; min-height: 0`。参照 `.gui-collab-dialog`。
-- **不要写固定 `mask` 羽化。** 内容装得下时固定 mask 会把首行和末行也淡化，那是错的。正确做法是由组件按实时滚动位置设 `data-scrolled-top` / `data-scrolled-bottom`，CSS 只对被遮住的一侧加渐变。
-- 参照实现：`.gui-shortcuts-grid` + `ShortcutsDialog` 的 `measure()`。
-- **不要用 `gap-N` 之类的 Tailwind 工具类表达栏间距。** 生成产物 `tailwind.out.css` 是 content-scan 的，只含被扫到的工具类；任意写一个 `gap-8` 不会报错也不会生效。间距写进自有 CSS 规则。
+## Focus and stacking
 
----
+- **Nested modals may coexist.** `useModalFocus` stacks in activation order; only the top — the one `isTopModal` matches — handles Tab / Shift+Tab and Escape, while lower layers stay open and ignore those keys.
+- Closing the top returns focus when the opener is still connected; when the opener is gone it neither throws nor forces a new focus target. Closing a lower layer, or any component unmounting, must never steal focus from the remaining top.
+- `CommandPalette` keeps its own input focus, arrow-key navigation and Escape handling and is not part of the shared stack; do not assume every element with `role="dialog"` joins it automatically.
+- Focusable elements inside a float must be reachable by Tab; non-focusable decorative elements carry `aria-hidden`.
+- Anywhere `Enter` is ambiguous (sending a message, submitting a form), declare the owner explicitly inside the float rather than relying on the browser default. An ordinary confirm allows Enter; `destructive: true` forbids Enter-submit, a promise confirm focuses Cancel initially, and Escape is claimed only by the stack top.
 
-## 5. 焦点与叠层
+## The checklist for a new overlay
 
-- **嵌套 modal 允许共存。** `useModalFocus` 按激活顺序压栈；只有 `isTopModal` 命中的栈顶处理 Tab / Shift+Tab 和 Escape，底层保持打开但不响应这些键。
-- 关闭栈顶时，若 opener 仍连接则归还焦点；opener 已断开则不抛错、不强行选新焦点。关闭底层或任意组件卸载都不得从剩余栈顶抢焦点。
-- `CommandPalette` 保留自己的输入焦点、方向键导航和 Escape 处理，不属于共享栈；不要假设所有带 `role="dialog"` 的元素都自动入栈。
-- 浮层里的可聚焦元素必须能被 Tab 走通；不可聚焦的装饰元素标 `aria-hidden`。
-- 任何 `Enter` 有歧义的场景（发送消息 / 提交表单），在浮层里显式声明归属，不要指望浏览器默认。普通确认允许 Enter；`destructive: true` 禁止 Enter 提交，Promise confirm 初始聚焦 Cancel，Escape 仅由栈顶认领。
+After writing an overlay, check each line:
 
----
+- [ ] `DialogFrame` is mounted unconditionally and driven by `open`; a private host keeps its existing mounting contract but its focus joins the shared stack
+- [ ] `label` is passed
+- [ ] The size comes from one of the tiers above; the modifier is written `.gui-dialog.<name>`
+- [ ] The `@import` order of the modifier's file is confirmed (before `gui-composer.css` means the compound selector is required)
+- [ ] If it scrolls: the container has `min-height: 0` + `flex`, and the feather switches on scroll position
+- [ ] Nothing depends on a Tailwind utility that is not in the generated output
+- [ ] The content amount exceeds the in-group gap
+- [ ] Only the stack top handles Escape and Tab, and closing returns focus to a connected opener; a destructive confirm does not submit on Enter
+- [ ] The L2/L3 material comes from the six-surface table, and motion-off / reduced-motion disable both entrance and exit
+- [ ] `bun run --cwd=apps/desktop check` and that package's tests pass
 
-## 6. 新增弹窗的检查清单
+## Size morph
 
-写完一个浮层，逐条核对：
+`DialogFrame` accepts an optional `morphKey`. When it changes (step transition, panel expansion, waiting state becoming a result) the dialog's height runs the shared spring (`HeightMorph`, 0.32s, distance-clamped overshoot) instead of jumping; do not pass it on a fixed-height dialog.
 
-- [ ] `DialogFrame` 无条件挂载并用 `open` 驱动；私有宿主保留既有挂载契约，但焦点必须接入共享栈
-- [ ] 传了 `label`
-- [ ] 尺寸取自第 2 节的四档之一；修饰类写成 `.gui-dialog.<名>`
-- [ ] 修饰类所在文件的 `@import` 顺序已确认（`gui-composer.css` 之前 = 必须复合选择器）
-- [ ] 可滚动的话：滚动容器加了 `min-height: 0` + `flex`，羽化按滚动位置开关
-- [ ] 没有依赖未在生成产物里的 Tailwind 工具类
-- [ ] 内容量 > 组内间距
-- [ ] 只有栈顶处理 Escape 与 Tab，关闭后归还可连接的 opener；危险确认不允许 Enter 提交
-- [ ] L2/L3 材质取自六类选择表，motion-off/reduced-motion 同时关闭入场和出场
-- [ ] `bun run --cwd=apps/desktop check` 与该包的测试通过
+- `morphKey` must name a content identity (a step, an entry id plus its expanded item); never pass a random value that changes on every render.
+- The content is clipped during the morph and released by `HeightMorph` once it settles; do not write a second height animation inside the dialog.
+- Under reduced motion the height still changes, but without displacement.
 
----
+### Shared-element transitions (one take)
 
-## 7. 尺寸形变
+A dialog with a visible trigger runs the browser's View Transitions: the trigger is given a `view-transition-name` in the old snapshot and the target dialog's class carries the same name (`connector-surface`, `connector-import`, `device-signin`). The browser matches the two rectangles into one group, transitions position and size together and cross-fades the content; each side paints at its own size, so neither is stretched. The curve is HarmonyOS's friction curve `cubic-bezier(0.2, 0, 0.2, 1)` over 280ms: it has weight at the start and the landing, and does not use the linear tail of a sampled spring. The choreography exits fast and enters slightly late — the old snapshot fades out over 120ms accelerating, the new one fades in over 180ms decelerating, delayed by 32ms, so the two never overlap.
 
-`DialogFrame` 接受可选的 `morphKey`。当它变化时（步骤切换、面板展开、等待态变为结果），弹窗高度走共享 spring（`HeightMorph`，0.32s、按距离限幅的过冲）而不是突跳；固定高度的弹窗不要传。
+- The trigger calls `morphSurfaceFrom(element, name, update)` from `apps/desktop/src/lib/view-transition.ts`; it clears the trigger's temporary name after the update, and first yields the name from any exiting dialog still holding it — when two elements in the old state share a name the browser ignores the group and falls back to a plain fade.
+- The target name comes from the dialog's class; do not also write an inline name at the call site.
+- During the transition `<html>` carries `gui-view-transition`: the dialog's first-frame transparency and entrance animation are disabled for that window so they do not stack on the browser's geometry animation.
+- A dialog opened by a transition plays no entrance animation for the whole open cycle (`gui-dialog--static`): otherwise, when the transition ends and the marker class is removed, the entrance replays from the start, which reads as a flicker.
+- Close with `morphSurfaceBack(from, trigger, name, update)`: the surface in the old snapshot yields the name, the target element takes it in the update, and the browser matches the two rectangles in reverse; when the target no longer exists it falls back to the existing exit.
+- Wired: connector card ↔ detail dialog, import button ↔ import dialog, device code, plugin-market card ↔ detail dialog (both ways), skill card → detail drawer head (expand), board card ↔ focused card (both ways).
+- Without the API, with motion off, or under reduced motion it falls back to a plain update and the dialog uses its existing entrance.
+- A dialog with no trigger (command palette, opens at startup, raised across pages) does not participate and keeps the default entrance.
+- Closing still uses the existing exit animation; a trigger that no longer exists at close does not affect the result.
 
-- `morphKey` 必须命名一个内容身份（步骤、条目 id + 展开项），不要传每次渲染都变的随机值。
-- 形变期间内容被裁剪，由 `HeightMorph` 在收敛后释放；弹窗内部不要再写第二套高度动画。
-- reduced motion 下仍然改变高度，但不产生位移。
+## Floating-layer positioning
 
-### 共享元素转场（一镜到底）
+**Single-entry iron rule**: every popup float (menus, dropdowns, context menus, colour pickers, attachment menus) routes through `components/Pop.tsx` → `lib/use-floating-menu.tsx` — the only implementation (portal to the React root, global exclusivity, `gui-menu-in/out` animation). **Hand-written `position: fixed/absolute` popup floats are forbidden.** openchamber uses `@base-ui/react` (a floating-ui popper engine internally); this tree hand-writes the same semantics without the dependency.
 
-有可见触发者的弹窗走浏览器的 View Transitions：触发元素在旧快照里被赋予 `view-transition-name`，目标弹窗的类名携带同名（`connector-surface` / `connector-import` / `device-signin`）。浏览器把两个矩形匹配成一组，同时做位置与尺寸过渡，并交叉淡化内容；两侧快照各按自身尺寸绘制，所以任何一边都不会被拉伸。曲线取鸿蒙的 friction 曲线 `cubic-bezier(0.2, 0, 0.2, 1)`、280ms：起步和落位都有重量，不用采样 spring 的线性尾部。运动编排上出场快、进场稍晚：旧快照 120ms 加速淡出，新快照 180ms 减速淡入并延后 32ms，两者不会叠在一起。
+- **Collision semantics (flip + shift)**: vertical flips upward when it does not fit below the anchor (or there is more room above); horizontal shifts wholly into the viewport on left/right overflow (clamped to `[8, innerWidth − menuW − 8]`, shift never flips) — a right-aligned menu pins its right edge to the anchor's right edge and nudges right to survive tight spaces rather than being truncated by the window edge.
+- **Two-phase measurement**: at first open the menu is not mounted yet, so position is estimated at 260×300 and `offsetWidth/Height` is re-measured once on the mount frame for exact repositioning (`measuredRef` guards loops); a right-aligned menu therefore still lands precisely on the anchor.
+- **Vertical flip accounts for height**: `flipUpForBottomOverflow = r.bottom + 6 + menuH > innerHeight − 8` — a tall menu hanging under a low anchor flips up too; bottom overflow is never allowed.
+- **Persistent floating cards (not popups)**: fixed corner cards such as the btw ask-card and badge cards must clamp themselves to the viewport (`maxWidth: calc(100vw − 48px)` + `max-height: min(60vh,520px)` + body scrolling); a bare boundary-less fixed card is forbidden.
+- **Keyboard**: a floating card or menu must wire its Esc promise (the btw card's "Esc closes" hint ↔ onKeyDown Escape); the hint and the behaviour must not diverge.
+- **Four requirements** — every floating layer satisfies all four before merge:
+  1. **Dismissable**: outside click and Escape both close it, and Escape must `preventDefault` to claim the key (an unclaimed Escape leaks into the window-level bare-Esc binding and interrupts the running turn).
+  2. **Viewport-fitting**: flip/shift/max-height clamp — never off-window, always internal scroll rather than truncation.
+  3. **Unclipped**: it escapes every `overflow` / `transform` / `backdrop-filter` ancestor (i.e. it portals) and is never covered by a neighbouring element.
+  4. **Wheel ownership**: the floating layer owns the wheel. A scroll container under the pointer scrolls natively and stops at either edge, never forwarding to the background; a wheel over the layer's non-scrolling chrome (search field, header row, padding) drives the first scrollable container inside the layer; a layer with nothing scrollable swallows the wheel, and only a layer that documents the page (`blockPage: false`, quote cards) still forwards. The layer's own scroll container declares `overscroll-behavior: contain`.
+- **"Clipped" is this component family's dominant failure, and it is not a styling mistake**: `.gui-right-rail` is a 44px card with `overflow: hidden` (a rounded card must clip, or children spill past its corners), so any `position: absolute` layer drawn inside it is clipped away whole. The cause is not one component's wrong property but the **clipping container + absolutely-positioned child** combination, which must not exist at all. Three hard rules:
+  - **The floating shell (`.gui-menu-popup`) owns position** (`position/top/right/z-index/animation`); **the content class owns internal layout only** (`display/gap/min-width/padding`). The shell's inline `position: fixed` is what lifts the layer out of the clipping tree. Precedent in the same family: `.gui-context-menu`, `.gui-select-menu`.
+  - **A trigger docked to the window edge must open toward the space it has.** The right-edge rail's layer uses `side: "left"` (`useFloatingMenu`) and flies out leftward. Opening downward gets clamped to a sliver by the viewport shift — a second, independent defect from the clip: fixing the portal alone still leaves it unusable.
+  - **A flyout's own menu card is not its room.** `side: "right"` measures against the card that owns the row (`flyoutAnchor`), never the row and never the card's `overflow`. A card clips for its rounded corners but is a portalled layer: counting it as the room clamped every flyout back onto the menu that opened it (`二级菜单遮挡一级菜单`), and a row anchor stops at the card's inner padding. Read the card's LAYOUT box, not `getBoundingClientRect()` — the enter keyframes scale it, so the rect answers mid-animation (188px read as 180.48px) and nothing re-measures afterwards. Flip to the card's left side when the right has no room; only a window too narrow for either side lets a flyout cover its parent.
+- **Survey and scope of the hand-written rule**: [ADR 2026-11-29](../adr/2026-11-29-floating-layer-positioning.md) records the reference survey, why positioning reproduces floating-ui's flip/shift/clamp by hand, why drag sorting takes `@dnd-kit` instead, and why no call site carries a `portal` flag.
 
-- 触发处调用 `apps/desktop/src/lib/view-transition.ts` 的 `morphSurfaceFrom(element, name, update)`；它在更新后清掉触发元素的临时名字，并先把仍占用同名 `view-transition-name` 的退场弹窗让名——旧状态里出现两个同名元素时，浏览器会忽略这组转场并退回普通淡入。
-- 目标名字由弹窗类名提供，不要在调用处再写内联名字。
-- 过渡期间 `<html>` 带 `gui-view-transition`：弹窗的首帧透明与入场动画在这段时间关闭，避免与浏览器的几何动画叠加。
-- 由转场打开的弹窗在整轮打开周期里不播放入场动画（`gui-dialog--static`）：否则转场结束、标记类移除时，入场动画会从头再播一次，读作闪烁。
-- 关闭用 `morphSurfaceBack(from, trigger, name, update)`：旧快照里的表面交出名字，目标元素在更新里接过，浏览器反向匹配两个矩形；目标元素已不存在时回退为既有 exit。
-- 已接入：连接器卡片 ↔ 详情弹窗、导入按钮 ↔ 导入弹窗、设备码、插件市场卡片 ↔ 详情弹窗（双向）、技能卡片 → 详情抽屉头部（展开）、看板卡片 ↔ 聚焦卡片（双向）。
-- 不支持该 API、关闭动效或 reduced motion 时回退为普通更新，弹窗走既有入场。
+## Dialog motion and style
 
-- 没有触发者的弹窗（命令面板、启动即弹、跨页面唤起）不参与，保留默认入场。
-- 关闭仍走既有 exit 动效；触发元素在关闭时已不存在不影响结果。
+### Overlay selection: six surface types
 
-## 8. 与其他文档的关系
+Every overlay is one of six types, and the type decides its material and motion. Inventing a seventh, or re-deriving a material for a type that already has one, is prohibited.
 
-- `docs/gui/design.md` §5e / §5u 是设计意图；本文件是执行细则。冲突时以本文件为准，因为这里记录的是当前实现的实际约束。
-- `docs/gui/implementation.md` §8 是 UI 改动的验证流程，配套使用。
+| Type | Layer | Material | Members |
+| --- | --- | --- | --- |
+| Modal dialog | z-3000 | L3 glass (`--glass-bg-strong` + rims + sheen + shadow) | every `DialogFrame` modal, `TaskModal` |
+| Command palette | z-4000 | L3 glass, must outrank every modal | `CommandPalette` |
+| System block | z-9999 | opaque veil | `GlobalPauseOverlay`, a future forced-update layer |
+| Tour / onboarding | z-200, card z-210 | L2 glass with heavy scrim | onboarding family, tour, reward |
+| Non-modal floater | z-900 | L2 glass | `UpdateToast`, `ContextMenu`, `Pop` |
+| In-content float | ≤120 | legacy, being folded in | legacy container-scoped overlays |
+
+### Enter/exit motion ladder
+
+A surface's entrance and exit come from the shared ladder; a new overlay picks a rung rather than writing its own keyframes. Entrances use `--ease-appear-snappy` and exits `--ease-dismiss`, with `--duration-calm` / `--duration-settle`. The two-phase rule applies to all of them: land with an opacity-0 no-animation class, then flip to `--entered` on the next frame.
+
+### Scrim spec (two tiers only)
+
+Two scrims exist and no others may be invented: the standard modal scrim, and the heavier tour scrim. A scrim always starts below the 48px header, and click-through on it restores what it covers. Floating fixed layers inside the modal (the float scrollbar, tooltips) tier *below* the scrim, or they read as panel content.
+
+### z-index bands
+
+| Band | z | Contents |
+| --- | --- | --- |
+| In-content floats | ≤120 | legacy container-scoped overlays (no current members) |
+| Tour / system overlay | 200 / card 210 | onboarding family, GlobalPause card (GlobalPause backdrop 9999, below) |
+| Non-modal floater | 900 | UpdateToast |
+| Modal dialogs | **3000** | all DialogFrame modals, TaskModal (migrated from 120) |
+| Command palette | **4000** | CommandPalette — must outrank every modal, since it can be summoned from inside one |
+| System-level block | **9999** | GlobalPauseOverlay (and a future forced-update layer) |
+
+New dialog-like components land **only** in the 3000/4000/9999 bands; 120/200/210/900 are legacy bands — fold them in when the component is touched. Standing exception: the onboarding family keeps 200 so its internal portal floaters (card 210) can still escape the backdrop — documented at the CSS rule in `gui-widgets.css`.
+
+### Keyboard contract
+
+1. **Only the top shared modal owns the keyboard**: Escape is claimed on `document` in the **capture phase**; lower nested modals stay open but do not handle Tab or Escape.
+2. **Focus in/out**: opening moves focus to the first focusable element (prompt dialogs focus the input, destructive confirms focus Cancel); closing the top layer restores a still-connected opener, while closing a lower layer never steals focus.
+3. **Ordinary confirm: Enter = confirm, Escape = cancel**; prompt inputs: Enter submits. **Destructive confirmations never confirm on Enter** — Cancel has initial focus and an explicit confirm-button activation is required; Escape still cancels at the stack top.
+4. **Forced/system-level overlays swallow Escape**: GlobalPause's Escape = resume (semantically a close); a future forced-update layer ignores Escape and must swallow held Enter/Space.
+5. **`DialogFrame` stays mounted and is driven by `open`**; prompt/confirm close defers its promise resolution until the 180ms exit finishes.
+
+### Material and degradation
+
+Dialog, TaskModal, palette and confirmation cards are **L3 overlay**: `--glass-bg-strong` + border + complete top/bottom rim + `--glass-sheen` + `--glass-shadow`. Glass belongs to the container; card content stays paper-like. Under reduced transparency the solid surface and the rims survive; under reduced motion both entrance and exit become immediate.
+
+## Related documents
+
+- `docs/gui/design.md` owns the shell's motion and material language; this file owns the overlay's execution constraints. On a conflict, **this file wins**, because it records what the implementation actually enforces.
+- `docs/gui/implementation.md` records the UI verification workflow.
