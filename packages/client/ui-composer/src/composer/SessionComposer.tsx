@@ -135,6 +135,7 @@ import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-ove
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
+import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -241,7 +242,7 @@ export interface SessionComposerProps {
 	/** Model's real efforts, lowest first. */
 	thinkingEfforts?: readonly string[] | null;
 	onSetThinking?(level: string | null): void;
-	onModelChange?(modelId: string): void;
+	onModelChange?(pick: ModelRef): void;
 	onAddProvider?(): void;
 	presetModelId?: string | null;
 	/** Whether this lane shows its compaction (the "compacting context" status
@@ -2478,8 +2479,8 @@ export function SessionComposer({
 								thinkingEfforts={thinkingEfforts}
 								allowSetDefault
 								onAddProvider={onAddProvider}
-								onModelSelect={id => {
-									if (id) onModelChange?.(id);
+								onModelSelect={pick => {
+									if (pick) onModelChange?.(pick);
 									// The daemon publishes the new `contextUsage` projection on
 									// `model_changed`; the full facets are re-read here
 									// because a route switch can change the threshold
