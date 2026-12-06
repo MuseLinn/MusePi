@@ -33,8 +33,10 @@ export interface IslandNotice {
 }
 
 /** How long a notice stays on screen. Long enough to read five characters,
- *  short enough that it does not become part of the interface. */
-export const ISLAND_NOTICE_MS = 2600;
+ *  short enough that it does not become part of the interface. Not exported:
+ *  the only reader is the hook's default, and a constant nothing else imports
+ *  reads as configuration that does not exist. */
+const ISLAND_NOTICE_MS = 2600;
 
 /**
  * Hold one transient notice.

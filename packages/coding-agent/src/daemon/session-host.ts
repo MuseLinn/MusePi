@@ -344,6 +344,10 @@ import { readSdkNewestTimestamp, rekeyEntriesToViewSpace, snapshotFromJsonl } fr
 
 export { snapshotFromJsonl };
 
+import { collectReviewContext } from "../approval/context";
+import type { ApprovalLedger } from "../approval/ledger";
+import { copyFor } from "../approval/matrix";
+import { type ReviewDeps, reviewApproval } from "../approval/review";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
 import type {
 	ExtensionNotificationMessage,
@@ -361,10 +365,6 @@ import {
 	TASK_SUBAGENT_PROGRESS_CHANNEL,
 } from "../task/types";
 import { EventBus } from "../utils/event-bus";
-import { copyFor } from "../approval/matrix";
-import { collectReviewContext } from "../approval/context";
-import type { ApprovalLedger } from "../approval/ledger";
-import { type ReviewDeps, reviewApproval } from "../approval/review";
 import {
 	type ApprovalBridge,
 	approvalRequestPayload,
@@ -2580,21 +2580,18 @@ export class DaemonSessionHost {
 					}
 					const context = collectReviewContext(owner.agentSession.messages);
 					const currentModel = owner.agentSession.model;
-					const decided = await reviewApproval(
-						deps,
-						{
-							action: {
-								tool: input.tool,
-								arguments: input.args,
-								cwd: owner.cwd,
-								sessionId: owner.sessionId,
-							},
-							context,
-							...(currentModel ? { currentModel } : {}),
-							...(input.signal ? { signal: input.signal } : {}),
-							onModel: () => {},
+					const decided = await reviewApproval(deps, {
+						action: {
+							tool: input.tool,
+							arguments: input.args,
+							cwd: owner.cwd,
+							sessionId: owner.sessionId,
 						},
-					);
+						context,
+						...(currentModel ? { currentModel } : {}),
+						...(input.signal ? { signal: input.signal } : {}),
+						onModel: () => {},
+					});
 					return {
 						decision: decided.decision,
 						reasonCode: decided.reasonCode,

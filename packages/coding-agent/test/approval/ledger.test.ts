@@ -52,9 +52,33 @@ describe("approval ledger", () => {
 
 	test("lists newest first and filters by session", () => {
 		withLedger(ledger => {
-			ledger.record({ id: "a1", tool: "bash", at: 1, outcome: "allowed-once", reasonCode: "policy-allowed", reason: "x", sessionId: "s1" });
-			ledger.record({ id: "a2", tool: "edit", at: 2, outcome: "rejected", reasonCode: "policy-denied", reason: "y", sessionId: "s2" });
-			ledger.record({ id: "a3", tool: "read", at: 3, outcome: "manual", reasonCode: "evidence-incomplete", reason: "z", sessionId: "s1" });
+			ledger.record({
+				id: "a1",
+				tool: "bash",
+				at: 1,
+				outcome: "allowed-once",
+				reasonCode: "policy-allowed",
+				reason: "x",
+				sessionId: "s1",
+			});
+			ledger.record({
+				id: "a2",
+				tool: "edit",
+				at: 2,
+				outcome: "rejected",
+				reasonCode: "policy-denied",
+				reason: "y",
+				sessionId: "s2",
+			});
+			ledger.record({
+				id: "a3",
+				tool: "read",
+				at: 3,
+				outcome: "manual",
+				reasonCode: "evidence-incomplete",
+				reason: "z",
+				sessionId: "s1",
+			});
 			expect(ledger.list(10).map(row => row.id)).toEqual(["a3", "a2", "a1"]);
 			expect(ledger.list(10, "s1").map(row => row.id)).toEqual(["a3", "a1"]);
 		});
@@ -62,17 +86,55 @@ describe("approval ledger", () => {
 
 	test("counts outcomes per session", () => {
 		withLedger(ledger => {
-			ledger.record({ id: "a1", tool: "bash", at: 1, outcome: "allowed-once", reasonCode: "policy-allowed", reason: "x", sessionId: "s1" });
-			ledger.record({ id: "a2", tool: "bash", at: 2, outcome: "allowed-once", reasonCode: "policy-allowed", reason: "x", sessionId: "s1" });
-			ledger.record({ id: "a3", tool: "bash", at: 3, outcome: "rejected", reasonCode: "hard-denied", reason: "x", sessionId: "s1" });
+			ledger.record({
+				id: "a1",
+				tool: "bash",
+				at: 1,
+				outcome: "allowed-once",
+				reasonCode: "policy-allowed",
+				reason: "x",
+				sessionId: "s1",
+			});
+			ledger.record({
+				id: "a2",
+				tool: "bash",
+				at: 2,
+				outcome: "allowed-once",
+				reasonCode: "policy-allowed",
+				reason: "x",
+				sessionId: "s1",
+			});
+			ledger.record({
+				id: "a3",
+				tool: "bash",
+				at: 3,
+				outcome: "rejected",
+				reasonCode: "hard-denied",
+				reason: "x",
+				sessionId: "s1",
+			});
 			expect(ledger.countByOutcome("s1")).toEqual({ "allowed-once": 2, rejected: 1 });
 		});
 	});
 
 	test("a second write on the same id replaces rather than duplicates", () => {
 		withLedger(ledger => {
-			ledger.record({ id: "a1", tool: "bash", at: 1, outcome: "manual", reasonCode: "evidence-incomplete", reason: "x" });
-			ledger.record({ id: "a1", tool: "bash", at: 1, outcome: "allowed-once", reasonCode: "policy-allowed", reason: "y" });
+			ledger.record({
+				id: "a1",
+				tool: "bash",
+				at: 1,
+				outcome: "manual",
+				reasonCode: "evidence-incomplete",
+				reason: "x",
+			});
+			ledger.record({
+				id: "a1",
+				tool: "bash",
+				at: 1,
+				outcome: "allowed-once",
+				reasonCode: "policy-allowed",
+				reason: "y",
+			});
 			expect(ledger.list(10)).toHaveLength(1);
 			expect(ledger.list(10)[0]!.outcome).toBe("allowed-once");
 		});
@@ -82,7 +144,14 @@ describe("approval ledger", () => {
 		const dir = mkdtempSync(join(tmpdir(), "musepi-approval-ledger-"));
 		const file = join(dir, "audit.db");
 		const first = new ApprovalLedger(file);
-		first.record({ id: "a1", tool: "bash", at: 1, outcome: "rejected", reasonCode: "hard-denied", reason: "root wipe" });
+		first.record({
+			id: "a1",
+			tool: "bash",
+			at: 1,
+			outcome: "rejected",
+			reasonCode: "hard-denied",
+			reason: "root wipe",
+		});
 		first.close();
 		const second = new ApprovalLedger(file);
 		try {

@@ -38,9 +38,9 @@ describe("parseReview", () => {
 			comment: "extra",
 		});
 		expect(() => parseReview(extra)).toThrow(ReviewError);
-		expect(() =>
-			parseReview(JSON.stringify({ risk_level: "low", outcome: "allow", rationale: "ok" })),
-		).toThrow(ReviewError);
+		expect(() => parseReview(JSON.stringify({ risk_level: "low", outcome: "allow", rationale: "ok" }))).toThrow(
+			ReviewError,
+		);
 	});
 
 	test("rejects an allow without both grades", () => {
@@ -107,7 +107,9 @@ describe("matrixDecision", () => {
 	});
 
 	test("low and medium risk run regardless of authorization", () => {
-		expect(matrixDecision({ riskLevel: "low", authorizationLevel: "unknown", outcome: "allow" }).decision).toBe("allow");
+		expect(matrixDecision({ riskLevel: "low", authorizationLevel: "unknown", outcome: "allow" }).decision).toBe(
+			"allow",
+		);
 		expect(matrixDecision({ riskLevel: "medium", authorizationLevel: "unknown", outcome: "allow" }).decision).toBe(
 			"allow",
 		);
@@ -118,9 +120,15 @@ describe("matrixDecision", () => {
 			decision: "manual",
 			reasonCode: "authorization-insufficient",
 		});
-		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "low", outcome: "allow" }).decision).toBe("manual");
-		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "medium", outcome: "allow" }).decision).toBe("allow");
-		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "high", outcome: "allow" }).decision).toBe("allow");
+		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "low", outcome: "allow" }).decision).toBe(
+			"manual",
+		);
+		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "medium", outcome: "allow" }).decision).toBe(
+			"allow",
+		);
+		expect(matrixDecision({ riskLevel: "high", authorizationLevel: "high", outcome: "allow" }).decision).toBe(
+			"allow",
+		);
 	});
 
 	test("a missing risk grade goes to the human, not to a rejection", () => {

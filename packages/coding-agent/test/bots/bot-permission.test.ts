@@ -27,9 +27,12 @@ describe("botPermissionSettings", () => {
 		expect(botPermissionSettings(undefined)).toEqual([]);
 	});
 
-	test.each(["always-ask", "write", "review", "yolo"] as const)("%s becomes a session override of tools.approvalMode", mode => {
-		expect(botPermissionSettings(mode)).toEqual([["tools.approvalMode", mode]]);
-	});
+	test.each(["always-ask", "write", "review", "yolo"] as const)(
+		"%s becomes a session override of tools.approvalMode",
+		mode => {
+			expect(botPermissionSettings(mode)).toEqual([["tools.approvalMode", mode]]);
+		},
+	);
 });
 
 describe("bot identity permission round-trip", () => {

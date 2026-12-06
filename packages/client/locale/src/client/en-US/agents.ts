@@ -140,18 +140,22 @@ export const agents = {
 	"agents.botManageBack": "Back",
 	"agents.botRoutines": "Routines",
 	"agents.botManagePermission": "Permission",
-	"agents.botManagePermissionHint": "Whether this bot asks you before it touches a tool. It carries its own, instead of following the global setting.",
+	"agents.botManagePermissionHint":
+		"Whether this bot asks you before it touches a tool. It carries its own, instead of following the global setting.",
 	"agents.botManagePermissionInherit": "Follow the global setting",
 	"agents.botManagePermissionInheritDetail": "Use the tool approval mode from settings.",
 	"agents.botManagePermissionAlwaysAsk": "Always ask",
-	"agents.botManagePermissionAlwaysAskDetail": "Only read-only work runs on its own; writes and commands wait for you.",
+	"agents.botManagePermissionAlwaysAskDetail":
+		"Only read-only work runs on its own; writes and commands wait for you.",
 	"agents.botManagePermissionWrite": "Write freely, ask to run",
 	"agents.botManagePermissionWriteDetail": "Reading and writing files need no answer; commands and scripts still ask.",
 	"agents.botManagePermissionReview": "Review for me",
-	"agents.botManagePermissionReviewDetail": "The approval model grades each action first: low risk runs, anything unclear comes to you.",
+	"agents.botManagePermissionReviewDetail":
+		"The approval model grades each action first: low risk runs, anything unclear comes to you.",
 	"agents.botManagePermissionYolo": "Let it run",
 	"agents.botManagePermissionYoloDetail": "Never asks about any tool. Only for a bot you fully trust.",
-	"agents.botManagePermissionReviewNeedsModel": "No approval model is configured yet, so this falls back to 'Write freely, ask to run'.",
+	"agents.botManagePermissionReviewNeedsModel":
+		"No approval model is configured yet, so this falls back to 'Write freely, ask to run'.",
 	"agents.botManagePermissionAudit": "Approval history",
 	"agents.botManagePermissionAuditEmpty": "Nothing in this conversation has needed approval yet.",
 	"agents.botManagePermissionAuditLoading": "Reading…",

@@ -6,10 +6,10 @@
  * 一个把失败读成批准的实现，比没有自动裁决更危险。
  */
 import { describe, expect, test } from "bun:test";
-import { createApprovalBridge } from "../../src/daemon/approval-bridge";
 import { resolveApprovalModel } from "../../src/approval/review";
 import type { ModelRegistry } from "../../src/config/model-registry";
 import type { Settings } from "../../src/config/settings";
+import { createApprovalBridge } from "../../src/daemon/approval-bridge";
 
 const noop = (): void => {};
 
@@ -67,7 +67,8 @@ describe("approval bridge: review wiring", () => {
 						}
 					: { decision: "reject" as const, reasonCode: "hard-denied" as const, reason: "root wipe" };
 			},
-			onAudited: record => audited.push({ outcome: record.outcome, reasonCode: record.reasonCode, riskLevel: record.riskLevel }),
+			onAudited: record =>
+				audited.push({ outcome: record.outcome, reasonCode: record.reasonCode, riskLevel: record.riskLevel }),
 		});
 		expect((await bridge.uiContext.reviewApproval!({ tool: "bash", args: {}, prompt: "x" })).decision).toBe("allow");
 		expect((await bridge.uiContext.reviewApproval!({ tool: "bash", args: {}, prompt: "x" })).decision).toBe("reject");
@@ -80,7 +81,11 @@ describe("approval bridge: review wiring", () => {
 	test("a manual review is audited as manual, not as a decision", async () => {
 		const audited: string[] = [];
 		const bridge = createApprovalBridge(noop, noop, noop, noop, {
-			review: async () => ({ decision: "manual" as const, reasonCode: "evidence-incomplete" as const, reason: "unclear" }),
+			review: async () => ({
+				decision: "manual" as const,
+				reasonCode: "evidence-incomplete" as const,
+				reason: "unclear",
+			}),
 			onAudited: record => audited.push(record.outcome),
 		});
 		await bridge.uiContext.reviewApproval!({ tool: "bash", args: {}, prompt: "x" });
