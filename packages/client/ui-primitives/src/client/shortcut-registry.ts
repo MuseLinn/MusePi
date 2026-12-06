@@ -12,7 +12,7 @@
  * a plain rebinding cannot express safely.
  */
 
-import { isMac, shortcutLabel } from "@musepi/client-ui-primitives";
+import { isMac, shortcutLabel } from "./shortcuts";
 
 export interface ShortcutEntry {
 	id: string;

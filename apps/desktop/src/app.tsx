@@ -219,7 +219,7 @@ import {
 } from "./lib/session-tabs";
 import { computeSettingsShellState } from "./lib/settings-shell";
 import { sfxFor } from "./lib/sfx";
-import { eventMatches } from "./lib/shortcut-registry";
+import { eventMatches } from "@musepi/client-ui-primitives";
 import { applySideSessionEvent } from "./lib/side-session-stores";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";

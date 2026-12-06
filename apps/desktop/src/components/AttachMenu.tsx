@@ -9,7 +9,7 @@ import {
 	type PickerTreeEntry,
 } from "../lib/plus-pickers";
 import type { RpcClient } from "../lib/rpc";
-import { bindingLabel } from "../lib/shortcut-registry";
+import { bindingLabel } from "@musepi/client-ui-primitives";
 import type { ExtensionItem } from "../lib/slot-host";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import { Icon } from "../vendor/oc-icons";

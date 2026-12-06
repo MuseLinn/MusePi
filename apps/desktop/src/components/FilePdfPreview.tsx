@@ -24,7 +24,7 @@ import type { PdfQuoteAnchor } from "@musepi/pi-wire";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { eventMatches } from "../lib/shortcut-registry";
+import { eventMatches } from "@musepi/client-ui-primitives";
 import PdfToolbar from "./PdfToolbar";
 
 const DOCUMENT_ID = "main";

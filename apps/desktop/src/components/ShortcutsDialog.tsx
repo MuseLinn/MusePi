@@ -6,7 +6,7 @@ import {
 	SHORTCUTS,
 	SHORTCUTS_CHANGED_EVENT,
 	type ShortcutEntry,
-} from "../lib/shortcut-registry";
+} from "@musepi/client-ui-primitives";
 import { Icon } from "../vendor/oc-icons/Icon";
 import { DialogFrame } from "./DialogFrame";
 

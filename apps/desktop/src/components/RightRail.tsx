@@ -16,7 +16,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { restrictToYAxis } from "../lib/dnd-axis";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import type { RpcClient } from "../lib/rpc";
-import { bindingKeys } from "../lib/shortcut-registry";
+import { bindingKeys } from "@musepi/client-ui-primitives";
 import {
 	RIGHT_RAIL_SLOT,
 	SlotComponentHost,

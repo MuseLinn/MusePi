@@ -9,7 +9,7 @@ import {
 	SHORTCUTS_CHANGED_EVENT,
 	type ShortcutEntry,
 	setBinding,
-} from "../../lib/shortcut-registry";
+} from "@musepi/client-ui-primitives";
 
 /**
  * 设置 → 快捷键: searchable list where every row is

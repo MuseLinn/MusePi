@@ -1,0 +1,23 @@
+{
+	"name": "@musepi/client-ui-settings-shortcuts",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Cordis-owned keyboard shortcut editor: rebind, conflict reporting, reset.",
+	"type": "module",
+	"exports": {
+		".": "./index.ts",
+		"./locale/*.json": "./locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*"
+	},
+	"musepi": {
+		"icon": "⌨",
+		"label": "MusePi Shortcuts",
+		"description": "Rebind actions; conflicts are refused with the owning action's name.",
+		"extensions": ["./index.ts"]
+	}
+}

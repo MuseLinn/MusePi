@@ -29,7 +29,7 @@ import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
 import { onSettingsChanged } from "../lib/settings-events";
 import { sfxFor } from "../lib/sfx";
-import { eventMatches } from "../lib/shortcut-registry";
+import { eventMatches } from "@musepi/client-ui-primitives";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_ACTIVITY_SLOT,
