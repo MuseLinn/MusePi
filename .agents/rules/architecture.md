@@ -25,7 +25,7 @@ Run `bun run gen:models` and deliver the regenerated file with the source change
 
 ## Model identity
 
-`formatModelString` returns `ModelRef` from `@musepi/pi-catalog/identity`, a compile-time-only brand over the canonical `provider/id` string. Persisted sessions, settings and CLI arguments keep plain strings; the brand only stops internal code from accepting a bare id where a resolved identity is required.
+`formatModelString` returns `ModelRef` from `@musepi/pi-catalog/identity`, a compile-time-only brand over the canonical `provider/id` string. Persisted sessions, settings and CLI arguments keep plain strings; the brand stops internal code from accepting a bare id where a resolved identity is required. A GUI model pick is that same value: `modelRef(provider, id)` from `@musepi/pi-catalog/identity/ref`, passed as the selector callback's only argument.
 
 Resolution runs in `packages/coding-agent/src/config/model-resolver.ts`:
 

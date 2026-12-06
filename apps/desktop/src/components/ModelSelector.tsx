@@ -2,6 +2,7 @@ import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor,
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
+import { type ModelRef, modelRef } from "@musepi/pi-catalog/identity/ref";
 import { Star, Target } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -93,12 +94,11 @@ function subscribeFavs(listener: () => void): () => void {
 	};
 }
 
-function toggleFavModel(id: string, provider?: string): void {
+function toggleFavModel(id: string, provider: string): void {
 	// Favorites are keyed by provider/id: the same model id served by two
-	// providers (e.g. opencode-go vs opencode-zen both offering
-	// "deepseek-v4-flash") must not cross-favorite. Legacy entries stored
-	// as bare ids are cleaned up on toggle.
-	const key = provider ? `${provider}/${id}` : id;
+	// providers must not cross-favorite. A legacy bare-id entry is removed
+	// on the next toggle of that id.
+	const key = modelRef(provider, id);
 	const cur = readFavModels();
 	const has = cur.includes(key) || cur.includes(id);
 	const next = has ? cur.filter(x => x !== key && x !== id) : [...cur.filter(x => x !== id), key];
@@ -163,8 +163,8 @@ function subscribeRecentModels(listener: () => void): () => void {
 	};
 }
 
-function pushRecentModel(id: string, provider?: string): void {
-	const key = provider ? `${provider}/${id}` : id;
+function pushRecentModel(id: string, provider: string): void {
+	const key = modelRef(provider, id);
 	const next = [key, ...readRecentModels().filter(x => x !== key && x !== id)].slice(0, RECENT_MODELS_CAP);
 	try {
 		localStorage.setItem(RECENT_MODELS_KEY, JSON.stringify(next));
@@ -232,8 +232,8 @@ function writeCachedCatalog(key: string, rows: WireModel[]): void {
  * session.setModel (TUI /switch parity — other sessions keep their own
  * models). Without one (welcome composer) it lists the registry catalog
  * (models.listAvailable) as a preselect-only picker; the parent applies
- * the choice once a session is created. The selected id is also published
- * to the parent via onSelect.
+ * the choice once a session is created. onSelect receives that choice as
+ * one provider/id.
  */
 export function ModelSelector({
 	rpc,
@@ -253,7 +253,7 @@ export function ModelSelector({
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
-	onSelect?(modelId: string | null, provider?: string): void;
+	onSelect?(pick: ModelRef | null): void;
 	/** Preferred initial id (e.g. welcome-composer preselect applied to the
 	 *  new session); kept when present in the listing. */
 	presetId?: string | null;
@@ -446,11 +446,11 @@ export function ModelSelector({
 
 	// Dismissal is unified in useFloatingMenu (outside mousedown + Escape).
 
-	const setAsDefault = (id: string, provider?: string): void => {
-		// Persist the provider-qualified reference ("provider/id") — the
-		// daemon resolves it exactly, so pinning opencode-go's
-		// deepseek-v4-flash never spills onto opencode-zen's same-id model.
-		const ref = provider ? `${provider}/${id}` : id;
+	const setAsDefault = (id: string, provider: string): void => {
+		// The DEFAULT role stores provider/id. The daemon resolves that form
+		// exactly, so one provider's model cannot land on another provider's
+		// copy of the same id.
+		const ref = modelRef(provider, id);
 		void rpc
 			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
 			.then(res => {
@@ -714,8 +714,8 @@ export function ModelSelector({
 			// back only if THIS write is refused — a later successful pick keeps
 			// its own selection.
 			const previous = modelId;
-			const optimistic = `${selected.provider}/${selected.id}`;
-			setModelId(optimistic);
+			const pick = modelRef(selected.provider, selected.id);
+			setModelId(pick);
 			setOpen(false);
 			// An inline list is the body of a disclosure: the pick is complete,
 			// so fold it back to the (now updated) trigger. The popup closes
@@ -731,19 +731,19 @@ export function ModelSelector({
 					sessionId,
 					model: { id: selected.id, provider: selected.provider },
 				})
-					.then(() => onSelect?.(selected.id, selected.provider))
+					.then(() => onSelect?.(pick))
 					.catch((err: unknown) => {
 						// The daemon kept the old model: put the label back and say
 						// why. Only our own optimistic label is undone — a later pick
 						// that already succeeded keeps its selection. The agent tab
 						// owns the message there; without one, the toast reports it.
 						userPicked.current = false;
-						setModelId(current => (current === optimistic ? previous : current));
+						setModelId(current => (current === pick ? previous : current));
 						if (onSwitchError) onSwitchError(err);
 						else reportRequestFailure(t("settings.switchModel"), err);
 					});
 			} else {
-				onSelect?.(selected.id, selected.provider);
+				onSelect?.(pick);
 			}
 		},
 		[sessionId, onSelect, onSwitchError, modelId, inline, onDismiss],

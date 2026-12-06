@@ -68,6 +68,7 @@
         "@musepi/client-ui-sidebar": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
         "@musepi/client-ui-status": "workspace:*",
+        "@musepi/pi-catalog": "catalog:",
         "@musepi/pi-utils": "workspace:*",
         "@tiptap/core": "^3",
         "@tiptap/extension-paragraph": "^3",
