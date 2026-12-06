@@ -14,7 +14,7 @@ import { setSessionModel } from "../lib/rpc-commands";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import { Icon } from "../vendor/oc-icons";
 import { ModelBrandIcon } from "./model-brand-icon";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { ThinkingSection } from "./ThinkingSelector";
 import type { ThinkingLevel } from "./thinking-selector-shared";
 

@@ -13,7 +13,7 @@ import {
 import type { RpcClient } from "../../lib/rpc";
 import { Icon } from "../../vendor/oc-icons";
 import { GuiSelect } from "../GuiSelect";
-import { Reveal } from "../Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 /**
  * 素材策略行 + 「高级 ▸」折叠区（M3.7c §4，

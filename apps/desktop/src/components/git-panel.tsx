@@ -32,7 +32,7 @@ import { Icon } from "../vendor/oc-icons";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
 import { type MonacoDiffContent, MonacoDiffEditor } from "./MonacoDiffEditor";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 /** Structured commit row from the daemon git.log RPC (parsed from
  *  `git log --all --topo-order` with \x1f fields). */

@@ -7,7 +7,7 @@ import type { RpcClient } from "../../lib/rpc";
 import { quantiseForWire, recordPcm } from "../../lib/voice";
 import { DialogFrame } from "../DialogFrame";
 import { HeightMorph } from "../HeightMorph";
-import { Reveal } from "../Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 const PROMPTS = [
 	"Clear ideas sound better when I say them aloud.",

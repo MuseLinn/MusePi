@@ -9,7 +9,7 @@ import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { Icon } from "../vendor/oc-icons";
 import { QrCode } from "../vendor/qrcode";
 import { DialogFrame } from "./DialogFrame";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 
 type ShareScope = "workspace" | "session";

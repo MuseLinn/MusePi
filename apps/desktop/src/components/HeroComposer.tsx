@@ -7,6 +7,7 @@ import {
 	type MessageDisplayContext,
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import { Plus as PlusIcon, X as XIcon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
@@ -43,7 +44,6 @@ import { clampThinkingChipLevel } from "../lib/thinking-chip";
 import { isUsageCommand } from "../lib/usage-command";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import type { SttSubmitTrigger } from "../lib/voice";
-import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import {
 	readWelcomeGreeting,
 	resolveWelcomeGreeting,
@@ -76,6 +76,7 @@ import {
 	resolveMentionChip,
 } from "./composer/mention-token";
 import { QuoteCards } from "./composer/quote-cards";
+import { withSessionReferences } from "./composer/session-references";
 import { StartFromPicker } from "./composer/start-from-picker";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
 import { TemplateRail } from "./composer/template-rail";
@@ -91,7 +92,7 @@ import {
 } from "./composer/use-attachments";
 import { useCompletion } from "./composer/use-completion";
 import { useComposerIntake } from "./composer/use-composer-intake";
-import { useComposerMarks } from "./composer/use-composer-marks";
+import { lookupSessionTitle, useComposerMarks } from "./composer/use-composer-marks";
 import { useDesignSystems } from "./composer/use-design-systems";
 import { useDictation } from "./composer/use-dictation";
 import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from "./composer/use-long-text-paste";
@@ -103,7 +104,7 @@ import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
 import { type ReminderRow, RemindersPanel } from "./RemindersPanel";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { ScreenshotEditorDialog } from "./ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
@@ -1154,7 +1155,9 @@ export function HeroComposer({
 		// Attachment mentions (session-composer parity): expand before the
 		// quote prefix so the references ride the first prompt too.
 		const expanded = expandMentionTokens(trimmed, attachments);
-		const payload = composeDisplayContextPrompt(quotes, expanded);
+		// Name any @-referenced conversations for the model; the reader's view
+		// strips the block.
+		const payload = withSessionReferences(composeDisplayContextPrompt(quotes, expanded), lookupSessionTitle);
 		// M3.7a 内联形态:design 模式发送改走 session.create + projectMetadata
 		// 管线(§2.4)——快照草稿先行,clear 交给结果:失败回填输入,成功由
 		// rail 收起模式页(mode chip 复位 work)。

@@ -27,7 +27,7 @@ import type { RpcClient } from "../lib/rpc";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 import { FadeScroll } from "./FadeScroll";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { RewardOverlay, type RewardPayload } from "./RewardOverlay";
 
 /** Exit animation duration (mirrors gui-obo-card-out in gui-widgets.css). */

@@ -14,7 +14,7 @@ import "../../i18n/companion-style";
 import { AoraAvatar } from "../../components/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "../../components/CompanionArt";
 import { GuiSelect } from "../../components/GuiSelect";
-import { Reveal } from "../../components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,

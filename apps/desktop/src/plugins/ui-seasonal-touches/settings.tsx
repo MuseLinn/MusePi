@@ -1,6 +1,6 @@
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { Reveal } from "../../components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	type SeasonalMode,
 	useSeasonalTouches,

@@ -22,7 +22,7 @@ import { sortOrderedOptions } from "../lib/ordered-options";
 import { dispatchSettingsChanged } from "../lib/settings-events";
 import { Icon } from "../vendor/oc-icons";
 import { GuiSelect } from "./GuiSelect";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { LadderSlider } from "./settings-controls/LadderSlider";
 import { RollingNumber } from "./settings-controls/RollingNumber";
 import { JsonListEditor, TextListEditor } from "./settings-controls/ValueLists";

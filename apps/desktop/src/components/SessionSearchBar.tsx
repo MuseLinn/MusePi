@@ -2,7 +2,7 @@ import { SearchField, t } from "@musepi/client-core";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../vendor/oc-icons";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 /**
  * Sidebar session search (openchamber SidebarHeader parity): the input row plus

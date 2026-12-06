@@ -69,7 +69,7 @@ import { useFloatingMenu } from "../lib/use-floating-menu";
 import { useGitWatch } from "../lib/use-git-watch";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { ConnectorPanel, nextSelection, useConnectors } from "./composer/connector-panel";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 /** One preference per session; the `musepi-gui-` prefix is the GUI's key rule. */
 const SESSION_INFO_STORAGE_PREFIX = "musepi-gui-session-info-";

@@ -2,7 +2,7 @@ import { ProgressMeter, t } from "@musepi/client-core";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Reveal } from "../../../components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import type { SlotComponentProps } from "../../../lib/slot-host";
 import { Icon } from "../../../vendor/oc-icons";
 

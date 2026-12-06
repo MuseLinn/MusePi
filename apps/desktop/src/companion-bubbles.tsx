@@ -41,7 +41,7 @@ import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
 import { ArrowUp, ArrowUpRight, Check, MessageSquare, Square, X } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
-import { Reveal } from "./components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	type CompanionActivity,
 	type CompanionSessionCard,

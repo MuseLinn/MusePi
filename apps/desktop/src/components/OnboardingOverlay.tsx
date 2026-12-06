@@ -60,7 +60,7 @@ import { MenuPopup } from "./MenuPopup";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { OnboardingVoiceSetup } from "./OnboardingVoiceSetup";
 import { PersonalizeSetup } from "./PersonalizeSetup";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 
 /** Exit animation duration (mirrors gui-obo-card-out below). */
 const ONBOARDING_EXIT_MS = 180;

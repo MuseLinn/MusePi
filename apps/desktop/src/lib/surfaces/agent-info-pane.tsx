@@ -19,7 +19,7 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { clampLadderValue, LadderSlider } from "../../components/LadderSlider";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
-import { Reveal } from "../../components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "../../components/thinking-selector-shared";
 import { Icon, type IconName } from "../../vendor/oc-icons";
 import { useAgentIdentity } from "../agent-identity";

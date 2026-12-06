@@ -145,7 +145,7 @@ import { MemoryDialog } from "./MemoryDialog";
 import type { SessionMemoryMode } from "./MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
 import type { ReminderRow } from "./RemindersPanel";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";

@@ -46,7 +46,7 @@ import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";
 import { MenuPopup } from "./MenuPopup";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { firstCardFocusable, lastFocusable, ProjectHoverCard } from "./ProjectHoverCard";
-import { Reveal } from "./Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "./ScrollEdgeBlur";
 import { SessionHoverCard } from "./SessionHoverCard";
 import {

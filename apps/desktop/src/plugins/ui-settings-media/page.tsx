@@ -15,7 +15,7 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Reveal } from "../../components/Reveal";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
 import type { SlotComponentProps } from "../../lib/slot-host";

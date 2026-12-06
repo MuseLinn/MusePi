@@ -2814,25 +2814,8 @@
 	will-change: transform;
 }
 
-/* 条件区块动效规范 (conditional-block animation standard, see
- * components/Reveal.tsx): height is driven by useCollapse with explicit
- * px (grid-template-rows 0fr↔1fr only transitions one way in Chromium:
- * 1fr→0fr snaps instantly), so the container is a plain block that clips
- * while the inner animates. The outer fades 160ms; the inner height
- * eases 240ms var(--spring). */
-.gui-collapse {
-	overflow: hidden;
-	opacity: 0;
-	transition: opacity 160ms ease;
-}
-
-.gui-collapse--open {
-	opacity: 1;
-}
-
-.gui-collapse-inner {
-	overflow: hidden;
-}
+/* `.gui-collapse` now ships with the primitive: see
+ * `packages/client/ui-primitives/src/client/Reveal.css`. */
 
 /* 高度形变动效 (HeightMorph standard): the keyed inner fades in 160ms on
  * each morphKey change while the container height eases. */

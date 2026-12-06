@@ -1,0 +1,26 @@
+/*
+ * Reveal — the one conditional-block animation (see Reveal.tsx for the contract).
+ *
+ * The outer fades over 160ms while the inner's height is driven by useCollapse
+ * with explicit px: Chromium only transitions `grid-template-rows: 0fr ↔ 1fr` in
+ * one direction (1fr → 0fr snaps), so the container is a plain clipping block and
+ * the inner owns the height.
+ *
+ * The package ships these three rules because the component is the primitive. A
+ * host may extend them — `gui-creation.css` does, for its own reveal variant —
+ * but the base skin cannot live in the application, or the package would only
+ * work inside the app that happens to define it.
+ */
+.gui-collapse {
+	overflow: hidden;
+	opacity: 0;
+	transition: opacity 160ms ease;
+}
+
+.gui-collapse--open {
+	opacity: 1;
+}
+
+.gui-collapse-inner {
+	overflow: hidden;
+}

@@ -81,7 +81,7 @@ The default UI is itself a contribution to the seat, not a hardcoded copy beside
 | `@musepi/client-ui-settings` | settings extension, section and item seats | contract landed |
 | `@musepi/client-ui-sidebar` | sidebar-panel seats | contract landed |
 | `@musepi/client-locale` | typed dictionaries, locale preference, compile-time en parity | landed |
-| `@musepi/client-ui-primitives` | `FoldRegion`, `SearchField`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
+| `@musepi/client-ui-primitives` | `FoldRegion`, `Reveal` (with `useCollapse`), `SearchField`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
 | `@musepi/client-ui-charts` | zero-dependency responsive charts | landed |
 | `@musepi/client-ui-status` | `StatusText` and its cross-fade stylesheet | landed |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`, `MarketplaceCard`, `MarketplaceVersionChoice`, entry types and market preferences | landed |
