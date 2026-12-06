@@ -44,7 +44,7 @@ import { MaterializedView, messageKey, type Static, type sessionSnapshot } from 
 import { botLaneSettings, botPermissionSettings } from "../bots/lane-policy";
 import { renderBotPersona } from "../bots/persona";
 import { pickBotSession, pickGroupSession } from "../bots/session-lookup";
-import { type BotIdentity, botNameForListing, readBot, resolveBotWorkspace } from "../bots/store";
+import { type BotIdentity, botNameForListing, listBots, readBot, resolveBotWorkspace } from "../bots/store";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -77,6 +77,7 @@ import {
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
 import type { ConfiguredThinkingLevel } from "../thinking";
+import { createBotMessageTool } from "../tools/bot-message";
 import { createBotProfileTool } from "../tools/bot-profile";
 import type { CollabToolHandle } from "../tools/collab";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
@@ -1661,16 +1662,93 @@ export class DaemonSessionHost {
 	}
 
 	/** Offered only in a bot's own session: the model can change this bot's
-	 *  name, face and colour. A project or room session does not get the tool. */
+	 *  name, face and colour, and message its peers. A project or room session
+	 *  does not get either tool — it has no bot identity and no roster. */
 	#botProfileTools(botId: string | undefined): CustomTool[] {
 		if (!botId) return [];
+		const self = botId;
 		return [
 			createBotProfileTool({
 				botId,
 				agentDir: () => this.agentDir(),
 				onChanged: () => this.#onBotsChanged?.(),
 			}),
+			createBotMessageTool({
+				sender: () => self,
+				resolve: target => {
+					const bots = listBots(this.agentDir());
+					// An exact id wins outright; a name is accepted only when it
+					// identifies ONE bot, because opening or messaging the wrong
+					// teammate on a guess is worse than saying the name is ambiguous.
+					const byId = bots.find(bot => bot.id === target);
+					if (byId) return { botId: byId.id, name: byId.name };
+					const byName = bots.filter(bot => bot.name === target);
+					if (byName.length === 1) return { botId: byName[0]!.id, name: byName[0]!.name };
+					if (byName.length > 1) {
+						return { error: `${byName.length} bots are named "${target}"; use an id instead` };
+					}
+					return { error: `no bot matches "${target}" (neither an id nor a display name)` };
+				},
+				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
+			}),
 		];
+	}
+
+	/**
+	 * Send a message to another bot.
+	 *
+	 * Two primitives, three modes. `ask` and `tell` start a turn on the receiver
+	 * (`sendUserMessage`); `ask` additionally waits and returns the answer.
+	 * `note` records without starting a turn (`sendCustomMessage` with
+	 * `triggerTurn: false`) — the same primitive `appendRoomMessage` uses — so a
+	 * silent note reaches the receiver's context and is read next time it works.
+	 */
+	async sendBotMessage(input: {
+		fromBotId: string;
+		botId: string;
+		mode: "ask" | "tell" | "note";
+		message: string;
+		context?: string;
+	}): Promise<{ delivered: true; reply?: string; woke: boolean }> {
+		const { sessionId } = await this.createSession({ botId: input.botId });
+		const live = this.get(sessionId) ?? (await this.activate(sessionId));
+		if (!live) throw new Error(`bot ${input.botId} has no session to receive this`);
+
+		const senderName = botNameForListing(input.fromBotId, this.agentDir()) ?? input.fromBotId;
+		const header = input.context ? `[${senderName} · ${input.context}]` : `[${senderName}]`;
+		const body = `${header}${String.fromCharCode(10)}${input.message}`;
+
+		if (input.mode === "note") {
+			// Silent: no turn. The receiver reads it the next time it works.
+			await live.agentSession.sendCustomMessage(
+				{
+					customType: "bot-note",
+					content: body,
+					display: true,
+					details: { fromBotId: input.fromBotId, name: senderName, ...(input.context ? { context: input.context } : {}) },
+				},
+				{ triggerTurn: false },
+			);
+			return { delivered: true, woke: false };
+		}
+
+		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
+		const baseline = typeof before?.seq === "number" ? before.seq : 0;
+		await live.agentSession.sendUserMessage(body);
+		// `tell` has handed on finished work and does not need an answer; only
+		// `ask` waits for it.
+		if (input.mode === "tell") return { delivered: true, woke: true };
+
+		const messages = this.#store.messagesFor(sessionId, 50, true);
+		let reply = "";
+		for (const entry of messages) {
+			const message = entry as unknown as { seq?: number; role?: string; content?: unknown };
+			if (typeof message.seq !== "number" || message.seq <= baseline) continue;
+			if (message.role !== "assistant") continue;
+			const flat = typeof message.content === "string" ? message.content : "";
+			if (flat.trim()) reply = flat.trim();
+		}
+		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
 	}
 
 	#dynamicPluginTools(): CustomTool[] {
