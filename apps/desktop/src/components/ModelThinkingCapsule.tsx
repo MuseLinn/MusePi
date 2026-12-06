@@ -1,3 +1,4 @@
+import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ReactNode } from "react";
 import type { RpcClient } from "../lib/rpc";
 import { ModelSelector } from "./ModelSelector";
@@ -33,7 +34,7 @@ export function ModelThinkingCapsule({
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
-	onModelSelect?(modelId: string | null, provider?: string): void;
+	onModelSelect?(pick: ModelRef | null): void;
 	onSetThinking?(level: ThinkingLevel | null): void;
 	presetModelId?: string | null;
 	currentModelId?: string | null;

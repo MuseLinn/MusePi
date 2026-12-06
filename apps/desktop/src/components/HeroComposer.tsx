@@ -1670,16 +1670,9 @@ export function HeroComposer({
 									thinkingEfforts={thinkingEfforts}
 									allowSetDefault
 									onAddProvider={onAddProvider}
-									onModelSelect={(v, provider) => {
+									onModelSelect={pick => {
 										modelTouched.current = true;
-										// Provider/id composite, never the bare id: two
-										// providers serve the same id (opencode-go vs
-										// opencode-zen deepseek-v4-flash), and a bare id
-										// reaching session.create's modelPattern would let
-										// daemon-side preference ranking pick the wrong
-										// provider (or silently fall back to DEFAULT on a
-										// resolution miss).
-										setModelId(provider ? `${provider}/${v}` : v);
+										setModelId(pick);
 									}}
 									onSetThinking={v => {
 										thinkingTouched.current = true;

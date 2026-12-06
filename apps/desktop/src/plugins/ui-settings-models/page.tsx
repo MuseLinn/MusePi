@@ -805,29 +805,21 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							sessionId={null}
 							presetId={model || undefined}
 							maxLabelWidth="100%"
-							onSelect={(id, provider) => {
-								if (!id) return;
-								// Store the provider-qualified reference: the daemon
-								// resolves "provider/id" exactly, so assigning
-								// opencode-go's deepseek-v4-flash never leaks onto
-								// opencode-zen's same-id model.
-								const ref = provider ? `${provider}/${id}` : id;
+							onSelect={pick => {
+								if (!pick) return;
 								if (role === "default") {
-									// The DEFAULT role IS the default model for new
-									// sessions — keep the welcome-composer preselect
-									// in sync with the role assignment. The bare ref
-									// (no :level suffix) mirrors the daemon's
-									// modelRoles.default value.
+									// The DEFAULT role is the model for new sessions.
+									// Keep the welcome preselect aligned with it, without
+									// a thinking-level suffix.
 									try {
-										localStorage.setItem("musepi-gui-default-model", ref);
+										localStorage.setItem("musepi-gui-default-model", pick);
 									} catch {
 										// storage unavailable
 									}
-									window.dispatchEvent(new CustomEvent("musepi-gui-default-model-changed", { detail: ref }));
+									window.dispatchEvent(new CustomEvent("musepi-gui-default-model-changed", { detail: pick }));
 								}
-								// Keep the role's thinking suffix when the model
-								// changes (TUI assign preserves the level).
-								const next = { ...roleModels, [role]: joinRoleValue(ref, level) };
+								// Keep the role's thinking suffix when the model changes.
+								const next = { ...roleModels, [role]: joinRoleValue(pick, level) };
 								apply(next);
 							}}
 						/>
@@ -885,16 +877,12 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 													sessionId={null}
 													presetId={selector}
 													maxLabelWidth="100%"
-													onSelect={(id, provider) => {
+													onSelect={pick => {
 														setFallbackEditIndex(null);
-														if (!id || !provider) return;
-														const replacement = `${provider}/${id}`;
-														// Same model re-picked → just close (no-op);
-														// a duplicate of ANOTHER row is rejected so
-														// the chain never carries two identical
-														// selectors.
-														if (replacement === selector || chain.includes(replacement)) return;
-														persistChain(chain.map((s, idx) => (idx === i ? replacement : s)));
+														if (!pick) return;
+														// An identical selector stays. A duplicate of another row is rejected.
+														if (pick === selector || chain.includes(pick)) return;
+														persistChain(chain.map((s, idx) => (idx === i ? pick : s)));
 													}}
 												/>
 												<button
@@ -990,12 +978,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								rpc={rpc}
 								sessionId={null}
 								maxLabelWidth="100%"
-								onSelect={(id, provider) => {
+								onSelect={pick => {
 									setFallbackEditor(null);
-									if (!id || !provider) return;
-									const selector = `${provider}/${id}`;
-									if (chain.includes(selector)) return;
-									persistChain([...chain, selector]);
+									if (!pick) return;
+									if (chain.includes(pick)) return;
+									persistChain([...chain, pick]);
 								}}
 							/>
 						</div>
