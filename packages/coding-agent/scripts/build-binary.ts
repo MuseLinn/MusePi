@@ -28,10 +28,10 @@ export function resolveCrossBuild(value: string | undefined): CrossBuild | null 
 		case "linux-arm64":
 			return { id: value, platform: "linux", arch: "arm64", target: "bun-linux-arm64" };
 		case "linux-x64":
-			return { id: value, platform: "linux", arch: "x64", target: "bun-linux-x64-baseline" };
+			return { id: value, platform: "linux", arch: "x64", target: "bun-linux-x64" };
 		case "win32-x64":
 		case "windows-x64":
-			return { id: value, platform: "win32", arch: "x64", target: "bun-windows-x64-baseline" };
+			return { id: value, platform: "win32", arch: "x64", target: "bun-windows-x64" };
 		case "win32-arm64":
 		case "windows-arm64":
 			return { id: value, platform: "win32", arch: "arm64", target: "bun-windows-arm64" };

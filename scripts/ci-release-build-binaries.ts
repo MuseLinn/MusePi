@@ -28,6 +28,22 @@ if (
 const transformersVersion = transformersManifest.version;
 // Worker threads re-enter the binary's single CLI host entry.
 const isDryRun = process.argv.includes("--dry-run");
+
+/**
+ * Release binaries, one per platform and architecture.
+ *
+ * The x64 targets carry no `-baseline` / `-modern` suffix, and that is not an
+ * oversight. Bun's x64 binary targets Nehalem (SSE4.2) and selects AVX2/AVX-512
+ * code paths at runtime, so a single binary serves old and new CPUs alike; the
+ * suffixes are accepted only for backward compatibility and resolve to the same
+ * file. Naming one of them here invites the belief that there is a variant to
+ * choose between — the question came up once already, since this list was copied
+ * from the upstream project during the fork and carried its older spelling.
+ *
+ * The native addons are a different story: `crates/pi-natives` is built twice
+ * (baseline and modern) and the loader picks by runtime AVX2 detection. That work
+ * lives in the Bazel/CI targets, not here.
+ */
 const targets: BinaryTarget[] = [
 	{
 		id: "darwin-arm64",
@@ -40,7 +56,7 @@ const targets: BinaryTarget[] = [
 		id: "linux-x64",
 		platform: "linux",
 		arch: "x64",
-		target: "bun-linux-x64-baseline",
+		target: "bun-linux-x64",
 		outfile: "packages/coding-agent/binaries/musepi-linux-x64",
 	},
 	{
@@ -54,7 +70,7 @@ const targets: BinaryTarget[] = [
 		id: "linux-musl-x64",
 		platform: "linux",
 		arch: "x64",
-		target: "bun-linux-x64-musl-baseline",
+		target: "bun-linux-x64-musl",
 		outfile: "packages/coding-agent/binaries/musepi-linux-musl-x64",
 	},
 	{
@@ -68,7 +84,7 @@ const targets: BinaryTarget[] = [
 		id: "win32-x64",
 		platform: "win32",
 		arch: "x64",
-		target: "bun-windows-x64-baseline",
+		target: "bun-windows-x64",
 		outfile: "packages/coding-agent/binaries/musepi-windows-x64.exe",
 	},
 ];
