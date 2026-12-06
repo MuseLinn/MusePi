@@ -9,6 +9,22 @@ import { Icon } from "../../vendor/oc-icons";
 import { type SlashEntry, SlashRow } from "../SlashRow";
 
 /** One session row in the "@" menu (session.list shape). */
+/**
+ * One bot the "@" menu can name.
+ *
+ * Deliberately the same handful of fields the identity carries for display:
+ * the id is what routing uses, the name is the mention the router matches, and
+ * title/avatar/color are what make the row readable and let its chip wear the
+ * bot's own colour.
+ */
+export interface AtBotEntry {
+	id: string;
+	name: string;
+	title?: string;
+	avatar?: string;
+	color?: string;
+}
+
 export interface SessionCompletionEntry {
 	id: string;
 	timestamp?: string;
@@ -75,10 +91,14 @@ function highlightMatch(text: string, query: string): ReactNode {
 }
 
 function atRowKey(entry: AtCandidate, index: number): string {
+	if (entry.kind === "bot") return `bot:${entry.id}`;
 	return entry.kind === "session" ? `session:${entry.id}` : `file:${entry.insertPath ?? entry.path}:${index}`;
 }
 
 const AT_GROUP_LABEL = {
+	// Bots first: in a room, "which bot should answer this" is the question the
+	// menu is usually answering.
+	bot: () => t("general.atGroupBots"),
 	session: () => t("general.atGroupSessions"),
 	file: () => t("general.atGroupFiles"),
 } as const satisfies Record<AtCandidateGroup, () => string>;
@@ -103,7 +123,10 @@ function AtRow({
 	/** Heading rendered above this row; absent mid-group. */
 	sectionLabel?: string;
 }): ReactNode {
-	const trailing = entry.kind === "session" ? sessionMetaOf(entry) : entry.path;
+	// A bot's trailing column is its role label — the thing that tells two
+	// similarly named bots apart while typing.
+	const trailing =
+		entry.kind === "bot" ? (entry.title ?? "") : entry.kind === "session" ? sessionMetaOf(entry) : entry.path;
 	return (
 		<>
 			{sectionLabel !== undefined && (
@@ -119,10 +142,20 @@ function AtRow({
 				onMouseDown={ev => ev.preventDefault()}
 				onClick={onClick}
 			>
-				<Icon
-					name={entry.kind === "session" ? "chat-1" : entry.isDir ? "folder" : "file"}
-					className={`gui-at-icon${entry.kind === "file" && entry.isDir ? " gui-at-icon--dir" : ""}`}
-				/>
+				{entry.kind === "bot" ? (
+					// The bot's own dot, in its own accent: the same identity the chip
+					// wears after insertion, so the row is recognisable before the click.
+					<span
+						className="gui-at-bot-dot"
+						style={entry.color ? { background: entry.color } : undefined}
+						aria-hidden="true"
+					/>
+				) : (
+					<Icon
+						name={entry.kind === "session" ? "chat-1" : entry.isDir ? "folder" : "file"}
+						className={`gui-at-icon${entry.kind === "file" && entry.isDir ? " gui-at-icon--dir" : ""}`}
+					/>
+				)}
 				<span className="gui-at-name">
 					{highlightMatch(entry.name, query)}
 					{entry.kind === "file" && entry.isDir && <span className="gui-at-slash">/</span>}

@@ -734,6 +734,7 @@ export const general = {
 	"general.tagProject": "Project",
 	"general.tagUser": "User",
 	"general.slashCompletionHints": "↓↑ navigate · Enter select · Esc close",
+	"general.atGroupBots": "Bots",
 	"general.atGroupSessions": "Sessions",
 	"general.atGroupFiles": "Files",
 	"general.atToday": "today",

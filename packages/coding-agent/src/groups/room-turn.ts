@@ -35,6 +35,8 @@ export interface RoomTurnDeps {
 		text: string;
 		groupId: string;
 		roomSessionId: string;
+		/** Why this member: named, picked, everyone, or the room's default. */
+		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null>;
 	/** 把一条消息写进房间时间线。 */
 	appendRoomMessage(roomSessionId: string, message: RoomMessage): Promise<void>;
@@ -79,10 +81,27 @@ export async function runRoomTurn(
 		return { spoke: [], failed: [], ...(routed.kind === "none" ? { skipped: routed.reason } : {}) };
 	}
 
+	// The reason travels with the turn: a member named by "@" answers a
+	// different question from one the room's default rule reached, and its
+	// prompt has to be able to say which.
+	const addressed: "mentioned" | "picked" | "default" | "all" =
+		routed.kind === "everyone"
+			? "all"
+			: routed.kind === "member" && input.picked?.includes(routed.botId)
+				? "picked"
+				: routed.kind === "member" && routed.reason === "mentioned"
+					? "mentioned"
+					: "default";
 	const result: RoomTurnResult = { spoke: [], failed: [] };
 	for (const botId of targets) {
 		try {
-			const text = await deps.runMemberTurn({ botId, text: input.text, groupId: input.groupId, roomSessionId });
+			const text = await deps.runMemberTurn({
+				botId,
+				text: input.text,
+				groupId: input.groupId,
+				roomSessionId,
+				addressed,
+			});
 			// A member that answered with nothing is not an error — some turns end
 			// in a tool call with no prose — but it is also not a line in the room.
 			const reply = text?.trim() ?? "";

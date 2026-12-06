@@ -57,6 +57,7 @@ export interface GroupServiceDeps {
 		groupId: string;
 		roomSessionId: string;
 		text: string;
+		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null>;
 	/** 把一条消息写进房间时间线。 */
 	appendRoomMessage?(

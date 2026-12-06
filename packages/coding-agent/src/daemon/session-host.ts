@@ -2106,6 +2106,9 @@ export class DaemonSessionHost {
 		groupId: string;
 		roomSessionId: string;
 		text: string;
+		/** Why this member is answering: it was named, picked, or the room's
+		 *  default rule reached it. */
+		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null> {
 		// The member's own session, created on first use — same idempotent
 		// contract the bot lane relies on.
@@ -2121,6 +2124,15 @@ export class DaemonSessionHost {
 			? [
 					`[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
 					...(room.bulletin ? [`房间说明：${room.bulletin}`] : []),
+					// Why this member, said in one line the model can act on. An @
+					// names ONE member and expects that member to answer; the
+					// room's default rule reaches whoever it reaches. Collapsing
+					// the two leaves a named member unable to tell it was addressed.
+					...(input.addressed === "mentioned" || input.addressed === "picked"
+						? ["这一条直接点名了你，请由你回答。"]
+						: input.addressed === "all"
+							? ["这一条 @ 了全体成员，请由你回答。"]
+							: []),
 					"",
 				].join(String.fromCharCode(10))
 			: "";

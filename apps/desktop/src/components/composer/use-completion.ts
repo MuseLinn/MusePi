@@ -13,7 +13,7 @@ import { rankSlashEntries } from "../../lib/slash-rank";
 import { autosize } from "../composer-autosize";
 import type { SessionListNode } from "../SessionList";
 import type { SlashEntry } from "../SlashRow";
-import type { SessionCompletionEntry } from "./completion-menus";
+import type { AtBotEntry, SessionCompletionEntry } from "./completion-menus";
 
 /** Composer-intercepted slash commands (open GUI panels or fire GUI-owned
  *  RPCs instead of hitting the agent) — they win ties in the / completion
@@ -165,6 +165,10 @@ export function useCompletion({
 	/** Session candidates for the "@" menu — loaded on first open, so a
 	 *  session is referenced the same way a file is. */
 	const [atSessions, setAtSessions] = useState<SessionCompletionEntry[] | null>(null);
+	/** Bot candidates for the "@" menu — loaded with the sessions, so the menu
+	 *  never shows one reference kind and then the other. A bot row inserts
+	 *  `@Name `, which is exactly what the room router parses. */
+	const [atBots, setAtBots] = useState<AtBotEntry[] | null>(null);
 	/** Session titles from session.tree (renames / first-message labels). */
 	const [sessionLabels, setSessionLabels] = useState<Map<string, string>>(new Map());
 
@@ -285,6 +289,17 @@ export function useCompletion({
 			// the list never shows one kind and then the other.
 			if (!atSessions && rpc) {
 				const request = ++atSessionsRequestRef.current;
+				// Bots load with the sessions, under the same generation guard, so the
+				// menu never shows one reference kind and then the other.
+				void rpc
+					.request<AtBotEntry[]>("bot.list", {})
+					.then(list => {
+						if (atSessionsRequestRef.current !== request) return;
+						setAtBots(Array.isArray(list) ? list : []);
+					})
+					.catch(() => {
+						if (atSessionsRequestRef.current === request) setAtBots([]);
+					});
 				void rpc
 					.request<SessionCompletionEntry[]>("session.list", {})
 					.then(list => {
@@ -334,6 +349,18 @@ export function useCompletion({
 						updatedAt: s.updatedAt,
 					}),
 				),
+			// Bots first in the source order, because "who answers this" is the
+			// question a room message is usually asking; ranking still decides.
+			...(atBots ?? []).map(
+				(b): AtCandidate => ({
+					kind: "bot",
+					id: b.id,
+					name: b.name,
+					...(b.title ? { title: b.title } : {}),
+					...(b.avatar ? { avatar: b.avatar } : {}),
+					...(b.color ? { color: b.color } : {}),
+				}),
+			),
 			...(atEntries ?? []).map((e): AtCandidate => ({ kind: "file", ...e })),
 		],
 		atQuery,
@@ -357,9 +384,14 @@ export function useCompletion({
 		const inserted =
 			typeof candidate === "string"
 				? candidate
-				: candidate.kind === "session"
-					? `history://${candidate.id}`
-					: (candidate.insertPath ?? candidate.path);
+				: candidate.kind === "bot"
+					? // A trailing space ends the mention: the router matches only when
+						// the name ends a word, so without it "@Leo" followed by more
+						// typing would not register as a mention of Leo.
+						`@${candidate.name} `
+					: candidate.kind === "session"
+						? `history://${candidate.id}`
+						: (candidate.insertPath ?? candidate.path);
 		// Replace the "@query" token in place: the @ may sit mid-line after
 		// Chinese text or punctuation, so the split runs through its anchor.
 		const { next, caret } = applyAtInsertion(ta.value, atAnchor, atQuery, inserted);

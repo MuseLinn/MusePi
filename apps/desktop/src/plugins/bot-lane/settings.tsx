@@ -171,6 +171,11 @@ export function BotSettingsDialog({
 }: BotSettingsDialogProps): ReactNode {
 	const isDraft = draft;
 	const [name, setName] = useState(bot?.name ?? "");
+	// A role label and one line of what the bot is for. Both are identity
+	// fields on the daemon side; the lane renders them, so they have to be
+	// editable here or nobody can author what the lane shows.
+	const [title, setTitle] = useState(bot?.title ?? "");
+	const [description, setDescription] = useState(bot?.description ?? "");
 	/** The identity's model selector, WITH the level suffix (`provider/id:level`)
 	 *  — one stored value, so the ladder below edits a field rather than a
 	 *  second copy of it. */
@@ -222,6 +227,8 @@ export function BotSettingsDialog({
 	// bot's values while animating in writes them to the wrong bot on save.
 	useEffect(() => {
 		setName(bot?.name ?? "");
+		setTitle(bot?.title ?? "");
+		setDescription(bot?.description ?? "");
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
@@ -428,6 +435,11 @@ export function BotSettingsDialog({
 		try {
 			const next = await saveIdentity(rpc, bot.id, {
 				name: trimmed,
+				// Empty means "unset" here too: a bot with no role label is a
+				// bot whose row shows only its name, and the store writes only
+				// real values.
+				title: title.trim() || undefined,
+				description: description.trim() || undefined,
 				// Empty means "unset", and the store writes only real values —
 				// clearing a field is how a bot returns to the default model.
 				model: model.trim() || undefined,
@@ -530,6 +542,26 @@ export function BotSettingsDialog({
 							}
 						}}
 					/>
+					<label className="gui-bot-settings-field">
+						<span className="gui-bot-settings-field-label">{t("agents.botsFieldTitle")}</span>
+						<input
+							className="gui-input"
+							value={title}
+							onChange={event => setTitle(event.target.value)}
+							maxLength={24}
+							placeholder={t("agents.botsTitlePlaceholder")}
+						/>
+					</label>
+					<label className="gui-bot-settings-field">
+						<span className="gui-bot-settings-field-label">{t("agents.botsFieldDescription")}</span>
+						<input
+							className="gui-input"
+							value={description}
+							onChange={event => setDescription(event.target.value)}
+							maxLength={80}
+							placeholder={t("agents.botsDescriptionPlaceholder")}
+						/>
+					</label>
 					{!isDraft ? (
 						<span className="gui-bot-settings-sub">
 							{[

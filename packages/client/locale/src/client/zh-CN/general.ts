@@ -718,6 +718,7 @@ export const general = {
 	"general.tagProject": "项目",
 	"general.tagUser": "用户",
 	"general.slashCompletionHints": "↓↑ 导航 · Enter 选择 · Esc 关闭",
+	"general.atGroupBots": "Bot",
 	"general.atGroupSessions": "会话",
 	"general.atGroupFiles": "文件",
 	"general.atToday": "今天",

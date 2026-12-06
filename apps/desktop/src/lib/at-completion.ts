@@ -27,6 +27,20 @@ export interface AtCompletionEntry {
 export type AtCandidate =
 	| ({ kind: "file" } & AtCompletionEntry)
 	| {
+			kind: "bot";
+			/** Bot id — routing reads this; the text carries `@Name `. */
+			id: string;
+			/** Display name, which is also the mention the router matches. */
+			name: string;
+			/** Role label, shown as the trailing column so two bots with similar
+			 *  names are distinguishable while typing. */
+			title?: string;
+			/** The bot's own face id, so the row wears the bot's avatar colour. */
+			avatar?: string;
+			/** Accent colour of the bot, for the row's glyph. */
+			color?: string;
+	  }
+	| {
 			kind: "session";
 			/** Session id — the value inserted as `history://<id>`. */
 			id: string;
@@ -41,9 +55,10 @@ export type AtCandidate =
 	  };
 
 /** Group headings the "@" menu renders, in menu order. */
-export type AtCandidateGroup = "session" | "file";
+export type AtCandidateGroup = "bot" | "session" | "file";
 
 export function atCandidateGroup(candidate: AtCandidate): AtCandidateGroup {
+	if (candidate.kind === "bot") return "bot";
 	return candidate.kind === "session" ? "session" : "file";
 }
 
@@ -58,6 +73,13 @@ function atMatchRank(candidate: AtCandidate, query: string): number {
 	if (name === query) return 0;
 	if (name.startsWith(query)) return 1;
 	if (name.includes(query)) return 2;
+	// A bot has no path; its role label is the second field a person types to
+	// find it, so it takes the same "secondary match" rank.
+	if (candidate.kind === "bot") {
+		if ((candidate.title ?? "").toLowerCase().includes(query)) return 3;
+		if (candidate.id.toLowerCase().includes(query)) return 3;
+		return 4;
+	}
 	const path = (candidate.kind === "session" ? (candidate.cwd ?? "") : candidate.path).toLowerCase();
 	if (path.includes(query)) return 3;
 	return 4;
@@ -66,6 +88,14 @@ function atMatchRank(candidate: AtCandidate, query: string): number {
 /** Whether a candidate survives the query at all. */
 function atMatches(candidate: AtCandidate, query: string): boolean {
 	if (query === "") return true;
+	// A bot is matched by what the row shows: its name, its role label, its id.
+	if (candidate.kind === "bot") {
+		return (
+			candidate.name.toLowerCase().includes(query) ||
+			(candidate.title ?? "").toLowerCase().includes(query) ||
+			candidate.id.toLowerCase().includes(query)
+		);
+	}
 	if (candidate.kind === "session") {
 		return (
 			candidate.name.toLowerCase().includes(query) ||
