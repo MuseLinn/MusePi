@@ -87,7 +87,7 @@ export function BotAppearancePicker({
 				<div
 					className="gui-bot-look-styles"
 					role="radiogroup"
-					aria-label={preset === "pet" ? tLoose("avatar pet") : tLoose("avatar aora")}
+					aria-label={preset === "pet" ? t("avatar pet") : t("avatar aora")}
 				>
 					{familyStyles.map(shape => {
 						const selected = (style ?? (preset === "pet" ? "sphere" : "")) === shape;
