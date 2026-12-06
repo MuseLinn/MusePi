@@ -2,7 +2,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { fileUrlFromPath } from "@musepi/client-core";
 import type { AttachmentPutResult } from "@musepi/pi-wire";
 import { useEffect, useRef, useState } from "react";
-import { readAutoResizeImages, readFileAsDataURL, resizeImageDataUrl } from "../../lib/image-resize";
+import { imageDataUrlSize, readAutoResizeImages, readFileAsDataURL, resizeImageDataUrl } from "../../lib/image-resize";
 import type { RpcClient } from "../../lib/rpc";
 import { parseSketchScene, type SketchScene, sceneHasImage } from "../../lib/sketch-scene";
 import { type AddToChatFile, registerAddToChatFiles } from "./add-to-chat";
@@ -29,6 +29,15 @@ export interface ComposerAttachment {
 	mimeType: string;
 	name: string;
 	size: number;
+	/** Pixel size of the image behind an image chip, when known.
+	 *
+	 * The wire marker the model reads carries it — `[Image #1, 800x600]`, the
+	 * same form the TUI's composer writes — so a model can reason about
+	 * resolution before opening the attachment. Measured once at intake and
+	 * carried on the chip; absent means "not measured", and the marker then
+	 * falls back to the bare `[Image #N]`. */
+	width?: number;
+	height?: number;
 	/** Raw bytes for file chips (not persisted with the draft). */
 	file?: File;
 	/** Workspace path for chips staged from the file menu ("Add to chat"):
@@ -467,13 +476,18 @@ export function useAttachments(
 			...imgs.map(async f => {
 				const dataUrl = await readFileAsDataURL(f);
 				const resized = autoResize ? await resizeImageDataUrl(dataUrl, f.type) : null;
+				const finalDataUrl = resized?.dataUrl ?? dataUrl;
+				// Measure the bytes that actually travel: the marker names the
+				// resolution the model will process, not the original file's.
+				const measured = await imageDataUrlSize(finalDataUrl);
 				return {
 					id: attachSeq++,
 					kind: "image" as const,
-					dataUrl: resized?.dataUrl ?? dataUrl,
+					dataUrl: finalDataUrl,
 					mimeType: resized?.mimeType ?? f.type,
 					name: f.name,
 					size: f.size,
+					...(measured ? { width: measured.width, height: measured.height } : {}),
 				};
 			}),
 			...others.map(f => ({

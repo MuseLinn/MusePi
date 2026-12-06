@@ -49,11 +49,28 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 /**
+ * Pixel size of an image data URL, or null when it cannot be decoded.
+ *
+ * The wire marker the model reads carries the size (`[Image #1, 800x600]`, the
+ * TUI's own form), so the chip records it at intake. Failure is non-fatal: the
+ * marker then falls back to the bare `[Image #N]`.
+ */
+export async function imageDataUrlSize(dataUrl: string): Promise<{ width: number; height: number } | null> {
+	try {
+		const bitmap = await createImageBitmap(dataUrlToBlob(dataUrl));
+		const { width, height } = bitmap;
+		bitmap.close();
+		return width > 0 && height > 0 ? { width, height } : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Resolve `images.autoResize` from the daemon (defaults true, matching
  * the schema default). A settings.get failure keeps the default — the
  * daemon's own normalize pass would still cap sizes on arrival.
- */
-export async function readAutoResizeImages(rpc: RpcClient): Promise<boolean> {
+ */ export async function readAutoResizeImages(rpc: RpcClient): Promise<boolean> {
 	try {
 		const res = await rpc.request<Record<string, unknown>>("settings.get", { keys: ["images.autoResize"] });
 		return res?.["images.autoResize"] !== false;

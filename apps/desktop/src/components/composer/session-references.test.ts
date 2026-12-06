@@ -5,8 +5,8 @@ const SID = "01a2401e-f643-7669-9f39-622b5776392c";
 
 describe("extractReferencedSessions", () => {
 	test("collects unique @history:// ids in first-seen order", () => {
-		const text = `compare @history://${SID} and @history://other_1 then @history://${SID}`;
-		expect(extractReferencedSessions(text)).toEqual([SID, "other_1"]);
+		const draft = `compare @history://${SID} and @history://other_1 then @history://${SID}`;
+		expect(extractReferencedSessions(draft)).toEqual([SID, "other_1"]);
 	});
 
 	test("ignores plain prose and bare history without the @ sigil", () => {

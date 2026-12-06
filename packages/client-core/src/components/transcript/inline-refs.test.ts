@@ -6,18 +6,31 @@ function labels(text: string): string[] {
 }
 
 describe("parseInlineRefs", () => {
-	test("an ordinal image reference becomes an image chip", () => {
-		const [ref] = parseInlineRefs("看看 [图片 1] 这张");
+	test("the wire form `[Image #N]` becomes an image chip", () => {
+		const [ref] = parseInlineRefs("看看 [Image #1] 这张");
 		expect(ref).toBeDefined();
 		expect(ref!.kind).toBe("image");
-		expect(ref!.label).toBe("图片 1");
+		expect(ref!.ordinal).toBe(1);
 		// The chip covers the whole bracketed run, so the syntax is not left
 		// behind in the text beside it.
-		expect("看看 [图片 1] 这张".slice(ref!.start, ref!.end)).toBe("[图片 1]");
+		expect("看看 [Image #1] 这张".slice(ref!.start, ref!.end)).toBe("[Image #1]");
 	});
 
-	test("the legacy name form keeps the name", () => {
+	test("the TUI's sized marker `[Image #N, WxH]` is one chip too", () => {
+		const [ref] = parseInlineRefs("[Image #2, 800x600]");
+		expect(ref!.ordinal).toBe(2);
+		expect("[Image #2, 800x600]".slice(ref!.start, ref!.end)).toBe("[Image #2, 800x600]");
+	});
+
+	test("the older GUI spelling `[图片 N]` still parses", () => {
+		const [ref] = parseInlineRefs("看看 [图片 1] 这张");
+		expect(ref!.kind).toBe("image");
+		expect(ref!.ordinal).toBe(1);
+	});
+
+	test("the legacy name forms keep the name", () => {
 		expect(labels("[图片:屏幕截图.png]")).toEqual(["image:屏幕截图.png"]);
+		expect(labels("[Image:shot.png]")).toEqual(["image:shot.png"]);
 	});
 
 	test("an attachment reference becomes a file chip carrying its name", () => {
@@ -25,11 +38,7 @@ describe("parseInlineRefs", () => {
 	});
 
 	test("several references keep their order", () => {
-		expect(labels("[图片 1] 与 [Attachment:a.ts] 再 [图片 2]")).toEqual([
-			"image:图片 1",
-			"file:a.ts",
-			"image:图片 2",
-		]);
+		expect(labels("[Image #1] 与 [Attachment:a.ts] 再 [图片 2]")).toEqual(["image:1", "file:a.ts", "image:2"]);
 	});
 
 	test("prose about pictures is not a reference", () => {

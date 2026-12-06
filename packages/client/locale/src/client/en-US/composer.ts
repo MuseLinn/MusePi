@@ -93,6 +93,9 @@ export const composer = {
 	"composer.mentionAttachment": "Mention",
 	"composer.mentionImageWithN": "Mention image {n}",
 	"composer.mentionFileWithN": "Mention file {n}",
+	// Reference chip labels; see the zh file for why the wire keeps English.
+	"composer.refImage": "Image",
+	"composer.refFile": "File",
 
 	// ── Voice input (daemon stt.transcribe; design 「语音四帧」) ──────────────
 	// "voice input" / "voice recording stop" / "voice transcribing" /

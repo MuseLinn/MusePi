@@ -90,6 +90,12 @@ export const composer = {
 	"composer.mentionAttachment": "提及",
 	"composer.mentionImageWithN": "提及图片 {n}",
 	"composer.mentionFileWithN": "提及文件 {n}",
+	// Reference chip labels. The draft token and the sent pointer stay in the
+	// wire grammar (`@image1`, `[Image #1]`); only what the reader SEES is
+	// localized, so switching language never rewrites a stored message or a
+	// draft that is already typed.
+	"composer.refImage": "图片",
+	"composer.refFile": "文件",
 
 	// ── Voice input (daemon stt.transcribe; design 「语音四帧」) ──────────────
 	// "voice input" / "voice recording stop" / "voice transcribing" /

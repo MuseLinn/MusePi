@@ -12,3 +12,5 @@ export {
 	t,
 	tLoose,
 } from "@musepi/client-core/src/i18n/index.js";
+/** The locale hook lives in its own subpath (the main barrel stays React-free). */
+export { useLocale } from "@musepi/client-locale/use-locale";

@@ -22,7 +22,7 @@
  * with a trailing space and are always followed by prose boundaries in
  * practice, so the inserted form parses.
  *
- * Chip-inserted tokens are ORDINAL (v3, 2026-09-28): `@图片N` / `@文件N`,
+ * Chip-inserted tokens are ORDINAL (v3, 2026-09-28): `@imageN` / `@fileN`,
  * N = the 1-based position among same-kind chips in chip order — the
  * numbered badge Kimi desktop shows as a rich-text atom. The token text itself
  * is the badge (no separate label layer). Ordinal tokens beat name tokens on identity:
@@ -80,17 +80,32 @@ export function parseMentionTokens(text: string): MentionTokenSpan[] {
 export interface MentionExpandableAttachment {
 	kind: "image" | "file";
 	name: string;
+	/** Pixel size of an image chip, when the intake measured one. The marker
+	 *  carries it (`[Image #1, 800x600]`), matching the TUI's own form. */
+	width?: number;
+	height?: number;
 }
 
-/** Ordinal token body: `图片2` / `文件1` — N is the 1-based position among
+/** Ordinal token body: `image2` / `file1` — N is the 1-based position among
  *  SAME-KIND chips in chip order (images and files number independently,
- *  matching the chips' corner badges). Chinese literals, same convention
- *  as the `[图片:名]` expansion. */
-const ORDINAL_TOKEN_RE = /^(图片|文件)([1-9]\d*)$/;
+ *  matching the chips' corner badges).
+ *
+ * The token is the WIRE vocabulary, so it stays language-neutral: a draft is
+ * persisted and can be reopened under another locale, and a token spelled in
+ * the reader's language would stop resolving the moment they switched. The
+ * chip's visible label is localized at paint time (`composer.refImage` /
+ * `composer.refFile`); the document keeps `@image1`. */
+const ORDINAL_TOKEN_RE = /^(image|file|图片|文件)([1-9]\d*)$/i;
+
+/** Which kind an ordinal token body names; legacy Chinese spellings still
+ *  parse so drafts written before the token was neutral keep resolving. */
+function ordinalKind(word: string): "image" | "file" {
+	return word === "文件" || word.toLowerCase() === "file" ? "file" : "image";
+}
 
 /** Token body for the chip at `ordinal` (1-based among its kind). */
 export function ordinalMentionLabel(kind: "image" | "file", ordinal: number): string {
-	return `${kind === "file" ? "文件" : "图片"}${ordinal}`;
+	return `${kind === "file" ? "file" : "image"}${ordinal}`;
 }
 
 /** Token body a chip's mention button should insert: its CURRENT ordinal
@@ -107,15 +122,15 @@ export function mentionTokenName<T extends { id: number; kind: "image" | "file" 
 
 export interface MentionResolution<T extends MentionExpandableAttachment> {
 	chip: T;
-	/** 1-based position among same-kind chips (drives `[图片 N]` expansion). */
+	/** 1-based position among same-kind chips (drives `[Image #N]` expansion). */
 	ordinal: number;
 	/** How the token resolved — ordinal tokens expand positionally, name
-	 *  tokens keep the legacy `[图片:名]` form. */
+	 *  tokens keep the legacy `[Image:名]` form. */
 	via: "ordinal" | "name";
 }
 
 /** Resolve a token body against the staged chips: the ordinal form wins
- *  (`图片2` = the 2nd image chip, immune to the duplicate-names first-match
+ *  (`image2` = the 2nd image chip, immune to the duplicate-names first-match
  *  trap), then an exact NAME match (legacy/hand-typed tokens; first match
  *  wins on duplicates). null = not a mention — plain text end to end. */
 export function resolveMentionChip<T extends MentionExpandableAttachment>(
@@ -124,7 +139,7 @@ export function resolveMentionChip<T extends MentionExpandableAttachment>(
 ): MentionResolution<T> | null {
 	const ord = ORDINAL_TOKEN_RE.exec(name);
 	if (ord) {
-		const kind: "image" | "file" = ord[1] === "文件" ? "file" : "image";
+		const kind = ordinalKind(ord[1] ?? "");
 		const sameKind = attachments.filter(a => a.kind === kind);
 		const chip = sameKind[Number(ord[2]) - 1];
 		return chip ? { chip, ordinal: Number(ord[2]), via: "ordinal" } : null;
@@ -136,11 +151,11 @@ export function resolveMentionChip<T extends MentionExpandableAttachment>(
 	return { chip, ordinal, via: "name" };
 }
 
-/** Expanded reference for one matched attachment:
- *  - image, ordinal token → `[图片 N]` — N is the image's position among
- *    the wire images (chip order IS the send order), the exact pointer the
- *    model needs next to the prose that mentions it;
- *  - image, name token → `[图片:文件名]` (legacy form);
+/** Expanded reference for one matched attachment — the pointer the MODEL reads,
+ *  so it is the wire grammar shared with the TUI, never the display label:
+ *  - image, ordinal token → `[Image #N]` (plus its pixel size when known) —
+ *    the same marker the TUI's composer writes and `inspect_image` parses;
+ *  - image, name token → `[Image:文件名]`;
  *  - file → `[Attachment:文件名]` — a name pointer only. The address is the
  *    `[Attachment] blob://<hash> (name)` line the send path prepends after
  *    `attachment.put`, so the inline reference never names a filesystem path
@@ -153,7 +168,13 @@ function expandOne(token: string, name: string, attachments: readonly MentionExp
 	const hit = resolveMentionChip(name, attachments);
 	if (!hit) return token;
 	if (hit.chip.kind === "file") return `[Attachment:${hit.chip.name}]`;
-	return hit.via === "ordinal" ? `[图片 ${hit.ordinal}]` : `[图片:${hit.chip.name}]`;
+	if (hit.via !== "ordinal") return `[Image:${hit.chip.name}]`;
+	// The size tail is the TUI's marker grammar: a model can reason about the
+	// resolution before opening the attachment. Omitted when the intake could
+	// not measure the image, which the parser accepts (`[Image #N]`).
+	const size =
+		hit.chip.width !== undefined && hit.chip.height !== undefined ? `, ${hit.chip.width}x${hit.chip.height}` : "";
+	return `[Image #${hit.ordinal}${size}]`;
 }
 
 /** Expand every mention token in `text` against the chips staged at send
@@ -205,7 +226,7 @@ export function mentionReferenceContexts(
 
 /** Fast pre-check for retargetMentionTokens (avoids the map build on
  *  drafts with no ordinal tokens). */
-const ORDINAL_TOKEN_SOURCE = /@(图片|文件)[1-9]\d*/;
+const ORDINAL_TOKEN_SOURCE = /@(image|file|图片|文件)[1-9]\d*/i;
 /**
  * Retarget ordinal mention tokens after the chip array changed (reorder /
  * remove): a token keeps pointing at the SAME chip, so its number is
@@ -233,7 +254,7 @@ export function retargetMentionTokens<T extends { id: number; kind: "image" | "f
 		if (followedByPathSeparator(text, offset + token.length)) return token;
 		const m = ORDINAL_TOKEN_RE.exec(name);
 		if (!m) return token;
-		const kind: "image" | "file" = m[1] === "文件" ? "file" : "image";
+		const kind = ordinalKind(m[1] ?? "");
 		let ord = 0;
 		let prevChip: T | undefined;
 		for (const c of prev) {
@@ -252,10 +273,10 @@ export function retargetMentionTokens<T extends { id: number; kind: "image" | "f
 }
 
 /**
- * Remove every token that points at `name` (a token BODY, e.g. `图片1`),
+ * Remove every token that points at `name` (a token BODY, e.g. `image1`),
  * together with one adjacent space. Called when the user removes the chip
  * itself: Kimi desktop deletes the mention with the attachment, and leaving
- * it behind turns a reference into stray prose (`@图片1` that no longer
+ * it behind turns a reference into stray prose (`@image1` that no longer
  * resolves). Ordinal tokens are removed by their CURRENT label — callers
  * capture it before changing the chip array, then retarget the survivors.
  */
@@ -316,7 +337,7 @@ export function spliceMentionTokenAfterSelection(
 
 /** Splice several tokens in one gesture (paste intake). Same glue rule as
  *  `spliceMentionToken`; tokens are separated by the trailing space each one
- *  carries, so the result reads as `@图片1 @图片2 ` and closes the `@`
+ *  carries, so the result reads as `@image1 @image2 ` and closes the `@`
  *  completion panel. */
 export function spliceMentionTokens(
 	value: string,

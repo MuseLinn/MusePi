@@ -1,8 +1,8 @@
 /**
  * Transcript chip audit: the sent-message bubble draws the same icon+label
- * chip the composer shows (`[图片 1]`, `[Attachment:name]`). It must sit on
- * the text baseline exactly like the composer's chip, or the same reference
- * looks different before and after sending.
+ * chip the composer shows. The stored pointer is the wire grammar the model and
+ * the tools read (`[Image #N]`, `[Attachment:name]`); the chip's copy is
+ * localized, so this scenario pins both the baseline and the label language.
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
@@ -16,7 +16,7 @@ export default {
 			root.style.padding = "24px";
 			await mount(
 				<UserMsgContent
-					content="看看 [图片 1] 和 [Attachment:app.ts] 这两处"
+					content="看看 [Image #1] 和 [Attachment:app.ts] 这两处"
 					plain
 					collapse={false}
 					displayContext={[

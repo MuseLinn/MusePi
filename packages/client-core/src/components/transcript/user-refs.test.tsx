@@ -7,9 +7,19 @@ import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import type { MessageDisplayContext } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { setLocale, t } from "../../i18n/index.js";
 import { UserMsgContent } from "./transcript-content";
 
+const initialLocale = (() => {
+	try {
+		return localStorage.getItem("omp.collab.locale") ?? "en-US";
+	} catch {
+		return "en-US";
+	}
+})();
+
 afterAll(() => {
+	setLocale(initialLocale);
 	void GlobalRegistrator.unregister();
 });
 
@@ -34,16 +44,32 @@ function chipLabels(div: HTMLDivElement): string[] {
 	return [...div.querySelectorAll(".tr-inline-ref")].map(node => node.textContent ?? "");
 }
 
+/** `图片 1` under zh-CN, `Image 1` under en-US — asserted through `t()` so the
+ *  test states the contract (localized noun + ordinal) instead of one language. */
+const imageChip = (ordinal: number): string => `${t("composer.refImage")} ${ordinal}`;
+
 describe("user body attachment references", () => {
-	it("draws a recorded image reference as a chip and hides the pointer", () => {
+	it("draws a recorded wire reference as a chip and hides the pointer", () => {
+		const div = render("看看 [Image #1] 这张", {
+			kind: "attachment-ref",
+			attachmentKind: "image",
+			ordinal: 1,
+			name: "shot.png",
+		});
+		expect(chipLabels(div)).toEqual([imageChip(1)]);
+		expect(div.textContent).toContain("看看");
+		expect(div.textContent).not.toContain("[Image #1]");
+	});
+
+	it("still draws a conversation written with the older [图片 1] spelling", () => {
+		// History predates the wire alignment with the TUI; the chip must survive.
 		const div = render("看看 [图片 1] 这张", {
 			kind: "attachment-ref",
 			attachmentKind: "image",
 			ordinal: 1,
 			name: "shot.png",
 		});
-		expect(chipLabels(div)).toEqual(["图片 1"]);
-		expect(div.textContent).toContain("看看");
+		expect(chipLabels(div)).toEqual([imageChip(1)]);
 		expect(div.textContent).not.toContain("[图片 1]");
 	});
 
@@ -58,21 +84,46 @@ describe("user body attachment references", () => {
 	});
 
 	it("leaves a bracket the records do not claim as plain text", () => {
-		// The reader quoted someone else's `[图片 1]`; no record describes it, so
-		// it stays exactly as they typed it.
-		const div = render("他写了 [图片 1] 但这不是附件", {
+		// The reader quoted someone else's `[Image #1]`; no record describes it,
+		// so it stays exactly as they typed it.
+		const div = render("他写了 [Image #1] 但这不是附件", {
 			kind: "attachment-ref",
 			attachmentKind: "file",
 			name: "unrelated.ts",
 		});
 		expect(chipLabels(div)).toEqual([]);
-		expect(div.textContent).toContain("[图片 1]");
+		expect(div.textContent).toContain("[Image #1]");
+	});
+
+	it("paints the chip in the reader's language, not the stored pointer", () => {
+		// The message keeps `[Image #1]`; only the chip copy is localized.
+		setLocale("zh-CN");
+		const zh = render("看看 [Image #1]", {
+			kind: "attachment-ref",
+			attachmentKind: "image",
+			ordinal: 1,
+			name: "shot.png",
+		});
+		expect(chipLabels(zh)).toEqual(["图片 1"]);
+		act(() => root?.unmount());
+		host?.remove();
+		root = null;
+		host = null;
+
+		setLocale("en-US");
+		const en = render("看看 [Image #1]", {
+			kind: "attachment-ref",
+			attachmentKind: "image",
+			ordinal: 1,
+			name: "shot.png",
+		});
+		expect(chipLabels(en)).toEqual(["Image 1"]);
 	});
 
 	it("falls back to reading pointers from text when no record exists", () => {
 		// Conversation history written before references were recorded.
-		const div = render("看看 [图片 2] 这张");
-		expect(chipLabels(div)).toEqual(["图片 2"]);
+		const div = render("看看 [Image #2] 这张");
+		expect(chipLabels(div)).toEqual([imageChip(2)]);
 	});
 
 	it("wraps the label so the chip can share the text baseline", () => {
@@ -80,19 +131,19 @@ describe("user body attachment references", () => {
 		// the ellipsis is what keeps the text baseline (a single
 		// `overflow:hidden` box took its bottom edge as the baseline and sank
 		// 4.6px below the line).
-		const div = render("看看 [图片 1]", {
+		const div = render("看看 [Image #1]", {
 			kind: "attachment-ref",
 			attachmentKind: "image",
 			ordinal: 1,
 			name: "shot.png",
 		});
 		const chip = div.querySelector(".tr-inline-ref");
-		expect(chip?.querySelector(".tr-inline-ref-label")?.textContent).toBe("图片 1");
+		expect(chip?.querySelector(".tr-inline-ref-label")?.textContent).toBe(imageChip(1));
 	});
 
 	it("keeps the reference off the card row", () => {
 		// A reference is not a quote card: the body owns it.
-		const div = render("看看 [图片 1]", {
+		const div = render("看看 [Image #1]", {
 			kind: "attachment-ref",
 			attachmentKind: "image",
 			ordinal: 1,

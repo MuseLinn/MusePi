@@ -1,5 +1,6 @@
 import type { EditorMark, MentionPreview } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { t, useLocale } from "../../i18n/index.js";
 import { resolveMentionChip } from "./mention-token";
 import { HL_CLASS, parseHighlightSpans } from "./token-spans";
 import type { ComposerAttachment } from "./use-attachments";
@@ -105,11 +106,28 @@ function useSessionTitles(rpc: TitleRpc | null | undefined, text: string): (sess
  * editor paints, and supplies the hover resolver. Mobile can pass an empty or
  * its own marks list without depending on this module.
  */
+
+/** The label an attachment chip shows.
+ *
+ * The DOCUMENT keeps the language-neutral token (`@image1`); only this paint is
+ * localized, so switching language never rewrites a draft or a sent message.
+ * A bare ordinal token paints `<Image> 1`; a name token (hand-typed, or a chip
+ * that went away) paints the name itself. */
+function mentionChipLabel(kind: "image" | "file", tokenBody: string): string {
+	const noun = t(kind === "image" ? "composer.refImage" : "composer.refFile");
+	const ordinal = /([1-9]\d*)$/.exec(tokenBody)?.[1];
+	return ordinal === undefined ? tokenBody : `${noun} ${ordinal}`;
+}
+
 export function useComposerMarks(
 	text: string,
 	attachments: readonly ComposerAttachment[],
 	rpc?: TitleRpc | null,
 ): { marks: EditorMark[]; resolveMention(name: string): MentionPreview | null } {
+	// The chip label is localized, so a locale switch has to repaint the marks:
+	// `t()` is read at build time and the memo below would otherwise keep the
+	// previous language's labels.
+	const locale = useLocale();
 	const sessionTitle = useSessionTitles(rpc, text);
 	const resolveMention = useCallback(
 		(name: string): MentionPreview | null => {
@@ -145,14 +163,19 @@ export function useComposerMarks(
 				// token with icon+label instead of hiding the sigil and painting the
 				// remainder as text. One widget for every reference is what keeps
 				// their metrics, baseline and hover behaviour from drifting apart.
+				//
+				// The label is LOCALIZED at paint time. The document keeps the
+				// language-neutral token (`@image1`), so switching language
+				// repaints the chip without rewriting the draft.
 				const mentionName = text.slice(span.start + 1, span.end);
-				const kind = resolveMention(mentionName)?.kind ?? "file";
+				const hit = resolveMention(mentionName);
+				const kind = hit?.kind ?? "file";
 				return {
 					from: span.start,
 					to: span.end,
 					className: HL_CLASS.reference,
 					mentionName,
-					revealAs: { label: mentionName, kind },
+					revealAs: { label: mentionChipLabel(kind, mentionName), kind },
 				};
 			}),
 		[text, resolveMention, sessionTitle],

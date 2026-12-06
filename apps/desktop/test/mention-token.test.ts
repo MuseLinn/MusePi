@@ -60,7 +60,7 @@ describe("expandMentionTokens", () => {
 	];
 
 	test("image token → [图片:名] (pixels ride the images channel as always)", () => {
-		expect(expandMentionTokens(`看 ${token("图一.png")}`, attachments)).toBe("看 [图片:图一.png]");
+		expect(expandMentionTokens(`看 ${token("图一.png")}`, attachments)).toBe("看 [Image:图一.png]");
 	});
 
 	test("file token → a name pointer; the address comes from the upload line", () => {
@@ -72,7 +72,7 @@ describe("expandMentionTokens", () => {
 			{ kind: "image" as const, name: "dup.png" },
 			{ kind: "file" as const, name: "dup.png" },
 		];
-		expect(expandMentionTokens(token("dup.png"), dupes)).toBe("[图片:dup.png]");
+		expect(expandMentionTokens(token("dup.png"), dupes)).toBe("[Image:dup.png]");
 	});
 
 	test("token whose attachment is gone stays verbatim — never rewritten silently", () => {
@@ -87,7 +87,7 @@ describe("expandMentionTokens", () => {
 	test("multiple tokens expand independently in one pass", () => {
 		const text = `${token("图一.png")}\n${token("notes-v2.md")}\n${token("gone.png")}`;
 		expect(expandMentionTokens(text, attachments)).toBe(
-			`[图片:图一.png]\n[Attachment:notes-v2.md]\n${token("gone.png")}`,
+			`[Image:图一.png]\n[Attachment:notes-v2.md]\n${token("gone.png")}`,
 		);
 	});
 
@@ -173,14 +173,14 @@ describe("resolveMentionChip × ordinal tokens", () => {
 	const chips = [oChip(1, "image", "image.png"), oChip(2, "image", "image.png"), oChip(3, "file", "notes.md")];
 
 	test("图片N resolves to the Nth IMAGE chip — duplicate names can't hijack it", () => {
-		expect(resolveMentionChip("图片1", chips)?.chip.id).toBe(1);
+		expect(resolveMentionChip("image1", chips)?.chip.id).toBe(1);
 		// The regression: both chips are named image.png; the second mention
 		// must reach the SECOND chip, not the first name match.
-		expect(resolveMentionChip("图片2", chips)?.chip.id).toBe(2);
+		expect(resolveMentionChip("image2", chips)?.chip.id).toBe(2);
 	});
 
 	test("文件N numbers files independently of images", () => {
-		const hit = resolveMentionChip("文件1", chips);
+		const hit = resolveMentionChip("file1", chips);
 		expect(hit?.chip.id).toBe(3);
 		expect(hit?.ordinal).toBe(1);
 	});
@@ -201,8 +201,8 @@ describe("resolveMentionChip × ordinal tokens", () => {
 describe("mentionTokenName", () => {
 	test("the mention button inserts the chip's CURRENT ordinal label", () => {
 		const chips = [oChip(1, "image", "a.png"), oChip(2, "file", "b.pdf"), oChip(3, "image", "c.png")];
-		expect(mentionTokenName(chips, 3)).toBe("图片2");
-		expect(mentionTokenName(chips, 2)).toBe("文件1");
+		expect(mentionTokenName(chips, 3)).toBe("image2");
+		expect(mentionTokenName(chips, 2)).toBe("file1");
 		expect(mentionTokenName(chips, 99)).toBeNull();
 	});
 });
@@ -210,14 +210,24 @@ describe("mentionTokenName", () => {
 describe("expandMentionTokens × ordinal tokens", () => {
 	const chips = [oChip(1, "image", "image.png"), oChip(2, "image", "image.png"), oChip(3, "file", "notes.md")];
 
-	test("image ordinal expands to the positional [图片 N] reference", () => {
-		// The wire images ride in chip order, so [图片 2] is the SECOND
+	test("image ordinal expands to the positional [Image #N] reference", () => {
+		// The wire images ride in chip order, so [Image #2] is the SECOND
 		// image — the duplicate-name case that name tokens got wrong.
-		expect(expandMentionTokens("对比 @图片1 和 @图片2", chips)).toBe("对比 [图片 1] 和 [图片 2]");
+		expect(expandMentionTokens("对比 @image1 和 @image2", chips)).toBe("对比 [Image #1] 和 [Image #2]");
+	});
+
+	test("the marker carries the image's pixel size when the chip knows it", () => {
+		// The TUI's marker grammar: a model can reason about resolution before
+		// opening the attachment. Same marker, one optional tail.
+		const sized = [
+			{ id: 1, kind: "image" as const, name: "big.png", width: 800, height: 600 },
+			{ id: 2, kind: "image" as const, name: "raw.png" },
+		];
+		expect(expandMentionTokens("@image1 @image2", sized)).toBe("[Image #1, 800x600] [Image #2]");
 	});
 
 	test("file ordinal expands to the name pointer of the Nth file", () => {
-		expect(expandMentionTokens("@文件1", chips)).toBe("[Attachment:notes.md]");
+		expect(expandMentionTokens("@file1", chips)).toBe("[Attachment:notes.md]");
 	});
 });
 
@@ -227,24 +237,24 @@ describe("retargetMentionTokens (chip-order changes renumber the draft)", () => 
 	test("a reorder keeps tokens pointing at the SAME chip", () => {
 		// Drag c.png to the front: [a, b, c] → [c, a, b].
 		const next = [prev[2]!, prev[0]!, prev[1]!];
-		expect(retargetMentionTokens("@图片1 与 @图片3", prev, next)).toBe("@图片2 与 @图片1");
+		expect(retargetMentionTokens("@image1 与 @图片3", prev, next)).toBe("@image2 与 @image1");
 	});
 
 	test("removing a chip shifts later ordinals down", () => {
 		const next = prev.filter(c => c.id !== 1);
-		expect(retargetMentionTokens("@图片2", prev, next)).toBe("@图片1");
+		expect(retargetMentionTokens("@image2", prev, next)).toBe("@image1");
 	});
 
 	test("a removed chip's token degrades to its name form — never silently re-points at the next chip", () => {
 		const next = prev.filter(c => c.id !== 2);
-		// b.png is gone: @图片2 must NOT come to mean c.png.
-		expect(retargetMentionTokens("看 @图片2", prev, next)).toBe("看 @b.png");
+		// b.png is gone: @image2 must NOT come to mean c.png.
+		expect(retargetMentionTokens("看 @image2", prev, next)).toBe("看 @b.png");
 	});
 
 	test("name tokens, paths and prose pass through untouched", () => {
 		const next = [prev[2]!, prev[0]!, prev[1]!];
-		const text = "@a.png 和 @src/a.png 和 @someone 和 @图片1";
-		expect(retargetMentionTokens(text, prev, next)).toBe("@a.png 和 @src/a.png 和 @someone 和 @图片2");
+		const text = "@a.png 和 @src/a.png 和 @someone 和 @image1";
+		expect(retargetMentionTokens(text, prev, next)).toBe("@a.png 和 @src/a.png 和 @someone 和 @image2");
 	});
 
 	test("drafts without ordinal tokens are returned by reference", () => {
