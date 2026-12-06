@@ -12,6 +12,39 @@ import {
 
 const CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
 const OUTPUT_PATH = "web/changelog.html";
+const PUBLIC_RELEASE_PATH = "web/public-release.json";
+
+/** Public changelog options. Versions newer than the marketing release are omitted. */
+export interface SiteChangelogOptions {
+	/** From `web/public-release.json`, without a leading `v`. */
+	publicVersion?: string;
+}
+
+/** Compare dotted release versions (`0.7.9`, `0.8.0`, optional `-beta.N`). */
+function compareReleasedVersion(a: string, b: string): number {
+	const parse = (value: string): number[] => {
+		const [core, pre] = value.replace(/^v/, "").split("-", 2);
+		const parts = (core ?? "0").split(".").map(n => Number.parseInt(n, 10) || 0);
+		while (parts.length < 3) parts.push(0);
+		// Stable (no pre) sorts after a beta of the same core, and before the next core.
+		const preNum = pre ? Number.parseInt(pre.replace(/\D+/g, ""), 10) || 0 : Number.POSITIVE_INFINITY;
+		return [...parts.slice(0, 3), Number.isFinite(preNum) ? preNum : 0];
+	};
+	const left = parse(a);
+	const right = parse(b);
+	for (let i = 0; i < left.length; i++) {
+		if (left[i]! !== right[i]!) return left[i]! - right[i]!;
+	}
+	return 0;
+}
+
+/** Released sections that may appear on the public changelog page. */
+export function listPublicSiteSections(changelog: string, publicVersion?: string): ReleaseSection[] {
+	const sections = listReleaseSections(changelog);
+	if (!publicVersion) return sections;
+	const cap = publicVersion.replace(/^v/, "");
+	return sections.filter(section => compareReleasedVersion(section.version, cap) <= 0);
+}
 
 function escapeHtml(text: string): string {
 	return text.replace(/[&<>"']/g, character => {
@@ -140,8 +173,8 @@ export function renderSiteChangelogSection(section: ReleaseSection, open: boolea
 </details>`;
 }
 
-export function renderSiteChangelog(changelog: string): string {
-	const sections = listReleaseSections(changelog);
+export function renderSiteChangelog(changelog: string, options: SiteChangelogOptions = {}): string {
+	const sections = listPublicSiteSections(changelog, options.publicVersion);
 	const latest = sections[0]?.version ?? "";
 	return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -206,8 +239,18 @@ export function renderSiteChangelog(changelog: string): string {
 
 if (import.meta.main) {
 	const changelog = await Bun.file(CHANGELOG_PATH).text();
-	const html = renderSiteChangelog(changelog);
+	if (!fs.existsSync(PUBLIC_RELEASE_PATH)) {
+		console.error("[changelog] missing web/public-release.json");
+		process.exit(2);
+	}
+	const publicVersion = (JSON.parse(fs.readFileSync(PUBLIC_RELEASE_PATH, "utf8")) as { version?: string }).version;
+	if (!publicVersion) {
+		console.error("[changelog] web/public-release.json has no version");
+		process.exit(2);
+	}
+	const sections = listPublicSiteSections(changelog, publicVersion);
+	const html = renderSiteChangelog(changelog, { publicVersion });
 	fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
 	fs.writeFileSync(OUTPUT_PATH, html, "utf8");
-	console.log(`[changelog] ${listReleaseSections(changelog).length} releases -> ${OUTPUT_PATH}`);
+	console.log(`[changelog] ${sections.length} public releases (cap v${publicVersion}) -> ${OUTPUT_PATH}`);
 }

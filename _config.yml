@@ -8,6 +8,46 @@ lang: en
 # the artifact to what visitors can actually open instead of shipping the
 # repository tree.
 exclude:
+  # Internal absorption / design drafts — not public product docs.
+  - docs/review
+  # Docs whose published HTML contains internal reference product names
+  # (KiroCrew, OpenChamber, OpenMausBot, DS-Bot, and case variants).
+  # Bodies stay in the repository; these paths are not published.
+  - docs/adr/0005-floating-glass-pane.md
+  - docs/adr/2026-11-27-live-dictation.md
+  - docs/adr/2026-11-29-floating-layer-positioning.md
+  - docs/adr/2026-11-29-session-hover-card-needs-you.md
+  - docs/adr/2026-11-29-session-intent-summaries.md
+  - docs/adr/2026-11-29-version-lines.md
+  - docs/bot-lane.md
+  - docs/bot-lane.zh-CN.md
+  - docs/github-connector.md
+  - docs/github-connector.zh-CN.md
+  - docs/gui-components.md
+  - docs/gui-design.md
+  - docs/gui-design.zh-CN.md
+  - docs/gui-implementation.md
+  - docs/gui-implementation.zh-CN.md
+  - docs/gui-notification-spec.md
+  - docs/gui-notification-spec.zh-CN.md
+  - docs/gui-settings.md
+  - docs/gui-settings.zh-CN.md
+  - docs/mobile-app-redesign.md
+  - docs/mobile-design.md
+  - docs/releases/0.8.0-draft.md
+  - docs/remote-workspace.md
+  - docs/superpowers/plans/2026-10-24-overlay-glass-consistency.md
+  - docs/superpowers/plans/2026-11-08-in-app-notification-stack.md
+  - docs/superpowers/plans/2026-11-28-bot-lane.md
+  - docs/superpowers/specs/2026-11-08-in-app-notification-stack-design.md
+  - docs/superpowers/specs/2026-11-18-dark-theme-palette-design.md
+  - docs/superpowers/specs/2026-11-23-main-guide-spotlight-tour-design.md
+  - docs/superpowers/specs/2026-11-24-transcript-tail-presence-design.md
+  - docs/superpowers/specs/2026-11-28-bot-lane-design.md
+  - docs/superpowers/specs/2026-11-29-notification-center-design.md
+  - docs/ui-blocks.md
+  - docs/ui-blocks.zh-CN.md
+  - docs/windows-development.md
   - web
   - packages
   - crates

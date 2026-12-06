@@ -438,16 +438,28 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 	}
 
 	if (syncs("web-fallback")) {
-		// 4. Sync the web landing's static version fallback. The page prefers the
-		// GitHub API at runtime, but the placeholder is what visitors see when that
-		// call is blocked; release checks fail if it lags the app version. It names
-		// the desktop release, so only the product line writes it.
+		// 4. Sync the public marketing version + the web landing's static fallback.
+		// The page prefers the GitHub API at runtime, but the placeholder is what
+		// visitors see when that call is blocked. Public marketing is tracked in
+		// web/public-release.json so a draft desktop bump cannot force the site
+		// ahead of the published channel; a real product release updates both.
+		const publicReleasePath = "web/public-release.json";
+		const publicRelease = JSON.parse(await Bun.file(publicReleasePath).text()) as {
+			version?: string;
+			note?: string;
+		};
+		publicRelease.version = version;
+		await Bun.write(publicReleasePath, `${JSON.stringify(publicRelease, null, 2)}\n`);
+		console.log(`  web/public-release.json -> ${version}`);
+
 		const webIndexPath = "web/index.html";
 		const webIndex = await Bun.file(webIndexPath).text();
 		const webNext = webIndex.replace(/(data-release-version[^>]*>)v\d+\.\d+\.\d+/g, `$1v${version}`);
 		if (webNext !== webIndex) {
 			await Bun.write(webIndexPath, webNext);
 			console.log(`  web/index.html release placeholder -> v${version}\n`);
+		} else {
+			console.log();
 		}
 	}
 
