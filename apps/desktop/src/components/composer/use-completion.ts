@@ -23,6 +23,44 @@ const SLASH_GUI_NATIVE: ReadonlySet<string> = new Set(["usage", "context", "guid
 /** How many sessions the "@" menu offers before the query narrows them. */
 const AT_SESSION_LIMIT = 50;
 
+/**
+ * Text and caret for an "@" menu pick.
+ *
+ * The caret is returned instead of left to the editor's value mapping: that
+ * mapping only keeps the caret "near the same offset", and with an empty `@`
+ * query the offset is the `@` itself — so the caret lands INSIDE the freshly
+ * drawn chip. A keystroke there edits the hidden `history://<id>` token (the
+ * id turns into a slice of itself) instead of typing after the reference, and
+ * a space just sits against the chip. The caret must go after the token and
+ * its trailing space, before any tail text.
+ */
+export function applyAtInsertion(
+	value: string,
+	atAnchor: number | null,
+	atQuery: string,
+	inserted: string,
+): { next: string; caret: number } {
+	const anchor = atAnchor ?? value.lastIndexOf("\n");
+	const prefix = value.slice(0, anchor + 1); // up to and including "@"
+	const rest = value.slice(anchor + 1 + atQuery.length);
+	const next = `${prefix}${inserted} ${rest}`;
+	return { next, caret: Math.min(prefix.length + inserted.length + 1, next.length) };
+}
+
+/** Same contract for picking a "/" command. */
+export function applySlashInsertion(
+	value: string,
+	slashAnchor: number | null,
+	slashQuery: string,
+	name: string,
+): { next: string; caret: number } {
+	const anchor = slashAnchor ?? value.lastIndexOf("\n") + 1;
+	const prefix = value.slice(0, anchor);
+	const rest = value.slice(anchor + slashQuery.length + 1);
+	const next = `${prefix}/${name} ${rest}`;
+	return { next, caret: Math.min(prefix.length + name.length + 2, next.length) };
+}
+
 /** Display title for a session row: the session tree's label, else the cwd
  *  basename, else a short id slice. The inserted token always keeps the full
  *  id, so a short label can never change what gets referenced. */
@@ -207,13 +245,13 @@ export function useCompletion({
 		// Replace the anchored "/query" token with "/name " — the anchor is
 		// recorded when the menu opens, so a "/" typed mid-line splices there
 		// instead of clobbering the start of the line.
-		const anchor = slashAnchor ?? ta.value.lastIndexOf("\n") + 1;
-		const prefix = ta.value.slice(0, anchor);
-		const rest = ta.value.slice(anchor + slashQuery.length + 1);
-		const next = `${prefix}/${name} ${rest}`;
+		const { next, caret } = applySlashInsertion(ta.value, slashAnchor, slashQuery, name);
 		setText(next);
 		setSlashOpen(false);
-		requestAnimationFrame(() => autosize(taRef.current));
+		requestAnimationFrame(() => {
+			taRef.current?.setSelectionRange(caret, caret);
+			autosize(taRef.current);
+		});
 	};
 
 	const onAtInput = (value: string): void => {
@@ -324,12 +362,15 @@ export function useCompletion({
 					: (candidate.insertPath ?? candidate.path);
 		// Replace the "@query" token in place: the @ may sit mid-line after
 		// Chinese text or punctuation, so the split runs through its anchor.
-		const anchor = atAnchor ?? ta.value.lastIndexOf("\n");
-		const prefix = ta.value.slice(0, anchor + 1); // up to and including "@"
-		const rest = ta.value.slice(anchor + 1 + atQuery.length);
-		setText(`${prefix}${inserted} ${rest}`);
+		const { next, caret } = applyAtInsertion(ta.value, atAnchor, atQuery, inserted);
+		setText(next);
 		setAtOpen(false);
-		requestAnimationFrame(() => autosize(taRef.current));
+		// Place the caret after the token, not "where the @ was": see
+		// applyAtInsertion for why the editor's own mapping is not enough.
+		requestAnimationFrame(() => {
+			taRef.current?.setSelectionRange(caret, caret);
+			autosize(taRef.current);
+		});
 	};
 
 	return {
