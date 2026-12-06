@@ -15,6 +15,21 @@ import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWit
 export interface BotIdentity {
 	id: string;
 	name: string;
+	/**
+	 * A short role label — "Lead", "画师", "Code reviewer".
+	 *
+	 * Separate from `name` because a name is who the person addresses and a title
+	 * is what the bot is for; the panel shows both, and deriving the role from the
+	 * first line of `IDENTITY.md` (which is what it did before this field existed)
+	 * makes an editorial prose decision stand in for a piece of data.
+	 */
+	title?: string;
+	/**
+	 * One sentence describing what this bot does, shown in the panel row and in
+	 * search results. Optional: an identity without one reads from its name and
+	 * title alone rather than inventing a description.
+	 */
+	description?: string;
 	avatar?: string;
 	color?: string;
 	preset?: string;
@@ -46,6 +61,20 @@ export interface BotIdentity {
 	 * 改名时重发身份会把没重发的标记清掉。
 	 */
 	hidden?: boolean;
+	/**
+	 * Soft archive: epoch milliseconds when the bot was put away, absent while it
+	 * is live.
+	 *
+	 * Three states, not two. `hidden` keeps a bot out of the lane but leaves it a
+	 * normal citizen; deleting removes the identity **and its conversations**.
+	 * Neither one means "this role is finished, keep the history" — archiving
+	 * does, and it is what lets a person retire a bot without destroying the
+	 * record of what it did.
+	 *
+	 * A timestamp rather than a boolean so the panel can order by "archived most
+	 * recently", and so a stale `true` cannot mean "archived since forever".
+	 */
+	archivedAt?: number;
 }
 
 /** 一个 bot 可以自己选定的权限档位（与 `tools.approvalMode` 同名同义）。 */
@@ -111,6 +140,8 @@ function botDir(id: string, agentDir: string): string {
 /** 只保留已知字段并丢掉 `undefined`，让盘上文件与接口一一对应。 */
 function pickIdentity(identity: BotIdentity): BotIdentity {
 	const picked: BotIdentity = { id: identity.id, name: identity.name };
+	if (identity.title !== undefined) picked.title = identity.title;
+	if (identity.description !== undefined) picked.description = identity.description;
 	if (identity.avatar !== undefined) picked.avatar = identity.avatar;
 	if (identity.color !== undefined) picked.color = identity.color;
 	if (identity.preset !== undefined) picked.preset = identity.preset;
@@ -127,6 +158,9 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.pinned === true) picked.pinned = true;
 	if (identity.main === true) picked.main = true;
 	if (identity.hidden === true) picked.hidden = true;
+	if (typeof identity.archivedAt === "number" && Number.isFinite(identity.archivedAt)) {
+		picked.archivedAt = identity.archivedAt;
+	}
 	return picked;
 }
 
@@ -135,8 +169,12 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	const { id, name } = value;
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
-	const text = (key: "avatar" | "color" | "preset" | "model" | "workspace"): string | undefined =>
+	const text = (key: "avatar" | "color" | "preset" | "model" | "workspace" | "title" | "description"): string | undefined =>
 		typeof value[key] === "string" ? (value[key] as string) : undefined;
+	const title = text("title");
+	if (title !== undefined) identity.title = title;
+	const description = text("description");
+	if (description !== undefined) identity.description = description;
 	const avatar = text("avatar");
 	if (avatar !== undefined) identity.avatar = avatar;
 	const color = text("color");
@@ -154,6 +192,11 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (value.pinned === true) identity.pinned = true;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
+	// A non-finite or malformed stamp reads as "not archived" rather than making
+	// the whole identity unreadable: the bot is still usable either way.
+	if (typeof value.archivedAt === "number" && Number.isFinite(value.archivedAt)) {
+		identity.archivedAt = value.archivedAt;
+	}
 	return identity;
 }
 
@@ -315,7 +358,12 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	if (flags.pinned !== undefined) next.pinned = flags.pinned;
 	if (flags.hidden !== undefined) next.hidden = flags.hidden;
 	// Promoting unhides in the same write: the two facts contradict each other.
-	if (flags.main === true) next.hidden = false;
+	// It also un-archives, for the same reason — an archived bot is not in the
+	// lane, and the main bot is what the lane opens to.
+	if (flags.main === true) {
+		next.hidden = false;
+		delete next.archivedAt;
+	}
 	writeBot(next, agentDir);
 	if (flags.main === true) {
 		for (const bot of listBots(agentDir)) {
@@ -330,6 +378,48 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	// a caller that renders from the echo would show a flag the file lacks.
 	const stored = readBot(id, agentDir);
 	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden };
+}
+
+/**
+ * Archive or restore a bot in place.
+ *
+ * Its own route, like {@link setBotFlags}, for the same reason: `bot.upsert`
+ * replaces the whole identity, so a rename that re-sends the fields it knows
+ * about would silently un-archive the bot. Archiving must survive edits that
+ * were never about archiving.
+ *
+ * Restoring returns the bot to the lane with no other change — the archive is a
+ * marker, not a state machine, so nothing about its sessions, workspace or
+ * memory is touched in either direction.
+ *
+ * Archiving the main bot is refused: it is the lane's default entry, and an
+ * archived default would open the panel with nowhere to land. Promoting a bot to
+ * main clears its archive, the same way promotion clears `hidden`.
+ */
+export function setBotArchived(
+	id: string,
+	archived: boolean,
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): BotIdentity {
+	const target = readBot(id, agentDir);
+	if (!target) throw new Error(`unknown bot "${id}"`);
+	if (archived && target.main === true) {
+		throw new Error(`bot ${id} is the main bot and cannot be archived`);
+	}
+	const next: BotIdentity = { ...target };
+	if (archived) {
+		// Archive implies "not in the lane": an archived bot that is still pinned
+		// would show up as a pinned tile, which contradicts what archiving says.
+		next.archivedAt = now;
+		next.pinned = false;
+	} else {
+		delete next.archivedAt;
+	}
+	writeBot(next, agentDir);
+	const stored = readBot(id, agentDir);
+	if (!stored) throw new Error(`bot ${id} vanished while archiving`);
+	return stored;
 }
 
 /**

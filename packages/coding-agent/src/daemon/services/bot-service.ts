@@ -60,6 +60,7 @@ import {
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
+	setBotArchived,
 	setBotFlags,
 	writeBot,
 	writeBotPersonaPart,
@@ -162,6 +163,10 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	};
 	const avatar = text("avatar");
 	if (avatar !== undefined) identity.avatar = avatar;
+	const title = text("title");
+	if (title !== undefined) identity.title = title;
+	const description = text("description");
+	if (description !== undefined) identity.description = description;
 	const color = text("color");
 	if (color !== undefined) identity.color = color;
 	const preset = text("preset");
@@ -196,6 +201,7 @@ export class BotService implements DaemonService {
 		"bot.get": "get",
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
+		"bot.archive": "archive",
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
@@ -224,7 +230,10 @@ export class BotService implements DaemonService {
 	list(): BotListView[] {
 		const agentDir = this.#dir();
 		return listBots(agentDir).map(identity => {
-			const purpose = purposeLine(readBotPersona(identity.id, agentDir).identity);
+			// `description` is the field for this; the persona's first line is the
+			// fallback for identities written before it existed. Deriving it from
+			// prose made an editorial choice stand in for a piece of data.
+			const purpose = identity.description?.trim() || purposeLine(readBotPersona(identity.id, agentDir).identity);
 			return {
 				...identity,
 				activity: this.#deps.botActivity?.(identity.id) ?? null,
@@ -252,9 +261,28 @@ export class BotService implements DaemonService {
 		// own fields express, so a rename or a model change must not pull the
 		// bot back into the list as a side effect.
 		if (stored?.hidden === true) identity.hidden = true;
+		// The archive stamp is carried over for the same reason, one step further:
+		// archiving says "this role is finished", and an edit that never mentioned
+		// it must not quietly bring the bot back. Restoring is its own route.
+		if (stored?.archivedAt !== undefined) identity.archivedAt = stored.archivedAt;
 		writeBot(identity, agentDir);
 		this.#notifyChanged();
 		return { ok: true };
+	}
+
+	/**
+	 * Archive or restore a bot.
+	 *
+	 * Archiving keeps the identity, its conversations, its workspace and its
+	 * memory; it only marks the role as finished so the lane can stop listing it.
+	 * Deleting is the destructive option and is left as its own route.
+	 */
+	archive(params: { id?: unknown; archived?: unknown } = {}): BotIdentity {
+		const botId = assertBotId("bot.archive", params.id);
+		if (typeof params.archived !== "boolean") throw new Error("bot.archive: archived must be a boolean");
+		const result = setBotArchived(botId, params.archived, this.#dir());
+		this.#notifyChanged();
+		return result;
 	}
 
 	/**

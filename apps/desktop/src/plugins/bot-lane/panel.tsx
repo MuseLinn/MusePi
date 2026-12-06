@@ -583,11 +583,16 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 	 *
 	 *  A hidden bot is out of the plain list and still in the search results —
 	 *  hiding is a way to shorten the lane, not a way to make a bot unreachable,
-	 *  and the reference says exactly that in its switch's hint. */
+	 *  and the reference says exactly that in its switch's hint.
+	 *
+	 *  An ARCHIVED bot follows the same rule, one step firmer: it is a role the
+	 *  person has finished with, so it leaves the plain list, but it stays
+	 *  findable. Archiving keeps the identity, its conversations and its
+	 *  workspace — making it unfindable would leave the record with no door. */
 	const visible = useMemo<BotRow[]>(() => {
 		const rows = bots ?? [];
 		const needle = query.trim().toLowerCase();
-		if (needle === "") return rows.filter(bot => bot.hidden !== true);
+		if (needle === "") return rows.filter(bot => bot.hidden !== true && bot.archivedAt === undefined);
 		return rows.filter(bot => {
 			// The subtitle is searched, not the raw activity: "which bot keeps
 			// the release notes" should find one that has never spoken but says
