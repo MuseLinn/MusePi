@@ -50,7 +50,12 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 			const from = current === "auto" || current === "" ? 0 : parseFloat(current);
 			inner.style.height = `${Number.isFinite(from) ? from : 0}px`;
 		} else {
-			inner.style.height = `${inner.scrollHeight}px`;
+			// Pin to the height the block is PAINTING, not to `scrollHeight`: the
+			// inner clips at the height it was given, so `scrollHeight` reports the
+			// content that overflows that box (65px behind a 42px fold). Pinning to
+			// it made the first frame GROW by that overflow before it eased down.
+			const natural = inner.clientHeight || inner.offsetHeight || inner.scrollHeight;
+			inner.style.height = `${natural}px`;
 		}
 		// Force a reflow so the start value sticks before the transition
 		// is enabled.

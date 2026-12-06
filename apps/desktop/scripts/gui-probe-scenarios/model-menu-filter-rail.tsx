@@ -233,6 +233,9 @@ let tipText = "";
 let tipShown: HTMLElement | null = null;
 let tipVisible = false;
 let tipHiddenAfterLeave = false;
+/** Inner heights sampled across a fold: intermediate values mean it animated. */
+let foldSamples: number[] = [];
+let foldMetrics: Record<string, unknown> = {};
 
 const scenarios = {
 	"model-menu-filter-rail": {
@@ -301,9 +304,54 @@ const scenarios = {
 			await settleThumb();
 			states.fav = snapshot(document.body);
 
-			document.body.querySelector<HTMLElement>(".gui-model-sec-head")?.click();
+			// Measure the fold instead of assuming it: sample the collapsing
+			// block's inner height every frame. A transition shows intermediate
+			// values; a snap jumps straight to 0.
+			const foldHead = document.body.querySelector<HTMLElement>(".gui-model-sec-head");
+			const foldInner = () => document.body.querySelector<HTMLElement>(".gui-model-sec .gui-collapse-inner");
+			// Which measure is truthful? A fold whose start value comes from
+			// scrollHeight pops by the rounding gap before it eases.
+			const innerEl = foldInner();
+			if (innerEl) {
+				foldMetrics = {
+					computed: getComputedStyle(innerEl).height,
+					clientHeight: innerEl.clientHeight,
+					scrollHeight: innerEl.scrollHeight,
+					offsetHeight: innerEl.offsetHeight,
+					boxSizing: getComputedStyle(innerEl).boxSizing,
+					padding: getComputedStyle(innerEl).padding,
+					border: getComputedStyle(innerEl).borderWidth,
+				};
+			}
+			foldSamples = [];
+			if (foldHead) {
+				foldHead.click();
+				for (let i = 0; i < 12; i += 1) {
+					const el = foldInner();
+					foldSamples.push(el ? Number.parseFloat(getComputedStyle(el).height) || 0 : -1);
+					await sleep(30);
+				}
+			}
 			await sleep(320);
 			states.favClosed = snapshot(document.body);
+
+			// ── Regression: fold a provider, then filter TO it ──────────────
+			// The header is the fold's only control and a provider header normally
+			// repeats the rail selection, so it used to be suppressed in the filtered
+			// view — an empty list with nothing to click.
+			document.body.querySelector<HTMLElement>('[data-rail-key="all"]')?.click();
+			await sleep(320);
+			const providerHeads = [...document.body.querySelectorAll<HTMLElement>(".gui-model-sec-head")];
+			const alphaHead = providerHeads.find(head => (head.textContent ?? "").trim().startsWith("alpha"));
+			alphaHead?.click();
+			await sleep(440);
+			states.alphaFolded = snapshot(document.body);
+			document.body.querySelector<HTMLElement>('[data-rail-key="alpha"]')?.click();
+			await sleep(360);
+			states.alphaFilteredFolded = snapshot(document.body);
+			document.body.querySelector<HTMLElement>(".gui-model-sec-head")?.click();
+			await sleep(480);
+			states.alphaFilteredOpen = snapshot(document.body);
 
 			// Leave the rail on a provider for the screenshot: the visible list is
 			// one provider's rows, which is what the filter means.
@@ -378,6 +426,18 @@ const scenarios = {
 				listFeatherTop: all.listFeather.top === "true",
 				listFeatherBottom: all.listFeather.bottom === "true",
 				// The ladder is an inner concentric card, not a full-bleed band.
+				// A fold that animates yields intermediate heights; a snap yields
+				// the full height then zero.
+				// Fold a provider, then filter to it: its rows may stay hidden, but the
+				// header that owns the fold must survive the filter, and clicking it has
+				// to bring the models back.
+				alphaFoldedHeaders: states.alphaFolded?.headers ?? -1,
+				alphaFilteredHeaders: states.alphaFilteredFolded?.headers ?? -1,
+				alphaFilteredRows: states.alphaFilteredFolded?.rows ?? -1,
+				alphaReopenedRows: states.alphaFilteredOpen?.rows ?? -1,
+				foldMetrics,
+				foldSamples,
+				foldAnimated: foldSamples.filter(v => v > 0).length >= 3 && new Set(foldSamples).size >= 3,
 				radiusLayers: all.radiusLayers,
 				// One radius family inside one inset. The popup is xl (12) and
 				// everything it holds is lg (8) sitting in its 4px bezel — the same
@@ -438,6 +498,17 @@ const scenarios = {
 			};
 		},
 		expect: {
+			// A fold must EASE, not snap: the sampled inner height has to pass
+			// through intermediate values on its way down. Zeroing the row cap in
+			// the same render that started the fold made this a single 42 → 0 jump.
+			foldAnimated: true,
+			// Fold a provider, then filter TO it. Selecting a provider IS a request
+			// to see its models, so the fold must not intercept it: the filtered
+			// view shows the rows directly (no header, because there is nothing
+			// left to fold — the rail already states the provider). The reported
+			// bug was an empty list with no control at all.
+			alphaFilteredRows: { min: 1 },
+			alphaReopenedRows: { min: 1 },
 			// Two fixed rows (all models, favorites) + one per provider.
 			railItems: 11,
 			railLabelsNonEmpty: true,

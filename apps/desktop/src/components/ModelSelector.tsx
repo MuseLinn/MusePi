@@ -554,10 +554,26 @@ export function ModelSelector({
 	// snapshots from useSyncExternalStore (module-cached), so this only
 	// recomputes on a real data change.
 	const [secClosed, setSecClosed] = useState<Record<string, boolean>>({});
-	// Rail filter: `all`, `fav`, or a provider id. One group is on screen at a
-	// time — the rail is the whole navigation, so there is no mixed list where
-	// a model appears twice and the reader has to work out why.
+	// The rail filter: `all`, `fav`, or a provider id.
 	const [filter, setFilter] = useState<string>("all");
+	/**
+	 * Whether a section's rows are showing.
+	 *
+	 * Selecting a provider IS a request to see that provider's models, so a fold
+	 * recorded earlier must not intercept it: filtering to `alpha` used to show an
+	 * empty list whose only control (the section header) was itself suppressed in
+	 * the filtered view — the user was locked out of the group they had just
+	 * chosen. A folded provider now opens when it becomes the filter; folding it
+	 * again while it IS the filter is still honoured (that combination renders the
+	 * header, so the fold has a visible control).
+	 */
+	const isSectionOpen = useCallback(
+		(key: string): boolean => {
+			if (key === `provider:${filter}`) return true;
+			return secClosed[key] !== true;
+		},
+		[secClosed, filter],
+	);
 	useEffect(() => {
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [filter]);
@@ -793,7 +809,7 @@ export function ModelSelector({
 		for (const { provider, rows } of providerSections) {
 			nextSections.push({ key: `provider:${provider}`, labelKey: null, label: provider, rows });
 		}
-		const nextFlat = nextSections.flatMap(s => (secClosed[s.key] ? [] : s.rows));
+		const nextFlat = nextSections.flatMap(s => (!isSectionOpen(s.key) ? [] : s.rows));
 		const kbdIndexByKey = new Map<string, number>();
 		nextFlat.forEach((m, i) => kbdIndexByKey.set(`${m.provider}/${m.id}`, i));
 		return {
@@ -807,17 +823,20 @@ export function ModelSelector({
 			favRows,
 			filtered,
 		};
-	}, [models, query, favs, recents, secClosed, filter]);
+	}, [models, query, favs, recents, secClosed, filter, isSectionOpen]);
 	// Per-section row cap for the current budget. Only provider sections spend
 	// the budget; favorites/recents render in full (see the constants above).
+	//
+	// A CLOSED section still gets its rows mounted. Zeroing its cap here unmounted
+	// the content in the same render that started the fold, so `Reveal` had
+	// nothing left to measure: `scrollHeight` read 0 before and after and the
+	// height transition ran 0 → 0, which is why the fold snapped instead of
+	// easing. Visibility belongs to `Reveal`; the budget only decides how many
+	// rows a section mounts.
 	const { rowCaps } = useMemo(() => {
 		let remaining = rowBudget;
 		const caps = new Map<string, number>();
 		for (const sec of sections) {
-			if (secClosed[sec.key] === true) {
-				caps.set(sec.key, 0);
-				continue;
-			}
 			if (sec.key === "fav" || sec.key === "settings.recent") {
 				caps.set(sec.key, sec.rows.length);
 				continue;
@@ -827,7 +846,7 @@ export function ModelSelector({
 			remaining -= shown;
 		}
 		return { rowCaps: caps };
-	}, [sections, secClosed, rowBudget]);
+	}, [sections, rowBudget]);
 	const searching = query.trim().length > 0;
 	// Favorite grip-drag (openchamber parity, @dnd-kit — same library every
 	// openchamber drag site uses): drag from a small grip handle; the
@@ -1139,11 +1158,14 @@ export function ModelSelector({
 						</div>
 					)}
 					{sections.map(sec => {
-						const closed = secClosed[sec.key] === true;
+						const closed = !isSectionOpen(sec.key);
 						// Favorites and recents always carry a header (they are shortcut
-						// groups). A provider header repeats the rail selection when that
-						// provider IS the filter, so it only exists in the all-models list.
-						const showHead = sec.labelKey !== null || filter === "all";
+						// groups). A provider header repeats the rail selection, so it
+						// normally only exists in the all-models list — EXCEPT when that
+						// provider is folded: the header is the only way back open, and
+						// filtering TO a collapsed provider used to render an empty list
+						// with no control to unfold it.
+						const showHead = sec.labelKey !== null || filter === "all" || (filter === sec.label && closed);
 						const visibleRows = sec.rows.slice(0, rowCaps.get(sec.key) ?? 0);
 						// A shortcut section (favorites, recents) mixes providers, so the row
 						// has to say which one serves the model: two providers can ship the
