@@ -18,15 +18,18 @@ describe("tool card titles", () => {
 	beforeAll(() => setLocale("zh-CN"));
 	afterAll(() => setLocale(INITIAL_LOCALE));
 
-	it("localizes the built-in name and keeps the key argument in the head", () => {
+	it("localizes the built-in name and separates the key argument from it", () => {
 		const html = renderToStaticMarkup(
 			<ToolView name="bash" args={{ command: "npm test" }} result={{ content: [] }} />,
 		);
 		expect(html).toContain(t("tools.toolBash"));
 		expect(html).not.toContain("已使用");
-		expect(html).toContain(t("tools.argOpen"));
+		// A dot separator, not parentheses: `运行命令（npm test）` reads as a program
+		// call taking a parameter, so a transcript of them scans as code rather than
+		// as things that happened.
+		expect(html).toContain("tv-arg-sep");
+		expect(html).not.toContain("tv-arg-paren");
 		expect(html).toContain("npm test");
-		expect(html).toContain(t("tools.argClose"));
 	});
 
 	it("keeps the same title while running and lets the spinner carry state", () => {

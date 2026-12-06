@@ -1691,7 +1691,7 @@ export const settings = {
 	"settings.petBubblesClearAll": "清除全部",
 	"settings.petBubblesMore": "还有 {count} 条",
 	"settings.petSessionWorking": "正在工作…",
-	"settings.petSessionUsingTool": "正在使用 {tool}…",
+	"settings.petSessionUsingTool": "{tool}…",
 	"settings.petSessionWaitingApproval": "等待审批…",
 	"settings.petSessionNeedsInput": "等待你的回答…",
 	"settings.petSessionDone": "已完成",

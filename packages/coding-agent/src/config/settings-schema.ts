@@ -3625,7 +3625,12 @@ export const SETTINGS_SCHEMA = {
 	"memory.backend": {
 		type: "enum",
 		values: ["off", "musemem", "hindsight", "mnemopi", "sharpshooter"] as const,
-		default: "off",
+		// On by default: memory is what makes the agent's second conversation better
+		// than its first, and a feature nobody turns on is a feature nobody has. The
+		// local file store costs no network, no credentials, and nothing at startup
+		// (its maintenance runs unawaited), so the default is the quiet option rather
+		// than a commitment to a service.
+		default: "musemem",
 		ui: {
 			tab: "memory",
 			group: "settings.memory.group.backend",
@@ -3693,13 +3698,13 @@ export const SETTINGS_SCHEMA = {
 	// Master flag is default-off → zero footprint; sub-flags gate behaviour.
 	"autolearn.enabled": {
 		type: "boolean",
-		default: false,
+		default: true,
 		ui: {
 			tab: "memory",
 			group: "Auto-Learn",
-			label: "Auto-Learn (experimental)",
+			label: "Auto-Learn",
 			description:
-				"After the agent stops, nudge it to capture lessons to memory and create/enhance isolated managed skills",
+				"Let the agent save what it learns to memory, and nudge it to capture lessons after a turn. The bot lane turns this on already; a workbench session now starts with it too.",
 		},
 	},
 	"autolearn.autoContinue": {

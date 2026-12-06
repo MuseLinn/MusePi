@@ -47,9 +47,12 @@ function widgetCountOf(args: unknown, result: unknown): number {
 
 export const boardRenderer: ToolRenderer = {
 	Summary: ({ args, result }: ToolRenderProps): string => {
-		const action = str((isRecord(args) ? args : null)?.action) ?? "board";
+		// No tool name here: the card head already carries the label ("查看看板"), and
+		// repeating it in the summary read as `查看看板 · 看板`. The summary is the
+		// variable part only — the action and the board's title.
+		const action = str((isRecord(args) ? args : null)?.action) ?? "";
 		const title = boardTitleOf(args, result);
-		return `${t("settings.board")}${action !== "board" ? ` · ${action}` : ""}${title ? ` · ${title}` : ""}`;
+		return [action, title].filter(part => part.length > 0).join(" · ");
 	},
 	Body: ({ args, result }: ToolRenderProps): ReactNode => {
 		const a = isRecord(args) ? args : null;

@@ -1772,7 +1772,7 @@ export const settings = {
 	"settings.petBubblesClearAll": "Clear all",
 	"settings.petBubblesMore": "{count} more",
 	"settings.petSessionWorking": "Working…",
-	"settings.petSessionUsingTool": "Using {tool}…",
+	"settings.petSessionUsingTool": "{tool}…",
 	"settings.petSessionWaitingApproval": "Waiting for approval…",
 	"settings.petSessionNeedsInput": "Needs your input…",
 	"settings.petSessionDone": "Done",

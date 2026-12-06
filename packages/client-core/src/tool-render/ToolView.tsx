@@ -283,8 +283,16 @@ export function ToolView(props: ToolViewProps): ReactNode {
 				<span className="tv-name">{title}</span>
 				<span className="tv-arg">
 					{titled ? (
-						<span className="tv-arg-paren" aria-hidden="true">
-							{t("tools.argOpen")}
+						// A separator, not parentheses. `运行命令（ls -la）` reads as a
+						// program call taking an argument, so a transcript full of them
+						// scans as code rather than as things that happened — the eye
+						// skips every row. `运行命令 · ls -la` states an action and its
+						// detail, which is what the row is.
+						//
+						// Hidden when the summary renders nothing, or the head would end
+						// in a dangling separator (`查看看板 ·`).
+						<span className="tv-arg-sep" aria-hidden="true">
+							{" · "}
 						</span>
 					) : null}
 					<span className="tv-sum">
@@ -298,11 +306,6 @@ export function ToolView(props: ToolViewProps): ReactNode {
 							</>
 						)}
 					</span>
-					{titled ? (
-						<span className="tv-arg-paren" aria-hidden="true">
-							{t("tools.argClose")}
-						</span>
-					) : null}
 				</span>
 				{meta !== null && (
 					<span

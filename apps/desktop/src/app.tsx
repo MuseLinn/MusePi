@@ -2,10 +2,12 @@ import {
 	ensureLiquidGlass,
 	getLocaleSnapshot,
 	isSessionArchived,
+	resolveToolRenderer,
 	setLocale,
 	setPromptSuggestion,
 	subscribeLocale,
 	t,
+	toolCallTitle,
 	UI_BLOCK_ANSWER_EVENT,
 	unarchiveSession,
 	archiveSession as writeArchivedSession,
@@ -4696,6 +4698,15 @@ function AppInner(): ReactNode {
 									? activeState
 									: backgroundState;
 					const activityKey = `${meta.updatedAt ?? ""}:${meta.messageCount ?? 0}`;
+					// The pet speaks the same vocabulary as the transcript. `activeToolName`
+					// is the raw wire name ("bash"), so passing it straight into the copy
+					// produced "正在使用 bash…" — an English identifier and a verb that says
+					// the tool is being used rather than that it is doing something. The
+					// label resolver is the same one the tool card uses, so a renamed or
+					// newly added tool reads correctly here without a second table.
+					const toolLabel = (raw: string | null): string | null =>
+						raw === null ? null : toolCallTitle(raw, resolveToolRenderer(raw));
+					const workingTool = toolLabel(live && activeToolName ? activeToolName : (presence?.activeTool ?? null));
 					cards.push({
 						sessionId: id,
 						activityKey,
@@ -4705,11 +4716,9 @@ function AppInner(): ReactNode {
 							? attention === "approval"
 								? t("settings.petSessionWaitingApproval")
 								: t("settings.petSessionNeedsInput")
-							: live && activeToolName
-								? t("settings.petSessionUsingTool", { tool: activeToolName })
-								: presence?.activeTool
-									? t("settings.petSessionUsingTool", { tool: presence.activeTool })
-									: t("settings.petSessionWorking"),
+							: workingTool
+								? t("settings.petSessionUsingTool", { tool: workingTool })
+								: t("settings.petSessionWorking"),
 						replyPreview: null,
 						mood: attention ? "waiting" : companionMoodOfState(state),
 						companionState: state,

@@ -174,7 +174,15 @@
 	align-items: center;
 }
 
-.tv-arg:has(> .tv-sum:empty) > .tv-arg-paren {
+/* The separator between the action name and its detail. Not parentheses: those
+ * made every row read as a program call (`运行命令（ls）`), which a reader's eye
+ * skips in a transcript. Removed together with the summary when there is none. */
+.tv-arg-sep {
+	flex: none;
+	color: var(--tv-faint);
+}
+
+.tv-arg:has(> .tv-sum:empty) > .tv-arg-sep {
 	display: none;
 }
 
