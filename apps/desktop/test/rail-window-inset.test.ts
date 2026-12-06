@@ -192,7 +192,7 @@ async function readInsets(): Promise<Insets> {
 
 describe("destination rails inside the window", () => {
 	// @guard: revert apps/desktop/src/styles/gui-chat.css:7115 |	margin-right: var(--gui-card-gutter);
-	// @guard: test the right rail keeps the same window inset as the left one
+	// @guard: gives the right rail the same window inset as the left rail
 	it("gives the right rail the same window inset as the left rail", async () => {
 		const { left, right, gutter } = await readInsets();
 		// The left rail's card gutter IS the window inset; the right rail sits
