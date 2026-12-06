@@ -1,0 +1,5 @@
+# Consistency record for widgets.md / widgets.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/widgets
+widgets.md: 6fd2cb7f0d7b9a85b8029c8466c7705bb1132cc5
+widgets.zh-CN.md: 565351c6b1bfef271d696a0ca082b55f70c9af52

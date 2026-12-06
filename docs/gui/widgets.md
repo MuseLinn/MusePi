@@ -1,201 +1,187 @@
 ---
 layout: default
-title: 小组件卡片契约
+title: Widget card contracts
 status: living
-summary: 看板卡片（Board）与消息内联 widget 共用 registry 组件层的尺寸、栅格与交互契约。
+summary: Grid, registration, source text, visual rules and the checklist for the registry component layer shared by board cards and inline message widgets.
 scope:
   - packages/client-core/src/widgets
   - apps/desktop/src/lib/board-model.ts
+  - packages/coding-agent/src/board/catalog.ts
 ---
 
-# 小组件卡片契约
+# Widget card contracts
 
-本文是 `packages/client-core/src/widgets/` 的现行规范，记录当前实现的实际契约。
-适用范围：看板卡片（Board）与消息内联 widget 共用的 registry 组件层。
+English | [中文](widgets.zh-CN.md)
 
-## 1. 栅格：卡片尺寸是算出来的，不是随手写的
+> This is the current specification for `packages/client-core/src/widgets/`, recording the contracts the implementation actually enforces. It covers the registry component layer shared by board cards and inline message widgets.
 
-看板是自由布局，但落点必须落在栅格上。全部常量在 `apps/desktop/src/lib/board-model.ts`，**组件不得自己定义尺寸常量**。
+## The grid: card sizes are computed, not chosen
 
-| 常量     | 值                           | 含义                                     |
-| -------- | ---------------------------- | ---------------------------------------- |
-| `SNAP`   | `8`                          | 吸附步长                                 |
-| `BASE_W` | `1092`                       | 看板基准宽（13 × `SNAP_W` + 12 × `GAP`） |
-| `SNAP_W` | `92`                         | 单列宽                                   |
-| `SNAP_H` | `44`                         | 单行高                                   |
-| `GAP`    | `12`                         | 卡片间距                                 |
-| `MIN_W`  | `2 * SNAP_W - GAP` = `172`   | 最窄卡片                                 |
-| `MIN_H`  | `2 * SNAP_H - GAP` = `76`    | 最矮卡片                                 |
-| `MAX_H`  | `33 * SNAP_H - GAP` = `1440` | 最高卡片                                 |
+The board is a free layout, but a landing position must sit on the grid. Every constant lives in `apps/desktop/src/lib/board-model.ts`; **a component must never define its own size constant**.
 
-**`MIN_W = 2 * SNAP_W - GAP` 不是 `2 * SNAP_W`。** 占 2 列的卡片实际宽度是 `2 × 92 − 12`，因为相邻两列之间要扣掉一个 `GAP`。写成 `2 * SNAP_W` 会让最小宽度比实际可容纳宽度大 12px，导致窄内容卡片出现横向裁切。
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `SNAP` | `8` | Snap step |
+| `BASE_W` | `1092` | Board reference width (13 × `SNAP_W` + 12 × `GAP`) |
+| `SNAP_W` | `92` | Single column width |
+| `SNAP_H` | `44` | Single row height |
+| `GAP` | `12` | Gap between cards |
+| `MIN_W` | `2 * SNAP_W - GAP` = `172` | Narrowest card |
+| `MIN_H` | `2 * SNAP_H - GAP` = `76` | Shortest card |
+| `MAX_H` | `33 * SNAP_H - GAP` = `1440` | Tallest card |
 
-新增卡片组件时的取值约束：
+**`MIN_W = 2 * SNAP_W - GAP`, not `2 * SNAP_W`.** A card spanning two columns is `2 × 92 − 12` wide, because one `GAP` is subtracted between adjacent columns. Writing `2 * SNAP_W` makes the minimum 12px wider than what actually fits, so a narrow card is clipped horizontally.
 
-- 内容能读的最小宽度是 `MIN_W`。放不下就换布局，不要突破下限。
-- 内容纵向滚动时给 `max-height`，不要给 `height` —— 高度留给内容撑开。
-- 需要内边距时用 `padding`，**不要用 `gap` 表达卡片与卡片的间距**（那个归 `board-model` 的布局层）。
+Constraints when adding a card component:
 
----
+- The narrowest readable width is `MIN_W`. If the content does not fit, change the layout; do not breach the floor.
+- When content scrolls vertically give `max-height`, never `height` — height is left to the content.
+- Use `padding` for inner spacing, and **never `gap` to express spacing between cards** (that belongs to `board-model`'s layout layer).
 
-> 适用范围：本文描述的是**看板**上的卡片。`widget` 工具已不再输出卡片——数据与结构走回复里的 `ui` 块（见 `docs/ui-blocks.md`），页面走 `widget` 的 HTML 面。卡片类型表 `WIDGET_TYPES` 因此只服务看板与 `widget.schema` RPC。
+> Scope: this document describes cards **on the board**. The `widget` tool no longer emits cards — data and structure go through the `ui` block in a reply (see `docs/ui-blocks.md`), and a page goes through `widget`'s HTML face. The card type table `WIDGET_TYPES` therefore serves only the board and the `widget.schema` RPC.
 
-## 2. 注册：一个 widget 必须同时出现在三处
+## Registration: a widget appears in three places at once
 
-`WidgetDef`（`packages/client-core/src/widgets/registry.ts`）的字段是契约，不是可选装饰：
+`WidgetDef`'s fields (`packages/client-core/src/widgets/registry.ts`) are contract, not decoration:
 
-| 字段                  | 必填 | 契约                                                                                       |
-| --------------------- | ---- | ------------------------------------------------------------------------------------------ |
-| `type`                | ✅   | 稳定标识。daemon 侧 `WIDGET_TYPES`（`packages/coding-agent/src/board/catalog.ts`，经 `visuals` 插件的 `tool.ts` 以 `widgetTypesWith` 合并后提供）与它一一对应 |
-| `nameKey` / `descKey` | ✅   | i18n key，**不是字面文案**。加 widget 必须同步 en-US 域文件                                |
-| `fields`              | ✅   | 数据字段声明。形状必须与 daemon 侧一致                                                     |
-| `defaults()`          | ✅   | 返回 `Record<string, unknown>`。**必须是函数**，不能是常量 —— 调用方不应拿到可变的共享对象 |
-| `tone`                | —    | `default` / `dark` / `light` / `blue`。看板允许深浅混排，不要强制统一表面                  |
-| `Component`           | ✅   | 纯展示 + `update(patch)`。**不发网络请求、不读全局状态**                                   |
+| Field | Required | Contract |
+| --- | --- | --- |
+| `type` | ✅ | Stable identity. It corresponds one-to-one with the daemon's `WIDGET_TYPES` (`packages/coding-agent/src/board/catalog.ts`, provided through the `visuals` plugin's `tool.ts` after merging with `widgetTypesWith`) |
+| `nameKey` / `descKey` | ✅ | i18n keys, **not literal copy**. Adding a widget must update the en-US domain file in the same change |
+| `fields` | ✅ | The data-field declaration. The shape must match the daemon's |
+| `defaults()` | ✅ | Returns `Record<string, unknown>`. **It must be a function**, not a constant — no caller may receive a mutable shared object |
+| `tone` | — | `default` / `dark` / `light` / `blue`. The board allows mixed depths; do not force one surface |
+| `Component` | ✅ | Pure presentation plus `update(patch)`. **No network requests, no reading global state** |
 
-### 2.1 `sendPrompt` 是可选能力，不是必备
+### `sendPrompt` is an optional capability, never assumed
 
-`Component` 可以带 `sendPrompt(text)`：把用户意图推回会话。内联 chat widget 用它把结果交回 agent；看板没有会话，就不传，**组件要在 `sendPrompt` 缺失时隐藏发送入口** —— 不是留一个点了没反应的按钮。
+`Component` may carry `sendPrompt(text)`, pushing the user's intent back into the conversation. An inline chat widget uses it to hand the result back to the agent; the board has no conversation, so it passes nothing, and **the component must hide the send affordance when `sendPrompt` is absent** — not leave a button that does nothing.
 
-### 2.2 parity 测试是三处同步的唯一保证
+### The parity test is the only guarantee of the three-way sync
 
-`packages/client-core/test/widget-parity.test.ts` 断言四件事：
+`packages/client-core/test/widget-parity.test.ts` asserts four things:
 
-1. registry 里的每个 `type` 都存在于 daemon 的 `WIDGET_TYPES` 表
-2. `defaults()` 逐 type 相等
-3. `tone` 逐 type 相等
-4. `fields` 逐 type 相等
+1. Every `type` in the registry exists in the daemon's `WIDGET_TYPES` table
+2. `defaults()` matches per type
+3. `tone` matches per type
+4. `fields` matches per type
 
-**只在 `registry.ts` 加条目而不改 daemon 表，parity 测试会失败** —— 这是故意的。新增内置 widget 的正确顺序是：插件包 `WIDGET_TYPES` 与 defaults → registry 条目 → i18n 词表 → parity 测试转绿。
+**Adding an entry to `registry.ts` without changing the daemon table makes the parity test fail** — deliberately. The order for a new built-in widget is: plugin package's `WIDGET_TYPES` and defaults → registry entry → i18n dictionary → the parity test goes green.
 
-插件类型走 `registerWidget`（见 `docs/extensions-dev.md` §9.1）：daemon 表与 GUI 注册表由同一份元数据生成，所以不在静态 `WIDGET_REGISTRY` 里的类型也可以合法存在；parity 测试断言的是「注册表里的每个类型都在 daemon 表里」，daemon 表可以更大。
+A plugin type registers through `registerWidget` (see `docs/extensions-dev.md` §9.1): the daemon table and the GUI registry are generated from one set of metadata, so a type outside the static `WIDGET_REGISTRY` is legitimate; the parity test asserts that every registered type is in the daemon table, and the daemon table may be larger.
 
----
+## The source text is one contract
 
-## 3. 源文本是一处契约
+A standalone card (inline chat and the right-panel component preview share `WidgetCard`) carries a "⋯" menu at the right of its head:
 
-独立展示的卡片（聊天内联与右栏「组件预览」共用 `WidgetCard`）在卡片头右侧有「⋯」菜单：
+| Menu item | Behaviour |
+| --- | --- |
+| Download locally | Writes the **source** file: the `html` type → `<slug>.html` (opens standalone), any other → `<slug>.json` |
+| Download as image | Rasterises to `<slug>.png` at `pixelRatio: 2` |
+| Copy code | Copies the same source; the item flips to "Copied" and collapses after 1.2s |
+| View code / Show UI | **The card head does not move**; the card body switches between the rendered result and the source text |
 
-| 菜单项             | 行为                                                                        |
-| ------------------ | --------------------------------------------------------------------------- |
-| 下载到本地         | 写**源**文件：`html` 型 → `<slug>.html`（可独立打开），其余 → `<slug>.json` |
-| 下载为图片         | 光栅化为 `<slug>.png`，`pixelRatio: 2`                                      |
-| 复制代码           | 复制同一份源；菜单项翻成「已复制」，1.2s 后自动收起                         |
-| 查看代码 / 显示 UI | **卡片头不动**，卡片体在渲染结果与源文本之间切换                            |
+**The source has exactly one definition**: `widgetSource` in `widgets/source.ts`. The `html` type returns the generated page's own markup; every other type returns `{ type, title?, data }` as JSON — the payload the `widget` tool received, which can be pasted back into the conversation for the agent to change the card. The viewer, the clipboard and both downloads all read that one value, so the three cannot drift. **When adding an output path, read `widgetSource`; do not assemble a second copy.**
 
-**「源」的定义只有一处**：`widgets/source.ts` 的 `widgetSource`。`html` 型给生成面自己的标记，其余型给 `{ type, title?, data }` 的 JSON —— 即 `widget` 工具被调用时的载荷，粘回对话就能让 agent 改这张卡。查看器、剪贴板、下载全部读这一份，所以三者不会漂移。**新增输出方式时读 `widgetSource`，不要自己再拼一份。**
+### Capability gate: do not render, rather than a dead button
 
-### 3.1 能力门：不渲染，而不是点了没反应
+`ToolRenderHost.saveImage` is provided only by a host that has a rasteriser (the desktop app reuses the html-to-image pipeline). A plain browser host and the HTML-export host do not provide it — there "Download as image" **renders no menu item**. Text download goes through the shared `downloadBlob` in `lib/download.ts` (a blob plus `<a download>`), which every host has.
 
-`ToolRenderHost.saveImage` 只有带光栅器的宿主提供（桌面端复用 html-to-image 管线）。纯浏览器与 HTML 导出宿主不提供 —— 此时「下载为图片」**不渲染菜单项**。文本下载走共享 `lib/download.ts` 的 `downloadBlob`（blob + `<a download>`），所有宿主都有。
+## Visual rules
 
----
+These rules apply **inside a widget** and differ from the main interface's accent convention — a card is not a set of buttons.
 
-## 4. 视觉规则（从归档设计系统提炼的现行部分）
+### Text and grey first
 
-以下规则**在 widget 内部生效**，与主界面的 accent 交互惯例不同 —— 卡片不是按钮集合。
+- Interaction emphasis uses `--color-text` plus a grey tint. **Accent blue is not the marker for "interactive"**.
+- Grey levels: `--color-text` → `--color-text-muted` → `--color-text-faint`.
+- `--color-accent` is used **only** for data visualisation and semantic emphasis: states (`--color-danger` / `--color-ok` / `--color-warning`), priority dots, chart series, tags, category chips, progress fills, avatars.
 
-### 4.1 黑白优先，灰管层级
+### No default background
 
-- 交互强调用 `--color-text` + 灰 tint。**不用 accent 蓝当"可交互"标记**。
-- 灰阶层级：`--color-text` → `--color-text-muted` → `--color-text-faint`。
-- `--color-accent` **仅用于**数据可视化与语义强调：状态（`--color-danger` / `--color-ok` / `--color-warning`）、优先级点、图表序列、tag、类别 chip、进度填充、头像。
+A widget stays `transparent` / `inherit` so the host background shows through. Decorative fills, gradient orbs, bokeh, heavy shadows and glassmorphism are forbidden. Surfaces are separated by a hairline and whitespace, not by a fill.
 
-### 4.2 不设默认背景
+A card's fill belongs to `tone`: the shell paints `--gui-tone-step` (`gui-tone.css`) and text reads `--gui-tone-label-*`, so a widget draws content only and never paints its own face. **A face with its own lighting is the exception, not the default** (a clock, a vinyl record), and it must pin `--color-text*` at the same time — a literal fill with tone-driven text is light-on-dark in the dark theme and dark-on-light in the light theme, and both mismatches only surface after a theme switch.
 
-widget 保持 `transparent` / `inherit`，宿主背景透出。禁止装饰性底填、渐变光球、bokeh、重阴影、玻璃拟态。表面靠细边框与留白分开，不是靠底色。
+### Accent as a tint, never a solid fill
 
-卡片底色归 `tone`：外壳画 `--gui-tone-step`（`gui-tone.css`），文字读 `--gui-tone-label-*`，所以 widget 只画内容，不刷卡面。**自带光照的面是例外而不是默认**（时钟、黑胶这类），且必须同时固定 `--color-text*` —— 底色写字面值、文字色读 tone，深色主题下就是浅底配亮字，浅色主题下是深底配深字，两种错位都只在主题切换后才暴露。
-
-### 4.3 accent 用 tint，不用实色
-
-状态背景走 10–25% tint：
+A state background is a 10–25% tint:
 
 ```css
 background: color-mix(in srgb, var(--color-danger) 12%, transparent);
 ```
 
-**禁实色填充作主导**；禁彩色渐变（确需层次时用单色相透明度阶梯）。
+**A solid fill must never dominate**; coloured gradients are forbidden (when layering is genuinely needed, use a single-hue opacity ladder).
 
-### 4.4 图表色
+### Chart colour
 
-- sequential 默认 → categorical 例外 → diverging 最后
-- categorical 顺序 `--chart-1` → `--chart-5`，最多 5 色，超出用线型区分
-- 可比序列用同色相透明度阶梯（100 / 70 / 50 / 40 / 25%）
-- 正负对比：蓝 vs 红；中点多色散：红 ↔ 中性 ↔ 蓝
-- 基准线、网格、无数据用 quaternary 灰
-- **色盲安全：绿与红禁同图**。灰度必须可辨，不单靠颜色 —— 加标签或线型
+- sequential by default → categorical as the exception → diverging last
+- categorical order `--chart-1` → `--chart-5`, at most five colours; beyond that distinguish by line style
+- a comparable series uses a single-hue opacity ladder (100 / 70 / 50 / 40 / 25%)
+- positive/negative contrast: blue versus red; a multi-hue spread around a midpoint: red ↔ neutral ↔ blue
+- baselines, grids and no-data use the quaternary grey
+- **colour-blind safety: green and red never share a chart**. Grey levels must be distinguishable too — add a label or a line style rather than relying on colour alone
 
-### 4.5 排版
+### Typography
 
-- 16px 基准（行高 24px）；标题 17–20px / 500；次级 14–15px；元数据 12px；主显示值 28–42px（≤48px）字重 500
-- **仅两个字重 400 / 500** —— 禁 600 / 700，对宿主显重
-- **数字一律 `font-variant-numeric: tabular-nums`**，禁换成 mono 字体。mono 仅用于代码 / hash / 日志 / 原始标识符，且小号次级
-- 禁硬编码字体栈，全部走变量；`letter-spacing >= 0`
-- sentence case，禁 Title Case 与全大写；句中禁加粗，实体 / 类名 / 函数名用 code 样式
-- 图标用图标库（oc-icons / lucide）以 `currentColor` 着色，**禁 emoji 当 UI 图标**，最大 24px
+- 16px base (24px line height); headings 17–20px / 500; secondary 14–15px; metadata 12px; a primary display value 28–42px (≤48px) at weight 500
+- **Only two weights, 400 and 500** — 600 and 700 are forbidden because they read as heavy against the host
+- **Numbers always use `font-variant-numeric: tabular-nums`**; do not switch to a mono font. Mono is only for code, hashes, logs and raw identifiers, and then small and secondary
+- No hard-coded font stacks — everything through variables; `letter-spacing >= 0`
+- sentence case; Title Case and all-caps are forbidden; no bold inside a sentence — entities, class names and function names use the code style
+- Icons come from an icon library (oc-icons / lucide) tinted with `currentColor`; **an emoji is never a UI icon**; maximum 24px
 
-### 4.6 间距与圆角
+### Spacing and radius
 
-- 间距阶梯 **4 / 8 / 12 / 16 / 20 / 24 / 32** —— 禁 7px、13px 这类意外值；需要中间感时取小的那档
-- 圆角阶梯 **4 / 6 / 8 / 10 / 12 / full**：6px chips、8px 图标钮、10px 列表卡与输入、12px 浮层、full 药丸与头像
-- **嵌套圆角内层小于外层**：`inner = outer − padding`
+- Spacing ladder **4 / 8 / 12 / 16 / 20 / 24 / 32** — values like 7px or 13px are forbidden; when something in between is needed, take the smaller rung
+- Radius ladder **4 / 6 / 8 / 10 / 12 / full**: 6px chips, 8px icon buttons, 10px list cards and inputs, 12px floats, full for pills and avatars
+- **A nested radius is smaller than its parent**: `inner = outer − padding`
 
-### 4.7 控件中性化
+### Neutralise native controls
 
-原生控件（slider / switch / checkbox / radio / progress）设 `accent-color: var(--color-text)` 或灰 —— **不用浏览器默认蓝**，除非控件本身就是语义选择器。
+A native control (slider, switch, checkbox, radio, progress) sets `accent-color: var(--color-text)` or a grey — **never the browser's default blue**, unless the control is itself a semantic selector.
 
-破坏性与次级行操作 hover 显现，用 `opacity` / `visibility` 过渡而非 `display: none`（布局不跳、键盘可达）。唯一的例外：单一直白的破坏性主操作（如确认框的 Delete）可以常显。
+A destructive or secondary row action is revealed on hover, using an `opacity` / `visibility` transition rather than `display: none` (so the layout does not jump and the control stays keyboard-reachable). The one exception: a single, plainly destructive primary action (a confirmation dialog's Delete) may stay visible.
 
-### 4.8 动画
+### Animation
 
-只用 CSS transition 或原生 JS，**无运行时动画库**。时长 60–300ms 且必须有目的，禁无意义循环。标准值：高度形变 240ms `cubic-bezier(0.22, 1, 0.36, 1)`，淡入 160ms ease-out。
+Only CSS transitions or native JS — **no runtime animation library**. Durations of 60–300ms and always with a purpose; a pointless loop is forbidden. Standard values: height morph 240ms `cubic-bezier(0.22, 1, 0.36, 1)`, fade-in 160ms ease-out.
 
-### 4.9 无外部依赖
+### No external dependencies
 
-registry 组件只能用本项目的 token 与组件：**不 fetch、不引 CDN、不引 npm 包**。卡片在离线的看板快照里也要能渲染。
+A registry component may use only this project's tokens and components: **no fetch, no CDN, no npm package**. A card must render inside an offline board snapshot.
 
-### 4.10 沙箱页面的成品类（page kit）
+### The page kit for sandboxed pages
 
-`widget` 的 `page` 面不是 registry 组件，而是模型写的自包含 HTML。宿主在沙箱里注入
-`packages/client-core/src/widgets/page-kit.ts` 的样式表与解析后的主题变量；模型应先用
-成品类，不要每次重写边框、表头和焦点环：
+`widget`'s `page` face is not a registry component but self-contained HTML written by the model. The host injects the stylesheet and resolved theme variables from `packages/client-core/src/widgets/page-kit.ts` into the sandbox; the model should start from these classes rather than rewriting borders, headers and focus rings every time:
 
-- `.musepi-table`（宽表横向滚动）、`.musepi-num`、`.musepi-badge[data-tone]`、
-  `.musepi-dot`、`.musepi-bar`（`--value`/`--color`）、`.musepi-steps`
-- 表单：`.musepi-form` / `.musepi-field` / `.musepi-input` / `.musepi-switch` /
-  `.musepi-segmented`
-- 选择：`.musepi-options` / `.musepi-option` / `.musepi-button`
+- `.musepi-table` (wide tables scroll horizontally), `.musepi-num`, `.musepi-badge[data-tone]`, `.musepi-dot`, `.musepi-bar` (`--value` / `--color`), `.musepi-steps`
+- Forms: `.musepi-form` / `.musepi-field` / `.musepi-input` / `.musepi-switch` / `.musepi-segmented`
+- Choices: `.musepi-options` / `.musepi-option` / `.musepi-button`
 
-字号用 rem/em：沙箱根字号取自对话正文（`--page-rem`），跟随界面字号设置；
-`html`/`body` 不要用 `100vh`/`height:100%`，宿主按内容撑高。类名清单与样式表
-同文件（`PAGE_KIT_CLASSES` / `PAGE_KIT_CSS`），改一处必须改另一处。
+Sizes use rem/em: the sandbox root font size comes from the conversation body (`--page-rem`) and follows the interface font-size setting; `html`/`body` must not use `100vh`/`height:100%`, because the host sizes to content. The class list and the stylesheet live in the same file (`PAGE_KIT_CLASSES` / `PAGE_KIT_CSS`), so changing one requires changing the other.
 
----
+## Board canvas and group glow
 
-## 5. 新增 widget 的检查清单
+- **Canvas adaptation**: `.gui-board-surface`'s layout width is fixed at BASE_W (1092) and fitted to the window with `transform: scale(containerWidth / 1092)`. The effect depends on `activeId`; a home view whose ref is null at mount with `[]` deps leaves the scale stuck at 1 forever, so the 1092 layout overflows and is clipped. `overflow-x: hidden` with `overflow-y: auto` — transforms do not change layout, and a narrow window would otherwise show horizontal-scrollbar artefacts.
+- **ChromaGroup glow** (reactbits ChromaGrid parity, `components/ChromaGroup.tsx`): the container's pointermove writes `--cg-x` / `--cg-y` with zero re-render; `.gui-chroma-glow` is pure CSS — three-layer RGB-offset radial gradients, `mix-blend-mode: screen`, a hover fade-in, hidden under `gui-motion-off`. **One shared glow lights every card in the group** (board canvas and model-provider grid). Companion presets and the desktop-pet market **do not** apply it: a whole-background bloom over a dense scrolling small-card grid, with a fixed `inset-0` clipped inside a scroll container, was reverted after user testing.
+- **Collection previews are static, concentric card faces**: a preview fits on both axes without enlarging, and inner radii step down from the preview cell's padding. Market, history, music and video faces keep their own dark identity while sharing the standard glass sheen, border, shadow and accent ladder. Live requests, refresh timers, audio analysis and playback belong to the real board, not the collection.
 
-- [ ] daemon `WIDGET_TYPES` 与 defaults 已加
-- [ ] `registry.ts` 加了 `WidgetDef` 条目：`type` / `nameKey` / `descKey` / `fields` / `defaults()` / `Component`
-- [ ] `defaults()` 是函数，返回新对象
-- [ ] `sendPrompt` 缺失时发送入口隐藏
-- [ ] i18n 的 zh-CN 与 en-US 域文件都加了 key（en 侧必须 `satisfies Record<ZhKey, string>`）
-- [ ] `widget-parity.test.ts` 转绿
-- [ ] 尺寸取自第 1 节常量，未自行定义
-- [ ] 内容在 `MIN_W` 下可读
-- [ ] 遵守第 4 节：token 化、tabular-nums、两字重、阶梯间距圆角、控件中性化、无 emoji 图标、无外部依赖
-- [ ] 卡片菜单读 `widgetSource`，未另拼一份
-- [ ] `bun test packages/client-core` 与该包 `check` 通过
+## The checklist for a new widget
 
----
+- [ ] The daemon's `WIDGET_TYPES` and defaults are updated
+- [ ] A `WidgetDef` entry is in `registry.ts`: `type` / `nameKey` / `descKey` / `fields` / `defaults()` / `Component`
+- [ ] `defaults()` is a function returning a fresh object
+- [ ] The send affordance is hidden when `sendPrompt` is absent
+- [ ] Both the zh-CN and en-US i18n domain files carry the keys (the en side must satisfy `Record<ZhKey, string>`)
+- [ ] `widget-parity.test.ts` is green
+- [ ] Sizes come from the grid constants and are not redefined
+- [ ] The content is readable at `MIN_W`
+- [ ] The visual rules hold: tokens, tabular-nums, two weights, ladder spacing and radius, neutralised controls, no emoji icons, no external dependencies
+- [ ] The card menu reads `widgetSource` and does not assemble a second copy
+- [ ] `bun test packages/client-core` and that package's `check` pass
 
-## 6. 与其他文档的关系
+## Related documents
 
-- `docs/gui/dialogs.md` —— 卡片头「⋯」菜单是浮层，尺寸、portal、Escape 归属按那篇。
-- `docs/gui/design.md` —— 主界面设计规范。**第 4 节的 accent 规则与主界面相反且是有意的**：主界面用 accent 标可交互，widget 内部不用。
-
-## 看板画布与组辉光
-
-- **画布适配**：`.gui-board-surface` 的布局宽度固定为 BASE_W(1092)，通过 `transform: scale(容器宽度/1092)` 适配窗口；这个效果依赖 `activeId`（首页视图在挂载时 ref 为 null，deps 写成 `[]` 会让缩放永远停在 1，1092 的布局溢出被裁切——已修）；`overflow-x: hidden` + `overflow-y: auto`（transform 不改变布局，窄窗口否则会出现横向滚动条残留）。
-- **ChromaGroup 辉光**（reactbits ChromaGrid 对等，`components/ChromaGroup.tsx`）：容器的 pointermove 写入 `--cg-x/--cg-y`（零重渲染）；`.gui-chroma-glow` 是纯 CSS 的三层 RGB 偏移径向渐变 + `mix-blend-mode: screen` + hover 淡入 + `gui-motion-off` 下隐藏——**一团共享辉光照亮组内每张卡**（看板画布 + 模型供应商网格）；伙伴预置与桌宠市场**不适用**（整块背景泛光叠在密集滚动的小卡网格上，且固定 inset-0 在滚动容器里会被裁切——用户实测后回退）。
-- **合集预览是静态的同心卡面**：预览在两个轴上都不放大即可容纳，内层圆角从预览格的 padding 逐级递减。市场、历史、音乐与视频卡面保持各自的深色身份，同时共用标准玻璃高光、描边、阴影与 accent 档位。实时请求、刷新计时器、音频分析与播放属于真正的看板，不属于合集。
+- `docs/gui/dialogs.md` — the card head's "⋯" menu is a floating layer; sizing, portal and Escape ownership follow that document.
+- `docs/gui/design.md` — the main interface specification. **The accent convention in the visual rules is the opposite of the main interface, deliberately**: the main interface uses accent to mark interactivity; inside a widget it is not used that way.
