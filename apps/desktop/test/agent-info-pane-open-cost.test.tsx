@@ -193,9 +193,12 @@ describe("agent tab open cost", () => {
 		expect(calls).toContain("models.list");
 		// A 260-model catalog mounts a budgeted window, not every row.
 		expect(host.querySelectorAll(".gui-model-opt").length).toBe(INITIAL_ROWS);
-		expect(host.querySelector(".gui-model-more") !== null).toBe(true);
+		// No "show more" control: reaching the end of the list mounts the next
+		// window, so scrolling is the whole interaction.
+		expect(host.querySelector(".gui-model-more") === null).toBe(true);
+		// A scroll to the end of the window mounts more rows without a click.
 		await act(async () => {
-			host.querySelector<HTMLButtonElement>(".gui-model-more")!.click();
+			host.querySelector(".gui-model-list")!.dispatchEvent(new Event("scroll"));
 			await new Promise(resolve => setTimeout(resolve, 0));
 		});
 		expect(host.querySelectorAll(".gui-model-opt").length).toBeGreaterThan(INITIAL_ROWS);

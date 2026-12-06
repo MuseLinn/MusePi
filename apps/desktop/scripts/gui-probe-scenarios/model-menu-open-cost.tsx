@@ -83,7 +83,9 @@ const timings = { open: -1, echo: -1, rerender: -1, scroll: -1, rows: -1 };
 
 const scenarios = {
 	"model-menu-open-cost": {
-		capture: ".gui-model-menu",
+		// `viewport`: the menu is a `position: fixed` portal, and an element
+		// screenshot of it paints empty.
+		capture: "viewport",
 		async render(root) {
 			await mount(
 				seat(<ModelSelector rpc={rpc} sessionId={null} presetId="alpha/model-0" onSelect={() => {}} />),

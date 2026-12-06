@@ -183,29 +183,9 @@
 	background: color-mix(in oklab, var(--border) 60%, transparent);
 }
 
-/* Budgeted tail: the list mounts a window of provider rows and grows on
- * demand, so a 260-model catalog never pays the whole mount on open. */
-.gui-model-more {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	width: 100%;
-	margin: 4px 0 2px;
-	padding: 7px 8px;
-	border: 1px dashed var(--glass-hairline);
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text-muted);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-}
-.gui-model-more:hover,
-.gui-model-more:focus-visible {
-	background: var(--glass-hover);
-	color: var(--color-text);
-}
+/* The list grows as it is scrolled (no "show more" row): reaching its end
+ * mounts the next window, so a 260-model catalog never pays the whole mount on
+ * open and the reader is never asked to operate a fold. */
 
 /* Keyboard-active row (↑↓ navigation): the same accent wash as :hover so
  * a driven highlight reads identically to a pointed one. */

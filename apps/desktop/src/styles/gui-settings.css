@@ -295,13 +295,19 @@
 	z-index: 1;
 	display: flex;
 	flex-direction: column;
-	min-width: 440px;
-	max-width: 540px;
+	/* ONE width for every filter. The list is a flex child of a width-sized
+	 * popup, so a narrower group used to shrink the whole menu and the search
+	 * box visibly hopped on each rail click. A fixed width makes a filter
+	 * change a content change, not a layout change. */
+	width: 480px;
+	/* Never wider than the window it floats in (the popup clamps its position,
+	 * not its content width). */
+	max-width: min(480px, calc(100vw - 24px));
 	/* Fixed height, not max-height: with max-height the flex content (search
 	 * + list) re-measures on scrollbar state and list-loading, and because
 	 * the popup is bottom-anchored the search box visibly jumps when the
 	 * menu shrinks/grows. A constant height keeps the search pinned. */
-	height: 320px;
+	height: 420px;
 	overflow: hidden;
 	padding: 4px;
 	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
@@ -500,11 +506,11 @@
 	}
 }
 
-/* The model menu keeps ONE height whether or not it carries the ladder: the
- * floating layer already clamps the popup to the viewport, and growing the
- * shell past that clamp would clip the ladder's bottom (the taller shell has
- * nowhere to go on a short window). The list is the flexible band — it gives
- * ~60px back to the ladder and still scrolls its rows. */
+/* The menu keeps ONE height whether or not it carries the ladder: the floating
+ * layer already clamps the popup to the viewport, and growing the shell past
+ * that clamp would clip the ladder's bottom (the taller shell has nowhere to go
+ * on a short window). The list is the flexible band — it gives ~60px back to the
+ * ladder and still scrolls its rows. */
 
 /* Ladder seat: a separator puts it in its own band, and the block itself is
  * padding only — the track's material belongs to the slider family. */
@@ -911,14 +917,17 @@
 }
 
 /* One line per model (the reference's model-picker row): brand mark · name ·
- * capabilities · context · pin/star/check at 34px, 7px radius. A second line
- * for the provider chip doubled every row and made a large catalog scroll like
- * a table; the mark at the start already says which provider serves it. */
+ * capabilities · context · pin/star/check at 34px, 7px radius. A row listed
+ * OUTSIDE its provider group (favorites, recents) adds a muted provider line
+ * and grows to 42px — see .gui-model-opt-provider below. */
 .gui-model-opt {
 	display: flex;
 	align-items: center;
 	gap: 9px;
 	width: 100%;
+	/* 34px for a one-line row. A row that carries the provider line (shortcut
+	 * sections only) gets its own height from :has() below, so a provider group
+	 * keeps the reference's dense rows. */
 	min-height: 34px;
 	padding: 0 8px;
 	border-radius: 7px;
@@ -931,12 +940,42 @@
 	white-space: nowrap;
 }
 
-.gui-model-opt-name {
+/* The text column: name on line one, provider on line two where the row has
+ * no header saying it (favorites / recents mix providers). */
+.gui-model-opt-text {
 	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	justify-content: center;
+}
+
+.gui-model-opt-name {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The provider under a model that is listed outside its own group. Two
+ * providers can ship the same name and the same brand mark (agnes and
+ * agnes-global), so the mark alone cannot tell them apart. */
+.gui-model-opt-provider {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 10.5px;
+	line-height: 12px;
+	color: var(--color-text-faint);
+}
+
+/* The extra line needs the height for it: a shortcut-section row grows, a
+ * provider-group row keeps the reference's 34px. */
+.gui-model-opt:has(.gui-model-opt-provider) {
+	min-height: 42px;
+	padding-block: 4px;
 }
 
 /* Actions keep their width at the end of the line: the name truncates, the

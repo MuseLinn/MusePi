@@ -157,10 +157,16 @@ async function mount(rpc: RpcClient, state: GuiSessionState = snap()) {
 	};
 }
 
-function setTextValue(input: HTMLInputElement, value: string): void {
-	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-	setter?.call(input, value);
-	input.dispatchEvent(new Event("input", { bubbles: true }));
+/** happy-dom does not surface a programmatic `input` event to React's
+ *  delegated `onChange`, so typing goes through the wired prop with the native
+ *  value setter — the same pattern `custom-provider-form.test.tsx` and
+ *  `capability-panel.test.tsx` use. */
+async function setTextValue(input: HTMLInputElement, value: string): Promise<void> {
+	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+	const props = (input as unknown as Record<string, { onChange?: (e: { target: Element }) => void }>)[propsKey!];
+	if (!props?.onChange) throw new Error("input has no React onChange");
+	Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
+	await act(async () => props.onChange!({ target: input }));
 }
 
 function key(target: HTMLElement, name: string): void {
@@ -332,8 +338,7 @@ describe("agent info pane", () => {
 		await expand(host);
 		const input = host.querySelector<HTMLInputElement>(".gui-model-menu-input")!;
 		await act(async () => {
-			setTextValue(input, "two");
-			await new Promise(resolve => setTimeout(resolve, 0));
+			await setTextValue(input, "two");
 		});
 		expect(host.querySelectorAll(".gui-model-opt").length).toBe(1);
 		// No ↑↓ yet: the narrowed list is pre-highlighted on its top row, so
@@ -374,7 +379,7 @@ describe("agent info pane", () => {
 		window.addEventListener("musepi-gui-toast", onToast);
 		const { host, unmount } = await mount(rpc);
 		await expand(host);
-		const activeBefore = host.querySelector(".gui-model-opt--active")?.textContent ?? null;
+		const activeBefore = host.querySelector(".gui-model-opt--active .gui-model-opt-name")?.textContent ?? null;
 		expect(activeBefore).toContain("Model One");
 		const rows = host.querySelectorAll(".gui-model-opt");
 		await act(async () => {
@@ -385,7 +390,9 @@ describe("agent info pane", () => {
 		expect(host.querySelector(".gui-agent-info-error")?.textContent).toContain("切换模型失败");
 		// The refused model is not left checked: the daemon kept the old one.
 		await expand(host);
-		expect(host.querySelector(".gui-model-opt--active")?.textContent).toBe(activeBefore);
+		// Compare the MODEL NAME, not the row's whole text: a shortcut row also
+		// carries its provider line, which is not what this assertion is about.
+		expect(host.querySelector(".gui-model-opt--active .gui-model-opt-name")?.textContent).toBe(activeBefore);
 		window.removeEventListener("musepi-gui-toast", onToast);
 		await unmount();
 	});

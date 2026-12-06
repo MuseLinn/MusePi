@@ -3,17 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import {
-	memo,
-	useCallback,
-	useDeferredValue,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
@@ -62,15 +52,17 @@ function formatContextWindow(n?: number | null): string | null {
 }
 
 // ── Progressive rows ─────────────────────────────────────────────────────
-// A real catalog is hundreds of rows, and the menu is 320px tall — about eight
-// of them fit. Mounting far more than the frame can show is work nobody sees:
-// measured 330ms to re-render a 30-row window on a 400-model catalog, against
-// ~8 rows visible. The list renders a window just past the viewport and grows
-// on demand. Favorites and recents are always full: they are user-pinned,
-// usually few, and the favorites section owns drag ordering that must see its
-// whole set.
+// A real catalog is hundreds of rows and the menu shows about a dozen. Mounting
+// all of them is work nobody sees (measured 539ms to open 400 rows against
+// ~100ms for a window). The list mounts a first window and grows as the reader
+// reaches its end — no "show more" button, because scrolling IS the request for
+// more, and a button in the middle of a list reads as a fold the reader has to
+// operate. Favorites and recents are always full: they are user-pinned, usually
+// few, and the favorites section owns drag ordering that must see its whole set.
 export const MODEL_LIST_INITIAL_ROWS = 16;
-const MODEL_LIST_MORE_ROWS = 32;
+const MODEL_LIST_GROWTH_ROWS = 24;
+/** How close to the end (px) starts mounting the next window. */
+const LIST_GROW_AT_PX = 160;
 
 // ── Favorite models (GUI-local pins) ──────────────────────────────────────
 // Stored per model id in localStorage; every ModelSelector instance shares
@@ -343,13 +335,12 @@ export function ModelSelector({
 	const [modelId, setModelId] = useState<string>("");
 	// Searchable list: filter by id/name/provider.
 	const [query, setQuery] = useState("");
-	// The list is a heavy render (a window of rows, each with several SVG
-	// marks) and it hangs off the SAME text the user is typing into. Filtering
-	// and re-rendering it synchronously made every keystroke wait for the rows:
-	// measured 234ms of input echo over a 400-model catalog. The field keeps
-	// `query` (immediate) and the list reads `deferredQuery`, so the caret moves
-	// on the keystroke and the rows catch up in the next pass.
-	const deferredQuery = useDeferredValue(query);
+	// The filter runs on the live `query`, not a deferred copy: the rows are
+	// already windowed (MODEL_LIST_INITIAL_ROWS), so a keystroke costs one
+	// filter pass over the catalog and at most a window of rows — measured
+	// 7ms of input echo on a 400-model catalog. A deferred value would make
+	// ↑↓/Enter read the PREVIOUS query's list, so typing and pressing Enter
+	// quickly picked the top row of the unfiltered catalog.
 	// The provider rows the list has mounted so far. A new query starts a new
 	// result set at the initial budget; folding a section gives its rows back.
 	const [rowBudget, setRowBudget] = useState(MODEL_LIST_INITIAL_ROWS);
@@ -363,6 +354,14 @@ export function ModelSelector({
 	// row to write attributes no rule reads. The menu's padding keeps rows off
 	// the edge, so the list simply clips.
 	const listRef = useRef<HTMLDivElement | null>(null);
+	// Reaching the end of the list mounts the next window (see the constants
+	// above). Growing is idempotent: the handler only asks for more rows, and the
+	// per-section caps stop at the data, so a wheel that overshoots does nothing.
+	const onListScroll = useCallback((e: React.UIEvent<HTMLDivElement>): void => {
+		const el = e.currentTarget;
+		if (el.scrollTop + el.clientHeight < el.scrollHeight - LIST_GROW_AT_PX) return;
+		setRowBudget(budget => budget + MODEL_LIST_GROWTH_ROWS);
+	}, []);
 	// The inline disclosure focuses this field on open, so the keyboard can
 	// search and step the rows without a pointer detour.
 	const searchRef = useRef<HTMLInputElement | null>(null);
@@ -694,9 +693,7 @@ export function ModelSelector({
 		rows[(idx + delta + rows.length) % rows.length]?.focus();
 	}, []);
 	const { sections, flatRows, kbdIndexOf, isFav, favKeyOf, favRows, filtered } = useMemo(() => {
-		const searched = deferredQuery.trim()
-			? models.filter(m => matchesModelQuery(deferredQuery, m.provider, m.id, m.name))
-			: models;
+		const searched = query.trim() ? models.filter(m => matchesModelQuery(query, m.provider, m.id, m.name)) : models;
 		const favKeyOf = (m: WireModel): string => `${m.provider}/${m.id}`;
 		const isFav = (m: WireModel): boolean => favs.includes(favKeyOf(m)) || favs.includes(m.id);
 		const onProvider = filter !== "all" && filter !== "fav";
@@ -783,12 +780,11 @@ export function ModelSelector({
 			favRows,
 			filtered,
 		};
-	}, [models, deferredQuery, favs, recents, secClosed, filter]);
+	}, [models, query, favs, recents, secClosed, filter]);
 	// Per-section row cap for the current budget. Only provider sections spend
 	// the budget; favorites/recents render in full (see the constants above).
-	const { rowCaps, hiddenRows } = useMemo(() => {
+	const { rowCaps } = useMemo(() => {
 		let remaining = rowBudget;
-		let hidden = 0;
 		const caps = new Map<string, number>();
 		for (const sec of sections) {
 			if (secClosed[sec.key] === true) {
@@ -802,9 +798,8 @@ export function ModelSelector({
 			const shown = Math.min(sec.rows.length, Math.max(0, remaining));
 			caps.set(sec.key, shown);
 			remaining -= shown;
-			hidden += sec.rows.length - shown;
 		}
-		return { rowCaps: caps, hiddenRows: hidden };
+		return { rowCaps: caps };
 	}, [sections, secClosed, rowBudget]);
 	const searching = query.trim().length > 0;
 	// Favorite grip-drag (openchamber parity, @dnd-kit — same library every
@@ -1084,7 +1079,7 @@ export function ModelSelector({
 						})}
 					</div>
 				)}
-				<div className="gui-model-list" ref={listRef} data-kbd-nav={kbdOwner || undefined}>
+				<div className="gui-model-list" ref={listRef} data-kbd-nav={kbdOwner || undefined} onScroll={onListScroll}>
 					{/* "settings.notSelected" clearing row (openchamber includeNotSelected
 					 * parity): lives OUTSIDE the ↑↓/Enter flat list, exactly like
 					 * the reference — it's an action, not a model row. */}
@@ -1118,6 +1113,12 @@ export function ModelSelector({
 						// provider IS the filter, so it only exists in the all-models list.
 						const showHead = sec.labelKey !== null || filter === "all";
 						const visibleRows = sec.rows.slice(0, rowCaps.get(sec.key) ?? 0);
+						// A shortcut section (favorites, recents) mixes providers, so the row
+						// has to say which one serves the model: two providers can ship the
+						// same name AND the same brand mark (agnes / agnes-global), and the
+						// mark alone cannot tell them apart. A provider group already says
+						// it in its header (or in the rail), so those rows stay one line.
+						const showProvider = sec.labelKey !== null;
 						return (
 							<div key={sec.key} className="gui-model-sec">
 								{showHead && (
@@ -1157,6 +1158,7 @@ export function ModelSelector({
 														m={m}
 														fav={isFav(m)}
 														sortable
+														showProvider={showProvider}
 														modelId={modelId}
 														defaultRoleModel={defaultRoleModel}
 														allowSetDefault={allowSetDefault}
@@ -1176,6 +1178,7 @@ export function ModelSelector({
 												key={rowIndex}
 												m={m}
 												fav={isFav(m)}
+												showProvider={showProvider}
 												modelId={modelId}
 												defaultRoleModel={defaultRoleModel}
 												allowSetDefault={allowSetDefault}
@@ -1192,16 +1195,6 @@ export function ModelSelector({
 							</div>
 						);
 					})}
-					{hiddenRows > 0 && (
-						<button
-							type="button"
-							className="gui-model-more"
-							onClick={() => setRowBudget(budget => budget + MODEL_LIST_MORE_ROWS)}
-						>
-							<Icon name="arrow-down-s" className="h-3 w-3" />
-							<span>{t("settings.showMoreModels", { count: String(hiddenRows) })}</span>
-						</button>
-					)}
 				</div>
 			</div>
 			{/* The ladder closes the menu: the rows choose WHAT runs, this chooses
@@ -1259,6 +1252,8 @@ interface ModelRowProps {
 	m: WireModel;
 	fav: boolean;
 	sortable?: boolean;
+	/** Draw the provider as a muted second line (shortcut sections only). */
+	showProvider?: boolean;
 	modelId?: string | null;
 	defaultRoleModel?: string | null;
 	allowSetDefault?: boolean;
@@ -1299,6 +1294,7 @@ const ModelRow = memo(function ModelRow({
 	m,
 	fav,
 	sortable,
+	showProvider,
 	modelId,
 	defaultRoleModel,
 	allowSetDefault,
@@ -1381,7 +1377,10 @@ const ModelRow = memo(function ModelRow({
 			{/* The provider IS the row's identity: its brand mark opens the line,
 			 * the same way the rail and the capsule read. */}
 			<ModelBrandIcon provider={m.provider} modelId={m.id} size={16} />
-			<span className="gui-model-opt-name">{m.name || m.id}</span>
+			<span className="gui-model-opt-text">
+				<span className="gui-model-opt-name">{m.name || m.id}</span>
+				{showProvider && <span className="gui-model-opt-provider">{m.provider}</span>}
+			</span>
 			<span className="gui-model-cap" title={capTitle || undefined} aria-label={capTitle || undefined}>
 				{/* No "text input" glyph: every chat model has it, so it painted a mark on
 				 * every row and said nothing. The capability strip only shows what is

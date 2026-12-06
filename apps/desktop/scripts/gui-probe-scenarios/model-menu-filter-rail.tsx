@@ -82,6 +82,12 @@ function snapshot(body: ParentNode) {
 		providers: [...body.querySelectorAll(".gui-model-opt")].map(node => node.getAttribute("data-provider") ?? ""),
 		rowBrands: body.querySelectorAll(".gui-model-opt > svg").length,
 		rowHeight: Math.round(body.querySelector<HTMLElement>(".gui-model-opt")?.getBoundingClientRect().height ?? 0),
+		menuWidth: body.querySelector<HTMLElement>(".gui-model-menu")?.offsetWidth ?? 0,
+		// Shortcut rows (favorites / recents) carry the provider line; provider
+		// group rows carry the header instead.
+		providerLines: body.querySelectorAll(".gui-model-opt-provider").length,
+		rowsWithProviderLine: body.querySelectorAll(".gui-model-opt:has(.gui-model-opt-provider)").length,
+		moreButton: body.querySelector(".gui-model-more") !== null,
 		collapsed: body.querySelectorAll(".gui-collapse[aria-hidden='true']").length,
 	};
 }
@@ -94,7 +100,11 @@ let tipHiddenAfterLeave = false;
 
 const scenarios = {
 	"model-menu-filter-rail": {
-		capture: ".gui-model-menu",
+		// `viewport`, not the menu element: the menu is a `position: fixed`
+		// portal over a frosted pane, and an element screenshot of it paints
+		// empty (same reason the probe's own captureSelector notes for
+		// html/body).
+		capture: "viewport",
 		async render(root) {
 			// Pinned BEFORE mount: the selector reads the store on first render.
 			localStorage.setItem(FAV_KEY, JSON.stringify(["alpha/a1"]));
@@ -163,6 +173,21 @@ const scenarios = {
 				alphaRowsAll: all.providers.filter(provider => provider === "alpha").length,
 				rowBrands: all.rowBrands,
 				rowHeight: all.rowHeight,
+				// One width for every filter: a provider group must not resize the menu.
+				menuWidthAll: all.menuWidth,
+				menuWidthBeta: states.beta?.menuWidth ?? -1,
+				menuWidthFav: states.fav?.menuWidth ?? -1,
+				// Favorites mixes providers, so its rows name the provider under
+				// the model; provider groups keep the reference's one-line rows.
+				providerLinesAll: all.providerLines,
+				rowsWithProviderLineAll: all.rowsWithProviderLine,
+				providerLinesBeta: states.beta?.providerLines ?? -1,
+				// No fold in the middle of the list: it grows as it is scrolled.
+				moreButton: all.moreButton,
+				// The two row kinds differ by design: a favorite carries the provider
+				// line, a provider group does not. Read each from the state that has it.
+				favoriteRowHeight: states.fav?.rowHeight ?? -1,
+				providerRowHeight: states.beta?.rowHeight ?? -1,
 				thumbWidth: all.thumbWidth,
 				thumbAlignedAll: all.aligned,
 				thumbCoversRow: all.coversRow,
@@ -201,7 +226,8 @@ const scenarios = {
 			// table.
 			// The reference's row: one 34px line, so the probe allows its real size
 			// plus the one-pixel optical rounding a headless frame reports.
-			rowHeight: { min: 30, max: 36 },
+			providerRowHeight: { min: 30, max: 36 },
+			favoriteRowHeight: { min: 38, max: 46 },
 			// Favorites + 3 provider groups: the pin gets its own foldable header.
 			headersAll: 4,
 			// 6 models + the pinned a1 also listed under alpha = 7 rows.
@@ -238,6 +264,17 @@ const scenarios = {
 			favClosedCollapsed: 1,
 			// …and the selection stays on the rail while the list folds.
 			railSelectedFavClosed: 1,
+			// Favorites mixes providers: one provider line per row, and the row
+			// grows to fit it. The provider group has none.
+			providerLinesAll: 1,
+			rowsWithProviderLineAll: 1,
+			providerLinesBeta: 0,
+			// No "show more" row at all.
+			moreButton: false,
+			// One width for every filter.
+			menuWidthAll: { min: 440, max: 500 },
+			menuWidthBeta: { min: 440, max: 500 },
+			menuWidthFav: { min: 440, max: 500 },
 			// Reference geometry: a 43px column of 31px squares.
 			rail: { "box.w": 43 },
 			railThumb: { "box.w": 31, "box.h": 31 },

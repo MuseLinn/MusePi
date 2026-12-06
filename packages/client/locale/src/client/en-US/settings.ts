@@ -1353,7 +1353,6 @@ export const settings = {
 	"settings.recentModels": "Recent",
 	"settings.noFavoriteModels": "No favorites yet",
 	"settings.noMatchingModels": "No matching models",
-	"settings.showMoreModels": "Show more ({count} left)",
 	"settings.notSelected": "Not selected",
 	"settings.dragReorderFavorites": "Drag to reorder favorites",
 	"settings.favoriteModel": "Favorite model",

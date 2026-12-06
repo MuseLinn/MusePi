@@ -1284,7 +1284,6 @@ export const settings = {
 	"settings.recentModels": "最近",
 	"settings.noFavoriteModels": "还没有收藏的模型",
 	"settings.noMatchingModels": "没有匹配的模型",
-	"settings.showMoreModels": "显示更多（剩余 {count} 个）",
 	"settings.notSelected": "未选择",
 	"settings.dragReorderFavorites": "拖动调整收藏顺序",
 	"settings.favoriteModel": "收藏模型",
