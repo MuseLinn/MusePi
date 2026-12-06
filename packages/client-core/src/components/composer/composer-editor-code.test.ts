@@ -73,6 +73,20 @@ describe("marksField — reference chips", () => {
 		expect(v.dom.querySelector(".gui-ta-ref--session")?.textContent).toBe("abc123");
 	});
 
+	it("splits the chip into an icon and a label so the baseline comes from the text", () => {
+		// An inline-block that hides its overflow takes its bottom edge as the
+		// baseline, so a single-box chip drifts off the line (measured 5px). The
+		// icon and label are separate boxes; the label carries the baseline.
+		const raw = "@src/app.ts";
+		const v = mount(raw, [
+			{ from: 0, to: raw.length, className: "gui-ta-ref", revealAs: { label: "app.ts", kind: "file" } },
+		]);
+		const chip = v.dom.querySelector(".gui-ta-ref");
+		expect(chip?.querySelector(".gui-ta-ref-icon")).not.toBeNull();
+		const label = chip?.querySelector(".gui-ta-ref-label");
+		expect(label?.textContent).toBe("app.ts");
+	});
+
 	it("leaves a plain mention painted as text", () => {
 		const v = mount("@图片1", [
 			{
@@ -86,6 +100,47 @@ describe("marksField — reference chips", () => {
 		// The sigil is hidden, the label painted.
 		expect(v.dom.textContent).toContain("图片1");
 		expect(v.dom.querySelector(".gui-ta-hl-mention")).not.toBeNull();
+	});
+
+	// The host recomputes `marks` from its own text state, which can be one
+	// React commit ahead of the editor's document. A mark whose range outlives
+	// the document used to reach `Decoration.replace(...).range(from, to)` and
+	// throw "Invalid range for replacement decoration", taking the render tree
+	// down mid-keystroke. Every builder now clips to the live document instead.
+	it("clips a reference range that runs past the document instead of throwing", () => {
+		const doc = "@src/app.ts";
+		const v = mount(doc, [
+			{ from: 0, to: doc.length + 40, className: "gui-ta-ref", revealAs: { label: "app.ts", kind: "file" } },
+		]);
+		// Painted, bounded to the real text — not thrown, not zero-length.
+		expect(v.dom.querySelector(".gui-ta-ref")?.textContent).toBe("app.ts");
+		expect(v.state.doc.toString()).toBe(doc);
+	});
+
+	it("skips a zero-length / past-the-end reference range instead of throwing", () => {
+		const doc = "abc";
+		expect(() =>
+			mount(doc, [
+				{ from: 3, to: 3, className: "gui-ta-ref", revealAs: { label: "x", kind: "file" } },
+				{ from: 10, to: 14, className: "gui-ta-ref", revealAs: { label: "y", kind: "session" } },
+			]),
+		).not.toThrow();
+	});
+
+	it("re-clips after the document shrinks under a stale mark", () => {
+		const doc = "@history://01a2401e-f643-7669-9f39-622b5776392c";
+		const marks: EditorMark[] = [
+			{ from: 0, to: doc.length, className: "gui-ta-ref", revealAs: { label: "T", kind: "session" } },
+		];
+		const parent = document.createElement("div");
+		document.body.appendChild(parent);
+		const v = new EditorView({
+			state: EditorState.create({ doc, extensions: [marksField({ current: marks })] }),
+			parent,
+		});
+		view = v;
+		expect(() => v.dispatch({ changes: { from: 10, to: v.state.doc.length } })).not.toThrow();
+		expect(v.state.doc.length).toBe(10);
 	});
 });
 

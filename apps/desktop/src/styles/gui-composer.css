@@ -3867,16 +3867,19 @@ textarea.gui-input,
 /* A file / folder / session reference (`@src/app.ts`, `@history://…`)
  * rendered as a chip in place of its raw token.
  *
- * inline-block, not flex: the chip must sit ON the text baseline as one
- * inline box, or it opens a line box of its own and drifts. `max-width` with
- * ellipsis keeps a deep path from pushing the caret off-screen, and the whole
- * thing stays a single unbroken unit so the selection cannot split it. */
+ * The chip is an inline-flex whose baseline comes from the LABEL — not an
+ * `overflow:hidden` inline-block. An inline-block that hides its overflow takes
+ * its bottom margin edge as its baseline (CSS 2.1 §10.8.1), so the chip body
+ * rides ~5px above the text it stands for and the caret looks off-centre next
+ * to it. The label keeps the text baseline; the icon opts out with
+ * `align-self: center`, so the glyph is optically centred while the text is not
+ * disturbed. `max-width` + ellipsis on the label keeps a deep path from pushing
+ * the caret off-screen, and the chip stays one unbroken unit. */
 .gui-ta-ref {
-	display: inline-block;
+	display: inline-flex;
+	align-items: baseline;
+	gap: 3px;
 	max-width: 20em;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	vertical-align: baseline;
 	padding: 0 4px;
 	border-radius: var(--radius-xs);
@@ -3886,16 +3889,21 @@ textarea.gui-input,
 	cursor: text;
 }
 
-.gui-ta-ref::before {
-	content: "";
-	display: inline-block;
+.gui-ta-ref-icon {
+	flex: none;
+	align-self: center;
 	width: 11px;
 	height: 11px;
-	margin-right: 3px;
-	vertical-align: -1px;
 	background-color: currentColor;
 	-webkit-mask: var(--gui-ref-icon) center / contain no-repeat;
 	mask: var(--gui-ref-icon) center / contain no-repeat;
+}
+
+.gui-ta-ref-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .gui-ta-ref--file {

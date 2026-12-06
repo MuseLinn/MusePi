@@ -11,6 +11,9 @@ const sessionTitles = new Map<string, string>();
 
 interface SessionListRow {
 	id: string;
+	/** Authoritative display title from the daemon (`session.list.title`,
+	 *  the same `sessionRowTitle` the sidebar reads). */
+	title?: string;
 	cwd?: string;
 }
 
@@ -22,6 +25,46 @@ interface SessionTreeNode {
 	entry: { id: string; label?: string };
 	label?: string;
 	children: SessionTreeNode[];
+}
+
+/** Last path segment of a session cwd — `/` and `\` both split (session cwds
+ *  are native paths, so a Windows workspace is `D:\…\MusePi`, not `/`-joined). */
+function cwdBasename(cwd: string | undefined): string | undefined {
+	return cwd?.split(/[\\/]/).filter(Boolean).at(-1);
+}
+
+/** Merge `session.list` rows and `session.tree` nodes into an id→title map.
+ *
+ * The LIST carries the title the sidebar shows (`title`); the tree adds labels
+ * for rows the list may omit (sessions from a removed workspace, or a row that
+ * only exists in the tree). Reading both — instead of discarding
+ * `row.title` — is what keeps a chip from falling back to `01a2401e` when the
+ * tree fetch alone comes up short. Pure so it can be tested without an RPC. */
+export function buildSessionTitleMap(
+	list: readonly SessionListRow[] | undefined,
+	tree: readonly SessionTreeNode[] | undefined,
+): Map<string, string> {
+	const treeLabels = new Map<string, string>();
+	const walk = (nodes: readonly SessionTreeNode[]): void => {
+		for (const node of nodes) {
+			const label = node.entry.label ?? node.label;
+			if (label) treeLabels.set(node.entry.id, label);
+			walk(node.children ?? []);
+		}
+	};
+	walk(Array.isArray(tree) ? tree : []);
+	const titles = new Map<string, string>();
+	for (const row of Array.isArray(list) ? list : []) {
+		// `||`, not `??`: a blank title (`"   "`) must not shadow the cwd
+		// basename — an empty string is "no title", not a title.
+		const label = treeLabels.get(row.id) || row.title?.trim() || cwdBasename(row.cwd);
+		if (label) titles.set(row.id, label);
+	}
+	// Tree-only sessions (a row the list omitted) still get a label.
+	for (const [id, label] of treeLabels) {
+		if (!titles.has(id)) titles.set(id, label);
+	}
+	return titles;
 }
 
 /**
@@ -40,19 +83,7 @@ function useSessionTitles(rpc: TitleRpc | null | undefined, text: string): (sess
 			rpc.request<SessionTreeNode[]>("session.tree", {}).catch(() => []),
 		]).then(([list, tree]) => {
 			if (cancelled) return;
-			const labels = new Map<string, string>();
-			const walk = (nodes: SessionTreeNode[]): void => {
-				for (const node of nodes) {
-					const label = node.entry.label ?? node.label;
-					if (label) labels.set(node.entry.id, label);
-					walk(node.children ?? []);
-				}
-			};
-			walk(Array.isArray(tree) ? tree : []);
-			for (const row of Array.isArray(list) ? list : []) {
-				const label = labels.get(row.id) ?? row.cwd?.split("/").filter(Boolean).at(-1);
-				if (label) sessionTitles.set(row.id, label);
-			}
+			for (const [id, label] of buildSessionTitleMap(list, tree)) sessionTitles.set(id, label);
 			setVersion(v => v + 1);
 		});
 		return () => {
