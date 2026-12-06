@@ -1,0 +1,6 @@
+{
+	"meta": {
+		"title": "MusePi session info",
+		"description": "The three sections of the session info card (plugins, subagents, resources), each enableable on its own."
+	}
+}

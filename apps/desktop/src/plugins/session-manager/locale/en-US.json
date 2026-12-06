@@ -1,0 +1,6 @@
+{
+	"meta": {
+		"title": "MusePi session manager",
+		"description": "Manage past sessions from settings: filter by project, status and update time, then search, bulk-archive, restore or delete."
+	}
+}
