@@ -19,7 +19,7 @@ import * as motionPref from "./motion-pref";
 import * as panelMaximize from "./panel-maximize";
 import * as promptDialog from "./prompt-dialog";
 import * as scheduledTaskNav from "./scheduled-task-nav";
-import * as seasonalTouches from "./seasonal-touches";
+import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";

@@ -8,7 +8,7 @@ import { ComposerFrostCorners, ComposerSnowCap } from "../components/composer/Co
 import { BorderBeam } from "../vendor/border-beam";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
-import { type SeasonId, useSeasonalTouches, writeSeasonalEnabled } from "./seasonal-touches";
+import { type SeasonId, useSeasonalTouches, writeSeasonalEnabled } from "@musepi/client-ui-primitives";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "./view-transition";
 
 /**

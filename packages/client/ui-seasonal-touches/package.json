@@ -1,7 +1,17 @@
 {
-	"name": "musepi-ui-seasonal-touches",
+	"name": "@musepi/client-ui-seasonal-touches",
 	"version": "0.1.0",
 	"private": true,
+	"license": "Apache-2.0",
+	"exports": {
+		".": "./index.ts",
+		"./locale/*.json": "./locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*"
+	},
 	"description": "Seasonal composer theme plugin: interactive snow, sakura, fireflies, and autumn leaves.",
 	"type": "module",
 	"musepi": {

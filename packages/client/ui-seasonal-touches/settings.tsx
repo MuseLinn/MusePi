@@ -6,7 +6,7 @@ import {
 	useSeasonalTouches,
 	writeSeasonalEnabled,
 	writeSeasonalMode,
-} from "../../lib/seasonal-touches";
+} from "@musepi/client-ui-primitives";
 
 const SEASONAL_MODE_SEGMENTS: SegmentedOption<SeasonalMode>[] = [
 	{ value: "auto", label: t("general.auto") },

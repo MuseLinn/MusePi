@@ -13,7 +13,7 @@ import {
 	shellTopEdgeY,
 } from "../src/components/composer/ComposerSnowOverlay";
 import { ComposerFrame } from "../src/lib/composer-frame";
-import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "../src/lib/seasonal-touches";
+import { resolveSeason, seasonForDate, writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives";
 
 const roots = new Set<Root>();
 
