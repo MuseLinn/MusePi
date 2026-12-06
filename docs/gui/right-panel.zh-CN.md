@@ -33,43 +33,6 @@ lang: zh-CN
 - **rail 与面板属于壳层**:工作区行同时承载场景栈(欢迎或会话)、面板宿主与 rail,三者是兄弟节点,因此 rail 不随场景切换重建,欢迎页也保留它(openchamber 布局对齐);面板在欢迎页打开即显示零 tab 导航页。registry 描述符可声明 `requiresSession`:无会话时 rail 隐藏这些表面,空态页与「+」菜单把它们列为禁用项并给出 `general.sessionRequired` 提示。会话前的 tab 集以所选项目为键,创建会话后切换到会话键(工作区 tab 不迁移)。
 - **两侧 rail 共用同一个窗口内距**:左 rail 是 `.gui-main` 的直接子项,它的卡片 gutter 就是窗口内距。右 rail 是 `.gui-chat-surface` 里的最后一张卡,而该 surface 已经承担同一个窗口 gutter,所以右 rail 只保留起始侧 gutter(rail 与卡之间那道缝),去掉末尾那道——它自带的末尾 gutter 在窗口右缘上叠了第二个 8px,使右侧内距是左侧的两倍。上下两侧仍与其它卡片一样是两道 gutter:surface 底部没有竖向 gutter,顶部的则被折掉。由 `test/rail-window-inset.test.ts` 断言。
 
-### 模型选择器(provider 复合键)
-
-- **模型身份 = `provider/id`**,绝不是裸 id——两个供应商可提供同裸 id(opencode-go / opencode-zen 都出 `deepseek-v4-flash`):收藏(`musepi-gui-fav-models`)、DEFAULT 图钉(`modelRoles.default`)、选中态、角色行赋值全部按 `provider/id` 键控(旧裸 id 条目兼容匹配、toggle 时清理);`session.setModel` 携带 `provider` 让 daemon 精确解析(daemon 侧 provider 限定查找已加)。
-- **composer/欢迎页**模型菜单行 = 模型名 + provider 徽标 + 收藏星 + **DEFAULT 图钉**(target 图标,当前默认实心)——点图钉即写 `modelRoles.default`(设置页 DEFAULT 角色同键,两边一致);菜单固定 480px 宽、420px 高，窄窗口钳到 `calc(100vw - 24px)`。
-- **单触发、单菜单(ds-bot parity)**:composer/欢迎页胶囊是**一个**按钮——模型品牌图标 + 模型名 + 思考等级（`gui-model-capsule-level`，安静的后缀读数，不是控件）。等级在**模型菜单里**选：`ThinkingSection` 把头像岛同一条 ladder（`LadderSlider`，每档一个圆点、`off` 与 `auto` 都在、超过模型上限的档位空心）放在模型列表下方，并且**坐在一张内层卡片里**：弹层表面是 `--radius-xl` + 4px 侧框，所以这张卡片取 `--radius-lg`（12 − 4），与包着它的卡片同心——就是输入框外层 shell 与内层 frame 的那套配方。以前的整幅分隔条读成列表下面又接了一节；一张内凹卡片读成菜单自己的一部分，因为等级本来就是同一个决定的另一半。一个决定拆成两个按钮，用户得猜哪个管等级；现在模型行决定跑什么、下面的 ladder 决定想多深。未传或 `efforts` 为空则不渲染 ladder 与分隔线。新建 bot 弹窗的模型选择器（`BotChoicePicker`）带同一段，因为 bot 把等级存进模型选择器本身（`provider/id:level`）。composer frame 宽度不足时模型名与等级一起收成品牌图标（`@container` 以 `.gui-composer-frame` 为基准，180ms 淡出，`gui-motion-off` 瞬切）；胶囊先于底排换行而收缩，拥挤的动作行既不会把它挤没，也不会把控件顶到第二行；hover 高亮贴合胶囊。零新 RPC：ladder 仍来自 `models.detail` / `session.thinkingInfo`，`getSupportedEfforts` 语义未变。
-- **筛选 rail（magpie 对齐）**：菜单主体是 rail 与列表并排，rail 完全照参考的几何——43px 一列、31px 方块、3px 间距，滑块同样 31px，原生滚动条隐藏（该列只有滑块会动）。每个 rail 项只有图标：网格（全部）、星（收藏）、24px 分隔线，再每个供应商一个品牌图标。名字来自 rail 自己画的 tip（固定贴在图标右侧，贴近窗口边缘时翻到左侧；首次悬停 450ms、相邻图标立刻显示；rail 滚动时隐藏）——不用原生 title，它落在指针下面会盖住下一个图标。hover 点亮整行，按下缩到 .94，选中项的图标沿与滑块相同的 220ms 曲线放大 4%。切换筛选时是**列表**做交叉转场：75ms 向离开的一侧滑出并淡出，行在透明时替换，再 190ms 从进入的一侧滑入（`gui-motion-off` / 减少动态效果下瞬切）。一次只列一组，可见行不重复。收藏是**快捷入口**，不是独占视图：被收藏的模型仍留在其供应商分组里。收藏筛选只列收藏（不再按供应商重分组）；最近保持快捷入口，不在供应商分组中重复。`inline` 座位（Agent 标签页、bot 选择器）不渲染 rail。rail 内 ↑↓ 移动 rail 焦点，不扰动列表的键盘高亮。
-- **一个菜单，一个宽度**：卡片是 `width: 480px`（窄窗口钳到 `calc(100vw - 24px)`），不再用 `min-width`/`max-width`。作为定宽弹层的 flex 子项，较窄的分组以前会把整张卡片挤窄，切换 rail 时搜索框会跳、行会重新截断；定宽让切换筛选变成内容变化而非布局变化。高度同理固定 420px：用 `max-height` 时搜索 + 列表会随滚动条与行加载状态重新测量，底部锚定的弹层会肉眼可见地跳。
-- **两个滚动容器都羽化，滑块按实际盒定位**：rail 与列表都带 `gui-fade-scroll` 并挂 `useScrollShadow`，各自在真正溢出的那一边淡化自己的内容——一行被硬切断读起来像列表被截断，而不是后面还有；供应商一多，rail 就会溢出。滑块的位置、尺寸与行程都取自活动行自己的两个轴（`offsetLeft`/`offsetTop`/`offsetWidth`/`offsetHeight`），不用带 padding 的常量：rail 的内边距、分隔线与隐藏滚动条槽都会挪动内容盒，此前写死 `left: 5px` 让滑块偏离每个图标 3px。
-- **滚动即加载，没有"显示更多"按钮**：列表先挂载 `MODEL_LIST_INITIAL_ROWS` 行，读到距末尾 `LIST_GROW_AT_PX` 以内时再补 `MODEL_LIST_GROWTH_ROWS` 行。滚动本身就是"要更多"，列表正中的按钮会被读成需要操作的折叠项，在 400 个模型的目录里它常年卡在行与 ladder 之间。收藏与最近始终全量渲染（用户自钉、通常很少，且收藏分区自己持有拖拽排序，必须看到全集）。
-- **折叠要有缓动，筛选不能被自己锁死**：折叠分区的高度是动画的（240ms，`cubic-bezier(.22,1,.36,1)`）——折叠时该分区的行必须**保持挂载**，因为决定挂多少行的预算不能同时决定可见性：在启动折叠的同一帧把预算清零，`Reveal` 就没有任何内容可量，过渡退化成 `0 → 0`（瞬切）。可见性归折叠，不归行预算。在左侧栏选中某个供应商，就是「我要看这个供应商的模型」，之前记录的折叠不该拦路：筛选视图始终显示行，头部保持隐藏（已经没有可折叠的东西，而 rail 本来就说出了供应商名）。在此之前，在全量列表里折叠过的供应商，从左侧栏点进去会得到**一个空列表**，而它唯一的控制——头部——也被隐藏了。
-- **一个内缩量，一套圆角**：弹层是 `xl`（12），它里面每一层表面都在那 4px 侧框内取 `lg`（8）——就是输入框 16 → 12 的那一步往下降一级。规则就这么简单：内缩量统一了，两个子角落就不可能在「弧线从哪开始」上打架，而那种不一致正是「这些圆角和输入框对不上」的来源。搜索框以前是唯一内缩 12px 的子项（侧框之外还加了 8px 外边距）却仍按 8 圆角，弧线起点和紧邻的行不在同一处；标题、行、底部快捷键提示也统一到同一条 8px 文字基准线上（10 / 8 / 12 三个内边距让说明、模型名和提示落在三条竖线上）。
-- **供应商分组内一行，供应商不可辨时两行**：供应商分组的行是 `品牌图标 · 名称 · 能力图标 · 上下文 · 图钉/星/勾`，34px、7px 圆角，列表在自己的盒子里绘制（`contain: paint`）。快捷分区（收藏、最近）**混**了多个供应商，所以它的行多一行淡色供应商名（10.5px/12px，`--color-text-faint`）并长到 42px：两个供应商可能同名又同图标（`agnes` / `agnes-global`），光看图标分不出来。重复分区标题的供应商 chip 已从供应商分组中去掉（图标和选中的 rail 行已经说明），"文本输入"图标去掉了（所有聊天模型都有），星/图钉各用一个 sprite 图标而不是两层 fill-wipe。列表滚动条是主题 faint/muted 配色的细圆滑块，不是系统的箭头加轨道——毛玻璃卡片旁边再留一条系统沟槽会读成第二块面板。
-- **模型品牌图标(`@lobehub/icons`,MIT)**:胶囊左段与模型菜单行均按 `provider` 渲染品牌 logo(Mono 单色变体,`size 14`;`model-brand-icon.tsx` 内联 24 个 provider→图标映射 + 按 modelId 子串兜底),未知 provider 回落 oc-icons `ai-agent`;深度导入(`@lobehub/icons/es/<Brand>`)保证 tree-shaking 只打包用到的品牌。
-- **角色思考等级动态**:角色行 thinking select 渲染 `resolvedRoleModels[role].efforts`(daemon `getSupportedEfforts`,模型无 thinking 支持则为空)——绝不固定七档;每次角色模型变更经 `applyRoleModels`(set 成功后重拉 resolvedRoleModels)让"自动选择"派生行与等级列表即时刷新。
-- **供应商配置入口按真实认证方式归一**：浏览器/设备授权供应商提供「登录」，纯 API Key 供应商只提供一个「导入 API Key」入口，不再用两个按钮打开同一套密钥提示。设置页与首次引导共用该规则；导入失败会留在弹窗中显示。
-
-### 获取可用模型(自定义供应商表单)
-
-- **配置界面形态**:添加自定义供应商是**规范弹窗**(DialogFrame,`gui-dialog--settings`),由「自定义供应商」tab 内点击「添加自定义供应商」打开——**不是独立 tab**(用户反馈:添加自定义供应商应是有设计规范的弹窗;旧 add-tab 已移除)。Base URL 与 API 协议(openai-completions / openai-responses)确定后点「获取可用模型」——**只对 OpenAI 兼容协议可问**:anthropic-messages / google-generative-ai 没有可读的模型列表,错误提示引导手工填写(discover-models 同哲学:配置期对草稿的一次性询问,不写任何配置)。**引导界面(OnboardingOverlay ProviderSetup)的自定义表单同样提供「获取可用模型」**,不必手填 model id。
-- **询问即草稿**:RPC 参数 = 表单当前值(baseUrl/api/apiKey/provider 名),**apiKey 仅用于这一次询问、daemon 绝不落盘**;无 baseUrl 时按钮禁用并 hover 提示「请先填写 Base URL」。
-- **候选弹窗**(DialogFrame,始终挂载由 `candidates !== null` 驱动,嵌套于配置弹窗内):勾选列表(id + name,端点序)+ 全选/取消全选(全选时「取消全选」)+ 「添加所选」;采纳后候选并入表单模型列表(`adopted`),每行带删除;错误(协议不支持/401/404/端点无模型)内联展示在按钮下方,不弹窗。
-- **提交语义**:`models.add` 的 models 数组 = 已采纳列表 + 手工单条(modelId/modelName/compactionModel)合并;校验改为「供应商名称、Base URL 与至少一个模型为必填」——单条与采纳列表至少满足其一。
-- **成功反馈**:保存成功关闭弹窗,返回「自定义供应商」tab 在添加按钮原位置显示短暂「供应商已添加」反馈(2.5s 后消失);引导界面显示 added 卡片。
-
-### 看板画布与组光效
-
-- **画布自适应**:`.gui-board-surface` 布局宽固定 BASE_W(1092),`transform: scale(容器宽/1092)` 适配窗口;effect 依赖 `activeId`(挂载时 home 视图 ref null → deps `[]` 时 scale 永驻 1,画布 1092 布局溢出被裁——已修);`overflow-x: hidden` + `overflow-y: auto`(transform 不改布局,窄窗口必出横向滚动条伪影)。
-- **ChromaGroup 组光效**(reactbits ChromaGrid parity,`components/ChromaGroup.tsx`):容器 pointermove 写 `--cg-x/--cg-y`(零 re-render),`.gui-chroma-glow` 纯 CSS 三层 RGB 错位径向渐变 + `mix-blend-mode: screen` + hover 淡入 + `gui-motion-off` 隐藏——**一个共享光晕同时照亮组内所有卡片**(看板画布 + 模型供应商网格);伙伴预设/桌宠市场**不适用**(滚动密集小卡网格上整片背景泛光 + 固定 inset-0 在滚动容器被裁——用户实测回退)。
-- **合集预览是静态的同心圆角卡面**：预览按宽高共同适配且不放大，内层圆角随预览单元格 padding 递减。行情、历史、音乐和视频卡保留深色辨识度，同时共享标准玻璃高光、边框、阴影与主题强调色。实时请求、刷新定时器、音频分析和播放只属于真实看板，不在合集页启动。
-
-### 设置搜索与新建项目
-
-- **设置搜索**:侧栏搜索过滤**配置项级**(section label 或 `SECTION_SEARCH_TERMS` 关键词命中,双语);内容区匹配行 `.gui-settings-match`(accent 13% 底 + 24% 描边)命令式高亮 + 首个匹配 `scrollIntoView`(新查询/section 切换滚一次,继续打字不滚防抖动);`aria-hidden/inert` 折叠行跳过。
-- **搜索规则（2026-11-21）**：列表搜索按用户的输入方式匹配，而不是按数据的存储方式。匹配折叠全半角、大小写与变音符号（`web` 命中 `ＷＥＢ`，`lodz` 命中 `Łódź`），名称接受词首子序列（`cpt` 命中 `Compact`）；描述、配置键与不透明 id 只接受连续子串，散落在长句里的字母不会变成噪声。标签的每种语言都是独立键，所以设置行、设置页、命令与会话标题在任一界面语言下都能用中文或英文命中。结果按「标签优先」分层——精确、前缀、子串、词首子序列、描述——空查询保持列表自身顺序而不是重新排序。唯一实现是 `TextSearchIndex`（`packages/client-core/src/lib/text-search.ts`，契约见 `docs/gui/components.md`）；新增搜索框必须用它，不得再写 `toLowerCase().includes`。会话正文搜索（`session.search`）与插件市场保留各自的索引。
-- **新建空白项目**(kimiwork parity):侧栏项目 tab「添加项目/远程」菜单 + composer 项目菜单 → DialogFrame(名称 + 父路径 native picker)→ daemon `fs.mkdir { cwd: 父路径, path: 名称 }` → 打开 + `musepi-gui-project-added`;保存按钮双字段齐备才启用,失败内联展示。字段 = label 上控件下的紧凑布局(`gui-settings-field` 两列 grid 在紧凑弹窗里会把 input 挤到 76px)。
-
-
 ## 标签带
 
 > 背景：tab-primary 模型（`lib/panel-tabs.ts`，openchamber ContextPanel parity——一条标签带容纳所有表面的视图，rail 只是 launcher）自 2026-09-15 已在架构层落地，但交互层一直缺位：rail 点击开出的是无 target 的占位标签（身份恒 `surface::`），每个表面永远只有一个 rail 开的标签，标签带退化成 rail 的一对一镜像。M1.12 补的就是交互层，模型层不动。**中心浮面多表面容器已评估并否决**（2026-09-29，小袁总）：产品维持 codex 式布局——主会话独占中心浮面，终端/代码/看板/预览等附加表面全部由右侧面板标签承载。

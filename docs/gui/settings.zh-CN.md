@@ -102,7 +102,7 @@ gui-main (flex ROW)
 - tokens.css 中禁止自定义属性自引用(`--border: var(--border)` 会使 token 变成 guaranteed-invalid,全 app 边框消失)。
 - 参考实现:openchamber 已升级到 **v1.18.0**(本地 checkout 在 `/Users/muselinn/harness-engineering/openchamber`,tag `v1.18.0`)。
 
-## 9. 设置控件、设置页与契约
+## 8. 设置控件、设置页与契约
 
 > 这些条目原本陈述于设计规范里（在设置面板有自己的文档之前）。它们是设置面板自己的契约，所以放在这里。
 

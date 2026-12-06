@@ -24,7 +24,7 @@ Do not create summary/handoff documents as repository deliverables unless reques
 | `.agents/rules/` | Engineering rules loaded by task domain | Product contracts, decision rationale |
 | `.agents/skills/*/SKILL.md` | Reusable procedures with a trigger in the frontmatter | Product or runtime contracts |
 | `docs/gui/design.md` | The shell's visual, layout, motion and interaction standard | A single component family's own contracts (→ its sibling below), implementation mechanics |
-| `docs/gui/<subject>.md` | One sibling per subsystem whose contracts are read on their own: `dialogs`, `widgets`, `sliders`, `companion`, `settings`, `notifications`, `components`, `context-and-session` | Behavior of the surrounding shell (→ `design.md`), daemon RPC and IPC shapes (→ `implementation.md`) |
+| `docs/gui/<subject>.md` | One sibling per subsystem whose contracts are read on their own: `dialogs`, `widgets`, `sliders`, `companion`, `settings`, `model-menu`, `composer`, `right-panel`, `notifications`, `components`, `context-and-session` | Behavior of the surrounding shell (→ `design.md`), daemon RPC and IPC shapes (→ `implementation.md`) |
 | `docs/gui/implementation.md` | The factual record of what `apps/desktop` and `packages/client-core` actually do: RPC shapes, algorithm semantics, pitfalls, verification | Design intent (→ `design.md`), rationale (→ `docs/adr/`) |
 | `docs/adr/` | The why, what was given up, and the rejected alternatives | Spec language for shipped behavior |
 | `docs/review/`, `docs/superpowers/` | Open work and verification records; deleted when closed | Anything a reader must still consult afterwards |
@@ -66,7 +66,7 @@ Preserve every operative proposition when pruning: actor, action, condition, tim
 
 Current-state docs describe how the system works, not how a change happened. Remove dead design-session references, review dialogue, phase labels, speculative generalities, and control-flow narration. Changelogs and ADRs are the appropriate homes for history and rationale.
 
-GUI behavior updates both `docs/gui-design*` and `docs/gui-implementation*` as applicable. Extension API changes update `docs/extensions-dev*`. Model-visible prompt and UI text changes need behavior or snapshot evidence.
+GUI behavior updates both `docs/gui/design*` and `docs/gui/implementation*` as applicable. Extension API changes update `docs/extensions-dev*`. Model-visible prompt and UI text changes need behavior or snapshot evidence.
 
 ## Settings and plugin UI
 

@@ -2,4 +2,4 @@
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/settings
 settings.md: a50f510959f4b5ec74b3a957092ce0367d3bfae7
-settings.zh-CN.md: d1b83a9d8686ce7132a6904d25d9cee5bbb9a2d0
+settings.zh-CN.md: 376aee790ed489d471a426f293142f010c2242be
