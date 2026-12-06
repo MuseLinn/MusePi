@@ -108,6 +108,38 @@ describe("startCloudflaredTunnel", () => {
 		expect(handle.url).toBe("https://bye.trycloudflare.com");
 		await handle.close(); // SIGTERM handled -> clean exit, no SIGKILL path
 	});
+
+	// The argv is the whole difference between a share that starts and one that
+	// dies in argument parsing: current cloudflared rejects `--logformat`, and an
+	// unknown flag exits before any log line exists.
+	it("asks cloudflared for JSON logs with a flag the binary accepts", async () => {
+		const record = join(FAKE_DIR, `argv-${Math.random().toString(36).slice(2)}.json`);
+		process.env.FAKE_CFD_RECORD = record;
+		const recording = fakeBinary(`#!/usr/bin/env node
+if (process.argv.includes("--version")) process.exit(0);
+require("node:fs").writeFileSync(process.env.FAKE_CFD_RECORD, JSON.stringify(process.argv.slice(2)));
+setTimeout(() => process.stderr.write("https://argv.trycloudflare.com\\n"), 20);
+setInterval(() => {}, 1000);
+`);
+		const handle = await startCloudflaredTunnel({ port: 7654, binary: recording, verifyReachable: false });
+		const argv = JSON.parse(await (await import("node:fs/promises")).readFile(record, "utf8")) as string[];
+		expect(argv).toContain("--output");
+		expect(argv).not.toContain("--logformat");
+		expect(argv.join(" ")).not.toContain("ws://");
+		await handle.close();
+	});
+
+	// A refused quick-tunnel allocation exits 0 after printing the reason.
+	// Reporting only the exit code hid the one line the user could act on.
+	it("quotes the provisioning refusal instead of reporting a bare exit code", async () => {
+		const refused = fakeBinary(`#!/usr/bin/env node
+process.stderr.write("quick tunnel provisioning failed with status 429\\n");
+process.exit(0);
+`);
+		await expect(startCloudflaredTunnel({ port: 7654, binary: refused, verifyReachable: false })).rejects.toThrow(
+			/provisioning failed with status 429/,
+		);
+	});
 });
 
 // Issue #36: cloudflared prints the URL it ASSIGNED, which is not proof this
@@ -207,6 +239,18 @@ describe("cloudflared log parsing", () => {
 			"https://plain1.trycloudflare.com",
 		);
 		expect(parseCloudflaredLine("starting...").url).toBeUndefined();
+	});
+
+	// Current cloudflared emits `{"message": ...}` with the banner inside that
+	// text, not `{"msg", "url"}`. A parser that only knows the old shape never
+	// finds a URL, so the share fails after the URL was actually allocated.
+	it("finds the banner inside the message field", () => {
+		expect(
+			parseCloudflaredLine('{"level":"info","message":"|  https://abc.trycloudflare.com  |","time":"now"}'),
+		).toEqual({ url: "https://abc.trycloudflare.com", message: "|  https://abc.trycloudflare.com  |" });
+		expect(parseCloudflaredLine('{"level":"info","message":"Requesting new quick Tunnel..."}')).toEqual({
+			message: "Requesting new quick Tunnel...",
+		});
 	});
 
 	it("ignores JSON lines that carry an unrelated url", () => {

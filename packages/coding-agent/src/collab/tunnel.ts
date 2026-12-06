@@ -3,9 +3,9 @@
  *
  * Two modes share one binary:
  *
- * - **quick** (zero config) starts `cloudflared tunnel --url ws://localhost:<port>`
+ * - **quick** (zero config) starts `cloudflared tunnel --url http://localhost:<port>`
  *   and exposes a random `https://<id>.trycloudflare.com` origin. The URL
- *   changes on every start, so it is parsed from `--logformat json` output
+ *   changes on every start, so it is parsed from `--output json` output
  *   (plain-text logs still work) and the public host is probed before the link
  *   is handed out.
  * - **named** starts `cloudflared tunnel run` with the tunnel token in
@@ -16,13 +16,18 @@
  * being advertised is revoked immediately: the URL is cleared, health becomes
  * `degraded` with the reason, and the caller tears the relay down rather than
  * leaving a dead link on screen.
+ *
+ * The flag is `--output json`, not `--logformat json`: newer cloudflared builds
+ * reject the latter outright (`flag provided but not defined: -logformat`) and
+ * exit before printing anything, which used to surface as the unactionable
+ * "cloudflared exited with code 0 before providing a tunnel URL".
  */
 import type { ChildProcess } from "node:child_process";
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { spawn } from "@musepi/pi-utils/nodespawn";
 import { CONNECTOR_DIR_NAME } from "../connectors/types";
-import { encryptedStore, listSecretIds, mergeSecret, readSecretValue } from "../secrets/encrypted-store";
+import { deleteSecret, encryptedStore, listSecretIds, mergeSecret, readSecretValue } from "../secrets/encrypted-store";
 import {
 	BaseExposure,
 	type ExposureCapabilities,
@@ -34,6 +39,10 @@ import {
 } from "./exposure";
 
 const QUICK_TUNNEL_URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+/** Rate limit / provisioning refusal printed by the quick-tunnel allocator. */
+const QUICK_TUNNEL_REFUSAL_RE = /(?:provisioning failed with status|status [45]\d\d|too many requests)/i;
+/** Most cloudflared output kept for diagnostics; a runaway log must not grow unbounded. */
+const DIAGNOSTIC_TAIL_CHARS = 4_000;
 const URL_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 5_000;
 /** Reachability probe budget; short, since a blocked edge node fails fast. */
@@ -129,9 +138,18 @@ export function parseCloudflaredLine(line: string): { url?: string; message?: st
 			if (parsed && typeof parsed === "object") {
 				const record = parsed as Record<string, unknown>;
 				const rawUrl = typeof record.url === "string" ? record.url : undefined;
-				const message = typeof record.msg === "string" ? record.msg : undefined;
+				// Current builds log the human line under `message`; older ones used
+				// `msg`. The quick-tunnel banner carries the URL inside that text,
+				// not in a `url` field, so both fields are scanned.
+				const message =
+					typeof record.message === "string"
+						? record.message
+						: typeof record.msg === "string"
+							? record.msg
+							: undefined;
+				const url = rawUrl ?? (message ? extractQuickTunnelUrl(message) : null);
 				return {
-					...(rawUrl && QUICK_TUNNEL_URL_RE.test(rawUrl) ? { url: rawUrl } : {}),
+					...(url && QUICK_TUNNEL_URL_RE.test(url) ? { url } : {}),
 					...(message ? { message } : {}),
 				};
 			}
@@ -162,16 +180,42 @@ export interface NamedTunnelOptions extends TunnelOptions {
 	token: string;
 }
 
+/**
+ * cloudflared writes its JSON log lines to stderr but its argument-parse
+ * refusal to stdout. Both are piped: losing stdout is what turned a rejected
+ * flag into "exited with code 0" with no reason at all.
+ */
 function spawnCloudflared(binary: string, args: string[], env?: NodeJS.ProcessEnv): ChildProcess {
 	return spawn(binary, args, {
-		stdio: ["ignore", "ignore", "pipe"],
+		stdio: ["ignore", "pipe", "pipe"],
 		...(env ? { env } : {}),
 	});
 }
 
+/** Last {@link DIAGNOSTIC_TAIL_CHARS} of child output, one line, for error text. */
+export function summarizeTunnelOutput(output: string): string {
+	const tail = output.trim().slice(-DIAGNOSTIC_TAIL_CHARS);
+	const lines = tail
+		.split("\n")
+		.map(line => line.trim())
+		.filter(Boolean);
+	// JSON log lines are unreadable in an error string; use their message text.
+	const readable = lines.map(line => parseCloudflaredLine(line).message ?? line);
+	return readable.join(" · ").slice(-DIAGNOSTIC_TAIL_CHARS);
+}
+
+/** Why cloudflared refused to start a quick tunnel, or null if it did not say. */
+export function quickTunnelRefusal(output: string): string | null {
+	for (const line of output.split("\n")) {
+		const text = parseCloudflaredLine(line).message ?? line;
+		if (QUICK_TUNNEL_REFUSAL_RE.test(text)) return text.trim();
+	}
+	return null;
+}
+
 /**
- * Start `cloudflared tunnel --url ws://localhost:<port>` and wait for the
- * quick-tunnel URL on stderr. Rejects (and kills the child) if the URL does
+ * Start `cloudflared tunnel --url http://localhost:<port>` and wait for the
+ * quick-tunnel URL on its logs. Rejects (and kills the child) if the URL does
  * not appear within {@link URL_TIMEOUT_MS}, the signal aborts, or the child
  * exits first.
  */
@@ -180,11 +224,13 @@ export async function startCloudflaredTunnel(options: TunnelOptions): Promise<Tu
 	const onStatus = options.onStatus;
 	const { promise, resolve, reject } = Promise.withResolvers<string>();
 	const child = spawnCloudflared(binary, [
-		"--logformat",
+		// `--output json`, not the older-looking `--logformat json`: current
+		// cloudflared refuses the latter as an unknown flag.
+		"--output",
 		"json",
 		"tunnel",
 		"--url",
-		`ws://localhost:${options.port}`,
+		`http://localhost:${options.port}`,
 		"--no-autoupdate",
 	]);
 	let output = "";
@@ -199,23 +245,43 @@ export async function startCloudflaredTunnel(options: TunnelOptions): Promise<Tu
 		fn();
 	};
 
-	child.stderr?.setEncoding("utf8");
-	child.stderr?.on("data", chunk => {
+	// Only the newest chunk is parsed for the URL: it may be split across the
+	// stdout/stderr boundary, so the accumulated buffer is the authority.
+	const scan = (chunk: string): void => {
 		output += chunk;
 		const url = extractQuickTunnelUrl(output);
 		if (url) {
 			finish(() => resolve(url));
-		} else {
-			const line = parseCloudflaredLine(chunk.trim().split("\n").at(-1) ?? "");
-			if (line.message) onStatus?.(`tunnel: ${line.message}`);
+			return;
 		}
-	});
+		for (const line of chunk.split("\n")) {
+			const parsed = parseCloudflaredLine(line);
+			if (parsed.message) onStatus?.(`tunnel: ${parsed.message}`);
+		}
+	};
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", scan);
+	child.stderr?.setEncoding("utf8");
+	child.stderr?.on("data", scan);
 	child.on("error", err => {
 		finish(() => reject(new Error(cloudflaredStartError(binary, err))));
 	});
 	child.on("exit", code => {
 		resolveExit(`${binary} exited with code ${code}`);
-		finish(() => reject(new Error(`${binary} exited with code ${code} before providing a tunnel URL`)));
+		// Exit code 0 after a refused quick-tunnel provisioning request is
+		// common (rate limits), so the child's own reason is the actionable
+		// part of this error, not the code.
+		const refusal = quickTunnelRefusal(output);
+		const detail = summarizeTunnelOutput(output);
+		finish(() =>
+			reject(
+				new Error(
+					refusal
+						? `${binary}: ${refusal}`
+						: `${binary} exited with code ${code} before providing a tunnel URL${detail ? ` (${detail})` : ""}`,
+				),
+			),
+		);
 	});
 
 	const abortHandler = (): void => {
@@ -249,6 +315,22 @@ export async function startCloudflaredTunnel(options: TunnelOptions): Promise<Tu
 }
 
 /**
+ * The bare hostname of a named tunnel, from user-entered settings.
+ *
+ * `collab.cloudflaredHostname` is typed by hand and people paste a full URL
+ * into it (with a scheme and/or a trailing path). Prefixing `https://` onto
+ * that verbatim produced `https://https://host/path` in the link and in the
+ * reachability probe, so normalization happens once, here.
+ */
+export function normalizeTunnelHostname(value: string): string {
+	return value
+		.trim()
+		.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+		.replace(/\/.*$/, "")
+		.replace(/\/+$/, "");
+}
+
+/**
  * Start a named tunnel. The token reaches cloudflared only as `TUNNEL_TOKEN`;
  * argv and status lines never carry it. Readiness comes from the connector
  * registration line (or a short settle window), and the public hostname is the
@@ -257,10 +339,7 @@ export async function startCloudflaredTunnel(options: TunnelOptions): Promise<Tu
 export async function startNamedCloudflaredTunnel(options: NamedTunnelOptions): Promise<TunnelHandle> {
 	const binary = options.binary ?? "cloudflared";
 	const onStatus = options.onStatus;
-	const hostname = options.hostname
-		.trim()
-		.replace(/^https?:\/\//, "")
-		.replace(/\/.*$/, "");
+	const hostname = normalizeTunnelHostname(options.hostname);
 	if (!hostname) throw new Error("named Cloudflare tunnel needs a hostname (collab.cloudflaredHostname)");
 	if (!options.token) {
 		throw new Error(
@@ -276,10 +355,11 @@ export async function startNamedCloudflaredTunnel(options: NamedTunnelOptions): 
 	});
 	// The token travels only through the child's environment: argv appears in
 	// process listings and in the status lines we echo back to the user.
-	const child = spawnCloudflared(binary, ["--logformat", "json", "tunnel", "--no-autoupdate", "run"], {
+	const child = spawnCloudflared(binary, ["--output", "json", "tunnel", "--no-autoupdate", "run"], {
 		...process.env,
 		TUNNEL_TOKEN: options.token,
 	});
+	let output = "";
 	const settle = setTimeout(() => {
 		if (!settled) {
 			settled = true;
@@ -300,19 +380,27 @@ export async function startNamedCloudflaredTunnel(options: NamedTunnelOptions): 
 	};
 
 	const scan = (chunk: string): void => {
+		output += chunk;
 		for (const line of chunk.split("\n")) {
 			const parsed = parseCloudflaredLine(line);
 			if (parsed.message) onStatus?.(`tunnel: ${parsed.message}`);
 			if (parsed.message?.includes("Registered tunnel connection")) finishReady();
 		}
 	};
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", scan);
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", scan);
 	child.stderr?.setEncoding("utf8");
 	child.stderr?.on("data", scan);
 	child.on("error", err => finishError(cloudflaredStartError(binary, err)));
 	child.on("exit", code => {
 		const reason = `${binary} exited with code ${code}`;
 		resolveExit(reason);
-		finishError(`${reason} before the tunnel registered`);
+		// A rejected `run` (bad token, unknown tunnel, missing cert) exits
+		// without registering; quote what cloudflared itself said.
+		const detail = summarizeTunnelOutput(output);
+		finishError(`${reason} before the tunnel registered${detail ? ` (${detail})` : ""}`);
 	});
 
 	const abortHandler = (): void => {
@@ -422,6 +510,17 @@ export async function readCloudflaredTunnelToken(
 	return readSecretValue(collabSecretStore(agentDir), cloudflaredSecretId(tunnelId), "token");
 }
 
+/** Tunnel ids whose token is already stored on this machine. */
+export async function listCloudflaredTunnelIds(agentDir: string = getAgentDir()): Promise<string[]> {
+	const ids = await listSecretIds(collabSecretStore(agentDir));
+	return ids.filter(id => id.startsWith(COLLAB_SECRET_PREFIX)).map(id => id.slice(COLLAB_SECRET_PREFIX.length));
+}
+
+/** Forget one stored token; a copy of the token in the environment still wins. */
+export async function deleteCloudflaredTunnelToken(tunnelId: string, agentDir: string = getAgentDir()): Promise<void> {
+	await deleteSecret(collabSecretStore(agentDir), cloudflaredSecretId(tunnelId));
+}
+
 /** Explicit token > environment > the single stored token. */
 async function resolveNamedToken(
 	explicit: string | undefined,
@@ -491,7 +590,7 @@ export class CloudflaredExposure extends BaseExposure {
 			});
 			return this.status();
 		}
-		const hostname = this.#options.hostname?.trim();
+		const hostname = normalizeTunnelHostname(this.#options.hostname ?? "");
 		if (hostname) {
 			this.#mode = "named";
 			const resolved = await resolveNamedToken(this.#options.token, this.#options.agentDir ?? getAgentDir());
@@ -509,7 +608,7 @@ export class CloudflaredExposure extends BaseExposure {
 					id: this.id,
 					health: "degraded",
 					detail: `named tunnel ${hostname} has no token`,
-					hint: "Create a tunnel in the Cloudflare Zero Trust dashboard, then save its token for this machine.",
+					hint: "Create a tunnel in the Cloudflare Zero Trust dashboard, then save its token with `musepi cloudflared save <token>`.",
 				});
 				return this.status();
 			}
@@ -526,7 +625,7 @@ export class CloudflaredExposure extends BaseExposure {
 		this.#closing = false;
 		this.#statusLine = options.onStatus;
 		this.setStatus({ id: this.id, health: "starting" });
-		const hostname = this.#options.hostname?.trim();
+		const hostname = normalizeTunnelHostname(this.#options.hostname ?? "");
 		try {
 			let handle: TunnelHandle;
 			if (hostname) {
@@ -536,7 +635,7 @@ export class CloudflaredExposure extends BaseExposure {
 					throw new Error(
 						resolved.ambiguous
 							? "several Cloudflare tunnel tokens are stored and none was selected"
-							: `named tunnel ${hostname} has no token — save one from the Cloudflare Zero Trust dashboard`,
+							: `named tunnel ${hostname} has no token — save one with \`musepi cloudflared save \u003ctoken\u003e\``,
 					);
 				}
 				handle = await startNamedCloudflaredTunnel({

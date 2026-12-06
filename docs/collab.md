@@ -64,9 +64,9 @@ A LAN share binds the relay to `0.0.0.0` and prints one link per routable NIC. T
 
 ### Cloudflare Tunnel
 
-Quick mode is zero-config: `cloudflared tunnel --url ws://localhost:<port>` prints a random `https://<id>.trycloudflare.com` that changes on every start. The URL is parsed from `--logformat json` output (plain-text logs still parse), and the public host is probed before the link is shown — a blocked edge node fails with a diagnosable message instead of a dead WebSocket later.
+Quick mode is zero-config: `cloudflared tunnel --url http://localhost:<port>` prints a random `https://<id>.trycloudflare.com` that changes on every start. The URL is parsed from `--output json` output (plain-text logs still parse), and the public host is probed before the link is shown — a blocked edge node fails with a diagnosable message instead of a dead WebSocket later. When cloudflared refuses to allocate a quick tunnel (free tunnels are rate limited: `quick tunnel provisioning failed with status 429`) that refusal is what the share reports, not the child's exit code.
 
-Named mode needs `collab.cloudflaredHostname` and a tunnel token. The token lives in the encrypted secret store under `collab.cloudflared.<tunnelId>`, never in settings, argv, or logs (the child receives it as `TUNNEL_TOKEN`), and the link is `https://<hostname>` — stable across restarts.
+Named mode needs `collab.cloudflaredHostname` and a tunnel token. Save the token once with `musepi cloudflared save <token>` (or pipe it: `musepi cloudflared save --stdin`) so it never lands in your shell history; `musepi cloudflared list` and `musepi cloudflared delete <tunnelId>` cover the rest of its life. The token lives in the encrypted secret store under `collab.cloudflared.<tunnelId>`, never in settings, argv, or logs (the child receives it as `TUNNEL_TOKEN`), and the link is `https://<hostname>` — stable across restarts. `MUSEPI_CLOUDFLARE_TUNNEL_TOKEN` in the environment overrides a saved token, which is how CI and one-off runs use a tunnel without writing anything.
 
 ### ngrok
 

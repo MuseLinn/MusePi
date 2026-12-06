@@ -64,9 +64,9 @@ Collab session started!
 
 ### Cloudflare Tunnel
 
-quick 模式零配置：`cloudflared tunnel --url ws://localhost:<port>` 会打印随机的 `https://<id>.trycloudflare.com`，每次启动都会变。URL 从 `--logformat json` 输出解析（纯文本日志同样可解析），并在展示链接前探测公网主机——被封的边缘节点会立刻给出可诊断的错误，而不是之后一个死掉的 WebSocket。
+quick 模式零配置：`cloudflared tunnel --url http://localhost:<port>` 会打印随机的 `https://<id>.trycloudflare.com`，每次启动都会变。URL 从 `--output json` 输出解析（纯文本日志同样可解析），并在展示链接前探测公网主机——被封的边缘节点会立刻给出可诊断的错误，而不是之后一个死掉的 WebSocket。cloudflared 拒绝分配 quick 隧道时（免费隧道有限流：`quick tunnel provisioning failed with status 429`），分享报告的就是这句拒绝原因，而不是子进程的退出码。
 
-named 模式需要 `collab.cloudflaredHostname` 和隧道 token。token 存放在加密密钥库的 `collab.cloudflared.<tunnelId>` 下，绝不进入设置、argv 或日志（子进程通过 `TUNNEL_TOKEN` 环境变量接收），链接为 `https://<hostname>`，重启后保持不变。
+named 模式需要 `collab.cloudflaredHostname` 和隧道 token。用 `musepi cloudflared save <token>` 保存一次（也可以管道输入：`musepi cloudflared save --stdin`，token 不会留在 shell 历史里）；`musepi cloudflared list` 与 `musepi cloudflared delete <tunnelId>` 负责其余生命周期。token 存放在加密密钥库的 `collab.cloudflared.<tunnelId>` 下，绝不进入设置、argv 或日志（子进程通过 `TUNNEL_TOKEN` 环境变量接收），链接为 `https://<hostname>`，重启后保持不变。环境变量 `MUSEPI_CLOUDFLARE_TUNNEL_TOKEN` 优先于已保存的 token，CI 或一次性运行可以完全不落盘。
 
 ### ngrok
 

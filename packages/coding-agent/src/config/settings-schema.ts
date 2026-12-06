@@ -2806,7 +2806,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Collab",
 			label: "Cloudflare Hostname",
 			description:
-				"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel",
+				"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel. Save that tunnel's token with `musepi cloudflared save <token>`.",
 		},
 	},
 

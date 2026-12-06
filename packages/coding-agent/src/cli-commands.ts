@@ -58,6 +58,11 @@ export const commands: CommandEntry[] = [
 		help: commandHelp.cleanseHelp,
 	},
 	{
+		name: "cloudflared",
+		load: () => import("./commands/cloudflared").then(m => m.default),
+		help: commandHelp.cloudflaredHelp,
+	},
+	{
 		name: "commit",
 		load: () => import("./commands/commit").then(m => m.default),
 		help: commandHelp.commitHelp,
