@@ -21,17 +21,17 @@
 新扩展是**Cordis 插件（Track A）**：具名入口 + `ctx.*` 命名空间：
 
 ```ts
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent";
 
 export const name = "my-extension";
 export const inject = [] as const;
 
-export function apply(ctx: ExtensionAPI) {
+export function apply(ctx: PluginAPI, config?: Record<string, unknown>) {
   // ctx.tools / ctx.commands / ctx.prompts / ctx.slots / ctx.rpc / ctx.memory / ctx.hmr
 }
 ```
 
-下文出现的平铺 `pi.register*` 是 legacy 接口（Track B）。既有的 `export default function (pi)` 扩展继续可用，但新代码按 `docs/plugin-tracks.md` 写，入口形状由插件一致性测试强制。
+平铺 `pi.register*` 与 `export default (pi: ExtensionAPI)` 只属于 Track B。既有的 `export default function (pi)` 扩展继续可用，但新代码按 `docs/plugin-tracks.md` 写，入口形状由插件一致性测试强制。完整的 `Config` 声明见 `docs/extensions-dev.md` §13。
 
 一个扩展模块可以组合以下能力：
 
@@ -89,7 +89,9 @@ GUI daemon 的每个会话额外注入 5 个**会话级 CustomTool**（`extensio
 - **注**：这些是 agent 会话工具（由模型调用），**不是** daemon WS RPC。WS 面的扩展管理 RPC 只有 `extensions.list/raw/setEnabled/setForceEnabled/setProviderEnabled` 与 `ext.call`（设置「扩展」tab 用）。
 - 核心边界与接缝清单见 `docs/capability-seams.md`。
 
-## Quick start
+## Quick start（Track B / 兼容）
+
+这个例子用 Track B 兼容面（`export default (pi: ExtensionAPI)`）；新插件用上面的 Track A 入口。
 
 ```ts
 import type { ExtensionAPI } from "@musepi/pi-coding-agent";
@@ -134,6 +136,8 @@ export default function (pi: ExtensionAPI) {
 ## Extension API surfaces
 
 ## 1) Registration and actions (`ExtensionAPI`)
+
+本节列出 Track B 兼容面（`ExtensionAPI`）。Track A 插件用上文入口示例里的 `ctx.*` 命名空间。
 
 Core methods:
 
