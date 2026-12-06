@@ -182,12 +182,14 @@ export function MockComposer({
 	const seasonal = useSeasonalTouches();
 	return (
 		<div
-			className="gui-composer-shell gui-effect-preview-composer-shell"
+			// The tray is the floating pane, exactly as in the real ComposerFrame:
+			// the inner card is an opaque concentric hairline.
+			className="gui-composer-shell gui-liquid-glass gui-effect-preview-composer-shell"
 			data-snow={seasonal.enabled ? "true" : undefined}
 			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
 		>
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
-			<div className="gui-effect-preview-composer gui-composer-frame gui-liquid-glass">
+			<div className="gui-effect-preview-composer gui-composer-frame">
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
 				<div className="gui-effect-preview-inputrow">
 					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>

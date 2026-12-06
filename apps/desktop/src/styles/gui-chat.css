@@ -5757,22 +5757,28 @@ body.gui-resizing .gui-pane-right {
 	max-width: 560px;
 }
 
-/* Material (liquid glass) from the shared footer-pill recipe in
- * gui-composer.css — this file loads AFTER it, so any border/background
- * here would override the group; keep layout/typography only. Project,
- * memory and connector chips instead use the shared `gui-liquid-glass`
- * pane. Hover/press feedback comes from the group's :hover/:active lists
- * — a local transform here (a 1px lift) would also out-rank the group's
- * press spring in the cascade, so transforms stay off this class. */
+/* These chips sit on the PAGE below the tray, not inside it, so they are
+ * floating glass panes in their own right: `gui-liquid-glass` supplies the
+ * tint, the two lit bands, the side lines and the edge bend, and this class
+ * keeps only layout (padding, radius, type). A fill declared here would
+ * paint over the pane's tint and turn the material back into a flat capsule.
+ * The chips INSIDE the tray (project / memory / connector) are fills on the
+ * tray's pane instead — see the footer-control family in gui-composer.css. */
 .gui-suggest-chip {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 	padding: 6px 14px;
-	border-radius: 999px;
+	border: 0;
+	border-radius: var(--radius-full);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	cursor: pointer;
+	/* Read by the hover tint below: a property cannot read itself. */
+	--glass-pane-tint-plain: var(--glass-pane-tint);
+	transition:
+		color 120ms ease-out,
+		transform 120ms var(--spring-liquid);
 }
 
 .gui-suggest-chip--more {
@@ -5780,6 +5786,20 @@ body.gui-resizing .gui-pane-right {
 	justify-content: center;
 	padding: 6px 10px;
 	color: var(--color-text-faint);
+}
+
+/* Interaction on a pane is a TINT swap, never a second fill: the material's
+ * own frost box reads `--glass-pane-tint` off the host, so the pane repaints
+ * without a rule of its own (the same contract as KiroCrew's `glass-hover`).
+ * `filter` is already owned by the expand/collapse reveal, so hover never
+ * touches it. */
+.gui-suggest-chip:hover {
+	--glass-pane-tint: color-mix(in oklab, var(--color-text) 8%, var(--glass-pane-tint-plain));
+	color: var(--color-text);
+}
+
+.gui-suggest-chip:active {
+	transform: scale(0.97);
 }
 
 /* Expanded suggestions blur-reveal: staggered per-chip delay set inline
@@ -5802,16 +5822,18 @@ body.gui-resizing .gui-pane-right {
 }
 
 /* 自定义补充 chip: accent-tinted management entry (jumps to settings) —
- * the armed-state recipe on the shared glass (colour carries the state,
- * the material never changes). */
+ * the armed-state recipe on the shared pane (colour carries the state, the
+ * material never changes), so it swaps the pane's tint token rather than
+ * painting a fill of its own. The mix is INTO the plain tint, not into
+ * `--glass-bg`: the pane's own base is what the state colours. */
 .gui-suggest-chip--manage {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	--glass-pane-tint: color-mix(in oklab, var(--color-accent) 16%, var(--glass-pane-tint-plain));
 }
 
 .gui-suggest-chip--manage:hover {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, currentColor 24%, var(--glass-bg));
+	--glass-pane-tint: color-mix(in oklab, currentColor 24%, var(--glass-pane-tint-plain));
 }
 
 /* Collapse: extra chips fade/blur out before unmounting. */

@@ -124,7 +124,8 @@ describe("composer nested shell and snow overlay", () => {
 		expect(host.querySelector(".gui-composer-frost") === null).toBe(true);
 	});
 
-	it("renders shellHeader inside the outer shell above the inner composer frame", async () => {
+	it("mounts the component tray as the glass pane and the inner card as a hairline", async () => {
+		mountComposerStyles();
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		const root = createRoot(host);
@@ -133,7 +134,50 @@ describe("composer nested shell and snow overlay", () => {
 		await act(async () =>
 			root.render(
 				<ComposerFrame
-					shellHeader={<div className="gui-project-row">chips</div>}
+					hero
+					attachments={[]}
+					onRemoveAttachment={() => {}}
+					onEditSketch={() => {}}
+					footerLeft={<span>left</span>}
+					footerRight={<span>right</span>}
+				>
+					<textarea />
+				</ComposerFrame>,
+			),
+		);
+
+		const shell = host.querySelector<HTMLElement>(".gui-composer-shell");
+		const frame = host.querySelector<HTMLElement>(".gui-composer-frame");
+		// The tray floats over the page, so IT is the pane. The inner card is a
+		// child of the tray: a backdrop-filter there would sample the tray's own
+		// flat fill, so the material must not be repeated one level down (this
+		// was the regression: the pane class moved in and the tray painted
+		// nothing).
+		expect(shell?.classList.contains("gui-liquid-glass")).toBe(true);
+		expect(frame?.classList.contains("gui-liquid-glass")).toBe(false);
+		// happy-dom reports an undeclared backdrop-filter as "", not "none".
+		expect(getComputedStyle(frame!).backdropFilter).not.toContain("blur");
+		expect(getComputedStyle(frame!).backdropFilter).not.toContain("url(");
+	});
+
+	it("keeps the header chips as fills on the tray instead of second panes", async () => {
+		mountComposerStyles();
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.add(root);
+
+		await act(async () =>
+			root.render(
+				<ComposerFrame
+					hero
+					shellHeader={
+						<div className="gui-project-row">
+							<button type="button" className="gui-project-chip">
+								project
+							</button>
+						</div>
+					}
 					attachments={[]}
 					onRemoveAttachment={() => {}}
 					onEditSketch={() => {}}
@@ -145,14 +189,16 @@ describe("composer nested shell and snow overlay", () => {
 			),
 		);
 
-		const shell = host.querySelector(".gui-composer-shell");
-		const head = shell?.querySelector(":scope > .gui-composer-shell-head");
-		const frame = shell?.querySelector(":scope > .gui-composer-frame");
-		expect(shell?.getAttribute("data-has-header")).toBe("true");
-		expect(head !== null).toBe(true);
-		expect(head?.querySelector(".gui-project-row") !== null).toBe(true);
-		expect(frame !== null).toBe(true);
-		expect(frame?.querySelector(".gui-composer-shell-head") === null).toBe(true);
+		const chip = host.querySelector<HTMLElement>(".gui-composer-shell-head .gui-project-chip");
+		expect(chip !== null).toBe(true);
+		// A nested pane would put a displacement map on a child of an opaque box;
+		// the chip wears a fill plus the two-edge rim, and the tray keeps the only
+		// material.
+		expect(chip?.classList.contains("gui-liquid-glass")).toBe(false);
+		// happy-dom reports an undeclared backdrop-filter as "", not "none".
+		expect(getComputedStyle(chip!).backdropFilter).not.toContain("blur");
+		expect(getComputedStyle(chip!).backdropFilter).not.toContain("url(");
+		expect(getComputedStyle(chip!).boxShadow).toContain("inset");
 	});
 
 	it("does not schedule particle animation frames when gui-motion-off is set", async () => {

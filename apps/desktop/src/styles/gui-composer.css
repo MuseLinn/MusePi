@@ -181,28 +181,25 @@
 	border-top: none;
 }
 
-/* Nested concentric composer tray: outer shell (--radius-2xl, 4px bezel)
- * holds the snow cap and wraps .gui-composer-frame (--radius-xl = 16 - 4 = 12px). */
+/* Nested concentric composer tray: the OUTER tray is the glass pane, because
+ * it is the surface that floats over the page — its warp samples the welcome
+ * art / transcript behind it (KiroCrew's composer dock: one `<Glass
+ * radius={16}>`, our --radius-2xl). Fill, edge, lift and refraction come from
+ * `.gui-liquid-glass`; this block owns layout and the 4px bezel only, so it
+ * must NOT declare a background, border or shadow of its own. */
 .gui-composer-shell {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	padding: 4px;
 	border-radius: var(--radius-2xl);
-	border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
-	background: color-mix(in oklab, var(--bg-overlay) 52%, var(--bg-inset));
-	box-shadow:
-		0 8px 24px oklch(0 0 0 / 28%),
-		inset 0 1px 0 color-mix(in srgb, var(--fg) 10%, transparent);
-}
-
-[data-theme="light"] .gui-composer-shell,
-[data-color-scheme="light"] .gui-composer-shell {
-	border-color: color-mix(in srgb, var(--fg) 10%, transparent);
-	background: color-mix(in oklab, var(--bg-inset) 84%, var(--bg-overlay));
-	box-shadow:
-		0 6px 20px color-mix(in srgb, var(--fg) 7%, transparent),
-		inset 0 1px 0 color-mix(in srgb, var(--bg-raised) 82%, transparent);
+	/* Thicker than the default pane step because this one floats over moving
+	 * text: the transcript scrolls under it, so a 40% tint leaves the input's
+	 * own copy competing with what is behind. Tint and blur move together —
+	 * never raise one alone — and the blur uses the pane-local token so the
+	 * fields inside it keep the standard frost. */
+	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 76%, transparent);
+	--gui-liquid-glass-blur: 30px;
 }
 
 .gui-composer-shell-head {
@@ -215,6 +212,11 @@
 	padding-inline: 0;
 }
 
+/* Header chips sit ON the tray's `.gui-liquid-glass` pane, like the footer
+ * controls: a translucent fill and the two-edge rim, no second frost. They
+ * used to carry the pane class themselves, which put a backdrop-filter on a
+ * child of an opaque box — the blurred sample was the tray's own fill, so it
+ * bent nothing and cost a displacement map per chip. */
 .gui-composer-shell-head .gui-project-chip,
 .gui-composer-shell-head .gui-memory-chip,
 .gui-composer-shell-head .gui-connector-chip {
@@ -322,8 +324,8 @@
 	height: 100%;
 }
 
-/* AI Agent Input (aicss) — floating card, hairline ring + soft shadow,
- * no hard border. data-enhancing sweeps a conic ring around the frame. */
+/* AI Agent Input (aicss) — floating card, soft shadow, no hard outline.
+ * data-enhancing sweeps a conic ring around the frame. */
 .gui-composer-frame {
 	position: relative;
 	display: flex;
@@ -332,9 +334,6 @@
 	padding: 8px 10px 8px;
 	border: none;
 	border-radius: var(--radius-xl);
-	--glass-pane-tint: transparent;
-	/* The composer keeps the shared glass edges and refraction without the
-	 * tint used by the smaller floating chips. */
 	/* Container-query context for the model/thinking capsule: the pill's
 	 * icon-only collapse resolves against THIS frame's inline size (the
 	 * frame's width is driven by the surface, unlike the pill whose width
@@ -342,30 +341,20 @@
 	container-type: inline-size;
 }
 
-/* Inner card inside the concentric shell:
- * The outer shell (.gui-composer-shell) already owns the card border/shadow.
- * Inside the shell, the shared `.gui-liquid-glass::after` draws full-width
- * horizontal `inset 0 ±2px` lit bands + `inset ±1px 0` side lines whose sharp
- * horizontal bands meet the rounded corners as square-looking edge artifacts
- * in light mode. Disable `::after` and the redundant `gui-liquid-glass-warp`
- * on the nested inner card and give it one clean concentric hairline shadow so
- * all four corners stay crisp and seamlessly rounded. */
+/* Inner card inside the concentric tray:
+ * The outer shell IS the glass pane (it is the surface that floats over the
+ * page), and it already owns the edge and the lift. This card is a
+ * CONCENTRIC, OPAQUE hairline: a child of an opaque box cannot refract — its
+ * backdrop-filter would only bend the tray's own flat fill for the price of a
+ * displacement map per frame — so it wears a hairline, never the material.
+ * The shared `.gui-liquid-glass::after` bands (`inset 0 ±2px` + `inset ±1px
+ * 0`) would also double the tray's own bands into a square-looking artifact
+ * where they meet the corners. */
 .gui-composer-shell > .gui-composer-frame {
 	border: none;
 	border-radius: var(--radius-xl);
 	outline: none;
-	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 42%, transparent);
-	--glass-pane-hairline: transparent;
-	--glass-pane-shadow: none;
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-.gui-composer-shell > .gui-composer-frame::after {
-	content: none;
-}
-
-.gui-composer-shell > .gui-composer-frame > .gui-liquid-glass-warp {
-	display: none;
 }
 
 /* Clip the inner card's own backdrop/glow/frost layers cleanly to its rounded
@@ -375,9 +364,14 @@
 	overflow: hidden;
 }
 
+[data-theme="light"] .gui-composer-shell,
+[data-color-scheme="light"] .gui-composer-shell {
+	/* Light glass is a grey, and thicker for the same reason as the dark one. */
+	--glass-pane-tint: color-mix(in oklab, var(--bg-inset) 82%, transparent);
+}
+
 [data-theme="light"] .gui-composer-shell > .gui-composer-frame,
 [data-color-scheme="light"] .gui-composer-shell > .gui-composer-frame {
-	--glass-pane-tint: color-mix(in oklab, var(--bg-raised) 88%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
@@ -490,8 +484,8 @@
 	row-gap: 4px;
 }
 
-/* Round soft icon button (aicss iconBtn): material from the shared
- * footer-pill glass recipe (gui-composer-pill family block). */
+/* Round soft icon button (aicss iconBtn): a fill on the composer tray's
+ * pane, from the footer-control family below. */
 .gui-composer-ico {
 	position: relative;
 	display: inline-flex;
@@ -1286,10 +1280,11 @@
 }
 
 /* ── §5w composer stats row (性能与用量): L1 pills docked below the input
- * card on the window backdrop. Material (glass fill + rim + sheen +
- * hover/press) rides the footer-pill family above — layout and the
- * plain-reading vs button distinction live here. Popover content renders
- * inside the shared .gui-menu-popup shell (L2 float, 批次 C2 recipe). */
+ * card on the window backdrop. They sit on the page rather than on the
+ * tray, so the stats plugin's own sheet paints their fill and rim; this
+ * block owns layout and the plain-reading vs button distinction only.
+ * Popover content renders inside the shared .gui-menu-popup shell (L2
+ * float, 批次 C2 recipe). */
 .gui-stats-row {
 	display: flex;
 	align-items: center;
@@ -3603,25 +3598,26 @@ textarea.gui-input,
 	border-radius: inherit;
 }
 
-/* ── Composer footer pill family ────────────────────────────────────────
- * Liquid glass (2026-09-20 全局规范): the footer chips share ONE recipe so
- * the row reads as a single material — a translucent fill over the composer
- * frame's frosted surface, a saturated backdrop blur, and the specular rim
- * (bright top edge / dim bottom echo) + diagonal sheen from the
- * `--glass-*` ladder in tokens.css. Pair with `--spring-liquid` on press
- * so the surfaces feel fluid rather than linear.
+/* ── Composer footer controls: fill ON the tray's pane ───────────────────
+ * These controls sit INSIDE `.gui-liquid-glass` (the composer tray), so they
+ * are not panes of their own: a backdrop-filter on a child of an opaque box
+ * samples that box's fill and bends nothing — it costs a displacement map
+ * per frame for a no-op. KiroCrew draws the same way: one `<Glass>` dock
+ * holds the composer, and its chips sit on that pane as a fill.
+ *
+ * So the material here is exactly two things — a translucent fill over the
+ * tray's glass, and the two-edge rim (`--glass-edge-hi/lo`) that makes the
+ * control readable against it. Fill, frost, bands and refraction belong to
+ * the tray's `.gui-liquid-glass`; hover/press below are interaction only.
  *
  * Members: approval + design-style selects, the round icon buttons
  * (attach/voice/retry), the focus/enhance pills, the session mode toggles,
- * the model/thinking capsule, the welcome suggestion chips, the welcome
- * send CTA, the in-input token
+ * the model/thinking capsule, the welcome send CTA, the in-input token
  * pills (`gui-ta-hl-*` — hover/active stay OFF for them: the highlight
  * overlay is pointer-events none, those states can never fire), and the
- * status-dock chips (mode/goal/todo/swarm/queue — 2026-09-29 批次 C1:
- * 材质一元化,accent 只承载状态,专属信号保持为内容元素), and the §5w
- * composer stats row (a plain reading, deliberately outside this family),
- * and the context ring button (its donut sits on a glass disc like every
- * other round footer control).
+ * status-dock chips (mode/goal/todo/swarm/queue). The welcome suggestion
+ * chips are NOT here: they sit on the page below the tray, so they wear the
+ * shared pane itself (`gui-liquid-glass`, gui-chat.css).
  * Layout (padding, height, font) stays with each member's own class —
  * only the MATERIAL lives here.
  *
@@ -3639,13 +3635,10 @@ textarea.gui-input,
 .gui-queue-chip,
 .gui-stats-pill,
 .gui-model-capsule,
-.gui-suggest-chip,
 .gui-send-btn {
 	position: relative;
 	border: 0;
 	background: var(--glass-bg);
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
@@ -3673,7 +3666,7 @@ textarea.gui-input,
 	cursor: pointer;
 }
 
-/* Sheen wash: the diagonal "water" pass, clipped to the capsule. Sits
+/* Sheen wash: the diagonal "water" pass, clipped to the control. Sits
  * under the content via z-index so labels stay crisp. */
 .gui-approval-btn::before,
 .gui-style-select-btn::before,
@@ -3686,7 +3679,6 @@ textarea.gui-input,
 .gui-queue-chip::before,
 .gui-stats-pill::before,
 .gui-model-capsule::before,
-.gui-suggest-chip::before,
 .gui-send-btn::before {
 	content: "";
 	position: absolute;
@@ -3708,7 +3700,6 @@ textarea.gui-input,
 .gui-queue-chip > *,
 .gui-stats-pill > *,
 .gui-model-capsule > *,
-.gui-suggest-chip > *,
 .gui-send-btn > * > * > * > * > * {
 	position: relative;
 	z-index: 1;
@@ -3732,7 +3723,6 @@ textarea.gui-input,
 .gui-queue-chip:hover,
 .gui-queue-chip--open,
 .gui-stats-pill:hover,
-.gui-suggest-chip:hover,
 .gui-send-btn:hover:not(:disabled) {
 	color: var(--color-text);
 	background-color: var(--glass-bg-strong);
@@ -3752,7 +3742,6 @@ textarea.gui-input,
 .gui-swarm-chip:active,
 .gui-queue-chip:active,
 .gui-stats-pill:active,
-.gui-suggest-chip:active,
 .gui-send-btn:active {
 	transform: scale(0.97);
 }

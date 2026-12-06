@@ -517,7 +517,7 @@ export function ComposerFrame({
 	const petNode = pet ? <ComposerPet>{pet}</ComposerPet> : null;
 	const frame = (
 		<SpotlightCard
-			className={`${className} gui-composer-frame gui-liquid-glass gui-composer-spotlight`}
+			className={`${className} gui-composer-frame gui-composer-spotlight`}
 			restingOpacity={0}
 			data-enhancing={enhancing || undefined}
 			data-chat-input={chatInput ? "true" : undefined}
@@ -603,7 +603,12 @@ export function ComposerFrame({
 	);
 	const shell = (
 		<div
-			className="gui-composer-shell"
+			// The OUTER tray is the floating glass pane: it is the surface that
+			// floats over the page, so its warp samples the welcome art and the
+			// transcript behind it. The inner card is an opaque concentric
+			// hairline — a child of an opaque box cannot refract, so the
+			// material must live here, not one level down.
+			className="gui-composer-shell gui-liquid-glass"
 			data-snow={seasonalActive ? "true" : undefined}
 			data-season={seasonalActive ? activeSeason : undefined}
 			data-has-header={shellHeader ? "true" : undefined}

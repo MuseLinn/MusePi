@@ -98,12 +98,15 @@ export default {
 			shell: {
 				radius: "16px",
 				padding: "4px",
-				borderWidth: "1px",
+				// The tray is the glass pane: its edge is the material's inset
+				// shadows, never a CSS border (a border here double-draws it).
+				borderWidth: "0px",
 			},
 			frame: {
 				radius: "12px",
-				borderWidth: "1px",
-				overflow: "visible",
+				borderWidth: "0px",
+				// SpotlightCard clips its own glow to the card's radius.
+				overflow: "hidden",
 			},
 			snow: {
 				canvasWidth: { min: 1 },
@@ -132,16 +135,16 @@ export default {
 						heroActive={false}
 						shellHeader={
 							<div className="gui-project-row flex w-full min-w-0 items-center gap-1.5">
-								<button type="button" className="gui-project-chip gui-liquid-glass">
+								<button type="button" className="gui-project-chip">
 									MusePi
 								</button>
-								<button type="button" className="gui-project-chip gui-liquid-glass">
+								<button type="button" className="gui-project-chip">
 									工作模式
 								</button>
-								<button type="button" className="gui-project-chip gui-liquid-glass">
+								<button type="button" className="gui-project-chip">
 									main
 								</button>
-								<button type="button" className="gui-memory-chip gui-liquid-glass">
+								<button type="button" className="gui-memory-chip">
 									选择记忆模式
 								</button>
 							</div>
@@ -181,29 +184,42 @@ export default {
 			const shellRect = shell.getBoundingClientRect();
 			const headRect = head.getBoundingClientRect();
 			const frameRect = frame.getBoundingClientRect();
+			const frost = shell.querySelector(".gui-liquid-glass-frost");
+			const warp = shell.querySelector(".gui-liquid-glass-warp");
 			return {
 				elements: {
 					shell: {
 						box: { w: Math.round(shellRect.width), h: Math.round(shellRect.height) },
 						radius: getComputedStyle(shell).borderRadius,
+						// The tray floats over the page, so IT is the pane: without
+						// the material the composer is a flat box again.
+						isPane: shell.classList.contains("gui-liquid-glass"),
+						frost: frost ? getComputedStyle(frost).backdropFilter : "none",
+						warpOverflow: warp ? getComputedStyle(warp).overflow : "none",
 					},
 					head: {
 						box: { w: Math.round(headRect.width), h: Math.round(headRect.height) },
 						insideShell: headRect.top >= shellRect.top && headRect.bottom <= frameRect.top + 1,
 						chipCount: chips.length,
 						sameRow: chips.every(c => Math.abs(c.getBoundingClientRect().top - chips[0].getBoundingClientRect().top) <= 1),
+						// Fills on the tray, never panes: a nested backdrop-filter would
+						// sample the tray's own fill and bend nothing.
+						paneChips: chips.filter(c => c.classList.contains("gui-liquid-glass")).length,
+						chipFrosts: chips.reduce((n, c) => n + c.querySelectorAll(".gui-liquid-glass-frost").length, 0),
 					},
 					frame: {
 						box: { w: Math.round(frameRect.width), h: Math.round(frameRect.height) },
 						radius: getComputedStyle(frame).borderRadius,
+						isPane: frame.classList.contains("gui-liquid-glass"),
+						warpCount: frame.querySelectorAll(".gui-liquid-glass-warp").length,
 					},
 				},
 			};
 		},
 		expect: {
-			shell: { radius: "16px" },
-			head: { insideShell: true, chipCount: 4, sameRow: true },
-			frame: { radius: "12px" },
+			shell: { radius: "16px", isPane: true, warpOverflow: "hidden" },
+			head: { insideShell: true, chipCount: 4, sameRow: true, paneChips: 0, chipFrosts: 0 },
+			frame: { radius: "12px", isPane: false, warpCount: 0 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

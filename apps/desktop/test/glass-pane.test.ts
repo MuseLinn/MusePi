@@ -43,7 +43,9 @@ const CASCADE = [
 
 const MARKUP = `
 	<div id="pane" class="gui-liquid-glass"></div>
-	<div id="frame" class="gui-composer-frame gui-liquid-glass"></div>
+	<div id="tray" class="gui-composer-shell gui-liquid-glass">
+		<div id="frame" class="gui-composer-frame"></div>
+	</div>
 	<div id="probe"></div>`;
 
 type PaneRead = {
@@ -126,28 +128,38 @@ afterAll(async () => {
 });
 
 describe("floating-glass pane", () => {
-	test("keeps the composer tint-free without removing its glass layers", async () => {
+	test("puts the material on the tray and leaves the inner card a hairline", async () => {
 		const composer = await page.evaluate(() => {
+			// The tray is the surface that floats over the page, so IT carries the
+			// material. The inner card is a child of the tray: a backdrop-filter
+			// there would sample the tray's own flat fill and bend nothing, so the
+			// material must not be repeated one level down. The blur also rides a
+			// REAL child (`.gui-liquid-glass-frost`) inside a clipping warp layer,
+			// not a pseudo-element.
+			const tray = document.getElementById("tray")!;
 			const frame = document.getElementById("frame")!;
-			// The blur rides a REAL child (`.gui-liquid-glass-frost`) inside a
-			// clipping warp layer, not a pseudo-element: the box that carries the
-			// blur has to be larger than the pane, and only an ancestor's
-			// `overflow: hidden` clips that back to the pane's corners.
-			const frost = frame.querySelector<HTMLElement>(".gui-liquid-glass-frost");
-			const warp = frame.querySelector<HTMLElement>(".gui-liquid-glass-warp");
+			const frost = tray.querySelector<HTMLElement>(".gui-liquid-glass-frost");
+			const warp = tray.querySelector<HTMLElement>(".gui-liquid-glass-warp");
 			return {
-				fill: getComputedStyle(frame).backgroundColor,
-				frost: frost ? getComputedStyle(frost).backdropFilter : "none",
+				trayFill: getComputedStyle(tray).backgroundColor,
+				trayFrost: frost ? getComputedStyle(frost).backdropFilter : "none",
 				warpOverflow: warp ? getComputedStyle(warp).overflow : "none",
-				edge: getComputedStyle(frame, "::after").boxShadow,
+				trayEdge: getComputedStyle(tray, "::after").boxShadow,
+				frameWarpCount: frame.querySelectorAll(".gui-liquid-glass-warp").length,
+				frameEdge: getComputedStyle(frame, "::after").content,
+				frameRadius: getComputedStyle(frame).borderTopLeftRadius,
 			};
 		});
-		expect(composer.fill).toBe("rgba(0, 0, 0, 0)");
-		expect(composer.frost).toContain("blur");
+		expect(composer.trayFill).not.toBe("rgba(0, 0, 0, 0)");
+		expect(composer.trayFrost).toContain("blur");
 		expect(composer.warpOverflow).toBe("hidden");
 		// The lit edges are inset shadows so they curve through the corners; a
 		// rectangular gradient was cut off at the arc.
-		expect(composer.edge).toContain("inset");
+		expect(composer.trayEdge).toContain("inset");
+		// The inner card is concentric, not a second pane.
+		expect(composer.frameWarpCount).toBe(0);
+		expect(composer.frameEdge).toBe("none");
+		expect(composer.frameRadius).toBe("12px");
 	});
 
 	test("paints the tint once", async () => {

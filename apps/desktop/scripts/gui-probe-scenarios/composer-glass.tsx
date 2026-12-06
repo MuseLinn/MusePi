@@ -33,18 +33,22 @@ const shell = (width = 820): ReactNode => (
 	>
 		<div style={STRIPES} />
 		<div className="gui-composer" style={{ width, margin: "80px auto 0" }}>
-			<div
-				className="gui-composer-frame gui-liquid-glass"
-				data-chat-input="true"
-				data-composer-input=""
-				style={{ height: 140 }}
-			>
-				<textarea readOnly placeholder="描述你想完成的任务..." style={{ resize: "none" }} />
-				<div className="gui-composer-row">
-					<div className="gui-composer-left">
-						<span className="gui-composer-ico" aria-hidden="true" />
+			{/* The tray is the pane (it is what floats over the stripes), and the
+			 * inner card is a concentric hairline — exactly the app's structure. */}
+			<div className="gui-composer-shell gui-liquid-glass">
+				<div
+					className="gui-composer-frame"
+					data-chat-input="true"
+					data-composer-input=""
+					style={{ height: 140 }}
+				>
+					<textarea readOnly placeholder="描述你想完成的任务..." style={{ resize: "none" }} />
+					<div className="gui-composer-row">
+						<div className="gui-composer-left">
+							<span className="gui-composer-ico" aria-hidden="true" />
+						</div>
+						<div className="gui-composer-right" />
 					</div>
-					<div className="gui-composer-right" />
 				</div>
 			</div>
 		</div>
@@ -72,21 +76,21 @@ function paneFacts(pane: HTMLElement) {
 }
 
 const scenario = (scale: number, width = 820) => ({
-	capture: ".gui-composer-frame",
+	capture: ".gui-composer-shell",
 	async render(root: HTMLElement) {
 		ensureLiquidGlass();
 		await mount(shell(width), root);
 		// Let the observer attach the pane's filter, then switch the bend off for
 		// the control run. The shipped scale is the band's, per pane.
 		await new Promise(resolve => setTimeout(resolve, 120));
-		const pane = root.querySelector<HTMLElement>(".gui-composer-frame");
+		const pane = root.querySelector<HTMLElement>(".gui-composer-shell");
 		if (!pane || scale !== 0) return;
 		const reference = getComputedStyle(pane).getPropertyValue("--gui-liquid-glass-filter").trim();
 		const filter = document.getElementById(reference.replace(/^url\(#?|\)$/g, ""));
 		filter?.querySelector("feDisplacementMap")?.setAttribute("scale", "0");
 	},
 	async measure(body: ParentNode) {
-		const pane = body.querySelector<HTMLElement>(".gui-composer-frame");
+		const pane = body.querySelector<HTMLElement>(".gui-composer-shell");
 		if (!pane) throw new Error("composer frame missing");
 		const rect = pane.getBoundingClientRect();
 		const rim = getComputedStyle(pane, "::after");
@@ -119,11 +123,13 @@ const EXPECT = {
 	result: {
 		hasFilter: true,
 		filterRegion: "0,0,100%,100%",
+		// Derived from the pane's own box: the tray is the inner card plus the 4px
+		// bezel on each side, so these move with that geometry rather than a pin.
 		mapWidth: "884",
-		mapHeight: "236",
+		mapHeight: "244",
 		mapAspect: "none",
 		mapHref: "data-url",
-		scale: "22.68",
+		scale: "23.4",
 		rimInset: "0px",
 		rimBackgroundNone: true,
 		rimShadowCount: 10,

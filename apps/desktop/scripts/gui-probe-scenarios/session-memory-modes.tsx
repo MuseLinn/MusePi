@@ -121,9 +121,13 @@ const scenarios = {
 				sameRow: chipReadings.every(chip => chip?.box.top === chipReadings[0]?.box.top),
 				leftAligned: ["normal", "flex-start"].includes(getComputedStyle(body.querySelector(".gui-project-row")!).justifyContent),
 				sharedMaterial: new Set(chipReadings.map(chip => chip?.background)).size === 1,
+				// These chips sit ON the tray's pane, so none of them is a pane; a
+				// nested one would put a displacement map on an opaque child.
 				liquidChipCount: chips.filter(chip => chip.classList.contains("gui-liquid-glass")).length,
+				frostCount: chips.reduce((n, chip) => n + chip.querySelectorAll(".gui-liquid-glass-frost").length, 0),
 			};
 			const frame = body.querySelector(".gui-composer-frame")!;
+			const tray = body.querySelector(".gui-composer-shell")!;
 			const beam = body.querySelector(".gui-border-beam")!;
 			const glow = body.querySelector(".gui-spotlight-glow")!;
 			return {
@@ -133,8 +137,13 @@ const scenarios = {
 					layers: {
 						text: "",
 						box: { w: 0, h: 0, top: 0, left: 0 },
+						// The tray floats over the page, so the material and the
+						// spotlight both belong to IT; the inner card is a hairline.
+						trayIsPane: tray.classList.contains("gui-liquid-glass"),
+						trayFrost: getComputedStyle(tray.querySelector(".gui-liquid-glass-frost") ?? tray).backdropFilter,
+						frameIsPane: frame.classList.contains("gui-liquid-glass"),
 						frameTint: getComputedStyle(frame).backgroundColor,
-						frameWarp: getComputedStyle(frame, "::before").backdropFilter,
+						frameWarpCount: frame.querySelectorAll(".gui-liquid-glass-warp").length,
 						frameEdge: getComputedStyle(frame, "::after").backgroundImage,
 						beamEdge: getComputedStyle(beam, "::after").backgroundImage,
 						spotlight: getComputedStyle(glow).backgroundImage,
@@ -150,9 +159,16 @@ const scenarios = {
 				sameRow: true,
 				leftAligned: true,
 				sharedMaterial: true,
-				liquidChipCount: 5,
+				liquidChipCount: 0,
+				frostCount: 0,
 			},
-			layers: { frameTint: "rgba(0, 0, 0, 0)", spotlightOpacity: "0" },
+			layers: {
+				trayIsPane: true,
+				frameIsPane: false,
+				frameTint: "rgba(0, 0, 0, 0)",
+				frameWarpCount: 0,
+				spotlightOpacity: "0",
+			},
 		},
 	},
 } satisfies Record<string, GuiScenario>;

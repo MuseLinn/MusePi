@@ -1988,8 +1988,8 @@ export function HeroComposer({
 							const r = resolveSuggestion(s);
 							const extra = i >= SUGGESTIONS_COLLAPSED_COUNT;
 							const chipCls = extra
-								? `gui-suggest-chip${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`
-								: "gui-suggest-chip";
+								? `gui-suggest-chip gui-liquid-glass${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`
+								: "gui-suggest-chip gui-liquid-glass";
 							return (
 								<button
 									key={`${i}-${r.label}`}
@@ -2013,7 +2013,7 @@ export function HeroComposer({
 						{showMore && (
 							<button
 								type="button"
-								className={`gui-suggest-chip gui-suggest-chip--manage${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`}
+								className={`gui-suggest-chip gui-liquid-glass gui-suggest-chip--manage${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`}
 								style={{ animationDelay: "60ms" }}
 								onClick={() =>
 									window.dispatchEvent(
@@ -2026,7 +2026,7 @@ export function HeroComposer({
 						)}
 						<button
 							type="button"
-							className="gui-suggest-chip gui-suggest-chip--more"
+							className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--more"
 							title={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
 							aria-label={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
 							onClick={showMore ? collapseSuggestions : expandSuggestions}

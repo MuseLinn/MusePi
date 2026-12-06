@@ -355,7 +355,7 @@ win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图�
 
 ## 5k. Composer footer 胶囊（审批模式与设计风格）
 
-- **footer 胶囊统一为液态玻璃**(`gui-composer.css`):审批模式胶囊与设计风格胶囊共用**同一套配方**——`--glass-bg` 填充叠在 composer 框的磨砂面上、`blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate))`,以及高光边(`--glass-edge-hi` / `--glass-edge-lo`)与 `::before` 上的对角 `--glass-sheen` 水光,按下走 `--spring-liquid`。**这圈边是 inset box-shadow,不是 border**——999px 圆角上真画 1px border 就会渲染出一圈可见环。armed(`--write` / `--yolo` / `--set`)状态保持同一玻璃面,只让**颜色**承载状态,切换模式不会改变胶囊的材质。底排右侧控件统一为 26px 高——审批胶囊、麦克风、发送与模型胶囊——动作控件落在同一条基线。
+- **footer 控件是输入框托盘上的填充**(`gui-composer.css`):审批、设计风格、圆图标、模型胶囊与发送控件共用**同一套配方**——托盘自身的玻璃上叠 `--glass-bg`,高光边(`--glass-edge-hi` / `--glass-edge-lo`)作 inset box-shadow,`::before` 上对角 `--glass-sheen`,按下走 `--spring-liquid`。它们**不带** `backdrop-filter`:挂在 opaque 托盘里的子元素只能采样托盘自己的填充,弯不到任何东西。**这圈边不是 border**——999px 圆角上真画 1px border 就会渲染出一圈可见环。armed 状态保持同一玻璃面,只让**颜色**承载状态;底排右侧统一 26px 高。欢迎页的建议 chip 落在托盘下方,所以它们本身就是 pane。
 - **一个 class 只有一个归属:`.gui-approval` 属于审批卡片,不属于 footer 胶囊。** 这个 class 同时被审批**卡片**(`ApprovalCard.tsx`,它画 `--color-warning-soft` 是正当的)和 footer 胶囊(`approval-mode-button.tsx`)使用,改这个共享类就会给无边框胶囊底下画出一整个警告色胶囊。所以 footer 胶囊带 `--pill` 修饰类清掉 padding/radius/background(`padding: 0; border-radius: 0; background: transparent`),而不是把共享类改透明。**改共享 class 前先 grep 全部使用点。**
 
 **伙伴。** 桌宠——眼动、头像预设、主题跟随色板、尺寸、装饰、配饰、两个窗口、气泡与快捷胶囊——由 [`docs/gui-companion-spec.md`](gui-companion-spec.md) 拥有。

@@ -40,7 +40,7 @@ English | [中文](gui-components.zh-CN.md)
 
 ## Glass pane (`gui-liquid-glass`)
 
-The floating pane is one primitive. `packages/client-core/src/styles/liquid-glass.css` paints it, `tokens.css` owns the values, and a host opts in with `class="gui-liquid-glass"` plus its radius and layout. It declares **no** `background`, `border`, `box-shadow`, blur or glow layer of its own; a component that restates the material is a defect, and a third copy means the primitive was bypassed.
+The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` owns the values, and a host opts in with `class="gui-liquid-glass"` plus its radius and layout — no `background`, `border`, `box-shadow`, blur or glow layer of its own. A component that restates the material is a defect; a third copy means the primitive was bypassed.
 
 | Layer | Token | Dark | Light |
 | --- | --- | --- | --- |
@@ -51,13 +51,14 @@ The floating pane is one primitive. `packages/client-core/src/styles/liquid-glas
 | Lift | `--glass-pane-shadow` | 18px, 30% | 18px, 6% |
 | Spill length | `--glass-pane-spill` | radius × 1.5 (default 18px) | same |
 
-- **Anatomy.** A real warp/frost child carries blur and displacement; `::after` paints the spill (2px plateau + flare), lit bands, side lines and outer hairlines. Every edge tapers through the arcs; nothing runs around the corners.
-- **States.** Focus changes nothing. An interactive or hue-tinted pane swaps `--glass-pane-tint` (hue variants also `--glass-pane-band`) on the host. A thicker surface overrides only the tint — the recap row sets 84% to stay readable over moving text.
-- **Thickness.** Tint alpha and blur move together; never raise one alone. There is no public step ladder yet — add one to the token family before a call site picks a number.
-- **Fallbacks.** The tint, edges and lift paint without `backdrop-filter`, so the pane stays delimited; win32/linux take the blur from the window material. Reduced transparency keeps the solid surface and edges.
-- **Consumers.** Desktop composers, capsules, previews and recap; Android/PWA tabs. HarmonyOS tabs stay native. Capability toolbars zero the fill, shadow and `::after`.
-- **Contract.** `glass-pane.test.ts` covers desktop; `mobile-liquid-glass.test.ts` covers mobile imports and reduced transparency; client-core's `liquid-glass.test.tsx` covers mounting. The mobile scenario measures both schemes in Chromium.
-- **Decision record.** `docs/adr/0005-floating-glass-pane.md` holds rationale and rejected alternatives; this section states the contract.
+- **Anatomy.** A real warp/frost child carries the blur and the displacement; `::after` paints the spill, lit bands, side lines and outer hairlines, all tapering through the arcs so nothing closes into a ring.
+- **States are tint swaps.** An interactive or hue-tinted pane mixes into `--glass-pane-tint` (hue variants also `--glass-pane-band`); the `-plain` values exist because a property cannot read itself. Focus changes nothing.
+- **One pane per stack.** A child of an opaque box bends only that box's fill, so the material belongs on the surface that floats over the page — the composer TRAY, not its inner card. Controls inside it take a fill and the two-edge rim.
+- **Thickness.** Tint alpha and blur move together; there is no public step ladder yet.
+- **Fallbacks.** Tint, edges and lift paint without `backdrop-filter`; win32/linux take the blur from the window material, and reduced transparency keeps a solid surface.
+- **Consumers.** The composer tray, welcome suggestion chips, the top bar's capsules and Android/PWA tabs. Capability toolbars zero the fill and `::after`.
+- **Contract.** `glass-pane.test.ts` reads the desktop cascade, `mobile-liquid-glass.test.ts` the mobile entry, and client-core's `liquid-glass.test.tsx` the direct mount.
+- **Decision record.** `docs/adr/0005-floating-glass-pane.md` holds the rationale and rejected alternatives.
 
 ## UI capability packages
 

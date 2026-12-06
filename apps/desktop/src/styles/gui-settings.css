@@ -576,9 +576,9 @@
 	align-items: center;
 	height: 26px;
 	border-radius: 999px;
-	/* Material (liquid-glass fill/blur/rim) comes from the shared footer-pill
-	 * recipe in gui-composer.css — this file loads AFTER it, so any
-	 * background declared here would override the group. Layout only. */
+	/* Fill and rim come from the footer-control family in gui-composer.css;
+	 * this file loads AFTER it, so any background declared here would
+	 * override the group. Layout only. */
 	/* Shrinks before the composer row wraps: a cramped frame truncates the
 	 * model label and its level readout instead of pushing the action group
 	 * onto a second line. */
@@ -3969,10 +3969,9 @@
 }
 
 /* Pending-message queue chip (TUI /queue parity): shown while the agent
- * works and messages are queued behind the current turn. Material (glass
- * fill + rim + sheen + hover lift) comes from the footer-pill family in
- * gui-composer.css — 批次 C1: this file only carries the accent state
- * colour and its tinted wash. */
+ * works and messages are queued behind the current turn. Fill and rim come
+ * from the footer-control family in gui-composer.css — this file only
+ * carries the accent state colour and its tinted wash. */
 .gui-queue-chip {
 	display: inline-flex;
 	align-items: center;
