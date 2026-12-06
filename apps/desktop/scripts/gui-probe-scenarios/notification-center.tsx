@@ -235,6 +235,63 @@ const scenarios = {
 			alignment: { delta: 0 },
 		},
 	},
+	"notifications-deck-without-bell": {
+		// Settings owns the chat column and keeps the header mounted with
+		// `display: none`, so the bell measures 0x0 there. Its published anchor
+		// used to become the WHOLE viewport (right: 960px at 960 wide) and the
+		// deck parked at `left: -379` — a card raised from Settings showed
+		// nothing at all. The deck must stay inside the viewport while the bell
+		// is unmeasurable, and come back to the bell's own edge afterwards.
+		capture: "body",
+		async render(root: HTMLElement) {
+			clearNotificationHistory();
+			await mount(
+				<div className="gui-chat-col" style={{ width: 900, height: 320 }}>
+					<header className="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4" id="probe-header">
+						<div className="gui-header-title">MusePi</div>
+						<div className="ml-auto flex shrink-0 items-center gap-1">
+							<NotificationCenter />
+						</div>
+					</header>
+					<div className="gui-toast-deck">
+						<ActionToastStack />
+					</div>
+				</div>,
+				root,
+			);
+			await sleep(200);
+			const alignedRight = document.querySelector<HTMLElement>(".gui-action-toast")?.getBoundingClientRect().right;
+			// The settings shell hides the whole chat column while it owns the
+			// surface; ResizeObserver then reports a 0x0 box for the bell.
+			(root.querySelector("#probe-header") as HTMLElement).style.display = "none";
+			await sleep(160);
+			pushActionToast({ kind: "info", title: "Test notification", message: "Notifications are working" });
+			await sleep(140);
+			const hiddenRight = document.querySelector<HTMLElement>(".gui-action-toast")?.getBoundingClientRect().right;
+			document.getElementById("root")!.dataset.probeJson = JSON.stringify({ alignedRight, hiddenRight });
+		},
+		async measure(body: ParentNode) {
+			const card = body.querySelector<HTMLElement>(".gui-action-toast");
+			const box = card?.getBoundingClientRect();
+			const probe = JSON.parse(document.getElementById("root")!.dataset.probeJson ?? "{}");
+			return {
+				elements: {
+					card: card ? { box: { w: Math.round(box!.width), left: Math.round(box!.left), h: Math.round(box!.height) } } : null,
+				},
+				rows: body.querySelectorAll(".gui-action-toast").length,
+				hiddenRight: typeof probe.hiddenRight === "number" ? Math.round(probe.hiddenRight) : null,
+				viewport: window.innerWidth,
+			};
+		},
+		expect: {
+			// One card exists and it is on screen: an off-screen deck renders 0
+			// rows here only if the card unmounts, so the box is the evidence.
+			card: { "box.left": { min: 0 }, "box.h": { min: 40 }, "box.w": { min: 300 } },
+			rows: 1,
+			// Its right edge stays at the window's right, not past it.
+			hiddenRight: { min: 300, max: 960 },
+		},
+	},
 	"notifications-stack-collapsed": {
 		capture: "body",
 		async render(root: HTMLElement) {

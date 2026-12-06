@@ -1,5 +1,12 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import type { SoundName } from "cuelume";
+import {
+	Bell as BellIconData,
+	CircleCheck as CircleCheckIconData,
+	LoaderCircle as LoaderCircleIconData,
+	TriangleAlert as TriangleAlertIconData,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { GuiSelect } from "../../components/GuiSelect";
@@ -242,6 +249,8 @@ export default function NotificationsSettingsPage({ rpc }: SlotComponentProps): 
 		return () => window.clearInterval(id);
 	}, [quiet]);
 	const [testResult, setTestResult] = useState<{ ok: boolean; reason?: string } | null>(null);
+	/** The latest test is in flight: the button's glyph spins until it lands. */
+	const [testing, setTesting] = useState(false);
 	// Idle recap (daemon recap.enabled / recap.idleSeconds — TUI parity).
 	// Daemon-side settings (config.yml), unlike the renderer-local prefs
 	// above; null = still loading.
@@ -353,36 +362,66 @@ export default function NotificationsSettingsPage({ rpc }: SlotComponentProps): 
 						<div>
 							<div className="gui-settings-row-label">{t("settings.sendTestNotification")}</div>
 							<div className="gui-settings-row-desc">{t("settings.sendTestNotificationDescription")}</div>
+							{/* The outcome reports in the LABEL column, never beside the
+							 * control: a sibling paragraph widened the row and shoved the
+							 * button ~70px left the moment it appeared. This column is the
+							 * row's `flex: 1` block, so it absorbs the line without moving
+							 * the button. Success is already self-evident on screen (the
+							 * card lands, the glyph turns into a check), so only a failure
+							 * — the one outcome the reader cannot infer — spends words. */}
+							{testResult && !testResult.ok && (
+								<p className="gui-settings-row-desc gui-settings-row-desc--warn" role="alert">
+									{testResult.reason ?? t("settings.deliveryFailed")}
+								</p>
+							)}
+							<span className="sr-only" role="status">
+								{testResult
+									? testResult.ok
+										? t("settings.notificationSent")
+										: t("settings.deliveryFailed")
+									: ""}
+							</span>
 						</div>
+						{/* The button does not change size or label; the glyph inside it
+						 * morphs through the delivery states (morphicons), which is the
+						 * feedback — the notification itself is what says "sent". */}
 						<button
 							type="button"
 							className="gui-btn"
+							disabled={testing}
+							aria-busy={testing}
 							onClick={async () => {
+								setTesting(true);
 								setTestResult(null);
-								const result = await sendTestNotification();
-								setTestResult(result);
-								if (result.ok && !notifySound) {
-									const cue = soundFor("complete");
-									if (cue !== "none") previewSound(cue);
+								try {
+									const result = await sendTestNotification();
+									setTestResult(result);
+									if (result.ok && !notifySound) {
+										const cue = soundFor("complete");
+										if (cue !== "none") previewSound(cue);
+									}
+								} finally {
+									setTesting(false);
 								}
 							}}
 						>
-							<Icon name="notification-3" className="h-3.5 w-3.5" />
+							<MorphIcon
+								icon={
+									testing
+										? LoaderCircleIconData
+										: testResult && !testResult.ok
+											? TriangleAlertIconData
+											: testResult
+												? CircleCheckIconData
+												: BellIconData
+								}
+								size={14}
+								spring="snappy"
+								reducedMotion="user"
+								className={testing ? "gui-spin" : undefined}
+							/>
 							{t("settings.sendTestNotification")}
 						</button>
-						{testResult && (
-							<p
-								className={
-									testResult.ok
-										? "text-[13px] text-[var(--color-ok)]"
-										: "text-[13px] text-[var(--color-error)]"
-								}
-							>
-								{testResult.ok
-									? t("settings.notificationSent")
-									: (testResult.reason ?? t("settings.deliveryFailed"))}
-							</p>
-						)}
 					</div>
 				</Reveal>
 			</div>

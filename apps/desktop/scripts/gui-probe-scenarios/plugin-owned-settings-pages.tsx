@@ -12,8 +12,10 @@
  */
 import { t } from "@musepi/client-core";
 import AgentPresetPage from "../../src/plugins/ui-agent-preset/page";
+import NotificationsSettingsPage from "../../src/plugins/ui-account-notifications/page";
 import SubagentsSettingsPage from "../../src/plugins/ui-settings-subagent/page";
-import { type GuiScenario, measure, mount } from "../gui-probe-helpers";
+import { act } from "react";
+import { type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /** Daemon stand-in carrying enough schema to render these pages' bodies: both
  *  render `SchemaTabSection`, which reads `settings.schema` then `settings.get`,
@@ -86,4 +88,73 @@ export default {
 			title: { display: "block", "box.h": { min: 16, max: 48 }, "box.w": { min: 200 } },
 		},
 	},
+	"notifications-test-button": {
+		// Pressing 发送测试通知 used to append a result paragraph beside the
+		// control, so the row widened and the button slid ~70px left the moment
+		// the answer arrived (`left` 706 → 635 at 900px). The outcome is the
+		// button's own glyph morphing plus the card that lands; nothing beside it
+		// may move. The button is measured across the press, not just after it.
+		async render(root) {
+			localStorage.setItem("musepi-gui-notify", "1");
+			localStorage.setItem("musepi-gui-notify-toast", "1");
+			await mount(<NotificationsSettingsPage rpc={stubRpc()} />, root);
+			await sleep(120);
+			const button = testButton(root);
+			const before = button?.getBoundingClientRect();
+			await clickButton(button);
+			await sleep(420);
+			const after = button?.getBoundingClientRect();
+			document.getElementById("root")!.dataset.probeJson = JSON.stringify({
+				before: before ? { left: Math.round(before.left), width: Math.round(before.width) } : null,
+				after: after ? { left: Math.round(after.left), width: Math.round(after.width) } : null,
+			});
+		},
+		async measure(body) {
+			const probe = JSON.parse(document.getElementById("root")!.dataset.probeJson ?? "{}");
+			const button = testButton(body);
+			const row = button?.closest(".gui-settings-row");
+			return {
+				elements: {
+					button: button
+						? {
+								box: {
+									w: Math.round(button.getBoundingClientRect().width),
+									left: Math.round(button.getBoundingClientRect().left),
+								},
+							}
+						: null,
+				},
+				movedBy: probe.before && probe.after ? probe.after.left - probe.before.left : null,
+				widthDelta: probe.before && probe.after ? probe.after.width - probe.before.width : null,
+				// The row keeps its label column and the control — a third child is
+				// the result paragraph that used to push the button.
+				rowChildren: row ? row.children.length : null,
+				hasHeading: body.querySelector(".gui-settings-page-title") !== null,
+			};
+		},
+		expect: {
+			button: { "box.w": { min: 100 }, "box.left": { min: 400 } },
+			// Zero: the press reports inside the button and in its label column.
+			movedBy: 0,
+			widthDelta: 0,
+			rowChildren: 2,
+			hasHeading: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
+
+/** The test-notification control, found by its own visible label. */
+function testButton(root: ParentNode): HTMLButtonElement | null {
+	return (
+		Array.from(root.querySelectorAll<HTMLButtonElement>("button")).find(node =>
+			(node.textContent ?? "").includes("发送测试通知"),
+		) ?? null
+	);
+}
+
+async function clickButton(button: HTMLButtonElement | null): Promise<void> {
+	await act(async () => {
+		button?.click();
+		await sleep(40);
+	});
+}

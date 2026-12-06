@@ -108,6 +108,15 @@ function NotificationCenterBell(): ReactNode {
 		if (!trigger || typeof window === "undefined") return;
 		const publish = (): void => {
 			const rect = trigger.getBoundingClientRect();
+			// The settings shell owns the chat column and keeps the header mounted
+			// with `display: none`, so this box reads 0x0 there and the derived
+			// inset became the WHOLE viewport — the notice deck parked entirely
+			// off-screen (`left: -379` at 960px wide), which is why a test
+			// notification raised from Settings showed no in-app card. An
+			// unmeasurable bell says nothing new about where it sits, so keep the
+			// last real numbers: dropping them would snap the deck to its CSS
+			// fallback edge and back again on every settings round-trip.
+			if (rect.width <= 0 || rect.height <= 0) return;
 			const inset = Math.max(0, window.innerWidth - rect.right);
 			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
 			// The bell's centre, in viewport coordinates: a dismissing card flies
