@@ -247,7 +247,14 @@
 
 .tr-row--user .tr-body > .tr-md {
 	align-self: auto;
-	max-width: min(70%, 620px);
+	/* The CAP lives on `.tr-body` (`--message-w`, set by the desktop shell), which
+	 * is also what right-aligns the bubble. Capping the bubble again as a
+	 * PERCENTAGE of that body made the two sizes depend on each other: the body
+	 * shrink-wraps to its content (align-self: auto in a flex-end column), the
+	 * bubble's max-width resolves against that indefinite width, and the pair
+	 * collapsed to ~50px — a short message then wrapped one glyph per line.
+	 * 100% keeps the bubble inside the body's cap without re-deriving it. */
+	max-width: 100%;
 	padding: 9px 14px;
 	border-radius: var(--radius-2xl) var(--radius-2xl) var(--radius-sm) var(--radius-2xl);
 	background: color-mix(in oklab, var(--accent) 13%, var(--bg-raised));
@@ -5381,6 +5388,8 @@ a.tr-tool-search-title:hover {
 		grid-template-columns: minmax(0, 1fr) 28px;
 	}
 
+	.tr-row--user:has(> .tr-gutter:empty) .tr-body,
+	.tr-row--user:has(> .tr-gutter:empty) .tr-actions,
 	.tr-row--assistant:has(> .tr-gutter:empty) .tr-body,
 	.tr-row--assistant:has(> .tr-gutter:empty) .tr-actions,
 	/* A custom row's gutter is empty too (advisor notes and async-job cards
