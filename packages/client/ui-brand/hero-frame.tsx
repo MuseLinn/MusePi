@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { WelcomeBackdrop } from "../../lib/welcome-backdrop";
+import { WelcomeBackdrop } from "./welcome-backdrop";
 
 /**
  * `conversation.hero.frame` occupant (hoc seat): it paints the dot-matrix

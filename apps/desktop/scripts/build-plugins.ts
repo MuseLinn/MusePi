@@ -38,6 +38,8 @@ import {
 export interface BuildPluginsOptions {
 	/** The app's own plugin directories (`src/plugins/<name>/index.ts`). */
 	pluginsDir: string;
+	/** Workspace packages that declare themselves plugins via a `musepi` manifest. */
+	packagePluginsDir: string;
 	/** The host's bundled tree; may be absent in a fixture or a trimmed checkout. */
 	bundledDir: string;
 	/** Where the compiled artifacts and `manifest.json` are written. */
@@ -51,7 +53,11 @@ export interface BuildPluginsOptions {
  *  `host.tsx`), so the declaration is what this scan follows instead of a file
  *  naming convention — a convention silently misses surfaces, and a missed
  *  surface is compiled again on the daemon's first boot. */
-async function entrypoints(pluginsDir: string, bundledDir: string): Promise<string[]> {
+async function entrypoints(
+	pluginsDir: string,
+	bundledDir: string,
+	packagePluginsDir: string,
+): Promise<string[]> {
 	const found = new Set<string>();
 	const addDeclared = async (dir: string): Promise<void> => {
 		let text: string;
@@ -67,6 +73,23 @@ async function entrypoints(pluginsDir: string, bundledDir: string): Promise<stri
 	};
 	for (const dir of await readdir(pluginsDir, { withFileTypes: true })) {
 		if (dir.isDirectory()) await addDeclared(path.join(pluginsDir, dir.name));
+	}
+	// First-party plugins live in two places: the app's own `src/plugins/<name>`
+	// tree, and workspace packages under `packages/client/`. A package is a
+	// plugin when its manifest carries the `musepi` block — the same declaration
+	// the app's plugins use, which is what keeps one plugin's identity in one
+	// place regardless of where its source sits.
+	const packageDirs = await readdir(packagePluginsDir, { withFileTypes: true }).catch(() => []);
+	for (const dir of packageDirs) {
+		if (!dir.isDirectory()) continue;
+		const candidate = path.join(packagePluginsDir, dir.name);
+		let manifest: { musepi?: unknown };
+		try {
+			manifest = (await Bun.file(path.join(candidate, "package.json")).json()) as { musepi?: unknown };
+		} catch {
+			continue;
+		}
+		if (manifest.musepi) await addDeclared(candidate);
 	}
 	// The host's plugin tree groups packages by domain
 	// (`plugins/<domain>/<package>`), so a package is any directory holding a
@@ -104,11 +127,11 @@ async function declaredSlots(dir: string): Promise<DeclaredSlot[] | undefined> {
  *  component that fails to compile: one broken artifact must stop the pass, not
  *  ship a manifest that silently omits it. */
 export async function buildPlugins(options: BuildPluginsOptions): Promise<{ artifacts: number; manifestPath: string }> {
-	const { pluginsDir, bundledDir, outDir } = options;
+	const { pluginsDir, bundledDir, packagePluginsDir, outDir } = options;
 	await rm(outDir, { recursive: true, force: true });
 	await mkdir(outDir, { recursive: true });
 
-	const entries = await entrypoints(pluginsDir, bundledDir);
+	const entries = await entrypoints(pluginsDir, bundledDir, packagePluginsDir);
 	const entriesOut: Record<string, { file: string; css?: string; mtimeMs: number; size: number }> = {};
 	// Slot declarations per plugin entry module, keyed the same way as `entries`.
 	const declarations: Record<string, ManifestDeclaration[]> = {};
@@ -190,6 +213,7 @@ if (import.meta.main) {
 	try {
 		const { artifacts, manifestPath } = await buildPlugins({
 			pluginsDir: path.join(pkgDir, "src", "plugins"),
+			packagePluginsDir: path.join(repoRoot, "packages", "client"),
 			bundledDir: path.join(repoRoot, "packages", "coding-agent", "src", "plugins"),
 			outDir: path.join(pkgDir, "dist", "plugins"),
 		});

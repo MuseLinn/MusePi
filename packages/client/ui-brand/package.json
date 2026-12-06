@@ -1,0 +1,24 @@
+{
+	"name": "@musepi/client-ui-brand",
+	"version": "0.8.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Brand surfaces: the dot-matrix welcome backdrop, contributed into the hero frame seat.",
+	"type": "module",
+	"exports": {
+		".": "./index.ts",
+		"./welcome-backdrop": "./welcome-backdrop.tsx",
+		"./locale/*.json": "./locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-slots": "workspace:*"
+	},
+	"musepi": {
+		"icon": "◍",
+		"label": "MusePi Brand",
+		"description": "Brand surfaces: the dot-matrix welcome backdrop contributed into the hero frame seat.",
+		"extensions": ["./index.ts"]
+	}
+}

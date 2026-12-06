@@ -59,6 +59,7 @@
         "@milkdown/crepe": "7.21.3",
         "@milkdown/kit": "7.21.3",
         "@musepi/client-locale": "workspace:*",
+        "@musepi/client-ui-brand": "workspace:*",
         "@musepi/client-ui-charts": "workspace:*",
         "@musepi/client-ui-conversation": "workspace:*",
         "@musepi/client-ui-plugin-market": "workspace:*",
@@ -258,6 +259,14 @@
       "devDependencies": {
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.2.3",
+      },
+    },
+    "packages/client/ui-brand": {
+      "name": "@musepi/client-ui-brand",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-slots": "workspace:*",
       },
     },
     "packages/client/ui-charts": {
@@ -1758,6 +1767,8 @@
     "@musepi/client-locale": ["@musepi/client-locale@workspace:packages/client/locale"],
 
     "@musepi/client-markdown": ["@musepi/client-markdown@workspace:packages/client/markdown"],
+
+    "@musepi/client-ui-brand": ["@musepi/client-ui-brand@workspace:packages/client/ui-brand"],
 
     "@musepi/client-ui-charts": ["@musepi/client-ui-charts@workspace:packages/client/ui-charts"],
 

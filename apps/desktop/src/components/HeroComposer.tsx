@@ -43,7 +43,7 @@ import { clampThinkingChipLevel } from "../lib/thinking-chip";
 import { isUsageCommand } from "../lib/usage-command";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import type { SttSubmitTrigger } from "../lib/voice";
-import { WelcomeBackdrop } from "../lib/welcome-backdrop";
+import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import {
 	readWelcomeGreeting,
 	resolveWelcomeGreeting,
