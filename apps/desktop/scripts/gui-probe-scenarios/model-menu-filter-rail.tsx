@@ -154,6 +154,41 @@ function snapshot(body: ParentNode) {
 			const mask = style.maskImage !== "none" ? style.maskImage : style.webkitMaskImage;
 			return typeof mask === "string" && mask.length > 0 && mask !== "none";
 		})(),
+		// Every rounded layer in the menu, checked against its own parent: the
+		// spec's rule is child radius = parent radius − the inset of the child's
+		// edge box. Reported as the residual (0 = concentric, positive = the child
+		// is too round for its inset, negative = too square).
+		radiusLayers: (() => {
+			const menu = body.querySelector<HTMLElement>(".gui-model-menu");
+			const popup = menu?.closest<HTMLElement>(".gui-menu-popup");
+			if (!menu || !popup) return null;
+			const pairs: Array<[string, HTMLElement, HTMLElement]> = [];
+			const rail = menu.querySelector<HTMLElement>(".gui-model-rail");
+			const thumb = menu.querySelector<HTMLElement>(".gui-model-rail-thumb");
+			const item = menu.querySelector<HTMLElement>("[data-rail-active]") ?? menu.querySelector<HTMLElement>(".gui-model-rail-item");
+			const row = menu.querySelector<HTMLElement>(".gui-model-opt");
+			const think = menu.querySelector<HTMLElement>(".gui-model-menu-think");
+			const search = menu.querySelector<HTMLElement>(".gui-model-menu-search");
+			pairs.push(["popup", popup, popup.ownerDocument.body]);
+			if (rail) pairs.push(["rail", rail, menu]);
+			if (thumb) pairs.push(["thumb", thumb, rail ?? menu]);
+			if (item) pairs.push(["railItem", item, rail ?? menu]);
+			if (row) pairs.push(["row", row, menu.querySelector<HTMLElement>(".gui-model-list") ?? menu]);
+			if (think) pairs.push(["think", think, menu]);
+			if (search) pairs.push(["search", search, menu]);
+			const out: Record<string, string> = {};
+			for (const [name, child, parent] of pairs) {
+				const cr = Number.parseFloat(getComputedStyle(child).borderTopLeftRadius);
+				const pr = Number.parseFloat(getComputedStyle(parent).borderTopLeftRadius);
+				const cb = child.getBoundingClientRect();
+				const pb = parent.getBoundingClientRect();
+				// The child's edge box against the parent's OUTER edge, on the
+				// horizontal axis (the corner that carries the radius).
+				const inset = Math.round((cb.left - pb.left) * 100) / 100;
+				out[name] = `r=${cr} parent=${pr} inset=${inset} expect=${Math.round((pr - inset) * 100) / 100}`;
+			}
+			return out;
+		})(),
 		// Concentric check: pane radius == menu radius − menu padding, so the two
 		// arcs share a centre. 0 means exactly concentric.
 		thinkConcentric: (() => {
@@ -343,6 +378,32 @@ const scenarios = {
 				listFeatherTop: all.listFeather.top === "true",
 				listFeatherBottom: all.listFeather.bottom === "true",
 				// The ladder is an inner concentric card, not a full-bleed band.
+				radiusLayers: all.radiusLayers,
+				// One radius family inside one inset. The popup is xl (12) and
+				// everything it holds is lg (8) sitting in its 4px bezel — the same
+				// 16 → 12 step the composer takes, one rung down. A child at a
+				// different inset (the search box used to be 12px in) or off the
+				// ladder (a 7px row) is what reads as "the corners don't match".
+				layerRadii: (() => {
+					const layers = all.radiusLayers ?? {};
+					const radii = Object.entries(layers)
+						.filter(([name]) => name !== "popup" && name !== "rail")
+						.map(([, text]) => Number.parseInt(/r=(\d+)/.exec(String(text))?.[1] ?? "-1", 10));
+					return radii.length > 0 && radii.every(r => r === 8) ? 8 : radii.join(",");
+				})(),
+				// Only the menu's own content BLOCKS (search, ladder) are laid out
+				// against the menu's padding box; the rail's 31px tiles sit inside
+				// the rail's own padding and are not concentric children of the
+				// popup, so they are excluded rather than averaged in.
+				layerInsets: (() => {
+					const layers = all.radiusLayers ?? {};
+					const insets = Object.entries(layers)
+						.filter(([name]) => name === "think" || name === "search")
+						.map(([, text]) => Number.parseFloat(/inset=([\d.-]+)/.exec(String(text))?.[1] ?? "-1"));
+					// Normalised out of the 0.96 enter scale the probe samples under.
+					const seen = [...new Set(insets.map(v => Math.round(v / 0.96)))];
+					return seen.join(",");
+				})(),
 				thinkConcentric: all.thinkConcentric,
 				thinkBorderTop: all.thinkBorderTop,
 				thinkOpaque: all.thinkOpaque,
@@ -461,6 +522,11 @@ const scenarios = {
 			thinkBorderTop: { max: 0 },
 			thinkOpaque: true,
 			thinkInsetRim: true,
+			// Every surface in the menu rounds at the same rung (lg 8)...
+			layerRadii: 8,
+			// ...and they all sit at the same inset, so their corner arcs share a
+			// centre with the popup they live in.
+			layerInsets: "4",
 			// Reference geometry: a 43px column of 31px squares.
 			rail: { "box.w": 43 },
 			railThumb: { "box.w": 31, "box.h": 31 },

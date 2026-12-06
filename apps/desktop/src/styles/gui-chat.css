@@ -79,13 +79,18 @@
 	background: transparent !important;
 }
 
-/* ── Model selector search (composer-integrated, openchamber parity) ── */
+/* ── Model selector search (composer-integrated, openchamber parity) ──
+ * Inset 0, not 8: every surface inside the menu aligns to ONE inset (the menu's
+ * 4px bezel) so a single 8px radius family sits concentrically inside the 12px
+ * popup — exactly the composer's 16 → 12 step, one rung down. An 8px margin made
+ * this the only child 12px in, which is why its corner read as a different
+ * curve from the rows and the ladder right under it. */
 .gui-model-menu-search {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin: 6px 8px;
-	padding: 5px 8px;
+	margin: 6px 0 0;
+	padding: 5px 10px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
@@ -97,8 +102,8 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin: 6px 8px 2px;
-	padding: 5px 8px;
+	margin: 6px 0 2px;
+	padding: 5px 10px;
 	border-radius: var(--radius-lg);
 	color: var(--color-text-muted);
 	font-size: 12.5px;
@@ -111,13 +116,17 @@
 }
 
 /* Collapsible 收藏/最近 sections (openchamber parity): subtle header row
- * with a chevron and a count; the body renders the normal option rows. */
+ * with a chevron and a count; the body renders the normal option rows.
+ * Its inline padding matches the rows' own 8px text inset.
+ * Header, rows and footer line up on ONE text edge: three different insets
+ * (10 / 8 / 12) put the caption, the model names and the keybind hint on three
+ * verticals, which is what made the menu feel hand-assembled. */
 .gui-model-sec-head {
 	display: flex;
 	align-items: center;
 	gap: 5px;
 	width: 100%;
-	padding: 4px 10px 2px;
+	padding: 4px 8px 2px;
 	color: var(--color-text-muted);
 	font-size: 11px;
 	font-weight: 650;
@@ -194,10 +203,10 @@
 }
 
 /* Footer keybind hint (openchamber parity): one muted line pinned under
- * the list. */
+ * the list, on the same 8px text edge as the headers and the rows. */
 .gui-model-menu-foot {
 	flex-shrink: 0;
-	padding: 4px 12px 5px;
+	padding: 4px 8px 5px;
 	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 	color: var(--color-text-faint);
 	font-size: 10.5px;
