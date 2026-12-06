@@ -840,7 +840,7 @@ export function BoardPage({
 	};
 	// Two-phase enter: the frosted scrim paints at opacity 0 first so the
 	// backdrop composites before gui-fade-in (mount-frame animation on a
-	// backdrop-filter element kills the frost — gui-implementation.md §6.5).
+	// backdrop-filter element kills the frost — gui/implementation.md §6.5).
 	const focusOpen = focusWidget !== null;
 	const focusEnteredCls = useTwoPhaseEnter(focusOpen);
 	const focusRef = useModalFocus<HTMLDivElement>(focusOpen);

@@ -26,7 +26,7 @@
  *
  * Future accessories (notes, headphones, …) join this record as further
  * keys and are injected into `Silhouette` the same way — see
- * docs/gui-design.md §5l for the shape/accessory split.
+ * docs/gui/design.md §5l for the shape/accessory split.
  */
 
 import { dispatchPetChanged } from "./companion-events";

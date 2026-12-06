@@ -65,5 +65,5 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 
 - 先给结论，再给路径/命令；引用具体目录或文件。
 - 产品问题不要泛化到通用 AI 教程；不知道的查文档或源码再答。
-- 涉及 GUI 视觉/行为细节时：仓库 clone 内以 `docs/gui-design.md` / `docs/gui-implementation.md`
+- 涉及 GUI 视觉/行为细节时：仓库 clone 内以 `docs/gui/design.md` / `docs/gui/implementation.md`
   为准；仓库外以运行中的实际表现为准，不要引用读不到的文件。

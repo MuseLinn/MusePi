@@ -99,8 +99,8 @@
 **Files:**
 - Modify: `packages/client-core/src/i18n/zh-CN/tools.ts`
 - Modify: `packages/client-core/src/i18n/en-US/tools.ts`
-- Modify: `docs/gui-design.md` and `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md` and `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md` and `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md` and `docs/gui/implementation.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] **Step 1: Add concise bilingual UI copy and update the owning GUI contracts.** Document the settings views, popup, shared-Chromium data destination, supported import types, and unchanged Relay/Agent ownership. Add one unreleased changelog entry with its complete `- EN:` child.

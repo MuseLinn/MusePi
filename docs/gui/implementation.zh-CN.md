@@ -11,11 +11,11 @@ lang: zh-CN
 ---
 
 # MusePi GUI 实现笔记(契约与坑)
-[English](gui-implementation.md) | 中文
+[English](implementation.md) | 中文
 
-> 状态:**活文档**(2026-08-06 建立,从 `gui-design.md` 拆出)——`apps/desktop` / `packages/client-core` 实现的**事实记录**:daemon RPC 契约、IPC 形状、算法语义、踩坑与验证方法。与实现同步,实现文件为准。
+> 状态:**活文档**(2026-08-06 建立,从 `design.md` 拆出)——`apps/desktop` / `packages/client-core` 实现的**事实记录**:daemon RPC 契约、IPC 形状、算法语义、踩坑与验证方法。与实现同步,实现文件为准。
 >
-> 设计风格规范(布局/token/动效/组件模式)见 **`docs/gui-design.md`**。
+> 设计风格规范(布局/token/动效/组件模式)见 **`docs/gui/design.md`**。
 
 ## 0. 伙伴 / 头像命名
 
@@ -161,7 +161,7 @@ WSL:`lib/connection/wsl.ts` 解析 `wsl.exe -l -q` 输出(UTF-16 按 Latin-1 读
 
 ## 2. 扩展控制中心(daemon 契约)
 
-设置「扩展」tab + 侧栏「扩展」入口共用 `components/ExtensionsCenter.tsx`,TUI /extensions parity。UI 形态(见 gui-design.md 无——此处只记契约):顶部 provider tabs(`buildProviderTabs` 排序:ALL → 有内容的 enabled → disabled → 空,disabled 灰显可点)+ 左侧 provider→kind(计数)→item 三级树(provider 级开关走 setProviderEnabled,native/内置节点只读;kind 折叠记忆)+ 右侧详情(名称/类型/描述/触发/来源 via X (等级)/路径/状态/指令内容/raw inspector 折叠)。列表行、详情标题、设置卡片的分组名与搜索命中都经 `extensionDisplayName(item, locale)` 取名——包内 `locale/<tag>.json` 的当前语言 → 清单里那一句 → 模块名(见 `docs/i18n.md`);模块名留在行的悬停提示里,因为标签是给人读的,而 id 是提 issue 时要的。
+设置「扩展」tab + 侧栏「扩展」入口共用 `components/ExtensionsCenter.tsx`,TUI /extensions parity。UI 形态(见 design.md 无——此处只记契约):顶部 provider tabs(`buildProviderTabs` 排序:ALL → 有内容的 enabled → disabled → 空,disabled 灰显可点)+ 左侧 provider→kind(计数)→item 三级树(provider 级开关走 setProviderEnabled,native/内置节点只读;kind 折叠记忆)+ 右侧详情(名称/类型/描述/触发/来源 via X (等级)/路径/状态/指令内容/raw inspector 折叠)。列表行、详情标题、设置卡片的分组名与搜索命中都经 `extensionDisplayName(item, locale)` 取名——包内 `locale/<tag>.json` 的当前语言 → 清单里那一句 → 模块名(见 `docs/i18n.md`);模块名留在行的悬停提示里,因为标签是给人读的,而 id 是提 issue 时要的。
 
 daemon RPC:
 - `extensions.list`(TTL 10s 缓存,复用 state-manager 的 loadAllExtensions,返回 10 种 kind 统一 Extension 形状,无 raw——raw 走 `extensions.raw{id}` 16KB 截断)
@@ -256,7 +256,7 @@ daemon RPC:
 - 渠道启动、配置、停止和解绑共用按 kind 区分的忙碌守卫。切换渠道 kind 会重置配置草稿，保存失败则保留草稿；列表请求失败提供重试，不显示为空配置状态。聚焦组件测试覆盖入口绑定的作用域与 start 载荷、安装指引、`lastEnd`/degraded 分享、仅局域网配对码、列表失败和凭据常驻标签。
 - 共享 `Segmented` 根据标签固有宽度及 padding、图标和间距计算 `--seg-min`，不再使用分段被拉伸后的 `clientWidth`。flex 空闲空间不会推高最小宽度并阻止控件随父列收窄。回归测试使用实际只需 52px、却被拉伸到 156px 的分段；桌面浏览器套件同时验证等宽分段、标签不裁切和滑块几何。
 - `RemoteAccessDisclaimerDialog` 在远程控制和实例管理之间共用一份版本化同意记录（`musepi-gui-remote-access-consent = "1"`）。`requestRemoteAccess` 先保留目标打开动作，同意后才调用一次；关闭会清除该动作且不允许进入，同意后记录当前版本。`InstanceButton` 把自己的实例管理打开动作传入同一门禁，因此侧栏和 rail 行为一致。缺失、旧版本和非法值均不视为同意。测试覆盖存储、首用同意/拒绝和同意后查看行为。
-- 对话框每个状态只有一个决定：底栏承载该状态唯一决定性动作，缺失的前置工具折叠在需要它的选项下，未运行的渠道显示「未连接」。几何见 `docs/gui-dialog-spec.md` §4；测试：`test/remote-access-dialog.test.tsx`、`test/remote-access-geometry.test.tsx`。
+- 对话框每个状态只有一个决定：底栏承载该状态唯一决定性动作，缺失的前置工具折叠在需要它的选项下，未运行的渠道显示「未连接」。几何见 `docs/gui/dialogs.md` §4；测试：`test/remote-access-dialog.test.tsx`、`test/remote-access-geometry.test.tsx`。
 
 ## 5. 伙伴实现细节（pet.html + bubbles.html）
 
@@ -508,7 +508,7 @@ daemon RPC:
 
 ## 14. 轨迹 Overview 时间轴 + 选择检视(2026-08-21)
 
-设计规范见 `gui-design.md` §1(轨迹时间轴与检视)。此处记数据契约与坑。
+设计规范见 `design.md` §1(轨迹时间轴与检视)。此处记数据契约与坑。
 
 ### 数据契约
 
@@ -546,7 +546,7 @@ daemon RPC:
 
 ## 15. 消息树数据 seam(/tree 语义,2026-08-21)
 
-命名规范化见 `docs/gui-design.md` §0(会话列表 / 消息树 / 轨迹 术语表)。此处记数据契约:
+命名规范化见 `docs/gui/design.md` §0(会话列表 / 消息树 / 轨迹 术语表)。此处记数据契约:
 
 - **现状分裂**:TUI 消息树靠会话级 `session-manager` 的 `leafId()` 在建 entry 时写死 `parentId`(`session-manager.ts:1091`);wire message 事件**全程不带 parentId**;`MaterializedView` 投影消息时硬编码 `parentId: null`(`materialized-view.ts`),仅历史/持久化快照(`fromSnapshot` 原样存储)与老版 transcript 读取路径(server.ts ~397)保留真实 parentId。
 - **已落地(向前兼容)**:
@@ -630,12 +630,12 @@ daemon RPC:
 2026-08-24 → 2026-08-26 落地的 electron-updater OTA、更新 UX 分层、扩展 P3/P4 接缝、
 widget 数据代理、TUI `/trace` + `/tree`、`musepi ps`、遥测命名空间、win32 磨砂玻璃、
 dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
-[ADR 2026-08-26](adr/2026-08-26-landed-features.md)。
+[ADR 2026-08-26](../adr/2026-08-26-landed-features.md)。
 
 ## 19. GUI 吸收轮
 
 该轮的 git 图谱、会话信息分区、奖励弹窗、最大化层级与兼容壳玻璃的决策及其
-踩过的坑，记录在 [ADR 2026-08-29](adr/2026-08-29-gui-absorption-round.md)。它们
+踩过的坑，记录在 [ADR 2026-08-29](../adr/2026-08-29-gui-absorption-round.md)。它们
 当前的契约留在各自所属的章节里——会话信息卡见 §4、跳转接缝见 §16、受管浏览器
 见 §23。
 
@@ -819,7 +819,7 @@ dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
 
 ## 28c. 原生滚动条 + 皮肤预设
 
-- 决定：[ADR 0008](adr/0008-native-scrollbars.md)。
+- 决定：[ADR 0008](../adr/0008-native-scrollbars.md)。
 - **滚动条回到原生**(`packages/client-core/src/styles/base.css`):尺寸、拖拽、悬停、键盘、减少动效与系统无障碍面都交给引擎。`gui-base.css` 不再全局隐藏系统滚动条;`FloatingScrollbar` 的轨池、探活、意图闸、闲时幽灵、拖拽反解与 `stackZ` 随 `ui-theme/rail.tsx`、`rail.css`、`test/ui-theme-rail.test.tsx` 一并删除。
 - **两条渲染路径互斥**。非 `auto` 的 `scrollbar-width`/`scrollbar-color` 会让 Chromium/Safari 丢弃该元素上所有 `::-webkit-scrollbar*` 规则(含 hover 拇指),所以标准属性放在 `@supports not selector(::-webkit-scrollbar)` 里,伪元素规则留在外面。轨道保持透明,只有拇指带色。
 - **调色板 → tint 间接层**(`base.css`):`--mp-scrollbar-bg-l1`/`-l2` 与 hover 对解析成一个在 `body, body *` 上重新声明的 tint —— 继承值携带的是在 `body` 已替换好的颜色,后代无法重绑。表面通过把 `--mp-scrollbar-tint`/`-hover` 重绑到 l2 对来选择海拔:设置对话框、连接器/设备/导入对话框、提醒列表、音乐队列、OBO 表单、操作提示、BTW 正文与扩展详情。
@@ -874,7 +874,7 @@ dsh-desktop 兼容链，契约仍写在各自所属小节；原始记录见
 
 ## 35. 语音输入第二轮
 
-daemon 语音前端统一持有流式断句、说话人闸门与定稿句文本；桌面全局听写在同一会话上增加内部与外部呈现。完整生命周期与验证记录见 [语音输入 ADR](adr/2026-09-20-voice-input-round-two.md)。
+daemon 语音前端统一持有流式断句、说话人闸门与定稿句文本；桌面全局听写在同一会话上增加内部与外部呈现。完整生命周期与验证记录见 [语音输入 ADR](../adr/2026-09-20-voice-input-round-two.md)。
 
 ## 36. 画板：点击 chip 编辑的是 A0，而不是 A1 的粘贴副本（2026-09-20）
 
@@ -951,7 +951,7 @@ seq 单一权威 = daemon journal：journal 打开时从文件尾部恢复 `#seq
 - **设置 → 浏览器**在运行状态下拆成两条通道:「托管浏览器桥」(实际绑定端口 + agent 标签页是否存在,直读渲染端宿主 store,与右栏面板同源)与「共享无头浏览器」(原 `browser.endpoint` 行);新增可编辑的 `browser.guiUrl`、`browser.cmux` 开关,以及按解析顺序列全每条通道的优先级说明。`browser.endpoint` 与 `browser.tabs` 是**只读**的:面板分别每 4 秒 / 3 秒轮询它们,而它们此前经 `ensureSharedBrowser` 作答——于是只要打开设置 → 浏览器,就会在桌面应用自己的受管浏览器旁边多起一个无头 Chromium。现在它们只描述 broker 已有的记录并探测其端点,绝不 `start`、也绝不 `stop`;失效或尚未就绪的记录直接读作「未运行」,由下一次轮询接上。旧的 `BrowserGuiHint` 引导 toast 已移除:桥活着时 `settings.get` 本就回传生效的 `browser.gui`,桌面默认不需要再提示;要显式关闭仍走设置开关。
 ## 45. 查找栏 / 撤销 toast / 面板增量（2026-10-02，openchamber v2.1.0 parity）
 
-设计侧：`gui-design.md` §5x。三件低风险吸收，未触碰布局模型。本节末尾的工具链陷阱
+设计侧：`design.md` §5x。三件低风险吸收，未触碰布局模型。本节末尾的工具链陷阱
 耗时最多 —— 动下列任何文件前先读。
 
 ### 45.1 `session.search` 新增 `sessionId` 作用域
@@ -1005,7 +1005,7 @@ timestamp** 变化时跳转，而不是随 query 变化，因此打字时不会�
 re-export，因此扩展宿主模块与既有 import 保持同一个实例。它**刻意不是**快照字段：
 store 必须同步作答，而且桌面角落与 guest 条带读的是同一份列表。
 
-`notification-history.ts` 存放 toast 栈旁的历史。`pushActionToast` 在更新可见栈之后记录每条 toast，所有调用方共用同一写入路径。条目为 `{ id, kind, title?, message, details?, source?, createdAt, read }`，最新在前，上限 100 条。列表以 `{ version: 1, entries }` 持久化到 `localStorage`，读取时逐行校验、写入失败静默忽略。桌面 `NotificationCenter` 在 `MenuPopup` 里渲染铃铛；选中一行即标为已读并打开 `NotificationDetailPanel`，底部入口打开 `NotificationInbox`。契约与测试见 `docs/gui-notification-spec.md` §7。
+`notification-history.ts` 存放 toast 栈旁的历史。`pushActionToast` 在更新可见栈之后记录每条 toast，所有调用方共用同一写入路径。条目为 `{ id, kind, title?, message, details?, source?, createdAt, read }`，最新在前，上限 100 条。列表以 `{ version: 1, entries }` 持久化到 `localStorage`，读取时逐行校验、写入失败静默忽略。桌面 `NotificationCenter` 在 `MenuPopup` 里渲染铃铛；选中一行即标为已读并打开 `NotificationDetailPanel`，底部入口打开 `NotificationInbox`。契约与测试见 `docs/gui/notifications.md` §7。
 
 **归档是 localStorage 列表编辑**（`client-core/session-archive.ts`：`archiveSession` /
 `unarchiveSession` 是纯列表变换），所以反向操作零成本 —— 无需 RPC 回滚，无需确认对话框。
@@ -1173,7 +1173,7 @@ FLIP 位移（`ChatView.morphFrame`）期间，这份重绘叠加在位移自身
 
 ## 50a. 会话投影：host 计算的读模型
 
-`SessionProjectionService` 统一持有投影注册、隔离与发布；goal、plan 和上下文用量各自注册单元，并在没有 journal 事件的写入后主动发布。完整归属与投递契约见 [会话投影 ADR](adr/2026-11-27-session-projections.md)。
+`SessionProjectionService` 统一持有投影注册、隔离与发布；goal、plan 和上下文用量各自注册单元，并在没有 journal 事件的写入后主动发布。完整归属与投递契约见 [会话投影 ADR](../adr/2026-11-27-session-projections.md)。
 
 ## 51. HTML 卡片答案回读（2026-10-18）
 
@@ -1274,7 +1274,7 @@ provider prep 里待一会。15 秒时两者都变成一个红色的「请求失
 - **桌面分页按 store 隔离且单在途。** `GuiSessionStore.loadOlder` 共享同一个在途请求，在快照中公开 `historyLoading`，并用快照代际丢弃刷新或销毁后才完成的旧页面。传输失败和空页保留已加载条目、结束 loading，并通过既有 `historyBlocked` 提示失败，不会无限重复请求。`ChatView` 只在发起分页的 store 仍为当前 store 时恢复前置内容的滚动锚点；advisor 只读路径不挂载 `SessionErrorDock`，因此 advisor-only 记录不会触发普通会话的无应答复检。
 - **地图与轨迹共用同一个有界窗口。** 打开地图或轨迹不再主动补齐全量历史；`TurnMapCanvas` 的加载更早按钮通过与对话相同的 store 路径只请求下一页，定位旧消息时才按目标继续翻页。两个视图都在保留已加载条目的同时展示加载中与历史终止状态。`session.turns` 使用 `limit: 200`，已加载轮次按 `entryId` 合并，前插页面不会让导航条重复或乱序。
 
-当前的 display-context 传输、FilePane 引用生产者、子会话折叠和角色/回退模型思考等级契约见 **`docs/gui-context-and-session.md`**。
+当前的 display-context 传输、FilePane 引用生产者、子会话折叠和角色/回退模型思考等级契约见 **`docs/gui/context-and-session.md`**。
 
 ## 57. 共享响应式外壳与 compact Composer 连续性（2026-11-01）
 

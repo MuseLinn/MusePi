@@ -56,7 +56,7 @@ function splitPrompt(prompt: string | undefined): ApprovalDetail {
 }
 
 /**
- * Inline approval card — an L2 float (docs/gui-design.md). It is an alert: the
+ * Inline approval card — an L2 float (docs/gui/design.md). It is an alert: the
  * only surface where one click widens what the agent may do, so it carries the
  * glass material, not a painted tint of its own.
  *

@@ -12,7 +12,7 @@ scope:
 
 # GUI context, session hierarchy, and role models
 
-English | [中文](gui-context-and-session.zh-CN.md)
+English | [中文](context-and-session.zh-CN.md)
 
 This document owns four related GUI contracts that were previously appended to the general GUI specs: structured context cards, session subtree collapse, session read state, and role/fallback thinking levels.
 

@@ -201,8 +201,8 @@ Expected: PASS, no fixes.
 
 **Files:**
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
-- Modify: `docs/gui-implementation.md`
-- Modify: `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/implementation.md`
+- Modify: `docs/gui/implementation.zh-CN.md`
 
 **Interfaces:**
 - Consumes: completed behaviour from Tasks 1-4.

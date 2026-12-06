@@ -1,0 +1,5 @@
+# Consistency record for context-and-session.md / context-and-session.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/context-and-session
+context-and-session.md: f40be88054103cb3caa8da37479a883971826947
+context-and-session.zh-CN.md: 50d1f3f82ee76d15eebd919409e6782fc25d9128

@@ -12,7 +12,7 @@
  * - 启停：`board.enabled` 经工具定义的 `enabled` 闸门；插件启停走 Cordis fiber。
  * - 冲突：独占 `board` 工具名与看板存储文件；`widget.schema` RPC 由 daemon
  *   暴露，读的就是本插件的类型表。
- * - 检视入口：`src/plugins/media/board/`、`docs/gui-widget-spec.md`。
+ * - 检视入口：`src/plugins/media/board/`、`docs/gui/widgets.md`。
  */
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { BoardTool } from "./tool";

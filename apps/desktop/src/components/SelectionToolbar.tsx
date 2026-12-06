@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { publishTableRegionEvent, t, TABLE_REGION_EVENT, type TableRegionEvent, type TableRegionQuote } from "@musepi/client-core";
 import { captureQuoteAnchor, findQuoteRoot } from "@musepi/client-core/src/components/transcript/quote-anchor";
 import type { ChatQuoteAnchor, OfficeQuoteAnchor, PdfQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -122,27 +122,95 @@ function escapeTableCell(text: string): string {
 	return text.replace(/\|/g, "\\|").replace(/\n+/g, " ").trim();
 }
 
-function serializeSelectionTable(table: Element): string {
-	const rows = Array.from(table.querySelectorAll("tr"))
-		.map(row =>
-			Array.from(row.children)
-				.filter(cell => cell.tagName === "TH" || cell.tagName === "TD")
-				.map(cell => escapeTableCell(serializeSelectionInline(cell))),
-		)
-		.filter(cells => cells.length > 0);
-	if (rows.length === 0) return "";
+function alignmentOf(cell: Element | undefined): string {
+	const align =
+		cell?.getAttribute("align") ?? cell?.getAttribute("style")?.match(/text-align:\s*(left|right|center)/)?.[1];
+	return align === "center" ? ":---:" : align === "right" ? "---:" : align === "left" ? ":---" : "---";
+}
+
+/** The live table a detached clone came from, matched by the block's hash. */
+function sourceTableFor(table: Element): HTMLTableElement | null {
+	const wrapper = table.closest(".tr-table");
+	const hash = wrapper?.getAttribute("data-table-hash");
+	if (!hash) return null;
+	const escaped =
+		typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(hash) : hash.replace(/["\\]/g, "\\$&");
+	return document.querySelector<HTMLTableElement>(`.tr-table[data-table-hash="${escaped}"] table`);
+}
+
+/** A plain table without the block's coordinates: the rows as cloned. */
+function positionalTable(rows: HTMLTableCellElement[][]): string {
 	const width = Math.max(...rows.map(cells => cells.length));
 	const line = (cells: string[]): string =>
 		`| ${Array.from({ length: width }, (_, index) => cells[index] ?? "").join(" | ")} |`;
-	const [head, ...body] = rows;
-	const firstRowCells = table.querySelector("tr")?.children;
-	const alignment = Array.from({ length: width }, (_, index) => {
-		const cell = firstRowCells?.[index];
-		const align =
-			cell?.getAttribute("align") ?? cell?.getAttribute("style")?.match(/text-align:\s*(left|right|center)/)?.[1];
-		return align === "center" ? ":---:" : align === "right" ? "---:" : align === "left" ? ":---" : "---";
-	});
+	const alignment = Array.from({ length: width }, (_, index) => alignmentOf(rows[0]?.[index]));
+	const [head, ...body] = rows.map(cells => cells.map(cell => escapeTableCell(serializeSelectionInline(cell))));
 	return [line(head ?? []), `| ${alignment.join(" | ")} |`, ...body.map(line)].join("\n");
+}
+
+/**
+ * The table part of a mixed selection (prose + table): only the rows the
+ * selection reached, always with a real header. A text range that starts inside
+ * the body clones no `<thead>`, so the header comes from the live table — a
+ * body-only selection then quotes a valid table instead of promoting a data row
+ * to the header. A selection wholly inside one cell never reaches here: the
+ * fragment has no `<table>` shell and its text is quoted as text.
+ */
+function serializeSelectionTable(table: Element): string {
+	const rows = Array.from(table.querySelectorAll("tr"))
+		.map(row =>
+			Array.from(row.children).filter(
+				(cell): cell is HTMLTableCellElement => cell.tagName === "TH" || cell.tagName === "TD",
+			),
+		)
+		.filter(cells => cells.length > 0);
+	if (rows.length === 0) return "";
+	const coordinates = (cell: HTMLTableCellElement): { row: number; column: number } | null => {
+		const row = Number(cell.dataset.row);
+		const column = Number(cell.dataset.column);
+		return Number.isInteger(row) && Number.isInteger(column) ? { row, column } : null;
+	};
+	if (!rows.some(cells => cells.some(cell => coordinates(cell) !== null))) return positionalTable(rows);
+	const columns = Array.from(
+		new Set(
+			rows.flatMap(cells => cells.map(cell => coordinates(cell)?.column)).filter((c): c is number => c !== undefined),
+		),
+	).sort((a, b) => a - b);
+	if (columns.length === 0) return positionalTable(rows);
+	const byRow = new Map<number, Map<number, HTMLTableCellElement>>();
+	for (const cells of rows) {
+		for (const cell of cells) {
+			const point = coordinates(cell);
+			if (!point) continue;
+			const line = byRow.get(point.row) ?? new Map<number, HTMLTableCellElement>();
+			line.set(point.column, cell);
+			byRow.set(point.row, line);
+		}
+	}
+	const headerSelected = byRow.has(0);
+	const liveHeader = headerSelected ? null : sourceTableFor(table)?.querySelector("thead > tr");
+	const headerCells = columns.map(column => {
+		if (headerSelected) return byRow.get(0)?.get(column);
+		return Array.from(liveHeader?.children ?? []).find(
+			cell => coordinates(cell as HTMLTableCellElement)?.column === column,
+		) as HTMLTableCellElement | undefined;
+	});
+	const header = headerCells.map(cell => (cell ? escapeTableCell(serializeSelectionInline(cell)) : ""));
+	const bodyRows = [...byRow.keys()]
+		.filter(row => row > 0)
+		.sort((a, b) => a - b)
+		.map(row => {
+			const line = byRow.get(row);
+			return columns.map(column => {
+				const cell = line?.get(column);
+				return cell ? escapeTableCell(serializeSelectionInline(cell)) : "";
+			});
+		});
+	return [
+		`| ${header.join(" | ")} |`,
+		`| ${headerCells.map(cell => alignmentOf(cell)).join(" | ")} |`,
+		...bodyRows.map(row => `| ${row.join(" | ")} |`),
+	].join("\n");
 }
 
 function prefixLines(text: string, first: string, rest: string): string {
@@ -448,10 +516,20 @@ export function SelectionToolbar({
 	const closingRef = useRef(closing);
 	closingRef.current = closing;
 	const hideTimer = useRef(0);
+	/** The table block whose cell region the pop is quoting. Kept in a ref so
+	 *  the once-bound listeners read the current value, and so a release that
+	 *  follows a region gesture (which clears the native selection) does not
+	 *  dismiss the pop it just opened. */
+	const regionRef = useRef<HTMLElement | null>(null);
 	// Stable identity (only refs in deps) so the effect below binds the
 	// listeners once; it reads fresh pop/closing through the refs.
 	const dismiss = useCallback((): void => {
 		if (!popRef.current || closingRef.current) return;
+		// A table region belongs to this pop: dismissing the toolbar also drops
+		// the cell highlight, so one gesture never leaves a dead selection.
+		const region = regionRef.current;
+		regionRef.current = null;
+		if (region) publishTableRegionEvent(region, null);
 		setClosing(true);
 		window.clearTimeout(hideTimer.current);
 		hideTimer.current = window.setTimeout(() => {
@@ -459,6 +537,46 @@ export function SelectionToolbar({
 			setClosing(false);
 		}, MENU_ANIM_MS);
 	}, []);
+	// Table cell regions arrive through the same channel the block publishes on,
+	// and render the identical actions with the region's Markdown as the quote.
+	// This is what keeps one toolbar for text and tables instead of a second
+	// "quote this region" button floating over the table.
+	useEffect(() => {
+		const showRegion = (element: HTMLElement, quote: TableRegionQuote): void => {
+			window.clearTimeout(hideTimer.current);
+			setClosing(false);
+			regionRef.current = element;
+			setPop({
+				x: Math.round((quote.rect.left + quote.rect.right) / 2),
+				y: Math.round(quote.rect.top),
+				height: Math.round(quote.rect.bottom - quote.rect.top),
+				text: quote.markdown,
+				...(quote.messageId ? { source: { messageId: quote.messageId } } : {}),
+			});
+		};
+		const onRegion = (event: Event): void => {
+			const detail = (event as CustomEvent<TableRegionEvent>).detail;
+			if (!detail) return;
+			if (detail.quote === null) {
+				// The block cleared its selection (Escape, a click elsewhere):
+				// hide without echoing a second clear back to it.
+				if (regionRef.current !== detail.element) return;
+				regionRef.current = null;
+				setClosing(true);
+				window.clearTimeout(hideTimer.current);
+				hideTimer.current = window.setTimeout(() => {
+					setPop(null);
+					setClosing(false);
+				}, MENU_ANIM_MS);
+				return;
+			}
+			const host = containerRef.current;
+			if (!host || !hostVisible(host) || !host.contains(detail.element)) return;
+			showRegion(detail.element, detail.quote);
+		};
+		window.addEventListener(TABLE_REGION_EVENT, onRegion);
+		return () => window.removeEventListener(TABLE_REGION_EVENT, onRegion);
+	}, [containerRef]);
 	// Group expansion: hovering ANY button expands ALL of them at once, so
 	// the icons stop drifting while the cursor travels between buttons
 	// (per-button expand shoved its neighbours mid-move and made them
@@ -499,6 +617,10 @@ export function SelectionToolbar({
 			// before the range is final).
 			window.clearTimeout(hideTimer.current);
 			hideTimer.current = window.setTimeout(() => {
+				// A cell region owns the toolbar: the release that ended the
+				// rectangle also cleared the native selection, which would
+				// otherwise dismiss the pop it just opened.
+				if (regionRef.current) return;
 				const host = containerRef.current;
 				const sel = window.getSelection();
 				if (!sel || sel.isCollapsed) {

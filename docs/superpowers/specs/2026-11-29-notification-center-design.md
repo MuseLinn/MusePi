@@ -141,10 +141,10 @@ New locale keys live in `packages/client/locale/src/client/{en-US,zh-CN}/shell.t
 
 ### Documentation and changelog
 
-- `docs/gui-notification-spec.md` + `.zh-CN.md`: §1 drops "no persistent notification center" and
+- `docs/gui/notifications.md` + `.zh-CN.md`: §1 drops "no persistent notification center" and
   names the history/inbox split; a new section documents the store fields, persistence and versioning,
   the feed/detail contract, the inbox layout, and the boundaries that remain (no server, no channels).
-- `docs/gui-implementation.md` §45 appendix: the history entry now persists and the feed is shared.
+- `docs/gui/implementation.md` §45 appendix: the history entry now persists and the feed is shared.
 - `packages/coding-agent/CHANGELOG.musepi.md` under `[Unreleased]` with an inline English line.
 
 ### Verification

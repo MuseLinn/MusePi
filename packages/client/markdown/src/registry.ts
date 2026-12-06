@@ -48,7 +48,6 @@ export interface MarkdownBlockLabels {
 	readonly lineNumbers: string;
 	readonly moreFormats: string;
 	readonly renderingDiagram: string;
-	readonly quoteRegion: string;
 	readonly resetWidth: string;
 	readonly widen: string;
 	readonly wrapLines: string;
@@ -91,8 +90,6 @@ export interface MarkdownBlockProps {
 	/** Whether the reply that holds this block is still streaming. */
 	readonly streaming: boolean;
 	readonly labels: MarkdownBlockLabels;
-	/** Quote text into the composer (same channel as a quoted paragraph). */
-	quoteText?(text: string): void;
 	/** Shared-element flight (the host owns the one-take motion tokens). */
 	fly?(
 		element: HTMLElement,

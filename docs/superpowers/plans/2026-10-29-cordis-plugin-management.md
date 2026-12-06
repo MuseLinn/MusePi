@@ -189,10 +189,10 @@ Expected: PASS.
 **Files:**
 - Modify: `docs/extensions-dev.md`
 - Modify: `docs/extensions-dev.zh-CN.md`
-- Modify: `docs/gui-design.md`
-- Modify: `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md`
-- Modify: `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md`
+- Modify: `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md`
+- Modify: `docs/gui/implementation.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] **Step 1: Update owning docs**

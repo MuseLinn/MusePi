@@ -10,9 +10,9 @@ scope:
 
 # MusePi component catalog
 
-English | [中文](gui-components.zh-CN.md)
+English | [中文](components.zh-CN.md)
 
-> This is an **index**, not a new contract: each component's rules still live in `docs/gui-design.md` (intent and standards), `docs/gui-widget-spec.md`, `docs/gui-dialog-spec.md`, and the code itself. This file only answers "does it already exist, where, and when should I use it".
+> This is an **index**, not a new contract: each component's rules still live in `docs/gui/design.md` (intent and standards), `docs/gui/widgets.md`, `docs/gui/dialogs.md`, and the code itself. This file only answers "does it already exist, where, and when should I use it".
 
 ## How to use this catalog
 
@@ -112,7 +112,7 @@ The desktop host re-exports the moved seat constants from `slot-host.tsx` during
 
 **Desktop stylesheets have one home: `apps/desktop/src/styles/`.** Every sheet is a `gui-*` family file there; a component that needs one imports it from that directory (`../styles/gui-<name>.css`) and never ships a sibling `.css` of its own. The last holdout, the marketplace detail sheet, moved in from `components/` so the cascade has no section without an owner.
 
-**Slider contracts.** The shared track, drag, accessibility and scope contracts live in [gui-slider-spec.md](gui-slider-spec.md).
+**Slider contracts.** The shared track, drag, accessibility and scope contracts live in [sliders.md](sliders.md).
 
 ## Shared components (`packages/client-core/src/components/`)
 
@@ -167,7 +167,7 @@ Both sidebar hover cards — the session card (`SessionHoverCard.tsx`, 288px) an
 
 **Hit areas are honest.** A row carries `.gui-hover-card-row--action` only when it does something, and the element that paints the wash is the element that acts. The project card's directory row **is** a `<button>` filling the row box, so the wash covers exactly the 212px that navigates. The session card's fact rows are read-only and carry no wash, but **the card itself takes the pointer** since 2026-11-29 (its needs-you block holds Approve/Deny and a quick reply): opening the pointer gave the rows no action, and `test/hover-card-geometry.test.ts` pins both halves. `.gui-hover-card-chip` is shared and both cards keep their own chip label source.
 
-**Why the entrance does not fade.** The recipe's hidden state is a base `opacity: 0`, and `--entered` flips it to 1 in one step while the keyframe animates transform only. That is the repo's measured rule for every frosted float layer: animating opacity on a `backdrop-filter` element makes Chromium's real-screen compositor skip backdrop sampling, so the card reads as plain translucency for the whole fade and snaps to frosted only when the animation ends. CDP screenshots use offscreen compositing and still show blur, which is why this cannot be caught by a style probe — see `docs/gui-design.md` (two-phase enter) and `docs/gui-implementation.md` §6.5, and the two shipped examples (`.gui-menu-popup`, `.gui-board-focus`). The recipe is what every future popover copies, so it carries the rule rather than re-deriving it.
+**Why the entrance does not fade.** The recipe's hidden state is a base `opacity: 0`, and `--entered` flips it to 1 in one step while the keyframe animates transform only. That is the repo's measured rule for every frosted float layer: animating opacity on a `backdrop-filter` element makes Chromium's real-screen compositor skip backdrop sampling, so the card reads as plain translucency for the whole fade and snaps to frosted only when the animation ends. CDP screenshots use offscreen compositing and still show blur, which is why this cannot be caught by a style probe — see `docs/gui/design.md` (two-phase enter) and `docs/gui/implementation.md` §6.5, and the two shipped examples (`.gui-menu-popup`, `.gui-board-focus`). The recipe is what every future popover copies, so it carries the rule rather than re-deriving it.
 
 **The opaque fallback is part of the recipe.** `packages/client-core/src/styles/overlay-fallback.css` loads after every component sheet and replaces the translucent fill with `--color-surface-raised` plus the sheen, dropping `backdrop-filter`, in three situations: `[data-platform="win32"]`, `prefers-reduced-transparency: reduce`, and `@supports not (backdrop-filter: …)`. It names **`.gui-hover-card`**, not either card, so a third card on the recipe is covered without editing that file. The win32 and reduced-transparency branches are proved for both cards by computed style in `hover-card-geometry.test.ts` (and the test also proves the glass state survives off those branches); the `@supports` branch cannot be forced in a supporting browser but shares the same selector list.
 
@@ -229,11 +229,11 @@ The guard fails on: a rule that declares one axis alone, a horizontal scroller t
 
 ## Dialogs and boards
 
-- Every dialog goes through `DialogFrame`; rules in `docs/gui-dialog-spec.md` (size tiers, scroll container, focus, modifier specificity).
-- Board and inline card geometry, registration parity and source text rules are in `docs/gui-widget-spec.md`.
+- Every dialog goes through `DialogFrame`; rules in `docs/gui/dialogs.md` (size tiers, scroll container, focus, modifier specificity).
+- Board and inline card geometry, registration parity and source text rules are in `docs/gui/widgets.md`.
 - **Location rows (`ConnectionLocationRow`, `.gui-loc-row`)**: the one row anatomy for both connection axes — rendered by the instance list in `InstanceManagerDialog` and the host list in `ConnectDialog` from the **same component**, so the cells land at the same x in both. The differences are props, not layout: `leading` is `"dot"` (a presence mark) or `"glyph"` (a kind icon), and both sit in a **fixed-width `.gui-loc-lead` box**, so the name starts at one offset either way. `status` is **always rendered**, which is what puts the trailing slot at the same offset from the row's trailing edge on every row; `action` is an optional trailing control rendered as a **sibling** of the row button, inside an always-reserved fixed-width `.gui-loc-action` slot so a row without a control does not widen its button. The row box itself is a `<button>` (`.gui-loc-row-main`) — the wash and the hit area are one rectangle (M86) — and a destructive control is never nested inside the target it destroys. The name column is a **fixed share** of the row (`--gui-loc-name-w`), not content-sized: a content-sized name pushed `where` right by its own length, so the location column started at a different x in each list. `where` states a machine, never a tunnel's loopback address. Lists are `<ul class="gui-loc-list">`; `.gui-loc-list--scroll` exists only for the wizard's standalone dialog — inside the manager the dialog body is the one scroller (see *Overflow contract*). The geometry contract renders rows **through the component** (`renderToStaticMarkup`) rather than hand-written markup, so the fixture cannot drift from what ships; it compares name/where x exactly across both lists and the status slot's offset from each row's trailing edge exactly. Contracts: `apps/desktop/test/instance-manager-axes.test.tsx` and the real-Chromium `apps/desktop/test/connection-locations-geometry.test.tsx`.
 
-When adding a component, update its row here and record the contract it follows in `docs/gui-design.md`.
+When adding a component, update its row here and record the contract it follows in `docs/gui/design.md`.
 
 ## Guards (code beats prose)
 

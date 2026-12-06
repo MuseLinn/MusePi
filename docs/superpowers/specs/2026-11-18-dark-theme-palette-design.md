@@ -153,7 +153,7 @@ MusePi 客户端的深色模式「文字看不清」。目标：让深色模式�
 
 ### 5. 文档同步
 
-- `docs/gui-design.md` + `docs/gui-design.zh-CN.md`：深色主题的对比度契约改写为「按预设底色推导」，并记录实测表。
+- `docs/gui/design.md` + `docs/gui/design.zh-CN.md`：深色主题的对比度契约改写为「按预设底色推导」，并记录实测表。
 - `packages/coding-agent/CHANGELOG.musepi.md` 的 `[Unreleased]` 加条目，附英文译文。
 
 ## 已知遗留（本次不修，需单独决策）

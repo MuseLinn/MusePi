@@ -6,7 +6,7 @@
  * - 生命周期：配置页打开、路径失焦或手动重检时一次性执行，加载插件不启动产品。
  * - 启停：随所属 Cordis 插件注册与卸载，禁用后 RPC 不可调用。
  * - 冲突：各插件在自己的 RPC 命名空间注册同名方法，不共享进程或全局状态。
- * - 检视入口：`src/task/external-executable-probe.ts`、`docs/gui-implementation.md`。
+ * - 检视入口：`src/task/external-executable-probe.ts`、`docs/gui/implementation.md`。
  */
 import { $which, WhichCachePolicy } from "@musepi/pi-utils";
 import type { PluginAPI } from "../extensibility/extensions/types";

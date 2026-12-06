@@ -613,7 +613,6 @@ export const general = {
 	"general.copyFailed": "复制失败",
 	"general.widenTable": "加宽表格",
 	"general.tableFormats": "更多格式",
-	"general.quoteTableRegion": "引用该区域",
 	"general.tableExpand": "放大表格",
 	"general.resetTableWidth": "恢复默认宽度",
 	"general.deleteSession": "删除会话",

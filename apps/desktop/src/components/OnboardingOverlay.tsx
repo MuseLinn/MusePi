@@ -1526,7 +1526,7 @@ export function OnboardingOverlay({
 	const [closing, setClosing] = useState(false);
 	// Two-phase enter: the 24px frosted backdrop paints at opacity 0 first
 	// so it composites before gui-fade-in (mount-frame animation on a
-	// backdrop-filter element kills the frost — gui-implementation.md §6.5).
+	// backdrop-filter element kills the frost — gui/implementation.md §6.5).
 	const enteredCls = useTwoPhaseEnter(open);
 	const overlayRef = useModalFocus<HTMLDivElement>(open);
 

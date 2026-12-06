@@ -4176,7 +4176,7 @@ ipcMain.handle("daemon-port-open", (_event, port) => portOpen(Number(port)));
 // The clear is scoped to daemons WE spawned whose owner is gone: a bare
 // `kill(port)` here SIGTERMed whatever listened, with no ownership check —
 // which is how a dev instance whose package version differed from a daemon
-// started by the installed app took down `:8300` (docs/gui-implementation.md
+// started by the installed app took down `:8300` (docs/gui/implementation.md
 // §8 hazards). `reapOrphanedDaemons` never records a foreign daemon, so a
 // terminal-launched or launch-at-login daemon is now left alone; if one still
 // holds the port, the spawn reports EADDRINUSE instead of killing it.

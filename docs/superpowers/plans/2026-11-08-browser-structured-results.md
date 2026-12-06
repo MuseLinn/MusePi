@@ -91,8 +91,8 @@
 
 **Files:**
 - Modify: `AGENTS.md`
-- Modify: `docs/gui-design.md` and `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md` and `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md` and `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md` and `docs/gui/implementation.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] **Step 1:** Add the standing rule: every agent-facing capability must consider tool schema/description, static prompt guidance, structured results, user rendering and behavior tests together, or record why no prompt change is needed.

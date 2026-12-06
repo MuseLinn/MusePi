@@ -13,7 +13,7 @@
  * - 启停：`widget.enabled` 设置经工具定义上的 `enabled` 闸门生效；插件
  *   启停走 Cordis fiber。
  * - 冲突：独占 `widget` 工具名。
- * - 检视入口：`src/plugins/media/visuals/`、`docs/gui-widget-spec.md`。
+ * - 检视入口：`src/plugins/media/visuals/`、`docs/gui/widgets.md`。
  */
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { registerVisualPrompts } from "./prompts";

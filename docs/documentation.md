@@ -59,7 +59,7 @@ The convergence rule covers material as well as interaction:
 1. A second consumer converges on the better of the two; do not keep two skins.
 2. A third consumer extracts one primitive before a fourth copy.
 3. Extraction ships one owner (class, component or module), every value in `tokens.css` or the owning primitive, one documented API, and a contract test — and deletes the per-call-site copies in the same change.
-4. Add the primitive to `docs/gui-components.md` (or its owning doc), state what a consumer may override, and link the decision record when the choice was contested.
+4. Add the primitive to `docs/gui/components.md` (or its owning doc), state what a consumer may override, and link the decision record when the choice was contested.
 5. Do not extract a placeholder with fewer than two real consumers.
 
 ## Test documents

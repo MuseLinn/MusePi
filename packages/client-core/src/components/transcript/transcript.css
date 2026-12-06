@@ -2068,37 +2068,10 @@ button.tr-display-context-source:hover {
 
 .tr-table--selecting {
 	/* The rectangle is a text selection in spirit; letting the browser start a
-	 * native selection mid-drag fights the gesture. */
+	 * native selection mid-drag fights the gesture (and paints a second, blue
+	 * highlight over the cell tint). */
 	user-select: none;
-}
-
-/* Floating "quote this region" affordance, positioned over the selection. It
- * sits as a sibling of the scroll container so a wide table scrolls under it. */
-.tr-table-quote {
-	position: absolute;
-	z-index: 3;
-	display: inline-flex;
-	align-items: center;
-	height: 24px;
-	padding: 0 10px;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: var(--bg-raised);
-	color: var(--color-text);
-	font-size: var(--ui-font-size-xs);
-	font-family: inherit;
-	cursor: pointer;
-	box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
-	animation: tr-table-menu-in 120ms var(--ease-appear-snappy);
-}
-
-.tr-table-quote:hover {
-	background: var(--bg-inset);
-}
-
-.tr-table-quote:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 1px;
+	cursor: cell;
 }
 
 /* Expanded table: a native modal dialog (focus trap, Escape, inert backdrop and
@@ -2161,7 +2134,7 @@ button.tr-display-context-source:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.tr-table-quote {
+	.tr-table-menu {
 		animation: none;
 	}
 }

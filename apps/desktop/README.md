@@ -57,9 +57,9 @@ On Windows, the wizard owns language, install-location, shortcut choices and the
 The GUI follows its own living specs — keep them in sync with every GUI
 behavior change:
 
-- `docs/gui-design.md` — design/interaction standards (dialogs, keyboard,
+- `docs/gui/design.md` — design/interaction standards (dialogs, keyboard,
   model identity `provider/id`, i18n, CSS-only interactions)
-- `docs/gui-implementation.md` — daemon RPC contracts, gotchas, verification
+- `docs/gui/implementation.md` — daemon RPC contracts, gotchas, verification
   workflow
 
 ## Powered by Aora Bot

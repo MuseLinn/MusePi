@@ -59,7 +59,7 @@ describe("built-in design preset", () => {
 
 	it("teaches the radius/glass token rules the design system enforces", () => {
 		const prompt = JSON.stringify(designPersonaSections);
-		// docs/gui-design.md: literal px radii are banned, glass needs content behind it.
+		// docs/gui/design.md: literal px radii are banned, glass needs content behind it.
 		expect(prompt).toContain("--radius-");
 		expect(prompt).toContain("--glass-");
 	});

@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19、TypeScript、Bun、Biome、Happy DOM、现有 CSS motion tokens。
 
-**Spec:** 会话计划 `john-stewart-green-arrow-gorgon.md` 与 `docs/gui-design.md` 的 panel tabs、motion 和 master-detail 规范。
+**Spec:** 会话计划 `john-stewart-green-arrow-gorgon.md` 与 `docs/gui/design.md` 的 panel tabs、motion 和 master-detail 规范。
 
 ## Global Constraints
 
@@ -76,7 +76,7 @@
 ### Task 4: 文档与真实验证
 
 **Files:**
-- Modify: `docs/gui-design.md`、`.zh-CN.md`、`docs/gui-implementation.md`、`.zh-CN.md`、pairing yaml、`packages/coding-agent/CHANGELOG.musepi.md`
+- Modify: `docs/gui/design.md`、`.zh-CN.md`、`docs/gui/implementation.md`、`.zh-CN.md`、pairing yaml、`packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] 同步工具区、空态和标签 chrome 契约，删除 880px 旧口径；更新 pairing hash 和 Unreleased 双语条目。
 - [ ] 运行 changelog/i18n/docs/CSS 门禁。

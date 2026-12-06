@@ -9,7 +9,7 @@
   - 光溢必须画在 warp 层之上：放在宿主自身背景上会被 24px 背景模糊抹平，实测内侧从 48 直接掉到填充值。
   - 一个栈只挂一层 pane：frost 采样的是 pane 背后的东西，所以不透明盒子里的子元素只能弯到那层平铺的填充。输入框因此把材质挂在外层托盘（`.gui-composer-shell`）而不是内层卡片——卡片只留一圈同心发丝，托盘里的项目/记忆/连接器胶囊也只取填充（`--glass-bg` + 双缘），因为同一样式挂在子元素上只是每帧多付一张位移贴图的空操作。贴在页面上的权重（建议 chip、统计 pill）才是真 pane。
 - 影响：
-  - 规范与 token 表在 `docs/gui-components.md` §Glass pane；契约测试 `apps/desktop/test/glass-pane.test.ts`。
+  - 规范与 token 表在 `docs/gui/components.md` §Glass pane；契约测试 `apps/desktop/test/glass-pane.test.ts`。
   - 新增 pane 消费者只加类；需要不同厚度或色相时混色到 `--glass-pane-tint-plain`/`--glass-pane-band-plain`/`--glass-pane-spill`，不复制材质。
   - 浅色不再允许白 tint；深色仍由主题的 `bg-raised` 派生。
 - 被否决的方案：整圈 1px 轴向 rim（第一版；四角闭合成边框）、浅色白填充、每个组件各自维护配方；内层卡片与托盘里的胶囊各自成为 pane（每帧多张空转的位移贴图，视觉上仍是平填）。

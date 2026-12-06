@@ -11,11 +11,11 @@ scope:
 
 # MusePi GUI Implementation Notes (Contracts & Pitfalls)
 
-English | [中文](gui-implementation.zh-CN.md)
+English | [中文](implementation.zh-CN.md)
 
-> Status: **living document** (established 2026-08-06, split out of `gui-design.md`) — the **factual record** of the `apps/desktop` / `packages/client-core` implementation: daemon RPC contracts, IPC shapes, algorithm semantics, pitfalls, and verification methods. Kept in sync with the implementation; implementation files are the source of truth.
+> Status: **living document** (established 2026-08-06, split out of `design.md`) — the **factual record** of the `apps/desktop` / `packages/client-core` implementation: daemon RPC contracts, IPC shapes, algorithm semantics, pitfalls, and verification methods. Kept in sync with the implementation; implementation files are the source of truth.
 >
-> For design style specs (layout/tokens/motion/component patterns), see **`docs/gui-design.md`**.
+> For design style specs (layout/tokens/motion/component patterns), see **`docs/gui/design.md`**.
 
 ## 0. Companion / avatar naming
 
@@ -164,7 +164,7 @@ The daemon contract behind the "Fetch available models" button: a one-shot query
 
 ## 2. Extensions control center (daemon contract)
 
-The settings "Extensions" tab + the sidebar "Extensions" entry share `components/ExtensionsCenter.tsx`, TUI /extensions parity. UI shape (gui-design.md documents none of this — contracts only here): top provider tabs (`buildProviderTabs` ordering: ALL → enabled with content → disabled → empty, disabled grayed but clickable) + left provider→kind(count)→item three-level tree (provider-level toggles go through setProviderEnabled, native/builtin nodes read-only; kind collapse memory) + right detail pane (name/type/description/triggers/source via X (level)/path/status/instruction content/raw inspector collapsed). Rows, the detail heading, the settings-card group names and the search haystack all read the name through `extensionDisplayName(item, locale)` — the package's `locale/<tag>.json` for the interface language, then its single manifest label, then the module name (see `docs/i18n.md`); the module name stays in the row's tooltip, because the label is what a person reads and the id is what a bug report needs.
+The settings "Extensions" tab + the sidebar "Extensions" entry share `components/ExtensionsCenter.tsx`, TUI /extensions parity. UI shape (design.md documents none of this — contracts only here): top provider tabs (`buildProviderTabs` ordering: ALL → enabled with content → disabled → empty, disabled grayed but clickable) + left provider→kind(count)→item three-level tree (provider-level toggles go through setProviderEnabled, native/builtin nodes read-only; kind collapse memory) + right detail pane (name/type/description/triggers/source via X (level)/path/status/instruction content/raw inspector collapsed). Rows, the detail heading, the settings-card group names and the search haystack all read the name through `extensionDisplayName(item, locale)` — the package's `locale/<tag>.json` for the interface language, then its single manifest label, then the module name (see `docs/i18n.md`); the module name stays in the row's tooltip, because the label is what a person reads and the id is what a bug report needs.
 
 daemon RPC:
 - `extensions.list` (10s TTL cache, reuses state-manager's loadAllExtensions, returns a unified Extension shape across 10 kinds, no raw — raw goes through `extensions.raw{id}` truncated at 16KB)
@@ -259,7 +259,7 @@ Settings → 智能体 → 连接器 renders `connectors.catalog.list` and mutat
 - Channel start/configure/stop/unlink mutations share a per-kind busy guard. Configuration drafts reset when switching channel kinds and survive a failed save; list-request failures expose retry instead of the empty-configuration state. Focused component tests cover entry-bound scope and start payloads, install guidance, `lastEnd`/degraded shares, LAN-only pair codes, list failure, and persistent credential labels.
 - Shared `Segmented` derives `--seg-min` from intrinsic label width plus padding, icon, and gap rather than the segment's stretched `clientWidth`. Flex free space therefore cannot ratchet the floor upward and prevent the control from shrinking with its parent. The regression test uses a 156px stretched segment whose actual requirement is 52px, and the desktop browser suite verifies equal segments, unclipped labels, and thumb geometry.
 - `RemoteAccessDisclaimerDialog` shares one versioned consent record (`musepi-gui-remote-access-consent = "1"`) across remote control and instance management. `requestRemoteAccess` holds the intended opener until acceptance; closing clears it without granting, while acceptance persists the version and invokes it once. `InstanceButton` passes its own manager opener through that gate, so sidebar and rail entries behave identically. Missing, legacy, and malformed values do not count as consent. Tests cover storage plus first-use accept/decline and accepted-review behavior.
-- The dialog is one decision per state: the footer holds that state's single decisive action, a missing exposure prerequisite folds under the option that needs it, and an idle channel reads 未连接. Geometry: `docs/gui-dialog-spec.md` §4; contracts: `test/remote-access-dialog.test.tsx`, `test/remote-access-geometry.test.tsx`.
+- The dialog is one decision per state: the footer holds that state's single decisive action, a missing exposure prerequisite folds under the option that needs it, and an idle channel reads 未连接. Geometry: `docs/gui/dialogs.md` §4; contracts: `test/remote-access-dialog.test.tsx`, `test/remote-access-geometry.test.tsx`.
 
 ## 5. Pet implementation details (pet.html + bubbles.html)
 
@@ -513,7 +513,7 @@ The right-side Browser tool is a **managed browser**: the page is a DOM `<webvie
 
 ## 14. Trajectory Overview timeline + selection inspector (2026-08-21)
 
-Design spec in `gui-design.md` §1 (trajectory timeline & inspector). This section records data contracts and pitfalls.
+Design spec in `design.md` §1 (trajectory timeline & inspector). This section records data contracts and pitfalls.
 
 ### Data contracts
 
@@ -551,7 +551,7 @@ Design spec in `gui-design.md` §1 (trajectory timeline & inspector). This secti
 
 ## 15. Message-tree data seam (/tree semantics, 2026-08-21)
 
-Naming normalization in `docs/gui-design.md` §0 (session list / message tree / trajectory glossary). Data contracts recorded here:
+Naming normalization in `docs/gui/design.md` §0 (session list / message tree / trajectory glossary). Data contracts recorded here:
 
 - **Current split**: TUI's message tree relies on the session-level `session-manager`'s `leafId()` hard-writing `parentId` at entry creation (`session-manager.ts:1091`); wire message events **never carry parentId**; `MaterializedView` hardcodes `parentId: null` when projecting messages (`materialized-view.ts`), and only historical/persisted snapshots (`fromSnapshot` stored verbatim) and the legacy transcript read path (server.ts ~397) retain real parentIds.
 - **Landed (forward-compatible)**:
@@ -636,13 +636,13 @@ The 2026-08-24 → 2026-08-26 features — electron-updater OTA, update UX layer
 extension P3/P4 seams, widget data proxy, TUI `/trace` + `/tree`, `musepi ps`,
 telemetry namespace, win32 frosted glass, dsh-desktop compat chain — keep their
 contracts where they are described; the original record is
-[ADR 2026-08-26](adr/2026-08-26-landed-features.md).
+[ADR 2026-08-26](../adr/2026-08-26-landed-features.md).
 
 ## 19. GUI absorption round
 
 The git graph, session-info sections, reward overlay, maximize layering and
 compat-shell glass decisions of that round, with the pitfalls each produced,
-are recorded in [ADR 2026-08-29](adr/2026-08-29-gui-absorption-round.md). Their
+are recorded in [ADR 2026-08-29](../adr/2026-08-29-gui-absorption-round.md). Their
 current contracts live in the sections that own them — the session-info card in
 §4, the jump seam in §16, the managed browser in §23.
 
@@ -826,7 +826,7 @@ After every cron mutation and run start/finish the daemon broadcasts `{ type: "c
 
 ## 28c. Native scrollbars + skin presets
 
-- Decision: [ADR 0008](adr/0008-native-scrollbars.md).
+- Decision: [ADR 0008](../adr/0008-native-scrollbars.md).
 - **The scrollbar is native again** (`packages/client-core/src/styles/base.css`): the engine draws, sizes, drags and exposes the bar, so layout width, hover, keyboard, reduced motion and the OS accessibility surface are the platform's. `gui-base.css` no longer hides system bars globally, and the `FloatingScrollbar` pool, probe, intent gate, idle ghost and drag inversion are gone with `ui-theme/rail.tsx`, `rail.css` and `test/ui-theme-rail.test.tsx`.
 - **Two rendering paths, mutually exclusive.** A non-`auto` `scrollbar-width`/`scrollbar-color` makes Chromium and Safari drop every `::-webkit-scrollbar*` rule for that element, the hover thumb included, so the standard properties sit behind `@supports not selector(::-webkit-scrollbar)` and the pseudo-element rules stay outside it. The track stays transparent; only the thumb carries the tint.
 - **Palette → tint indirection** (`base.css`): `--mp-scrollbar-bg-l1`/`-l2` and the hover pair resolve into one tint re-declared on `body, body *` — an inherited value would carry the colour already substituted at `body`, so a descendant could not rebind it. A surface picks its elevation by rebinding `--mp-scrollbar-tint`/`-hover` to the l2 pair: settings dialog, connector/device/import dialogs, reminders list, music queue, OBO form, action toast, BTW body and the extension detail pane.
@@ -881,7 +881,7 @@ After every cron mutation and run start/finish the daemon broadcasts `{ type: "c
 
 ## 35. Voice input round two
 
-The daemon voice frontend owns streaming segmentation, speaker gating and final sentence text; desktop global dictation adds internal and external presentations over that same session. The complete lifecycle and verification record lives in [the voice input ADR](adr/2026-09-20-voice-input-round-two.md).
+The daemon voice frontend owns streaming segmentation, speaker gating and final sentence text; desktop global dictation adds internal and external presentations over that same session. The complete lifecycle and verification record lives in [the voice input ADR](../adr/2026-09-20-voice-input-round-two.md).
 
 ## 36. Sketch board: reopening a chip edits A0, not a pasted copy of A1 (2026-09-20)
 
@@ -912,7 +912,7 @@ The daemon voice frontend owns streaming segmentation, speaker gating and final 
 
 ## 39. Turn render units & loading visibility semantics (ZCode v4 absorption, 2026-09-21/22, roadmap M1)
 
-视觉层见 `gui-design.md` §5r/§5q。语义层全部落在 `packages/client-core/src/components/transcript/`，desktop 与 guest 共享。
+视觉层见 `design.md` §5r/§5q。语义层全部落在 `packages/client-core/src/components/transcript/`，desktop 与 guest 共享。
 
 ### 纯函数层（`render-units.ts`，M1.1，19 例单测）
 
@@ -1005,7 +1005,7 @@ seq 单一权威 = daemon journal：journal 打开时从文件尾部恢复 `#seq
 - **Settings → Browser** now separates the two channels under 运行状态: "managed browser bridge" (real bound port + whether the agent tab exists — read straight from the renderer's host store, the same source the pane uses) and "shared headless browser" (the old `browser.endpoint` row). Added an editable `browser.guiUrl`, a `browser.cmux` switch, and a channel-priority note that names every channel in resolution order. `browser.endpoint` and `browser.tabs` are READ-ONLY: the pane polls them every 4s / 3s, and they used to answer through `ensureSharedBrowser`, so merely opening Settings → Browser spawned a headless Chromium beside the desktop app's own managed browser. They now describe the broker's existing record and probe its endpoint, never `start` and never `stop` — a dead or half-ready record simply reads as "not running" and the next poll picks it up. The old `BrowserGuiHint` opt-in toast was removed: with the bridge live, `settings.get` already echoes the effective `browser.gui` value, so the desktop default needs no prompt; the settings toggle remains the place to turn the channel off explicitly.
 ## 45. Find bar / undo toast / palette deltas (2026-10-02, openchamber v2.1.0 parity)
 
-Design side: `gui-design.md` §5x. Three low-risk absorptions, no layout-model change.
+Design side: `design.md` §5x. Three low-risk absorptions, no layout-model change.
 The toolchain traps at the end of this section cost the most time — read them before
 touching any file listed there.
 
@@ -1068,7 +1068,7 @@ typing never yanks the viewport on a keystroke. The debounce alone does not orde
 keep one identity. It is deliberately _not_ a snapshot field: the store must answer
 synchronously, and the desktop corner and the guest strip read the same list.
 
-`notification-history.ts` stores the history beside the toast stack. `pushActionToast` records every toast after updating the visible stack, so all callers share one write path. An entry is `{ id, kind, title?, message, details?, source?, createdAt, read }`, newest first, capped at 100. The list persists to `localStorage` as `{ version: 1, entries }`, validating each row on read and swallowing write errors. Desktop `NotificationCenter` renders the bell over `MenuPopup`; selecting a row marks it read and opens `NotificationDetailPanel`, and the footer opens `NotificationInbox`. Contract and tests: `docs/gui-notification-spec.md` §7.
+`notification-history.ts` stores the history beside the toast stack. `pushActionToast` records every toast after updating the visible stack, so all callers share one write path. An entry is `{ id, kind, title?, message, details?, source?, createdAt, read }`, newest first, capped at 100. The list persists to `localStorage` as `{ version: 1, entries }`, validating each row on read and swallowing write errors. Desktop `NotificationCenter` renders the bell over `MenuPopup`; selecting a row marks it read and opens `NotificationDetailPanel`, and the footer opens `NotificationInbox`. Contract and tests: `docs/gui/notifications.md` §7.
 
 **Archiving is a localStorage list edit** (`client-core/session-archive.ts`:
 `archiveSession` / `unarchiveSession` are pure list transforms), so the reverse costs
@@ -1276,7 +1276,7 @@ emit per batch, zero for foreign frames), `test/use-store-selector.test.tsx`
 
 ## 50a. Session projections: host-computed read models
 
-`SessionProjectionService` owns projection registration, isolation and publication. Goal, plan and context-usage domains register their own units and publish after writes that have no journal event. The detailed ownership and delivery contract lives in [the session projections ADR](adr/2026-11-27-session-projections.md).
+`SessionProjectionService` owns projection registration, isolation and publication. Goal, plan and context-usage domains register their own units and publish after writes that have no journal event. The detailed ownership and delivery contract lives in [the session projections ADR](../adr/2026-11-27-session-projections.md).
 
 ## 51. HTML card answer readback (2026-10-18)
 
@@ -1389,7 +1389,7 @@ and a final file verifies it for both English and non-English entries.
 - **Desktop paging is store-scoped and single-flight.** `GuiSessionStore.loadOlder` shares one in-flight request, exposes `historyLoading` in its snapshot, and uses a snapshot epoch to discard pages that finish after a reload or disposal. Transport failures and empty pages preserve the loaded entries, clear loading, and surface the existing `historyBlocked` notice instead of repeating requests forever. `ChatView` restores a prepend anchor only while the originating store is still active. Its read-only advisor path does not mount `SessionErrorDock`, so advisor-only records never trigger the ordinary unanswered-prompt rechecks.
 - **Overview surfaces consume the same bounded window.** Opening the map or trajectory never eagerly backfills the session. `TurnMapCanvas` requests one older page through the same store path used by the transcript; targeted jumps may page until the entry materializes. Both surfaces show loading and terminal history failures alongside the loaded entries. `session.turns` is requested with `limit: 200`, and loaded turns merge by `entryId` so older pages cannot duplicate or reorder the rail.
 
-For the current display-context transport, FilePane quote producer, session subtree collapse, and role/fallback thinking-level contract, see **`docs/gui-context-and-session.md`**.
+For the current display-context transport, FilePane quote producer, session subtree collapse, and role/fallback thinking-level contract, see **`docs/gui/context-and-session.md`**.
 
 ## 57. Shared responsive shell and compact Composer continuity (2026-11-01)
 

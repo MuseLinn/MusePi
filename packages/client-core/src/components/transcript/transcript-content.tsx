@@ -142,7 +142,7 @@ export function ThinkingBlock({
 				{/* One bounded scroller, not a truncation button: the thought keeps
 				 *  its own scroll position and never grows the transcript without
 				 *  limit. The scrollbar is hidden by contract (see
-				 *  `docs/gui-design.md` §3c) — wheel, keyboard and touch still
+				 *  `docs/gui/design.md` §3c) — wheel, keyboard and touch still
 				 *  scroll it. */}
 				<div className="tr-think-scroll">
 					<div className="tr-think-body">
@@ -169,7 +169,7 @@ export function ThinkingBlock({
 }
 
 /** Long-thinking display: the body is an inline scroll box with this maximum
- *  height (see `docs/gui-design.md` §3c). Past it the thought scrolls in place
+ *  height (see `docs/gui/design.md` §3c). Past it the thought scrolls in place
  *  rather than growing the transcript, so the answer below never gets pushed
  *  off screen by a reasoning dump. */
 export const THINK_MAX_H = "min(40vh, 340px)";

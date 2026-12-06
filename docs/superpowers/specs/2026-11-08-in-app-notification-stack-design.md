@@ -101,8 +101,8 @@ The mapping lives in a pure `src/lib/session-notice.ts` helper returning an `Act
 
 ### Documentation
 
-- New `docs/gui-notification-spec.md` and `docs/gui-notification-spec.zh-CN.md`: API shape, kind semantics, TTL, dedupe, capacity, placement, stack interaction, accessibility, extension entry points, and the boundary against OS notifications.
-- `docs/gui-design.md` §5x and `docs/gui-implementation.md` §45.3 gain the stack interaction, the ring/cancel parts, and the shared-store ownership; their Chinese pairs stay in sync.
+- New `docs/gui/notifications.md` and `docs/gui/notifications.zh-CN.md`: API shape, kind semantics, TTL, dedupe, capacity, placement, stack interaction, accessibility, extension entry points, and the boundary against OS notifications.
+- `docs/gui/design.md` §5x and `docs/gui/implementation.md` §45.3 gain the stack interaction, the ring/cancel parts, and the shared-store ownership; their Chinese pairs stay in sync.
 - `docs/extensions-dev.md` / `.zh-CN.md`: `action-toast` now resolves to the client-core store through the desktop re-export.
 - `packages/coding-agent/CHANGELOG.musepi.md` under `[Unreleased]` with an English line.
 

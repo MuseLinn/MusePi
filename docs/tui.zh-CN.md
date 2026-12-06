@@ -104,7 +104,7 @@ wantsKeyRelease = true;
 
 coding-agent 集成层还在 `ctx.ui.custom(...)` 之外挂载了内置全屏界面。[Agent Hub](./agent-hub.html) 是 subagents 的实时名册与控制面。其文件支持的 transcript viewer 打开时借用备用屏幕，关闭时在其下方恢复 Hub。
 
-`/pause`（`modes/components/pause-screen.ts`、`runPauseScreen`）挂载第二个内置界面：它会启用进程全局的 `agentPauseGate`（每个 agent 循环会在下一个 model/tool 边界处暂停），渲染带实时计时器的主题色冻结遮罩，并在 `esc` / `enter` / `space` / `ctrl+c` 时释放，使状态行保持暂停状态。GUI daemon 通过 `daemon.pause*` RPC 暴露相同的门控（见 `gui-implementation.md` §1c），因此两个界面共享同一冻结语义。
+`/pause`（`modes/components/pause-screen.ts`、`runPauseScreen`）挂载第二个内置界面：它会启用进程全局的 `agentPauseGate`（每个 agent 循环会在下一个 model/tool 边界处暂停），渲染带实时计时器的主题色冻结遮罩，并在 `esc` / `enter` / `space` / `ctrl+c` 时释放，使状态行保持暂停状态。GUI daemon 通过 `daemon.pause*` RPC 暴露相同的门控（见 `gui/implementation.md` §1c），因此两个界面共享同一冻结语义。
 
 ## 挂载点与返回契约
 

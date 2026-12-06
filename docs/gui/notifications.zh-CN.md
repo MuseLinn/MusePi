@@ -11,7 +11,7 @@ lang: zh-CN
 
 # 应用内通知规范
 
-[English](gui-notification-spec.md) | 中文
+[English](notifications.md) | 中文
 
 状态：现行契约。实现位于 `packages/client-core/src/lib/action-toast.ts`（store）、`apps/desktop/src/components/ActionToast.tsx`（桌面视图）与 `packages/client-core/src/components/shell/Toasts.tsx`（guest/mobile 视图）。
 

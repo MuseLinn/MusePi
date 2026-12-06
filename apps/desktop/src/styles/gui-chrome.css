@@ -1132,8 +1132,8 @@
  *     会让 Chromium 在真实屏幕合成器上跳过 backdrop 采样，卡片整段淡入期间
  *     退化成普通半透明（背后的内容直接透出，没有磨砂），动画结束才"突然
  *     变毛玻璃"；CDP 截图走离屏合成，仍然显示模糊，是这件事最大的误导。
- *     实测记录见 `docs/gui-design.md`（两阶段入场一节）与
- *     `docs/gui-implementation.md` §6.5；`.gui-menu-popup` 与
+ *     实测记录见 `docs/gui/design.md`（两阶段入场一节）与
+ *     `docs/gui/implementation.md` §6.5；`.gui-menu-popup` 与
  *     `.gui-board-focus` 是同一形状的在用样例。
  *     opacity 留在基础规则 + `--entered` 里的另一个原因：`prefers-reduced-motion`
  *     与 `.gui-motion-off` 只关掉 animation，`--entered` 已经把 opacity 翻到 1，
@@ -1192,7 +1192,7 @@
 
 /* 只动 transform。opacity 留在 `.gui-hover-card--entered` 的一次翻转里——
  * 在 backdrop-filter 元素上动画 opacity 会让真实屏幕合成器跳过 backdrop
- * 采样（见配方注释与 docs/gui-implementation.md §6.5）。 */
+ * 采样（见配方注释与 docs/gui/implementation.md §6.5）。 */
 @keyframes gui-hover-card-in {
 	from {
 		transform: translate(var(--gui-hover-card-shift-x, 0px), var(--gui-hover-card-shift-y, 0px));

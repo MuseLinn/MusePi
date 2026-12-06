@@ -4,7 +4,7 @@
 	margin: 8px 14px 0;
 }
 
-/* Approval CARD (ApprovalCard.tsx) is an L2 float (docs/gui-design.md §层级表:
+/* Approval CARD (ApprovalCard.tsx) is an L2 float (docs/gui/design.md §层级表:
  * "ApprovalCard … 强底+缘+rim+泽+近环") and belongs to the ask-card family:
  * `.gui-ask-card` / `.gui-ask-card-head` in gui-misc.css own its shell, radius
  * and folding header, because the dock holds approvals, secrets and questions
@@ -161,7 +161,7 @@
 
 /* Scoped allowance beside Approve: the same decision extended in time, so it
  * reads quieter — a text-weight button, not a second primary. Hover and
- * :focus-visible share one state set (docs/gui-design.md), and the hint lives
+ * :focus-visible share one state set (docs/gui/design.md), and the hint lives
  * in the native title rather than a second line of copy on the card. */
 .gui-btn-quiet {
 	background: transparent;

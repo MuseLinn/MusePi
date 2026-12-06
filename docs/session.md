@@ -413,7 +413,7 @@ reactivated after idle-archive (>30min) or daemon restart — a paused
 session stays paused across sleep/restart. Deleting the session also
 deletes the sidecar. The process-global pause (`daemon.pause`, TUI
 `/pause` parity) is intentionally in-memory only and does not survive a
-daemon restart. See `gui-implementation.md` §1c for the RPC contract.
+daemon restart. See `gui/implementation.md` §1c for the RPC contract.
 
 ## Daemon replay and owner transitions
 

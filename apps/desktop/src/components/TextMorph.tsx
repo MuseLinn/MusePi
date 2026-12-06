@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
  * TextMorph (motion-primitives text-morph parity, zero-dependency): when
  * `text` changes, the outgoing text rolls up character-by-character while
  * the incoming text rolls in beneath it (CSS animations, no motion/react —
- * see docs/gui-design.md §3 for the 240ms/160ms motion convention). A
+ * see docs/gui/design.md §3 for the 240ms/160ms motion convention). A
  * character that is identical in both layers keeps its grid position, so a
  * word like Send→Sending reads as a continuation, not a hard swap. The
  * `gui-motion-off` class disables it wholesale (prefers-reduced-motion

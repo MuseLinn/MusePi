@@ -435,7 +435,7 @@ describe("session hover card geometry", () => {
 		const entrance = await readEntrance(".gui-session-hover-card");
 		// Transform-only. Animating opacity on a backdrop-filter surface makes
 		// Chromium skip backdrop sampling on the real compositor
-		// (docs/gui-implementation.md §6.5), so the keyframe must not name it.
+		// (docs/gui/implementation.md §6.5), so the keyframe must not name it.
 		expect(entrance.animatedProperties).not.toContain("opacity");
 		expect(entrance.animatedProperties).toContain("transform");
 		expect(entrance.start.transform).not.toBe("none");

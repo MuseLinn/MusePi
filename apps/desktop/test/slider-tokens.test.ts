@@ -15,7 +15,7 @@ import * as path from "node:path";
  * text-ink handle that lifts on hover/drag, the same focus halo and disabled
  * opacity. The two native `.gui-range` opt-ins (notification master volume,
  * companion size) consume the same colours through `accent-color`; the sliders
- * listed under "Slider scope" in `docs/gui-components.md` stay outside the
+ * listed under "Slider scope" in `docs/gui/components.md` stay outside the
  * family.
  */
 

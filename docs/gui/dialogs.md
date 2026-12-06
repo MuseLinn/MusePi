@@ -1,9 +1,16 @@
-# 弹窗与浮层规格
+---
+layout: default
+title: 弹窗与浮层契约
+status: living
+summary: 所有 Dialog、Panel、Popover、Sheet、Menu、Modal、Overlay 的尺寸、滚动、焦点、键盘与叠层契约。
+scope:
+  - apps/desktop/src/components
+  - packages/client-core/src/components
+---
 
-> 状态：2026-10-25 更新，为 `docs/gui-design.md` §5e / §5u 的执行细则。规范正文，不是变更记录。
-> 适用范围：`apps/desktop/src/components/` 与 `packages/client-core/src/components/` 下所有 Dialog / Panel / Popover / Sheet / Menu / Modal / Overlay 组件。
+# 弹窗与浮层契约
 
-本文件规定尺寸、滚动、焦点与键盘契约；六类浮层的选择与材质见 `docs/gui-design.md` §5u。
+本文件规定尺寸、滚动、焦点与键盘契约；六类浮层的选择与材质见 `docs/gui/design.md` §5u。
 
 ---
 
@@ -141,5 +148,5 @@
 
 ## 8. 与其他文档的关系
 
-- `docs/gui-design.md` §5e / §5u 是设计意图；本文件是执行细则。冲突时以本文件为准，因为这里记录的是当前实现的实际约束。
-- `docs/gui-implementation.md` §8 是 UI 改动的验证流程，配套使用。
+- `docs/gui/design.md` §5e / §5u 是设计意图；本文件是执行细则。冲突时以本文件为准，因为这里记录的是当前实现的实际约束。
+- `docs/gui/implementation.md` §8 是 UI 改动的验证流程，配套使用。

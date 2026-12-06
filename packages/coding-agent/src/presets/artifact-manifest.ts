@@ -1,6 +1,6 @@
 /**
  * Artifact manifest contract — the sidecar file that makes a design-mode
- * product previewable (设计板「Artifact 面板」帧 6/7; docs/gui-design.md §design
+ * product previewable (设计板「Artifact 面板」帧 6/7; docs/gui/design.md §design
  * preset, prompt block `mode:design:artifact`).
  *
  * The design preset teaches agents to emit one manifest per previewable

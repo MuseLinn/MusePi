@@ -3,7 +3,7 @@
 参考实现：`../openchamber`（只读参考检出，`git checkout --detach origin/main`）。
 **本文档是工作文档，不是长期规格**：逐项吸收/关闭后应整体删除，不配对 `.zh-CN.md`
 （同 `zcode-absorption-todos.md` 的约定）。某项转成长期能力后，把设计搬进
-`docs/gui-design.md` / `docs/gui-implementation.md`，再从本文移除。
+`docs/gui/design.md` / `docs/gui/implementation.md`，再从本文移除。
 
 ## 基线
 
@@ -20,12 +20,12 @@
 - **`edit` 工具会把 tab 缩进文件整体压平成空格**（实测 `ChatView.tsx` `tab=2554 → 0`）。
   大文件用 `edit` 后必须看 `git diff --stat`；否则改用字节级精确替换。
 - **biome 只检查相对 `main` 有改动的文件**，所以遗留文件的缩进债平时不报、一改就炸。
-  详见 `gui-implementation.md` §45.5。
+  详见 `gui/implementation.md` §45.5。
 - **CSS 不在 biome 的 `files.includes` 里**，别把 `.css` 喂给 biome。
 
 ## 已落地（本批，2026-10-02）
 
-见 `gui-implementation.md` §45 / `gui-design.md` §5x：⌘F 会话内查找、归档撤销 toast、
+见 `gui/implementation.md` §45 / `gui/design.md` §5x：⌘F 会话内查找、归档撤销 toast、
 命令面板增量（Reload UI / 粘贴 session id 精确命中 / 记住 query）。
 
 ## 已落地（2026-10-20，文件预览三类）

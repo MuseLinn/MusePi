@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
  * backdrop-filter element composites (and samples its backdrop) before any
  * enter animation plays. Animating a freshly-mounted backdrop-filter
  * element makes Chromium skip backdrop sampling on the real compositor,
- * so the frost never appears (docs/gui-implementation.md §6.5).
+ * so the frost never appears (docs/gui/implementation.md §6.5).
  *
  * `active` is typically `open` or `element !== null`. Every false→true
  * transition restarts the pending frame; the suffix resets on close so a

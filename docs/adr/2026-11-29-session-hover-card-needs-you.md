@@ -6,7 +6,7 @@
 
 ## The session hover card answers pending work
 
-A session that owes the person something was only visible as a phase change somewhere else: the row said nothing, and looking meant opening the session. The card now carries the answer. Design index: `docs/gui-design.md` §5i.
+A session that owes the person something was only visible as a phase change somewhere else: the row said nothing, and looking meant opening the session. The card now carries the answer. Design index: `docs/gui/design.md` §5i.
 
 - **The marker has one source.** A row owes the person something when `SessionPresence.pendingApprovals + pendingQuestions > 0` — the two counts the daemon already derives for `phase`. `SessionList` evaluates that once into a Set, and both the row marker and the card's cue to fetch details read it, so the two cannot disagree.
 
@@ -28,7 +28,7 @@ Contracts: `test/needs-me-card.test.ts` (data rules), `test/needs-me-hover-card.
 
 ## 会话悬浮卡直接处理待办
 
-欠用户东西的会话,此前只表现为别处的一个状态变化:行上什么都不说,想看一眼就得打开它。现在卡片承载这个答案。设计索引见 `docs/gui-design.md` §5i。
+欠用户东西的会话,此前只表现为别处的一个状态变化:行上什么都不说,想看一眼就得打开它。现在卡片承载这个答案。设计索引见 `docs/gui/design.md` §5i。
 
 - **标记只有一个来源。** 当 `SessionPresence.pendingApprovals + pendingQuestions > 0` 时,这个会话欠用户东西——这两个计数正是 daemon 为 `phase` 已经算好的那两个。`SessionList` 把它算一次成集合,行标记与卡片是否去拉明细都读它,所以两边不可能互相打架。
 

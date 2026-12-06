@@ -6,7 +6,7 @@
 
 ## Session intent summaries
 
-A session browses as a list, but the only way to know what one is *for* was to open it and reread the transcript. Intent summaries close that: after a turn ends one background pass reads the session and records what the person is pursuing, what is now true, and what is still open. The sidebar hover card's 概要 line reads it (see `docs/gui-design.md` §5i).
+A session browses as a list, but the only way to know what one is *for* was to open it and reread the transcript. Intent summaries close that: after a turn ends one background pass reads the session and records what the person is pursuing, what is now true, and what is still open. The sidebar hover card's 概要 line reads it (see `docs/gui/design.md` §5i).
 
 - **An intent is a goal, not a message.** `prompts/system/session-summary.md` asks the model to segment the conversation by what the person was trying to achieve. One session with a pivot has several, and an intent may sit entirely inside another's span. `ranges` is a **list** of `[firstTurn, lastTurn]` pairs for exactly that reason: an intent can go dormant and resume, and forcing the spans apart would misdescribe the session. The turns referenced are **user** turns, which is why `summary-transcript.ts` numbers user rows and leaves assistant rows unnumbered — two coordinate systems would make every quoted range ambiguous.
 
@@ -34,7 +34,7 @@ Contracts: `packages/coding-agent/test/session-summary.test.ts` (payload normali
 
 ## 会话意图摘要
 
-会话是以列表形态浏览的，但要弄清某一个会话**是干什么的**，此前只有打开它重读转录一条路。意图摘要补上这一步：轮次结束后一趟后台读一遍会话，记下这个人正在追什么、现在实际为真的是什么、还有什么没关掉。侧栏悬浮卡的「概要」行读的就是它（见 `docs/gui-design.md` §5i）。
+会话是以列表形态浏览的，但要弄清某一个会话**是干什么的**，此前只有打开它重读转录一条路。意图摘要补上这一步：轮次结束后一趟后台读一遍会话，记下这个人正在追什么、现在实际为真的是什么、还有什么没关掉。侧栏悬浮卡的「概要」行读的就是它（见 `docs/gui/design.md` §5i）。
 
 - **意图是一件事，不是一条消息。** `prompts/system/session-summary.md` 要求模型按"这个人想达成什么"切分对话。有转折的会话会有好几个意图，而且一个意图可以整个落在另一个的跨度里。`ranges` 是 `[首轮, 末轮]` 的**列表**，正是为此：一个意图可以休眠后再续上，把跨度强行拆开就是把会话描述错了。引用的轮次是**用户**轮次，所以 `summary-transcript.ts` 给用户发言编号、给助手行不编号——两套坐标系会让每一个被引用的区间都变得有歧义。
 

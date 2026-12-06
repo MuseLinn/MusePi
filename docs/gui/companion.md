@@ -18,11 +18,11 @@ scope:
 
 # Companion contracts
 
-English | [中文](gui-companion-spec.zh-CN.md)
+English | [中文](companion.zh-CN.md)
 
 > This file owns the desktop companion: what is drawn, how it is sized, what may decorate it, how it reacts, and the two windows it lives in. It states current behavior in the present tense. Decisions and their rejected alternatives live in `docs/adr/`; user-visible changes live in `CHANGELOG.musepi.md`.
 >
-> It does not own the composer chrome or voice input the docked orb sits on (`docs/gui-design.md`), the component and token catalog (`docs/gui-components.md`), the Electron process pitfalls that reproduce these contracts (`docs/gui-implementation.md` §5), or the in-app notification stack for surfaces other than the pet (`docs/gui-notification-spec.md`).
+> It does not own the composer chrome or voice input the docked orb sits on (`docs/gui/design.md`), the component and token catalog (`docs/gui/components.md`), the Electron process pitfalls that reproduce these contracts (`docs/gui/implementation.md` §5), or the in-app notification stack for surfaces other than the pet (`docs/gui/notifications.md`).
 
 ## 1. Identity and default
 
@@ -102,7 +102,7 @@ Gloss is the one decoration that is correct in every context — it makes a flat
 
 The appearance-detail group (gloss toggle and accessory picker) sits in the appearance page's agent avatar style section, directly under the avatar cards, because the pet card there is a live `BuiltinCompanionArt` and the toggle reads back in the grid above it. The section mounts only while the pet preset owns the avatar — the layers exist nowhere else — and it is self-contained (own state, re-resolves on `musepi-pet-changed`), so it works wherever it mounts. The companion page keeps pick, size and import.
 
-The avatar picker's own card language (`.gui-avatar-grid` / `.gui-avatar-card`) stays in `docs/gui-design.md` §4, since it also serves the non-companion presets.
+The avatar picker's own card language (`.gui-avatar-grid` / `.gui-avatar-card`) stays in `docs/gui/design.md` §4, since it also serves the non-companion presets.
 
 ## 9. First-run personalization
 

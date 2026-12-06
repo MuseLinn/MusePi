@@ -124,7 +124,7 @@ flowchart LR
 | `tools/` | 基准与测试工具工作区（metaharness、TypeScript 编辑基准） |
 | 其他包 | Hashline 编辑、压缩、记忆、工具选择和统计 |
 
-契约与扩展边界见 [`docs/capability-seams.md`](docs/capability-seams.md)、[`docs/extensions-dev.md`](docs/extensions-dev.md)、[`docs/gui-design.md`](docs/gui-design.md) 和 [`docs/gui-implementation.md`](docs/gui-implementation.md)。
+契约与扩展边界见 [`docs/capability-seams.md`](docs/capability-seams.md)、[`docs/extensions-dev.md`](docs/extensions-dev.md)、[`docs/gui/design.md`](docs/gui/design.md) 和 [`docs/gui/implementation.md`](docs/gui/implementation.md)。
 
 ## 开发
 

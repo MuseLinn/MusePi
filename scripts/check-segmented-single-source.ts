@@ -1,7 +1,7 @@
 /**
  * One segmented control, and it already exists.
  *
- * `docs/gui-design.md` states the contract in as many words: every multi-way
+ * `docs/gui/design.md` states the contract in as many words: every multi-way
  * choice renders the shared `Segmented` — "never a fresh `.gui-segmented` /
  * `.gui-seg-btn` row". The rule was written on 2026-09-21 after the jobs pane
  * clipped 「运行中」 + 「全部」, because `flex: 1 1 0` divides the SUM of the
@@ -22,7 +22,7 @@
  * styles live in `client-core/src/styles/tokens.css § Segmented control`, which
  * is exempt; everything else has to come from `@musepi/client-core`.
  *
- * It deliberately does NOT flag every new tab strip. `docs/gui-design.md` also
+ * It deliberately does NOT flag every new tab strip. `docs/gui/design.md` also
  * carves out variable-width tab strips (the session sidebar's capsule), which
  * are a different control with their own measured thumb. This checks the
  * equal-width vocabulary only.
@@ -52,7 +52,7 @@ const EXEMPT: ReadonlyArray<{ file: string; line: number; why: string }> = [
 	{
 		file: "apps/desktop/src/components/SchemaSettings.tsx",
 		line: 343,
-		why: "multi-select membership chips — N selections, not one (gui-design.md exempts this)",
+		why: "multi-select membership chips — N selections, not one (gui/design.md exempts this)",
 	},
 	{ file: "apps/desktop/src/components/FileOfficePreview.tsx", line: 105, why: "page-number strip (paged content)" },
 	{ file: "apps/desktop/src/components/FileOfficePreview.tsx", line: 196, why: "page-number strip (paged content)" },
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
 				"\n  (packages/client-core/src/components/shell/Segmented.tsx)." +
 				"\n  It measures the widest label into `--seg-min`, which is why equal-width" +
 				"\n  segments do not clip a long label — a hand-rolled copy re-learns that" +
-				"\n  the hard way. See docs/gui-design.md § Segmented control." +
+				"\n  the hard way. See docs/gui/design.md § Segmented control." +
 				"\n  Variable-width TAB strips are exempt: they are a different control.",
 		);
 		process.exit(1);

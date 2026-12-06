@@ -30,7 +30,7 @@ MusePi 已经有一套**模态式 onboarding**（`apps/desktop/src/components/On
 - 焦点管理接进现有 `lib/modal-focus.ts`（`useModalFocus` / `isTopModal` / `modalStack`），不自建第二套焦点栈。
 - Android 返回键接进 `lib/back-stack.ts`（`useBackLayer`）。
 - 动效只从 `tokens.css` 取：位置过渡用 `--ease-one-take` + `--duration-one-take`，入场用 `--duration-settle` / `--ease-appear`，退出用 `--ease-dismiss`。禁止用 `--spring-*` 做矩形位置过渡（理由见「动效」一节）。
-- 层级沿用 `docs/gui-design.md` 的 tour 家族：层 z 200，卡片 z 210。**不新建 z-index 档**。
+- 层级沿用 `docs/gui/design.md` 的 tour 家族：层 z 200，卡片 z 210。**不新建 z-index 档**。
 - 文案走 `packages/client/locale/src/client/{zh-CN,en-US}`，新增 `guide.ts` 域文件，中英成对。
 - 所有锚点用 `data-guide="<id>"` 属性，不用 class 选择器，不改既有 class 命名。
 
@@ -182,7 +182,7 @@ interface GuideStep {
 | 高亮框位置/尺寸 | `--ease-one-take` | `--duration-one-take` (280ms) | 矩形匹配矩形 |
 | 高亮框初次出现 | `--ease-appear` + 轻微 scale .96→1 | `--duration-settle` | 只出现一次 |
 | 卡片位置 | `--ease-one-take` | `--duration-one-take` | 与高亮框同步 |
-| 退场（全部） | `--ease-dismiss` | 160ms | 图层保持挂载到 180ms 再卸载（对齐 `docs/gui-design.md` 的 Exit 梯子） |
+| 退场（全部） | `--ease-dismiss` | 160ms | 图层保持挂载到 180ms 再卸载（对齐 `docs/gui/design.md` 的 Exit 梯子） |
 | `gui-motion-off` / `prefers-reduced-motion` | 全部改为 0ms | — | 直接跳到终态 |
 
 **为什么位置过渡不用 `--spring-liquid`**（这条是硬约束，后续改动不得违背）：
@@ -257,11 +257,11 @@ interface GuideStep {
 
 ## 留待实施者决定
 
-- 卡片按钮是否用项目既有的圆角/尺寸 token（`--control-*`）还是沿用 L2 float 的按钮样式 —— 跟随 `docs/gui-design.md` 的按钮规范即可。
+- 卡片按钮是否用项目既有的圆角/尺寸 token（`--control-*`）还是沿用 L2 float 的按钮样式 —— 跟随 `docs/gui/design.md` 的按钮规范即可。
 - 桌面第 5 步指向「视图/面板入口」还是「右侧面板轨」更贴合日常操作，实施时以真实布局截图为准。
 - 是否需要在导览期间临时禁用 `PullToRefresh`（移动端下拉刷新会和遮罩冲突），实施时实测后决定。
 
 ## 我的判断（实施者可自行调整）
 
 - 导览卡片不提供「上一步 → 下一步」以外的手势（不响应滑动），以免和移动端的 tab 切换手势混淆。
-- 遮罩不做模糊（`backdrop-filter`）—— 用户需要看清背后真实界面；这一点与 `docs/gui-design.md` 里「heavy glass 用于 tour」的例外**分开处理**：那一档用于把界面盖住的模态 tour（onboarding），本导览不盖界面，所以不用。定位是「跟用户一起看界面」，不是「挡在界面前面」。
+- 遮罩不做模糊（`backdrop-filter`）—— 用户需要看清背后真实界面；这一点与 `docs/gui/design.md` 里「heavy glass 用于 tour」的例外**分开处理**：那一档用于把界面盖住的模态 tour（onboarding），本导览不盖界面，所以不用。定位是「跟用户一起看界面」，不是「挡在界面前面」。

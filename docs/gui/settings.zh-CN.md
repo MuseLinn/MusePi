@@ -1,0 +1,125 @@
+---
+layout: default
+title: 设置面板契约
+status: living
+summary: 设置行、设置控件、schema 驱动的设置页，以及面板自身的材质契约。
+scope:
+  - apps/desktop/src/components
+  - apps/desktop/src/styles
+  - packages/client-core/src/components
+lang: zh-CN
+---
+
+# MusePi 设置面板与主题
+
+[English](settings.md) | 中文
+
+## 1. 桌面壳与入口
+
+- **Electron**(`apps/desktop/electron/main.cjs`,加载 `apps/desktop/dist/index.html`)——不是早期文档规划的 Tauri。
+- 启动:`bun run desktop` = `bun run build && electron .`;`bun run desktop:run` 只启动 Electron(**不重新构建**,改代码后必须手动 `bun run build`)。
+- 渲染进程通过 `RpcClient`(JSON-RPC over WebSocket)连 daemon(`musepi serve --port`)。
+
+## 2. 设置面板布局
+
+2026-09-24 起设置壳层**以槽位替换复用主布局**(不再覆盖聊天列):设置导航填入应用侧栏槽位,`SettingsView` 填聊天列。三部分:
+
+```
+gui-main (flex ROW)
+├─ .gui-settings-nav-slot   ← 侧栏槽位的替身(壳层激活期间挂载);
+│   (width = sideWidth)       SettingsView 将导航列 PORTAL 进这里(按 id 查找)
+│                             └─ gui-settings-nav-col ← 分组导航
+│                                (基础设置 / AGENT 能力 / 数据与统计)+ 底部引导
+└─ gui-chat-col
+   └─ .gui-view-enter > gui-settings-view   ← 铺满聊天列
+      ├─ gui-settings-drag       ← 48px 窗口拖拽条(与 header 行同一条带)
+      └─ gui-settings-main       ← flex:1
+         └─ gui-settings-surface ← 圆角浮动卡片(与 gui-chat-surface 同款:
+              m-2 + rounded-2xl + var(--color-surface) + 0 4px 24px 阴影)
+            └─ gui-settings-content ← 居中列 width:100% / max-width:840px /
+                 margin-inline:auto(openchamber SettingsPageLayout parity)
+```
+
+- **工作区 keeper**:真实 `SessionSidebar`(`.gui-side-keeper`)与聊天列 header + surface(`.gui-chat-col-keeper`)在壳层激活期间保持挂载、仅 display:none——关闭设置恢复它们(分组展开态/转录/虚拟列表全部保留)。恢复 keeper 不是「进入」:列 keeper 不播任何动画,alt 页面的 keeper 只用透明度淡入。入场放在 keeper 基础类上会每次显现都重播,因为 `display` 变化会重启动画;在那里共用视图模糊,等于每次关闭设置都做一次整列 `filter: blur(10px)`。真正进入的视图保留模糊。槽位与 keeper 的决策表在 `src/lib/settings-shell.ts`,契约测试 `test/settings-shell.test.tsx`;动效分工由 `test/keeper-entrance-motion.test.ts` 守住。
+- **已退役**:`.gui-settings-host`(聊天列绝对定位覆盖层)——侧栏不再与第二根导航列并排漂浮;设置导航就是侧栏槽位的内容。
+
+- **圆角卡片**:与主聊天区一致的圆角阴影卡片,与左侧导航在磨砂玻璃背景上分隔。早期"平铺无卡片"实验已被用户否决,恢复卡片。
+- **内容列**:840px 居中,左右留白对称;内边距 `calc(32px * density) / calc(48px * density)`。
+- **分区**:`.gui-settings-section`(border-t 1px 分隔线,首区无分隔线)+ 标题/描述;字段行 `.gui-settings-field`(224px 标签列 grid,控件右对齐);开关行 `.gui-settings-row`。
+- 侧栏导航项、分组标题、下拉控件均按 openchamber 1.18 样式移植。
+- **一页多组**:「会话与记忆」是第一个合并页。它的导航项(`session-memory`)用分段控件切换三组——会话行为与候选输入建议、记忆后端、预设提示词。记忆独占一屏,因为它带着后端、计数与维护操作;这一屏从上到下是同级的三个小节∶**后端**(先选后端,再把它自己的设置作为分组列在其下)、**工作区记忆**(`local` 后端的文件)与状态/维护。空闲整合开关位于**记忆维护**之下,而不是与后端选择并列——两者的依赖关系由分组表达,而不是靠文字说明。退役的 `sessions` / `memory` / `suggestions` 仍作为能力别名有效(`lib/settings-nav.ts`),扩展 slot `settings.tab.sessions` / `settings.tab.memory` 渲染在自己那一组里,而不是占满整页。
+
+## 3. 主题体系(三个正交轴)
+
+`packages/client-core/src/lib/theme.ts` + `packages/client-core/src/styles/tokens.css`:
+
+| 轴 | DOM 属性 | 取值 | 存储 key |
+|---|---|---|---|
+| 配色方案 | `data-theme` / `data-color-scheme` | `light` / `dark`(始终显式解析,无 system) | `musepi.theme.preference.v1`(迁移自 `omp-collab-theme`) |
+| 强调色 | `data-accent` | `brand` / `mono` / `ocean` / `jade` / `custom` | `musepi.theme.accent.v1`(+ `.accent-custom.v1`);迁移自 `omp-collab-*` |
+| 界面主题 | `data-ui-theme` | 浅色:`default` / `warm` / `cool`;深色:`default` / `midnight` / `graphite` | `musepi.theme.ui-light.v1` / `.ui-dark.v1`;迁移自 `omp-collab-ui-theme-*` |
+
+- **解析规则**:`data-ui-theme` = 方案为 light 时取浅色主题选择,dark 时取深色主题选择;tokens.css 用 `[data-theme="light"][data-ui-theme="warm"]` 形式限定,浅色预设不会漏进深色方案。
+- **自定义强调色**:用户在设置里选色后,`applyAccent()` 内联写入 `--accent` 全家桶(`--accent-fg` 按 WCAG 亮度取深/浅、`--accent-muted` 18% 透明、`--accent-hover` 深色方案提亮/浅色方案压暗、`--accent-bd` 35%、`--brand-mark-gradient` 渐变);切回预设时清除内联变量,恢复 tokens.css 预设块。
+- 顶部栏 `AccentToggle` 只循环 4 个预设;自定义色在设置面板管理。
+- **模块初始化陷阱**:`initThemeModule()` 必须放在文件末尾调用(前面所有 `let` 存储已初始化),`applyResolvedTheme` 会触发 `applyUiTheme` + `applyAccent`,顺序错误会 TDZ 崩溃。
+
+## 5. 磨砂玻璃
+
+- 玻璃配方:`color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(N% * var(--gui-glass-alpha, 1))), transparent)`(N = 40/55/88)。
+- `--gui-glass-alpha` = 透明度滑杆(30-90%,`musepi-gui-glass`)。
+- **窗口透明度开关**(`musepi-gui-glass-enabled`):关闭时设置 `--gui-glass-overlay: 100%` 使所有玻璃面不透明,并隐藏滑杆;开启时移除该变量。
+- **原生窗口玻璃**(2026-08-04):桌面窗口 `vibrancy: "under-window"` + `backgroundColor: "#00000000"`(无需 `transparent: true`),桌面壁纸透过窗口显示;`base.css` 的 `body { background: var(--bg) }` 由 gui.css 的 `html body` 覆盖为透明(浏览器访客不受影响);`.gui-shell` 透明,侧栏/导航轨/详情面板用 `color-mix(…, transparent)` 半透明蒙层,聊天卡片/设置卡片保持不透明。开关同时通过 `gui-vibrancy` IPC 调用 `setVibrancy`/`setBackgroundColor`(`BrowserWindow.fromWebContents(event.sender)` — 不能直接用 `event.sender`,那是 WebContents)。
+- 桌面运行环境:**Electron 45.3.4**(Chromium 156、Node 24.22,2026-11-18 从 43 升级;43.2.0 本身于 2026-08-04 取代 37)。沙箱 preload 只用到 `electron`/`process`,所以 45 移除的 `events`/`timers`/`url` shim 与 `Buffer`/`setImmediate` 全局不影响它们;主进程仍是完整 Node 环境。natives loader 的 `import.meta.dir ?? import.meta.dirname` 回退在 Node 24 下无需但无害。
+
+## 5. 设置页各分区(外观页)
+
+- **本地化**:语言 / 时间格式 / 周起始。
+- **界面设置**:界面主题(system/light/dark)、浅色主题、深色主题(独立选择)、界面字号、界面字体、对话字体(`--font-transcript`)、间距密度(`--gui-density` 无单位因子,1=100%,calc 乘法必须用数字不能用百分比)、强调色(4 预设 + 自定义)、窗口透明度开关 + 磨砂玻璃透明度、背景色调。
+- **代码设置**:浅色/深色代码主题(GitHub/One/Solarized 等,与界面主题正交)、显示行号、长行换行、代码字号、代码字体、终端字号、终端字体(`--font-terminal`)、终端位置(底部/右侧,终端标签支持拖拽与 Alt+左右键排序)。
+- **代码预览**:两张 CodePreviewCard 并排,当前生效方案带"当前生效"标签。
+- **效果**:头像开关等。
+
+## 5b. 通知与音效(2026-11-13 重做)
+
+- **通知投递**:系统通知、聚焦时也发送系统通知(应用内 toast 独立)、通知提示音(系统音或应用内音效,二选一;默认应用内音效,避免同一事件响两次)；测试通知按钮会同时触发两条通道。
+- **通知事件**:完成 / 子任务 / 错误 / 提问各一行,同时提供桌面通知开关、音色选择与试听;音色显示可读名称并支持「无」。
+- **应用内通知**:通知事件同步进入右下角 toast 栈(可关闭);窗口聚焦、系统通知被抑制时仍会显示;未聚焦期间产生的 toast 保留到回窗口后再短暂自动关闭。
+- **音效**:总开关、音量、免打扰时段、触感反馈;交互音效(发送、审批、停止、切换、工具等)单独分组。
+- **默认映射**:`tool` 与 `switch` 默认静音;完成→ready、提问→arrival、审批→pulse、子任务→droplet、拒绝→press。
+
+## 6. 代码高亮(2026-08-04 新增)
+
+- 桌面端聊天代码块与设置预览高亮,复用 **TUI 同款 Rust tree-sitter**(`@musepi/pi-natives` `highlightCode` → ANSI 行)。
+- 渲染进程被 sandbox 隔离,原生模块在主进程加载:`main.cjs` `gui-highlight` IPC handler → `preload.cjs` 暴露 `electronAPI.highlightCode` → `apps/desktop/src/lib/highlight.ts`(`nativeHighlight`/`useChatHighlight`,按深浅方案给 GitHub 风 token 色板)。
+- 转换纯函数在 guest-client `transcript/highlight.ts`(`ansiLineToHtml`/`highlightToCodeHtml`),`Markdown` 经 `CodeHighlightProvider` 上下文注入;浏览器访客无桥接 → 纯文本降级。
+- Markdown 代码块带 `data-hl-hash`(FNV-1a),effect 按 hash 缓存异步高亮,流式重渲染不重复调用桥接。
+- 已知坑:Electron 37 / Node 26 无 `import.meta.dir`,natives loader 需 `?? import.meta.dirname` 回退(已修,2026-08-04)。
+
+## 7. 已知要点
+
+- CSS calc 乘法:`calc(28px * var(--gui-density, 1))` 合法;`var(--gui-density, 100%)`(百分比)非法,整个声明静默失效(padding 变 0,无报错)。
+- tokens.css 中禁止自定义属性自引用(`--border: var(--border)` 会使 token 变成 guaranteed-invalid,全 app 边框消失)。
+- 参考实现:openchamber 已升级到 **v1.18.0**(本地 checkout 在 `/Users/muselinn/harness-engineering/openchamber`,tag `v1.18.0`)。
+
+## 9. 设置控件、设置页与契约
+
+> 这些条目原本陈述于 docs/gui/design.zh-CN.md §4 的设计意图。它们是设置面板自己的契约，所以放在这里；§4 只保留输入卡周边与浮层的内容。
+
+- **设置行**:`gui-settings-row` = label+desc 左、控件右;`PrefToggle`(开关,`storageKey` + 可选 `onClass` 反相挂 documentElement)/`PrefSegmented`(分段选择)是两个标准控件,新设置优先复用。每个设置独占一个兄弟行，不得把一个设置嵌进另一设置的行内。所有数组编辑器(胶囊、优先级、值列表、JSON 列表)按内容定宽且较宽,独占标签下方整行,不再挤压标签列。
+- **分段控件 = 单一滑块**:所有多选一都渲染共享的 `Segmented`(`packages/client-core/src/components/shell/Segmented.tsx`,样式在 `guest-client/src/styles/tokens.css` § Segmented control)——不要再新写 `.gui-segmented`/`.gui-seg-btn` 一行,也不要让每个按钮各自换背景(N 次重绘 + 硬跳;滑块只是一次合成的 transform)。几何契约:段为 `flex: 1 1 0` 且**没有 gap**,所以滑块宽恰为 `calc((100% - 4px) / var(--seg-count))`,并以自身宽度步进 `translateX(calc(var(--seg-index) * 100%))`;React 只写 `--seg-count`/`--seg-index`,其余几何归 CSS。手感规则:悬停**预览**落点(`thumbIndex = hoverIndex ?? activeIndex`),点击只是落定;transition 在挂载后一帧才 arm(`gui-seg--armed`),否则每个控件都会从第 0 格滑进来;重复点击的抖动动画用独立 `translate` 属性,绝不用 `transform`——`transform` 存着段位移,动画它会让滑块弹回第 0 格;`gui-motion-off`(设置 动效 → 关闭)与 `prefers-reduced-motion` 都会去掉滑动。变体:默认(拉伸到 `max-width: 260px`)、`gui-seg--compact`(贴合内容——弹层、预览条)、`gui-seg--icon`(纯图标,顶栏主题开关)。键盘:roving tabindex + ←/→/Home/End。标签永不被裁:等宽段共享同一个宽度,所以组件量出最宽标签及其 padding、图标和间距（不计入拉伸产生的空闲空间），把内容所需宽度写进 `--seg-min`,CSS 用它把控件下界定成 `var(--seg-count) × var(--seg-min)`(`min-width` 压过 260px 上限)。否则 `flex: 1 1 0` 的自动宽容器分的是各标签宽度**之和**——右栏任务面板的「运行中」+「全部」正是这样被裁的。两选项的 `GuiSelect` 会自动渲染成它,二值设置无需额外处理。不适用:多选 chip 行(一个滑块表达不了 N 个选中);变宽 tab 条不用共享的等宽控件,而是自己的实测滑块——SessionSidebar 的分组/项目胶囊按标签定宽、按当前 pill 实测滑块位置,并用一份隐藏的标签副本判断整行是否还放得下文字,放不下时整条胶囊 morph 成纯图标 pill(tooltip + `aria-label`)。
+- **TUI 设置同步(合并进既有 tab)**:TUI 设置面板 10 个 tab 的 **336 项配置全部并入桌面设置**,不设独立"TUI 设置"页——**有对应 tab 就合并,没有就新增 tab,需要更名的更名**:外观(并入,原生主题卡 + schema 30 项)/模型设置(并入,角色模型 + schema 44 项)/任务与子智能体(原"子智能体"更名,并入 tasks 28 项)/新增 交互(41)·上下文(27)·Shell(16)·工具(60)·供应商(36);文件与 LSP、记忆 保持独立 schema section。全部 **schema 驱动**(daemon `settings.schema` RPC,与 TUI 同源)。控件按设置语义选择(`SchemaSettings.tsx` 的 `settingsControl`):boolean→toggle / enum→select(无 options 的 enum 由 daemon 合成;两项时渲染共享分段控件)/ string→input(凭据掩码保留)/ **带 `ui.options` 的 number→刻度阶梯**(每个预设一个档位,滚轮/拖动/方向键只能落在受支持的值上;当前档位标签常驻,存储值不在预设中时单独成档)/ **自由 number→滚动数字**(数字以滚轮列滚动、滚轮/方向键步进、拖动改值、点击键入;遵循 `ui.min/max/step`,否则每超过四位数字进一档——4 位端口步长 1、6 位超时步长 100)/ **声明式数组成员→胶囊/优先级列表**（优先级行用与右侧面板标签相同的 dnd-kit 拖拽：仅把手起拖、行抬起、落点实时让位；键盘聚焦把手后空格抓取 + ↑↓ 移动） / **自由数组→字符串逐行编辑,`ui.item: "record"` 用 JSON 列表;绝不逗号拼接**(逗号属于值本身:`bash.patterns` 正则、`prompt.sections` 文本)/ record→紧凑 JSON 输入(非法 JSON 内联报错,不提交);改动 `settings.set` 乐观写入、失败回滚。搜索框通过一次 `settings.schema {all:true}` 索引所有 schema 行：匹配的设置项列在页面导航之上，点击后打开所属页并把 `[data-setting-key]` 居中、闪一次高亮。存储值偏离 schema 默认值的行在标签行显示重置箭头（与 TUI 的 `changed` 对齐）；凭据行与无默认值行不显示。条件门控 CONDITIONS 与 TUI settings-defs 对齐(11 个;`hasImageProtocol` 在桌面恒真)。**i18n 全量中文**:从 coding-agent i18n 移植 966 条翻译进 guest-client zh-CN(标签/描述/选项/分组;模型/供应商/音色等专有名词保持原文,与 TUI 一致);未覆盖项回退英文。行为抽查:textVerbosity low≈150 字 vs high≈250 字(GUI→daemon→会话行为链路生效)。**重复定义审计修复**:①语言单源——`settings.locale`(config.yml)为唯一源:boot 经 `settings.get` 同步渲染器 locale(daemon 对未配置的 `settings.locale`/`defaultThinkingLevel` 不回填 schema 默认值,防止未配置时把中文 UI 强制切英文),常规语言 select 与交互 tab「界面语言」行均双写 RPC + localStorage 镜像;NAV_GROUPS 改渲染期求值(原模块级常量冻结首语言);②思考层级——删除 `musepi-gui-default-thinking` localStorage 镜像,HeroComposer 预选改为 boot 快照:`modelRoles.default` 的 `:level` 后缀优先(off→关闭思考),否则回退已配置的 `defaultThinkingLevel`(auto 允许),未配置保持 medium;boot 同时剥离后缀给模型预选;③`options:"runtime"` 的 schema 行(theme.light/dark)GUI 渲染为只读输入(防键入非法主题 id 写坏 config.yml),提示「选项由 TUI 运行时提供」。**导航去重合**:「智能体」更名「运行中智能体」(实时 roster,agents.list 2s 轮询)与「任务与子智能体」(tasks schema 配置)明确区分——两者内容本不重叠,命名消除混淆。**设置页 roster 全面移除**:「运行中智能体」设置 tab 与「任务与子智能体」内嵌 roster 均删除——live roster 由会话右栏 ContextPanel 的 AgentsPanel 承载(session stream 驱动的实时 HUD:主/子行、状态、活动、相对时间、进度/生命周期,比 agents.list 轮询更丰富);设置页回归纯配置语义。swarm GUI 盘点(对比 kimi-code apps/kimi-web):kimi 有转录内联 SwarmTool 卡片(成员手风琴+阶段点+概览条+done/total)、AgentDetailPanel 详情面板(暂停原因/流式输出/进度组)、ChatDock+TasksPane 底部 dock;我们现有右栏 AgentsPanel HUD + task/yield 工具卡片渲染 agent results,无转录内联 swarm 卡片、无详情面板。**task 工具卡升级为 SwarmTool 级**:头部 done/total chip(聚合失败红显)、body 顶部阶段概览(分段条 done/merge-failed/running/failed/aborted 五段 + legend)、成员行首阶段色点(running 脉冲)、每成员手风琴(点击 chevron 展开完整输出/错误/patch;已结束成员默认折叠,有详情才渲染 chevron);数据全部来自既有 TaskToolDetails.results/progress,无新数据管道。SSR 6 测试 + CDP 实测(2/2、3/3 chip、ok/run dots、chevron 展开 alpha 输出)。后续打磨:无内容的任务清单行(只有 #N 无 description)不再渲染空行;live/settle 时 AgentProgress 高级字段(retryState/extractedToolData/inflightTaskDetails)尚未消费。
+**桌面子代理操作(TUI Agent Hub 对等)**:daemon 新增 RPC `agents.kill`(abort + release tombstone→aborted)/`agents.revive`(ensureLive)/`agents.chat`(ensureLive + prompt steer,与 collab host 的 agent-cmd 同构,server.ts agents.list 旁)。GUI 右栏 ContextPanel 的 AgentsPanel 选中行后渲染 AgentControls 操作条(apps/desktop/src/components/AgentControls.tsx):running→停止、parked/aborted→复活、chat 输入框(Enter 发送),错误小字展示。collab guest 走 agent-cmd 帧,桌面走 RPC——两条路语义一致。SDK events.ts 的 agent-progress payload 注释修正为 SubagentProgressPayload 包装(daemon 实际发送形状)。RPC 实测:kill idle→{ok}+ref aborted、kill/revive 错误路径、chat→ensureLive+steer 生效;running 态 kill 时序窗口未抓到(step-3.7-flash 子代理完成过快),abort 路径与 collab host 同构。**i18n 补全**:schema 全部 UI 字符串覆盖 100% 可译项——标签/描述/选项标签/选项描述全量中文(新增 ~240 条手译,复用 coding-agent zh 78 条),仅剩专有名词(模型/供应商/音色/硬件/API key 名/数值)保持英文与 TUI 一致;zh-CN.ts 经 biome --write 全量格式化。
+- **设置键名**:一律 `musepi-gui-*`(如 `musepi-gui-chat-usermsg`、`musepi-gui-statusbar-indicator`);类开关类偏好(如 `gui-chat-hide-time`)在 documentElement 上切换,样式写在 gui.css 的偏好区。
+- **设置 → 检查更新**:行内展示「当前版本 / 状态(检查中·已是最新·发现新版本)」+ 手动检查按钮;发现新版时在 desc 下方展开**更新说明摘要 + 明确的「前往下载」按钮**(不自动 window.open 弹浏览器)。启动自动检查(主进程 12s 后)推送的更新提示是**右下角 toast**(`UpdateToast`):版本(当前 → 最新)+ 说明 + 「前往下载」/「跳过此版本」(按版本 localStorage 记忆,bitfun parity)。**两条说明链路独立**:toast 读 `update-manifest.json.notes`(OTA 渠道),「新功能」弹窗读 `CHANGELOG.musepi.md`,发版都要填。manifest 只有一份中英混排字符串,toast/弹窗/设置里的更新行按当前界面语言用与「新功能」相同的 `- EN:` 规则选一种语言。实现细节见 `implementation.md §17`。
+- **预览模式**:配置项带实时预览——外观页把应用场景直接放在页首当**头图**(真实左栏 + 会话卡 + 右侧栏,会话卡内是真实胶囊/转录行/输入卡且用完成回合的收起态折叠行),其余页用聊天或语音预览;一律复用**真实渲染组件** + 示例内容、由选项状态驱动,不要造静态假预览。
+- **状态条**:braille/球体指示器(`--gui-status-accent` 会话色,TUI djb2 哈希移植)+ 流光/KITT/简洁文字效果;KITT 是文字渐变亮带(非独立条);扫光颜色可选默认色调/强调色。
+- **暂停 UI(与 TUI /pause 同 gate)**:两级暂停,状态来自 daemon(重连/重启不丢,见 implementation.md §1c)。**全局暂停** = 全屏磨砂遮罩 `GlobalPauseOverlay`(`.gui-global-pause`,active 态遮罩 + 居中卡片:暂停图标 + "已暂停"标题 + 实时计时 `formatPauseElapsed` 分:秒,`data-paused-at` 锚定 pausedAt 不随组件重挂清零);header 暂停按钮发 `daemon.pause/pauseRelease`。**会话级暂停** = ChatView 内 banner + 实时 hold 计时(同样锚定 pausedAt),header 会话暂停按钮发 `session.pause/pauseRelease`。两级互不干扰:会话暂停只冻该会话(每会话独立 AgentPauseGate),全局暂停冻全部会话(进程级 gate,agent loop 先查全局再查会话)。暂停中会话 `working` 显示为 false(列表/树 paused 徽标同源)。恢复 = 重新拉 `pauseStatus` + 订阅流 `pause-state`/`global-pause-state` envelope 驱动。
+- **⌘K 也能搜设置，输入框设置页并入会话与记忆，右侧面板首次展开不再失灵**:命令面板的查询现在同时搜索设置——页面名与 schema 行,用的就是设置侧栏那份 `settings.schema {all:true}` 索引(行结果按标题前缀/子串优先,其次描述);选中后打开对应页面并滚动定位到该行(页面 schema 未到时设置页会重试)。独立的“输入框”页只有一行,粘贴图片自动提及现在归入「会话与记忆」,导航行删除,旧 id `composer` 保留为能力别名,历史深链仍能落到该页。右侧面板是懒加载的编译插件,此前在首次展开时才挂载;现在面板折叠时即预热模块,首次点击立刻展开,不再把那一帧花在模块拉取上——加载期间的点击正是“点了没反应”的来源。
+- **禁用控件不响应指针**:不能执行的控件也不能在悬停时改变外观。连接器的设备码登录主按钮是强调色实底主操作;处在禁用态“正在获取设备码…”时,`.gui-btn:hover` 把底色改成深色而文字仍是深色强调墨色,屏幕上唯一的进度文案因此变得不可读(指针停在上面多久就持续多久)。现在凡定义了 `:disabled` 的类,其悬停规则必须排除禁用态(`:hover:not(:disabled)`)或提供显式的 `:disabled:hover` 复位;`scripts/check-disabled-hover.ts` 在 `check:tools` 中兜底,生成产物里的资源包不在检查范围(契约约束的是源文件)。
+- **连接器设置页**:设置 → 智能体 → 连接器是一条可搜索列表,不是第二套市场壳。每行复用 `gui-agent-card`:字母头像、名称、认证/状态 chip 和一个主操作(连接/断开);示例与文档链接在行内展开,不打开弹窗,浏览始终停留在一个视觉平面。连接可能进入浏览器 OAuth,等待态显示在该行,不用阻塞式遮罩。
+- **凭证请求卡**：卡片出现在输入框上方，三种形态共用一套骨架——标题行（图标、标题、关闭）、只读的身份行（`密钥名 NAME`，登录卡同样只报条目名，站点在自己的字段里）、模型给的一句用途，然后是形态内容与一行动作。`fill` 有一条遮罩输入和一个交付说明（值只以 `$MUSEPI_SECRET_<NAME>` 或私密文件路径到达 Agent），最小长度只在输入不足时并入同一句出现；`allow` 只有一句「已保存」加允许说明，动作行左起 `替换值`、`取消`、`允许`；`login` 是四个带标签的字段（站点、用户名、密码、两步验证设置密钥）加一个「仅限这个确切地址」复选框。范围由分段按钮表达（`仅本工作区` / `所有会话`），不再用句子复述，只有按钮承载不了的事实用一行锁图标说明：允许会扩展到哪些目录、登录由 daemon 自己填页面。`替换值`改的是值而不是授权：按下后卡片原地变成填写态、标题改为「替换密钥值」、不显示范围选择也不回传范围，条目保留原有授权。页面不是 HTTPS 且不在回环地址时补一行警告，值仍可保存。
+- EN: **Credential request card**: it floats above the composer, and its three shapes share one skeleton — a head (icon, title, close), a read-only identity line (`密钥名 NAME`; a login names its entry too and keeps the site in its own field), the model's one-line purpose, then the shape body and one action row. `fill` has one masked input and one delivery note (the value reaches the agent only as `$MUSEPI_SECRET_<NAME>` or a private file path), with the minimum length folded into that same line while the input is short; `allow` is one "already saved" line plus the allow note, with `Replace value`, `Cancel`, `Allow` left to right; `login` is four labelled fields (site, username, password, 2FA setup key) and an "only this exact address" checkbox. Scope is carried by the segmented buttons (`this workspace` / `every session`) and never repeated in a sentence; only facts the buttons cannot carry get one lock-icon line — which directories allowing extends to, and that the daemon fills the page itself. `Replace value` changes the value, not the grant: pressing it turns the card into the fill state in place, retitles it, hides the scope pick and sends no scope, so the entry keeps its existing authorization. A page that is not HTTPS off loopback adds one warning line; the value can still be saved.
+- **保险库页面**：设置 → 智能体 → 保险库 由四段组成，正文只有一个：标题与一句用途、动作行（`已保存 · N`、仅在有条目时出现的搜索、唯一的「添加密钥」主操作、次级的「从 .env 导入」）、然后是唯一的正文（打开中的添加/替换或导入表单取代行列表与空态，而不是叠在它们上方）、最后是一句页脚事实：值在本机加密保存，只以 bash 环境变量到达 Agent，保存后只能替换、不能查看。行是 `ul` 里的 `li`，每行一张 L1 卡：等宽字体的名称在上，下面一条淡色元信息只保留存在的事实（范围仅收窄时、用途仅有值时、最后使用仅用过时），动作在行尾，删除始终可见。搜索无结果是一行淡色文字，不占用虚线空态卡；空态仍负责解释请求卡片。添加时焦点落在名称、替换时落在值、导入时落在文本域；Escape 关闭行内表单并就地截断。导入表单先逐行校验名称与长度再写入，部分失败会报告「已导入 N 个后失败」，成功后主操作变为「完成」。值始终只写不读：遮罩输入、无显示开关，值随表单丢弃。
+- **项目拥有文件，实例拥有守护进程**：此前的形状把两条轴并排放进 `InstanceManagerDialog`，并给第二条轴配了四步挂载向导。那是同一个问题的第二个答案——「添加项目」已经在问主目录——而且把实例列表挤进半屏，于是对话框读成「1040px 的框，右半边是空的」。弹窗归应用顶层，打开时关闭来源菜单，内部点击不再随菜单卸载。现在按归属切分：**实例管理**只列出与管理实例（一个分区、一个主操作、页脚里那个危险色的断开用一条细线与列表分开），**添加项目**拥有项目的目录与源码文件夹，会话的**运行位置**决定由哪个实例执行。对话框按它实际持有的那一个列表定尺寸——`min(560px, 92vw)`、无最小高度、正文单列、名称列 96px——因为按两个栏位定出的框，在第二个栏位消失后读起来像布局失败。**行结构**不变，仍由 `ConnectionLocationRow` 提供：固定宽度的前导槽位、固定名称列、距行尾固定偏移的状态槽位、行本身即点击目标。「在哪里运行」绝不猜测：目录条目给出真实机器，非回环端点本身就是位置，没有目录条目的回环端点读作「经隧道转发」。添加实例改为先用**传输方式卡片**（SSH / Docker / WSL）开场，而不是让用户在心知所需之前先选一套词汇；每张卡片说明自己的用途并带各自就绪状态，容器或 WSL 用不了就在可选处直接写明，而不是等提交失败。然后只在该问的时候问位置：容器可以在这台机器或某台主机上，WSL 发行版按定义就在本机，SSH 主机本身就是远端位置——三者都问一遍，等于把卡片已经说过的话又说一次，表单读起来像两个互相竞争的选择器。而这组描述「项目在哪台机器上运行」的 chip 归**添加项目**：`workspace.create` 在那台机器上解析根目录，所以目录选择器必须问同一台主机。接收创建请求的那个 daemon 是解析出来的，不是猜的：本机项目归当前 daemon；指名的主机若是已存实例，先把 shell 切过去；主机没有对应实例则带原因拒绝；容器实例不按主机名匹配，因为它的端点是转发出来的容器端口，不是那台主机的守护进程。到达不了的 daemon 让请求失败，而不是退回到「当前恰好连着的那台」——这正是 bitfun 对其工作区 provider 写明的规则，也是那条记录否则会指向接收机器看不见的路径的原因。本版本到达得了的组合都提供：远端容器在对端用同一条 ssh 连接执行 docker，容器发布的端口也由这条连接转发回来，所以它是真选项而不是一句拒绝；远端 WSL 仍带原因禁用，因为 WSL 发行版是本机 Windows 的能力，对端没有东西可连。带主机的容器行**就是**远端容器——位置从主机事实读出，不另存一份，因此已存的记录无需迁移。两个「在别处运行东西」的种类共用主机字段，因为一台构建机上的守护进程与同一台机上的容器回答的是同一组问题。一个值只配一个控件：容器下拉列出探测到的结果，只有列表给不出该名字时才换成输入框。添加表单用共享的 `ConnectionManager` 的 `formOnly` 模式，所以添加实例与断线页由同一个组件渲染。契约：`apps/desktop/test/instance-manager-axes.test.tsx`（一条轴、没有第二个选择器、逐字段标签）、`apps/desktop/test/instance-manager-keyboard.test.tsx`（Escape 关闭对话框、焦点约束、唯一滚动容器、宽度规则只声明一次）与 `apps/desktop/test/connection-locations-geometry.test.tsx`（真实 Chromium 下 1280 与 720：对话框宽度始终低于 700px、内部只有一个分区、行内偏移恒定）。
+

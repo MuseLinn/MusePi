@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19、TypeScript、Bun、Biome、tsgo、Happy DOM、现有 `--glass-*` tokens。
 
-**Spec:** `docs/gui-design.md` §5s/§5u/§5x、`docs/gui-dialog-spec.md` 及会话计划 `cyclone-rictor-tempest.md`。
+**Spec:** `docs/gui/design.md` §5s/§5u/§5x、`docs/gui/dialogs.md` 及会话计划 `cyclone-rictor-tempest.md`。
 
 ## Global Constraints
 
@@ -112,9 +112,9 @@
 **Files:**
 - Modify: desktop `gui-composer.css`、`gui-chat.css`、`gui-widgets.css`、`gui-workspace.css` 中对应规则
 - Modify: client-core `shell.css`、`agents.css`、`tokens.css` 中对应规则
-- Modify: `docs/gui-design.md`、`docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md`、`docs/gui-implementation.zh-CN.md`
-- Modify: `docs/gui-dialog-spec.md`
+- Modify: `docs/gui/design.md`、`docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md`、`docs/gui/implementation.zh-CN.md`
+- Modify: `docs/gui/dialogs.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 **Interfaces:**

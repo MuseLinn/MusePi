@@ -13,7 +13,7 @@ lang: zh-CN
 
 # GUI 上下文、会话层级与角色模型
 
-[English](gui-context-and-session.md) | 中文
+[English](context-and-session.md) | 中文
 
 本文统一管理四个此前不断追加到 GUI 总规范中的契约：结构化引用卡、子会话折叠、会话阅读状态，以及角色与回退模型思考等级。
 

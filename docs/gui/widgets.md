@@ -1,10 +1,17 @@
-# 小组件卡片规格
-
-> 状态：2026-10-04 定稿。本文是 `packages/client-core/src/widgets/` 的现行规范。
-> 本文记录的是当前实现的实际契约。
-> 适用范围：看板卡片（Board）与消息内联 widget 共用的 registry 组件层。
-
 ---
+layout: default
+title: 小组件卡片契约
+status: living
+summary: 看板卡片（Board）与消息内联 widget 共用 registry 组件层的尺寸、栅格与交互契约。
+scope:
+  - packages/client-core/src/widgets
+  - apps/desktop/src/lib/board-model.ts
+---
+
+# 小组件卡片契约
+
+本文是 `packages/client-core/src/widgets/` 的现行规范，记录当前实现的实际契约。
+适用范围：看板卡片（Board）与消息内联 widget 共用的 registry 组件层。
 
 ## 1. 栅格：卡片尺寸是算出来的，不是随手写的
 
@@ -184,5 +191,5 @@ registry 组件只能用本项目的 token 与组件：**不 fetch、不引 CDN�
 
 ## 6. 与其他文档的关系
 
-- `docs/gui-dialog-spec.md` —— 卡片头「⋯」菜单是浮层，尺寸、portal、Escape 归属按那篇。
-- `docs/gui-design.md` —— 主界面设计规范。**第 4 节的 accent 规则与主界面相反且是有意的**：主界面用 accent 标可交互，widget 内部不用。
+- `docs/gui/dialogs.md` —— 卡片头「⋯」菜单是浮层，尺寸、portal、Escape 归属按那篇。
+- `docs/gui/design.md` —— 主界面设计规范。**第 4 节的 accent 规则与主界面相反且是有意的**：主界面用 accent 标可交互，widget 内部不用。

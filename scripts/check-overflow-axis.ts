@@ -12,7 +12,7 @@
  * appeared in 60-odd other rules, which is why this is a class rule and not
  * a one-off patch.
  *
- * Contract (docs/gui-components.md, "Overflow contract"):
+ * Contract (docs/gui/components.md, "Overflow contract"):
  *   - a rule that sets `overflow-x` or `overflow-y` must set BOTH;
  *   - the axis that must never scroll is declared explicitly (`hidden`/`clip`);
  *   - a genuinely horizontal scroller is named in {@link HORIZONTAL_SCROLLERS}
@@ -46,7 +46,7 @@ const ROOTS = ["apps/desktop/src"];
 
 /**
  * Horizontal scrollers that are allowed to scroll sideways, with the reason.
- * Keep in sync with the allowlist paragraph in docs/gui-components.md — the
+ * Keep in sync with the allowlist paragraph in docs/gui/components.md — the
  * doc references this list instead of copying it, so this array is the single
  * source of truth.
  */
@@ -394,7 +394,7 @@ function main(): void {
 			"\nA scroll container declares the axis it uses AND the axis it must not use:" +
 				"\n`overflow-y: auto; overflow-x: clip;` is the usual vertical-list shape." +
 				"\nA fixed-size control declares `overflow: clip` so its content cannot widen an ancestor." +
-				"\nSee docs/gui-components.md → Overflow contract.",
+				"\nSee docs/gui/components.md → Overflow contract.",
 		);
 		process.exit(1);
 	}

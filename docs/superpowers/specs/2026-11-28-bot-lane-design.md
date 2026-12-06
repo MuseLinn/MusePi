@@ -53,7 +53,7 @@ MusePi 目前只有一条通道：工作台。每个会话都是编码代理的�
 - 模型身份仍是 `provider/id`，bot 的模型走既有模型角色解析。
 - 旧会话没有 `kind` 与 `owner`，必须读成 `coding`，不写迁移。
 - `docs/mobile-design.md` 的信息架构不因 bot 重排；bot 只是多一个分组来源。
-- 左侧栏三条带对齐（`docs/gui-components.md:187`：一个容器内距、一个行内距、行只改宽度）对 bot 行同样成立。
+- 左侧栏三条带对齐（`docs/gui/components.md:187`：一个容器内距、一个行内距、行只改宽度）对 bot 行同样成立。
 - 工作区里有另一会话未提交的玻璃材质改动，本次不碰。
 - bot 的工作目录与身份目录分开；显式工作目录必须是绝对路径，且不得落在 agent 数据目录内（`<botWorkspaceRoot>/` 除外）。
 
@@ -269,7 +269,7 @@ apps/desktop/src/plugins/bot-lane/
 - `bot.json` 字段与 `presets/resolve.ts` 实际形状的映射细节。
 - bot 列表 RPC 的形状（单开 `bot.list`，或并入 `session.list` 的 owner 维度）。
 - `morphIcon` 在插件侧的表达：插件上下文若拿不到 morphicons 的节点类型，允许只给字符串名，由宿主解析成图标对。
-- bot 面板的信息层级（KiroCrew 的成员面板 vs OpenMausBot 的 bot 面板），按 `docs/gui-design.md` 的克制原则定。
+- bot 面板的信息层级（KiroCrew 的成员面板 vs OpenMausBot 的 bot 面板），按 `docs/gui/design.md` 的克制原则定。
 
 ## 假设
 

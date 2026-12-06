@@ -2,7 +2,7 @@
 
 来源：用户提供的 ZCode 更新日志（2026-09）。每项给出**已核实的**代码锚点、方案、验收与规模；"不适用"项已说明理由，避免重复评估。
 
-> **本文档是工作文档，不是长期规格**：逐项吸收/关闭后应整体删除，不要翻译成 `.zh-CN.md`（临时文档不配对，见 `docs/i18n/README.md` 的门控与 `AGENTS.md` 的双语约定）。若某项转成长期能力，把设计搬进对应的 `docs/gui-design.md` / `docs/gui-implementation.md` 后再从本文移除。
+> **本文档是工作文档，不是长期规格**：逐项吸收/关闭后应整体删除，不要翻译成 `.zh-CN.md`（临时文档不配对，见 `docs/i18n/README.md` 的门控与 `AGENTS.md` 的双语约定）。若某项转成长期能力，把设计搬进对应的 `docs/gui/design.md` / `docs/gui/implementation.md` 后再从本文移除。
 
 锚点核对时间：2026-09-15（逐条 `grep`/`sed` 实证，非推测）。标记 ⚠️ 的是与原始描述**不符**、已就地纠正的地方。
 
@@ -23,7 +23,7 @@
 | 6   | ② `preparePageForScreenshot` 短重试 | 未做         | `tab-worker.ts:733-738` 单次 `visibilityState` 判定后立刻抛                                                                                                            |
 | 6   | ③ createTab 重试 + 收养回填 url     | 未做         | `managed-browser.cjs:688-694` `waitForGuest()` 失败即 `dispose()` 返回 null；`:720-743` `handleGuestReady` 采纳时写死 `about:blank`，不读 `input.url`                  |
 | 6   | ④ Emulation override 生命周期       | 未做         | `:1672-1680` 只在 `applyDevicePreset` 切档时 clear；关面板/换会话无显式 clear；`deviceScaleFactor: 0` 仍无「保持当前 ≠ 恢复」的注释                                    |
-| 6   | ⑤ 超时常量语义统一                  | 部分         | 四个常量各有单点注释，但无统一串讲；`gui-implementation.md` 里「窗口遮挡不合成」的验证经验未纠正                                                                       |
+| 6   | ⑤ 超时常量语义统一                  | 部分         | 四个常量各有单点注释，但无统一串讲；`gui/implementation.md` 里「窗口遮挡不合成」的验证经验未纠正                                                                       |
 | 7   | ① caps 缩图走 `geometry.scaled()`   | **本就成立** | `frame.rs:154-163,212-217` + 测试 `cap_scaling_adjusts_geometry`，不需要新增                                                                                           |
 | 7   | ② 应用缩放不进页面层坐标            | 部分         | 注释层已明确（`managed-browser.cjs:1600-1605,1663-1669`），但**无测试锁定**                                                                                            |
 | 7   | ③ 1.25/1.5/2.0 高 DPI 集成测试      | 未做         | `frame.rs:265-271` 只跑 `{1.0, 2.0}`；无 1.5、无多屏混合 scale、无「截图中心点→点击误差 <1px」断言                                                                     |
@@ -85,8 +85,8 @@
 
 **坑（项目已记录，务必遵守）**
 
-- `cron.upsert` 新建走**显式字段白名单**：`crons.ts:206-222` `mergeCronTask` —— `model`/`thinkingLevel` 必须带上，否则从聊天建的卡片会丢模型/思考等级（`docs/gui-implementation.md:452`）。
-- `rpc.request` 方法名不校验：接 RPC 前核对 `daemon/server.ts:4865-4950` 的 switch（board 视图曾调不存在的 `cron.update` 并 `.catch(() => {})` 静默失败，`docs/gui-implementation.md:471`）。
+- `cron.upsert` 新建走**显式字段白名单**：`crons.ts:206-222` `mergeCronTask` —— `model`/`thinkingLevel` 必须带上，否则从聊天建的卡片会丢模型/思考等级（`docs/gui/implementation.md:452`）。
+- `rpc.request` 方法名不校验：接 RPC 前核对 `daemon/server.ts:4865-4950` 的 switch（board 视图曾调不存在的 `cron.update` 并 `.catch(() => {})` 静默失败，`docs/gui/implementation.md:471`）。
 - 欢迎区已有 `"schedule idle-window tasks from the task center"` 文案（`WelcomeComposer.tsx:76`、`guest-client/.../WelcomeHint.tsx:30`），本项落地后该提示应指向新入口。
 
 ---
@@ -295,7 +295,7 @@
 
 > 实证说明：zcode 桌面 GUI 在初始开源提交（`872ad96`）即存在，本地 `zcode/` 克隆一直包含，下列锚点逐条核实。
 
-### 顶栏（已评估/已关闭 → 设计契约见 `docs/gui-design.md` §5t）
+### 顶栏（已评估/已关闭 → 设计契约见 `docs/gui/design.md` §5t）
 
 - ✅ **"顶栏无并排 tab"原则**：`WorkspaceHeader.tsx:135-221` = TitleSection + ActionSection 两段，无 tab 条；`DesktopWindowFrame.tsx:19-20` 的 `tabBar` 插槽注释明言"渲染在 header 内标题**后面**"——tab 属内容容器语义。
 - ✅ **状态感知避让**：`WorkspaceHeader.tsx:118-133`——`shouldOffsetHeaderForWindowControls = !isSidebarVisible`（与我们 spacer 同一触发）；mac 按 全屏 × 更新就绪角标 取 pl-38/48/58/66（**更新角标占红绿灯区**，我们实例更新角标在实例菜单内，暂不迁移）；过渡显式 `transition-[padding]`（`:155-157` 注释：限定 transition-property 防大会话 resize 非合成动画掉帧）。
@@ -327,5 +327,5 @@
 
 - 门禁：项目自带 biome 二进制（`node node_modules/@biomejs/biome/bin/biome check --write <files>`）、`bun run check:ts` 全 workspace exit 0、对应包测试。既有基线：`apps/desktop` 201 pass/0 fail；`packages/coding-agent` 有 **48 个 pre-existing 失败**（TTSR/transcript 渲染），与 GUI 改动无关，**不要去"修"**。
 - i18n：按域拆 `packages/client-core/src/i18n/{zh-CN,en-US}/<域>.ts`，en 必须 `as const satisfies Record<ZhKey, string>`，禁止塞回单文件（`AGENTS.md`）。
-- 长文本渲染、模型身份、模态键盘等 GUI 硬规则见 `AGENTS.md` 的 "GUI Development Rules" 与 `docs/gui-design.md` / `docs/gui-implementation.md`。
+- 长文本渲染、模型身份、模态键盘等 GUI 硬规则见 `AGENTS.md` 的 "GUI Development Rules" 与 `docs/gui/design.md` / `docs/gui/implementation.md`。
 - 本文档吸收完成后**整体删除**（不要翻译、不要长期挂着）。

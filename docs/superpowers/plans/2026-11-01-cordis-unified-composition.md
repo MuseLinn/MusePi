@@ -132,8 +132,8 @@
 **Files:**
 - Modify: `docs/extensions-dev.md`, `docs/extensions-dev.zh-CN.md`
 - Modify: `docs/plugin-lifecycle.md`, `docs/plugin-lifecycle.zh-CN.md`
-- Modify: `docs/gui-design.md`, `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md`, `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md`, `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md`, `docs/gui/implementation.zh-CN.md`
 - Modify: `docs/capability-seams.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 

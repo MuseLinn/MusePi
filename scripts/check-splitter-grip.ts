@@ -2,7 +2,7 @@
 
 /**
  * Guard the splitter grip component boundary (design spec 2026-11-16,
- * docs/gui-design.md §4, docs/gui-components.md).
+ * docs/gui/design.md §4, docs/gui/components.md).
  *
  * Why this exists: the grip pill was hand-written as
  * `<span className="gui-split-grip" />` at FOUR call sites (sidebar seam,
@@ -124,5 +124,5 @@ if (violations.length === 0) {
 }
 console.error("splitter grip guard failed:");
 for (const v of violations) console.error(`  ${v.file}${v.line ? `:${v.line}` : ""}  ${v.detail}`);
-console.error("\nSee docs/gui-components.md (SplitterGrip) for the contract.");
+console.error("\nSee docs/gui/components.md (SplitterGrip) for the contract.");
 process.exit(1);

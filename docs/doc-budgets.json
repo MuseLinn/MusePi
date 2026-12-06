@@ -1,13 +1,20 @@
 {
-	"rule": "Ceilings are frozen when a document is adopted and may only fall as content moves to an ADR or is deleted. Raise one only with a stated reason in the change.",
+	"rule": "Ceilings are frozen when a document is adopted and may only fall as content moves to an ADR or is deleted. Raise one only with a stated reason in the change. A ceiling carries about 5% headroom over the document's current size: a budget that silently follows growth is not a budget, and a budget with no room left fails on the first honest sentence.",
 	"files": {
-		"AGENTS.md": 1340,
-		"docs/documentation.md": 1500,
-		"docs/gui-design.md": 36879,
-		"docs/gui-implementation.md": 59428,
-		"docs/gui-components.md": 5545,
-		"docs/gui-design.zh-CN.md": 9255,
-		"docs/gui-companion-spec.md": 4678,
-		"docs/gui-companion-spec.zh-CN.md": 849
+		"AGENTS.md": 1320,
+		"docs/documentation.md": 1420,
+		"docs/gui/design.md": 35300,
+		"docs/gui/design.zh-CN.md": 9720,
+		"docs/gui/implementation.md": 61650,
+		"docs/gui/implementation.zh-CN.md": 17950,
+		"docs/gui/components.md": 5820,
+		"docs/gui/companion.md": 4910,
+		"docs/gui/companion.zh-CN.md": 895,
+		"docs/gui/settings.md": 5160,
+		"docs/gui/dialogs.md": 650,
+		"docs/gui/widgets.md": 910,
+		"docs/gui/sliders.md": 925,
+		"docs/gui/notifications.md": 5790,
+		"docs/gui/context-and-session.md": 1725
 	}
 }

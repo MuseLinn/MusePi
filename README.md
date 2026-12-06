@@ -124,7 +124,7 @@ flowchart LR
 | `tools/` | Benchmark and harness workspaces (metaharness, TypeScript edit benchmark) |
 | Other packages | Hashline edits, compaction, memory, tool selection, and statistics |
 
-Contracts and extension boundaries: [`docs/capability-seams.md`](docs/capability-seams.md), [`docs/extensions-dev.md`](docs/extensions-dev.md), [`docs/gui-design.md`](docs/gui-design.md), and [`docs/gui-implementation.md`](docs/gui-implementation.md).
+Contracts and extension boundaries: [`docs/capability-seams.md`](docs/capability-seams.md), [`docs/extensions-dev.md`](docs/extensions-dev.md), [`docs/gui/design.md`](docs/gui/design.md), and [`docs/gui/implementation.md`](docs/gui/implementation.md).
 
 ## Development
 

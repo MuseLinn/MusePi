@@ -211,8 +211,8 @@ Launch the desktop app in a throwaway profile with dark theme selected. Navigate
 ### Task 4: Documentation and changelog
 
 **Files:**
-- Modify: `docs/gui-design.md` (add dark-theme contrast contract note near the "Three orthogonal axes" paragraph ~line 123)
-- Modify: `docs/gui-design.zh-CN.md` (same location ~line 117, Chinese)
+- Modify: `docs/gui/design.md` (add dark-theme contrast contract note near the "Three orthogonal axes" paragraph ~line 123)
+- Modify: `docs/gui/design.zh-CN.md` (same location ~line 117, Chinese)
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md` (top of `[Unreleased]`)
 
 **Interfaces:**

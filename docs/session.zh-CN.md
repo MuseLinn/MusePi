@@ -413,7 +413,7 @@ sidecar `<journal>/<sessionId>.pause.json`（daemon `JOURNAL_DIR`，存在即暂
 并在 idle 归档（>30min）后或 daemon 重启后重新激活 session 时恢复——暂停的
 session 在休眠/重启后保持暂停。删除 session 同时也会删除 sidecar。
 进程级全局暂停（`daemon.pause`，与 TUI `/pause` 对等）刻意只在内存中保存，
-不会在 daemon 重启后存活。RPC 契约见 `gui-implementation.md` §1c。
+不会在 daemon 重启后存活。RPC 契约见 `gui/implementation.md` §1c。
 
 ## Daemon 补推与 owner 过渡
 

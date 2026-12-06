@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
  * of these pills, which is the only visible affordance and takes no pointer
  * events (`pointer-events: none`), so the band underneath receives every
  * grab. The structure and the whole look are the standard in
- * `docs/gui-design.md` §4 ("Splitter grip"); geometry lives in `tokens.css`
+ * `docs/gui/design.md` §4 ("Splitter grip"); geometry lives in `tokens.css`
  * as `--gui-grip-*` and the primitive in `styles/gui-settings.css`.
  *
  * The pill states are driven by ATTRIBUTES THE BAND PROPAGATES, not by an

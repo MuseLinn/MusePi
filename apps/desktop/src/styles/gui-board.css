@@ -833,7 +833,7 @@
 	/* Two-phase enter (useTwoPhaseEnter): the mount frame stays at opacity
 	 * 0 so the frosted scrim composites before gui-fade-in — animating a
 	 * freshly-mounted backdrop-filter element makes Chromium skip its
-	 * backdrop sampling (gui-implementation.md §6.5). */
+	 * backdrop sampling (gui/implementation.md §6.5). */
 	opacity: 0;
 }
 

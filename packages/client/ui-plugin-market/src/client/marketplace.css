@@ -252,7 +252,7 @@
 	padding: 10px 12px;
 	border: 1px solid var(--border);
 	/* Cards sit one step above compact controls on the radius ladder
-	 * (docs/gui-design.md): md is for buttons/inputs, lg for card surfaces. */
+	 * (docs/gui/design.md): md is for buttons/inputs, lg for card surfaces. */
 	border-radius: var(--radius-lg);
 	background: var(--bg-raised);
 	/* entrance stagger: parent sets --mp-i per card (0..n) */

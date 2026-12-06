@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Guard the radius token ladder (design spec 2026-09-17, docs/gui-design.md).
+ * Guard the radius token ladder (design spec 2026-09-17, docs/gui/design.md).
  *
  * Why this exists: before the ladder landed, the two GUI packages carried
  * ELEVEN literal px radius values across ~490 declarations while six different
@@ -138,7 +138,7 @@ function main(): number {
 			if (result.undefinedRefs.length > 40) console.error(`  … and ${result.undefinedRefs.length - 40} more`);
 		}
 		for (const t of result.missingTokens) console.error(`  missing token definition: ${t} (${TOKENS_FILE})`);
-		console.error("Use var(--radius-xs/sm/md/lg/xl/2xl) — see docs/gui-design.md for the ladder + concentric rule.");
+		console.error("Use var(--radius-xs/sm/md/lg/xl/2xl) — see docs/gui/design.md for the ladder + concentric rule.");
 		return 1;
 	}
 	console.log(`radius tokens OK — ${result.scanned} css files, 0 literal radii, every reference defined`);

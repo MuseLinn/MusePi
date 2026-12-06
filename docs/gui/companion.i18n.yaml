@@ -1,0 +1,5 @@
+# Consistency record for companion.md / companion.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/companion
+companion.md: ab9c8f17a2155f25d82634dcb5ee5943314c6e56
+companion.zh-CN.md: d616d2748118afcef96d0ee5643e1be60c27c48d

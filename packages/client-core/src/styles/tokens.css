@@ -71,7 +71,7 @@
 	--font-transcript: var(--font-ui);
 	--font-terminal: var(--font-mono);
 
-	/* radii — 6-step ladder (design spec 2026-09-17, docs/gui-design.md §1b).
+	/* radii — 6-step ladder (design spec 2026-09-17, docs/gui/design.md §1b).
 	 * Concentric rule: childRadius = parentRadius − parentPadding
 	 * (2xl16 −4→ xl12 −4→ lg8 −2→ md6). Literal px radii are banned in
 	 * CSS (scripts/check-radius-tokens.ts); reference these tokens only.

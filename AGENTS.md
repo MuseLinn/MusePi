@@ -44,8 +44,8 @@ Layout: `apps/` holds deployable surfaces, `packages/` holds reusable libraries,
 | CI workflows, test sharding, runtime versions, flaky/async tests | `.agents/skills/musepi-ci-test-reliability/SKILL.md` |
 | Documentation, bilingual pairs, package READMEs, agent-facing docs | `.agents/rules/documentation.md` |
 | Changelog and release | `.agents/rules/release.md` |
-| GUI design or interaction | `docs/gui-design.md`, `docs/gui-design.zh-CN.md`; dialogs also `docs/gui-dialog-spec.md`, widgets also `docs/gui-widget-spec.md`, the desktop companion also `docs/gui-companion-spec.md`; reusable components and their tokens: `docs/gui-components.md` |
-| GUI RPC, lifecycle, implementation gotchas | `docs/gui-implementation.md`, `docs/gui-implementation.zh-CN.md` |
+| GUI design or interaction | `docs/gui/design.md`, `docs/gui/design.zh-CN.md`; dialogs also `docs/gui/dialogs.md`, widgets also `docs/gui/widgets.md`, the desktop companion also `docs/gui/companion.md`; reusable components and their tokens: `docs/gui/components.md` |
+| GUI RPC, lifecycle, implementation gotchas | `docs/gui/implementation.md`, `docs/gui/implementation.zh-CN.md` |
 | Settings ownership, plugin-owned settings, settings UI | `docs/plugin-settings.md`, `docs/plugin-settings.zh-CN.md` |
 | Extension API or HMR | `docs/extensions-dev.md`, `docs/extensions-dev.zh-CN.md`, `docs/capability-seams.md` |
 | i18n architecture | `docs/i18n.md`, `docs/i18n.zh-CN.md` |
@@ -58,7 +58,7 @@ Cross-cutting only. TypeScript/Bun helpers, package/catalog boundaries, test iso
 
 - Model identity is `provider/id`, never a bare id. Session model selection stays session-scoped; role effort uses the selected model's supported ladder, including `auto` when supported. Bare-id ambiguity names the chosen provider and alternatives; an unscoped prefix never resolves to a longer sibling id.
 - Agent-facing capabilities ship with the model contract and UI together: tool schema/description, static prompt guidance, structured results, user rendering, and behavior tests in the same change; if no prompt change is needed, record why.
-- Converge on evidence: a second copy of the same interaction or helper is a signal; a third is a defect. Before a fourth, extract a named primitive and record its contract in the owning doc; do not invent a generic abstraction with fewer than two real consumers. Hover-revealed controls: hover plus `:focus-visible` (never `:focus-within`), sibling readouts switching in the same state set — `docs/gui-design.md`.
+- Converge on evidence: a second copy of the same interaction or helper is a signal; a third is a defect. Before a fourth, extract a named primitive and record its contract in the owning doc; do not invent a generic abstraction with fewer than two real consumers. Hover-revealed controls: hover plus `:focus-visible` (never `:focus-within`), sibling readouts switching in the same state set — `docs/gui/design.md`.
 - Connector catalog: remote `http`/`sse`, local `stdio`, and managed CLI packages; stdio/CLI mount only after per-fingerprint user approval; CLI installs stay in the isolated prefix; enabling a connector is user state, never model state; the agent-facing catalog tool is read-only; Token values never leave the encrypted connector secret store.
 - Never edit `packages/catalog/src/models.json` directly; change its generator/resolver and regenerate (`bun run gen:models`).
 - Keep secrets and production user data out of source, tests, logs, and generated artifacts. Tests and smoke runs must never write the production session store or share the production daemon directory.

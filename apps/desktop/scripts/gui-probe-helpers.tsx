@@ -164,7 +164,7 @@ export function countAll(root: ParentNode, selector: string): number {
  *
  * `:focus-visible` is what a keyboard user sees, and it cannot be triggered by
  * `.focus()` alone in every engine — this checks the ring a real tab key would
- * draw, which is the contract in `docs/gui-design.md`.
+ * draw, which is the contract in `docs/gui/design.md`.
  */
 export async function focusAndRead(node: HTMLElement | null): Promise<ElementReading | null> {
 	if (!node) return null;

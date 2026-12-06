@@ -819,7 +819,7 @@
 	 * reading area the files are about to join. */
 	padding-bottom: 88px;
 	pointer-events: none;
-	/* 130ms = the menu-floater enter tier (docs/gui-design.md §5u). */
+	/* 130ms = the menu-floater enter tier (docs/gui/design.md §5u). */
 	animation: gui-drop-anchor-in 130ms ease-out;
 }
 
@@ -8087,7 +8087,7 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 		scale 120ms ease;
 }
 /* Hover lift is gated on the enabled state: a control that cannot act must
- * not change its fill or scale on hover (docs/gui-design.md §4 "Disabled
+ * not change its fill or scale on hover (docs/gui/design.md §4 "Disabled
  * controls never react to the pointer"). */
 .gui-slider:not([data-disabled="true"]) .gui-slider-track:hover .gui-slider-knob,
 .gui-slider-track[data-dragging] .gui-slider-knob {

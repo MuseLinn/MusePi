@@ -622,7 +622,7 @@ function forceKillPids(descendants, pid) {
  * `process.kill(pid)` reaches only the root, which is how the old code left
  * children holding the inherited listening socket: the port keeps accepting TCP
  * with no server behind it, `connect()` never settles, and the shell hangs on
- * the splash until the machine reboots (docs/gui-implementation.md §8). Both
+ * the splash until the machine reboots (docs/gui/implementation.md §8). Both
  * platforms must kill the tree:
  *   win32  — `taskkill /T` walks children; `/F` forces. `/T` must run while the
  *            parent still exists, or it cannot find them.
@@ -780,7 +780,7 @@ function ownsDaemon() {
  * leaves a daemon nobody owns. The old recovery was `daemon-start`'s blind
  * `kill(port)` — it SIGTERMs whatever listens on the port, which is how a dev
  * instance whose package version differed from a daemon started by the
- * installed app took down `:8300` (docs/gui-implementation.md §8 hazards).
+ * installed app took down `:8300` (docs/gui/implementation.md §8 hazards).
  *
  * The registry replaces "something holds the port → kill it" with evidence:
  * we only ever consider pids WE recorded, we re-verify the live process still

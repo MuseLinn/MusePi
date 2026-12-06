@@ -55,9 +55,9 @@ Windows 向导负责语言、安装位置、快捷方式选项和运行中客户
 
 GUI 遵循自己的活体规范——每次 GUI 行为变更都要同步：
 
-- `docs/gui-design.md` —— 设计/交互标准（对话框、键盘、模型标识 `provider/id`、
+- `docs/gui/design.md` —— 设计/交互标准（对话框、键盘、模型标识 `provider/id`、
   i18n、CSS-only 交互）
-- `docs/gui-implementation.md` —— daemon RPC 契约、踩坑、验证工作流
+- `docs/gui/implementation.md` —— daemon RPC 契约、踩坑、验证工作流
 
 ## Powered by Aora Bot
 

@@ -16,7 +16,7 @@ lang: zh-CN
 > 2026-08-24 定稿。范围：`apps/mobile`（Capacitor Android 壳）+ `packages/client-core` 的
 > `mobile.html` / `mobile.tsx` / `mobile.css` 移动入口。桌面 web（`index.html`）与本规范无关。
 > 参考：openchamber `apps/mobile`（HANDOFF.md + `apps/MobileApp.tsx`）、musepi GUI 设计语言
-> （`docs/gui-design.md`）、高星移动端设计惯例（Linear / Obsidian / Arc / Material3 / iOS HIG）。
+> （`docs/gui/design.md`）、高星移动端设计惯例（Linear / Obsidian / Arc / Material3 / iOS HIG）。
 > 结构：产品定位 → 信息架构 → 屏幕规格 → 组件与交互 → 视觉与动效 → 原生集成 → 无障碍 → 性能 → 验收 → 路线图。
 
 ## 1. 产品定位与设计原则
@@ -39,7 +39,7 @@ MusePi 移动端是 **桌面 agent 的"随身遥控器"**，不是桌面客户�
 6. **节能** — 移动端是观察者，不是轮询器。所有订阅走 guest 协议帧（16ms 批量合并），后台不做
    定时轮询；通知由事件驱动，非前台时由原生通知呈现。
 
-与桌面 GUI（`gui-design.md`）的关系：同一 token 体系（`tokens.css`）、同一 i18n 契约、同一弹簧动效
+与桌面 GUI（`gui/design.md`）的关系：同一 token 体系（`tokens.css`）、同一 i18n 契约、同一弹簧动效
 语言；差异只在 **布局适配**（单栏 vs 多栏）与 **原生集成面**（Capacitor 插件）。
 
 ## 2. 参考基准（设计来源）

@@ -377,11 +377,9 @@ function fencesBalanced(s: string): boolean {
 function TableFragment({
 	hash,
 	labels,
-	quoteText,
 }: {
 	hash: string;
 	labels: MarkdownBlockLabels;
-	quoteText(text: string): void;
 }): ReactNode {
 	const payload = tableBlocks.get(hash);
 	const def = markdownBlockDef("table");
@@ -397,7 +395,6 @@ function TableFragment({
 			html={null}
 			streaming={false}
 			labels={labels}
-			quoteText={quoteText}
 			fly={flyFrame}
 			motionDisabled={motionDisabled}
 		/>
@@ -1338,9 +1335,6 @@ export const Markdown = memo(function Markdown({
 	// scroll position are never rebuilt.
 	const widenLabel = t("general.widenTable");
 	const resetWideLabel = t("general.resetTableWidth");
-	const quoteText = useCallback((text: string): void => {
-		window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text } }));
-	}, []);
 	const blockLabels = useMemo<MarkdownBlockLabels>(
 		() => ({
 			close: t("settings.close"),
@@ -1350,7 +1344,6 @@ export const Markdown = memo(function Markdown({
 			lineNumbers: t("settings.lineNumbers"),
 			expand: t("general.tableExpand"),
 			moreFormats: t("general.tableFormats"),
-			quoteRegion: t("general.quoteTableRegion"),
 			resetWidth: resetWideLabel,
 			widen: widenLabel,
 			wrapLines: t("settings.wrapLines"),
@@ -1383,7 +1376,6 @@ export const Markdown = memo(function Markdown({
 							key={`table:${fragment.hash}`}
 							hash={fragment.hash}
 							labels={blockLabels}
-							quoteText={quoteText}
 						/>
 					) : fragment.kind === "code" ? (
 						<CodeFragment

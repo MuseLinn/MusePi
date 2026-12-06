@@ -12,6 +12,13 @@
  * Everything the toolbar does lives here too, as state instead of the DOM
  * attributes and `WeakMap`s the string version needed: widen, one format menu,
  * copy feedback, region selection and the expanded view.
+ *
+ * Region selection is a table gesture, not a text selection. A drag that leaves
+ * the anchor cell is a cell rectangle: only the cells highlight, the native
+ * selection is cleared so no blue text highlight appears beside it, and the
+ * block publishes the rectangle through {@link publishTableRegionEvent} for the
+ * host's selection toolbar to quote. A drag that stays inside one cell is the
+ * reader selecting text, and is left to the browser.
  */
 
 import { Check, Copy, Download, Ellipsis, FoldHorizontal, Maximize2, UnfoldHorizontal, X } from "lucide";
@@ -19,6 +26,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MarkdownBlockProps, MarkdownTableCellPayload, MarkdownTablePayload } from "../registry";
+import { publishTableRegionEvent } from "../table-region";
 
 /** Closes whichever format menu is open. A menu belongs to one table block,
  *  so a second block cannot see it; a document-level hook is the only way the
@@ -105,9 +113,9 @@ type Point = { row: number; column: number };
 
 const pointKey = (point: Point): string => `${point.row}:${point.column}`;
 
-/** Every cell in the rectangle spanned by two corners, plus the column above a
- *  header cell. Rows and columns are clamped to the table's own extent, so a
- *  drag that leaves the table still ends somewhere sensible. */
+/** Every cell in the rectangle spanned by two corners. Rows and columns are
+ *  clamped to the table's own extent, so a drag that leaves the table still
+ *  ends somewhere sensible. */
 function selectRange(from: Point, to: Point, rows: number, columns: number): Set<string> {
 	const selected = new Set<string>();
 	const rowFrom = Math.min(from.row, to.row);
@@ -147,6 +155,39 @@ function selectionMarkdown(payload: MarkdownTablePayload, selected: ReadonlySet<
 	].join("\n");
 }
 
+/** The rectangle's viewport box, read from the rendered cells so the host
+ *  toolbar can sit over the selection. */
+function rangeRect(
+	table: HTMLTableElement,
+	from: Point,
+	to: Point,
+): { left: number; top: number; right: number; bottom: number } | null {
+	const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>("thead > tr, tbody > tr"));
+	const rowFrom = Math.min(from.row, to.row);
+	const rowTo = Math.max(from.row, to.row);
+	const columnFrom = Math.min(from.column, to.column);
+	const columnTo = Math.max(from.column, to.column);
+	let left = Number.POSITIVE_INFINITY;
+	let top = Number.POSITIVE_INFINITY;
+	let right = Number.NEGATIVE_INFINITY;
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (let row = rowFrom; row <= rowTo; row++) {
+		const cells = rows[row]?.children;
+		if (!cells) continue;
+		for (let column = columnFrom; column <= columnTo; column++) {
+			const cell = cells[column];
+			if (!(cell instanceof HTMLElement)) continue;
+			const rect = cell.getBoundingClientRect();
+			left = Math.min(left, rect.left);
+			top = Math.min(top, rect.top);
+			right = Math.max(right, rect.right);
+			bottom = Math.max(bottom, rect.bottom);
+		}
+	}
+	if (!Number.isFinite(left) || !Number.isFinite(right)) return null;
+	return { left, top, right, bottom };
+}
+
 /** A block without a payload has nothing to draw (a stale session's table).
  *  React requires the same hooks on every render, so the guard lives outside
  *  the component that owns them. */
@@ -159,7 +200,6 @@ function TableBlock({
 	table,
 	hash,
 	labels,
-	quoteText,
 	fly,
 	motionDisabled,
 }: MarkdownBlockProps & { table: MarkdownTablePayload }): ReactNode {
@@ -167,19 +207,27 @@ function TableBlock({
 	const [menu, setMenu] = useState<null | "formats">(null);
 	const [copied, setCopied] = useState(false);
 	const [selection, setSelection] = useState<{ anchor: Point; active: Point } | null>(null);
+	const [dragging, setDragging] = useState(false);
 	const [dialog, setDialog] = useState(false);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const tableRef = useRef<HTMLTableElement | null>(null);
 	const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 	const menuRef = useRef<HTMLDivElement | null>(null);
 	const copyTimer = useRef<number | null>(null);
+	/** The element last published to the host toolbar, so clearing publishes
+	 *  `null` once instead of on every unrelated re-render. */
+	const publishedRef = useRef<HTMLElement | null>(null);
 	const drag = useRef<null | {
 		anchor: Point;
+		active: Point;
+		kind: "cell" | "column";
+		pointerId: number | undefined;
 		startX: number;
 		startY: number;
-		column: boolean;
-		moved: boolean;
+		/** A drag that never left the anchor cell is text selection. */
 		text: boolean;
+		/** A drag that left the anchor cell is a cell rectangle. */
+		moved: boolean;
 	}>(null);
 	const menuId = useId();
 
@@ -204,6 +252,17 @@ function TableBlock({
 	useEffect(
 		() => () => {
 			if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+		},
+		[],
+	);
+
+	// Unmounting (a virtualized transcript row, a session switch) must not leave
+	// the host toolbar quoting a table that is gone.
+	useEffect(
+		() => () => {
+			const published = publishedRef.current;
+			publishedRef.current = null;
+			if (published) publishTableRegionEvent(published, null);
 		},
 		[],
 	);
@@ -272,100 +331,156 @@ function TableBlock({
 		return Number.isInteger(row) && Number.isInteger(column) ? { row, column } : null;
 	};
 
+	/** Commit the rectangle to React state and publish it to the host toolbar. */
+	const commitRegion = useCallback(
+		(anchor: Point, active: Point): void => {
+			const root = rootRef.current;
+			const tableEl = tableRef.current;
+			const next = selectRange(anchor, active, rowCount, columnCount);
+			if (!root || !tableEl || next.size === 0) return;
+			setSelection({ anchor, active });
+			const markdown = selectionMarkdown(table, next);
+			const rect = rangeRect(tableEl, anchor, active);
+			if (!markdown || !rect) return;
+			const messageId = root.closest<HTMLElement>("[data-entry-id]")?.dataset.entryId;
+			publishTableRegionEvent(root, { markdown, rect, ...(messageId ? { messageId } : {}) });
+			publishedRef.current = root;
+		},
+		[table, rowCount, columnCount],
+	);
+
 	const onPointerDown = (event: React.PointerEvent<HTMLTableElement>): void => {
 		if (event.button !== 0) return;
 		const target = event.target as Element | null;
 		if (target?.closest("button, a, input, select, textarea")) return;
 		const point = pointOf(target?.closest("th, td") ?? null);
 		if (!point) return;
-		if (!event.shiftKey && selected) setSelection(null);
+		if (!event.shiftKey) setSelection(null);
 		drag.current = {
 			anchor: event.shiftKey && selection ? selection.anchor : point,
+			active: point,
+			// A header cell takes its whole column; a body cell starts a rectangle.
+			kind: point.row === 0 && !event.shiftKey ? "column" : "cell",
+			pointerId: event.pointerId,
 			startX: event.clientX,
 			startY: event.clientY,
-			// A header cell takes its whole column; a body cell starts a rectangle.
-			column: point.row === 0 && !event.shiftKey,
-			moved: false,
 			text: false,
+			moved: false,
 		};
+		// Moving the listeners to the document keeps the gesture alive when the
+		// pointer leaves the table (the rectangle then clamps to its edge).
+		setDragging(true);
 		if (event.shiftKey) event.preventDefault();
 	};
 
-	const onPointerMove = (event: React.PointerEvent<HTMLTableElement>): void => {
-		const current = drag.current;
-		if (!current) return;
-		if (!current.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
-		const element = document.elementFromPoint?.(event.clientX, event.clientY);
-		const point = pointOf(element?.closest("th, td") ?? (event.target as Element)?.closest("th, td") ?? null);
-		if (!point) return;
-		// A drag the browser has turned into a text selection is a reading
-		// gesture inside a cell, not a table rectangle. The first few pixels of a
-		// real drag never leave the anchor cell, so the test is the selection,
-		// not the pointer's cell.
-		if (!current.moved && !(window.getSelection?.()?.isCollapsed ?? true)) {
-			current.text = true;
-			return;
-		}
-		if (current.text) return;
-		current.moved = true;
-		event.preventDefault();
-		const target = current.column ? { row: rowCount - 1, column: point.column } : point;
-		setSelection({ anchor: current.anchor, active: target });
-	};
+	// The drag listeners live on the document, not on the table: a rectangle
+	// clamped at the table's edge must keep tracking a pointer that has left it.
+	useEffect(() => {
+		if (!dragging) return;
+		const root = rootRef.current;
+		if (!root) return;
+		const cellAt = (event: PointerEvent): Point | null => {
+			// The event target is the cell under the pointer in the browser; the
+			// hit test is the fallback for a pointer that left the table.
+			const direct = pointOf((event.target as Element | null)?.closest?.("th, td") ?? null);
+			if (direct) return direct;
+			const under = document.elementFromPoint?.(event.clientX, event.clientY);
+			return pointOf(under?.closest?.("th, td") ?? null);
+		};
+		const onMove = (event: PointerEvent): void => {
+			const current = drag.current;
+			if (!current || (current.pointerId !== undefined && event.pointerId !== current.pointerId)) return;
+			if (!current.moved) {
+				if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
+				const point = cellAt(event);
+				// No cell under the pointer, or the pointer never left the anchor
+				// cell: this is the reader selecting text inside one cell.
+				if (!point || (point.row === current.anchor.row && point.column === current.anchor.column)) {
+					current.text = true;
+					return;
+				}
+				current.moved = true;
+				current.active = current.kind === "column" ? { row: rowCount - 1, column: point.column } : point;
+				event.preventDefault();
+				// Clear whatever the browser already started painting: a cell
+				// rectangle shows one highlight, never the text one beside it.
+				window.getSelection?.()?.removeAllRanges();
+				setSelection({ anchor: current.anchor, active: current.active });
+				return;
+			}
+			const point = cellAt(event);
+			if (!point) return;
+			current.active = current.kind === "column" ? { row: rowCount - 1, column: point.column } : point;
+			window.getSelection?.()?.removeAllRanges();
+			setSelection({ anchor: current.anchor, active: current.active });
+		};
+		const onUp = (event: PointerEvent): void => {
+			const current = drag.current;
+			if (!current || (current.pointerId !== undefined && event.pointerId !== current.pointerId)) return;
+			drag.current = null;
+			setDragging(false);
+			window.getSelection?.()?.removeAllRanges();
+			if (!current.moved) {
+				// A text drag inside the anchor cell leaves the browser's selection
+				// alone; a clean header click selects its column.
+				if (current.text) return;
+				if (current.kind === "column" || event.shiftKey) {
+					const active =
+						current.kind === "column"
+							? { row: rowCount - 1, column: current.anchor.column }
+							: current.anchor;
+					commitRegion(current.anchor, active);
+				}
+				return;
+			}
+			const point = cellAt(event);
+			const active =
+				current.kind === "column"
+					? { row: rowCount - 1, column: point?.column ?? current.active.column }
+					: (point ?? current.active);
+			commitRegion(current.anchor, active);
+		};
+		const onCancel = (): void => {
+			drag.current = null;
+			setDragging(false);
+		};
+		document.addEventListener("pointermove", onMove);
+		document.addEventListener("pointerup", onUp);
+		document.addEventListener("pointercancel", onCancel);
+		return () => {
+			document.removeEventListener("pointermove", onMove);
+			document.removeEventListener("pointerup", onUp);
+			document.removeEventListener("pointercancel", onCancel);
+		};
+	}, [dragging, rowCount, columnCount, commitRegion]);
 
-	const onPointerUp = (): void => {
-		drag.current = null;
-	};
+	// The host toolbar dismissed the region it was showing: drop the highlight so
+	// the table does not sit there with cells tinted and no action to take.
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		const onRegion = (event: Event): void => {
+			const detail = (event as CustomEvent<{ element?: HTMLElement; quote?: unknown }>).detail;
+			if (!detail || detail.element !== root || detail.quote !== null) return;
+			publishedRef.current = null;
+			setSelection(null);
+		};
+		window.addEventListener("musepi-gui-table-region", onRegion);
+		return () => window.removeEventListener("musepi-gui-table-region", onRegion);
+	}, []);
 
-	const quote = (): void => {
-		if (!selected || !quoteText) return;
-		const text = selectionMarkdown(table, selected);
-		if (text) quoteText(text);
-		setSelection(null);
-	};
-
-	const onQuotePlateKey = (event: React.KeyboardEvent): void => {
-		if (event.key === "Enter" || event.key === " ") {
-			event.preventDefault();
-			quote();
-		}
-	};
+	// A selection cleared some other way (Escape, a click outside the table)
+	// must also close the host toolbar.
+	useEffect(() => {
+		const published = publishedRef.current;
+		if (selection !== null || !published) return;
+		publishedRef.current = null;
+		publishTableRegionEvent(published, null);
+	}, [selection]);
 
 	const onTableKeyDown = (event: React.KeyboardEvent): void => {
-		if (event.key === "Escape" && selected) setSelection(null);
+		if (event.key === "Escape" && selection) setSelection(null);
 	};
-	// The floating quote plate sits over the selection's top-right corner. Its
-	// position is read after layout (a rect during render would be a stale box),
-	// and clamped into the card so it never hangs off a wide table.
-	const [plate, setPlate] = useState<{ top: number; left: number } | null>(null);
-	useLayoutEffect(() => {
-		const root = rootRef.current;
-		if (!selected || selected.size === 0 || !root || !tableRef.current) {
-			setPlate(null);
-			return;
-		}
-		const cells = tableRef.current.querySelectorAll<HTMLElement>('[data-selected="true"]');
-		if (cells.length === 0) {
-			setPlate(null);
-			return;
-		}
-		const rootRect = root.getBoundingClientRect();
-		let top = Number.POSITIVE_INFINITY;
-		let right = Number.NEGATIVE_INFINITY;
-		for (const cell of cells) {
-			const rect = cell.getBoundingClientRect();
-			top = Math.min(top, rect.top);
-			right = Math.max(right, rect.right);
-		}
-		if (!Number.isFinite(top) || !Number.isFinite(right)) {
-			setPlate(null);
-			return;
-		}
-		setPlate({
-			top: Math.max(0, top - rootRect.top - 30),
-			left: Math.max(0, Math.min(right - rootRect.left - 100, Math.max(0, rootRect.width - 104))),
-		});
-	}, [selected]);
 
 	const cell = (payload: MarkdownTableCellPayload, row: number, column: number, header: boolean): ReactNode => {
 		const isSelected = selected?.has(pointKey({ row, column })) === true;
@@ -395,7 +510,11 @@ function TableBlock({
 	};
 
 	return (
-		<div ref={rootRef} className={`tr-table${wide ? " tr-table--wide" : ""}`} data-table-hash={hash}>
+		<div
+			ref={rootRef}
+			className={`tr-table${wide ? " tr-table--wide" : ""}${dragging ? " tr-table--selecting" : ""}`}
+			data-table-hash={hash}
+		>
 			<div className="tr-table-bar">
 				<button
 					type="button"
@@ -470,9 +589,6 @@ function TableBlock({
 				<table
 					ref={tableRef}
 					onPointerDown={onPointerDown}
-					onPointerMove={onPointerMove}
-					onPointerUp={onPointerUp}
-					onPointerCancel={onPointerUp}
 					onKeyDown={onTableKeyDown}
 				>
 					<thead>
@@ -490,19 +606,6 @@ function TableBlock({
 			<span className="tr-table-status" role="status" aria-live="polite">
 				{copied ? labels.copied : ""}
 			</span>
-			{plate && quoteText && (
-				<button
-					type="button"
-					className="tr-table-quote"
-					style={{ top: plate.top, left: plate.left }}
-					aria-label={labels.quoteRegion}
-					title={labels.quoteRegion}
-					onClick={quote}
-					onKeyDown={onQuotePlateKey}
-				>
-					{labels.quoteRegion}
-				</button>
-			)}
 			{dialog &&
 				createPortal(
 					<ExpandDialog

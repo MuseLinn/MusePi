@@ -4254,7 +4254,7 @@
  * preview and editor). The equal-width two-way choice they were originally
  * written for is `Segmented` from `@musepi/client-core` now, so the container
  * class (`.gui-segmented`) is gone — it had no renderer left, and a second
- * segmented control is what `docs/gui-design.md § Segmented control` forbids
+ * segmented control is what `docs/gui/design.md § Segmented control` forbids
  * and `scripts/check-segmented-single-source.ts` enforces.
  *
  * Buttons stay equal-width within their own row: the callers above rely on it. */
@@ -4983,7 +4983,7 @@
 	-webkit-backdrop-filter: blur(6px);
 	/* Two-phase enter keyed on the card's suffix (the backdrop itself has no
 	 * --entered class): mount frame stays at opacity 0 so the frost composites
-	 * before the fade (gui-implementation.md §6.5), then a 160ms pure-opacity
+	 * before the fade (gui/implementation.md §6.5), then a 160ms pure-opacity
 	 * ease (--gui-motion-fade-in tier); suppressed while closing so the exit
 	 * animation owns the element. */
 	opacity: 0;
@@ -7539,7 +7539,7 @@ body.gui-resizing {
 }
 
 /* ── Settings: 预设页分组卡片 + 「查看配置」只读视图 ─────────────────────
- * 样式契约(液态玻璃批次规范 gui-design.md §5s):
+ * 样式契约(液态玻璃批次规范 gui/design.md §5s):
  *  - 分组标题/卡片本体零新视觉 token——卡片复用上方 .gui-agent-card(L1
  *    卡:玻璃底 color-mix surface-raised + 缘 var(--border)),默认高亮沿用
  *    卡片行既有的 accent 描边 + check 图标;
@@ -10329,7 +10329,7 @@ body.gui-resizing {
 	 * together with the pointer. `:focus-within` is deliberately not used — it
 	 * stays lit after a mouse click on one of the row's actions, which reads as
 	 * "this row is still active". `:has(:focus-visible)` follows the keyboard
-	 * only, per the hover-plus-`:focus-visible` contract in docs/gui-design.md. */
+	 * only, per the hover-plus-`:focus-visible` contract in docs/gui/design.md. */
 	transition:
 		border-color 140ms ease,
 		background-color 140ms ease;

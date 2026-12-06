@@ -114,7 +114,7 @@
 ### Task 6: Documentation and delivery verification
 
 **Files:**
-- Modify: `docs/gui-design.md`, `docs/gui-design.zh-CN.md`, `docs/gui-implementation.md`, `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md`, `docs/gui/design.zh-CN.md`, `docs/gui/implementation.md`, `docs/gui/implementation.zh-CN.md`
 - Modify: `docs/extensions-dev.md`, `docs/extensions-dev.zh-CN.md` if the slot contract changes
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 

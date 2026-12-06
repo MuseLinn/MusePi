@@ -133,7 +133,7 @@ widthShare: pageBox.width / window.innerWidth   // 实测 36% 是缺陷，修后
 
 `gui-probe-helpers` 提供 `focusAndRead(node)`，读 `:focus-visible` 的实际 outline。悬停与按下需要节点在页面上，可在 `render()` 里直接 `node.focus()` 后测量，或在 `measure()` 里读 `getComputedStyle` 的 `transition` 确认过渡存在。
 
-契约是 **hover 加 `:focus-visible`**（不用 `:focus-within`），见 `docs/gui-design.md`。
+契约是 **hover 加 `:focus-visible`**（不用 `:focus-within`），见 `docs/gui/design.md`。
 
 ## 已踩过的坑（工具内部已处理，不要再自己绕）
 

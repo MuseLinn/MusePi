@@ -206,10 +206,10 @@ Expected: PASS. Exercise real microphone start/stop/cancel in an isolated TUI se
 
 **Files:**
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
-- Modify: `docs/gui-design.md`
-- Modify: `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md`
-- Modify: `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md`
+- Modify: `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md`
+- Modify: `docs/gui/implementation.zh-CN.md`
 - Modify: `docs/superpowers/specs/2026-10-29-layered-voice-input-design.md` (mark approved after acceptance)
 - Create: `packages/coding-agent/scripts/voice-frontend-smoke.ts`
 - Create: `packages/coding-agent/test/voice-frontend-acceptance.test.ts`

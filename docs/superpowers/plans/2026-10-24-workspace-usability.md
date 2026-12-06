@@ -123,8 +123,8 @@
 ### Task 6: Documentation and release notes
 
 **Files:**
-- Modify: `docs/gui-design.md`, `docs/gui-design.zh-CN.md`, pairing yaml
-- Modify: `docs/gui-implementation.md`, `docs/gui-implementation.zh-CN.md`, pairing yaml
+- Modify: `docs/gui/design.md`, `docs/gui/design.zh-CN.md`, pairing yaml
+- Modify: `docs/gui/implementation.md`, `docs/gui/implementation.zh-CN.md`, pairing yaml
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] Document the master-detail/header/settings-search contracts and the two comment RPCs in both languages; update pairing metadata with the repository's `--write` workflow.

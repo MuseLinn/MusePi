@@ -1,7 +1,7 @@
 /**
  * Character-by-character blur-in text (reactbits BlurText parity,
  * zero-dependency): each char starts blurred/faded/dropped and settles in
- * sequence — see docs/gui-design.md §3. Plays once on mount; the
+ * sequence — see docs/gui/design.md §3. Plays once on mount; the
  * `gui-motion-off` class disables it wholesale (prefers-reduced-motion parity).
  *
  * Timing is CSS-only (a per-char `animation-delay`). The previous JS interval

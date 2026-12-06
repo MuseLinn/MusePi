@@ -12,7 +12,7 @@ import { kill, portOpen } from "../electron/daemon.cjs";
  * only. Children that inherited the listening socket then keep the port
  * accepting TCP with no server behind it — `connect()` never settles, the shell
  * hangs on its splash, and recovery means rebooting the machine
- * (docs/gui-implementation.md §8 hazard 2).
+ * (docs/gui/implementation.md §8 hazard 2).
  *
  * Scope note, stated honestly: on this platform a root kill can also collapse
  * the child process tree via job objects, so this suite cannot prove that a

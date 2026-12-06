@@ -653,7 +653,7 @@ git commit -m "feat(desktop): 尾部在场行注入头像与本轮工具摘要"
 ### Task 7: 文档与 CHANGELOG
 
 **Files:**
-- Modify: `docs/gui-design.md`、`docs/gui-design.zh-CN.md`（§3a 状态转场之后追加一段）
+- Modify: `docs/gui/design.md`、`docs/gui/design.zh-CN.md`（§3a 状态转场之后追加一段）
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`（`[Unreleased]` → `### 新功能` 顶部）
 
 **Interfaces:**
@@ -662,7 +662,7 @@ git commit -m "feat(desktop): 尾部在场行注入头像与本轮工具摘要"
 
 - [ ] **Step 1: Add the design note (both locales)**
 
-在 `docs/gui-design.md` 与 `docs/gui-design.zh-CN.md` 各加一段，说明：转录尾部在场行的三条规则（文字不动、永远单行、不报错）、`TailPresence` 是唯一实现、宿主通过 `tailAvatar` / `tailDetail` 注入，以及「扫光必须是遮罩窗口 + 反向副本」这条不可退让的约束。
+在 `docs/gui/design.md` 与 `docs/gui/design.zh-CN.md` 各加一段，说明：转录尾部在场行的三条规则（文字不动、永远单行、不报错）、`TailPresence` 是唯一实现、宿主通过 `tailAvatar` / `tailDetail` 注入，以及「扫光必须是遮罩窗口 + 反向副本」这条不可退让的约束。
 
 - [ ] **Step 2: Add the changelog entry**
 
@@ -676,7 +676,7 @@ Expected: 通过。
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/gui-design.md docs/gui-design.zh-CN.md packages/coding-agent/CHANGELOG.musepi.md
+git add docs/gui/design.md docs/gui/design.zh-CN.md packages/coding-agent/CHANGELOG.musepi.md
 git commit -m "docs: 尾部在场行的设计说明与更新日志"
 ```
 

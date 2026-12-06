@@ -162,7 +162,7 @@ seed 用 `sessionKey + phase`，保证不同会话、不同阶段的节奏互相
 
 1. **必须反向抵消。** 只让亮色副本自己平移就是文字走马灯——字形每帧都在换位置。这一条是这类动效唯一的正确性条件，预览里用「屏幕位移跨度」验证过：单向平移跨度 221px，反向抵消跨度 0px。
 2. **位移只用 `steps(12, jump-none)` 走完周期前 35%，其余 65% 静止。** 平滑连续位移会每帧绘制整个页面；步进 + 停顿把一次长回合的重绘压到个位数帧。
-3. **只走 `transform`，不碰 `background-position`、`background-clip`。** 后者虽然同样能让文字不动，但会每帧重绘字形（OpenMausBot 源码注释与 `docs/gui-design.md` 的长时间指示器约束都指向这一点）。
+3. **只走 `transform`，不碰 `background-position`、`background-clip`。** 后者虽然同样能让文字不动，但会每帧重绘字形（OpenMausBot 源码注释与 `docs/gui/design.md` 的长时间指示器约束都指向这一点）。
 4. **`--presence-sheen-delay` 用 `-${Date.now() % period}ms` 初始化**，让同屏多行（bot lane）的扫光互相错开而不是整齐划一地同步。
 
 减弱动效与关闭动效（`.gui-motion-off`、`prefers-reduced-motion: reduce`）：整层 `display: none`，文案保持常规颜色。
@@ -187,7 +187,7 @@ seed 用 `sessionKey + phase`，保证不同会话、不同阶段的节奏互相
 | 30s–90s | 「暂无新输出」 |
 | ≥ 90s | 「已 N 分钟没有新输出」 |
 
-不出现「卡住」「失败」「重试」等字样，也不出现恢复按钮——这是 `docs/gui-design.md` §3a 已确立的规则：状态行只报正在运行，异常行才报停止，累计计时不得把进行中的操作读成诊断。
+不出现「卡住」「失败」「重试」等字样，也不出现恢复按钮——这是 `docs/gui/design.md` §3a 已确立的规则：状态行只报正在运行，异常行才报停止，累计计时不得把进行中的操作读成诊断。
 
 计时继续用 `useWorkingNow`，锚点是本轮 user 消息时间戳（`lastUserMessageTs`）。
 

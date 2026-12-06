@@ -823,7 +823,7 @@ git commit -m "feat(desktop): suppress the getting-started card during the guide
 ### Task 12: 文档与变更记录
 
 **Files:**
-- Modify: `docs/gui-design.md`（§ overlay selection 表里加一行「Spotlight guide」，说明层级 200/210、不模糊、位置用 one-take）
+- Modify: `docs/gui/design.md`（§ overlay selection 表里加一行「Spotlight guide」，说明层级 200/210、不模糊、位置用 one-take）
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`（`[Unreleased]` 下 `Added`）
 
 **Interfaces:**
@@ -832,7 +832,7 @@ git commit -m "feat(desktop): suppress the getting-started card during the guide
 
 - [ ] **Step 1: 写文档**
 
-`docs/gui-design.md` 在 overlay 表的 tour 段落后补一段：导览层与 onboarding 同处 200 档但**不模糊、不盖界面**，位置过渡固定 `--ease-one-take`；与「开始使用」清单卡互斥。
+`docs/gui/design.md` 在 overlay 表的 tour 段落后补一段：导览层与 onboarding 同处 200 档但**不模糊、不盖界面**，位置过渡固定 `--ease-one-take`；与「开始使用」清单卡互斥。
 
 `CHANGELOG.musepi.md`：
 
@@ -850,6 +850,6 @@ Expected: 全部通过；若有与本改动无关的既有失败，单独记录�
 - [ ] **Step 3: 提交**
 
 ```bash
-git add docs/gui-design.md packages/coding-agent/CHANGELOG.musepi.md
+git add docs/gui/design.md packages/coding-agent/CHANGELOG.musepi.md
 git commit -m "docs: document the main interface spotlight guide"
 ```

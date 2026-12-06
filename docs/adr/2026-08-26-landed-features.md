@@ -8,10 +8,10 @@
 
 Design decisions, implementation contracts and pitfalls for the features that
 landed in that window. Each item's current contract lives in its owning section
-of `docs/gui-design.md` or `docs/gui-implementation.md`; this file keeps the
+of `docs/gui/design.md` or `docs/gui/implementation.md`; this file keeps the
 original record rather than a second living copy.
 
-Design decisions and patterns for work landed after the early sections; implementation contracts and pitfalls in `docs/gui-implementation.md` §18, per-feature specs in the referenced docs.
+Design decisions and patterns for work landed after the early sections; implementation contracts and pitfalls in `docs/gui/implementation.md` §18, per-feature specs in the referenced docs.
 
 - **Right-panel redesign Phase 1–2**: the right ContextPanel moved to a **grouped 44px icon rail** — the surface registry (`surfaces/registry.ts`) gains a `group` field (primary/secondary/tertiary); high-frequency icons pinned, secondary folded into the rail "…" overflow; width clamp widened to **260–1200px** (+ a maximize state); **⌘E** toggles the panel, **⌘⇧E** is focus mode (input fills the screen); closing animates as a **220ms width collapse** (not a proma overlay). The second TabBar row and multi-instance tabs were **architecturally vetoed** ("the rail is the single navigation axis"); Phase 3 surface-level refinement continues.
 - **Board / widget canvas**: `BoardPage` + a whitelist `WidgetRegistry` (18 widgets) — one registry renders the board grid, transcript inline cards, and the pin window, so a widget is written once and reused in three places. Canvas is fixed-layout (BASE_W 1092) scaled to the window (`transform: scale(window/1092)`), `overflow-x:hidden` + `overflow-y:auto`; ChromaGroup glow (`components/ChromaGroup.tsx`) lights the whole group with one shared RGB-offset radial gradient (`mix-blend-mode: screen`, hidden under `gui-motion-off`).
@@ -29,7 +29,7 @@ Design decisions and patterns for work landed after the early sections; implemen
 - **Markdown front matter is a card, never Markdown** (2026-11-14): a leading `---` block is split before the renderer in both the file preview and the visual editor, so its delimiters cannot become rules or setext headings. The preview shows a read-only metadata card (scalars, list values stacked one row each, objects as JSON) above the body; the visual editor keeps the exact YAML bytes outside Crepe and re-prepends them on every change and save, because Crepe has no frontmatter node and its serializer would rewrite the block. Changing the block stays in source mode; a block that fails to parse still shows its raw text in the card rather than disappearing.
 - **A dirty tab swaps the close glyph, it does not stack it** (2026-11-14): the unsaved dot and the × share one 18px slot at the tab's trailing edge. A dirty tab shows the dot even while active; hovering the tab swaps in the × and fades the dot out. Rendering both left an active dirty tab reading as "dot AND close", and made the 7px state marker compete with the close affordance.
 
-Contracts, RPC shapes and pitfalls for work landed after the earlier sections; design intent in `docs/gui-design.md` §5g, per-feature specs in the referenced docs.
+Contracts, RPC shapes and pitfalls for work landed after the earlier sections; design intent in `docs/gui/design.md` §5g, per-feature specs in the referenced docs.
 
 ### OTA update via electron-updater (v0.4.4, 2026-08-24)
 Replaces §17's "Go to download" with **download → verify → install → restart** (electron-updater v6.4.1 + GitHub provider):
@@ -93,10 +93,10 @@ Gotchas: `server.port` is typed `number | undefined` under tsgo (`const port = s
 ## 5g. 近期落地特性(2026-08-24 → 2026-08-26)
 
 该窗口内落地的设计决策、实现契约与坑。每项当前的契约都在
-`docs/gui-design.md` 或 `docs/gui-implementation.md` 各自所属的小节里；本文件
+`docs/gui/design.md` 或 `docs/gui/implementation.md` 各自所属的小节里；本文件
 保留当时的记录，不作为第二份现行文档。
 
-早期章节之后落地的设计决策与模式;实现契约与坑在 `docs/gui-implementation.md` §18,分特性规格见所列文档。
+早期章节之后落地的设计决策与模式;实现契约与坑在 `docs/gui/implementation.md` §18,分特性规格见所列文档。
 
 - **右栏改造 Phase 1–2**:右栏 ContextPanel 改为**分组 44px 图标 rail**——surface 注册表(`surfaces/registry.ts`)新增 `group` 字段(primary/secondary/tertiary);高频图标固定,secondary 收进 rail 底部「…」溢出;宽度 clamp 放宽到 **260–1200px**(+ maximize 态);**⌘E** 切换面板,**⌘⇧E** 为 focus mode(输入框铺满);关闭动画为 **220ms 宽度折叠**(非 proma overlay)。第二条 TabBar 行与多实例 tab **已被架构否决**("rail 是唯一导航轴");Phase 3 面板级细化继续。
 - **看板/widget 画布**:`BoardPage` + 白名单 `WidgetRegistry`(18 种 widget)——同一 registry 渲染看板网格、transcript 内联卡与 pin 窗,一个 widget 写一处三处复用。画布固定布局(BASE_W 1092)缩放适配窗口(`transform: scale(窗口宽/1092)`),`overflow-x:hidden` + `overflow-y:auto`;ChromaGroup 辉光(`components/ChromaGroup.tsx`)以单份共享 RGB 偏移径向渐变点亮整组(`mix-blend-mode: screen`,`gui-motion-off` 隐藏)。
@@ -114,7 +114,7 @@ Gotchas: `server.port` is typed `number | undefined` under tsgo (`const port = s
 - **Markdown front matter 是卡片，不是 Markdown**（2026-11-14）：文件预览与可视化编辑都会在渲染前切出开头的 `---` 块，所以分隔符不会变成分割线或 setext 标题。预览在正文上方显示只读「元数据」卡（标量、列表逐行堆叠、对象回退 JSON）；可视化编辑把 YAML 原文留在 Crepe 之外，每次变更与保存都原样拼回，因为 Crepe 没有 frontmatter 节点、其序列化会改写这个块。修改该块仍走源码模式；解析失败的块也会在卡里显示原始文本，而不是消失。
 - **脏标签替换关闭字形，而不是叠加**（2026-11-14）：未保存圆点与 × 共用标签尾部同一个 18px 槽位。脏标签即使处于激活态也显示圆点；悬停标签时换成 × 并让圆点淡出。两者同时渲染会让激活的脏标签读成「圆点 AND 关闭」，也让 7px 的状态标记与关闭操作互相抢位。
 
-早期章节之后落地的契约、RPC 形状与坑；设计意图在 `docs/gui-design.md` §5g，分特性规格见所列文档。
+早期章节之后落地的契约、RPC 形状与坑；设计意图在 `docs/gui/design.md` §5g，分特性规格见所列文档。
 
 ### OTA 经 electron-updater 更新（v0.4.4，2026-08-24）
 把 §17 的「前往下载」改为 **下载 → 校验 → 安装 → 重启**（electron-updater v6.4.1 + GitHub provider）：

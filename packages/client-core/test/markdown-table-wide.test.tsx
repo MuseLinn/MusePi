@@ -262,7 +262,11 @@ describe("table region selection", () => {
 
 	/** Each step gets its own `act`: React batches state updates, and a drag
 	 *  that is dispatched as one blob would leave the move unrendered. */
-	async function drag(table: HTMLElement, from: [number, number], to: [number, number]): Promise<void> {
+	async function drag(
+		table: HTMLElement,
+		from: [number, number],
+		to: [number, number],
+	): Promise<void> {
 		const fire = async (type: string, target: HTMLElement, x: number, y: number): Promise<void> => {
 			await act(async () => {
 				const event = new Event(type, { bubbles: true });
@@ -275,43 +279,104 @@ describe("table region selection", () => {
 		await fire("pointerup", cellOf(table, ...to), 80, 60);
 	}
 
-	it("selects the dragged rectangle", async () => {
+	interface PublishedRegion {
+		element: HTMLElement;
+		quote: { markdown: string; rect: unknown; messageId?: string } | null;
+	}
+
+	/** Every region the block published while the test ran. */
+	function captureRegions(): { published: PublishedRegion[]; stop(): void } {
+		const published: PublishedRegion[] = [];
+		const listen = (event: Event): void => {
+			published.push((event as CustomEvent<PublishedRegion>).detail);
+		};
+		window.addEventListener("musepi-gui-table-region", listen);
+		return { published, stop: () => window.removeEventListener("musepi-gui-table-region", listen) };
+	}
+
+	it("highlights only the dragged rectangle and publishes it once for the host toolbar", async () => {
 		const { container, root } = await mount(TABLE_A);
 		const table = tables(container)[0]!;
-		// A body cell starts a rectangle (a header cell takes its column).
+		const regions = captureRegions();
 		await drag(table, [1, 0], [1, 1]);
+		regions.stop();
+
 		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(2);
+		// No second affordance floats over the table: the host toolbar quotes it.
+		expect(table.querySelector(".tr-table-quote") === null).toBe(true);
+		const set = regions.published.filter(entry => entry.quote !== null);
+		expect(set).toHaveLength(1);
+		// A selection below the header still comes back as a whole table.
+		expect(set[0]?.quote?.markdown).toBe("| a | b |\n| --- | --- |\n| 1 | 2 |");
+		expect(set[0]?.element).toBe(table);
 		await unmount({ container, root });
 	});
 
-	it("offers to quote the selection and clears it on Escape", async () => {
+	it("keeps a drag inside one cell as text selection, not a table region", async () => {
 		const { container, root } = await mount(TABLE_A);
 		const table = tables(container)[0]!;
+		const regions = captureRegions();
+		await drag(table, [1, 0], [1, 0]);
+		regions.stop();
+
+		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
+		expect(regions.published.filter(entry => entry.quote !== null)).toHaveLength(0);
+		await unmount({ container, root });
+	});
+
+	it("selects a whole column on a header click, header row included", async () => {
+		const { container, root } = await mount(TABLE_A);
+		const table = tables(container)[0]!;
+		const regions = captureRegions();
+		const fire = async (type: string, target: HTMLElement): Promise<void> => {
+			await act(async () => {
+				const event = new Event(type, { bubbles: true });
+				Object.assign(event, { button: 0, clientX: 10, clientY: 10, shiftKey: false });
+				target.dispatchEvent(event);
+			});
+		};
+		// A click is a press and a release with no movement: a drag that stays
+		// in the header cell is text selection, which is why no move is fired.
+		await fire("pointerdown", cellOf(table, 0, 1));
+		await fire("pointerup", cellOf(table, 0, 1));
+		regions.stop();
+
+		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(2);
+		const set = regions.published.filter(entry => entry.quote !== null);
+		expect(set).toHaveLength(1);
+		expect(set[0]?.quote?.markdown).toBe("| b |\n| --- |\n| 2 |");
+		await unmount({ container, root });
+	});
+
+	it("clears the highlight and tells the host when Escape dismisses it", async () => {
+		const { container, root } = await mount(TABLE_A);
+		const table = tables(container)[0]!;
+		const regions = captureRegions();
 		await drag(table, [1, 0], [1, 1]);
-		const plate = table.querySelector<HTMLElement>(".tr-table-quote");
-		expect(plate).not.toBeNull();
 
 		await act(async () => {
 			table.querySelector("table")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
-		expect(tables(container)[0]!.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
+		regions.stop();
+
+		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
+		// One set while selected, one clear when it went away.
+		expect(regions.published.filter(entry => entry.quote === null)).toHaveLength(1);
 		await unmount({ container, root });
 	});
 
-	it("quotes the region into the composer channel", async () => {
+	it("clears the highlight when the host toolbar dismisses the region it showed", async () => {
 		const { container, root } = await mount(TABLE_A);
-		const quoted: string[] = [];
-		const listen = (event: Event): void => void quoted.push((event as CustomEvent<{ text: string }>).detail.text);
-		window.addEventListener("musepi-gui-quote-append", listen);
+		const table = tables(container)[0]!;
+		await drag(table, [1, 0], [1, 1]);
+		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(2);
 
-		await drag(tables(container)[0]!, [1, 0], [1, 1]);
-		await act(async () => tables(container)[0]!.querySelector<HTMLElement>(".tr-table-quote")!.click());
-
-		expect(quoted).toHaveLength(1);
-		// A selection below the header still comes back as a table.
-		expect(quoted[0]).toContain("| a | b |");
-		expect(quoted[0]).toContain("| 1 | 2 |");
-		window.removeEventListener("musepi-gui-quote-append", listen);
+		await act(async () => {
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-table-region", { detail: { element: table, quote: null } }),
+			);
+		});
+		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
 		await unmount({ container, root });
 	});
 });

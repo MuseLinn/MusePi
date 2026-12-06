@@ -6,7 +6,7 @@
 
 Original record of the 2026-08-29 GUI absorption round and the three polish
 passes that landed with it. Each item's current contract lives in its owning
-section of `docs/gui-design.md` or `docs/gui-implementation.md`; this file keeps
+section of `docs/gui/design.md` or `docs/gui/implementation.md`; this file keeps
 the record of how it was decided, not a second living copy.
 
 Present-tense behaviour that came out of this round lives in the sections it

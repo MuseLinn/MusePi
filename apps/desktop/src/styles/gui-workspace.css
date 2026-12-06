@@ -2590,7 +2590,7 @@
 	padding: 14px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	/* L1 elevated surface (docs/gui-design.md radius/glass ladder): the detail
+	/* L1 elevated surface (docs/gui/design.md radius/glass ladder): the detail
 	 * pane floats one level above the list — solid raised fill + a restrained
 	 * contact shadow, no glass (its backdrop is a flat settings page). */
 	background: var(--color-surface-raised);
@@ -7766,7 +7766,7 @@ button.traj-error-note:hover {
 /* Selecting another row remounts the detail (`key={number}` on PrDetail), so
  * this plays once per selection. It sits on the INNER block, never on the glass
  * card: the card carries `backdrop-filter`, and animating its opacity breaks
- * the frost for the duration (the entrance rule in gui-components.md). Only the
+ * the frost for the duration (the entrance rule in gui/components.md). Only the
  * content settles 4px; the card itself stays put. */
 .gui-pr-detail {
 	animation: gui-pr-detail-in 160ms ease-out both;

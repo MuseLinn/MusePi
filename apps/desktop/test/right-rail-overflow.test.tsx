@@ -152,7 +152,7 @@ describe("right-rail overflow menu", () => {
 
 		// Escape is owned by useFloatingMenu; it must preventDefault so the
 		// window-level bare-Escape binding does not interrupt the running turn
-		// (docs/gui-implementation.md §"Escape ownership").
+		// (docs/gui/implementation.md §"Escape ownership").
 		const escEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
 		act(() => {
 			document.dispatchEvent(escEvent);

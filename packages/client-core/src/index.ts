@@ -29,7 +29,7 @@ export {
 } from "@musepi/client-ui-plugin-market/client";
 export { attachScrollShadow, useDeepScrollShadow, useScrollShadow } from "@musepi/client-ui-primitives/client";
 export { AgentsPanel } from "./components/agents/AgentsPanel";
-/** One search field for every list filter (docs/gui-design.md § capability
+/** One search field for every list filter (docs/gui/design.md § capability
  *  controls; geometry from the `--control-*` tokens). */
 export { SearchField, type SearchFieldProps } from "./components/common/SearchField";
 export { ComposerEditor, type ComposerEditorProps } from "./components/composer/ComposerEditor";
@@ -86,7 +86,7 @@ export { LanguageToggle } from "./components/shell/LanguageToggle";
 export { Segmented, type SegmentedOption } from "./components/shell/Segmented";
 export { ShinyText } from "./components/shell/ShinyText";
 export { SpotlightCard } from "./components/shell/SpotlightCard";
-/** Shared in-place cross-fade for state copy (docs/gui-design.md §3a). */
+/** Shared in-place cross-fade for state copy (docs/gui/design.md §3a). */
 export { ThemeToggle } from "./components/shell/ThemeToggle";
 export {
 	type ExtensionMarkdownBlockArtifact,
@@ -95,6 +95,12 @@ export {
 export { type CodeHighlightFn, highlightToCodeHtml } from "./components/transcript/highlight";
 export { CodeHighlightProvider, useCodeHighlight } from "./components/transcript/highlight-context";
 export { Markdown } from "./components/transcript/Markdown";
+export {
+	type TableRegionEvent,
+	type TableRegionQuote,
+	publishTableRegionEvent,
+	TABLE_REGION_EVENT,
+} from "@musepi/client-markdown";
 export {
 	type MermaidMode,
 	mermaidFallbackHtml,

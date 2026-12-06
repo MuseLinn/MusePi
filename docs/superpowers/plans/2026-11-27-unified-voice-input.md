@@ -244,10 +244,10 @@ Commit Task 6 files as `feat(voice): add hold-to-talk global dictation`.
 ### Task 7: Documentation and delivery verification
 
 **Files:**
-- Modify: `docs/gui-implementation.md`
-- Modify: `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/implementation.md`
+- Modify: `docs/gui/implementation.zh-CN.md`
 - Modify: `docs/gui-implementation.i18n.yaml` through pairing verification
-- Modify: `docs/gui-design.md` and `docs/gui-design.zh-CN.md` only if Task 3 changed visible state contracts
+- Modify: `docs/gui/design.md` and `docs/gui/design.zh-CN.md` only if Task 3 changed visible state contracts
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 **Interfaces:**

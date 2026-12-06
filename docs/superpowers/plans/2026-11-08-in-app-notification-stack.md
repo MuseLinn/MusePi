@@ -587,10 +587,10 @@ git commit -m "feat: add stacked expand, exit, countdown, and cancel to desktop 
 ### Task 5: Document the notification contract and update the changelog
 
 **Files:**
-- Create: `docs/gui-notification-spec.md`
-- Create: `docs/gui-notification-spec.zh-CN.md`
-- Modify: `docs/gui-design.md` §5x, `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md` §45.3, `docs/gui-implementation.zh-CN.md`
+- Create: `docs/gui/notifications.md`
+- Create: `docs/gui/notifications.zh-CN.md`
+- Modify: `docs/gui/design.md` §5x, `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md` §45.3, `docs/gui/implementation.zh-CN.md`
 - Modify: `docs/extensions-dev.md` §19, `docs/extensions-dev.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md` `[Unreleased]`
 
@@ -611,8 +611,8 @@ Cover, in both locales, with the same structure:
 
 - [ ] **Step 2: Update the owning docs**
 
-- `gui-design.md` §5x and its Chinese pair: add the stack/ring/cancel rules and the shared-store ownership.
-- `gui-implementation.md` §45.3 and its Chinese pair: state that the store lives in `client-core`, that the desktop module re-exports it, and that session events map through `session-notice.ts`.
+- `gui/design.md` §5x and its Chinese pair: add the stack/ring/cancel rules and the shared-store ownership.
+- `gui/implementation.md` §45.3 and its Chinese pair: state that the store lives in `client-core`, that the desktop module re-exports it, and that session events map through `session-notice.ts`.
 - `extensions-dev.md` / `.zh-CN.md` §19: the `action-toast` table row now points at the client-core store re-exported by `lib/action-toast.ts`, and still guarantees one instance.
 
 - [ ] **Step 3: Add the changelog entry**
@@ -627,7 +627,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add docs/gui-notification-spec.md docs/gui-notification-spec.zh-CN.md docs/gui-design.md docs/gui-design.zh-CN.md docs/gui-implementation.md docs/gui-implementation.zh-CN.md docs/extensions-dev.md docs/extensions-dev.zh-CN.md packages/coding-agent/CHANGELOG.musepi.md
+git add docs/gui/notifications.md docs/gui/notifications.zh-CN.md docs/gui/design.md docs/gui/design.zh-CN.md docs/gui/implementation.md docs/gui/implementation.zh-CN.md docs/extensions-dev.md docs/extensions-dev.zh-CN.md packages/coding-agent/CHANGELOG.musepi.md
 git commit -m "docs: publish the in-app notification spec"
 ```
 

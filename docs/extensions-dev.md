@@ -158,7 +158,7 @@ export default function myExtension(pi: ExtensionAPI) {
 - `docs/plugin-lifecycle.md` —— Cordis 注册与消费、fiber 状态、依赖、销毁及迁移验收
 - `docs/plugin-manager-installer-plumbing.md` —— 插件管理/市场安装管线
 - `docs/user-facing-packages.md` —— 用户面包(CLI/特性)
-- `docs/gui-implementation.md` §2 —— GUI 扩展控制中心契约(daemon RPC、TTL、启停语义)
+- `docs/gui/implementation.md` §2 —— GUI 扩展控制中心契约(daemon RPC、TTL、启停语义)
 
 ## 6. UI 组件贡献(renderer-side slots,2026-08-16)
 

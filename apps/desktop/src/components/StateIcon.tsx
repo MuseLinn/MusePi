@@ -4,7 +4,7 @@ import { Icon, type IconName } from "../vendor/oc-icons";
 /**
  * Spring cross-morph for state-paired sprite icons.
  *
- * Design spec (docs/gui-design.md 动效 + 设计板「图标 morph 规范」): any icon
+ * Design spec (docs/gui/design.md 动效 + 设计板「图标 morph 规范」): any icon
  * that flips with runtime state morphs between its two shapes instead of
  * hard-swapping. Stroke icons use `MorphIcon` (morphicons); fill-only pairs
  * use a single lucide glyph with a CSS fill transition. This component is

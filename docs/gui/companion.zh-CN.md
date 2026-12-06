@@ -19,11 +19,11 @@ lang: zh-CN
 
 # 伙伴契约
 
-[English](gui-companion-spec.md) | 中文
+[English](companion.md) | 中文
 
 > 本文拥有桌宠：画什么、怎么定尺寸、什么能装饰它、它怎么反应，以及它住的那两个窗口。全部用现在时陈述当前行为。决定与被否决的备选方案在 `docs/adr/`；用户可见的变化在 `CHANGELOG.musepi.md`。
 >
-> 本文不拥有它停靠的输入卡周边与语音输入（`docs/gui-design.md`）、组件与 token 目录（`docs/gui-components.md`）、复现这些契约的 Electron 进程陷阱（`docs/gui-implementation.md` §5），以及桌宠以外表面的应用内通知栈（`docs/gui-notification-spec.md`）。
+> 本文不拥有它停靠的输入卡周边与语音输入（`docs/gui/design.md`）、组件与 token 目录（`docs/gui/components.md`）、复现这些契约的 Electron 进程陷阱（`docs/gui/implementation.md` §5），以及桌宠以外表面的应用内通知栈（`docs/gui/notifications.md`）。
 
 ## 1. 身份与默认形象
 
@@ -103,7 +103,7 @@ lang: zh-CN
 
 外观细节组（光泽开关与配饰选择器）住在设置「外观」页 Agent 头像样式分组里、头像卡正下方，因为那里的宠物头像卡就是一个活的 `BuiltinCompanionArt`，开关会直接回到上方网格里读出来。该分组只在宠物预设占据头像时挂载——这些层不存在于别处——而且它自带状态、按 `musepi-pet-changed` 重新解析，所以挂在哪里都能工作。伙伴页保留选择、大小与导入。
 
-头像选择器自己的卡片语言（`.gui-avatar-grid` / `.gui-avatar-card`）留在 `docs/gui-design.md` §4，因为它同时服务非伙伴预设。
+头像选择器自己的卡片语言（`.gui-avatar-grid` / `.gui-avatar-card`）留在 `docs/gui/design.md` §4，因为它同时服务非伙伴预设。
 
 ## 9. 引导页个性化
 

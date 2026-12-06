@@ -10,9 +10,9 @@ scope:
 
 # MusePi 组件目录 / Component catalog
 
-[English](gui-components.md) | 中文
+[English](components.md) | 中文
 
-> 这是**索引**，不是新契约：每个组件的规则仍以 `docs/gui-design.md`（意图与标准）、`docs/gui-widget-spec.md`、`docs/gui-dialog-spec.md` 和代码本身为准。本文只回答「有没有现成的、在哪、什么时候该用」。
+> 这是**索引**，不是新契约：每个组件的规则仍以 `docs/gui/design.md`（意图与标准）、`docs/gui/widgets.md`、`docs/gui/dialogs.md` 和代码本身为准。本文只回答「有没有现成的、在哪、什么时候该用」。
 
 ## 怎么用这份目录
 
@@ -103,7 +103,7 @@ scope:
 **桌面样式表只有一个归属目录：`apps/desktop/src/styles/`。** 那里的每个文件都是 `gui-*` 族的样式表；组件需要样式时从该目录导入（`../styles/gui-<name>.css`），不再自带同级 `.css`。最后一份例外（插件详情样式表）已从 `components/` 迁入，层叠里不再有没有归属的一段。
 | `SecretSettingsSection` | 密钥库设置页 | `apps/desktop/src/plugins/ui-secrets/page.tsx`；保护卡的**标题就是状态**（`本机密钥文件` / `口令保护` / `已锁定`），连接器关系作一条副行，`保险库 · N` + 弱化搜索 + 添加，随后**只有一块正文**（`form ? 表单 : 空态或行列表`），正文按状态走 `HeightMorph`。行用 `gui-agent-card`；行第三行说出哪些 MCP server 获了该密钥的授权。`范围` 只读（只有密钥请求卡片能把范围限定到工作区）；`交付方式` 是真正的 `Segmented`——`secret.set` 一直支持 `delivery` |
 
-**滑块契约。** 共享轨道、拖动、可访问性与适用范围见 [gui-slider-spec.md](gui-slider-spec.md)。
+**滑块契约。** 共享轨道、拖动、可访问性与适用范围见 [sliders.md](sliders.md)。
 
 ## 共享组件（`packages/client-core/src/components/`）
 
@@ -140,11 +140,11 @@ scope:
 
 ## 对话框与看板
 
-- 对话框统一走 `DialogFrame`，规则见 `docs/gui-dialog-spec.md`（尺寸档位、滚动容器、焦点、修饰类特异度）。
-- 看板与内联卡片的几何、注册对等、源文本规则见 `docs/gui-widget-spec.md`。
+- 对话框统一走 `DialogFrame`，规则见 `docs/gui/dialogs.md`（尺寸档位、滚动容器、焦点、修饰类特异度）。
+- 看板与内联卡片的几何、注册对等、源文本规则见 `docs/gui/widgets.md`。
 - **位置行（`ConnectionLocationRow`，`.gui-loc-row`）**：连接两条轴共用的唯一行结构——`InstanceManagerDialog` 的实例列表与 `ConnectDialog` 的主机列表由**同一个组件**渲染，所以两边的单元格落在同一横坐标。差异是 props 而不是布局：`leading` 为 `"dot"`（在线状态点）或 `"glyph"`（类型图标），两者都放在**固定宽度的 `.gui-loc-lead` 盒子**里，因此名称的起始偏移完全一致。`status` **始终渲染**，这正是让每一行的尾部槽位距行尾保持同一偏移的原因；`action` 是可选的尾部控件，作为行按钮的**兄弟节点**渲染在始终预留、固定宽度的 `.gui-loc-action` 槽位中，因此没有控件的行不会把按钮撑宽。行本身是 `<button>`（`.gui-loc-row-main`）——悬停底色与命中区是同一个矩形（M86）——删除类控件绝不嵌套在它要删除的目标内部。名称列占行的**固定份额**（`--gui-loc-name-w`）而非按内容宽度：按内容宽度时，名称自身的长短会把 `where` 推右，导致两个列表的位置列起始 x 不同。`where` 说明的是机器，绝不是隧道的回环地址。列表是 `<ul class="gui-loc-list">`；`.gui-loc-list--scroll` 只用于向导的独立对话框——在管理器里正文才是唯一的滚动容器（见「溢出契约」）。几何契约**通过组件**（`renderToStaticMarkup`）渲染行，而不是手写标记，因此夹具无法与真实产物漂移；它精确比较两个列表中名称/位置列的 x，以及状态槽位距各自行尾的偏移。契约：`apps/desktop/test/instance-manager-axes.test.tsx` 与真实 Chromium 的 `apps/desktop/test/connection-locations-geometry.test.tsx`。
 
-新增组件时，请同时更新本目录的这一行，并在 `docs/gui-design.md` 记录它遵守的契约。
+新增组件时，请同时更新本目录的这一行，并在 `docs/gui/design.md` 记录它遵守的契约。
 
 ## 悬停卡（同一份配方）
 
@@ -165,7 +165,7 @@ scope:
 
 **命中区是诚实的。** 只有真的会响应的行才带 `.gui-hover-card-row--action`，而且铺底色的元素就是执行动作的元素。项目卡的目录行**本身就是**一个填满行盒的 `<button>`，所以底色覆盖的正是会导航的那 212px。会话卡的事实行是只读的、不带底色，但**卡片本身自 2026-11-29 起接收指针**（它的「需要你」区块里有批准/拒绝与快捷回复）：放开指针并没有给事实行加动作，`test/hover-card-geometry.test.ts` 两半都钉住。`.gui-hover-card-chip` 两张卡共用，chip 的文案来源各自保留。
 
-**入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui-design.md`（两阶段入场）与 `docs/gui-implementation.md` §6.5，以及两个在用样例（`.gui-menu-popup`、`.gui-board-focus`）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
+**入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui/design.md`（两阶段入场）与 `docs/gui/implementation.md` §6.5，以及两个在用样例（`.gui-menu-popup`、`.gui-board-focus`）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
 
 **不透明回落也是配方的一部分。** `packages/client-core/src/styles/overlay-fallback.css` 在所有组件样式表之后加载，在三种情况下把半透明填充换成 `--color-surface-raised` 加 sheen 并去掉 `backdrop-filter`：`[data-platform="win32"]`、`prefers-reduced-transparency: reduce` 与 `@supports not (backdrop-filter: …)`。它写的是 **`.gui-hover-card`** 而不是某一张卡，所以第三张用配方的卡不需要改这个文件。win32 与减弱透明度两个分支由 `hover-card-geometry.test.ts` 按计算样式对两张卡逐一验证（同一条测试还验证离开这些分支时玻璃态保持不变）；`@supports` 分支在支持该特性的浏览器里无法强制触发，但它与其他两个分支共用同一份选择器列表。
 

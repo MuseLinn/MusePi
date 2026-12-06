@@ -16,7 +16,24 @@ Use progressive disclosure:
 
 Do not create summary/handoff documents as repository deliverables unless requested. Scratch plans and reports stay in ignored work areas.
 
-**Split by owner, not by length.** A subsystem whose contracts a reader consults on their own gets its own living doc, and the design spec links to it. The pattern already in `docs/`: `gui-dialog-spec.md` (dialogs), `gui-widget-spec.md` (board and inline widgets), `gui-slider-spec.md` (sliders), `gui-companion-spec.md` (desktop companion). When a section of `gui-design.md` grows its own vocabulary, windows or process, extract it the same way rather than appending another numbered section to the design spec. A design spec that owns everything answers nothing well: a reader editing the pet has to scan modal motion, and a reader editing a dialog has to scan the pet.
+### One home per fact
+
+| Tier | Its job | Does not belong there |
+| --- | --- | --- |
+| Root `AGENTS.md` | Standing orders and routing: one to three lines per row, each naming its home | Stories, worked examples, situational procedures, anything restated from a linked home |
+| `.agents/rules/` | Engineering rules loaded by task domain | Product contracts, decision rationale |
+| `.agents/skills/*/SKILL.md` | Reusable procedures with a trigger in the frontmatter | Product or runtime contracts |
+| `docs/gui/design.md` | The shell's visual, layout, motion and interaction standard | A single component family's own contracts (→ its sibling below), implementation mechanics |
+| `docs/gui/<subject>.md` | One sibling per subsystem whose contracts are read on their own: `dialogs`, `widgets`, `sliders`, `companion`, `settings`, `notifications`, `components`, `context-and-session` | Behavior of the surrounding shell (→ `design.md`), daemon RPC and IPC shapes (→ `implementation.md`) |
+| `docs/gui/implementation.md` | The factual record of what `apps/desktop` and `packages/client-core` actually do: RPC shapes, algorithm semantics, pitfalls, verification | Design intent (→ `design.md`), rationale (→ `docs/adr/`) |
+| `docs/adr/` | The why, what was given up, and the rejected alternatives | Spec language for shipped behavior |
+| `docs/review/`, `docs/superpowers/` | Open work and verification records; deleted when closed | Anything a reader must still consult afterwards |
+| Generated reference | Regenerated from source and freshness-gated | Hand edits |
+| `docs/index.md` | Routing only | Any explanation of its own |
+
+**Split by owner, not by length.** A subsystem whose contracts a reader consults on their own gets its own living doc under `docs/gui/`, and the design spec links to it. When a section of `design.md` grows its own vocabulary, windows or process, extract it the same way rather than appending another numbered section to the design spec. A design spec that owns everything answers nothing well: a reader editing the pet has to scan modal motion, and a reader editing a dialog has to scan the pet. Name the file for its subject — `dialogs.md`, not `gui-dialog-spec.md` — because the directory already says `gui/` and a filename that repeats its directory is a prefix, not a name.
+
+**Place, then write.** Locate the document in this table before drafting; a paragraph belongs where its tier says, and anywhere else it is either restated (delete it and link) or misplaced (move it).
 
 ## Living-document metadata
 

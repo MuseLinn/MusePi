@@ -10,7 +10,7 @@ scope:
 
 # In-app notification spec
 
-English | [中文](gui-notification-spec.zh-CN.md)
+English | [中文](notifications.zh-CN.md)
 
 Status: current contract. Implementation lives in `packages/client-core/src/lib/action-toast.ts` (store), `apps/desktop/src/components/ActionToast.tsx` (desktop view), and `packages/client-core/src/components/shell/Toasts.tsx` (guest/mobile view).
 

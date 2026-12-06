@@ -66,8 +66,8 @@
 - Modify: `packages/client-core/src/i18n/en-US/tools.ts`
 - Modify: `packages/client-core/src/i18n/zh-CN/tools.ts`
 - Create: `packages/client-core/test/browser-dialog-control-card.test.tsx`
-- Modify: `docs/gui-design.md` and `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md` and `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md` and `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md` and `docs/gui/implementation.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 - [ ] **Step 1:** Add failing dialog/control card and prompt tests.

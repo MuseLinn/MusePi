@@ -30,8 +30,8 @@
 **Files:**
 - Modify: `packages/client-core/src/components/transcript/turn-sources.ts`
 - Modify: `packages/client-core/test/turn-surfaces.test.ts`
-- Modify: `docs/gui-design.md` and `docs/gui-design.zh-CN.md`
-- Modify: `docs/gui-implementation.md` and `docs/gui-implementation.zh-CN.md`
+- Modify: `docs/gui/design.md` and `docs/gui/design.zh-CN.md`
+- Modify: `docs/gui/implementation.md` and `docs/gui/implementation.zh-CN.md`
 - Modify: `packages/coding-agent/CHANGELOG.musepi.md`
 
 **Interfaces:**

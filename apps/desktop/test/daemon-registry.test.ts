@@ -29,7 +29,7 @@ const {
  *
  * The dangerous regression this defends: the old `daemon-start` did a bare
  * `kill(port)`, so a dev GUI could SIGTERM a daemon started by the installed
- * app or a terminal `musepi serve` (docs/gui-implementation.md §8 hazards).
+ * app or a terminal `musepi serve` (docs/gui/implementation.md §8 hazards).
  */
 
 /** A pid that is alive for the duration of the test (our own runtime). */

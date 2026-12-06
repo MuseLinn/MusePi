@@ -2468,7 +2468,7 @@
 	-webkit-backdrop-filter: blur(24px) saturate(150%);
 	/* Two-phase enter (useTwoPhaseEnter): the heaviest glass in the app —
 	 * the mount frame must stay at opacity 0 so the backdrop composites
-	 * before gui-fade-in (gui-implementation.md §6.5). */
+	 * before gui-fade-in (gui/implementation.md §6.5). */
 	opacity: 0;
 }
 

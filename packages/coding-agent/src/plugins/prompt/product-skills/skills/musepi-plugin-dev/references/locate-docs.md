@@ -18,5 +18,5 @@
 | 设置项 | `docs/settings.md` 与 `src/config/settings-schema.ts`（单一权威） |
 | 斜杠命令实现 | `docs/slash-command-internals.md` |
 | 系统提示词与技能注入 | `docs/context-files.md`、`docs/skills.md` |
-| GUI 侧（daemon RPC / Electron） | `docs/gui-implementation.md` |
+| GUI 侧（daemon RPC / Electron） | `docs/gui/implementation.md` |
 | 内置插件目录 | `packages/coding-agent/src/plugins/<domain>/<pkg>/` |

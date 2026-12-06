@@ -24,7 +24,7 @@ export function TaskModal({
 	const [closing, setClosing] = useState(false);
 	// Two-phase enter: the frosted scrim paints at opacity 0 first so the
 	// backdrop composites before gui-fade-in (mount-frame animation on a
-	// backdrop-filter element kills the frost — gui-implementation.md §6.5).
+	// backdrop-filter element kills the frost — gui/implementation.md §6.5).
 	const enteredCls = useTwoPhaseEnter(true);
 	const close = (): void => {
 		if (closing) return;

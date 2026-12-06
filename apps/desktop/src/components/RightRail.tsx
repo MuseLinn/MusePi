@@ -422,7 +422,7 @@ export function RightRail({
 							role="menu"
 							aria-orientation="vertical"
 							// Esc 由 useFloatingMenu 统一处理（它同时 preventDefault 认领
-							// 按键，见 docs/gui-implementation.md §Escape ownership）；
+							// 按键，见 docs/gui/implementation.md §Escape ownership）；
 							// 这里只管方向键遍历与 Enter 激活。
 							onKeyDown={e => {
 								const buttons = Array.from(
