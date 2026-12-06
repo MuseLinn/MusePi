@@ -21,6 +21,7 @@ import { ChevronRight } from "lucide-react";
 import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { useLocale } from "../../i18n/use-locale.js";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format.js";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
@@ -453,6 +454,10 @@ export function MsgContent({
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 	/** Resolves persisted `blob:sha256:` image refs (guests/exports omit it). */
 	host?: ToolRenderHost;
+	/** Open the bot a `@mention` names. The host supplies it only in a bot
+	 *  conversation: a workbench session has no roster, so a mention there has
+	 *  nothing to open and the chip stays inert text. */
+	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	// All image blocks of this message, in order — the preview gallery.
 	const images = useMemo(() => {
@@ -549,24 +554,55 @@ const USER_COLLAPSE_MIN_CHARS = 240;
 
 /** Renders the attachment references inside user text as chips.
  *
- * The send path turns a composer mention into plain text (`[图片 1]`,
- * `[Attachment:name]`) because that is the pointer the model reads, and it now
- * records the same reference as structured data on the message. These records
- * are preferred: they say which attachment the pointer means without the
- * renderer having to re-derive it from prose. A message written before that
- * record existed falls back to parsing the pointer out of the text, so older
- * conversations keep their chips. */
-function UserTextWithRefs({ text, refs: recorded }: { text: string; refs?: readonly InlineRef[] }): ReactNode {
+ * The send path turns a composer mention into the wire pointer the model and
+ * the tools read (`[Image #N]`, `[Attachment:name]`), and it records the same
+ * reference as structured data on the message. These records are preferred:
+ * they say which attachment the pointer means without the renderer having to
+ * re-derive it from prose. A message written before that record existed falls
+ * back to parsing the pointer out of the text, so older conversations keep
+ * their chips. Either way the chip's copy is localized at paint time. */
+function UserTextWithRefs({
+	text,
+	refs: recorded,
+	onOpenBot,
+}: {
+	text: string;
+	refs?: readonly InlineRef[];
+	/** Open the bot a mention names. Absent = mentions are inert (a guest with no
+	 *  roster, an exported transcript). */
+	onOpenBot?: (botName: string) => void;
+}): ReactNode {
+	// The chip copy is localized, and `t()` is resolved during render: without
+	// subscribing, a language switch would leave the previous language painted.
+	useLocale();
 	const refs = recorded && recorded.length > 0 ? matchRecordedRefs(text, recorded) : parseInlineRefs(text);
 	if (refs.length === 0) return text;
 	const parts: ReactNode[] = [];
 	let cursor = 0;
 	for (const ref of refs) {
 		if (ref.start > cursor) parts.push(text.slice(cursor, ref.start));
+		const label = (
+			<span className="tr-inline-ref-label">{ref.kind === "bot" ? refChipLabel(ref) : refChipLabel(ref)}</span>
+		);
+		// A mention is a way to reach another bot, so it behaves like a link when
+		// the host can resolve one. Without a resolver it stays a span: an inert
+		// chip that looks clickable is worse than one that does not.
 		parts.push(
-			<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
-				<span className="tr-inline-ref-label">{ref.label}</span>
-			</span>,
+			ref.kind === "bot" && onOpenBot ? (
+				<button
+					key={ref.start}
+					type="button"
+					className="tr-inline-ref tr-inline-ref--bot tr-inline-ref--action"
+					title={`@${ref.label}`}
+					onClick={() => onOpenBot(ref.label)}
+				>
+					{label}
+				</button>
+			) : (
+				<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
+					{label}
+				</span>
+			),
 		);
 		cursor = ref.end;
 	}
@@ -574,14 +610,24 @@ function UserTextWithRefs({ text, refs: recorded }: { text: string; refs?: reado
 	return <>{parts}</>;
 }
 
+/** What a chip shows. The stored text carries the wire pointer (`[Image #1]`),
+ *  but the reader sees their own language — an image chip reads `图片 1` under
+ *  zh-CN and `Image 1` under en-US, with no rewrite of the message. */
+function refChipLabel(ref: InlineRef): string {
+	if (ref.kind !== "image" || ref.ordinal === undefined) return ref.label;
+	return `${t("composer.refImage")} ${ref.ordinal}`;
+}
+
 /**
  * Locate the pointer runs a message's recorded references describe.
  *
  * The record says WHAT the reference is; the text says WHERE it sits. Matching
- * on the recorded identity (an image by ordinal, a file by name) is stricter
- * than re-parsing every bracket in the prose — a reader's own `[图片 1]` in
- * quoted text keeps its brackets because no record claims it. A record with no
- * matching run contributes nothing rather than a chip in the wrong place.
+ * on the recorded IDENTITY (an image by ordinal, a file by name) is stricter
+ * than re-parsing every bracket in the prose — a reader's own `[Image #1]` in
+ * quoted text keeps its brackets because no record claims it. Identity is the
+ * ordinal, never the painted label: the label is localized, so matching on it
+ * would drop every chip the moment the reader switched language. A record with
+ * no matching run contributes nothing rather than a chip in the wrong place.
  */
 function matchRecordedRefs(text: string, recorded: readonly InlineRef[]): InlineRef[] {
 	const candidates = parseInlineRefs(text);
@@ -590,8 +636,7 @@ function matchRecordedRefs(text: string, recorded: readonly InlineRef[]): Inline
 	for (const record of recorded) {
 		const index = candidates.findIndex((candidate, i) => {
 			if (used.has(i) || candidate.kind !== record.kind) return false;
-			// The label the chip shows is the identity the send path recorded:
-			// `图片 N` for an image ordinal, the attachment name for a file.
+			if (record.kind === "image" && record.ordinal !== undefined) return candidate.ordinal === record.ordinal;
 			return candidate.label === record.label;
 		});
 		if (index === -1) continue;
@@ -610,10 +655,11 @@ function recordedRefs(contexts: readonly DisplayContext[]): InlineRef[] {
 			start: -1,
 			end: -1,
 			kind: context.attachmentKind,
+			// Display copy only; matching uses `ordinal`. A reader's language
+			// supplies the noun at paint time, never here.
 			label:
-				context.attachmentKind === "image" && context.ordinal !== undefined
-					? `图片 ${context.ordinal}`
-					: context.name,
+				context.attachmentKind === "image" && context.ordinal !== undefined ? `${context.ordinal}` : context.name,
+			...(context.attachmentKind === "image" && context.ordinal !== undefined ? { ordinal: context.ordinal } : {}),
 		});
 	}
 	return out;
@@ -634,18 +680,21 @@ function UserBody({
 	text,
 	plain,
 	refs,
+	onOpenBot,
 }: {
 	text: string;
 	plain: boolean;
 	// The message's recorded references; absent for conversation history written
 	// before they existed, which falls back to reading the pointers from text.
 	refs?: readonly InlineRef[];
+	/** Open the bot a mention names; absent leaves the mention inert. */
+	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	const hasRefs = refs !== undefined && refs.length > 0;
 	if (plain) {
 		return (
 			<span className="tr-md tr-user-plain">
-				<UserTextWithRefs text={text} refs={refs} />
+				<UserTextWithRefs text={text} refs={refs} onOpenBot={onOpenBot} />
 			</span>
 		);
 	}
@@ -653,7 +702,7 @@ function UserBody({
 	// Whitespace-preserving so the reader's own line breaks survive.
 	return (
 		<span className="tr-md tr-user-plain tr-user-refs">
-			<UserTextWithRefs text={text} refs={refs} />
+			<UserTextWithRefs text={text} refs={refs} onOpenBot={onOpenBot} />
 		</span>
 	);
 }
@@ -663,12 +712,16 @@ export function UserText({
 	plain,
 	collapse,
 	refs,
+	onOpenBot,
 }: {
 	text: string;
 	plain: boolean;
 	collapse: boolean;
 	/** The message's recorded attachment references, when it has any. */
 	refs?: readonly InlineRef[];
+	/** Open the bot a `@mention` names. Absent = the mention is inert text, which
+	 *  is correct for a guest or an export with no roster. */
+	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
 	// The clamp preview is the settled closed state only: it comes OFF when
@@ -690,7 +743,7 @@ export function UserText({
 			if (!isOpen) setClamped(true);
 		},
 	});
-	const body = <UserBody text={text} plain={plain} refs={refs} />;
+	const body = <UserBody text={text} plain={plain} refs={refs} onOpenBot={onOpenBot} />;
 	if (!collapse || text.length <= USER_COLLAPSE_MIN_CHARS) return body;
 	return (
 		<div className={`tr-md tr-user-collapse${clamped ? " tr-user-collapse--clamped" : ""}`}>
@@ -799,6 +852,7 @@ export function UserMsgContent({
 	onJumpToMessage,
 	onPreviewImage,
 	host,
+	onOpenBot,
 }: {
 	content: string | readonly (TextContent | ImageContent | VideoContent)[];
 	plain: boolean;
@@ -811,6 +865,10 @@ export function UserMsgContent({
 	/** Host capabilities for the non-image attachment cards (size + preview).
 	 *  Absent in guests/exports: the cards still render, without those actions. */
 	host?: ToolRenderHost;
+	/** Open the bot a `@mention` names. The host supplies it only in a BOT
+	 *  conversation: a workbench session has no roster, so a mention there has
+	 *  nothing to open and the chip stays a plain span. */
+	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	const contexts = normalizeDisplayContexts(displayContext);
 	// `attachment-ref` is not a card: its pointer already sits in the body, and
@@ -828,7 +886,9 @@ export function UserMsgContent({
 	const userText = (text: string): ReactNode => {
 		const remainder = textWithoutDisplayContext(text, displayContext);
 		const visible = parseAttachmentRefs(remainder).text;
-		return visible ? <UserText text={visible} plain={plain} collapse={collapse} refs={attachmentRefs} /> : null;
+		return visible ? (
+			<UserText text={visible} plain={plain} collapse={collapse} refs={attachmentRefs} onOpenBot={onOpenBot} />
+		) : null;
 	};
 	// Attachment references live in the message text (the model reads them);
 	// the transcript lifts them out of the body and renders cards instead.
@@ -869,12 +929,20 @@ export function UserMsgContent({
 	if (typeof content === "string") {
 		const parsed = parseAttachmentRefs(textWithoutDisplayContext(content, displayContext));
 		if (contexts.length === 0 && parsed.refs.length === 0)
-			return <UserText text={content} plain={plain} collapse={collapse} refs={attachmentRefs} />;
+			return (
+				<UserText text={content} plain={plain} collapse={collapse} refs={attachmentRefs} onOpenBot={onOpenBot} />
+			);
 		return (
 			<>
 				{cards}
 				{parsed.text ? (
-					<UserText text={parsed.text} plain={plain} collapse={collapse} refs={attachmentRefs} />
+					<UserText
+						text={parsed.text}
+						plain={plain}
+						collapse={collapse}
+						refs={attachmentRefs}
+						onOpenBot={onOpenBot}
+					/>
 				) : null}
 				{attachments.length > 0 && <UserAttachmentCards refs={attachments} host={host} />}
 			</>

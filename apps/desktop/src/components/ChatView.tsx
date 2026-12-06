@@ -3667,6 +3667,36 @@ export function ChatView({
 		[rpc, onOpenSession],
 	);
 
+	/**
+	 * Open the bot a `@mention` names.
+	 *
+	 * A chip carries the NAME (the router matches names), an open takes the id.
+	 * The peers are already loaded above, so this is a lookup rather than a
+	 * second round trip. A name that no longer resolves leaves the chip inert:
+	 * the message stays a faithful record and nothing opens the wrong bot.
+	 */
+	/**
+	 * Whether this conversation can address other bots at all.
+	 *
+	 * A bot's own chat and a room can; a workbench (`coder`) session cannot — it
+	 * has no roster of peers, so a bot group there would offer something the
+	 * session cannot act on. This is the same discrimination ds-bot makes by
+	 * testing a session against its roster; here the daemon publishes it as
+	 * `agentRole`, so no client-side roster lookup is needed.
+	 *
+	 * One value, two consumers (the composer's "@" menu and the transcript's
+	 * mention chips): writing the rule twice is how the two would drift.
+	 */
+	const canMentionBots = agentRole.id === "bot" || agentRole.id === "group";
+
+	const openMentionedBot = useCallback(
+		(botName: string): void => {
+			const target = otherBots.find(bot => bot.name === botName);
+			if (target) void openBotChat(target.id);
+		},
+		[otherBots, openBotChat],
+	);
+
 	const botPeerSession = agentRole.id === "bot" ? (store?.sessionId ?? null) : null;
 	useEffect(() => {
 		if (!botPeerSession || !rpc) {
@@ -3842,6 +3872,11 @@ export function ChatView({
 				rpc,
 				sessionId: store.sessionId,
 				cwd: store.cwd,
+				// Only a bot's own chat or a room can address other bots. A
+				// workbench (coder) session has nobody to name, so its "@" menu
+				// offers no bot group — the same discrimination ds-bot makes by
+				// testing the session against its roster.
+				canMentionBots,
 				attachApiRef,
 				welcome: showWelcome,
 				// The island opens the agent info tab; the chip would duplicate it.
@@ -4403,6 +4438,10 @@ export function ChatView({
 																	roundDurations={snap?.roundDurations}
 																	thinkingLevel={resolvedThinkingLevel ?? undefined}
 																	host={host}
+																	/* A posted `@Name` opens that bot. Only where a
+																	 * roster exists: a workbench session has no other
+																	 * bots to reach, so its mentions stay inert. */
+																	onOpenBot={canMentionBots ? openMentionedBot : undefined}
 																	renderTranscriptNode={renderTranscriptNode}
 																	onOpenCompaction={openCompaction}
 																	openCompactionEntryId={openCompactionEntryId}

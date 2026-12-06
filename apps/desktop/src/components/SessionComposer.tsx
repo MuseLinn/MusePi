@@ -147,6 +147,9 @@ export type {
 export { fmtQuotaDuration, UsageGapLines, UsageProviderSection } from "./composer/usage-panel";
 
 export interface SessionComposerProps {
+	/** The conversation can address other bots (a bot session or a room). A
+	 *  workbench session cannot, so its "@" menu offers no bot group. */
+	canMentionBots?: boolean;
 	working: boolean;
 	/** Host-computed context/usage projection; pushed per committed event. */
 	contextUsage?: ContextUsageProjection | null;
@@ -310,6 +313,7 @@ export function SessionComposer({
 	onDraftChange,
 	attachmentsApi,
 	keepModelChip = true,
+	canMentionBots = false,
 	thinkingLevel,
 	thinkingConfigLevel,
 	thinkingCeiling,
@@ -527,7 +531,7 @@ export function SessionComposer({
 		atQuery,
 		onAtInput,
 		insertAt,
-	} = useCompletion({ rpc, cwd, sessionId, setText });
+	} = useCompletion({ rpc, cwd, sessionId, setText, canMentionBots });
 	useDraftPersistence({
 		sessionId,
 		rpc,

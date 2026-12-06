@@ -252,6 +252,9 @@ export interface TranscriptProps {
 	compact?: boolean; // dense variant for the agent drawer
 	/** Sub-session drill-down capabilities forwarded to tool renderers. */
 	host?: ToolRenderHost;
+	/** Open the bot a `@mention` names. Supplied only where a roster exists (a
+	 *  bot conversation or a room); elsewhere the mention stays an inert chip. */
+	onOpenBot?(botName: string): void;
 	/** Gutter replacement (avatars instead of 宿主/代理 labels). */
 	userGutter?: ReactNode;
 	agentGutter?: ReactNode;

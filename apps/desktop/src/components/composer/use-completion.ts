@@ -86,6 +86,7 @@ export function useCompletion({
 	rpc,
 	cwd,
 	sessionId,
+	canMentionBots = false,
 	extraRoots,
 	setText,
 	atMaxDepth,
@@ -95,6 +96,10 @@ export function useCompletion({
 	cwd?: string;
 	/** Live session id — "@" spans every working directory of the session. */
 	sessionId?: string | null;
+	/** Whether the conversation this composer belongs to can address other bots:
+	 *  a bot session or a room. A workbench (coder) session cannot, so it gets no
+	 *  bot group — the mention would have nobody to reach. */
+	canMentionBots?: boolean;
 	/** Remembered roots for hosts without a live session (welcome composer). */
 	extraRoots?: readonly string[];
 	setText(value: string): void;
@@ -287,10 +292,8 @@ export function useCompletion({
 			// in"), and two sigils for files and conversations would make the
 			// reader remember which reaches which. Loaded alongside the tree so
 			// the list never shows one kind and then the other.
-			if (!atSessions && rpc) {
-				const request = ++atSessionsRequestRef.current;
-				// Bots load with the sessions, under the same generation guard, so the
-				// menu never shows one reference kind and then the other.
+			if (canMentionBots && !atBots && rpc) {
+				const request = atSessionsRequestRef.current;
 				void rpc
 					.request<AtBotEntry[]>("bot.list", {})
 					.then(list => {
@@ -300,6 +303,9 @@ export function useCompletion({
 					.catch(() => {
 						if (atSessionsRequestRef.current === request) setAtBots([]);
 					});
+			}
+			if (!atSessions && rpc) {
+				const request = ++atSessionsRequestRef.current;
 				void rpc
 					.request<SessionCompletionEntry[]>("session.list", {})
 					.then(list => {
@@ -351,7 +357,7 @@ export function useCompletion({
 				),
 			// Bots first in the source order, because "who answers this" is the
 			// question a room message is usually asking; ranking still decides.
-			...(atBots ?? []).map(
+			...(canMentionBots ? (atBots ?? []) : []).map(
 				(b): AtCandidate => ({
 					kind: "bot",
 					id: b.id,

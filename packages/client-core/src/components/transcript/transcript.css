@@ -6246,6 +6246,45 @@ a.tr-tool-search-title:hover {
  * from the label. An `overflow:hidden` inline-block takes its bottom margin
  * edge as the baseline (CSS 2.1 §10.8.1), which measured 4.6px below the text
  * it stands for, so the chip visibly sank under the line. */
+/* A @mention chip: a person, not a piece of content. It keeps the family's
+ * inline geometry (same baseline, same radius, same padding) so a sentence with
+ * an image, a file and a bot reads as one line of chips, but it is NOT accent
+ * filled: the accent fill says "this is a reference to content", while a mention
+ * is a way to reach someone. */
+.tr-inline-ref.tr-inline-ref--bot {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--fg-muted);
+}
+
+/* Only a chip the host can act on gets the link affordance. Where no roster
+ * exists (guest, export, workbench session) the same chip renders as a span and
+ * must not pretend to be clickable. */
+.tr-inline-ref.tr-inline-ref--action {
+	padding: 0 6px;
+	border: 0;
+	font: inherit;
+	cursor: pointer;
+	transition:
+		background 120ms ease,
+		color 120ms ease;
+}
+
+.tr-inline-ref.tr-inline-ref--action:hover {
+	background: color-mix(in oklab, var(--fg) 12%, transparent);
+	color: var(--fg);
+}
+
+.tr-inline-ref.tr-inline-ref--action:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tr-inline-ref.tr-inline-ref--action {
+		transition: none;
+	}
+}
+
 .tr-inline-ref {
 	display: inline-flex;
 	align-items: baseline;
@@ -6286,6 +6325,13 @@ a.tr-tool-search-title:hover {
 
 .tr-inline-ref--file {
 	--tr-inline-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M6%202h7l5%205v15H6V2zm7%201.6V8h4.4L13%203.6z'/></svg>");
+}
+
+/* A mention names a PERSON, so its glyph is a head-and-shoulders mark rather than
+ * a page. Without this rule the kind falls back to the base `::before` mask with
+ * no image, which paints a solid square. */
+.tr-inline-ref--bot {
+	--tr-inline-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M12%2012a4%204%200%201%200%200-8%204%204%200%200%200%200%208zm0%202c-4.42%200-8%202.24-8%205v1h16v-1c0-2.76-3.58-5-8-5z'/></svg>");
 }
 
 /* ---- phone: cards stop blurring the transcript behind them ----------------
