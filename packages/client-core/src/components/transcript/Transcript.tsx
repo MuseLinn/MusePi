@@ -2214,23 +2214,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// keeps the scrollbar stable when scrolled-past turns mount/unmount.
 	// Recomputes only when a fold actually toggles (folds is reference-stable
 	// across streamed frames).
-	const collapsedSpanSet = useMemo(() => {
-		const set = new Set<number>();
-		for (const f of folds) {
-			if (foldOpenOf(f)) continue;
-			for (let i = f.startIdx + 1; i <= f.endIdx; i++) {
-				if (i !== f.finalIdx && !f.exempt.includes(i) && !f.replies.includes(i)) set.add(i);
-			}
-		}
-		// 工具调用汇总: summarized run tail rows collapse into zero-height
-		// slots too — same virtualizer estimate contract as closed folds.
-		for (const r of toolRuns) {
-			if (runsExpanded.has(r.key)) continue;
-			for (let k = 1; k < r.idxs.length; k++) set.add(r.idxs[k]);
-		}
-		return set;
-	}, [folds, foldOpenOf, toolRuns, runsExpanded]);
-
 	// ── Synthetic timeline rows ──────────────────────────────────────────
 	// A wire entry is not a row. The fold header gets a row of its own, and its
 	// tool rows carry their result state instead of splitting into a second entry.
