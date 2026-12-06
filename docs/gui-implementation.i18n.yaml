@@ -1,5 +1,5 @@
 # Consistency record for gui-implementation.md / gui-implementation.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui-implementation
-gui-implementation.md: dded678ab98b43486780ed8107b306bc5c9b6da1
-gui-implementation.zh-CN.md: 58e9140380fbcd4100aa63c0c184e34df1101264
+gui-implementation.md: 9662d3cca72d9917acdd0734212459c8417c91aa
+gui-implementation.zh-CN.md: 9e9a0604db6e1e79a3e2f3131671b20b9f2d2daa

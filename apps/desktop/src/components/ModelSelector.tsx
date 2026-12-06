@@ -4,7 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
 import { Star, Target } from "lucide-react";
 import type { ReactNode } from "react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
@@ -518,52 +518,140 @@ export function ModelSelector({
 	// snapshots from useSyncExternalStore (module-cached), so this only
 	// recomputes on a real data change.
 	const [secClosed, setSecClosed] = useState<Record<string, boolean>>({});
+	// Rail filter: `all`, `fav`, or a provider id. One group is on screen at a
+	// time — the rail is the whole navigation, so there is no mixed list where
+	// a model appears twice and the reader has to work out why.
+	const [filter, setFilter] = useState<string>("all");
+	useEffect(() => {
+		setRowBudget(MODEL_LIST_INITIAL_ROWS);
+	}, [filter]);
+	const railRef = useRef<HTMLDivElement | null>(null);
+	const thumbRef = useRef<HTMLSpanElement | null>(null);
+	// Provider groups for the rail, from the UNFILTERED catalog: a count is an
+	// identity ("this provider serves 12 models"), not a search result, and a
+	// filter whose count changed under the pointer would read as broken.
+	const providers = useMemo(() => {
+		const groups = new Map<string, { provider: string; count: number; sampleId: string }>();
+		for (const m of models) {
+			const hit = groups.get(m.provider);
+			if (hit) hit.count += 1;
+			else groups.set(m.provider, { provider: m.provider, count: 1, sampleId: m.id });
+		}
+		return [...groups.values()];
+	}, [models]);
+	// A provider can vanish from the catalog (a removed custom provider, a
+	// plugin that stopped serving one): the filter would then match nothing and
+	// the rail would highlight a row that is gone.
+	useEffect(() => {
+		if (filter === "all" || filter === "fav") return;
+		if (!providers.some(group => group.provider === filter)) setFilter("all");
+	}, [providers, filter]);
+	// The favorites rail count reads the whole catalog: the section's own rows
+	// are scoped to the active filter, so it cannot answer "how many pins".
+	const favCount = useMemo(
+		() => models.filter(m => favs.includes(`${m.provider}/${m.id}`) || favs.includes(m.id)).length,
+		[models, favs],
+	);
+	// Sliding highlight (magpie rail parity): ONE wash travels between rail rows
+	// instead of a second row lighting up, so switching filters reads as a move.
+	// Measured from layout — row height belongs to the stylesheet, not here.
+	const placeThumb = useCallback((): void => {
+		const rail = railRef.current;
+		const thumb = thumbRef.current;
+		if (!rail || !thumb) return;
+		const active = rail.querySelector<HTMLElement>("[data-rail-active]");
+		if (!active) {
+			thumb.style.opacity = "0";
+			return;
+		}
+		thumb.style.opacity = "1";
+		thumb.style.height = `${active.offsetHeight}px`;
+		thumb.style.transform = `translate3d(0, ${active.offsetTop}px, 0)`;
+	}, []);
+	// The popup portal mounts the menu in a later pass than this component's
+	// layout effect, so the effect alone would leave the thumb unpainted on the
+	// first open: the rail ref measures the moment its rows exist.
+	const setRail = useCallback(
+		(el: HTMLDivElement | null): void => {
+			railRef.current = el;
+			if (el) placeThumb();
+		},
+		[placeThumb],
+	);
+	useLayoutEffect(() => {
+		placeThumb();
+	}, [placeThumb, filter, providers]);
+	// The rail owns ↑↓ while it holds focus: its rows are one axis, the model
+	// list's highlight another, and the two must not move together.
+	const onRailKeyDown = useCallback((e: React.KeyboardEvent): void => {
+		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+		const rail = railRef.current;
+		if (!rail) return;
+		const rows = [...rail.querySelectorAll<HTMLElement>("[data-rail-key]")];
+		const idx = rows.indexOf(document.activeElement as HTMLElement);
+		if (idx < 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const delta = e.key === "ArrowDown" ? 1 : -1;
+		rows[(idx + delta + rows.length) % rows.length]?.focus();
+	}, []);
 	const { sections, flatRows, kbdIndexOf, isFav, favKeyOf, favRows, filtered } = useMemo(() => {
-		const filtered = query.trim() ? models.filter(m => matchesModelQuery(query, m.provider, m.id, m.name)) : models;
-		// Favorites are provider/id keys (legacy bare ids still rank/light up so
-		// old pins keep working).
+		const searched = query.trim() ? models.filter(m => matchesModelQuery(query, m.provider, m.id, m.name)) : models;
 		const favKeyOf = (m: WireModel): string => `${m.provider}/${m.id}`;
 		const isFav = (m: WireModel): boolean => favs.includes(favKeyOf(m)) || favs.includes(m.id);
-		// Sectioned listing (openchamber 收藏/最近 parity): favorites in pin
-		// order, then recents in use order (favorites excluded — a row renders
-		// once), then the remaining catalog grouped by provider. Section
-		// headers SURVIVE search (openchamber keeps favorites/recent titles over
-		// the filtered set): favRows/recentRows are already filtered subsets.
+		const onProvider = filter !== "all" && filter !== "fav";
+		const inFilter = (m: WireModel): boolean =>
+			filter === "all" ? true : filter === "fav" ? isFav(m) : m.provider === filter;
+		const filtered = searched.filter(inFilter);
 		// Favorites in PIN order (position in the favs store), not catalog
 		// order — the grip-drag reorder below writes exactly that order.
 		const favRank = new Map(favs.map((key, i) => [key, i] as const));
-		const favRows = filtered
-			.filter(isFav)
-			.sort(
-				(a, b) =>
-					(favRank.get(favKeyOf(a)) ?? favRank.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-					(favRank.get(favKeyOf(b)) ?? favRank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
-			);
+		// A favorite is listed under its provider TOO. Hiding it from the
+		// provider group made the group look like it does not serve a model the
+		// user can plainly see in the catalog; the pin-only section above is a
+		// shortcut, not an exclusive view.
+		const favRows = onProvider
+			? []
+			: filtered
+					.filter(isFav)
+					.sort(
+						(a, b) =>
+							(favRank.get(favKeyOf(a)) ?? favRank.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+							(favRank.get(favKeyOf(b)) ?? favRank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+					);
 		const recentRank = new Map(recents.map((key, i) => [key, i] as const));
 		const favSet = new Set(favRows);
-		const recentRows = filtered
-			.filter(m => !isFav(m) && (recentRank.has(favKeyOf(m)) || recentRank.has(m.id)))
-			.sort(
-				(a, b) =>
-					(recentRank.get(favKeyOf(a)) ?? recentRank.get(a.id) ?? 99) -
-					(recentRank.get(favKeyOf(b)) ?? recentRank.get(b.id) ?? 99),
-			);
-		// Set lookup instead of the old restRows.includes(m) linear scan (O(n²)).
+		// Recents only exist in the unfiltered view: "recently used" spans every
+		// provider, so it is not a group the rail can stand on.
+		const recentRows =
+			filter === "all"
+				? filtered
+						.filter(m => !favSet.has(m) && (recentRank.has(favKeyOf(m)) || recentRank.has(m.id)))
+						.sort(
+							(a, b) =>
+								(recentRank.get(favKeyOf(a)) ?? recentRank.get(a.id) ?? 99) -
+								(recentRank.get(favKeyOf(b)) ?? recentRank.get(b.id) ?? 99),
+						)
+				: [];
+		// Favorites filter: the favorites section IS the list, so provider
+		// groups are suppressed — grouping it again would list every pin twice
+		// under a header the rail already states.
+		// Recents are the one shortcut NOT repeated below: they are automatic
+		// and volatile, so a second copy would move rows under the reader for
+		// no curation they asked for. Favorites are explicit, and their provider
+		// copy is the full listing of a model the user can plainly see.
 		const recentSet = new Set(recentRows);
-		const restRows = filtered.filter(m => !favSet.has(m) && !recentSet.has(m));
-		// Rest of the catalog grouped by provider (openchamber provider
-		// sections): one collapsible header per provider, first-seen order.
-		const providerSections: Array<{ provider: string; rows: WireModel[] }> = [];
 		const byProvider = new Map<string, WireModel[]>();
-		for (const m of restRows) {
+		for (const m of filter === "fav" ? [] : filtered) {
+			if (filter === "all" && recentSet.has(m)) continue;
 			let rows = byProvider.get(m.provider);
 			if (!rows) {
 				rows = [];
 				byProvider.set(m.provider, rows);
-				providerSections.push({ provider: m.provider, rows });
 			}
 			rows.push(m);
 		}
+		const providerSections = [...byProvider.entries()].map(([provider, rows]) => ({ provider, rows }));
 		// Collapsible sections (chevron per header, per-menu session state).
 		// Label KEYS ride through the memo (t() resolves at render time so a
 		// language switch relabels without a data change); the literal union
@@ -595,7 +683,7 @@ export function ModelSelector({
 			favRows,
 			filtered,
 		};
-	}, [models, query, favs, recents, secClosed]);
+	}, [models, query, favs, recents, secClosed, filter]);
 	// Per-section row cap for the current budget. Only provider sections spend
 	// the budget; favorites/recents render in full (see the constants above).
 	const { rowCaps, hiddenRows } = useMemo(() => {
@@ -799,112 +887,198 @@ export function ModelSelector({
 					autoFocus={!inline}
 				/>
 			</div>
-			<div className="gui-model-list" ref={listRef} data-kbd-nav={kbdOwner || undefined}>
-				{/* "settings.notSelected" clearing row (openchamber includeNotSelected
-				 * parity): lives OUTSIDE the ↑↓/Enter flat list, exactly like
-				 * the reference — it's an action, not a model row. */}
-				{allowNone && (
-					<>
+			<div className="gui-model-body">
+				{!inline && (
+					<div
+						className="gui-model-rail"
+						role="listbox"
+						aria-label={t("settings.modelFilter")}
+						ref={setRail}
+						onKeyDown={onRailKeyDown}
+					>
+						{/* One thumb for the whole rail: it slides to the active row so
+						 * the selection reads as a position, not a fresh highlight. */}
+						<span className="gui-model-rail-thumb" ref={thumbRef} aria-hidden="true" />
 						<button
 							type="button"
-							className="gui-model-none"
+							role="option"
+							aria-selected={filter === "all"}
+							data-rail-key="all"
+							data-rail-active={filter === "all" ? "" : undefined}
+							className={`gui-model-rail-item${filter === "all" ? " gui-model-rail-item--on" : ""}`}
 							onClick={() => {
 								tapFeedback(1);
-								setOpen(false);
-								onSelect?.(null);
+								setFilter("all");
+								searchRef.current?.focus();
 							}}
 						>
-							<Icon name="close" className="h-3.5 w-3.5" />
-							<span>{t("settings.notSelected")}</span>
-							{!current && <Icon name="check" className="h-3.5 w-3.5" />}
+							<Icon name="apps-2-ai" className="h-3.5 w-3.5 flex-shrink-0" />
+							<span className="gui-model-rail-label">{t("settings.allModels")}</span>
+							<span className="gui-model-rail-count">{models.length}</span>
 						</button>
-						<div className="gui-model-sep" aria-hidden="true" />
-					</>
-				)}
-				{filtered.length === 0 && <div className="gui-model-empty">{t("settings.noMatchingModels")}</div>}
-				{sections.map(sec => {
-					const closed = secClosed[sec.key] === true;
-					const visibleRows = sec.rows.slice(0, rowCaps.get(sec.key) ?? 0);
-					return (
-						<div key={sec.key} className="gui-model-sec">
-							{sec.label && (
+						<button
+							type="button"
+							role="option"
+							aria-selected={filter === "fav"}
+							data-rail-key="fav"
+							data-rail-active={filter === "fav" ? "" : undefined}
+							className={`gui-model-rail-item${filter === "fav" ? " gui-model-rail-item--on" : ""}`}
+							onClick={() => {
+								tapFeedback(1);
+								setFilter("fav");
+								searchRef.current?.focus();
+							}}
+						>
+							<Icon name="star" className="h-3.5 w-3.5 flex-shrink-0" />
+							<span className="gui-model-rail-label">{t("settings.favoriteModels")}</span>
+							<span className="gui-model-rail-count">{favCount}</span>
+						</button>
+						<span className="gui-model-rail-sep" role="separator" aria-hidden="true" />
+						{providers.map(group => {
+							const on = filter === group.provider;
+							return (
 								<button
+									key={group.provider}
 									type="button"
-									className="gui-model-sec-head"
-									aria-expanded={!closed}
-									onClick={() => setSecClosed(prev => ({ ...prev, [sec.key]: !closed }))}
+									role="option"
+									aria-selected={on}
+									data-rail-key={group.provider}
+									data-rail-active={on ? "" : undefined}
+									className={`gui-model-rail-item${on ? " gui-model-rail-item--on" : ""}`}
+									title={group.provider}
+									onClick={() => {
+										tapFeedback(1);
+										setFilter(group.provider);
+										searchRef.current?.focus();
+									}}
 								>
-									<Icon
-										name="arrow-down-s"
-										className={`h-3 w-3 transition-transform${closed ? " -rotate-90" : ""}`}
-									/>
-									<span>{sec.labelKey ? t(sec.labelKey) : sec.label}</span>
-									<span className="gui-model-sec-count">{sec.rows.length}</span>
+									<ModelBrandIcon provider={group.provider} modelId={group.sampleId} size={14} />
+									<span className="gui-model-rail-label">{group.provider}</span>
+									<span className="gui-model-rail-count">{group.count}</span>
 								</button>
-							)}
-							{/* Standard height-collapse (§3 motion): the section body
-							 * eases instead of snapping — matches every other fold.
-							 * Favorite rows are sortable (@dnd-kit, openchamber
-							 * parity) — DndContext lives at the section level so the
-							 * sensors only cover favorites. */}
-							<Reveal open={!closed}>
-								{favDragEnabled && sec.key === "fav" ? (
-									<DndContext sensors={favSensors} collisionDetection={closestCenter} onDragEnd={onFavDragEnd}>
-										<SortableContext
-											items={visibleRows.map(m => favKeyOf(m))}
-											strategy={verticalListSortingStrategy}
-										>
-											{visibleRows.map(m => (
-												<SortableModelRow
-													key={`${m.provider}/${m.id}`}
-													m={m}
-													fav={isFav(m)}
-													sortable
-													modelId={modelId}
-													defaultRoleModel={defaultRoleModel}
-													allowSetDefault={allowSetDefault}
-													kbdIndex={kbdIndexOf(m)}
-													kbd={kbd}
-													onRowMouseMove={onRowMouseMove}
-													onSelectRow={select}
-													onToggleFav={toggleFavModel}
-													onSetDefault={setAsDefault}
-												/>
-											))}
-										</SortableContext>
-									</DndContext>
-								) : (
-									visibleRows.map(m => (
-										<ModelRow
-											key={`${m.provider}/${m.id}`}
-											m={m}
-											fav={isFav(m)}
-											modelId={modelId}
-											defaultRoleModel={defaultRoleModel}
-											allowSetDefault={allowSetDefault}
-											kbdIndex={kbdIndexOf(m)}
-											kbd={kbd}
-											onRowMouseMove={onRowMouseMove}
-											onSelectRow={select}
-											onToggleFav={toggleFavModel}
-											onSetDefault={setAsDefault}
-										/>
-									))
-								)}
-							</Reveal>
-						</div>
-					);
-				})}
-				{hiddenRows > 0 && (
-					<button
-						type="button"
-						className="gui-model-more"
-						onClick={() => setRowBudget(budget => budget + MODEL_LIST_MORE_ROWS)}
-					>
-						<Icon name="arrow-down-s" className="h-3 w-3" />
-						<span>{t("settings.showMoreModels", { count: String(hiddenRows) })}</span>
-					</button>
+							);
+						})}
+					</div>
 				)}
+				<div className="gui-model-list" ref={listRef} data-kbd-nav={kbdOwner || undefined}>
+					{/* "settings.notSelected" clearing row (openchamber includeNotSelected
+					 * parity): lives OUTSIDE the ↑↓/Enter flat list, exactly like
+					 * the reference — it's an action, not a model row. */}
+					{allowNone && (
+						<>
+							<button
+								type="button"
+								className="gui-model-none"
+								onClick={() => {
+									tapFeedback(1);
+									setOpen(false);
+									onSelect?.(null);
+								}}
+							>
+								<Icon name="close" className="h-3.5 w-3.5" />
+								<span>{t("settings.notSelected")}</span>
+								{!current && <Icon name="check" className="h-3.5 w-3.5" />}
+							</button>
+							<div className="gui-model-sep" aria-hidden="true" />
+						</>
+					)}
+					{filtered.length === 0 && (
+						<div className="gui-model-empty">
+							{filter === "fav" && !searching ? t("settings.noFavoriteModels") : t("settings.noMatchingModels")}
+						</div>
+					)}
+					{sections.map(sec => {
+						const closed = secClosed[sec.key] === true;
+						// Favorites and recents always carry a header (they are shortcut
+						// groups). A provider header repeats the rail selection when that
+						// provider IS the filter, so it only exists in the all-models list.
+						const showHead = sec.labelKey !== null || filter === "all";
+						const visibleRows = sec.rows.slice(0, rowCaps.get(sec.key) ?? 0);
+						return (
+							<div key={sec.key} className="gui-model-sec">
+								{showHead && (
+									<button
+										type="button"
+										className="gui-model-sec-head"
+										aria-expanded={!closed}
+										onClick={() => setSecClosed(prev => ({ ...prev, [sec.key]: !closed }))}
+									>
+										<Icon
+											name="arrow-down-s"
+											className={`h-3 w-3 transition-transform${closed ? " -rotate-90" : ""}`}
+										/>
+										<span>{sec.labelKey ? t(sec.labelKey) : sec.label}</span>
+										<span className="gui-model-sec-count">{sec.rows.length}</span>
+									</button>
+								)}
+								{/* Standard height-collapse (§3 motion): the section body
+								 * eases instead of snapping — matches every other fold.
+								 * Favorite rows are sortable (@dnd-kit, openchamber
+								 * parity) — DndContext lives at the section level so the
+								 * sensors only cover favorites. */}
+								<Reveal open={!closed}>
+									{favDragEnabled && sec.key === "fav" ? (
+										<DndContext
+											sensors={favSensors}
+											collisionDetection={closestCenter}
+											onDragEnd={onFavDragEnd}
+										>
+											<SortableContext
+												items={visibleRows.map(m => favKeyOf(m))}
+												strategy={verticalListSortingStrategy}
+											>
+												{visibleRows.map(m => (
+													<SortableModelRow
+														key={`${m.provider}/${m.id}`}
+														m={m}
+														fav={isFav(m)}
+														sortable
+														modelId={modelId}
+														defaultRoleModel={defaultRoleModel}
+														allowSetDefault={allowSetDefault}
+														kbdIndex={kbdIndexOf(m)}
+														kbd={kbd}
+														onRowMouseMove={onRowMouseMove}
+														onSelectRow={select}
+														onToggleFav={toggleFavModel}
+														onSetDefault={setAsDefault}
+													/>
+												))}
+											</SortableContext>
+										</DndContext>
+									) : (
+										visibleRows.map(m => (
+											<ModelRow
+												key={`${m.provider}/${m.id}`}
+												m={m}
+												fav={isFav(m)}
+												modelId={modelId}
+												defaultRoleModel={defaultRoleModel}
+												allowSetDefault={allowSetDefault}
+												kbdIndex={kbdIndexOf(m)}
+												kbd={kbd}
+												onRowMouseMove={onRowMouseMove}
+												onSelectRow={select}
+												onToggleFav={toggleFavModel}
+												onSetDefault={setAsDefault}
+											/>
+										))
+									)}
+								</Reveal>
+							</div>
+						);
+					})}
+					{hiddenRows > 0 && (
+						<button
+							type="button"
+							className="gui-model-more"
+							onClick={() => setRowBudget(budget => budget + MODEL_LIST_MORE_ROWS)}
+						>
+							<Icon name="arrow-down-s" className="h-3 w-3" />
+							<span>{t("settings.showMoreModels", { count: String(hiddenRows) })}</span>
+						</button>
+					)}
+				</div>
 			</div>
 			{/* The ladder closes the menu: the rows choose WHAT runs, this chooses
 			 * how hard. It sits before the keybind hint so the hint still owns

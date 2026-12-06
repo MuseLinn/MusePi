@@ -1,0 +1,196 @@
+/**
+ * The model menu is a rail + a list, and a pin is a shortcut, not a move.
+ *
+ * Two regressions this guards:
+ *  1. Favorites/recents were authored with a label KEY and no label string, so
+ *     the header render guard (`sec.label && …`) dropped their chevron — the
+ *     section could not be folded and had no title.
+ *  2. Provider groups were built from rows that EXCLUDED favorites, so pinning
+ *     a model made it vanish from the provider that serves it.
+ *
+ * The rail adds a third contract: one filter at a time (all / favorites / one
+ * provider), a single traveling thumb that sits exactly on the active row, and
+ * ↑↓/click switching without doubling the list.
+ */
+import type { CSSProperties } from "react";
+import { ModelSelector } from "../../src/components/ModelSelector";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readElement, sleep } from "../gui-probe-helpers";
+
+const MODELS = [
+	{ id: "a1", name: "Alpha One", provider: "alpha", contextWindow: 200_000 },
+	{ id: "a2", name: "Alpha Two", provider: "alpha", contextWindow: 128_000 },
+	{ id: "a3", name: "Alpha Three", provider: "alpha", contextWindow: 64_000 },
+	{ id: "b1", name: "Beta One", provider: "beta", contextWindow: 128_000 },
+	{ id: "b2", name: "Beta Two", provider: "beta", contextWindow: 32_000 },
+	{ id: "g1", name: "Gamma One", provider: "gamma", contextWindow: 1_000_000 },
+];
+
+const FAV_KEY = "musepi-gui-fav-models";
+
+/** Catalog only; nothing is persisted through the RPC. */
+const rpc = {
+	request: async (method: string) => {
+		if (method === "models.listAvailable" || method === "models.list") return MODELS;
+		return null;
+	},
+	addEventListener: () => () => {},
+} as never;
+
+const seat = (children: React.ReactNode) => (
+	<div style={{ width: 780, padding: 40, background: "var(--color-surface)" } as CSSProperties}>{children}</div>
+);
+
+/** The thumb fades in once it is placed; wait for that paint, not a fixed ms. */
+async function settleThumb(): Promise<void> {
+	for (let attempt = 0; attempt < 25; attempt += 1) {
+		const thumb = document.body.querySelector<HTMLElement>(".gui-model-rail-thumb");
+		if (thumb?.style.opacity === "1" && Number(getComputedStyle(thumb).opacity) === 1) return;
+		await sleep(60);
+	}
+}
+
+/** Inline translateY the rail effect writes; -1 when it never positioned. */
+function thumbTop(node: HTMLElement | null): number {
+	const match = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec(node?.style.transform ?? "");
+	return match ? Math.round(Number(match[1])) : -1;
+}
+
+function snapshot(body: ParentNode) {
+	const thumb = body.querySelector<HTMLElement>(".gui-model-rail-thumb");
+	const active = body.querySelector<HTMLElement>("[data-rail-active]");
+	const activeTop = active?.offsetTop ?? -1;
+	const top = thumbTop(thumb);
+	return {
+		railItems: body.querySelectorAll("[data-rail-key]").length,
+		railLabels: [...body.querySelectorAll(".gui-model-rail-label")].map(node => (node.textContent ?? "").trim()),
+		railSelected: body.querySelectorAll(".gui-model-rail-item[aria-selected='true']").length,
+		activeKey: active?.getAttribute("data-rail-key") ?? "",
+		aligned: top === activeTop,
+		coversRow: Math.abs(Math.round(thumb?.getBoundingClientRect().height ?? 0) - (active?.offsetHeight ?? 0)) <= 1,
+		
+		thumbOpacity: thumb ? Number(getComputedStyle(thumb).opacity) : -1,
+		thumbInlineOpacity: thumb?.style.opacity ?? "missing",
+		thumbTransform: thumb?.style.transform ?? "missing",
+		railActiveCount: body.querySelectorAll("[data-rail-active]").length,
+		headers: body.querySelectorAll(".gui-model-sec-head").length,
+		expanded: [...body.querySelectorAll(".gui-model-sec-head")].map(node => node.getAttribute("aria-expanded")),
+		rows: body.querySelectorAll(".gui-model-opt").length,
+		providers: [...body.querySelectorAll(".gui-model-opt .gui-provider-chip")].map(node => (node.textContent ?? "").trim()),
+		collapsed: body.querySelectorAll(".gui-collapse[aria-hidden='true']").length,
+	};
+}
+
+let states: Record<string, ReturnType<typeof snapshot>> = {};
+
+const scenarios = {
+	"model-menu-filter-rail": {
+		capture: ".gui-model-menu",
+		async render(root) {
+			// Pinned BEFORE mount: the selector reads the store on first render.
+			localStorage.setItem(FAV_KEY, JSON.stringify(["alpha/a1"]));
+			await mount(
+				seat(
+					<ModelSelector rpc={rpc} sessionId={null} presetId="alpha/a1" onSelect={() => {}} />,
+				),
+				root,
+			);
+			await sleep(120);
+			root.querySelector<HTMLElement>(".gui-model-btn")?.click();
+			await sleep(320);
+			await settleThumb();
+			states = { all: snapshot(document.body) };
+
+			document.body.querySelector<HTMLElement>('[data-rail-key="beta"]')?.click();
+			await sleep(280);
+			states.beta = snapshot(document.body);
+
+			document.body.querySelector<HTMLElement>('[data-rail-key="fav"]')?.click();
+			await sleep(280);
+			states.fav = snapshot(document.body);
+
+			document.body.querySelector<HTMLElement>(".gui-model-sec-head")?.click();
+			await sleep(320);
+			states.favClosed = snapshot(document.body);
+
+			// Leave the rail on a provider for the screenshot: the visible list is
+			// one provider's rows, which is what the filter means.
+			document.body.querySelector<HTMLElement>('[data-rail-key="alpha"]')?.click();
+			await sleep(260);
+		},
+		measure(body: ParentNode) {
+			const menu = body.querySelector<HTMLElement>(".gui-model-menu");
+			const rail = body.querySelector<HTMLElement>(".gui-model-rail");
+			const all = states.all ?? snapshot(body);
+			return {
+				railItems: all.railItems,
+				railLabelsNonEmpty: all.railLabels.length > 0 && all.railLabels.every(label => label.length > 0),
+				railProviderLabels: all.railLabels.slice(2),
+				headersAll: all.headers,
+				rowsAll: all.rows,
+				alphaRowsAll: all.providers.filter(provider => provider === "alpha").length,
+				thumbAlignedAll: all.aligned,
+				thumbCoversRow: all.coversRow,
+				thumbOpacityAll: all.thumbOpacity,
+				thumbInlineOpacityAll: all.thumbInlineOpacity,
+				railActiveCountAll: all.railActiveCount,
+				thumbTransformAll: all.thumbTransform,
+				railSelectedAll: all.railSelected,
+				betaRows: states.beta?.rows ?? -1,
+				betaProviders: states.beta?.providers ?? [],
+				betaActiveKey: states.beta?.activeKey ?? "",
+				thumbAlignedBeta: states.beta?.aligned ?? false,
+				railSelectedBeta: states.beta?.railSelected ?? -1,
+				favRows: states.fav?.rows ?? -1,
+				favHeaders: states.fav?.headers ?? -1,
+				favExpanded: states.fav?.expanded ?? [],
+				favClosedExpanded: states.favClosed?.expanded ?? [],
+				favClosedCollapsed: states.favClosed?.collapsed ?? -1,
+				railSelectedFavClosed: states.favClosed?.railSelected ?? -1,
+				elements: {
+					menu: readElement(menu),
+					rail: readElement(rail),
+					railThumb: readElement(body.querySelector<HTMLElement>(".gui-model-rail-thumb")),
+				},
+			};
+		},
+		expect: {
+			// Two fixed rows (all models, favorites) + one per provider.
+			railItems: 5,
+			railLabelsNonEmpty: true,
+			railProviderLabels: ["alpha", "beta", "gamma"],
+			// Favorites + 3 provider groups: the pin gets its own foldable header.
+			headersAll: 4,
+			// 6 models + the pinned a1 also listed under alpha = 7 rows.
+			rowsAll: 7,
+			// The pinned a1 is listed in the favorites section AND under alpha:
+			// one chip for the pin + three in the provider group (regression 2).
+			alphaRowsAll: 4,
+			// One thumb, positioned by the active row, not painted per row.
+			thumbAlignedAll: true,
+			railActiveCountAll: 1,
+			thumbCoversRow: true,
+			thumbOpacityAll: 1,
+			railSelectedAll: 1,
+			// A provider filter shows that provider's rows and nothing else.
+			betaRows: 2,
+			betaProviders: ["beta", "beta"],
+			betaActiveKey: "beta",
+			thumbAlignedBeta: true,
+			railSelectedBeta: 1,
+			// Favorites filter: one section, its header present (regression 1).
+			favRows: 1,
+			favHeaders: 1,
+			favExpanded: ["true"],
+			// Folding the favorites header actually hides the rows…
+			favClosedExpanded: ["false"],
+			favClosedCollapsed: 1,
+			// …and the selection stays on the rail while the list folds.
+			railSelectedFavClosed: 1,
+			rail: { "box.w": { min: 120, max: 150 } },
+			railThumb: { "box.h": { min: 24 } },
+		},
+	},
+} satisfies Record<string, GuiScenario>;
+
+export default scenarios;

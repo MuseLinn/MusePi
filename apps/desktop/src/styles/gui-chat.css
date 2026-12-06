@@ -8123,6 +8123,11 @@ html.gui-view-transition .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
+.gui-model-menu--inline .gui-model-body {
+	/* The inline seat is the list itself (agent tab, bot picker): no rail, so
+	 * the body is a plain wrapper and the list keeps its own 240px scroller. */
+	flex: none;
+}
 .gui-model-menu--inline .gui-model-list {
 	max-height: 240px;
 	overflow-y: auto;

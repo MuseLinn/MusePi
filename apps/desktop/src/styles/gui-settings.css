@@ -295,8 +295,8 @@
 	z-index: 1;
 	display: flex;
 	flex-direction: column;
-	min-width: 320px;
-	max-width: 420px;
+	min-width: 440px;
+	max-width: 540px;
 	/* Fixed height, not max-height: with max-height the flex content (search
 	 * + list) re-measures on scrollbar state and list-loading, and because
 	 * the popup is bottom-anchored the search box visibly jumps when the
@@ -305,6 +305,117 @@
 	overflow: hidden;
 	padding: 4px;
 	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
+}
+
+/* ── Model menu body: filter rail + list ───────────────────────────────────
+ * The rail is navigation, the list is the choice. One filter at a time: a
+ * model in two groups at once (pinned AND provider) is intentional, but the
+ * provider filter hiding it was not — the pin is a shortcut, not an
+ * exclusive view. */
+.gui-model-body {
+	display: flex;
+	gap: 2px;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.gui-model-rail {
+	position: relative;
+	flex: none;
+	width: 132px;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	padding: 2px;
+	border-right: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* The traveling selection wash. Positioned from the active row's own layout
+ * (offsetTop/offsetHeight), so scrolling the rail moves it with the rows
+ * instead of needing a second source of truth. */
+.gui-model-rail-thumb {
+	position: absolute;
+	left: 2px;
+	right: 2px;
+	top: 0;
+	height: 26px;
+	border-radius: var(--radius-md);
+	background: var(--glass-active);
+	box-shadow: inset 0 0 0 1px var(--glass-hairline-strong);
+	opacity: 0;
+	pointer-events: none;
+	transition: transform 220ms var(--spring), height 180ms var(--spring), opacity 140ms ease;
+}
+
+.gui-model-rail-item {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 26px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-model-rail-item:hover,
+.gui-model-rail-item:focus-visible {
+	color: var(--color-text);
+	background: var(--glass-hover);
+}
+
+.gui-model-rail-item:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+/* The active row paints no fill of its own: the thumb behind it IS the fill. */
+.gui-model-rail-item--on,
+.gui-model-rail-item--on:hover {
+	color: var(--color-text);
+	background: transparent;
+}
+
+.gui-model-rail-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-model-rail-count {
+	flex: none;
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+}
+
+.gui-model-rail-sep {
+	flex: none;
+	height: 1px;
+	margin: 3px 6px;
+	background: color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+/* Motion off: the thumb jumps to its row instead of gliding there. */
+.gui-motion-off .gui-model-rail-thumb {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-model-rail-thumb {
+		transition: none;
+	}
 }
 
 /* The model menu keeps ONE height whether or not it carries the ladder: the
