@@ -1,0 +1,5 @@
+# Consistency record for right-panel.md / right-panel.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/right-panel
+right-panel.md: 7edab85789b93542983ceeca4bba9a3515e2f3e8
+right-panel.zh-CN.md: 710e76f40fd307a0821be7b7b302ae4b7def21eb
