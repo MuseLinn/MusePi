@@ -27,7 +27,7 @@ lang: zh-CN
 
 ## 1. 身份与默认形象
 
-**默认形象是内置球体品牌伙伴。** `DEFAULT_COMPANION_ART_ID = BUILTIN_VECTOR_ART_ID`（`musepi-note-bot`），即 `CompanionArt.tsx` 内置分支里手绘的那个球体——`.gui-pet-svg__shell` 加上 `lib/companion-face.ts` 的各层（眼动、眨眼、31 种状态情绪）、`lib/companion-decor.ts` 的配饰，以及 `pet-gesture` 按压/拖拽装置。那张脸 `happy` 状态的光环同时也是应用与站点标识的图形。设置页与引导页把它列在第一位，其后是所有 Petdex 精灵表预设；显式保存过的选择永远优先，无法识别的 id 回落到球体。
+**默认形象是内置球体品牌伙伴。** `DEFAULT_COMPANION_ART_ID = BUILTIN_VECTOR_ART_ID`（`musepi-note-bot`），即 `CompanionArt.tsx` 内置分支里手绘的那个球体——`.gui-pet-svg__shell` 加上 `lib/companion-face.ts` 的各层（眼动、眨眼、31 种状态情绪）、`lib/companion-decor.ts` 的配饰，以及 `companion-gesture` 按压/拖拽装置。那张脸 `happy` 状态的光环同时也是应用与站点标识的图形。设置页与引导页把它列在第一位，其后是所有 Petdex 精灵表预设；显式保存过的选择永远优先，无法识别的 id 回落到球体。
 
 `ThinkingOrb` **不是**伙伴。它保持为智能体头像与顶栏活动指示器。
 
@@ -53,7 +53,7 @@ lang: zh-CN
 
 **用户 SVG 导入就是一个单帧 petdex 包**（`PetdexPackage.format: "svg"`）：渲染端选文件（≤512KB、嗅探 `<svg`、Image 解码并对无 viewBox 的 SVG 回退到文本解析），存为 `format:"svg"`、`rows:[1]`、`contentH = height`，于是预设网格、触发行、输入卡与桌面桌宠都走**既有的** `SpriteSheetArt` 路径，`backgroundPosition` 固定为 `0 0`——行偏移会把整张图移出盒子，在 hover 与 dragging 行上尤其明显。情绪系统降级为单帧上的变换行（摆动/抬升/扭动），与任何缺行的精灵表一致。
 
-**状态轴与形状无关，所以导入的 SVG 伙伴直接继承它。** `format:"svg"` 包走 `PetdexStateStage` 渲染，获得同样的 31 种状态动效、七类特效与点阵/字形散形，并按 face 单位（228.541 盒）归一化，让比例在任何宿主尺寸下都成立。这正是源站自己的契约：上传的 logo 表现与内置圆形完全一致。
+**状态轴与形状无关，所以导入的 SVG 伙伴直接继承它。** `format:"svg"` 包走 `SpriteStateStage` 渲染，获得同样的 31 种状态动效、七类特效与点阵/字形散形，并按 face 单位（228.541 盒）归一化，让比例在任何宿主尺寸下都成立。这正是源站自己的契约：上传的 logo 表现与内置圆形完全一致。
 
 **吸收字面值，不靠神似。** 运动表、dash 飞行公式与 settle 时序都携带源站的字面值，逐字对照反解出的引擎（注释完整）核对，并由测试钉住。语义相似的摆动并排比较时就是另一种运动；只有相同的数字才让伙伴属于同一个运动物种。
 
@@ -62,24 +62,26 @@ lang: zh-CN
 **一个盒子，两种尺寸来源，而关键的那个数永远由宿主提供**（`gui-pet.css`）：
 
 - `width` 主导 → `.gui-composer-pet`（容器 clamp），高度由 `aspect-ratio`（`--gui-pet-ratio`，即 SVG 自身的 `VIEW_W / VIEW_H`）推导。
-- `--gui-pet--h` 让高度主导 → `.gui-avatar-pet`（调用点传 `--gui-pet-size`：工具栏与顶栏 20、聊天 64）与 `.pet-window__pet`（`--gui-pet-window-scale`，即大小滑杆）。
+- `--gui-pet-height` 让高度主导 → `.gui-pet--h` 宿主，即 `.gui-avatar-pet`（调用点传 `--gui-pet-size`：工具栏与顶栏 20、聊天 64）与 `.pet-window__pet`（由大小偏好传入 `scale`）。
 - `--gui-pet-fallback`（旧的 `size` prop，改为自定义属性透传）是宿主既不给宽也不给高时的兜底，所以吉祥物永远不会塌成 0。
 
 **调用点绝不可以在 `.gui-pet` 上写真实的 `width`**，因为内联样式压过所有样式表规则，会静默废掉容器 clamp。当某条样式规则看上去没生效时，先查内联声明，再回头调规则。
 
 `CompanionAvatar`（聊天头像）采用高度主导还有第二个原因：转录网格为助手头像预留了 **40px 槽**，一个游移的内联 64px 会溢出布局为它留出的那一列。固定尺寸的槽就由槽来定尺寸。
 
-**尺寸归一化**（`PET_CONTENT_TARGET_H = 100`，`k = 100/contentH`）：所有 Petdex 伙伴按 rest 行内容高度统一渲染，因为导入包帧尺寸各不相同（哆啦A梦 192×208 对内置 96×104），不归一化就会整体放大一倍且投影溢出画布。`contentH` 的来源：内置用实测写死的 `BUILTIN_SPRITE_PRESETS.contentH`，导入包在导入时由 `measurePetdex()` 量，旧包由 `migratePetdexContent()` 在 `useCompanionArt` 挂载时自动回填。
+**尺寸归一化**（`SPRITE_CONTENT_TARGET_H = 100`，`k = 100/contentH`）：所有 Petdex 伙伴按 rest 行内容高度统一渲染，因为导入包帧尺寸各不相同（哆啦A梦 192×208 对内置 96×104），不归一化就会整体放大一倍且投影溢出画布。`contentH` 的来源：内置用实测写死的 `BUILTIN_SPRITE_PRESETS.contentH`，导入包在导入时由 `measureSpriteSheet()` / `measureSpriteAtlas()` 量，旧包由 `migratePetdexContent()` 在 `useCompanionArt` 挂载时自动回填。
 
-**大小滑杆**（设置 → 伙伴，`musepi-gui-pet-scale`，60–150%，默认 100）在归一化之上相乘，步进为 **1%**，与 `petScale()`/`setPetScale()` 存取并夹取的整数百分比一致——5% 的步进会让标签与实际存储值错开。桌面桌宠窗口通过主窗口桥 `pet-activity {scale}` 收到缩放值，因为跨窗口 localStorage 不可靠；输入卡里的桌宠直接读配置。
+**大小滑杆**（设置 → 伙伴，`COMPANION_SCALE_KEY` = `musepi-gui-pet-scale`，60–150%，默认 100）在归一化之上相乘，步进为 **1%**，与 `petScale()`/`setPetScale()` 存取并夹取的整数百分比一致——5% 的步进会让标签与实际存储值错开。桌面桌宠窗口通过主窗口桥 `pet-activity {scale}` 收到缩放值，因为跨窗口 localStorage 不可靠；输入卡里的桌宠直接读配置。
 
-**停靠球保留清晰的响应式盒子**：容器查询 clamp 为 48–64px，在 ≤380px 时保持 46px——即完整面部门槛——而不进入微型变体。矢量球体填满那个盒子的 100% 而不是保留兜底尺寸，所以画面与可点击包裹层一起缩放。宿主仍然只覆盖 `--gui-composer-pet-size`，不从 JS 指派像素几何。
+**停靠球保留清晰的响应式盒子**：`--gui-composer-pet-size` 默认是 `clamp(48px, 5.2cqw + 30px, 64px)`，在 ≤380px 时保持 46px——即完整面部门槛——而不进入 `--micro` 变体。矢量球体填满那个盒子的 100% 而不是保留兜底尺寸，所以画面与可点击包裹层一起缩放。宿主仍然只覆盖 `--gui-composer-pet-size`，不从 JS 指派像素几何。
 
-**`CompanionArtBox` 是共享包裹层**：`.gui-pet-svg` 自身没有尺寸规则，所以任何不带 `.gui-pet` 包裹就渲染 sprite 的调用点都会塌成 0。包裹层用导出的 `PET_BOX_RATIO` 发布 `--gui-pet-ratio`，样式表里的字面值只作水合前的兜底。
+**`CompanionArtBox` 是共享包裹层**：`.gui-pet-svg` 自身没有尺寸规则，所以任何不带 `.gui-pet` 包裹就渲染 sprite 的调用点都会塌成 0。包裹层用导出的 `COMPANION_ART_BOX_RATIO` 发布 `--gui-pet-ratio`，样式表里的字面值只作水合前的兜底。
 
 ## 7. 装饰与配饰
 
-**默认没有任何装饰在画。** 地面系（`__thrust` 悬浮辉光、`__bounce` 底部反光、`__ground` 地面投影）与头顶信标（`__antenna-group` 及其 `gui-pet-antenna` / `gui-pet-beacon` / `gui-pet-halo` 关键帧）根本不再渲染：地面层描述的是一个悬浮在地平面之上的身体，而桌宠是停在输入框边缘的，那里没有地面，于是它们溢进缝隙里读成一道金色污迹；信标在任何输入卡尺寸下都落在不足一个像素里，读成一颗孤立的金点。光泽是唯一在每种语境下都正确的装饰——它让一个平涂的深色圆读成一颗受光的球——所以它是**可关闭的开关**；关掉时 `.gui-pet-svg--flat` 只隐藏明暗，壳渐变、轨道环、边缘光与白脸全部保留，而它管的那些层（`__gloss`、`__gloss-dot`、`__sweep`）仍在 DOM 里。
+**默认没有任何装饰在画。** 地平面、落地投影、悬浮辉光与头顶信标全都不存在，它们的 CSS 也一并删掉了：地面层描述的是一个悬浮在地平面之上的身体，而桌宠是停在输入框边缘的，那里没有地面，于是它们溢进缝隙里读成一道金色污迹；信标在任何输入卡尺寸下都落在不足一个像素里，读成一颗孤立的金点。不要以「默认关闭」的开关形式把它们加回来——它们在停靠语境下是错的，不只是可选项。
+
+光泽是唯一在每种语境下都正确的装饰——它让一个平涂的深色圆读成一颗受光的球——所以它是**可关闭的开关**；关掉时 `.gui-pet-svg--flat` 只隐藏明暗（`__gloss`、`__gloss-dot`、`__sweep`），壳渐变、轨道环、边缘光与白脸全部保留。
 
 **配饰是 pick-one 联合类型，不是标志位**（`CompanionAccessory = "none" | "note" | "headphones"`）：穿戴是互斥的，所以分段控件（`.gui-pet-accessory-picker`）不会漂成组合式衣柜——一个状态带一整套完整动画，而不是换贴图。它们作为**静态画面画在 rig 组内部**（`Silhouette`，在脸之后），因此随球缩放、免费跟随身体动效，并且都按 rig 留白授权（带顶点 y≈−4 对 `TOP 24`；音符杆 r≈112 对壳半径 R≈114），不会裁切。漂浮在头顶的挂坠会重演那颗已删除的孤立信标，所以音符是**贴在壳上的贴花**。存储仍是逐键记录，`asAccessory` 把超出联合类型的值降级为 `none`。
 
@@ -136,9 +138,11 @@ lang: zh-CN
 
 **脸在任何主题下都是白的。** 跟随主题的眼睛在偏蓝的球上会变蓝，从而与壳失去分离感；白色守住吉祥物唯一需要的可读规则——球上最亮的东西永远是脸——而环负责承载 accent。两个变量（`--gui-pet-face`、`--gui-pet-face-glow`）加一圈中性光晕，后者永不给白色染色。error 那张脸保留 `--color-danger`，即吉祥物上唯一的红。
 
-**推送管线在接收端必须有正确的默认值。** 桌宠窗口从不加载 `tokens.css`，根上不存在 `--accent`；所以 `pet-window.css :root` 携带品牌金 `--accent` 字面值，主窗口的主题推送会覆盖它。`applyPetPalette` 推导并写入那八个变量，它在挂载时运行一次，也由 `MutationObserver` 触发——观察器在首次加载时从不触发，否则桌宠窗口会在用户切换主题前一直无色。壳渐变自己的兜底是推导实际产出的暖石墨色，而不是冷板岩色——后者会在色板应用前画出一颗黑球。
+**推送管线在接收端必须有正确的默认值。** 桌宠窗口从不加载 `tokens.css`，根上不存在 `--accent`；所以 `pet-window.css :root` 携带品牌金 `--accent` 字面值，主窗口的主题推送会覆盖它。`applyCompanionPalette` 推导并写入那八个变量，它在挂载时运行一次，也由 `MutationObserver` 触发——观察器在首次加载时从不触发，否则桌宠窗口会在用户切换主题前一直无色。壳渐变自己的兜底是推导实际产出的暖石墨色，而不是冷板岩色——后者会在色板应用前画出一颗黑球。
 
-**眼动**：内置球的眼睛跟着光标走，这正是它丰富的情绪设计值得拥有的原因。桌面桌宠由**主进程**在既有的 120ms 点击穿透轮询上顺带算光标与窗口中心的差（零新计时器），推送归一化向量（`pet:gaze`，在窗口的 `PET_GAZE_RANGE_CSS` 触及范围 260css-px 内夹到 ±1，0.02 阈值节流）。引擎通过注意力缓动（220ms 起、380ms 落，120ms 滑行）把实时目标与它自己的闲时漂移混合，于是桌宠"注意到"你而不会猛甩，并保留自己性情的残余；镜像 sprite（dock-left、行走翻转）在写入时取反 x，所以桌宠永远看向真实光标。`GAZE_TRAVEL` 是 20.5/13.5 face 单位，对着约 26 单位的眼环——±13 读起来只是轻推而不是注视——头像预设的 `GAZE_RANGE_PX` 是 150。
+**眼动**：内置球的眼睛跟着光标走，这正是它丰富的情绪设计值得拥有的原因。桌面桌宠由**主进程**在既有的 120ms 点击穿透轮询上顺带算光标与窗口中心的差（零新计时器），推送归一化向量（`pet:gaze`，在 `PET_GAZE_RANGE_CSS` = 260css-px 内夹到 ±1，0.02 阈值节流）。引擎通过注意力缓动（220ms 起、380ms 落，120ms 滑行）把实时目标与它自己的闲时漂移混合，于是桌宠"注意到"你而不会猛甩，并保留自己性情的残余；镜像 sprite（dock-left、行走翻转）在写入时取反 x，所以桌宠永远看向真实光标。
+
+**注视行程是一个混合值，而 rest 端用的是兼容值。** `faceTravelForAttention(attention, isSphere, radius)` 在注意力上升时把两个轴从 rest 行程插值到 follow 行程：注意力 0 时停在 `GAZE_TRAVEL_ABSORB = {x: 42, y: 42}` face 单位——这是 r16–r21 的兼容行程，idle、happy 等 rest 表情都是按它授权的，不是解剖学数值——注意力 1 时落到 `gazeAbsorbForShape()` 给出的解剖学微位移（`GAZE_PX_SHAPE` / `GAZE_PY_SHAPE` × 半径，球体另用它自己的 yaw/pitch 形状常量）。`companion-gaze-follow.ts` 里那条注释是常驻警告：**不要把 follow 的 X 轴留在 42。** 头像预设自己的 `GAZE_RANGE_PX` 是 150。
 
 ## 14. 气泡
 
