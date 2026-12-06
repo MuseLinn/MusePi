@@ -2,6 +2,7 @@ import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor,
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -348,12 +349,23 @@ export function ModelSelector({
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [query]);
 	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen);
-	// No edge feather on this list: `mask-image` forced the compositor to
-	// re-rasterise the rows on every scroll frame (measured 109ms vs 18ms for one
-	// frame on a 400-model catalog), and the feather's own observer walked every
-	// row to write attributes no rule reads. The menu's padding keeps rows off
-	// the edge, so the list simply clips.
+	// Both scrollers feather their own content at the edges the shared recipe
+	// masks (`.gui-fade-scroll` reads `data-top-scroll` / `data-bottom-scroll`).
+	// The list is long enough to always scroll, and the rail overflows once a
+	// catalog carries more providers than the menu has rows for — a hard cut at
+	// either edge reads as a truncated list rather than one that continues.
+	const railScrollRef = useRef<HTMLDivElement | null>(null);
+	const listScrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(railScrollRef);
+	useScrollShadow(listScrollRef);
 	const listRef = useRef<HTMLDivElement | null>(null);
+	// One ref object for the scroller (keyboard/scroll handlers) and one for the
+	// feather hook: the node is the same element, but `useScrollShadow` needs it
+	// assigned outside the render pass so it can subscribe on mount.
+	const setList = useCallback((el: HTMLDivElement | null): void => {
+		listRef.current = el;
+		listScrollRef.current = el;
+	}, []);
 	// Reaching the end of the list mounts the next window (see the constants
 	// above). Growing is idempotent: the handler only asks for more rows, and the
 	// per-section caps stop at the data, so a wheel that overshoots does nothing.
@@ -570,7 +582,12 @@ export function ModelSelector({
 	}, [providers, filter]);
 	// Sliding highlight (magpie rail parity): ONE wash travels between rail rows
 	// instead of a second row lighting up, so switching filters reads as a move.
-	// Measured from layout — row height belongs to the stylesheet, not here.
+	// Both axes and both sizes come from the active row itself: `offsetLeft` /
+	// `offsetTop` are measured against the rail's padding box (the thumb's own
+	// containing block) and are already scroll-independent, because the thumb
+	// scrolls with the content it marks. A hardcoded `left: 5px` was the bug
+	// behind "the highlight isn't centred on the icon" — it assumed the row
+	// starts at the padding edge, so the wash sat 3px left of every mark.
 	const placeThumb = useCallback((): void => {
 		const rail = railRef.current;
 		const thumb = thumbRef.current;
@@ -581,8 +598,9 @@ export function ModelSelector({
 			return;
 		}
 		thumb.style.opacity = "1";
+		thumb.style.width = `${active.offsetWidth}px`;
 		thumb.style.height = `${active.offsetHeight}px`;
-		thumb.style.transform = `translate3d(0, ${active.offsetTop}px, 0)`;
+		thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
 	}, []);
 	// The popup portal mounts the menu in a later pass than this component's
 	// layout effect, so the effect alone would leave the thumb unpainted on the
@@ -590,6 +608,7 @@ export function ModelSelector({
 	const setRail = useCallback(
 		(el: HTMLDivElement | null): void => {
 			railRef.current = el;
+			railScrollRef.current = el;
 			if (el) placeThumb();
 		},
 		[placeThumb],
@@ -609,6 +628,14 @@ export function ModelSelector({
 		setRailTip(null);
 		railTipShownAt.current = performance.now();
 	}, []);
+	// Focusing a rail row scrolls it into view AFTER the click placed the thumb,
+	// so a correction measured at placement time would leave the wash behind by
+	// exactly the distance scrolled. Re-place on every rail scroll, and hide the
+	// tip (the rail moved under the pointer).
+	const onRailScroll = useCallback((): void => {
+		hideRailTip();
+		placeThumb();
+	}, [hideRailTip, placeThumb]);
 	const showRailTip = useCallback((el: HTMLElement, immediate: boolean): void => {
 		window.clearTimeout(railTipTimer.current);
 		const warm = performance.now() - railTipShownAt.current < 400;
@@ -997,12 +1024,12 @@ export function ModelSelector({
 			<div className="gui-model-body">
 				{!inline && (
 					<div
-						className="gui-model-rail"
+						className="gui-model-rail gui-fade-scroll"
 						role="listbox"
 						aria-label={t("settings.modelFilter")}
 						ref={setRail}
 						onKeyDown={onRailKeyDown}
-						onScroll={hideRailTip}
+						onScroll={onRailScroll}
 					>
 						{/* One thumb for the whole rail: it slides to the active row so
 						 * the selection reads as a position, not a fresh highlight. */}
@@ -1079,7 +1106,12 @@ export function ModelSelector({
 						})}
 					</div>
 				)}
-				<div className="gui-model-list" ref={listRef} data-kbd-nav={kbdOwner || undefined} onScroll={onListScroll}>
+				<div
+					className="gui-model-list gui-fade-scroll"
+					ref={setList}
+					data-kbd-nav={kbdOwner || undefined}
+					onScroll={onListScroll}
+				>
 					{/* "settings.notSelected" clearing row (openchamber includeNotSelected
 					 * parity): lives OUTSIDE the ↑↓/Enter flat list, exactly like
 					 * the reference — it's an action, not a model row. */}

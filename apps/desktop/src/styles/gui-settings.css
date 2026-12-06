@@ -355,16 +355,19 @@
 }
 
 /* The traveling selection wash: ONE tile that moves to the active row, so a
- * filter change reads as a move rather than a second row lighting up. Placed
- * from the active row's own layout (offsetTop/offsetHeight). */
+ * filter change reads as a move rather than a second row lighting up. Its
+ * offset, size and travel all come from the active row's own layout
+ * (`offsetLeft` / `offsetTop` / `offsetWidth` / `offsetHeight`) — the rail's
+ * padding, divider and hidden scrollbar gutter all shift the content box, so a
+ * constant `left` would sit the wash off the icon it belongs to. */
 .gui-model-rail-thumb {
 	position: absolute;
 	z-index: 0;
 	top: 0;
-	left: 5px;
+	left: 0;
 	width: 31px;
 	height: 31px;
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	background: var(--glass-active);
 	box-shadow:
 		inset 0 0 0 1px var(--glass-hairline-strong),
@@ -512,18 +515,47 @@
  * on a short window). The list is the flexible band — it gives ~60px back to the
  * ladder and still scrolls its rows. */
 
-/* Ladder seat: a separator puts it in its own band, and the block itself is
- * padding only — the track's material belongs to the slider family. */
+/* Ladder seat: an INNER CARD, not a band.
+ *
+ * The popup surface is `--radius-xl` and the menu inside it carries a 4px
+ * bezel, so a pane filling that content box takes `--radius-lg` (12 − 4) and
+ * sits concentric with the card that holds it — the same outer/inner recipe the
+ * composer's shell/frame pair uses, one step down. A full-width block with a
+ * `border-top` read as a second section bolted under the list; a recessed pane
+ * reads as part of the menu's material, and the ladder is the second half of
+ * the same decision (what runs, and how hard), not a section of its own.
+ *
+ * The tint and hairline are the composer inner frame's own values, so the two
+ * surfaces are the same material rather than two similar greys. */
 .gui-model-menu-think {
 	flex-shrink: 0;
-	padding: 6px 8px 2px;
-	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	margin-top: 4px;
+	padding: 7px 9px 8px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
-/* The bot picker's ladder takes the same seat in its own panel. */
+[data-theme="light"] .gui-model-menu-think,
+[data-color-scheme="light"] .gui-model-menu-think {
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+/* The bot picker's ladder is the same pane in its own panel: one material for
+ * one control, wherever the picker is hosted. */
 .gui-bot-picker-think {
-	padding: 6px 12px 4px;
-	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	margin-top: 4px;
+	padding: 7px 9px 8px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+[data-theme="light"] .gui-bot-picker-think,
+[data-color-scheme="light"] .gui-bot-picker-think {
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 /* The level on a closed trigger: a quiet suffix after the model name. It is a

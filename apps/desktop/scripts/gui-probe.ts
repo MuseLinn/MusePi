@@ -148,8 +148,23 @@ function stylesheetText() {
 		});
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
-	// is harmless when nothing renders pet markup.
+	// is harmless when nothing renders pet markup — EXCEPT that its `:root` block
+	// redefines shared ladder tokens for that other window (`--radius-xl: 20px`).
+	// In one concatenated probe page that override lands on the GUI document too,
+	// so every `--radius-xl` consumer measures 20px instead of 12 — a bug that
+	// does not exist in the app, where the pet page is its own document. Scope
+	// its root variables to the pet shell so the GUI's ladder stays intact.
 	const petWindow = join(STYLES, "pet-window.css");
+	/**
+	 * The pet sheet with its `:root` token block re-anchored to the pet shell.
+	 * `:root` there legitimately redefines shared ladder tokens (the bubble's
+	 * 20px face) for a document that loads no other stylesheet; in the probe's
+	 * single concatenated page that would rewrite the GUI's own ladder.
+	 */
+	const petWindowRules = (): string => {
+		if (!existsSync(petWindow)) return "";
+		return readFileSync(petWindow, "utf8").replace(/(^|\n):root\s*\{/g, "$1.gui-pet, .pet-bubbles, .pet-window {");
+	};
 	// Sheets imported by an ENTRY file rather than by gui.css. `gui.css` is not
 	// the only source of desktop styles: the task center's tabs, calendar and
 	// board live in `gui-taskcenter.css`, which `app.tsx` and `main.tsx` import
@@ -178,7 +193,7 @@ function stylesheetText() {
 		...primitiveSheets,
 		...sharedUiSheets,
 		dictation,
-		petWindow,
+		petWindowRules(),
 		mobileCss,
 		foldPostureCss,
 		...entrySheets,
