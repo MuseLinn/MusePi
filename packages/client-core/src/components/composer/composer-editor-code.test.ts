@@ -88,6 +88,9 @@ describe("marksField — reference chips", () => {
 	});
 
 	it("leaves a plain mention painted as text", () => {
+		// Fallback path: a mark with `mentionName` but no `revealAs` label. The
+		// host now resolves mentions to the same chip as references, so this
+		// shape only reaches the editor from a caller that built marks by hand.
 		const v = mount("@图片1", [
 			{
 				from: 0,
@@ -100,6 +103,28 @@ describe("marksField — reference chips", () => {
 		// The sigil is hidden, the label painted.
 		expect(v.dom.textContent).toContain("图片1");
 		expect(v.dom.querySelector(".gui-ta-hl-mention")).not.toBeNull();
+	});
+
+	it("draws an attachment mention with the same chip as a path reference", () => {
+		// One widget for every reference: image mentions used to be a mark plus a
+		// hidden `@`, which is how their metrics drifted from the reference chip.
+		const raw = "@图片1";
+		const v = mount(raw, [
+			{
+				from: 0,
+				to: raw.length,
+				className: "gui-ta-ref",
+				mentionName: "图片1",
+				revealAs: { label: "图片1", kind: "image" },
+			},
+		]);
+		const chip = v.dom.querySelector(".gui-ta-ref");
+		expect(chip?.classList.contains("gui-ta-ref--image")).toBe(true);
+		expect(chip?.querySelector(".gui-ta-ref-icon")).not.toBeNull();
+		expect(chip?.querySelector(".gui-ta-ref-label")?.textContent).toBe("图片1");
+		// The whole token — sigil included — is replaced, so `@` is not painted.
+		expect(v.dom.textContent).not.toContain("@");
+		expect(v.state.doc.toString()).toBe(raw);
 	});
 
 	// The host recomputes `marks` from its own text state, which can be one

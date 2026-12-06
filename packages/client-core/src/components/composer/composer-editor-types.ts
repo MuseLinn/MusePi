@@ -17,10 +17,15 @@ export interface ComposerSelection {
  *  paints `className` and reads `mentionName` for the hover card.
  *
  * `revealAs` turns a token that would otherwise read as raw text (a file
- * path, a `history://` reference) into an icon+label chip. The DOCUMENT keeps
- * the literal text — the send path and the parsers need it — while the
- * editor renders the chip in its place, so nothing downstream has to know
- * the composer decided to look nicer.
+ * path, a `history://` reference, an `@图片1` mention) into an icon+label chip.
+ * The DOCUMENT keeps the literal text — the send path and the parsers need
+ * it — while the editor renders the chip in its place, so nothing downstream
+ * has to know the composer decided to look nicer.
+ *
+ * Every reference is ONE widget: images, files, folders and sessions differ
+ * only in `kind`, which picks the icon. A mention (`@图片1`) and a path
+ * (`@src/app.ts`) therefore share markup, metrics and baseline behaviour —
+ * two renderings of one chip is how they drifted apart before.
  */
 export interface EditorMark {
 	from: number;
@@ -30,8 +35,8 @@ export interface EditorMark {
 	/** Label shown in place of the raw range; absent = paint the text itself. */
 	revealAs?: {
 		label: string;
-		/** Icon family: a file, a folder, or a session. */
-		kind: "file" | "folder" | "session";
+		/** Icon family: an image, a file, a folder, or a session. */
+		kind: "image" | "file" | "folder" | "session";
 	};
 }
 

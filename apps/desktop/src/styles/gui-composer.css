@@ -3910,6 +3910,10 @@ textarea.gui-input,
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M6%202h7l5%205v15H6V2zm7%201.6V8h4.4L13%203.6z'/></svg>");
 }
 
+.gui-ta-ref--image {
+	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M4%205a2%202%200%200%201%202-2h12a2%202%200%200%201%202%202v14a2%202%200%200%201-2%202H6a2%202%200%200%201-2-2V5zm2%2012h12l-3.5-4.5L12%2016l-2-2.5L6%2017z'/><circle cx='8.5' cy='8.5' r='1.5' fill='black'/></svg>");
+}
+
 .gui-ta-ref--folder {
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M3%205h7l2%202h9v12H3V5z'/></svg>");
 }

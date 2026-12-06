@@ -157,8 +157,10 @@ export const HL_CLASS: Record<HighlightKind, string> = {
 	slash: "gui-ta-hl-slash",
 	bang: "gui-ta-hl-bang",
 	magic: "gui-ta-hl-magic",
+	// Mention and reference are the same chip: `use-composer-marks` resolves both
+	// to the reference class with a `revealAs` label. This entry remains the
+	// fallback for a mark built with `mentionName` but no label — that path still
+	// hides the `@` and paints the plain text run.
 	mention: "gui-ta-hl-mention",
-	// References paint their own chip class; borrowing the mention class would
-	// also apply its ::before glyph box, which a reference does not use.
 	reference: "gui-ta-ref",
 };

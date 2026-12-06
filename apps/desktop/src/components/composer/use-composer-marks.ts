@@ -140,16 +140,19 @@ export function useComposerMarks(
 				if (span.kind !== "mention") {
 					return { from: span.start, to: span.end, className: HL_CLASS[span.kind] };
 				}
-				// The pill carries a type glyph (image/file), so the class says which.
-				// The span was painted only after resolving, so this second lookup
-				// returns the same chip.
+				// An attachment mention is the SAME chip as a reference: the `@` is
+				// syntax the document still needs, so the widget replaces the whole
+				// token with icon+label instead of hiding the sigil and painting the
+				// remainder as text. One widget for every reference is what keeps
+				// their metrics, baseline and hover behaviour from drifting apart.
 				const mentionName = text.slice(span.start + 1, span.end);
 				const kind = resolveMention(mentionName)?.kind ?? "file";
 				return {
 					from: span.start,
 					to: span.end,
-					className: `${HL_CLASS.mention} gui-ta-hl-mention--${kind}`,
+					className: HL_CLASS.reference,
 					mentionName,
+					revealAs: { label: mentionName, kind },
 				};
 			}),
 		[text, resolveMention, sessionTitle],

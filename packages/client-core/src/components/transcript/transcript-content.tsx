@@ -565,7 +565,7 @@ function UserTextWithRefs({ text, refs: recorded }: { text: string; refs?: reado
 		if (ref.start > cursor) parts.push(text.slice(cursor, ref.start));
 		parts.push(
 			<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
-				{ref.label}
+				<span className="tr-inline-ref-label">{ref.label}</span>
 			</span>,
 		);
 		cursor = ref.end;

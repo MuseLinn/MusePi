@@ -6240,15 +6240,17 @@ a.tr-tool-search-title:hover {
  *
  * The message stores the pointer the model reads, not what the reader typed;
  * the bubble draws the same icon+label chip the composer showed, so the
- * syntax never reaches the reader. Inline-block on the text baseline, with
- * the token's own spacing — a box with a fixed height would drift off the
- * line and split when the message wraps. */
+ * syntax never reaches the reader.
+ *
+ * Built the same way as the composer chip: an inline-flex whose baseline comes
+ * from the label. An `overflow:hidden` inline-block takes its bottom margin
+ * edge as the baseline (CSS 2.1 §10.8.1), which measured 4.6px below the text
+ * it stands for, so the chip visibly sank under the line. */
 .tr-inline-ref {
-	display: inline-block;
+	display: inline-flex;
+	align-items: baseline;
+	gap: 3px;
 	max-width: 18em;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	vertical-align: baseline;
 	margin: 0 1px;
 	padding: 0 5px;
@@ -6258,16 +6260,24 @@ a.tr-tool-search-title:hover {
 	font-weight: 500;
 }
 
+/* Icon and label are separate boxes: the icon centres on the line, the label
+ * keeps the text baseline (same split as the composer chip). */
 .tr-inline-ref::before {
 	content: "";
-	display: inline-block;
+	flex: none;
+	align-self: center;
 	width: 11px;
 	height: 11px;
-	margin-right: 3px;
-	vertical-align: -1px;
 	background-color: currentColor;
 	-webkit-mask: var(--tr-inline-ref-icon) center / contain no-repeat;
 	mask: var(--tr-inline-ref-icon) center / contain no-repeat;
+}
+
+.tr-inline-ref-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .tr-inline-ref--image {

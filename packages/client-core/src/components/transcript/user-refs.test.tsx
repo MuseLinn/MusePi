@@ -75,6 +75,21 @@ describe("user body attachment references", () => {
 		expect(chipLabels(div)).toEqual(["图片 2"]);
 	});
 
+	it("wraps the label so the chip can share the text baseline", () => {
+		// The chip is inline-flex with icon + label boxes; a label span carrying
+		// the ellipsis is what keeps the text baseline (a single
+		// `overflow:hidden` box took its bottom edge as the baseline and sank
+		// 4.6px below the line).
+		const div = render("看看 [图片 1]", {
+			kind: "attachment-ref",
+			attachmentKind: "image",
+			ordinal: 1,
+			name: "shot.png",
+		});
+		const chip = div.querySelector(".tr-inline-ref");
+		expect(chip?.querySelector(".tr-inline-ref-label")?.textContent).toBe("图片 1");
+	});
+
 	it("keeps the reference off the card row", () => {
 		// A reference is not a quote card: the body owns it.
 		const div = render("看看 [图片 1]", {

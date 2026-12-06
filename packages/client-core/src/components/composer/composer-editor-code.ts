@@ -22,7 +22,7 @@ import type { ComposerSelection, EditorMark } from "./composer-editor-types";
 class ReferenceChipWidget extends WidgetType {
 	constructor(
 		readonly label: string,
-		readonly kind: "file" | "folder" | "session",
+		readonly kind: "image" | "file" | "folder" | "session",
 		readonly className: string,
 	) {
 		super();
@@ -140,7 +140,7 @@ export function marksField(marksRef: { current: readonly EditorMark[] }): Extens
 				);
 				continue;
 			}
-			if (mark.mentionName !== undefined && to - from > 1) {
+			if (mark.mentionName !== undefined && mark.to - mark.from > 1) {
 				// The `@` is syntax, not content: the pill shows an icon + `图片1`.
 				// Replace the sigil with nothing while the document keeps it — the
 				// send path and the ordinal parser still need `@图片N`.
