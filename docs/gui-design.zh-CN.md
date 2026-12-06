@@ -311,6 +311,7 @@ openchamber 全线拖拽(14 处:模型收藏/供应商、右栏面板排序、�
 - **选中会话自动揭示(2026-11-04)**:选中或新建会话时,展开其项目以及挡住它的父会话链(每个选中 id 只揭示一次)。无关的手动折叠项目与子树保持不变,导航不会退化成「全部展开」。
 - **has-content 回退规则(2026-10-15,吸收 A1,仅机制)**:无显式判定的 has-content 退到"有打开 tab 即见"(`openSurfaces` 由 ChatView → RightRail → ctx);暂无内置翻转,翻转是一行产品决策。
 - **rail 与面板属于壳层(2026-11-08)**:工作区行同时承载场景栈(欢迎或会话)、面板宿主与 rail,三者是兄弟节点,因此 rail 不随场景切换重建,欢迎页也保留它(openchamber 布局对齐);面板在欢迎页打开即显示零 tab 导航页。registry 描述符可声明 `requiresSession`:无会话时 rail 隐藏这些表面,空态页与「+」菜单把它们列为禁用项并给出 `general.sessionRequired` 提示。会话前的 tab 集以所选项目为键,创建会话后切换到会话键(工作区 tab 不迁移)。
+- **两侧 rail 共用同一个窗口内距**:左 rail 是 `.gui-main` 的直接子项,它的卡片 gutter 就是窗口内距。右 rail 是 `.gui-chat-surface` 里的最后一张卡,而该 surface 已经承担同一个窗口 gutter,所以右 rail 只保留起始侧 gutter(rail 与卡之间那道缝),去掉末尾那道——它自带的末尾 gutter 在窗口右缘上叠了第二个 8px,使右侧内距是左侧的两倍。上下两侧仍与其它卡片一样是两道 gutter:surface 底部没有竖向 gutter,顶部的则被折掉。由 `test/rail-window-inset.test.ts` 断言。
 
 ### 模型选择器(provider 复合键)
 

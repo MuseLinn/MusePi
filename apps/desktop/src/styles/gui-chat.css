@@ -7103,6 +7103,18 @@ body.gui-resizing .gui-pane-right {
 	margin: var(--gui-card-gutter);
 }
 
+/* The right rail is the LAST card inside the content surface, and that surface
+ * already carries the window gutter (`.gui-chat-surface`'s own margin), so the
+ * rail's outer gutter is the window's — not a second one stacked on it. Kept,
+ * the window's right edge showed 16px against the left rail's 8px: one seam
+ * read twice as wide as its mirror (user report 2026-12-06). The rail keeps its
+ * inline-start gutter, which is the rail-to-card seam, and drops only the
+ * trailing one; top/bottom stay doubled like every other card because the
+ * surface has no vertical gutter at its bottom and folds its top one away. */
+.gui-right-rail {
+	margin-right: 0;
+}
+
 /* ── Page-destination cards (board / scheduled / PR / capability) ──────
  * ChatSurfaceShell used to paint a bare Tailwind card: `m-2` + the OLD
  * single-card `0 4px 24px rgba(0,0,0,.25)` shadow. ChatView instead puts a
