@@ -134,11 +134,28 @@ describe("tool runs (the aggregation layer)", () => {
 		expect(run.reads + run.commands).toBe(4);
 	});
 
-	test("a live run still produces its summary line", () => {
-		// `working` guards the tail only; settled runs in a live turn are summarized
-		// the same way, so the spinner does not get a different shape.
-		const runs = buildToolRuns(turn(4) as never, true);
-		expect(runs.length).toBeGreaterThanOrEqual(0);
+	test("a group that runs to the live tail is NOT summarized", () => {
+		// `working` guards the live tail: a group whose last row IS the transcript's
+		// last row is still executing, and its spinner is the progress feedback —
+		// summarizing it would hide which tool is running.
+		//
+		// The tail matters, not `working` alone: same entries, settled, DO summarize
+		// (the next test). `turn()` ends on a reply, so this drops it to model the
+		// state mid-turn.
+		const entries = turn(4).slice(0, -1) as never;
+		expect(buildToolRuns(entries, true)).toHaveLength(0);
+		// The same rows, once the turn has ended, collapse as usual.
+		expect(buildToolRuns(entries, false)).toHaveLength(1);
+	});
+
+	test("a finished group earlier in a live turn still summarizes", () => {
+		// Two turns where the second is mid-tool: only the tail stays open. This is
+		// the distinction that keeps "not summarized yet" from meaning "never
+		// summarized while working".
+		const entries = [...turn(3), ...turn(3).slice(0, -1)] as never;
+		const runs = buildToolRuns(entries, true);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]?.idxs.at(-1)).toBeLessThan((entries as unknown[]).length - 1);
 	});
 
 	test("two turns produce two independent runs", () => {
