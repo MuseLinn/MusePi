@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 /** How brand marks are rendered: theme colour or each brand's own colour. */
 export type BrandIconStyle = "mono" | "color";
@@ -6,7 +6,13 @@ export type BrandIconStyle = "mono" | "color";
 const STORAGE_KEY = "musepi-gui-brand-icons";
 const CHANGE_EVENT = "musepi-gui-brand-icons-changed";
 
-/** Read the preference. Absent, junk and non-browser values resolve to mono. */
+/**
+ * Read the preference. Absent, junk and non-browser values resolve to mono.
+ *
+ * Read straight from storage on every call: it is the snapshot function of a
+ * useSyncExternalStore subscription, where a cached copy would keep returning
+ * the old value after an external write (a settings pane, a restored profile).
+ */
 export function readBrandIconStyle(): BrandIconStyle {
 	if (typeof localStorage === "undefined") return "mono";
 	return localStorage.getItem(STORAGE_KEY) === "color" ? "color" : "mono";
@@ -26,12 +32,15 @@ export function subscribeBrandIconStyle(listener: () => void): () => void {
 	return () => window.removeEventListener(CHANGE_EVENT, listener);
 }
 
+// The preference is a two-value store read by every model row (a catalog list
+// can mount a hundred icons in one commit). A useState + effect per row paid
+// two renders plus a subscription each just to learn a value that is almost
+// always `mono`; useSyncExternalStore reads the snapshot directly and only
+// re-renders when the setting flips. No cache layer: the snapshot is a string,
+// so identity comparison is exact and a module-level cache would only be able
+// to go stale.
+
 /** Subscribe a component to the live brand-icon preference. */
 export function useBrandIconStyle(): BrandIconStyle {
-	const [style, setStyle] = useState(readBrandIconStyle);
-	useEffect(() => {
-		setStyle(readBrandIconStyle());
-		return subscribeBrandIconStyle(() => setStyle(readBrandIconStyle()));
-	}, []);
-	return style;
+	return useSyncExternalStore(subscribeBrandIconStyle, readBrandIconStyle, readBrandIconStyle);
 }

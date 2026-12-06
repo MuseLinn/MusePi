@@ -319,10 +319,17 @@
 	min-height: 0;
 }
 
+/**
+ * The model menu is a rail + list. The rail is ICONS ONLY: a 28px column whose
+ * items are the grid (all), the star (favorites), then one brand mark per
+ * provider. A label plus a count turned it into a second table to read and
+ * pushed the list off-centre; the tooltip and the aria-label carry the name,
+ * the list's own section header or the brand mark says which provider is on.
+ */
 .gui-model-rail {
 	position: relative;
 	flex: none;
-	width: 132px;
+	width: 40px;
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
@@ -336,10 +343,10 @@
  * instead of needing a second source of truth. */
 .gui-model-rail-thumb {
 	position: absolute;
-	left: 2px;
-	right: 2px;
+	left: 6px;
 	top: 0;
-	height: 26px;
+	width: 28px;
+	height: 28px;
 	border-radius: var(--radius-md);
 	background: var(--glass-active);
 	box-shadow: inset 0 0 0 1px var(--glass-hairline-strong);
@@ -353,24 +360,24 @@
 	z-index: 1;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	width: 100%;
-	height: 26px;
-	padding: 0 7px;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin: 1px auto;
+	padding: 0;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-muted);
-	font-size: 11.5px;
-	font-weight: 500;
-	text-align: left;
 	cursor: pointer;
+	transition: color 120ms ease, transform 120ms ease;
 }
 
+/* Same state set as the rows: hover and keyboard focus read identically, and a
+ * press answers with a press. */
 .gui-model-rail-item:hover,
 .gui-model-rail-item:focus-visible {
 	color: var(--color-text);
-	background: var(--glass-hover);
 }
 
 .gui-model-rail-item:focus-visible {
@@ -378,42 +385,33 @@
 	box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
+.gui-model-rail-item:active {
+	transform: scale(0.94);
+}
+
 /* The active row paints no fill of its own: the thumb behind it IS the fill. */
 .gui-model-rail-item--on,
 .gui-model-rail-item--on:hover {
 	color: var(--color-text);
-	background: transparent;
-}
-
-.gui-model-rail-label {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.gui-model-rail-count {
-	flex: none;
-	font-size: 10.5px;
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text-faint);
 }
 
 .gui-model-rail-sep {
 	flex: none;
+	width: 20px;
 	height: 1px;
-	margin: 3px 6px;
+	margin: 4px auto;
 	background: color-mix(in oklab, var(--border) 70%, transparent);
 }
 
 /* Motion off: the thumb jumps to its row instead of gliding there. */
-.gui-motion-off .gui-model-rail-thumb {
+.gui-motion-off .gui-model-rail-thumb,
+.gui-motion-off .gui-model-rail-item {
 	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-model-rail-thumb {
+	.gui-model-rail-thumb,
+	.gui-model-rail-item {
 		transition: none;
 	}
 }
@@ -544,25 +542,13 @@
 	overscroll-behavior: contain;
 }
 
-/* Content-boundary feather (sessions-list parity): fades the top/bottom
- * row edges while the list actually overflows and is scrolled away. */
-.gui-model-list[data-top-scroll="true"][data-bottom-scroll="true"] {
-	mask-image: linear-gradient(
-		to bottom,
-		transparent 0,
-		#000 12px,
-		#000 calc(100% - 12px),
-		transparent 100%
-	);
-}
-
-.gui-model-list[data-top-scroll="true"]:not([data-bottom-scroll="true"]) {
-	mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
-}
-
-.gui-model-list[data-bottom-scroll="true"]:not([data-top-scroll="true"]) {
-	mask-image: linear-gradient(to top, transparent 0, #000 12px);
-}
+/* Content-boundary feather (sessions-list parity) is NOT used here: a
+ * `mask-image` on the scroller forces the compositor to re-rasterise every row
+ * bucket on each scroll frame — measured on a 400-model catalog, one scroll
+ * frame cost 109ms with the mask and 18ms without, which is the studder this
+ * list had. The menu's own padding already keeps rows off the edge, so the
+ * list just scrolls. `overscroll-behavior: contain` stays: the wheel must not
+ * chain to the page behind the popup. */
 
 /* Portal wrapper (useFloatingMenu): fixed, out of the clipped component
  * tree, above everything. Enter/exit animate (gui-menu-in / -out).
@@ -830,29 +816,29 @@
 	text-align: left;
 }
 
-/* Two-line model row (ModelSelector `--stack`): line 1 = name + capability
- * icons + fav/default/check, line 2 = provider chip + context badge. Splitting
- * keeps the name readable and lets each affordance occupy its own lane. */
-.gui-model-opt--stack {
-	flex-direction: column;
-	align-items: stretch;
-	gap: 3px;
+/* One line per model (magpie density): brand mark · name · capabilities ·
+ * context · pin/star/check. A second line for the provider chip doubled every
+ * row's height and made a 260-model catalog scroll like a table; the mark at
+ * the start already says which provider serves it. */
+.gui-model-opt {
+	padding: 5px 8px;
 }
 
-.gui-model-opt-line {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.gui-model-opt-name {
+	flex: 1 1 auto;
 	min-width: 0;
-	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.gui-model-opt-meta {
+/* Actions keep their width at the end of the line: the name truncates, the
+ * controls never do. */
+.gui-model-opt-actions {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	padding-left: 2px;
+	gap: 2px;
+	flex: none;
 }
 
 /* Same rule as the other dropdowns: the popup surface is the base colour,

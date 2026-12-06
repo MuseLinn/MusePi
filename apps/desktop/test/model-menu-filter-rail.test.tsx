@@ -8,11 +8,13 @@ import type { RpcClient } from "../src/lib/rpc";
 /**
  * The picker's rail is the navigation, the list is the choice.
  *
- * Two regressions this pins:
- *  - favorites/recents were authored with a label KEY only, so the header
- *    guard (`sec.label && …`) dropped their chevron and they could not fold;
- *  - provider groups were built from rows that EXCLUDED favorites, so pinning
- *    a model removed it from the provider that serves it.
+ * Three contracts this pins:
+ *  - the rail is ICONS ONLY (grid / star / one brand mark per provider): a
+ *    label plus a count turned it into a second table beside the list;
+ *  - each row opens with its provider's brand mark, so the provider chip that
+ *    repeated the section header is gone and the row is one line tall;
+ *  - favorites/recents keep their foldable headers, and a pinned model stays
+ *    listed under the provider that serves it.
  */
 
 const MODELS = [
@@ -48,9 +50,10 @@ async function flush(): Promise<void> {
 	});
 }
 
-function chips(provider: string): number {
-	return [...document.body.querySelectorAll<HTMLElement>(".gui-model-opt .gui-provider-chip")].filter(
-		node => (node.textContent ?? "").trim() === provider,
+/** Rows currently drawn for one provider (the mark is the row's identity). */
+function rowsFor(provider: string): number {
+	return [...document.body.querySelectorAll<HTMLElement>(".gui-model-opt")].filter(
+		node => node.dataset.provider === provider,
 	).length;
 }
 
@@ -70,14 +73,17 @@ async function openMenu(): Promise<HTMLElement> {
 }
 
 describe("model menu filter rail", () => {
-	it("lists all / favorites / each provider and keeps a pinned model in its provider group", async () => {
+	it("is an icon rail, and a pinned model stays in its provider group", async () => {
 		await openMenu();
 
-		// Two fixed rows + one per provider, and exactly one carries the selection.
-		expect(document.body.querySelectorAll("[data-rail-key]")).toHaveLength(5);
-		for (const key of ["all", "fav", "alpha", "beta", "gamma"]) {
-			expect(document.body.querySelector(`[data-rail-key="${key}"]`)).not.toBeNull();
-		}
+		// Two fixed rows + one per provider, every one carrying a mark and its
+		// name only in the tooltip: no visible label, no count.
+		const railItems = [...document.body.querySelectorAll<HTMLElement>("[data-rail-key]")];
+		expect(railItems).toHaveLength(5);
+		expect(railItems.every(item => item.querySelector("svg") !== null)).toBe(true);
+		expect(railItems.every(item => (item.getAttribute("aria-label") ?? "").length > 0)).toBe(true);
+		expect(document.body.querySelector(".gui-model-rail-label")).toBeNull();
+		expect(document.body.querySelector(".gui-model-rail-count")).toBeNull();
 		expect(document.body.querySelectorAll(".gui-model-rail-item[aria-selected='true']")).toHaveLength(1);
 
 		// Favorites AND the three provider groups each have a foldable header.
@@ -86,7 +92,16 @@ describe("model menu filter rail", () => {
 		// 6 models + the pinned a1 also listed under alpha = 7 rows; the pin does
 		// not disappear from the provider that serves it.
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(7);
-		expect(chips("alpha")).toBe(4);
+		expect(rowsFor("alpha")).toBe(4);
+	});
+
+	it("opens every row with its provider mark, on one line", async () => {
+		await openMenu();
+		const rows = [...document.body.querySelectorAll<HTMLElement>(".gui-model-opt")];
+		// Every row starts with an icon (the brand mark), and the old two-line
+		// structure (chips below the name) is gone.
+		expect(rows.every(row => row.firstElementChild?.tagName.toLowerCase() === "svg")).toBe(true);
+		expect(document.body.querySelector(".gui-model-opt .gui-provider-chip")).toBeNull();
 	});
 
 	it("filters to one provider, then to favorites, and folds the favorites header", async () => {
@@ -95,7 +110,7 @@ describe("model menu filter rail", () => {
 		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="beta"]')?.click());
 		await flush();
 		expect(document.body.querySelectorAll(".gui-model-opt")).toHaveLength(2);
-		expect(chips("beta")).toBe(2);
+		expect(rowsFor("beta")).toBe(2);
 		expect(document.body.querySelector(".gui-model-rail-item--on")?.getAttribute("data-rail-key")).toBe("beta");
 
 		await act(async () => document.body.querySelector<HTMLElement>('[data-rail-key="fav"]')?.click());

@@ -64,6 +64,9 @@ function snapshot(body: ParentNode) {
 	return {
 		railItems: body.querySelectorAll("[data-rail-key]").length,
 		railLabels: [...body.querySelectorAll(".gui-model-rail-label")].map(node => (node.textContent ?? "").trim()),
+		railAriaLabels: [...body.querySelectorAll("[data-rail-key]")].map(node => node.getAttribute("aria-label") ?? ""),
+		railIconCount: [...body.querySelectorAll("[data-rail-key]")].filter(node => node.querySelector("svg") !== null).length,
+		thumbWidth: Math.round(body.querySelector<HTMLElement>(".gui-model-rail-thumb")?.getBoundingClientRect().width ?? 0),
 		railSelected: body.querySelectorAll(".gui-model-rail-item[aria-selected='true']").length,
 		activeKey: active?.getAttribute("data-rail-key") ?? "",
 		aligned: top === activeTop,
@@ -76,7 +79,9 @@ function snapshot(body: ParentNode) {
 		headers: body.querySelectorAll(".gui-model-sec-head").length,
 		expanded: [...body.querySelectorAll(".gui-model-sec-head")].map(node => node.getAttribute("aria-expanded")),
 		rows: body.querySelectorAll(".gui-model-opt").length,
-		providers: [...body.querySelectorAll(".gui-model-opt .gui-provider-chip")].map(node => (node.textContent ?? "").trim()),
+		providers: [...body.querySelectorAll(".gui-model-opt")].map(node => node.getAttribute("data-provider") ?? ""),
+		rowBrands: body.querySelectorAll(".gui-model-opt > svg").length,
+		rowHeight: Math.round(body.querySelector<HTMLElement>(".gui-model-opt")?.getBoundingClientRect().height ?? 0),
 		collapsed: body.querySelectorAll(".gui-collapse[aria-hidden='true']").length,
 	};
 }
@@ -124,11 +129,18 @@ const scenarios = {
 			const all = states.all ?? snapshot(body);
 			return {
 				railItems: all.railItems,
-				railLabelsNonEmpty: all.railLabels.length > 0 && all.railLabels.every(label => label.length > 0),
-				railProviderLabels: all.railLabels.slice(2),
+				// Icons only: every rail row renders a mark and carries its name in
+				// the tooltip / aria-label, never as a visible label line.
+				railIconCount: all.railIconCount,
+				railLabelsNonEmpty: all.railAriaLabels.length > 0 && all.railAriaLabels.every(label => label.length > 0),
+				railLabels: all.railLabels.length,
+				railProviderLabels: all.railAriaLabels.slice(2),
 				headersAll: all.headers,
 				rowsAll: all.rows,
 				alphaRowsAll: all.providers.filter(provider => provider === "alpha").length,
+				rowBrands: all.rowBrands,
+				rowHeight: all.rowHeight,
+				thumbWidth: all.thumbWidth,
 				thumbAlignedAll: all.aligned,
 				thumbCoversRow: all.coversRow,
 				thumbOpacityAll: all.thumbOpacity,
@@ -159,13 +171,24 @@ const scenarios = {
 			railItems: 5,
 			railLabelsNonEmpty: true,
 			railProviderLabels: ["alpha", "beta", "gamma"],
+			// One line per row: a two-line row made a 260-model list scroll like a
+			// table.
+			rowHeight: { min: 24, max: 34 },
 			// Favorites + 3 provider groups: the pin gets its own foldable header.
 			headersAll: 4,
 			// 6 models + the pinned a1 also listed under alpha = 7 rows.
 			rowsAll: 7,
 			// The pinned a1 is listed in the favorites section AND under alpha:
-			// one chip for the pin + three in the provider group (regression 2).
+			// one row for the pin + three in the provider group (regression 2).
 			alphaRowsAll: 4,
+			// The rail is icons only — a label line per provider made it a second
+			// table; the mark plus the tooltip carries the name.
+			railIconCount: 5,
+			railLabels: 0,
+			// Every row opens with the provider's brand mark (the chip that used to
+			// repeat the section is gone).
+			rowBrands: 7,
+			thumbWidth: { min: 26, max: 30 },
 			// One thumb, positioned by the active row, not painted per row.
 			thumbAlignedAll: true,
 			railActiveCountAll: 1,
@@ -187,8 +210,8 @@ const scenarios = {
 			favClosedCollapsed: 1,
 			// …and the selection stays on the rail while the list folds.
 			railSelectedFavClosed: 1,
-			rail: { "box.w": { min: 120, max: 150 } },
-			railThumb: { "box.h": { min: 24 } },
+			rail: { "box.w": { min: 34, max: 46 } },
+			railThumb: { "box.h": { min: 26, max: 30 } },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

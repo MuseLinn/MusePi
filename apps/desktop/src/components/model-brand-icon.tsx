@@ -58,6 +58,7 @@ import Yi from "@lobehub/icons/es/Yi";
 import ZenMux from "@lobehub/icons/es/ZenMux";
 import Zhipu from "@lobehub/icons/es/Zhipu";
 import type { ReactNode } from "react";
+import { memo } from "react";
 import { useBrandIconStyle } from "../lib/brand-icon-style";
 import { Icon } from "../vendor/oc-icons";
 
@@ -65,7 +66,10 @@ import { Icon } from "../vendor/oc-icons";
  * Provider → Lobe Icons brand component mapping. Renders the brand logo
  * (Mono variant) for known providers, or a fallback oc-icons `ai-agent`
  * icon when the provider is unknown. Used in the model selector capsule
- * segment and the model menu rows.
+ * segment, the filter rail and the model menu rows.
+ *
+ * Memoised: a catalog list mounts one per row, and re-rendering a row must not
+ * re-run the preference store read behind every brand mark.
  *
  * Resolution is two-layer: exact provider name first (covers every provider
  * in the bundled catalog that has a Lobe brand), then a model-id pattern
@@ -77,7 +81,7 @@ import { Icon } from "../vendor/oc-icons";
  *                  provider is not in the known map.
  * @param size - Icon size in px (default 14).
  */
-export function ModelBrandIcon({
+export const ModelBrandIcon = memo(function ModelBrandIcon({
 	provider,
 	modelId,
 	size = 14,
@@ -91,7 +95,7 @@ export function ModelBrandIcon({
 	const BrandIcon = style === "color" ? (pair?.color ?? pair?.mono) : pair?.mono;
 	if (BrandIcon) return <BrandIcon size={size} className="flex-shrink-0" />;
 	return <Icon name="ai-agent" className="flex-shrink-0" style={{ width: size, height: size }} />;
-}
+});
 
 type BrandComponent = (props: { size?: number; className?: string }) => ReactNode;
 interface BrandPair {

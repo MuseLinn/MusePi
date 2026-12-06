@@ -2,18 +2,25 @@ import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor,
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
-import { Star, Target } from "lucide-react";
 import type { ReactNode } from "react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	memo,
+	useCallback,
+	useDeferredValue,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
 import type { RpcClient } from "../lib/rpc";
 import { setSessionModel } from "../lib/rpc-commands";
 import { useFloatingMenu } from "../lib/use-floating-menu";
-import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { Icon } from "../vendor/oc-icons";
-import { FillWipeIcon } from "./FillWipeIcon";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { Reveal } from "./Reveal";
 import { ThinkingSection } from "./ThinkingSelector";
@@ -54,13 +61,15 @@ function formatContextWindow(n?: number | null): string | null {
 }
 
 // ── Progressive rows ─────────────────────────────────────────────────────
-// A real catalog is hundreds of two-line rows. Mounting all of them is the
-// measured open-cost stall (~316ms on 260 models), so the list renders a
-// budgeted window and grows on demand. Favorites and recents are always full:
-// they are user-pinned, usually few, and the favorites section owns drag
-// ordering that must see its whole set.
-export const MODEL_LIST_INITIAL_ROWS = 30;
-const MODEL_LIST_MORE_ROWS = 40;
+// A real catalog is hundreds of rows, and the menu is 320px tall — about eight
+// of them fit. Mounting far more than the frame can show is work nobody sees:
+// measured 330ms to re-render a 30-row window on a 400-model catalog, against
+// ~8 rows visible. The list renders a window just past the viewport and grows
+// on demand. Favorites and recents are always full: they are user-pinned,
+// usually few, and the favorites section owns drag ordering that must see its
+// whole set.
+export const MODEL_LIST_INITIAL_ROWS = 16;
+const MODEL_LIST_MORE_ROWS = 32;
 
 // ── Favorite models (GUI-local pins) ──────────────────────────────────────
 // Stored per model id in localStorage; every ModelSelector instance shares
@@ -333,6 +342,13 @@ export function ModelSelector({
 	const [modelId, setModelId] = useState<string>("");
 	// Searchable list: filter by id/name/provider.
 	const [query, setQuery] = useState("");
+	// The list is a heavy render (a window of rows, each with several SVG
+	// marks) and it hangs off the SAME text the user is typing into. Filtering
+	// and re-rendering it synchronously made every keystroke wait for the rows:
+	// measured 234ms of input echo over a 400-model catalog. The field keeps
+	// `query` (immediate) and the list reads `deferredQuery`, so the caret moves
+	// on the keystroke and the rows catch up in the next pass.
+	const deferredQuery = useDeferredValue(query);
 	// The provider rows the list has mounted so far. A new query starts a new
 	// result set at the initial budget; folding a section gives its rows back.
 	const [rowBudget, setRowBudget] = useState(MODEL_LIST_INITIAL_ROWS);
@@ -340,9 +356,12 @@ export function ModelSelector({
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [query]);
 	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen);
-	// Content-boundary feather on the scrolling list (sessions-list parity).
+	// No edge feather on this list: `mask-image` forced the compositor to
+	// re-rasterise the rows on every scroll frame (measured 109ms vs 18ms for one
+	// frame on a 400-model catalog), and the feather's own observer walked every
+	// row to write attributes no rule reads. The menu's padding keeps rows off
+	// the edge, so the list simply clips.
 	const listRef = useRef<HTMLDivElement | null>(null);
-	useScrollShadow(listRef);
 	// The inline disclosure focuses this field on open, so the keyboard can
 	// search and step the rows without a pointer detour.
 	const searchRef = useRef<HTMLInputElement | null>(null);
@@ -470,31 +489,36 @@ export function ModelSelector({
 
 	// Dismissal is unified in useFloatingMenu (outside mousedown + Escape).
 
-	const setAsDefault = (id: string, provider?: string): void => {
-		// Persist the provider-qualified reference ("provider/id") — the
-		// daemon resolves it exactly, so pinning opencode-go's
-		// deepseek-v4-flash never spills onto opencode-zen's same-id model.
-		const ref = provider ? `${provider}/${id}` : id;
-		void rpc
-			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
-			.then(res => {
-				const roles = res?.modelRoles ?? {};
-				return rpc.request("settings.set", { key: "modelRoles", value: { ...roles, default: ref } });
-			})
-			.then(() => {
-				setDefaultRoleModel(ref);
-				// Keep the app's welcome preselect (presetModelId, a boot-time
-				// snapshot) in sync: without this, changing the DEFAULT role
-				// while running still shows the OLD default on the next new
-				// task (app.tsx listens and refreshes).
-				window.dispatchEvent(new CustomEvent("musepi-gui-default-model-changed", { detail: ref }));
-			})
-			.catch((err: unknown) => {
-				// The star did not light: the next new task still starts on the old
-				// default. Say so instead of leaving the click looking ignored.
-				reportRequestFailure(t("general.setDefault"), err);
-			});
-	};
+	const setAsDefault = useCallback(
+		(id: string, provider?: string): void => {
+			// Persist the provider-qualified reference ("provider/id") — the
+			// daemon resolves it exactly, so pinning opencode-go's
+			// deepseek-v4-flash never spills onto opencode-zen's same-id model.
+			const ref = provider ? `${provider}/${id}` : id;
+			void rpc
+				.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
+				.then(res => {
+					const roles = res?.modelRoles ?? {};
+					return rpc.request("settings.set", { key: "modelRoles", value: { ...roles, default: ref } });
+				})
+				.then(() => {
+					setDefaultRoleModel(ref);
+					// Keep the app's welcome preselect (presetModelId, a boot-time
+					// snapshot) in sync: without this, changing the DEFAULT role
+					// while running still shows the OLD default on the next new
+					// task (app.tsx listens and refreshes).
+					window.dispatchEvent(new CustomEvent("musepi-gui-default-model-changed", { detail: ref }));
+				})
+				.catch((err: unknown) => {
+					// The target did not fill: the next new task still starts on the
+					// old default. Say so instead of leaving the click looking ignored.
+					reportRequestFailure(t("general.setDefault"), err);
+				});
+		},
+		// Stable identity: it is a row prop, and a fresh closure on every render
+		// re-rendered every mounted row (memo can only skip props that match).
+		[rpc],
+	);
 
 	const current = models.find(m => m.id === modelId || `${m.provider}/${m.id}` === modelId);
 	const label = current ? (current.name || current.id).replace(/^[^/]*\//, "") : t("settings.model");
@@ -527,15 +551,13 @@ export function ModelSelector({
 	}, [filter]);
 	const railRef = useRef<HTMLDivElement | null>(null);
 	const thumbRef = useRef<HTMLSpanElement | null>(null);
-	// Provider groups for the rail, from the UNFILTERED catalog: a count is an
-	// identity ("this provider serves 12 models"), not a search result, and a
-	// filter whose count changed under the pointer would read as broken.
+	// Provider rows for the rail, from the UNFILTERED catalog and in catalog
+	// order: the rail is navigation, not a report, so it needs one entry per
+	// provider plus a sample model id to pick that provider's brand mark.
 	const providers = useMemo(() => {
-		const groups = new Map<string, { provider: string; count: number; sampleId: string }>();
+		const groups = new Map<string, { provider: string; sampleId: string }>();
 		for (const m of models) {
-			const hit = groups.get(m.provider);
-			if (hit) hit.count += 1;
-			else groups.set(m.provider, { provider: m.provider, count: 1, sampleId: m.id });
+			if (!groups.has(m.provider)) groups.set(m.provider, { provider: m.provider, sampleId: m.id });
 		}
 		return [...groups.values()];
 	}, [models]);
@@ -546,12 +568,6 @@ export function ModelSelector({
 		if (filter === "all" || filter === "fav") return;
 		if (!providers.some(group => group.provider === filter)) setFilter("all");
 	}, [providers, filter]);
-	// The favorites rail count reads the whole catalog: the section's own rows
-	// are scoped to the active filter, so it cannot answer "how many pins".
-	const favCount = useMemo(
-		() => models.filter(m => favs.includes(`${m.provider}/${m.id}`) || favs.includes(m.id)).length,
-		[models, favs],
-	);
 	// Sliding highlight (magpie rail parity): ONE wash travels between rail rows
 	// instead of a second row lighting up, so switching filters reads as a move.
 	// Measured from layout — row height belongs to the stylesheet, not here.
@@ -596,7 +612,9 @@ export function ModelSelector({
 		rows[(idx + delta + rows.length) % rows.length]?.focus();
 	}, []);
 	const { sections, flatRows, kbdIndexOf, isFav, favKeyOf, favRows, filtered } = useMemo(() => {
-		const searched = query.trim() ? models.filter(m => matchesModelQuery(query, m.provider, m.id, m.name)) : models;
+		const searched = deferredQuery.trim()
+			? models.filter(m => matchesModelQuery(deferredQuery, m.provider, m.id, m.name))
+			: models;
 		const favKeyOf = (m: WireModel): string => `${m.provider}/${m.id}`;
 		const isFav = (m: WireModel): boolean => favs.includes(favKeyOf(m)) || favs.includes(m.id);
 		const onProvider = filter !== "all" && filter !== "fav";
@@ -683,7 +701,7 @@ export function ModelSelector({
 			favRows,
 			filtered,
 		};
-	}, [models, query, favs, recents, secClosed, filter]);
+	}, [models, deferredQuery, favs, recents, secClosed, filter]);
 	// Per-section row cap for the current budget. Only provider sections spend
 	// the budget; favorites/recents render in full (see the constants above).
 	const { rowCaps, hiddenRows } = useMemo(() => {
@@ -903,6 +921,8 @@ export function ModelSelector({
 							type="button"
 							role="option"
 							aria-selected={filter === "all"}
+							aria-label={t("settings.allModels")}
+							title={t("settings.allModels")}
 							data-rail-key="all"
 							data-rail-active={filter === "all" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "all" ? " gui-model-rail-item--on" : ""}`}
@@ -912,14 +932,14 @@ export function ModelSelector({
 								searchRef.current?.focus();
 							}}
 						>
-							<Icon name="apps-2-ai" className="h-3.5 w-3.5 flex-shrink-0" />
-							<span className="gui-model-rail-label">{t("settings.allModels")}</span>
-							<span className="gui-model-rail-count">{models.length}</span>
+							<Icon name="apps-2-ai" className="h-4 w-4" />
 						</button>
 						<button
 							type="button"
 							role="option"
 							aria-selected={filter === "fav"}
+							aria-label={t("settings.favoriteModels")}
+							title={t("settings.favoriteModels")}
 							data-rail-key="fav"
 							data-rail-active={filter === "fav" ? "" : undefined}
 							className={`gui-model-rail-item${filter === "fav" ? " gui-model-rail-item--on" : ""}`}
@@ -929,9 +949,7 @@ export function ModelSelector({
 								searchRef.current?.focus();
 							}}
 						>
-							<Icon name="star" className="h-3.5 w-3.5 flex-shrink-0" />
-							<span className="gui-model-rail-label">{t("settings.favoriteModels")}</span>
-							<span className="gui-model-rail-count">{favCount}</span>
+							<Icon name="star" className="h-4 w-4" />
 						</button>
 						<span className="gui-model-rail-sep" role="separator" aria-hidden="true" />
 						{providers.map(group => {
@@ -942,19 +960,18 @@ export function ModelSelector({
 									type="button"
 									role="option"
 									aria-selected={on}
+									aria-label={group.provider}
+									title={group.provider}
 									data-rail-key={group.provider}
 									data-rail-active={on ? "" : undefined}
 									className={`gui-model-rail-item${on ? " gui-model-rail-item--on" : ""}`}
-									title={group.provider}
 									onClick={() => {
 										tapFeedback(1);
 										setFilter(group.provider);
 										searchRef.current?.focus();
 									}}
 								>
-									<ModelBrandIcon provider={group.provider} modelId={group.sampleId} size={14} />
-									<span className="gui-model-rail-label">{group.provider}</span>
-									<span className="gui-model-rail-count">{group.count}</span>
+									<ModelBrandIcon provider={group.provider} modelId={group.sampleId} size={16} />
 								</button>
 							);
 						})}
@@ -1037,7 +1054,7 @@ export function ModelSelector({
 														defaultRoleModel={defaultRoleModel}
 														allowSetDefault={allowSetDefault}
 														kbdIndex={kbdIndexOf(m)}
-														kbd={kbd}
+														highlighted={kbdIndexOf(m) >= 0 && kbdIndexOf(m) === kbd}
 														onRowMouseMove={onRowMouseMove}
 														onSelectRow={select}
 														onToggleFav={toggleFavModel}
@@ -1047,16 +1064,16 @@ export function ModelSelector({
 											</SortableContext>
 										</DndContext>
 									) : (
-										visibleRows.map(m => (
+										visibleRows.map((m, rowIndex) => (
 											<ModelRow
-												key={`${m.provider}/${m.id}`}
+												key={rowIndex}
 												m={m}
 												fav={isFav(m)}
 												modelId={modelId}
 												defaultRoleModel={defaultRoleModel}
 												allowSetDefault={allowSetDefault}
 												kbdIndex={kbdIndexOf(m)}
-												kbd={kbd}
+												highlighted={kbdIndexOf(m) >= 0 && kbdIndexOf(m) === kbd}
 												onRowMouseMove={onRowMouseMove}
 												onSelectRow={select}
 												onToggleFav={toggleFavModel}
@@ -1139,7 +1156,7 @@ interface ModelRowProps {
 	defaultRoleModel?: string | null;
 	allowSetDefault?: boolean;
 	kbdIndex: number;
-	kbd: number;
+	highlighted: boolean;
 	onRowMouseMove(e: React.MouseEvent): void;
 	onSelectRow(m: WireModel): void;
 	onToggleFav(id: string, provider: string): void;
@@ -1179,7 +1196,7 @@ const ModelRow = memo(function ModelRow({
 	defaultRoleModel,
 	allowSetDefault,
 	kbdIndex,
-	kbd,
+	highlighted,
 	onRowMouseMove,
 	onSelectRow,
 	onToggleFav,
@@ -1213,6 +1230,12 @@ const ModelRow = memo(function ModelRow({
 			? t("general.imageGenerationModelUse")
 			: t("general.videoGenerationModelUse")
 		: undefined;
+	// One line per model: brand mark, name, capability icons, context size, then
+	// the pin/star/check cluster. The provider reads as its brand mark here and
+	// as the active rail row, so the line spends its width on the NAME instead
+	// of a chip that repeats the section it sits under.
+	const ctx = formatContextWindow(m.contextWindow);
+	const selected = `${m.provider}/${m.id}` === modelId;
 	return (
 		// Row is a div (role=button) so the favorite star can be a real
 		// <button> inside it — nested buttons are invalid HTML.
@@ -1223,8 +1246,9 @@ const ModelRow = memo(function ModelRow({
 			aria-disabled={genModel || undefined}
 			title={genNote}
 			data-kbd-idx={kbdIndex}
+			data-provider={m.provider}
 			style={rowStyle}
-			className={`gui-model-opt gui-model-opt--stack${`${m.provider}/${m.id}` === modelId ? " gui-model-opt--active" : ""}${genModel ? " gui-model-opt--gen" : ""}${kbdIndex >= 0 && kbdIndex === kbd ? " gui-model-opt--kbd" : ""}${dragging ? " gui-model-opt--dragging" : ""}`}
+			className={`gui-model-opt${selected ? " gui-model-opt--active" : ""}${genModel ? " gui-model-opt--gen" : ""}${highlighted ? " gui-model-opt--kbd" : ""}${dragging ? " gui-model-opt--dragging" : ""}`}
 			onClick={() => onSelectRow(m)}
 			onMouseMove={onRowMouseMove}
 			onKeyDown={e => {
@@ -1234,29 +1258,35 @@ const ModelRow = memo(function ModelRow({
 				}
 			}}
 		>
-			<span className="gui-model-opt-line">
-				{sortable && (
-					<button
-						type="button"
-						ref={gripRef}
-						className="gui-model-grip"
-						title={t("settings.dragReorderFavorites")}
-						aria-label={t("settings.dragReorderFavorites")}
-						onClick={e => e.stopPropagation()}
-						{...(gripProps as Record<string, never>)}
-					>
-						<Icon name="draggable" className="h-3.5 w-3.5" />
-					</button>
-				)}
-				<span className="min-w-0 flex-1 truncate">{m.name || m.id}</span>
-				<span className="gui-model-cap" title={capTitle || undefined} aria-label={capTitle || undefined}>
-					{m.text !== false && <Icon name="text" className="h-3.5 w-3.5" />}
-					{m.vision && <Icon name="file-image" className="h-3.5 w-3.5" />}
-					{m.video && <Icon name="file-video" className="h-3.5 w-3.5" />}
-					{m.imageGen && <Icon name="palette" className="h-3.5 w-3.5" />}
-					{m.videoGen && <Icon name="record-circle" className="h-3.5 w-3.5" />}
-					{m.reasoning && <Icon name="brain-ai-3" className="h-3.5 w-3.5" />}
-				</span>
+			{sortable && (
+				<button
+					type="button"
+					ref={gripRef}
+					className="gui-model-grip"
+					title={t("settings.dragReorderFavorites")}
+					aria-label={t("settings.dragReorderFavorites")}
+					onClick={e => e.stopPropagation()}
+					{...(gripProps as Record<string, never>)}
+				>
+					<Icon name="draggable" className="h-3.5 w-3.5" />
+				</button>
+			)}
+			{/* The provider IS the row's identity: its brand mark opens the line,
+			 * the same way the rail and the capsule read. */}
+			<ModelBrandIcon provider={m.provider} modelId={m.id} size={16} />
+			<span className="gui-model-opt-name">{m.name || m.id}</span>
+			<span className="gui-model-cap" title={capTitle || undefined} aria-label={capTitle || undefined}>
+				{/* No "text input" glyph: every chat model has it, so it painted a mark on
+				 * every row and said nothing. The capability strip only shows what is
+				 * NOT the default — image, video, generation, reasoning. */}
+				{m.vision && <Icon name="file-image" className="h-3 w-3" />}
+				{m.video && <Icon name="file-video" className="h-3 w-3" />}
+				{m.imageGen && <Icon name="palette" className="h-3 w-3" />}
+				{m.videoGen && <Icon name="record-circle" className="h-3 w-3" />}
+				{m.reasoning && <Icon name="brain-ai-3" className="h-3 w-3" />}
+			</span>
+			{ctx && <span className="gui-model-ctx">{ctx}</span>}
+			<span className="gui-model-opt-actions">
 				<button
 					type="button"
 					className={`gui-model-fav${fav ? " gui-model-fav--on" : ""}`}
@@ -1267,7 +1297,7 @@ const ModelRow = memo(function ModelRow({
 						onToggleFav(m.id, m.provider);
 					}}
 				>
-					<FillWipeIcon icon={Star} active={fav} size={14} />
+					<Icon name={fav ? "star-fill" : "star"} className="h-3.5 w-3.5" />
 				</button>
 				{allowSetDefault && (
 					<button
@@ -1280,16 +1310,10 @@ const ModelRow = memo(function ModelRow({
 							onSetDefault(m.id, m.provider);
 						}}
 					>
-						<FillWipeIcon icon={Target} active={isDefault} size={14} fill="center" />
+						<Icon name={isDefault ? "target-fill" : "target"} className="h-3.5 w-3.5" />
 					</button>
 				)}
-				{`${m.provider}/${m.id}` === modelId && <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />}
-			</span>
-			<span className="gui-model-opt-meta">
-				<span className="gui-provider-chip">{m.provider}</span>
-				{formatContextWindow(m.contextWindow) && (
-					<span className="gui-model-ctx">{formatContextWindow(m.contextWindow)}</span>
-				)}
+				{selected && <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0" />}
 			</span>
 		</div>
 	);
