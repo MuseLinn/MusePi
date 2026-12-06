@@ -24,7 +24,6 @@ import { isInvalidatedOAuthTokenError } from "./error/auth-classify";
 import { isConcurrencyCapExclusion, isUsageLimitOutcome } from "./error/rate-limit";
 import type { BedrockOptions } from "./providers/amazon-bedrock";
 import type { AnthropicOptions } from "./providers/anthropic";
-import { coworkFetch } from "./providers/cowork-fetch";
 import type { CursorOptions } from "./providers/cursor";
 import type { DevinOptions } from "./providers/devin";
 import { isGitLabDuoModel, streamGitLabDuo } from "./providers/gitlab-duo";
@@ -83,8 +82,42 @@ import { wrapFetchForProxy } from "./utils/proxy";
 import { withRequestDebugFetch } from "./utils/request-debug";
 import { withThinkingLoopGuard } from "./utils/thinking-loop";
 
+/**
+ * The Anthropic Messages transport, loaded on first use.
+ *
+ * `cowork-fetch` evaluates `node:https`, `node:stream`, `node:tls` and
+ * `node:zlib` — the Node-compatibility shims around the TLS stack. Measured on
+ * this machine that costs ~100 ms of startup (72 ms for the module plus ~30 ms
+ * for `node:https`), against a Bun process that itself starts in 4–5 ms. Every
+ * command paid it, including the ones that never speak to Anthropic: `--version`,
+ * a TUI launch on another provider, any tool subprocess.
+ *
+ * So the import moves behind the first request that actually needs it. The type
+ * import is erased, and the promise is created once so a second call reuses the
+ * same module — a failed load clears it so a transient error does not poison the
+ * transport for the life of the process.
+ *
+ * The wrapper is a plain `FetchImpl` rather than the module's function: nothing
+ * reads properties off it (`preconnect` and friends are not part of MusePi's
+ * surface), so there is no attribute to forward.
+ */
+let coworkFetchPromise: Promise<typeof import("./providers/cowork-fetch").coworkFetch> | undefined;
+const lazyCoworkFetch: FetchImpl = async (input, init) => {
+	coworkFetchPromise ??= import("./providers/cowork-fetch").then(module => module.coworkFetch);
+	const load = coworkFetchPromise;
+	try {
+		const fn = await load;
+		return await fn(input, init);
+	} catch (error) {
+		// A load failure is not a request failure worth memoising: the next attempt
+		// should try the import again rather than replay this one forever.
+		if (coworkFetchPromise === load) coworkFetchPromise = undefined;
+		throw error;
+	}
+};
+
 function defaultFetchForModel(model: Model<Api>): FetchImpl {
-	if (model.provider === "anthropic" && model.api === "anthropic-messages") return coworkFetch;
+	if (model.provider === "anthropic" && model.api === "anthropic-messages") return lazyCoworkFetch;
 	return globalThis.fetch;
 }
 
