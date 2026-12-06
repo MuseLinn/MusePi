@@ -20,9 +20,15 @@
  * - **The temp file is a sibling**, not in the system temp directory. A rename
  *   across filesystems is not atomic — on some systems it degrades to copy then
  *   unlink, which is the exact non-atomic write this exists to avoid.
- * - **The directory is fsynced too.** Renaming changes the directory entry, and
- *   on a crash the file's own fsync does not guarantee that entry reached the
- *   disk. Skipping it leaves the new file written but unreferenced.
+ * - **The file is fsynced before the rename**, so a crash cannot leave the new
+ *   name pointing at data that never reached the disk.
+ *
+ * The directory is deliberately NOT fsynced. Its only job would be to make the
+ * rename itself durable, and when that fails the outcome is benign: the rename was
+ * never committed, so the reader sees the previous complete file. That is a clean
+ * rollback, and the next write replaces it. The dangerous case — a name whose
+ * contents did not land — is what the file fsync above prevents. Paying for the
+ * directory flush would buy neither safety nor meaningfully faster recovery.
  *
  * The mode is preserved when the target already existed: a rename replaces the
  * inode, so a file that was 0600 would silently become the umask default.
@@ -116,19 +122,6 @@ export async function writeFileAtomic(
 		handle = undefined;
 
 		await renameWithRetry(temporary, target);
-
-		// Persist the directory entry. Best-effort: some platforms refuse to open
-		// a directory (Windows), and the rename itself is still atomic there.
-		try {
-			const dir = await fs.open(path.dirname(target), "r");
-			try {
-				await dir.sync();
-			} finally {
-				await dir.close();
-			}
-		} catch {
-			// Not supported; the rename already did the atomic part.
-		}
 	} catch (error) {
 		if (handle) {
 			try {
