@@ -1,12 +1,11 @@
 /**
  * Geometry proof for the reported "extra rectangular border inside the rounded
- * inner card": compare the frost layer's box with the card's own border box.
+ * inner card": the frost layer must reach the card's own border box on all four
+ * sides, with the card's own radius.
  *
- * The card paints a 1px CSS border, and absolutely-positioned children are laid
- * out against the PADDING box. A frost layer with `inset: 0` therefore stops 1px
- * short of the visible edge on all four sides, and because its corner radius is
- * applied to that smaller box, the arcs no longer coincide with the border's —
- * the exposed sliver reads as a square-ish line hugging the card's outline.
+ * The card is a CONCENTRIC hairline now (the tray above it is the glass pane),
+ * so it consumes no pane token — the gap and radius assertions are what still
+ * carry this proof.
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
 import type { CSSProperties } from "react";
@@ -65,7 +64,9 @@ export default {
 					frame: {
 						box: { w: Math.round(f.width), h: Math.round(f.height) },
 						overflow: fcs.overflow,
-						hairline: fcs.getPropertyValue("--glass-pane-hairline").trim(),
+						// The card is a child of the tray's pane, so it must not claim the
+						// class (a nested refractor bends the tray's own fill only).
+						isPane: frame.classList.contains("gui-liquid-glass"),
 					},
 					frost: {
 						inset: cs.inset,
@@ -84,7 +85,7 @@ export default {
 		expect: {
 			frame: {
 				overflow: "hidden",
-				hairline: "transparent",
+				isPane: false,
 			},
 			frost: {
 				// The frost must reach the card's own painted outline on all four
