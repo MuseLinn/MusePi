@@ -40,6 +40,7 @@ export const agents = {
 	"agents.botsPinned": "置顶的 bot",
 	"agents.botsPin": "置顶",
 	"agents.botsUnpin": "取消置顶",
+	"agents.botsUnpinHint": "松手即可取消置顶",
 	"agents.botsMain": "主 bot",
 	"agents.botsSetMain": "设为主 bot",
 	"agents.botsPlacement": "在列表中",

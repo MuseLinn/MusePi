@@ -62,9 +62,8 @@ export interface ExposureStartOptions {
 export interface ExposureStartResult {
 	/** Join URL handed to peers (ws:// or wss://). */
 	joinUrl: string;
-	/** Browser base URL (https origin); empty derives from joinUrl. */
-	webUrl: string;
-	/** Join URL embedded in the browser deep link. */
+	/** Secure join endpoint. The relay serves no page, so there is no matching
+	 *  browser base URL — every client ships its own UI. */
 	webJoinUrl: string;
 }
 

@@ -47,7 +47,7 @@ class FakeExposure extends BaseExposure {
 		this.setStatus({ id: this.id, health: "starting" });
 		this.#url = "https://fake.example";
 		this.setStatus({ id: this.id, health: "ready", url: this.#url });
-		return { joinUrl: this.#url, webUrl: "", webJoinUrl: this.#url };
+		return { joinUrl: this.#url, webJoinUrl: this.#url };
 	}
 
 	/** Test hook: move the machine into a failure state. */

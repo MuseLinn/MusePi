@@ -123,7 +123,7 @@ async function startLocalShare(
 	let urls: LanShareUrls;
 	try {
 		urls = tunnelProvider ? await transport.startTunnel(tunnelProvider) : await transport.startLan();
-		await host.start(urls.joinUrl, urls.webUrl, urls.webJoinUrl);
+		await host.start(urls.joinUrl, "", urls.webJoinUrl);
 	} catch (err) {
 		await transport.stop().catch(() => {});
 		const message = errorMessage(err);
@@ -175,7 +175,7 @@ function presentLanShare(ctx: InteractiveModeContext, started: LocalShareStart, 
 					`wss://${serveHost}`,
 					parsed.roomId,
 					parsed.key,
-					parsed.writeToken,
+					parsed.writeToken ?? new Uint8Array(),
 					urls.tailnetServeUrl,
 				);
 			}
@@ -538,7 +538,7 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				let urls: LanShareUrls;
 				try {
 					urls = isTunnel ? await transport.startTunnel(provider) : await transport.startLan();
-					await host.start(urls.joinUrl, urls.webUrl, urls.webJoinUrl);
+					await host.start(urls.joinUrl, "", urls.webJoinUrl);
 				} catch (err) {
 					await transport.stop().catch(() => {});
 					ctx.workspace = undefined;

@@ -201,7 +201,6 @@ describe("LAN share end-to-end", () => {
 		const urls = await manager.startLan();
 		const relayUrl = urls.joinUrl;
 		expect(relayUrl).toMatch(/^ws:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
-		expect(urls.webUrl).toMatch(/^https:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
 		expect(urls.webJoinUrl).toMatch(/^wss:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
 
 		const roomId = generateRoomId();

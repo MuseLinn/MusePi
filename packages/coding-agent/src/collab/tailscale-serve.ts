@@ -491,7 +491,7 @@ export class TailscaleExposure extends BaseExposure {
 		this.#handle = handle;
 		this.setStatus({ id: this.id, health: "ready", url: handle.baseUrl, detail: `tailnet port ${handle.httpsPort}` });
 		const wsUrl = handle.baseUrl.replace(/^https:/, "wss:");
-		return { joinUrl: wsUrl, webUrl: handle.baseUrl, webJoinUrl: wsUrl };
+		return { joinUrl: wsUrl, webJoinUrl: wsUrl };
 	}
 
 	override async close(): Promise<void> {

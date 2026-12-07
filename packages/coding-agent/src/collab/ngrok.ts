@@ -219,7 +219,7 @@ export class NgrokExposure extends BaseExposure {
 			this.#handle = handle;
 			this.setStatus({ id: this.id, health: "ready", url: handle.url, detail: "public tunnel" });
 			this.#startMonitoring(handle);
-			return { joinUrl: handle.url, webUrl: "", webJoinUrl: handle.url };
+			return { joinUrl: handle.url, webJoinUrl: handle.url };
 		} catch (error) {
 			this.setStatus({
 				id: this.id,

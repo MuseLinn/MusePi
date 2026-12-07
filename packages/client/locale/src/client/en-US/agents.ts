@@ -42,6 +42,7 @@ export const agents = {
 	"agents.botsPinned": "Pinned bots",
 	"agents.botsPin": "Pin",
 	"agents.botsUnpin": "Unpin",
+	"agents.botsUnpinHint": "Drop here to unpin",
 	"agents.botsMain": "Main bot",
 	"agents.botsSetMain": "Set as main bot",
 	"agents.botsPlacement": "In the list",

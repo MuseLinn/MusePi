@@ -6,7 +6,7 @@ import { HeaderBar } from "../src/components/shell/HeaderBar";
 import { setLocale } from "../src/i18n/index.js";
 import { PeerClient } from "../src/lib/client";
 
-const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
+const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32), new Uint8Array(16));
 const HEADER: SessionHeader = { type: "session", id: "s1", timestamp: "2026-06-12T00:00:00Z", cwd: "/work" };
 
 function state(overrides: Partial<SessionState> = {}): SessionState {

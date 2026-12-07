@@ -41,7 +41,7 @@ class TestExposure extends BaseExposure {
 		this.setStatus({ id: this.id, health: "ready", url });
 		// The browser link needs an http(s) origin; the host still connects over
 		// the loopback ws URL, which is what the relay actually serves.
-		return { joinUrl: url, webUrl: "https://test.example", webJoinUrl: "wss://test.example" };
+		return { joinUrl: url, webJoinUrl: "wss://test.example" };
 	}
 
 	degrade(detail: string): void {
@@ -168,7 +168,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await server.handle("remote-access.stop", {}, conn).catch(() => {});
 	settings.override("collab.shareTtlMinutes", 0);
-	settings.override("collab.webUrl", "");
 	releaseExposure?.();
 	resetSettingsForTest();
 	await restoreAgentDirForTest(isolatedAgentDir);
@@ -289,45 +288,4 @@ describe("collab exposure RPC", () => {
 		await server.handle("remote-access.stop", {}, conn);
 	});
 
-	test("an unusable collab.webUrl rides start and status, survives reuse and stop, and is recomputed", async () => {
-		settings.override("collab.webUrl", "file:///x");
-		try {
-			const started = (await server.handle(
-				"remote-access.start",
-				{ mode: "workspace", exposure: "test-exposure" },
-				conn,
-			)) as StatusReply;
-			expect(started.warning).toContain("collab.webUrl");
-
-			const live = await status();
-			expect(live.warning).toBe(started.warning);
-
-			// Reusing the identical share returns the same diagnostic.
-			const reused = (await server.handle(
-				"remote-access.start",
-				{ mode: "workspace", exposure: "test-exposure" },
-				conn,
-			)) as StatusReply;
-			expect(reused.warning).toBe(started.warning);
-
-			// The setup view keeps the explanation after the share stops.
-			await server.handle("remote-access.stop", {}, conn);
-			const ended = await status();
-			expect(ended.hosting).toBe(false);
-			expect(ended.warning).toBe(started.warning);
-
-			// A new share recomputes it from the now-valid setting.
-			settings.override("collab.webUrl", "https://web.example");
-			const fresh = (await server.handle(
-				"remote-access.start",
-				{ mode: "workspace", exposure: "test-exposure" },
-				conn,
-			)) as StatusReply;
-			expect(fresh.warning).toBeUndefined();
-			await server.handle("remote-access.stop", {}, conn);
-			expect((await status()).warning).toBeUndefined();
-		} finally {
-			settings.override("collab.webUrl", "");
-		}
-	});
 });

@@ -12,7 +12,7 @@ GlobalRegistrator.register();
 const { App } = await import("../src/app");
 const { t } = await import("../src/i18n/index.js");
 
-const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
+const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32), new Uint8Array(16));
 const SESSION: WorkspaceSessionInfo = {
 	id: "existing-session",
 	title: "Existing session",

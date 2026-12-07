@@ -78,7 +78,6 @@ import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
 import {
-	COLLAB_WEB_URL_WARNING_PREFIX,
 	configuredExposure,
 	ensureBuiltinExposures,
 	findLanIpv4,
@@ -5136,15 +5135,8 @@ export class DaemonServer {
 				// The transport reports health so a dead tunnel cannot keep a
 				// working-looking share alive; TTL expiry stops the host too.
 				let shareRef: CollabShare | null = null;
-				// Startup diagnostics (an unusable `collab.webUrl`) arrive through
-				// onStatus before the share record exists; keep the last one so
-				// `remote-access.status` can explain a rejected browser origin.
-				let warning: string | undefined;
 				const transport = new LocalShareManager({
 					port: undefined,
-					onStatus: line => {
-						if (line.startsWith(COLLAB_WEB_URL_WARNING_PREFIX)) warning = line;
-					},
 					onExposureHealth: status => {
 						if (!shareRef || this.#collab !== shareRef) return;
 						shareRef.health = status;
@@ -5167,7 +5159,7 @@ export class DaemonServer {
 						requestedExposure === "lan"
 							? await transport.startLan()
 							: await transport.startExposure(requestedExposure);
-					await collabHost.start(urls.joinUrl, urls.webUrl || urls.joinUrl, urls.webJoinUrl);
+					await collabHost.start(urls.joinUrl, "", urls.webJoinUrl);
 				} catch (err) {
 					await transport.stop().catch(() => {});
 					throw err;
@@ -5179,10 +5171,8 @@ export class DaemonServer {
 					...(live ? { sessionId: live.sessionId } : {}),
 					exposure: requestedExposure,
 					health: transport.exposureStatus,
-					...(warning ? { warning } : {}),
 				};
 				this.#collab = shareRef;
-				this.#lastShareWarning = warning;
 				return {
 					link: collabHost.link,
 					webLink: collabHost.webLink,
@@ -5194,7 +5184,6 @@ export class DaemonServer {
 					// A time-limited share tells the caller when it will end, so the
 					// panel can count down instead of surprising peers with a cut.
 					...(transport.shareExpiresAt ? { expiresAt: transport.shareExpiresAt } : {}),
-					...(shareRef.warning ? { warning: shareRef.warning } : {}),
 				};
 			}
 			case "collab.exposures": {

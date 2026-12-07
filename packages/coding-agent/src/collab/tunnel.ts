@@ -665,7 +665,7 @@ export class CloudflaredExposure extends BaseExposure {
 				detail: this.#mode === "named" ? `named tunnel ${hostname}` : "quick tunnel",
 			});
 			this.#startMonitoring(handle, options.onStatus);
-			return { joinUrl: handle.url, webUrl: "", webJoinUrl: handle.url };
+			return { joinUrl: handle.url, webJoinUrl: handle.url };
 		} catch (error) {
 			this.#set({
 				id: this.id,

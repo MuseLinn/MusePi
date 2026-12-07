@@ -11,7 +11,7 @@ import type { HostFrame, SessionEntry } from "@musepi/pi-wire";
 import { PeerClient } from "../src/lib/client";
 import { decideTranscriptPoll } from "../src/lib/transcript-poll";
 
-const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
+const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32), new Uint8Array(16));
 
 function transcriptFrame(reqId: number, text: string, newSize: number, error?: string): HostFrame {
 	return { t: "transcript", reqId, text, newSize, error };

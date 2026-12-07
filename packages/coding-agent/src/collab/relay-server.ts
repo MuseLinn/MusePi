@@ -303,7 +303,10 @@ export interface RelayServerOptions {
 	maxFrameBytes?: number;
 	/** Serve client-core static files (dist/) on plain HTTP so the same port
 	 *  hosts both the browser UI and the WebSocket relay (LAN/tunnel mode). */
-	staticDir?: string;
+	// No `staticDir`: the relay serves the join channel only. Every client (desktop
+	// shell, Android, HarmonyOS) ships its own UI, so a served page would have exactly
+	// one consumer — a browser on a device with no app — which is no longer a supported
+	// way in.
 	/** TLS key/cert PEM. When set the server accepts wss:// (and https:// for
 	 *  the static UI); the LAN share uses a self-signed certificate so the
 	 *  browser page runs in a secure context (WebCrypto). */
@@ -382,7 +385,6 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 	const allowedOrigins = new Set(options.allowedOrigins ?? []);
 	const maxFrameBytes = options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
 	const onStatus = options.onStatus;
-	const staticDir = options.staticDir;
 	const rooms = options.rooms ?? new Map<string, Room>();
 	const sockets = new Set<net.Socket>();
 	const peers = new Set<Peer>();
@@ -541,7 +543,6 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		}
 		const upgrade = headers.get("upgrade");
 		if (upgrade?.toLowerCase() !== "websocket") {
-			if (staticDir) return serveStatic(socket, target ?? "/", method, staticDir);
 			return rejectHttp(socket, 426, "websocket upgrade required");
 		}
 		const key = headers.get("sec-websocket-key");
@@ -1017,62 +1018,6 @@ function closeWithCode(socket: import("node:net").Socket, code: number, reason: 
 	return promise;
 }
 
-const STATIC_CONTENT_TYPES: Record<string, string> = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".json": "application/json; charset=utf-8",
-	".svg": "image/svg+xml",
-	".png": "image/png",
-	".ico": "image/x-icon",
-	".webmanifest": "application/manifest+json",
-	".woff2": "font/woff2",
-	".map": "application/json",
-};
-
-/** Serve a file from {@link RelayServerOptions.staticDir} with path traversal protection. */
-function serveStatic(socket: import("node:net").Socket, target: string, method: string, staticDir: string): void {
-	if (method !== "GET" && method !== "HEAD") return rejectHttp(socket, 405, "method not allowed");
-	const root = path.resolve(staticDir);
-	let pathname: string;
-	try {
-		pathname = decodeURIComponent(new URL(target, "http://localhost").pathname);
-	} catch {
-		return rejectHttp(socket, 400, "bad request");
-	}
-	const rel = pathname === "/" ? "index.html" : pathname.slice(1);
-	const resolved = path.resolve(root, rel);
-	if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-		return rejectHttp(socket, 403, "forbidden");
-	}
-	let body: Buffer | null = null;
-	try {
-		body = fs.readFileSync(resolved);
-	} catch {
-		// SPA fallback: unknown routes serve the app shell (except /r/ which is
-		// the relay's own namespace).
-		if (pathname.startsWith("/r/")) return rejectHttp(socket, 404, "not found");
-		try {
-			body = fs.readFileSync(path.join(root, "index.html"));
-		} catch {
-			return rejectHttp(socket, 404, "not found");
-		}
-	}
-	const ext = path.extname(resolved).toLowerCase();
-	const type = STATIC_CONTENT_TYPES[ext] ?? "application/octet-stream";
-	const header = Buffer.from(
-		`HTTP/1.1 200 OK\r\n` +
-			`content-type: ${type}\r\n` +
-			`content-length: ${body.byteLength}\r\n` +
-			`cache-control: no-cache\r\n` +
-			"connection: close\r\n\r\n",
-	);
-	// One merged write+end (Bun's net compatibility layer drops the second of
-	// two synchronous writes); the socket is released shortly after, so a static
-	// request never holds its per-address slot on a missing client FIN.
-	endSocket(socket, Buffer.concat([header, method === "GET" ? body : Buffer.alloc(0)]));
-}
 
 function rejectHttp(socket: import("node:net").Socket, status: number, message: string): void {
 	const body = `${status} ${message}`;

@@ -224,7 +224,6 @@ describe("TailscaleExposure", () => {
 		expect(exposure.capabilities).toMatchObject({ peerInstall: true, stableUrl: true, publicExposure: false });
 		const urls = await exposure.start({ port: 7654 });
 		expect(urls.joinUrl).toBe("wss://macbook.test-tailnet.ts.net");
-		expect(urls.webUrl).toBe("https://macbook.test-tailnet.ts.net");
 		expect(exposure.status().health).toBe("ready");
 		await exposure.close();
 		expect(exposure.status().health).toBe("stopped");

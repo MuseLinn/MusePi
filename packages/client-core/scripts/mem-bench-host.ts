@@ -27,6 +27,7 @@ import {
 	seal,
 	unpackEnvelope,
 } from "@musepi/collab-proto";
+import { generateWriteToken } from "@musepi/pi-coding-agent/collab/crypto";
 import type { AgentEvent, HostFrame, SessionEntry, SessionState, WireFrame } from "@musepi/pi-wire";
 import { fixtureHeader, fixtureModel, HOST_DISPLAY_NAME } from "./fixture";
 import { startLocalRelay } from "./local-relay";
@@ -42,7 +43,7 @@ const relay = startLocalRelay(PORT);
 const roomId = generateRoomId();
 const rawKey = generateRoomKey();
 const key = await importRoomKey(rawKey);
-const link = formatCollabLink(relay.url, roomId, rawKey);
+const link = formatCollabLink(relay.url, roomId, rawKey, generateWriteToken());
 
 function iso(tsMs: number): string {
 	return new Date(tsMs).toISOString();

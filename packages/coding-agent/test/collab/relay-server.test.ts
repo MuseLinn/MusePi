@@ -528,30 +528,7 @@ describe("relay server rooms", () => {
 		expect(res.status).toBe(426);
 	});
 
-	it("serves peer-client static files and guards path traversal", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "relay-static-"));
-		writeFileSync(join(dir, "index.html"), "<html>collab-ui</html>");
-		writeFileSync(join(dir, "app.js"), "console.log(1)");
-		const handle = await startRelayServer({ port: 0, host: "127.0.0.1", staticDir: dir });
-		servers.push(handle);
-		const base = `http://127.0.0.1:${handle.port}`;
-		const index = await fetch(`${base}/`, { headers: { connection: "close" } });
-		expect(index.status).toBe(200);
-		expect(await index.text()).toContain("collab-ui");
-		expect(index.headers.get("content-type")).toContain("text/html");
-		const js = await fetch(`${base}/app.js`, { headers: { connection: "close" } });
-		expect(js.status).toBe(200);
-		expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
-		const traversal = await fetch(`${base}/..%2Fpackage.json`, { headers: { connection: "close" } });
-		expect(traversal.status).toBe(403);
-		const missing = await fetch(`${base}/r/not-a-room`, { headers: { connection: "close" } });
-		expect(missing.status).toBe(404);
-		// SPA fallback: unknown non-relay routes serve the app shell.
-		const spa = await fetch(`${base}/nope`, { headers: { connection: "close" } });
-		expect(spa.status).toBe(200);
-		expect(await spa.text()).toContain("collab-ui");
-		rmSync(dir, { recursive: true, force: true });
-	});
+
 });
 
 // ── Heartbeat ───────────────────────────────────────────────────────────────
@@ -766,63 +743,7 @@ describe("relay server protections", () => {
 		await host.close();
 	});
 
-	it("serves the static UI without spending the upgrade budget", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "relay-static-budget-"));
-		writeFileSync(join(dir, "index.html"), "<html>collab-ui</html>");
-		writeFileSync(join(dir, "app.js"), "console.log(1)");
-		const server = await startServer({ staticDir: dir, connectRatePerMinutePerIp: 2 });
-		const base = `http://127.0.0.1:${server.port}`;
 
-		// A page load plus a reload is many connections; none of them is an upgrade.
-		for (let i = 0; i < 5; i++) {
-			expect((await fetch(`${base}/`, { headers: { connection: "close" } })).status).toBe(200);
-			expect((await fetch(`${base}/app.js`, { headers: { connection: "close" } })).status).toBe(200);
-		}
-
-		// The upgrade budget is intact: two joins fit, the third is refused.
-		const host = await RawWsClient.connect(server.port, "host");
-		const peer = await RawWsClient.connect(server.port, "peer");
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {
-			...ROOM_HEADERS,
-			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-		});
-		expect(rejected.startsWith("HTTP/1.1 429")).toBe(true);
-
-		await peer.close();
-		await host.close();
-		rmSync(dir, { recursive: true, force: true });
-	});
-
-	it("releases a static socket once the response flushes, even if the client never closes", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "relay-static-stall-"));
-		writeFileSync(join(dir, "index.html"), "<html>collab-ui</html>");
-		// Four sockets fill the global cap; the upgrade only fits if the relay
-		// released them instead of waiting for each client's FIN.
-		const server = await startServer({ staticDir: dir, maxConnections: 4 });
-
-		const stalled: net.Socket[] = [];
-		for (let i = 0; i < 4; i++) {
-			// allowHalfOpen keeps our side open after the relay's FIN, so the relay
-			// never receives the close it would otherwise wait for.
-			const socket = net.connect({ port: server.port, host: "127.0.0.1", allowHalfOpen: true });
-			socket.on("error", () => {});
-			stalled.push(socket);
-			await new Promise<void>(resolve => socket.once("connect", () => resolve()));
-			// Drain the response but never close: the client's FIN is what the
-			// relay must not wait for.
-			socket.resume();
-			socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n\r\n`);
-		}
-
-		// Well past the release linger: only then can the upgrade pass the global
-		// cap with four clients that still refuse to send their FIN.
-		await new Promise(resolve => setTimeout(resolve, 500));
-		const host = await RawWsClient.connect(server.port, "host");
-		expect(host.readyState).toBe("open");
-
-		await host.close();
-		rmSync(dir, { recursive: true, force: true });
-	});
 
 	it("bounds un-upgraded sockets per address", async () => {
 		const server = await startServer({ maxPendingConnectionsPerIp: 2 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ComponentType } from "react";
-import { mountHostExtensions } from "../src/lib/peer-artifacts";
+import { type ArtifactRpc, mountHostExtensions } from "../src/lib/peer-artifacts";
 import type { MusePiCompatHost } from "../src/components/transcript/Transcript";
 
 /**
@@ -66,13 +66,18 @@ afterEach(() => {
 	created.length = 0;
 });
 
+/** A fake RPC answering `extensions.list`; cast because the real type is generic. */
+function fakeRpc(answer: (params: unknown) => { components?: readonly unknown[] }): ArtifactRpc {
+	return (async (_method: string, params?: unknown) => answer(params)) as ArtifactRpc;
+}
+
 describe("peer mounts host extensions", () => {
 	test("an unreachable host leaves the built-in UI alone", async () => {
 		const { host, registered } = fakeHost();
 		const result = await mountHostExtensions(
-			async () => {
+			(async () => {
 				throw new Error("host unreachable");
-			},
+			}) as ArtifactRpc,
 			{ host },
 		);
 		expect(result).toEqual({ mounted: [], failed: [] });
@@ -82,12 +87,12 @@ describe("peer mounts host extensions", () => {
 	test("mounts every published contribution into its slot", async () => {
 		const { host, registered } = fakeHost();
 		const result = await mountHostExtensions(
-			async () => ({
+			fakeRpc(() => ({
 				components: [
 					{ extensionId: "a", slot: "panel.shell", code: "export default function A() {}" },
 					{ extensionId: "b", slot: "main.conversation", code: "export default function B() {}" },
 				],
-			}),
+			})),
 			{ host },
 		);
 		// The dynamic import of a blob URL is not executable in the test runtime, so
@@ -101,10 +106,10 @@ describe("peer mounts host extensions", () => {
 		const { host } = fakeHost();
 		const asked: unknown[] = [];
 		await mountHostExtensions(
-			async (_method, params) => {
+			fakeRpc(params => {
 				asked.push(params);
 				return { components: [{ extensionId: "a", slot: "other.seat", code: "export default 1" }] };
-			},
+			}),
 			{ host, slots: ["main.conversation"] },
 		);
 		// A seat outside the requested set must never be registered: the caller asked
@@ -116,17 +121,17 @@ describe("peer mounts host extensions", () => {
 		const { host } = fakeHost();
 		const seen: unknown[] = [];
 		await mountHostExtensions(
-			async (_method, params) => {
+			fakeRpc(params => {
 				seen.push(params);
 				return { components: [] };
-			},
+			}),
 			{ host, preferUrl: true },
 		);
 		expect(seen[0]).toEqual({ delivery: "url" });
 	});
 
 	test("no host registry means nothing to do", async () => {
-		const result = await mountHostExtensions(async () => ({ components: [] }), {
+		const result = await mountHostExtensions(fakeRpc(() => ({ components: [] })), {
 			host: undefined,
 		});
 		expect(result).toEqual({ mounted: [], failed: [] });

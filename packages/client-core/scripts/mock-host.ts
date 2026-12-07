@@ -21,6 +21,7 @@ import {
 	seal,
 	unpackEnvelope,
 } from "@musepi/collab-proto";
+import { generateWriteToken } from "@musepi/pi-coding-agent/collab/crypto";
 import type { AgentSnapshot, HostFrame, SessionEntry, SessionState, WireFrame, WorkspaceEntry } from "@musepi/pi-wire";
 import {
 	fixtureAgents,
@@ -61,7 +62,7 @@ const relay = startLocalRelay(port);
 const roomId = generateRoomId();
 const rawKey = generateRoomKey();
 const key = await importRoomKey(rawKey);
-const link = formatCollabLink(relay.url, roomId, rawKey);
+const link = formatCollabLink(relay.url, roomId, rawKey, generateWriteToken());
 
 // ── mutable session state ────────────────────────────────────────────────────
 

@@ -129,25 +129,18 @@ describe("LocalShareManager", () => {
 		expect(manager.tunnel).toBeNull();
 	});
 
-	it("reports whether the peer-client dist is available for static serving", () => {
-		const manager = new LocalShareManager();
-		expect(typeof manager.webDistAvailable).toBe("boolean");
-	});
-
-	it("startLan() returns plaintext ws join + https/wss web URLs", async () => {
+	it("startLan() returns the plaintext join URL and the secure join endpoint", async () => {
 		const ip = findLanIpv4();
 		if (!ip) return; // headless hosts without a routable NIC skip this
 		const manager = new LocalShareManager({ port: 0 });
 		const urls = await manager.startLan();
 		expect(urls.joinUrl).toBe(`ws://${ip}:${manager.relay?.port}`);
-		expect(urls.webUrl).toBe(`https://${ip}:${manager.tlsRelay?.port}`);
 		expect(urls.webJoinUrl).toBe(`wss://${ip}:${manager.tlsRelay?.port}`);
 		// Every listed extra NIC gets its own reachable URL set (Tailscale etc.).
 		expect(Array.isArray(urls.alt)).toBe(true);
 		for (const a of urls.alt ?? []) {
 			expect(a.joinUrl).toMatch(/^ws:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
-			expect(a.webUrl).toMatch(/^https:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
-			expect(a.webJoinUrl).toMatch(/^wss:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
+				expect(a.webJoinUrl).toMatch(/^wss:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
 		}
 		await manager.stop();
 		expect(manager.relay).toBeNull();
@@ -178,7 +171,7 @@ class StubExposure extends BaseExposure {
 
 	async start(_options: ExposureStartOptions): Promise<ExposureStartResult> {
 		this.setStatus({ id: this.id, health: "ready", url: "https://stub.example" });
-		return { joinUrl: "wss://stub.example", webUrl: "https://stub.example", webJoinUrl: "wss://stub.example" };
+		return { joinUrl: "wss://stub.example", webJoinUrl: "wss://stub.example" };
 	}
 
 	/** Test hook: a transport losing its edge. */
