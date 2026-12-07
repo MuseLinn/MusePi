@@ -21,7 +21,7 @@ import { Icon } from "@musepi/client-ui-primitives";
  */
 
 /** `tools.approvalMode` (settings-schema enum). */
-type ApprovalMode = "always-ask" | "write" | "yolo";
+type ApprovalMode = "always-ask" | "write" | "review" | "yolo";
 
 const MODES: readonly {
 	value: ApprovalMode;
@@ -42,6 +42,12 @@ const MODES: readonly {
 		hint: "general.approvalModeWriteHint",
 	},
 	{
+		value: "review",
+		short: "general.approvalShortReview",
+		label: "general.approvalModeReview",
+		hint: "general.approvalModeReviewHint",
+	},
+	{
 		value: "yolo",
 		short: "general.approvalShortYolo",
 		label: "general.approvalModeYolo",
@@ -50,7 +56,7 @@ const MODES: readonly {
 ];
 
 function isApprovalMode(v: unknown): v is ApprovalMode {
-	return v === "always-ask" || v === "write" || v === "yolo";
+	return v === "always-ask" || v === "write" || v === "review" || v === "yolo";
 }
 
 export function ApprovalModeButton({ rpc }: { rpc: RpcClient | null }): ReactNode {
