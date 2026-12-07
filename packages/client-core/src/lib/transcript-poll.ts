@@ -1,7 +1,7 @@
 /**
  * Pure polling decision for the AgentDrawer's incremental transcript reads.
  *
- * Mirrors the TUI guest's contract (agent-transcript-viewer): a `null` reply
+ * Mirrors the TUI peer's contract (agent-transcript-viewer): a `null` reply
  * (timeout / session end) is transient and retryable from the same cursor; a
  * frame-level host `error` is terminal — the host replies with an unchanged
  * cursor, so retrying would loop hot without ever surfacing the failure.

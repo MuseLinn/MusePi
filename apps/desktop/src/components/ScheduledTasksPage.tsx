@@ -386,8 +386,8 @@ export function ScheduledTasksPage({
 		if (!rpc) return;
 		const task = deleteTarget ?? tasks.find(t => t.id === id);
 		// Archive is GUI-side: archived sessions live in the shared
-		// session-archive store (guest-client), so the sidebar and the
-		// guest/mobile shell see the same archive as this cleanup does.
+		// session-archive store (peer-client), so the sidebar and the
+		// peer/mobile shell see the same archive as this cleanup does.
 		if (cleanup === "archive" && task) {
 			const ids = taskSessionIds(task);
 			for (const sid of ids) {

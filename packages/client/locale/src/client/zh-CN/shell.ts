@@ -29,7 +29,7 @@ export const shell = {
 	"shell.quit": "退出",
 	"shell.newLink": "连接其他电脑",
 	"shell.roleHost": "电脑端",
-	"shell.roleGuest": "访客",
+	"shell.rolePeer": "访客",
 	"shell.sessionWorking": "运行中",
 	"shell.sessionPaused": "已暂停",
 	/** The workspace directory's active filter hides every session. */

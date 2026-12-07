@@ -753,7 +753,7 @@
       // ============================================================
       //
       // Tool calls render through the bundled <omp-tool-view> web component
-      // (tool-views.generated.js — the same React renderers guest-client uses).
+      // (tool-views.generated.js — the same React renderers peer-client uses).
       // Payloads are handed over via a global store keyed by data-key, which
       // survives innerHTML serialization and cloneNode round trips.
 

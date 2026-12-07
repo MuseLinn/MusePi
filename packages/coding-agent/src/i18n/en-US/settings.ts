@@ -1637,8 +1637,8 @@ export const settings: TranslationMap = {
 	"Quick tunnel with no account, or a named tunnel when a hostname and token are configured":
 		"Quick tunnel with no account, or a named tunnel when a hostname and token are configured",
 	"Public URL; free tier needs a one-time authtoken": "Public URL; free tier needs a one-time authtoken",
-	"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale":
-		"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale",
+	"HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale":
+		"HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale",
 	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel":
 		"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel",
 	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":

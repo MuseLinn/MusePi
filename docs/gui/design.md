@@ -57,7 +57,7 @@ English | [中文](design.zh-CN.md)
 - **Workspace headers**: task center, boards, issues and capability center use `WorkspacePageHeader` for one leading back action, `h1`, optional description/meta/actions and an optional tab row. Pages do not reimplement title geometry or add a second trailing back action.
 - **Empty state**: the welcome page is the HeroComposer with brand, greeting and hints; typing creates a session. Settings → General can replace the greeting; blank input restores the time-aware greeting. Brand, workspace, mode and suggestion seats keep built-in fallbacks so a plugin that takes one seat replaces that control instead of duplicating it. Welcome and session composers share the pointer-follow glow, which is decorative and disappears under reduced motion.
 - **Message stream**: user messages are right-aligned rounded bubbles; assistant messages are full-width without bubbles. The desktop transcript passes empty role gutters so rows own the full width; those gutters remain for side sessions and rows carrying a sender badge.
-- **Composer and document surfaces**: `conversation.input.left` chips share the above-input status row with connectors, and queue chips use the same leading alignment. Visual Markdown uses compact horizontal margins and a 36px toolbar. The managed browser uses real URLs for visibility, waits for renderer readiness before creating guests, and completes close on target detach. HTML previews resolve relative resources against the current file without weakening the sandbox.
+- **Composer and document surfaces**: `conversation.input.left` chips share the above-input status row with connectors, and queue chips use the same leading alignment. Visual Markdown uses compact horizontal margins and a 36px toolbar. The managed browser uses real URLs for visibility, waits for renderer readiness before creating peers, and completes close on target detach. HTML previews resolve relative resources against the current file without weakening the sandbox.
 - **Feature surfaces**: the connection manager, marketplace, plugin/extensions control center, issue/PR workspace, task calendar, session map and trajectory keep their own contracts in `docs/gui/implementation.md`, `docs/gui/settings.md` and the owning component tests. This file only fixes the shared layout, material and interaction rules they must follow.
 
 ## Design tokens and theme
@@ -156,7 +156,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 
 ## Copy and sound effects
 
-- **i18n**: copy keys double as English fallbacks; zh translations split by domain under `guest-client/src/i18n/zh-CN/<domain>.ts` (en side `en-US/` compile-level parity, see the §i18n contract and `docs/i18n.md`); `t()` called at render points (module-level consts don't follow locale switches). Number/time formatting explicitly passes locale; relying on browser defaults is forbidden.
+- **i18n**: copy keys double as English fallbacks; zh translations split by domain under `peer-client/src/i18n/zh-CN/<domain>.ts` (en side `en-US/` compile-level parity, see the §i18n contract and `docs/i18n.md`); `t()` called at render points (module-level consts don't follow locale switches). Number/time formatting explicitly passes locale; relying on browser defaults is forbidden.
 - **Sound effects (event-driven overhaul 2026-08-07)**: cuelume (Web Audio synthesis, 14 recipes); routed uniformly through `apps/desktop/src/lib/sfx.ts`:
   - **Per-event configuration** (opencode per-category sounds parity): 10 events (`SFX_EVENTS`) — send message / first message / message completed (agent_end, sounds only when stopReason is neither aborted nor error) / approval request / approval granted / approval denied / session switched / turn stopped / tool result / error; each event can swap voices (`soundFor`/`setSoundFor`, persisted `musepi-gui-sfx:<event>`, invalid values fall back to `DEFAULT_SFX`).
   - **Call sites use `sfxFor(event)`** (app/Composer/HeroComposer/ApprovalCard/session-store); direct `sfx(name)` remains for one-offs/previews; the master switch `musepi-gui-sound` gates everything.
@@ -167,7 +167,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 ## Animation and library choices
 
 - **Principle: CSS first + hand-rolled hooks**. The entire existing motion system is handwritten CSS/JS (Reveal/HeightMorph/useCollapse, BorderBeam, DotMatrixMark, ThinkingOrbs, the KITT sweep, two-phase float layers, companion frame animation) — desktop GUI motion needs are "refined, restrained UI feedback"; CSS transition/keyframes suffice at zero runtime cost and natively respect `prefers-reduced-motion` (the `gui-motion-off` preference).
-- **Third-party in use**: `cuelume` (sound), `lucide-react`/`lucide` (icons), `morphicons` (composer send/stop icon morph), `beautiful-mermaid` (guest-client Mermaid rendering), `@xterm/xterm` (terminal), `EmbedPDF` (PDF). **motion (formerly Framer Motion) was a dependency with zero references — removed** (2026-08-07).
+- **Third-party in use**: `cuelume` (sound), `lucide-react`/`lucide` (icons), `morphicons` (composer send/stop icon morph), `beautiful-mermaid` (peer-client Mermaid rendering), `@xterm/xterm` (terminal), `EmbedPDF` (PDF). **motion (formerly Framer Motion) was a dependency with zero references — removed** (2026-08-07).
 - **GSAP evaluation (not adopted)**: GSAP 3 (now entirely free, all plugins included) is the industry standard for imperative timelines/ScrollTrigger/SplitText/MotionPath — but its strengths (marketing-page scroll scenes, per-character text effects, complex multi-step orchestration) aren't on the desktop GUI core path; adopting it would establish a new animation paradigm (timelines/interpolation) running parallel to the existing CSS track. **Kept as a candidate**: re-evaluate if we later do welcome-page brand-text per-character animation (SplitText-class) or complex transition orchestration.
 - **Icon transitions = morphicons, hand-drawn crossfades forbidden (lesson 2026-08-14)**: any "icon A → icon B" transition (theme/accent full-screen masks, button state swaps, status cards) uses **`morphicons`** exclusively (`morphicons/react`'s `MorphIcon`, or in pure-DOM contexts `morphicons/element`'s `<morph-icon>` + `set()`/`morphTo(target, "snappy")`) — **shape morphing via Procrustes optimal rotation + polar interpolation + spring physics**. **Forbidden**: stacking two SVGs and faking a morph with opacity/rotate crossfade (misused on the 2026-08-14 theme mask; the user explicitly demanded the morphicons look; Composer/Transcript/onboarding steps are already all morphicons — the mask must match).
 - **Store change notifications must emit inside the swap callback (lesson 2026-08-14)**: `setThemePreference`/`setAccentPreference` execute the switch delayed (340ms) via `withColorTransition` — **`emit()`/`emitAccent()` must live inside `withColorTransition(fn)`'s `fn`** (after preference/accent have been updated), not after the call: emitting synchronously outside broadcasts the **old value**, so `useSyncExternalStore` subscribers (settings segmented/palette buttons) read the old preference — button state **lags one click** (you clicked light, the theme switched, the button still says "follow system"; the next click displays the previous choice).
@@ -268,17 +268,17 @@ where they are described; the original record is
 
 ## Turn rendering semantics
 
-**架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 guest-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/guest-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
+**架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 peer-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/peer-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
 
 本章节只登记 desktop 侧的三处接线与等价物映射：
 
 1. **model prop 接线（已落地）**：`<Transcript model={snap.state.model ? provider/id : undefined}>`（`ChatView.tsx`），与 DetailsPanel 同一 compound key 约定；render-units 语义取 turn 内最后一个 model_change，轮内切换仍显示实际产出回复的模型。缺省（无 snap）时 header 不显示模型段。
-2. **审批等待反馈——等价物映射，不照搬**：guest-client 用 ApprovalCard 底部 accent 进度线；desktop 的 ApprovalCard 已有 pulse border beam（`BorderBeam`）+ 提示音，且 ChatView 有 "paused for you" wave 语义（审批 pin waiting）。设计裁决：**desktop 保持 beam/wave 现状**，进度线不跨面照搬——两个面各自已有"卡片承担进度反馈"的实现，语义同构即可，视觉允许面差。
-3. **loading 收敛**：desktop Composer 无 guest 式聊天 loading pill，工作态指示走 `snap.working` 既有链路；M1.2 的抑制矩阵（审批/ask/compact 期间抑制聊天 loading）在 desktop 无对应物可抑制，记为无需移植，仅保留语义对照。
+2. **审批等待反馈——等价物映射，不照搬**：peer-client 用 ApprovalCard 底部 accent 进度线；desktop 的 ApprovalCard 已有 pulse border beam（`BorderBeam`）+ 提示音，且 ChatView 有 "paused for you" wave 语义（审批 pin waiting）。设计裁决：**desktop 保持 beam/wave 现状**，进度线不跨面照搬——两个面各自已有"卡片承担进度反馈"的实现，语义同构即可，视觉允许面差。
+3. **loading 收敛**：desktop Composer 无 peer 式聊天 loading pill，工作态指示走 `snap.working` 既有链路；M1.2 的抑制矩阵（审批/ask/compact 期间抑制聊天 loading）在 desktop 无对应物可抑制，记为无需移植，仅保留语义对照。
 
-**M1.3 滚动锚定**：将落在共享 `Transcript` 组件内（现有 followKey/lockRef 机制上补 timelineScrollAnchor 语义），一处落地 guest + desktop 两面同时生效，不设 desktop 单独验收。
+**M1.3 滚动锚定**：将落在共享 `Transcript` 组件内（现有 followKey/lockRef 机制上补 timelineScrollAnchor 语义），一处落地 peer + desktop 两面同时生效，不设 desktop 单独验收。
 
-**液态玻璃统一（roadmap M1.10 前置说明）**：turn header/折叠段 CSS（`.tr-turn-head`/`.tr-seg` 系列）已在 guest-client transcript.css 内以液态玻璃 token（`--glass-*`）实现，desktop 随包继承同一套样式；M1.10 的全产品统一设计稿将以 guest-client tokens.css 暗色段 + desktop gui.css 液态玻璃段为双基准做映射，不动本章节组件语义。
+**液态玻璃统一（roadmap M1.10 前置说明）**：turn header/折叠段 CSS（`.tr-turn-head`/`.tr-seg` 系列）已在 peer-client transcript.css 内以液态玻璃 token（`--glass-*`）实现，desktop 随包继承同一套样式；M1.10 的全产品统一设计稿将以 peer-client tokens.css 暗色段 + desktop gui.css 液态玻璃段为双基准做映射，不动本章节组件语义。
 
 **验收**：desktop-app `tsgo --noEmit` + biome 全绿（已达成）；人工走查：折叠态/展开态/审批等待三视图（desktop 真机 daemon 会话）。
 
@@ -335,7 +335,7 @@ turn
 
 **层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator preview、回到底部钮、lightbox：强底+缘+rim+泽+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
 
-**活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（guest）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
+**活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
 
 ### 动效语言
 
@@ -358,7 +358,7 @@ turn
 
 ### 批次计划（随里程碑推进）
 
-A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部按钮（L2 规格，已落地）。B（guest/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
+A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部按钮（L2 规格，已落地）。B（peer/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
 
 **验收**：映射表与层级表即本章（已合入）；逐面板收敛 biome+tsgo 全绿、无"表外" token、motion-off 无中间帧；Windows blur 缺席下与 macOS 并排截图对比可读性；动效抽查（无黑场、entrance 全走 `--spring-liquid`、时长落阶梯）。
 
@@ -434,7 +434,7 @@ toolchain traps they exposed live in `implementation.md` §45.
 - **Content**: optional title, message, independently wrapping details, and an optional accent action button. L2 strong glass fill with complete top/bottom rim,
   sheen and glass shadow; 200ms enter (`translateY(8px)` → 0).
 - **Replacement and capacity**: the same `dedupeKey` replaces earlier content; without one, the message is the key. At most three notices remain visible, evicting transient notices before persistent errors. A recovered source can dismiss only its own notices. These rules live in the store, not the view.
-- **One shared store (2026-11-08)**: the store lives in `client-core` (`lib/action-toast.ts`) and the desktop module re-exports it, so the desktop corner and the guest bottom strip share one list, one TTL table and one capacity. Session-level daemon events (`notice`, auto retry, auto compaction) map into it through `session-notice.ts` instead of being dropped. See `notifications.md`.
+- **One shared store (2026-11-08)**: the store lives in `client-core` (`lib/action-toast.ts`) and the desktop module re-exports it, so the desktop corner and the peer bottom strip share one list, one TTL table and one capacity. Session-level daemon events (`notice`, auto retry, auto compaction) map into it through `session-notice.ts` instead of being dropped. See `notifications.md`.
 - **Stack interaction (2026-11-08)**: two or more toasts stay a full-height column — a row never collapses to a sliver, because clipping a sibling hides a message the user has not read. One card is capped at a third of the window and a longer message scrolls inside it (see `notifications.md` §4). User-initiated dismissals keep the row mounted for a 180 ms exit, a self-closing toast draws a countdown ring around its close affordance that freezes while the stack is paused, and an optional cancel button runs before dismissal. Reduced motion disables the transitions and hides the ring.
 - **Every archive offers undo**, including the header action that archives _and immediately leaves the session_ — the least recoverable-feeling path in the app. No confirm dialog: the archive is a localStorage list edit (`client-core/session-archive.ts`), so the reverse is synchronous and free.
 
@@ -456,7 +456,7 @@ toolchain traps they exposed live in `implementation.md` §45.
   inventory (audited, not assumed):
   - Terminal dock: mounts on first open, never unmounts (`ChatView` — folding is
     height 0, ptys + scrollback survive session switches).
-  - Browser: the `<webview>` guest lives in the always-mounted `ManagedBrowserHost`;
+  - Browser: the `<webview>` peer lives in the always-mounted `ManagedBrowserHost`;
     the pane is only a slot rect, so navigation/session survive panel close.
   - Chat column + sidebar across settings: `display:none` keepers, state restored
     on return (see §1 settings-shell entry).
@@ -619,7 +619,7 @@ Non-goals (deliberate): no list virtualization (memoized rows + memoized pipelin
 
 One annotation surface serves every visual host — the managed browser's live page and any HTML widget card — with the same three tools (element pick, region box, free draw) plus numbered comment pins. Picking an element in the browser used to be a separate one-shot "element picker" mode; it is gone, absorbed into the same overlay.
 
-- **Kernel in client-core** (`packages/client-core/src/annotation/`): an injected script builds the overlay DOM inside the guest document (all classes prefixed `musepi-ann-`). The prompt text is always English regardless of UI locale. The payload contract (`contract.ts`) validates every field on arrival — a half-valid payload is dropped and the overlay torn down rather than half-applied.
+- **Kernel in client-core** (`packages/client-core/src/annotation/`): an injected script builds the overlay DOM inside the peer document (all classes prefixed `musepi-ann-`). The prompt text is always English regardless of UI locale. The payload contract (`contract.ts`) validates every field on arrival — a half-valid payload is dropped and the overlay torn down rather than half-applied.
 - **Screenshot compositing in client-core** (`screenshot.ts`, pure canvas): the base capture is drawn first, then each shape re-stroked at the payload's own coordinates so annotations survive compression; output capped at 1600px on the long edge. The host only supplies the base raster — the browser via a new `managed-browser:capturePage` IPC, widget cards via `ToolRenderHost.rasterizeCard` (implemented in `ChatView`, background color read from computed style, pixelRatio 2).
 - **Element hover morph**: the hover box transitions transform/width/height over 110ms with the shared ease-out curve when the pointer moves between elements; marquee and selected outlines stay instant. Reduced-motion users get a direct jump. This keeps target changes readable without delaying hit-testing.
 - **Attachment channel**: a completed annotation dispatches `musepi-gui-attach-annotation` on its host window. `Composer` and `HeroComposer` listen, append the comment text to the draft and register the PNG through `addFiles` — the listener effect lives after `addFiles` is defined (a forward reference dies as a TDZ error), and both register through refs so the DOM listener is not torn down on every render.
@@ -639,8 +639,8 @@ Structured quote contexts, session subtree collapse, session read state, and rol
 
 - A non-image attachment travels as a reference line, `[Attachment] blob://<hash> (name)`, which is how the model addresses the bytes. The transcript strips those lines **for display only** — stored text and the prompt stay byte-identical — and renders a row of file cards instead: extension badge, name, size from `attachment.stat`, preview, copy reference. `[Attachment:name]` (a mention with no address) has no card and stays inline.
 - Preview pages through `attachment.get` in 8 MiB slices. Content whose first bytes contain NUL, or that fails UTF-8 decoding, is reported as binary rather than decoded; a host-provided `save` turns that state into a save action.
-- The capability is optional (`ToolRenderHost.attachment`: stat/read/save). Without it the cards still render and the preview action is absent, so guests and HTML exports never crash.
-- The phone and browser guest composer attaches files over the same RPC: `attachment.put` up to 8 MiB, `attachment.begin/chunk/commit` in 3 MiB slots above that. A remote client cannot use `attachment.putFile` — the path lives on the device, not on the daemon host.
+- The capability is optional (`ToolRenderHost.attachment`: stat/read/save). Without it the cards still render and the preview action is absent, so peers and HTML exports never crash.
+- The phone and browser peer composer attaches files over the same RPC: `attachment.put` up to 8 MiB, `attachment.begin/chunk/commit` in 3 MiB slots above that. A remote client cannot use `attachment.putFile` — the path lives on the device, not on the daemon host.
 
 ## Browser agent control
 
@@ -697,7 +697,7 @@ The floating composer's reservation only protects the last row if the reserved b
 
 ## Remote host management
 
-The guest/mobile header uses `HostManager` for saved-computer switching, renaming, removal, and adding another computer. The manager is a liquid-glass dialog on wide screens and a bottom glass Sheet on phones, capped at `min(76dvh, 680px)` with internal scrolling; it participates in the shared focus, Escape, and Android-back layers. Removing the active computer or choosing Add computer returns to the connect screen. Rows show only the computer label, connection address, and known path type—never the room key or write token. On phones, the session title stays on one ellipsized line and the header retains Panels, Computer, Agents, and Leave as a lightweight glass action group; appearance controls remain available on the connect screen. The connect screen is an open remote-workspace page rather than a technical form card: brand and a task-oriented heading lead into saved computers, a primary Scan desktop QR action, and collapsed pair-code/link alternatives. Theme, accent, and language controls share one row. The dot matrix and accent wash remain behind the content at decorative contrast. The desktop share dialog is named `RemoteAccessDialog`; its current RPC vocabulary is `remote-access.*`, while legacy `collab.*` RPCs and links remain compatible.
+The peer/mobile header uses `HostManager` for saved-computer switching, renaming, removal, and adding another computer. The manager is a liquid-glass dialog on wide screens and a bottom glass Sheet on phones, capped at `min(76dvh, 680px)` with internal scrolling; it participates in the shared focus, Escape, and Android-back layers. Removing the active computer or choosing Add computer returns to the connect screen. Rows show only the computer label, connection address, and known path type—never the room key or write token. On phones, the session title stays on one ellipsized line and the header retains Panels, Computer, Agents, and Leave as a lightweight glass action group; appearance controls remain available on the connect screen. The connect screen is an open remote-workspace page rather than a technical form card: brand and a task-oriented heading lead into saved computers, a primary Scan desktop QR action, and collapsed pair-code/link alternatives. Theme, accent, and language controls share one row. The dot matrix and accent wash remain behind the content at decorative contrast. The desktop share dialog is named `RemoteAccessDialog`; its current RPC vocabulary is `remote-access.*`, while legacy `collab.*` RPCs and links remain compatible.
 
 The native and remote-browser shells share three width classes: compact below 600px (also short landscape below 480px high and 1024px wide), medium from 600–839px, and wide from 840px. Compact uses a two-stage Composer: resting shows only attachment, text, and voice/send; focus, attachments, model sheets, voice activity, or multiline text reveal the complete model, thinking, and editing controls without unmounting the textarea. Sheets use the same glass, radius, and spring language as the desktop client. Agents are an overlay below 840px and may become persistent only in wide layout; the first subagent never opens an overlay over compact or medium transcripts. Remote desktop web retains its Workspace directory and wide multi-column behavior.
 
@@ -732,7 +732,7 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 
 ### Color pipeline verdicts (chroma.js PoC, spec board「色彩管线 · chroma.js 评估」)
 
-- **chroma-js (guest-client)** owns: custom-accent derivation (`theme.ts deriveCustomAccent` — OKLCH hover ±0.07 away from resting, chroma-drop gamut clamp, contrast-picked foreground) and future contrast gating in ColorPicker (chroma.contrast, WCAG). Cold path: runs only when the accent preference changes (~19KB gzip, called once, not per frame).
+- **chroma-js (peer-client)** owns: custom-accent derivation (`theme.ts deriveCustomAccent` — OKLCH hover ±0.07 away from resting, chroma-drop gamut clamp, contrast-picked foreground) and future contrast gating in ColorPicker (chroma.contrast, WCAG). Cold path: runs only when the accent preference changes (~19KB gzip, called once, not per frame).
 - **CSS `color-mix(in oklab, …)` owns**: all per-frame runtime mixing — it is native and free; 60+ usages already. Never reach for a JS library there.
 - **tokens.css hand-tuned oklch values own**: the static truth (presets, surfaces, chart colors). Do not generate them with a script — the values ARE the design decisions.
 - **Regression lock**: `packages/client-core/test/derive-custom-accent.test.ts` — accent-fg ≥ 4.5:1 for 8 accents × both schemes; the previous sRGB derivation scored 2.2:1 on the brand gold itself.

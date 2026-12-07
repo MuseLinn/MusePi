@@ -2,7 +2,7 @@
 
 
 [English](collab.md) | [中文](collab.zh-CN.md)
-`/collab` shares your running session with other musepi instances in real time. Guests render the **same session natively in their own TUI** — streaming assistant text, tool-call cards, footer state (cwd, model, context %, cost), ctrl+o expansion, `/dump` — no terminal mirroring. Guests can prompt and interrupt the agent; the host machine runs the agent and all tools.
+`/collab` shares your running session with other musepi instances in real time. Peers render the **same session natively in their own TUI** — streaming assistant text, tool-call cards, footer state (cwd, model, context %, cost), ctrl+o expansion, `/dump` — no terminal mirroring. Peers can prompt and interrupt the agent; the host machine runs the agent and all tools.
 
 ## Quick start
 
@@ -20,7 +20,7 @@ Collab session started!
  • or any web browser: <your-relay>/r/<roomId>#<secret>
 ```
 
-The browser line is click-to-join (an OSC 8 hyperlink to the full `https://` deep link): the relay serves the web guest client at `/`, and the room id + key ride in the URL fragment. From another musepi (any directory, any machine), either form works:
+The browser line is click-to-join (an OSC 8 hyperlink to the full `https://` deep link): the relay serves the web peer client at `/`, and the room id + key ride in the URL fragment. From another musepi (any directory, any machine), either form works:
 
 Running `/collab` or `/collab view` starts or displays the active hosting session, rendering both the terminal/browser join links and their corresponding QR codes.
 
@@ -28,7 +28,7 @@ Running `/collab` or `/collab view` starts or displays the active hosting sessio
 /join <your-relay>/r/<roomId>#<secret>
 ```
 
-The guest's previous session is restored on `/leave` (or when the host stops).
+The peer's previous session is restored on `/leave` (or when the host stops).
 
 ### Commands
 
@@ -42,14 +42,14 @@ The guest's previous session is restored on `/leave` (or when the host stops).
 | `/collab lan` | Share over the local network (self-hosted relay, no public endpoint) |
 | `/collab tunnel [cloudflared\|ngrok\|tailscale]` | Share through a public tunnel (defaults to `collab.exposure`) |
 | `/pair` | Start a LAN share and show a 6-digit code for the mobile app |
-| `/join <link>` | Join a shared session as a guest |
-| `/leave` | Leave (guest) or stop sharing (host) |
+| `/join <link>` | Join a shared session as a peer |
+| `/leave` | Leave (peer) or stop sharing (host) |
 
 ## Choosing a relay
 
-`/collab` uses the production relay by default. When the agent must stay on your machine, a share can run a local relay instead, and only the path guests reach it through changes — the encrypted room protocol is identical in every mode.
+`/collab` uses the production relay by default. When the agent must stay on your machine, a share can run a local relay instead, and only the path peers reach it through changes — the encrypted room protocol is identical in every mode.
 
-| Mode | Command | Guests reach it from | Needs |
+| Mode | Command | Peers reach it from | Needs |
 |---|---|---|---|
 | LAN | `/collab lan` or `/pair` | the same network | nothing |
 | Cloudflare Tunnel | `/collab tunnel cloudflared` | anywhere with the link | `cloudflared` binary |
@@ -86,19 +86,19 @@ Two more words carry weight here, and neither is a room. A **share key** (`分�
 
 Every tunnel watches its child process and probes the public host every 30 seconds. A tunnel that dies is revoked immediately: the URL is cleared, health becomes `degraded` with the reason and a next step, and the relay behind it is closed. Share state is authoritative — `remote-access.status` returns `mode`, `sessionId`, `exposure`, and `health`, and reports `hosting: false` once the host ends, the session switches, or the exposure fails, so a share panel never keeps a dead link. The reason survives that clearing: while `hosting` is `false`, the same reply carries `lastEnd {exposure, health, at, reason, detail, hint}` (cleared by the next `collab.start`), which is where a failed tunnel's `detail` and next-step `hint` reach the UI. A reply also carries `warning` when a configuration value makes part of the share unusable — for example an unusable `collab.webUrl`, whose origin the relay rejects with `403`. The same warning comes back while the share runs, when an identical share is reused, and after it stops; starting a share recomputes it.
 
-`collab.shareTtlMinutes` (default `0`, no limit) stops a share automatically after the configured number of minutes. A time-limited share reports its deadline as `expiresAt` (epoch ms) in both `remote-access.start` and `remote-access.status`, so the panel can count down to the stop instead of letting guests discover it; the field is absent when no limit is configured and disappears once the share ends.
+`collab.shareTtlMinutes` (default `0`, no limit) stops a share automatically after the configured number of minutes. A time-limited share reports its deadline as `expiresAt` (epoch ms) in both `remote-access.start` and `remote-access.status`, so the panel can count down to the stop instead of letting peers discover it; the field is absent when no limit is configured and disappears once the share ends.
 
 ### Privacy boundary
 
 - **LAN** — traffic stays on your network; the browser link is `https` with a self-signed certificate, and the tailnet link (when shown) is encrypted by Tailscale.
 - **Public tunnels** — Cloudflare or ngrok terminates TLS at its edge and can see connection metadata, never room content, which is sealed end to end. The public URL alone is not a secret: the fragment carries the share key, and anyone with the full link can steer the session.
-- **Tailscale** — the relay is reachable only inside your tailnet; guests need Tailscale installed and signed in to the same tailnet.
+- **Tailscale** — the relay is reachable only inside your tailnet; peers need Tailscale installed and signed in to the same tailnet.
 
 ### Running a relay yourself
 
 This build ships no relay, so a share that has to cross networks needs one you operate. Two shapes work today:
 
-- **A public wss:// relay on your own domain.** Run the relay server the share already uses (`collab/relay-server.ts`, also reachable as a plugin — `LocalShareManager` starts exactly this server for LAN shares) behind a TLS terminator such as Caddy or nginx, then set `collab.relayUrl` to that origin. Guests join from anywhere; nothing on your machine accepts inbound connections from the internet beyond that terminator.
+- **A public wss:// relay on your own domain.** Run the relay server the share already uses (`collab/relay-server.ts`, also reachable as a plugin — `LocalShareManager` starts exactly this server for LAN shares) behind a TLS terminator such as Caddy or nginx, then set `collab.relayUrl` to that origin. Peers join from anywhere; nothing on your machine accepts inbound connections from the internet beyond that terminator.
 - **A relay inside a network both sides already share** — the LAN, or a tailnet. Set `collab.relayUrl` to its address, or use the LAN/Tailscale exposure modes, which start the relay on demand.
 
 `scripts/local-relay.ts` in `packages/client-core` is an offline stand-in that speaks the same contract, which is the quickest way to confirm a configuration before putting it behind TLS.
@@ -113,7 +113,7 @@ import { BaseExposure, exposureRegistry } from "@musepi/pi-coding-agent/collab/e
 exposureRegistry.register("my-relay", () => new MyRelayExposure());
 ```
 
-An exposure declares `id`, `label`, `capabilities` (`guestInstall`, `publicExposure`, `stableUrl`, `thirdParty`), `probe()`, `start({ port })`, `close()`, and reports health through `onChange` with `unavailable | starting | ready | degraded | stopped`. `LocalShareManager` resolves it by id (`startExposure("my-relay")`), the daemon lists it in `collab.exposures`, and a degraded exposure revokes the relay automatically. The protocol needs no change: a transport only has to provide an origin guests can reach.
+An exposure declares `id`, `label`, `capabilities` (`peerInstall`, `publicExposure`, `stableUrl`, `thirdParty`), `probe()`, `start({ port })`, `close()`, and reports health through `onChange` with `unavailable | starting | ready | degraded | stopped`. `LocalShareManager` resolves it by id (`startExposure("my-relay")`), the daemon lists it in `collab.exposures`, and a degraded exposure revokes the relay automatically. The protocol needs no change: a transport only has to provide an origin peers can reach.
 
 ### When not to use a public tunnel
 
@@ -160,31 +160,31 @@ Every session payload (entries, events, state, prompts) is sealed with AES-256-G
 
 - room ids and connection counts,
 - opaque ciphertext frames and their sizes,
-- a 4-byte routing prefix (which guest a frame targets).
+- a 4-byte routing prefix (which peer a frame targets).
 
 Possession of the link is the trust boundary: a full link reads and steers the session, a view-only link reads it. Share both like secrets.
 
-## Guest permission model
+## Peer permission model
 
 Two trust levels, enforced by the link itself — the host verifies the 16-byte write token at join and rejects writes from peers without it (they appear as read-only in the participants list, and the join notice says so).
 
-Guests with a full link can:
+Peers with a full link can:
 
 - read the entire session (including the back-transcript at join time),
 - prompt the agent (rendered with their name badge on every participant's transcript; the LLM sees the prompt text verbatim — names are display-only),
 - interrupt the agent (Esc),
 - use [Agent Hub](./agent-hub.html) against the host's subagents: live table and progress, chat (steers the host's subagent), kill, revive, and transcript viewing (fetched from the host on demand).
-- answer host interactive `select` and `editor` requests. The host broadcasts each pending request only to writable guests; the first submitted or cancelled response settles it and dismisses the other presentations.
+- answer host interactive `select` and `editor` requests. The host broadcasts each pending request only to writable peers; the first submitted or cancelled response settles it and dismisses the other presentations.
 
-Guests with a view-only link can read everything live — back-transcript, streaming text, tool cards, subagent transcripts — but the host rejects prompting, interrupting, and agent control from them.
+Peers with a view-only link can read everything live — back-transcript, streaming text, tool cards, subagent transcripts — but the host rejects prompting, interrupting, and agent control from them.
 
-Everything that mutates the host session or machine is host-only: `/model`, `/compact`, `/resume`, `/branch`, bash (`!`), python (`$`), skills, etc. Guests keep a small local allowlist (`/dump`, `/export`, `/copy`, `/help`, `/hotkeys`, `/theme`, `/settings`, `/leave`, `/collab`, `/exit`, `/quit`).
+Everything that mutates the host session or machine is host-only: `/model`, `/compact`, `/resume`, `/branch`, bash (`!`), python (`$`), skills, etc. Peers keep a small local allowlist (`/dump`, `/export`, `/copy`, `/help`, `/hotkeys`, `/theme`, `/settings`, `/leave`, `/collab`, `/exit`, `/quit`).
 
-Known v1 limit for guests: a turn already streaming when you join becomes visible from its next message boundary.
+Known v1 limit for peers: a turn already streaming when you join becomes visible from its next message boundary.
 
 ## Web client
 
-`packages/client-core` is a standalone browser client for the same links — no musepi install needed on the guest side. The relay serves it at `/`, which is what makes the `/collab` deep link click-to-join: `https://<relay>/#<link>` loads the client and auto-connects from the fragment. It renders the live transcript (streaming text, thinking, tool cards), a subagent panel with on-demand transcripts, and a composer with the same guest powers (prompt, interrupt, hub actions). Run `bun run dev` in the package for a local instance, `bun run mock-host` for an offline scripted host to develop against, and `bun run build` to emit a static `dist/` deployable anywhere (HTTPS required for WebCrypto). The client never talks to anything but the relay, and the key stays in the URL fragment.
+`packages/client-core` is a standalone browser client for the same links — no musepi install needed on the peer side. The relay serves it at `/`, which is what makes the `/collab` deep link click-to-join: `https://<relay>/#<link>` loads the client and auto-connects from the fragment. It renders the live transcript (streaming text, thinking, tool cards), a subagent panel with on-demand transcripts, and a composer with the same peer powers (prompt, interrupt, hub actions). Run `bun run dev` in the package for a local instance, `bun run mock-host` for an offline scripted host to develop against, and `bun run build` to emit a static `dist/` deployable anywhere (HTTPS required for WebCrypto). The client never talks to anything but the relay, and the key stays in the URL fragment.
 
 Set `collab.webUrl` when the browser UI is hosted separately from the websocket relay. When empty, `/collab` derives `http(s)://host[:port]` from `collab.relayUrl`; explicit web UI URLs must use `https://` except for `http://` on localhost, loopback, or private addresses. The generated browser URL still carries the relay-specific collab link in the fragment. For a share that runs its own relay, the configured UI origin is also passed to that relay, so the cross-origin WebSocket is accepted instead of failing the Origin gate with `403`.
 
@@ -209,8 +209,8 @@ For local protocol development, this repository includes a source-available, Web
 
 The relay is a small content-blind Go service. It keeps no state beyond live connections and exposes:
 
-- `GET /` — the static guest-client guest client (target of the `/collab` deep link),
-- `GET /r/<roomId>?role=host|guest` — WebSocket upgrade,
+- `GET /` — the static peer-client peer client (target of the `/collab` deep link),
+- `GET /r/<roomId>?role=host|peer` — WebSocket upgrade,
 - `POST /s` / `GET /s/<id>` / `GET /s/<id>/raw` — `/share` blob upload, viewer page, and blob fetch,
 - `GET /healthz` — liveness.
 
@@ -219,9 +219,9 @@ The relay is a small content-blind Go service. It keeps no state beyond live con
 Every in-process relay — the one LAN, tunnel, and `collab.start` shares run — follows this connection contract, and clients apply the same close-code rules to any relay:
 
 - **Heartbeat** — a WebSocket ping every 25 seconds. A peer that leaves a ping unanswered for a full interval is treated as half-open (Wi-Fi handoff, Doze, NAT expiry) and dropped; the traffic also keeps a quiet tunnel's idle timer from closing a healthy share. Clients answer pings automatically.
-- **Host drops and reclaim** — when a host connection disappears without a close, its room survives for 30 seconds. Guests are closed with `4001` and retry with backoff inside that window (at most 30 seconds and five attempts from the first `4001`); the host reclaims the same room by reconnecting with the same link, and learns about guests that joined during the gap. A host that closes normally ends the room immediately, and a relay that stops closes guests with `1001`.
-- **Close codes** — `4001` means the host is gone but the room may come back: retry. `4004` means the room no longer exists (host stopped, grace expired, or a link from an older share): retry cannot help. `1001` means the relay itself stopped serving: also terminal. `4009` (another host owns the room) and `4029` (room full) are terminal for that attempt. `1008` is a policy rejection — too many guests from one address, or the inbound byte rate — and the client may reconnect, but the same condition recurs until the cause changes; `1013` is the relay's 64-room cap, so retry later; the global connection cap (256) is rejected before the upgrade as HTTP `503`.
-- **Admission limits** — the in-process relay allows, per client address, 32 live upgrades, 60 new upgrades per minute, and 16 sockets that have not upgraded yet. Those budgets are separate on purpose: loading the browser page and its assets uses the pending budget, never the join budget, so a reload storm cannot lock a real guest out. Globally it keeps 256 connections and 64 rooms; a room holds 16 guests, at most 8 from one address. Rejections before the upgrade are HTTP: `403` for a disallowed origin, `429` for a connection or rate cap, `503` when the global connection cap is reached.
+- **Host drops and reclaim** — when a host connection disappears without a close, its room survives for 30 seconds. Peers are closed with `4001` and retry with backoff inside that window (at most 30 seconds and five attempts from the first `4001`); the host reclaims the same room by reconnecting with the same link, and learns about peers that joined during the gap. A host that closes normally ends the room immediately, and a relay that stops closes peers with `1001`.
+- **Close codes** — `4001` means the host is gone but the room may come back: retry. `4004` means the room no longer exists (host stopped, grace expired, or a link from an older share): retry cannot help. `1001` means the relay itself stopped serving: also terminal. `4009` (another host owns the room) and `4029` (room full) are terminal for that attempt. `1008` is a policy rejection — too many peers from one address, or the inbound byte rate — and the client may reconnect, but the same condition recurs until the cause changes; `1013` is the relay's 64-room cap, so retry later; the global connection cap (256) is rejected before the upgrade as HTTP `503`.
+- **Admission limits** — the in-process relay allows, per client address, 32 live upgrades, 60 new upgrades per minute, and 16 sockets that have not upgraded yet. Those budgets are separate on purpose: loading the browser page and its assets uses the pending budget, never the join budget, so a reload storm cannot lock a real peer out. Globally it keeps 256 connections and 64 rooms; a room holds 16 peers, at most 8 from one address. Rejections before the upgrade are HTTP: `403` for a disallowed origin, `429` for a connection or rate cap, `503` when the global connection cap is reached.
 - **Origin gate** — browsers attach `Origin` to the WebSocket upgrade. The relay accepts its own origin, the bundled app shells (`https://localhost`, `capacitor://localhost`, `ionic://localhost`), and any origin passed in `allowedOrigins`; terminal clients that send no `Origin` pass. This is why an in-process share accepts the `collab.webUrl` origin automatically: the UI and the relay may be served from different origins.
 
 ### Troubleshooting a join
@@ -231,25 +231,25 @@ Every in-process relay — the one LAN, tunnel, and `collab.start` shares run �
 | `403` / "origin not allowed" when a browser joins | the page's origin is neither the relay's nor an allowed one | serve the UI from the relay, set `collab.webUrl` so an in-process share allows it, or add the origin to `allowedOrigins` on a self-hosted relay |
 | `429` / "connection rate limit" | one address opened too many upgrades in a minute, or holds too many live/pending sockets | wait a minute, close extra tabs, and avoid reload loops |
 | `4004` / "no such room" | the host stopped, the share TTL expired, the 30-second reclaim window ended, or the link belongs to an older share | start a new share and hand out its new link |
-| `4001` repeating | the host connection dropped; the room is waiting for it | keep the guest retrying inside 30 seconds, and check the host's network or tunnel; after five attempts start a new share |
+| `4001` repeating | the host connection dropped; the room is waiting for it | keep the peer retrying inside 30 seconds, and check the host's network or tunnel; after five attempts start a new share |
 | `1001` / "sharing stopped" | the relay itself shut down | reconnect once the relay is back; the link itself stays valid |
-| `1008` / "too many guests from one address" | one address already holds 8 of the room's 16 guest seats (the per-address fairness cap) | join from another address, or self-host a relay with a higher per-address cap |
+| `1008` / "too many peers from one address" | one address already holds 8 of the room's 16 peer seats (the per-address fairness cap) | join from another address, or self-host a relay with a higher per-address cap |
 | `1008` / "byte rate limit exceeded" | the client sent more than 32 MiB/s into the relay | usually a looping or buggy client; fix it before reconnecting, since the limit trips again |
 | `1013` / "relay is at capacity" | the relay reached its 64-room cap | retry later, or self-host a relay with a higher room cap |
 | `503` / "relay is at capacity" | the relay reached its global connection cap (256) before the upgrade | retry later, or self-host a relay with a higher connection cap |
 | `4009` / "host conflict" | another host already owns that room id | stop that host, or let it miss a heartbeat interval; room ids are per share, so a new share avoids the collision |
-| `4029` / "room is full" | the room reached its 16-guest cap | start a view-only share with fewer guests, or self-host a relay with a higher per-room cap |
+| `4029` / "room is full" | the room reached its 16-peer cap | start a view-only share with fewer peers, or self-host a relay with a higher per-room cap |
 | The web UI opens but no session connects | the UI origin and the relay origin differ and the relay does not allow the UI's | set `collab.webUrl` for an in-process share, or allow the UI origin on the relay |
 
 
 ## Architecture notes
 
-Hub topology — the host is authoritative, guests never peer:
+Hub topology — the host is authoritative, peers never peer:
 
-1. `entry` frames — durable session entries, broadcast pre-blob-externalization so images stay inline (guests cannot resolve host blob refs). Guests append them verbatim (ids preserved) to a replica session file under `~/.musepi/collab/<roomId>.jsonl` and into the agent's message array, which is why `/dump` and context estimates work.
-2. `event` frames — live agent events, fed straight into the guest's normal event controller; rendering is events-only to prevent double-render.
-3. `state` frames — debounced footer snapshots: streaming flag, the host's full model object and thinking level (applied to the guest's replica agent state, so model display and context-window math are native), host context numbers, and participants.
-4. `bus` frames — mirrored task-subagent lifecycle/progress EventBus traffic, republished on the guest's local bus so the subagent HUD and status-line count work natively.
-5. `agents` frames — agent-registry snapshots feeding a guest-local registry, so the Agent Hub table renders host subagents.
+1. `entry` frames — durable session entries, broadcast pre-blob-externalization so images stay inline (peers cannot resolve host blob refs). Peers append them verbatim (ids preserved) to a replica session file under `~/.musepi/collab/<roomId>.jsonl` and into the agent's message array, which is why `/dump` and context estimates work.
+2. `event` frames — live agent events, fed straight into the peer's normal event controller; rendering is events-only to prevent double-render.
+3. `state` frames — debounced footer snapshots: streaming flag, the host's full model object and thinking level (applied to the peer's replica agent state, so model display and context-window math are native), host context numbers, and participants.
+4. `bus` frames — mirrored task-subagent lifecycle/progress EventBus traffic, republished on the peer's local bus so the subagent HUD and status-line count work natively.
+5. `agents` frames — agent-registry snapshots feeding a peer-local registry, so the Agent Hub table renders host subagents.
 
-Guest→host: `hello`, `prompt`, `abort`, `agent-cmd` (hub chat/kill/revive), and `fetch-transcript` (incremental subagent-transcript reads answered by targeted `transcript` frames). The replica loads through the regular `/resume` machinery, so theming, ctrl+o, and transcript behavior are native by construction; the guest process never chdirs to host paths.
+Peer→host: `hello`, `prompt`, `abort`, `agent-cmd` (hub chat/kill/revive), and `fetch-transcript` (incremental subagent-transcript reads answered by targeted `transcript` frames). The replica loads through the regular `/resume` machinery, so theming, ctrl+o, and transcript behavior are native by construction; the peer process never chdirs to host paths.

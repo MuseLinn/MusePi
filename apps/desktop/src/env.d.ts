@@ -96,7 +96,7 @@ interface Window {
 		 *  bridge the agent drives via `browser.gui`. */
 		managedBrowserGetState(): Promise<ManagedBrowserState>;
 		/** Address-bar navigation: main normalizes the address and applies the
-		 *  risk policy, then loads it in the target guest. */
+		 *  risk policy, then loads it in the target peer. */
 		managedBrowserNavigate(input: { url: string }): Promise<{ ok: boolean; url?: string; error?: string }>;
 		managedBrowserClearData(mode: "cookies" | "all"): Promise<{ ok: boolean; error?: string }>;
 		managedBrowserPrint(input: { tabId: string }): Promise<{ ok: boolean; error?: string }>;
@@ -123,7 +123,7 @@ interface Window {
 		 *  client hints and touch) so the SITE serves its mobile document;
 		 *  "fit"/"desktop" clear the identity. `viewport` emulates the layout
 		 *  size (the host is transform-scaled, so the element's own size never
-		 *  reaches the guest); `reload` re-requests the page so it re-serves. */
+		 *  reaches the peer); `reload` re-requests the page so it re-serves. */
 		managedBrowserSetDevice(input: {
 			tabId: string;
 			preset: string;
@@ -154,7 +154,7 @@ interface Window {
 		}): Promise<{ ok: boolean }>;
 		/** Renderer listeners are registered; main may send create-tab now. */
 		managedBrowserHostReady(): Promise<unknown>;
-		/** Guest lifecycle → main: the CDP bridge binds `webContents.fromId`. */
+		/** Peer lifecycle → main: the CDP bridge binds `webContents.fromId`. */
 		managedBrowserGuestReady(input: { tabId: string; webContentsId: number }): Promise<unknown>;
 		managedBrowserGuestGone(tabId: string): Promise<unknown>;
 		managedBrowserActiveTab(tabId: string): Promise<unknown>;

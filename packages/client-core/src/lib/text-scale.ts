@@ -54,7 +54,7 @@ async function readDisplayMetrics(): Promise<DisplayMetrics | null> {
 
 /**
  * Apply the density correction once at boot. Safe to call anywhere: with no
- * native bridge (browser, Electron guest, HarmonyOS) it leaves the variable
+ * native bridge (browser, Electron peer, HarmonyOS) it leaves the variable
  * unset and the ladder falls back to 1.
  */
 export async function applyTextScale(): Promise<void> {

@@ -1,5 +1,5 @@
 /**
- * The shared loader is what both the desktop slot host and the guest/mobile
+ * The shared loader is what both the desktop slot host and the peer/mobile
  * board use to turn `extensions.list.widgets` into registry entries. Pin the
  * metadata mapping and the failure rule here so one host cannot silently
  * diverge from the other.

@@ -197,7 +197,7 @@ export function SendButton({
 	);
 }
 
-/** Opencode opendesign's 5×5 dot-matrix "cross expand" glyph (guest-client parity).
+/** Opencode opendesign's 5×5 dot-matrix "cross expand" glyph (peer-client parity).
  *  Self-contained inline SVG with SMIL opacity animation — no dangerouslySetInnerHTML.
  *  Uses currentColor so it adapts to the button's accent tint. */
 function MatrixLoader({ className }: { className?: string }): ReactNode {

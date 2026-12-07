@@ -1444,10 +1444,10 @@ export function SlotComponentMount({
 /**
  * 扩展 per-tool 渲染器注册(registerToolView):把 extensions.list 的
  * toolViews(daemon 编译好的 ESM)blob-import
- * 并注册进 guest-client 的 tool-render 外部注册表,transcript 按工具名
+ * 并注册进 peer-client 的 tool-render 外部注册表,transcript 按工具名
  * 分派时扩展渲染器覆盖内置。模块 default export 必须是 ToolRenderer
  * 形状({ label?, Icon?, Summary, Body?, Card? })。任何宿主挂载一次即可 ——
- * registry 是全局单例(guest-client module 级)。
+ * registry 是全局单例(peer-client module 级)。
  */
 export function useExtensionToolViews(rpc: RpcClient | null): void {
 	const data = useExtensionRegistry(rpc);
@@ -1470,7 +1470,7 @@ export function useExtensionToolViews(rpc: RpcClient | null): void {
 					// 两种合法形状:
 					// ① default = React 组件 → 作为全卡 Card 渲染;
 					// ② default = ToolRenderer 对象({ Summary, Body?, Card? })
-					// 与 guest-client 内置注册表同构。
+					// 与 peer-client 内置注册表同构。
 					let renderer: ToolRenderer | null = null;
 					if (typeof exported === "function") {
 						renderer = { Card: exported as ToolRenderer["Card"] } as ToolRenderer;

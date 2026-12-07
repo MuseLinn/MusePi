@@ -7,7 +7,7 @@ import { composer } from "./composer.js";
 import { context } from "./context.js";
 import { creation } from "./creation.js";
 import { general } from "./general.js";
-import { guest } from "./guest.js";
+import { peer } from "./peer.js";
 import { marketplace } from "./marketplace.js";
 import { release } from "./release.js";
 import { reward } from "./reward.js";
@@ -39,7 +39,7 @@ export const enUS = {
 	...tools,
 	...companion,
 	...general,
-	...guest,
+	...peer,
 	...marketplace,
 	...reward,
 	...update,
@@ -63,7 +63,7 @@ const parts = {
 	tools,
 	companion,
 	general,
-	guest,
+	peer,
 	marketplace,
 	reward,
 	update,

@@ -441,9 +441,9 @@ export class ExtensionService implements DaemonService {
 		}
 	}
 
-	/** RPC extensions.slots — the read-only slot snapshot a remote guest may see.
+	/** RPC extensions.slots — the read-only slot snapshot a remote peer may see.
 	 *
-	 * A guest (phone, browser, another machine) must be able to render the
+	 * A peer (phone, browser, another machine) must be able to render the
 	 * plugin surfaces the host already has, without ever receiving an execution
 	 * surface. `extensions.list` is not that: it ships `code` / `codeFile` /
 	 * `cssFile` per contribution — the compiled module the renderer evaluates —
@@ -456,7 +456,7 @@ export class ExtensionService implements DaemonService {
 	 * future caller could fill with code — the omission is the contract.
 	 *
 	 * `on-demand` contributions are filtered out. They name seats that open
-	 * from session content or an explicit host action; a guest has neither, and
+	 * from session content or an explicit host action; a peer has neither, and
 	 * shipping them would advertise entries that cannot be opened.
 	 *
 	 * Scope: this is the declaration plane only. A data-shaped seat still needs
@@ -481,7 +481,7 @@ export class ExtensionService implements DaemonService {
 		);
 		// Declarative projection only. Listed field by field rather than by
 		// omitting keys from a spread, so a field added to SlotComponent later
-		// cannot reach a guest by accident.
+		// cannot reach a peer by accident.
 		const slots = components
 			.filter(component => component.availability !== "on-demand")
 			.map(component => ({

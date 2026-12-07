@@ -385,7 +385,7 @@
 	--gui-card-surface-veil: color-mix(in oklab, var(--gui-card-surface-fade) 72%, transparent);
 
 	/* type ladder — base follows the GUI's --gui-font-scale (set on the
-	 * document root by the desktop settings stepper); plain web/guest pages
+	 * document root by the desktop settings stepper); plain web/peer pages
 	 * fall back to 15px (openchamber text parity).
 	 *
 	 * --mp-text-scale is the mobile shell's physical-density correction
@@ -1148,7 +1148,7 @@
 [data-ui-theme="vesper"] { --theme-hue: 45; }
 
 /* Motion springs (motion.dev linear() curves — damped-spring physics).
- * Mirrors gui/src/styles/gui.css :root so guest-client components carry the
+ * Mirrors gui/src/styles/gui.css :root so peer-client components carry the
  * same easing language when rendered outside the GUI shell. */
 :root {
 	--spring: linear(

@@ -508,7 +508,7 @@ const readStatePoint = async () => {
 	const transcript = await evaluateInPage("document.querySelector('.tr-root')?.innerText ?? ''");
 	return { dot, transcript: transcript ?? "", hint: await endHint() };
 };
-// A guest that ends renders nothing that says why: the reason is consumed by
+// A peer that ends renders nothing that says why: the reason is consumed by
 // the shell's own error state, so a run could only report `sh-dot-ended`. The
 // client now logs the transport close and its own end reason at debug level,
 // and Capacitor mirrors console output into logcat — so the last such line is
@@ -794,16 +794,16 @@ if (DAEMON_PORT > 0) {
 			recovered = state;
 		}
 		record(
-			"the guest reconnects on its own once the network returns",
+			"the peer reconnects on its own once the network returns",
 			/sh-dot-(workspace|live)/.test(recovered?.dot ?? ""),
 			`dot=${recovered?.dot ?? "?"} — ${recovered?.hint ?? ""}`,
 		);
 		// The transcript must come back with the connection. This used to be a
-		// KNOWN-failing note rather than an assertion, because the guest ended
+		// KNOWN-failing note rather than an assertion, because the peer ended
 		// the moment the network returned: `connect()` was reached both from the
 		// socket's retry and from the platform's `online` event, and the arriving
 		// `online` replaced the client that was already reconnecting — `setClient`
-		// closes the previous one, and a closed guest ends in `reconnecting` with
+		// closes the previous one, and a closed peer ends in `reconnecting` with
 		// no way out.
 		//
 		// The fix moved into `lib/use-connection`: connecting to a target that is

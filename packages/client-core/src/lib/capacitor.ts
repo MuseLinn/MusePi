@@ -228,7 +228,7 @@ export async function setupAndroidBackHandler(): Promise<void> {
 	if (!isNativeShell()) return;
 	// Platform-specific module: the App plugin only exists in the shell —
 	// static import would pull it into the desktop web bundle (and it is not
-	// part of the guest-client dependency tree's runtime surface).
+	// part of the peer-client dependency tree's runtime surface).
 	const { App } = await import("@capacitor/app");
 	void App.addListener("backButton", ({ canGoBack }) => {
 		// IME first (Android convention): one press hides the keyboard, the

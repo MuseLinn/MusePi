@@ -48,7 +48,7 @@ function ToastItem({ toast }: { toast: ActionToast }): ReactNode {
 /** Stable empty snapshot for the server render (and the first hydration pass). */
 const EMPTY_TOASTS = [] as const;
 
-/** Bottom-strip presentation of the shared in-app toast store (guest/mobile shell). */
+/** Bottom-strip presentation of the shared in-app toast store (peer/mobile shell). */
 export function Toasts(): ReactNode {
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts, () => EMPTY_TOASTS);
 	const [hovered, setHovered] = useState(false);

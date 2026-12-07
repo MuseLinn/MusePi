@@ -9,7 +9,7 @@ const hash = "a".repeat(64);
 const content = `[Attachment] blob://${hash} (notes.txt)\n请总结`;
 
 /**
- * Guest/HTML-export hosts have no attachment capability: the cards must still
+ * Peer/HTML-export hosts have no attachment capability: the cards must still
  * render from the message text, without size or a preview action, and the
  * reference line must not leak into the body.
  */

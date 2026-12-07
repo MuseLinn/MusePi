@@ -1293,7 +1293,7 @@ const ACCENT_OPTIONS = [
 /** Step 2 — appearance: scheme (dark/light/system), palette mode (one theme
  *  for both schemes, or one per scheme), the palette itself, and accent
  *  (follow-theme / brand/mono/ocean/jade + custom). Applied live through
- *  guest-client's theme module so the data-theme × data-color-scheme ×
+ *  peer-client's theme module so the data-theme × data-color-scheme ×
  *  data-ui-theme × data-accent axes all stay in sync (same path as the
  *  settings page). The right-pane window preview recolors through the same
  *  CSS vars.

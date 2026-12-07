@@ -1,7 +1,7 @@
 /**
  * AES-256-GCM sealing for collab frames.
  *
- * Moved to @musepi/collab-proto (pure wire transport, shared with the guest).
+ * Moved to @musepi/collab-proto (pure wire transport, shared with the peer).
  * Re-exported here so existing import sites (`./crypto`) keep working.
  */
 export {

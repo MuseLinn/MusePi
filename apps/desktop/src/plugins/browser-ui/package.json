@@ -7,7 +7,7 @@
 	"musepi": {
 		"icon": "🌐",
 		"label": "MusePi Browser UI",
-		"description": "Managed browser pane and persistent guest host.",
+		"description": "Managed browser pane and persistent peer host.",
 		"extensions": ["./index.ts"]
 	}
 }

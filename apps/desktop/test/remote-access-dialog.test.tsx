@@ -35,7 +35,7 @@ const LAN_READY = {
 	label: "Local network",
 	health: "ready",
 	detail: "same network only (192.168.1.7)",
-	capabilities: { guestInstall: false, publicExposure: false, stableUrl: false, thirdParty: false },
+	capabilities: { peerInstall: false, publicExposure: false, stableUrl: false, thirdParty: false },
 };
 
 const CLOUDFLARED_MISSING = {
@@ -53,7 +53,7 @@ const CLOUDFLARED_MISSING = {
 		},
 		note: "MusePi never installs it for you; quick tunnels need no account.",
 	},
-	capabilities: { guestInstall: false, publicExposure: true, stableUrl: false, thirdParty: true },
+	capabilities: { peerInstall: false, publicExposure: true, stableUrl: false, thirdParty: true },
 };
 
 const EXPOSURES = {
@@ -606,7 +606,7 @@ describe("RemoteAccessDialog share lifetime", () => {
 		);
 		try {
 			const dialog = harness.dialog();
-			// A share that dies on its own must say so up front; guests should
+			// A share that dies on its own must say so up front; peers should
 			// not be the ones to discover the cut.
 			expect(dialog.textContent).toMatch(/分享将在 \d+m\d+s 后自动结束/);
 		} finally {

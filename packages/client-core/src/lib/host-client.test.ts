@@ -1,7 +1,7 @@
 /**
  * HostClient contract: connects to the daemon JSON-RPC WS (token), calls
  * session.list → session.subscribe, applies the initial snapshot + entry/
- * event stream, and exposes the GuestSnapshot shape the renderer consumes.
+ * event stream, and exposes the PeerSnapshot shape the renderer consumes.
  *
  * Uses a fake WebSocket global so the WS round-trip is deterministic: the
  * fake's send() answers each JSON-RPC request synchronously through the
@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import { dismissActionToast, getToasts } from "./action-toast";
-import type { GuestSnapshot } from "./client";
+import type { PeerSnapshot } from "./client";
 import { HostClient } from "./host-client";
 
 interface MessageEventLike {
@@ -100,7 +100,7 @@ afterEach(() => {
 
 /** Resolve when the snapshot satisfies the predicate (checks now + on each
  *  notification — a real async signal via the client's notify). */
-function onceSnapshot(client: HostClient, predicate: (snap: GuestSnapshot) => boolean): Promise<void> {
+function onceSnapshot(client: HostClient, predicate: (snap: PeerSnapshot) => boolean): Promise<void> {
 	return new Promise<void>(resolve => {
 		if (predicate(client.getSnapshot())) {
 			resolve();

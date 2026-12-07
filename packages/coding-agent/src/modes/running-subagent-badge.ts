@@ -4,8 +4,8 @@ export interface RunningSubagentRegistrySource {
 	agentRegistry: AgentRegistry;
 }
 
-export function getRunningSubagentBadgeRegistry(collabGuest: RunningSubagentRegistrySource | undefined): AgentRegistry {
-	return collabGuest?.agentRegistry ?? AgentRegistry.global();
+export function getRunningSubagentBadgeRegistry(collabPeer: RunningSubagentRegistrySource | undefined): AgentRegistry {
+	return collabPeer?.agentRegistry ?? AgentRegistry.global();
 }
 
 export function countRunningSubagentBadgeAgents(registry: AgentRegistry): number {

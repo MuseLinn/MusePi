@@ -109,7 +109,7 @@ afterEach(() => {
 });
 
 describe("local collab relay", () => {
-	it("rejects non-relay requests and guests before a host creates the room", async () => {
+	it("rejects non-relay requests and peers before a host creates the room", async () => {
 		relay = startLocalRelay();
 
 		const notFound = await fetch(`${relayHttpUrl()}/nope`);
@@ -118,8 +118,8 @@ describe("local collab relay", () => {
 		const upgradeRequired = await fetch(`${relayHttpUrl()}/r/${ROOM}?role=host`);
 		expect(upgradeRequired.status).toBe(426);
 
-		const guest = socket(`/r/${ROOM}?role=guest`);
-		const close = await waitEvent<CloseEvent>(guest, "close", "missing-room guest close");
+		const peer = socket(`/r/${ROOM}?role=peer`);
+		const close = await waitEvent<CloseEvent>(peer, "close", "missing-room peer close");
 		expect(close.code).toBe(4004);
 		expect(close.reason).toBe("no such room");
 	});
@@ -129,35 +129,35 @@ describe("local collab relay", () => {
 		const host = socket(`/r/${ROOM}?role=host`);
 		await waitOpen(host);
 
-		const guest1 = socket(`/r/${ROOM}?role=guest`);
+		const guest1 = socket(`/r/${ROOM}?role=peer`);
 		await waitOpen(guest1);
 		expect(JSON.parse(await waitText(host, "first peer join"))).toEqual({ t: "peer-joined", peer: 1 });
 
-		const guest2 = socket(`/r/${ROOM}?role=guest`);
+		const guest2 = socket(`/r/${ROOM}?role=peer`);
 		await waitOpen(guest2);
 		expect(JSON.parse(await waitText(host, "second peer join"))).toEqual({ t: "peer-joined", peer: 2 });
 
 		guest1.send(packEnvelope(0, new Uint8Array([1, 2, 3])));
-		const fromGuest = unpackEnvelope(await waitBinary(host, "guest envelope"));
-		expect(fromGuest?.peerId).toBe(1);
-		expect(fromGuest?.payload).toEqual(new Uint8Array([1, 2, 3]));
+		const fromPeer = unpackEnvelope(await waitBinary(host, "peer envelope"));
+		expect(fromPeer?.peerId).toBe(1);
+		expect(fromPeer?.payload).toEqual(new Uint8Array([1, 2, 3]));
 
-		const broadcast1 = waitBinary(guest1, "broadcast to guest 1");
-		const broadcast2 = waitBinary(guest2, "broadcast to guest 2");
+		const broadcast1 = waitBinary(guest1, "broadcast to peer 1");
+		const broadcast2 = waitBinary(guest2, "broadcast to peer 2");
 		host.send(packEnvelope(0, new Uint8Array([9])));
 		expect(unpackEnvelope(await broadcast1)?.payload).toEqual(new Uint8Array([9]));
 		expect(unpackEnvelope(await broadcast2)?.payload).toEqual(new Uint8Array([9]));
 
-		const targeted = waitBinary(guest2, "targeted guest 2 frame");
+		const targeted = waitBinary(guest2, "targeted peer 2 frame");
 		host.send(packEnvelope(2, new Uint8Array([7])));
 		expect(unpackEnvelope(await targeted)?.payload).toEqual(new Uint8Array([7]));
 
-		const guest1Next = waitBinary(guest1, "next guest 1 broadcast");
+		const guest1Next = waitBinary(guest1, "next peer 1 broadcast");
 		host.send(packEnvelope(0, new Uint8Array([5])));
 		expect(unpackEnvelope(await guest1Next)?.payload).toEqual(new Uint8Array([5]));
 	});
 
-	it("enforces one host and closes guests when the room host leaves", async () => {
+	it("enforces one host and closes peers when the room host leaves", async () => {
 		relay = startLocalRelay();
 		const host = socket(`/r/${ROOM}?role=host`);
 		await waitOpen(host);
@@ -167,14 +167,14 @@ describe("local collab relay", () => {
 		expect(duplicateClose.code).toBe(4009);
 		expect(duplicateClose.reason).toBe("a host is already connected for this room");
 
-		const guest = socket(`/r/${ROOM}?role=guest`);
-		await waitOpen(guest);
+		const peer = socket(`/r/${ROOM}?role=peer`);
+		await waitOpen(peer);
 		expect(JSON.parse(await waitText(host, "peer join"))).toEqual({ t: "peer-joined", peer: 1 });
 
-		const closure = waitText(guest, "room close control");
-		const guestClose = waitEvent<CloseEvent>(guest, "close", "guest room close");
+		const closure = waitText(peer, "room close control");
+		const peerClose = waitEvent<CloseEvent>(peer, "close", "peer room close");
 		host.close(1000);
 		expect(JSON.parse(await closure)).toEqual({ t: "room-closed" });
-		expect((await guestClose).code).toBe(4001);
+		expect((await peerClose).code).toBe(4001);
 	});
 });

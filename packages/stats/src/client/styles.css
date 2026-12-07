@@ -5,7 +5,7 @@
    ========================================================================== */
 :root {
   color-scheme: dark;
-  /* MusePi brand palette — packages/guest-client/src/styles/tokens.css:
+  /* MusePi brand palette — packages/peer-client/src/styles/tokens.css:
      warm-dark surfaces, gold accent #d9a441, cyan focus ring #5ad8e6. *
   --page: oklch(0.16 0.02 307);
   --surface: oklch(0.19 0.022 307);

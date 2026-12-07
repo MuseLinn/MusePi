@@ -11,7 +11,7 @@ import type { DaemonService } from "./types";
  * - 生命周期：无自有状态、无定时器；每次调用取当前时间。
  * - 启停：常驻，无启停副作用。
  * - 冲突：只回答存活问题，不触碰会话、事件或设置面。`ping` 是跨传输别名
- *   （guest 客户端在所有传输上只用一个方法名，collab host 同样应答
+ *   （peer 客户端在所有传输上只用一个方法名，collab host 同样应答
  *   `ping`）；`system.ping` 是 GUI 的应用层 keepalive（浏览器不能发 WS
  *   ping 帧，渲染进程用它发现 Electron 休眠后静默断开的 socket）。
  */

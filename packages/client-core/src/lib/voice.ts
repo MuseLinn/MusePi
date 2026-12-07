@@ -8,11 +8,11 @@
  *
  * Capture notes:
  * - `AudioContext({ sampleRate: 16000 })` is honored by Chromium/WebKit on the
- *   platforms the guest client targets; when a engine ignores it we resample
+ *   platforms the peer client targets; when a engine ignores it we resample
  *   linearly from the context's actual rate before returning.
  * - ScriptProcessor is deprecated but universally supported and sufficient for a
  *   push-to-talk capture; AudioWorklet would need a separate module asset.
- * - collab-direct guests have no `stt.*` RPC — the caller maps the rejected
+ * - collab-direct peers have no `stt.*` RPC — the caller maps the rejected
  *   promise to the guide state instead of spinning forever.
  */
 

@@ -6,7 +6,7 @@
  * 的 catchupIfNeeded 消费——attach（host.subscribe）必须落在 (X 的会话, X)
  * 上。
  *
- * 失败模式（旧实现是 server 上单字段 #resumeLive）：桌面与 guest（或两个
+ * 失败模式（旧实现是 server 上单字段 #resumeLive）：桌面与 peer（或两个
  * 窗口）并发 resume 不同会话时，后写覆盖先写——连接 A 的 catchup 读到的是
  * 连接 B 刚 resume 的会话，A 被 attach 到 B 的实时流（帧再被客户端 sessionId
  * 守卫全丢，表现为「会话开着但永远收不到消息」），而 B 的 catchup 读到

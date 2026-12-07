@@ -1,4 +1,4 @@
-/* MusePi GUI shell — layout chrome on top of the guest-client component styles.
+/* MusePi GUI shell — layout chrome on top of the peer-client component styles.
  * Colors come exclusively from the v2 semantic tokens in tokens.css
  * (--color-* / --radius-* / --ui-font-size-*); no raw values here, so the
  * light/dark scheme and brand/mono accent axes both apply to the shell. */
@@ -116,8 +116,8 @@
 	color: var(--color-text);
 }
 
-/* Desktop glass: guest-client's base.css paints BOTH html and body with
- * var(--bg) (needed by the browser guest); the desktop window carries the
+/* Desktop glass: peer-client's base.css paints BOTH html and body with
+ * var(--bg) (needed by the browser peer); the desktop window carries the
  * native material, so html AND body must stay clear for the shell's
  * translucent scrims to show it. The main process paints the opaque base
  * when glass is toggled off. (html was the overlooked layer: it kept the

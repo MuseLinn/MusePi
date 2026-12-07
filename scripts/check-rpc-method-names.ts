@@ -14,7 +14,7 @@
  * hand-maintained list so a renamed or removed route is covered without
  * touching this file:
  * - `DaemonServer.handle` (desktop/CLI daemon, WS JSON-RPC);
- * - `CollabHost.#rpcDispatch` (guest link over the collab relay).
+ * - `CollabHost.#rpcDispatch` (peer link over the collab relay).
  *
  * Callers are every GUI surface that speaks the host contract:
  * - `RpcClient.request` in `apps/desktop/src` and `packages/client-core/src`;

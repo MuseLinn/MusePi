@@ -3,14 +3,14 @@ import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
 import { VoicePanel } from "../src/components/panels/VoicePanel";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
 const HEADER: SessionHeader = { type: "session", id: "s1", timestamp: "2026-06-12T00:00:00Z", cwd: "/work" };
 const STATE: SessionState = { isStreaming: false, queuedMessageCount: 0, cwd: "/work", participants: [] };
 
-function liveClient(): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function liveClient(): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,

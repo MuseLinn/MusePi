@@ -3,7 +3,7 @@
  * markdown table/SVG exports and the widget card's "下载到本地 / 下载为图片".
  *
  * A blob object URL plus a synthetic `<a download>` click works in every host
- * guest-client runs in (desktop renderer, plain browser, mobile shell): the
+ * peer-client runs in (desktop renderer, plain browser, mobile shell): the
  * desktop shell routes it through Chromium's own download path, the browser
  * builds the same flow natively. No host capability is needed, so the action
  * is available everywhere rather than behind a desktop-only bridge.

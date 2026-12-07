@@ -4,7 +4,7 @@
 
 Kimi Code and openchamber both expose one in-app notification surface: a transient toast with a kind icon, a message, a close affordance, and a stack that reacts to the pointer. MusePi already has most of that anatomy, but it is split across three implementations and the desktop app drops a whole class of session-level feedback.
 
-Absorb the useful parts of the openchamber/Sonner interaction without adding a dependency or discarding the existing glass material, extension identity, or the guest/mobile shell: one store, one API, two presentation hosts, and a written contract.
+Absorb the useful parts of the openchamber/Sonner interaction without adding a dependency or discarding the existing glass material, extension identity, or the peer/mobile shell: one store, one API, two presentation hosts, and a written contract.
 
 ## Goals
 
@@ -33,7 +33,7 @@ Absorb the useful parts of the openchamber/Sonner interaction without adding a d
 
 ## Approaches
 
-1. **Desktop-only enhancement.** Keep the two stores and upgrade only `ActionToastStack`. Smallest diff, but leaves guest/mobile on a different lifecycle and duplicates every later fix.
+1. **Desktop-only enhancement.** Keep the two stores and upgrade only `ActionToastStack`. Smallest diff, but leaves peer/mobile on a different lifecycle and duplicates every later fix.
 2. **Shared store in client-core, two presentation hosts.** Move the store to `client-core`, re-export it from the desktop module, keep the desktop corner stack and the client-core bottom strip as views. No dependency, preserves glass and host-module identity, and fixes the session-notice gap once. **Chosen.**
 3. **Adopt Sonner.** Quickest path to collapse/expand, swipe, and progress rings, but adds a dependency, replaces the established material, and rewrites the existing contract tests. It also does not wire desktop session events by itself. Rejected.
 
@@ -61,9 +61,9 @@ interface ActionToast {
 }
 ```
 
-The existing semantics move unchanged: repeated sources replace their earlier content, `dismissActionToastSource(key)` clears one recovered source, errors persist and are evicted last, `pauseActionToast` / `resumeActionToast` freeze the remainder. `MAX_ACTION_TOASTS` stays 3. `ttlFor(kind)` replaces the single 6 s constant so the desktop and guest shells share one table.
+The existing semantics move unchanged: repeated sources replace their earlier content, `dismissActionToastSource(key)` clears one recovered source, errors persist and are evicted last, `pauseActionToast` / `resumeActionToast` freeze the remainder. `MAX_ACTION_TOASTS` stays 3. `ttlFor(kind)` replaces the single 6 s constant so the desktop and peer shells share one table.
 
-`apps/desktop/src/lib/action-toast.ts` becomes a pure re-export of the client-core module. Every current import path, the host-module table entry, and `host-modules.test.ts` keep working; the store instance is now the same one the guest shell uses.
+`apps/desktop/src/lib/action-toast.ts` becomes a pure re-export of the client-core module. Every current import path, the host-module table entry, and `host-modules.test.ts` keep working; the store instance is now the same one the peer shell uses.
 
 ### Desktop stack
 
@@ -111,7 +111,7 @@ The mapping lives in a pure `src/lib/session-notice.ts` helper returning an `Act
 - Store and view contracts: `bun test packages/client-core/test/action-toast.test.ts packages/client-core/test/toasts.test.tsx apps/desktop/test/action-toast.test.ts apps/desktop/test/session-store.test.ts apps/desktop/test/host-modules.test.ts`.
 - Type and lint gates: `bun --cwd=packages/client-core run check` and `bun --cwd=apps/desktop run check`.
 - Repository gates touching the change: `bun check:docs`, `bun check:changelog-i18n`, `bun check:css-structure`, `bun check:glass-backdrop`.
-- Manual desktop pass: session notice / failed retry appears in the corner stack; hovering expands a 3-toast stack; close plays the exit and the ring freezes on hover; a cancel action runs before dismissal; guest web shell still shows the bottom strip.
+- Manual desktop pass: session notice / failed retry appears in the corner stack; hovering expands a 3-toast stack; close plays the exit and the ring freezes on hover; a cancel action runs before dismissal; peer web shell still shows the bottom strip.
 
 ## Decisions left to the builder
 

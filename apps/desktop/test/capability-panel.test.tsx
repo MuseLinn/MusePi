@@ -146,7 +146,7 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 
 	it("filters the destinations and shows one compact no-match hint", async () => {
 		const container = await mount(<CapabilitySidePanel width={256} collapsed={false} />);
-		await typeSearch(container, t("guest.marketplace"));
+		await typeSearch(container, t("peer.marketplace"));
 		expect(rows(container).map(row => row.dataset.capabilityTab)).toEqual(["marketplace"]);
 		expect(container.querySelector(".gui-side-panel-empty")).toBeNull();
 

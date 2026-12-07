@@ -1,7 +1,7 @@
 /**
- * Slot seats the HOST has, as a REMOTE guest is allowed to see them.
+ * Slot seats the HOST has, as a REMOTE peer is allowed to see them.
  *
- * The guest cannot evaluate a slot component: `extensions.list` ships compiled
+ * The peer cannot evaluate a slot component: `extensions.list` ships compiled
  * JavaScript, and a phone holding a share link must never be handed that. So
  * the daemon answers `extensions.slots` with a declaration-only projection —
  * slot id, declaring extension, label, order, entry id — and this module caches
@@ -10,7 +10,7 @@
  *
  * What this does NOT do is render the plugin. A data-shaped seat still needs its
  * own read route (the host decides what the seat shows); this is the discovery
- * half, which is the part every guest surface needs and none of them can get
+ * half, which is the part every peer surface needs and none of them can get
  * from the current wire.
  */
 import type { SessionClient } from "./client";
@@ -57,7 +57,7 @@ export function hasSlotSeats(slot: string): boolean {
  *
  * The daemon route compiles the extension graph on a cold call (measured ~7s in
  * the service test), so this must never be called per render and the result
- * must survive a component remount. Failure is silent by design: a guest whose
+ * must survive a component remount. Failure is silent by design: a peer whose
  * host predates the route simply has no plugin seats, which is the correct
  * rendering rather than an error banner over a working conversation.
  */

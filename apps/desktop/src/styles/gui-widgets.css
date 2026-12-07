@@ -4158,7 +4158,7 @@
  * the sample paragraph in the transcript's typography. The caret
  * is solid while typing (live) and blinks once idle — mirroring the
  * transcript's streaming caret (tr-caret-blink is inlined with
- * guest-client's transcript.css). */
+ * peer-client's transcript.css). */
 .gui-typewriter {
 	min-height: 2.2em;
 }

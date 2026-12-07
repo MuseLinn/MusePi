@@ -366,20 +366,20 @@ describe("InputController keybinding setup", () => {
 		expect(spies.retry).not.toHaveBeenCalled();
 	});
 
-	it("keeps retry host-only for collab guests", async () => {
+	it("keeps retry host-only for collab peers", async () => {
 		const { InputController, ctx, editor, spies } = await createContext();
 		const showStatus = ctx.showStatus as unknown as Mock<(message: string) => void>;
-		(ctx as unknown as { collabGuest: { readOnly: boolean } }).collabGuest = { readOnly: true };
+		(ctx as unknown as { collabPeer: { readOnly: boolean } }).collabPeer = { readOnly: true };
 		const controller = new InputController(ctx);
 
 		controller.setupKeyHandlers();
-		editor.setText("guest draft");
+		editor.setText("peer draft");
 		editor.onRetry?.();
 		await Promise.resolve();
 
 		expect(spies.retry).not.toHaveBeenCalled();
 		expect(showStatus).toHaveBeenCalledWith("/retry is host-only during a collab session");
-		expect(editor.getText()).toBe("guest draft");
+		expect(editor.getText()).toBe("peer draft");
 	});
 
 	it("keeps the draft when there is nothing to retry", async () => {

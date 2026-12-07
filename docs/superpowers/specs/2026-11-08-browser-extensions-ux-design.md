@@ -16,7 +16,7 @@ Make external-browser and profile capabilities discoverable without duplicating 
 
 ## Non-goals
 
-- A managed extensions popup, a second tab strip, a new browser engine, or changes to guest lifecycle.
+- A managed extensions popup, a second tab strip, a new browser engine, or changes to peer lifecycle.
 - Password decryption, a password manager, Chrome extension installation into Electron, or managed-partition profile import.
 - A new floating-menu implementation, new dependencies, or unrelated settings redesign.
 

@@ -3383,7 +3383,7 @@ async function createWindow() {
 	// serve the built dist bundle.
 	//
 	// Musepi compat shell (dsh-desktop-compat): with MUSEPI_GUI_COMPAT_URL
-	// set (the daemon's webPort serves the guest-client dist at loopback),
+	// set (the daemon's webPort serves the peer-client dist at loopback),
 	// load the daemon-served renderer — the runtime owns the content, the
 	// Electron shell is the frame wrapper. A frame overlay (titlebar
 	// reservation below) is a presentational follow-up; the loadURL swap is
@@ -3551,7 +3551,7 @@ app.on("web-contents-created", (_event, contents) => {
 	if (contents.getType() !== "webview") return;
 	// The managed in-app browser runs its own popup policy on this same
 	// `webview` type: control-click / target=_blank becomes a new managed tab
-	// (managed-browser.cjs binds the handler when the guest is reported).
+	// (managed-browser.cjs binds the handler when the peer is reported).
 	// Loading the target in place here would swallow that and hijack the tab.
 	if (contents.session === session.fromPartition("persist:musepi-managed-browser")) return;
 	contents.setWindowOpenHandler(({ url }) => {
@@ -4908,7 +4908,7 @@ app.whenReady().then(async () => {
 	await createWindow();
 	markStartup("window.created");
 	// Managed in-app browser (right-pane tool): the renderer mounts the
-	// `<webview>` guests; main holds the partition policy and the loopback CDP
+	// `<webview>` peers; main holds the partition policy and the loopback CDP
 	// bridge the browser tool attaches to (browser.gui). The controller needs
 	// the main window as its owner. Async: the CDP server binds with a
 	// port-retry (managed-browser.cjs) — fire and forget, the renderer learns

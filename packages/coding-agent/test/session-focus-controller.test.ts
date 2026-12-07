@@ -90,7 +90,7 @@ function makeHarness(): Harness {
 		updateEditorBorderColor() {},
 		ui: { requestRender() {} },
 		showStatus() {},
-		collabGuest: undefined,
+		collabPeer: undefined,
 	} as unknown as InteractiveModeContext;
 
 	const registry = new AgentRegistry();

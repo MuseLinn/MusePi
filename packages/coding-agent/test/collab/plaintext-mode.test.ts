@@ -1,8 +1,8 @@
 /**
- * Contract: plaintext (no-E2E) guest mode — the fallback for browsers on
- * insecure http, which have no crypto.subtle. The relay records the guest's
+ * Contract: plaintext (no-E2E) peer mode — the fallback for browsers on
+ * insecure http, which have no crypto.subtle. The relay records the peer's
  * mode at join (peer-joined carries it), the host encodes directed sends
- * per-recipient and auto-detects plaintext frames on receive, and both guest
+ * per-recipient and auto-detects plaintext frames on receive, and both peer
  * kinds coexist in one room.
  */
 import { afterAll, describe, expect, it } from "bun:test";
@@ -58,7 +58,7 @@ async function connectHost(origin: string, roomId: string, key: CryptoKey): Prom
 	return { socket, frames, controls };
 }
 
-interface Guest {
+interface Peer {
 	socket: ProtoSocket<unknown>;
 	frames: { frame: unknown; fromPeer: number }[];
 	fatal: string | null;
@@ -68,14 +68,14 @@ async function connectGuest(
 	origin: string,
 	roomId: string,
 	opts: { key?: CryptoKey; plaintext?: boolean },
-): Promise<Guest> {
+): Promise<Peer> {
 	const socket = new ProtoSocket<unknown>({
 		wsUrl: `${origin}/r/${roomId}`,
-		role: "guest",
+		role: "peer",
 		key: opts.key,
 		plaintext: opts.plaintext,
 	});
-	const frames: Guest["frames"] = [];
+	const frames: Peer["frames"] = [];
 	let fatal: string | null = null;
 	const opened = new Promise<void>(resolve => {
 		socket.onOpen = () => resolve();
@@ -89,16 +89,16 @@ async function connectGuest(
 	return { socket, frames, fatal };
 }
 
-describe("plaintext guest mode", () => {
-	it("records guest mode, routes per-recipient, and auto-detects plaintext frames", async () => {
+describe("plaintext peer mode", () => {
+	it("records peer mode, routes per-recipient, and auto-detects plaintext frames", async () => {
 		const server = await startServer();
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectHost(server.origin, roomId, key);
-		const plainGuest = await connectGuest(server.origin, roomId, { plaintext: true });
-		const sealedGuest = await connectGuest(server.origin, roomId, { key });
+		const plainConn = await connectGuest(server.origin, roomId, { plaintext: true });
+		const sealedConn = await connectGuest(server.origin, roomId, { key });
 
-		// The relay advertises each guest's mode on peer-joined.
+		// The relay advertises each peer's mode on peer-joined.
 		await waitFor(() => host.controls.filter(c => c.t === "peer-joined").length === 2);
 		const joined = host.controls.filter(c => c.t === "peer-joined");
 		const plainPeer = joined.find(c => c.plaintext)!.peer;
@@ -110,26 +110,26 @@ describe("plaintext guest mode", () => {
 		host.socket.setPeerMode(plainPeer, true);
 		host.socket.send(frame({ t: "welcome", plain: true }), plainPeer);
 		host.socket.send(frame({ t: "welcome", sealed: true }), sealedPeer);
-		await waitFor(() => plainGuest.frames.length === 1 && sealedGuest.frames.length === 1);
-		expect(plainGuest.frames[0]!.frame).toEqual({ t: "welcome", plain: true });
-		expect(sealedGuest.frames[0]!.frame).toEqual({ t: "welcome", sealed: true });
-		expect(plainGuest.fatal).toBeNull();
-		expect(sealedGuest.fatal).toBeNull();
+		await waitFor(() => plainConn.frames.length === 1 && sealedConn.frames.length === 1);
+		expect(plainConn.frames[0]!.frame).toEqual({ t: "welcome", plain: true });
+		expect(sealedConn.frames[0]!.frame).toEqual({ t: "welcome", sealed: true });
+		expect(plainConn.fatal).toBeNull();
+		expect(sealedConn.fatal).toBeNull();
 
-		// Both guest kinds reach the host; plaintext frames auto-decode.
-		plainGuest.socket.send({ t: "hello", from: "plain" });
-		sealedGuest.socket.send({ t: "hello", from: "sealed" });
+		// Both peer kinds reach the host; plaintext frames auto-decode.
+		plainConn.socket.send({ t: "hello", from: "plain" });
+		sealedConn.socket.send({ t: "hello", from: "sealed" });
 		await waitFor(() => host.frames.length === 2);
 		const byFrom = new Map(host.frames.map(f => [f.fromPeer, f.frame]));
 		expect(byFrom.get(plainPeer)).toEqual({ t: "hello", from: "plain" });
 		expect(byFrom.get(sealedPeer)).toEqual({ t: "hello", from: "sealed" });
 
 		host.socket.close();
-		plainGuest.socket.close();
-		sealedGuest.socket.close();
+		plainConn.socket.close();
+		sealedConn.socket.close();
 	});
 
-	it("rejects plaintext joins only for guests; host always seals", async () => {
+	it("rejects plaintext joins only for peers; host always seals", async () => {
 		const server = await startServer();
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());

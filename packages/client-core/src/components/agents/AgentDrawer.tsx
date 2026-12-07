@@ -7,7 +7,7 @@ import type { SessionClient } from "../../lib/client";
 import { fmtCost, fmtDuration, fmtTokens } from "../../lib/format";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import { decideTranscriptPoll } from "../../lib/transcript-poll";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 import { SessionErrorDock } from "../transcript/session-error-dock";
 import type { TranscriptProps } from "../transcript/Transcript";
 import { Transcript } from "../transcript/Transcript";
@@ -18,7 +18,7 @@ const POLL_MS = 1200;
 export function AgentDrawer(props: {
 	agent: AgentSnapshot;
 	client: SessionClient;
-	/** View-link guests: hide kill/revive/chat (the host rejects them anyway). */
+	/** View-link peers: hide kill/revive/chat (the host rejects them anyway). */
 	readOnly?: boolean;
 	/** Forwarded to tool renderers so nested task cards can drill further. */
 	host?: TranscriptProps["host"];
@@ -27,7 +27,7 @@ export function AgentDrawer(props: {
 	const { agent, client, readOnly, host, onClose } = props;
 	// Live subagent progress — subscribed here so shell frames don't churn
 	// the drawer's transcript while progress ticks.
-	const progress = useGuestSelector(client, s => s.progress.get(agent.id));
+	const progress = usePeerSelector(client, s => s.progress.get(agent.id));
 	const [entries, setEntries] = useState<readonly SessionEntry[]>([]);
 	const [fetchError, setFetchError] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");

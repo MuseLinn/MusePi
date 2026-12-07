@@ -3,7 +3,7 @@ import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/components/shell/Composer";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 import { CollabSocket } from "../src/lib/socket";
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
@@ -16,8 +16,8 @@ function clientWithAsk(request: {
 	options: string[];
 	checkedIndices?: number[];
 	helpText?: string;
-}): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+}): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,
@@ -110,7 +110,7 @@ describe("multi-select (checkbox) ask — host toggle loop", () => {
 		expect(client.getSnapshot().uiRequestPending).toBe(false);
 	});
 
-	it("Next submits the wire 'Next →' literal; Cancel sends an undefined value (guest cancel)", () => {
+	it("Next submits the wire 'Next →' literal; Cancel sends an undefined value (peer cancel)", () => {
 		// Regression: the ask previously rendered a single button labeled
 		// "Cancel" that sent the cancel value — the Next/submit action did
 		// not exist on the mobile composer. The two buttons must map to the

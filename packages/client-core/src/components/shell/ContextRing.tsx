@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 
 /** Circumference of the r=9 progress track (2πr ≈ 56.55). */
 const CIRC = 2 * Math.PI * 9;
@@ -11,7 +11,7 @@ const CIRC = 2 * Math.PI * 9;
  *  Track = white 9%, fill = accent; turns amber past 80%. Hidden entirely
  *  when the host hasn't reported usage (null percent, e.g. idle sessions). */
 export function ContextRing({ client }: { client: SessionClient }): ReactNode {
-	const percent = useGuestSelector(client, s => s.state?.contextUsage?.percent ?? null);
+	const percent = usePeerSelector(client, s => s.state?.contextUsage?.percent ?? null);
 	if (percent === null) return null;
 	const clamped = Math.max(0, Math.min(100, percent));
 	const warn = clamped > 80;

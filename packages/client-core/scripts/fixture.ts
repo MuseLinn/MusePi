@@ -4,7 +4,7 @@
  * One realistic host session (header + ~14 entries covering every renderer
  * branch), an agent registry (main + a running sub with ticking progress + a
  * parked sub with a transcript), a subagent transcript JSONL blob, and a
- * scripted streaming turn the mock host replays on every guest prompt.
+ * scripted streaming turn the mock host replays on every peer prompt.
  */
 import type {
 	AgentEvent,
@@ -71,7 +71,7 @@ export const fixtureEntries: SessionEntry[] = [
 		message: {
 			role: "user",
 			content:
-				"the guest socket sometimes stays dead after a relay redeploy — can you audit the reconnect path in relay-client.ts?",
+				"the peer socket sometimes stays dead after a relay redeploy — can you audit the reconnect path in relay-client.ts?",
 			timestamp: NOW - 31 * MIN,
 		},
 	},
@@ -376,7 +376,7 @@ export const fixtureEntries: SessionEntry[] = [
 			content: [
 				{
 					type: "text",
-					text: "Done: backoff window verified, fatal-code table cross-checked against the relay, buffer cap documented. Left: an integration test that kills the relay mid-stream and asserts the guest resyncs from `welcome` without duplicated entries — RelayProbe is running that now, DocSweep already swept the docs.",
+					text: "Done: backoff window verified, fatal-code table cross-checked against the relay, buffer cap documented. Left: an integration test that kills the relay mid-stream and asserts the peer resyncs from `welcome` without duplicated entries — RelayProbe is running that now, DocSweep already swept the docs.",
 				},
 			],
 			model: fixtureModel.id,
@@ -441,7 +441,7 @@ export function makeProbeProgress(tick: number): SubagentProgressPayload {
 		agent: "task",
 		task: "probe relay reconnect under packet loss",
 		parentToolCallId: "call-task-01",
-		assignment: "Kill the relay mid-stream and assert the guest resyncs from welcome without duplicate entries.",
+		assignment: "Kill the relay mid-stream and assert the peer resyncs from welcome without duplicate entries.",
 		sessionFile: "/tmp/omp/agents/RelayProbe.jsonl",
 		progress: {
 			index: 0,
@@ -473,7 +473,7 @@ const SUB_T0 = NOW - 25 * MIN;
 
 const subagentTranscriptLines: unknown[] = [
 	{ type: "session", id: "mock-docsweep", timestamp: iso(SUB_T0), cwd: "/Users/kai/Projects/pi" },
-	// Unknown entry type — guests must skip it (tolerant default branch).
+	// Unknown entry type — peers must skip it (tolerant default branch).
 	{ type: "session_init", id: "s00", parentId: null, timestamp: iso(SUB_T0), version: 3 },
 	{
 		id: "s01",
@@ -603,8 +603,8 @@ export type ScriptedStep =
 	| { kind: "entry"; entry: SessionEntry }
 	| { kind: "state"; streaming: boolean };
 
-const TURN_THINKING_1 = "Guest wants a live check. ";
-const TURN_THINKING_2 = "Guest wants a live check. I'll run the reconnect suite once and summarize the result.";
+const TURN_THINKING_1 = "Peer wants a live check. ";
+const TURN_THINKING_2 = "Peer wants a live check. I'll run the reconnect suite once and summarize the result.";
 const TURN_TEXT_1 = "Kicking off a live reconnect probe ";
 const TURN_TEXT_2 = "Kicking off a live reconnect probe — one suite run, then a verdict.";
 const TURN_CLOSE_1 = "Probe passed: 3 reconnects, ";

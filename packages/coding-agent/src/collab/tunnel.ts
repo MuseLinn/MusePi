@@ -566,7 +566,7 @@ export class CloudflaredExposure extends BaseExposure {
 
 	get capabilities(): ExposureCapabilities {
 		return {
-			guestInstall: false,
+			peerInstall: false,
 			publicExposure: true,
 			stableUrl: this.#mode === "named",
 			thirdParty: true,

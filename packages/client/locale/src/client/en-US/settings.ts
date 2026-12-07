@@ -614,7 +614,7 @@ export const settings = {
 	"settings.shareCurrentSession": "Share current session",
 	"settings.remoteAccessModel":
 		"Phones, browsers and chat bots can all reach the workspace and sessions on this machine.",
-	"settings.shareSessionScopeHint": "Guests only see the session “{title}”.",
+	"settings.shareSessionScopeHint": "Peers only see the session “{title}”.",
 	"settings.shareScope": "Scope",
 	"settings.shareExposure": "Network path",
 	"settings.exposureLan": "Local network",
@@ -626,9 +626,9 @@ export const settings = {
 	"settings.exposurePublic": "Public",
 	"settings.exposureLanOnly": "Same network only",
 	"settings.exposureThirdParty": "Via third party",
-	"settings.exposureGuestInstall": "Guests install an app",
+	"settings.exposurePeerInstall": "Peers install an app",
 	"settings.exposureStableUrl": "Stable link",
-	"settings.shareWaitingGuests": "Sharing, waiting for guests",
+	"settings.shareWaitingGuests": "Sharing, waiting for peers",
 	"settings.shareEndsIn": "Sharing stops in {time}",
 	"settings.shareDirectLink": "Full link",
 	"settings.shareDirectLinkHint":
@@ -644,7 +644,7 @@ export const settings = {
 	"settings.shareEndedRestarted": "The share ended when its settings changed; the old link no longer works.",
 	"settings.shareEndedGeneric": "The share ended.",
 	"settings.shareEndedNextStep": "Choose a network path to start sharing again.",
-	"settings.shareConfigWarning": "Ignored collab.webUrl — browser guests from that origin will be rejected.",
+	"settings.shareConfigWarning": "Ignored collab.webUrl — browser peers from that origin will be rejected.",
 	"settings.shareDegraded": "Share path degraded",
 	"settings.shareDegradedHint": "The link is no longer shown; start sharing again.",
 	"settings.participantHost": "This computer",
@@ -686,7 +686,7 @@ export const settings = {
 		"Remote connections let you access and control this MusePi device from a phone, browser, or chat Bot. Read these points before continuing:",
 	"settings.remoteDisclaimerCoreTitle": "Core risks",
 	"settings.remoteDisclaimerRiskControl":
-		"Remote guests and chat Bots may read sessions and workspaces, send instructions, run tools, or modify files. A full-control link grants prompting, interruption, and subagent control, so share it only with people you trust.",
+		"Remote peers and chat Bots may read sessions and workspaces, send instructions, run tools, or modify files. A full-control link grants prompting, interruption, and subagent control, so share it only with people you trust.",
 	"settings.remoteDisclaimerRiskLinks":
 		"A full link grants read and control access; a view-only link only grants reading. Links, pair codes, and instance tokens are credentials. Keep them out of screenshots, public chats, and untrusted devices.",
 	"settings.remoteDisclaimerRiskNetwork":
@@ -7816,8 +7816,8 @@ export const settings = {
 	"Quick tunnel with no account, or a named tunnel when a hostname and token are configured":
 		"Quick tunnel with no account, or a named tunnel when a hostname and token are configured",
 	"Public URL; free tier needs a one-time authtoken": "Public URL; free tier needs a one-time authtoken",
-	"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale":
-		"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale",
+	"HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale":
+		"HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale",
 	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel":
 		"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel",
 	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":

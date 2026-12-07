@@ -20,7 +20,7 @@ const traverse = _traverse as unknown as typeof import("@babel/traverse").defaul
 const root = path.resolve(import.meta.dirname, "..");
 const apply = process.argv.includes("--apply");
 
-const DOMAINS = ["settings", "tools", "guest", "agents", "general", "transcript", "commands", "shell"];
+const DOMAINS = ["settings", "tools", "peer", "agents", "general", "transcript", "commands", "shell"];
 const DOMAIN_RE = new RegExp(`^(${DOMAINS.join("|")})\\.(.+)$`);
 
 /** JSX attribute names whose value is an id/enum, not copy. */

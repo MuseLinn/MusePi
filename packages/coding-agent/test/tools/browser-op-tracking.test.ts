@@ -88,14 +88,14 @@ describe("browser screenshot activation", () => {
 		);
 	});
 
-	it("captures a composited managed guest without a visibility check or focus theft", async () => {
+	it("captures a composited managed peer without a visibility check or focus theft", async () => {
 		let activations = 0;
 		const page = {
 			bringToFront: async () => {
 				activations += 1;
 			},
 			evaluate: async () => {
-				throw new Error("managed guests do not need a visibility query");
+				throw new Error("managed peers do not need a visibility query");
 			},
 		};
 

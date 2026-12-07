@@ -5,7 +5,7 @@
  * - `Summary` — one-line inline header content (dense, truncated by the chrome).
  * - `Body` — expanded detail view (args, outputs, diffs, images).
  *
- * Renderers are host-agnostic: they run inside the guest-client React app and
+ * Renderers are host-agnostic: they run inside the peer-client React app and
  * inside the `<omp-tool-view>` web component bundled into HTML session exports.
  * They must never import host-specific modules (wire types, coding-agent
  * runtime, node builtins) and must tolerate partial/malformed `args` and
@@ -105,7 +105,7 @@ export interface ToolRenderHost {
 	 * each page at 8 MiB) and `save` opens the host's save/open flow for blobs
 	 * the text preview cannot decode.
 	 *
-	 * Hosts without it (guests, HTML exports) omit the capability entirely;
+	 * Hosts without it (peers, HTML exports) omit the capability entirely;
 	 * attachment cards still render, with no size and no preview action.
 	 */
 	/** Answer a `widget` page that is holding the turn (`awaitAnswer`).

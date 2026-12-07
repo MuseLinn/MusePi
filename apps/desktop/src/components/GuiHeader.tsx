@@ -600,8 +600,8 @@ export function GuiHeader({
 
 	/** Archive the active session:
 	 *  the shared session-archive store the sidebar reads, so the sidebar and
-	 *  the guest/mobile shell follow without a reload (2026-09-15: this used to
-	 *  write `musepi-gui-archived` directly while the guest shell wrote its own
+	 *  the peer/mobile shell follow without a reload (2026-09-15: this used to
+	 *  write `musepi-gui-archived` directly while the peer shell wrote its own
 	 *  key, leaving the two clients with unrelated archives). */
 	const archiveActiveSession = (): void => {
 		if (!store) return;

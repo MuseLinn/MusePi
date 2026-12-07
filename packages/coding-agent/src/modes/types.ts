@@ -2,7 +2,7 @@ import type { AgentMessage } from "@musepi/pi-agent-core";
 import type { CompactionOutcome } from "@musepi/pi-agent-core/compaction";
 import type { AssistantMessage, ImageContent, Message, Usage, UsageReport } from "@musepi/pi-ai";
 import type { Component, Container, EditorTheme, Loader, Spacer, Text, TUI } from "@musepi/pi-tui";
-import type { CollabGuestLink } from "../collab/guest";
+import type { CollabPeerLink } from "../collab/peer";
 import type { CollabHost, CollabWorkspaceContext } from "../collab/host";
 import type { LocalShareManager } from "../collab/local-share";
 import type { KeybindingsManager } from "../config/keybindings";
@@ -148,7 +148,7 @@ export interface InteractiveModeContext {
 	mcpManager?: MCPManager;
 	lspServers?: LspStartupServerInfo[];
 	collabHost?: CollabHost;
-	collabGuest?: CollabGuestLink;
+	collabPeer?: CollabPeerLink;
 	/** Relay/tunnel lifecycle for /collab lan|tunnel; cleaned up on /collab stop. */
 	collabTransport?: LocalShareManager;
 	/** Multi-session workspace provider (daemon); enables /collab workspace. */

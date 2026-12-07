@@ -4,7 +4,7 @@ import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionEntry, SessionHeader, SessionState, WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 import { CollabSocket } from "../src/lib/socket";
 
 GlobalRegistrator.register();
@@ -31,7 +31,7 @@ const HEADER: SessionHeader = {
 };
 const STATE: SessionState = { isStreaming: false, queuedMessageCount: 0, cwd: "/work", participants: [] };
 let root: Root | null = null;
-let client: GuestClient | null = null;
+let client: PeerClient | null = null;
 
 afterEach(async () => {
 	if (root) await act(async () => root?.unmount());
@@ -53,7 +53,7 @@ async function renderWorkspace(mobile: boolean): Promise<void> {
 	window.Capacitor = { isNativePlatform: () => mobile };
 	window.location.hash = LINK;
 	vi.spyOn(CollabSocket.prototype, "send").mockImplementation(() => {});
-	vi.spyOn(GuestClient.prototype, "connect").mockImplementation(function (this: GuestClient) {
+	vi.spyOn(PeerClient.prototype, "connect").mockImplementation(function (this: PeerClient) {
 		client = this;
 		this.applyFrameForTest({ t: "workspace", sessions: [SESSION] });
 	});

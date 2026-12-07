@@ -11,7 +11,7 @@ lang: zh-CN
 
 # MusePi 移动端设计规范（Mobile Companion）
 
-> **状态（2026-08-31 核对）**：壳已构建（`apps/mobile` Capacitor Android + guest-client（现 `packages/client-core`）移动入口，CI mobile job 活跃；托盘/会话导入/usage/win32 玻璃均已在）。2026-08-31 完成移动端交互专项核对并修复 6 项缺陷（见 §12）：返回键层栈完整化（back-stack 统一调度）、SessionsSheet 常挂载退场动画、ask 多选 pending 语义、连接成功后才记录/写 hash、≤520px 面板折叠。
+> **状态（2026-08-31 核对）**：壳已构建（`apps/mobile` Capacitor Android + peer-client（现 `packages/client-core`）移动入口，CI mobile job 活跃；托盘/会话导入/usage/win32 玻璃均已在）。2026-08-31 完成移动端交互专项核对并修复 6 项缺陷（见 §12）：返回键层栈完整化（back-stack 统一调度）、SessionsSheet 常挂载退场动画、ask 多选 pending 语义、连接成功后才记录/写 hash、≤520px 面板折叠。
 >
 > 2026-08-24 定稿。范围：`apps/mobile`（Capacitor Android 壳）+ `packages/client-core` 的
 > `mobile.html` / `mobile.tsx` / `mobile.css` 移动入口。桌面 web（`index.html`）与本规范无关。
@@ -36,7 +36,7 @@ MusePi 移动端是 **桌面 agent 的"随身遥控器"**，不是桌面客户�
    UI 必须明确表达 `connecting / waiting / reconnecting / ended` 四种非 live 状态，且任一状态可一键恢复。
 5. **原生质感** — 壳层（键盘、状态栏、安全区、返回键、通知）走 Capacitor 原生能力；内容层复用
    musepi web 设计 token（oklch 深紫表面 + 祖母绿 accent + 弹簧动效），不引入第二套视觉语言。
-6. **节能** — 移动端是观察者，不是轮询器。所有订阅走 guest 协议帧（16ms 批量合并），后台不做
+6. **节能** — 移动端是观察者，不是轮询器。所有订阅走 peer 协议帧（16ms 批量合并），后台不做
    定时轮询；通知由事件驱动，非前台时由原生通知呈现。
 
 与桌面 GUI（`gui/design.md`）的关系：同一 token 体系（`tokens.css`）、同一 i18n 契约、同一弹簧动效
@@ -440,7 +440,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 | 冷启动首帧（原生） | < 1.2s（中端 Android） | 无外部资源依赖；bundled 静态资源；阻塞脚本只做主题预置 |
 | 首屏交互（connect） | < 1s | 无网络依赖，纯本地状态 |
 | 连接后 transcript 首帧 | < 300ms（快照 10k 消息） | 快照分块 + 进度超时（30s）；行渲染 memo |
-| 流式帧 | ≤ 16ms 批量（BATCH_WINDOW_MS） | guest 协议帧合并；message 平面隔离（TranscriptPane 独占订阅） |
+| 流式帧 | ≤ 16ms 批量（BATCH_WINDOW_MS） | peer 协议帧合并；message 平面隔离（TranscriptPane 独占订阅） |
 | 后台（通知） | 零轮询 | 事件驱动；`document.hidden` 前台抑制 |
 | 包体 | 原生插件全部懒加载（notifications / status-bar / keyboard；扫码为纯 JS 无插件） | `import()` 动态导入，桌面 bundle 不含 |
 | 内存 | transcript 封顶（MAX_NOTICES=50 等） | 已有 caps |
@@ -448,7 +448,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 ## 9. 验收标准（回归清单）
 
 **构建**
-- [ ] `bun run check:types`（guest-client）零错误；`bun run build` 产出 `mobile.html` 入口
+- [ ] `bun run check:types`（peer-client）零错误；`bun run build` 产出 `mobile.html` 入口
 - [ ] `bunx cap sync` 后 Android 工程 `assembleDebug` 通过；APK 内 `index.html` = mobile 入口
 
 **连接**
@@ -508,7 +508,7 @@ connect / workspace / session / 面板 / rail / drawer / toasts / banners 全链
 1. **`window.Capacitor.plugins`（小写）在真机 WebView 上恒为 undefined** —— 真实注册表是
    `window.Capacitor.Plugins`（大写），且只含 JS 模块已 import 的插件。`setupAndroidBackHandler`
    因此从未注册（返回键直接退应用）。修复：改 `await import("@capacitor/app")`（与 StatusBar/
-   LocalNotifications 同模式），guest-client 与 mobile 各补 `@capacitor/app` 依赖。
+   LocalNotifications 同模式），peer-client 与 mobile 各补 `@capacitor/app` 依赖。
 2. **同类隐患**：`setupCapacitorKeyboardInset` 原用 `window.Capacitor?.plugins?.Keyboard`，真机上
    键盘事件从不触发，`--mp-keyboard-inset` 只靠 visualViewport 兜底（精度差）。已改模块 import
    （`@capacitor/keyboard`）。
@@ -522,7 +522,7 @@ connect / workspace / session / 面板 / rail / drawer / toasts / banners 全链
 
 验证工具（保留，供回归）：
 
-- `packages/client-core/scripts/collab-host-stub.ts`（guest-client）—— 固定 key 的 collab host 桩（E2E 密封），8s 后
+- `packages/client-core/scripts/collab-host-stub.ts`（peer-client）—— 固定 key 的 collab host 桩（E2E 密封），8s 后
   推送后台通知触发消息；配合 `packages/client-core/scripts/local-relay.ts` 使用。
 - 驱动方式：`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` → CDP 直接操作
   WebView DOM（uiautomator 无法读 WebView 内容）。
@@ -557,7 +557,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - `musepi://connect?link=<url-encoded collab link>` intent filter（AndroidManifest）→
   `@capacitor/app` `appUrlOpen`（热启动）+ `getLaunchUrl`（冷启动，启动画面延迟 React 挂载时事件
   已先到）→ 模块级 stash + `DEEP_LINK_EVENT`。冷启动实测：`am start -a VIEW -d musepi://...`
-  直接进 Session/工作区（跳过 connect 屏），stub 收到 guest hello。
+  直接进 Session/工作区（跳过 connect 屏），stub 收到 peer hello。
 - 通知 `extra.link` 经 `localNotificationActionPerformed` → 同一 DEEP_LINK_EVENT 路由（冷启动
   通知点击跳回对应会话）。
 - 角标：`@capawesome/capacitor-badge`（ShortcutBadger），后台通知时 `incrementBadge()`，
@@ -616,7 +616,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 
 ### 11.7 HarmonyOS WebView 壳（2026-08-25）
 
-用户诉"卓易通没沉浸"，本质是抵触兼容层。方案：`apps/harmony/` 用 ArkTS `Web` 组件加载现有 guest-client 移动 bundle，一等地壳（非兼容层），沉浸/相机/权限全部原生。
+用户诉"卓易通没沉浸"，本质是抵触兼容层。方案：`apps/harmony/` 用 ArkTS `Web` 组件加载现有 peer-client 移动 bundle，一等地壳（非兼容层），沉浸/相机/权限全部原生。
 
 **桥接设计**：`capacitor.ts` 扩为单一桥路由器——`isMobileShell()` 同时识别 Capacitor 与 `window.harmonyNative`（ArkTS javaScriptProxy）。同一 dist 双壳通用，`mobile.tsx` 零改动（仅 insets 提取为共享 `getSystemBarInsets()`）。JavaProxy 方法同步返回 JSON 字符串。
 
@@ -624,13 +624,13 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 
 **深链**：`module.json5` ability skills → uris 注册 `musepi://connect?link=`；EntryAbility onCreate 存冷启动 URI、onNewWant 推热启动。
 
-**构建**：guest-client `bun run build`（产出 index.html=桌面 / mobile.html=移动壳）→ `node apps/harmony/scripts/copy-web-assets.js` 把 **mobile.html** 重命名为 rawfile/index.html（桌面入口弃用）→ DevEco Studio 打开 apps/harmony 运行。rawfile gitignored。
+**构建**：peer-client `bun run build`（产出 index.html=桌面 / mobile.html=移动壳）→ `node apps/harmony/scripts/copy-web-assets.js` 把 **mobile.html** 重命名为 rawfile/index.html（桌面入口弃用）→ DevEco Studio 打开 apps/harmony 运行。rawfile gitignored。
 
 **取舍**：凭证回退 localStorage（未接 `@ohos.security.asset`，P3）；通知/语音/原生图标均为 P3。若用户要真原生体验，connect+会话列表 ArkTS 重写是后续独立工程。
 
 ### 11.8 GUI 视觉吸收（2026-08-25，持续）
 
-按"协议兼容 + 零依赖"原则把 gui 客户端组件吸收进移动壳（guest-client 的 shell 组件），每批模拟器 CDP 实测。
+按"协议兼容 + 零依赖"原则把 gui 客户端组件吸收进移动壳（peer-client 的 shell 组件），每批模拟器 CDP 实测。
 
 **批 1（716b5bf3e4）— 品牌动效**：
 - DotMatrixMark（canvas 点阵品牌底纹）作为 connect 卡背景（masked 渐隐）；注意 canvas 必须 CSS 容器约束，否则 ResizeObserver↔bitmap attribute 反馈环撑爆像素
@@ -641,9 +641,9 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - SuggestionChips（openchamber DraftPresetChips parity）：8 默认 + 7 展开，i18n keyed（chip */suggest * 双语言已存在）
 - 集成点 = Composer 空态（live && !readOnly && entries==0）：点击填入草稿 + 聚焦（gui parity，用户改后发送），+ 展开 staggered blur-in / 收起 fade-out
 - 协议零改动——chips 只是 draft 填充，发送仍走 prompt 帧
-- 协议约束检查：guest 无 set-model/附件帧 → AttachMenu / ThinkingSelector / SlashRow(daemon commands.list) 不吸收，避免半成品
+- 协议约束检查：peer 无 set-model/附件帧 → AttachMenu / ThinkingSelector / SlashRow(daemon commands.list) 不吸收，避免半成品
 
-> **更新（2026-11-08）**：guest 已具备附件通道——`attachment.put`（≤8 MiB 单帧）与 `attachment.begin/chunk/commit`（3 MiB 分片）都在既有 RPC 表里，移动端用 `packages/client-core/src/lib/attachment-upload.ts` 上传后把 `[Attachment] blob://<hash> (name)` prepend 到提示词。移动端**不能**用 `attachment.putFile`：路径在手机上，daemon 在另一台机器上。上面「不吸收 AttachMenu」的结论只对当时的协议成立，现在附件面板可用，`set-model` 仍未开放。
+> **更新（2026-11-08）**：peer 已具备附件通道——`attachment.put`（≤8 MiB 单帧）与 `attachment.begin/chunk/commit`（3 MiB 分片）都在既有 RPC 表里，移动端用 `packages/client-core/src/lib/attachment-upload.ts` 上传后把 `[Attachment] blob://<hash> (name)` prepend 到提示词。移动端**不能**用 `attachment.putFile`：路径在手机上，daemon 在另一台机器上。上面「不吸收 AttachMenu」的结论只对当时的协议成立，现在附件面板可用，`set-model` 仍未开放。
 
 **E2E 验证**：连接 → 选空会话（Board cleanup）→ 9 chips（8+more）→ 点击 "探索代码库" 填入 "带我了解这个代码库的结构和关键模块" + 聚焦 + 发送可用 → 展开 16 chips 全部渲染。
 
@@ -663,7 +663,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - `apps/harmony/` DevEco 工程（API 12 / 5.0.0）：EntryAbility（musepi:// 深链冷/暖启动）+ Index.ets（Web 组件 + `harmonyNative` javaScriptProxy）
 - 桥面与 JS 侧 capacitor.ts 的类型/路由完全对齐（getSystemBars via getWindowAvoidArea px→vp、badge、consumeDeepLink、__harmonyKeyboard/__harmonyDeepLink 推送）
 - `@StorageLink + @Watch` 标准模式做暖启动深链推送；module.json5 注册 INTERNET/CAMERA + musepi:// skill（phone+tablet）
-- `apps/harmony/scripts/copy-web-assets.js`：guest-client dist → rawfile（mobile.html 提升为 index.html）；rawfile gitignored
+- `apps/harmony/scripts/copy-web-assets.js`：peer-client dist → rawfile（mobile.html 提升为 index.html）；rawfile gitignored
 - 构建路径：`client-core` build → `copy-web-assets` → `apps/harmony/scripts/build-hap.mjs`（官方 `devecocli` headless 出包）。
   **编译通过**（CLT 26.0.0.865 / SDK API 26 / hvigor 6.26.9，ArkTS 零 error 零 warn）；
   **签名通过**（`devecocli signature generate --type debug` → `entry-default-signed.hap`，
@@ -773,7 +773,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 
 **缺陷**：移动端 Composer 渲染 checkbox 勾选框（暗示可多选），但点击任一选项立即 `sendUiResponse` 提交并关闭 ask UI，wire 单值承载无法完成多选。实际 host 端多选是逐项 toggle 循环（每次 `ui-response` 切换一个选项，host 以新 reqId 重发带更新 `checkedIndices` 的请求，直到点 "Nex→"），不要求 wire 变更。
 
-**修复**：`client.ts` `sendUiResponse` 中 checkbox 模式不立即 `#showNextUiRequest()`，而是保持 `#uiRequestPending = true`（ask UI 常驻不闪）。host 重发同 title 请求时替换并清除 pending。`ui-request-end` 彻底清空。`GuestSnapshot` 新增 `uiRequestPending` 字段。Composer 在 pending 时禁用选项按钮防重复点击，渲染多选提示文案。
+**修复**：`client.ts` `sendUiResponse` 中 checkbox 模式不立即 `#showNextUiRequest()`，而是保持 `#uiRequestPending = true`（ask UI 常驻不闪）。host 重发同 title 请求时替换并清除 pending。`ui-request-end` 彻底清空。`PeerSnapshot` 新增 `uiRequestPending` 字段。Composer 在 pending 时禁用选项按钮防重复点击，渲染多选提示文案。
 
 **契约测试**：`test/ask-multi.test.tsx`（5 个用例：pending 保持、host 重发替换、end 清空、hint 渲染+锁定、不同 title 入队）。
 
@@ -781,7 +781,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 
 **缺陷**：`ConnectScreen.connect()` 在 `onConnect` 前调用 `rememberHost`，失败连接（bad link、pair 超时、QR 坏链接）仍进入最近列表，用户需手动删除。
 
-**修复**：`GuestClient` 新增 `onWelcome` 回调，仅在首个 welcome 帧（首次连接成功）触发。`App.connect` 在 `onWelcome` 里调用 `rememberHost(link, name)`。ConnectScreen 移除提前 `rememberHost`。`#welcomed` 已 true 时重连 welcome 不重复触发。
+**修复**：`PeerClient` 新增 `onWelcome` 回调，仅在首个 welcome 帧（首次连接成功）触发。`App.connect` 在 `onWelcome` 里调用 `rememberHost(link, name)`。ConnectScreen 移除提前 `rememberHost`。`#welcomed` 已 true 时重连 welcome 不重复触发。
 
 **契约测试**：`test/welcome-hook.test.ts`（4 个用例：首次 welcome 触发、重连不触发、无 welcome 不触发、坏链接构造抛异常）。
 
@@ -826,9 +826,9 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 
 - `lib/hosts.ts` 统一保存主机元数据与候选路径。公开元数据不含完整房间链接；原生壳把新凭证写入 Android Keystore／iOS Keychain，不新增 localStorage 明文镜像。旧最近连接仅在凭证写入成功后迁移。
 - 连接页和会话顶栏 HostManager 共用同一份主机列表。支持添加、切换、重命名、删除；删除当前主机或添加主机会退出当前会话并回到连接页。列表仅展示地址，不展示 E2E key 或写入令牌。
-- 启动优先级：显式 hash → 原生冷启动深链 → `/__daemon.json` 本地 HostClient → 最近保存的 Guest 主机。连接代数与取消标记防止慢探测覆盖用户的新连接。
-- CollabSocket 自己负责 live／reconnecting 状态的重连。应用层只在 Guest 已 ended，或允许自动恢复的空状态下响应回前台／online；HostClient 不重复建连。用户主动退出后，自动恢复保持关闭，直到下一次显式连接。
-- 可写 Guest 通过 `approval-request`／`approval-response` 处理工具审批。daemon ApprovalBridge 是唯一结算方；主机完成后所有设备同步清除请求。只读 Guest 不接收审批，welcome、会话结束、工作区目录与取消聚焦都会清理过期请求。
+- 启动优先级：显式 hash → 原生冷启动深链 → `/__daemon.json` 本地 HostClient → 最近保存的 Peer 主机。连接代数与取消标记防止慢探测覆盖用户的新连接。
+- CollabSocket 自己负责 live／reconnecting 状态的重连。应用层只在 Peer 已 ended，或允许自动恢复的空状态下响应回前台／online；HostClient 不重复建连。用户主动退出后，自动恢复保持关闭，直到下一次显式连接。
+- 可写 Peer 通过 `approval-request`／`approval-response` 处理工具审批。daemon ApprovalBridge 是唯一结算方；主机完成后所有设备同步清除请求。只读 Peer 不接收审批，welcome、会话结束、工作区目录与取消聚焦都会清理过期请求。
 - 桌面分享对话框使用 `RemoteAccessDialog` 与 `remote-access.start/status/stop/pair.generate`。旧 `collab.*` RPC、`/collab` 深链和协议包保持兼容，不建立第二套分享状态。
 
 ## 14. 2026-11-08 界面与生命周期专项核对
@@ -868,7 +868,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
   改为速度优先（`lib/drag-settle.ts`：松手速度先决定结果，再决定 settle 时长；
   `isFlick` ≈650px/s；进度不夹 0–1），`requestAnimationFrame` 弹簧积分是后续上限。
 - **扫码重复连接**：成功闪屏 380ms 内每帧都重新解码并各自 `setTimeout(onResult)`，
-  一次扫码可建多个 GuestClient。修复：`accepted` 闩锁 + 后台释放摄像头、回前台重取。
+  一次扫码可建多个 PeerClient。修复：`accepted` 闩锁 + 后台释放摄像头、回前台重取。
 - **haptics 全部静默**：合并后 manifest 缺 `VIBRATE`，WebView 的 `navigator.vibrate`
   被平台丢弃，§5.2 反馈表空转。修复：manifest 加 `VIBRATE`。
 - **冷启动品牌动效**：`BootSplash` 固定 1.66s 且不尊重 `prefers-reduced-motion`。

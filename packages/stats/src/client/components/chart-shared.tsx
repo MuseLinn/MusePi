@@ -8,7 +8,7 @@
 import { format } from "@musepi/pi-utils/dates";
 import { t } from "../i18n";
 
-// MusePi brand palette (packages/guest-client/src/styles/tokens.css): pink/purple/cyan.
+// MusePi brand palette (packages/peer-client/src/styles/tokens.css): pink/purple/cyan.
 // Categorical series lead with the brand gradient hues (pink -> purple -> cyan).
 export const MODEL_COLORS = [
 	"#ed4abf", // brand pink (accent)

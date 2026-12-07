@@ -5,7 +5,7 @@
  * Two failure modes this pins, both invisible to a unit test that checks text:
  *   - the chip reads as a piece of CONTENT (accent filled, like an image ref)
  *     when it names a person;
- *   - a chip looks clickable where the host cannot resolve it (guest, export,
+ *   - a chip looks clickable where the host cannot resolve it (peer, export,
  *     workbench session), which is a dead control the reader only discovers by
  *     clicking.
  */
@@ -67,7 +67,7 @@ export default {
 			labels: ["阮青", "鲸娘"],
 		},
 	},
-	// No roster (guest / export / workbench): the same chips, inert, and they must
+	// No roster (peer / export / workbench): the same chips, inert, and they must
 	// not wear the pointer cursor that would claim otherwise.
 	"mention-chip-inert": {
 		capture: ".gui-transcript",

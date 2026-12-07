@@ -255,7 +255,7 @@ function CapabilityQuickMenu(behavior: QuickMenuBehavior): ReactNode {
 	const entries: { id: CapabilityTab; label: string }[] = [
 		{ id: "skills", label: t("tools.skillsTab") },
 		{ id: "plugins", label: t("settings.plugins") },
-		{ id: "marketplace", label: t("guest.marketplace") },
+		{ id: "marketplace", label: t("peer.marketplace") },
 	];
 	return (
 		<QuickMenuFrame

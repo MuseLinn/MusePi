@@ -294,7 +294,7 @@ export const commands = {
 	"commands.headless": "无头",
 	"commands.unavailable": "不可用",
 	"commands.hosting": "正在主持",
-	"commands.guest": "访客",
+	"commands.peer": "访客",
 	"commands.readOnlyGuest": "只读访客",
 	"commands.notCollab": "未在协作中",
 	"commands.noneSelected": "未选择",
@@ -304,7 +304,7 @@ export const commands = {
 	"commands.recent": "最近",
 	"commands.open": "未完成",
 	"commands.inProgress": "进行中",
-	"commands.guests": "位访客",
+	"commands.peers": "位访客",
 	"commands.blockedPlanMode": "被计划模式阻止",
 	"commands.blockedGoalMode": "被目标模式阻止",
 	"commands.planModeInactive": "计划模式未激活",
@@ -629,7 +629,7 @@ export const commands = {
 	"commands.cCopyBBranch": "c 复制 · b 分支到对话 · Esc 关闭",
 	"commands.cache": "缓存",
 	"commands.checking": "检查中",
-	"commands.collabGuestWith0": "协作访客:{0}",
+	"commands.collabPeerWith0": "协作访客:{0}",
 	"commands.collabWith0": "协作:{0}",
 	"commands.compacted": "已压缩",
 	"commands.ctrlQCtrlEnter": "ctrl+q/ctrl+enter 提交  esc 取消  ctrl+g 外部编辑器",
@@ -844,7 +844,7 @@ export const commands = {
 		"把会话记录复制到剪贴板（并把 LLM 请求 JSON 写到 tmp）",
 	"Share session via an encrypted link (share server or secret gist)": "通过加密链接分享会话（分享服务器或私有 gist）",
 	"Share this session live via a relay": "通过中继实时分享本会话",
-	"Share a read-only link (guests can watch, not prompt)": "分享只读链接（访客可观看，不能发提示）",
+	"Share a read-only link (peers can watch, not prompt)": "分享只读链接（访客可观看，不能发提示）",
 	"Share on the local network (self-hosted relay)": "在局域网内分享（自建中继）",
 	"Share via a public cloudflared tunnel": "通过公共 cloudflared 隧道分享",
 	"Show link + participants": "显示链接和参与者",
@@ -859,9 +859,9 @@ export const commands = {
 	"Not hosting a collab session": "当前未托管协作会话",
 	"Collab stopped": "协作已停止",
 	"Collab: {0} — {1}": "协作：{0} — {1}",
-	"In a collab session as a read-only guest (/leave to exit)": "处于协作会话中（只读访客，输入 /leave 退出）",
-	"In a collab session as a guest (/leave to exit)": "处于协作会话中（访客，输入 /leave 退出）",
-	"Already in a collab session as a guest (/leave first)": "已是协作访客（先 /leave）",
+	"In a collab session as a read-only peer (/leave to exit)": "处于协作会话中（只读访客，输入 /leave 退出）",
+	"In a collab session as a peer (/leave to exit)": "处于协作会话中（访客，输入 /leave 退出）",
+	"Already in a collab session as a peer (/leave first)": "已是协作访客（先 /leave）",
 	"Failed to start tunnel collab: {0}": "启动隧道协作失败：{0}",
 	"Failed to start LAN collab: {0}": "启动局域网协作失败：{0}",
 	" (port already in use — stop a previous collab session first)": "（端口被占用——请先 /collab stop 关闭之前的会话）",
@@ -1017,7 +1017,7 @@ export const commands = {
 	"Plan review": "计划审查",
 	"Leave collab": "离开协作",
 	"disabled in settings": "设置中已禁用",
-	"read-only guest": "只读访客",
+	"read-only peer": "只读访客",
 	"not in collab": "未在协作中",
 	"none selected": "未选择",
 	"none available": "无可用",
@@ -1314,7 +1314,7 @@ export const commands = {
 	"active for this session": "本会话有效",
 	"advisor role default": "顾问角色默认",
 	"c copy · b branch to chat · Esc dismiss": "c 复制 · b 分支到对话 · Esc 关闭",
-	"collab guest:{0}": "协作访客:{0}",
+	"collab peer:{0}": "协作访客:{0}",
 	"collab:{0}": "协作:{0}",
 	"ctrl+q/ctrl+enter submit  esc cancel  ctrl+g external editor":
 		"ctrl+q/ctrl+enter 提交  esc 取消  ctrl+g 外部编辑器",
@@ -1409,5 +1409,5 @@ export const commands = {
 	"preset creator description": "创造模式:创作预设/扩展的助手(全量工具 + 创作 persona)",
 } as const;
 
-/** Key union for the commands domain (mirrors the guest-client locale split). */
+/** Key union for the commands domain (mirrors the peer-client locale split). */
 export type CommandsKey = keyof typeof commands;

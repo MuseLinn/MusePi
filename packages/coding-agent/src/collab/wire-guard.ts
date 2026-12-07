@@ -1,5 +1,5 @@
 /**
- * Shared wire-event guards for host→guest/daemon replication.
+ * Shared wire-event guards for host→peer/daemon replication.
  *
  * The collab host and the daemon stream only pi-wire-compatible events to
  * peers (the SDK contract pins AgentEvent/SessionEntry payloads). Non-wire

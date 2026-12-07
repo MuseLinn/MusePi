@@ -245,7 +245,7 @@ interface HljsLike {
 
 /**
  * Optional syntax highlighter seam. The HTML export page ships highlight.js as
- * a global; the guest-client app does not bundle it. Renderers degrade to plain
+ * a global; the peer-client app does not bundle it. Renderers degrade to plain
  * text when absent.
  */
 export function getHljs(): HljsLike | null {

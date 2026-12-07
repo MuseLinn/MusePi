@@ -2,7 +2,7 @@ import { defineGlobal } from "./define-global";
 
 /**
  * Minimal DOM shim for SSR component tests (mirrors
- * guest-client/test/transcript-dom-shim.ts): guest-client's tool-render element
+ * peer-client/test/transcript-dom-shim.ts): peer-client's tool-render element
  * extends HTMLElement at module load, and the GUI's Icon sprite injects an
  * SVG into document.body. Import this FIRST in any test file that pulls
  * @musepi/client-core or the GUI panel components.

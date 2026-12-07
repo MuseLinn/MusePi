@@ -107,7 +107,7 @@ theme swap cannot lose a choice.
 The block carries a note field and one send button, shown only once something is
 chosen. Pressing it composes **one** message (`界面选择：` and one line per
 decision, plus the note) and dispatches `musepi-ui-block-answer`; the desktop and
-guest shells deliver it into the session as an ordinary user turn. A settled
+peer shells deliver it into the session as an ordinary user turn. A settled
 block reads as a record: its controls dim and stop inviting presses.
 
 ## 6. Boundary

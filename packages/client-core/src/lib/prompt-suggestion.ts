@@ -65,7 +65,7 @@ export interface PromptSuggestionSlot {
 /**
  * The candidate to display, or null when the composer must show its own
  * placeholder. Kept beside the store so both composers (`apps/desktop` and the
- * guest/mobile shell) answer this identically instead of drifting apart.
+ * peer/mobile shell) answer this identically instead of drifting apart.
  */
 export function visiblePromptSuggestion(suggestion: string | null, slot: PromptSuggestionSlot): string | null {
 	if (!suggestion) return null;

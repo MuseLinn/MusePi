@@ -1,5 +1,5 @@
 /**
- * Guest side of a collab live session.
+ * Peer side of a collab live session.
  *
  * `/join <link>` writes the host's snapshot to a replica session file and
  * drives it through the normal `/resume` machinery, then applies live frames:
@@ -39,8 +39,8 @@ import {
 } from "./protocol";
 import { CollabSocket } from "./relay-client";
 
-/** Commands a guest may run locally; everything else is host-only. */
-export const COLLAB_GUEST_ALLOWED_COMMANDS: Record<string, true> = {
+/** Commands a peer may run locally; everything else is host-only. */
+export const COLLAB_PEER_ALLOWED_COMMANDS: Record<string, true> = {
 	dump: true,
 	export: true,
 	copy: true,
@@ -54,13 +54,13 @@ export const COLLAB_GUEST_ALLOWED_COMMANDS: Record<string, true> = {
 	quit: true,
 };
 /**
- * How long the guest waits for the host's small `welcome` frame before giving
+ * How long the peer waits for the host's small `welcome` frame before giving
  * up on the join. The welcome carries metadata only (`entryCount`, header,
  * state, agents), so it lands well under one second on any working relay.
  */
 const WELCOME_TIMEOUT_MS = 30_000;
 /**
- * How long the guest waits between `snapshot-chunk` frames during the initial
+ * How long the peer waits between `snapshot-chunk` frames during the initial
  * sync. Resets on each chunk arrival, so a multi-MB snapshot only fails when
  * the relay genuinely stalls — not because the total wall-clock crossed the
  * welcome budget. The default relay sustains ~350 KB/s; a 512 KB chunk lands
@@ -72,7 +72,7 @@ const TRANSCRIPT_TIMEOUT_MS = 20_000;
 type WelcomeFrame = Extract<CollabFrame, { t: "welcome" }>;
 type SnapshotChunkFrame = Extract<CollabFrame, { t: "snapshot-chunk" }>;
 
-/** Accumulator for an in-flight chunked welcome — see {@link CollabGuestLink}. */
+/** Accumulator for an in-flight chunked welcome — see {@link CollabPeerLink}. */
 interface PendingSnapshot {
 	header: WelcomeFrame["header"];
 	state: WelcomeFrame["state"];
@@ -84,16 +84,16 @@ interface PendingSnapshot {
 }
 
 /** Minimal context surface the idle-state reconciler mutates. */
-export interface GuestIdleReconcilerCtx {
+export interface PeerIdleReconcilerCtx {
 	statusLine: { markActivityEnd: () => void };
 	statusContainer: Pick<InteractiveModeContext["statusContainer"], "disposeChildren">;
 	loadingAnimation: { stop: () => void } | undefined;
 }
 
 /**
- * Close the guest UI state held open by an earlier `agent_start` whose
+ * Close the peer UI state held open by an earlier `agent_start` whose
  * matching `agent_end` never reached us — most often because a reconnect
- * dropped the event mid-stream. Reached via {@link reconcileGuestSnapshotHostState}
+ * dropped the event mid-stream. Reached via {@link reconcilePeerSnapshotHostState}
  * (the live `state`-frame and welcome/resync reconciler) when the host reports `isStreaming === false`:
  * folds the in-flight active-time window into the per-session meter (so
  * `time_spent` stops ticking) and stops the `Working…` loader if one is
@@ -102,7 +102,7 @@ export interface GuestIdleReconcilerCtx {
  * Exported for direct unit testing; mutates the loader field on `ctx` so
  * the same loader is not stopped twice on subsequent reconciliations.
  */
-export function reconcileGuestIdleHostState(ctx: GuestIdleReconcilerCtx, isStreaming: boolean): void {
+export function reconcilePeerIdleHostState(ctx: PeerIdleReconcilerCtx, isStreaming: boolean): void {
 	if (isStreaming) return;
 	ctx.statusLine.markActivityEnd();
 	if (ctx.loadingAnimation) {
@@ -112,13 +112,13 @@ export function reconcileGuestIdleHostState(ctx: GuestIdleReconcilerCtx, isStrea
 	}
 }
 
-/** Reconcile a welcome/resync snapshot's host activity state into the guest meter. */
-export interface GuestSnapshotActivityReconcilerCtx extends GuestIdleReconcilerCtx {
-	statusLine: GuestIdleReconcilerCtx["statusLine"] & { markActivityStart: () => void };
+/** Reconcile a welcome/resync snapshot's host activity state into the peer meter. */
+export interface PeerSnapshotActivityReconcilerCtx extends PeerIdleReconcilerCtx {
+	statusLine: PeerIdleReconcilerCtx["statusLine"] & { markActivityStart: () => void };
 	/**
 	 * Start (or re-attach) the live "Working…" loader. Mirrors
 	 * `InteractiveModeContext.ensureLoadingAnimation`, which is what
-	 * `EventController` calls on `agent_start`. Required so a guest that
+	 * `EventController` calls on `agent_start`. Required so a peer that
 	 * missed an earlier `agent_start` (a reconnect dropped it mid-stream)
 	 * starts its spinner when the host later reports it is streaming.
 	 */
@@ -128,14 +128,14 @@ export interface GuestSnapshotActivityReconcilerCtx extends GuestIdleReconcilerC
 }
 
 /** Status-area state which cannot outlive removal of its child components. */
-export interface GuestTransientStatusCtx {
+export interface PeerTransientStatusCtx {
 	statusContainer: Pick<InteractiveModeContext["statusContainer"], "clear">;
 	autoCompactionLoader: InteractiveModeContext["autoCompactionLoader"];
 	retryLoader: InteractiveModeContext["retryLoader"];
 }
 
 /** Stop and forget status-area loaders before detaching their components. */
-export function clearGuestTransientStatus(ctx: GuestTransientStatusCtx): void {
+export function clearPeerTransientStatus(ctx: PeerTransientStatusCtx): void {
 	if (ctx.autoCompactionLoader) {
 		ctx.autoCompactionLoader.stop();
 		ctx.autoCompactionLoader = undefined;
@@ -147,16 +147,16 @@ export function clearGuestTransientStatus(ctx: GuestTransientStatusCtx): void {
 	ctx.statusContainer.clear();
 }
 
-export function reconcileGuestSnapshotHostState(ctx: GuestSnapshotActivityReconcilerCtx, isStreaming: boolean): void {
+export function reconcilePeerSnapshotHostState(ctx: PeerSnapshotActivityReconcilerCtx, isStreaming: boolean): void {
 	if (isStreaming) {
 		ctx.statusLine.markActivityStart();
 		if (!ctx.autoCompactionLoader && !ctx.retryLoader) ctx.ensureLoadingAnimation();
 		return;
 	}
-	reconcileGuestIdleHostState(ctx, false);
+	reconcilePeerIdleHostState(ctx, false);
 }
 
-export class CollabGuestLink {
+export class CollabPeerLink {
 	#ctx: InteractiveModeContext;
 	#socket: CollabSocket | null = null;
 	#roomId = "";
@@ -235,7 +235,7 @@ export class CollabGuestLink {
 		return this.#hubRemote;
 	}
 
-	/** True when this guest joined through a read-only (view) link. */
+	/** True when this peer joined through a read-only (view) link. */
 	get readOnly(): boolean {
 		return this.#readOnly;
 	}
@@ -263,7 +263,7 @@ export class CollabGuestLink {
 
 		this.#returnSessionFile = this.#ctx.sessionManager.getSessionFile() ?? null;
 
-		const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
+		const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
 		this.#socket = socket;
 
 		const firstWelcome = Promise.withResolvers<void>();
@@ -326,7 +326,7 @@ export class CollabGuestLink {
 					this.#applyFrame(frame);
 				})
 				.catch(err => {
-					logger.warn("collab guest frame apply failed", { type: frame.t, error: String(err) });
+					logger.warn("collab peer frame apply failed", { type: frame.t, error: String(err) });
 					if (!joined && (frame.t === "welcome" || frame.t === "snapshot-chunk")) {
 						firstWelcome.reject(err instanceof Error ? err : new Error(String(err)));
 					}
@@ -368,7 +368,7 @@ export class CollabGuestLink {
 			this.#clearSnapshotProgressTimer();
 		}
 
-		this.#ctx.collabGuest = this;
+		this.#ctx.collabPeer = this;
 		this.#ctx.syncRunningSubagentBadge();
 	}
 
@@ -418,7 +418,7 @@ export class CollabGuestLink {
 	#accumulateSnapshotChunk(frame: SnapshotChunkFrame): boolean {
 		const pending = this.#pendingSnapshot;
 		if (!pending) {
-			logger.debug("collab guest dropping orphan snapshot-chunk");
+			logger.debug("collab peer dropping orphan snapshot-chunk");
 			return false;
 		}
 		pending.entries.push(...frame.entries);
@@ -442,13 +442,13 @@ export class CollabGuestLink {
 		await Bun.write(replicaPath, `${lines}\n`);
 
 		// Resume sequence (selector-controller.handleResumeSession) minus
-		// applyCwdChange: the guest process never chdirs to a host path. The
+		// applyCwdChange: the peer process never chdirs to a host path. The
 		// SessionManager still adopts the header cwd for display/relativization.
 		this.#clearTransientUi();
 		this.#clearAgentMirror();
 		await this.#ctx.session.switchSession(replicaPath);
 		this.state = pending.state;
-		reconcileGuestSnapshotHostState(this.#ctx, pending.state.isStreaming);
+		reconcilePeerSnapshotHostState(this.#ctx, pending.state.isStreaming);
 		this.#applyHostState(pending.state);
 		this.#ctx.resetObserverRegistry();
 		this.#applyAgentSnapshots(pending.agents);
@@ -521,7 +521,7 @@ export class CollabGuestLink {
 				this.#applyHostState(frame.state);
 				setSessionTerminalTitle(frame.state.sessionName, frame.state.cwd);
 				this.#updateStatusSegment();
-				reconcileGuestSnapshotHostState(this.#ctx, frame.state.isStreaming);
+				reconcilePeerSnapshotHostState(this.#ctx, frame.state.isStreaming);
 				this.#ctx.statusLine.invalidate();
 				this.#ctx.ui.requestRender();
 				break;
@@ -559,7 +559,7 @@ export class CollabGuestLink {
 				this.#ctx.showError(t("commands.collabHostWith0", frame.message));
 				break;
 			default:
-				logger.debug("collab guest ignoring unexpected frame", { type: frame.t });
+				logger.debug("collab peer ignoring unexpected frame", { type: frame.t });
 		}
 	}
 
@@ -689,7 +689,7 @@ export class CollabGuestLink {
 				if (this.#pendingUiRequests.get(request.reqId) === abort) {
 					this.#pendingUiRequests.delete(request.reqId);
 				}
-				logger.warn("collab guest ui-request presentation failed", {
+				logger.warn("collab peer ui-request presentation failed", {
 					reqId: request.reqId,
 					error: String(err),
 				});
@@ -720,7 +720,7 @@ export class CollabGuestLink {
 
 	#clearTransientUi(): void {
 		this.#clearUiRequests();
-		clearGuestTransientStatus(this.#ctx);
+		clearPeerTransientStatus(this.#ctx);
 		this.#ctx.pendingMessagesContainer.clear();
 		this.#ctx.compactionQueuedMessages = [];
 		this.#ctx.streamingComponent = undefined;
@@ -736,7 +736,7 @@ export class CollabGuestLink {
 		if (this.#left) return;
 		this.#left = true;
 		this.#socket = null;
-		this.#ctx.collabGuest = undefined;
+		this.#ctx.collabPeer = undefined;
 		this.#ctx.statusLine.setCollabStatus(null);
 		this.#flushPendingTranscripts();
 		this.#clearAgentMirror();
@@ -762,7 +762,7 @@ export class CollabGuestLink {
 
 	#updateStatusSegment(): void {
 		this.#ctx.statusLine.setCollabStatus({
-			role: "guest",
+			role: "peer",
 			participantCount: this.state?.participants.length ?? 1,
 			stateOverride: this.state,
 		});

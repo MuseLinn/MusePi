@@ -1,5 +1,5 @@
 /**
- * The guest/narrow bot-manage surface: a SessionsSheet-style card over the
+ * The peer/narrow bot-manage surface: a SessionsSheet-style card over the
  * chat, with a paged details home (DS-Bot BotDetails / OpenMausBot panel
  * stack). The title opens SessionsSheet; this sheet is opened from a header
  * button when the focused session belongs to a bot.

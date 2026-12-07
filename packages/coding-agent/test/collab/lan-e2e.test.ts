@@ -1,7 +1,7 @@
 /**
  * E2E: the LAN share path end to end — LocalShareManager boots a relay on the
  * machine's routable address, a collab link is formatted from its origin, a
- * guest parses the link and connects with the production CollabSocket, and
+ * peer parses the link and connects with the production CollabSocket, and
  * sealed frames round-trip across the relay. This is the exact wiring
  * `/collab lan` performs, minus the TUI context.
  */
@@ -95,7 +95,7 @@ class RawTlsWsClient {
 				const key = randomBytes(16).toString("base64");
 				const client = new RawTlsWsClient(socket);
 				socket.write(
-					`GET /r/${roomId}?role=guest HTTP/1.1\r\n` +
+					`GET /r/${roomId}?role=peer HTTP/1.1\r\n` +
 						`Host: ${url.hostname}:${url.port}\r\n` +
 						"Connection: Upgrade\r\n" +
 						"Upgrade: websocket\r\n" +
@@ -194,7 +194,7 @@ describe("LAN share end-to-end", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it("host + guest exchange sealed frames over a LAN share link", async () => {
+	it("host + peer exchange sealed frames over a LAN share link", async () => {
 		const manager = new LocalShareManager({ port: 0 });
 		managers.push(manager);
 		const urls = await manager.startLan();
@@ -212,35 +212,35 @@ describe("LAN share end-to-end", () => {
 		const key = await importRoomKey(rawKey);
 
 		const host = new CollabSocket<unknown>({ wsUrl: parsed.wsUrl, role: "host", key });
-		const guest = new CollabSocket<unknown>({ wsUrl: parsed.wsUrl, role: "guest", key });
+		const peer = new CollabSocket<unknown>({ wsUrl: parsed.wsUrl, role: "peer", key });
 		const hostFrames: { frame: unknown; fromPeer: number }[] = [];
-		const guestFrames: { frame: unknown; fromPeer: number }[] = [];
+		const peerFrames: { frame: unknown; fromPeer: number }[] = [];
 		host.onFrame = (frame, fromPeer) => hostFrames.push({ frame, fromPeer });
-		guest.onFrame = (frame, fromPeer) => guestFrames.push({ frame, fromPeer });
+		peer.onFrame = (frame, fromPeer) => peerFrames.push({ frame, fromPeer });
 		const opened = (socket: CollabSocket<unknown>): Promise<void> =>
 			new Promise<void>(resolve => {
 				socket.onOpen = () => resolve();
 				socket.connect();
 			});
 		await opened(host);
-		await opened(guest);
+		await opened(peer);
 
 		host.send({ hello: "lan" });
-		await waitFor(() => guestFrames.length === 1);
-		expect(guestFrames[0]).toEqual({ frame: { hello: "lan" }, fromPeer: 0 });
+		await waitFor(() => peerFrames.length === 1);
+		expect(peerFrames[0]).toEqual({ frame: { hello: "lan" }, fromPeer: 0 });
 
-		guest.send({ reply: "guest" });
+		peer.send({ reply: "peer" });
 		await waitFor(() => hostFrames.length === 1);
-		expect(hostFrames[0]).toEqual({ frame: { reply: "guest" }, fromPeer: 1 });
+		expect(hostFrames[0]).toEqual({ frame: { reply: "peer" }, fromPeer: 1 });
 
 		host.close();
-		guest.close();
+		peer.close();
 	});
-	it("browser guest on the TLS instance finds the host on the plaintext instance", async () => {
+	it("browser peer on the TLS instance finds the host on the plaintext instance", async () => {
 		// The exact user flow: the host terminal joins the plaintext relay, the
 		// browser opens the https deep link whose fragment points at the TLS
 		// relay. The two relay instances must share one room registry or the
-		// guest is rejected with 4004 "no such room" — the "会话已结束 房间不存在"
+		// peer is rejected with 4004 "no such room" — the "会话已结束 房间不存在"
 		// report.
 		const manager = new LocalShareManager({ port: 0 });
 		managers.push(manager);
@@ -260,14 +260,14 @@ describe("LAN share end-to-end", () => {
 			host.connect();
 		});
 
-		const guest = await RawTlsWsClient.connect(urls.webJoinUrl, roomId);
-		// The TLS instance must accept the guest (no 4004) and route host → guest.
-		const close = await Promise.race([guest.closeFrame, new Promise<null>(r => setTimeout(() => r(null), 3_000))]);
+		const peer = await RawTlsWsClient.connect(urls.webJoinUrl, roomId);
+		// The TLS instance must accept the peer (no 4004) and route host → peer.
+		const close = await Promise.race([peer.closeFrame, new Promise<null>(r => setTimeout(() => r(null), 3_000))]);
 		expect(close).toBeNull();
 
 		host.send({ ping: "cross-instance" });
-		await waitFor(() => guest.messages.some(m => m.opcode === 0x2));
-		const binary = guest.messages.find(m => m.opcode === 0x2)!.payload;
+		await waitFor(() => peer.messages.some(m => m.opcode === 0x2));
+		const binary = peer.messages.find(m => m.opcode === 0x2)!.payload;
 		// Envelope: [4B peerId=0][sealed payload]. The sealed payload is opaque
 		// here — the relay only routes bytes — but its length must be non-zero.
 		expect(binary.byteLength).toBeGreaterThan(4);

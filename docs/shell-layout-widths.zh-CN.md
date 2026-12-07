@@ -49,7 +49,7 @@ packages/client-core/src/lib/layout-metrics.ts   ← 唯一来源
 
 外壳不在固定窗口宽度处折叠。`sidebarDrawerThreshold()` 累加聊天列真正需要的宽度——图标栏、侧栏、最小可读聊天列、面板图标栏、三段间距，面板停靠时再加上面板下限——所以面板一打开，折叠点从 696px 移到 956px，不需要新增任何规则。
 
-唯一的固定断点是 guest shell 的设备档（`SHELL_COMPACT_MAX_PX` / `SHELL_MEDIUM_MAX_PX`），回答的是「这是不是手机形态的外壳」，而不是「内容放得下吗」。
+唯一的固定断点是 peer shell 的设备档（`SHELL_COMPACT_MAX_PX` / `SHELL_MEDIUM_MAX_PX`），回答的是「这是不是手机形态的外壳」，而不是「内容放得下吗」。
 
 ## 挂样式表的测试
 

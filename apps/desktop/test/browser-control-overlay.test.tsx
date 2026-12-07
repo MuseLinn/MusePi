@@ -214,7 +214,7 @@ describe("BrowserControlOverlay pointer blocking", () => {
 			blocker.dispatchEvent(click);
 		});
 
-		// Cancelled on the blocker: the guest never sees a default action, and
+		// Cancelled on the blocker: the peer never sees a default action, and
 		// the capsule answers in place instead of the click doing nothing.
 		expect(click.defaultPrevented).toBe(true);
 		expect(frame.getAttribute("data-blocked")).toBe("true");

@@ -128,7 +128,7 @@ function fixture(): string {
 							<section class="gui-collab-col gui-collab-share">
 								<div class="gui-collab-col-head"><h2>Phones and browsers</h2></div>
 								<div class="gui-collab-setup">
-									<p class="gui-collab-scope-line">Share the whole workspace — guests see every session</p>
+									<p class="gui-collab-scope-line">Share the whole workspace — peers see every session</p>
 									<div class="gui-collab-exposures">
 										<div class="gui-collab-group-head"><span>Network path</span><button type="button" class="gui-tool-btn gui-collab-recheck" aria-label="Check again">↻</button></div>
 										<div class="gui-collab-exposure-list">${EXPOSURE_ROWS}</div>

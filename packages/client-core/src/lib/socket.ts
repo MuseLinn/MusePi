@@ -1,5 +1,5 @@
 /**
- * Relay WebSocket client (guest side). Transport moved to @musepi/collab-proto
+ * Relay WebSocket client (peer side). Transport moved to @musepi/collab-proto
  * (pure wire layer, shared with the host); re-exported here so existing import
  * sites (`./socket`) keep working.
  */

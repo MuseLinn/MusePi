@@ -6,7 +6,7 @@ import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Composer } from "../src/components/shell/Composer";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,8 +54,8 @@ function focusComposer(): void {
 	composerView().focus();
 }
 
-function liveClient(): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function liveClient(): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,
@@ -67,7 +67,7 @@ function liveClient(): GuestClient {
 	return client;
 }
 
-async function renderComposer(client: GuestClient): Promise<void> {
+async function renderComposer(client: PeerClient): Promise<void> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = createRoot(host);

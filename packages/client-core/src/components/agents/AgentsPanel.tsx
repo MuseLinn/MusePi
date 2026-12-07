@@ -96,7 +96,7 @@ export function AgentsPanel(props: {
 	lifecycle: ReadonlyMap<string, SubagentLifecyclePayload>;
 	selectedId: string | null;
 	/** Optional per-agent avatar renderer; hosts that own the character kit
-	 *  supply it, guests fall back to the status dot only. */
+	 *  supply it, peers fall back to the status dot only. */
 	renderAvatar?: (agent: AgentSnapshot, payload: SubagentProgressPayload | undefined, now: number) => ReactNode;
 	onSelect(id: string | null): void;
 }): ReactNode {

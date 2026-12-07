@@ -6257,7 +6257,7 @@ a.tr-tool-search-title:hover {
 }
 
 /* Only a chip the host can act on gets the link affordance. Where no roster
- * exists (guest, export, workbench session) the same chip renders as a span and
+ * exists (peer, export, workbench session) the same chip renders as a span and
  * must not pretend to be clickable. */
 .tr-inline-ref.tr-inline-ref--action {
 	padding: 0 6px;

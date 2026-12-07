@@ -6,7 +6,7 @@ import { Icon } from "../vendor/oc-icons";
 import { FoldHead } from "./DockFold";
 
 /** Enter-submit guard for the ask textareas (ZCode absorption #3): IME
- *  composition must never submit (guest Composer's shouldSubmitOnEnter
+ *  composition must never submit (peer Composer's shouldSubmitOnEnter
  *  parity), and Shift+Enter always means newline. */
 function shouldSubmitAskEnter(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
 	return e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing;

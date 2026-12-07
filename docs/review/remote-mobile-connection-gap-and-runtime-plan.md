@@ -67,10 +67,10 @@ UI → core（TS，跑在 Electron utility process / iOS Hermes / Worker）
 本地运行时侧（`D:/Projects/Agents/references/dsh-go/docs/architecture.md`、`app/android/.../runtime/*`）：
 
 - Ubuntu 24.04 rootfs + Node + `dsh`，经 Termux `proot` 运行；App 只管理进程，不代理 HTTP。
-- proot/loader 改名 `lib*.so` 放 jniLibs，`useLegacyPackaging=true` 解压到 `nativeLibraryDir`；`targetSdk=28` 换取 guest 可执行。
+- proot/loader 改名 `lib*.so` 放 jniLibs，`useLegacyPackaging=true` 解压到 `nativeLibraryDir`；`targetSdk=28` 换取 peer 可执行。
 - 安装是事务：`staging/` 解压 → 原子换名 `rootfs/` → `/root` 移到 `home.carry` → `sync()` → 最后写 `rootfs.version`（`RuntimeInstaller.kt:164-202`）。
 - 启动就绪判据是「token 正则 + TCP 可连」，不是 HTTP 200；token 180 s、端口 90 s 两个独立超时（`DshProcess.kt:336-357,443`）。
-- 停机三级：guest `dsh` SIGTERM → 5 s 后 proot SIGQUIT → 2 s 后 `destroyForcibly`（`DshProcess.kt:266-291`）。
+- 停机三级：peer `dsh` SIGTERM → 5 s 后 proot SIGQUIT → 2 s 后 `destroyForcibly`（`DshProcess.kt:266-291`）。
 - 失败恢复三层：`CrashClassifier` → 2 次触发安全模式 → 插件集 `LastKnownGood`（`SafeMode.kt:28-39`、`RuntimeController.kt:745-818`）。
 
 ### 1.4 四家对比
@@ -186,7 +186,7 @@ MusePi 目前只覆盖第三行的一半：能生成 ts.net URL，但没有把�
 
 1. **SSH + sshfs 远程工作区**（桌面 GUI）：`remote.hosts/hostAdd/connect/browse/disconnect` 五个 RPC 已接真，四步向导可用。挂载远端 `/` 后会话 `cwd` 指向本地挂载路径，所有工具零改动。
 2. **远端 daemon 瘦客户端**：`InstanceManagerDialog` 填 `label/url/token`，切当前 daemon URL；对端需 `musepi serve --remote-token <≥16 字符>`。
-3. **collab 实时共享**：LAN 明文 relay + 自签 TLS relay、cloudflared/ngrok tunnel、tailscale serve；手机作为 guest 加入。
+3. **collab 实时共享**：LAN 明文 relay + 自签 TLS relay、cloudflared/ngrok tunnel、tailscale serve；手机作为 peer 加入。
 4. **auth-broker**：`MUSEPI_AUTH_BROKER_URL` 置位后凭据托管，broker 独占 refresh token。
 
 ### 5.2 缺口表
@@ -201,7 +201,7 @@ MusePi 目前只覆盖第三行的一半：能生成 ts.net URL，但没有把�
 | P1 | 没有统一连接描述符：隧道/SSH/daemon/collab 各有一套 URL 与认证形态 | 四个子系统无共享类型 | 新增传输要改四处；移动端无法复用 |
 | P1 | tunnel 只有 quick 模式，无 named tunnel / Access / 运行期健康检查 / 原子替换 | `packages/coding-agent/src/collab/tunnel.ts:66-79`；`local-share.ts:176-210` | 链接不稳定；无法长期使用；切换有断档 |
 | P1 | tailscale 只做 `serve` 且失败静默降级，无 `funnel`、无审批 UI | `packages/coding-agent/src/collab/tailscale-serve.ts:58-105` | 公网场景不可用；用户不知道为何降级 |
-| P1 | 桌面 GUI 不能作为 collab guest 加入；仅 client-core/TUI 有 guest | — | 桌面↔桌面共享缺失 |
+| P1 | 桌面 GUI 不能作为 collab peer 加入；仅 client-core/TUI 有 peer | — | 桌面↔桌面共享缺失 |
 | P2 | Docker 连接方式仍是禁用占位 | `apps/desktop/src/components/ConnectDialog.tsx:267` | — |
 | P2 | Windows WinFsp 端到端未验证 | `docs/remote-workspace.md` 自述 | 平台风险 |
 
@@ -215,7 +215,7 @@ MusePi 目前只覆盖第三行的一半：能生成 ts.net URL，但没有把�
 手机 WebView（Capacitor https://localhost）
   ├─ QR / 6 位码 / 粘贴链接 → parseCollabLink
   ├─ 6 位码 → ws://<host>:8301 pair.resolve → webLink
-  └─ GuestClient → CollabSocket → ws(s)://<host>/r/<roomId>
+  └─ PeerClient → CollabSocket → ws(s)://<host>/r/<roomId>
                      └─ AES-256-GCM（房间密钥）→ CollabHost（桌面 daemon 内）
 ```
 
@@ -238,7 +238,7 @@ MusePi 目前只覆盖第三行的一半：能生成 ts.net URL，但没有把�
 | P1 | 没有 host 身份校验：拿到房间密钥即可连，无法确认「是那台电脑」 | `link.ts` 无 host 公钥字段 | 与 openchamber 的 hostEncPubJwk 差距 |
 | P1 | OTA 全未实现 | `docs/ota-mobile-design.md:66-73` 全未勾选；`apps/mobile/package.json` 无 Capgo | 每次发版必须重装 APK |
 | P1 | 语音不可用：collab RPC 白名单无 `stt.*`/`tts.*`，daemon 事件 inert | `packages/coding-agent/src/collab/host.ts:960-1010`；`packages/client-core/src/lib/client.ts:414-433` | 移动端语音输入/朗读缺失 |
-| P2 | Harmony 壳断链：脚本仍指向 `packages/guest-client/dist`，包已改名 `client-core` | `apps/harmony/scripts/copy-web-assets.js:16`；`packages/` 下无 `guest-client` | 鸿蒙壳可能无法出包 |
+| P2 | Harmony 壳断链：脚本仍指向 `packages/peer-client/dist`，包已改名 `client-core` | `apps/harmony/scripts/copy-web-assets.js:16`；`packages/` 下无 `peer-client` | 鸿蒙壳可能无法出包 |
 | P2 | Harmony `HarmonyNative.ets` 死代码，与 `Index.ets` 内联代理漂移 | `apps/harmony/entry/src/main/ets/pages/Index.ets:110-121` | 维护风险 |
 | P2 | Android 全局明文 + 信任 user CA + `allowMixedContent` | `apps/mobile/capacitor.config.ts:7-32`、`AndroidManifest.xml:10` | 安全边界完全靠上层 URL 匹配 |
 | P2 | 无 foreground service 计划、无真机复验记录 | `docs/mobile-design.md:301,413,514` | 平台风险 |
@@ -341,12 +341,12 @@ interface ConnectionDescriptor {
 
 **硬决策门：`targetSdk`**
 
-- Android 10+ 对 `targetSdk ≥ 29` 的应用禁止执行 app 私有目录中的文件（W^X）。dsh-go 用 `targetSdk 28` 换取 guest `exec`（`app/android/app/build.gradle.kts:79-92`）。
-- MusePi 当前 `targetSdk 36`（`apps/mobile/android/variables.gradle:4`）。保持 36 时，proot 自身可以从 `nativeLibraryDir` 执行，但它从 rootfs 里 `execve` guest 程序会被拒绝。
+- Android 10+ 对 `targetSdk ≥ 29` 的应用禁止执行 app 私有目录中的文件（W^X）。dsh-go 用 `targetSdk 28` 换取 peer `exec`（`app/android/app/build.gradle.kts:79-92`）。
+- MusePi 当前 `targetSdk 36`（`apps/mobile/android/variables.gradle:4`）。保持 36 时，proot 自身可以从 `nativeLibraryDir` 执行，但它从 rootfs 里 `execve` peer 程序会被拒绝。
 - 可选破法（都需 spike 验证）：
   1. 接受 `targetSdk 28`（dsh-go 路线，最稳）。
-  2. 把 Bun 与必要工具放进 `nativeLibraryDir`，rootfs 只提供库与数据；proot 把 guest 路径 bind 到 nativeLibraryDir。可行但工具链覆盖不全。
-  3. 用 `memfd_create` + `execveat` 的 loader 包装 guest 程序；无现成实现，风险高。
+  2. 把 Bun 与必要工具放进 `nativeLibraryDir`，rootfs 只提供库与数据；proot 把 peer 路径 bind 到 nativeLibraryDir。可行但工具链覆盖不全。
+  3. 用 `memfd_create` + `execveat` 的 loader 包装 peer 程序；无现成实现，风险高。
   4. 外部 Termux 运行（路线 B），APK 只做 UI。
 - **建议**：先做 2 周 spike，同时验证 1 与 2；若 1 的副作用（Android 15/16 行为、无法上架）不可接受，则产品上退回「纯远程 + Termux 伴生」。
 
@@ -426,7 +426,7 @@ libproot.so --kill-on-exit --link2symlink --sysvipc -0 \
 - **端口**：从 8300 起逐 +1 试，最多 20 个，全失败退 `ServerSocket(0)`。
 - **token**：Kotlin 每次启动生成 32 B base64url，作为 `--remote-token` 或新增的 `--local-token` 传入；MusePi 现有 `--remote-token` 会把 WS 绑到 `0.0.0.0`，需要新增「只绑回环但要求 token」的选项（`packages/coding-agent/src/commands/serve.ts:40-42` 当前语义）。
 - **就绪**：daemon 启动后 stdout 打印 token/端口；Kotlin 解析 token 并轮询 TCP，token 180 s、端口 90 s 两个独立超时。
-- **停机**：guest `musepi` SIGTERM → 5 s → proot SIGQUIT → 2 s → `destroyForcibly`；pid 文件记录 guest pid，配合 `starttime` + uid 防 PID 复用误杀。
+- **停机**：peer `musepi` SIGTERM → 5 s → proot SIGQUIT → 2 s → `destroyForcibly`；pid 文件记录 peer pid，配合 `starttime` + uid 防 PID 复用误杀。
 - **孤儿回收**：按 `uid + rootfs 路径 + cwd + argv` 认领，2 s 截止。
 
 ### 8.7 保活与后台

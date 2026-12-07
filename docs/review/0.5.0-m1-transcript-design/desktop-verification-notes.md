@@ -56,5 +56,5 @@
 ## 状态
 
 - harness 本体可用（隔离、自清、诊断探针齐全），提交于 main
-- 断言尚未跑通（被上述 bug 阻塞）；guest 侧冒烟
+- 断言尚未跑通（被上述 bug 阻塞）；peer 侧冒烟
   （`verify-back-bottom.py`）此前已通过

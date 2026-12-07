@@ -58,7 +58,7 @@ export const MIN_CHAT_WIDTH_PX = 400;
 export const HEADER_HEIGHT_PX = 48;
 
 /**
- * The guest shell's width classes (`useShellLayout`). `compact` is a phone
+ * The peer shell's width classes (`useShellLayout`). `compact` is a phone
  * (including a wide landscape phone held short); `medium` is a tablet or a
  * folded cover screen; `wide` is a desktop or an unfolded tablet.
  *

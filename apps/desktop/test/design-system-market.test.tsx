@@ -200,7 +200,7 @@ describe("M3.7d 设计体系内容标识（能力中心市场卡徽章）", () =
 		expect(cards).toHaveLength(2);
 		const dsBadge = cards[0]!.querySelector(".mp-card-badge--ds");
 		expect(dsBadge).not.toBeNull();
-		expect(dsBadge!.textContent).toContain(t("guest.mpBadgeDesignSystem"));
+		expect(dsBadge!.textContent).toContain(t("peer.mpBadgeDesignSystem"));
 		expect(cards[1]!.querySelector(".mp-card-badge--ds")).toBeNull();
 		await unmount(root);
 	});

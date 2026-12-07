@@ -99,9 +99,9 @@ async function renderGrid(
 
 function segmentButton(id: "installed" | "catalog" | "sources"): HTMLButtonElement {
 	const label = {
-		installed: t("guest.marketplaceSegmentInstalled"),
-		catalog: t("guest.marketplaceSegmentCatalog"),
-		sources: t("guest.marketplaceSegmentSources"),
+		installed: t("peer.marketplaceSegmentInstalled"),
+		catalog: t("peer.marketplaceSegmentCatalog"),
+		sources: t("peer.marketplaceSegmentSources"),
 	}[id];
 	const found = [...document.querySelectorAll<HTMLButtonElement>(".mp-segment")].find(b =>
 		b.textContent?.startsWith(label),
@@ -129,10 +129,10 @@ describe("市场网格分段", () => {
 
 		const badge = document.querySelector<HTMLElement>(".mp-card-badge--update");
 		expect(badge).not.toBeNull();
-		expect(badge!.textContent).toContain(t("guest.pluginUpdateBadge"));
+		expect(badge!.textContent).toContain(t("peer.pluginUpdateBadge"));
 		expect(document.querySelector<HTMLElement>(".mp-card-version")?.textContent).toBe("v1.0.0 → v2.0.0");
 		expect(document.querySelector<HTMLElement>(".mp-card-badge")?.textContent).toContain(
-			t("guest.pluginInstalledVersionBadge", { version: "1.0.0" }),
+			t("peer.pluginInstalledVersionBadge", { version: "1.0.0" }),
 		);
 
 		await unmount();
@@ -195,7 +195,7 @@ describe("市场自定义源管理", () => {
 		// 源段头部的刷新按钮 = 刷新全部源。
 		const toolbar = document.querySelector<HTMLElement>(".mp-grid-toolbar")!;
 		const refreshAll = [...toolbar.querySelectorAll<HTMLButtonElement>("button")].find(
-			b => b.textContent === t("guest.pluginRefresh"),
+			b => b.textContent === t("peer.pluginRefresh"),
 		)!;
 		await act(async () => {
 			refreshAll.click();
@@ -207,7 +207,7 @@ describe("市场自定义源管理", () => {
 		expect(calls.filter(c => c.method === "marketplace.list")).toHaveLength(2);
 
 		const remove = [...document.querySelectorAll<HTMLButtonElement>(".mp-source-row button")].find(
-			b => b.textContent === t("guest.pluginRemove"),
+			b => b.textContent === t("peer.pluginRemove"),
 		);
 		expect(remove).toBeDefined();
 		await act(async () => {

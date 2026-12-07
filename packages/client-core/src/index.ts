@@ -1,9 +1,9 @@
 /**
- * @musepi/client-core — shared UI surface for the collab guest app and the
+ * @musepi/client-core — shared UI surface for the collab peer app and the
  * MusePi GUI.
  *
  * Re-export the components and utilities that are host-agnostic (pure data
- * props, no GuestClient coupling): the transcript renderer, the full per-tool
+ * props, no PeerClient coupling): the transcript renderer, the full per-tool
  * renderer registry, i18n, theme/language toggles and formatting helpers. The
  * GUI imports from here instead of reimplementing tool cards and transcript
  * chrome.
@@ -21,7 +21,7 @@ export type {
 	MarketplaceCollection,
 	ResolvedCollection,
 } from "@musepi/client-ui-plugin-market/client";
-/** Marketplace plugin store (GUI ↔ guest-client shared). The Marketplace
+/** Marketplace plugin store (GUI ↔ peer-client shared). The Marketplace
  *  panel itself stays in-app (it binds to SessionClient); the market
  *  surfaces live in `@musepi/client-ui-plugin-market`. */
 export {
@@ -72,7 +72,7 @@ export {
 	fractionPercent,
 	UNFINISHED_PROGRESS_CAP,
 } from "./components/progress/progress";
-/** reactbits-parity brand chrome (zero-dependency, shared GUI ↔ guest): the
+/** reactbits-parity brand chrome (zero-dependency, shared GUI ↔ peer): the
  *  blur-in wordmark reveal, shiny text sweep, cursor spotlight card and the
  *  interactive dot-matrix brand mark. The desktop app imports these from
  *  here instead of keeping local copies. */

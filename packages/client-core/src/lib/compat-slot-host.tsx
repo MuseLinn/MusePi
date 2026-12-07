@@ -7,7 +7,7 @@ import type { MusePiCompatHost } from "../components/transcript/Transcript";
  * components on window.MusePiCompatHost (keyed by slot). This component
  * renders every component registered for one slot, in registration order.
  *
- * The guest-client bundle stays passive: it only READS the registry; guests in
+ * The peer-client bundle stays passive: it only READS the registry; peers in
  * a plain browser have no registry and render nothing. Components receive the
  * standard slot props (slot, extensionId, rpc bridge).
  */

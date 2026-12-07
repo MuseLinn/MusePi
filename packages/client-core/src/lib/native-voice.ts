@@ -1,6 +1,6 @@
 /**
  * Device-native speech via the Web Speech API (openchamber
- * `browserVoiceService` parity, trimmed to the guest client's push-to-talk +
+ * `browserVoiceService` parity, trimmed to the peer client's push-to-talk +
  * read-aloud shape). The webview exposes the same system engines the mobile
  * OS ships — no daemon, no model download — which makes this the natural
  * fallback for collab-direct hosts that have no `stt.*` / `tts.*` RPCs.

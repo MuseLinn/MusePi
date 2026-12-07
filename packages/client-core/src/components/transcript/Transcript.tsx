@@ -1550,7 +1550,7 @@ const EntryRow = memo(function EntryRow({
 	// Passive compat slot-host dispatch: when the GUI does not inject
 	// renderTranscriptNode (client-core standalone / served compat page),
 	// fall back to the daemon-hosted extension registry that the serve
-	// entry's compat script populated on window.MusePiCompatHost. Guests in
+	// entry's compat script populated on window.MusePiCompatHost. Peers in
 	// a plain browser have no such registry — built-in rendering stays.
 	const compat = renderTranscriptNode ?? compatHostRenderer(kind);
 	return (

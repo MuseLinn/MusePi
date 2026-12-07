@@ -284,9 +284,9 @@ const activeCmuxRuns = new Map<string, ActiveCmuxRun>();
 const recentCmuxRunFiles = new Set<string>();
 
 function consumeCmuxRunRejection(reason: unknown): boolean {
-	// cmux runs guest JS in the shared main-process realm (TTS/STT/MCP and other
+	// cmux runs peer JS in the shared main-process realm (TTS/STT/MCP and other
 	// subsystems live here too), so — like the eval inline fallback — only a
-	// guest-file stack frame can safely attribute a rejection. A stackless or
+	// peer-file stack frame can safely attribute a rejection. A stackless or
 	// non-run-stack reason is indistinguishable from a subsystem failure and
 	// keeps the default fatal path; worker isolation is the long-term fix.
 	const stack = reason instanceof Error && typeof reason.stack === "string" ? reason.stack : undefined;
@@ -1545,7 +1545,7 @@ export async function runCmuxCode(tab: CmuxTab, opts: RunCmuxCodeOptions): Promi
 			runError = error;
 		}
 		runAc.abort(runEndedError);
-		// Let rejection callbacks run while this run can still own guest-created promises.
+		// Let rejection callbacks run while this run can still own peer-created promises.
 		await Bun.sleep(0);
 		if (hasFloatingFailure && !runFailed) await floatingFailure;
 		if (runFailed) {

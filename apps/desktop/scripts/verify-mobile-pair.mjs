@@ -291,7 +291,7 @@ try {
 		const after = await page.evaluate(() => ({
 			card: Boolean(document.querySelector(".sh-connect")),
 			shell: Boolean(document.querySelector(".sh-app, .sh-tabbar, .sh-header")),
-			// A paired guest reaches `workspace`/`live`; `reconnecting` means the
+			// A paired peer reaches `workspace`/`live`; `reconnecting` means the
 			// socket never settled, which used to be invisible behind a "shell
 			// rendered" check.
 			phase: document.querySelector(".sh-dot")?.className ?? "",
@@ -451,29 +451,29 @@ try {
 }
 	}
 
-	// ── The guest page the phone actually loads ─────────────────────────────
+	// ── The peer page the phone actually loads ─────────────────────────────
 	// The six digits above prove the app can pair. This half proves the OTHER
 	// surface: the browser page the relay serves, which is what a phone opens
 	// when it follows a shared link. It is a separate bundle from the app, and
 	// it failed outright — a 9 MB script was cut off mid-transfer by a fixed
 	// 100 ms socket guard, so the page stayed blank with no error on screen.
-	const guest = await browser.newPage();
-	await guest.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
-	const guestFailures = [];
-	guest.on("requestfailed", request => guestFailures.push(`${request.url().split("/").pop()} ${request.failure()?.errorText}`));
-	guest.on("pageerror", error => guestFailures.push(String(error).slice(0, 160)));
-	const guestUrl = minted.webLink.replace(/^https:\/\//, "https://");
-	await guest.goto(guestUrl, { waitUntil: "networkidle2", timeout: 60_000 }).catch(() => {});
+	const peer = await browser.newPage();
+	await peer.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+	const peerFailures = [];
+	peer.on("requestfailed", request => peerFailures.push(`${request.url().split("/").pop()} ${request.failure()?.errorText}`));
+	peer.on("pageerror", error => peerFailures.push(String(error).slice(0, 160)));
+	const peerUrl = minted.webLink.replace(/^https:\/\//, "https://");
+	await peer.goto(peerUrl, { waitUntil: "networkidle2", timeout: 60_000 }).catch(() => {});
 	await sleep(2500);
 
-	const guestRendered = await guest.evaluate(() => (document.querySelector("#root")?.children.length ?? 0) > 0);
-	record("the shared link loads the guest page", guestRendered);
+	const peerRendered = await peer.evaluate(() => (document.querySelector("#root")?.children.length ?? 0) > 0);
+	record("the shared link loads the peer page", peerRendered);
 	record(
 		"every asset arrives whole (no truncated bundle)",
-		guestFailures.length === 0,
-		guestFailures.slice(0, 3).join(" | "),
+		peerFailures.length === 0,
+		peerFailures.slice(0, 3).join(" | "),
 	);
-	await guest.screenshot({ path: resolve(SHOTS, "04-guest.png") });
+	await peer.screenshot({ path: resolve(SHOTS, "04-peer.png") });
 
 	// ── Does the phone chrome's glass cost a frame? ──────────────────────
 	// The shell turns `backdrop-filter` OFF on <=640px, and the comment there
@@ -483,7 +483,7 @@ try {
 	// surface it describes. Re-measure on a live session and print both, so the
 	// decision can be re-made from numbers rather than memory.
 	const scrollProfile = () =>
-		guest.evaluate(async () => {
+		peer.evaluate(async () => {
 			const sc = document.querySelector(".tr-root");
 			if (!sc) return { error: "no scroller" };
 			const times = [];
@@ -507,7 +507,7 @@ try {
 			};
 		});
 	const flat = await scrollProfile();
-	await guest.evaluate(() => {
+	await peer.evaluate(() => {
 		const style = document.createElement("style");
 		style.id = "probe-glass";
 		style.textContent = `@media (max-width:640px){
@@ -528,7 +528,7 @@ try {
 	// is the real thing — a paired session with a composer — and until now
 	// nothing measured it. A control under the floor here is the one a person
 	// actually reaches for while talking to their computer.
-	const touch = await guest.evaluate(() => {
+	const touch = await peer.evaluate(() => {
 		const FLOOR = 44;
 		const SEG_FLOOR = 40;
 		const nodes = [
@@ -564,15 +564,15 @@ try {
 	record("the paired screen actually has controls", touch.counted >= 5, `${touch.counted} controls`);
 
 	// ── Uncovered by this run ──────────────────────────────────────────────
-	// The guest page still asks for the host's join link even when it was
+	// The peer page still asks for the host's join link even when it was
 	// opened from that very link (its guide shows the connect card first).
 	// That is a product decision to settle, not a regression this script can
 	// fix, so it is reported rather than asserted.
-	const guestNeedsLink = await guest.evaluate(() => (document.body.innerText ?? "").includes("远程访问链接"));
+	const guestNeedsLink = await peer.evaluate(() => (document.body.innerText ?? "").includes("远程访问链接"));
 	if (guestNeedsLink) {
-		console.log("  note the guest page opened from a link still shows the connect card first");
+		console.log("  note the peer page opened from a link still shows the connect card first");
 	}
-	await guest.close();
+	await peer.close();
 
 	// Whatever happened, the page must not have thrown: a shell that pairs but
 	// leaves an uncaught error behind renders a half-built app on the next beat.

@@ -9,7 +9,7 @@ import { isCompatShell } from "./compat-shell";
  * card never read as glass (user: 该透明的区域仍没有透明).
  *
  * Gated on the compat shell marker (`?shell=1`) AND the Electron bridge: a
- * plain-browser guest has no window material, so it keeps the opaque paint.
+ * plain-browser peer has no window material, so it keeps the opaque paint.
  */
 const BRIDGE = window as unknown as {
 	electronAPI?: { setWindowGlass?(on: boolean, style?: "light" | "dark"): void };

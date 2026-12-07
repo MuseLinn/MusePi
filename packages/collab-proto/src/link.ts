@@ -1,13 +1,13 @@
 /**
  * Collab share-link format + wire envelope. Browser-safe (base64url through
- * btoa/atob — no Buffer), merged from the host and guest implementations.
+ * btoa/atob — no Buffer), merged from the host and peer implementations.
  *
  * Link format: `wss://<host[:port]>/r/<roomId>#<base64url-key>` — the room
  * secret rides the fragment, which browsers and proxies never put on the
  * wire. The legacy `wss://<host[:port]>/r/<roomId>.<key>` path form is still
  * parsed but no longer generated. The default relay collapses to a bare
  * `<roomId>.<key>`, a form with no origin and no path at all.
- * Wire envelope: `[4B uint32 BE peerId][sealed payload]` — the guest always
+ * Wire envelope: `[4B uint32 BE peerId][sealed payload]` — the peer always
  * sends peerId 0; the relay rewrites it to the sender's id.
  */
 import {
@@ -52,7 +52,7 @@ export function decodeBase64Url(text: string): Uint8Array | null {
 
 // ── Wire envelope ───────────────────────────────────────────────────────────
 
-/** `[4B uint32 BE peerId][sealed payload]`. peerId 0 broadcasts to all guests. */
+/** `[4B uint32 BE peerId][sealed payload]`. peerId 0 broadcasts to all peers. */
 export function packEnvelope(peerId: number, sealed: Uint8Array): Uint8Array<ArrayBuffer> {
 	const out = new Uint8Array(ENVELOPE_HEADER_LENGTH + sealed.byteLength);
 	new DataView(out.buffer).setUint32(0, peerId, false);

@@ -52,7 +52,7 @@ import { SchemaTabSection } from "./schema";
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the
  *  `*.download*` event unions + their guards) live in @musepi/pi-wire so the
- *  desktop and guest shells can never drift apart. Both channels share one
+ *  desktop and peer shells can never drift apart. Both channels share one
  *  shape: fire-and-forget download RPC, progress AND both terminal outcomes
  *  riding the global event stream, so state survives page remounts and stays
  *  in sync across every open window. Only the renderer's own row state
@@ -288,7 +288,7 @@ export function SpeechModelPicker({
 			// so the row can be named; other models' UI state is untouched.
 			setError({ modelKey: p.modelKey ?? "", message: p.message ?? "download failed" });
 			// Retire the stuck row: without this the tier stays on a progress
-			// bar that will never advance (guest parity).
+			// bar that will never advance (peer parity).
 			setActive(null);
 			refresh();
 		});

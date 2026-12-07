@@ -70,7 +70,7 @@ describe("session archive: migration", () => {
 		expect(JSON.parse((globalThis.localStorage as Storage).getItem(NEW_KEY) as string)).toHaveLength(2);
 	});
 
-	it("migrates the guest legacy shape (bare id strings) as archivedAt 0", () => {
+	it("migrates the peer legacy shape (bare id strings) as archivedAt 0", () => {
 		installStorage({ [COLLAB_KEY]: JSON.stringify(["a", "b"]) });
 		__resetSessionArchiveCacheForTests();
 
@@ -83,7 +83,7 @@ describe("session archive: migration", () => {
 	it("unions both legacy shapes and keeps the richer duplicate", () => {
 		installStorage({
 			[GUI_KEY]: JSON.stringify([{ sessionId: "shared", archivedAt: 5000, cwd: "/w" }]),
-			[COLLAB_KEY]: JSON.stringify(["shared", "guest-only"]),
+			[COLLAB_KEY]: JSON.stringify(["shared", "peer-only"]),
 		});
 		__resetSessionArchiveCacheForTests();
 
@@ -94,7 +94,7 @@ describe("session archive: migration", () => {
 			archivedAt: 5000,
 			cwd: "/w",
 		});
-		expect(archivedSessionIds()).toEqual(new Set(["shared", "guest-only"]));
+		expect(archivedSessionIds()).toEqual(new Set(["shared", "peer-only"]));
 	});
 
 	it("treats an existing new key as authoritative (legacy is not resurrected)", () => {

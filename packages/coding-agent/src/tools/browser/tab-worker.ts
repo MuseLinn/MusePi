@@ -816,7 +816,7 @@ export async function preparePageForScreenshot(
 		await untilAborted(signal, () => page.bringToFront()).catch(() => undefined);
 		return;
 	}
-	// Managed guests keep their own composited surface even when hidden or
+	// Managed peers keep their own composited surface even when hidden or
 	// backgrounded, unlike a shared external-Chromium compositor target.
 	if (managedGui) return;
 	const visible = await untilAborted(signal, () => page.evaluate(() => document.visibilityState === "visible")).catch(
@@ -2414,7 +2414,7 @@ export class WorkerCore {
 		// For a user-driven browser, redundant activation would steal window focus.
 		// The supervisor disables it only after adopting the visible tab; if the user
 		// later switches away, reject capture rather than risk sibling-tab pixels.
-		// Managed guests own their composited surfaces and skip that visibility gate.
+		// Managed peers own their composited surfaces and skip that visibility gate.
 		await preparePageForScreenshot(page, signal, this.#activateForScreenshot, this.#managedGui);
 		const fullPage = opts.selector ? false : (opts.fullPage ?? false);
 		const captureType = "png";

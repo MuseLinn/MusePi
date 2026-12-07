@@ -296,7 +296,7 @@ export type TranscriptNodeInjection = {
 /** Compat slot-host registry on window (populated by the `musepi serve`
  *  injected script, NOT by the bundle): kind -> extension component. The
  *  client-core bundle stays passive — it only READS this registry when no
- *  host injected renderTranscriptNode; guests in a plain browser have no
+ *  host injected renderTranscriptNode; peers in a plain browser have no
  *  registry and keep the built-in rendering. */
 export interface MusePiCompatHost {
 	register(
@@ -452,7 +452,7 @@ export function MsgContent({
 	/** Open the full-size image preview lightbox at this message image
 	 *  (all of the message's images form the gallery). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
-	/** Resolves persisted `blob:sha256:` image refs (guests/exports omit it). */
+	/** Resolves persisted `blob:sha256:` image refs (peers/exports omit it). */
 	host?: ToolRenderHost;
 	/** Open the bot a `@mention` names. The host supplies it only in a bot
 	 *  conversation: a workbench session has no roster, so a mention there has
@@ -568,7 +568,7 @@ function UserTextWithRefs({
 }: {
 	text: string;
 	refs?: readonly InlineRef[];
-	/** Open the bot a mention names. Absent = mentions are inert (a guest with no
+	/** Open the bot a mention names. Absent = mentions are inert (a peer with no
 	 *  roster, an exported transcript). */
 	onOpenBot?: (botName: string) => void;
 }): ReactNode {
@@ -720,7 +720,7 @@ export function UserText({
 	/** The message's recorded attachment references, when it has any. */
 	refs?: readonly InlineRef[];
 	/** Open the bot a `@mention` names. Absent = the mention is inert text, which
-	 *  is correct for a guest or an export with no roster. */
+	 *  is correct for a peer or an export with no roster. */
 	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
@@ -863,7 +863,7 @@ export function UserMsgContent({
 	 *  (all of the message's images form the gallery). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 	/** Host capabilities for the non-image attachment cards (size + preview).
-	 *  Absent in guests/exports: the cards still render, without those actions. */
+	 *  Absent in peers/exports: the cards still render, without those actions. */
 	host?: ToolRenderHost;
 	/** Open the bot a `@mention` names. The host supplies it only in a BOT
 	 *  conversation: a workbench session has no roster, so a mention there has

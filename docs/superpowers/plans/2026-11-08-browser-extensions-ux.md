@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a truthful, discoverable extensions/profile-data workflow to the managed browser and group browser settings without changing guest or Agent architecture.
+**Goal:** Add a truthful, discoverable extensions/profile-data workflow to the managed browser and group browser settings without changing peer or Agent architecture.
 
 **Architecture:** Shared renderer components call the existing daemon RPCs. A small preference model coordinates toolbar/settings state; the existing floating-menu and segmented controls provide all overlay and keyboard behavior.
 

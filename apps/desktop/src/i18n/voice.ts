@@ -160,7 +160,7 @@ registerTranslations("zh-CN", zhVoice);
 // en-US overlay: identity map — the t() fallback already returns the key, this
 // just makes the registration symmetrical with the zh-CN overlay above.
 // `satisfies` pins key parity: a zh key without an en entry (or vice versa)
-// is a compile error, same contract the guest-client domain files enforce.
+// is a compile error, same contract the peer-client domain files enforce.
 registerTranslations("en-US", {
 	"speech recognition model": "speech recognition model",
 	"speech synthesis model": "speech synthesis model",

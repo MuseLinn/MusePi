@@ -739,7 +739,7 @@ describe("AgentSession prewalk", () => {
 			session,
 			sessionManager,
 			settings,
-			collabGuest: false,
+			collabPeer: false,
 			showStatus,
 			editor: { setText: vi.fn() },
 			refreshSlashCommandState: vi.fn(),

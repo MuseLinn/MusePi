@@ -87,7 +87,7 @@ The default UI is itself a contribution to the seat, not a hardcoded copy beside
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`, `MarketplaceCard`, `MarketplaceVersionChoice`, entry types and market preferences | landed |
 | `@musepi/client-ui-chat`, `client-ui-panel`, `client-ui-agents` | their components and CSS | pending |
 
-**Naming.** `client-ui-plugin-market` is dsh's `ui-plugin-market` and holds the plugin catalog grid; the guest binding (`MarketplacePanel` → `SessionClient`) stays in `client-core` as the host adapter. `client-ui-charts` holds the app's own charts (settings → usage). Model-authored ```ui answer blocks belong to a separate `client-ui-answer-blocks` package: the block catalog's `BarChart`/`LineChart` are model-visible block types, not these React components. A settings usage page, if extracted, is `client-ui-usage`, not a Cordis plugin.
+**Naming.** `client-ui-plugin-market` is dsh's `ui-plugin-market` and holds the plugin catalog grid; the peer binding (`MarketplacePanel` → `SessionClient`) stays in `client-core` as the host adapter. `client-ui-charts` holds the app's own charts (settings → usage). Model-authored ```ui answer blocks belong to a separate `client-ui-answer-blocks` package: the block catalog's `BarChart`/`LineChart` are model-visible block types, not these React components. A settings usage page, if extracted, is `client-ui-usage`, not a Cordis plugin.
 
 The desktop host re-exports the moved seat constants from `slot-host.tsx` during migration, so existing imports keep working; new code imports the capability package directly.
 
@@ -138,7 +138,7 @@ Shared by desktop and mobile; changes must be verified on both.
 | `common/` | `SearchField` | One search field for every list filter (`field` 34px / `compact` 28px / `touch` 44px); surface from `--control-*` tokens |
 | `panels/` | `BoardPanel` / `FilePanel` / `ScheduledPanel` / `VoicePanel` / `WorkspacePanel` | Right-panel surfaces |
 | `agents/` | `AgentsPanel` / `AgentDrawer` | Subagent HUD and detail |
-| `marketplace/` | `MarketplacePanel` | Guest adapter to `SessionClient`; the market grid/card surfaces live in `@musepi/client-ui-plugin-market` (the capability page re-skins it, never copies it) |
+| `marketplace/` | `MarketplacePanel` | Peer adapter to `SessionClient`; the market grid/card surfaces live in `@musepi/client-ui-plugin-market` (the capability page re-skins it, never copies it) |
 | `charts/` | `BarChart` / `LineChart` / `Donut` / `Gauge` / `KLine` / `Sparkline` | Charts |
 | `progress/` | `ProgressMeter` | Progress |
 | `transcript/` | `BranchSummaryDivider` | The inherited-history boundary; leads with the shared `GitFork` glyph and keeps the label as its accessible name |

@@ -2397,7 +2397,7 @@ function DocxPreview({ data, path }: { data: ArrayBuffer; path: string }): React
 	}, [data, path]);
 	return failed ? (
 		<p className="gui-error">
-			{t("guest.cannotPreviewFile")} —{" "}
+			{t("peer.cannotPreviewFile")} —{" "}
 			<button
 				type="button"
 				className="gui-btn gui-btn-sm"

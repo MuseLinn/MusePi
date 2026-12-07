@@ -118,5 +118,5 @@ export const dashboard = {
 	"prepaid: {0}": "预付费：{0}",
 } as const;
 
-/** Key union for the dashboard domain (mirrors the guest-client locale split). */
+/** Key union for the dashboard domain (mirrors the peer-client locale split). */
 export type DashboardKey = keyof typeof dashboard;

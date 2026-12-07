@@ -188,7 +188,7 @@ export function ColorPickerPanel({
 	}, []);
 	const ratio = useMemo(() => contrastRatio(value, bgHex), [value, bgHex]);
 	// On-accent text grade: what the derived --accent-fg will read at (WCAG,
-	// via guest-client/chroma). Bad grade means the accent is too mid-tone for
+	// via peer-client/chroma). Bad grade means the accent is too mid-tone for
 	// either ink — deriveCustomAccent still picks the better one.
 	const onAccentRatio = useMemo(() => accentInkContrast(value), [value]);
 

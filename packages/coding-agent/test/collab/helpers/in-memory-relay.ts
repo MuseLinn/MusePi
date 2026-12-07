@@ -5,7 +5,7 @@
  * loopback WebSocket. They mirror the production relay's forwarding contract
  * exactly (4-byte peerId envelope routing, peer-joined/peer-left control
  * frames) but deliver every frame on a microtask with zero network or timer
- * latency. Real `CollabSocket` / `CollabHost` / `CollabGuestLink` run
+ * latency. Real `CollabSocket` / `CollabHost` / `CollabPeerLink` run
  * unchanged on top, so sealing, enveloping, the hello→welcome handshake, and
  * permission enforcement are all exercised.
  *
@@ -28,7 +28,7 @@ export class FakeWebSocket {
 
 	binaryType = "blob";
 	readyState: number = FakeWebSocket.CONNECTING;
-	readonly role: "host" | "guest";
+	readonly role: "host" | "peer";
 	peerId = 0;
 	onopen: (() => void) | null = null;
 	onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -40,7 +40,7 @@ export class FakeWebSocket {
 		const relay = activeRelay;
 		if (!relay) throw new Error("FakeWebSocket: no active in-memory relay");
 		this.#relay = relay;
-		this.role = new URL(url).searchParams.get("role") === "host" ? "host" : "guest";
+		this.role = new URL(url).searchParams.get("role") === "host" ? "host" : "peer";
 		queueMicrotask(() => {
 			if (this.readyState !== FakeWebSocket.CONNECTING) return;
 			this.readyState = FakeWebSocket.OPEN;
@@ -81,7 +81,7 @@ export class FakeWebSocket {
 /** Single-room in-memory relay mirroring the production forwarding contract. */
 export class InMemoryRelay {
 	#host: FakeWebSocket | null = null;
-	readonly #guests = new Map<number, FakeWebSocket>();
+	readonly #peers = new Map<number, FakeWebSocket>();
 	#nextPeerId = 1;
 
 	connect(ws: FakeWebSocket): void {
@@ -90,7 +90,7 @@ export class InMemoryRelay {
 			return;
 		}
 		ws.peerId = this.#nextPeerId++;
-		this.#guests.set(ws.peerId, ws);
+		this.#peers.set(ws.peerId, ws);
 		this.#host?.deliverControl(JSON.stringify({ t: "peer-joined", peer: ws.peerId }));
 	}
 
@@ -99,9 +99,9 @@ export class InMemoryRelay {
 			const envelope = unpackEnvelope(bytes);
 			if (!envelope) return;
 			if (envelope.peerId === 0) {
-				for (const guest of this.#guests.values()) guest.deliver(bytes);
+				for (const peer of this.#peers.values()) peer.deliver(bytes);
 			} else {
-				this.#guests.get(envelope.peerId)?.deliver(bytes);
+				this.#peers.get(envelope.peerId)?.deliver(bytes);
 			}
 			return;
 		}
@@ -114,7 +114,7 @@ export class InMemoryRelay {
 			if (this.#host === ws) this.#host = null;
 			return;
 		}
-		this.#guests.delete(ws.peerId);
+		this.#peers.delete(ws.peerId);
 		this.#host?.deliverControl(JSON.stringify({ t: "peer-left", peer: ws.peerId }));
 	}
 }

@@ -51,7 +51,7 @@ class StubExposure extends BaseExposure {
 	readonly id = "stub";
 	readonly label = "Stub exposure";
 	readonly capabilities: ExposureCapabilities = {
-		guestInstall: false,
+		peerInstall: false,
 		publicExposure: true,
 		stableUrl: true,
 		thirdParty: false,

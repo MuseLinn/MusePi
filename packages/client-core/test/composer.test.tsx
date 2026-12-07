@@ -4,8 +4,8 @@ import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire
 import type { KeyboardEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer, shouldSubmitOnEnter } from "../src/components/shell/Composer";
-import type { GuestSnapshot } from "../src/lib/client";
-import { GuestClient } from "../src/lib/client";
+import type { PeerSnapshot } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
 
@@ -13,8 +13,8 @@ const HEADER: SessionHeader = { type: "session", id: "s1", timestamp: "2026-06-1
 const STATE: SessionState = { isStreaming: true, queuedMessageCount: 0, cwd: "/work", participants: [] };
 
 /** Seed a live client through the real frame path (Composer subscribes to the client now). */
-function clientWithAsk(uiRequest: GuestSnapshot["uiRequest"]): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function clientWithAsk(uiRequest: PeerSnapshot["uiRequest"]): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,
@@ -28,7 +28,7 @@ function clientWithAsk(uiRequest: GuestSnapshot["uiRequest"]): GuestClient {
 }
 
 describe("Composer host UI requests", () => {
-	it("renders selectable ask responses for mobile guests", () => {
+	it("renders selectable ask responses for mobile peers", () => {
 		const html = renderToStaticMarkup(
 			<Composer
 				client={clientWithAsk({

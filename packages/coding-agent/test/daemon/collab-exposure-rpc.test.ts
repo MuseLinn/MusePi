@@ -21,7 +21,7 @@ class TestExposure extends BaseExposure {
 	readonly id = "test-exposure";
 	readonly label = "Test exposure";
 	readonly capabilities: ExposureCapabilities = {
-		guestInstall: false,
+		peerInstall: false,
 		publicExposure: true,
 		stableUrl: false,
 		thirdParty: false,
@@ -182,7 +182,7 @@ describe("collab exposure RPC", () => {
 				id: string;
 				health: string;
 				label: string;
-				capabilities: { guestInstall: boolean; publicExposure: boolean; stableUrl: boolean; thirdParty: boolean };
+				capabilities: { peerInstall: boolean; publicExposure: boolean; stableUrl: boolean; thirdParty: boolean };
 			}>;
 		};
 		expect(typeof result.default).toBe("string");
@@ -196,14 +196,14 @@ describe("collab exposure RPC", () => {
 			expect(typeof entry.label).toBe("string");
 			expect(["ready", "unavailable", "degraded"]).toContain(entry.health);
 			expect(entry.capabilities).toEqual({
-				guestInstall: expect.any(Boolean),
+				peerInstall: expect.any(Boolean),
 				publicExposure: expect.any(Boolean),
 				stableUrl: expect.any(Boolean),
 				thirdParty: expect.any(Boolean),
 			});
 		}
 		const tailscale = result.exposures.find(entry => entry.id === "tailscale");
-		expect(tailscale?.capabilities.guestInstall).toBe(true);
+		expect(tailscale?.capabilities.peerInstall).toBe(true);
 		const lan = result.exposures.find(entry => entry.id === "lan");
 		expect(lan?.capabilities.publicExposure).toBe(false);
 	});

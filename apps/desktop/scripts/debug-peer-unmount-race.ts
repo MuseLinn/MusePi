@@ -1,6 +1,6 @@
-// Targeted repro for the guest-unmount race: an agent tab is created through
+// Targeted repro for the peer-unmount race: an agent tab is created through
 // the managed-browser CDP bridge and immediately closed again. Main disposes
-// the guest before the `close-tab` push lands in the renderer, so unmounting
+// the peer before the `close-tab` push lands in the renderer, so unmounting
 // the <webview> used to throw "Invalid guestInstanceId" inside React's commit
 // and crash the GUI. With the prototype guard the run must end with ZERO
 // exceptionThrown events and no error boundary.
@@ -81,7 +81,7 @@ const guard = await evaluate<string>(`(() => {
 console.log("webview guard:", guard);
 
 // Wait for the managed-browser bridge (main-process CDP). Connect at the
-// browser level (/json/version) — /json/list is empty while no guest exists,
+// browser level (/json/version) — /json/list is empty while no peer exists,
 // which is exactly the state a fresh boot is in.
 let bridge: WebSocket | null = null;
 for (let i = 0; i < 30 && !bridge; i++) {
@@ -130,7 +130,7 @@ function bcdp(method: string, params: unknown = {}): Promise<unknown> {
 }
 
 // 1) Hammer the race: create an agent tab and close it within the same tick,
-//    many times. Each cycle main disposes the guest before the close push
+//    many times. Each cycle main disposes the peer before the close push
 //    lands — exactly the stress pattern that used to throw.
 let created = 0;
 for (let i = 0; i < 12; i++) {

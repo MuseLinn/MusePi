@@ -231,7 +231,7 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 			}
 			// Compat shell: `?shell=1` (Electron compat) gets the compat slot
 			// host injected — the daemon-hosted extension components for
-			// conversation.chat.node. Plain browsers (collab guests) never see it.
+			// conversation.chat.node. Plain browsers (collab peers) never see it.
 			if (isRoot && url.searchParams.get("shell") === "1" && filePath.endsWith("index.html")) {
 				const html = await file.text();
 				const withHost = html.includes("</head>")

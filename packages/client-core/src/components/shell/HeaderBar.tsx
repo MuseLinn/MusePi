@@ -28,7 +28,7 @@ import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
 import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
 import { useFoldScreen } from "../../lib/use-fold-screen";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import type { BotManageIdentity } from "../bot-manage/BotManagePages";
 import { BotManageSheet } from "../bot-manage/BotManageSheet";
@@ -41,8 +41,8 @@ import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
 
-/** Guest side panels reachable from the header nav. */
-export type GuestPanel = "board" | "scheduled" | "files" | "marketplace" | "dock" | "voice" | "settings";
+/** Peer side panels reachable from the header nav. */
+export type PeerPanel = "board" | "scheduled" | "files" | "marketplace" | "dock" | "voice" | "settings";
 
 export interface HeaderBarProps {
 	client: SessionClient;
@@ -51,9 +51,9 @@ export interface HeaderBarProps {
 	onLeave(): void;
 	/** Workspace back button (shown while a session is focused). */
 	onBack?(): void;
-	/** Currently open guest panel; null = transcript. */
-	activePanel: GuestPanel | null;
-	onSelectPanel(panel: GuestPanel | null): void;
+	/** Currently open peer panel; null = transcript. */
+	activePanel: PeerPanel | null;
+	onSelectPanel(panel: PeerPanel | null): void;
 	/** Current connection link (highlighted in the switcher). */
 	currentLink: string;
 	/** Jump to another saved connection. */
@@ -68,11 +68,11 @@ export interface HeaderBarProps {
 	onNewSession(): void;
 }
 
-const PANEL_BUTTONS: ReadonlyArray<{ panel: GuestPanel; icon: ReactNode; title: TranslationKey }> = [
+const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }> = [
 	{ panel: "board", icon: <LayoutDashboard size={14} />, title: "settings.board" },
 	{ panel: "scheduled", icon: <CalendarClock size={14} />, title: "settings.scheduledTasks" },
 	{ panel: "files", icon: <FolderGit2 size={14} />, title: "tools.workspace" },
-	{ panel: "marketplace", icon: <Package size={14} />, title: "guest.marketplace" },
+	{ panel: "marketplace", icon: <Package size={14} />, title: "peer.marketplace" },
 	{ panel: "dock", icon: <PanelRight size={14} />, title: "settings.workbench" },
 	{ panel: "voice", icon: <AudioLines size={14} />, title: "settings.voice" },
 ];
@@ -110,7 +110,7 @@ function nativeSessionPayload(sessions: readonly WorkspaceSessionInfo[], current
  * narrow panel menu, and in the wide toolbar only when there is no sheet to
  * reach it from.
  */
-const SETTINGS_ENTRY: { panel: GuestPanel; icon: ReactNode; title: TranslationKey } = {
+const SETTINGS_ENTRY: { panel: PeerPanel; icon: ReactNode; title: TranslationKey } = {
 	panel: "settings",
 	icon: <Settings size={14} />,
 	title: "settings.settings",
@@ -120,7 +120,7 @@ const SETTINGS_ENTRY: { panel: GuestPanel; icon: ReactNode; title: TranslationKe
  * Grouped by intent (session context / extensions / preferences) so the
  * mobile menu reads as a small navigation surface, not a flat icon dump. The
  * separators carry the grouping — no redundant section labels. */
-const PANEL_MENU_GROUPS: ReadonlyArray<ReadonlyArray<{ panel: GuestPanel; icon: ReactNode; title: TranslationKey }>> = [
+const PANEL_MENU_GROUPS: ReadonlyArray<ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }>> = [
 	[PANEL_BUTTONS[0]!, PANEL_BUTTONS[1]!, PANEL_BUTTONS[2]!, PANEL_BUTTONS[4]!],
 	[PANEL_BUTTONS[3]!, PANEL_BUTTONS[5]!],
 	[SETTINGS_ENTRY],
@@ -155,11 +155,11 @@ export function HeaderBar({
 	 *  workspace the way a one-pane phone's back control does. */
 	const foldScreen = useFoldScreen();
 	const innerScreen = mobile && foldScreen === "inner";
-	const header = useGuestSelector(client, s => s.header);
-	const state = useGuestSelector(client, s => s.state);
-	const phase = useGuestSelector(client, s => s.phase);
-	const readOnly = useGuestSelector(client, s => s.readOnly);
-	const subCount = useGuestSelector(client, s => s.agents.filter(a => a.kind === "sub").length);
+	const header = usePeerSelector(client, s => s.header);
+	const state = usePeerSelector(client, s => s.state);
+	const phase = usePeerSelector(client, s => s.phase);
+	const readOnly = usePeerSelector(client, s => s.readOnly);
+	const subCount = usePeerSelector(client, s => s.agents.filter(a => a.kind === "sub").length);
 	const draftSession = mobile && sessions !== null && focusedSessionId === null;
 	const title =
 		activePanel === "settings"
@@ -197,7 +197,7 @@ export function HeaderBar({
 	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
-	// Read once per open of the sheet: the guest has no push channel for the
+	// Read once per open of the sheet: the peer has no push channel for the
 	// lane, and this is cheap enough that a poll would be worse than a read.
 	useEffect(() => {
 		if (!sheetOpen) return;
@@ -308,7 +308,7 @@ export function HeaderBar({
 		}, []),
 	);
 
-	const togglePanel = (panel: GuestPanel): void => {
+	const togglePanel = (panel: PeerPanel): void => {
 		onSelectPanel(activePanel === panel ? null : panel);
 		setPanelMenuOpen(false);
 	};
@@ -339,7 +339,7 @@ export function HeaderBar({
 						type="button"
 						className="sh-btn sh-btn-icon"
 						onClick={() => onSelectPanel(null)}
-						title={t("guest.backChat")}
+						title={t("peer.backChat")}
 					>
 						<MessageSquare size={14} />
 					</button>
@@ -421,7 +421,7 @@ export function HeaderBar({
 							<span
 								key={`${p.name}:${i}`}
 								className={p.role === "host" ? "sh-avatar sh-avatar-host" : "sh-avatar"}
-								title={`${p.name} · ${t(p.role === "host" ? "shell.roleHost" : "shell.roleGuest")}${p.readOnly ? ` · ${t("composer.viewOnly")}` : ""}`}
+								title={`${p.name} · ${t(p.role === "host" ? "shell.roleHost" : "shell.rolePeer")}${p.readOnly ? ` · ${t("composer.viewOnly")}` : ""}`}
 							>
 								{(p.name[0] ?? "?").toUpperCase()}
 							</span>

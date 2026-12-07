@@ -1,4 +1,4 @@
-import "./dom-shim"; // MUST be first: GUI components touch guest-client element classes / the icon sprite at import time.
+import "./dom-shim"; // MUST be first: GUI components touch peer-client element classes / the icon sprite at import time.
 import { describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
 import { createRef } from "react";

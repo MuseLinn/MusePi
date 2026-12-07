@@ -1,11 +1,11 @@
 /**
- * Code-highlight plumbing shared by the desktop GUI and browser guests.
+ * Code-highlight plumbing shared by the desktop GUI and browser peers.
  *
  * The GUI supplies an async highlighter — the same Rust tree-sitter
  * `highlightCode` the TUI uses, reached over Electron IPC (the sandboxed
- * renderer cannot load native modules). Browser guests pass no highlighter
+ * renderer cannot load native modules). Browser peers pass no highlighter
  * and render plain blocks. Only the pure ANSI → HTML conversion lives here:
- * no bridge, no native imports, so it is unit-testable and guest-safe.
+ * no bridge, no native imports, so it is unit-testable and peer-safe.
  */
 
 /** Highlighter supplied by the host app; null → plain code blocks. */

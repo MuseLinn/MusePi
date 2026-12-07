@@ -439,7 +439,7 @@ export function roundDurationRecord(
 	return { turnStartMs, durationMs: endMs - turnStartMs };
 }
 
-/** customType of collab guest prompts injected on the host. */
+/** customType of collab peer prompts injected on the host. */
 export const COLLAB_PROMPT_MESSAGE_TYPE = "collab-prompt";
 
 /** `details` shape of `custom_message` entries with `customType === "collab-prompt"`. */
@@ -737,7 +737,7 @@ export interface TtsModelRow {
 	 * The tier's voice catalog (registry order = sherpa speaker-id order). The
 	 * picker's per-tier voice radios render exactly this list and write the
 	 * chosen id to `tts.localVoice`; shells must not invent ids. Optional so
-	 * older daemons/guests keep interoping (absence → no voice sub-list).
+	 * older daemons/peers keep interoping (absence → no voice sub-list).
 	 */
 	voices?: { id: string; label: string }[];
 }
@@ -871,8 +871,8 @@ export interface SessionModeProjection {
 
 export interface Participant {
 	name: string;
-	role: "host" | "guest";
-	/** True when the guest joined through a read-only (view) link. */
+	role: "host" | "peer";
+	/** True when the peer joined through a read-only (view) link. */
 	readOnly?: boolean;
 }
 
@@ -881,7 +881,7 @@ export interface SessionState {
 	isStreaming: boolean;
 	queuedMessageCount: number;
 	sessionName?: string;
-	/** Host cwd — display only; the guest never chdirs. */
+	/** Host cwd — display only; the peer never chdirs. */
 	cwd: string;
 	model?: WireModel;
 	thinkingLevel?: string;
@@ -1081,7 +1081,7 @@ export interface ToolApprovalRequest {
 	prompt: string | null;
 }
 
-export type GuestFrame =
+export type PeerFrame =
 	| {
 			t: "hello";
 			proto: number;
@@ -1094,7 +1094,7 @@ export type GuestFrame =
 			writeToken?: string;
 	  }
 	| { t: "prompt"; text: string; images?: ImageContent[] }
-	/** Session-level config from a writable guest (thinking ladder; design 二期 F2).
+	/** Session-level config from a writable peer (thinking ladder; design 二期 F2).
 	 *  The host sanitizes via parseConfiguredThinkingLevel and mirrors the new
 	 *  state back through the regular `state` broadcast — the UI never
 	 *  assumes the change took effect until it sees the round-trip. */
@@ -1107,13 +1107,13 @@ export type GuestFrame =
 	/** Multi-session workspace: pick a session to stream live (null returns to the directory). */
 	| { t: "workspace-select"; sessionId: string | null }
 	/**
-	 * Guest RPC: request a host-side capability (board / cron / workspace /
+	 * Peer RPC: request a host-side capability (board / cron / workspace /
 	 * fs). The host answers with a directed `rpc-result` carrying the same
 	 * `reqId`. Mutating methods are rejected for read-only peers.
 	 */
 	| { t: "rpc-request"; reqId: number; method: string; params?: unknown };
 
-/** EventBus channels mirrored to guests (task subagent traffic only). */
+/** EventBus channels mirrored to peers (task subagent traffic only). */
 export type BusChannel = "task:subagent:progress" | "task:subagent:lifecycle";
 
 export type HostFrame =
@@ -1127,7 +1127,7 @@ export type HostFrame =
 			projections?: SessionProjectionSnapshot;
 			/**
 			 * Total number of `SessionEntry` items the host will deliver in the
-			 * `snapshot-chunk` frames that follow. Guests stay in the loading
+			 * `snapshot-chunk` frames that follow. Peers stay in the loading
 			 * phase until they have accumulated all of them (or a chunk arrives
 			 * with `final: true`).
 			 */
@@ -1139,7 +1139,7 @@ export type HostFrame =
 	 * Targeted snapshot fragment delivered after `welcome`. Hosts split the
 	 * transcript into chunks bounded by byte size so a multi-MB session is not
 	 * forced through one giant frame the relay may stall on. The last chunk
-	 * carries `final: true`; guests finalize the replica on that frame.
+	 * carries `final: true`; peers finalize the replica on that frame.
 	 */
 	| { t: "snapshot-chunk"; entries: SessionEntry[]; final: boolean }
 	| { t: "entry"; entry: SessionEntry }
@@ -1168,7 +1168,7 @@ export type HostFrame =
 
 /**
  * Compact session card for the multi-session workspace view. Deliberately
- * excludes transcripts — the guest focuses a session to stream its detail,
+ * excludes transcripts — the peer focuses a session to stream its detail,
  * keeping the directory cheap to sync.
  */
 export interface WorkspaceSessionInfo {
@@ -1182,7 +1182,7 @@ export interface WorkspaceSessionInfo {
 	paused: boolean;
 	/** True when the host can stream this session live (active agent session). */
 	live: boolean;
-	/** Read-only guests may not focus+prompt sessions they don't own. */
+	/** Read-only peers may not focus+prompt sessions they don't own. */
 	readOnly?: boolean;
 	/** 通道：缺失 = `coding`（旧 host 不下发该字段）。 */
 	kind?: SessionKind;
@@ -1201,14 +1201,14 @@ export interface WorkspaceSessionInfo {
 	updatedAt: number;
 }
 
-export type WireFrame = GuestFrame | HostFrame;
+export type WireFrame = PeerFrame | HostFrame;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // RPC payloads (board / cron / workspace / fs over rpc-request)
 //
 // JSON shapes shared with the desktop GUI and the daemon stores. The daemon
 // (boards.ts / crons.ts) and the GUI board define structurally identical
-// local types; the wire package pins the serialized contract so host, guest
+// local types; the wire package pins the serialized contract so host, peer
 // and mock agree on one grammar.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1333,9 +1333,9 @@ export interface SessionDirectoryInfo {
  * - `2`: `welcome` carries only metadata (header/state/agents/entryCount);
  *   transcript entries follow in `snapshot-chunk` frames, so multi-MB
  *   sessions are not gated on a single welcome frame fitting under the
- *   guest's first-welcome timeout.
- * - `3`: host asks guests through `ui-request`/`ui-request-end` host frames
- *   answered by the `ui-response` guest frame. Guests that predate the
+ *   peer's first-welcome timeout.
+ * - `3`: host asks peers through `ui-request`/`ui-request-end` host frames
+ *   answered by the `ui-response` peer frame. Peers that predate the
  *   grammar would silently drop `ui-request` (asks hang forever on the
  *   host), so they must be rejected at hello.
  */
@@ -1406,12 +1406,12 @@ export interface ParsedCollabLink {
 /** Relay → host control message. */
 export type RelayControlToHost = {
 	t: "peer-joined" | "peer-left";
-	peer: number /** Set on peer-joined when the guest joined in plaintext (no E2E) mode. */;
+	peer: number /** Set on peer-joined when the peer joined in plaintext (no E2E) mode. */;
 	plaintext?: boolean;
 };
-/** Relay → guest control message. */
-export type RelayControlToGuest = { t: "room-closed" };
-export type RelayControlMessage = RelayControlToHost | RelayControlToGuest;
+/** Relay → peer control message. */
+export type RelayControlToPeer = { t: "room-closed" };
+export type RelayControlMessage = RelayControlToHost | RelayControlToPeer;
 
 /** 插件声明式配置契约(§4 管理页 schema 驱动表单,daemon/GUI 共用)。 */
 export * from "./plugin-config";

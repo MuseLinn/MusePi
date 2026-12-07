@@ -88,7 +88,7 @@
 | 连接与扫码（connect screen / server switcher / QR） | 184 | 175 | **51.3%** | 111 / 7 | 34 / 22 |
 | 语音输入输出（voice panel / stt / tts） | 116 | 160 | 42.0% | 90 / 3 | 16 / 9 |
 | 设置与主题（switches / accent / theme toggle） | 106 | 114 | 48.2% | 74 / 16 | 12 / 4 |
-| 面板 / 工作区 / 任务（guest panels / 五标签 / AsyncJobBar） | 90 | 120 | 42.9% | 78 / 5 | 8 / 5 |
+| 面板 / 工作区 / 任务（peer panels / 五标签 / AsyncJobBar） | 90 | 120 | 42.9% | 78 / 5 | 8 / 5 |
 | 会话列表与滑动行（SessionsSheet / swipe / Workspace） | 86 | 103 | 45.5% | 57 / 1 | 19 / 5 |
 | 输入区与附件（composer / send / attachments / chips） | 89 | 109 | 44.9% | 75 / 0 | 5 / 4 |
 | 提示 / 横幅 / Toast | 50 | 57 | 46.7% | 25 / 3 | 15 / 7 |

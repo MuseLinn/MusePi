@@ -2,7 +2,7 @@
  * Memory/CPU benchmark host: parameterized collab host for renderer
  * measurements. Timeline is automatic (no control channel):
  *
- *   guest join      -> welcome + snapshot-chunk(N synthetic entries)
+ *   peer join      -> welcome + snapshot-chunk(N synthetic entries)
  *   +2500ms         -> streaming storm (agent_start; assistant entry frames +
  *                      tool_execution_update at BENCH_STREAM_RATE_MS)
  *   +STREAM_MS      -> agent_end + idle (stays connected for idle-CPU sampling)
@@ -64,7 +64,7 @@ function genEntries(n: number): SessionEntry[] {
 					...base,
 					message: {
 						role: "user",
-						content: `benchmark user message ${i}: the guest socket sometimes stays dead after a redeploy — audit the reconnect path and report the backoff constants.`,
+						content: `benchmark user message ${i}: the peer socket sometimes stays dead after a redeploy — audit the reconnect path and report the backoff constants.`,
 						timestamp: ts,
 					},
 				});
@@ -181,7 +181,7 @@ ws.binaryType = "arraybuffer";
 let sendChain: Promise<void> = Promise.resolve();
 let recvChain: Promise<void> = Promise.resolve();
 
-/** Seal and send a frame; peerId 0 broadcasts, N targets that guest. */
+/** Seal and send a frame; peerId 0 broadcasts, N targets that peer. */
 function sendFrame(frame: HostFrame, targetPeer = 0): void {
 	sendChain = sendChain
 		.then(async () => {
@@ -196,7 +196,7 @@ function sendFrame(frame: HostFrame, targetPeer = 0): void {
 
 function buildState(): SessionState {
 	const participants: SessionState["participants"] = [{ name: HOST_DISPLAY_NAME, role: "host" }];
-	for (const name of peers.values()) participants.push({ name, role: "guest" });
+	for (const name of peers.values()) participants.push({ name, role: "peer" });
 	const tokens = 51_000 + entries.length * 120;
 	return {
 		isStreaming: streaming,
@@ -294,7 +294,7 @@ function startStorm(): void {
 	}, STREAM_RATE_MS);
 }
 
-// ── guest frame handling ─────────────────────────────────────────────────────
+// ── peer frame handling ─────────────────────────────────────────────────────
 
 function handleFrame(frame: WireFrame, fromPeer: number): void {
 	switch (frame.t) {
@@ -314,7 +314,7 @@ function handleFrame(frame: WireFrame, fromPeer: number): void {
 			sendFrame({ t: "snapshot-chunk", entries: [...entries], final: true }, fromPeer);
 			console.log(`mem-bench-host: ${frame.name} joined (peer ${fromPeer}, ${entries.length} entries)`);
 			broadcastState();
-			// Automatic timeline: storm starts 2.5s after the guest joins.
+			// Automatic timeline: storm starts 2.5s after the peer joins.
 			setTimeout(() => {
 				if (peers.size > 0) startStorm();
 			}, 2500);

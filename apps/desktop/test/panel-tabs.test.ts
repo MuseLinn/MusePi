@@ -305,16 +305,16 @@ describe("serializePanelTabs / restorePanelTabs", () => {
 				},
 				{
 					surface: "browser",
-					target: "stale-guest",
+					target: "stale-peer",
 					label: "Stale",
 					readOnly: false,
 					touchedAt: 2,
-					dedupeKey: "stale-guest",
+					dedupeKey: "stale-peer",
 					column: 0,
 				},
 			],
-			activeId: "browser::stale-guest",
-			columnActive: ["browser::stale-guest", null],
+			activeId: "browser::stale-peer",
+			columnActive: ["browser::stale-peer", null],
 		};
 
 		const restored = restorePanelTabs(raw);

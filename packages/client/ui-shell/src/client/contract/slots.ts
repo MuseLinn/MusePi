@@ -8,7 +8,7 @@ export const CAPABILITY_CENTER_SLOT = defineSlot("main.capability");
 export const SHELL_OVERLAY_SLOT = defineSlot("shell.overlay");
 /** Full right-panel shell, independently replaceable from main.conversation. */
 export const PANEL_SHELL_SLOT = defineSlot("panel.shell");
-/** Always-mounted managed browser guest host. */
+/** Always-mounted managed browser peer host. */
 export const BROWSER_HOST_SLOT = defineSlot("browser.host");
 /** The header's trailing notification bell and its sheet. */
 export const NOTIFICATIONS_BELL_SLOT = defineSlot("header.notifications");

@@ -1,5 +1,5 @@
 /**
- * Tool card chrome + per-tool dispatch. Works in the guest-client app and inside
+ * Tool card chrome + per-tool dispatch. Works in the peer-client app and inside
  * the `<omp-tool-view>` web component embedded in HTML session exports.
  */
 import { INTENT_FIELD } from "@musepi/pi-wire";

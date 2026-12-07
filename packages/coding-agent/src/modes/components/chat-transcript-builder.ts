@@ -3,7 +3,7 @@
  * file/remote-backed counterpart to {@link UiHelpers.addMessageToChat} (which is
  * bound to the live InteractiveModeContext). Used by the fullscreen transcript
  * viewer ({@link AgentTranscriptViewer}) to render a parked subagent / advisor /
- * collab-guest transcript that has no live session.
+ * collab-peer transcript that has no live session.
  *
  * Unlike the old incremental hub sync, {@link ChatTranscriptBuilder.rebuild}
  * always discards prior components and rebuilds the whole transcript from the

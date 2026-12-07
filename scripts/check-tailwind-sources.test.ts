@@ -32,7 +32,7 @@ describe("checkTailwindSources", () => {
 	});
 
 	test("reports a renamed package", () => {
-		const source = '@source "../guest-client/src/**/*.{ts,tsx}";\n';
+		const source = '@source "../peer-client/src/**/*.{ts,tsx}";\n';
 		const problems = checkTailwindSources("tailwind.css", source, exists(["../client-core/src"]));
 		expect(problems).toHaveLength(1);
 		expect(problems[0]?.message).toBe("matches no file");

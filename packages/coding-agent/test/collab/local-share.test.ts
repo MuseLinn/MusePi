@@ -129,7 +129,7 @@ describe("LocalShareManager", () => {
 		expect(manager.tunnel).toBeNull();
 	});
 
-	it("reports whether the guest-client dist is available for static serving", () => {
+	it("reports whether the peer-client dist is available for static serving", () => {
 		const manager = new LocalShareManager();
 		expect(typeof manager.webDistAvailable).toBe("boolean");
 	});
@@ -160,7 +160,7 @@ class StubExposure extends BaseExposure {
 	readonly id = "stub";
 	readonly label = "Stub exposure";
 	readonly capabilities: ExposureCapabilities = {
-		guestInstall: false,
+		peerInstall: false,
 		publicExposure: true,
 		stableUrl: true,
 		thirdParty: false,

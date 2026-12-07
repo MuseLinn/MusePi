@@ -9,7 +9,7 @@ import { setWidgetResourceResolver, WidgetScopeContext } from "../../widgets/htm
 import { registerExternalWidgets, useWidgetRegistryVersion, widgetDef } from "../../widgets/registry";
 
 /**
- * Guest board panel: read-only view of the host's widget boards
+ * Peer board panel: read-only view of the host's widget boards
  * (board.list). Widgets render through the shared registry with a noop
  * update — no drag/resize, no editing, exactly the desktop canvas minus
  * the chrome. Re-fetches on every mount so external changes show up.
@@ -73,7 +73,7 @@ export function BoardPanel({ client }: BoardPanelProps): ReactNode {
 	if (error !== null) {
 		return (
 			<div className="sh-panel-state">
-				<p className="sh-panel-error">{t("guest.loadFailedWithError", { error })}</p>
+				<p className="sh-panel-error">{t("peer.loadFailedWithError", { error })}</p>
 				<button type="button" className="sh-btn" onClick={() => void load()}>
 					{t("settings.retry")}
 				</button>
@@ -84,7 +84,7 @@ export function BoardPanel({ client }: BoardPanelProps): ReactNode {
 		return <div className="sh-panel-state">{t("settings.loading2")}</div>;
 	}
 	if (boards.length === 0) {
-		return <div className="sh-panel-state">{t("guest.noBoardsYet")}</div>;
+		return <div className="sh-panel-state">{t("peer.noBoardsYet")}</div>;
 	}
 
 	return (
@@ -93,7 +93,7 @@ export function BoardPanel({ client }: BoardPanelProps): ReactNode {
 				<section key={board.id} className="sh-board-section">
 					<h2 className="sh-board-title">{board.title}</h2>
 					{board.widgets.length === 0 ? (
-						<p className="sh-panel-muted">{t("guest.noWidgetsYet")}</p>
+						<p className="sh-panel-muted">{t("peer.noWidgetsYet")}</p>
 					) : (
 						<div className="sh-board-grid">
 							{[...board.widgets]

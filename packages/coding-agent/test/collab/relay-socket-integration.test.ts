@@ -27,10 +27,10 @@ interface SocketPeer {
 	controls: { t: string; peer?: number }[];
 }
 
-/** Shared room per test: host and guests must join the SAME room + key. */
+/** Shared room per test: host and peers must join the SAME room + key. */
 async function connectSocket(
 	origin: string,
-	role: "host" | "guest",
+	role: "host" | "peer",
 	roomId: string,
 	key: CryptoKey,
 ): Promise<SocketPeer> {
@@ -48,97 +48,97 @@ async function connectSocket(
 }
 
 describe("CollabSocket + relay server integration", () => {
-	it("round-trips sealed frames host<->guest with peer-id rewriting", async () => {
+	it("round-trips sealed frames host<->peer with peer-id rewriting", async () => {
 		const server = await startServer();
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
 
-		// Host broadcast → guest, fromPeer 0.
+		// Host broadcast → peer, fromPeer 0.
 		host.socket.send({ hello: "from host" });
-		await waitFor(() => guest.frames.length === 1);
-		expect(guest.frames[0]!.frame).toEqual({ hello: "from host" });
-		expect(guest.frames[0]!.fromPeer).toBe(0);
+		await waitFor(() => peer.frames.length === 1);
+		expect(peer.frames[0]!.frame).toEqual({ hello: "from host" });
+		expect(peer.frames[0]!.fromPeer).toBe(0);
 
-		// Guest → host, fromPeer 1.
-		guest.socket.send({ hi: "from guest" });
+		// Peer → host, fromPeer 1.
+		peer.socket.send({ hi: "from peer" });
 		await waitFor(() => host.frames.length === 1);
-		expect(host.frames[0]!.frame).toEqual({ hi: "from guest" });
+		expect(host.frames[0]!.frame).toEqual({ hi: "from peer" });
 		expect(host.frames[0]!.fromPeer).toBe(1);
 
-		// Host heard the guest's join.
+		// Host heard the peer's join.
 		await waitFor(() => host.controls.some(c => c.t === "peer-joined" && c.peer === 1));
 
 		host.socket.close();
-		guest.socket.close();
+		peer.socket.close();
 	});
 
-	it("reconnects a guest after a transient drop and resumes routing", async () => {
+	it("reconnects a peer after a transient drop and resumes routing", async () => {
 		const server = await startServer();
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
-		const guestClose = new Promise<{ reason: string; willReconnect: boolean }>(resolve => {
-			guest.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
+		const peerClose = new Promise<{ reason: string; willReconnect: boolean }>(resolve => {
+			peer.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
 		});
-		guest.socket.close(); // intentional — no reconnect
-		const result = await guestClose;
+		peer.socket.close(); // intentional — no reconnect
+		const result = await peerClose;
 		expect(result).toEqual({ reason: "closed", willReconnect: false });
 		host.socket.close();
 	});
 
-	it("keeps a guest alive through a host blip: 4001 is retryable during the grace", async () => {
+	it("keeps a peer alive through a host blip: 4001 is retryable during the grace", async () => {
 		const server = await startRelayServer({ port: 0, host: "127.0.0.1", hostGraceMs: 1_000 });
 		servers.push(server);
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
 		const closed = new Promise<{ reason: string; willReconnect: boolean }>(resolve => {
-			guest.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
+			peer.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
 		});
 		await host.socket.close();
 		const result = await closed;
 		expect(result.reason).toBe("room closed, waiting for the host");
 		expect(result.willReconnect).toBe(true);
-		guest.socket.close();
+		peer.socket.close();
 	});
 
-	it("rejoins the reclaimed room after the guest retried", async () => {
+	it("rejoins the reclaimed room after the peer retried", async () => {
 		const server = await startRelayServer({ port: 0, host: "127.0.0.1", hostGraceMs: 5_000 });
 		servers.push(server);
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
 
 		const reopened = new Promise<void>(resolve => {
-			guest.socket.onOpen = () => resolve();
+			peer.socket.onOpen = () => resolve();
 		});
 		await host.socket.close();
-		// The reclaimed host must own the room before the guest's backoff retry
+		// The reclaimed host must own the room before the peer's backoff retry
 		// lands; the relay retains it either way and announces the waiter.
 		const hostAgain = await connectSocket(server.origin, "host", roomId, key);
 		await reopened;
 
 		hostAgain.socket.send({ hello: "after reclaim" });
-		await waitFor(() => guest.frames.some(f => JSON.stringify(f.frame).includes("after reclaim")));
+		await waitFor(() => peer.frames.some(f => JSON.stringify(f.frame).includes("after reclaim")));
 
-		guest.socket.close();
+		peer.socket.close();
 		hostAgain.socket.close();
 	});
 
-	it("ends guests for good when the relay stops sharing (1001)", async () => {
+	it("ends peers for good when the relay stops sharing (1001)", async () => {
 		const server = await startRelayServer({ port: 0, host: "127.0.0.1" });
 		servers.push(server);
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
 		const closed = new Promise<{ reason: string; willReconnect: boolean }>(resolve => {
-			guest.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
+			peer.socket.onClose = (reason, willReconnect) => resolve({ reason, willReconnect });
 		});
 		await server.close();
 		expect(await closed).toEqual({ reason: "sharing stopped", willReconnect: false });
@@ -151,17 +151,17 @@ describe("CollabSocket + relay server integration", () => {
 		const roomId = generateRoomId();
 		const key = await importRoomKey(generateRoomKey());
 		const host = await connectSocket(server.origin, "host", roomId, key);
-		const guest = await connectSocket(server.origin, "guest", roomId, key);
+		const peer = await connectSocket(server.origin, "peer", roomId, key);
 
 		// Five heartbeat intervals: WebSocket stacks answer pings on their own,
 		// so both peers must still be open and routing afterwards.
 		await new Promise(resolve => setTimeout(resolve, 150));
 		expect(host.socket.isOpen).toBe(true);
-		expect(guest.socket.isOpen).toBe(true);
+		expect(peer.socket.isOpen).toBe(true);
 		host.socket.send({ hello: "still here" });
-		await waitFor(() => guest.frames.some(f => JSON.stringify(f.frame).includes("still here")));
+		await waitFor(() => peer.frames.some(f => JSON.stringify(f.frame).includes("still here")));
 
-		guest.socket.close();
+		peer.socket.close();
 		host.socket.close();
 	});
 

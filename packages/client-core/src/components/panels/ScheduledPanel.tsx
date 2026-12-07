@@ -7,23 +7,23 @@ import type { SessionClient } from "../../lib/client";
 import { relTime } from "../../lib/format";
 
 /**
- * Guest scheduled-tasks panel: cron.list rendered as a task list with
+ * Peer scheduled-tasks panel: cron.list rendered as a task list with
  * enable/disable, delete and a minimal add form (prompt + schedule kind +
  * time) — cron.toggle / cron.delete / cron.upsert. Polls every 30s while
  * mounted; run history sits in a collapsed section. Mutations are hidden
- * for read-only guests.
+ * for read-only peers.
  */
 
 const POLL_MS = 30_000;
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const WEEKDAY_KEYS = [
-	"guest.sun",
-	"guest.mon",
-	"guest.tue",
-	"guest.wed",
-	"guest.thu",
-	"guest.fri",
-	"guest.sat",
+	"peer.sun",
+	"peer.mon",
+	"peer.tue",
+	"peer.wed",
+	"peer.thu",
+	"peer.fri",
+	"peer.sat",
 ] as const;
 
 interface ScheduledPanelProps {
@@ -74,7 +74,7 @@ export function ScheduledPanel({ client, cwd, readOnly }: ScheduledPanelProps): 
 	if (error !== null) {
 		return (
 			<div className="sh-panel-state">
-				<p className="sh-panel-error">{t("guest.loadFailedWithError", { error })}</p>
+				<p className="sh-panel-error">{t("peer.loadFailedWithError", { error })}</p>
 				<button type="button" className="sh-btn" onClick={() => void load()}>
 					{t("settings.retry")}
 				</button>
@@ -92,7 +92,7 @@ export function ScheduledPanel({ client, cwd, readOnly }: ScheduledPanelProps): 
 			</div>
 			{!readOnly && <TaskForm client={client} cwd={cwd} onAdded={load} />}
 			{tasks.length === 0 ? (
-				<p className="sh-panel-muted">{t("guest.noTasksYet")}</p>
+				<p className="sh-panel-muted">{t("peer.noTasksYet")}</p>
 			) : (
 				<ul className="sh-task-list">
 					{tasks.map(task => (
@@ -107,9 +107,9 @@ export function ScheduledPanel({ client, cwd, readOnly }: ScheduledPanelProps): 
 				</ul>
 			)}
 			<details className="sh-runs">
-				<summary className="sh-runs-summary">{t("guest.runHistory")}</summary>
+				<summary className="sh-runs-summary">{t("peer.runHistory")}</summary>
 				{runs.length === 0 ? (
-					<p className="sh-panel-muted">{t("guest.noRunsYet")}</p>
+					<p className="sh-panel-muted">{t("peer.noRunsYet")}</p>
 				) : (
 					<table className="sh-runs-table">
 						<tbody>
@@ -150,7 +150,7 @@ function TaskForm({
 	const submit = useCallback(async (): Promise<void> => {
 		const text = prompt.trim();
 		if (!text) {
-			setError(t("guest.taskPromptRequired"));
+			setError(t("peer.taskPromptRequired"));
 			return;
 		}
 		const schedule: CronSchedule =
@@ -190,34 +190,34 @@ function TaskForm({
 			}}
 		>
 			<label className="sh-field">
-				<span className="sh-field-label">{t("guest.taskPrompt")}</span>
+				<span className="sh-field-label">{t("peer.taskPrompt")}</span>
 				<input
 					className="sh-input"
 					value={prompt}
 					onChange={e => setPrompt(e.target.value)}
-					placeholder={t("guest.taskPrompt")}
+					placeholder={t("peer.taskPrompt")}
 				/>
 			</label>
 			<div className="sh-task-form-row">
 				<label className="sh-field">
-					<span className="sh-field-label">{t("guest.scheduleKind")}</span>
+					<span className="sh-field-label">{t("peer.scheduleKind")}</span>
 					<select
 						className="sh-input"
 						value={kind}
 						onChange={e => setKind(e.target.value as CronSchedule["kind"])}
 					>
-						<option value="guest.once">{t("guest.once")}</option>
-						<option value="guest.daily">{t("guest.daily")}</option>
-						<option value="guest.weekly">{t("guest.weekly")}</option>
+						<option value="peer.once">{t("peer.once")}</option>
+						<option value="peer.daily">{t("peer.daily")}</option>
+						<option value="peer.weekly">{t("peer.weekly")}</option>
 					</select>
 				</label>
 				<label className="sh-field">
-					<span className="sh-field-label">{t("guest.time")}</span>
-					<input className="sh-input" type="guest.time" value={time} onChange={e => setTime(e.target.value)} />
+					<span className="sh-field-label">{t("peer.time")}</span>
+					<input className="sh-input" type="peer.time" value={time} onChange={e => setTime(e.target.value)} />
 				</label>
 				{kind === "weekly" && (
 					<label className="sh-field">
-						<span className="sh-field-label">{t("guest.weekday")}</span>
+						<span className="sh-field-label">{t("peer.weekday")}</span>
 						<select className="sh-input" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
 							{WEEKDAYS.map((d, i) => (
 								<option key={d} value={d}>
@@ -230,7 +230,7 @@ function TaskForm({
 			</div>
 			{error !== null && <p className="sh-panel-error">{error}</p>}
 			<button type="submit" className="sh-btn sh-btn-primary" disabled={busy}>
-				{t("guest.addTask")}
+				{t("peer.addTask")}
 			</button>
 		</form>
 	);
@@ -263,8 +263,8 @@ function TaskRow({
 						type="button"
 						role="switch"
 						aria-checked={task.enabled}
-						aria-label={task.enabled ? t("guest.disableTask") : t("guest.enableTask")}
-						title={task.enabled ? t("guest.disableTask") : t("guest.enableTask")}
+						aria-label={task.enabled ? t("peer.disableTask") : t("peer.enableTask")}
+						title={task.enabled ? t("peer.disableTask") : t("peer.enableTask")}
 						className="sh-task-switch"
 						onClick={() => onToggle(task.id)}
 					>
@@ -279,8 +279,8 @@ function TaskRow({
 								? "sh-btn sh-btn-icon sh-task-delete sh-task-delete--confirm"
 								: "sh-btn sh-btn-icon sh-task-delete"
 						}
-						title={confirming ? t("guest.confirmDeleteTask") : t("guest.deleteTask")}
-						aria-label={confirming ? t("guest.confirmDeleteTask") : t("guest.deleteTask")}
+						title={confirming ? t("peer.confirmDeleteTask") : t("peer.deleteTask")}
+						aria-label={confirming ? t("peer.confirmDeleteTask") : t("peer.deleteTask")}
 						onClick={() => {
 							if (confirming) {
 								onDelete(task.id);
@@ -310,12 +310,12 @@ function todayISO(): string {
 }
 
 function describeSchedule(s: CronSchedule): string {
-	if (s.kind === "once") return `${t("guest.once")} ${s.date ?? ""} ${s.time ?? ""}`.trim();
-	if (s.kind === "daily") return `${t("guest.daily")} ${s.time ?? ""}`.trim();
+	if (s.kind === "once") return `${t("peer.once")} ${s.date ?? ""} ${s.time ?? ""}`.trim();
+	if (s.kind === "daily") return `${t("peer.daily")} ${s.time ?? ""}`.trim();
 	if (s.kind === "weekly") {
-		const days = (s.weekdays ?? []).map(d => t(WEEKDAY_KEYS[d] ?? "guest.sun")).join(" ");
-		return `${t("guest.weekly")} ${days} ${s.time ?? ""}`.trim();
+		const days = (s.weekdays ?? []).map(d => t(WEEKDAY_KEYS[d] ?? "peer.sun")).join(" ");
+		return `${t("peer.weekly")} ${days} ${s.time ?? ""}`.trim();
 	}
-	if (s.kind === "monthly") return `${t("guest.monthly")} ${s.time ?? ""}`.trim();
+	if (s.kind === "monthly") return `${t("peer.monthly")} ${s.time ?? ""}`.trim();
 	return s.cron ?? s.kind;
 }

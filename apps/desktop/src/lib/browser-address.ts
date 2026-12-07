@@ -37,7 +37,7 @@ export function pageIconUrl(url: string): string | undefined {
  * The address-bar icon for a page: the URL to try, or null to draw the glyph.
  *
  * `/favicon.ico` is the one icon location a renderer can reach without reading
- * the page — the guest's `<link rel="icon">` lives in another document — so the
+ * the page — the peer's `<link rel="icon">` lives in another document — so the
  * guess fails on any site that hosts its icon elsewhere or ships none. A broken
  * `<img>` there reads as a rendering bug, so a failed load settles on the same
  * compass glyph a blank tab shows, and the failure is remembered per URL: it

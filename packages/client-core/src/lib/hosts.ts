@@ -18,7 +18,7 @@ export interface HostRecord {
 	id: string;
 	label: string;
 	deviceName: string;
-	access: { kind: "guest"; credentialRef: string };
+	access: { kind: "peer"; credentialRef: string };
 	candidates: HostCandidate[];
 	lastUsedAt: number;
 }
@@ -113,7 +113,7 @@ function isHostRecord(value: unknown): value is HostRecord {
 		typeof host.id === "string" &&
 		typeof host.label === "string" &&
 		typeof host.deviceName === "string" &&
-		host.access?.kind === "guest" &&
+		host.access?.kind === "peer" &&
 		typeof host.access.credentialRef === "string" &&
 		Array.isArray(host.candidates) &&
 		host.candidates.every(
@@ -155,13 +155,13 @@ export async function rememberHost(link: string, deviceName: string, label?: str
 	const parsed = parseCollabLink(link);
 	if ("error" in parsed) return null;
 	const id = hostIdForLink(link);
-	const access = { kind: "guest" as const, credentialRef: credentialRef(id) };
+	const access = { kind: "peer" as const, credentialRef: credentialRef(id) };
 	if (!(await secureSet(access.credentialRef, link, { mirror: false }))) return null;
 	const existing = loadHosts().find(host => host.id === id);
 	const record: HostRecord = {
 		id,
 		label: label?.trim() || existing?.label || hostOf(link),
-		deviceName: deviceName.trim() || existing?.deviceName || "guest",
+		deviceName: deviceName.trim() || existing?.deviceName || "peer",
 		access,
 		candidates: [candidateFor(parsed.wsUrl)],
 		lastUsedAt: Date.now(),

@@ -383,7 +383,7 @@ describe("lane identities without a session", () => {
 /**
  * Making a bot from the phone.
  *
- * The reference's app can do it; a guest could otherwise only work with bots
+ * The reference's app can do it; a peer could otherwise only work with bots
  * that already existed on the desktop. The name is pre-filled so one press is
  * enough — an empty dialog turns a tap into a typing task.
  */

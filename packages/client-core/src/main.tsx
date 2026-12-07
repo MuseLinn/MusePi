@@ -17,7 +17,7 @@ import * as i18n from "./i18n";
 
 // Slot-host contract: compiled extension components (daemon
 // extension-artifact-compiler) reference React through window.MusePiReact so
-// they bind to the HOST's react instance. The guest-client bundle IS a React
+// they bind to the HOST's react instance. The peer-client bundle IS a React
 // host (it renders the session), so it exposes its instance the same way the
 // GUI's slot-host does. The compat slot host (injected by `musepi serve`)
 // then blob-imports extension components against this instance.
@@ -26,7 +26,7 @@ import * as i18n from "./i18n";
 (window as unknown as { MusePiReact?: unknown }).MusePiReact = { ...React, createPortal };
 
 // Compiled widget renderers (registerWidget) read the shared locale through
-// `window.MusePiHostModules.i18n`; publish it here so guest/mobile boards show
+// `window.MusePiHostModules.i18n`; publish it here so peer/mobile boards show
 // the plugin cards' text in the user's language instead of the fallback.
 const hostModules = (window as unknown as { MusePiHostModules?: Record<string, unknown> }).MusePiHostModules ?? {};
 (window as unknown as { MusePiHostModules: Record<string, unknown> }).MusePiHostModules = {
@@ -38,7 +38,7 @@ const hostModules = (window as unknown as { MusePiHostModules?: Record<string, u
 // serve script calls register() for each compiled extension component; the
 // bundle's Transcript / CompatSlotHost read get()/getForSlot() to render
 // them. Initialized here so the page is the host even before the injection
-// script runs; guests in a plain browser have no registry (nothing is ever
+// script runs; peers in a plain browser have no registry (nothing is ever
 // registered) and render the built-ins.
 if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
 	const bySlot = new Map<string, Array<{ entryKinds: string[]; Component: unknown; extensionId: string }>>();

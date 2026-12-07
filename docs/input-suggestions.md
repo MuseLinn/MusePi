@@ -64,7 +64,7 @@ The client keeps one candidate per session in `packages/client-core/src/lib/prom
 
 ## 5. Presentation
 
-Both composers (`apps/desktop/src/components/Composer.tsx` for the desktop shell, `packages/client-core/src/components/shell/Composer.tsx` for the guest/mobile shell) read the same store and follow one contract:
+Both composers (`apps/desktop/src/components/Composer.tsx` for the desktop shell, `packages/client-core/src/components/shell/Composer.tsx` for the peer/mobile shell) read the same store and follow one contract:
 
 - shown only while the draft is empty, the composer is writable, no ask dialog owns the input, and voice capture is idle;
 - rendered as a single ellipsised line in the placeholder slot, aligned to the textarea's own metrics, followed by a `Tab` key cap;

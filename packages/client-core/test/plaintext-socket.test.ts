@@ -1,5 +1,5 @@
 /**
- * Contract: the browser guest socket in plaintext mode (no crypto.subtle on
+ * Contract: the browser peer socket in plaintext mode (no crypto.subtle on
  * insecure http) sends raw JSON frames and decodes raw JSON replies — same
  * envelope, no AES-GCM sealing — and advertises `?plaintext=1` on join.
  */
@@ -65,7 +65,7 @@ afterEach(() => {
 	relay = null;
 });
 
-describe("plaintext guest socket", () => {
+describe("plaintext peer socket", () => {
 	it("sends raw JSON and decodes raw JSON, tagged ?plaintext=1", async () => {
 		relay = startLocalRelay();
 
@@ -73,33 +73,33 @@ describe("plaintext guest socket", () => {
 		const host = socket(`/r/${ROOM}?role=host`);
 		await waitOpen(host);
 
-		const guest = new CollabSocket<unknown>({
+		const peer = new CollabSocket<unknown>({
 			wsUrl: `${relay.url}/r/${ROOM}`,
-			role: "guest",
+			role: "peer",
 			plaintext: true,
 		});
 		const frames: unknown[] = [];
 		const opened = new Promise<void>(resolve => {
-			guest.onOpen = () => resolve();
+			peer.onOpen = () => resolve();
 		});
-		guest.onFrame = frame => frames.push(frame);
+		peer.onFrame = frame => frames.push(frame);
 		// Attach before connect: the join control can land before onOpen resolves.
 		const join = waitText(host, "peer-joined");
-		guest.connect();
+		peer.connect();
 		await opened;
 
-		// Host sees the join control; the guest advertised ?plaintext=1 on the
-		// wire (the relay accepts the query — guest joins fine).
+		// Host sees the join control; the peer advertised ?plaintext=1 on the
+		// wire (the relay accepts the query — peer joins fine).
 		expect(JSON.parse(await join)).toEqual({ t: "peer-joined", peer: 1 });
 
-		// Guest → host: raw JSON envelope, not sealed.
-		guest.send({ t: "hello", name: "phone" });
+		// Peer → host: raw JSON envelope, not sealed.
+		peer.send({ t: "hello", name: "phone" });
 		const envelope = unpackEnvelope(await waitBinary(host, "plaintext hello"));
 		expect(envelope).not.toBeNull();
 		expect(envelope!.peerId).toBe(1);
 		expect(JSON.parse(new TextDecoder().decode(envelope!.payload))).toEqual({ t: "hello", name: "phone" });
 
-		// Host → guest: raw JSON envelope arrives decoded without a key.
+		// Host → peer: raw JSON envelope arrives decoded without a key.
 		host.send(packEnvelope(1, new TextEncoder().encode(JSON.stringify({ t: "welcome" }))));
 		await new Promise<void>((resolve, reject) => {
 			const timer = setTimeout(() => reject(new Error("welcome timeout")), REQUEST_TIMEOUT_MS);
@@ -115,6 +115,6 @@ describe("plaintext guest socket", () => {
 		});
 		expect(frames[0]).toEqual({ t: "welcome" });
 
-		guest.close();
+		peer.close();
 	});
 });

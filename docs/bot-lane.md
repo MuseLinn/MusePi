@@ -2,7 +2,7 @@
 layout: default
 title: Bot lane
 status: living
-summary: The bot session lane — identity directory, workspace rules, the one-conversation-per-bot contract, and how hosts and guests read it.
+summary: The bot session lane — identity directory, workspace rules, the one-conversation-per-bot contract, and how hosts and peers read it.
 scope:
   - packages/coding-agent/src/bots
   - packages/coding-agent/src/daemon/services/bot-service.ts
@@ -18,7 +18,7 @@ English | [中文](bot-lane.zh-CN.md)
 
 A session lane answers "what kind of session is this, and whose is it". MusePi has two: **coding** is a working directory's session, grouped with the other sessions of that directory; **bot** belongs to a named identity that keeps one continuous conversation in a workspace of its own. A bot session never joins a project group, even when its workspace is a project directory.
 
-The lane is recorded by the daemon, not inferred by clients. `session.list` and the collab `workspace` frame both report it in the same two fields, so the desktop shell and the guest clients agree without each one re-deriving it.
+The lane is recorded by the daemon, not inferred by clients. `session.list` and the collab `workspace` frame both report it in the same two fields, so the desktop shell and the peer clients agree without each one re-deriving it.
 
 ## The two lanes
 
@@ -346,11 +346,11 @@ A task can be **silent** (`silent: true`): it runs exactly as before, in its con
 
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 
-## Guest clients
+## Peer clients
 
-Mobile and web guests do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A guest that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.
+Mobile and web peers do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A peer that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.
 
-The card also carries `ownerName`, because a guest has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
+The card also carries `ownerName`, because a peer has no way to look an identity up: it never calls `bot.list`, so the card is the only artifact it receives. Without the name, every bot row in the mobile directory showed its transcript's auto title — several bots all reading 新会话, with nothing saying which one you were about to open. A bot or room row now leads with that name and puts the transcript's title on the second line, where a project row keeps its path; a bot's folder says nothing about who it is. The name is read once by the host through the same cached lookup `session.list` uses, so a rename reaches every client on the next push, and it stays absent for a project card or a deleted identity — the row then falls back to its title rather than showing an empty name slot.
 
 ## What a bot session deliberately without
 
@@ -364,7 +364,7 @@ The overrides are applied **before** the tool slate is built — `memory.backend
 
 ### Compression stays unnoticeable
 
-The reference lane compresses silently. Here compaction still runs and is never disabled, but the lane withholds its marks: no "compacting context" toast, no composer status line. One predicate — `showsCompactionMarks(lane)` in client-core — is read by the desktop store, the composer and the guest client, so the workbench keeps both marks and a bot chat keeps neither. The `compacting` flag stays true on the guest path because the loading pill still needs it; only the visible notice is dropped.
+The reference lane compresses silently. Here compaction still runs and is never disabled, but the lane withholds its marks: no "compacting context" toast, no composer status line. One predicate — `showsCompactionMarks(lane)` in client-core — is read by the desktop store, the composer and the peer client, so the workbench keeps both marks and a bot chat keeps neither. The `compacting` flag stays true on the peer path because the loading pill still needs it; only the visible notice is dropped.
 
 ## Memory belongs to the identity
 
@@ -386,7 +386,7 @@ A bot conversation no longer keeps the coding-session inspector in the right col
 - **Knowledge** is the project knowledge library (`notes.list`) for the bot's working folder — the same notes, plans and todos the `knowledge` tool and the existing Notes tab already use. The knowledge page lists notes; on desktop, "Open the knowledge library" still switches this column to that tab. Notes follow the folder, not the bot id: two bots that share a workspace share those notes, while memory stays private to each identity.
 - **Routines** lists `cron.list` tasks for this bot (or its `bot:<id>` session). There is no invented Usage page or thread-artifact library.
 
-Existing bots change look from the manage-pane avatar (the face/aora picker). Persona, placement, folder edits and — on the guest sheet — colour swatches live in Bot settings (the existing desktop dialog, or an in-sheet settings page on the phone). The home is not a second settings kit.
+Existing bots change look from the manage-pane avatar (the face/aora picker). Persona, placement, folder edits and — on the peer sheet — colour swatches live in Bot settings (the existing desktop dialog, or an in-sheet settings page on the phone). The home is not a second settings kit.
 
-On a wide desktop window the pane is still the docked right column, now paged the same way. On a compact or medium desktop window, a bot chat portals that surface as a bottom sheet over the chat (`SessionsSheet` chrome: grabber, backdrop, drag-to-dismiss); the right-rail toggle is how you open it. The mobile companion opens the same shared pages from the header Bot control (`CircleUser`) when the focused session is owned by a bot. The collab guest host forwards the existing memory, notes, persona and flags RPCs so those pages are real, not desktop-only stubs. Named gaps that were not invented: OpenMausBot-style conversation artifacts, a runtime/computer inspector, a native guest folder browser, and a Usage page.
+On a wide desktop window the pane is still the docked right column, now paged the same way. On a compact or medium desktop window, a bot chat portals that surface as a bottom sheet over the chat (`SessionsSheet` chrome: grabber, backdrop, drag-to-dismiss); the right-rail toggle is how you open it. The mobile companion opens the same shared pages from the header Bot control (`CircleUser`) when the focused session is owned by a bot. The collab peer host forwards the existing memory, notes, persona and flags RPCs so those pages are real, not desktop-only stubs. Named gaps that were not invented: OpenMausBot-style conversation artifacts, a runtime/computer inspector, a native peer folder browser, and a Usage page.
 

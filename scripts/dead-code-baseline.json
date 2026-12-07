@@ -129,7 +129,7 @@
   "exports apps/desktop/src/lib/managed-browser-host.ts enforceResidency",
   "exports apps/desktop/src/lib/managed-browser-host.ts forgetEntrySrc",
   "exports apps/desktop/src/lib/managed-browser-host.ts refreshThemeColor",
-  "exports apps/desktop/src/lib/managed-browser-host.ts reportGuestReady",
+  "exports apps/desktop/src/lib/managed-browser-host.ts reportPeerReady",
   "exports apps/desktop/src/lib/notify.ts loadNotifyTemplates",
   "exports apps/desktop/src/lib/notify.ts notifyWhileFocused",
   "exports apps/desktop/src/lib/notify.ts renderTemplate",

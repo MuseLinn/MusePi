@@ -3,7 +3,7 @@ import type { CodeHighlightFn } from "./highlight";
 
 /**
  * The desktop GUI mounts a provider whose function highlights code blocks via
- * Electron IPC → tree-sitter natives. Browser guests render plain blocks
+ * Electron IPC → tree-sitter natives. Browser peers render plain blocks
  * (no provider). Consumers treat the function as optional and must not
  * require synchronous results.
  */

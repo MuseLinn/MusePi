@@ -94,10 +94,10 @@ function PresentationSurface({
 	useEffect(() => {
 		if (restore && surfaceRef.current) restoreOfficeElement(surfaceRef.current, restore);
 	}, [restore, active]);
-	if (!slide) return <p className="gui-filepane-preview-note">{t("guest.cannotPreviewFile")}</p>;
+	if (!slide) return <p className="gui-filepane-preview-note">{t("peer.cannotPreviewFile")}</p>;
 	return (
 		<div className="gui-filepane-presentation">
-			<div className="gui-filepane-preview-modes" aria-label={t("guest.officeSlides")}>
+			<div className="gui-filepane-preview-modes" aria-label={t("peer.officeSlides")}>
 				{draft.slides.map(item => (
 					<button
 						type="button"
@@ -184,7 +184,7 @@ function WorkbookSurface({
 	useEffect(() => {
 		if (restore && surfaceRef.current) restoreOfficeElement(surfaceRef.current, restore);
 	}, [restore, active]);
-	if (!sheet) return <p className="gui-filepane-preview-note">{t("guest.cannotPreviewFile")}</p>;
+	if (!sheet) return <p className="gui-filepane-preview-note">{t("peer.cannotPreviewFile")}</p>;
 	return (
 		<div className="gui-filepane-sheets">
 			{draft.sheets.length > 1 && (

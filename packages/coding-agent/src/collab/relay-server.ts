@@ -6,13 +6,13 @@
  * (fragmentation + control frames included), and the relay room semantics the
  * client treats as contract:
  *
- * - `?role=host|guest` routing on `GET /r/<roomId>`; the first host creates
+ * - `?role=host|peer` routing on `GET /r/<roomId>`; the first host creates
  *   the room, a second host gets close 4009.
- * - Guests get close 4004 when no host is present and 4029 when the room is
- *   full; guests are numbered 1..N, the host is peer 0.
+ * - Peers get close 4004 when no host is present and 4029 when the room is
+ *   full; peers are numbered 1..N, the host is peer 0.
  * - JSON control messages `{t:"peer-joined"|"peer-left",peer}` to the host and
- *   `{t:"room-closed"}` (followed by a close code) to guests when the room is
- *   gone for good. A host drop that the room may recover from closes guests
+ *   `{t:"room-closed"}` (followed by a close code) to peers when the room is
+ *   gone for good. A host drop that the room may recover from closes peers
  *   with 4001 and no `room-closed`, so they retry instead of ending.
  * - Byte-transparent envelope forwarding: the 4-byte target peerId is
  *   rewritten to the sender's id before fan-out (0 = broadcast to every other
@@ -23,7 +23,7 @@
  * - A WebSocket ping every 25 s keeps Cloudflare's idle timer from closing a
  *   quiet tunnel and drops peers that stop answering (half-open sockets).
  * - A host drop keeps the room usable for 30 s so the same roomId can reclaim
- *   it; guests closed with 4001 retry inside that window instead of dying. A
+ *   it; peers closed with 4001 retry inside that window instead of dying. A
  *   host that closes normally (1000) or a relay that stops (1001) ends the
  *   room at once — the clients treat those as terminal, not as a blip.
  * - Per-address limits: a small cap on sockets that have not upgraded yet
@@ -50,13 +50,13 @@ import { rewriteEnvelopePeer, unpackEnvelope } from "./protocol";
 // ── Constants ───────────────────────────────────────────────────────────────
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-const DEFAULT_MAX_GUESTS = 16;
+const DEFAULT_MAX_PEERS = 16;
 /**
  * One address may hold at most half the seats, so a single party cannot take
- * every guest slot. NAT'd LAN rooms (several people behind one address) need
+ * every peer slot. NAT'd LAN rooms (several people behind one address) need
  * this raised.
  */
-const DEFAULT_MAX_GUESTS_PER_IP = DEFAULT_MAX_GUESTS / 2;
+const DEFAULT_MAX_PEERS_PER_IP = DEFAULT_MAX_PEERS / 2;
 const DEFAULT_MAX_CONNECTIONS = 256;
 const DEFAULT_MAX_CONNECTIONS_PER_IP = 32;
 /**
@@ -279,9 +279,9 @@ export interface RelayServerOptions {
 	host?: string;
 	/** Port to listen on; 0 picks a free port. */
 	port: number;
-	maxGuests?: number;
-	/** Most simultaneous guests one client address may hold in a room; default 8 (half the seats). 0 disables. */
-	maxGuestsPerIp?: number;
+	maxPeers?: number;
+	/** Most simultaneous peers one client address may hold in a room; default 8 (half the seats). 0 disables. */
+	maxPeersPerIp?: number;
 	/** Most simultaneous TCP connections; default 256. 0 disables. */
 	maxConnections?: number;
 	/** Most simultaneous WebSocket upgrades from one client address; default 32. 0 disables. */
@@ -309,7 +309,7 @@ export interface RelayServerOptions {
 	 *  browser page runs in a secure context (WebCrypto). */
 	tls?: { key: string; cert: string };
 	/** Shared room registry. When several relay instances serve one share
-	 *  (LAN: plaintext + TLS), they must share a registry or a guest joining
+	 *  (LAN: plaintext + TLS), they must share a registry or a peer joining
 	 *  one instance never finds the host that registered on the other
 	 *  (4004 "no such room"). Defaults to an instance-private map. */
 	rooms?: Map<string, Room>;
@@ -339,13 +339,13 @@ interface ConnectionGate {
 
 interface Peer {
 	id: number;
-	role: "host" | "guest";
+	role: "host" | "peer";
 	socket: import("node:net").Socket;
 	decoder: FrameDecoder;
 	room: Room | null;
-	/** Guest joined in plaintext mode (no E2E sealing): frames are raw JSON. */
+	/** Peer joined in plaintext mode (no E2E sealing): frames are raw JSON. */
 	plaintext: boolean;
-	/** Client address the per-address caps and the guest fairness cap key on. */
+	/** Client address the per-address caps and the peer fairness cap key on. */
 	ip: string;
 	/**
 	 * When the outstanding ping was written, or null when the last ping has
@@ -361,16 +361,16 @@ interface Peer {
 export interface Room {
 	id: string;
 	host: Peer | null;
-	guests: Map<number, Peer>;
-	nextGuestId: number;
+	peers: Map<number, Peer>;
+	nextPeerId: number;
 	/** Set while the host is gone but the room is retained for reclaim. */
 	hostGraceTimer?: ReturnType<typeof setTimeout>;
 }
 
 export function startRelayServer(options: RelayServerOptions): Promise<RelayServerHandle> {
 	const host = options.host ?? "0.0.0.0";
-	const maxGuests = options.maxGuests ?? DEFAULT_MAX_GUESTS;
-	const maxGuestsPerIp = options.maxGuestsPerIp ?? DEFAULT_MAX_GUESTS_PER_IP;
+	const maxPeers = options.maxPeers ?? DEFAULT_MAX_PEERS;
+	const maxPeersPerIp = options.maxPeersPerIp ?? DEFAULT_MAX_PEERS_PER_IP;
 	const maxConnections = options.maxConnections ?? DEFAULT_MAX_CONNECTIONS;
 	const maxConnectionsPerIp = options.maxConnectionsPerIp ?? DEFAULT_MAX_CONNECTIONS_PER_IP;
 	const maxPendingConnectionsPerIp = options.maxPendingConnectionsPerIp ?? DEFAULT_MAX_PENDING_CONNECTIONS_PER_IP;
@@ -565,12 +565,12 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		const match = ROOM_PATH_RE.exec(url.pathname);
 		if (!match) return rejectHttp(socket, 404, "no such room path");
 		const role = url.searchParams.get("role");
-		if (role !== "host" && role !== "guest") return rejectHttp(socket, 400, "role must be host or guest");
-		// Plaintext mode is a guest-only opt-in for browsers on insecure http
+		if (role !== "host" && role !== "peer") return rejectHttp(socket, 400, "role must be host or peer");
+		// Plaintext mode is a peer-only opt-in for browsers on insecure http
 		// (no crypto.subtle); hosts always seal.
-		const plaintext = role === "guest" && url.searchParams.get("plaintext") === "1";
+		const plaintext = role === "peer" && url.searchParams.get("plaintext") === "1";
 		// Tunnel and tailscale-serve front ends connect from loopback; the room
-		// fairness cap must see the real guest, not the proxy's address, or one
+		// fairness cap must see the real peer, not the proxy's address, or one
 		// proxy address would own every seat.
 		const clientIp = isLoopbackAddress(ip) ? (forwardedClientIp(headers) ?? ip) : ip;
 
@@ -586,7 +586,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			if (maxRooms > 0 && rooms.size >= maxRooms) {
 				reject = { code: CLOSE_TRY_AGAIN_LATER, reason: "relay is at capacity" };
 			} else {
-				room = { id: roomId, host: null, guests: new Map(), nextGuestId: 1 };
+				room = { id: roomId, host: null, peers: new Map(), nextPeerId: 1 };
 				rooms.set(roomId, room);
 			}
 		}
@@ -594,7 +594,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			if (role === "host") {
 				// A second host never tears the live room down: a stranger who
 				// learns the roomId must not be able to evict the real host and
-				// its guests. The only exception is a host socket that has already
+				// its peers. The only exception is a host socket that has already
 				// missed a whole heartbeat interval — the same condition the
 				// heartbeat drops sockets on — because waiting for that drop would
 				// lock the real host out of its own room.
@@ -613,10 +613,10 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 				}
 			} else if (!room || (!room.host && room.hostGraceTimer === undefined)) {
 				reject = { code: CLOSE_NO_SUCH_ROOM, reason: "no such room" };
-			} else if (room.guests.size >= maxGuests) {
+			} else if (room.peers.size >= maxPeers) {
 				reject = { code: CLOSE_ROOM_FULL, reason: "room is full" };
-			} else if (maxGuestsPerIp > 0 && guestsFromIp(room, clientIp) >= maxGuestsPerIp) {
-				reject = { code: CLOSE_POLICY_VIOLATION, reason: "too many guests from one address" };
+			} else if (maxPeersPerIp > 0 && peersFromIp(room, clientIp) >= maxPeersPerIp) {
+				reject = { code: CLOSE_POLICY_VIOLATION, reason: "too many peers from one address" };
 			}
 		}
 		const accept = acceptKey(key);
@@ -664,11 +664,11 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			target.host = peer;
 			peer.room = target;
 			peer.id = 0;
-			// Guests that joined during the grace window were told nobody, so the
+			// Peers that joined during the grace window were told nobody, so the
 			// reclaiming host learns about them now.
 			if (reclaim) {
-				for (const guest of target.guests.values()) {
-					sendControl(peer, { t: "peer-joined", peer: guest.id, plaintext: guest.plaintext });
+				for (const peer of target.peers.values()) {
+					sendControl(peer, { t: "peer-joined", peer: peer.id, plaintext: peer.plaintext });
 				}
 				onStatus?.(`collab relay: host reclaimed room ${roomId}`);
 			} else {
@@ -676,12 +676,12 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			}
 		} else {
 			const target = room!;
-			const id = target.nextGuestId++;
+			const id = target.nextPeerId++;
 			peer.id = id;
 			peer.room = target;
-			target.guests.set(id, peer);
+			target.peers.set(id, peer);
 			sendControl(target.host, { t: "peer-joined", peer: id, plaintext: peer.plaintext });
-			onStatus?.(`collab relay: guest ${id} joined room ${roomId}`);
+			onStatus?.(`collab relay: peer ${id} joined room ${roomId}`);
 		}
 
 		socket.on("data", (chunk: Buffer) => {
@@ -740,9 +740,9 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		);
 	}
 
-	function guestsFromIp(room: Room, ip: string): number {
+	function peersFromIp(room: Room, ip: string): number {
 		let count = 0;
-		for (const guest of room.guests.values()) if (guest.ip === ip) count++;
+		for (const peer of room.peers.values()) if (peer.ip === ip) count++;
 		return count;
 	}
 
@@ -788,10 +788,10 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 
 	function routeEnvelope(room: Room, sender: Peer, sealed: Uint8Array, target: number): void {
 		if (target === 0) {
-			// Broadcast to every other peer: host → all guests, guest → host.
+			// Broadcast to every other peer: host → all peers, peer → host.
 			const recipients: Peer[] = [];
 			if (sender.role === "host") {
-				for (const guest of room.guests.values()) recipients.push(guest);
+				for (const peer of room.peers.values()) recipients.push(peer);
 			} else if (room.host && room.host !== sender) {
 				recipients.push(room.host);
 			}
@@ -801,7 +801,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			}
 			return;
 		}
-		const recipient = room.guests.get(target);
+		const recipient = room.peers.get(target);
 		if (!recipient) return;
 		const copy = copyEnvelopeWithSender(sealed, sender.id);
 		if (recipient.socket.writable) recipient.socket.write(encodeFrame(OP_BINARY, copy));
@@ -818,23 +818,23 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			room.host = null;
 			// Keep the room claimable only when the host vanished without saying
 			// goodbye. A normal close means sharing stopped on purpose: the room
-			// is destroyed now, so a guest retry gets 4004 instead of waiting out
+			// is destroyed now, so a peer retry gets 4004 instead of waiting out
 			// the window for a host that is not coming back.
 			const recoverable = hostGraceMs > 0 && !hostStopped;
-			for (const guest of room.guests.values()) {
-				guest.room = null;
-				// `room-closed` is the guests' end-of-session signal, so it must
-				// only ride a final teardown. While the room is retained the guest
+			for (const peer of room.peers.values()) {
+				peer.room = null;
+				// `room-closed` is the peers' end-of-session signal, so it must
+				// only ride a final teardown. While the room is retained the peer
 				// is closed with 4001 alone and rejoins when the host reclaims it.
 				if (recoverable) {
-					closeWithCode(guest.socket, CLOSE_ROOM_CLOSED, "host disconnected");
+					closeWithCode(peer.socket, CLOSE_ROOM_CLOSED, "host disconnected");
 				} else {
-					sendControlAndClose(guest, { t: "room-closed" }, CLOSE_ROOM_CLOSED, "room closed");
+					sendControlAndClose(peer, { t: "room-closed" }, CLOSE_ROOM_CLOSED, "room closed");
 				}
 			}
-			room.guests.clear();
+			room.peers.clear();
 			onStatus?.(`collab relay: host left room ${room.id}`);
-			// Guests retry 4001 and land back in the same room while the grace runs.
+			// Peers retry 4001 and land back in the same room while the grace runs.
 			if (recoverable) {
 				room.hostGraceTimer = setTimeout(() => destroyRoom(room), hostGraceMs);
 				room.hostGraceTimer.unref?.();
@@ -843,9 +843,9 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 				destroyRoom(room);
 			}
 		} else {
-			room.guests.delete(peer.id);
+			room.peers.delete(peer.id);
 			if (room.host) sendControl(room.host, { t: "peer-left", peer: peer.id });
-			onStatus?.(`collab relay: guest ${peer.id} left room ${room.id}`);
+			onStatus?.(`collab relay: peer ${peer.id} left room ${room.id}`);
 		}
 	}
 
@@ -855,11 +855,11 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 			room.hostGraceTimer = undefined;
 		}
 		rooms.delete(room.id);
-		for (const guest of room.guests.values()) {
-			guest.room = null;
-			sendControlAndClose(guest, { t: "room-closed" }, CLOSE_ROOM_CLOSED, "room closed");
+		for (const peer of room.peers.values()) {
+			peer.room = null;
+			sendControlAndClose(peer, { t: "room-closed" }, CLOSE_ROOM_CLOSED, "room closed");
 		}
-		room.guests.clear();
+		room.peers.clear();
 		room.host = null;
 	}
 
@@ -905,11 +905,11 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 						room.hostGraceTimer = undefined;
 					}
 					if (room.host) room.host.socket.end();
-					for (const guest of room.guests.values()) {
-						guest.room = null;
-						sendControlAndClose(guest, { t: "room-closed" }, CLOSE_GOING_AWAY, "sharing stopped");
+					for (const peer of room.peers.values()) {
+						peer.room = null;
+						sendControlAndClose(peer, { t: "room-closed" }, CLOSE_GOING_AWAY, "sharing stopped");
 					}
-					room.guests.clear();
+					room.peers.clear();
 					room.host = null;
 				}
 				rooms.clear();
@@ -943,7 +943,7 @@ function isLoopbackAddress(ip: string): boolean {
 const IP_LITERAL_RE = /^[0-9A-Fa-f:.]{3,45}$/;
 
 /**
- * The guest address a local proxy reports. Read only for loopback peers: on a
+ * The peer address a local proxy reports. Read only for loopback peers: on a
  * LAN bind the socket address is authoritative, so a remote client cannot pick
  * its own fairness bucket by sending a header.
  */
@@ -1093,7 +1093,7 @@ function rejectHttp(socket: import("node:net").Socket, status: number, message: 
  * it.
  *
  * The timer is a *hang* guard, not a transfer deadline. A fixed 100 ms was
- * both: the guest bundle is a 9 MB script, and on a phone's Wi-Fi that takes
+ * both: the peer bundle is a 9 MB script, and on a phone's Wi-Fi that takes
  * far longer than 100 ms to leave the socket's buffer, so the guard fired
  * mid-write, the client saw fewer bytes than `content-length` promised, and
  * the page reported `ERR_CONTENT_LENGTH_MISMATCH` with nothing rendered. The

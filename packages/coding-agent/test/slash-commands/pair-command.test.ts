@@ -18,7 +18,7 @@ import { Spacer } from "@musepi/pi-tui";
  * worth pinning:
  *
  * - reusing a running share must NOT tear it down and start another (a restart
- *   would rotate the room key under the guests already connected);
+ *   would rotate the room key under the peers already connected);
  * - the command has to be discoverable at all — before it existed, the only
  *   path to the QR was `/collab lan`, whose description reads as session
  *   *sharing*, which is not what someone looking to bind a phone searches for.
@@ -50,7 +50,7 @@ function fakeHost(): NonNullable<InteractiveModeContext["collabHost"]> {
 
 function createRuntimeHarness(options?: {
 	collabHost?: NonNullable<InteractiveModeContext["collabHost"]>;
-	guest?: boolean;
+	peer?: boolean;
 }) {
 	const setText = vi.fn();
 	const showStatus = vi.fn();
@@ -63,7 +63,7 @@ function createRuntimeHarness(options?: {
 		present,
 		settings: { get: vi.fn(() => "") },
 		collabHost: options?.collabHost,
-		collabGuest: options?.guest ? { readOnly: false } : undefined,
+		collabPeer: options?.peer ? { readOnly: false } : undefined,
 	} as unknown as InteractiveModeContext;
 	return {
 		ctx,
@@ -108,8 +108,8 @@ describe("/pair slash command (mobile app binding)", () => {
 		expect(idle).not.toBe(hosting);
 	});
 
-	it("cannot hand a guest a host QR — the dispatcher keeps pairing host-only", async () => {
-		const harness = createRuntimeHarness({ guest: true });
+	it("cannot hand a peer a host QR — the dispatcher keeps pairing host-only", async () => {
+		const harness = createRuntimeHarness({ peer: true });
 
 		const handled = await executeBuiltinSlashCommand("/pair", harness.runtime);
 

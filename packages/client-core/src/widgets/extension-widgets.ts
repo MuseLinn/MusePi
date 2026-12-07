@@ -2,9 +2,9 @@
  * Load `registerWidget` renderers into the shared widget registry.
  *
  * The daemon compiles each card module into self-contained ESM; every host
- * (desktop slot host, guest/mobile web bundle) imports that blob against its
+ * (desktop slot host, peer/mobile web bundle) imports that blob against its
  * own React instance. Keeping the import + metadata assembly here means the
- * desktop and guest paths cannot drift on module shape or failure handling.
+ * desktop and peer paths cannot drift on module shape or failure handling.
  *
  * The caller must have published `window.MusePiReact` (client-core's entry and
  * the desktop slot host both do). A module that fails to import is skipped —

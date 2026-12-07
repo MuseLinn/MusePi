@@ -21,7 +21,7 @@
 | --- | ----------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 6   | ① 托盘后截图「临时可见」            | 未做         | `managed-browser.cjs:1485-1534` capture 分支仍只做 `isDestroyed()` 检查 + 2 次重试，无可见性判断；全 desktop-app 的 `showInactive` 共 5 处，`managed-browser.cjs` 0 处 |
 | 6   | ② `preparePageForScreenshot` 短重试 | 未做         | `tab-worker.ts:733-738` 单次 `visibilityState` 判定后立刻抛                                                                                                            |
-| 6   | ③ createTab 重试 + 收养回填 url     | 未做         | `managed-browser.cjs:688-694` `waitForGuest()` 失败即 `dispose()` 返回 null；`:720-743` `handleGuestReady` 采纳时写死 `about:blank`，不读 `input.url`                  |
+| 6   | ③ createTab 重试 + 收养回填 url     | 未做         | `managed-browser.cjs:688-694` `waitForGuest()` 失败即 `dispose()` 返回 null；`:720-743` `handlePeerReady` 采纳时写死 `about:blank`，不读 `input.url`                  |
 | 6   | ④ Emulation override 生命周期       | 未做         | `:1672-1680` 只在 `applyDevicePreset` 切档时 clear；关面板/换会话无显式 clear；`deviceScaleFactor: 0` 仍无「保持当前 ≠ 恢复」的注释                                    |
 | 6   | ⑤ 超时常量语义统一                  | 部分         | 四个常量各有单点注释，但无统一串讲；`gui/implementation.md` 里「窗口遮挡不合成」的验证经验未纠正                                                                       |
 | 7   | ① caps 缩图走 `geometry.scaled()`   | **本就成立** | `frame.rs:154-163,212-217` + 测试 `cap_scaling_adjusts_geometry`，不需要新增                                                                                           |
@@ -87,7 +87,7 @@
 
 - `cron.upsert` 新建走**显式字段白名单**：`crons.ts:206-222` `mergeCronTask` —— `model`/`thinkingLevel` 必须带上，否则从聊天建的卡片会丢模型/思考等级（`docs/gui/implementation.md:452`）。
 - `rpc.request` 方法名不校验：接 RPC 前核对 `daemon/server.ts:4865-4950` 的 switch（board 视图曾调不存在的 `cron.update` 并 `.catch(() => {})` 静默失败，`docs/gui/implementation.md:471`）。
-- 欢迎区已有 `"schedule idle-window tasks from the task center"` 文案（`WelcomeComposer.tsx:76`、`guest-client/.../WelcomeHint.tsx:30`），本项落地后该提示应指向新入口。
+- 欢迎区已有 `"schedule idle-window tasks from the task center"` 文案（`WelcomeComposer.tsx:76`、`peer-client/.../WelcomeHint.tsx:30`），本项落地后该提示应指向新入口。
 
 ---
 
@@ -101,7 +101,7 @@
   `const line = value.slice(value.lastIndexOf("\n") + 1); if (line.startsWith("@") && line.length >= 1) { setAtQuery(line.length > 1 ? line.slice(1) : ""); … }`
   ⇒ **要求"当前行以 @ 开头"**。`中文@`、`。@`、`见(@` 一律不触发。
 - 第二份同款实现（欢迎页）：`WelcomeComposer.tsx:751-759`。
-- guest-client **没有** @ mention 逻辑（其 `shell/Composer.tsx` 是纯 textarea），只有 i18n 字符串 —— 所以本项只动 desktop-app 两处。
+- peer-client **没有** @ mention 逻辑（其 `shell/Composer.tsx` 是纯 textarea），只有 i18n 字符串 —— 所以本项只动 desktop-app 两处。
 - 输入源：`Composer.tsx:1884-1898`（`onChange` → `onAtInput`）；键盘导航 `:1262-1283`；菜单渲染 `:1918-1934`。
 - 菜单里唯一的 ASCII-only 正则是 `/` 的：`composer/slash-command-tip.tsx:17`（与本项无关）。
 
@@ -126,18 +126,18 @@
 
 ## 3. 问答卡换行输入（超 5 行内部滚动）
 
-⚠️ **事实纠正**：**审批卡（ApprovalCard）根本没有文本输入框**，只有 approve/deny 两个按钮，RPC 也不带文本参数（`desktop-app/src/components/ApprovalCard.tsx:27,55-76`；提交 `app.tsx:1868-1880` → `tool.approve`/`tool.deny { sessionId, requestId }`；guest 版 `guest-client/src/components/shell/ApprovalCard.tsx:25,32`）。"自定义回答 + 换行"落在 **ask（提问）** 流程上。
+⚠️ **事实纠正**：**审批卡（ApprovalCard）根本没有文本输入框**，只有 approve/deny 两个按钮，RPC 也不带文本参数（`desktop-app/src/components/ApprovalCard.tsx:27,55-76`；提交 `app.tsx:1868-1880` → `tool.approve`/`tool.deny { sessionId, requestId }`；peer 版 `peer-client/src/components/shell/ApprovalCard.tsx:25,32`）。"自定义回答 + 换行"落在 **ask（提问）** 流程上。
 
 **现状（已核实）**
 
 - desktop：`apps/desktop/src/components/AskCard.tsx` —— **单行 `<input>` 且 Enter 立即提交**：`:357`（input 模式，`:364-366` Enter 提交）、`:380`（select 的 Other）、`:540`（dialog 的 Other）、`:572`（note，Enter 关闭 `:579-581`）。提交 `app.tsx:1887-1898` → `session.askAnswer { sessionId, requestId, answer }`（`answer: string | AskDialogAnswer | null`，`AskCard.tsx:53`）。
-- guest：`guest-client/src/components/shell/Composer.tsx` 的 `AskEditor` **已经是 `<textarea rows=1>`** 自动增高 + Enter 提交（非 shift、含 IME 守卫）：`:87-113`、`:80`、`shouldSubmitOnEnter` `:34-37`。
+- peer：`peer-client/src/components/shell/Composer.tsx` 的 `AskEditor` **已经是 `<textarea rows=1>`** 自动增高 + Enter 提交（非 shift、含 IME 守卫）：`:87-113`、`:80`、`shouldSubmitOnEnter` `:34-37`。
 - 两份是**各自独立实现**（无共享组件）。
 
 **方案**
 
 1. desktop `AskCard` 的 4 处单行 input（`:357`/`:380`/`:540`/`:572`）改为自增高 `<textarea>` + `max-height: 5 行`（约 `calc(5 * 1.5em)`）+ `overflow-y: auto`。
-2. 键盘语义与 guest 对齐：Enter 提交、Shift+Enter 换行、`isComposing` 期间不提交（照抄 `shouldSubmitOnEnter` 的 IME 守卫）；note 保持 Enter 关闭（它是短注释，不适合多行阻塞）。
+2. 键盘语义与 peer 对齐：Enter 提交、Shift+Enter 换行、`isComposing` 期间不提交（照抄 `shouldSubmitOnEnter` 的 IME 守卫）；note 保持 Enter 关闭（它是短注释，不适合多行阻塞）。
 3. RPC 契约不变（`session.askAnswer` 的 `answer` 已支持任意字符串）。
 
 **验收**：≥5 行时内部滚动、卡片不被撑破；Shift+Enter 换行不提交；含换行的答案原样送达 daemon 并能在 transcript 回显；IME 合成时 Enter 不误提交。
@@ -195,17 +195,17 @@
 
 - 调用链：`tools/browser.ts:205-209` → `tools/browser/tab-worker.ts:1649-1736` `#captureScreenshot()`（`:1667` `preparePageForScreenshot`、`:1698` `page.screenshot`）→ 主进程 `electron/managed-browser.cjs:1440-1489`（`:1459` `wc.capturePage()`；注释 `:1442-1443` 说明 Electron debugger 不响应 `Page.captureScreenshot`，`capturePage()` 才是支持路径）。
 - **激活**：`tab-worker.ts:724-739` —— `activate` 时 `page.bringToFront()`（`:730`）；`activate=false` 时改为要求 `document.visibilityState === "visible"`，否则直接抛 `"The attached browser tab is not visible; switch to it before taking a screenshot"`（`:736-737`）。决策点 `tab-supervisor.ts:714` + `shouldPreserveConnectedBrowserFocus`（`browser/attach.ts:121`）。**主进程的 capture 分支自己不 `selectTab`**（`Target.activateTarget` 在 `managed-browser.cjs:1339-1344`）。
-- **托盘后失败的真实根因**：`main.cjs:2182-2188`（非 macOS 下 close 被 preventDefault → `mainWindow.hide()`）⇒ guest 无合成表面 ⇒ `capturePage()` 永不 settle ⇒ `managed-browser.cjs:1444-1447` 注释（"cap the wait AND retry once"）+ `:1462` 报 `"Page.captureScreenshot timed out (no composited surface)"`。渲染侧只能覆盖"面板折叠"（`ManagedBrowserHost.tsx:47-48` 保留在屏盒子；`:87-89` 用 opacity 而非 `display:none`，注释直言 `display:none` 会让 agent 失去截图表面），**覆盖不了整个窗口被 hide**。
+- **托盘后失败的真实根因**：`main.cjs:2182-2188`（非 macOS 下 close 被 preventDefault → `mainWindow.hide()`）⇒ peer 无合成表面 ⇒ `capturePage()` 永不 settle ⇒ `managed-browser.cjs:1444-1447` 注释（"cap the wait AND retry once"）+ `:1462` 报 `"Page.captureScreenshot timed out (no composited surface)"`。渲染侧只能覆盖"面板折叠"（`ManagedBrowserHost.tsx:47-48` 保留在屏盒子；`:87-89` 用 opacity 而非 `display:none`，注释直言 `display:none` 会让 agent 失去截图表面），**覆盖不了整个窗口被 hide**。
 - 超时/重试：`managed-browser.cjs:57` `CAPTURE_TIMEOUT_MS = 1_500`、`:59` `CAPTURE_RETRY_MS = 220`、`:1455-1473` 最多 2 次（失败 220ms 后重试）；agent 侧 `tab-worker.ts:153` `QUICK_OP_TIMEOUT_MS = 20_000`（`screenshot` 属 quick op，`:1660` 注释称"the 20s screenshot timeouts"）；`browser/launch.ts:31` `BROWSER_PROTOCOL_TIMEOUT_MS = 60_000`。
   ⚠️ **"跨进程恢复 3s 超时"在截图路径上不存在**：全仓唯一的 3000ms 是 daemon SIGTERM 宽限（`electron/daemon.cjs:283`）。这一句需要重新定位（怀疑是 CDP/relay 层或原始日志里的别处），**不要照抄成需求**。
-- tab 重建：`managed-browser.cjs:661-682` `createTab`（`waitForGuest()` 失败 → `dispose()` + `handleTabDestroyed()`，返回 null，调用方转 CDP error `:1323-1326`）、`:685-692` `ensureAgentTab`、`:694-698` `ensureTab`、`:1315-1332` `Target.createTarget`、`:584-608` `setOwner`/`releaseTabs`（窗口 closed / 主框架导航时清记录）、`:705-728` `handleGuestReady` 收养/重建。
+- tab 重建：`managed-browser.cjs:661-682` `createTab`（`waitForGuest()` 失败 → `dispose()` + `handleTabDestroyed()`，返回 null，调用方转 CDP error `:1323-1326`）、`:685-692` `ensureAgentTab`、`:694-698` `ensureTab`、`:1315-1332` `Target.createTarget`、`:584-608` `setOwner`/`releaseTabs`（窗口 closed / 主框架导航时清记录）、`:705-728` `handlePeerReady` 收养/重建。
 - agent 侧恢复：`tab-worker.ts:865-913` `#init()`（attach 分支 `#findAttachedTarget` `:915-922`，找不到抛 `"Target … is no longer available"`）、`:893` `if (payload.recover) await this.#recoverAttachedTarget(target)`（`:950-965`，`Page.handleJavaScriptDialog`/`Page.stopLoading`/`Fetch.disable`，全 best-effort）、supervisor 重试 `tab-supervisor.ts:290`。
 
 **方案（按子问题拆，逐条独立可验证）**
 
 1. **托盘后截图失败**：capture 前若主窗口不可见，走"临时可见"路径 —— `showInactive()`（不抢焦点、不闪到用户面前）→ capture → 恢复原可见性；失败兜底仍保留现有错误文案。**不要**改成"总是显示窗口"。
 2. **准备阶段短暂重试**：把 `preparePageForScreenshot` 的 `visibilityState` 检查从"立刻抛"改为 1-2 次短重试（与 `:1455-1473` 的 220ms 同风格），覆盖"刚切 tab 还没合成"的瞬态。
-3. **标签页重建空白页**：`createTab` 的 `waitForGuest()` 失败路径补一次重试；`handleGuestReady` 收养后回填 url（避免重建后 `about:blank` 被当成真实页面）。
+3. **标签页重建空白页**：`createTab` 的 `waitForGuest()` 失败路径补一次重试；`handlePeerReady` 收养后回填 url（避免重建后 `about:blank` 被当成真实页面）。
 4. **残留缩放**：明确 `Emulation.setDeviceMetricsOverride`（`managed-browser.cjs:1580-1585`，`deviceScaleFactor: 0` = 保持当前，**不是**恢复）的生命周期 —— 现只在切 preset / 传空 viewport 时 `clearDeviceMetricsOverride`（`:1587`）；关面板/换会话时应显式 clear。实测梗：`:1571-1578` 注释记录过 1440 宽 host 在 `scale(0.227)` 下把视口压成 327px。
 5. **超时语义对齐**：把 `:57/:59`、`tab-worker.ts:153`、`launch.ts:31` 的常量与注释统一说明，并修正"3s"的来源。
 
@@ -321,7 +321,7 @@
 - **工作区面板拆分（会话/终端/Side Pane 独立面板）**：✅ **已落地（2026-09-15）**。会话列 / Side Pane（面板+rail）/ 终端 dock 拆为独立圆角卡片（`.gui-float-card` + `.gui-pane-right--inner` / `.gui-right-rail` / `.gui-terminal-dock` 各自 radius+shadow），去竖线分割，间隙露出玻璃基底；样式与设置页卡片统一。前置障碍已消除：原「TabBar 架构否决」已被 tab-primary 模型取代（§3.3.2）。最大化锚点同步改为会话列（`.gui-chat-column`），rail 不再被吞。**待实跑复验**：场景过渡（welcome↔chat 交叉淡入时卡片轮廓）、玻璃模式下 rail/面板/会话卡片的材质一致性。
 - **统一「问题上报」文案**：MusePi 入口已按自身品牌命名（`tools/report-tool-issue.ts` 已有）。
 - **PDF 文件读取恢复、旧 Coding Plan 历史迁移**：MusePi 未引入对应缺陷。
-- **Chromium 结束页面进程导致主进程崩溃**：待确认 MusePi 是否有同类 `<webview>` 崩溃监听缺口（低优先级核查项）。可核对的现成锚点：`electron/main.cjs:2170-2174` 已有 `render-process-gone` 处理（会 reload），但要确认托管浏览器 guest 的崩溃是否走同一通道（`managed-browser.cjs:661-682` 的 `handleTabDestroyed` 是另一条）。
+- **Chromium 结束页面进程导致主进程崩溃**：待确认 MusePi 是否有同类 `<webview>` 崩溃监听缺口（低优先级核查项）。可核对的现成锚点：`electron/main.cjs:2170-2174` 已有 `render-process-gone` 处理（会 reload），但要确认托管浏览器 peer 的崩溃是否走同一通道（`managed-browser.cjs:661-682` 的 `handleTabDestroyed` 是另一条）。
 
 ## 工作纪律（改本文涉及的功能时遵守）
 

@@ -6,7 +6,7 @@ import { CompatSlotHost } from "../src/lib/compat-slot-host";
 
 /** Compat slot host (dsh-desktop plugin parity, extended mode): the desktop
  *  web bundle reads window.MusePiCompatHost (populated by the serve-injected
- *  script) and renders registered components per slot. Guests with no
+ *  script) and renders registered components per slot. Peers with no
  *  registry render nothing. */
 describe("CompatSlotHost (extended-mode slot consumption)", () => {
 	const original = (globalThis as { MusePiCompatHost?: MusePiCompatHost }).MusePiCompatHost;
@@ -61,7 +61,7 @@ describe("CompatSlotHost (extended-mode slot consumption)", () => {
 		expect(html).toBe("");
 	});
 
-	it("renders nothing when there is no registry at all (plain browser guest)", () => {
+	it("renders nothing when there is no registry at all (plain browser peer)", () => {
 		delete (globalThis as { MusePiCompatHost?: MusePiCompatHost }).MusePiCompatHost;
 		const html = renderToStaticMarkup(<CompatSlotHost slot="statusbar" />);
 		expect(html).toBe("");

@@ -5,8 +5,8 @@
  * The share key lives only in the link fragment; the relay sees opaque bytes.
  * Sealed layout: `[12B IV][ciphertext+tag]` (tag is appended by AES-GCM).
  *
- * Frames are generic: hosts seal their rich `CollabFrame`, guests seal the
- * wire `GuestFrame`. The relay only ever sees the opaque envelope.
+ * Frames are generic: hosts seal their rich `CollabFrame`, peers seal the
+ * wire `PeerFrame`. The relay only ever sees the opaque envelope.
  */
 import { ROOM_KEY_BYTES, WRITE_TOKEN_BYTES } from "@musepi/pi-wire";
 

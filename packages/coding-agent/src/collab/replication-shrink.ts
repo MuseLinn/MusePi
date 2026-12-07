@@ -1,5 +1,5 @@
 /**
- * Hard-cap helper for host→guest collab frames.
+ * Hard-cap helper for host→peer collab frames.
  *
  * The host wraps every {@link CollabFrame} in an AES-GCM envelope and ships it
  * through the relay's WebSocket. WebSocket servers enforce a per-frame
@@ -9,7 +9,7 @@
  * array holds thousands of small blocks — would otherwise ship as its own
  * oversized frame and trip that limit, killing the host's WebSocket with
  * `1006 Received too big message`. `CollabSocket` treats 1006 as transient
- * and reconnects, the next guest hello triggers the same oversized send, and
+ * and reconnects, the next peer hello triggers the same oversized send, and
  * the loop never breaks (issue #3739).
  *
  * This helper bounds any JSON-serializable payload below
@@ -23,7 +23,7 @@
  */
 
 /**
- * Per-payload ceiling for host→guest frames. Bun's default WebSocket
+ * Per-payload ceiling for host→peer frames. Bun's default WebSocket
  * `maxPayloadLength` is 16 MB; we leave a generous margin so the AES-GCM
  * envelope (+ IV + tag), the 4-byte peer header, and the outer wire wrapper
  * fit comfortably under that on every reasonable relay.

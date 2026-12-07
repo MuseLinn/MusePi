@@ -138,7 +138,7 @@ export const SLOT_CONTRACTS = {
 	},
 	"browser.host": {
 		scope: "root",
-		summary: "常驻受管浏览器 guest 宿主，在应用根部挂载。",
+		summary: "常驻受管浏览器 peer 宿主，在应用根部挂载。",
 		registerOptions: [MODULE, LABEL],
 		ownerProps: ["browser"],
 		declaredBy: "apps/desktop/src/components/ManagedBrowserHost.tsx",

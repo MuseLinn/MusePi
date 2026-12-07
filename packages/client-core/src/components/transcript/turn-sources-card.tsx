@@ -4,7 +4,7 @@
  *
  * Collapsed by default like the round fold — the header already carries the
  * count, and the full list is one click away. Every action is capability-
- * gated: a guest/export render has no managed browser panel and no clipboard,
+ * gated: a peer/export render has no managed browser panel and no clipboard,
  * so those buttons render disabled instead of silently doing nothing.
  */
 import { ArrowUpRight, Check, ChevronRight, Globe, Link2, PanelRight } from "lucide-react";

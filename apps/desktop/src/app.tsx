@@ -6647,7 +6647,7 @@ function AppInner(): ReactNode {
 			{/* What's-new release notes (daemon changelog.startup; settings
 			 * footer 新功能 reopens via musepi-open-announcement). */}
 			<AnnouncementOverlay rpc={rpc} />
-			{/* Managed browser guests (right-pane tool): the <webview> elements live
+			{/* Managed browser peers (right-pane tool): the <webview> elements live
 			 * here so they survive panel close/switch — the pane only positions
 			 * itself over them, and the agent keeps driving the same pages. */}
 			<SlotComponentHost rpc={rpc} slot={BROWSER_HOST_SLOT} />

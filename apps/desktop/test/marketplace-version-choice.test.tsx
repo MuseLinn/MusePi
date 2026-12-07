@@ -91,7 +91,7 @@ async function openView(detail: Record<string, unknown>): Promise<Harness> {
 	const card = document.querySelector<HTMLElement>("[data-marketplace-card='hello-plugin']");
 	expect(card).not.toBeNull();
 	const details = [...card!.querySelectorAll<HTMLButtonElement>(".mp-card-actions button")].find(
-		button => button.textContent === t("guest.pluginDetails"),
+		button => button.textContent === t("peer.pluginDetails"),
 	);
 	expect(details).toBeDefined();
 	await act(async () => {
@@ -171,7 +171,7 @@ describe("插件详情版本选择", () => {
 			footerUpgrade()!.click();
 		});
 		expect(confirmTitle()).toBe(
-			t("guest.marketplaceUpgradeConfirm", {
+			t("peer.marketplaceUpgradeConfirm", {
 				name: "hello-plugin",
 				from: "1.5.0",
 				to: "2.0.0",
@@ -211,7 +211,7 @@ describe("插件详情版本选择", () => {
 			footerUpgrade()!.click();
 		});
 		expect(confirmTitle()).toBe(
-			t("guest.marketplaceUpgradeConfirm", {
+			t("peer.marketplaceUpgradeConfirm", {
 				name: "hello-plugin",
 				from: "1.0.0",
 				to: "1.5.0",
@@ -270,7 +270,7 @@ describe("插件详情版本选择", () => {
 		const h = await openView({ ...BASE, versions: [], sourceChanged: false });
 
 		expect(versionButtons()).toEqual([]);
-		expect(footerUpgrade()?.textContent).toBe(t("guest.pluginUpgrade"));
+		expect(footerUpgrade()?.textContent).toBe(t("peer.pluginUpgrade"));
 
 		await act(async () => {
 			footerUpgrade()!.click();

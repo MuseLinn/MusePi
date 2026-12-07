@@ -224,7 +224,7 @@ try {
 	// The LAN share relays on its own fixed port pair. A relay left by an
 	// earlier run keeps that port, so the new daemon's share silently fails to
 	// bind and the phone connects to the OLD relay: the room key does not match,
-	// the socket closes with code 1006, and the guest then ends on the welcome
+	// the socket closes with code 1006, and the peer then ends on the welcome
 	// timeout — a failure that looks like "the phone cannot join" and is not.
 	for (const relayPort of [7654, 7655]) {
 		const freed = stopOnPort(relayPort);

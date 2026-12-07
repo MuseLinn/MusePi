@@ -217,11 +217,11 @@ describe("startTailscaleServe", () => {
 });
 
 describe("TailscaleExposure", () => {
-	it("starts on the tailnet and reports a stable URL with guest-install capability", async () => {
+	it("starts on the tailnet and reports a stable URL with peer-install capability", async () => {
 		const { binary } = fakeBinary({});
 		const exposure = new TailscaleExposure({ binary, backupDir });
 		await exposure.probe();
-		expect(exposure.capabilities).toMatchObject({ guestInstall: true, stableUrl: true, publicExposure: false });
+		expect(exposure.capabilities).toMatchObject({ peerInstall: true, stableUrl: true, publicExposure: false });
 		const urls = await exposure.start({ port: 7654 });
 		expect(urls.joinUrl).toBe("wss://macbook.test-tailnet.ts.net");
 		expect(urls.webUrl).toBe("https://macbook.test-tailnet.ts.net");

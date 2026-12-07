@@ -1,5 +1,5 @@
 /**
- * `extensions.slots` — the read-only slot snapshot a REMOTE guest may see.
+ * `extensions.slots` — the read-only slot snapshot a REMOTE peer may see.
  *
  * The contract this pins is an omission, so it is worth stating plainly:
  * `extensions.list` ships the compiled module per contribution (`code`,
@@ -9,7 +9,7 @@
  * "reads the session" into "executes host JavaScript in the client".
  *
  * So the assertions are about what must NOT be present, plus the filtering rule
- * (`on-demand` seats are not advertised to a guest, which has no session content
+ * (`on-demand` seats are not advertised to a peer, which has no session content
  * and no host action to open them from).
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -45,7 +45,7 @@ async function writeSeatExtension(dir: string, name: string, slot: string, avail
 	);
 }
 
-describe("extensions.slots (remote guest snapshot)", () => {
+describe("extensions.slots (remote peer snapshot)", () => {
 	let agentDir: string;
 	let cwd: string;
 	let settings: Settings;
@@ -108,7 +108,7 @@ describe("extensions.slots (remote guest snapshot)", () => {
 
 	it("filters out on-demand seats", async () => {
 		const { slots } = await service.slotSnapshots();
-		// A guest has no session content and no host action to open one from, so
+		// A peer has no session content and no host action to open one from, so
 		// advertising it would be an entry that cannot be used.
 		expect(slots.some(entry => entry.slot === "panel.tab.probe-demand")).toBe(false);
 	});

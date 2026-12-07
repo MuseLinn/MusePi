@@ -27,7 +27,7 @@ export function ImageCardStack<T extends BlobImageItem>({
 }: {
 	items: readonly T[];
 	/** Host capability that resolves `blob:sha256:` refs to displayable bytes.
-	 *  Absent in guests/exports: refs keep their alt text there. */
+	 *  Absent in peers/exports: refs keep their alt text there. */
 	host?: ToolRenderHost;
 	/** Open the preview lightbox at this image (message gallery). The second
 	 *  argument is the resolved list, so the lightbox never receives a ref

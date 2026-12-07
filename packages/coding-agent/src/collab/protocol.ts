@@ -1,7 +1,7 @@
 /**
  * Collab live-session wire protocol.
  *
- * Hub topology: the host is authoritative, guests never peer. All session
+ * Hub topology: the host is authoritative, peers never peer. All session
  * payloads (`CollabFrame`) travel AES-256-GCM sealed; the relay only sees the
  * plaintext envelope (`[4B uint32 BE peerId][sealed payload]`) plus TEXT JSON
  * control messages that carry no session data.
@@ -11,7 +11,7 @@ import type { ImageContent, Model } from "@musepi/pi-ai";
 import type {
 	BusChannel,
 	CollabUiRequest,
-	GuestFrame,
+	PeerFrame,
 	Participant,
 	SessionKind,
 	SessionOwner,
@@ -38,7 +38,7 @@ export type {
 	CronTask,
 	ParsedCollabLink,
 	RelayControlMessage,
-	RelayControlToGuest,
+	RelayControlToPeer,
 	RelayControlToHost,
 	WorkspaceEntry,
 } from "@musepi/pi-wire";
@@ -51,17 +51,17 @@ export type AgentSnapshot = WireAgentSnapshot;
 /** Debounced footer snapshot broadcast by the host. */
 export type CollabSessionState = SessionState & {
 	/**
-	 * Host model (full catalog object). Guests apply it to their replica
+	 * Host model (full catalog object). Peers apply it to their replica
 	 * agent state so model display and context-window math are native.
 	 */
 	model?: Model;
-	/** Host status-line context numbers (guest system prompt/tools differ, so local estimates drift). */
+	/** Host status-line context numbers (peer system prompt/tools differ, so local estimates drift). */
 	contextUsage?: ContextUsage;
 };
 
 /**
  * Compact session card for the multi-session workspace view (desktop / web
- * render). Deliberately excludes transcripts — the guest focuses a session
+ * render). Deliberately excludes transcripts — the peer focuses a session
  * to stream its detail, keeping the directory cheap to sync.
  */
 export interface WorkspaceSessionInfo {
@@ -75,7 +75,7 @@ export interface WorkspaceSessionInfo {
 	paused: boolean;
 	/** True when the host can stream this session live (active agent session). */
 	live: boolean;
-	/** Read-only guests may not focus+prompt sessions they don't own. */
+	/** Read-only peers may not focus+prompt sessions they don't own. */
 	readOnly?: boolean;
 	/** 通道：缺失 = `coding`（旧 host 不下发该字段）。 */
 	kind?: SessionKind;
@@ -90,10 +90,10 @@ export interface WorkspaceSessionInfo {
  * that serialize into those shapes.
  */
 export type CollabFrame =
-	// guest -> host (hello/abort/agent-cmd/fetch-transcript/rpc-request/ui-response are taken verbatim from the wire grammar)
-	| Exclude<GuestFrame, { t: "prompt" }>
+	// peer -> host (hello/abort/agent-cmd/fetch-transcript/rpc-request/ui-response are taken verbatim from the wire grammar)
+	| Exclude<PeerFrame, { t: "prompt" }>
 	| { t: "prompt"; text: string; images?: ImageContent[] }
-	// host -> guest
+	// host -> peer
 	| {
 			t: "welcome";
 			proto: number;
@@ -102,7 +102,7 @@ export type CollabFrame =
 			agents: AgentSnapshot[];
 			/**
 			 * Total number of `SessionEntry` items the host will deliver in the
-			 * `snapshot-chunk` frames that follow. The guest stays in the
+			 * `snapshot-chunk` frames that follow. The peer stays in the
 			 * snapshot-loading phase until it has accumulated that many entries
 			 * (or a chunk arrives with `final: true`).
 			 */
@@ -112,11 +112,11 @@ export type CollabFrame =
 	  }
 	/**
 	 * Targeted snapshot fragment delivered after `welcome`. Splits a large
-	 * transcript across many small frames so the guest's per-chunk progress
+	 * transcript across many small frames so the peer's per-chunk progress
 	 * timeout resets each time the relay delivers another batch; without
 	 * chunking, a multi-MB session has to fit one giant frame inside the
 	 * 30 s first-welcome budget. The last chunk carries `final: true` so the
-	 * guest can finalize the replica session.
+	 * peer can finalize the replica session.
 	 */
 	| { t: "snapshot-chunk"; entries: SessionEntry[]; final: boolean }
 	| { t: "entry"; entry: SessionEntry }
@@ -130,23 +130,23 @@ export type CollabFrame =
 	| { t: "ui-request-end"; reqId: number }
 	| { t: "approval-request"; request: ToolApprovalRequest }
 	| { t: "approval-request-end"; requestId: string }
-	/** Targeted reply to fetch-transcript; `error` marks a terminal read failure that guests must surface without hot retrying. */
+	/** Targeted reply to fetch-transcript; `error` marks a terminal read failure that peers must surface without hot retrying. */
 	| { t: "transcript"; reqId: number; text: string; newSize: number; error?: string }
 	/** Targeted reply to rpc-request; `ok:false` carries the failure reason. */
 	| { t: "rpc-result"; reqId: number; ok: boolean; data?: unknown; error?: string }
-	/** Multi-session workspace: full directory (host → guest, after hello). */
+	/** Multi-session workspace: full directory (host → peer, after hello). */
 	| { t: "workspace"; sessions: WorkspaceSessionInfo[] }
 	/** One card changed (working flipped, message count grew, …). */
 	| { t: "workspace-session"; session: WorkspaceSessionInfo }
-	/** Guest picks a session to stream live; `sessionId: null` returns to the directory. */
+	/** Peer picks a session to stream live; `sessionId: null` returns to the directory. */
 	| { t: "workspace-select"; sessionId: string | null }
 	| { t: "bye"; reason: string }
 	| { t: "error"; message: string };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Wire envelope: [4B uint32 BE peerId][sealed payload]
-// Host→relay: peerId 0 broadcasts to all guests; peerId N targets guest N.
-// Guest→relay: always 0; the relay rewrites it to the sender's id.
+// Host→relay: peerId 0 broadcasts to all peers; peerId N targets peer N.
+// Peer→relay: always 0; the relay rewrites it to the sender's id.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // Transport primitives moved to @musepi/collab-proto (pure wire layer, shared

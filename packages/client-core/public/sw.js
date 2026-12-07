@@ -1,6 +1,6 @@
 /* MusePi collab PWA service worker — offline shell + static asset cache.
  *
- * Served from the relay's static root (guest-client/dist). The shell HTML is
+ * Served from the relay's static root (peer-client/dist). The shell HTML is
  * network-first (fresh deploy wins), static assets are cache-first (hash
  * filenames are immutable). Offline, the cached connect shell still opens so
  * the user can read the guide / copy a link — connecting itself needs a

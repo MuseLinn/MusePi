@@ -1,6 +1,6 @@
 /**
  * Contract: a generated join link keeps the room secret in the fragment, so
- * no proxy, CDN edge, or access log between the guest and the relay ever sees
+ * no proxy, CDN edge, or access log between the peer and the relay ever sees
  * it. Legacy links carry the secret dot-joined in the path; they stay
  * parseable (links already handed out keep working) but are no longer
  * generated. The default relay keeps the bare `<roomId>.<key>` form, which is

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 
 /**
  * Picture-in-picture desktop preview while the computer tool runs.
@@ -217,10 +217,10 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 	);
 }
 
-/** Guest-shell binding: subscribes to one session client and renders the preview. */
+/** Peer-shell binding: subscribes to one session client and renders the preview. */
 export function ComputerViewerPip({ client }: { client: SessionClient }): ReactNode {
-	const activeTools = useGuestSelector(client, s => s.activeTools);
-	const sessionKey = useGuestSelector(client, s => s.focusedSessionId);
-	const approval = useGuestSelector(client, s => s.approvalRequest);
+	const activeTools = usePeerSelector(client, s => s.activeTools);
+	const sessionKey = usePeerSelector(client, s => s.focusedSessionId);
+	const approval = usePeerSelector(client, s => s.approvalRequest);
 	return <ComputerViewerPipView activeTools={activeTools} sessionKey={sessionKey} blocked={approval !== null} />;
 }

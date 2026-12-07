@@ -1,7 +1,7 @@
 /**
  * Font-scale verification: loads the built gui SPA in headless Chrome,
  * seeds --gui-font-scale through the document root, and asserts that both
- * the gui shell and a guest-client token-sized element follow it.
+ * the gui shell and a peer-client token-sized element follow it.
  *
  * Usage: bun scripts/verify-font-scale.ts
  */

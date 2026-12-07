@@ -224,7 +224,7 @@ const md = new Marked({
 			const url = href ?? "";
 			// Local file paths (`[x](/abs/path.ts)`, `./rel`, `~/`, `file://`)
 			// become clickable spans that open in the system default app via
-			// the desktop bridge; guests render them as inert text.
+			// the desktop bridge; peers render them as inert text.
 			if (isLocalFilePath(url)) {
 				const path = url.startsWith("file://") ? url.slice("file://".length) : url;
 				return `<span class="tr-path" data-open-path="${escapeHtml(path)}">${inner}</span>`;
@@ -238,7 +238,7 @@ const md = new Marked({
 		// appearance setting can number lines via CSS counters (numbers off by
 		// default — spans are inline and render exactly like plain text). The
 		// data-hl-hash lets the async highlighter (desktop only) swap the
-		// plain body for tree-sitter spans; guests leave it plain. Mermaid
+		// plain body for tree-sitter spans; peers leave it plain. Mermaid
 		// fences short-circuit to the diagram renderer (svg/ascii per the
 		// chat setting) and never reach the highlighter.
 		code({ text, lang, escaped }) {
@@ -872,7 +872,7 @@ const highlightHtml = new Map<string, string>();
 
 // Local-image bridge: markdown `![](/abs/path)` images are
 // read through Electron IPC into data URLs so desktop sessions can display
-// real files. Browser guests have no bridge and keep the raw src (which
+// real files. Browser peers have no bridge and keep the raw src (which
 // simply fails to load there). Bounded cache mirrors the highlight one.
 const localImageCache = new Map<string, string>();
 const LOCAL_IMAGE_CACHE_MAX = 100;
@@ -971,7 +971,7 @@ export const Markdown = memo(function Markdown({
 	repair?: "reply" | "off";
 	/** display.smoothStreaming parity (TUI): false disables the reveal.
 	 *  Omitted → falls back to the `gui-chat-no-smooth` html class (the
-	 *  desktop chat pref), so guests and the web shell keep their behavior. */
+	 *  desktop chat pref), so peers and the web shell keep their behavior. */
 	smoothStreaming?: boolean;
 }): ReactNode {
 	const highlight = useCodeHighlight();
@@ -1003,7 +1003,7 @@ export const Markdown = memo(function Markdown({
 	// for the whole message. The observer effect below re-applies the set
 	// whenever that html is rebuilt anyway (stream tick, copy-label swap, settle).
 	// 平滑流式渲染: character-level reveal (逐字输出). The setting writes
-	// `gui-chat-no-smooth` on <html> when off; guest pages carry no class,
+	// `gui-chat-no-smooth` on <html> when off; peer pages carry no class,
 	// so they default to smooth on. `text` below is the reveal prefix — all
 	// downstream code (streaming fast path, highlight, images) sees the
 	// displayed text, so reveal and rendering stay consistent.

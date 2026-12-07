@@ -40,7 +40,7 @@ import { useMorphTarget } from "../../lib/scene-morph";
 import { isMobileSurface } from "../../lib/surface";
 import type { TtsSnapshot } from "../../lib/tts";
 import { readSttLangPref, useTts, useTtsSnapshot } from "../../lib/tts";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 import type { VoiceCapture } from "../../lib/voice";
 import { startVoiceCapture, transcribeAudio } from "../../lib/voice";
 import { ComposerEditor } from "../composer/ComposerEditor";
@@ -147,7 +147,7 @@ function useCompositionGuard(): {
 /** Voice-input UI state. `guide` = collab-direct host without `stt.*` RPCs.
  *  `native` marks an on-device Web Speech capture (fallback path).
  *  `setup` = first use with the recognition model still uncached — the
- *  guided-install card (A3 guest/mobile parity of the desktop gate). */
+ *  guided-install card (A3 peer/mobile parity of the desktop gate). */
 type VoiceUi =
 	| { kind: "idle" }
 	| { kind: "recording"; seconds: number; native?: boolean }
@@ -823,7 +823,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	// focused session changes and is written back as the user types (see
 	// lib/drafts). Component state alone leaked the draft into whichever
 	// session the user opened next and lost it on an Android process kill.
-	const focusedSessionId = useGuestSelector(client, s => s.focusedSessionId);
+	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
 	const activeDraftKey = draftKey(draftScope, focusedSessionId);
 	const [text, setText] = useState(() => readDraft(activeDraftKey));
 	const textRef = useRef(text);
@@ -915,23 +915,23 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 
 	// Field-level subscriptions: input state and turn liveness only — never
 	// re-rendered on transcript or notice frames.
-	const live = useGuestSelector(client, s => s.phase) === "live";
-	const draftSession = useGuestSelector(client, s => s.workspace !== null && s.focusedSessionId === null);
-	const readOnly = useGuestSelector(client, s => s.readOnly);
-	const uiRequest = useGuestSelector(client, s => s.uiRequest);
+	const live = usePeerSelector(client, s => s.phase) === "live";
+	const draftSession = usePeerSelector(client, s => s.workspace !== null && s.focusedSessionId === null);
+	const readOnly = usePeerSelector(client, s => s.readOnly);
+	const uiRequest = usePeerSelector(client, s => s.uiRequest);
 	// True while a multi-select (checkbox) answer awaits the host's re-issue
 	// after an option toggle — the dialog stays mounted but options are
 	// disabled until the follow-up frame replaces it (no double-submit).
-	const uiRequestPending = useGuestSelector(client, s => s.uiRequestPending);
-	const busy = useGuestSelector(client, s => s.working);
+	const uiRequestPending = usePeerSelector(client, s => s.uiRequestPending);
+	const busy = usePeerSelector(client, s => s.working);
 	/** Design doc §B (M1.2): the animated "settings.working" pill is a MODEL-liveness
 	 *  signal — while a blocking card owns the wait (host tool approval,
 	 *  pending `ask` question, auto-compaction, goal verifier), it must not
 	 *  also claim progress. Each flag is snapshot state; the combination is
 	 *  the unit-tested shouldShowChatLoading truth table. */
-	const approvalPending = useGuestSelector(client, s => s.approvalRequest !== null);
-	const askPending = useGuestSelector(client, s => s.uiRequest !== null);
-	const compacting = useGuestSelector(client, s => s.compacting);
+	const approvalPending = usePeerSelector(client, s => s.approvalRequest !== null);
+	const askPending = usePeerSelector(client, s => s.uiRequest !== null);
+	const compacting = usePeerSelector(client, s => s.compacting);
 	const showWorking = shouldShowChatLoading({ working: busy, approvalPending, askPending, compacting });
 	const queue = useMessageQueue(client);
 	const jobsRpc = useMemo<JobsRpc>(() => ({ request: (method, params) => client.rpc(method, params) }), [client]);
@@ -942,7 +942,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	// to show yet. The `live` part matters — while a session is hydrating (or a
 	// link is re-establishing) the transcript is also empty, and offering "try
 	// one of these" over a conversation that is about to appear is a lie.
-	const empty = useGuestSelector(
+	const empty = usePeerSelector(
 		client,
 		s =>
 			s.entries.length === 0 &&
@@ -953,8 +953,8 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			// because its snapshot has not landed yet.
 			(s.phase === "live" || (s.workspace !== null && s.focusedSessionId === null)),
 	);
-	const model = useGuestSelector(client, s => s.state?.model ?? null);
-	const thinking = useGuestSelector(client, s => s.state?.thinkingLevel ?? null);
+	const model = usePeerSelector(client, s => s.state?.model ?? null);
+	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
 	const canPrompt = (live || draftSession) && !readOnly;
 	// Voice input (daemon `stt.transcribe`; design 「语音四帧」): recognized
 	// text lands in the textarea draft, editable before sending. The voice
@@ -1770,8 +1770,8 @@ function ModelThinkingSheet({
 	onClose(): void;
 }): ReactNode {
 	const [stage, setStage] = useState<"hidden" | "settings.open" | "closing">(open ? "settings.open" : "hidden");
-	const model = useGuestSelector(client, s => s.state?.model ?? null);
-	const thinking = useGuestSelector(client, s => s.state?.thinkingLevel ?? null);
+	const model = usePeerSelector(client, s => s.state?.model ?? null);
+	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
 	const current: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
 	useEffect(() => {
 		setStage(prev => (open ? "settings.open" : prev === "settings.open" ? "closing" : "hidden"));

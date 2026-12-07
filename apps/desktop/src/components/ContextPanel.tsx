@@ -144,7 +144,7 @@ import { SubagentPanel, SubagentSessionView } from "./SubagentPanel";
 import { SurfaceTabStripSortable } from "./surface-tabs";
 import { TrajectoryView } from "./TrajectoryView";
 
-/** Electron <webview> tag (managed browser guest, mounted by
+/** Electron <webview> tag (managed browser peer, mounted by
  *  ManagedBrowserHost): the DOM element exposes loadURL/executeJavaScript/etc.
  *  at runtime; only the JSX shape is typed. */
 declare global {
@@ -1027,7 +1027,7 @@ export function ContextPanel({
 	// meant the snap used the value from the render that STARTED the drag, so
 	// every drag snapped back to where it began (user: 拖拽会回弹).
 	// Gesture shield (see .gui-drag-shield): armed on pointerdown — i.e. BEFORE
-	// the 4px threshold — because the page is an OOPIF guest and a captured
+	// the 4px threshold — because the page is an OOPIF peer and a captured
 	// pointer alone loses the moves that leave the handle, so the drag would
 	// stall the moment it crossed onto the page.
 	const [gestureShield, setGestureShield] = useState(false);
@@ -2223,7 +2223,7 @@ export function ContextPanel({
 			 * surrounding gutters stay live and the chat keeps working behind it. */}
 			{/* Gesture shield: owns the move/up half of an edge drag while the
 			 * pointer is held (see .gui-drag-shield). Pointer capture alone does
-			 * not retarget moves that leave the handle for the page's guest, and
+			 * not retarget moves that leave the handle for the page's peer, and
 			 * that is what killed these drags. */}
 			{gestureShield &&
 				createPortal(
@@ -2579,7 +2579,7 @@ function PanelColumnZone({
  *  drag to rebalance, double-click to centre, arrow keys for keyboard users.
  *  The drag runs on the shared pointer-drag primitive and mounts the same
  *  gesture shield as the pane-width handle, so moves that cross the browser
- *  guest keep driving the divider instead of stalling. */
+ *  peer keep driving the divider instead of stalling. */
 function PanelSplitDivider({ ratio, onChange }: { ratio: number; onChange(next: number): void }): ReactNode {
 	const [dragging, setDragging] = useState(false);
 	const nodeRef = useRef<HTMLDivElement | null>(null);

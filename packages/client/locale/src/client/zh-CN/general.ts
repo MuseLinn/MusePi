@@ -1449,7 +1449,7 @@ export const general = {
 	"24-hour": "24小时制",
 	"density and type": "密度与字体",
 	"current session": "当前会话",
-	"share the whole workspace — guests see every session": "共享整个工作台 — 访客可以看到所有会话",
+	"share the whole workspace — peers see every session": "共享整个工作台 — 访客可以看到所有会话",
 	"current session model hint": "立即应用到当前会话（/model 对齐）",
 	"current model": "当前模型",
 	"logged in · {count}": "已登录 · {count}",

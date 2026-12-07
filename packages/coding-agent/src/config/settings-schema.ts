@@ -2792,7 +2792,7 @@ export const SETTINGS_SCHEMA = {
 				{
 					value: "tailscale",
 					label: "Tailscale Serve",
-					description: "HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale",
+					description: "HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale",
 				},
 			],
 		},

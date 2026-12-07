@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { generateRoomKey, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
-import { CollabGuestLink } from "@musepi/pi-coding-agent/collab/guest";
+import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import {
 	type AgentSnapshot,
 	COLLAB_PROTO,
@@ -42,10 +42,10 @@ function makeAgents(ids: string[]): AgentSnapshot[] {
 	}));
 }
 
-function makeGuestContext(counts: number[]): InteractiveModeContext {
+function makePeerContext(counts: number[]): InteractiveModeContext {
 	let statusLineCount = 0;
 	const ctx = {
-		collabGuest: undefined as CollabGuestLink | undefined,
+		collabPeer: undefined as CollabPeerLink | undefined,
 		settings: { get: () => "" },
 		sessionManager: {
 			getSessionFile: () => null,
@@ -95,7 +95,7 @@ function makeGuestContext(counts: number[]): InteractiveModeContext {
 		updateEditorBorderColor: () => {},
 		eventController: { handleEvent: () => Promise.resolve() },
 		syncRunningSubagentBadge: () => {
-			const registry = getRunningSubagentBadgeRegistry(ctx.collabGuest);
+			const registry = getRunningSubagentBadgeRegistry(ctx.collabPeer);
 			const count = countRunningSubagentBadgeAgents(registry);
 			ctx.statusLine.setSubagentCount(count);
 			counts.push(count);
@@ -114,8 +114,8 @@ afterEach(() => {
 	AgentRegistry.resetGlobalForTests();
 });
 
-describe("collab guest running-subagents badge", () => {
-	it("uses the guest mirror registry and refreshes on join, resnapshot, and leave", async () => {
+describe("collab peer running-subagents badge", () => {
+	it("uses the peer mirror registry and refreshes on join, resnapshot, and leave", async () => {
 		const writeSpy = spyOn(Bun, "write").mockResolvedValue(0);
 		const roomId = "badge-room-1";
 		const roomKey = generateRoomKey();
@@ -142,12 +142,12 @@ describe("collab guest running-subagents badge", () => {
 		await hostOpen.promise;
 
 		const counts: number[] = [];
-		const ctx = makeGuestContext(counts);
-		const guest = new CollabGuestLink(ctx);
+		const ctx = makePeerContext(counts);
+		const peer = new CollabPeerLink(ctx);
 
 		try {
-			await guest.join(link);
-			expect(ctx.collabGuest).toBe(guest);
+			await peer.join(link);
+			expect(ctx.collabPeer).toBe(peer);
 			expect(counts).toEqual([0, 1]);
 			expect(ctx.statusLine.subagentCount).toBe(1);
 
@@ -162,14 +162,14 @@ describe("collab guest running-subagents badge", () => {
 			await secondSnapshot.promise;
 			expect(ctx.statusLine.subagentCount).toBe(2);
 
-			await guest.leave("test cleanup");
-			expect(ctx.collabGuest).toBeUndefined();
+			await peer.leave("test cleanup");
+			expect(ctx.collabPeer).toBeUndefined();
 			expect(ctx.statusLine.subagentCount).toBe(0);
 			expect(counts.at(-1)).toBe(0);
 		} finally {
 			hostSocket.close();
 			writeSpy.mockRestore();
-			await guest.leave("test cleanup").catch(() => {});
+			await peer.leave("test cleanup").catch(() => {});
 		}
 	});
 });

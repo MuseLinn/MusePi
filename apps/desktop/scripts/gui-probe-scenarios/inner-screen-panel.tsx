@@ -6,7 +6,7 @@
  * card, the still-visible transcript behind — so a layout pass can judge that
  * the panel floats clear of the tab bar and does not bury the chat.
  *
- * It is markup, not the live `App`: the live shell needs a guest connection and
+ * It is markup, not the live `App`: the live shell needs a peer connection and
  * a fold posture the probe cannot set (`data-harmony-fold` is written by the
  * native bridge). The behavior — panel opens in the modal instead of replacing
  * the chat, backdrop closes it — is covered by

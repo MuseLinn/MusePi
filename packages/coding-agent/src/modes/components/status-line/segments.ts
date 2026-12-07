@@ -645,7 +645,7 @@ const collabSegment: StatusLineSegment = {
 		const label =
 			ctx.collab.role === "host"
 				? `⇄ ${t("commands.collabWith0", String(ctx.collab.participantCount))}`
-				: `⇄ ${t("commands.collabGuestWith0", String(ctx.collab.participantCount))}`;
+				: `⇄ ${t("commands.collabPeerWith0", String(ctx.collab.participantCount))}`;
 		return { content: theme.fg("accent", label), visible: true };
 	},
 };

@@ -3,7 +3,7 @@
  * from outside this machine.
  *
  * A share has two independent halves — the relay room (encrypted frames,
- * pairing, write tokens) and the path guests reach it through. LAN, Cloudflare
+ * pairing, write tokens) and the path peers reach it through. LAN, Cloudflare
  * Tunnel, ngrok and Tailscale Serve only differ in the second half, so they
  * share one interface: `probe()` says whether this machine can use it right
  * now, `start()` puts it in front of a local port, `close()` takes it down and
@@ -18,8 +18,8 @@
 export type ExposureHealth = "unavailable" | "starting" | "ready" | "degraded" | "stopped";
 
 export interface ExposureCapabilities {
-	/** Guests must install an app; a plain browser link is not enough. */
-	guestInstall: boolean;
+	/** Peers must install an app; a plain browser link is not enough. */
+	peerInstall: boolean;
 	/** Reachable from the public internet, not only a LAN or a tailnet. */
 	publicExposure: boolean;
 	/** The URL survives restarts (named tunnel, MagicDNS name). */
@@ -60,7 +60,7 @@ export interface ExposureStartOptions {
 }
 
 export interface ExposureStartResult {
-	/** Join URL handed to guests (ws:// or wss://). */
+	/** Join URL handed to peers (ws:// or wss://). */
 	joinUrl: string;
 	/** Browser base URL (https origin); empty derives from joinUrl. */
 	webUrl: string;
@@ -192,7 +192,7 @@ export const LAN_EXPOSURE = {
 	id: "lan",
 	label: "Local network",
 	capabilities: {
-		guestInstall: false,
+		peerInstall: false,
 		publicExposure: false,
 		stableUrl: false,
 		thirdParty: false,
@@ -206,6 +206,6 @@ export function lanExposureStatus(available: boolean, detail?: string): Exposure
 				id: LAN_EXPOSURE.id,
 				health: "unavailable",
 				detail: detail ?? "no routable IPv4 address on this machine",
-				hint: "Connect this machine to the network guests are on, or pick an external exposure.",
+				hint: "Connect this machine to the network peers are on, or pick an external exposure.",
 			};
 }

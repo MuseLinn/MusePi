@@ -55,7 +55,7 @@ export function QrScanner({ onCancel, onResult }: QrScannerProps): React.JSX.Ele
 		// The overlay keeps painting for the 380 ms success flash. Without this
 		// latch every frame in that window re-decoded the same code and
 		// scheduled its own `onResult` — four or five connect attempts, each
-		// building a fresh GuestClient, from one scan.
+		// building a fresh PeerClient, from one scan.
 		let accepted = false;
 		const video = videoRef.current;
 		const canvas = canvasRef.current;

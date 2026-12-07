@@ -177,7 +177,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"name": "browser.host",
 		"kind": "single",
 		"scope": "root",
-		"summary": "常驻受管浏览器 guest 宿主，在应用根部挂载。",
+		"summary": "常驻受管浏览器 peer 宿主，在应用根部挂载。",
 		"registerOptions": [
 			{
 				"name": "moduleUrl",

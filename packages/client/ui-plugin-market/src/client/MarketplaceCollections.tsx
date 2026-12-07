@@ -165,7 +165,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 											</span>
 										</button>
 										{isInstalled ? (
-											<span className="mpc-sheet-installed">{t("guest.pluginInstalledBadge")}</span>
+											<span className="mpc-sheet-installed">{t("peer.pluginInstalledBadge")}</span>
 										) : (
 											<button
 												type="button"
@@ -173,7 +173,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 												disabled={entry.busy === true || installing}
 												onClick={() => void onAction?.({ kind: "install", entry })}
 											>
-												{t("guest.pluginInstall")}
+												{t("peer.pluginInstall")}
 											</button>
 										)}
 									</li>

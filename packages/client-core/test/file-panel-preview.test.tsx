@@ -129,7 +129,7 @@ describe("FilePanel preview (one read contract on every transport)", () => {
 			setValue?.call(input, "new.md");
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		const create = [...host.querySelectorAll("button")].find(node => node.textContent === t("guest.createFile"));
+		const create = [...host.querySelectorAll("button")].find(node => node.textContent === t("peer.createFile"));
 		await act(async () => create?.click());
 
 		// The daemon requires cwd + a workspace-relative path; the collab host

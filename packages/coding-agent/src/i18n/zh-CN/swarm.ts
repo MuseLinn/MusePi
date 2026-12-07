@@ -78,5 +78,5 @@ export const swarm = {
 		"不确定该用哪个模型时，调用 ask_user_question 让用户选择。",
 } as const;
 
-/** Key union for the swarm domain (mirrors the guest-client locale split). */
+/** Key union for the swarm domain (mirrors the peer-client locale split). */
 export type SwarmKey = keyof typeof swarm;

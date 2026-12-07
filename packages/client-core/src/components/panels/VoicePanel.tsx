@@ -10,7 +10,7 @@ import type { VoiceCapture } from "../../lib/voice";
 import { startVoiceCapture, transcribeAudio } from "../../lib/voice";
 
 /**
- * Guest voice panel (header nav 「语音」): the mobile counterpart of the
+ * Peer voice panel (header nav 「语音」): the mobile counterpart of the
  * desktop Settings → 语音 page + openchamber's VoiceSettings. Everything
  * here is wired for real — the engine router and prefs live in the shared
  * TtsController (localStorage-backed), so the composer mini-player, the

@@ -5,7 +5,7 @@
 @import "tailwindcss";
 /* Paths resolve against this file, which sits in src/styles/ — so the renderer's
  * own sources are one level up, not one level down. The second path names
- * client-core: the package was renamed from guest-client, and a @source that
+ * client-core: the package was renamed from peer-client, and a @source that
  * matches nothing contributes nothing rather than failing, so a stale name here
  * silently regenerates an empty utility sheet. */
 @source "../**/*.{ts,tsx}";

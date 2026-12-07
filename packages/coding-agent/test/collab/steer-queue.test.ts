@@ -1,8 +1,8 @@
 /**
- * Contract: a guest prompt that arrives while the host agent is streaming is
- * steered AND becomes visible as a queued message. The host sends the guest text
+ * Contract: a peer prompt that arrives while the host agent is streaming is
+ * steered AND becomes visible as a queued message. The host sends the peer text
  * as `queueChipText` on the queued custom message; the session derives
- * `queuedMessageCount` from the agent-core queue for host and guest UI state.
+ * `queuedMessageCount` from the agent-core queue for host and peer UI state.
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import { importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
@@ -18,7 +18,7 @@ import { CollabSocket } from "@musepi/pi-coding-agent/collab/relay-client";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";
 
 interface RelayData {
-	role: "host" | "guest";
+	role: "host" | "peer";
 	peerId: number;
 }
 
@@ -27,12 +27,12 @@ type RelaySocket = Bun.ServerWebSocket<RelayData>;
 /** Single-room relay mirroring the omp-collab-relay forwarding contract. */
 function startTestRelay(): { url: string; stop(): void } {
 	let host: RelaySocket | null = null;
-	const guests = new Map<number, RelaySocket>();
+	const peers = new Map<number, RelaySocket>();
 	let nextPeerId = 1;
 	const server = Bun.serve({
 		port: 0,
 		fetch(req, srv): Response | undefined {
-			const role = new URL(req.url).searchParams.get("role") === "host" ? "host" : "guest";
+			const role = new URL(req.url).searchParams.get("role") === "host" ? "host" : "peer";
 			const data: RelayData = { role, peerId: 0 };
 			if (srv.upgrade(req, { data })) return undefined;
 			return new Response("upgrade failed", { status: 400 });
@@ -44,7 +44,7 @@ function startTestRelay(): { url: string; stop(): void } {
 					return;
 				}
 				ws.data.peerId = nextPeerId++;
-				guests.set(ws.data.peerId, ws);
+				peers.set(ws.data.peerId, ws);
 				host?.send(JSON.stringify({ t: "peer-joined", peer: ws.data.peerId }));
 			},
 			message(ws: RelaySocket, message: string | Buffer): void {
@@ -54,9 +54,9 @@ function startTestRelay(): { url: string; stop(): void } {
 					const envelope = unpackEnvelope(bytes);
 					if (!envelope) return;
 					if (envelope.peerId === 0) {
-						for (const guest of guests.values()) guest.send(bytes);
+						for (const peer of peers.values()) peer.send(bytes);
 					} else {
-						guests.get(envelope.peerId)?.send(bytes);
+						peers.get(envelope.peerId)?.send(bytes);
 					}
 					return;
 				}
@@ -64,8 +64,8 @@ function startTestRelay(): { url: string; stop(): void } {
 				host?.send(bytes);
 			},
 			close(ws: RelaySocket): void {
-				if (ws.data.role === "guest") {
-					guests.delete(ws.data.peerId);
+				if (ws.data.role === "peer") {
+					peers.delete(ws.data.peerId);
 					host?.send(JSON.stringify({ t: "peer-left", peer: ws.data.peerId }));
 				}
 			},
@@ -137,17 +137,17 @@ function makeStreamingHostContext(): StreamingHostHarness {
 	return { ctx, prompts, nextPrompt };
 }
 
-interface TestGuest {
+interface TestPeer {
 	socket: CollabSocket;
 	nextFrame(): Promise<CollabFrame>;
 }
 
-async function joinAsGuest(link: string, name: string): Promise<TestGuest> {
+async function joinAsPeer(link: string, name: string): Promise<TestPeer> {
 	const parsed = parseCollabLink(link);
 	if ("error" in parsed) throw new Error(parsed.error);
 	const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
 	const key = await importRoomKey(parsed.key);
-	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
+	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
 	const queue: CollabFrame[] = [];
 	const waiters: ((frame: CollabFrame) => void)[] = [];
 	socket.onFrame = frame => {
@@ -177,8 +177,8 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("collab mid-turn guest prompts", () => {
-	it("registers the steer as a queued message and reports it to guests via state", async () => {
+describe("collab mid-turn peer prompts", () => {
+	it("registers the steer as a queued message and reports it to peers via state", async () => {
 		const relay = startTestRelay();
 		cleanups.push(relay.stop);
 		const harness = makeStreamingHostContext();
@@ -186,23 +186,23 @@ describe("collab mid-turn guest prompts", () => {
 		await host.start(relay.url);
 		cleanups.push(() => host.stop("test done"));
 
-		const guest = await joinAsGuest(host.link, "writer");
-		cleanups.push(() => guest.socket.close());
-		const welcome = await guest.nextFrame();
+		const peer = await joinAsPeer(host.link, "writer");
+		cleanups.push(() => peer.socket.close());
+		const welcome = await peer.nextFrame();
 		if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
 
 		const prompted = harness.nextPrompt();
-		guest.socket.send({ t: "prompt", text: "steer the host" });
+		peer.socket.send({ t: "prompt", text: "steer the host" });
 		const prompt = await prompted;
 
 		expect(prompt.details).toEqual({ from: "writer" });
 		expect(prompt.options).toEqual({ streamingBehavior: "steer", queueChipText: "steer the host" });
 
-		// The queued steer must reach guests through state.queuedMessageCount —
+		// The queued steer must reach peers through state.queuedMessageCount —
 		// that field drives the web composer's "queued ×N" badge.
 		let sawQueuedCount = false;
 		for (let i = 0; i < 10 && !sawQueuedCount; i++) {
-			const frame = await guest.nextFrame();
+			const frame = await peer.nextFrame();
 			if (frame.t === "state" && frame.state.queuedMessageCount === 1) sawQueuedCount = true;
 		}
 		expect(sawQueuedCount).toBe(true);

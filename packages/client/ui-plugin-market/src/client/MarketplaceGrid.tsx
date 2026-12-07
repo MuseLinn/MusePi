@@ -380,8 +380,8 @@ export function MarketplaceGrid({
 						inputClassName="mp-search"
 						value={filter}
 						onChange={setFilter}
-						placeholder={t("guest.pluginSearchPlaceholder")}
-						ariaLabel={t("guest.pluginSearchLabel")}
+						placeholder={t("peer.pluginSearchPlaceholder")}
+						ariaLabel={t("peer.pluginSearchLabel")}
 					/>
 				)}
 				{showCatalogControls ? (
@@ -393,7 +393,7 @@ export function MarketplaceGrid({
 								onClick={() => void upgradeAll()}
 								disabled={showLoading || upgradingAll}
 							>
-								{upgradingAll ? t("guest.pluginUpgrading") : t("guest.pluginUpgradeAll")}
+								{upgradingAll ? t("peer.pluginUpgrading") : t("peer.pluginUpgradeAll")}
 							</button>
 						)}
 						<button
@@ -403,7 +403,7 @@ export function MarketplaceGrid({
 							disabled={!client || showLoading}
 							data-loading={showLoading ? "true" : "false"}
 						>
-							{showLoading ? t("guest.pluginRefreshing") : t("guest.pluginRefresh")}
+							{showLoading ? t("peer.pluginRefreshing") : t("peer.pluginRefresh")}
 						</button>
 					</>
 				) : (
@@ -414,18 +414,18 @@ export function MarketplaceGrid({
 						disabled={sourceBusy}
 					>
 						<RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
-						{t("guest.pluginRefresh")}
+						{t("peer.pluginRefresh")}
 					</button>
 				)}
 			</header>
 
 			{showSegments && (
-				<div className="mp-segments" role="tablist" aria-label={t("guest.marketplaceSegmentsLabel")}>
+				<div className="mp-segments" role="tablist" aria-label={t("peer.marketplaceSegmentsLabel")}>
 					{(
 						[
-							["installed", t("guest.marketplaceSegmentInstalled"), installedCount],
-							["catalog", t("guest.marketplaceSegmentCatalog"), entries.length],
-							["sources", t("guest.marketplaceSegmentSources"), sources?.length ?? null],
+							["installed", t("peer.marketplaceSegmentInstalled"), installedCount],
+							["catalog", t("peer.marketplaceSegmentCatalog"), entries.length],
+							["sources", t("peer.marketplaceSegmentSources"), sources?.length ?? null],
 						] as const
 					).map(([id, label, count]) => (
 						<button
@@ -444,13 +444,13 @@ export function MarketplaceGrid({
 			)}
 
 			{showCatalogControls && allCategories.length > 0 && (
-				<div className="mp-filter-bar" role="group" aria-label={t("guest.filterCategory")}>
+				<div className="mp-filter-bar" role="group" aria-label={t("peer.filterCategory")}>
 					<button
 						type="button"
 						className={`mp-chip ${category === null ? "mp-chip--active" : ""}`}
 						onClick={() => setCategory(null)}
 					>
-						{t("guest.allCategories")}
+						{t("peer.allCategories")}
 					</button>
 					{allCategories.map(c => (
 						<button
@@ -467,20 +467,20 @@ export function MarketplaceGrid({
 
 			{showCatalogControls && fetchError !== null && (
 				<p className="mp-error">
-					{/* An unknown method is not a failure of the catalog: a guest on a
+					{/* An unknown method is not a failure of the catalog: a peer on a
 					 * remote link speaks a whitelisted RPC, and the marketplace is a
-					 * daemon-side service a guest cannot reach. Measured on a phone,
+					 * daemon-side service a peer cannot reach. Measured on a phone,
 					 * that surfaced as "unknown rpc method" — a raw transport string
 					 * on a screen with nothing the person could do about it. The
 					 * explanation replaces it; any other error keeps its detail. */}
 					{/unknown rpc method/i.test(fetchError)
-						? t("guest.marketplaceHostOnly")
+						? t("peer.marketplaceHostOnly")
 						: `Failed to load plugins: ${fetchError}`}
 				</p>
 			)}
 
 			{segment === "sources" ? (
-				<section className="mp-sources" aria-label={t("guest.marketplaceSegmentSources")}>
+				<section className="mp-sources" aria-label={t("peer.marketplaceSegmentSources")}>
 					<form
 						className="mp-source-add"
 						onSubmit={e => {
@@ -491,10 +491,10 @@ export function MarketplaceGrid({
 						<input
 							type="text"
 							className="mp-source-input"
-							placeholder={t("guest.marketplaceSourcePlaceholder")}
+							placeholder={t("peer.marketplaceSourcePlaceholder")}
 							value={sourceInput}
 							onChange={e => setSourceInput(e.target.value)}
-							aria-label={t("guest.marketplaceSourcePlaceholder")}
+							aria-label={t("peer.marketplaceSourcePlaceholder")}
 							disabled={sourceBusy}
 						/>
 						<button
@@ -502,7 +502,7 @@ export function MarketplaceGrid({
 							className="mp-btn mp-btn--accent"
 							disabled={sourceBusy || sourceInput.trim().length === 0}
 						>
-							{t("guest.marketplaceSourceAdd")}
+							{t("peer.marketplaceSourceAdd")}
 						</button>
 					</form>
 					{sourcesError !== null && <p className="mp-error">{sourcesError}</p>}
@@ -512,7 +512,7 @@ export function MarketplaceGrid({
 							<span className="mp-empty-mark" aria-hidden="true">
 								<PackageOpen size={18} strokeWidth={1.6} />
 							</span>
-							<p className="mp-empty-title">{t("guest.marketplaceSourcesEmpty")}</p>
+							<p className="mp-empty-title">{t("peer.marketplaceSourcesEmpty")}</p>
 						</div>
 					)}
 					{sources !== null && sources.length > 0 && (
@@ -534,7 +534,7 @@ export function MarketplaceGrid({
 										disabled={sourceBusy}
 										onClick={() => void refreshSource(source.name)}
 									>
-										{t("guest.pluginRefresh")}
+										{t("peer.pluginRefresh")}
 									</button>
 									<button
 										type="button"
@@ -542,7 +542,7 @@ export function MarketplaceGrid({
 										disabled={sourceBusy}
 										onClick={() => void removeSource(source.name)}
 									>
-										{t("guest.pluginRemove")}
+										{t("peer.pluginRemove")}
 									</button>
 								</li>
 							))}
@@ -575,14 +575,14 @@ export function MarketplaceGrid({
 							</span>
 							<p className="mp-empty-title">
 								{hasFilter
-									? t("guest.pluginEmptyTitle")
+									? t("peer.pluginEmptyTitle")
 									: segment === "installed"
-										? t("guest.marketplaceNoInstalled")
-										: t("guest.noPluginsYet")}
+										? t("peer.marketplaceNoInstalled")
+										: t("peer.noPluginsYet")}
 							</p>
 							{hasFilter && (
 								<button type="button" className="mp-btn mp-btn--ghost" onClick={clearFilters}>
-									{t("guest.pluginEmptyClear")}
+									{t("peer.pluginEmptyClear")}
 								</button>
 							)}
 						</div>

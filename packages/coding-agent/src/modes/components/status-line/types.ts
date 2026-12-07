@@ -11,11 +11,11 @@ import type { LoopLimitRuntime } from "../../loop-limit";
 
 export type { ContextLineMode, StatusLinePreset, StatusLineSegmentId, StatusLineSeparatorStyle };
 
-/** Collab session indicator + (guest-only) host-state override for segments. */
+/** Collab session indicator + (peer-only) host-state override for segments. */
 export interface CollabStatus {
-	role: "host" | "guest";
+	role: "host" | "peer";
 	participantCount: number;
-	/** Guest only: host footer snapshot that overrides locally computed values. */
+	/** Peer only: host footer snapshot that overrides locally computed values. */
 	stateOverride?: CollabSessionState | null;
 }
 

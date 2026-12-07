@@ -13,7 +13,7 @@ import { Banners } from "./components/shell/Banners";
 import { Composer } from "./components/shell/Composer";
 import { ComputerViewerPip } from "./components/shell/ComputerViewerPip";
 import { ConnectScreen } from "./components/shell/ConnectScreen";
-import { type GuestPanel, HeaderBar } from "./components/shell/HeaderBar";
+import { type PeerPanel, HeaderBar } from "./components/shell/HeaderBar";
 import { MobileSettings } from "./components/shell/MobileSettings";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
@@ -37,7 +37,7 @@ import {
 	isMobileShell,
 	isNativeShell,
 } from "./lib/capacitor";
-import { GuestClient } from "./lib/client";
+import { PeerClient } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
 import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
@@ -52,7 +52,7 @@ import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { useFoldScreen } from "./lib/use-fold-screen";
-import { type SessionClient, useGuestSelector } from "./lib/use-guest";
+import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
@@ -61,12 +61,12 @@ import "./components/shell/shell.css";
 // Compat shell + Electron bridge → opt the served renderer into the native
 // window glass (transparent root + translucent shell scrims + material
 // mirroring). Runs at import time so the first paint is already glass —
-// a plain-browser guest no-ops (no bridge, no marker).
+// a plain-browser peer no-ops (no bridge, no marker).
 enableNativeGlass();
 
 const NAME_KEY = "omp.collab.name";
 
-/** Saved guest name for the connect card's default value. */
+/** Saved peer name for the connect card's default value. */
 const storedName = (): string => storedNameFrom(NAME_KEY);
 
 export function App(): ReactNode {
@@ -126,7 +126,7 @@ export function App(): ReactNode {
 	}, []);
 
 	// Boot precedence: explicit hash / native deep link → local daemon config →
-	// latest saved guest host. Generation checks keep slow probes from winning
+	// latest saved peer host. Generation checks keep slow probes from winning
 	// over a connection the user started while they were in flight.
 	useEffect(() => {
 		const generation = connectionGenerationRef.current;
@@ -177,7 +177,7 @@ export function App(): ReactNode {
 	}, [connect]);
 
 	// CollabSocket owns live reconnect backoff. This application-level path is
-	// only for an ended guest (or the initial empty restore), so foreground and
+	// only for an ended peer (or the initial empty restore), so foreground and
 	// online events can never create a second socket around a live client.
 	useEffect(() => {
 		let settling: Timer | null = null;
@@ -185,7 +185,7 @@ export function App(): ReactNode {
 			if (document.hidden || !navigator.onLine || settling !== null) return;
 			const active = clientRef.current;
 			if (active instanceof HostClient) return;
-			if (active instanceof GuestClient && active.getSnapshot().phase !== "ended") return;
+			if (active instanceof PeerClient && active.getSnapshot().phase !== "ended") return;
 			if (active === null && !autoRestoreRef.current) return;
 			const generation = connectionGenerationRef.current;
 			const creds = credsRef.current;
@@ -451,7 +451,7 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 			// Extract synchronously (TS closure narrowing); the plugin call is
 			// the only async part. msgText mirrors the transcript's own
 			// content extraction (runtime shape check — wire content is
-			// consumed as unknown across the guest layer).
+			// consumed as unknown across the peer layer).
 			const text = msgText(lastAssistant);
 			void (async () => {
 				try {
@@ -530,26 +530,26 @@ interface SessionProps {
  */
 function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRenderHost }): ReactNode {
 	const mobileSurface = useMobileSurface();
-	const entries = useGuestSelector(client, s => s.entries);
-	const stream = useGuestSelector(client, s => s.stream);
-	const streamDone = useGuestSelector(client, s => s.streamDone);
-	const activeTools = useGuestSelector(client, s => s.activeTools);
-	const working = useGuestSelector(client, s => s.working);
-	const roundDurations = useGuestSelector(client, s => s.roundDurations);
-	const phase = useGuestSelector(client, s => s.phase);
+	const entries = usePeerSelector(client, s => s.entries);
+	const stream = usePeerSelector(client, s => s.stream);
+	const streamDone = usePeerSelector(client, s => s.streamDone);
+	const activeTools = usePeerSelector(client, s => s.activeTools);
+	const working = usePeerSelector(client, s => s.working);
+	const roundDurations = usePeerSelector(client, s => s.roundDurations);
+	const phase = usePeerSelector(client, s => s.phase);
 	// A one-to-one session (one owner + one agent) does not need "HOST"/"AGENT"
 	// over every message: the bubble side already says who spoke. Labels return
 	// as soon as another participant joins.
-	const participants = useGuestSelector(client, s => s.state?.participants);
-	// Distinct names, not list length: a reconnecting guest can appear twice.
+	const participants = usePeerSelector(client, s => s.state?.participants);
+	// Distinct names, not list length: a reconnecting peer can appear twice.
 	const singleParty = new Set((participants ?? []).map(p => p.name.trim() || p.role)).size <= 2;
 
-	const focusedSessionId = useGuestSelector(client, s => s.focusedSessionId);
-	const workspace = useGuestSelector(client, s => s.workspace);
-	/** The lane of the conversation on screen. A guest has no `session.list`
+	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
+	const workspace = usePeerSelector(client, s => s.workspace);
+	/** The lane of the conversation on screen. A peer has no `session.list`
 	 *  row, so it reads the same card the session list shows — `laneOf` is the
 	 *  one place that decides, and the desktop reads it too. */
-	const lane = useGuestSelector(client, s =>
+	const lane = usePeerSelector(client, s =>
 		toolLaneOfLane(laneOf(s.workspace?.find(card => card.id === s.focusedSessionId) ?? {})),
 	);
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
@@ -571,7 +571,7 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 	const draftSession = workspace !== null && focusedSessionId === null;
 	// "Hydrating" means a snapshot is still arriving. An ENDED connection is not
 	// hydrating — nothing more is coming — yet the old test excluded only `live`,
-	// so a guest that timed out sat on a pulsing skeleton forever: the screen said
+	// so a peer that timed out sat on a pulsing skeleton forever: the screen said
 	// "Loading session…" while the notice underneath said the host never
 	// answered. Measured on a device: 6 skeleton rows still animating, phase
 	// `ended`. The notice owns that state; the skeleton must stop claiming work.
@@ -805,9 +805,9 @@ function AgentsRail({
 	selectedId: string | null;
 	onSelect(id: string | null): void;
 }): ReactNode {
-	const agents = useGuestSelector(client, s => s.agents);
-	const progress = useGuestSelector(client, s => s.progress);
-	const lifecycle = useGuestSelector(client, s => s.lifecycle);
+	const agents = usePeerSelector(client, s => s.agents);
+	const progress = usePeerSelector(client, s => s.progress);
+	const lifecycle = usePeerSelector(client, s => s.lifecycle);
 	return (
 		<AgentsPanel
 			agents={agents}
@@ -823,7 +823,7 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	const layout = useShellLayout();
 	const [railOpen, setRailOpen] = useState(false);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
-	const [activePanel, setActivePanel] = useState<GuestPanel | null>(mobileTab === "settings" ? "settings" : null);
+	const [activePanel, setActivePanel] = useState<PeerPanel | null>(mobileTab === "settings" ? "settings" : null);
 
 	// Mirror the App-owned tab into the session's panel stack. HeaderBar panel
 	// switches stay local — the tab bar represents the two destinations, not
@@ -845,15 +845,15 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 
 	// Low-frequency fields only. The shell never subscribes to the message
 	// plane (entries/stream/activeTools) — those live in TranscriptPane.
-	const phase = useGuestSelector(client, s => s.phase);
-	const endedReason = useGuestSelector(client, s => s.endedReason);
-	const header = useGuestSelector(client, s => s.header);
-	const state = useGuestSelector(client, s => s.state);
-	const agents = useGuestSelector(client, s => s.agents);
-	const workspace = useGuestSelector(client, s => s.workspace);
-	const focusedSessionId = useGuestSelector(client, s => s.focusedSessionId);
-	const readOnly = useGuestSelector(client, s => s.readOnly);
-	const working = useGuestSelector(client, s => s.working);
+	const phase = usePeerSelector(client, s => s.phase);
+	const endedReason = usePeerSelector(client, s => s.endedReason);
+	const header = usePeerSelector(client, s => s.header);
+	const state = usePeerSelector(client, s => s.state);
+	const agents = usePeerSelector(client, s => s.agents);
+	const workspace = usePeerSelector(client, s => s.workspace);
+	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
+	const readOnly = usePeerSelector(client, s => s.readOnly);
+	const working = usePeerSelector(client, s => s.working);
 
 	// HarmonyOS Live View（实况窗）: a running turn stays visible in the status
 	// bar / notification centre while the app is backgrounded. The native side
@@ -958,7 +958,7 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	}, []);
 
 	// A block's collected choice arrives as one message (see ui-blocks/answers):
-	// the guest shell delivers it exactly like a typed prompt.
+	// the peer shell delivers it exactly like a typed prompt.
 	useEffect(() => {
 		const onAnswer = (event: Event): void => {
 			const detail = (event as CustomEvent<{ text?: unknown }>).detail;
@@ -1153,7 +1153,7 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	 */
 	const desktop = useDesktopSurface();
 	// Fetch the host's slot seats once per connection. This is discovery only —
-	// the guest never receives a compiled module — and it is deliberately fired
+	// the peer never receives a compiled module — and it is deliberately fired
 	// here rather than per surface: the daemon compiles its extension graph on a
 	// cold call, so four components asking at mount would be one compile and
 	// three waits on the same in-flight promise.

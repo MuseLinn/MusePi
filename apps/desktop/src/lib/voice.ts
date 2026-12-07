@@ -98,14 +98,14 @@ export async function enumerateMicDevices(): Promise<MicDevice[]> {
 // Windows) and shipped the raw floats, so Parakeet — which the daemon worker
 // feeds at a hardcoded 16 kHz — heard 3× speed and usually returned an empty
 // transcript, and a 15 s buffer blew the daemon's request cap (4 MiB at the
-// time). Capture at 16 kHz like guest-client does, resample when the engine
+// time). Capture at 16 kHz like peer-client does, resample when the engine
 // ignores the request, and quantise the payload so long recordings stay small.
 
-/** 16 kHz mono — the format `stt.transcribe` expects (guest-client parity). */
+/** 16 kHz mono — the format `stt.transcribe` expects (peer-client parity). */
 export const TARGET_SAMPLE_RATE = 16_000;
 
 /** Linear-interpolation resample to {@link TARGET_SAMPLE_RATE}; no-op when the
- *  capture already ran at 16 kHz (guest-client parity). */
+ *  capture already ran at 16 kHz (peer-client parity). */
 export function resampleToTargetRate(input: Float32Array, fromRate: number): Float32Array {
 	if (fromRate === TARGET_SAMPLE_RATE || input.length === 0) return input;
 	const ratio = fromRate / TARGET_SAMPLE_RATE;
@@ -236,7 +236,7 @@ export function recordPcm(opts: {
 			// but `node.connect(ctx.destination)` played the mic straight back out
 			// of the speakers — feedback that raises the noise floor and makes the
 			// VAD's silence detection harder. Route through a zero-gain sink
-			// (guest-client parity): the graph stays alive, nothing is audible.
+			// (peer-client parity): the graph stays alive, nothing is audible.
 			const sink = ctx.createGain();
 			sink.gain.value = 0;
 			source.connect(node);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 
 afterEach(() => {
 	for (const toast of getToasts()) dismissActionToast(toast.id);
@@ -13,8 +13,8 @@ const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new
 const HEADER: SessionHeader = { type: "session", id: "s1", timestamp: "2026-06-12T00:00:00Z", cwd: "/work" };
 const STATE: SessionState = { isStreaming: true, queuedMessageCount: 0, cwd: "/work", participants: [] };
 
-function liveClient(): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function liveClient(): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,
@@ -26,7 +26,7 @@ function liveClient(): GuestClient {
 	return client;
 }
 
-describe("GuestClient notification batching", () => {
+describe("PeerClient notification batching", () => {
 	it("keeps the snapshot synchronous while deferring notifications to a microtask", async () => {
 		const client = liveClient();
 		let notified = 0;

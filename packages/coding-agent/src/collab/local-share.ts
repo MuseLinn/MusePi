@@ -2,7 +2,7 @@
  * Host-side sharing lifecycle for `/collab lan` and `/collab tunnel`.
  *
  * A LAN share binds the relay server to 0.0.0.0 and points the share link at
- * the machine's routable IPv4, so guests on the same network join without a
+ * the machine's routable IPv4, so peers on the same network join without a
  * public relay. A tunnel share adds a pluggable exposure (Cloudflare Tunnel,
  * ngrok, Tailscale Serve, or one a plugin registered) in front of a
  * loopback-bound relay.
@@ -297,7 +297,7 @@ export class LocalShareManager {
 	#ttlExpiresAt: number | null = null;
 	/** One room registry shared by the plaintext + TLS relay instances: the
 	 *  host joins the plaintext port while browsers join the TLS port, and
-	 *  both must see the same rooms or the browser guest is rejected with
+	 *  both must see the same rooms or the browser peer is rejected with
 	 *  4004 "no such room" (the LAN "会话已结束 房间不存在" report). */
 	#rooms = new Map<string, Room>();
 

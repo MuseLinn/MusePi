@@ -1,6 +1,6 @@
 /**
- * Contract (#4049 follow-up): a writable TUI guest must answer host
- * `ui-request` frames instead of silently dropping them. The guest presents
+ * Contract (#4049 follow-up): a writable TUI peer must answer host
+ * `ui-request` frames instead of silently dropping them. The peer presents
  * the ask through the hook selector/editor seam, answers with `ui-response`
  * (explicit cancel included), honors `ui-request-end` as
  * dismiss-without-responding, and clears stale presentations on resync/leave
@@ -8,12 +8,12 @@
  *
  * The host side of the wire contract (broadcast, replay-on-hello, response
  * resolution) is covered by read-only.test.ts; here a scripted host socket
- * drives a real CollabGuestLink over the in-memory relay so every guest→host
+ * drives a real CollabPeerLink over the in-memory relay so every peer→host
  * frame is observable.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { generateRoomKey, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
-import { CollabGuestLink } from "@musepi/pi-coding-agent/collab/guest";
+import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import { CollabHost } from "@musepi/pi-coding-agent/collab/host";
 import {
 	COLLAB_PROTO,
@@ -35,16 +35,16 @@ import { installInMemoryRelay, uninstallInMemoryRelay } from "./helpers/in-memor
 // In-memory transport: shared FakeWebSocket + InMemoryRelay harness (see
 // ./helpers/in-memory-relay), same contract as the other collab tests.
 
-// ── Guest harness ───────────────────────────────────────────────────────────
+// ── Peer harness ───────────────────────────────────────────────────────────
 
-/** One hook-dialog presentation captured from the guest link. */
+/** One hook-dialog presentation captured from the peer link. */
 interface DialogStub {
 	kind: "select" | "editor";
 	title: string;
 	options?: ExtensionUISelectItem[];
 	prefill?: string;
 	dialogOptions?: ExtensionUIDialogOptions;
-	/** Flipped when the guest dismissed the presentation via the abort signal. */
+	/** Flipped when the peer dismissed the presentation via the abort signal. */
 	aborted: boolean;
 	whenAborted: Promise<void>;
 	/** Simulate the user submitting (string) or cancelling (undefined). */
@@ -56,10 +56,10 @@ interface UiResponseRecord {
 	value: string | undefined;
 }
 
-interface GuestUiHarness {
-	guest: CollabGuestLink;
+interface PeerUiHarness {
+	peer: CollabPeerLink;
 	hostSocket: CollabSocket;
-	/** Every presentation the guest ever made, in order. */
+	/** Every presentation the peer ever made, in order. */
 	dialogLog: DialogStub[];
 	/** Every ui-response the scripted host ever received, in order. */
 	uiResponses: UiResponseRecord[];
@@ -67,11 +67,11 @@ interface GuestUiHarness {
 	nextUiResponse(): Promise<UiResponseRecord>;
 	/**
 	 * Deterministic apply-chain barrier: send a sentinel `error` frame and
-	 * resolve once the guest surfaces it. Frames apply strictly in arrival
+	 * resolve once the peer surfaces it. Frames apply strictly in arrival
 	 * order, so every frame sent before the sentinel has fully applied.
 	 */
 	barrier(): Promise<void>;
-	/** Re-send the welcome (resync); the guest clears stale presentations on it. */
+	/** Re-send the welcome (resync); the peer clears stale presentations on it. */
 	sendWelcome(): void;
 	cleanup(): Promise<void>;
 }
@@ -86,7 +86,7 @@ function makeState(): CollabSessionState {
 	};
 }
 
-async function makeHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarness> {
+async function makeHarness(opts?: { readOnly?: boolean }): Promise<PeerUiHarness> {
 	const roomId = "ui-request-room";
 	const roomKey = generateRoomKey();
 	const cryptoKey = await importRoomKey(roomKey);
@@ -188,7 +188,7 @@ async function makeHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarnes
 	await hostOpen.promise;
 
 	const ctx = {
-		collabGuest: undefined as CollabGuestLink | undefined,
+		collabPeer: undefined as CollabPeerLink | undefined,
 		settings: { get: () => "" },
 		sessionManager: {
 			getSessionFile: () => null,
@@ -228,7 +228,7 @@ async function makeHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarnes
 		reloadTodos: () => Promise.resolve(),
 		showStatus: () => {},
 		showError: (message: string) => {
-			// The guest prefixes host error frames ("Collab host: <message>");
+			// The peer prefixes host error frames ("Collab host: <message>");
 			// match the embedded sentinel.
 			for (const [sentinel, waiter] of errorWaiters) {
 				if (message.includes(sentinel)) {
@@ -254,11 +254,11 @@ async function makeHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarnes
 		): Promise<string | undefined> => presentStub({ kind: "editor", title, prefill, dialogOptions }),
 	} as unknown as InteractiveModeContext;
 
-	const guest = new CollabGuestLink(ctx);
-	await guest.join(link);
+	const peer = new CollabPeerLink(ctx);
+	await peer.join(link);
 
 	return {
-		guest,
+		peer,
 		hostSocket,
 		dialogLog,
 		uiResponses,
@@ -267,7 +267,7 @@ async function makeHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarnes
 		barrier,
 		sendWelcome,
 		cleanup: async () => {
-			await guest.leave("test cleanup").catch(() => {});
+			await peer.leave("test cleanup").catch(() => {});
 			hostSocket.close();
 		},
 	};
@@ -290,7 +290,7 @@ afterEach(async () => {
 	uninstallInMemoryRelay();
 });
 
-async function openHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarness> {
+async function openHarness(opts?: { readOnly?: boolean }): Promise<PeerUiHarness> {
 	const harness = await makeHarness(opts);
 	harnessCleanups.push(harness.cleanup);
 	return harness;
@@ -298,7 +298,7 @@ async function openHarness(opts?: { readOnly?: boolean }): Promise<GuestUiHarnes
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-describe("collab TUI guest ui-request handling (#4049)", () => {
+describe("collab TUI peer ui-request handling (#4049)", () => {
 	it("presents a select ui-request through the hook selector and round-trips the answer", async () => {
 		const h = await openHarness();
 		h.hostSocket.send({
@@ -410,7 +410,7 @@ describe("collab TUI guest ui-request handling (#4049)", () => {
 		});
 		const dialog = await h.nextDialog();
 
-		await h.guest.leave("user left");
+		await h.peer.leave("user left");
 		await dialog.whenAborted;
 		expect(dialog.aborted).toBe(true);
 		// Socket detached on leave and the identity check already failed: no
@@ -434,10 +434,10 @@ describe("collab TUI guest ui-request handling (#4049)", () => {
 // ── Proto handshake (#4049: ui-request frames require COLLAB_PROTO >= 3) ───
 //
 // The ui-request/ui-response grammar shipped without a proto bump, so v2
-// guests joined fine and silently dropped host asks. These tests pin the
+// peers joined fine and silently dropped host asks. These tests pin the
 // enforcement: a real CollabHost must reject stale-proto hellos with an
-// observable error frame (never a welcome), current-proto guests must still
-// complete a full ui-request round trip, and a rejected CollabGuestLink
+// observable error frame (never a welcome), current-proto peers must still
+// complete a full ui-request round trip, and a rejected CollabPeerLink
 // join must fail fast with the host's reason instead of hanging until the
 // welcome timeout.
 
@@ -477,8 +477,8 @@ function makeHostContext(): InteractiveModeContext {
 	} as unknown as InteractiveModeContext;
 }
 
-/** Raw wire-speaking guest with a configurable hello proto. */
-async function joinRawGuest(
+/** Raw wire-speaking peer with a configurable hello proto. */
+async function joinRawPeer(
 	link: string,
 	proto: number,
 ): Promise<{ socket: CollabSocket; nextFrame(): Promise<CollabFrame> }> {
@@ -486,7 +486,7 @@ async function joinRawGuest(
 	if ("error" in parsed) throw new Error(parsed.error);
 	const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
 	const key = await importRoomKey(parsed.key);
-	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
+	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
 	const queue: CollabFrame[] = [];
 	const waiters: ((frame: CollabFrame) => void)[] = [];
 	// Directed welcome/error/ui frames only: the host's debounced broadcasts
@@ -506,7 +506,7 @@ async function joinRawGuest(
 		if (waiter) waiter(frame);
 		else queue.push(frame);
 	};
-	socket.onOpen = () => socket.send({ t: "hello", proto, name: `guest-v${proto}`, writeToken });
+	socket.onOpen = () => socket.send({ t: "hello", proto, name: `peer-v${proto}`, writeToken });
 	socket.connect();
 	const nextFrame = (): Promise<CollabFrame> => {
 		const queued = queue.shift();
@@ -519,50 +519,50 @@ async function joinRawGuest(
 }
 
 describe("collab proto handshake (#4049)", () => {
-	it("host rejects a stale-proto hello with a protocol-mismatch error and never welcomes or admits the guest", async () => {
+	it("host rejects a stale-proto hello with a protocol-mismatch error and never welcomes or admits the peer", async () => {
 		const host = new CollabHost(makeHostContext());
 		await host.start("ws://localhost:8787");
-		const guest = await joinRawGuest(host.link, COLLAB_PROTO - 1);
+		const peer = await joinRawPeer(host.link, COLLAB_PROTO - 1);
 		try {
-			const reply = await guest.nextFrame();
+			const reply = await peer.nextFrame();
 			if (reply.t !== "error") throw new Error(`expected error, got ${reply.t}`);
 			expect(reply.message).toContain("protocol mismatch");
 			expect(reply.message).toContain(`host speaks v${COLLAB_PROTO}`);
-			expect(reply.message).toContain(`guest sent v${COLLAB_PROTO - 1}`);
-			// The rejected guest was never admitted: no participant entry, and a
+			expect(reply.message).toContain(`peer sent v${COLLAB_PROTO - 1}`);
+			// The rejected peer was never admitted: no participant entry, and a
 			// host ask finds no writable peer to route to.
 			expect(host.participants.filter(p => p.role !== "host")).toEqual([]);
-			expect(host.requestGuestUi({ kind: "select", title: "anyone?", options: ["Yes"] })).toBeNull();
+			expect(host.requestPeerUi({ kind: "select", title: "anyone?", options: ["Yes"] })).toBeNull();
 		} finally {
-			guest.socket.close();
+			peer.socket.close();
 			await host.stop("test done");
 		}
 	});
 
-	it("welcomes a current-proto guest at v3 and round-trips a ui-request", async () => {
+	it("welcomes a current-proto peer at v3 and round-trips a ui-request", async () => {
 		const host = new CollabHost(makeHostContext());
 		await host.start("ws://localhost:8787");
-		const guest = await joinRawGuest(host.link, COLLAB_PROTO);
+		const peer = await joinRawPeer(host.link, COLLAB_PROTO);
 		try {
-			const welcome = await guest.nextFrame();
+			const welcome = await peer.nextFrame();
 			if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
 			expect(welcome.proto).toBe(3);
 
-			const pending = host.requestGuestUi({ kind: "select", title: "Continue?", options: ["Yes"] });
-			if (!pending) throw new Error("expected writable guest UI request");
-			const request = await guest.nextFrame();
+			const pending = host.requestPeerUi({ kind: "select", title: "Continue?", options: ["Yes"] });
+			if (!pending) throw new Error("expected writable peer UI request");
+			const request = await peer.nextFrame();
 			if (request.t !== "ui-request") throw new Error(`expected ui-request, got ${request.t}`);
-			guest.socket.send({ t: "ui-response", reqId: request.request.reqId, value: "Yes" });
+			peer.socket.send({ t: "ui-response", reqId: request.request.reqId, value: "Yes" });
 			expect(await pending).toEqual({ kind: "answered", value: "Yes" });
 		} finally {
-			guest.socket.close();
+			peer.socket.close();
 			await host.stop("test done");
 		}
 	});
 
-	it("CollabGuestLink.join fails fast with the host's rejection message instead of hanging for the welcome", async () => {
+	it("CollabPeerLink.join fails fast with the host's rejection message instead of hanging for the welcome", async () => {
 		// Scripted host that rejects every hello the way CollabHost does for a
-		// proto mismatch. The real guest must surface that message from join().
+		// proto mismatch. The real peer must surface that message from join().
 		const roomId = "proto-reject-room";
 		const roomKey = generateRoomKey();
 		const cryptoKey = await importRoomKey(roomKey);
@@ -574,7 +574,7 @@ describe("collab proto handshake (#4049)", () => {
 			if (frame.t === "hello") {
 				hostSocket.send({
 					t: "error",
-					message: `protocol mismatch: host speaks v${COLLAB_PROTO + 1}, guest sent v${frame.proto}`,
+					message: `protocol mismatch: host speaks v${COLLAB_PROTO + 1}, peer sent v${frame.proto}`,
 				});
 			}
 		};
@@ -585,9 +585,9 @@ describe("collab proto handshake (#4049)", () => {
 			settings: { get: () => "" },
 			sessionManager: { getSessionFile: () => null },
 		} as unknown as InteractiveModeContext;
-		const guest = new CollabGuestLink(ctx);
+		const peer = new CollabPeerLink(ctx);
 		try {
-			await expect(guest.join(link)).rejects.toThrow(/protocol mismatch/);
+			await expect(peer.join(link)).rejects.toThrow(/protocol mismatch/);
 		} finally {
 			hostSocket.close();
 		}
@@ -597,10 +597,10 @@ describe("collab proto handshake (#4049)", () => {
 // ── Host dialog vs collab teardown (#4049 follow-up) ────────────────────────
 //
 // `ExtensionUiController.#raceCollabDialog` mirrors a hook dialog to writable
-// guests and races the two surfaces. Teardown (/collab stop, non-reconnectable
-// relay drop) settles every pending guest ask as `unavailable`; that is NOT a
-// guest answer, so the local dialog the host user may be typing in must keep
-// running and win with its eventual value. Only a genuine guest settlement —
+// peers and races the two surfaces. Teardown (/collab stop, non-reconnectable
+// relay drop) settles every pending peer ask as `unavailable`; that is NOT a
+// peer answer, so the local dialog the host user may be typing in must keep
+// running and win with its eventual value. Only a genuine peer settlement —
 // answer or explicit cancel (`answered` with undefined) — dismisses it.
 
 /** One local hook-dialog presentation captured from the stub controller. */
@@ -641,7 +641,7 @@ describe("collab host dialog vs teardown (#4049 follow-up)", () => {
 	async function openRace(): Promise<{
 		host: CollabHost;
 		controller: StubDialogController;
-		guest: { socket: CollabSocket; nextFrame(): Promise<CollabFrame> };
+		peer: { socket: CollabSocket; nextFrame(): Promise<CollabFrame> };
 		result: Promise<string | undefined>;
 		dialog: LocalDialogStub;
 		requestFrame: CollabFrame & { t: "ui-request" };
@@ -652,24 +652,24 @@ describe("collab host dialog vs teardown (#4049 follow-up)", () => {
 		await host.start("ws://localhost:8787");
 		ctx.collabHost = host;
 		const controller = new StubDialogController(ctx);
-		const guest = await joinRawGuest(host.link, COLLAB_PROTO);
-		const welcome = await guest.nextFrame();
+		const peer = await joinRawPeer(host.link, COLLAB_PROTO);
+		const welcome = await peer.nextFrame();
 		if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
 
 		const result = controller.showCollabAwareSelector("Deploy?", ["Yes", "No"]);
-		const requestFrame = await guest.nextFrame();
+		const requestFrame = await peer.nextFrame();
 		if (requestFrame.t !== "ui-request") throw new Error(`expected ui-request, got ${requestFrame.t}`);
 		const dialog = controller.localDialogs[0];
-		if (!dialog) throw new Error("expected the local dialog to be presented alongside the guest ask");
+		if (!dialog) throw new Error("expected the local dialog to be presented alongside the peer ask");
 		return {
 			host,
 			controller,
-			guest,
+			peer,
 			result,
 			dialog,
 			requestFrame,
 			cleanup: async () => {
-				guest.socket.close();
+				peer.socket.close();
 				await host.stop("test done");
 			},
 		};
@@ -692,10 +692,10 @@ describe("collab host dialog vs teardown (#4049 follow-up)", () => {
 		}
 	});
 
-	it("dismisses the local dialog and returns undefined on a genuine guest cancel", async () => {
+	it("dismisses the local dialog and returns undefined on a genuine peer cancel", async () => {
 		const race = await openRace();
 		try {
-			race.guest.socket.send({ t: "ui-response", reqId: race.requestFrame.request.reqId, value: undefined });
+			race.peer.socket.send({ t: "ui-response", reqId: race.requestFrame.request.reqId, value: undefined });
 			expect(await race.result).toBeUndefined();
 			expect(race.dialog.signal?.aborted).toBe(true);
 		} finally {
@@ -703,10 +703,10 @@ describe("collab host dialog vs teardown (#4049 follow-up)", () => {
 		}
 	});
 
-	it("dismisses the local dialog and returns the guest's value when the guest answers first", async () => {
+	it("dismisses the local dialog and returns the peer's value when the peer answers first", async () => {
 		const race = await openRace();
 		try {
-			race.guest.socket.send({ t: "ui-response", reqId: race.requestFrame.request.reqId, value: "No" });
+			race.peer.socket.send({ t: "ui-response", reqId: race.requestFrame.request.reqId, value: "No" });
 			expect(await race.result).toBe("No");
 			expect(race.dialog.signal?.aborted).toBe(true);
 		} finally {
@@ -715,52 +715,52 @@ describe("collab host dialog vs teardown (#4049 follow-up)", () => {
 	});
 });
 
-// ── Guest ask "unavailable" literal answer (#4375: tagged guest results) ────
+// ── Peer ask "unavailable" literal answer (#4375: tagged peer results) ────
 //
-// A guest may legitimately answer with the literal string "unavailable" (e.g.
-// a status option). The old `#requestGuestUiString` flattened
-// `CollabGuestUiResult` to `string | "unavailable" | undefined`, so that answer
+// A peer may legitimately answer with the literal string "unavailable" (e.g.
+// a status option). The old `#requestPeerUiString` flattened
+// `CollabPeerUiResult` to `string | "unavailable" | undefined`, so that answer
 // collided with the transport-unavailable sentinel and cancelled the whole ask
-// instead of recording the answer. `CollabHost.requestGuestUi` already returns
-// a tagged `CollabGuestUiResult`; this test pins the wire-level contract: a
-// guest "unavailable" answer is `{ kind: "answered", value: "unavailable" }`,
+// instead of recording the answer. `CollabHost.requestPeerUi` already returns
+// a tagged `CollabPeerUiResult`; this test pins the wire-level contract: a
+// peer "unavailable" answer is `{ kind: "answered", value: "unavailable" }`,
 // not `{ kind: "unavailable" }`.
 
-describe("guest ask unavailable literal answer (#4375)", () => {
-	it("preserves a guest answer of 'unavailable' as answered, not transport-unavailable", async () => {
+describe("peer ask unavailable literal answer (#4375)", () => {
+	it("preserves a peer answer of 'unavailable' as answered, not transport-unavailable", async () => {
 		const ctx = makeHostContext();
 		const host = new CollabHost(ctx);
 		await host.start("ws://localhost:8787");
 		ctx.collabHost = host;
 		try {
-			const guest = await joinRawGuest(host.link, COLLAB_PROTO);
-			const welcome = await guest.nextFrame();
+			const peer = await joinRawPeer(host.link, COLLAB_PROTO);
+			const welcome = await peer.nextFrame();
 			if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
 
-			const pending = host.requestGuestUi({
+			const pending = host.requestPeerUi({
 				kind: "select",
 				title: "Status?",
 				options: ["available", "unavailable", "busy"],
 			});
-			if (!pending) throw new Error("expected writable guest UI request");
-			const request = await guest.nextFrame();
+			if (!pending) throw new Error("expected writable peer UI request");
+			const request = await peer.nextFrame();
 			if (request.t !== "ui-request") throw new Error(`expected ui-request, got ${request.t}`);
-			// Guest answers with the literal string "unavailable" — this must be
+			// Peer answers with the literal string "unavailable" — this must be
 			// treated as a real answer, not a transport-unavailable sentinel.
-			guest.socket.send({ t: "ui-response", reqId: request.request.reqId, value: "unavailable" });
+			peer.socket.send({ t: "ui-response", reqId: request.request.reqId, value: "unavailable" });
 			const result = await pending;
 			expect(result).toEqual({ kind: "answered", value: "unavailable" });
-			guest.socket.close();
+			peer.socket.close();
 		} finally {
 			await host.stop("test done");
 		}
 	});
 });
 
-// ── Guest ask multi-select Next gating (#4375: PRRT_kwDOQxs0bc6OFbDW) ───────
+// ── Peer ask multi-select Next gating (#4375: PRRT_kwDOQxs0bc6OFbDW) ───────
 //
 // The local rich dialog disables the Next row on a single-question
-// multi-select until at least one option or custom input is chosen. The guest
+// multi-select until at least one option or custom input is chosen. The peer
 // mirror has no "disabled row" concept on the wire, so it must OMIT Next from
 // the option list until an answer exists, then include it on the next round.
 // This test pins that wire-level contract by inspecting consecutive
@@ -768,7 +768,7 @@ describe("guest ask unavailable literal answer (#4375)", () => {
 
 /** Context double with the extra members `#showLocalAskDialog` touches when
  *  mounting the local AskDialogComponent. The local dialog is never driven
- *  (no input), so it never settles and the remote guest wins the race.
+ *  (no input), so it never settles and the remote peer wins the race.
  *  Reuses makeHostContext for the CollabHost-facing members. */
 function makeAskHostContext(): InteractiveModeContext {
 	const base = makeHostContext();
@@ -791,13 +791,13 @@ function makeAskHostContext(): InteractiveModeContext {
 	return stub as unknown as InteractiveModeContext;
 }
 
-describe("guest ask multi-select Next gating (#4375 PRRT_kwDOQxs0bc6OFbDW)", () => {
+describe("peer ask multi-select Next gating (#4375 PRRT_kwDOQxs0bc6OFbDW)", () => {
 	/** Skip ui-request-end dismissal frames, wait for the next ui-request. */
-	async function nextUiRequest(guest: {
+	async function nextUiRequest(peer: {
 		nextFrame(): Promise<CollabFrame>;
 	}): Promise<CollabFrame & { t: "ui-request" }> {
 		for (;;) {
-			const frame = await guest.nextFrame();
+			const frame = await peer.nextFrame();
 			if (frame.t === "ui-request") return frame;
 			// ui-request-end / other non-request frames are expected between
 			// rounds; keep draining until the next request arrives.
@@ -818,8 +818,8 @@ describe("guest ask multi-select Next gating (#4375 PRRT_kwDOQxs0bc6OFbDW)", () 
 		ctx.collabHost = host;
 		const controller = new ExtensionUiController(ctx);
 		try {
-			const guest = await joinRawGuest(host.link, COLLAB_PROTO);
-			const welcome = await guest.nextFrame();
+			const peer = await joinRawPeer(host.link, COLLAB_PROTO);
+			const welcome = await peer.nextFrame();
 			if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
 
 			const questions: ExtensionAskDialogQuestion[] = [
@@ -833,26 +833,26 @@ describe("guest ask multi-select Next gating (#4375 PRRT_kwDOQxs0bc6OFbDW)", () 
 			const result = controller.showAskDialog(questions);
 
 			// First ui-request: Next must be absent (no answer yet).
-			const first = await nextUiRequest(guest);
+			const first = await nextUiRequest(peer);
 			const firstLabels = selectLabels(first);
 			expect(firstLabels).not.toContain("Next →");
 
-			// Guest toggles Option A — a real answer, not Next/Other/Chat.
-			guest.socket.send({ t: "ui-response", reqId: first.request.reqId, value: "Option A" });
+			// Peer toggles Option A — a real answer, not Next/Other/Chat.
+			peer.socket.send({ t: "ui-response", reqId: first.request.reqId, value: "Option A" });
 
 			// Second ui-request: Next must now be present.
-			const second = await nextUiRequest(guest);
+			const second = await nextUiRequest(peer);
 			const secondLabels = selectLabels(second);
 			expect(secondLabels).toContain("Next →");
 
-			// Guest selects Next to submit.
-			guest.socket.send({ t: "ui-response", reqId: second.request.reqId, value: "Next →" });
+			// Peer selects Next to submit.
+			peer.socket.send({ t: "ui-response", reqId: second.request.reqId, value: "Next →" });
 			const settled = await result;
 			expect(settled?.kind).toBe("submit");
 			if (settled?.kind === "submit") {
 				expect(settled.results[0]?.selectedOptions).toEqual(["Option A"]);
 			}
-			guest.socket.close();
+			peer.socket.close();
 		} finally {
 			await host.stop("test done");
 		}

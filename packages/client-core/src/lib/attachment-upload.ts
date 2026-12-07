@@ -1,5 +1,5 @@
 /**
- * Non-image attachment upload for the guest composer (mobile + browser).
+ * Non-image attachment upload for the peer composer (mobile + browser).
  *
  * The daemon owns the bytes: `attachment.put` takes one padded-base64 body,
  * and `attachment.begin/chunk/commit` streams a larger file in fixed 3 MiB

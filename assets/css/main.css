@@ -2000,7 +2000,7 @@ body {
 }
 
 /* ── Pass 4: liquid-glass pass — specular rims, hotter saturation, fluid
- * motion. The site's own token set mirrors guest-client's --glass-* ladder
+ * motion. The site's own token set mirrors peer-client's --glass-* ladder
  * (single-file site, tokens live inline in :root below). ── */
 :root {
   --glass-border: rgba(255, 255, 255, 0.15);

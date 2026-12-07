@@ -41,7 +41,7 @@ import {
  * MarketplacePluginEntry from `@musepi/pi-coding-agent/extensibility/plugins/marketplace`,
  * trimmed to the fields the card renders. Keeping this local (rather than
  * importing from the coding-agent package) avoids dragging the agent
- * runtime into the browser bundle — the client-core is a guest over a
+ * runtime into the browser bundle — the client-core is a peer over a
  * WebSocket and shouldn't carry the host's plugin discovery layer.
  *
  * `icon` may name a vector icon (`"lucide:wrench"` or `"wrench"`) or an

@@ -1,5 +1,5 @@
 import type { AutocompleteItem } from "@musepi/pi-tui";
-import { COLLAB_GUEST_ALLOWED_COMMANDS } from "../collab/guest";
+import { COLLAB_PEER_ALLOWED_COMMANDS } from "../collab/peer";
 import { t } from "../i18n/index.js";
 import { BUILTIN_COLLABORATION_SLASH_COMMANDS } from "./builtin-collaboration";
 import {
@@ -132,10 +132,10 @@ export async function executeBuiltinSlashCommand(
 	const command = BUILTIN_SLASH_COMMAND_LOOKUP.get(parsed.name);
 	if (!command) return false;
 	// A host-owned plugin may own a built-in name. Yield before any argument or
-	// guest gating so the extension command path (`session.prompt`) handles it
-	// exactly like a non-reserved command; collab guests keep the built-in gate.
+	// peer gating so the extension command path (`session.prompt`) handles it
+	// exactly like a non-reserved command; collab peers keep the built-in gate.
 	if (
-		!runtime.ctx.collabGuest &&
+		!runtime.ctx.collabPeer &&
 		runtime.ctx.session?.extensionRunner?.getClaimedReservedCommands?.().has(command.name)
 	) {
 		return false;
@@ -143,9 +143,9 @@ export async function executeBuiltinSlashCommand(
 	if (parsed.args.length > 0 && !command.allowArgs) {
 		return false;
 	}
-	// Collab guests run a read-mostly replica: session-mutating builtins are
+	// Collab peers run a read-mostly replica: session-mutating builtins are
 	// host-only; the allowlist covers purely local/read-only commands.
-	if (runtime.ctx.collabGuest && !COLLAB_GUEST_ALLOWED_COMMANDS[command.name]) {
+	if (runtime.ctx.collabPeer && !COLLAB_PEER_ALLOWED_COMMANDS[command.name]) {
 		runtime.ctx.showStatus(`/${command.name} is host-only during a collab session`);
 		runtime.ctx.editor.setText("");
 		return true;

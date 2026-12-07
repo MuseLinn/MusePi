@@ -4,7 +4,7 @@
  * The "runtime serves the renderer" compat chain: this client connects to the
  * daemon as a host (bearer token, not a collab share key), calls
  * session.subscribe for the initial snapshot + live event stream, and feeds
- * the same GuestSnapshot shape the guest renderer consumes.
+ * the same PeerSnapshot shape the peer renderer consumes.
  *
  * The renderer (Transcript, tool cards, composer) is identical — only the
  * transport and auth differ.
@@ -28,7 +28,7 @@ import type {
 	ActiveTool,
 	ApprovalRequest,
 	ConnectionPhase,
-	GuestSnapshot,
+	PeerSnapshot,
 	SessionClient,
 	TranscriptResult,
 } from "./client.js";
@@ -65,7 +65,7 @@ export class HostClient implements SessionClient {
 	#daemonListeners = new Set<(payload: Record<string, unknown>) => void>();
 	#daemonSubscribed = false;
 
-	// Session state (mirrors GuestClient's internal state).
+	// Session state (mirrors PeerClient's internal state).
 	#sessionId: string | null = null;
 	#header: SessionHeader | null = null;
 	#entries: SessionEntry[] = [];
@@ -77,7 +77,7 @@ export class HostClient implements SessionClient {
 	#streamDone = false;
 	#activeTools = new Map<string, ActiveTool>();
 	#working = false;
-	/** auto_compaction in flight — see GuestSnapshot.compacting (design doc §B). */
+	/** auto_compaction in flight — see PeerSnapshot.compacting (design doc §B). */
 	#compacting = false;
 	#roundDurations = new Map<number, number>();
 	#uiRequest: CollabUiRequest | null = null;
@@ -123,7 +123,7 @@ export class HostClient implements SessionClient {
 		return () => this.#listeners.delete(listener);
 	}
 
-	getSnapshot(): GuestSnapshot {
+	getSnapshot(): PeerSnapshot {
 		return {
 			phase: this.#phase,
 			endedReason: this.#endedReason,
@@ -487,7 +487,7 @@ export class HostClient implements SessionClient {
 	}
 
 	#applyEvent(event: Record<string, unknown>): void {
-		// Mirrors GuestClient.#applyEvent. Fields are narrowed with `in`
+		// Mirrors PeerClient.#applyEvent. Fields are narrowed with `in`
 		// before use; the event payload is the daemon's wire agent event.
 		const type = event.type;
 		if (typeof type !== "string") return;

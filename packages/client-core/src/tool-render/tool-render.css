@@ -1,6 +1,6 @@
 /* Tool renderer design system — `tv-` namespace.
  *
- * Host-adaptive tokens: guest-client defines --fg/--fg-muted/…, the HTML export
+ * Host-adaptive tokens: peer-client defines --fg/--fg-muted/…, the HTML export
  * page defines --text/--muted/--dim/… from the active theme. Every color used
  * below resolves through the `--tv-*` bridge with a static fallback so the
  * bundle also works standalone. Dense devtool aesthetic: mono type, hairlines,

@@ -6,7 +6,7 @@ import { pushActionToast } from "../../lib/action-toast";
 import type { SessionClient } from "../../lib/client";
 
 /**
- * Marketplace panel — guest-side plugin catalog browser. Wired through
+ * Marketplace panel — peer-side plugin catalog browser. Wired through
  * `client.rpc("marketplace.list" | "marketplace.install" | "marketplace.remove")`
  * if the host exposes those handlers; otherwise the grid degrades to a
  * static listing driven by the `entries` prop (used in storybook / tests).

@@ -7,7 +7,7 @@ import { type BoardWidget, registerExternalWidgets } from "../src/widgets/regist
 
 afterEach(() => registerExternalWidgets([]));
 
-/** Board panel (guest view): widgets render through the shared registry —
+/** Board panel (peer view): widgets render through the shared registry —
  *  the "desktop calls the board correctly" contract. BoardWidgetCard is a
  *  pure render (no effects) so it tests synchronously; BoardPanel itself
  *  gates on the async board.list (loading/error/empty states). */

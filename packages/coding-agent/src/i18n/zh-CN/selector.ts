@@ -69,5 +69,5 @@ export const selector = {
 	"[x]": "[x]",
 } as const;
 
-/** Key union for the selector domain (mirrors the guest-client locale split). */
+/** Key union for the selector domain (mirrors the peer-client locale split). */
 export type SelectorKey = keyof typeof selector;

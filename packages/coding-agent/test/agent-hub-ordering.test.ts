@@ -413,13 +413,13 @@ describe("Agent hub row ordering", () => {
 	it("flags a fallback badge for observer-only rows with no live session", () => {
 		geometry = stubStdoutGeometry(120);
 		const agents = new AgentRegistry();
-		// A collab guest / observer-only row carries no live AgentSession, so the
+		// A collab peer / observer-only row carries no live AgentSession, so the
 		// badge must come from the executor-reported progress instead.
-		agents.register({ id: "GuestAgent", displayName: "Guest Agent", kind: "sub", session: null });
+		agents.register({ id: "PeerAgent", displayName: "Peer Agent", kind: "sub", session: null });
 
 		const observers = new SessionObserverRegistry();
 		vi.spyOn(observers, "getSession").mockReturnValue({
-			id: "GuestAgent",
+			id: "PeerAgent",
 			kind: "subagent",
 			label: "Subagent",
 			status: "active",

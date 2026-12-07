@@ -4,7 +4,7 @@
  * Routines and Settings are pushed pages. It does not invent a thread-artifact
  * library or a runtime inspector.
  *
- * Desktop and the guest sheet both render this. Look (face/aora) stays a
+ * Desktop and the peer sheet both render this. Look (face/aora) stays a
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 

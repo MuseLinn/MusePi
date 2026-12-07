@@ -1671,7 +1671,7 @@ export class StatusLineComponent implements Component {
 			contextPercent = contextWindow > 0 ? (breakdown.usedTokens / contextWindow) * 100 : null;
 		}
 
-		// Collab guest: context comes from the host's state frames — the local
+		// Collab peer: context comes from the host's state frames — the local
 		// replica does no accounting of its own.
 		const collabState = this.#collabStatus?.stateOverride;
 		if (collabState?.contextUsage) {
@@ -2166,7 +2166,7 @@ export class StatusLineComponent implements Component {
 
 	/** Auto-compaction boundary percents, or null when unavailable (disabled, no window). */
 	#compactionBoundaries(contextWindow: number): CompactionBoundaries | null {
-		// Collab-guest replicas and test mocks have no session-scoped settings;
+		// Collab-peer replicas and test mocks have no session-scoped settings;
 		// the global store carries the same compaction knobs.
 		const source = typeof this.session.settings?.getGroup === "function" ? this.session.settings : settings;
 		// The active model gates which compaction method a real pass would run

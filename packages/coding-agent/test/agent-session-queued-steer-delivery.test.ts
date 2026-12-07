@@ -3,7 +3,7 @@
  * and skill-prompt path: `promptCustomMessage(..., { streamingBehavior: "steer" })`)
  * is always delivered — never silently stranded in the agent's steering queue.
  *
- * Two regression seams, both observed as "guest messages just disappear" in
+ * Two regression seams, both observed as "peer messages just disappear" in
  * collab sessions:
  *  1. A steer landing at the run's yield boundary (after the stop-boundary
  *     dequeue) must force another turn instead of stranding.
@@ -81,7 +81,7 @@ describe("AgentSession queued steer delivery", () => {
 				customType: COLLAB_PROMPT_TYPE,
 				content: text,
 				display: true,
-				details: { from: "guest" },
+				details: { from: "peer" },
 				attribution: "user",
 			},
 			{ streamingBehavior: "steer" },
@@ -121,7 +121,7 @@ describe("AgentSession queued steer delivery", () => {
 	it("delivers a collab steer that lands at the run's yield boundary", async () => {
 		const { session, sessionManager, mock } = await createSession([
 			{ content: ["host answer"] },
-			{ content: ["ack guest"] },
+			{ content: ["ack peer"] },
 		]);
 		const entryAppended = nextCollabEntry(sessionManager);
 
@@ -132,13 +132,13 @@ describe("AgentSession queued steer delivery", () => {
 			injected = true;
 			// The session is still mid-prompt here, so this takes the steer path.
 			streamingAtInject = session.isStreaming;
-			await steerCollabPrompt(session, "guest steer at yield");
+			await steerCollabPrompt(session, "peer steer at yield");
 		});
 
 		await session.prompt("hello");
 
 		expect(streamingAtInject).toBe(true);
-		expect(await entryAppended).toBe("guest steer at yield");
+		expect(await entryAppended).toBe("peer steer at yield");
 		expect(mock.calls.length).toBe(2);
 		expect(session.agent.hasQueuedMessages()).toBe(false);
 	});
@@ -146,7 +146,7 @@ describe("AgentSession queued steer delivery", () => {
 	it("drains a steer stranded in the agent queue when the session settles", async () => {
 		const { session, sessionManager, mock } = await createSession([
 			{ content: ["host answer"] },
-			{ content: ["ack guest"] },
+			{ content: ["ack peer"] },
 		]);
 		const entryAppended = nextCollabEntry(sessionManager);
 
@@ -163,9 +163,9 @@ describe("AgentSession queued steer delivery", () => {
 				session.agent.steer({
 					role: "custom",
 					customType: COLLAB_PROMPT_TYPE,
-					content: "guest steer at settle",
+					content: "peer steer at settle",
 					display: true,
-					details: { from: "guest" },
+					details: { from: "peer" },
 					attribution: "user",
 					timestamp: Date.now(),
 				});
@@ -175,7 +175,7 @@ describe("AgentSession queued steer delivery", () => {
 		});
 
 		await session.prompt("hello");
-		expect(await entryAppended).toBe("guest steer at settle");
+		expect(await entryAppended).toBe("peer steer at settle");
 		await secondRunDone.promise;
 
 		expect(mock.calls.length).toBe(2);

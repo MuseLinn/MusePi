@@ -76,7 +76,7 @@ app.session.observe: Ctrl+S
 
 Steering 使用正常的 prompt 路径，因此消息和响应都会写入该子代理的持久化会话历史。在子代理聚焦期间，按 `Esc` 返回主会话；它不会中断子代理。
 
-没有本地可聚焦会话的上下文会改用 Hub 的全屏 transcript viewer。这包括 collab guests 和 advisor 行。viewer 会增量 tail 文件-backed transcript，并且仅在所选代理可被发消息时才提供输入行。在那里发送具有相同语义：parked 则 revive，running 则 steer，idle 则 prompt。
+没有本地可聚焦会话的上下文会改用 Hub 的全屏 transcript viewer。这包括 collab peers 和 advisor 行。viewer 会增量 tail 文件-backed transcript，并且仅在所选代理可被发消息时才提供输入行。在那里发送具有相同语义：parked 则 revive，running 则 steer，idle 则 prompt。
 
 ## 持久化代理与 Advisor
 
@@ -89,7 +89,7 @@ Advisor transcript 文件（`__advisor*.jsonl`）会以其所属会话下的 `ad
 - 它们不能被复活；
 - 它们不能被终止。
 
-这些限制同样适用于控制主机 Hub 的 collab guest。
+这些限制同样适用于控制主机 Hub 的 collab peer。
 
 ## 相关界面
 

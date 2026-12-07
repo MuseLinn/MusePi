@@ -423,12 +423,12 @@ export class InputController {
 				}
 				return; // double-escape backtrack (/tree, /branch) stays main-only
 			}
-			if (this.ctx.collabGuest) {
-				// Guest Esc: ask the host to interrupt its agent; the local replica
+			if (this.ctx.collabPeer) {
+				// Peer Esc: ask the host to interrupt its agent; the local replica
 				// session is never streaming, so the native abort path below would
 				// no-op.
-				if (this.ctx.collabGuest.state?.isStreaming || this.ctx.loadingAnimation) {
-					this.ctx.collabGuest.sendAbort();
+				if (this.ctx.collabPeer.state?.isStreaming || this.ctx.loadingAnimation) {
+					this.ctx.collabPeer.sendAbort();
 				}
 				return;
 			}
@@ -812,10 +812,10 @@ export class InputController {
 				}
 			}
 
-			// Collab guest: prompts execute on the host; local slash/skill/bash/
+			// Collab peer: prompts execute on the host; local slash/skill/bash/
 			// python execution is host-only (builtins are gated inside
 			// executeBuiltinSlashCommand, which already consumed allowed ones).
-			if (this.ctx.collabGuest) {
+			if (this.ctx.collabPeer) {
 				if (text.startsWith("/")) {
 					this.ctx.showStatus(`${text.split(/\s+/, 1)[0]} is host-only during a collab session`);
 					this.ctx.editor.setText("");
@@ -826,7 +826,7 @@ export class InputController {
 					this.ctx.editor.setText("");
 					return;
 				}
-				if (this.ctx.collabGuest.readOnly) {
+				if (this.ctx.collabPeer.readOnly) {
 					// Keep the typed text: the prompt was not consumed.
 					this.ctx.showStatus("This collab link is read-only — prompting is disabled");
 					return;
@@ -835,7 +835,7 @@ export class InputController {
 				this.ctx.editor.clearDraft(text);
 				// No local render: the prompt comes back from the host as a
 				// collab-prompt event/entry and renders with the author badge.
-				this.ctx.collabGuest.sendPrompt(text, images);
+				this.ctx.collabPeer.sendPrompt(text, images);
 				return;
 			}
 
@@ -1256,7 +1256,7 @@ export class InputController {
 	}
 
 	async handleRetry(): Promise<void> {
-		if (this.ctx.collabGuest) {
+		if (this.ctx.collabPeer) {
 			this.ctx.showStatus("/retry is host-only during a collab session");
 			return;
 		}

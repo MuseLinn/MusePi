@@ -43,7 +43,7 @@ const TAILSCALE_INSTALL: ExposureInstallHint = {
 		linux: "curl -fsSL https://tailscale.com/install.sh | sh",
 		win32: "winget install --id Tailscale.Tailscale",
 	},
-	note: "Guests also need Tailscale installed and signed in to the same tailnet; MusePi never signs in for you.",
+	note: "Peers also need Tailscale installed and signed in to the same tailnet; MusePi never signs in for you.",
 };
 
 export interface TailscaleServeHandle {
@@ -411,7 +411,7 @@ export class TailscaleExposure extends BaseExposure {
 	readonly id = "tailscale";
 	readonly label = "Tailscale Serve";
 	readonly capabilities: ExposureCapabilities = {
-		guestInstall: true,
+		peerInstall: true,
 		publicExposure: false,
 		stableUrl: true,
 		thirdParty: true,

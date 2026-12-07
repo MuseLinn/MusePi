@@ -1,5 +1,5 @@
 /**
- * Scene-morph tool (M1.10 §3.3 一镜到底, guest/安卓壳批次 B).
+ * Scene-morph tool (M1.10 §3.3 一镜到底, peer/安卓壳批次 B).
  *
  * Two halves:
  *  - Outgoing scene: `stageLeavingScene` freezes the leaving scene as a

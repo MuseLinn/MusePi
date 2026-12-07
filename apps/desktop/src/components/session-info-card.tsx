@@ -1161,7 +1161,7 @@ export function SessionInfoCard({
 						>
 							<div className="gui-session-info-agents">
 								{liveAgents.map(([id, entry]) => {
-									// Same fraction the TUI task card and the guest swarm card use,
+									// Same fraction the TUI task card and the peer swarm card use,
 									// so a row reads the same progress everywhere. Floored, capped
 									// while running: the track never claims the agent is done.
 									const pct = fractionPercent(agentProgressFraction(entry.progress));

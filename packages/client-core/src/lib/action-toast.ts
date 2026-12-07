@@ -12,7 +12,7 @@ import { nextNotificationHistoryId, recordNotificationHistory, UNTITLED_NOTE_TIT
  * notices, and error reports routed from `musepi-gui-toast` — lands in ONE
  * floating surface with an icon, the message, and one optional action button.
  *
- * Shared by the desktop shell and the guest/mobile shell: the store lives
+ * Shared by the desktop shell and the peer/mobile shell: the store lives
  * here so both views read the same list and the extension host module keeps
  * one identity across compiled plugins.
  *

@@ -1,5 +1,5 @@
 # @musepi/client-core
-Client UI core for MusePi — the shared transcript/chat renderer consumed by the desktop GUI (`@musepi/desktop-app`), served as the remote-collab web client (paste a `/collab` link and you get the same live session guests see in the TUI), and packaged by the Capacitor Android app. Renamed from `@musepi/guest-client` 2026-09-21: "guest" no longer describes its role now that the desktop renderer imports it as the shared message-rendering layer.
+Client UI core for MusePi — the shared transcript/chat renderer consumed by the desktop GUI (`@musepi/desktop-app`), served as the remote-collab web client (paste a `/collab` link and you get the same live session peers see in the TUI), and packaged by the Capacitor Android app. Renamed from `@musepi/peer-client` 2026-09-21: "peer" no longer describes its role now that the desktop renderer imports it as the shared message-rendering layer.
 
 ## Quick start
 
@@ -28,7 +28,7 @@ The share key never leaves the URL fragment — it is not sent to the relay or a
 
 ## Architecture
 
-- `src/lib/` — vendored wire codec (`codec.ts` AES-256-GCM, `link.ts` envelope + link grammar), `socket.ts` reconnecting relay socket, `client.ts` guest session store (`GuestClient` + immutable snapshots for `useSyncExternalStore`). Shared protocol shapes come from `@musepi/pi-wire`. `hosts.ts` stores public host metadata separately from each credential; native shells keep new room links in OS secure storage without a plaintext mirror. Writable guests can answer host-authoritative tool approvals, while read-only links ignore them.
+- `src/lib/` — vendored wire codec (`codec.ts` AES-256-GCM, `link.ts` envelope + link grammar), `socket.ts` reconnecting relay socket, `client.ts` peer session store (`PeerClient` + immutable snapshots for `useSyncExternalStore`). Shared protocol shapes come from `@musepi/pi-wire`. `hosts.ts` stores public host metadata separately from each credential; native shells keep new room links in OS secure storage without a plaintext mirror. Writable peers can answer host-authoritative tool approvals, while read-only links ignore them.
 - `src/components/` — `transcript/` (entries, markdown, tool cards), `agents/` (panel + transcript drawer), `shell/` (connect screen, header, composer, banners, toasts).
 - `src/tool-render/` — per-tool React renderers shared with coding-agent HTML session exports: one view per built-in tool, common `ToolView` chrome, theme-adaptive `tv-` design tokens, and an `<omp-tool-view>` web-component wrapper. The `ToolRenderHost` seam lets hosts wire agent-id chips to a sub-session view (drawer here, overlay in exports).
 - `scripts/` — `local-relay.ts` (content-blind relay on `Bun.serve`), `mock-host.ts` + `fixture.ts` (scripted host for offline dev), `build-tool-views.ts` (bundles `src/tool-render/` + React into `packages/coding-agent/src/export/html/tool-views.generated.js` for self-contained exports).

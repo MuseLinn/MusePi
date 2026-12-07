@@ -91,7 +91,7 @@ describe("reconcileBrowserPanelTabs", () => {
 		expect(next.columnActive).toEqual(["files::/a.md", null]);
 	});
 
-	it("removes a panel-deleted guest after the host drops it and repairs active ids", () => {
+	it("removes a panel-deleted peer after the host drops it and repairs active ids", () => {
 		const first = panelTab("browser", "first");
 		const deleted = panelTab("browser", "deleted");
 		const state: PanelTabState = {

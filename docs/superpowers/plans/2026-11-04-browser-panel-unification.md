@@ -22,7 +22,7 @@
 ## Review Focus
 
 - Restored invalid `settings.browser` and stale browser panel targets must not create dead tabs (Task 1).
-- Host-originated creation/closure and panel budget eviction must reconcile without loops or guest leaks (Tasks 1, 3).
+- Host-originated creation/closure and panel budget eviction must reconcile without loops or peer leaks (Tasks 1, 3).
 - Blank pages must still allow global history/download/settings actions but not page/device actions (Task 4).
 - Dynamic tooltip text must survive hover/click/leave and keyboard focus (Task 2).
 - Favicon failure, Agent activity on background tabs, split columns, duplication, and close-neighbor selection must remain coherent (Tasks 3, 5).
@@ -41,7 +41,7 @@
 - Produces: `browserPanelDescriptor(tab: ManagedTab, fallbackLabel: string): PanelTabDescriptor`, `reconcileBrowserPanelTabs(state: PanelTabState, tabs: readonly ManagedTab[], fallbackLabel: string): PanelTabState`, `browserTarget(panelTab: PanelTab): string | null`.
 
 - [ ] Write failing tests for descriptors using `surface: "browser"`, `target/dedupeKey: managedTab.id`, localized blank labels, favicon-independent title updates, and idempotent reconciliation.
-- [ ] Add failing cases for host-created/deleted tabs, panel-deleted guests, stale restored browser targets, active-tab preservation, split columns, and the invalid `settings.browser` migration.
+- [ ] Add failing cases for host-created/deleted tabs, panel-deleted peers, stale restored browser targets, active-tab preservation, split columns, and the invalid `settings.browser` migration.
 - [ ] Run the two test files and record the expected failures.
 - [ ] Implement pure reconciliation with reference-stable no-op returns and filter browser tabs from panel restoration because host restoration recreates them.
 - [ ] Re-run the focused tests and record PASS.

@@ -218,7 +218,7 @@ export function BrowserControlOverlay({
 				// back. It takes no tab stop and blocks no wheel: reading the page
 				// is passive, and the takeover button is already reachable by
 				// keyboard. Typing keeps going wherever it went before — on the
-				// guest that is the main process's own handoff.
+				// peer that is the main process's own handoff.
 				<div
 					className="gui-browser-control-blocker"
 					data-browser-control-blocker=""

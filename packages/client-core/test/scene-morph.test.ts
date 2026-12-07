@@ -3,7 +3,7 @@ import type { MorphRect } from "../src/components/image-morph";
 import { heightMorphMs, sceneKeyframes, sessionTitleMorphId } from "../src/lib/scene-morph";
 
 /**
- * Contract (M1.10 §3.3/§3.2 批次 B): the guest scene morph is driven by two
+ * Contract (M1.10 §3.3/§3.2 批次 B): the peer scene morph is driven by two
  * pure functions. `sceneKeyframes` must land the incoming shared element
  * exactly on the outgoing rect (a wrong first frame teleports the flying
  * element; a wrong last frame leaves it offset) and return null for

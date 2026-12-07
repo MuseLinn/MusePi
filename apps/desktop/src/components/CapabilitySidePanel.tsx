@@ -50,7 +50,7 @@ export function CapabilitySidePanel({
 	const entries: CapabilityEntry[] = [
 		{ id: "skills", label: t("tools.skillsTab"), icon: "sparkling", count: nav.skillsCount },
 		{ id: "plugins", label: t("settings.plugins"), icon: "plug", count: nav.pluginsCount },
-		{ id: "marketplace", label: t("guest.marketplace"), icon: "plug-2", count: null },
+		{ id: "marketplace", label: t("peer.marketplace"), icon: "plug-2", count: null },
 	];
 
 	const q = query.trim().toLowerCase();

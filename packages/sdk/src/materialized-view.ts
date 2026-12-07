@@ -15,7 +15,7 @@
  * missing persisted row degrades to a journal replay, never to data loss.
  *
  * This module is deliberately browser-safe (pure logic, type-only pi-wire
- * imports): the collab guest and the GUI apply the same projection on the
+ * imports): the collab peer and the GUI apply the same projection on the
  * client side to render incremental events, so the daemon and its browser
  * clients never drift.
  *

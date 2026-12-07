@@ -41,7 +41,7 @@ try {
 }
 `;
 
-test("cmux guest floating rejection fails the browser run without exiting the host", async () => {
+test("cmux peer floating rejection fails the browser run without exiting the host", async () => {
 	const proc = Bun.spawn([process.execPath, "--eval", probe], {
 		cwd: repoRoot,
 		stdin: "ignore",

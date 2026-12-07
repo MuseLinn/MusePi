@@ -9,11 +9,11 @@ import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { FilePreviewBody } from "./FilePreviewBody";
 
 /**
- * Guest workspace file panel: workspace.tree rendered as an expandable
+ * Peer workspace file panel: workspace.tree rendered as an expandable
  * directory tree (loaded once, folded locally), fs.readBytes previews chosen
- * by mime (text, image, audio, video, download), and (for write guests)
+ * by mime (text, image, audio, video, download), and (for write peers)
  * delete, rename and new-file write via fs.delete / fs.rename / fs.write.
- * Root is the session cwd from the snapshot. Read-only guests get browse +
+ * Root is the session cwd from the snapshot. Read-only peers get browse +
  * preview only.
  */
 
@@ -199,7 +199,7 @@ export function FilePanel({ client, cwd, readOnly }: FilePanelProps): ReactNode 
 				</div>
 				<div className="sh-files-preview">
 					{selected === null ? (
-						<p className="sh-panel-muted">{t("guest.selectFilePreview")}</p>
+						<p className="sh-panel-muted">{t("peer.selectFilePreview")}</p>
 					) : preview === null ? (
 						<p className="sh-panel-state">{t("settings.loading2")}</p>
 					) : (
@@ -233,18 +233,18 @@ export function FilePanel({ client, cwd, readOnly }: FilePanelProps): ReactNode 
 				<div className="sh-files-actions">
 					<input
 						className="sh-input"
-						placeholder={t("guest.newFileName")}
+						placeholder={t("peer.newFileName")}
 						value={newFileName}
 						onChange={e => setNewFileName(e.target.value)}
 					/>
 					<button type="button" className="sh-btn" disabled={busy} onClick={() => void createFile()}>
-						{t("guest.createFile")}
+						{t("peer.createFile")}
 					</button>
 				</div>
 			)}
 			<ConfirmDialog
 				open={pendingDelete !== null}
-				title={pendingDelete ? t("guest.deleteFileWithName.info", { name: pendingDelete.name }) : ""}
+				title={pendingDelete ? t("peer.deleteFileWithName.info", { name: pendingDelete.name }) : ""}
 				confirmLabel={t("settings.delete")}
 				busy={busy}
 				destructive

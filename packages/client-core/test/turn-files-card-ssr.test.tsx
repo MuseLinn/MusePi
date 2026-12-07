@@ -7,7 +7,7 @@ import { TurnFilesCard } from "../src/components/transcript/turn-files-card";
 import type { TurnSources } from "../src/components/transcript/turn-sources";
 
 /**
- * Hosts without a window (guest/export render) cannot dispatch the right-panel
+ * Hosts without a window (peer/export render) cannot dispatch the right-panel
  * preview event. The row body becomes the disabled open target and the separate
  * "Open file" button is omitted entirely rather than rendering a dead control.
  * Kept out of the happy-dom suite: that file installs a window.

@@ -12,7 +12,7 @@ import { useArchivedSessions } from "../../lib/session-archive";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 /**
- * Multi-session workspace: a directory of session cards so remote guests can
+ * Multi-session workspace: a directory of session cards so remote peers can
  * watch work progress across the whole host, then focus any live session.
  * Deliberately light — no transcripts here, just working/paused state and
  * counts, per the "focus on work progress" design. A collapsible session
@@ -31,13 +31,13 @@ export function WorkspaceView({
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
 	onSelect(sessionId: string): void;
-	/** Create a fresh session (guest session.create RPC, write token gated). */
+	/** Create a fresh session (peer session.create RPC, write token gated). */
 	onCreateSession?(): Promise<unknown>;
-	/** Delete a session by id (guest session.delete RPC). */
+	/** Delete a session by id (peer session.delete RPC). */
 	onDeleteSession?(sessionId: string): Promise<unknown>;
-	/** Rename a session (guest session.rename RPC). */
+	/** Rename a session (peer session.rename RPC). */
 	onRenameSession?(sessionId: string, title: string): Promise<unknown>;
-	/** Stop a working session's running turn (guest session.abort RPC). */
+	/** Stop a working session's running turn (peer session.abort RPC). */
 	onStopSession?(sessionId: string): Promise<unknown>;
 	/** Phone-shaped surface: single column, no project rail, compact header. */
 	mobile?: boolean;
@@ -46,7 +46,7 @@ export function WorkspaceView({
 	// Collapsed project groups (keyed by cwd; "" = no folder).
 	const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
 	// Archive: the shared session-archive store, so the desktop GUI and this
-	// guest/mobile shell see ONE archive (they used to keep separate keys,
+	// peer/mobile shell see ONE archive (they used to keep separate keys,
 	// `musepi-gui-archived` vs `musepi-collab-archived` — 2026-09-15).
 	const { ids: archived, toggle: toggleArchived } = useArchivedSessions();
 	const [archivedView, setArchivedView] = useState(false);

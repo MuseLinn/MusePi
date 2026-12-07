@@ -1,13 +1,13 @@
-/** React binding for {@link GuestClient} / {@link HostClient} via
+/** React binding for {@link PeerClient} / {@link HostClient} via
  *  `useSyncExternalStore`. The structural type covers both transports — the
- *  guest (collab frames) and the host (daemon JSON-RPC) expose the same
- *  `GuestSnapshot` contract. */
+ *  peer (collab frames) and the host (daemon JSON-RPC) expose the same
+ *  `PeerSnapshot` contract. */
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import type { GuestSnapshot, SessionClient } from "./client";
+import type { PeerSnapshot, SessionClient } from "./client";
 
 export type { SessionClient };
 
-export function useGuestSnapshot(client: SessionClient): GuestSnapshot {
+export function usePeerSnapshot(client: SessionClient): PeerSnapshot {
 	return useSyncExternalStore(
 		listener => client.subscribe(listener),
 		() => client.getSnapshot(),
@@ -21,7 +21,7 @@ export function useGuestSnapshot(client: SessionClient): GuestSnapshot {
  * snapshot field) or a primitive — a derived object compares unequal every
  * frame and defeats the memoization (and can loop the store).
  */
-export function useGuestSelector<T>(client: SessionClient, selector: (snap: GuestSnapshot) => T): T {
+export function usePeerSelector<T>(client: SessionClient, selector: (snap: PeerSnapshot) => T): T {
 	const selectorRef = useRef(selector);
 	selectorRef.current = selector;
 	const get = useCallback(() => selectorRef.current(client.getSnapshot()), [client]);

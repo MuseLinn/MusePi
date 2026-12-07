@@ -23,7 +23,7 @@ const EXIT_MS = 150;
  * the gallery with a directional slide-in when there is more than one
  * image. Portals to document.body so windowed/masked scrollers
  * (transcript, composer) can never clip it. Host-agnostic: pure data
- * props, no GuestClient coupling — shared by the transcript message
+ * props, no PeerClient coupling — shared by the transcript message
  * images and the GUI composer attachment chips.
  */
 export function ImageLightbox({

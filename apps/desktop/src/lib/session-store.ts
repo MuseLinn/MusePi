@@ -69,7 +69,7 @@ export function dispatchCompanionActivity(
 	dispatchPetActivity({ kind, text, requestId: requestId ?? "", sessionId: sessionId ?? "" });
 }
 
-/** Matches guest-client's ActiveTool shape (the Transcript consumes it). */
+/** Matches peer-client's ActiveTool shape (the Transcript consumes it). */
 export interface ActiveTool {
 	toolCallId: string;
 	toolName: string;

@@ -2,7 +2,7 @@
  * Host side of a collab live session.
  *
  * Taps the host session's event stream and SessionManager append chokepoint,
- * broadcasting entries/events/state to guests through the relay. Guests prompt
+ * broadcasting entries/events/state to peers through the relay. Peers prompt
  * and abort through us; the host machine runs the agent and tools. The host's
  * subagent ecosystem is mirrored too: task EventBus traffic (observer HUD),
  * agent-registry snapshots (Agent Hub table), hub chat/kill/revive commands,
@@ -71,7 +71,7 @@ import { CollabSocket } from "./relay-client";
 import { shrinkForReplication } from "./replication-shrink";
 import { isWireAgentEvent, isWireSessionEntry } from "./wire-guard";
 
-/** Events that change the footer state guests render. */
+/** Events that change the footer state peers render. */
 const STATE_TRIGGER_EVENTS: Record<string, true> = {
 	agent_start: true,
 	agent_end: true,
@@ -92,23 +92,23 @@ const COLLAB_BUS_CHANNELS = [
 ] as const satisfies readonly BusChannel[];
 
 const CONNECT_TIMEOUT_MS = 15_000;
-/** Max bytes served per fetch-transcript reply (guest re-requests from `newSize`). */
+/** Max bytes served per fetch-transcript reply (peer re-requests from `newSize`). */
 export const TRANSCRIPT_READ_CAP = 4 * 1024 * 1024;
 const TRANSCRIPT_ENTRY_TOO_LARGE_ERROR = `transcript entry exceeds transcript fetch cap (${TRANSCRIPT_READ_CAP} bytes)`;
 /**
  * Soft byte cap per `snapshot-chunk` frame. The first MB of a snapshot takes
  * ~3s through the default relay, so a 512 KB chunk lands well under the
- * guest's 30 s per-chunk progress timeout; oversized single entries still
+ * peer's 30 s per-chunk progress timeout; oversized single entries still
  * ship in a chunk of their own.
  */
 const SNAPSHOT_CHUNK_BYTES = 512 * 1024;
 /**
- * Outcome of {@link CollabHost.requestGuestUi}. `answered` carries the guest's
- * response (an `undefined` value is a genuine guest cancel); `unavailable`
+ * Outcome of {@link CollabHost.requestPeerUi}. `answered` carries the peer's
+ * response (an `undefined` value is a genuine peer cancel); `unavailable`
  * means the collab channel went away (teardown, relay drop) or the request was
- * aborted before any guest answered — callers MUST NOT treat it as a cancel.
+ * aborted before any peer answered — callers MUST NOT treat it as a cancel.
  */
-export type CollabGuestUiResult = { kind: "answered"; value: CollabUiResponseValue } | { kind: "unavailable" };
+export type CollabPeerUiResult = { kind: "answered"; value: CollabUiResponseValue } | { kind: "unavailable" };
 
 /** Extension → MIME for fs.read (fallback application/octet-stream). */
 const FILE_MIME: Record<string, string> = {
@@ -160,7 +160,7 @@ export interface CollabWorkspaceContext {
 	 * The lane's identities, for a client that has no `bot.list`.
 	 *
 	 * A phone never speaks the daemon RPC; it speaks this one, so without these
-	 * a guest could see bot sessions in the directory and still be unable to
+	 * a peer could see bot sessions in the directory and still be unable to
 	 * create a bot, open a private chat, or start a room — the three things the
 	 * reference's phone app does. Read-only shapes are the same rows the daemon
 	 * serves, so nothing new has to be invented here.
@@ -216,7 +216,7 @@ export class CollabHost {
 	#workspaceUnsubscribe?: () => void;
 	#peers = new Map<number, { name: string; canWrite: boolean }>();
 	#uiReqSeq = 0;
-	#pendingUi = new Map<number, { request: CollabUiRequest; settle(result: CollabGuestUiResult): void }>();
+	#pendingUi = new Map<number, { request: CollabUiRequest; settle(result: CollabPeerUiResult): void }>();
 	#lastStateJson = "";
 	#stateDebounce: Timer | null = null;
 	#streamingInterval: Timer | null = null;
@@ -266,18 +266,18 @@ export class CollabHost {
 	get participants(): CollabParticipant[] {
 		const list: CollabParticipant[] = [{ name: collabDisplayName(this.#ctx), role: "host" }];
 		for (const peer of this.#peers.values()) {
-			list.push({ name: peer.name, role: "guest", readOnly: peer.canWrite ? undefined : true });
+			list.push({ name: peer.name, role: "peer", readOnly: peer.canWrite ? undefined : true });
 		}
 		return list;
 	}
 
-	requestGuestUi(request: CollabUiRequestDraft, signal?: AbortSignal): Promise<CollabGuestUiResult> | null {
+	requestPeerUi(request: CollabUiRequestDraft, signal?: AbortSignal): Promise<CollabPeerUiResult> | null {
 		if (!this.#socket || !this.#hasWritablePeers()) return null;
 		const reqId = ++this.#uiReqSeq;
 		const fullRequest: CollabUiRequest = { ...request, reqId };
-		const { promise, resolve } = Promise.withResolvers<CollabGuestUiResult>();
+		const { promise, resolve } = Promise.withResolvers<CollabPeerUiResult>();
 		let settled = false;
-		const settle = (result: CollabGuestUiResult): void => {
+		const settle = (result: CollabPeerUiResult): void => {
 			if (settled) return;
 			settled = true;
 			signal?.removeEventListener("abort", onAbort);
@@ -385,7 +385,7 @@ export class CollabHost {
 		this.#ctx.sessionManager.onEntryAppended = entry => {
 			if (isWireSessionEntry(entry)) this.#broadcast({ t: "entry", entry: shrinkForReplication(entry) });
 			// Model/thinking/title changes land as entries while idle; refresh
-			// guest state promptly (debounce + JSON diff dedupe).
+			// peer state promptly (debounce + JSON diff dedupe).
 			this.#scheduleStateBroadcast();
 		};
 		if (this.#mode === "workspace") {
@@ -445,7 +445,7 @@ export class CollabHost {
 			this.#ctx.session.emitNotice("warning", "Collab ended: session switched", "collab");
 			return;
 		}
-		// Directed per-peer fan-out: sealed and plaintext guests need different
+		// Directed per-peer fan-out: sealed and plaintext peers need different
 		// encodings, and the relay can only broadcast one byte stream.
 		for (const peerId of this.#peers.keys()) this.#socket.send(frame, peerId);
 	}
@@ -487,8 +487,8 @@ export class CollabHost {
 		}
 	}
 
-	/** Record a guest's plaintext mode before its first frame arrives (the relay
-	 *  sends peer-joined ahead of any guest traffic). Guests are only admitted
+	/** Record a peer's plaintext mode before its first frame arrives (the relay
+	 *  sends peer-joined ahead of any peer traffic). Peers are only admitted
 	 *  to {@link #peers} once they say hello. */
 	#handlePeerJoined(peerId: number, plaintext: boolean): void {
 		this.#socket?.setPeerMode(peerId, plaintext);
@@ -510,16 +510,16 @@ export class CollabHost {
 	#handleHello(name: string, proto: number, writeToken: string | undefined, fromPeer: number): void {
 		if (proto !== COLLAB_PROTO) {
 			this.#socket?.send(
-				{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, guest sent v${proto}` },
+				{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, peer sent v${proto}` },
 				fromPeer,
 			);
 			return;
 		}
-		const cleanName = name.trim().slice(0, 64) || `guest-${fromPeer}`;
+		const cleanName = name.trim().slice(0, 64) || `peer-${fromPeer}`;
 		const canWrite = this.#verifyWriteToken(writeToken);
 		this.#peers.set(fromPeer, { name: cleanName, canWrite });
 
-		// Workspace mode: the guest lands on the session directory instead of
+		// Workspace mode: the peer lands on the session directory instead of
 		// a live transcript; it picks a session with `workspace-select`.
 		if (this.#mode === "workspace") {
 			void this.#broadcastWorkspace();
@@ -543,10 +543,10 @@ export class CollabHost {
 	}
 
 	/**
-	 * Send a guest the current focus session's welcome + snapshot chunks.
+	 * Send a peer the current focus session's welcome + snapshot chunks.
 	 * Snapshot and send synchronously: no awaits between snapshot, welcome,
 	 * and chunk sends, so subsequent broadcast frames (entry/event/state/bus)
-	 * queue behind the snapshot on the same socket and the guest can't
+	 * queue behind the snapshot on the same socket and the peer can't
 	 * observe a gap between the snapshot fragment and live traffic.
 	 */
 	#sendWelcome(fromPeer: number, canWrite: boolean): void {
@@ -601,8 +601,8 @@ export class CollabHost {
 	}
 
 	/**
-	 * Guest picks a session to stream live (or null to return to the
-	 * directory). The focus is global — every guest watches the same session.
+	 * Peer picks a session to stream live (or null to return to the
+	 * directory). The focus is global — every peer watches the same session.
 	 */
 	async #handleWorkspaceSelect(sessionId: string | null, fromPeer: number): Promise<void> {
 		const provider = this.#ctx.workspace;
@@ -626,7 +626,7 @@ export class CollabHost {
 			ok = await this.#switchFocus(sessionId);
 		} catch (err) {
 			// Providers may throw a user-facing reason (e.g. an empty session
-			// has no transcript to stream) — surface it to the guest.
+			// has no transcript to stream) — surface it to the peer.
 			failReason = err instanceof Error ? err.message : String(err);
 		}
 		if (!ok) {
@@ -634,7 +634,7 @@ export class CollabHost {
 			return;
 		}
 		// The host's own notice names the session the way its owner does. A raw id
-		// told the desktop user nothing, and the guest saw it as a toast: a UUID in
+		// told the desktop user nothing, and the peer saw it as a toast: a UUID in
 		// the middle of the screen is noise, not status.
 		const switchedName = this.#ctx.sessionManager.getSessionName()?.trim();
 		this.#ctx.session.emitNotice(
@@ -642,7 +642,7 @@ export class CollabHost {
 			switchedName ? `Collab focus switched to "${switchedName}"` : "Collab focus switched to another session",
 			"collab",
 		);
-		// Re-welcome every guest onto the focused session's transcript.
+		// Re-welcome every peer onto the focused session's transcript.
 		for (const [peerId, peer] of this.#peers) {
 			this.#sendWelcome(peerId, peer.canWrite);
 		}
@@ -682,9 +682,9 @@ export class CollabHost {
 	 * {@link shrinkForReplication} so a single oversized tool-result entry
 	 * cannot ship as an oversized chunk that trips the relay's per-frame
 	 * `maxPayloadLength` (issue #3739). Every batch carries at least one
-	 * entry, and the last batch is tagged `final: true` so the guest can
+	 * entry, and the last batch is tagged `final: true` so the peer can
 	 * finalize the replica. An empty snapshot still emits one `final` chunk
-	 * so the guest never blocks on a missing terminator.
+	 * so the peer never blocks on a missing terminator.
 	 */
 	#sendSnapshotChunks(entries: (StoredSessionEntry & WireSessionEntry)[], fromPeer: number): void {
 		const socket = this.#socket;
@@ -749,7 +749,7 @@ export class CollabHost {
 		this.#pendingApprovals = next;
 	}
 
-	/** Guest session-config: currently the thinking ladder only. The level is
+	/** Peer session-config: currently the thinking ladder only. The level is
 	 *  sanitized through the same parser the CLI flag uses, applied to the
 	 *  live session, and the change reaches every peer through the debounced
 	 *  `state` broadcast (thinkingLevel is part of SessionState). */
@@ -791,7 +791,7 @@ export class CollabHost {
 				{ streamingBehavior: "steer", queueChipText: text },
 			)
 			.catch(err => {
-				logger.warn("collab guest prompt failed", { error: String(err) });
+				logger.warn("collab peer prompt failed", { error: String(err) });
 				this.#socket?.send({ t: "error", message: `prompt failed: ${String(err)}` }, fromPeer);
 			});
 	}
@@ -806,7 +806,7 @@ export class CollabHost {
 		void this.#ctx.session
 			.abort({ reason: USER_INTERRUPT_LABEL })
 			.then(() => this.#ctx.session.emitNotice("info", `${name} interrupted`, "collab"))
-			.catch(err => logger.warn("collab guest abort failed", { error: String(err) }));
+			.catch(err => logger.warn("collab peer abort failed", { error: String(err) }));
 	}
 
 	#handlePeerLeft(peer: number): void {
@@ -819,7 +819,7 @@ export class CollabHost {
 
 	#buildState(): CollabSessionState {
 		const session = this.#ctx.session;
-		// Context numbers come from the status line's memoized breakdown so guests
+		// Context numbers come from the status line's memoized breakdown so peers
 		// render exactly the same anchored, provider-real count the host's own
 		// status line shows.
 		const breakdown = this.#ctx.statusLine.getCachedContextBreakdown();
@@ -857,7 +857,7 @@ export class CollabHost {
 			AgentRegistry.global()
 				.list()
 				// Advisor transcripts are local observability only; never mirror them to
-				// guests (the wire AgentSnapshot kind has no `advisor`, and guests must not
+				// peers (the wire AgentSnapshot kind has no `advisor`, and peers must not
 				// be able to chat/kill/revive them).
 				.filter((ref): ref is AgentRef & { kind: "main" | "sub" } => ref.kind !== "advisor")
 				.map(ref => ({
@@ -1004,7 +1004,7 @@ export class CollabHost {
 	};
 
 	/**
-	 * Guest RPC dispatch: board / cron / workspace / fs capabilities served
+	 * Peer RPC dispatch: board / cron / workspace / fs capabilities served
 	 * from the host session's own stores and cwd. Mutating methods are gated
 	 * on the peer's write token; every request gets a directed `rpc-result`
 	 * carrying the same `reqId` (mirrors the fetch-transcript reply path).
@@ -1032,7 +1032,7 @@ export class CollabHost {
 		switch (method) {
 			// Liveness probe. The collab wire has no heartbeat frame, and a phone
 			// whose TCP went silent (Wi-Fi handoff, Doze, NAT expiry) never sees
-			// a close event — the guest pings and treats any reply as proof that
+			// a close event — the peer pings and treats any reply as proof that
 			// both directions still work. Mirrors the daemon's `system.ping`
 			// (same `pong` answer, same reason), and is deliberately the cheapest
 			// method here: no disk, no session state, no peer bookkeeping.
@@ -1046,7 +1046,7 @@ export class CollabHost {
 				if (!check.ok) throw new Error(`board.save: ${check.error}`);
 				const list = (boards as BoardRecord[] | undefined) ?? [];
 				// Builtin examples are protected: a full-list overwrite from any
-				// guest must not drop them (mirrors the daemon's board.save).
+				// peer must not drop them (mirrors the daemon's board.save).
 				const currentBuiltin = readBoards().filter(b => b.builtin === true && !list.some(x => x.id === b.id));
 				writeBoards(currentBuiltin.length > 0 ? [...list, ...currentBuiltin] : list);
 				return { ok: true };
@@ -1096,7 +1096,7 @@ export class CollabHost {
 				return await this.#workspaceTree(cwd, { maxDepth, perDirLimit });
 			}
 			// `fs.readBytes` is the binary preview read — the same name and shape
-			// the daemon serves. `fs.read` keeps answering bytes here for guests
+			// the daemon serves. `fs.read` keeps answering bytes here for peers
 			// shipped before that name existed; the daemon's `fs.read` is UTF-8
 			// text, so no client may treat the two transports as one contract.
 			case "fs.read":
@@ -1153,7 +1153,7 @@ export class CollabHost {
 			}
 			// The lane's identities. A phone has no daemon RPC, so these are its
 			// only way to list, open and start bots and rooms; without them the
-			// directory showed bot sessions that the guest could not act on.
+			// directory showed bot sessions that the peer could not act on.
 			case "bot.list": {
 				if (!this.#ctx.workspace?.listBots) throw new Error("bot.list: workspace mode required");
 				return this.#ctx.workspace.listBots();
@@ -1175,7 +1175,7 @@ export class CollabHost {
 				return { sessionId: await this.#ctx.workspace.openGroupChat(groupId) };
 			}
 			// Creating an identity, from a phone. The reference's app can make a
-			// bot; without this route a guest could only work with bots that were
+			// bot; without this route a peer could only work with bots that were
 			// made on the desktop first.
 			case "bot.upsert": {
 				if (!this.#ctx.workspace?.upsertBot) throw new Error("bot.upsert: workspace mode required");
@@ -1186,7 +1186,7 @@ export class CollabHost {
 				return { id: await this.#ctx.workspace.upsertGroup(p) };
 			}
 			// Removing an identity. The daemon refuses what it must (a running
-			// turn, a missing id); this only forwards, so a guest and the desktop
+			// turn, a missing id); this only forwards, so a peer and the desktop
 			// cannot disagree about what is allowed to go.
 			case "bot.delete": {
 				if (!this.#ctx.workspace?.deleteBot) throw new Error("bot.delete: workspace mode required");
@@ -1261,7 +1261,7 @@ export class CollabHost {
 				return { ok: true };
 			}
 			// Queue RPCs always target the host's currently focused session. A
-			// guest-provided sessionId is deliberately ignored.
+			// peer-provided sessionId is deliberately ignored.
 			case "session.queued":
 				return {
 					count: this.#ctx.session.queuedMessageCount,
@@ -1319,7 +1319,7 @@ export class CollabHost {
 	}
 
 	/**
-	 * Structured workspace tree for the guest file pane. Same shape as the
+	 * Structured workspace tree for the peer file pane. Same shape as the
 	 * daemon's workspaceTree: paths relative to the root, `/`-separated,
 	 * per-directory caps keep the newest + oldest entries when over limit.
 	 */

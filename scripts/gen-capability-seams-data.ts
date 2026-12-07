@@ -219,7 +219,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		kind: "seat",
 		domain: "Cordis 内置浏览器 UI",
 		anchor: [{ pkg: "musepi-browser-ui", path: "index.ts" }, "（`panel.tab.browser` / `browser.host`）"],
-		declaration: ["同文件头部；页面与常驻 guest 宿主分离，store 经 `MusePiManagedBrowserHost` 共享"],
+		declaration: ["同文件头部；页面与常驻 peer 宿主分离，store 经 `MusePiManagedBrowserHost` 共享"],
 	},
 	{
 		kind: "seat",

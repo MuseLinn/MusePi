@@ -58,7 +58,7 @@ lang: zh-CN
 - **工作区页头**：任务中心、看板、问题与能力中心统一用 `WorkspacePageHeader`：一个前置返回、`h1`、可选描述/元信息/动作、可选 tab 行。页面不重写标题几何，也不在尾部再加第二个返回。
 - **空态**：欢迎页是 HeroComposer（品牌、问候、提示 + 输入）；输入即建会话。设置 → 通用可替换问候语；空白输入恢复时间问候。品牌、工作区、模式、建议席位都有内置回退，插件接管一个席位时替换而不是复制该控件。欢迎页与会话 composer 共用指针跟随光晕，纯装饰，减少动效时消失。
 - **消息流**：用户消息右对齐圆角气泡；助手消息整宽无气泡。桌面 transcript 传空角色 gutter，让行占满宽度；侧边会话与带发送者徽章的行仍保留 gutter。
-- **Composer 与文档面**：`conversation.input.left` 芯片与连接器共用输入框上方的状态行，队列芯片同一前对齐。可视 Markdown 用紧凑横向边距 + 36px 工具栏。受管浏览器用真实 URL 判断可见性，等 renderer 就绪再建 guest，关闭以 target detach 完成。HTML 预览相对资源按当前文件解析，但不削弱 sandbox。
+- **Composer 与文档面**：`conversation.input.left` 芯片与连接器共用输入框上方的状态行，队列芯片同一前对齐。可视 Markdown 用紧凑横向边距 + 36px 工具栏。受管浏览器用真实 URL 判断可见性，等 renderer 就绪再建 peer，关闭以 target detach 完成。HTML 预览相对资源按当前文件解析，但不削弱 sandbox。
 - **特性表面**：连接管理、插件市场、插件/扩展控制中心、问题/PR、任务日历、会话地图与轨迹的现行契约分别在 `docs/gui/implementation.md`、`docs/gui/settings.md` 与各自组件测试中；本文只固定它们必须遵守的共享布局、材质与交互规则。
 
 ## 设计 token 与主题
@@ -153,7 +153,7 @@ lang: zh-CN
 
 ## 文案与音效
 
-- **i18n**:文案 key 即英文回退,zh 翻译按域拆在 `guest-client/src/i18n/zh-CN/<domain>.ts`(en 侧 `en-US/` 编译级 parity,详见 §i18n 契约与 `docs/i18n.md`);`t()` 调用点渲染(模块级 const 不随语言切换)。数字/时间格式化显式传 locale,禁依赖浏览器默认。
+- **i18n**:文案 key 即英文回退,zh 翻译按域拆在 `peer-client/src/i18n/zh-CN/<domain>.ts`(en 侧 `en-US/` 编译级 parity,详见 §i18n 契约与 `docs/i18n.md`);`t()` 调用点渲染(模块级 const 不随语言切换)。数字/时间格式化显式传 locale,禁依赖浏览器默认。
 - **音效(2026-08-07 活动化改造)**:cuelume(Web Audio 合成,14 个 recipe);统一经 `apps/desktop/src/lib/sfx.ts`:
   - **活动分类配置**(opencode per-category sounds parity):10 个活动(`SFX_EVENTS`)——发送消息/首次消息/消息完成(agent_end,stopReason 非 aborted/error 才响)/审批请求/审批通过/审批拒绝/切换会话/停止回合/工具结果/错误;每类可换音色(`soundFor`/`setSoundFor`,持久化 `musepi-gui-sfx:<event>`,无效值回退 `DEFAULT_SFX`)。
   - **调用点用 `sfxFor(event)`**(app/Composer/HeroComposer/ApprovalCard/session-store),不再直接 `sfx(name)`(保留给一次性/预览);总开关 `musepi-gui-sound` gating 全部。
@@ -164,7 +164,7 @@ lang: zh-CN
 ## 动画与库选型
 
 - **原则:CSS 优先 + 自研 hook**。现有动效体系全部手写 CSS/JS(Reveal/HeightMorph/useCollapse、BorderBeam、DotMatrixMark、ThinkingOrbs、KITT 扫光、两阶段浮层、宠伴帧动画)——桌面 GUI 的动效需求是"精致克制的 UI 反馈",CSS transition/keyframes 足够且零运行时开销、天然尊重 `prefers-reduced-motion`(`gui-motion-off` 偏好)。
-- **已用第三方**:`cuelume`(音效)、`lucide-react`/`lucide`(图标)、`morphicons`(Composer 发送/停止图标 morph)、`beautiful-mermaid`(guest-client Mermaid 渲染)、`@xterm/xterm`(终端)、`EmbedPDF`(PDF)。**motion(原 Framer Motion)曾依赖但零引用——已移除**(2026-08-07)。
+- **已用第三方**:`cuelume`(音效)、`lucide-react`/`lucide`(图标)、`morphicons`(Composer 发送/停止图标 morph)、`beautiful-mermaid`(peer-client Mermaid 渲染)、`@xterm/xterm`(终端)、`EmbedPDF`(PDF)。**motion(原 Framer Motion)曾依赖但零引用——已移除**(2026-08-07)。
 - **GSAP 评估(不引入)**:GSAP 3(现完全免费,含全部插件)是命令式时间轴/ScrollTrigger/SplitText/MotionPath 的行业标准——但其强项场景(营销页滚动、文字逐字特效、复杂多步编排)不在桌面 GUI 核心路径;引入需建立新动画规范(时间轴/插值)且与现有 CSS 动效双轨并存。**保留为候选**:若后续做欢迎页品牌文字逐字动画(SplitText 类)、复杂转场编排,再评估。
 - **图标切换 = morphicons,禁自绘交叉(2026-08-14 教训)**:任何"图标 A → 图标 B"的过渡(主题/强调色全屏遮罩、按钮态切换、状态卡)一律用 **`morphicons`**(`morphicons/react` 的 `MorphIcon`,或纯 DOM 场景 `morphicons/element` 的 `<morph-icon>` + `set()`/`morphTo(target, "snappy")`)——**Procrustes 最优旋转 + 极坐标插值 + spring 物理的形状变形**。**禁止**用两个 SVG 叠放 + opacity/rotate 交叉淡入淡出伪装 morph(2026-08-14 主题遮罩曾误用,用户明确要求 morphicons 效果;Composer/Transcript/引导步骤已全部是 morphicons,遮罩必须同款)。
 - **store 变更通知必须在 swap 回调内 emit(2026-08-14 教训)**:`setThemePreference`/`setAccentPreference` 经 `withColorTransition` 延时(340ms)执行切换——**`emit()`/`emitAccent()` 必须放在 `withColorTransition(fn)` 的 `fn` 内部**(preference/accent 已更新后),不能放在调用之后:在外部同步 emit 会广播**旧值**,`useSyncExternalStore` 订阅者(设置页 segmented/色板按钮)读到旧 preference——按钮状态**滞后一次点击**(点了浅色、主题已切、按钮还在"跟随系统";下次点击显示的是上一次的选择)。
@@ -260,17 +260,17 @@ win32 磨砂玻璃、OTA 更新 UI、双语文档约定、画板对齐、截图�
 
 ## 轮渲染语义
 
-**架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 guest-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/guest-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
+**架构事实（先明确，避免重复建设）**：desktop-app 的消息渲染不是自有实现，而是直接复用 peer-client 的 React `Transcript` 组件（`ChatView.tsx` 以 `@musepi/peer-client` 包引入，daemon JSON-RPC 只负责供数）。因此 M1.1/M1.2 落在共享组件上的能力——**turn header、工作段折叠、tail/hook 行折叠豁免——desktop 天然全量继承**，无需移植编码。
 
 本章节只登记 desktop 侧的三处接线与等价物映射：
 
 1. **model prop 接线（已落地）**：`<Transcript model={snap.state.model ? provider/id : undefined}>`（`ChatView.tsx`），与 DetailsPanel 同一 compound key 约定；render-units 语义取 turn 内最后一个 model_change，轮内切换仍显示实际产出回复的模型。缺省（无 snap）时 header 不显示模型段。
-2. **审批等待反馈——等价物映射，不照搬**：guest-client 用 ApprovalCard 底部 accent 进度线；desktop 的 ApprovalCard 已有 pulse border beam（`BorderBeam`）+ 提示音，且 ChatView 有 "paused for you" wave 语义（审批 pin waiting）。设计裁决：**desktop 保持 beam/wave 现状**，进度线不跨面照搬——两个面各自已有"卡片承担进度反馈"的实现，语义同构即可，视觉允许面差。
-3. **loading 收敛**：desktop Composer 无 guest 式聊天 loading pill，工作态指示走 `snap.working` 既有链路；M1.2 的抑制矩阵（审批/ask/compact 期间抑制聊天 loading）在 desktop 无对应物可抑制，记为无需移植，仅保留语义对照。
+2. **审批等待反馈——等价物映射，不照搬**：peer-client 用 ApprovalCard 底部 accent 进度线；desktop 的 ApprovalCard 已有 pulse border beam（`BorderBeam`）+ 提示音，且 ChatView 有 "paused for you" wave 语义（审批 pin waiting）。设计裁决：**desktop 保持 beam/wave 现状**，进度线不跨面照搬——两个面各自已有"卡片承担进度反馈"的实现，语义同构即可，视觉允许面差。
+3. **loading 收敛**：desktop Composer 无 peer 式聊天 loading pill，工作态指示走 `snap.working` 既有链路；M1.2 的抑制矩阵（审批/ask/compact 期间抑制聊天 loading）在 desktop 无对应物可抑制，记为无需移植，仅保留语义对照。
 
-**M1.3 滚动锚定**：将落在共享 `Transcript` 组件内（现有 followKey/lockRef 机制上补 timelineScrollAnchor 语义），一处落地 guest + desktop 两面同时生效，不设 desktop 单独验收。
+**M1.3 滚动锚定**：将落在共享 `Transcript` 组件内（现有 followKey/lockRef 机制上补 timelineScrollAnchor 语义），一处落地 peer + desktop 两面同时生效，不设 desktop 单独验收。
 
-**液态玻璃统一（roadmap M1.10 前置说明）**：turn header/折叠段 CSS（`.tr-turn-head`/`.tr-seg` 系列）已在 guest-client transcript.css 内以液态玻璃 token（`--glass-*`）实现，desktop 随包继承同一套样式；M1.10 的全产品统一设计稿将以 guest-client tokens.css 暗色段 + desktop gui.css 液态玻璃段为双基准做映射，不动本章节组件语义。
+**液态玻璃统一（roadmap M1.10 前置说明）**：turn header/折叠段 CSS（`.tr-turn-head`/`.tr-seg` 系列）已在 peer-client transcript.css 内以液态玻璃 token（`--glass-*`）实现，desktop 随包继承同一套样式；M1.10 的全产品统一设计稿将以 peer-client tokens.css 暗色段 + desktop gui.css 液态玻璃段为双基准做映射，不动本章节组件语义。
 
 **验收**：desktop-app `tsgo --noEmit` + biome 全绿（已达成）；人工走查：折叠态/展开态/审批等待三视图（desktop 真机 daemon 会话）。
 
@@ -327,7 +327,7 @@ turn
 
 **层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator 预览、回到底部钮、lightbox：强底+缘+rim+泽+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
 
-**活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（guest）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
+**活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
 
 ### 动效语言
 
@@ -350,7 +350,7 @@ turn
 
 ### 批次计划（随里程碑推进）
 
-A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部按钮（L2 规格，已落地）。B（guest/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
+A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部按钮（L2 规格，已落地）。B（peer/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
 
 **验收**：映射表与层级表即本章（已合入）；逐面板收敛 biome+tsgo 全绿、无"表外" token、motion-off 无中间帧；Windows blur 缺席下与 macOS 并排截图对比可读性；动效抽查（无黑场、entrance 全走 `--spring-liquid`、时长落阶梯）。
 
@@ -420,7 +420,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
 - **内容**：可选标题、正文、独立换行的详情和可选 accent 动作按钮。L2 强玻璃底 + 完整上下缘 + sheen + glass-shadow，
   200ms 入场（`translateY(8px)` → 0）。
 - **替换与容量**：相同 `dedupeKey` 替换先前内容；未提供时使用正文作为 key。最多同时显示三条，优先移除临时通知，再移除持续显示的错误。来源恢复后可只关闭自己的通知。这些约束由 store 保证，而不是由视图各自处理。
-- **单一共享 store（2026-11-08）**：store 位于 `client-core`（`lib/action-toast.ts`），桌面模块只做 re-export，因此桌面角落与 guest 底部条带共用同一份列表、同一张 TTL 表和同一个容量。会话级 daemon 事件（`notice`、自动重试、自动压缩）经 `session-notice.ts` 映射进来，不再被丢弃。详见 `notifications.md`。
+- **单一共享 store（2026-11-08）**：store 位于 `client-core`（`lib/action-toast.ts`），桌面模块只做 re-export，因此桌面角落与 peer 底部条带共用同一份列表、同一张 TTL 表和同一个容量。会话级 daemon 事件（`notice`、自动重试、自动压缩）经 `session-notice.ts` 映射进来，不再被丢弃。详见 `notifications.md`。
 - **堆叠交互（2026-11-08）**：两条及以上仍是一列完整高度的卡片——任何一行都不会被裁成细条，因为裁掉同级的那一行等于隐藏了用户还没读到的消息。单张卡的高度上限是窗口三分之一，更长的正文在卡内滚动（见 `notifications.md` §4）。用户主动关闭、点动作或取消时，行继续挂载 180 ms 播退场；会自行关闭的通知在关闭钮外有一圈倒计时环，整个栈暂停时环也一并冻结；可选取消按钮先执行再关闭。减少动态效果时关闭过渡动画并隐藏倒计时环。
 - **每一次归档都给撤销**，包括「归档并立即跳走」的头部动作 —— 这是全应用最不可恢复的
   一条路径。之所以不需要确认对话框：归档本身是 localStorage 列表编辑
@@ -441,7 +441,7 @@ A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部�
   `renderPanelBody` 只挂载当前 tab 的 body，pane 内 `useState` 跨表面切换即死。清单（已审计，
   非推断）：
   - 终端 dock：首次打开即挂载、永不卸载（`ChatView`——折叠是高度归零，pty + 回滚在会话切换后存活）。
-  - 浏览器：`<webview>` guest 常驻 `ManagedBrowserHost`，面板只是槽位矩形，面板关闭不丢导航/会话。
+  - 浏览器：`<webview>` peer 常驻 `ManagedBrowserHost`，面板只是槽位矩形，面板关闭不丢导航/会话。
   - 设置页往返：chat 列 + 侧栏 `display:none` 常驻，回来状态全在（见 §1 settings-shell 条目）。
   - 编辑器未存文本：宿主 `lib/file-workspace.ts` 的 `filePreviewBuffers`（绝对路径键；保存/改回 saved 即删条目）
     在 files→他表面→files 导致文件插件卸载后仍保留草稿。Cordis 插件只消费这份存储，不建立第二个草稿所有者。
@@ -566,7 +566,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 - 非图片附件以参考行 `[Attachment] blob://<hash> (name)` 传输，因为模型就是靠它寻址。transcript 只在**渲染时**把这些行剥离（存储与提示词逐字节不变），改渲染成一排文件卡：扩展名徽标、文件名、`attachment.stat` 的大小、预览、复制引用。`[Attachment:名]`（只有名字、没有地址）不生成卡片，原样留在正文。
 - 预览按 8 MiB 分页走 `attachment.get`。首字节含 NUL 或 UTF-8 解码失败的内容判为二进制，不解码；宿主提供 `save` 时该状态变成另存动作。
-- 能力是可选的（`ToolRenderHost.attachment`：stat/read/save）。缺失时卡片照常渲染、预览动作不出现，guest 与 HTML 导出不会因此报错。
+- 能力是可选的（`ToolRenderHost.attachment`：stat/read/save）。缺失时卡片照常渲染、预览动作不出现，peer 与 HTML 导出不会因此报错。
 - 手机与浏览器访客的输入框用同一套 RPC 发附件：8 MiB 以内 `attachment.put`，更大走 `attachment.begin/chunk/commit`（3 MiB 分片）。远程客户端不能用 `attachment.putFile`——路径在设备上，不在 daemon 宿主机上。
 
 ## 浏览器 Agent 控制
@@ -624,7 +624,7 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 ## 远程主机管理
 
-Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换、重命名、删除和添加。宽屏使用液态玻璃对话框，手机使用底部玻璃 Sheet，最大高度为 `min(76dvh, 680px)`，内容在内部滚动；共享焦点、Escape 和 Android 返回键层栈保持一致。删除当前电脑或选择添加电脑会回到连接页。列表只显示电脑名称、连接地址和已知路径类型，不显示房间密钥或写入令牌。手机上的会话标题保持单行省略，顶栏以轻量玻璃动作组保留面板、电脑、子代理和退出；外观控件仍可在连接页调整。连接页是开放的远程工作区页面，不再是一整块技术表单卡：品牌与任务导向的大标题在前，随后是已保存电脑、扫描桌面二维码主按钮，以及折叠的配对码／链接次级入口。主题、强调色和语言控件放在同一行。点阵和 accent 洗光保留在内容后方，只使用装饰性对比度。桌面分享对话框命名为 `RemoteAccessDialog`，当前 RPC 使用 `remote-access.*`；旧 `collab.*` RPC 和旧链接继续兼容。
+Peer／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换、重命名、删除和添加。宽屏使用液态玻璃对话框，手机使用底部玻璃 Sheet，最大高度为 `min(76dvh, 680px)`，内容在内部滚动；共享焦点、Escape 和 Android 返回键层栈保持一致。删除当前电脑或选择添加电脑会回到连接页。列表只显示电脑名称、连接地址和已知路径类型，不显示房间密钥或写入令牌。手机上的会话标题保持单行省略，顶栏以轻量玻璃动作组保留面板、电脑、子代理和退出；外观控件仍可在连接页调整。连接页是开放的远程工作区页面，不再是一整块技术表单卡：品牌与任务导向的大标题在前，随后是已保存电脑、扫描桌面二维码主按钮，以及折叠的配对码／链接次级入口。主题、强调色和语言控件放在同一行。点阵和 accent 洗光保留在内容后方，只使用装饰性对比度。桌面分享对话框命名为 `RemoteAccessDialog`，当前 RPC 使用 `remote-access.*`；旧 `collab.*` RPC 和旧链接继续兼容。
 
 原生壳与远程浏览器共享三档宽度布局：compact 为宽度 `<600px`（也包括高度 `<480px` 且宽度 `<1024px` 的短横屏），medium 为 `600–839px`，wide 从 `840px` 开始。compact 使用两段式 Composer：收起时只保留附件、文字和语音／发送；聚焦、附件、模型 Sheet、语音活动或多行文本会展开完整模型、思考等级与编辑控制，textarea 始终挂载。Sheet 沿用桌面客户端的玻璃材质、圆角阶梯和弹簧动效。子代理栏在 `<840px` 时为覆盖层，只有 wide 才允许常驻；首个子代理出现时不得在 compact／medium 自动遮挡 transcript。远程桌面网页保留 Workspace 目录与宽屏多栏行为。
 
@@ -659,7 +659,7 @@ Guest／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换
 
 ### 色彩管线判定（chroma.js PoC，规范板「色彩管线 · chroma.js 评估」）
 
-- **chroma-js（guest-client）负责**：自定义强调色派生（`theme.ts deriveCustomAccent` —— OKLCH hover ±0.07 远离静止态、降 chroma 色域钳制、按对比度选前景）与 ColorPicker 未来的对比度门禁（chroma.contrast，WCAG）。冷路径：仅 accent 偏好变更时调用（约 19KB gzip，一次调用，非逐帧）。
+- **chroma-js（peer-client）负责**：自定义强调色派生（`theme.ts deriveCustomAccent` —— OKLCH hover ±0.07 远离静止态、降 chroma 色域钳制、按对比度选前景）与 ColorPicker 未来的对比度门禁（chroma.contrast，WCAG）。冷路径：仅 accent 偏好变更时调用（约 19KB gzip，一次调用，非逐帧）。
 - **CSS `color-mix(in oklab, …)` 负责**：全部逐帧运行时混色——原生零成本，已有 60+ 处。那里永远不要上 JS 库。
 - **tokens.css 手调 oklch 值负责**：静态真相（预设、表面、图表色）。不要用脚本生成它们——这些值本身就是设计决策。
 - **回归锁**：`packages/client-core/test/derive-custom-accent.test.ts` —— 8 组强调色 × 双主题 accent-fg ≥ 4.5:1；旧 sRGB 派生在品牌金上只有 2.2:1。

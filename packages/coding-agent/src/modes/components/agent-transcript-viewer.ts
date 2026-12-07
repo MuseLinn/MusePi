@@ -5,12 +5,12 @@
  * (`ui.showOverlay(..., { fullscreen: true })`), so it borrows the terminal's
  * alternate screen buffer (the vim/less idiom) and paints the whole screen — no
  * compositing into the live transcript's scrollback. It renders a parked
- * subagent / advisor / collab-guest transcript that has no live in-view session.
+ * subagent / advisor / collab-peer transcript that has no live in-view session.
  *
  * Local transcripts tail append-only growth: unchanged file identity plus stable
  * sentinels means only newly appended JSONL is parsed and rendered. Rewrites,
  * truncation, rotation, or sentinel drift fall back to a full rebuild so changed
- * historical entries cannot leave stale components behind. Collab guests use the
+ * historical entries cannot leave stale components behind. Collab peers use the
  * same append path over the host's byte-capped transcript reads.
  */
 import * as fs from "node:fs";
@@ -37,7 +37,7 @@ import { DynamicBorder } from "./dynamic-border";
 export interface AgentTranscriptViewerDeps {
 	agentId: string;
 	registry: AgentRegistry;
-	/** Collab guest: read transcript from the host instead of a local file. */
+	/** Collab peer: read transcript from the host instead of a local file. */
 	remote?: AgentHubRemote;
 	/** Progress/cost snapshot source for the stats line. */
 	observers?: SessionObserverRegistry;
@@ -70,7 +70,7 @@ const SENTINEL_BYTES = 4096;
  *  newlines collapsed, absolute paths shortened, truncated to `maxWidth`.
  *  `#remoteError` arrives as `String(err)` from the host — it can carry
  *  multi-line stacks and absolute host paths that would break the frame's
- *  1-row accounting and leak host filesystem layout to guests. */
+ *  1-row accounting and leak host filesystem layout to peers. */
 function sanitizeErrorLine(text: string, maxWidth: number): string {
 	const singleLine = replaceTabs(text)
 		.replace(/[\r\n]+/g, " ")

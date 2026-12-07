@@ -613,7 +613,7 @@ export function serializePanelTabs(state: PanelTabState): SerializedPanelTabsV2 
 const RETIRED_PANEL_SURFACES: ReadonlySet<string> = new Set(["widget", "jobs"]);
 
 function isRestorablePanelSurface(surface: string): boolean {
-	// The managed browser host restores its own guests and recreates their projections.
+	// The managed browser host restores its own peers and recreates their projections.
 	return surface !== "browser" && surface !== "settings.browser" && !RETIRED_PANEL_SURFACES.has(surface);
 }
 

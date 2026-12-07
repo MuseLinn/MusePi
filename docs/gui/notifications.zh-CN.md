@@ -13,7 +13,7 @@ lang: zh-CN
 
 [English](notifications.md) | 中文
 
-状态：现行契约。实现位于 `packages/client-core/src/lib/action-toast.ts`（store）、`apps/desktop/src/components/ActionToast.tsx`（桌面视图）与 `packages/client-core/src/components/shell/Toasts.tsx`（guest/mobile 视图）。
+状态：现行契约。实现位于 `packages/client-core/src/lib/action-toast.ts`（store）、`apps/desktop/src/components/ActionToast.tsx`（桌面视图）与 `packages/client-core/src/components/shell/Toasts.tsx`（peer/mobile 视图）。
 
 ## 1. 这个表面负责什么
 
@@ -78,7 +78,7 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 
 **桌面**：`.gui-toast-corner` 固定在右下角（20 px 内缩，z 910），同时承载 `UpdateToast` 与 `ActionToastStack`；OTA 卡在该列内有自己的层级。
 
-**guest/mobile**：`.sh-toasts` 是底部条（fixed，z 60，右对齐）。
+**peer/mobile**：`.sh-toasts` 是底部条（fixed，z 60，右对齐）。
 
 两个 shell 渲染同一张卡：
 
@@ -93,7 +93,7 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 | 标题 / 正文 | `--ui-font-size-sm`，600 / 400，行高 1.35 / 1.45 |
 | 关闭 | 裸 18 px 字形，没有徽标或副标签；会自行关闭的通知在它外面还有一圈倒计时环 |
 
-**高度上限**：单张卡不超过窗口三分之一——桌面为 `calc((100dvh - 40px - 16px) / 3)`（右下角 20 px 内缩加两处 8 px 间隔），guest/mobile 则按安全区内的可用条带同样三等分。更长的正文在卡内滚动（`overflow-y: auto`、`overscroll-behavior: contain`），不裁剪、不限制行数，关闭按钮始终可见。
+**高度上限**：单张卡不超过窗口三分之一——桌面为 `calc((100dvh - 40px - 16px) / 3)`（右下角 20 px 内缩加两处 8 px 间隔），peer/mobile 则按安全区内的可用条带同样三等分。更长的正文在卡内滚动（`overflow-y: auto`、`overscroll-behavior: contain`），不裁剪、不限制行数，关闭按钮始终可见。
 
 栈行为：
 

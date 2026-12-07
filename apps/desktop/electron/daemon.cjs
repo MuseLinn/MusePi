@@ -124,9 +124,9 @@ function portOpen(port) {
  */
 /**
  * Desktop-shell state (dsh-desktop compat): the Electron shell serves the
- * runtime-rendered guest-client ONLY when the desktop-shell extension is
+ * runtime-rendered peer-client ONLY when the desktop-shell extension is
  * explicitly enabled (settings shell.enabled === true). Default OFF — the
- * compat path loads guest-client, which is the collab client ("musepi 协作"
+ * compat path loads peer-client, which is the collab client ("musepi 协作"
  * connect screen), not the full working GUI; users who want the shell
  * wrapper enable it in the extension center. When off, spawn the daemon
  * WITHOUT --web-port so it never binds a random web port / writes
@@ -283,7 +283,7 @@ async function startInternal(port, env = {}, options = {}) {
 		// satisfy the wait (the spawned process writes its own --port).
 		if (bound === port && (await portOpen(bound))) {
 			console.error(`[daemon] bound on :${bound} in ${Date.now() - spawnT0}ms`);
-			// Shell-disabled: the daemon does not serve guest-client, so a
+			// Shell-disabled: the daemon does not serve peer-client, so a
 			// stale web.port from an earlier shell-enabled daemon must not
 			// send the GUI to the collab-client renderer next launch.
 			if (!shellEnabled()) {

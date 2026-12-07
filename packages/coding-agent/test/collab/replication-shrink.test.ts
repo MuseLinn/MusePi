@@ -4,7 +4,7 @@
  * WebSocket. Before the fix, `CollabHost.#sendSnapshotChunks` shipped any
  * single oversized entry as its own oversized chunk; the relay closed the
  * host with `1006 Received too big message`, `CollabSocket` reconnected on
- * the non-fatal code, the next guest hello triggered the same oversized
+ * the non-fatal code, the next peer hello triggered the same oversized
  * send, and the loop never broke ("/collab disconnects when session is too
  * large").
  *
@@ -15,7 +15,7 @@
  *
  *   1. The host's connection survives — no `Connection ended` close, no
  *      "reconnecting…" status loop.
- *   2. The guest receives a final `snapshot-chunk` train carrying the
+ *   2. The peer receives a final `snapshot-chunk` train carrying the
  *      oversized entry with its content head-truncated and the elision
  *      marker present.
  */
@@ -35,7 +35,7 @@ import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types
 import type { SessionEntry } from "@musepi/pi-coding-agent/session/session-entries";
 
 interface RelayData {
-	role: "host" | "guest";
+	role: "host" | "peer";
 	peerId: number;
 }
 
@@ -53,12 +53,12 @@ interface TestRelay {
  */
 function startTestRelay(maxPayloadLength: number): TestRelay {
 	let host: RelaySocket | null = null;
-	const guests = new Map<number, RelaySocket>();
+	const peers = new Map<number, RelaySocket>();
 	let nextPeerId = 1;
 	const server = Bun.serve({
 		port: 0,
 		fetch(req, srv): Response | undefined {
-			const role = new URL(req.url).searchParams.get("role") === "host" ? "host" : "guest";
+			const role = new URL(req.url).searchParams.get("role") === "host" ? "host" : "peer";
 			const data: RelayData = { role, peerId: 0 };
 			if (srv.upgrade(req, { data })) return undefined;
 			return new Response("upgrade failed", { status: 400 });
@@ -71,7 +71,7 @@ function startTestRelay(maxPayloadLength: number): TestRelay {
 					return;
 				}
 				ws.data.peerId = nextPeerId++;
-				guests.set(ws.data.peerId, ws);
+				peers.set(ws.data.peerId, ws);
 				host?.send(JSON.stringify({ t: "peer-joined", peer: ws.data.peerId }));
 			},
 			message(ws: RelaySocket, message: string | Buffer): void {
@@ -81,9 +81,9 @@ function startTestRelay(maxPayloadLength: number): TestRelay {
 					const envelope = unpackEnvelope(bytes);
 					if (!envelope) return;
 					if (envelope.peerId === 0) {
-						for (const guest of guests.values()) guest.send(bytes);
+						for (const peer of peers.values()) peer.send(bytes);
 					} else {
-						guests.get(envelope.peerId)?.send(bytes);
+						peers.get(envelope.peerId)?.send(bytes);
 					}
 					return;
 				}
@@ -91,8 +91,8 @@ function startTestRelay(maxPayloadLength: number): TestRelay {
 				host?.send(bytes);
 			},
 			close(ws: RelaySocket): void {
-				if (ws.data.role === "guest") {
-					guests.delete(ws.data.peerId);
+				if (ws.data.role === "peer") {
+					peers.delete(ws.data.peerId);
 					host?.send(JSON.stringify({ t: "peer-left", peer: ws.data.peerId }));
 				}
 			},
@@ -215,42 +215,42 @@ describe("collab replication shrinking (#3739)", () => {
 		const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
 		const key = await importRoomKey(parsed.key);
 
-		const guest = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
-		cleanups.push(() => guest.close());
+		const peer = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
+		cleanups.push(() => peer.close());
 
 		const frames: CollabFrame[] = [];
 		const closes: { reason: string; willReconnect: boolean }[] = [];
 		const trainDone = Promise.withResolvers<void>();
-		guest.onFrame = frame => {
+		peer.onFrame = frame => {
 			frames.push(frame);
 			if (frame.t === "snapshot-chunk" && frame.final) trainDone.resolve();
 		};
-		guest.onOpen = () => guest.send({ t: "hello", proto: COLLAB_PROTO, name: "test", writeToken });
-		const guestClosed = Promise.withResolvers<void>();
-		guest.onClose = (reason, willReconnect) => {
+		peer.onOpen = () => peer.send({ t: "hello", proto: COLLAB_PROTO, name: "test", writeToken });
+		const peerClosed = Promise.withResolvers<void>();
+		peer.onClose = (reason, willReconnect) => {
 			closes.push({ reason, willReconnect });
-			guestClosed.resolve();
+			peerClosed.resolve();
 		};
-		guest.connect();
+		peer.connect();
 
 		// Pre-fix, the host's oversized chunk killed its WebSocket; the relay
-		// then fanned `room closed` (4001) to the guest. Race the train against
+		// then fanned `room closed` (4001) to the peer. Race the train against
 		// that close so the test fails fast with a clear cause instead of
 		// stalling out the bun:test per-test timeout. Both paths are real
 		// signals — no wall-clock sleeps.
 		await Promise.race([
 			trainDone.promise,
-			guestClosed.promise.then(() => {
+			peerClosed.promise.then(() => {
 				throw new Error(`snapshot train aborted by relay close: ${JSON.stringify(closes)}`);
 			}),
 		]);
 
 		// Host stayed up: no relay-side close fanned the room shutdown to the
-		// guest, and no "reconnecting…" status fired.
+		// peer, and no "reconnecting…" status fired.
 		expect(closes).toEqual([]);
 		expect(harness.statusMessages.some(msg => msg.includes("reconnecting"))).toBe(false);
 
-		// Guest received the welcome plus a chunk train carrying both entries.
+		// Peer received the welcome plus a chunk train carrying both entries.
 		const welcome = frames.find(f => f.t === "welcome");
 		expect(welcome).toBeDefined();
 		if (welcome?.t !== "welcome") throw new Error("expected welcome frame");
@@ -267,7 +267,7 @@ describe("collab replication shrinking (#3739)", () => {
 		const shrunkContent = bigMessage.content;
 		if (typeof shrunkContent !== "string") throw new Error("expected string content after shrink");
 		// Original was 5 MB; the head-truncation marker carries the exact
-		// number of dropped chars so the guest can show "this was bigger".
+		// number of dropped chars so the peer can show "this was bigger".
 		expect(shrunkContent.length).toBeLessThan(snapshot.bigPayloadLength / 10);
 		expect(shrunkContent).toContain("chars elided for collab session");
 	});
@@ -315,7 +315,7 @@ describe("shrinkForReplication (#3740 review)", () => {
 	it("preserves the wire discriminator on a fully-shrunk payload", () => {
 		// Even the worst-case final pass keeps the discriminator key/value
 		// pairs intact (only string leaves and array tails are touched), so
-		// guests still see the entry/event as the correct kind.
+		// peers still see the entry/event as the correct kind.
 		const evt = {
 			type: "tool_execution_end",
 			toolCallId: "call-1",

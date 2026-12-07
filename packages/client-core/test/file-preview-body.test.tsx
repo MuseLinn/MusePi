@@ -58,14 +58,14 @@ describe("FilePreviewBody (one renderer per preview kind)", () => {
 		);
 		expect(html).toContain("<pre");
 		expect(html).toContain("# hi");
-		expect(html).toContain(t("guest.previewTruncated"));
+		expect(html).toContain(t("peer.previewTruncated"));
 	});
 
 	it("translates a vanished file into copy instead of a raw ENOENT", () => {
 		const html = renderToStaticMarkup(
 			<FilePreviewBody preview={{ kind: "error", message: "ENOENT: no such file mock/README.md" }} />,
 		);
-		expect(html).toContain(t("guest.fileUnavailable"));
+		expect(html).toContain(t("peer.fileUnavailable"));
 		expect(html).not.toContain("ENOENT");
 	});
 

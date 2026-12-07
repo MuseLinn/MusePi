@@ -375,7 +375,7 @@ describe("work timer (已工作 X 秒, per-round)", () => {
 });
 
 describe("Transcript message Markdown", () => {
-	it("renders host strings and guest text blocks as Markdown", () => {
+	it("renders host strings and peer text blocks as Markdown", () => {
 		const entries: SessionEntry[] = [
 			{
 				type: "message",
@@ -390,12 +390,12 @@ describe("Transcript message Markdown", () => {
 			},
 			{
 				type: "custom_message",
-				id: "guest-markdown",
+				id: "peer-markdown",
 				parentId: "host-markdown",
 				timestamp: "2026-07-15T00:00:01Z",
 				customType: "collab-prompt",
-				content: [{ type: "text", text: "Guest uses **Markdown**" }],
-				details: { from: "guest" },
+				content: [{ type: "text", text: "Peer uses **Markdown**" }],
+				details: { from: "peer" },
 				display: true,
 			},
 		];

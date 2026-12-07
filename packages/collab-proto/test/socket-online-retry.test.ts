@@ -1,5 +1,5 @@
 /**
- * Contract: a guest that loses its radio retries as soon as the platform says
+ * Contract: a peer that loses its radio retries as soon as the platform says
  * the network is back.
  *
  * Backoff is there to spare a host that is down, not to punish a phone whose
@@ -7,7 +7,7 @@
  *
  * Scope, stated plainly: this pins the retry behaviour, not a reproduced
  * defect. Toggling an emulator radio does not reach the WebView (`online` and
- * `offline` never fire), and a real share stop ends the guest terminally, so
+ * `offline` never fire), and a real share stop ends the peer terminally, so
  * the long-wait path was never observed end to end here.
  *
  * The socket constructs `WebSocket` and reads an injected `key`, so the test
@@ -60,12 +60,12 @@ function fireOnline(): void {
 	for (const handler of listeners.get("online") ?? []) handler();
 }
 
-/** A guest in plaintext mode: no key handling, so the drop path is the only
+/** A peer in plaintext mode: no key handling, so the drop path is the only
  *  thing under test. */
 function makeSocket(): CollabSocket<unknown> {
 	return new CollabSocket<unknown>({
 		wsUrl: "ws://127.0.0.1:1/r/roomkey",
-		role: "guest",
+		role: "peer",
 		plaintext: true,
 	});
 }

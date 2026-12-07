@@ -5,7 +5,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { ActiveTool, GuestSnapshot, SessionClient } from "../src/lib/client";
+import type { ActiveTool, PeerSnapshot, SessionClient } from "../src/lib/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,13 +37,13 @@ function computerTool(toolCallId: string, data: string, action?: { kind: string;
 	};
 }
 
-function fakeClient(initial: Partial<GuestSnapshot> = {}) {
+function fakeClient(initial: Partial<PeerSnapshot> = {}) {
 	let snapshot = {
 		activeTools: new Map<string, ActiveTool>(),
 		focusedSessionId: null,
 		approvalRequest: null,
 		...initial,
-	} as unknown as GuestSnapshot;
+	} as unknown as PeerSnapshot;
 	const listeners = new Set<() => void>();
 	const client = {
 		getSnapshot: () => snapshot,
@@ -56,7 +56,7 @@ function fakeClient(initial: Partial<GuestSnapshot> = {}) {
 	} as unknown as SessionClient;
 	return {
 		client,
-		set(patch: Partial<GuestSnapshot>) {
+		set(patch: Partial<PeerSnapshot>) {
 			snapshot = { ...snapshot, ...patch };
 			for (const listener of listeners) listener();
 		},

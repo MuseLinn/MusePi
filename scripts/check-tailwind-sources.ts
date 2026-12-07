@@ -7,7 +7,7 @@
  * committed:
  *
  *   ./src/**\/*.{ts,tsx}     -> src/styles/src/**   one level too deep
- *   ../guest-client/src/**    -> that package was renamed to client-core
+ *   ../peer-client/src/**    -> that package was renamed to client-core
  *
  * Regenerating then produced a stylesheet with zero utilities. The build still
  * exited 0 and still emitted preflight and theme, so nothing objected; only the

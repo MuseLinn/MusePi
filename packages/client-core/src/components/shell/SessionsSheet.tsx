@@ -44,7 +44,7 @@ export function filterSessions(
 	);
 }
 
-/** One identity the guest can reach, whether or not it has a session yet. */
+/** One identity the peer can reach, whether or not it has a session yet. */
 export interface LaneIdentity {
 	id: string;
 	name: string;
@@ -141,7 +141,7 @@ export function SessionsSheet({
 	onCreateBot?(name: string): void;
 	/** Create a room from chosen members. A room needs at least two. */
 	onCreateGroup?(name: string, memberIds: readonly string[]): void;
-	/** Remove an identity. Absent when the host refuses guest deletion. */
+	/** Remove an identity. Absent when the host refuses peer deletion. */
 	onDeleteBot?(botId: string): void;
 	onDeleteGroup?(groupId: string): void;
 }): ReactNode {
@@ -516,7 +516,7 @@ export function SessionsSheet({
 						<p className="ss-lane-title">
 							<span>{t("agents.botsTitle")}</span>
 							{/* The reference's phone app can make a bot. Without this the
-							 *  guest could only work with bots made on the desktop. */}
+							 *  peer could only work with bots made on the desktop. */}
 							{onCreateBot ? (
 								<button
 									type="button"

@@ -1,8 +1,8 @@
 /**
- * Guest-side session replica for the collab web client.
+ * Peer-side session replica for the collab web client.
  *
  * Owns the relay socket, applies host frames in strict arrival order, and
- * exposes an immutable {@link GuestSnapshot} through a
+ * exposes an immutable {@link PeerSnapshot} through a
  * `useSyncExternalStore`-compatible subscribe/getSnapshot pair. The snapshot
  * object (and every replaced collection inside it) gets a new reference per
  * applied frame, so React change detection is reference equality all the way.
@@ -15,7 +15,7 @@ import {
 	type CollabUiRequest,
 	type CollabUiResponseValue,
 	entryStartMs,
-	type GuestFrame,
+	type PeerFrame,
 	type HostFrame,
 	type ImageContent,
 	roundDurationRecord,
@@ -48,12 +48,12 @@ export interface ActiveTool {
 /** A tool call awaiting the authoritative host's approve/deny decision. */
 export type ApprovalRequest = ToolApprovalRequest;
 
-/** The client surface the shell renders against — shared by the collab guest
- *  (GuestClient) and the daemon host (HostClient) transports. The host view
+/** The client surface the shell renders against — shared by the collab peer
+ *  (PeerClient) and the daemon host (HostClient) transports. The host view
  *  implements the workspace/UI-request members as inert stubs. */
 export interface SessionClient {
 	subscribe(listener: () => void): () => void;
-	getSnapshot(): GuestSnapshot;
+	getSnapshot(): PeerSnapshot;
 	sendPrompt(text: string, images?: ImageContent[]): Promise<void>;
 
 	/** Session-level config (thinking ladder) — sanitized host-side; the UI
@@ -73,13 +73,13 @@ export interface SessionClient {
 	 * Daemon **global** event stream (`events.subscribe` — extensions.changed,
 	 * stt.downloadProgress / Done / Error). Only the host transport carries
 	 * these: a collab link has no `stt.*` RPC and its `t:"event"` frames are
-	 * session-scoped, so the collab guest hands back an inert unsubscribe.
+	 * session-scoped, so the collab peer hands back an inert unsubscribe.
 	 * Payloads are untyped daemon bags — narrow with `isSttDownloadEvent`.
 	 */
 	onDaemonEvent(listener: (payload: Record<string, unknown>) => void): () => void;
 	/** Pending tool approval for the host to approve/deny (see
-	 *  {@link ApprovalRequest}); null when none. Writable collab guests receive
-	 *  the same queue as the daemon host; read-only guests never receive it. */
+	 *  {@link ApprovalRequest}); null when none. Writable collab peers receive
+	 *  the same queue as the daemon host; read-only peers never receive it. */
 	readonly approvalRequest: ApprovalRequest | null;
 	respondApproval(requestId: string, approve: boolean): void;
 	readonly plaintext: boolean;
@@ -87,7 +87,7 @@ export interface SessionClient {
 	readonly focusedSessionId: string | null;
 }
 
-export interface GuestSnapshot {
+export interface PeerSnapshot {
 	phase: ConnectionPhase;
 	endedReason: string | null;
 	header: SessionHeader | null;
@@ -111,25 +111,25 @@ export interface GuestSnapshot {
 	/** Frozen per-round totals (final assistant msg ts → ms) — each completed
 	 *  round's "已工作 X 秒" stays under its final message. */
 	roundDurations: ReadonlyMap<number, number>;
-	/** True when this guest joined through a read-only (view) link. */
+	/** True when this peer joined through a read-only (view) link. */
 	readOnly: boolean;
 	/** Multi-session workspace directory (workspace-mode shares). */
 	workspace: readonly WorkspaceSessionInfo[] | null;
 	/** Session currently streamed after a workspace focus; null on the directory. */
 	focusedSessionId: string | null;
-	/** Pending host-side UI request (`ask` select/editor) this guest can answer. */
+	/** Pending host-side UI request (`ask` select/editor) this peer can answer. */
 	uiRequest: CollabUiRequest | null;
 	/** True while a multi-select (checkbox) ui-request awaits the host's
-	 *  re-issue after the guest toggled an option — the dialog stays mounted
+	 *  re-issue after the peer toggled an option — the dialog stays mounted
 	 *  and options are disabled until the follow-up frame arrives. */
 	uiRequestPending: boolean;
-	/** Pending tool approval shared by the daemon host and writable guests. */
+	/** Pending tool approval shared by the daemon host and writable peers. */
 	approvalRequest: ApprovalRequest | null;
 }
 const TRANSCRIPT_TIMEOUT_MS = 10_000;
-/** Mirrors the TUI guest's WELCOME_TIMEOUT_MS: a host that never answers hello ends the join. */
+/** Mirrors the TUI peer's WELCOME_TIMEOUT_MS: a host that never answers hello ends the join. */
 const WELCOME_TIMEOUT_MS = 30_000;
-/** Mirrors the TUI guest's SNAPSHOT_PROGRESS_TIMEOUT_MS: every snapshot chunk must make progress. */
+/** Mirrors the TUI peer's SNAPSHOT_PROGRESS_TIMEOUT_MS: every snapshot chunk must make progress. */
 const SNAPSHOT_PROGRESS_TIMEOUT_MS = 30_000;
 
 /**
@@ -153,15 +153,15 @@ interface PendingRpc {
 	timer?: Timer;
 }
 
-export class GuestClient {
-	readonly #socket: CollabSocket<HostFrame, GuestFrame>;
+export class PeerClient {
+	readonly #socket: CollabSocket<HostFrame, PeerFrame>;
 	readonly #name: string;
 	/** Invoked once when the first `welcome` frame lands — the host accepted
 	 *  the join. Used by the app shell to persist the connection (recent
 	 *  list, URL hash) only after the handshake actually succeeded; a failed
 	 *  or timed-out connect never fires it. */
 	onWelcome?: () => void;
-	/** Plaintext (no E2E) guest — browser on insecure http without crypto.subtle. */
+	/** Plaintext (no E2E) peer — browser on insecure http without crypto.subtle. */
 	readonly #plaintext: boolean;
 	/** base64url write token from a full link; absent when joined via a view link. */
 	readonly #writeToken: string | undefined;
@@ -202,7 +202,7 @@ export class GuestClient {
 	#uiRequestQueue: CollabUiRequest[] = [];
 	#approvalRequest: ApprovalRequest | null = null;
 	#approvalQueue: ApprovalRequest[] = [];
-	#snapshot: GuestSnapshot;
+	#snapshot: PeerSnapshot;
 	/** Non-null while a window flush of listener notifications is pending. */
 	#flushTimer: Timer | null = null;
 
@@ -213,9 +213,9 @@ export class GuestClient {
 		this.#name = displayName;
 		this.#plaintext = !!options.plaintext;
 		this.#writeToken = parsed.writeToken ? encodeBase64Url(parsed.writeToken) : undefined;
-		this.#socket = new CollabSocket<HostFrame, GuestFrame>({
+		this.#socket = new CollabSocket<HostFrame, PeerFrame>({
 			wsUrl: parsed.wsUrl,
-			role: "guest",
+			role: "peer",
 			plaintext: this.#plaintext,
 			key: this.#plaintext ? undefined : importRoomKey(parsed.key),
 		});
@@ -257,11 +257,11 @@ export class GuestClient {
 	}
 
 	/** Cached stable reference; replaced (with fresh collection refs) per applied frame. */
-	getSnapshot(): GuestSnapshot {
+	getSnapshot(): PeerSnapshot {
 		return this.#snapshot;
 	}
 
-	/** True when this guest joined in plaintext mode (no E2E encryption). */
+	/** True when this peer joined in plaintext mode (no E2E encryption). */
 	get plaintext(): boolean {
 		return this.#plaintext;
 	}
@@ -340,7 +340,7 @@ export class GuestClient {
 		return this.#workspace;
 	}
 
-	/** Session the guest is currently streaming, or null on the directory. */
+	/** Session the peer is currently streaming, or null on the directory. */
 	get focusedSessionId(): string | null {
 		return this.#focusedSessionId;
 	}
@@ -454,8 +454,8 @@ export class GuestClient {
 		this.#socket.send({ t: "hello", proto: COLLAB_PROTO, name: this.#name, writeToken: this.#writeToken });
 		// A workspace-mode host answers `hello` with the DIRECTORY only; a
 		// welcome arrives solely after `workspace-select`. So a reconnecting
-		// guest that just re-greets gets the directory and nothing else — the
-		// screen stays on "Reconnecting…" while the host believes the guest is
+		// peer that just re-greets gets the directory and nothing else — the
+		// screen stays on "Reconnecting…" while the host believes the peer is
 		// connected. Measured on a device: inbound frames after a drop were all
 		// 119-byte control frames, repeating, with no welcome among them.
 		//
@@ -503,7 +503,7 @@ export class GuestClient {
 
 	#end(reason: string): void {
 		if (this.#phase === "ended") return;
-		// A guest that ends is the one thing a device run cannot otherwise see:
+		// A peer that ends is the one thing a device run cannot otherwise see:
 		// the shell simply stops rendering the transcript, and the reason lives
 		// only in an i18n string. One line here is what turns "the phone was
 		// blank" into "the snapshot never finished". Debug-level, so a normal
@@ -597,7 +597,7 @@ export class GuestClient {
 				// A reconnect must re-ask for the session it was reading, and only
 				// AFTER the host has admitted this peer — a `workspace-select` sent
 				// alongside `hello` races the admission, so the host dropped it and
-				// the guest kept a focused id while nothing streamed: the screen
+				// the peer kept a focused id while nothing streamed: the screen
 				// fell back to the draft with an empty transcript. Measured on a
 				// device with airplane mode: back online, title "New session", turn
 				// still present on the host.
@@ -615,7 +615,7 @@ export class GuestClient {
 			case "snapshot-chunk": {
 				// Stream transcript fragments into the live snapshot. The host
 				// always closes the train with `final: true`; that flip is what
-				// moves the guest from "waiting" to "live".
+				// moves the peer from "waiting" to "live".
 				this.#entries = [...this.#entries, ...frame.entries];
 				if (frame.final) {
 					this.#clearSnapshotProgressTimer();
@@ -639,7 +639,7 @@ export class GuestClient {
 				this.#state = frame.state;
 				// Host state is authoritative for liveness in both directions: the
 				// payload is built at fire time, so `isStreaming` is never stale.
-				// This covers a connected guest that misses the discrete `agent_start`
+				// This covers a connected peer that misses the discrete `agent_start`
 				// without receiving a new `welcome` (for example, mid-stream).
 				this.#working = frame.state.isStreaming;
 				if (!frame.state.isStreaming) {
@@ -731,7 +731,7 @@ export class GuestClient {
 				// selected) returns to the workspace draft.
 				//
 				// Reconnecting used to clear it too, and the host re-sends this
-				// frame on every hello — so any network drop put the guest back on
+				// frame on every hello — so any network drop put the peer back on
 				// the draft while the conversation it was reading still existed on
 				// the host. Measured on a device with airplane mode: the state went
 				// `reconnecting` → `workspace`, the title read "New session" and the
@@ -747,7 +747,7 @@ export class GuestClient {
 					this.#socket.send({ t: "workspace-select", sessionId: this.#focusedSessionId });
 				}
 				// Workspace mode never sends a welcome until a session is
-				// focused — cancel the hello timeout or guests time out on
+				// focused — cancel the hello timeout or peers time out on
 				// the directory.
 				this.#clearWelcomeTimer();
 				break;
@@ -769,7 +769,7 @@ export class GuestClient {
 					this.#end(frame.message);
 					return; // #end already committed
 				}
-				// A failed workspace focus returns the guest to the directory.
+				// A failed workspace focus returns the peer to the directory.
 				if (this.#workspace !== null && this.#focusedSessionId !== null) {
 					this.#focusedSessionId = null;
 					this.#phase = "workspace";
@@ -836,7 +836,7 @@ export class GuestClient {
 				this.#working = false;
 				// Freeze this run's total under the SHARED record contract
 				// (pi-wire roundDurationRecord — the same helper the daemon and
-				// every other GUI write side call, so collab-guest totals share
+				// every other GUI write side call, so collab-peer totals share
 				// ONE key space with daemon-seeded snapshots). The final
 				// message's entry frame can land AFTER agent_end — the stream
 				// ghost still holds it then (cleared once the entry folds in) —
@@ -942,7 +942,7 @@ export class GuestClient {
 		this.#approvalQueue = rest;
 	}
 
-	#buildSnapshot(): GuestSnapshot {
+	#buildSnapshot(): PeerSnapshot {
 		return {
 			phase: this.#phase,
 			endedReason: this.#endedReason,

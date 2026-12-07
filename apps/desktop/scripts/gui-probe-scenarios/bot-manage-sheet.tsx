@@ -5,7 +5,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "@musepi/client-core";
 import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
-import type { GuestSnapshot, SessionClient } from "@musepi/client-core/src/lib/client";
+import type { PeerSnapshot, SessionClient } from "@musepi/client-core/src/lib/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -58,7 +58,7 @@ async function request(method: string, params?: unknown): Promise<unknown> {
 	return { ok: true };
 }
 
-const snapshot: GuestSnapshot = {
+const snapshot: PeerSnapshot = {
 	phase: "live",
 	endedReason: null,
 	header: { type: "session", id: "s-hagen", timestamp: "2026-12-03T00:00:00Z", cwd: "/tmp/hagen", title: "Hagen" },
@@ -137,7 +137,7 @@ const header = (
 		onLeave={() => {}}
 		activePanel={null}
 		onSelectPanel={() => {}}
-		currentLink="musepi://guest"
+		currentLink="musepi://peer"
 		onSwitchTo={() => {}}
 		sessions={sessions}
 		focusedSessionId="s-hagen"

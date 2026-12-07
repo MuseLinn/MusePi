@@ -563,8 +563,8 @@ export function SessionSidebar({
 	});
 	// Inline group-name editing (double-click the block / context menu).
 	const [groupEditIdx, setGroupEditIdx] = useState<number | null>(null);
-	// Archived sessions (archive view). Shared with the guest/mobile shell
-	// through guest-client's session-archive module — one localStorage key, one
+	// Archived sessions (archive view). Shared with the peer/mobile shell
+	// through peer-client's session-archive module — one localStorage key, one
 	// event, and it migrates the two legacy keys (2026-09-15). archivedAt is
 	// display time; cwd is captured at archive time from session.list so the
 	// archive row can show the folder (tree nodes carry no cwd).

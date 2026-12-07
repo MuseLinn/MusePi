@@ -18,7 +18,7 @@
  *
  * Grounding notes (verified against client-core 2026-09-21):
  *  - Approvals are HOST-side only — `approvalRequest` is always null on the
- *    guest transport, so the caller passes the flag from client state.
+ *    peer transport, so the caller passes the flag from client state.
  *  - `ask` is a regular tool (tool-render/tools/ask.tsx); pending-ness is
  *    structural, not a separate event.
  *  - Compaction surfaces as `auto_compaction_start/end` EVENTS (client.ts
@@ -220,7 +220,7 @@ export function hasPendingAsk(entries: readonly SessionEntry[]): boolean {
 export interface ChatLoadingVisibility {
 	/** Agent liveness — loading is moot when the agent isn't running. */
 	working: boolean;
-	/** Host-side pending tool approval (guest transport: always false;
+	/** Host-side pending tool approval (peer transport: always false;
 	 *  ApprovalCard is up and owns the wait feedback). */
 	approvalPending?: boolean;
 	/** Structural pending `ask` question — compute with hasPendingAsk. */

@@ -171,7 +171,7 @@ export class NgrokExposure extends BaseExposure {
 	readonly id = "ngrok";
 	readonly label = "ngrok";
 	readonly capabilities: ExposureCapabilities = {
-		guestInstall: false,
+		peerInstall: false,
 		publicExposure: true,
 		stableUrl: false,
 		thirdParty: true,

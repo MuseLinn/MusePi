@@ -178,7 +178,7 @@
 }
 
 /* Frosted floating member grid (the composer swarm chip's popup). The
- * guest-client SwarmCard renders inside with its own member chrome. The
+ * peer-client SwarmCard renders inside with its own member chrome. The
  * frosted surface + two-phase enter live on the .gui-menu-popup shell
  * (批次 C2) — this card keeps layout only. */
 .gui-swarm-popup-card {

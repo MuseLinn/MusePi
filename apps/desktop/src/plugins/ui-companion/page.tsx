@@ -613,7 +613,7 @@ export default function PetSettingsPage(): ReactNode {
 		typeof (window as unknown as { electronAPI?: { importPetdex?: unknown } }).electronAPI?.importPetdex ===
 		"function";
 	// Preset names/descriptions are i18n keys (English source strings,
-	// localized via guest-client zh-CN); imported packages keep their own
+	// localized via peer-client zh-CN); imported packages keep their own
 	// pet.json text.
 	// The hand-drawn sphere leads the preset grid (it is the default), then
 	// the AI-generated sheet presets.

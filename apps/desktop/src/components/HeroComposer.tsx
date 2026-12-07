@@ -136,7 +136,7 @@ function greeting(hour: number): string {
 /** Static tip shown under the composer. Keys are translated at render time
  * (t is locale-aware), so a locale switch updates the tip line without a reload. */
 // English keys double as the en-US fallback (the i18n map only carries
-// zh-CN); zh translations live in guest-client/src/i18n/zh-CN.ts.
+// zh-CN); zh translations live in peer-client/src/i18n/zh-CN.ts.
 const TIP_KEYS = [
 	"settings.tryCommandsContext",
 	"settings.pressNStartNewWithMod",

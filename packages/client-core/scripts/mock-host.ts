@@ -1,10 +1,10 @@
 /**
  * Offline mock collab host: starts the local relay, opens a room as host, and
- * serves the canned fixture session to any guest-client guest that joins.
+ * serves the canned fixture session to any peer-client peer that joins.
  *
  *   bun scripts/mock-host.ts [--port 7466]
  *
- * Replays a scripted streaming turn on every guest prompt, ticks subagent
+ * Replays a scripted streaming turn on every peer prompt, ticks subagent
  * progress on the bus every 2s, and answers fetch-transcript with byte slices
  * of the fixture JSONL — exactly the frames a real `omp /collab` host emits.
  */
@@ -89,7 +89,7 @@ ws.binaryType = "arraybuffer";
 let sendChain: Promise<void> = Promise.resolve();
 let recvChain: Promise<void> = Promise.resolve();
 
-/** Seal and send a frame; peerId 0 broadcasts, N targets that guest. */
+/** Seal and send a frame; peerId 0 broadcasts, N targets that peer. */
 function sendFrame(frame: HostFrame, targetPeer = 0): void {
 	sendChain = sendChain
 		.then(async () => {
@@ -104,7 +104,7 @@ function sendFrame(frame: HostFrame, targetPeer = 0): void {
 
 function buildState(): SessionState {
 	const participants: SessionState["participants"] = [{ name: HOST_DISPLAY_NAME, role: "host" }];
-	for (const name of peers.values()) participants.push({ name, role: "guest" });
+	for (const name of peers.values()) participants.push({ name, role: "peer" });
 	const tokens = 51_000 + entries.length * 120;
 	return {
 		isStreaming: streaming,
@@ -186,21 +186,21 @@ function cancelReplay(): void {
 	replayQueue = [];
 }
 
-// ── guest frame handling ─────────────────────────────────────────────────────
+// ── peer frame handling ─────────────────────────────────────────────────────
 
 function peerName(fromPeer: number): string {
-	return peers.get(fromPeer) ?? `guest-${fromPeer}`;
+	return peers.get(fromPeer) ?? `peer-${fromPeer}`;
 }
 
 function handleHello(name: string, proto: number, fromPeer: number): void {
 	if (proto !== COLLAB_PROTO) {
 		sendFrame(
-			{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, guest sent v${proto}` },
+			{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, peer sent v${proto}` },
 			fromPeer,
 		);
 		return;
 	}
-	const cleanName = name.trim().slice(0, 64) || `guest-${fromPeer}`;
+	const cleanName = name.trim().slice(0, 64) || `peer-${fromPeer}`;
 	peers.set(fromPeer, cleanName);
 	sendFrame(
 		{
@@ -260,7 +260,7 @@ function handleFetchTranscript(reqId: number, fromByte: number, fromPeer: number
 	sendFrame({ t: "transcript", reqId, text, newSize: total }, fromPeer);
 }
 
-// ── guest RPC (board / cron / workspace / fs) ───────────────────────────────
+// ── peer RPC (board / cron / workspace / fs) ───────────────────────────────
 
 const mockBoards = [
 	{
@@ -559,7 +559,7 @@ function handleControl(text: string): void {
 ws.onopen = () => {
 	console.log("mock collab host ready");
 	console.log(`join link: ${link}`);
-	console.log("paste the link into the guest-client connect screen (bun ./index.html), Ctrl+C stops the host");
+	console.log("paste the link into the peer-client connect screen (bun ./index.html), Ctrl+C stops the host");
 };
 
 ws.onmessage = event => {

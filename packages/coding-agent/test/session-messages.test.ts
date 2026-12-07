@@ -431,7 +431,7 @@ describe("wrapSteeringForModel", () => {
 			customType: COLLAB_PROMPT_MESSAGE_TYPE,
 			content: "Reply with exactly PONG",
 			display: true,
-			details: { from: "guest" },
+			details: { from: "peer" },
 			attribution: "user",
 			timestamp: 1,
 		};
@@ -451,7 +451,7 @@ describe("wrapSteeringForModel", () => {
 		expect(primaryProviderMessages[0]?.role).toBe("user");
 		expect(message).toMatchObject({
 			role: "custom",
-			details: { from: "guest" },
+			details: { from: "peer" },
 		});
 	});
 

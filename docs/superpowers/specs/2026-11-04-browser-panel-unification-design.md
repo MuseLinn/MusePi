@@ -29,7 +29,7 @@ Make the desktop right panel the single visible tab interface for the managed br
 
 ## Approaches
 
-1. **Managed-host projection (selected).** Keep `managed-browser-host` as the runtime source of truth and derive browser panel tabs from its tabs. Panel interactions call host operations. This preserves guest lifecycle and Agent behavior with a contained synchronization layer.
+1. **Managed-host projection (selected).** Keep `managed-browser-host` as the runtime source of truth and derive browser panel tabs from its tabs. Panel interactions call host operations. This preserves peer lifecycle and Agent behavior with a contained synchronization layer.
 2. **Panel-owned browser sessions.** Move browser tab persistence and identity into `usePanelTabs`, then recreate host tabs from panel state. This would make the panel authoritative but requires a larger persistence migration and more restoration risk.
 3. **Keep both tab strips and only synchronize selection.** This is smaller but retains the duplicate UI and does not satisfy the request.
 

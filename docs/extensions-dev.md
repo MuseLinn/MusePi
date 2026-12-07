@@ -190,7 +190,7 @@ export default function (pi: ExtensionAPI): void {
 - `panel.tab.<id>` — 右面板动态 tab。默认提供 rail 启动入口；声明 `availability: "on-demand"` 时不进入 rail、空状态或新建菜单，只由会话内容或工具结果中的 `details.panelTab` 描述符打开。描述符使用 `surface: "ext:panel.tab.<id>"`，可携带 `target`、`dedupeKey` 和 `label`；失败工具结果不会打开标签。`panel.tab.files` 是保留特例：它映射到持久化 surface `files`，不进入通用扩展 launcher，也不接受 `ext:panel.tab.files` 作为第二个 surface。
 - `panel.shell` — full right-panel shell (single). The `panel` plugin owns tabs, split layout, and maximize presentation; `main.conversation` does not bundle it.
 - `shell.overlay` — root-level fixed overlay (single): a plugin-owned layer portalled to `document.body`; the host renders nothing when no contribution is mounted. The scrollbar is native and does not use this seat.
-- `browser.host` — persistent managed-browser guest host (single), mounted at the app root independently of `panel.tab.browser`. Both artifacts bind the same `window.MusePiManagedBrowserHost` store instead of bundling separate copies.
+- `browser.host` — persistent managed-browser peer host (single), mounted at the app root independently of `panel.tab.browser`. Both artifacts bind the same `window.MusePiManagedBrowserHost` store instead of bundling separate copies.
 - `settings.section` — a settings nav page (dsh's one slot). Each entry carries its nav identity: `id` (the page id, which may be a capability alias such as `sessions` / `memory`), `label`, `order`, `icon` and `keywords`; an entry without an `id` is not a page. When `id` resolves through `SECTION_ALIAS` to an existing page it takes that page over in place: the built-in row keeps its id, keywords and deep links, the entry's label/icon/order/keywords override the row, and no `ext:` row is added. The content area mounts the registered entry; built-in branches are only the fallback when it is absent or fails to compile. A mounted page receives `settingsSection: { id, close }` and `onApplyPrompt(text)` (hand an example to the composer and leave settings). The settings shell itself (nav, routing, search, ⌘K) is host-owned, not a plugin.
 - `settings.subnav.session-memory` — one tab in the Sessions & Memory subnav (list). An entry whose `id` is a built-in tab (`session`, `memory`, `prompts`) replaces that tab's content and, when given, its label; any other `id` appends a tab. This is the seat for a feature that lives inside an existing settings page rather than owning a nav row: the memory backend settings use it, so a backend plugin can present its own pane without adding a page. Built-in content renders when no entry names the tab, and a contribution that fails to compile falls back the same way.
 - `sidebar.panel.<destination id>` — 二级左栏面板(2026-11-08):宿主按 rail 目的地 id 取唯一贡献,挂进 `.gui-side-keeper`,由 `data-panel` 决定显隐;几何读 keeper 上的 `--gui-side-w`,不接宿主专用 props。编译插件通过宿主模块表共享 `lib/scheduled-task-nav`(`task-nav`),否则会拿到另一份快照 store。插件停用或编译失败时宿主回退内置面板,目的地仍可用。
@@ -433,10 +433,10 @@ pi.registerToolView("my_tool", { moduleUrl: "./views/my-tool.tsx", label: "My To
 **模块契约**(与 registerComponent 同编译管线,blob import + `window.MusePiReact`):
 - 默认导出两种合法形状之一:
   - **React 组件**:作为全卡 Card 渲染,收到 `ToolRenderProps` `{ name, args, result, running, host, kind, intent }`;
-  - **ToolRenderer 对象** `{ Summary, Body?, Card? }`(guest-client 内置注册表同构)。
+  - **ToolRenderer 对象** `{ Summary, Body?, Card? }`(peer-client 内置注册表同构)。
 - 工具名 = wire 工具名(扩展自己 registerTool 的工具名,或覆盖内置如 `bash`)。内建视图与扩展视图占用**同一个** `tool.call.toolview` keyed 槽位(`registerToolViewSlot`,dsh 同构):后注册者占住该键,释放时回到注册栈中最新的存活视图或内建视图;没有第二条分派路径。
 
-**分派**:daemon 编译 → `extensions.list.toolViews` → GUI `useExtensionToolViews`(ChatView 挂载)blob-import 并注册进 guest-client 的 keyed 槽位 → `ToolView` 从同一张槽位表按名分派。编译失败的 view 携带 `error`,回退内置/generic 渲染器,不破坏 transcript。清除扩展集合即恢复内建视图。
+**分派**:daemon 编译 → `extensions.list.toolViews` → GUI `useExtensionToolViews`(ChatView 挂载)blob-import 并注册进 peer-client 的 keyed 槽位 → `ToolView` 从同一张槽位表按名分派。编译失败的 view 携带 `error`,回退内置/generic 渲染器,不破坏 transcript。清除扩展集合即恢复内建视图。
 
 **参考实现**:`packages/client-core/src/tool-render/registry.ts`(`registerToolViewSlot` / `registerExternalToolRenderers`)、`apps/desktop/src/lib/slot-host.tsx`(`useExtensionToolViews`)、`packages/coding-agent/src/daemon/extension-artifact-compiler.ts`(`collectToolViews`)。
 
@@ -457,7 +457,7 @@ pi.registerWidget({
 
 - **元数据在 daemon 侧**：`widget` 用它校验 payload、生成 agent schema；`board` 用它校验卡片类型（会话无关的 board RPC 也能校验，不依赖渲染器是否编译过）。
 - **渲染器走与 registerComponent 相同的编译管线**：模块默认导出 React 组件，收到 `{ data, update, sendPrompt?, preview?, annotateCapture? }`；不要 `import react`，用编译器注入的 `React`（`window.MusePiReact`），否则会多一份 React 实例。
-- **分派**：daemon 编译 → `extensions.list.widgets` → 宿主用 `loadExtensionWidgets`（`client-core`）blob-import 并 `registerExternalWidgets`；桌面 `useExtensionWidgets`（ChatView）与 guest/移动端 `BoardPanel` 共用同一份加载器。同名覆盖内置类型，picker、内联卡与看板共用同一份。
+- **分派**：daemon 编译 → `extensions.list.widgets` → 宿主用 `loadExtensionWidgets`（`client-core`）blob-import 并 `registerExternalWidgets`；桌面 `useExtensionWidgets`（ChatView）与 peer/移动端 `BoardPanel` 共用同一份加载器。同名覆盖内置类型，picker、内联卡与看板共用同一份。
 - **运行时校验**：`widget` / `board` 调用时把 `ctx.getRegisteredWidgets()` 合并进类型表；`board.save` / `widget.schema` 这类无工具上下文的 RPC 读 daemon 进程索引（`registerWidget` 写入）。插件类型因此能真正通过校验，而不只是出现在扩展清单里。
 - **与 registerToolView 的区别**：后者按工具名替换整条工具渲染；本项按卡片类型新增/替换一个 widget 渲染器。
 - **参考实现**：`packages/coding-agent/src/plugins/media/visuals/`（`metric` / `clock` 试点，`widget-compile.test.ts` 端到端校验编译产物）。
@@ -501,7 +501,7 @@ pi.registerScrollbarSkin({
 - **校验**：loader 要求 `id`/`displayName`/`base`/三个颜色/数值 `size`；颜色值若含 `url()`、`image-set()`、`expression()` 直接抛错（这些值会写入 CSS 自定义属性，不能成为网络/执行面）；`pacGlyph` 只接受 `data:` URL。
 - **数据流**：daemon 装载 → `collectScrollbarSkins` → `extensions.list.scrollbarSkins` → 桌面 `useExtensionScrollbarSkins`（ChatView）→ `scrollbar-skins` 宿主模块 → 浮动轨与外观选择器读同一份目录。
 - **优先级**：contributed → imported（用户导入的 zip）→ built-in，按 `id` 去重，插件可覆盖内置皮肤。插件停用后 contributed 清空，内置目录仍在，轨不会失去皮肤。
-- **内置目录归 `ui-theme` 渲染端 bundle 所有**：`apps/desktop/src/plugins/ui-theme/` 内的 `skins.ts` 定义 snake / gummy-rainbow / pacman，`rail.tsx` 渲染、`rail.css` 提供样式、`settings.tsx` 提供外观卡；`index.ts` 注册 `shell.overlay` + `settings.item.ui-theme`。宿主保留同构兜底，供 bundle 停用、编译失败或 guest/mobile 宿主使用。
+- **内置目录归 `ui-theme` 渲染端 bundle 所有**：`apps/desktop/src/plugins/ui-theme/` 内的 `skins.ts` 定义 snake / gummy-rainbow / pacman，`rail.tsx` 渲染、`rail.css` 提供样式、`settings.tsx` 提供外观卡；`index.ts` 注册 `shell.overlay` + `settings.item.ui-theme`。宿主保留同构兜底，供 bundle 停用、编译失败或 peer/mobile 宿主使用。
 - **daemon 主题插件仍可贡献皮肤**：`registerScrollbarSkin` 是给 daemon 侧主题包的稳定缝；内置目录不再由 `builtin-themes` 注册，避免两个所有者。
 - **编译插件共享注册表**：`scrollbar-skins` 在 `EXTENSION_HOST_MODULES` 中（路径 `plugins/ui-theme/skins`），编译后的 `shell.overlay` 覆盖层读取的是宿主实例，而不是打包副本（见 §19）。
 - **参考实现**：`apps/desktop/src/plugins/ui-theme/`（`rail.tsx` / `rail.css` / `skins.ts` / `settings.tsx` / `index.ts`）。
@@ -538,14 +538,14 @@ pi.registerComponent({
 Electron 壳由第一方 Cordis 包 `desktop-shell` 提供,与其他 MusePi 包使用同一生命周期:
 - `extensions.list` 顶层返回 `shell: { enabled, mode, webUrl }` —— 壳连接状态(`shell.enabled` 设置键)、三模式、daemon serve 的渲染器 origin。
 - `extensions.setEnabled("desktop-shell", { enabled, mode? })` 切换包状态与模式(写包名到 `disabledExtensions`,并维护 `shell.enabled`/`shell.mode` 与 `web.port` 发现文件 —— 壳进程据此决定 loadURL 运行时渲染器 or 本地 bundle)。
-- daemon `--web-port` serve 渲染器(`guest-client/dist`) + `/__daemon.json`(wsUrl/token); 壳 `probeWeb()` 读 `web.port` 自动发现。
+- daemon `--web-port` serve 渲染器(`peer-client/dist`) + `/__daemon.json`(wsUrl/token); 壳 `probeWeb()` 读 `web.port` 自动发现。
 
 **Shell 三模式**(compatibility/extended/enhanced):
 - `compatibility`(默认): 注入脚本只注册 `conversation.chat.node` —— 扩展贡献聊天节点。
-- `extended`: 注入脚本额外注册 `conversation.composer.dock` / `panel.tab.dock` / `statusbar`; guest-client 的 `CompatSlotHost` 按 slot 渲染注册组件(composer 上方 dock、底部状态条、右侧栏面板)。
+- `extended`: 注入脚本额外注册 `conversation.composer.dock` / `panel.tab.dock` / `statusbar`; peer-client 的 `CompatSlotHost` 按 slot 渲染注册组件(composer 上方 dock、底部状态条、右侧栏面板)。
 - `enhanced`: 渲染器侧同 extended, 壳保留原生 titlebar(原生 UI 面板预留)。
 
-**注册表契约**: daemon 注入脚本(`static-web.ts` `compatSlotHostScript`, 仅 `?shell=1`) blob-import 已编译组件 → `window.MusePiCompatHost.register(slot, entryKinds, Component, extensionId)`; guest-client 初始化注册表(`main.tsx`), `Transcript`/`CompatSlotHost` 只读消费。纯浏览器 guest 无注入脚本 → 注册表为空 → 内建渲染。
+**注册表契约**: daemon 注入脚本(`static-web.ts` `compatSlotHostScript`, 仅 `?shell=1`) blob-import 已编译组件 → `window.MusePiCompatHost.register(slot, entryKinds, Component, extensionId)`; peer-client 初始化注册表(`main.tsx`), `Transcript`/`CompatSlotHost` 只读消费。纯浏览器 peer 无注入脚本 → 注册表为空 → 内建渲染。
 
 ## 12. 设计体系贡献(registerDesignSystem, M3 §3, 2026-09-27)
 
@@ -996,7 +996,7 @@ Because that entry is a namespace, the rewrite reads a property: any export miss
 |---|---|---|
 | `prompt-dialog` | `lib/prompt-dialog.tsx` | Prompt/confirm React context |
 | `managed-browser-host` | `lib/managed-browser-host.ts` | Managed-browser host store |
-| `action-toast` | `lib/action-toast.ts` (re-exports the `client-core` store) | Toast list and subscribers, shared by the desktop and guest/mobile shells |
+| `action-toast` | `lib/action-toast.ts` (re-exports the `client-core` store) | Toast list and subscribers, shared by the desktop and peer/mobile shells |
 | `file-workspace` | `lib/file-workspace.ts` | File preview buffers |
 | `floating-menu` | `lib/use-floating-menu.tsx` | Module-level menu mutex |
 | `update-ux` | `lib/update-ux.ts` | Update-toast/dialog shared flags and subscriber set |

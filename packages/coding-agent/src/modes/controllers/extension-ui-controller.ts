@@ -47,12 +47,12 @@ interface CollabAskDialogWinner {
 	source: "local" | "remote";
 	value: ExtensionAskDialogResult | undefined;
 }
-/** Tagged result from a guest UI request, distinguishing a real answer (even
- *  one whose literal value is "unavailable"), an explicit guest cancel, and a
+/** Tagged result from a peer UI request, distinguishing a real answer (even
+ *  one whose literal value is "unavailable"), an explicit peer cancel, and a
  *  transport-unavailable sentinel (collab teardown / abort). Replaces the old
- *  `string | "unavailable" | undefined` channel that let a guest answer of
+ *  `string | "unavailable" | undefined` channel that let a peer answer of
  *  "unavailable" collide with the transport sentinel. */
-type GuestUiResult = { kind: "answered"; value: string } | { kind: "cancelled" } | { kind: "unavailable" };
+type PeerUiResult = { kind: "answered"; value: string } | { kind: "cancelled" } | { kind: "unavailable" };
 
 function toWireSelectOptions(options: ExtensionUISelectItem[]): CollabUiSelectItem[] {
 	return options.map(option =>
@@ -774,7 +774,7 @@ export class ExtensionUiController {
 	}
 
 	/**
-	 * Race the local hook dialog against a mirrored guest ask. First *answer*
+	 * Race the local hook dialog against a mirrored peer ask. First *answer*
 	 * wins and cancels the other side. A remote `unavailable` settlement
 	 * (collab teardown, relay drop, abort) is NOT an answer: the local dialog
 	 * keeps running — the host user may be mid-keystroke in it — and its
@@ -789,7 +789,7 @@ export class ExtensionUiController {
 		if (!host) return local(signal);
 		const localAbort = new AbortController();
 		const remoteAbort = new AbortController();
-		const remote = host.requestGuestUi(
+		const remote = host.requestPeerUi(
 			request,
 			signal ? AbortSignal.any([signal, remoteAbort.signal]) : remoteAbort.signal,
 		);
@@ -836,14 +836,14 @@ export class ExtensionUiController {
 					.filter(index => index >= 0);
 				// Mirror the local dialog's Next gating: omit the Next option until
 				// at least one option is checked or a custom answer exists, so a
-				// guest cannot submit an empty multi-select result
+				// peer cannot submit an empty multi-select result
 				// (PRRT_kwDOQxs0bc6OFbDW). The remote select has no "disabled" row
 				// concept, so we omit rather than dim it.
 				const hasAnswer = selected.size > 0 || customInput !== undefined;
 				const options = [...baseOptions, ASK_OTHER_OPTION];
 				if (hasAnswer) options.push(ASK_NEXT_OPTION);
 				options.push(ASK_CHAT_OPTION);
-				const choice = await this.#requestGuestUiString(
+				const choice = await this.#requestPeerUiString(
 					{
 						kind: "select",
 						title: question.question,
@@ -862,12 +862,12 @@ export class ExtensionUiController {
 				if (choice.value === ASK_CHAT_OPTION) return "chat";
 				if (choice.value === ASK_NEXT_OPTION) break;
 				if (choice.value === ASK_OTHER_OPTION) {
-					const input = await this.#requestGuestUiString(
+					const input = await this.#requestPeerUiString(
 						{ kind: "editor", title: boundPromptTitle("Custom answer: ", question.question) },
 						signal,
 					);
 					if (input.kind === "unavailable") return "unavailable";
-					// Guest cancelled the Other editor: keep the ask open and
+					// Peer cancelled the Other editor: keep the ask open and
 					// return to the option list instead of cancelling the whole ask.
 					if (input.kind === "cancelled") continue;
 					customInput = input.value;
@@ -883,7 +883,7 @@ export class ExtensionUiController {
 					: 0;
 			const initialIndex = Math.max(0, Math.min(recommended, Math.max(0, question.options.length - 1)));
 			while (true) {
-				const choice = await this.#requestGuestUiString(
+				const choice = await this.#requestPeerUiString(
 					{
 						kind: "select",
 						title: question.question,
@@ -899,12 +899,12 @@ export class ExtensionUiController {
 				if (choice.kind === "cancelled") return undefined;
 				if (choice.value === ASK_CHAT_OPTION) return "chat";
 				if (choice.value === ASK_OTHER_OPTION) {
-					const input = await this.#requestGuestUiString(
+					const input = await this.#requestPeerUiString(
 						{ kind: "editor", title: boundPromptTitle("Custom answer: ", question.question) },
 						signal,
 					);
 					if (input.kind === "unavailable") return "unavailable";
-					// Guest cancelled the Other editor: re-show the select list
+					// Peer cancelled the Other editor: re-show the select list
 					// instead of cancelling the whole ask.
 					if (input.kind === "cancelled") continue;
 					customInput = input.value;
@@ -924,10 +924,10 @@ export class ExtensionUiController {
 		};
 	}
 
-	async #requestGuestUiString(request: CollabUiRequestDraft, signal: AbortSignal): Promise<GuestUiResult> {
+	async #requestPeerUiString(request: CollabUiRequestDraft, signal: AbortSignal): Promise<PeerUiResult> {
 		const host = this.ctx.collabHost;
 		if (!host) return { kind: "unavailable" };
-		const remote = host.requestGuestUi(request, signal);
+		const remote = host.requestPeerUi(request, signal);
 		if (!remote) return { kind: "unavailable" };
 		const result = await remote;
 		if (result.kind === "unavailable") return { kind: "unavailable" };

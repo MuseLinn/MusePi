@@ -107,7 +107,7 @@ export interface SessionHeader {
 - **`session.list` 两处硬编码改为真实 kind**，行上带 `owner`。现有消费者读不到 `kind` 时按旧行为处理，不破坏。
 - **`agentRole` 增加 `bot`。** `AgentRoleId` 变成 `"coder" | "subagent" | "advisor" | "bot"`，`name` 承载可读名。客户端「未知 id 回退到 name/id」的逻辑不需要改。
 
-**同名事实也要铺到 guest 端（这是审阅更正的一条）。** 移动端与网页端**不读 `session.list`**：`packages/client-core/src/lib/host-client.ts:262` 只在启动时用 `session.list` 挑一个 id，列表来自 host 推送的 `{ t: "workspace", sessions }` 帧，行类型是 `WorkspaceSessionInfo`（`packages/wire/src/index.ts:1105`，`packages/coding-agent/src/collab/protocol.ts:65` 有一份重复定义），字段只有 `id/title/cwd/messageCount/working/paused/live/updatedAt`。
+**同名事实也要铺到 peer 端（这是审阅更正的一条）。** 移动端与网页端**不读 `session.list`**：`packages/client-core/src/lib/host-client.ts:262` 只在启动时用 `session.list` 挑一个 id，列表来自 host 推送的 `{ t: "workspace", sessions }` 帧，行类型是 `WorkspaceSessionInfo`（`packages/wire/src/index.ts:1105`，`packages/coding-agent/src/collab/protocol.ts:65` 有一份重复定义），字段只有 `id/title/cwd/messageCount/working/paused/live/updatedAt`。
 
 所以 `WorkspaceSessionInfo` 同步增加 `kind` 与 `owner`，两处定义一起改，`listWorkspaceSessions()`（`session-host.ts:2578`）填充。这条必须在阶段一做完，否则阶段三的并行不成立。
 

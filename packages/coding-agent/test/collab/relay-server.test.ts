@@ -73,7 +73,7 @@ class RawWsClient {
 
 	static connect(
 		port: number,
-		role: "host" | "guest",
+		role: "host" | "peer",
 		opts: {
 			roomId?: string;
 			headers?: Record<string, string>;
@@ -404,10 +404,10 @@ function clientFrame(opcode: number, payload: Uint8Array): Uint8Array {
 // ── Room semantics (E2E over raw WebSocket) ─────────────────────────────────
 
 describe("relay server rooms", () => {
-	it("rejects a guest with 4004 when no host is present", async () => {
+	it("rejects a peer with 4004 when no host is present", async () => {
 		const server = await startServer();
-		const guest = await RawWsClient.connect(server.port, "guest");
-		const { code, reason } = await guest.close();
+		const peer = await RawWsClient.connect(server.port, "peer");
+		const { code, reason } = await peer.close();
 		expect(code).toBe(4004);
 		expect(reason).toBe("no such room");
 	});
@@ -423,11 +423,11 @@ describe("relay server rooms", () => {
 		await host.close();
 	});
 
-	it("numbers guests 1..N, notifies the host of joins/leaves, and routes envelopes", async () => {
+	it("numbers peers 1..N, notifies the host of joins/leaves, and routes envelopes", async () => {
 		const server = await startServer();
 		const host = await RawWsClient.connect(server.port, "host");
-		const guestA = await RawWsClient.connect(server.port, "guest");
-		const guestB = await RawWsClient.connect(server.port, "guest");
+		const peerA = await RawWsClient.connect(server.port, "peer");
+		const peerB = await RawWsClient.connect(server.port, "peer");
 
 		// Host heard both peer-joined controls.
 		await host.waitFor(() => host.messages.filter(m => m.opcode === 0x1).length >= 2, 2_000, "peer-joined x2");
@@ -440,83 +440,83 @@ describe("relay server rooms", () => {
 				.sort(),
 		).toEqual([1, 2]);
 
-		// Broadcast from host → both guests, peerId rewritten to sender (0).
+		// Broadcast from host → both peers, peerId rewritten to sender (0).
 		host.sendBinary(0, new Uint8Array([1, 2, 3]));
-		await guestA.waitFor(() => guestA.messages.length === 1, 2_000, "ga broadcast");
-		await guestB.waitFor(() => guestB.messages.length === 1, 2_000, "gb broadcast");
-		for (const guest of [guestA, guestB]) {
-			const msg = guest.messages[0]!;
+		await peerA.waitFor(() => peerA.messages.length === 1, 2_000, "ga broadcast");
+		await peerB.waitFor(() => peerB.messages.length === 1, 2_000, "gb broadcast");
+		for (const peer of [peerA, peerB]) {
+			const msg = peer.messages[0]!;
 			expect(msg.opcode).toBe(OP_BINARY);
 			const env = envelopeFrom(msg);
 			expect(env.targetOrSender).toBe(0);
 			expect([...env.payload]).toEqual([1, 2, 3]);
 		}
 
-		// Guest → host: peerId rewritten to the guest's number.
-		guestA.sendBinary(0, new Uint8Array([4, 5]));
+		// Peer → host: peerId rewritten to the peer's number.
+		peerA.sendBinary(0, new Uint8Array([4, 5]));
 		await host.waitFor(() => host.messages.filter(m => m.opcode === OP_BINARY).length === 1, 2_000, "host fromA");
 		const fromA = envelopeFrom(host.messages.filter(m => m.opcode === OP_BINARY)[0]!);
 		expect(fromA.targetOrSender).toBe(1);
 		expect([...fromA.payload]).toEqual([4, 5]);
 
-		// Guest A does not receive guest B's frames (guests never peer).
-		guestB.sendBinary(0, new Uint8Array([6]));
+		// Peer A does not receive peer B's frames (peers never peer).
+		peerB.sendBinary(0, new Uint8Array([6]));
 		await host.waitFor(() => host.messages.filter(m => m.opcode === OP_BINARY).length === 2, 2_000, "host fromB");
-		expect(guestA.messages.filter(m => m.opcode === OP_BINARY)).toHaveLength(1);
+		expect(peerA.messages.filter(m => m.opcode === OP_BINARY)).toHaveLength(1);
 
-		// Directed frame from host → guest 2 only.
+		// Directed frame from host → peer 2 only.
 		host.sendBinary(2, new Uint8Array([7, 7]));
-		await guestB.waitFor(
-			() => guestB.messages.filter(m => m.opcode === OP_BINARY).length === 2,
+		await peerB.waitFor(
+			() => peerB.messages.filter(m => m.opcode === OP_BINARY).length === 2,
 			2_000,
 			"gb directed",
 		);
-		expect(guestA.messages.filter(m => m.opcode === OP_BINARY)).toHaveLength(1);
-		const directed = envelopeFrom(guestB.messages.filter(m => m.opcode === OP_BINARY)[1]!);
+		expect(peerA.messages.filter(m => m.opcode === OP_BINARY)).toHaveLength(1);
+		const directed = envelopeFrom(peerB.messages.filter(m => m.opcode === OP_BINARY)[1]!);
 		expect(directed.targetOrSender).toBe(0);
 		expect([...directed.payload]).toEqual([7, 7]);
 
-		// Guest leaves → host hears peer-left.
-		guestA.close();
+		// Peer leaves → host hears peer-left.
+		peerA.close();
 		await host.waitFor(() => {
 			const t = host.messages.filter(m => m.opcode === 0x1).map(m => new TextDecoder().decode(m.payload));
 			return t.some(x => x === JSON.stringify({ t: "peer-left", peer: 1 }));
 		});
 
-		await guestA.close();
+		await peerA.close();
 		await host.close();
-		await guestB.close();
+		await peerB.close();
 	});
 
 	it("fills a room and reports 4029", async () => {
 		// Per-address fairness is tested separately; this room is one address by
 		// construction, so lift that cap to reach the seat cap.
-		const server = await startServer({ maxGuestsPerIp: 32 });
+		const server = await startServer({ maxPeersPerIp: 32 });
 		const host = await RawWsClient.connect(server.port, "host");
-		const guests: RawWsClient[] = [];
-		for (let i = 0; i < 16; i++) guests.push(await RawWsClient.connect(server.port, "guest"));
-		const overflow = await RawWsClient.connect(server.port, "guest");
+		const peers: RawWsClient[] = [];
+		for (let i = 0; i < 16; i++) peers.push(await RawWsClient.connect(server.port, "peer"));
+		const overflow = await RawWsClient.connect(server.port, "peer");
 		const { code, reason } = await overflow.close();
 		expect(code).toBe(4029);
 		expect(reason).toBe("room is full");
-		for (const g of guests) await g.close();
+		for (const g of peers) await g.close();
 		await host.close();
 	});
 
-	it("closes guests with 4001 and retains the room when the host drops", async () => {
+	it("closes peers with 4001 and retains the room when the host drops", async () => {
 		const server = await startServer();
 		const host = await RawWsClient.connect(server.port, "host");
-		const guest = await RawWsClient.connect(server.port, "guest");
+		const peer = await RawWsClient.connect(server.port, "peer");
 		await host.close();
 		// The merged close arrives asynchronously; wait for it before tearing
-		// the guest side down so the close code is captured.
-		await guest.waitFor(() => guest.messages.some(m => m.opcode === OP_CLOSE));
-		const { code, reason } = await guest.close();
+		// the peer side down so the close code is captured.
+		await peer.waitFor(() => peer.messages.some(m => m.opcode === OP_CLOSE));
+		const { code, reason } = await peer.close();
 		expect(code).toBe(4001);
 		expect(reason).toBe("host disconnected");
 		expect(server.roomCount()).toBe(1);
-		// The room is not gone: no end-of-session control, so the guest retries.
-		const texts = guest.messages.filter(m => m.opcode === 0x1).map(m => new TextDecoder().decode(m.payload));
+		// The room is not gone: no end-of-session control, so the peer retries.
+		const texts = peer.messages.filter(m => m.opcode === 0x1).map(m => new TextDecoder().decode(m.payload));
 		expect(texts).not.toContain(JSON.stringify({ t: "room-closed" }));
 	});
 
@@ -528,7 +528,7 @@ describe("relay server rooms", () => {
 		expect(res.status).toBe(426);
 	});
 
-	it("serves guest-client static files and guards path traversal", async () => {
+	it("serves peer-client static files and guards path traversal", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "relay-static-"));
 		writeFileSync(join(dir, "index.html"), "<html>collab-ui</html>");
 		writeFileSync(join(dir, "app.js"), "console.log(1)");
@@ -557,17 +557,17 @@ describe("relay server rooms", () => {
 // ── Heartbeat ───────────────────────────────────────────────────────────────
 
 describe("relay server heartbeat", () => {
-	it("pings host and guests, and drops a peer that stops answering", async () => {
+	it("pings host and peers, and drops a peer that stops answering", async () => {
 		const server = await startServer({ heartbeatIntervalMs: 40 });
 		const host = await RawWsClient.connect(server.port, "host");
-		const guest = await RawWsClient.connect(server.port, "guest", { pong: false });
+		const peer = await RawWsClient.connect(server.port, "peer", { pong: false });
 
 		await host.waitFor(() => host.messages.some(m => m.opcode === OP_PING), 1_000, "host ping");
-		await guest.waitFor(() => guest.messages.some(m => m.opcode === OP_PING), 1_000, "guest ping");
+		await peer.waitFor(() => peer.messages.some(m => m.opcode === OP_PING), 1_000, "peer ping");
 
 		// The silent peer is gone one interval after its unanswered ping; the
 		// answering host survives and keeps receiving pings.
-		const { code } = await guest.closed;
+		const { code } = await peer.closed;
 		expect(code).toBe(1006);
 		await host.waitFor(
 			() => host.messages.filter(m => m.opcode === OP_PING).length >= 3,
@@ -586,15 +586,15 @@ describe("relay server host grace", () => {
 		const server = await startServer({ hostGraceMs: 500 });
 		const roomId = "grace-room-1___";
 		const host = await RawWsClient.connect(server.port, "host", { roomId });
-		const guest = await RawWsClient.connect(server.port, "guest", { roomId });
+		const peer = await RawWsClient.connect(server.port, "peer", { roomId });
 
-		const guestClosed = guest.closed;
+		const peerClosed = peer.closed;
 		await host.close();
-		expect((await guestClosed).code).toBe(4001);
+		expect((await peerClosed).code).toBe(4001);
 		expect(server.roomCount()).toBe(1);
 
-		// A guest may rejoin while nobody owns the room, and waits for the host.
-		const retry = await RawWsClient.connect(server.port, "guest", { roomId });
+		// A peer may rejoin while nobody owns the room, and waits for the host.
+		const retry = await RawWsClient.connect(server.port, "peer", { roomId });
 		expect(retry.readyState).toBe("open");
 
 		// The same roomId reclaims the room (no 4009) and learns about the waiter.
@@ -622,23 +622,23 @@ describe("relay server host grace", () => {
 		const server = await startServer({ hostGraceMs: 300 });
 		const roomId = "grace-room-2___";
 		const host = await RawWsClient.connect(server.port, "host", { roomId });
-		const guest = await RawWsClient.connect(server.port, "guest", { roomId });
-		const guestClosed = guest.closed;
+		const peer = await RawWsClient.connect(server.port, "peer", { roomId });
+		const peerClosed = peer.closed;
 
 		await host.close();
-		expect((await guestClosed).code).toBe(4001);
+		expect((await peerClosed).code).toBe(4001);
 
-		// A guest that retried inside the window waits for the host; expiry is
+		// A peer that retried inside the window waits for the host; expiry is
 		// the point where the room really is gone, so it gets the end-of-session
 		// control with the close.
-		const waiter = await RawWsClient.connect(server.port, "guest", { roomId });
+		const waiter = await RawWsClient.connect(server.port, "peer", { roomId });
 		await waiter.waitFor(() => waiter.messages.some(m => m.opcode === OP_CLOSE), 2_000, "waiter closed");
 		expect((await waiter.closed).code).toBe(4001);
 		const texts = waiter.messages.filter(m => m.opcode === 0x1).map(m => new TextDecoder().decode(m.payload));
 		expect(texts).toContain(JSON.stringify({ t: "room-closed" }));
 		expect(server.roomCount()).toBe(0);
 
-		const late = await RawWsClient.connect(server.port, "guest", { roomId });
+		const late = await RawWsClient.connect(server.port, "peer", { roomId });
 		expect((await late.closed).code).toBe(4004);
 	});
 
@@ -646,27 +646,27 @@ describe("relay server host grace", () => {
 		const server = await startServer({ hostGraceMs: 5_000 });
 		const roomId = "grace-room-3___";
 		const host = await RawWsClient.connect(server.port, "host", { roomId });
-		const guest = await RawWsClient.connect(server.port, "guest", { roomId });
-		const guestClosed = guest.closed;
+		const peer = await RawWsClient.connect(server.port, "peer", { roomId });
+		const peerClosed = peer.closed;
 
 		// A normal close is how a host that stops sharing leaves; no grace.
 		host.sendClose(1000);
-		expect((await guestClosed).code).toBe(4001);
+		expect((await peerClosed).code).toBe(4001);
 		expect(server.roomCount()).toBe(0);
 
-		const retry = await RawWsClient.connect(server.port, "guest", { roomId });
+		const retry = await RawWsClient.connect(server.port, "peer", { roomId });
 		expect((await retry.closed).code).toBe(4004);
 	});
 
-	it("keeps the room alive for new guests after a host conflict", async () => {
+	it("keeps the room alive for new peers after a host conflict", async () => {
 		const server = await startServer();
 		const host = await RawWsClient.connect(server.port, "host");
 		const intruder = await RawWsClient.connect(server.port, "host");
 		expect((await intruder.closed).code).toBe(4009);
 
-		const guest = await RawWsClient.connect(server.port, "guest");
-		expect(guest.readyState).toBe("open");
-		await guest.close();
+		const peer = await RawWsClient.connect(server.port, "peer");
+		expect(peer.readyState).toBe("open");
+		await peer.close();
 		await host.close();
 	});
 
@@ -676,16 +676,16 @@ describe("relay server host grace", () => {
 		const server = await startServer({ heartbeatIntervalMs: 1_500 });
 		const roomId = "steady-host-room__";
 		const host = await RawWsClient.connect(server.port, "host", { roomId, pongDelayMs: 1_200 });
-		const guest = await RawWsClient.connect(server.port, "guest", { roomId });
+		const peer = await RawWsClient.connect(server.port, "peer", { roomId });
 
 		await host.waitFor(() => host.messages.some(m => m.opcode === OP_PING), 3_000, "ping in flight");
 		const second = await RawWsClient.connect(server.port, "host", { roomId });
 		expect((await second.closed).code).toBe(4009);
 		expect(host.readyState).toBe("open");
-		// The host keeps its seat, so the attached guest stays attached.
-		expect(guest.readyState).toBe("open");
+		// The host keeps its seat, so the attached peer stays attached.
+		expect(peer.readyState).toBe("open");
 
-		await guest.close();
+		await peer.close();
 		await host.close();
 	});
 
@@ -693,13 +693,13 @@ describe("relay server host grace", () => {
 		const server = await startServer({ heartbeatIntervalMs: 60 });
 		const roomId = "silent-host-room___";
 		const silentHost = await RawWsClient.connect(server.port, "host", { roomId, pong: false });
-		const guest = await RawWsClient.connect(server.port, "guest", { roomId });
-		const guestClosed = guest.closed;
+		const peer = await RawWsClient.connect(server.port, "peer", { roomId });
+		const peerClosed = peer.closed;
 
 		// One unanswered interval is a miss: the heartbeat drops the socket and
 		// the room returns to the claimable (host: null) state.
 		expect((await silentHost.closed).code).toBe(1006);
-		expect((await guestClosed).code).toBe(4001);
+		expect((await peerClosed).code).toBe(4001);
 		expect(server.roomCount()).toBe(1);
 
 		// The same roomId reclaims rather than conflicting — the reclaim path
@@ -715,7 +715,7 @@ describe("relay server host grace", () => {
 describe("relay server protections", () => {
 	it("rejects cross-site Origins and accepts same-origin, app shells, and origin-less clients", async () => {
 		const server = await startServer();
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=guest`, {
+		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {
 			...ROOM_HEADERS,
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
 			Origin: "https://evil.example",
@@ -726,10 +726,10 @@ describe("relay server protections", () => {
 		const host = await RawWsClient.connect(server.port, "host", {
 			headers: { Origin: `http://127.0.0.1:${server.port}` },
 		});
-		const guest = await RawWsClient.connect(server.port, "guest", { headers: { Origin: "https://localhost" } });
-		expect(guest.readyState).toBe("open");
+		const peer = await RawWsClient.connect(server.port, "peer", { headers: { Origin: "https://localhost" } });
+		expect(peer.readyState).toBe("open");
 
-		await guest.close();
+		await peer.close();
 		await host.close();
 	});
 
@@ -743,7 +743,7 @@ describe("relay server protections", () => {
 	it("caps upgrade connections per client address", async () => {
 		const server = await startServer({ maxConnectionsPerIp: 1 });
 		const first = await RawWsClient.connect(server.port, "host");
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=guest`, {
+		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {
 			...ROOM_HEADERS,
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
 		});
@@ -756,13 +756,13 @@ describe("relay server protections", () => {
 	it("rate-limits new upgrades per client address", async () => {
 		const server = await startServer({ connectRatePerMinutePerIp: 2 });
 		const host = await RawWsClient.connect(server.port, "host");
-		const guest = await RawWsClient.connect(server.port, "guest");
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=guest`, {
+		const peer = await RawWsClient.connect(server.port, "peer");
+		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {
 			...ROOM_HEADERS,
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
 		});
 		expect(rejected.startsWith("HTTP/1.1 429")).toBe(true);
-		await guest.close();
+		await peer.close();
 		await host.close();
 	});
 
@@ -781,14 +781,14 @@ describe("relay server protections", () => {
 
 		// The upgrade budget is intact: two joins fit, the third is refused.
 		const host = await RawWsClient.connect(server.port, "host");
-		const guest = await RawWsClient.connect(server.port, "guest");
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=guest`, {
+		const peer = await RawWsClient.connect(server.port, "peer");
+		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {
 			...ROOM_HEADERS,
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
 		});
 		expect(rejected.startsWith("HTTP/1.1 429")).toBe(true);
 
-		await guest.close();
+		await peer.close();
 		await host.close();
 		rmSync(dir, { recursive: true, force: true });
 	});
@@ -849,7 +849,7 @@ describe("relay server protections", () => {
 	it("caps total connections", async () => {
 		const server = await startServer({ maxConnections: 1 });
 		const first = await RawWsClient.connect(server.port, "host");
-		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=guest`, {});
+		const rejected = await rawHttpRequest(server.port, `/r/${"a".repeat(16)}?role=peer`, {});
 		expect(rejected.startsWith("HTTP/1.1 503")).toBe(true);
 		await first.close();
 	});
@@ -866,24 +866,24 @@ describe("relay server protections", () => {
 	it("closes a peer that exceeds the inbound byte rate", async () => {
 		const server = await startServer({ maxBytesPerSecond: 512 });
 		const host = await RawWsClient.connect(server.port, "host");
-		const guest = await RawWsClient.connect(server.port, "guest");
-		guest.sendBinary(0, new Uint8Array(2_048));
-		expect((await guest.closed).code).toBe(1008);
+		const peer = await RawWsClient.connect(server.port, "peer");
+		peer.sendBinary(0, new Uint8Array(2_048));
+		expect((await peer.closed).code).toBe(1008);
 		await host.close();
 	});
 
-	it("keeps one address from taking every guest slot", async () => {
+	it("keeps one address from taking every peer slot", async () => {
 		// Default fairness cap: half the seats per address.
 		const server = await startServer();
 		const host = await RawWsClient.connect(server.port, "host");
-		const guests: RawWsClient[] = [];
-		for (let i = 0; i < 8; i++) guests.push(await RawWsClient.connect(server.port, "guest"));
+		const peers: RawWsClient[] = [];
+		for (let i = 0; i < 8; i++) peers.push(await RawWsClient.connect(server.port, "peer"));
 
-		const extra = await RawWsClient.connect(server.port, "guest");
+		const extra = await RawWsClient.connect(server.port, "peer");
 		expect((await extra.closed).code).toBe(1008);
 
 		// A freed seat is reusable by the same address.
-		await guests[0]!.close();
+		await peers[0]!.close();
 		await host.waitFor(
 			() =>
 				host.messages.some(
@@ -894,34 +894,34 @@ describe("relay server protections", () => {
 			1_000,
 			"peer-left",
 		);
-		const again = await RawWsClient.connect(server.port, "guest");
+		const again = await RawWsClient.connect(server.port, "peer");
 		expect(again.readyState).toBe("open");
 
 		await again.close();
-		for (const guest of guests.slice(1)) await guest.close();
+		for (const peer of peers.slice(1)) await peer.close();
 		await host.close();
 	});
 });
 
 describe("relay server proxy-aware fairness", () => {
-	it("reads the real guest address from a local tunnel proxy", async () => {
+	it("reads the real peer address from a local tunnel proxy", async () => {
 		const server = await startServer();
 		const host = await RawWsClient.connect(server.port, "host");
-		const guests: RawWsClient[] = [];
+		const peers: RawWsClient[] = [];
 		const forwarded = (address: string) => ({ headers: { "X-Forwarded-For": address } });
 		for (let i = 0; i < 8; i++) {
-			guests.push(await RawWsClient.connect(server.port, "guest", forwarded("203.0.113.7")));
+			peers.push(await RawWsClient.connect(server.port, "peer", forwarded("203.0.113.7")));
 		}
 
-		const sameAddress = await RawWsClient.connect(server.port, "guest", forwarded("203.0.113.7"));
+		const sameAddress = await RawWsClient.connect(server.port, "peer", forwarded("203.0.113.7"));
 		expect((await sameAddress.closed).code).toBe(1008);
 
-		// A different forwarded address is a different guest for fairness.
-		const otherAddress = await RawWsClient.connect(server.port, "guest", forwarded("203.0.113.8"));
+		// A different forwarded address is a different peer for fairness.
+		const otherAddress = await RawWsClient.connect(server.port, "peer", forwarded("203.0.113.8"));
 		expect(otherAddress.readyState).toBe("open");
 
 		await otherAddress.close();
-		for (const guest of guests) await guest.close();
+		for (const peer of peers) await peer.close();
 		await host.close();
 	});
 });

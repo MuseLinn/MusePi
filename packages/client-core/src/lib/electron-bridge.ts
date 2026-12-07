@@ -1,6 +1,6 @@
 /**
  * Desktop bridge access — the single typed entry point for Electron-only
- * capabilities from guest-client (which also runs in a plain browser against
+ * capabilities from peer-client (which also runs in a plain browser against
  * the daemon; there `window.electronAPI` is absent and every capability is
  * a no-op).
  *

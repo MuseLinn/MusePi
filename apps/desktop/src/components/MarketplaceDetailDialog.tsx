@@ -45,7 +45,7 @@ export function MarketplaceDetailDialog({
 	const [picked, setPicked] = useState<{ key: string; version: string } | null>(null);
 	if (!entry)
 		return (
-			<DialogFrame open={false} onClose={onClose} label={t("guest.pluginDetails")}>
+			<DialogFrame open={false} onClose={onClose} label={t("peer.pluginDetails")}>
 				{null}
 			</DialogFrame>
 		);
@@ -72,7 +72,7 @@ export function MarketplaceDetailDialog({
 					<div className="gui-marketplace-detail-heading">
 						<div className="gui-marketplace-detail-titleline">
 							<h2>{name}</h2>
-							<span className="gui-ext-item-tag">{t("guest.marketplaceSegmentCatalog")}</span>
+							<span className="gui-ext-item-tag">{t("peer.marketplaceSegmentCatalog")}</span>
 							{entry.version && <span className="gui-ext-item-tag">v{entry.version}</span>}
 						</div>
 						{entry.description && <p>{entry.description}</p>}
@@ -105,7 +105,7 @@ export function MarketplaceDetailDialog({
 					)}
 					{description && (
 						<section className="gui-marketplace-detail-section">
-							<h3>{t("guest.pluginDetailIntro")}</h3>
+							<h3>{t("peer.pluginDetailIntro")}</h3>
 							<p className="gui-marketplace-detail-prose">{description}</p>
 						</section>
 					)}
@@ -123,7 +123,7 @@ export function MarketplaceDetailDialog({
 					)}
 					{entry.capabilities && entry.capabilities.length > 0 && (
 						<section className="gui-marketplace-detail-section">
-							<h3>{t("guest.pluginDetailCapabilities")}</h3>
+							<h3>{t("peer.pluginDetailCapabilities")}</h3>
 							<div className="gui-marketplace-detail-chips">
 								{entry.capabilities.map(capability => (
 									<span key={capability} className="gui-ext-item-tag">
@@ -135,7 +135,7 @@ export function MarketplaceDetailDialog({
 					)}
 					{entry.skills && entry.skills.length > 0 && (
 						<section className="gui-marketplace-detail-section">
-							<h3>{t("guest.pluginDetailSkills")}</h3>
+							<h3>{t("peer.pluginDetailSkills")}</h3>
 							<div className="gui-marketplace-skill-list">
 								{entry.skills.map(skill => (
 									<article key={skill.name} className="gui-marketplace-skill">
@@ -150,7 +150,7 @@ export function MarketplaceDetailDialog({
 
 				<footer className="gui-marketplace-detail-footer">
 					<div className="gui-marketplace-detail-meta">
-						{entry.author && <span>{t("guest.pluginAuthorBy", { author: entry.author })}</span>}
+						{entry.author && <span>{t("peer.pluginAuthorBy", { author: entry.author })}</span>}
 						{entry.installedVersion && <span>v{entry.installedVersion}</span>}
 						{entry.license && <span>{entry.license}</span>}
 						<span>{entry.marketplace}</span>
@@ -158,12 +158,12 @@ export function MarketplaceDetailDialog({
 					<div className="gui-marketplace-detail-actions">
 						{entry.homepage && (
 							<button type="button" className="gui-btn" onClick={() => void openExternalUrl(entry.homepage!)}>
-								{t("guest.pluginDetailHomepage")}
+								{t("peer.pluginDetailHomepage")}
 							</button>
 						)}
 						{entry.repository && (
 							<button type="button" className="gui-btn" onClick={() => void openExternalUrl(entry.repository!)}>
-								{t("guest.pluginDetailRepository")}
+								{t("peer.pluginDetailRepository")}
 							</button>
 						)}
 						{!entry.installed && (
@@ -173,7 +173,7 @@ export function MarketplaceDetailDialog({
 								disabled={busy}
 								onClick={() => void onAction({ kind: "install", entry })}
 							>
-								{t("guest.pluginInstall")}
+								{t("peer.pluginInstall")}
 							</button>
 						)}
 						{showUpgrade && (
@@ -185,7 +185,7 @@ export function MarketplaceDetailDialog({
 							>
 								{targetVersion !== undefined
 									? t("marketplace.upgradeToVersion", { version: targetVersion })
-									: t("guest.pluginUpgrade")}
+									: t("peer.pluginUpgrade")}
 							</button>
 						)}
 						{entry.installed && (
@@ -195,7 +195,7 @@ export function MarketplaceDetailDialog({
 								disabled={busy}
 								onClick={() => void onAction({ kind: "remove", entry })}
 							>
-								{t("guest.pluginRemove")}
+								{t("peer.pluginRemove")}
 							</button>
 						)}
 					</div>

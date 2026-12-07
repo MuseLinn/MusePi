@@ -31,7 +31,7 @@ export const shell = {
 	"shell.quit": "Quit",
 	"shell.newLink": "Connect another computer",
 	"shell.roleHost": "Computer",
-	"shell.roleGuest": "Guest",
+	"shell.rolePeer": "Peer",
 	"shell.sessionWorking": "Running",
 	"shell.sessionPaused": "Paused",
 	/** The workspace directory's active filter hides every session. */

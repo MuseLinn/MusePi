@@ -14,7 +14,7 @@ import { FilePanel } from "./FilePanel";
  * inert rather than as fake tabs (design rule: no pretend controls).
  *
  * The `files` tab simply embeds the previous FilePanel so nothing regresses.
- * Git RPCs are daemon-transport only — a collab-direct guest gets a guide
+ * Git RPCs are daemon-transport only — a collab-direct peer gets a guide
  * state instead of a spinner that can never finish.
  */
 

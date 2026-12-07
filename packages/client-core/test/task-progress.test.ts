@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { agentProgressFraction } from "../src/tool-render/tools/task";
 
 /**
- * One progress rule for every surface: the TUI task card, the guest swarm
+ * One progress rule for every surface: the TUI task card, the peer swarm
  * card and the desktop status row must read the same bar. The daemon streams
  * no estimated total, so a running member grows on tool calls
  * (`n / (n + 2)`) instead of claiming a percentage it cannot know.

@@ -1,6 +1,6 @@
 /**
  * Contract: a large session snapshot is delivered as a small `welcome` frame
- * plus a train of `snapshot-chunk` frames, so the guest can clear its 30s
+ * plus a train of `snapshot-chunk` frames, so the peer can clear its 30s
  * first-welcome timeout long before the full transcript arrives — the fix for
  * [#3144](https://github.com/can1357/oh-my-pi/issues/3144) where a multi-MB
  * single-frame welcome timed out on the default relay.
@@ -12,7 +12,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
-import { CollabGuestLink } from "@musepi/pi-coding-agent/collab/guest";
+import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import { CollabHost } from "@musepi/pi-coding-agent/collab/host";
 import { COLLAB_PROTO, type CollabFrame, parseCollabLink } from "@musepi/pi-coding-agent/collab/protocol";
 import { CollabSocket } from "@musepi/pi-coding-agent/collab/relay-client";
@@ -119,7 +119,7 @@ function makeFailingGuestContext(failure: Error): InteractiveModeContext {
 		showStatus: () => {},
 		updateEditorTopBorder: () => {},
 		updateEditorBorderColor: () => {},
-		collabGuest: undefined,
+		collabPeer: undefined,
 	} as unknown as InteractiveModeContext;
 	return ctx;
 }
@@ -140,9 +140,9 @@ afterAll(async () => {
 	await host.stop("test done");
 });
 
-const guestCleanups: (() => void)[] = [];
+const peerCleanups: (() => void)[] = [];
 afterEach(() => {
-	for (const cleanup of guestCleanups.splice(0).reverse()) cleanup();
+	for (const cleanup of peerCleanups.splice(0).reverse()) cleanup();
 });
 
 describe("collab chunked welcome (#3144)", () => {
@@ -151,8 +151,8 @@ describe("collab chunked welcome (#3144)", () => {
 		if ("error" in parsed) throw new Error(parsed.error);
 		const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
 		const key = await importRoomKey(parsed.key);
-		const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
-		guestCleanups.push(() => socket.close());
+		const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
+		peerCleanups.push(() => socket.close());
 
 		const frames: CollabFrame[] = [];
 		const trainDone = Promise.withResolvers<void>();
@@ -172,7 +172,7 @@ describe("collab chunked welcome (#3144)", () => {
 		expect(welcome.entryCount).toBe(snapshot.entries.length);
 		expect(welcome.header.id).toBe(snapshot.header.id);
 		// Critical fix: the welcome itself MUST NOT carry the transcript inline —
-		// inline bytes were what spent the guest's 30s timeout in #3144.
+		// inline bytes were what spent the peer's 30s timeout in #3144.
 		const welcomeBytes = JSON.stringify(welcome).length;
 		const snapshotBytes = JSON.stringify(snapshot).length;
 		expect(welcomeBytes).toBeLessThan(snapshotBytes / 10);
@@ -204,8 +204,8 @@ describe("collab chunked welcome (#3144)", () => {
 	it("rejects the pending join when snapshot resume fails", async () => {
 		const failure = new Error("replica write failed during snapshot resume");
 		const writeSpy = spyOn(Bun, "write").mockRejectedValue(failure);
-		const guest = new CollabGuestLink(makeFailingGuestContext(failure));
-		const joinAttempt = guest.join(host.link);
+		const peer = new CollabPeerLink(makeFailingGuestContext(failure));
+		const joinAttempt = peer.join(host.link);
 		try {
 			await expect(
 				Promise.race([
@@ -217,7 +217,7 @@ describe("collab chunked welcome (#3144)", () => {
 			).rejects.toThrow("replica write failed during snapshot resume");
 		} finally {
 			writeSpy.mockRestore();
-			await guest.leave("test cleanup").catch(() => {});
+			await peer.leave("test cleanup").catch(() => {});
 		}
 	});
 });

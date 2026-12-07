@@ -1,4 +1,4 @@
-/** Small pure formatting helpers shared across guest-client components. */
+/** Small pure formatting helpers shared across peer-client components. */
 import { t } from "../i18n/index.js";
 
 /** "950", "12.3k", "1.2M" — tolerant of non-finite input. */

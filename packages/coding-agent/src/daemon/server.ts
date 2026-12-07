@@ -722,7 +722,7 @@ export class DaemonServer {
 				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
 			}),
 		);
-		// Liveness probe shared by every transport: `ping` is the guest client's
+		// Liveness probe shared by every transport: `ping` is the peer client's
 		// single method name, `system.ping` the GUI keepalive.
 		this.#services.register(new LivenessService());
 		// Resource sampler for the GUI's session info card. Lazy CPU deltas
@@ -2461,7 +2461,7 @@ export class DaemonServer {
 	async handle(method: string, params: unknown, conn: DaemonConnection): Promise<unknown> {
 		switch (method) {
 			case "ping": {
-				// Transport-neutral alias of `system.ping`: the guest client's
+				// Transport-neutral alias of `system.ping`: the peer client's
 				// liveness probe uses ONE method name on every transport (the
 				// collab host answers `ping` the same way). Same purpose — a
 				// browser/WebView cannot send WS ping frames, so this RPC is how
@@ -3626,7 +3626,7 @@ export class DaemonServer {
 			}
 			case "extensions.slots": {
 				// A read-only snapshot of which slot seats exist, safe to hand a
-				// remote guest: labels and placement only, never the compiled
+				// remote peer: labels and placement only, never the compiled
 				// module (`extensions.list` carries that and stays host-side).
 				return this.#services.get<ExtensionService>("extensions").slotSnapshots();
 			}
@@ -4921,7 +4921,7 @@ export class DaemonServer {
 				// demand so sharing works from any session the GUI has open. A
 				// workspace share needs no initial session: the directory is
 				// served from the journal and focus binds lazily on the first
-				// guest select.
+				// peer select.
 				let live: LiveSession | null = null;
 				if (collabMode === "session") {
 					live =
@@ -4953,7 +4953,7 @@ export class DaemonServer {
 					abort(options: { reason: string }): Promise<unknown>;
 					promptCustomMessage(message: unknown, options: unknown): Promise<unknown>;
 				};
-				// Before any guest focuses a session (workspace mode with no
+				// Before any peer focuses a session (workspace mode with no
 				// initial sessionId) the host still emits join notices on
 				// ctx.session — hand it a no-op session until focus binds.
 				const noopCollabSession: CollabSessionLike = {
@@ -5024,7 +5024,7 @@ export class DaemonServer {
 							remoteApprovals.refresh();
 							return true;
 						},
-						// Remote guests manage the
+						// Remote peers manage the
 						// workspace (new/delete/rename sessions) over the
 						// collab RPC — write-token gated in the host.
 						createWorkspaceSession: async () => {
@@ -5059,7 +5059,7 @@ export class DaemonServer {
 							// near-miss string silently degrades to a generic abort.
 							await live.agentSession.abort({ reason: USER_INTERRUPT_LABEL });
 						},
-						// The lane, for guests. Same service the RPC surface uses, so a
+						// The lane, for peers. Same service the RPC surface uses, so a
 						// phone and the desktop never answer "which bots are there"
 						// differently; opening one goes through the same create path as
 						// the lane's own panel, which is idempotent per bot/room.
@@ -5075,7 +5075,7 @@ export class DaemonServer {
 							return sessionId;
 						},
 						// Creating an identity from a phone. The service does the
-						// validating, so a guest cannot write a bot the desktop would
+						// validating, so a peer cannot write a bot the desktop would
 						// have refused — there is one shape check, not two.
 						upsertBot: async (identity: Record<string, unknown>) => {
 							const service = this.#services.get<BotService>("bots");
@@ -5192,7 +5192,7 @@ export class DaemonServer {
 					exposure: requestedExposure,
 					health: shareRef.health,
 					// A time-limited share tells the caller when it will end, so the
-					// panel can count down instead of surprising guests with a cut.
+					// panel can count down instead of surprising peers with a cut.
 					...(transport.shareExpiresAt ? { expiresAt: transport.shareExpiresAt } : {}),
 					...(shareRef.warning ? { warning: shareRef.warning } : {}),
 				};
@@ -5268,7 +5268,7 @@ export class DaemonServer {
 					health: current.health ?? current.transport.exposureStatus,
 					// Who is actually watching: the share panel renders this list,
 					// which is the only way to tell an idle share from one with a
-					// guest connected (and whether that guest may prompt).
+					// peer connected (and whether that peer may prompt).
 					participants: current.host.participants.map(p => ({
 						name: p.name,
 						role: p.role,

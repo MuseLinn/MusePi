@@ -1,7 +1,7 @@
 /**
  * Client-side WebSocket wrapper for collab live-session sharing. Generic over
- * the frame type: hosts pass their rich `CollabFrame`, guests pass the wire
- * `GuestFrame`/`HostFrame`. Pure transport — no i18n, no logging dependency,
+ * the frame type: hosts pass their rich `CollabFrame`, peers pass the wire
+ * `PeerFrame`/`HostFrame`. Pure transport — no i18n, no logging dependency,
  * no agent imports. Callers translate close reasons at the UI layer.
  *
  * Connects to a relay room, seals/opens AES-GCM frames, and reconnects with
@@ -9,7 +9,7 @@
  * transient inside the relay's host grace — see {@link shouldRetryRoomClosed}
  * — while a room that is gone (4004), stolen (4009), full (4029), the relay
  * stopping (1001), and decryption failures never reconnect. Host frames get
- * WS backpressure (send stalls past a buffered-amount threshold); guests
+ * WS backpressure (send stalls past a buffered-amount threshold); peers
  * benefit from the same buffering for pending sends across reconnects.
  */
 import type { RelayControlMessage } from "@musepi/pi-wire";
@@ -55,7 +55,7 @@ function onlineHost(): {
 export const CLOSE_ROOM_CLOSED = 4001;
 /**
  * Room-closed retry budget, shared by both collab clients (this one and the
- * coding agent's terminal client) so a guest behaves the same in a browser and
+ * coding agent's terminal client) so a peer behaves the same in a browser and
  * in a terminal. The relay keeps a room for 30 s after an unexpected host
  * drop; retries inside that budget may land back in the room, and a room that
  * is really gone answers 4004 (fatal) first anyway.
@@ -72,8 +72,8 @@ export interface RoomClosedRetry {
 }
 
 /**
- * Whether a guest may keep retrying after 4001. A host that stops on purpose
- * sends a sealed `bye` first (the guest ends its own session); this window only
+ * Whether a peer may keep retrying after 4001. A host that stops on purpose
+ * sends a sealed `bye` first (the peer ends its own session); this window only
  * covers the case where the socket vanished without one.
  */
 export function shouldRetryRoomClosed(state: RoomClosedRetry, now = Date.now()): boolean {
@@ -91,11 +91,11 @@ const WS_BACKPRESSURE_DRAIN_RETRY_MS = 25;
 export interface CollabSocketOptions {
 	/** wss://host[:port]/r/<roomId> — no query string. */
 	wsUrl: string;
-	role: "host" | "guest";
+	role: "host" | "peer";
 	/** Room key; a pending import promise is awaited inside the seal/open chains. Required unless {@link plaintext}. */
 	key?: CryptoKey | PromiseLike<CryptoKey>;
 	/**
-	 * Guest in plaintext mode: frames are raw JSON instead of AES-GCM sealed.
+	 * Peer in plaintext mode: frames are raw JSON instead of AES-GCM sealed.
 	 * Only for browsers on insecure http (no crypto.subtle); the host encodes
 	 * per-peer and never needs this flag.
 	 */
@@ -324,14 +324,14 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		}, delay);
 		// Backoff exists to spare a host that is down, not to punish a phone
 		// whose radio just came back. The ceiling is 30s, so after a few drops a
-		// guest waits half a minute while the network is already fine. Retry on
+		// peer waits half a minute while the network is already fine. Retry on
 		// the browser's own restore signal and reset the ladder.
 		//
 		// This is a robustness improvement, not a fix for an observed defect:
 		// the drop it addresses could not be reproduced here, because toggling
 		// an emulator's radio with `svc wifi` does not change the WebView's
 		// network state (`online`/`offline` never fire), and a real share stop
-		// ends the guest terminally rather than entering backoff.
+		// ends the peer terminally rather than entering backoff.
 		this.#armOnlineRetry();
 	}
 

@@ -50,7 +50,7 @@ function makeCtx(isStreaming = false) {
 			prompt,
 		},
 		focusedAgentId: undefined,
-		collabGuest: undefined,
+		collabPeer: undefined,
 		handleHotkeysCommand: vi.fn(),
 		handleMCPCommand,
 		showStatus: vi.fn(),

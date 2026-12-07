@@ -2,7 +2,7 @@
  * Archived sessions — single source of truth.
  *
  * History: the desktop GUI (`musepi-gui-archived`, an array of
- * `{sessionId, archivedAt, cwd?}`) and the guest/mobile shell
+ * `{sessionId, archivedAt, cwd?}`) and the peer/mobile shell
  * (`musepi-collab-archived`, a bare `string[]`) each kept their OWN archive in
  * localStorage. The two clients therefore showed two unrelated archives for the
  * same daemon, and clearing site data silently un-archived everything.

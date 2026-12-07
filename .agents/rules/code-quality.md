@@ -22,7 +22,7 @@ A file's name states its one responsibility, and the exported names derive from 
 - **A module that mixes a hook with data may keep its domain name**, and that is the common case (`theme.ts`, `tts.ts`, `connection-health.ts`). Splitting those is churn unless the hook is the module's only reason to exist; what must not happen is a `use-`-named file that also exports constants, because then the name stops predicting the contents. The rule is about the name telling the truth, not about forcing a split.
 - **One domain per module, named for the domain not the technique.** `scene-morph`, `connection-health`, `session-archive` are domains; `helpers`, `utils`, `misc`, `common` are not names, they are deferrals. If a module needs "and" to describe it, it is two modules.
 - **`lib/` holds reusable primitives, `components/` holds render.** A primitive never imports a component. Cross-cutting state goes in a hook or a store, never in a component that other components reach into.
-- **Name the shape, not the history.** `GuestCreds`, not `Creds`; `collabLink`, not `link` when a second link kind exists in the same scope. A rename that only shortens is not an improvement.
+- **Name the shape, not the history.** `PeerCreds`, not `Creds`; `collabLink`, not `link` when a second link kind exists in the same scope. A rename that only shortens is not an improvement.
 - **Prop names state the receiver's question**, and callbacks read `on<Event>` (`onSelectSession`, `onLeave`). A boolean prop is `is`/`has`/`can`, never a bare noun.
 
 ## Central utilities

@@ -88,7 +88,7 @@ describe("workspace cards carry the lane", () => {
 		expect(plainCard.owner).toBeUndefined();
 	}, 30000);
 
-	it("survives JSON, the way the guest actually receives it", async () => {
+	it("survives JSON, the way the peer actually receives it", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "boo", name: "Boo" }, agentDir);
 		const bot = await host.createSession({ botId: "boo", modelPattern: "mock/mock-model" });

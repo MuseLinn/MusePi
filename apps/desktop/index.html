@@ -9,7 +9,7 @@
 		 * 'unsafe-inline' scripts stay for the pre-React theme bootstrap,
 		 * styles are inline by design. ws/wss/http/https cover the daemon
 		 * socket, provider streams and remote images; the browser tool runs
-		 * in a <webview> guest (own context, exempt from this policy).
+		 * in a <webview> peer (own context, exempt from this policy).
 		 * script-src blob: mounts extension-contributed slot components —
 		 * the daemon compiles them and the GUI blob-imports the result
 		 * (slot-host.tsx SlotComponentMount); without it every third-party

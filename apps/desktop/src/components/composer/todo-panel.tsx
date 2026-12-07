@@ -123,8 +123,8 @@ export function TodoPanel({
 						<button
 							type="button"
 							className="gui-todo-act gui-todo-act--add"
-							title={t("guest.addTask")}
-							aria-label={t("guest.addTask")}
+							title={t("peer.addTask")}
+							aria-label={t("peer.addTask")}
 							disabled={!appendText.trim()}
 							onClick={() => {
 								if (appendText.trim()) {

@@ -77,9 +77,9 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			const version = action.entry.version;
 			const ok = await confirm(
 				version !== undefined && version.length > 0
-					? t("guest.marketplaceInstallConfirmWithVersion", { name, version, source: marketplace })
-					: t("guest.marketplaceInstallConfirm", { name, source: marketplace }),
-				t("guest.pluginInstall"),
+					? t("peer.marketplaceInstallConfirmWithVersion", { name, version, source: marketplace })
+					: t("peer.marketplaceInstallConfirm", { name, source: marketplace }),
+				t("peer.pluginInstall"),
 			);
 			if (!ok) return;
 			await rpc.request("marketplace.install", { name, marketplace, expectedVersion: version });
@@ -95,9 +95,9 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			const version = action.entry.installedVersion;
 			const ok = await confirm(
 				version !== undefined && version.length > 0
-					? t("guest.marketplaceRemoveConfirmWithVersion", { name, version, source: marketplace })
-					: t("guest.marketplaceRemoveConfirm", { name, source: marketplace }),
-				t("guest.pluginRemove"),
+					? t("peer.marketplaceRemoveConfirmWithVersion", { name, version, source: marketplace })
+					: t("peer.marketplaceRemoveConfirm", { name, source: marketplace }),
+				t("peer.pluginRemove"),
 				{ destructive: true },
 			);
 			if (!ok) return;
@@ -123,13 +123,13 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						source: action.entry.source ?? marketplace,
 						version: action.targetVersion ?? action.entry.version ?? "?",
 					})
-				: t("guest.marketplaceUpgradeConfirm", {
+				: t("peer.marketplaceUpgradeConfirm", {
 						name,
 						from: action.entry.installedVersion ?? "?",
 						to: action.targetVersion ?? action.entry.version ?? "?",
 						source: marketplace,
 					}),
-			t("guest.pluginUpgrade"),
+			t("peer.pluginUpgrade"),
 		);
 		if (!ok) return;
 		await rpc.request("marketplace.upgrade", {
@@ -154,7 +154,7 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	const handleUpgradeAll = async (count: number): Promise<void> => {
 		if (!rpc) return;
-		const ok = await confirm(t("guest.marketplaceUpgradeAllConfirm", { count }), t("guest.pluginUpgrade"));
+		const ok = await confirm(t("peer.marketplaceUpgradeAllConfirm", { count }), t("peer.pluginUpgrade"));
 		if (!ok) return;
 		await rpc.request("marketplace.upgrade", { all: true });
 	};

@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 /** daemonCommand gates --web-port on the desktop-shell extension: default
- *  OFF (the compat path loads guest-client, the collab client — not the full
+ *  OFF (the compat path loads peer-client, the collab client — not the full
  *  working GUI), enabled ONLY by an explicit shell.enabled === true. */
 describe("daemon.cjs daemonCommand — desktop-shell gating (opt-in)", () => {
 	it("omits --web-port by default (shell disabled → local bundle)", () => {

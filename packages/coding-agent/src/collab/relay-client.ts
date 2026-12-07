@@ -4,7 +4,7 @@
  * Connects to a relay room, seals/opens AES-GCM frames, and reconnects with
  * exponential backoff on transient drops. Close 4001 (host dropped) is
  * transient inside the shared retry budget — the relay keeps the room briefly
- * so a host blip does not end every guest session. A room that is gone (4004),
+ * so a host blip does not end every peer session. A room that is gone (4004),
  * stolen (4009), full (4029), a relay that stopped (1001), and decryption
  * failures never reconnect.
  */
@@ -33,11 +33,11 @@ const WS_BACKPRESSURE_DRAIN_RETRY_MS = 25;
 export interface CollabSocketOptions {
 	/** wss://host[:port]/r/<roomId> — no query string. */
 	wsUrl: string;
-	role: "host" | "guest";
+	role: "host" | "peer";
 	/** Room key; required unless {@link plaintext} is set. */
 	key?: CryptoKey;
 	/**
-	 * Guest joined in plaintext mode (insecure-http browsers have no
+	 * Peer joined in plaintext mode (insecure-http browsers have no
 	 * crypto.subtle): frames are raw JSON, not AES-GCM sealed. Hosts never
 	 * set this — they encode per-peer via {@link setPeerMode} and
 	 * auto-detect plaintext frames on receive.
@@ -77,7 +77,7 @@ export class CollabSocket {
 		this.#opts = opts;
 	}
 
-	/** Host side: record a guest's plaintext mode so directed sends encode correctly. */
+	/** Host side: record a peer's plaintext mode so directed sends encode correctly. */
 	setPeerMode(peerId: number, plaintext: boolean): void {
 		this.#peerModes.set(peerId, plaintext);
 	}
@@ -257,7 +257,7 @@ export class CollabSocket {
 					try {
 						frame = await open(this.#opts.key!, envelope.payload);
 					} catch {
-						// A plaintext guest's frame is not valid GCM ciphertext; the
+						// A plaintext peer's frame is not valid GCM ciphertext; the
 						// host auto-detects it. GCM auth failure is 2^-128 per block,
 						// so a sealed frame can never be misread as JSON.
 						const text = this.#decoder.decode(envelope.payload);

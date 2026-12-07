@@ -3,7 +3,7 @@ import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type {
 	AgentSnapshot,
 	AssistantMessage,
-	GuestFrame,
+	PeerFrame,
 	HostFrame,
 	SessionEntry,
 	SessionHeader,
@@ -12,7 +12,7 @@ import type {
 	WireMessage,
 } from "@musepi/pi-wire";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 import { CollabSocket } from "../src/lib/socket";
 
 afterEach(() => {
@@ -65,16 +65,16 @@ function snapshotChunk(entries: SessionEntry[], final = true): HostFrame {
 	return { t: "snapshot-chunk", entries, final };
 }
 
-function liveClient(entries: SessionEntry[] = []): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function liveClient(entries: SessionEntry[] = []): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest(welcomeFrame(entries.length));
 	if (entries.length > 0) client.applyFrameForTest(snapshotChunk(entries));
 	return client;
 }
 
-describe("GuestClient frame apply", () => {
+describe("PeerClient frame apply", () => {
 	it("throws on an invalid link", () => {
-		expect(() => new GuestClient("not a link", "tester")).toThrow();
+		expect(() => new PeerClient("not a link", "tester")).toThrow();
 	});
 
 	it("welcome populates the snapshot and goes live", () => {
@@ -92,7 +92,7 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("welcome readOnly flag lands in the snapshot", () => {
-		const client = new GuestClient(LINK, "tester");
+		const client = new PeerClient(LINK, "tester");
 		expect(client.getSnapshot().readOnly).toBe(false);
 		client.applyFrameForTest(welcomeFrame(0, true));
 		expect(client.getSnapshot().readOnly).toBe(true);
@@ -102,7 +102,7 @@ describe("GuestClient frame apply", () => {
 		vi.useFakeTimers();
 		try {
 			const firstEntry = messageEntry("e1", { role: "user", content: "hi", timestamp: 1 });
-			const client = new GuestClient(LINK, "tester");
+			const client = new PeerClient(LINK, "tester");
 			client.applyFrameForTest(welcomeFrame(2));
 			expect(client.getSnapshot().phase).toBe("connecting");
 
@@ -119,7 +119,7 @@ describe("GuestClient frame apply", () => {
 			expect(snap.phase).toBe("ended");
 			expect(snap.endedReason).toBe("Timed out waiting for the host's session snapshot");
 
-			const completeClient = new GuestClient(LINK, "tester");
+			const completeClient = new PeerClient(LINK, "tester");
 			completeClient.applyFrameForTest(welcomeFrame(1));
 			completeClient.applyFrameForTest(snapshotChunk([firstEntry]));
 			vi.advanceTimersByTime(30_000);
@@ -253,10 +253,10 @@ describe("GuestClient frame apply", () => {
 		const durations = client.getSnapshot().roundDurations;
 		expect([...durations.keys()].sort()).toEqual([1_000, 3_000]);
 	});
-	it("a state frame recovers a stuck-idle guest when agent_start was dropped", () => {
+	it("a state frame recovers a stuck-idle peer when agent_start was dropped", () => {
 		// The host begins streaming mid-turn, but the matching `agent_start`
 		// never arrived (e.g. dropped on a reconnect). Before the fix nothing
-		// set `working` true except `agent_start`, so the guest stayed idle.
+		// set `working` true except `agent_start`, so the peer stayed idle.
 		const client = liveClient();
 		expect(client.getSnapshot().working).toBe(false);
 		client.applyFrameForTest({ t: "state", state: { ...STATE, isStreaming: true } });
@@ -371,10 +371,10 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("a pre-welcome error (hello rejection, e.g. protocol mismatch) ends the session with the host's reason", () => {
-		const client = new GuestClient(LINK, "tester");
+		const client = new PeerClient(LINK, "tester");
 		client.applyFrameForTest({
 			t: "error",
-			message: `protocol mismatch: host speaks v${COLLAB_PROTO}, guest sent v${COLLAB_PROTO - 1}`,
+			message: `protocol mismatch: host speaks v${COLLAB_PROTO}, peer sent v${COLLAB_PROTO - 1}`,
 		});
 		const snap = client.getSnapshot();
 		expect(snap.phase).toBe("ended");
@@ -383,8 +383,8 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("tracks host UI requests and sends responses", () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {
@@ -433,9 +433,9 @@ describe("GuestClient frame apply", () => {
 		expect(client.getSnapshot().uiRequest).toBeNull();
 	});
 
-	it("routes tool approvals through the guest transport and advances the queue on host completion", () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+	it("routes tool approvals through the peer transport and advances the queue on host completion", () => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {
@@ -469,13 +469,13 @@ describe("GuestClient frame apply", () => {
 		client.applyFrameForTest(welcomeFrame(0));
 		expect(client.approvalRequest).toBeNull();
 
-		const viewer = new GuestClient(LINK, "viewer");
+		const viewer = new PeerClient(LINK, "viewer");
 		viewer.applyFrameForTest(welcomeFrame(0, true));
 		viewer.applyFrameForTest({ t: "approval-request", request });
 		expect(viewer.approvalRequest).toBeNull();
 	});
 
-	it("clears approvals when a session ends or the guest returns to the workspace directory", () => {
+	it("clears approvals when a session ends or the peer returns to the workspace directory", () => {
 		const request = { requestId: "approval-expired", tool: "bash", args: null, prompt: "Allow bash" };
 		const ended = liveClient();
 		ended.applyFrameForTest({ t: "approval-request", request });
@@ -495,21 +495,21 @@ describe("GuestClient frame apply", () => {
 		}
 	});
 
-	// A reconnect used to leave the guest on the draft: `hello` only makes the
+	// A reconnect used to leave the peer on the draft: `hello` only makes the
 	// host push the DIRECTORY, so the focused id survived locally while nothing
 	// streamed, and the screen showed an empty transcript with the title "New
 	// session". Measured on a device with airplane mode; the turn was still on
 	// the host the whole time.
 	it("re-asks for the focused session after a reconnect", () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {
 			// A client that has connected once: `#everConnected` is set by the
 			// open path, which is what distinguishes a reconnect from a first
 			// connect. `liveClient()` applies a welcome without that step.
-			const client = new GuestClient(LINK, "tester");
+			const client = new PeerClient(LINK, "tester");
 			client.applyOpenForTest();
 			client.applyFrameForTest(welcomeFrame(0));
 			client.applyFrameForTest({ t: "workspace", sessions: [] });
@@ -534,12 +534,12 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("does not re-ask on the very first connect", () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {
-			const client = new GuestClient(LINK, "tester");
+			const client = new PeerClient(LINK, "tester");
 			client.applyOpenForTest();
 			client.applyFrameForTest(welcomeFrame(0));
 			expect(sent.some(frame => frame.t === "workspace-select")).toBe(false);
@@ -549,8 +549,8 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("creates and hydrates a draft session before sending its first prompt", async () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {
@@ -578,8 +578,8 @@ describe("GuestClient frame apply", () => {
 	});
 
 	it("does not send a draft prompt when session creation fails", async () => {
-		const sent: GuestFrame[] = [];
-		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: GuestFrame) => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
 			sent.push(frame);
 		});
 		try {

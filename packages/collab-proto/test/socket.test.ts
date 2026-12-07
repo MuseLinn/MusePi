@@ -1,7 +1,7 @@
 /**
  * Contract: both collab clients (browser and terminal) share one room-closed
  * retry budget, so a host blip is survivable in exactly the same way in both.
- * The relay retains a dropped host's room for 30 s; a guest may retry 4001
+ * The relay retains a dropped host's room for 30 s; a peer may retry 4001
  * inside that budget, and after it 4001 turns fatal — a room that is really
  * gone answers 4004 first anyway.
  */

@@ -1,4 +1,4 @@
-/** Cordis-owned managed browser pane and persistent guest host. */
+/** Cordis-owned managed browser pane and persistent peer host. */
 interface ManagedBrowserPluginApi {
 	readonly slots: {
 		register(component: { slot: string; moduleUrl: string; label: string; availability?: string }): void;

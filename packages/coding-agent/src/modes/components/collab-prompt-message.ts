@@ -5,13 +5,13 @@ import { getMarkdownTheme, theme } from "../../render/theme/theme";
 import type { CustomMessage } from "../../session/messages";
 
 /**
- * Renders a collab guest prompt on every participant's transcript: a
+ * Renders a collab peer prompt on every participant's transcript: a
  * user-message-styled bubble prefixed with the author's name.
  */
 export class CollabPromptMessageComponent extends Container {
 	constructor(message: CustomMessage<CollabPromptDetails>) {
 		super();
-		const from = message.details?.from?.trim() || "guest";
+		const from = message.details?.from?.trim() || "peer";
 		const authorText = new Text(theme.fg("accent", `\x1b[1m«${from}»\x1b[22m ›`), 1, 0);
 		authorText.setIgnoreTight(true);
 		this.addChild(authorText);

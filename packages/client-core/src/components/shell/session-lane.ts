@@ -77,7 +77,7 @@ export function showsCompactionMarks(lane: SessionLane): boolean {
 
 /**
  * The lane a session HEADER records, for callers that hold a header before any
- * session-list row exists (a freshly opened chat / a guest's snapshot).
+ * session-list row exists (a freshly opened chat / a peer's snapshot).
  *
  * Same markers and same answer as {@link laneOf}: both the `kind` and the
  * `owner` are read because an older write may carry only one of them, and a

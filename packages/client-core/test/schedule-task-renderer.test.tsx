@@ -20,7 +20,7 @@ const ARGS = {
 	action: "create",
 	name: "nightly tests",
 	prompt: "run the test suite",
-	schedule: { kind: "guest.daily", time: "22:00", idleWindow: { start: "23:00", end: "08:00" } },
+	schedule: { kind: "peer.daily", time: "22:00", idleWindow: { start: "23:00", end: "08:00" } },
 };
 
 const DETAILS = {

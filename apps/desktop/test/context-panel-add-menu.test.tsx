@@ -75,8 +75,8 @@ function electronApi(): Window["electronAPI"] {
 		managedBrowserHostReady: async () => {},
 		managedBrowserActiveTab: async () => {},
 		managedBrowserVisibility: async () => {},
-		managedBrowserGuestGone: async () => {},
-		managedBrowserGuestReady: async () => {},
+		managedBrowserPeerGone: async () => {},
+		managedBrowserPeerReady: async () => {},
 	} as unknown as Window["electronAPI"];
 }
 
@@ -508,7 +508,7 @@ describe("ContextPanel browser projection regressions", () => {
 		expect(latest.current?.columnActive).toEqual(["notes::", "browser::managed-a"]);
 	});
 
-	it("keeps every one of 13 browser guests projected without eviction churn", () => {
+	it("keeps every one of 13 browser peers projected without eviction churn", () => {
 		const { latest, render } = mountPanel();
 		for (let index = 0; index < 13; index++) openManaged(`managed-${index}`);
 		expect(getHostState().tabs).toHaveLength(13);

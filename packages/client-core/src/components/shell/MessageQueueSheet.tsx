@@ -7,7 +7,7 @@ import { useBackLayer } from "../../lib/back-stack";
 import type { SessionClient } from "../../lib/client";
 import { haptic } from "../../lib/haptics";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "../../lib/message-queue";
-import { useGuestSelector } from "../../lib/use-guest";
+import { usePeerSelector } from "../../lib/use-peer";
 import type { MessageDisplayContext } from "../../messages/display-context";
 
 export interface RestoredQueuedMessage {
@@ -28,8 +28,8 @@ export interface MessageQueueController {
 
 /** Shared daemon/collab queue state for the mobile and compact shell composer. */
 export function useMessageQueue(client: SessionClient): MessageQueueController {
-	const sessionId = useGuestSelector(client, state => state.focusedSessionId);
-	const working = useGuestSelector(client, state => state.working);
+	const sessionId = usePeerSelector(client, state => state.focusedSessionId);
+	const working = usePeerSelector(client, state => state.working);
 	const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const refresh = useCallback(async (): Promise<void> => {

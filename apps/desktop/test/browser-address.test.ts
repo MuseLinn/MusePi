@@ -26,7 +26,7 @@ describe("browser address display", () => {
 });
 
 // The address bar shows one icon slot for every page. `/favicon.ico` is the
-// only location a renderer can reach (the guest's <link rel=icon> is in another
+// only location a renderer can reach (the peer's <link rel=icon> is in another
 // document), so the icon must degrade to a glyph instead of a broken image.
 describe("browser address icon", () => {
 	it("guesses /favicon.ico at the page origin, ignoring path and query", () => {

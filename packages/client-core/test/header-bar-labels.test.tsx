@@ -4,7 +4,7 @@ import type { AgentSnapshot, SessionHeader, SessionState } from "@musepi/pi-wire
 import { renderToStaticMarkup } from "react-dom/server";
 import { HeaderBar } from "../src/components/shell/HeaderBar";
 import { setLocale } from "../src/i18n/index.js";
-import { GuestClient } from "../src/lib/client";
+import { PeerClient } from "../src/lib/client";
 
 const LINK = formatCollabLink("wss://relay.example.com", "roomroomroom1234", new Uint8Array(32));
 const HEADER: SessionHeader = { type: "session", id: "s1", timestamp: "2026-06-12T00:00:00Z", cwd: "/work" };
@@ -13,8 +13,8 @@ function state(overrides: Partial<SessionState> = {}): SessionState {
 	return { isStreaming: false, queuedMessageCount: 0, cwd: "/work", participants: [], ...overrides };
 }
 
-function clientWith(stateOverrides: Partial<SessionState> = {}): GuestClient {
-	const client = new GuestClient(LINK, "tester");
+function clientWith(stateOverrides: Partial<SessionState> = {}): PeerClient {
+	const client = new PeerClient(LINK, "tester");
 	client.applyFrameForTest({
 		t: "welcome",
 		proto: COLLAB_PROTO,
@@ -26,7 +26,7 @@ function clientWith(stateOverrides: Partial<SessionState> = {}): GuestClient {
 	return client;
 }
 
-const props = (client: GuestClient) => ({
+const props = (client: PeerClient) => ({
 	client,
 	railOpen: false,
 	onToggleRail: () => {},
@@ -75,7 +75,7 @@ describe("HeaderBar renders reader copy, not wire vocabulary", () => {
 		expect(html).toContain(">turbo<");
 	});
 
-	it("labels participant roles instead of printing host/guest", () => {
+	it("labels participant roles instead of printing host/peer", () => {
 		mockMatchMedia(false);
 		const html = renderToStaticMarkup(
 			<HeaderBar
@@ -83,16 +83,16 @@ describe("HeaderBar renders reader copy, not wire vocabulary", () => {
 					clientWith({
 						participants: [
 							{ name: "Ada", role: "host" },
-							{ name: "Bo", role: "guest" },
+							{ name: "Bo", role: "peer" },
 						],
 					}),
 				)}
 			/>,
 		);
 		expect(html).toContain("Ada · Computer");
-		expect(html).toContain("Bo · Guest");
+		expect(html).toContain("Bo · Peer");
 		expect(html).not.toContain("Ada · host");
-		expect(html).not.toContain("Bo · guest");
+		expect(html).not.toContain("Bo · peer");
 	});
 
 	it("follows the active locale for the same chip", () => {

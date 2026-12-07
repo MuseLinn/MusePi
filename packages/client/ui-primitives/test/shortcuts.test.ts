@@ -36,7 +36,7 @@ describe("shortcut labels", () => {
 	});
 
 	it("treats an undeclared platform as Ctrl, not as macOS", () => {
-		// A guest or a web build never calls the setter. Mac labels there would
+		// A peer or a web build never calls the setter. Mac labels there would
 		// name a key the keyboard does not have.
 		setShortcutPlatform("");
 		expect(shortcutPlatform()).toBe("");

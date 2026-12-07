@@ -12,13 +12,13 @@ export function FilePreviewBody({ preview }: { preview: FilePreviewResult }): Re
 		// A path that vanished between the tree read and the preview read is a
 		// normal staleness case on a phone; the raw ENOENT is not user copy.
 		const missing = /ENOENT|no such file/i.test(preview.message);
-		return <p className="sh-panel-error">{missing ? t("guest.fileUnavailable") : preview.message}</p>;
+		return <p className="sh-panel-error">{missing ? t("peer.fileUnavailable") : preview.message}</p>;
 	}
 	if (preview.kind === "text") {
 		return (
 			<>
 				<pre className="sh-files-preview-text">{preview.text}</pre>
-				{preview.truncated && <p className="sh-panel-muted">{t("guest.previewTruncated")}</p>}
+				{preview.truncated && <p className="sh-panel-muted">{t("peer.previewTruncated")}</p>}
 			</>
 		);
 	}
@@ -33,7 +33,7 @@ export function FilePreviewBody({ preview }: { preview: FilePreviewResult }): Re
 	}
 	return (
 		<div className="sh-files-preview-binary">
-			<p className="sh-panel-muted">{t("guest.previewBinary.info", { mime: preview.mime || "—" })}</p>
+			<p className="sh-panel-muted">{t("peer.previewBinary.info", { mime: preview.mime || "—" })}</p>
 			<a className="sh-btn" href={preview.url} download={preview.name}>
 				{t("settings.download")}
 			</a>

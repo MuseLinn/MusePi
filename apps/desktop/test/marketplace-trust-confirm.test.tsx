@@ -130,10 +130,10 @@ describe("市场安装信任确认", () => {
 		const { unmount } = await renderView(rpc);
 
 		await act(async () => {
-			cardButton("pdf-toolkit", t("guest.pluginInstall")).click();
+			cardButton("pdf-toolkit", t("peer.pluginInstall")).click();
 		});
 		expect(dialogTitle()).toBe(
-			t("guest.marketplaceInstallConfirmWithVersion", {
+			t("peer.marketplaceInstallConfirmWithVersion", {
 				name: "pdf-toolkit",
 				version: "2.0.0",
 				source: "test-marketplace",
@@ -149,7 +149,7 @@ describe("市场安装信任确认", () => {
 		expect(callsOf(requestSpy, "marketplace.install")).toHaveLength(0);
 
 		await act(async () => {
-			cardButton("pdf-toolkit", t("guest.pluginInstall")).click();
+			cardButton("pdf-toolkit", t("peer.pluginInstall")).click();
 		});
 		await clickOk();
 		expect(callsOf(requestSpy, "marketplace.install")).toEqual([
@@ -167,10 +167,10 @@ describe("市场卸载/升级信任确认", () => {
 		const { unmount } = await renderView(rpc);
 
 		await act(async () => {
-			cardButton("hello-plugin", t("guest.pluginRemove")).click();
+			cardButton("hello-plugin", t("peer.pluginRemove")).click();
 		});
 		expect(dialogTitle()).toBe(
-			t("guest.marketplaceRemoveConfirmWithVersion", {
+			t("peer.marketplaceRemoveConfirmWithVersion", {
 				name: "hello-plugin",
 				version: "1.0.0",
 				source: "test-marketplace",
@@ -182,10 +182,10 @@ describe("市场卸载/升级信任确认", () => {
 		]);
 
 		await act(async () => {
-			cardButton("hello-plugin", t("guest.pluginUpgrade")).click();
+			cardButton("hello-plugin", t("peer.pluginUpgrade")).click();
 		});
 		expect(dialogTitle()).toBe(
-			t("guest.marketplaceUpgradeConfirm", {
+			t("peer.marketplaceUpgradeConfirm", {
 				name: "hello-plugin",
 				from: "1.0.0",
 				to: "2.0.0",
@@ -208,13 +208,13 @@ describe("市场全部升级确认", () => {
 		const { unmount } = await renderView(rpc);
 
 		const upgradeAll = [...document.querySelectorAll<HTMLButtonElement>(".mp-grid-toolbar button")].find(
-			b => b.textContent === t("guest.pluginUpgradeAll"),
+			b => b.textContent === t("peer.pluginUpgradeAll"),
 		);
 		expect(upgradeAll).toBeDefined();
 		await act(async () => {
 			upgradeAll!.click();
 		});
-		expect(dialogTitle()).toBe(t("guest.marketplaceUpgradeAllConfirm", { count: 1 }));
+		expect(dialogTitle()).toBe(t("peer.marketplaceUpgradeAllConfirm", { count: 1 }));
 		await clickOk();
 
 		expect(callsOf(requestSpy, "marketplace.upgrade")).toEqual([{ all: true }]);

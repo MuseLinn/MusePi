@@ -14,7 +14,7 @@ import type { DaemonService } from "./types";
  *   都在领域模块（boards.ts / fx-rates.ts）内；本服务是纯路由归属层。
  *
  * 范围边界：
- * - guest 侧 collab/host.ts 的 board.list/board.save 是另一数据面
+ * - peer 侧 collab/host.ts 的 board.list/board.save 是另一数据面
  *   （访客 RPC），与 daemon switch 无关，仍直连 boards.ts 模块——同一
  *   权威存储，无需经过本服务。
  * - WIDGET_TYPES/WIDGET_TONES 保持动态 import：widget 工具模块图较重，

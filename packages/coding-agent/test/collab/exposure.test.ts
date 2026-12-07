@@ -17,7 +17,7 @@ import {
 } from "@musepi/pi-coding-agent/collab/exposure";
 
 const CAPABILITIES: ExposureCapabilities = {
-	guestInstall: false,
+	peerInstall: false,
 	publicExposure: false,
 	stableUrl: false,
 	thirdParty: false,

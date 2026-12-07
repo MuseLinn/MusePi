@@ -4,7 +4,7 @@
  * copy the path, or open in the system default app.
  *
  * The desktop GUI listens for the `musepi-open-file` window event (ChatView);
- * guests / exports render the buttons inert.
+ * peers / exports render the buttons inert.
  */
 import type { ReactNode } from "react";
 import { memo } from "react";

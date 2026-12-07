@@ -1,16 +1,16 @@
 /**
  * Tool-approval card for the host view — renders a pending
  * `approval-request` with the action's prompt and approve/deny buttons. The
- * collab guest never sees approvals (host-side only), so this lives in the
+ * collab peer never sees approvals (host-side only), so this lives in the
  * host-mode render path.
  */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { type SessionClient, useGuestSelector } from "../../lib/use-guest";
+import { type SessionClient, usePeerSelector } from "../../lib/use-peer";
 
 /** Renders the pending approval card, or null when none. */
 export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
-	const approval = useGuestSelector(client, s => s.approvalRequest);
+	const approval = usePeerSelector(client, s => s.approvalRequest);
 	if (!approval) return null;
 
 	return (

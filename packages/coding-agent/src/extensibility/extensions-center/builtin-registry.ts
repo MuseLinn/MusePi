@@ -54,7 +54,7 @@ export const BUILTIN_EXTENSIONS: readonly BuiltinExtensionDef[] = [
 		kind: "plugin-module",
 		name: "browser-ui",
 		displayName: "MusePi Browser UI",
-		description: "Managed browser pane and persistent guest host.",
+		description: "Managed browser pane and persistent peer host.",
 		annotate: true,
 		raw: { name: "browser-ui", kind: "plugin-module" },
 	},

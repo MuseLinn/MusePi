@@ -1,7 +1,7 @@
 /**
  * Golden-vector compatibility tests for the collab wire formats.
  *
- * Guarantee: old guests connecting to new hosts (and vice versa) keep working
+ * Guarantee: old peers connecting to new hosts (and vice versa) keep working
  * byte-for-byte. These pin the three formats:
  *
  * 1. `link` — deterministic: fixed inputs must produce identical bytes.

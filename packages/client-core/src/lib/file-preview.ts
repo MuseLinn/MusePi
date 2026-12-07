@@ -1,5 +1,5 @@
 /**
- * One file-preview read for the guest shell, shared by the phone app and the
+ * One file-preview read for the peer shell, shared by the phone app and the
  * browser host view.
  *
  * `fs.readBytes` is the only binary read this module calls. `fs.read` is not

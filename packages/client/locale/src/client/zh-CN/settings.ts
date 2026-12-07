@@ -583,7 +583,7 @@ export const settings = {
 	"settings.exposurePublic": "公网可达",
 	"settings.exposureLanOnly": "仅同一网络",
 	"settings.exposureThirdParty": "经第三方中转",
-	"settings.exposureGuestInstall": "需访客安装 App",
+	"settings.exposurePeerInstall": "需访客安装 App",
 	"settings.exposureStableUrl": "链接固定",
 	"settings.shareWaitingGuests": "正在共享，等待加入",
 	"settings.shareEndsIn": "分享将在 {time} 后自动结束",
@@ -7479,7 +7479,7 @@ export const settings = {
 	"Quick tunnel with no account, or a named tunnel when a hostname and token are configured":
 		"无需账号的临时隧道；配置了主机名和令牌时改用命名隧道",
 	"Public URL; free tier needs a one-time authtoken": "公网 URL；免费档需要一次性填写 authtoken",
-	"HTTPS link with a real certificate for devices on your tailnet; guests need Tailscale":
+	"HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale":
 		"为你的 tailnet 内设备提供带真实证书的 HTTPS 链接；访客需要安装 Tailscale",
 	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel":
 		"指向命名 Cloudflare 隧道的主机名，例如 collab.example.com；留空则使用临时隧道",

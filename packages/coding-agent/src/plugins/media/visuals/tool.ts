@@ -18,7 +18,7 @@ import { MAX_WIDGET_HTML } from "@musepi/pi-utils";
 import widgetDescription from "./prompt.md" with { type: "text" };
 import { WIDGET_RENDER_WHEN } from "./when";
 
-// The widget registry lives in guest-client (shared with the GUI board);
+// The widget registry lives in peer-client (shared with the GUI board);
 // the daemon keeps the type/field table in sync here for schema-driven
 // validation and model-facing descriptions.
 // WIDGET_TYPES: the board's card schema (also served over the widget.schema

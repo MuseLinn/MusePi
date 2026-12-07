@@ -130,35 +130,35 @@ export function MarketplaceCard({
 							<span className="mp-card-badge">
 								<Check size={11} strokeWidth={2.5} aria-hidden="true" />
 								{entry.installedVersion !== undefined && entry.installedVersion.length > 0
-									? t("guest.pluginInstalledVersionBadge", { version: entry.installedVersion })
-									: t("guest.pluginInstalledBadge")}
+									? t("peer.pluginInstalledVersionBadge", { version: entry.installedVersion })
+									: t("peer.pluginInstalledBadge")}
 							</span>
 						)}
 						{hasUpdate && (
 							<span className="mp-card-badge mp-card-badge--update">
 								<RefreshCw size={10} strokeWidth={2.4} aria-hidden="true" />
-								{t("guest.pluginUpdateBadge")}
+								{t("peer.pluginUpdateBadge")}
 							</span>
 						)}
 						{/* 精选：本项目审阅过的目录条目（category=curated）。 */}
 						{entry.category?.toLowerCase() === "curated" && (
 							<span className="mp-card-badge mp-card-badge--curated">
 								<Check size={11} strokeWidth={2.5} aria-hidden="true" />
-								{t("guest.mpBadgeCurated")}
+								{t("peer.mpBadgeCurated")}
 							</span>
 						)}
 						{/* 未审核：按 GitHub topic 发现的插件。topic 是作者自己的声明，
 						 *  没有人读过代码，所以这张卡片必须把这一点说在明处。 */}
 						{entry.reviewed === false && (
-							<span className="mp-card-badge mp-card-badge--unreviewed">{t("guest.mpBadgeUnreviewed")}</span>
+							<span className="mp-card-badge mp-card-badge--unreviewed">{t("peer.mpBadgeUnreviewed")}</span>
 						)}
 						{/* 设计体系内容标识（M3.7d）：catalog 声明 category/tags =
 						 *  design-system 的包在能力中心市场 tab 带徽章，可发现。 */}
 						{hasDesignSystemContent(entry) && (
-							<span className="mp-card-badge mp-card-badge--ds">{t("guest.mpBadgeDesignSystem")}</span>
+							<span className="mp-card-badge mp-card-badge--ds">{t("peer.mpBadgeDesignSystem")}</span>
 						)}
 						{entry.author !== undefined && entry.author.length > 0 && (
-							<span className="mp-card-meta-item">{t("guest.pluginAuthorBy", { author: entry.author })}</span>
+							<span className="mp-card-meta-item">{t("peer.pluginAuthorBy", { author: entry.author })}</span>
 						)}
 						{typeof entry.stars === "number" && entry.reviewed === false && (
 							<span className="mp-card-meta-item">
@@ -188,22 +188,22 @@ export function MarketplaceCard({
 			<footer className="mp-card-actions">
 				{openable && (
 					<button type="button" className="mp-btn mp-btn--ghost" onClick={fire("open")} disabled={isBusy}>
-						{t("guest.pluginDetails")}
+						{t("peer.pluginDetails")}
 					</button>
 				)}
 				{installable && (
 					<button type="button" className="mp-btn mp-btn--accent" onClick={fire("install")} disabled={isBusy}>
-						{isBusy ? t("guest.pluginInstalling") : t("guest.pluginInstall")}
+						{isBusy ? t("peer.pluginInstalling") : t("peer.pluginInstall")}
 					</button>
 				)}
 				{upgradable && (
 					<button type="button" className="mp-btn mp-btn--accent" onClick={fire("upgrade")} disabled={isBusy}>
-						{isBusy ? t("guest.pluginUpgrading") : t("guest.pluginUpgrade")}
+						{isBusy ? t("peer.pluginUpgrading") : t("peer.pluginUpgrade")}
 					</button>
 				)}
 				{removable && (
 					<button type="button" className="mp-btn mp-btn--warn" onClick={fire("remove")} disabled={isBusy}>
-						{isBusy ? t("guest.pluginRemoving") : t("guest.pluginRemove")}
+						{isBusy ? t("peer.pluginRemoving") : t("peer.pluginRemove")}
 					</button>
 				)}
 			</footer>

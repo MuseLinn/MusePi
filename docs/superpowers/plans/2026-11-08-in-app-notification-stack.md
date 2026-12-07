@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One in-app notification store shared by the desktop and guest/mobile shells, with openchamber-style stack interaction on desktop and session-level daemon notices wired into it.
+**Goal:** One in-app notification store shared by the desktop and peer/mobile shells, with openchamber-style stack interaction on desktop and session-level daemon notices wired into it.
 
-**Architecture:** Move the action-toast store from `apps/desktop` into `packages/client-core` and re-export it from the desktop module so the extension host-module identity stays fixed. Both shells subscribe to that store with their existing presentation (desktop corner glass stack, guest bottom strip). The desktop session store maps `notice` / retry / compaction events through a pure helper into the same store.
+**Architecture:** Move the action-toast store from `apps/desktop` into `packages/client-core` and re-export it from the desktop module so the extension host-module identity stays fixed. Both shells subscribe to that store with their existing presentation (desktop corner glass stack, peer bottom strip). The desktop session store maps `notice` / retry / compaction events through a pure helper into the same store.
 
 **Tech Stack:** TypeScript, React 19, Bun test, happy-dom, Biome/tsgo, existing glass CSS tokens.
 
@@ -23,7 +23,7 @@
 ## Review Focus
 
 - **Same message, different sources.** A dedupe key must keep two sources distinct; only the default message key may replace. Task 1 pins it.
-- **Paused toast lifetime.** Hovering at 3 s and advancing 10 s must not remove it; leaving must use the remaining time. Task 2 pins it in the guest view; Task 4 in the desktop view.
+- **Paused toast lifetime.** Hovering at 3 s and advancing 10 s must not remove it; leaving must use the remaining time. Task 2 pins it in the peer view; Task 4 in the desktop view.
 - **Error floods.** Three persistent errors must all survive a fourth transient toast, and a new error must evict a transient before an error. Task 1 pins it.
 - **Stale timer.** A timer for a dismissed toast must not dismiss a newer toast. Task 4 keeps timer callbacks keyed by id and Task 1 keeps ids monotonic.
 - **Keyboard reachability in a collapsed stack.** Focusing any control must expand the stack, and collapsed peers must not become untabbable. Task 4 pins the expanded attribute and the exit class.
@@ -603,7 +603,7 @@ Cover, in both locales, with the same structure:
 
 - API shape and kind semantics (icon + tint; glass surface stays neutral).
 - TTL table, capacity, dedupe, source recovery, pause/resume.
-- Placement: desktop `.gui-toast-corner` z 910, guest `.sh-toasts` strip; `UpdateToast` shares the corner but is a separate OTA surface.
+- Placement: desktop `.gui-toast-corner` z 910, peer `.sh-toasts` strip; `UpdateToast` shares the corner but is a separate OTA surface.
 - Stack interaction: collapsed slivers, hover/focus expansion, exit, ring, cancel; reduced motion.
 - Accessibility contract.
 - Entry points: `pushActionToast`, `musepi-gui-toast`, `window.MusePiHostModules["action-toast"]`.
@@ -659,4 +659,4 @@ Expected: PASS.
 
 - [ ] **Step 4: Desktop manual pass**
 
-Build the renderer (`bun --cwd=apps/desktop run build`) and launch it. Verify: a failed retry appears as a persistent error in the corner; hovering a three-toast stack expands it; the close ring freezes on hover; closing plays the 180 ms exit; a cancel action resolves before dismissal; the guest web shell still shows the bottom strip.
+Build the renderer (`bun --cwd=apps/desktop run build`) and launch it. Verify: a failed retry appears as a persistent error in the corner; hovering a three-toast stack expands it; the close ring freezes on hover; closing plays the 180 ms exit; a cancel action resolves before dismissal; the peer web shell still shows the bottom strip.

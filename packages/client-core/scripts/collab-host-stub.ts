@@ -1,5 +1,5 @@
-// Standalone collab host stub for emulator verification of the mobile guest.
-// Serves one live session over the local relay: on guest hello it sends
+// Standalone collab host stub for emulator verification of the mobile peer.
+// Serves one live session over the local relay: on peer hello it sends
 // welcome + snapshot-chunk, then echoes any prompt with an assistant reply.
 // 8s after hello it pushes a background notification-triggering message.
 // Uses E2E sealing (the Capacitor shell is https://localhost).
@@ -22,7 +22,7 @@ const PORT = 8800;
 const ROOM = "HostRoomTest999";
 
 // Fixed key/token so the collab link stays valid across stub restarts
-// (a regenerated key orphans any already-connected guest). 32B key + 16B
+// (a regenerated key orphans any already-connected peer). 32B key + 16B
 // write token, matching ROOM_KEY_BYTES / WRITE_TOKEN_BYTES.
 const keyBytes = Uint8Array.from(
 	Buffer.from("90a0b8a6b6d201e427ca29a85ece7409daea8b9ec291bd20cb1354434f831716", "hex"),
@@ -97,7 +97,7 @@ console.log("COLLAB LINK:", link);
 
 const host = new WebSocket(`${relay.url}/r/${ROOM}?role=host`);
 host.binaryType = "arraybuffer";
-host.onopen = () => console.log("HOST OPEN — waiting for a guest hello");
+host.onopen = () => console.log("HOST OPEN — waiting for a peer hello");
 host.onmessage = e => {
 	if (typeof e.data === "string") {
 		console.log("control:", e.data);
@@ -110,12 +110,12 @@ host.onmessage = e => {
 		try {
 			frame = (await open(cryptoKey, env.payload)) as { t: string };
 		} catch {
-			// A guest still holding a previous room key (stub restarted) sends
+			// A peer still holding a previous room key (stub restarted) sends
 			// frames we cannot decrypt — ignore, never crash the process.
 			console.log("ignored undecryptable frame (stale key?)");
 			return;
 		}
-		console.log("guest frame:", frame.t);
+		console.log("peer frame:", frame.t);
 		if (frame.t === "hello") {
 			// Present a multi-session workspace so the mobile header title
 			// becomes the SessionsSheet trigger (sessions.length > 1), then
@@ -196,7 +196,7 @@ host.onmessage = e => {
 				console.log("PUSHED notification-trigger entry");
 			}, 8000);
 		} else if (frame.t === "workspace-select") {
-			// Guest picked a card in the workspace directory: refocus that
+			// Peer picked a card in the workspace directory: refocus that
 			// session and replay welcome + snapshot so the transcript hydrates.
 			const sel = (frame as { sessionId?: string }).sessionId ?? "s1";
 			console.log("workspace-select:", sel);

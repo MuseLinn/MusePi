@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 不新增依赖，不提交 commit，保留其他未提交工作。
-- 不改变 webview ref detach → guest-gone → main dispose 顺序。
+- 不改变 webview ref detach → peer-gone → main dispose 顺序。
 - 不用 transform 动画覆盖 dnd-kit inline transform；不做 source-grep 测试。
 - 双语文档和 changelog 必须保留其他工作区条目。
 

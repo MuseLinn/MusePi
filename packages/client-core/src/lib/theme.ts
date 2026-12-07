@@ -248,7 +248,7 @@ function emit(): void {
 function applyResolvedTheme(): void {
 	resolved = preference === "system" ? getSystemTheme() : preference;
 	if (typeof document !== "undefined") {
-		// data-theme is the legacy knob (guest-client guest), data-color-scheme the
+		// data-theme is the legacy knob (peer-client peer), data-color-scheme the
 		// v2 orthogonal axis (kimi-code web naming) — keep both in sync.
 		document.documentElement.dataset.theme = resolved;
 		document.documentElement.dataset.colorScheme = resolved;

@@ -178,7 +178,7 @@ Browser runtime preferences live in the daemon settings and are pushed to the de
 - **Backend components (`browser` plugin)**
   - `launch` covers headless/spawned Chromium, `attach` covers connected/relay/cmux, and `gui` covers the desktop built-in browser; the mapping lives in `browserBackendComponent()` (`packages/coding-agent/src/tools/browser.ts`).
   - Disabling a component in the plugin UI (`isCapabilityActive`) removes that backend from the settings chain, so the next candidate is used.
-  - The right-pane browser itself (pane plus persistent guest host) belongs to the `browser-ui` Cordis plugin (`apps/desktop/src/plugins/browser-ui`), not to the tool. The tool only attaches to the loopback CDP bridge that the desktop host advertises.
+  - The right-pane browser itself (pane plus persistent peer host) belongs to the `browser-ui` Cordis plugin (`apps/desktop/src/plugins/browser-ui`), not to the tool. The tool only attaches to the loopback CDP bridge that the desktop host advertises.
 - **Action dispatch**
   - `open` — acquire/reuse browser + tab.
   - `close` — release one tab or all tabs.

@@ -18,31 +18,31 @@
  *  - **Restore is opt-out.** `leave()` is the only thing that disables it.
  */
 import { useCallback, useRef, useState } from "react";
-import { GuestClient } from "./client";
+import { PeerClient } from "./client";
 import { HostClient } from "./host-client";
 import { rememberHost } from "./hosts";
 import { cacheMorphRects, stageLeavingScene } from "./scene-morph";
 
-export type GuestLink = string | null;
+export type PeerLink = string | null;
 
-/** What a guest remembers to rejoin on its own: the share link and the name. */
-export interface GuestCreds {
+/** What a peer remembers to rejoin on its own: the share link and the name. */
+export interface PeerCreds {
 	link: string;
 	name: string;
 }
 
-/** Saved display name for a guest; the platform's own default when unset. */
+/** Saved display name for a peer; the platform's own default when unset. */
 export function storedName(nameKey: string): string {
 	try {
-		return localStorage.getItem(nameKey) ?? "guest";
+		return localStorage.getItem(nameKey) ?? "peer";
 	} catch {
-		return "guest";
+		return "peer";
 	}
 }
 
 /** Deep link = everything after the FIRST `#`. Legacy links carry a second `#`
  *  inside the fragment, so splitting on the last one loses the room key. */
-export function hashLink(): GuestLink {
+export function hashLink(): PeerLink {
 	const href = window.location.href;
 	const index = href.indexOf("#");
 	if (index < 0 || index + 1 >= href.length) return null;
@@ -50,12 +50,12 @@ export function hashLink(): GuestLink {
 }
 
 export interface UseConnectionOptions {
-	/** Storage key for the guest's display name. */
+	/** Storage key for the peer's display name. */
 	nameKey: string;
 }
 
 export interface Connection {
-	client: GuestClient | HostClient | null;
+	client: PeerClient | HostClient | null;
 	connectError: string | null;
 	connect(link: string, name: string): void;
 	connectHost(wsUrl: string, token?: string): void;
@@ -70,22 +70,22 @@ export interface Connection {
 }
 
 export interface ConnectionRefs {
-	client: { current: GuestClient | HostClient | null };
-	creds: { current: GuestCreds | null };
+	client: { current: PeerClient | HostClient | null };
+	creds: { current: PeerCreds | null };
 	host: { current: { wsUrl: string; token?: string } | null };
 	autoRestore: { current: boolean };
 	generation: { current: number };
 }
 
 export function useConnection({ nameKey }: UseConnectionOptions): Connection {
-	const [client, setClient] = useState<GuestClient | HostClient | null>(null);
+	const [client, setClient] = useState<PeerClient | HostClient | null>(null);
 	const [connectError, setConnectError] = useState<string | null>(null);
 	// Latest-ref mirrors: the callbacks are memoized so the bootstrap effects do
 	// not re-run on every client change, which means they cannot close over
 	// `client` or the credentials.
-	const clientRef = useRef<GuestClient | HostClient | null>(null);
+	const clientRef = useRef<PeerClient | HostClient | null>(null);
 	clientRef.current = client;
-	const credsRef = useRef<GuestCreds | null>(null);
+	const credsRef = useRef<PeerCreds | null>(null);
 	const hostRef = useRef<{ wsUrl: string; token?: string } | null>(null);
 	const generationRef = useRef(0);
 	const autoRestoreRef = useRef(true);
@@ -107,7 +107,7 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 			// One connection per link — see the module comment.
 			const current = clientRef.current;
 			if (
-				current instanceof GuestClient &&
+				current instanceof PeerClient &&
 				credsRef.current?.link === link &&
 				current.getSnapshot().phase !== "ended"
 			) {
@@ -116,12 +116,12 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 			const generation = ++generationRef.current;
 			autoRestoreRef.current = true;
 			// WebCrypto only exists in secure contexts (https or localhost). On
-			// plain http (a LAN IP) the guest degrades to plaintext mode — no E2E
+			// plain http (a LAN IP) the peer degrades to plaintext mode — no E2E
 			// sealing, but also no self-signed-cert warning to dismiss.
 			const plaintext = typeof crypto === "undefined" || !crypto.subtle;
-			let next: GuestClient;
+			let next: PeerClient;
 			try {
-				next = new GuestClient(link, name, { plaintext });
+				next = new PeerClient(link, name, { plaintext });
 			} catch (err) {
 				setConnectError(err instanceof Error ? err.message : String(err));
 				return;

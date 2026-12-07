@@ -1,7 +1,7 @@
 /**
  * Renderer memory/CPU benchmark collector.
  *
- * Orchestrates: mem-bench-host stub + guest-client dev server + headless Chrome,
+ * Orchestrates: mem-bench-host stub + peer-client dev server + headless Chrome,
  * then samples CDP Performance metrics for DURATION_MS at SAMPLE_MS cadence.
  * Emits a JSON summary with static-load / streaming-storm / idle windows.
  *

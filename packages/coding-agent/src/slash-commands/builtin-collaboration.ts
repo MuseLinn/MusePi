@@ -1,7 +1,7 @@
 import { formatCollabWebLink, parseCollabLink } from "@musepi/collab-proto";
 import { Spacer } from "@musepi/pi-tui";
 import { APP_NAME } from "@musepi/pi-utils";
-import { CollabGuestLink } from "../collab/guest";
+import { CollabPeerLink } from "../collab/peer";
 import { CollabHost } from "../collab/host";
 import {
 	configuredExposure,
@@ -197,7 +197,7 @@ function presentLanShare(ctx: InteractiveModeContext, started: LocalShareStart, 
 			alt.unshift({ label: t("commands.tailscale"), webLink: serveWebLink });
 		}
 		// No-encryption fallback: plain http is a non-secure context (no
-		// crypto.subtle), so the guest degrades to plaintext frames — zero
+		// crypto.subtle), so the peer degrades to plaintext frames — zero
 		// warning, zero E2E.
 		alt.push({
 			label: t("commands.plaintextHttp"),
@@ -437,8 +437,8 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 		description: "Share this session live via a relay",
 		inlineHint: "[workspace|lan|tunnel [cloudflared|ngrok|tailscale]|start|view|stop|status] [relayUrl]",
 		subcommands: [
-			{ name: "view", description: "Share a read-only link (guests can watch, not prompt)" },
-			{ name: "workspace", description: "Share the multi-session workspace (guests pick a session to watch)" },
+			{ name: "view", description: "Share a read-only link (peers can watch, not prompt)" },
+			{ name: "workspace", description: "Share the multi-session workspace (peers pick a session to watch)" },
 			{ name: "lan", description: "Share on the local network (self-hosted relay)" },
 			{ name: "tunnel", description: "Share via the configured tunnel (cloudflared, ngrok, or tailscale)" },
 			{ name: "status", description: "Show link + participants" },
@@ -449,11 +449,11 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 			if (runtime.ctx.collabHost) {
 				return statusLine(
 					"Collab",
-					`${t("commands.hosting")} (${Math.max(0, runtime.ctx.collabHost.participants.length - 1)} ${t("commands.guests")})`,
+					`${t("commands.hosting")} (${Math.max(0, runtime.ctx.collabHost.participants.length - 1)} ${t("commands.peers")})`,
 				);
 			}
-			if (runtime.ctx.collabGuest?.readOnly) return statusLine("Collab", t("commands.readOnlyGuest"));
-			if (runtime.ctx.collabGuest) return statusLine("Collab", t("commands.guest"));
+			if (runtime.ctx.collabPeer?.readOnly) return statusLine("Collab", t("commands.readOnlyGuest"));
+			if (runtime.ctx.collabPeer) return statusLine("Collab", t("commands.peer"));
 			return statusLine("Collab", t("settings.off"));
 		},
 		handleTui: async (command, runtime) => {
@@ -478,21 +478,21 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 					ctx.showStatus(
 						t("commands.collabWith0With1", names.join(", "), collabWebLinkClickable(ctx.collabHost.webLink)),
 					);
-				} else if (ctx.collabGuest) {
+				} else if (ctx.collabPeer) {
 					ctx.showStatus(
-						ctx.collabGuest.readOnly ? t("commands.collabSessionReadOnly") : t("commands.collabSessionGuest"),
+						ctx.collabPeer.readOnly ? t("commands.collabSessionReadOnly") : t("commands.collabSessionGuest"),
 					);
 				} else {
 					ctx.showStatus(t("commands.notCollabSession"));
 				}
 				return;
 			}
-			if (ctx.collabGuest) {
+			if (ctx.collabPeer) {
 				ctx.showError(t("commands.alreadyCollabSessionGuest"));
 				return;
 			}
 			if (verb === "workspace") {
-				// Multi-session workspace share: guests land on a directory of
+				// Multi-session workspace share: peers land on a directory of
 				// every known session and pick one to watch live. The TUI host
 				// can only stream its own session; others list as history.
 				const [arg0, arg1] = rest.trim().split(/\s+/);
@@ -550,7 +550,7 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				}
 				ctx.collabHost = host;
 				ctx.collabTransport = transport;
-				ctx.showStatus(t("Workspace collab started — guests can browse all sessions"));
+				ctx.showStatus(t("Workspace collab started — peers can browse all sessions"));
 				return;
 			}
 			if (verb === "lan" || verb === "tunnel") {
@@ -610,8 +610,8 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 			if (runtime.ctx.collabHost) return statusLine("Pair", t("commands.readyScan"));
 			return statusLine("Pair", t("commands.notSharingYet"));
 		},
-		// Guests never reach this handler: the dispatcher keeps every command
-		// outside COLLAB_GUEST_ALLOWED_COMMANDS host-only, and pairing starts a
+		// Peers never reach this handler: the dispatcher keeps every command
+		// outside COLLAB_PEER_ALLOWED_COMMANDS host-only, and pairing starts a
 		// host share (see executeBuiltinSlashCommand).
 		handleTui: async (_command, runtime) => {
 			const ctx = runtime.ctx;
@@ -644,12 +644,12 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				ctx.showError("Stop hosting first (/collab stop)");
 				return;
 			}
-			if (ctx.collabGuest) {
+			if (ctx.collabPeer) {
 				ctx.showError("Already in a collab session (/leave first)");
 				return;
 			}
 			try {
-				await new CollabGuestLink(ctx).join(link);
+				await new CollabPeerLink(ctx).join(link);
 			} catch (err) {
 				ctx.showError(`Failed to join collab session: ${errorMessage(err)}`);
 			}
@@ -661,14 +661,14 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 		description: "Leave the collab session",
 		getTuiAutocompleteDescription: runtime => {
 			if (runtime.ctx.collabHost) return statusLine("Leave collab", t("commands.hosting"));
-			if (runtime.ctx.collabGuest) return statusLine("Leave collab", t("commands.guest"));
+			if (runtime.ctx.collabPeer) return statusLine("Leave collab", t("commands.peer"));
 			return statusLine("Leave collab", t("commands.notCollab"));
 		},
 		handleTui: async (_command, runtime) => {
 			const ctx = runtime.ctx;
 			ctx.editor.setText("");
-			if (ctx.collabGuest) {
-				await ctx.collabGuest.leave("left");
+			if (ctx.collabPeer) {
+				await ctx.collabPeer.leave("left");
 				return;
 			}
 			if (ctx.collabHost) {

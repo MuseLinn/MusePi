@@ -99,11 +99,11 @@ const ROSTER_MIN_WIDTH = 48;
 export interface AgentHubRemoteTranscript {
 	text: string;
 	newSize: number;
-	/** Terminal read failure reported by the host; guests should surface it instead of retrying hot. */
+	/** Terminal read failure reported by the host; peers should surface it instead of retrying hot. */
 	error?: string;
 }
 
-/** Guest-side proxy for hub actions executed on the collab host. */
+/** Peer-side proxy for hub actions executed on the collab host. */
 export interface AgentHubRemote {
 	chat(id: string, text: string): void;
 	kill(id: string): void;
@@ -142,12 +142,12 @@ export interface AgentHubDeps {
 	proseOnlyThinking?: () => boolean;
 	/** Keys toggling tool output expansion (app.tools.expand). */
 	expandKeys?: KeyId[];
-	/** Focus the main view on this agent's live session (ctx.focusAgentSession). When absent (collab guest, tests), Enter opens the in-hub chat view instead. */
+	/** Focus the main view on this agent's live session (ctx.focusAgentSession). When absent (collab peer, tests), Enter opens the in-hub chat view instead. */
 	focusAgent?: (id: string) => Promise<void>;
 	/** Current main session file; used to seed parked historical subagents after restart. */
 	sessionFile?: string | null;
 
-	/** Collab guest: route actions/transcripts to the host instead of local sessions. */
+	/** Collab peer: route actions/transcripts to the host instead of local sessions. */
 	remote?: AgentHubRemote;
 }
 
@@ -1055,7 +1055,7 @@ export class AgentHubOverlayComponent extends Container implements SelectListMou
 	/**
 	 * Enter on a row: focus the main view on the agent's live session and close
 	 * the hub. The transcript then renders through the regular session pipeline —
-	 * exact parity by construction. Collab guests (no local sessions) keep the
+	 * exact parity by construction. Collab peers (no local sessions) keep the
 	 * in-hub chat view.
 	 */
 	#activateAgent(ref: AgentRef): void {

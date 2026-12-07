@@ -1,24 +1,24 @@
 /**
- * Regression: a guest that received `agent_start` over the wire but missed
+ * Regression: a peer that received `agent_start` over the wire but missed
  * the matching `agent_end` across a reconnect must close its UI state when
  * the next host `state` frame reports the session idle. Without this, the
  * per-session `time_spent` meter (`#activeStartedAt`) and the `Working…`
  * loader linger after the host has yielded, so `time_spent` ticks forever
  * and the spinner never stops.
  *
- * The `state`-frame reconciler runs inside `CollabGuestLink.#applyFrame`,
+ * The `state`-frame reconciler runs inside `CollabPeerLink.#applyFrame`,
  * which is private — exercising it through the full host/relay/welcome
  * train is heavyweight. The host-idle close logic is therefore extracted
- * as {@link reconcileGuestIdleHostState}; this test drives it directly.
+ * as {@link reconcilePeerIdleHostState}; this test drives it directly.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, type Mock, mock, vi } from "bun:test";
 import {
-	clearGuestTransientStatus,
-	type GuestIdleReconcilerCtx,
-	type GuestSnapshotActivityReconcilerCtx,
-	reconcileGuestIdleHostState,
-	reconcileGuestSnapshotHostState,
-} from "@musepi/pi-coding-agent/collab/guest";
+	clearPeerTransientStatus,
+	type PeerIdleReconcilerCtx,
+	type PeerSnapshotActivityReconcilerCtx,
+	reconcilePeerIdleHostState,
+	reconcilePeerSnapshotHostState,
+} from "@musepi/pi-coding-agent/collab/peer";
 import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/settings";
 import { StatusLineComponent } from "@musepi/pi-coding-agent/modes/components/status-line";
 
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 interface Fixture {
-	ctx: GuestIdleReconcilerCtx;
+	ctx: PeerIdleReconcilerCtx;
 	markActivityEnd: Mock<() => void>;
 	loaderStop: Mock<() => void>;
 	visibleChildren: object[];
@@ -47,7 +47,7 @@ function makeCtx(hasLoader: boolean): Fixture {
 	const loaderStop: Mock<() => void> = mock(() => {});
 	const loader = { stop: loaderStop };
 	const visibleChildren: object[] = hasLoader ? [loader] : [];
-	const ctx: GuestIdleReconcilerCtx = {
+	const ctx: PeerIdleReconcilerCtx = {
 		statusLine: { markActivityEnd },
 		statusContainer: { disposeChildren: () => visibleChildren.splice(0) },
 		loadingAnimation: hasLoader ? loader : undefined,
@@ -70,9 +70,9 @@ function makeSession(): ConstructorParameters<typeof StatusLineComponent>[0] {
 		getGoalModeState: () => null,
 		getAsyncJobSnapshot: () => ({ running: [] }),
 		modelRegistry: { isUsingOAuth: () => false },
-		sessionFile: "/tmp/collab-guest-idle.jsonl",
+		sessionFile: "/tmp/collab-peer-idle.jsonl",
 		sessionManager: {
-			getSessionName: () => "collab guest idle test",
+			getSessionName: () => "collab peer idle test",
 			getUsageStatistics: () => ({
 				input: 0,
 				output: 0,
@@ -89,10 +89,10 @@ function makeSession(): ConstructorParameters<typeof StatusLineComponent>[0] {
 	} as unknown as ConstructorParameters<typeof StatusLineComponent>[0];
 }
 
-describe("reconcileGuestIdleHostState", () => {
+describe("reconcilePeerIdleHostState", () => {
 	it("closes the active-time window and stops the loader when the host reports idle", () => {
 		const { ctx, markActivityEnd, loaderStop, visibleChildren } = makeCtx(true);
-		reconcileGuestIdleHostState(ctx, false);
+		reconcilePeerIdleHostState(ctx, false);
 		expect(markActivityEnd).toHaveBeenCalledTimes(1);
 		expect(loaderStop).toHaveBeenCalledTimes(1);
 		// Loader is cleared so a second reconciliation does not re-stop it.
@@ -102,7 +102,7 @@ describe("reconcileGuestIdleHostState", () => {
 
 	it("is a no-op while the host is still streaming so live turns keep the meter open", () => {
 		const { ctx, markActivityEnd, loaderStop } = makeCtx(true);
-		reconcileGuestIdleHostState(ctx, true);
+		reconcilePeerIdleHostState(ctx, true);
 		expect(markActivityEnd).not.toHaveBeenCalled();
 		expect(loaderStop).not.toHaveBeenCalled();
 		expect(ctx.loadingAnimation).toBeDefined();
@@ -113,7 +113,7 @@ describe("reconcileGuestIdleHostState", () => {
 		// live loader: a state frame can arrive after the loader is already
 		// stopped while the meter is still open.
 		const { ctx, markActivityEnd } = makeCtx(false);
-		reconcileGuestIdleHostState(ctx, false);
+		reconcilePeerIdleHostState(ctx, false);
 		expect(markActivityEnd).toHaveBeenCalledTimes(1);
 	});
 
@@ -122,13 +122,13 @@ describe("reconcileGuestIdleHostState", () => {
 		// the loader is cleared after the first close so a stale state frame
 		// arriving later does not call `.stop()` on a disposed loader.
 		const { ctx, loaderStop } = makeCtx(true);
-		reconcileGuestIdleHostState(ctx, false);
-		reconcileGuestIdleHostState(ctx, false);
+		reconcilePeerIdleHostState(ctx, false);
+		reconcilePeerIdleHostState(ctx, false);
 		expect(loaderStop).toHaveBeenCalledTimes(1);
 	});
 });
 
-describe("reconcileGuestSnapshotHostState", () => {
+describe("reconcilePeerSnapshotHostState", () => {
 	it("stops the active meter when an idle welcome snapshot finalizes after reconnect", () => {
 		const statusLine = new StatusLineComponent(makeSession());
 		let now = 10_000_000;
@@ -138,7 +138,7 @@ describe("reconcileGuestSnapshotHostState", () => {
 		expect(statusLine.getActiveMs()).toBe(5_000);
 
 		const ensureLoadingAnimation = mock(() => {});
-		const ctx: GuestSnapshotActivityReconcilerCtx = {
+		const ctx: PeerSnapshotActivityReconcilerCtx = {
 			statusLine,
 			statusContainer: { disposeChildren: () => {} },
 			loadingAnimation: undefined,
@@ -146,7 +146,7 @@ describe("reconcileGuestSnapshotHostState", () => {
 			autoCompactionLoader: undefined,
 			retryLoader: undefined,
 		};
-		reconcileGuestSnapshotHostState(ctx, false);
+		reconcilePeerSnapshotHostState(ctx, false);
 		const stoppedAt = statusLine.getActiveMs();
 		now += 60_000;
 		expect(statusLine.getActiveMs()).toBe(stoppedAt);
@@ -154,14 +154,14 @@ describe("reconcileGuestSnapshotHostState", () => {
 	});
 
 	it("starts the working loader for a streaming snapshot when no maintenance loader is active", () => {
-		// Regression (F4): a guest that missed the earlier `agent_start` — most
+		// Regression (F4): a peer that missed the earlier `agent_start` — most
 		// often a reconnect dropped it mid-stream — showed no spinner while the
 		// host kept working, so the loader vanished mid-turn. The host builds
 		// its `state` frame at fire time, so `isStreaming` is never stale here.
 		const statusLine = new StatusLineComponent(makeSession());
 		const markActivityStart = vi.spyOn(statusLine, "markActivityStart");
 		const ensureLoadingAnimation = mock(() => {});
-		const ctx: GuestSnapshotActivityReconcilerCtx = {
+		const ctx: PeerSnapshotActivityReconcilerCtx = {
 			statusLine,
 			statusContainer: { disposeChildren: () => {} },
 			loadingAnimation: undefined,
@@ -169,7 +169,7 @@ describe("reconcileGuestSnapshotHostState", () => {
 			autoCompactionLoader: undefined,
 			retryLoader: undefined,
 		};
-		reconcileGuestSnapshotHostState(ctx, true);
+		reconcilePeerSnapshotHostState(ctx, true);
 		expect(markActivityStart).toHaveBeenCalledTimes(1);
 		expect(ensureLoadingAnimation).toHaveBeenCalledTimes(1);
 	});
@@ -184,7 +184,7 @@ describe("reconcileGuestSnapshotHostState", () => {
 			ctx.loadingAnimation = workingLoader;
 			visibleChildren.push(workingLoader);
 		});
-		const ctx: GuestSnapshotActivityReconcilerCtx & { statusContainer: { clear: () => void } } = {
+		const ctx: PeerSnapshotActivityReconcilerCtx & { statusContainer: { clear: () => void } } = {
 			statusLine: new StatusLineComponent(makeSession()),
 			statusContainer: {
 				clear: () => visibleChildren.splice(0),
@@ -193,12 +193,12 @@ describe("reconcileGuestSnapshotHostState", () => {
 			loadingAnimation: undefined,
 			ensureLoadingAnimation,
 			autoCompactionLoader:
-				staleMaintenanceLoader as unknown as GuestSnapshotActivityReconcilerCtx["autoCompactionLoader"],
+				staleMaintenanceLoader as unknown as PeerSnapshotActivityReconcilerCtx["autoCompactionLoader"],
 			retryLoader: undefined,
 		};
 
-		clearGuestTransientStatus(ctx);
-		reconcileGuestSnapshotHostState(ctx, true);
+		clearPeerTransientStatus(ctx);
+		reconcilePeerSnapshotHostState(ctx, true);
 
 		expect(staleStop).toHaveBeenCalledTimes(1);
 		expect(ctx.autoCompactionLoader).toBeUndefined();
@@ -209,29 +209,29 @@ describe("reconcileGuestSnapshotHostState", () => {
 
 	it("does not start the working loader while a retry loader owns the status area", () => {
 		const ensureLoadingAnimation = mock(() => {});
-		const ctx: GuestSnapshotActivityReconcilerCtx = {
+		const ctx: PeerSnapshotActivityReconcilerCtx = {
 			statusLine: new StatusLineComponent(makeSession()),
 			statusContainer: { disposeChildren: () => {} },
 			loadingAnimation: undefined,
 			ensureLoadingAnimation,
 			autoCompactionLoader: undefined,
-			retryLoader: {} as GuestSnapshotActivityReconcilerCtx["retryLoader"],
+			retryLoader: {} as PeerSnapshotActivityReconcilerCtx["retryLoader"],
 		};
-		reconcileGuestSnapshotHostState(ctx, true);
+		reconcilePeerSnapshotHostState(ctx, true);
 		expect(ensureLoadingAnimation).not.toHaveBeenCalled();
 	});
 
 	it("does not start the working loader while an auto-compaction loader owns the status area", () => {
 		const ensureLoadingAnimation = mock(() => {});
-		const ctx: GuestSnapshotActivityReconcilerCtx = {
+		const ctx: PeerSnapshotActivityReconcilerCtx = {
 			statusLine: new StatusLineComponent(makeSession()),
 			statusContainer: { disposeChildren: () => {} },
 			loadingAnimation: undefined,
 			ensureLoadingAnimation,
-			autoCompactionLoader: {} as GuestSnapshotActivityReconcilerCtx["autoCompactionLoader"],
+			autoCompactionLoader: {} as PeerSnapshotActivityReconcilerCtx["autoCompactionLoader"],
 			retryLoader: undefined,
 		};
-		reconcileGuestSnapshotHostState(ctx, true);
+		reconcilePeerSnapshotHostState(ctx, true);
 		expect(ensureLoadingAnimation).not.toHaveBeenCalled();
 	});
 });

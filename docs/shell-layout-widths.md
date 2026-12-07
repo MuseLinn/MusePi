@@ -56,7 +56,7 @@ the widths the column actually needs — rail, sidebar, the minimum readable cha
 column, the panel rail, three gutters, plus the panel's floor when it is docked
 — so a docked panel moves the fold from 696px to 956px without any new rule.
 
-The only fixed breakpoints are the guest shell's device classes
+The only fixed breakpoints are the peer shell's device classes
 (`SHELL_COMPACT_MAX_PX` / `SHELL_MEDIUM_MAX_PX`), which answer "is this a
 phone-shaped shell" rather than "is there room for content".
 

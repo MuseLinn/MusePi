@@ -387,7 +387,7 @@
 	height: var(--viewport-height, 100%);
 	/* Desktop center-pane ambient glow parity (gui-pane-glow): a soft accent
 	 * wash top-center + bottom-right instead of flat background — the browser
-	 * guest has no native vibrancy, this gives the panes depth to sit on. */
+	 * peer has no native vibrancy, this gives the panes depth to sit on. */
 	background:
 		radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--color-accent) 6%, transparent) 0%, transparent 55%),
 		radial-gradient(80% 60% at 85% 100%, color-mix(in oklab, var(--color-accent) 4%, transparent) 0%, transparent 50%),
@@ -3956,7 +3956,7 @@
 	white-space: nowrap;
 }
 
-/* ---- guest panels (board / scheduled tasks / files) ---- */
+/* ---- peer panels (board / scheduled tasks / files) ---- */
 
 /* Inner foldable screen: a panel opens as a centred modal OVER the chat
  * instead of replacing it. The outer screen keeps the full-page arrangement
@@ -5355,9 +5355,9 @@
 
 /* ---- Visual components absorbed from gui client (reactbits parity) ---- */
 /* DotMatrixMark / ShinyText / BlurText / SpotlightCard — see
- * guest-client/src/components/shell/*.tsx. CSS copied from
+ * peer-client/src/components/shell/*.tsx. CSS copied from
  * apps/desktop/src/styles/gui-board.css; --gui-motion-blur is
- * guest-client-agnostic via fallback (gui tokens are not loaded here). */
+ * peer-client-agnostic via fallback (gui tokens are not loaded here). */
 
 .gui-blur-char {
 	display: inline-block;

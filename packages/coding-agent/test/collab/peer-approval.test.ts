@@ -84,7 +84,7 @@ function makeApprovals(): ApprovalHarness {
 	};
 }
 
-interface TestGuest {
+interface TestPeer {
 	socket: CollabSocket;
 	nextFrame(): Promise<CollabFrame>;
 }
@@ -98,12 +98,12 @@ const FILTERED_FRAME_TYPES: Record<string, true> = {
 	"snapshot-chunk": true,
 };
 
-async function joinAsGuest(link: string, name: string): Promise<TestGuest> {
+async function joinAsPeer(link: string, name: string): Promise<TestPeer> {
 	const parsed = parseCollabLink(link);
 	if ("error" in parsed) throw new Error(parsed.error);
 	const writeToken = parsed.writeToken ? Buffer.from(parsed.writeToken).toString("base64url") : undefined;
 	const key = await importRoomKey(parsed.key);
-	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "guest", key });
+	const socket = new CollabSocket({ wsUrl: parsed.wsUrl, role: "peer", key });
 	const queue: CollabFrame[] = [];
 	const waiters: ((frame: CollabFrame) => void)[] = [];
 	socket.onFrame = frame => {
@@ -126,8 +126,8 @@ async function joinAsGuest(link: string, name: string): Promise<TestGuest> {
 	};
 }
 
-async function expectWelcome(guest: TestGuest): Promise<void> {
-	const frame = await guest.nextFrame();
+async function expectWelcome(peer: TestPeer): Promise<void> {
+	const frame = await peer.nextFrame();
 	if (frame.t !== "welcome") throw new Error(`expected welcome, got ${frame.t}`);
 }
 
@@ -139,15 +139,15 @@ afterEach(async () => {
 	uninstallInMemoryRelay();
 });
 
-describe("remote guest tool approvals", () => {
-	it("routes only writable guests, resolves the host once, and closes every device", async () => {
+describe("remote peer tool approvals", () => {
+	it("routes only writable peers, resolves the host once, and closes every device", async () => {
 		const approvals = makeApprovals();
 		const host = new CollabHost(makeHostContext(), "session", approvals.provider);
 		await host.start("ws://localhost:8787");
 		cleanups.push(() => host.stop("test done"));
-		const first = await joinAsGuest(host.link, "writer-a");
-		const second = await joinAsGuest(host.link, "writer-b");
-		const viewer = await joinAsGuest(host.viewLink, "viewer");
+		const first = await joinAsPeer(host.link, "writer-a");
+		const second = await joinAsPeer(host.link, "writer-b");
+		const viewer = await joinAsPeer(host.viewLink, "viewer");
 		cleanups.push(
 			() => first.socket.close(),
 			() => second.socket.close(),
@@ -171,8 +171,8 @@ describe("remote guest tool approvals", () => {
 		expect(rejected.message).toContain("read-only");
 		expect(approvals.resolved).toEqual([]);
 
-		// A later writable guest receives only requests that are still pending.
-		const late = await joinAsGuest(host.link, "writer-late");
+		// A later writable peer receives only requests that are still pending.
+		const late = await joinAsPeer(host.link, "writer-late");
 		cleanups.push(() => late.socket.close());
 		await expectWelcome(late);
 		expect(await late.nextFrame()).toEqual({ t: "approval-request", request });

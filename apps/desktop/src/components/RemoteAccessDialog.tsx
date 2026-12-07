@@ -49,7 +49,7 @@ interface RemoteAccessInfo {
 }
 
 interface ExposureCapabilities {
-	guestInstall: boolean;
+	peerInstall: boolean;
 	publicExposure: boolean;
 	stableUrl: boolean;
 	thirdParty: boolean;
@@ -249,7 +249,7 @@ export function RemoteAccessDialog({
 			const st = await rpc.request<RemoteAccessInfo>("remote-access.status", {});
 			setInfo(st);
 			// A degraded exposure has already lost its link; showing the old QR
-			// would invite guests into a dead room until the teardown lands.
+			// would invite peers into a dead room until the teardown lands.
 			const live = st.hosting && st.health?.health !== "degraded";
 			setWebLink(live && st.webLink ? st.webLink : null);
 		} catch {
@@ -582,7 +582,7 @@ export function RemoteAccessDialog({
 		if (!caps) return [];
 		const facts = [caps.publicExposure ? t("settings.exposurePublic") : t("settings.exposureLanOnly")];
 		if (caps.thirdParty) facts.push(t("settings.exposureThirdParty"));
-		if (caps.guestInstall) facts.push(t("settings.exposureGuestInstall"));
+		if (caps.peerInstall) facts.push(t("settings.exposurePeerInstall"));
 		if (caps.stableUrl) facts.push(t("settings.exposureStableUrl"));
 		return facts.slice(0, 2);
 	};

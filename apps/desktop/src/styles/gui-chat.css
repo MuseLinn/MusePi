@@ -789,7 +789,7 @@
  * gui-settings.css): the band already sits on the seam, so no offset here. */
 
 /* Gesture shield for the edge drags above. The page in the right pane is an
- * OOPIF guest: a captured pointer in the main frame does NOT keep receiving
+ * OOPIF peer: a captured pointer in the main frame does NOT keep receiving
  * moves once the pointer is over it, so a drag died the moment it left the
  * handle box (and a rightward drag could not even cross the 4px threshold).
  * While the edge is held this overlay is the hit-test target, so every move
@@ -871,7 +871,7 @@
 }
 
 /* While any floating menu/tooltip is open, the page host exposes one
- * transparent hit layer above the guest. A click that lands in the page
+ * transparent hit layer above the peer. A click that lands in the page
  * closes the app-level menu first instead of being swallowed by the OOPIF;
  * the menu itself is portalled above the host. */
 .gui-managed-host-dismiss {
@@ -881,7 +881,7 @@
 	background: transparent;
 }
 
-/* Panel-tab drag: keep pointermove over the page guest inside the renderer so
+/* Panel-tab drag: keep pointermove over the page peer inside the renderer so
  * reorder and the right-half split drop zone both receive the full gesture.
  * The layer stays mounted; only hit-testing flips with the gesture. */
 .gui-panel-drag-shield {
@@ -6822,7 +6822,7 @@ body.gui-resizing .gui-pane-right {
  * ≥641px, and this surface's orb column is 64px, so narrow windows (mini
  * chat) would otherwise keep a blank band and start the body in column 2.
  *
- * Scoped under .gui-transcript so the shared guest-client grid rules stay
+ * Scoped under .gui-transcript so the shared peer-client grid rules stay
  * untouched for other consumers. */
 .gui-transcript .tr-row {
 	grid-template-columns: 64px minmax(0, 1fr);

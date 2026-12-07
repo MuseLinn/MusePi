@@ -12,7 +12,7 @@ scope:
 
 English | [中文](notifications.zh-CN.md)
 
-Status: current contract. Implementation lives in `packages/client-core/src/lib/action-toast.ts` (store), `apps/desktop/src/components/ActionToast.tsx` (desktop view), and `packages/client-core/src/components/shell/Toasts.tsx` (guest/mobile view).
+Status: current contract. Implementation lives in `packages/client-core/src/lib/action-toast.ts` (store), `apps/desktop/src/components/ActionToast.tsx` (desktop view), and `packages/client-core/src/components/shell/Toasts.tsx` (peer/mobile view).
 
 ## 1. What this surface owns
 
@@ -77,7 +77,7 @@ Retry and compaction reuse one source key so the stack shows the latest step ins
 
 **Desktop.** `.gui-toast-corner` is fixed at the bottom-right (20 px inset, z 910) and holds `UpdateToast` plus `ActionToastStack`. The OTA card keeps its own z-index within that column.
 
-**Guest/mobile.** `.sh-toasts` is a bottom strip (fixed, z 60, right-aligned).
+**Peer/mobile.** `.sh-toasts` is a bottom strip (fixed, z 60, right-aligned).
 
 Both shells render the same card:
 
@@ -92,7 +92,7 @@ Both shells render the same card:
 | Title / message | `--ui-font-size-sm`, 600 / 400, line-height 1.35 / 1.45 |
 | Close | a bare 18 px glyph — no badge or secondary label; a self-closing toast also carries the countdown ring around it |
 
-**Height ceiling.** A card never grows past one third of the window: `calc((100dvh - 40px - 16px) / 3)` on desktop (the corner's 20 px insets plus the two 8 px stack gaps) and the same split of the strip between the safe-area insets on guest/mobile. A longer message scrolls inside the card body (`overflow-y: auto`, `overscroll-behavior: contain`); nothing is clamped, line-limited or clipped, and the close button stays visible.
+**Height ceiling.** A card never grows past one third of the window: `calc((100dvh - 40px - 16px) / 3)` on desktop (the corner's 20 px insets plus the two 8 px stack gaps) and the same split of the strip between the safe-area insets on peer/mobile. A longer message scrolls inside the card body (`overflow-y: auto`, `overscroll-behavior: contain`); nothing is clamped, line-limited or clipped, and the close button stays visible.
 
 Stack behaviour:
 

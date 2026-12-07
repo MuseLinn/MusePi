@@ -1040,7 +1040,7 @@ async function buildInitPayload(browser: PuppeteerBrowserHandle, opts: AcquireTa
 	// Connected and relay browsers are user-driven. When no target is requested,
 	// adopt the visible tab and avoid raising it before screenshots. An explicit
 	// target may be backgrounded, so retain activation for target-correct pixels.
-	// Managed GUI guests stay composited in the app host even while another tab
+	// Managed GUI peers stay composited in the app host even while another tab
 	// is foregrounded, so a screenshot never needs to steal the user's focus.
 	const userDriven = browser.kind.kind === "connected" || browser.kind.kind === "relay";
 	const isManagedGui = browser.kind.kind === "connected" && browser.kind.gui === true;

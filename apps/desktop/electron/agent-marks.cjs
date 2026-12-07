@@ -24,7 +24,7 @@ function agentMarkFor(method, params) {
 
 /**
  * Injected once per document: a fixed-position layer that pulses a ring at an
- * agent action point. Lives in the page so it paints above the guest's own
+ * agent action point. Lives in the page so it paints above the peer's own
  * content; the layer is pointer-events:none and names nothing about the page.
  */
 const AGENT_MARK_SCRIPT = `(() => {

@@ -113,7 +113,7 @@ import { BaseExposure, exposureRegistry } from "@musepi/pi-coding-agent/collab/e
 exposureRegistry.register("my-relay", () => new MyRelayExposure());
 ```
 
-一个曝光声明 `id`、`label`、`capabilities`（`guestInstall`、`publicExposure`、`stableUrl`、`thirdParty`）、`probe()`、`start({ port })`、`close()`，并通过 `onChange` 报告 `unavailable | starting | ready | degraded | stopped` 健康状态。`LocalShareManager` 按 id 解析它（`startExposure("my-relay")`），daemon 在 `collab.exposures` 中列出它，变为 degraded 时会自动撤销 relay。协议无需改动：传输实现只需要提供一个访客能抵达的 origin。
+一个曝光声明 `id`、`label`、`capabilities`（`peerInstall`、`publicExposure`、`stableUrl`、`thirdParty`）、`probe()`、`start({ port })`、`close()`，并通过 `onChange` 报告 `unavailable | starting | ready | degraded | stopped` 健康状态。`LocalShareManager` 按 id 解析它（`startExposure("my-relay")`），daemon 在 `collab.exposures` 中列出它，变为 degraded 时会自动撤销 relay。协议无需改动：传输实现只需要提供一个访客能抵达的 origin。
 
 ### 什么时候不该用公网隧道
 
@@ -160,7 +160,7 @@ https://web.example/collab/#relay.example.com/r/<roomId>.<secret> → web UI 与
 
 - room id 和连接数，
 - 不透明密文帧及其大小，
-- 4 字节路由前缀（用于标识帧的目标 guest）。
+- 4 字节路由前缀（用于标识帧的目标 peer）。
 
 掌握链接即掌握信任边界：full link 可以读取并操控会话，view-only link 只能读取。请像保管密钥一样分享这两类链接。
 
@@ -209,8 +209,8 @@ https://web.example/collab/#relay.example.com/r/<roomId>.<secret> → web UI 与
 
 relay 是一个小型内容无关 Go 服务。除活跃连接外不保留状态，暴露：
 
-- `GET /` — 静态 guest-client 访客客户端（`/collab` deep link 的目标），
-- `GET /r/<roomId>?role=host|guest` — WebSocket 升级，
+- `GET /` — 静态 peer-client 访客客户端（`/collab` deep link 的目标），
+- `GET /r/<roomId>?role=host|peer` — WebSocket 升级，
 - `POST /s` / `GET /s/<id>` / `GET /s/<id>/raw` — `/share` blob 上传、viewer 页面和 blob 获取，
 - `GET /healthz` — 存活检查。
 
@@ -233,7 +233,7 @@ relay 是一个小型内容无关 Go 服务。除活跃连接外不保留状态�
 | `4004` / “no such room” | 主机已停止、分享 TTL 到期、30 秒重认领窗口结束，或链接来自旧分享 | 重新开始分享并把新链接发出去 |
 | `4001` 反复出现 | 主机连接掉线，房间正在等它回来 | 让访客在 30 秒内继续重试，并检查主机的网络或隧道；五次尝试后重新分享 |
 | `1001` / “sharing stopped” | relay 本身停止服务 | 等 relay 恢复后重连；链接本身仍有效 |
-| `1008` / “too many guests from one address” | 同一地址已占满房间 16 个访客位中的 8 个（单地址公平上限） | 换一个地址加入，或自托管一个提高单地址上限的 relay |
+| `1008` / “too many peers from one address” | 同一地址已占满房间 16 个访客位中的 8 个（单地址公平上限） | 换一个地址加入，或自托管一个提高单地址上限的 relay |
 | `1008` / “byte rate limit exceeded” | 客户端向 relay 发送的速率超过 32 MiB/s | 通常是客户端进入循环或有 bug；先修好再重连，否则上限会再次触发 |
 | `1013` / “relay is at capacity” | relay 达到 64 个房间上限 | 稍后重试，或自托管一个提高房间上限的 relay |
 | `503` / “relay is at capacity” | relay 在升级前已达到全局连接上限（256） | 稍后重试，或自托管一个提高连接上限的 relay |

@@ -4,8 +4,8 @@
  * default options): tokens carry surrounding whitespace, equality ignores
  * it, and the post-pass dedupes whitespace across change boundaries.
  *
- * The GUI cannot call the Rust native (browser guest has no N-API), so this
- * reimplements the same tokenizer + LCS so desktop and guest render the
+ * The GUI cannot call the Rust native (browser peer has no N-API), so this
+ * reimplements the same tokenizer + LCS so desktop and peer render the
  * same marks. Line contents are short (< ~100 tokens), so an O(n·m) DP LCS
  * is fast enough per row.
  */

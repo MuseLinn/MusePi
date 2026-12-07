@@ -516,7 +516,7 @@ export function ChatView({
 		store ? store.getSnapshot.bind(store) : () => null,
 	);
 	// 扩展 per-tool 渲染器(registerToolView):
-	// 注册进 guest-client tool-render 外部表,transcript 按工具名分派。
+	// 注册进 peer-client tool-render 外部表,transcript 按工具名分派。
 	useExtensionToolViews(rpc);
 	// Widget types contributed by plugins (registerWidget): compile the card
 	// renderer and register it beside the built-in widget types.
