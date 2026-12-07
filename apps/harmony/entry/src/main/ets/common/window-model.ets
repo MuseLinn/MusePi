@@ -56,20 +56,26 @@ export interface Insets {
 }
 
 /**
- * Desktop-window capability, reported to the page as a COMBINATION.
+ * Desktop-window capability, reported to the page.
  *
- * One boolean cannot answer "should this page use the desktop arrangement".
- * An unfolded foldable is about 940 CSS px — past the page's 840px breakpoint —
- * with a finger as its only input, so width alone would put a desktop rail on a
- * phone. A desktop window with a touchscreen can conversely report a finger
- * while a trackpad is attached.
+ * `desktopMode` is the SYSTEM's answer, not an inference from hardware. A MatePad
+ * Edge has a tablet mode and a computer mode, and switching between them is a
+ * system-level mode change: the user picks it, the platform reports the resulting
+ * device class, and nothing is plugged in or out at that moment. So this follows
+ * the reported class alone.
  *
- * The shell is the only party that knows both facts, so it states them; the
- * page requires `desktopMode && pointer === 'fine'` and never re-derives either
- * from a media query or a key event. A WebView does not see a hardware keyboard
- * attach reliably — the event lags the dock event, and a soft keyboard reports
- * nothing at all — which is why `hasHardwareKeyboard` is evidence the shell uses
- * rather than a third field the page branches on.
+ * Deriving it from input devices was wrong in both directions:
+ * - a tablet in computer mode has a mouse and keyboard the app never observes (a
+ *   WebView does not see a hardware-keyboard attach reliably: the event lags the
+ *   dock event, and the soft keyboard reports nothing at all), so computer mode
+ *   stayed unreachable;
+ * - an unfolded foldable is ~940 CSS px — past the page's 840px breakpoint — with
+ *   only a finger, so "wide" inferred a desktop rail that was wrong.
+ *
+ * `pointer` and `hasHardwareKeyboard` remain REPORTED (a computer-mode window
+ * really does have a fine pointer, and the page uses that for cursor
+ * affordances), but neither one decides whether the window is a desktop.
+ * Evidence does not become policy.
  */
 export interface DesktopCapability {
 	desktopMode: boolean;
@@ -80,18 +86,15 @@ export interface DesktopCapability {
 /**
  * Derive the capability from what the platform told us.
  *
- * `deviceType` is the platform's own answer for PC-class hardware (`2in1`
- * covers HarmonyOS PC and the MatePad Edge desktop mode).
+ * `deviceType` is the platform's own answer for the window's device class, and it
+ * is what changes when the user switches a MatePad Edge between tablet mode and
+ * computer mode. That switch is the whole answer: a desktop is a system mode, not
+ * a coincidence of hardware.
  *
- * Pointer: a PC-class device is driven by a mouse or trackpad, so its pointer
- * is fine by definition. On anything else the shell has to observe an attached
- * pointing device, and until it has, the honest answer is `coarse` — a tablet
- * with no mouse attached must not get a desktop rail.
- *
- * `hasHardwareKeyboard` is passed in from the shell's own input monitor. It is
- * evidence the shell uses to decide `desktopMode`, never a third field the page
- * branches on: a WebView cannot see a keyboard attach reliably, so the page must
- * not try.
+ * `pointerFine` is still accepted because the page uses a fine pointer for cursor
+ * affordances — but it is deliberately NOT consulted for `desktopMode`. Neither is
+ * `widthVp`: a wide window is not a desktop mode, and a small free-floating window
+ * in computer mode still is one.
  */
 export function desktopCapabilityOf(
 	deviceType: string,
@@ -99,20 +102,16 @@ export function desktopCapabilityOf(
 	pointerFine: boolean,
 	hasHardwareKeyboard: boolean,
 ): DesktopCapability {
-	// A PC-class device is a desktop window whatever its width: the user may
-	// have a small free-floating window, and it is still a desktop.
-	const pcClass = deviceType === '2in1' || deviceType === 'pc';
-	// A non-PC device earns the desktop arrangement only when it is wide enough
-	// that a rail reads as navigation AND something other than a finger is
-	// driving it — the same 840 the page's stylesheet uses (ArkWeb maps 1vp to
-	// 1 CSS px). A 940vp unfolded foldable therefore stays on the phone IA until
-	// a keyboard or pointer is actually attached.
-	const wideEnough = widthVp >= 840;
-	const inputDesktop = pointerFine || hasHardwareKeyboard;
+	// The platform's device class AFTER any mode switch. `2in1` covers HarmonyOS PC
+	// and a tablet sitting in computer mode; `pc` covers the older naming.
+	const computerMode = deviceType === '2in1' || deviceType === 'pc';
 	return {
-		desktopMode: pcClass || (wideEnough && inputDesktop),
-		pointer: pointerFine ? 'fine' : 'coarse',
-		hasHardwareKeyboard,
+		desktopMode: computerMode,
+		// A computer-mode window is driven by a mouse or trackpad, so reporting a
+		// fine pointer there is honest. It stays a REPORTED fact: it is never the
+		// reason the window counts as a desktop.
+		pointer: computerMode || pointerFine ? 'fine' : 'coarse',
+		hasHardwareKeyboard: computerMode || hasHardwareKeyboard,
 	};
 }
 

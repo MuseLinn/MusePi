@@ -357,10 +357,10 @@ struct Index {
 		// after layout, so without this an unfolded foldable or a tablet paints
 		// one frame of phone chrome and then jumps to the rail.
 		this.seedWindowSize();
-		// PC-class hardware drives a mouse or trackpad, so its pointer is fine
-		// before any input has been observed. Everything else keeps the honest
-		// default (`coarse`) until a pointing device is actually seen.
-		this.pointerFine = Index.isPcClassDevice();
+		// No pointer seed: computer mode is a SYSTEM mode, and
+		// `desktopCapabilityOf` reports the fine pointer that mode implies. Guessing
+		// one here from the device class is what made the old derivation look
+		// plausible while keeping a tablet in computer mode off the desktop layout.
 		// Settings live here now: open the preference store before the first
 		// overlay build, otherwise the first open would show defaults and the
 		// user's choice would appear to reset.
@@ -1122,11 +1122,11 @@ struct Index {
 	/**
 	 * Desktop-window capability as the shell sees it.
 	 *
-	 * Three inputs, all owned here rather than re-derived by the page: the
-	 * platform's device class, whether the window is wide enough to read as a
-	 * desktop, and whether a hardware keyboard is attached. `deviceInfo.deviceType`
-	 * is the platform's own answer for PC-class hardware (`2in1` on HarmonyOS PC
-	 * and the MatePad Edge desktop mode).
+	 * The platform's device class is the answer: a tablet switching to computer
+	 * mode makes the system report `2in1`, and that switch is the only signal the
+	 * layout needs. Keyboard and pointer are reported alongside it and never decide
+	 * it — a WebView cannot see a keyboard attach reliably, so inferring from one
+	 * is how computer mode used to stay unreachable.
 	 */
 	private desktopCapability(): DesktopCapability {
 		return desktopCapabilityOf(
@@ -1135,12 +1135,6 @@ struct Index {
 			this.pointerFine,
 			this.hardwareKeyboardAttached,
 		);
-	}
-
-	/** The platform's own answer for "PC-class hardware". */
-	private static isPcClassDevice(): boolean {
-		const kind: string = deviceInfo.deviceType;
-		return kind === '2in1' || kind === 'pc';
 	}
 
 	/** Rail → page: the page owns the session rows, so the rail only asks its
