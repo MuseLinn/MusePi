@@ -14,7 +14,7 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import * as net from "node:net";
-import { isPrivateAddress, LAN_ENV, listenHostFor, privateConnection } from "../../src/daemon/listen-scope";
+import { isPrivateAddress, LAN_ENV, listenHostFor, privateConnection, lanRequested } from "../../src/daemon/listen-scope";
 
 const servers: net.Server[] = [];
 
@@ -157,5 +157,24 @@ describe("accept-time gate", () => {
 		for (const [local, remote] of strangers) {
 			expect(privateConnection(local, remote)).toBe(false);
 		}
+	});
+});
+
+describe("lanRequested", () => {
+	it("opens only for the two ways a person writes \"on\"", () => {
+		expect(lanRequested({ MUSEPI_LAN: "1" })).toBe(true);
+		expect(lanRequested({ MUSEPI_LAN: "true" })).toBe(true);
+		expect(lanRequested({ MUSEPI_LAN: "TRUE" })).toBe(true);
+	});
+
+	it("stays closed for everything else, including near-misses", () => {
+		// A whitelist, not a truthiness test: a typo must not widen the listener.
+		expect(lanRequested({})).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "" })).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "0" })).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "false" })).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "yes" })).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "on" })).toBe(false);
+		expect(lanRequested({ MUSEPI_LAN: "2" })).toBe(false);
 	});
 });

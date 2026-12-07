@@ -79,9 +79,20 @@ export function privateConnection(localAddress: string | undefined, remoteAddres
 	return isPrivateAddress(localAddress) && isPrivateAddress(remoteAddress);
 }
 
-/** Is a LAN listener demanded by the environment (or an explicit confirmation)? */
+/**
+ * Is a LAN listener demanded by the environment (or an explicit confirmation)?
+ *
+ * `1` and `true` both open it — those are the two ways a person writes "on" in an
+ * environment variable, and a server that stays on loopback because someone typed
+ * `true` instead of `1` fails silently in the one case where the user's intent was
+ * explicit.
+ *
+ * Everything else is off, including `0`, `false` and the empty string: the check is
+ * a whitelist of opt-ins, so a typo cannot widen the listener.
+ */
 export function lanRequested(env: NodeJS.ProcessEnv = process.env): boolean {
-	return env[LAN_ENV] === "1";
+	const value = env[LAN_ENV]?.trim().toLowerCase();
+	return value === "1" || value === "true";
 }
 
 /**
