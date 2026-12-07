@@ -47,6 +47,7 @@ import { loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
+import { mountHostExtensions } from "./lib/peer-artifacts";
 import { loadSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
@@ -1152,13 +1153,29 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	 * attribute and the decision has one source.
 	 */
 	const desktop = useDesktopSurface();
-	// Fetch the host's slot seats once per connection. This is discovery only —
-	// the peer never receives a compiled module — and it is deliberately fired
-	// here rather than per surface: the daemon compiles its extension graph on a
-	// cold call, so four components asking at mount would be one compile and
-	// three waits on the same in-flight promise.
+	// Once per connection: discover which seats the host has, then mount the
+	// compiled components it publishes into those seats.
+	//
+	// Both are fired here rather than per surface. The host compiles its extension
+	// graph on a cold call, so four components asking at mount would be one compile
+	// and three waits on the same in-flight promise. Mounting after discovery also
+	// keeps a failed discovery from paying for a compile it cannot use.
+	//
+	// This is the hybrid the app is built for: the shipped UI is the floor and is
+	// what the reader sees when the host is unreachable, and the host's own plugins
+	// are added on top when it answers.
 	useEffect(() => {
-		void loadSlotSnapshot(client);
+		let alive = true;
+		void (async () => {
+			await loadSlotSnapshot(client);
+			if (!alive) return;
+			await mountHostExtensions((method, params) =>
+				client.rpc(method, params as Record<string, unknown> | undefined),
+			);
+		})();
+		return () => {
+			alive = false;
+		};
 	}, [client]);
 	const surfaceLabel = desktop ? "desktop" : mobile ? "mobile" : undefined;
 	return (

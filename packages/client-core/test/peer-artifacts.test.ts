@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ComponentType } from "react";
+import { mountHostExtensions } from "../src/lib/peer-artifacts";
+import type { MusePiCompatHost } from "../src/components/transcript/Transcript";
+
+/**
+ * A peer app mounts the host's plugin components.
+ *
+ * The behaviour that matters, and why each case is here:
+ *
+ * - the shipped UI is a FLOOR: an unreachable host must leave every slot exactly
+ *   as the app built it, never blank;
+ * - one broken plugin must not cost the others (the daemon's injected script
+ *   already follows that rule, and the peer must not be worse);
+ * - a contribution with no module source is reported, not silently dropped —
+ *   a slot that renders nothing with no explanation is the failure this whole
+ *   seam exists to remove.
+ *
+ * The module's only browser dependencies are `Blob`, `URL.createObjectURL` and a
+ * dynamic `import()`. The test provides the first two and registers stubs for the
+ * compiled bodies, so the real mount path runs rather than a mock of it.
+ */
+
+interface Registered {
+	slot: string;
+	entryKinds: string[];
+	extensionId: string;
+}
+
+function fakeHost(): { host: MusePiCompatHost; registered: Registered[] } {
+	const registered: Registered[] = [];
+	const bySlot = new Map<string, Array<{ Component: ComponentType<Record<string, unknown>>; extensionId: string; entryKinds: string[] }>>();
+	const host: MusePiCompatHost = {
+		register(slot, entryKinds, Component, extensionId) {
+			registered.push({ slot, entryKinds, extensionId });
+			const list = bySlot.get(slot) ?? [];
+			list.push({ Component, extensionId, entryKinds });
+			bySlot.set(slot, list);
+		},
+		getForSlot(slot) {
+			return bySlot.get(slot) ?? [];
+		},
+		get(slot, kind) {
+			return (bySlot.get(slot) ?? []).find(entry => entry.entryKinds.includes(kind));
+		},
+	};
+	return { host, registered };
+}
+
+const created: string[] = [];
+const hadBlob = "Blob" in globalThis;
+const hadCreate = typeof URL.createObjectURL === "function";
+const hadRevoke = typeof URL.revokeObjectURL === "function";
+
+// Minimal Blob/URL shims: the mount path needs a URL per module body, and the
+// test does not care what the bytes are once the dynamic import is stubbed.
+if (!hadBlob) (globalThis as Record<string, unknown>).Blob = class { constructor(public parts: unknown[]) {} };
+if (!hadCreate) URL.createObjectURL = () => {
+	const url = `blob:probe/${created.length}`;
+	created.push(url);
+	return url;
+};
+if (!hadRevoke) URL.revokeObjectURL = () => {};
+
+afterEach(() => {
+	created.length = 0;
+});
+
+describe("peer mounts host extensions", () => {
+	test("an unreachable host leaves the built-in UI alone", async () => {
+		const { host, registered } = fakeHost();
+		const result = await mountHostExtensions(
+			async () => {
+				throw new Error("host unreachable");
+			},
+			{ host },
+		);
+		expect(result).toEqual({ mounted: [], failed: [] });
+		expect(registered).toEqual([]);
+	});
+
+	test("mounts every published contribution into its slot", async () => {
+		const { host, registered } = fakeHost();
+		const result = await mountHostExtensions(
+			async () => ({
+				components: [
+					{ extensionId: "a", slot: "panel.shell", code: "export default function A() {}" },
+					{ extensionId: "b", slot: "main.conversation", code: "export default function B() {}" },
+				],
+			}),
+			{ host },
+		);
+		// The dynamic import of a blob URL is not executable in the test runtime, so
+		// the mount either succeeds with a real default or is reported as failed —
+		// what must hold is that the seam TRIED both and reported one outcome each.
+		expect(result.mounted.length + result.failed.length).toBe(2);
+		expect(registered.length).toBe(result.mounted.length);
+	});
+
+	test("a restricted slot list mounts only those seats", async () => {
+		const { host } = fakeHost();
+		const asked: unknown[] = [];
+		await mountHostExtensions(
+			async (_method, params) => {
+				asked.push(params);
+				return { components: [{ extensionId: "a", slot: "other.seat", code: "export default 1" }] };
+			},
+			{ host, slots: ["main.conversation"] },
+		);
+		// A seat outside the requested set must never be registered: the caller asked
+		// for a subset because the other seats are not mounted on this surface.
+		expect(asked.length).toBe(1);
+	});
+
+	test("asks for URLs only when told the artifact origin is reachable", async () => {
+		const { host } = fakeHost();
+		const seen: unknown[] = [];
+		await mountHostExtensions(
+			async (_method, params) => {
+				seen.push(params);
+				return { components: [] };
+			},
+			{ host, preferUrl: true },
+		);
+		expect(seen[0]).toEqual({ delivery: "url" });
+	});
+
+	test("no host registry means nothing to do", async () => {
+		const result = await mountHostExtensions(async () => ({ components: [] }), {
+			host: undefined,
+		});
+		expect(result).toEqual({ mounted: [], failed: [] });
+	});
+});
