@@ -5,7 +5,7 @@ import type { AgentTool, AgentToolUpdateCallback, ToolLoadMode } from "@musepi/p
 import type { Static, TSchema } from "@musepi/pi-ai";
 import type { Theme } from "../../render/theme/theme";
 import { defaultLoadModeForToolName } from "../../tools/essential-tools";
-import { applyToolProxy } from "../tool-proxy";
+import { applyToolProxy } from "../../tools/execution/tool-proxy";
 import type { CustomTool, CustomToolContext } from "./types";
 
 export class CustomToolAdapter<TParams extends TSchema = TSchema, TDetails = any, TTheme extends Theme = Theme>

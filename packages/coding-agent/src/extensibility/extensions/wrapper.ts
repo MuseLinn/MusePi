@@ -18,7 +18,8 @@ import { resolveApprovalMode, resolveApprovalPolicies } from "../../tools/approv
 import { defaultLoadModeForToolName } from "../../tools/essential-tools";
 import { withFileMutationSession } from "../../tools/file-write-fallback";
 import { normalizeToolEventInput, resolveToolEventInput } from "../tool-event-input";
-import { applyToolProxy } from "../tool-proxy";
+import { applyToolProxy } from "../../tools/execution/tool-proxy";
+import { normalizeToolResult } from "../../tools/execution/tool-result";
 import type { ExtensionRunner } from "./runner";
 import type { RegisteredTool, ToolCallEventResult } from "./types";
 
@@ -157,6 +158,10 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 	constructor(
 		private tool: AgentTool<TParameters, TDetails>,
 		private runner: ExtensionRunner,
+		/** Live session id for the file-mutation scope. Supplied by the host rather
+		 *  than read through the runner: the session is the host's fact, and a tool
+		 *  pipeline concern should not depend on the extension layer to name it. */
+		private sessionId: () => string | undefined = () => runner.sessionId,
 	) {
 		applyToolProxy(tool, this);
 	}
@@ -402,30 +407,17 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		let executionError: Error | undefined;
 
 		try {
-			// A denied file write or delete inside this tool can be brokered to an
-			// extension handler, and that registry is PROCESS-WIDE — so the session is
-			// named here, the one place where every tool's execution and the runner
-			// that owns the handlers are both in scope (the whole tool registry is
-			// wrapped with this class whenever a runner exists). Inert with no
+			// A denied file write or delete inside this tool can be brokered to a
+			// handler, and that registry is PROCESS-WIDE — so the session is named
+			// here, the one place where every tool's execution happens. Inert with no
 			// fallback registered: no scope is entered.
-			const raw = await withFileMutationSession(this.runner.sessionId || undefined, () =>
+			const raw = await withFileMutationSession(this.sessionId(), () =>
 				this.tool.execute(toolCallId, effectiveParams, signal, onUpdate, context),
 			);
-			// Normalize bare returns (a string / null / non-content object) to
-			// the standard shape instead of crashing on `result.content` below.
-			// The agent-loop's coerceToolResult would report "invalid result"
-			// — this runs before it, so mirror the coercion here so extension
-			// tool errors stay actionable.
-			if (typeof raw === "string") {
-				result = { content: [{ type: "text", text: raw }], details: undefined as TDetails };
-			} else if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { content?: unknown }).content)) {
-				result = {
-					content: [{ type: "text", text: raw == null ? "" : String(raw) }],
-					details: undefined as TDetails,
-				};
-			} else {
-				result = raw;
-			}
+			// Shaped by the pipeline module: a bare string / null / contentless object
+			// becomes the standard result so the handler's message reaches the model
+			// instead of being reported as an invalid result.
+			result = normalizeToolResult<TDetails, TParameters>(raw);
 		} catch (err) {
 			executionError = err instanceof Error ? err : new Error(String(err));
 			result = {

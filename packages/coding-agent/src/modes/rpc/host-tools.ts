@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolResult, AgentToolUpdateCallback, ToolLoadMode } from "@musepi/pi-agent-core";
 import type { Static, TSchema } from "@musepi/pi-ai";
 import { Snowflake } from "@musepi/pi-utils";
-import { applyToolProxy } from "../../extensibility/tool-proxy";
+import { applyToolProxy } from "../../tools/execution/tool-proxy";
 import type { Theme } from "../../render/theme/theme";
 import { defaultLoadModeForToolName } from "../../tools/essential-tools";
 import type {

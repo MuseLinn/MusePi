@@ -4,7 +4,7 @@
 import type { AgentTool, AgentToolContext, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { Static, TSchema } from "@musepi/pi-ai";
 import { normalizeToolEventInput, resolveToolEventInput } from "../tool-event-input";
-import { applyToolProxy } from "../tool-proxy";
+import { applyToolProxy } from "../../tools/execution/tool-proxy";
 import type { HookRunner } from "./runner";
 import type { ToolCallEventResult, ToolResultEventResult } from "./types";
 

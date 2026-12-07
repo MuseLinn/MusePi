@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { isArkSchema } from "@musepi/pi-ai/utils/schema";
-import { applyToolProxy } from "../../src/extensibility/tool-proxy";
+import { applyToolProxy } from "../../../src/tools/execution/tool-proxy";
 
 describe("applyToolProxy", () => {
 	class DemoTool {
