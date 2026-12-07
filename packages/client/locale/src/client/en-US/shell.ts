@@ -12,6 +12,7 @@ export const shell = {
 
 	// ── Bottom tab bar (mobile shells) ────────────────────────────────────────
 	"shell.tabNavigation": "Main navigation",
+	"shell.moreActions": "More actions",
 	"shell.tabConnect": "Connect",
 	"shell.tabChat": "Chat",
 	"shell.tabSettings": "Settings",

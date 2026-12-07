@@ -9,6 +9,7 @@ import {
 	LayoutDashboard,
 	LogOut,
 	MessageSquare,
+	MoreHorizontal,
 	Package,
 	Palette,
 	PanelLeft,
@@ -202,6 +203,8 @@ export function HeaderBar({
 	// native shells, including when the workspace has no sessions yet.
 	const canSwitch = activePanel !== "settings" && sessions != null && (mobile || narrow || sessions.length > 0);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	/** The phone header's overflow menu; see the trigger for why it exists. */
+	const [moreOpen, setMoreOpen] = useState(false);
 	const [manageOpen, setManageOpen] = useState(false);
 	const [manageBot, setManageBot] = useState<BotManageIdentity | null>(null);
 	const currentSession = sessions?.find(session => session.id === focusedSessionId);
@@ -522,19 +525,76 @@ export function HeaderBar({
 						)}
 					</span>
 				)}
-				{(mobile || narrow) &&
-					sessions !== null &&
-					activePanel === null &&
-					(mobile || focusedSessionId !== null) && (
-						<button
-							type="button"
-							className="sh-btn sh-btn-icon"
-							onClick={onNewSession}
-							title={t("settings.newSession")}
-							aria-label={t("settings.newSession")}
-						>
-							<SquarePen size={16} />
-						</button>
+				{(mobile || narrow) && activePanel === null && (
+					<button
+						type="button"
+						className={`sh-btn sh-btn-icon${moreOpen ? " sh-btn-on" : ""}`}
+						data-header-more=""
+						onClick={() => setMoreOpen(open => !open)}
+						title={t("shell.moreActions")}
+						aria-label={t("shell.moreActions")}
+						aria-expanded={moreOpen}
+						aria-haspopup="menu"
+					>
+						<MoreHorizontal size={16} />
+					</button>
+				)}
+				{moreOpen &&
+					createPortal(
+						<>
+							<div className="sh-switcher-overlay" onClick={() => setMoreOpen(false)} />
+							<div
+								className="sh-switcher-pop sh-header-more-pop"
+								role="menu"
+								aria-label={t("shell.moreActions")}
+							>
+								{(mobile || narrow) && sessions !== null && (mobile || focusedSessionId !== null) ? (
+									<button
+										type="button"
+										role="menuitem"
+										className="sh-more-row"
+										data-header-more-new=""
+										onClick={() => {
+											setMoreOpen(false);
+											onNewSession();
+										}}
+									>
+										<SquarePen size={16} aria-hidden />
+										<span>{t("settings.newSession")}</span>
+									</button>
+								) : null}
+								{currentBotId ? (
+									<button
+										type="button"
+										role="menuitem"
+										className="sh-more-row"
+										data-header-more-bot=""
+										onClick={() => {
+											setMoreOpen(false);
+											setSheetOpen(false);
+											setManageOpen(open => !open);
+										}}
+									>
+										<CircleUser size={16} aria-hidden />
+										<span>{t("agents.botManageOpen")}</span>
+									</button>
+								) : null}
+								<button
+									type="button"
+									role="menuitem"
+									className="sh-more-row"
+									data-header-more-settings=""
+									onClick={() => {
+										setMoreOpen(false);
+										onSelectPanel("settings");
+									}}
+								>
+									<Settings size={16} aria-hidden />
+									<span>{t("settings.settings")}</span>
+								</button>
+							</div>
+						</>,
+						document.body,
 					)}
 				{mobile || narrow
 					? focusedSessionId !== null &&
@@ -556,22 +616,6 @@ export function HeaderBar({
 							</button>
 						)
 					: null}
-				{(mobile || narrow) && currentBotId && activePanel === null && (
-					<button
-						type="button"
-						className={`sh-btn sh-btn-icon${manageOpen ? " sh-btn-on" : ""}`}
-						data-bot-manage-open=""
-						onClick={() => {
-							setSheetOpen(false);
-							setManageOpen(open => !open);
-						}}
-						title={t("agents.botManageOpen")}
-						aria-label={t("agents.botManageOpen")}
-						aria-expanded={manageOpen}
-					>
-						<CircleUser size={16} />
-					</button>
-				)}
 				{!mobile && !narrow && (
 					<>
 						<button

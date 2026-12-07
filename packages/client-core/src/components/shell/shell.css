@@ -5689,6 +5689,53 @@
  * unreachable and the grabber sat off-screen. The cap keeps the card a sheet;
  * the BODY scrolls, so the header stays put and the close control is always at
  * hand. */
+/* The phone header's overflow menu.
+ *
+ * A phone header has room for the title plus ONE control before the title
+ * starts truncating — measured: with five buttons the title kept 118px, about
+ * four characters. So the secondary actions move here and the header keeps the
+ * one that is used mid-conversation (find). This follows rakazo's chat header,
+ * which shows a single scene-dependent action and puts the rest behind the
+ * screen that owns them, rather than stacking every verb in the band.
+ *
+ * Portalled to <body>, so it pins under the header explicitly, the same way the
+ * panel menu above does. */
+.sh-switcher-pop.sh-header-more-pop {
+	position: fixed;
+	top: calc(12px + var(--safe-top, 0px) + 52px);
+	right: 8px;
+	bottom: auto;
+	left: auto;
+	width: min(240px, calc(100vw - 24px));
+	padding: 6px;
+}
+
+.sh-more-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 48px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--fg);
+	font-size: 14px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sh-more-row:hover,
+.sh-more-row:focus-visible {
+	background: var(--glass-bg-strong);
+}
+
+.sh-more-row svg {
+	flex: none;
+	color: var(--fg-muted);
+}
+
 .sh-mt-card {
 	display: flex;
 	flex-direction: column;

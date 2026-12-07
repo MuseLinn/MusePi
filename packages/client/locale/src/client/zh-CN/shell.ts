@@ -10,6 +10,7 @@ export const shell = {
 
 	// ── 底部页签（移动端壳） ──────────────────────────────────────────────────
 	"shell.tabNavigation": "主导航",
+	"shell.moreActions": "更多操作",
 	"shell.tabConnect": "连接",
 	"shell.tabChat": "会话",
 	"shell.tabSettings": "设置",
