@@ -1,9 +1,21 @@
 {
-	"name": "musepi-ui-theme",
-	"version": "0.1.0",
+	"name": "@musepi/client-ui-theme",
+	"version": "0.8.0",
 	"private": true,
+	"license": "Apache-2.0",
 	"description": "Renderer-side theme bundle: the scrollbar skin catalog, its CSS recipes and the appearance card.",
 	"type": "module",
+	"exports": {
+		".": "./index.ts",
+		"./skins": "./skins.ts",
+		"./skins.css": "./skins.css",
+		"./locale/*.json": "./locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*"
+	},
 	"musepi": {
 		"icon": "🎨",
 		"label": "MusePi Theme",

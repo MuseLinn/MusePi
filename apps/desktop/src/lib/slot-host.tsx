@@ -60,6 +60,13 @@ import {
 	SIDEBAR_PANEL_SLOT_PREFIX,
 } from "@musepi/client-ui-sidebar/client";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES, slotKindOf } from "@musepi/collab-proto/extension-slots";
+// The session-info projection is slot contract, so it lives with the slot types.
+import type {
+	SessionInfoAgentRow,
+	SessionInfoPluginRow,
+	SessionInfoSlotData,
+} from "@musepi/client-ui-slots";
+export type { SessionInfoAgentRow, SessionInfoPluginRow, SessionInfoSlotData };
 import type { SlotCatalogEntry, SlotPrefixCatalogEntry } from "@musepi/collab-proto/slot-catalog.generated";
 import type {
 	ConfigFieldDesc,
@@ -116,7 +123,7 @@ import * as ReactDOMClient from "react-dom/client";
 import type { ChatViewProps } from "../components/ChatView";
 import type { ComposerProps } from "../components/Composer";
 import type { ContextPanel } from "../components/ContextPanel";
-import { setContributedScrollbarSkins } from "../plugins/ui-theme/skins";
+import { setContributedScrollbarSkins } from "@musepi/client-ui-theme/skins";
 import { FILE_WORKSPACE_SLOT, FILE_WORKSPACE_SURFACE, type FileWorkspaceHost } from "./file-workspace";
 import { exposeHostModules, registerHostModule } from "./host-modules";
 import {
@@ -285,39 +292,7 @@ export {
 };
 
 /** 一条插件读数(卡片从扩展注册表筛出的 plugin-module / extension-module)。 */
-export interface SessionInfoPluginRow {
-	id: string;
-	/** 展示名(displayName → name → id 的优先级已合并)。 */
-	label: string;
-	active: boolean;
-}
 
-/** One live or finished subagent, already reduced to display facts. The host
- *  owns the projection (fraction, elapsed, cost) so a section plugin and the
- *  built-in fallback cannot read the same agent differently. */
-export interface SessionInfoAgentRow {
-	readonly id: string;
-	readonly agent: string;
-	readonly task: string;
-	/** 0–100, floored and capped by the shared progress rule. */
-	readonly percent: number;
-	readonly blocked: boolean;
-	readonly elapsed: string;
-	readonly durationMs: number;
-	readonly cost: number;
-	readonly ended: boolean;
-}
-
-/** `chat.session-info.*` 分区收到的只读数据。 */
-export interface SessionInfoSlotData {
-	/** 运行中条目数。 */
-	readonly runningPlugins: number;
-	readonly pluginEntries: readonly SessionInfoPluginRow[];
-	/** Live rows first, then ended rows, in the card's wire order. */
-	readonly agents?: readonly SessionInfoAgentRow[];
-	/** Open the trajectory surface for an agent row. */
-	readonly openTrajectory?: () => void;
-}
 
 /** 桌面端实际挂载的槽位(与 daemon 声明对比,诊断未挂载槽位)。
  *  exact 顺序与 collab-proto EXTENSION_SLOT_DECLARATION.exact 对齐。 */

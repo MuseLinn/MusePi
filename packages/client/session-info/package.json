@@ -1,16 +1,26 @@
 {
-	"name": "musepi-session-info",
-	"version": "0.1.0",
+	"name": "@musepi/client-session-info",
+	"version": "0.8.0",
 	"private": true,
+	"license": "Apache-2.0",
 	"description": "Cordis-owned session info card sections: plugin roster, live subagent progress, and resource readouts.",
 	"type": "module",
+	"exports": {
+		".": "./index.ts",
+		"./locale/*.json": "./locale/*.json",
+		"./resources/locale/*.json": "./resources/locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"@musepi/client-ui-slots": "workspace:*"
+	},
 	"musepi": {
 		"icon": "◉",
 		"label": "MusePi Session Info",
 		"description": "The session info card's three sections — plugins, subagents, resources — each an independently switchable component.",
-		"extensions": [
-			"./index.ts"
-		],
+		"extensions": ["./index.ts"],
 		"components": [
 			{
 				"id": "plugins",

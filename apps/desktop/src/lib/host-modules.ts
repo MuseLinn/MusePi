@@ -4,7 +4,7 @@ import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/col
 import * as agentAvatar from "../components/AgentAvatar";
 import * as avatars from "../components/avatar-presets";
 import * as dialogFrame from "@musepi/client-ui-primitives";
-import * as scrollbarSkins from "../plugins/ui-theme/skins";
+import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import * as actionToast from "./action-toast";
 import * as agentSignals from "./agent-signals";
 import * as botFace from "./bot-face";

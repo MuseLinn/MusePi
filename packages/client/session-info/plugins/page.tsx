@@ -2,7 +2,13 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Reveal } from "@musepi/client-ui-primitives";
-import type { SlotComponentProps } from "../../../lib/slot-host";
+import type { SessionInfoSlotData } from "@musepi/client-ui-slots";
+
+/** The one projection this section renders; declared here so the plugin depends on
+ *  what it uses rather than on the host's whole slot interface. */
+interface SectionProps {
+	sessionInfo?: SessionInfoSlotData | null;
+}
 import { Icon } from "@musepi/client-ui-primitives";
 
 /**
@@ -12,7 +18,7 @@ import { Icon } from "@musepi/client-ui-primitives";
  * 卡片的内置回退与这里用同一份判定,停用/编译失败时两边的读数不会分叉。
  * 标记与样式沿用 gui-chat.css 的 `.gui-session-info-plugins`,与内置回退同构。
  */
-export default function SessionInfoPluginsSection({ sessionInfo }: SlotComponentProps): ReactNode {
+export default function SessionInfoPluginsSection({ sessionInfo }: SectionProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	if (!sessionInfo || sessionInfo.pluginEntries.length === 0) return null;
 	const { runningPlugins, pluginEntries } = sessionInfo;

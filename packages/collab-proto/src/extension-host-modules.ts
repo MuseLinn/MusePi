@@ -84,7 +84,7 @@ export const EXTENSION_HOST_MODULES = [
 	/** Shared scrollbar-skin registry: the overlay may run inside a compiled
 	 *  plugin bundle, and it must read the SAME contributed/imported catalog
 	 *  the appearance picker writes. */
-	{ key: "scrollbar-skins", path: "plugins/ui-theme/skins" },
+	{ key: "scrollbar-skins", specifier: "@musepi/client-ui-theme/skins" },
 	{ key: "seasonal-touches", path: "lib/seasonal-touches" },
 	/** Shared task-center nav store: a compiled sidebar panel must read the
 	 *  SAME snapshot the page publishes, not a bundled copy of the store. */

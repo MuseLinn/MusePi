@@ -3,7 +3,13 @@ import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Reveal } from "@musepi/client-ui-primitives";
-import type { SlotComponentProps } from "../../../lib/slot-host";
+import type { SessionInfoSlotData } from "@musepi/client-ui-slots";
+
+/** The one projection this section renders; declared here so the plugin depends on
+ *  what it uses rather than on the host's whole slot interface. */
+interface SectionProps {
+	sessionInfo?: SessionInfoSlotData | null;
+}
 import { Icon } from "@musepi/client-ui-primitives";
 
 /**
@@ -14,7 +20,7 @@ import { Icon } from "@musepi/client-ui-primitives";
  * 停用/编译失败时两边不会分叉。标记与样式沿用 gui-chat.css 的
  * `.gui-session-info-agents`,进度条复用宿主 `ProgressMeter`。
  */
-export default function SessionInfoAgentsSection({ sessionInfo }: SlotComponentProps): ReactNode {
+export default function SessionInfoAgentsSection({ sessionInfo }: SectionProps): ReactNode {
 	const [open, setOpen] = useState(true);
 	const [endedOpen, setEndedOpen] = useState(false);
 	const agents = sessionInfo?.agents ?? [];
