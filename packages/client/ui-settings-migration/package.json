@@ -1,15 +1,22 @@
 {
-	"name": "musepi-ui-settings-migration",
-	"version": "0.1.0",
+	"name": "@musepi/client-ui-settings-migration",
+	"version": "0.8.0",
 	"private": true,
+	"license": "Apache-2.0",
 	"description": "Cordis-owned data migration page: import from another install and move existing data.",
 	"type": "module",
+	"exports": {
+		".": "./index.ts",
+		"./locale/*.json": "./locale/*.json",
+		"./src/*": "./*"
+	},
+	"dependencies": {
+		"@musepi/client-core": "workspace:*"
+	},
 	"musepi": {
 		"icon": "📦",
 		"label": "MusePi Migration Settings",
 		"description": "Import from another install and move existing data.",
-		"extensions": [
-			"./index.ts"
-		]
+		"extensions": ["./index.ts"]
 	}
 }

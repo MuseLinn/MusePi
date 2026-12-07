@@ -199,6 +199,7 @@
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-ui-brand": "workspace:*",
 		"@musepi/client-ui-seasonal-touches": "workspace:*",
+		"@musepi/client-ui-settings-migration": "workspace:*",
 		"@musepi/client-ui-settings-shortcuts": "workspace:*",
 		"@musepi/client-ui-charts": "workspace:*",
 		"@musepi/client-ui-conversation": "workspace:*",

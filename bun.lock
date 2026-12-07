@@ -66,6 +66,7 @@
         "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-seasonal-touches": "workspace:*",
         "@musepi/client-ui-settings": "workspace:*",
+        "@musepi/client-ui-settings-migration": "workspace:*",
         "@musepi/client-ui-settings-shortcuts": "workspace:*",
         "@musepi/client-ui-shell": "workspace:*",
         "@musepi/client-ui-sidebar": "workspace:*",
@@ -316,6 +317,13 @@
       "version": "0.8.0",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
+      },
+    },
+    "packages/client/ui-settings-migration": {
+      "name": "@musepi/client-ui-settings-migration",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/client-core": "workspace:*",
       },
     },
     "packages/client/ui-settings-shortcuts": {
@@ -1799,6 +1807,8 @@
     "@musepi/client-ui-seasonal-touches": ["@musepi/client-ui-seasonal-touches@workspace:packages/client/ui-seasonal-touches"],
 
     "@musepi/client-ui-settings": ["@musepi/client-ui-settings@workspace:packages/client/ui-settings"],
+
+    "@musepi/client-ui-settings-migration": ["@musepi/client-ui-settings-migration@workspace:packages/client/ui-settings-migration"],
 
     "@musepi/client-ui-settings-shortcuts": ["@musepi/client-ui-settings-shortcuts@workspace:packages/client/ui-settings-shortcuts"],
 
