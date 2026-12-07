@@ -1810,7 +1810,7 @@ function ModelThinkingSheet({
 	return (
 		<div className={`ss-backdrop${closing ? " ss-closing" : ""}`} role="presentation" onClick={onClose}>
 			<div
-				className={`ss-card${closing ? " ss-closing" : ""}`}
+				className={`ss-card sh-mt-card${closing ? " ss-closing" : ""}`}
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("composer.modelThinking")}
@@ -1826,74 +1826,82 @@ function ModelThinkingSheet({
 						<X size={16} />
 					</button>
 				</div>
-				{model && (
-					<div className="sh-mt-info">
-						<span className="sh-mt-info-name">{model.name}</span>
-						<span className="sh-mt-info-meta">
-							{model.provider}
-							{model.contextWindow ? ` · ${Math.round(model.contextWindow / 1000)}K` : ""}
-						</span>
-					</div>
-				)}
-				{/* Model switching, when the host offered a catalogue.
-				 *
-				 * The current model stays stated above as the sheet's identity; this
-				 * list answers "what else can I run". A host that sent no catalogue
-				 * (an older build, or a session that cannot enumerate) gets no list
-				 * at all rather than an empty one — the thinking ladder below still
-				 * works, so the sheet is useful either way. */}
-				{hostModels.length > 0 ? (
-					<>
-						<p className="sh-mt-divider">{t("composer.switchModel")}</p>
-						<div className="sh-mt-list" role="listbox" aria-label={t("composer.switchModel")}>
-							{hostModels.map(option => {
-								const active = option.id === currentModelId;
-								return (
-									<button
-										key={option.id}
-										type="button"
-										role="option"
-										aria-selected={active}
-										data-model-option={option.id}
-										className={`sh-mt-row${active ? " sh-mt-row--active" : ""}`}
-										onClick={() => {
-											if (active) {
-												onClose();
-												return;
-											}
-											client.sendModel(option.id);
-											onClose();
-											haptic(12);
-										}}
-									>
-										<span className="sh-mt-model-name">{option.name}</span>
-										<span className="sh-mt-model-provider">{option.provider}</span>
-										{active ? <Check size={14} aria-hidden /> : null}
-									</button>
-								);
-							})}
+				{/* The body scrolls, the head does not: with the full thinking
+				 * ladder below the model list the content is taller than a phone,
+				 * and a close control that scrolled away would leave the sheet
+				 * dismissable only by its backdrop. */}
+				<div className="sh-mt-body">
+					{model && (
+						<div className="sh-mt-info">
+							<span className="sh-mt-info-name">{model.name}</span>
+							<span className="sh-mt-info-meta">
+								{model.provider}
+								{model.contextWindow ? ` · ${Math.round(model.contextWindow / 1000)}K` : ""}
+							</span>
 						</div>
-					</>
-				) : null}
-				<p className="sh-mt-divider">{t("transcript.thinkingLevel")}</p>
-				<div className="sh-mt-list" role="listbox" aria-label={t("transcript.thinkingLevel")}>
-					{THINKING_LADDER.map(level => (
-						<button
-							key={level}
-							type="button"
-							role="option"
-							aria-selected={level === current}
-							className={`sh-mt-row${level === current ? " sh-mt-row--active" : ""}`}
-							onClick={() => {
-								client.sendThinkingLevel(level);
-								onClose();
-								haptic(12);
-							}}
-						>
-							<span>{t(THINKING_KEY[level])}</span>
-							{level === current ? <Check size={14} aria-hidden /> : null}
-						</button>
-					))}
+					)}
+					{/* Model switching, when the host offered a catalogue.
+					 *
+					 * The current model stays stated above as the sheet's identity; this
+					 * list answers "what else can I run". A host that sent no catalogue
+					 * (an older build, or a session that cannot enumerate) gets no list
+					 * at all rather than an empty one — the thinking ladder below still
+					 * works, so the sheet is useful either way. */}
+					{hostModels.length > 0 ? (
+						<>
+							<p className="sh-mt-divider">{t("composer.switchModel")}</p>
+							<div className="sh-mt-list" role="listbox" aria-label={t("composer.switchModel")}>
+								{hostModels.map(option => {
+									const active = option.id === currentModelId;
+									return (
+										<button
+											key={option.id}
+											type="button"
+											role="option"
+											aria-selected={active}
+											data-model-option={option.id}
+											className={`sh-mt-row sh-mt-model-row${active ? " sh-mt-row--active" : ""}`}
+											onClick={() => {
+												if (active) {
+													onClose();
+													return;
+												}
+												client.sendModel(option.id);
+												onClose();
+												haptic(12);
+											}}
+										>
+											<span className="sh-mt-model-copy">
+												<span className="sh-mt-model-name">{option.name}</span>
+												<span className="sh-mt-model-provider">{option.provider}</span>
+											</span>
+											{active ? <Check size={14} aria-hidden /> : null}
+										</button>
+									);
+								})}
+							</div>
+						</>
+					) : null}
+					<p className="sh-mt-divider">{t("transcript.thinkingLevel")}</p>
+					<div className="sh-mt-list" role="listbox" aria-label={t("transcript.thinkingLevel")}>
+						{THINKING_LADDER.map(level => (
+							<button
+								key={level}
+								type="button"
+								role="option"
+								aria-selected={level === current}
+								className={`sh-mt-row${level === current ? " sh-mt-row--active" : ""}`}
+								onClick={() => {
+									client.sendThinkingLevel(level);
+									onClose();
+									haptic(12);
+								}}
+							>
+								<span>{t(THINKING_KEY[level])}</span>
+								{level === current ? <Check size={14} aria-hidden /> : null}
+							</button>
+						))}
+					</div>
 				</div>
 			</div>
 		</div>

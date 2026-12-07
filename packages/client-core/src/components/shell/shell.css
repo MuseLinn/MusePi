@@ -5683,6 +5683,26 @@
 	color: var(--fg-faint);
 }
 
+/* The model sheet holds two lists (models, then the thinking ladder), and on a
+ * phone the ladder alone is nine rows. Left unbounded the card grew to 1466px
+ * in measurement — taller than the viewport, so its own bottom rows were
+ * unreachable and the grabber sat off-screen. The cap keeps the card a sheet;
+ * the BODY scrolls, so the header stays put and the close control is always at
+ * hand. */
+.sh-mt-card {
+	display: flex;
+	flex-direction: column;
+	max-height: min(78dvh, 680px);
+}
+
+.sh-mt-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
 .sh-mt-list {
 	display: flex;
 	flex-direction: column;
@@ -5707,6 +5727,40 @@
 
 .sh-mt-row:active {
 	background: color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+/* A model row carries the name and its provider, so it is taller and left
+ * aligned — the thinking rows stay one-line and centred, because that is what
+ * distinguishes "pick a model" from "pick a level". */
+.sh-mt-model-row {
+	min-height: 52px;
+	justify-content: flex-start;
+	gap: 10px;
+	padding: 12px;
+}
+
+.sh-mt-model-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sh-mt-model-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.sh-mt-model-provider {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-muted);
 }
 
 /* ---- workspace panel: five tabs (design frame 「工作区五标签」) ---- */
