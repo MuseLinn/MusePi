@@ -13,6 +13,7 @@ import {
 	Palette,
 	PanelLeft,
 	PanelRight,
+	Search,
 	Settings,
 	SquarePen,
 } from "lucide-react";
@@ -28,8 +29,8 @@ import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
 import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
 import { useFoldScreen } from "../../lib/use-fold-screen";
-import { usePeerSelector } from "../../lib/use-peer";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
+import { usePeerSelector } from "../../lib/use-peer";
 import type { BotManageIdentity } from "../bot-manage/BotManagePages";
 import { BotManageSheet } from "../bot-manage/BotManageSheet";
 import { AccentToggle } from "./AccentToggle";
@@ -66,6 +67,14 @@ export interface HeaderBarProps {
 	onSelectSession(id: string): void;
 	/** Return to an empty draft without creating a session until the first send. */
 	onNewSession(): void;
+	/**
+	 * Find-in-conversation control. Supplied only where the transcript can act
+	 * on a jump (the session view); the workspace and panel surfaces omit it,
+	 * and the button is not drawn — a find button that opened a sheet wired to
+	 * nothing would be worse than no button.
+	 */
+	findOpen?: boolean;
+	onToggleFind?(): void;
 }
 
 const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }> = [
@@ -140,6 +149,8 @@ export function HeaderBar({
 	focusedSessionId,
 	onSelectSession,
 	onNewSession,
+	findOpen = false,
+	onToggleFind,
 }: HeaderBarProps): ReactNode {
 	// Field-level subscriptions: the header only re-renders when its own
 	// fields change, never on every transcript/notice frame.
@@ -525,6 +536,26 @@ export function HeaderBar({
 							<SquarePen size={16} />
 						</button>
 					)}
+				{mobile || narrow
+					? focusedSessionId !== null &&
+						activePanel === null &&
+						onToggleFind !== undefined && (
+							<button
+								type="button"
+								className={`sh-btn sh-btn-icon${findOpen ? " sh-btn-on" : ""}`}
+								data-find-open=""
+								onClick={() => {
+									setSheetOpen(false);
+									onToggleFind();
+								}}
+								title={t("transcript.findInConversation")}
+								aria-label={t("transcript.findInConversation")}
+								aria-expanded={findOpen}
+							>
+								<Search size={16} />
+							</button>
+						)
+					: null}
 				{(mobile || narrow) && currentBotId && activePanel === null && (
 					<button
 						type="button"

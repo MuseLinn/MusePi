@@ -8386,6 +8386,141 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	}
 }
 
+/* ── Find in conversation (phone) ─────────────────────────────────────────
+ * A sheet, not an inline bar: the transcript header already carries the title,
+ * the connection dot and up to three actions at a phone width, and a bar
+ * inserted above the scroller would either push every row down or cover the
+ * first lines it exists to help find. The transcript stays still while the
+ * person types, and the hit list is what they are reading. */
+.sh-find-card {
+	display: flex;
+	flex-direction: column;
+	max-height: min(74dvh, 620px);
+}
+
+.sh-find-body {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	gap: 10px;
+	padding: 4px 16px calc(16px + var(--safe-bottom, 0px));
+}
+
+.sh-find-field {
+	width: 100%;
+}
+
+/* 44px clear target: the field is the sheet's only input and the X sits inside
+ * it, so it has to be thumb-sized rather than glyph-sized. */
+.sh-find-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg-muted);
+	cursor: pointer;
+}
+
+.sh-find-clear:hover,
+.sh-find-clear:focus-visible {
+	background: color-mix(in oklab, var(--fg) 16%, transparent);
+	color: var(--fg);
+}
+
+/* The status line speaks to a screen reader and stays visually quiet: it is a
+ * count, not a heading, and it must not compete with the results. */
+.sh-find-status {
+	margin: 0;
+	padding: 0 2px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.sh-find-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.sh-find-row {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	width: 100%;
+	min-height: 52px;
+	padding: 10px 10px;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sh-find-row:hover,
+.sh-find-row:focus-visible {
+	background: var(--glass-bg-strong);
+}
+
+/* Two lines of context: enough to recognise a match without turning the sheet
+ * into a transcript of its own. */
+.sh-find-row-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 1.45;
+	word-break: break-word;
+}
+
+.sh-find-row-time {
+	flex: none;
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-muted);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The matched text, marked the way a browser marks a find hit: a tint of the
+ * accent behind the glyphs rather than a filled chip, so a two-line snippet
+ * keeps its line rhythm. `color: inherit` keeps the snippet's own contrast —
+ * a coloured foreground over an accent tint would need its own contrast audit
+ * on both themes. */
+.sh-find-mark {
+	border-radius: 3px;
+	padding: 0 1px;
+	background: color-mix(in oklab, var(--color-accent) 26%, transparent);
+	color: inherit;
+}
+
+/* The empty state is a quiet glyph, not a paragraph: the status line already
+ * says why nothing is listed. */
+.sh-find-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 28px 0 20px;
+	color: color-mix(in oklab, var(--fg) 22%, transparent);
+}
+
+.sh-find-empty-icon {
+	opacity: 0.7;
+}
+
 /* ── Bot manage sheet (paged details over the chat) ─────────────────────── */
 
 .bm-sheet.ss-card {

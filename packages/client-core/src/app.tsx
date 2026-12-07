@@ -13,7 +13,8 @@ import { Banners } from "./components/shell/Banners";
 import { Composer } from "./components/shell/Composer";
 import { ComputerViewerPip } from "./components/shell/ComputerViewerPip";
 import { ConnectScreen } from "./components/shell/ConnectScreen";
-import { type PeerPanel, HeaderBar } from "./components/shell/HeaderBar";
+import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
+import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
 import { MobileSettings } from "./components/shell/MobileSettings";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
@@ -45,16 +46,16 @@ import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
 import { loadResolvedHosts } from "./lib/hosts";
 import { enableNativeGlass } from "./lib/native-glass";
+import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
-import { mountHostExtensions } from "./lib/peer-artifacts";
 import { loadSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { useFoldScreen } from "./lib/use-fold-screen";
-import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
+import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
@@ -529,7 +530,16 @@ interface SessionProps {
  * transcript frame, so this pane is the only thing that re-renders during
  * a stream — never the shell, header, composer, or toasts.
  */
-function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRenderHost }): ReactNode {
+function TranscriptPane({
+	client,
+	host,
+	findTarget,
+}: {
+	client: SessionClient;
+	host: ToolRenderHost;
+	/** A find hit to land on, already timestamped; translated to an entry here. */
+	findTarget?: { timestampMs: number; nonce: number } | null;
+}): ReactNode {
 	const mobileSurface = useMobileSurface();
 	const entries = usePeerSelector(client, s => s.entries);
 	const stream = usePeerSelector(client, s => s.stream);
@@ -542,6 +552,20 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 	// over every message: the bubble side already says who spoke. Labels return
 	// as soon as another participant joins.
 	const participants = usePeerSelector(client, s => s.state?.participants);
+	// A find hit becomes a `jumpRequest` the transcript already understands.
+	// Memoized on the nonce so re-rendering for a stream frame does not re-issue
+	// the same jump (which would fight the reader's own scrolling).
+	const findJumpRequest = useMemo(
+		() =>
+			findTarget == null
+				? null
+				: (() => {
+						const entryId = findEntryIdForHit(entries, findTarget.timestampMs);
+						return entryId === null ? null : { entryId, nonce: findTarget.nonce };
+					})(),
+		[entries, findTarget],
+	);
+
 	// Distinct names, not list length: a reconnecting peer can appear twice.
 	const singleParty = new Set((participants ?? []).map(p => p.name.trim() || p.role)).size <= 2;
 
@@ -752,6 +776,7 @@ function TranscriptPane({ client, host }: { client: SessionClient; host: ToolRen
 				entries={entries}
 				stream={stream}
 				streamDone={streamDone}
+				jumpRequest={findJumpRequest}
 				activeTools={activeTools}
 				working={working}
 				roundDurations={roundDurations}
@@ -1178,6 +1203,19 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		};
 	}, [client]);
 	const surfaceLabel = desktop ? "desktop" : mobile ? "mobile" : undefined;
+	// Find-in-conversation. The sheet produces a message TIMESTAMP and the
+	// transcript addresses rows by entry id, so the translation has to happen
+	// where `entries` is in scope — that is TranscriptPane, not here. This level
+	// only carries the request down and bumps a nonce so the same hit can be
+	// jumped to twice.
+	const [findOpen, setFindOpen] = useState(false);
+	const [findTarget, setFindTarget] = useState<{ timestampMs: number; nonce: number } | null>(null);
+	const findNonceRef = useRef(0);
+	const jumpToFindHit = useCallback((timestampMs: number): void => {
+		findNonceRef.current += 1;
+		setFindTarget({ timestampMs, nonce: findNonceRef.current });
+		setFindOpen(false);
+	}, []);
 	return (
 		<div
 			className={["sh-app", isCompatShell() ? "sh-app--compat" : null, hostMode ? "sh-app--host" : null]
@@ -1206,6 +1244,8 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 				focusedSessionId={focusedSessionId}
 				onSelectSession={selectSession}
 				onNewSession={newSession}
+				findOpen={findOpen}
+				onToggleFind={() => setFindOpen(open => !open)}
 			/>
 			{client.plaintext && <PlaintextBanner />}
 			<main className="sh-main">
@@ -1230,7 +1270,7 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 					<section className="sh-content" data-rail={railOpen ? "true" : "false"}>
 						<div className="sh-transcript">
 							<PullToRefresh onRefresh={refreshTranscript}>
-								<TranscriptPane client={client} host={toolHost} />
+								<TranscriptPane client={client} host={toolHost} findTarget={findTarget} />
 							</PullToRefresh>
 							<ComputerViewerPip client={client} />
 						</div>
@@ -1273,6 +1313,16 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 				</>
 			)}
 			{!inWorkspace && (activePanel === null || innerScreen) && <ApprovalCard client={client} />}
+			{/* Find sits above the transcript and below the sheets that own a
+			 * destructive decision: a search result must never cover an approval
+			 * card or a confirm. */}
+			<FindSheet
+				client={client}
+				sessionId={focusedSessionId}
+				open={findOpen && !inWorkspace && activePanel === null}
+				onClose={() => setFindOpen(false)}
+				onJump={jumpToFindHit}
+			/>
 			{!inWorkspace && activePanel === null && <CompatSlotHost slot="statusbar" className="sh-compat-statusbar" />}
 			{drawerAgent && (
 				<>
