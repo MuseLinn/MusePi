@@ -10,7 +10,7 @@ import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "../../components/MenuPopup";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
-import { SchemaTabSection } from "../../components/settings-sections/schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { openExternalUrl } from "../../lib/electron";
 import { usePrompt } from "../../lib/prompt-dialog";
 import { reportRequestFailure } from "../../lib/report-request-failure";

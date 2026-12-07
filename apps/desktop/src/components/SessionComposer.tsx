@@ -27,7 +27,7 @@ import { tapFeedback } from "../lib/haptic";
 import type { RpcClient } from "@musepi/client-core";
 import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
-import { onSettingsChanged } from "../lib/settings-events";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { sfxFor } from "../lib/sfx";
 import { eventMatches } from "@musepi/client-ui-primitives";
 import type { SketchScene } from "../lib/sketch-scene";

@@ -17,7 +17,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
 import { type ReactNode, useState } from "react";
-import { restrictToYAxis } from "../../lib/dnd-axis";
+import { restrictToYAxis } from "@musepi/client-ui-settings-form";
 import {
 	loadUserSuggestions,
 	resetSuggestions,

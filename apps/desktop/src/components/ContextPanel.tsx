@@ -45,7 +45,7 @@ import {
 import { createPortal } from "react-dom";
 import { browserPanelDescriptor, browserTarget, reconcileBrowserPanelTabs } from "../lib/browser-panel-tabs";
 import { containingBlockOrigin } from "../lib/containing-block-origin";
-import { restrictToXAxis } from "../lib/dnd-axis";
+import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import {
 	canMoveEditorHistory,
 	type EditorHistoryDirection,

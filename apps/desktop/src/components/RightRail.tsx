@@ -13,7 +13,7 @@ import { type TranslationKey, t } from "@musepi/client-core";
 import { PanelRightClose as PanelRightCloseIconData, PanelRightOpen as PanelRightOpenIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { restrictToYAxis } from "../lib/dnd-axis";
+import { restrictToYAxis } from "@musepi/client-ui-settings-form";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
 import type { RpcClient } from "@musepi/client-core";
 import { bindingKeys } from "@musepi/client-ui-primitives";

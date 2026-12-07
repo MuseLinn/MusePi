@@ -47,7 +47,7 @@ import { SpeakerEnrollment } from "../composer/speaker-enrollment";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../MockConversationPreview";
 import { VoiceInputDevicePicker } from "../VoiceInputDevicePicker";
 import { GlobalDictationSettings } from "./global-dictation";
-import { SchemaTabSection } from "./schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the

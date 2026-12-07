@@ -68,6 +68,7 @@
         "@musepi/client-ui-primitives": "workspace:*",
         "@musepi/client-ui-seasonal-touches": "workspace:*",
         "@musepi/client-ui-settings": "workspace:*",
+        "@musepi/client-ui-settings-form": "workspace:*",
         "@musepi/client-ui-settings-migration": "workspace:*",
         "@musepi/client-ui-settings-shortcuts": "workspace:*",
         "@musepi/client-ui-shell": "workspace:*",
@@ -336,6 +337,16 @@
       "version": "0.8.0",
       "dependencies": {
         "@musepi/client-ui-slots": "workspace:*",
+      },
+    },
+    "packages/client/ui-settings-form": {
+      "name": "@musepi/client-ui-settings-form",
+      "version": "0.8.0",
+      "dependencies": {
+        "@dnd-kit/utilities": "^3.2.2",
+        "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
+        "react": "catalog:",
       },
     },
     "packages/client/ui-settings-migration": {
@@ -1838,6 +1849,8 @@
     "@musepi/client-ui-seasonal-touches": ["@musepi/client-ui-seasonal-touches@workspace:packages/client/ui-seasonal-touches"],
 
     "@musepi/client-ui-settings": ["@musepi/client-ui-settings@workspace:packages/client/ui-settings"],
+
+    "@musepi/client-ui-settings-form": ["@musepi/client-ui-settings-form@workspace:packages/client/ui-settings-form"],
 
     "@musepi/client-ui-settings-migration": ["@musepi/client-ui-settings-migration@workspace:packages/client/ui-settings-migration"],
 

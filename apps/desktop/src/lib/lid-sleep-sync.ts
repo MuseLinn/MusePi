@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "./action-toast";
 import type { RpcClient } from "@musepi/client-core";
-import { onSettingsChanged } from "./settings-events";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 
 const LID_SLEEP_KEY = "power.preventLidSleep";
 

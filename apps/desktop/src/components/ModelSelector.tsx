@@ -16,7 +16,7 @@ import { Icon } from "@musepi/client-ui-primitives";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { ThinkingSection } from "./ThinkingSelector";
-import type { ThinkingLevel } from "./thinking-selector-shared";
+import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 
 export interface WireModel {
 	id: string;

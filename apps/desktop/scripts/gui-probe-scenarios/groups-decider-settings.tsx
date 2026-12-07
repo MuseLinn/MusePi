@@ -20,7 +20,7 @@
 import { t } from "@musepi/client-core";
 import type { CSSProperties } from "react";
 import { type GuiScenario, mount, readElement } from "../gui-probe-helpers";
-import { SchemaTabSection } from "../../src/components/settings-sections/schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 
 type Row = { key: string; type: string; default: unknown; ui?: Record<string, unknown> };
 

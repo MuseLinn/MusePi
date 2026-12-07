@@ -104,7 +104,7 @@ import { SplitterGrip } from "./components/SplitterGrip";
 import { type BootPhase, StartupSplash, useBootStatus, useSplashHold } from "./components/StartupSplash";
 import { useSessionInfoCardVisibility } from "./components/session-info-card";
 import type { ThinkingLevel } from "./components/ThinkingSelector";
-import { THINKING_LEVELS } from "./components/thinking-selector-shared";
+import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { UpdateToast } from "./components/UpdateToast";
 import { type ActionToastInput, pushActionToast } from "./lib/action-toast";

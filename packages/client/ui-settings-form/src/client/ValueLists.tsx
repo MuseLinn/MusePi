@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { APPROVAL_RULE_SAMPLE } from "../../lib/approval-rule-sample";
+import { APPROVAL_RULE_SAMPLE } from "./approval-rule-sample";
 
 function serialize(rows: readonly string[]): string[] {
 	return rows.map(row => row.trim()).filter(Boolean);

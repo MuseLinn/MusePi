@@ -40,7 +40,7 @@ import { BotComputerPane } from "./BotComputerPane";
 import { BotLibraryPane } from "./BotLibraryPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { ComputerWindow } from "./ComputerWindow";
-import { thinkingLabel } from "./thinking-selector-shared";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 
 const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 

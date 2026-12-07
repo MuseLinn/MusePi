@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
-import { ToolView } from "@musepi/client-core/src/tool-render/ToolView";
-import { taskRenderer } from "@musepi/client-core/src/tool-render/tools/task";
+import { ToolView } from "@musepi/client-core/src/tool-render/ToolView.tsx";
+import { taskRenderer } from "@musepi/client-core/src/tool-render/tools/task.tsx";
 import type { ReactNode } from "react";
 
 /** Shared fixture feeding both preview cards — the SAME settled-batch shape

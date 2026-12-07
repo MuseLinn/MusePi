@@ -2,7 +2,7 @@ import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import { SchemaTabSection } from "../../components/settings-sections/schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { projectRuntimeVersions } from "../../lib/daemon-version";
 import {
 	checkAppUpdates,
@@ -16,7 +16,7 @@ import {
 	shellPlatform,
 	type UpdateCheckResult,
 } from "../../lib/electron";
-import { dispatchSettingsChanged } from "../../lib/settings-events";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin

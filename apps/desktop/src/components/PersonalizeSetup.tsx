@@ -29,7 +29,7 @@ import {
 } from "../lib/companion-decor";
 import { tapFeedback } from "../lib/haptic";
 import type { RpcClient } from "@musepi/client-core";
-import { dispatchSettingsChanged } from "../lib/settings-events";
+import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";
 import { CompanionArt } from "./CompanionArt";
 

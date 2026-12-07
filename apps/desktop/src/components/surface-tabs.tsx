@@ -27,7 +27,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { restrictToXAxis } from "../lib/dnd-axis";
+import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useTabMotion } from "../lib/use-tab-motion";
 import { FillWipeIcon } from "./FillWipeIcon";

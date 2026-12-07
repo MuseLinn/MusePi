@@ -20,7 +20,7 @@ import { clampLadderValue, LadderSlider } from "../../components/LadderSlider";
 import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
 import { Reveal } from "@musepi/client-ui-primitives";
-import { thinkingLabel } from "../../components/thinking-selector-shared";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { useAgentIdentity } from "../agent-identity";
 import { agentSignalsFromSnapshot } from "../agent-signals";

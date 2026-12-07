@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { CompactionThresholdRowEditor } from "../composer/compaction-threshold-editor";
-import { type SchemaItem, SchemaSettings } from "../SchemaSettings";
-import { TaskCardStylePreview } from "../settings-rows/task-card-style-preview";
+import { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
+import { type SchemaItem, SchemaSettings } from "./SchemaSettings";
+import { TaskCardStylePreview } from "./task-card-style-preview";
 
 /** Schema-driven settings tab: fetches settings.schema + current values
  *  from the daemon and renders every item via {@link SchemaSettings}.

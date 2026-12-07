@@ -18,7 +18,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, us
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
 import { DialogFrame } from "@musepi/client-ui-primitives";
-import { thinkingLabel } from "../../components/thinking-selector-shared";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";

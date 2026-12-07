@@ -89,7 +89,7 @@ import { rasterizeToBlob } from "../lib/rasterize";
 import type { RpcClient } from "@musepi/client-core";
 import type { SendCorrelation } from "../lib/send-identity";
 import type { GuiSessionStore } from "../lib/session-store";
-import { onSettingsChanged } from "../lib/settings-events";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	COMPOSER_BAR_SLOT,
 	CONVERSATION_CHAT_NODE_SLOT,

@@ -1,6 +1,6 @@
 import { useLocale } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { SliderTrack, useSliderDrag } from "../LadderSlider";
+import { SliderTrack, useSliderDrag } from "./LadderSliderBase";
 
 /** One detent on a preset ladder. */
 export interface LadderStep {

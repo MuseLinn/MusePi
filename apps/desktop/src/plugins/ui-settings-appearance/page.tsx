@@ -35,7 +35,7 @@ import { MockConversationPreview } from "../../components/MockConversationPrevie
 import { Reveal } from "@musepi/client-ui-primitives";
 import { RightRail } from "../../components/RightRail";
 import { ChatSection } from "../../components/settings-sections/chat";
-import { SchemaTabSection } from "../../components/settings-sections/schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { NumberStepper } from "../../components/settings-sections/shared";
 import {
 	readTurnNavPref,

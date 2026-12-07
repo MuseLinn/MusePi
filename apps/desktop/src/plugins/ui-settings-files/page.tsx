@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { SchemaTabSection } from "../../components/settings-sections/schema";
+import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin

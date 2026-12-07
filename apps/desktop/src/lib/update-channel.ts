@@ -1,6 +1,6 @@
 import { setUpdateAutoRestart, setUpdateChannel, type UpdateChannel } from "./electron";
 import type { RpcClient } from "@musepi/client-core";
-import { onSettingsChanged } from "./settings-events";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 
 /**
  * Mirror the daemon-owned update preferences (`update.channel`,

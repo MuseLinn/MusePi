@@ -8,7 +8,7 @@ import {
 } from "../lib/external-agent-config";
 import { ExecutablePathInput } from "./ExecutablePathInput";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import { TextListEditor } from "./settings-controls/ValueLists";
+import { TextListEditor } from "@musepi/client-ui-settings-form";
 import { NumberStepper } from "./settings-sections/shared";
 
 /**

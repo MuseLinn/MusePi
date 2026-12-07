@@ -6,12 +6,12 @@
  *  here unchanged. */
 
 export { TypewriterPreview, useTypewriterSample } from "./MockConversationPreview";
-export { TaskCardStylePreview } from "./settings-rows/task-card-style-preview";
+export { TaskCardStylePreview } from "@musepi/client-ui-settings-form";
 export { BrowserSection } from "./settings-sections/browser";
 export { ChatSection, PrefSegmented, PrefToggle } from "./settings-sections/chat";
 export { GitPrefsRow, GitSection } from "./settings-sections/git";
 export { InteractionSection } from "./settings-sections/interaction";
-export { SchemaTabSection } from "./settings-sections/schema";
+export { SchemaTabSection } from "@musepi/client-ui-settings-form";
 export { SessionMemorySection } from "./settings-sections/session-memory";
 export { hitText, NumberStepper } from "./settings-sections/shared";
 export { VoiceSection } from "./settings-sections/voice";

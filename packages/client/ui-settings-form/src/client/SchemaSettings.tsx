@@ -17,15 +17,15 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { setLocale, type TranslationKey, t } from "@musepi/client-core";
 import { type ReactNode, useState } from "react";
-import { restrictToYAxis } from "../lib/dnd-axis";
-import { sortOrderedOptions } from "../lib/ordered-options";
-import { dispatchSettingsChanged } from "../lib/settings-events";
+import { restrictToYAxis } from "./dnd-axis";
+import { sortOrderedOptions } from "./ordered-options";
+import { dispatchSettingsChanged } from "./settings-events";
 import { Icon } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
-import { LadderSlider } from "./settings-controls/LadderSlider";
-import { RollingNumber } from "./settings-controls/RollingNumber";
-import { JsonListEditor, TextListEditor } from "./settings-controls/ValueLists";
+import { LadderSlider } from "./LadderSlider";
+import { RollingNumber } from "./RollingNumber";
+import { JsonListEditor, TextListEditor } from "./ValueLists";
 
 /**
  * UI metadata for one setting, as returned by the daemon's

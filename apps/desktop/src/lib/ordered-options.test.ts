@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { sortOrderedOptions } from "./ordered-options";
+import { sortOrderedOptions } from "@musepi/client-ui-settings-form";
 
 /**
  * Ordered array settings (schema `ui.ordered`, e.g. providers.webSearchOrder):
