@@ -28,6 +28,7 @@ import type {
 	ActiveTool,
 	ApprovalRequest,
 	ConnectionPhase,
+	HostModelOption,
 	PeerSnapshot,
 	SessionClient,
 	TranscriptResult,
@@ -90,6 +91,8 @@ export class HostClient implements SessionClient {
 	#clientId = crypto.randomUUID();
 	#phase: ConnectionPhase = "connecting";
 	#endedReason: string | null = null;
+	/** Models the daemon offered; filled once after the connection opens. */
+	#hostModels: readonly HostModelOption[] = [];
 
 	constructor(wsUrl: string, token?: string) {
 		this.#wsUrl = wsUrl;
@@ -163,6 +166,40 @@ export class HostClient implements SessionClient {
 	sendThinkingLevel(level: string | undefined): void {
 		if (!this.#sessionId) return;
 		void this.#rpc("session.thinking", { sessionId: this.#sessionId, level });
+	}
+
+	/**
+	 * Switch the session's model over the daemon RPC.
+	 *
+	 * The host transport takes `provider/id` like the collab one, and splits it
+	 * here because `session.setModel` wants the two apart — the provider half is
+	 * what disambiguates two providers serving the same bare id.
+	 */
+	sendModel(model: string): void {
+		if (!this.#sessionId) return;
+		const slash = model.indexOf("/");
+		const provider = slash > 0 ? model.slice(0, slash) : undefined;
+		const id = slash > 0 ? model.slice(slash + 1) : model;
+		void this.#rpc("session.setModel", {
+			sessionId: this.#sessionId,
+			model: provider === undefined ? { id } : { id, provider },
+		}).catch(() => {
+			// A refusal is the host's answer (unknown model, a generation-only
+			// endpoint); the session state broadcast keeps the old model, which is
+			// the truthful thing the UI should show.
+		});
+	}
+
+	/**
+	 * The daemon's catalogue, read once through `models.listAvailable`.
+	 *
+	 * The host transport has an RPC for this, so the list is fetched rather than
+	 * carried on a frame. It is cached after the first successful answer: a
+	 * profile's model set does not change between turns, and re-reading it every
+	 * time the sheet opens would be a round trip for data that cannot have moved.
+	 */
+	get hostModels(): readonly HostModelOption[] {
+		return this.#hostModels;
 	}
 
 	sendAbort(): void {
@@ -260,6 +297,37 @@ export class HostClient implements SessionClient {
 		void this.#bootstrap();
 	}
 
+	/**
+	 * Read the daemon's model catalogue once and notify the shell.
+	 *
+	 * `models.listAvailable` answers flat rows carrying `provider`, so the
+	 * identity string (`provider/id`) and the display label are derived from the
+	 * same row — the same rule the desktop's bot pickers use, so one model cannot
+	 * read as two different things in two places.
+	 */
+	async #loadHostModels(): Promise<void> {
+		try {
+			const rows = (await this.#rpc("models.listAvailable", {})) as Array<{
+				id?: unknown;
+				name?: unknown;
+				provider?: unknown;
+			}>;
+			const options: HostModelOption[] = (Array.isArray(rows) ? rows : [])
+				.filter(row => typeof row?.id === "string" && row.id !== "" && typeof row.provider === "string")
+				.map(row => ({
+					id: `${row.provider as string}/${row.id as string}`,
+					name: typeof row.name === "string" && row.name ? row.name : (row.id as string),
+					provider: row.provider as string,
+				}));
+			if (options.length === 0) return;
+			this.#hostModels = options;
+			this.#notify();
+		} catch {
+			// A host that cannot enumerate models keeps the conversation working;
+			// the sheet simply offers no switcher.
+		}
+	}
+
 	async #bootstrap(): Promise<void> {
 		try {
 			// 1. List sessions and pick the most recent.
@@ -275,6 +343,11 @@ export class HostClient implements SessionClient {
 
 			// 2. Subscribe to the session (initial snapshot + live events).
 			this.#sessionId = sessionId;
+			// The model catalogue, read alongside the subscription so the sheet has
+			// something to offer the first time it opens. Not awaited: a slow or
+			// failing catalogue must not delay the transcript, and an empty list
+			// simply means no switcher.
+			void this.#loadHostModels();
 			const result = (await this.#rpc("session.subscribe", { sessionId })) as {
 				initial: {
 					header: SessionHeader;

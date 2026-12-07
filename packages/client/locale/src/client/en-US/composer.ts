@@ -86,6 +86,7 @@ export const composer = {
 	"composer.attachmentExpiredReAdd": "Attachment needs re-attaching (session was switched)",
 	"composer.noWorkspaceAttachments": "No workspace yet — file attachments need a session workspace",
 	"composer.modelThinking": "Model & thinking",
+	"composer.switchModel": "Switch model",
 	"composer.hostSessionModel": "Current model of the host session",
 
 	// ── Attachment mention (Kimi desktop parity): chip → token in the

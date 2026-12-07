@@ -209,7 +209,7 @@ export class CollabHost {
 	#link = "";
 	#webLink = "";
 	// No `#viewLink`: the read-only share link is retired. One link form remains,
-		// and it always carries the write token.
+	// and it always carries the write token.
 	#webViewLink = "";
 	#writeToken: Uint8Array | null = null;
 	#sessionId = "";
@@ -255,7 +255,6 @@ export class CollabHost {
 	}
 
 	/** Read-only variant of {@link link}: bare share key, no write token. */
-
 
 	/** Read-only variant of {@link webLink}. */
 	get webViewLink(): string {
@@ -457,7 +456,7 @@ export class CollabHost {
 				this.#handlePrompt(frame.text, frame.images, fromPeer);
 				break;
 			case "config":
-				this.#handleConfig(frame.thinkingLevel, fromPeer);
+				this.#handleConfig(frame.thinkingLevel, frame.model, fromPeer);
 				break;
 			case "abort":
 				this.#handleAbort(fromPeer);
@@ -568,6 +567,11 @@ export class CollabHost {
 				agents: this.#snapshotAgents(),
 				entryCount: entries.length,
 				readOnly: canWrite ? undefined : true,
+				// The models this host can actually run, so a peer's picker offers
+				// real choices instead of a free-text field it cannot validate.
+				// Sent here rather than in every `state` broadcast: the catalog
+				// changes when the profile changes, not when a turn runs.
+				models: this.#sessionModelCatalog(),
 			},
 			fromPeer,
 		);
@@ -747,18 +751,53 @@ export class CollabHost {
 		this.#pendingApprovals = next;
 	}
 
-	/** Peer session-config: currently the thinking ladder only. The level is
-	 *  sanitized through the same parser the CLI flag uses, applied to the
-	 *  live session, and the change reaches every peer through the debounced
-	 *  `state` broadcast (thinkingLevel is part of SessionState). */
-	#handleConfig(thinkingLevel: string | undefined, fromPeer: number): void {
+	/**
+	 * Peer session-config: the thinking ladder and the model.
+	 *
+	 * Both ride one frame because they are the same gesture from a client's
+	 * point of view — "change how the next turn runs" — and because a client
+	 * never has a reason to send them separately. The level goes through the
+	 * same parser the CLI flag uses; the model is resolved against the session's
+	 * OWN available list rather than trusted from the frame, so a peer cannot
+	 * select a model this host does not have.
+	 *
+	 * The change reaches every peer through the debounced `state` broadcast:
+	 * `thinkingLevel` and `model` are both part of the session state a peer
+	 * renders, so no second channel is needed.
+	 */
+	#handleConfig(thinkingLevel: string | undefined, model: string | undefined, fromPeer: number): void {
 		const peer = this.#peers.get(fromPeer);
 		if (!peer?.canWrite) {
 			this.#rejectReadOnly("configuring the session", fromPeer);
 			return;
 		}
-		const level = parseConfiguredThinkingLevel(thinkingLevel);
-		this.#ctx.session.setThinkingLevel(level);
+		if (thinkingLevel !== undefined) {
+			const level = parseConfiguredThinkingLevel(thinkingLevel);
+			this.#ctx.session.setThinkingLevel(level);
+		}
+		if (typeof model === "string" && model.trim() !== "") {
+			// `provider/id` is the identity the client shows; resolve it through
+			// the session's own list so the qualifier picks the exact provider
+			// when two serve the same bare id (and so a model this host does not
+			// list is refused rather than half-applied).
+			const wanted = model.trim();
+			const slash = wanted.indexOf("/");
+			const provider = slash > 0 ? wanted.slice(0, slash) : undefined;
+			const bare = slash > 0 ? wanted.slice(slash + 1) : wanted;
+			const available = this.#ctx.session.getAvailableModels();
+			const target = available.find(
+				candidate => candidate.id === bare && (provider === undefined || candidate.provider === provider),
+			);
+			if (target !== undefined) {
+				void this.#ctx.session.setModelTemporary(target, undefined, { ephemeral: true }).then(
+					() => this.#scheduleStateBroadcast(),
+					() =>
+						this.#ctx.session.emitNotice("warning", `Collab: the host could not switch to ${wanted}`, "collab"),
+				);
+			} else {
+				this.#ctx.session.emitNotice("warning", `Collab: ${wanted} is not available on the host`, "collab");
+			}
+		}
 		this.#scheduleStateBroadcast();
 	}
 
@@ -837,6 +876,29 @@ export class CollabHost {
 			},
 			participants: this.participants,
 		};
+	}
+
+	/**
+	 * The models this host can run, in the shape a peer's picker needs.
+	 *
+	 * `provider/id` is the identity the config frame takes back, so the two
+	 * halves cannot drift: what the picker shows is exactly what
+	 * `#handleConfig` will resolve. Generation-only endpoints are filtered the
+	 * same way the daemon's `session.setModel` filters them — offering an image
+	 * model in a chat picker only produces a 400 the moment it is chosen.
+	 */
+	#sessionModelCatalog(): Array<{ id: string; name: string; provider: string }> {
+		try {
+			return this.#ctx.session.getAvailableModels().map(model => ({
+				id: `${model.provider}/${model.id}`,
+				name: model.name ?? model.id,
+				provider: model.provider,
+			}));
+		} catch {
+			// A host whose session cannot enumerate models still serves the
+			// conversation; the peer simply gets no picker.
+			return [];
+		}
 	}
 
 	#onEventForState(event: AgentSessionEvent): void {

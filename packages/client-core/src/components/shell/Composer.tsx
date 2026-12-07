@@ -1772,6 +1772,12 @@ function ModelThinkingSheet({
 	const [stage, setStage] = useState<"hidden" | "settings.open" | "closing">(open ? "settings.open" : "hidden");
 	const model = usePeerSelector(client, s => s.state?.model ?? null);
 	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
+	// The catalogue travels on the welcome frame, not on `state`, so it is read
+	// from the client rather than through the snapshot selector: it changes when
+	// the host's profile does, not between turns.
+	const hostModels = client.hostModels;
+	// The live model as `provider/id`, matching what the option list carries.
+	const currentModelId = model === null || !model.provider || !model.id ? null : `${model.provider}/${model.id}`;
 	const current: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
 	useEffect(() => {
 		setStage(prev => (open ? "settings.open" : prev === "settings.open" ? "closing" : "hidden"));
@@ -1829,6 +1835,46 @@ function ModelThinkingSheet({
 						</span>
 					</div>
 				)}
+				{/* Model switching, when the host offered a catalogue.
+				 *
+				 * The current model stays stated above as the sheet's identity; this
+				 * list answers "what else can I run". A host that sent no catalogue
+				 * (an older build, or a session that cannot enumerate) gets no list
+				 * at all rather than an empty one — the thinking ladder below still
+				 * works, so the sheet is useful either way. */}
+				{hostModels.length > 0 ? (
+					<>
+						<p className="sh-mt-divider">{t("composer.switchModel")}</p>
+						<div className="sh-mt-list" role="listbox" aria-label={t("composer.switchModel")}>
+							{hostModels.map(option => {
+								const active = option.id === currentModelId;
+								return (
+									<button
+										key={option.id}
+										type="button"
+										role="option"
+										aria-selected={active}
+										data-model-option={option.id}
+										className={`sh-mt-row${active ? " sh-mt-row--active" : ""}`}
+										onClick={() => {
+											if (active) {
+												onClose();
+												return;
+											}
+											client.sendModel(option.id);
+											onClose();
+											haptic(12);
+										}}
+									>
+										<span className="sh-mt-model-name">{option.name}</span>
+										<span className="sh-mt-model-provider">{option.provider}</span>
+										{active ? <Check size={14} aria-hidden /> : null}
+									</button>
+								);
+							})}
+						</div>
+					</>
+				) : null}
 				<p className="sh-mt-divider">{t("transcript.thinkingLevel")}</p>
 				<div className="sh-mt-list" role="listbox" aria-label={t("transcript.thinkingLevel")}>
 					{THINKING_LADDER.map(level => (

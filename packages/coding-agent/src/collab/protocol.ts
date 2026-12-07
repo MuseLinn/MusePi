@@ -11,8 +11,8 @@ import type { ImageContent, Model } from "@musepi/pi-ai";
 import type {
 	BusChannel,
 	CollabUiRequest,
-	PeerFrame,
 	Participant,
+	PeerFrame,
 	SessionKind,
 	SessionOwner,
 	SessionState,
@@ -38,8 +38,8 @@ export type {
 	CronTask,
 	ParsedCollabLink,
 	RelayControlMessage,
-	RelayControlToPeer,
 	RelayControlToHost,
+	RelayControlToPeer,
 	WorkspaceEntry,
 } from "@musepi/pi-wire";
 export { COLLAB_PROMPT_MESSAGE_TYPE, COLLAB_PROTO } from "@musepi/pi-wire";
@@ -109,6 +109,8 @@ export type CollabFrame =
 			entryCount: number;
 			/** True when this peer joined through a read-only (view) link. */
 			readOnly?: boolean;
+			/** Models this host can run; see the same field in `@musepi/pi-wire`. */
+			models?: Array<{ id: string; name: string; provider: string }>;
 	  }
 	/**
 	 * Targeted snapshot fragment delivered after `welcome`. Splits a large

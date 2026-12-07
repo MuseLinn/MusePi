@@ -1097,8 +1097,12 @@ export type PeerFrame =
 	/** Session-level config from a writable peer (thinking ladder; design 二期 F2).
 	 *  The host sanitizes via parseConfiguredThinkingLevel and mirrors the new
 	 *  state back through the regular `state` broadcast — the UI never
-	 *  assumes the change took effect until it sees the round-trip. */
-	| { t: "config"; thinkingLevel?: string }
+	 *  assumes the change took effect until it sees the round-trip.
+	 *
+	 *  `model` is `provider/id` and is resolved against the session's OWN
+	 *  available list: a peer names a model, it does not supply one. Either
+	 *  field may be sent alone, because a client picker changes one at a time. */
+	| { t: "config"; thinkingLevel?: string; model?: string }
 	| { t: "ui-response"; reqId: number; value?: CollabUiResponseValue }
 	| { t: "approval-response"; requestId: string; approved: boolean }
 	| { t: "abort" }
@@ -1134,6 +1138,16 @@ export type HostFrame =
 			entryCount: number;
 			/** True when this peer joined through a read-only (view) link. */
 			readOnly?: boolean;
+			/**
+			 * Models the host can actually run, offered so a peer's picker lists
+			 * real choices instead of a free-text field it cannot validate.
+			 *
+			 * Sent here rather than in every `state` broadcast: the catalogue
+			 * changes when the host's profile does, not between turns. Absent on
+			 * a host that predates this field, or one whose session cannot
+			 * enumerate its models — a peer then offers no switcher.
+			 */
+			models?: Array<{ id: string; name: string; provider: string }>;
 	  }
 	/**
 	 * Targeted snapshot fragment delivered after `welcome`. Hosts split the

@@ -15,9 +15,9 @@ import {
 	type CollabUiRequest,
 	type CollabUiResponseValue,
 	entryStartMs,
-	type PeerFrame,
 	type HostFrame,
 	type ImageContent,
+	type PeerFrame,
 	roundDurationRecord,
 	type SessionEntry,
 	type SessionHeader,
@@ -59,6 +59,13 @@ export interface SessionClient {
 	/** Session-level config (thinking ladder) — sanitized host-side; the UI
 	 *  updates from the returned `state` broadcast, never optimistically. */
 	sendThinkingLevel(level: string | undefined): void;
+	/** Switch the session's model (`provider/id`, as `hostModels` reports it).
+	 *  The host resolves it against its own list, so an unknown value is refused
+	 *  there; the UI follows the `state` broadcast like the thinking ladder. */
+	sendModel(model: string): void;
+	/** Models the host offered when this peer joined. Empty when it offered none
+	 *  (an older host, or a session whose catalogue cannot be read). */
+	readonly hostModels: readonly HostModelOption[];
 	sendAbort(): void;
 	selectWorkspaceSession(sessionId: string | null): void;
 	sendUiResponse(reqId: number, value?: CollabUiResponseValue): void;
@@ -85,6 +92,20 @@ export interface SessionClient {
 	readonly plaintext: boolean;
 	readonly workspace: readonly WorkspaceSessionInfo[] | null;
 	readonly focusedSessionId: string | null;
+}
+
+/**
+ * One model the HOST offered when this peer joined.
+ *
+ * `id` is `provider/id`, which is both what a picker shows and exactly what
+ * `sendModel` hands back — one spelling for the whole round trip, so a choice
+ * the picker rendered can never fail to resolve. `name` is the display label
+ * the host's own catalogue uses.
+ */
+export interface HostModelOption {
+	id: string;
+	name: string;
+	provider: string;
 }
 
 export interface PeerSnapshot {
@@ -195,6 +216,8 @@ export class PeerClient {
 	#compacting = false;
 	#roundDurations: ReadonlyMap<number, number> = new Map();
 	#readOnly = false;
+	/** Models the host offered in its welcome; empty when it offered none. */
+	#hostModels: readonly HostModelOption[] = [];
 	#workspace: readonly WorkspaceSessionInfo[] | null = null;
 	#focusedSessionId: string | null = null;
 	#uiRequest: CollabUiRequest | null = null;
@@ -312,6 +335,24 @@ export class PeerClient {
 
 	sendThinkingLevel(level: string | undefined): void {
 		this.#socket.send({ t: "config", thinkingLevel: level });
+	}
+
+	/**
+	 * Ask the host to switch the session's model.
+	 *
+	 * `provider/id`, exactly as `HostModelOption.id` reports it — the host
+	 * resolves that string against its own list, so a value the picker never
+	 * showed is refused instead of half-applied. Only a peer with a write token
+	 * gets here at all; a read-only one is rejected host-side and the refusal
+	 * is announced there.
+	 */
+	sendModel(model: string): void {
+		this.#socket.send({ t: "config", model });
+	}
+
+	/** The models the host offered in its welcome; empty when it offered none. */
+	get hostModels(): readonly HostModelOption[] {
+		return this.#hostModels;
 	}
 
 	sendUiResponse(reqId: number, value?: CollabUiResponseValue): void {
@@ -592,6 +633,9 @@ export class PeerClient {
 				this.#lifecycle = new Map();
 				this.#working = frame.state.isStreaming;
 				this.#readOnly = frame.readOnly === true;
+				// A host that predates the field sends none; keeping the previous
+				// list would offer models the reconnected host may not have.
+				this.#hostModels = Array.isArray(frame.models) ? frame.models : [];
 				this.#clearUiRequests();
 				this.#clearApprovals();
 				// A reconnect must re-ask for the session it was reading, and only

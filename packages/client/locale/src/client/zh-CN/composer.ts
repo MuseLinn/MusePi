@@ -84,6 +84,7 @@ export const composer = {
 	"composer.attachmentExpiredReAdd": "附件已失效，请重新添加",
 	"composer.noWorkspaceAttachments": "会话还没有工作区，无法上传附件",
 	"composer.modelThinking": "模型与思考",
+	"composer.switchModel": "切换模型",
 	"composer.hostSessionModel": "电脑端会话当前模型",
 
 	// ── 附件提及（Kimi 桌面端对齐）：chip → 输入框 token，渲染为 accent pill + hover 预览 ──
