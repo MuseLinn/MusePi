@@ -30,7 +30,6 @@ function fakeHost(options?: {
 }): NonNullable<InteractiveModeContext["collabHost"]> {
 	return {
 		link: "relay.example.com/r/full-control",
-		viewLink: "relay.example.com/r/read-only",
 		webLink: options?.webLink ?? "https://my.omp.sh/#full-control",
 		webViewLink: options?.webViewLink ?? "https://my.omp.sh/#read-only",
 		participants: [{ name: "host", role: "host" }],
@@ -69,7 +68,6 @@ function mockStartedHostLinks() {
 	return vi.spyOn(CollabHost.prototype, "start").mockImplementation(function (this: CollabHost): Promise<void> {
 		Object.defineProperties(this, {
 			link: { value: "relay.example.com/r/full-control", configurable: true },
-			viewLink: { value: "relay.example.com/r/read-only", configurable: true },
 			webLink: { value: "https://my.omp.sh/#started-full", configurable: true },
 			webViewLink: { value: "https://my.omp.sh/#started-view", configurable: true },
 			participants: { value: [{ name: "host", role: "host" as const }], configurable: true },

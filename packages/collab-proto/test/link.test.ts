@@ -41,8 +41,8 @@ describe("generated join links", () => {
 	});
 
 	it("keeps the LAN scheme and still uses the fragment", () => {
-		const link = formatCollabLink("ws://192.168.1.5:7466", ROOM, KEY);
-		expect(link).toBe(`ws://192.168.1.5:7466/r/${ROOM}#${KEY_TEXT}`);
+		const link = formatCollabLink("ws://192.168.1.5:7466", ROOM, KEY, TOKEN);
+		expect(link).toBe(`ws://192.168.1.5:7466/r/${ROOM}#${SECRET_TEXT}`);
 		expect(parsed(link).wsUrl).toBe(`ws://192.168.1.5:7466/r/${ROOM}`);
 	});
 
@@ -67,8 +67,11 @@ describe("generated join links", () => {
 		expect(encodeBase64Url(full.key)).toBe(encodeBase64Url(KEY));
 		expect(encodeBase64Url(full.writeToken ?? new Uint8Array())).toBe(encodeBase64Url(TOKEN));
 
-		const view = parsed(formatCollabLink("wss://relay.example.com", ROOM, KEY));
-		expect(view.writeToken).toBeUndefined();
+		// A bare-key link is refused now: the read-only form it stood for is retired.
+		const viewLink = `relay.example.com/r/${ROOM}#${KEY_TEXT}`;
+		expect(parseCollabLink(viewLink, "wss://relay.example.com")).toEqual({
+			error: expect.stringContaining("read-only links are no longer accepted"),
+		});
 	});
 });
 
@@ -82,9 +85,12 @@ describe("legacy path-borne secrets", () => {
 	});
 
 	it("can still be generated on request", () => {
-		const legacy = formatCollabLink("wss://relay.example.com", ROOM, KEY, undefined, { keyInPath: true });
-		expect(legacy).toBe(`relay.example.com/r/${ROOM}.${KEY_TEXT}`);
-		expect(decodeBase64Url(legacy.slice(legacy.lastIndexOf(".") + 1))).toEqual(KEY);
+		const legacy = formatCollabLink("wss://relay.example.com", ROOM, KEY, TOKEN, { keyInPath: true });
+		expect(legacy).toBe(`relay.example.com/r/${ROOM}.${SECRET_TEXT}`);
+		// The secret carries both halves now; a bare key is not a link this code mints.
+		const secret = decodeBase64Url(legacy.slice(legacy.lastIndexOf(".") + 1));
+		expect(secret.subarray(0, 32)).toEqual(KEY);
+		expect(secret.subarray(32)).toEqual(TOKEN);
 	});
 });
 
@@ -107,10 +113,10 @@ describe("web deep links", () => {
 	});
 
 	it("resolves a web deep link against the relay it was given", () => {
-		const link = formatCollabWebLink("wss://relay.example.com", ROOM, KEY);
+		const link = formatCollabWebLink("wss://relay.example.com", ROOM, KEY, TOKEN);
 		// With no built-in relay there is no "bare" collapse: the inner link
 		// names the origin, since only a configured relay can be resolved.
-		expect(link).toBe(`https://relay.example.com/#relay.example.com/r/${ROOM}.${KEY_TEXT}`);
+		expect(link).toBe(`https://relay.example.com/#relay.example.com/r/${ROOM}.${SECRET_TEXT}`);
 		expect(parsed(link).wsUrl).toBe(`wss://relay.example.com/r/${ROOM}`);
 	});
 });

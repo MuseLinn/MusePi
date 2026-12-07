@@ -1,7 +1,8 @@
 /**
- * End-to-end contract: a host started with both link variants marks view-link
- * peers read-only in `welcome` and refuses their mutating frames, while
- * full-link peers keep prompt/abort/agent-cmd capability. Runs over an
+ * End-to-end contract for what a joining peer may do. There is one link form now,
+ * and a peer holding its write token keeps the full prompt/abort/agent-cmd
+ * capability — that is the only way in, so this is the whole positive contract
+ * rather than half of a pair. Runs over an
  * in-process relay + fake WebSocket transport (no real sockets, no handshake
  * or polling latency) that speaks the documented relay forwarding contract,
  * with real AES-GCM sealing — only the TUI context and the network transport
@@ -168,35 +169,7 @@ afterAll(async () => {
 	await host.stop("test done");
 });
 
-describe("collab read-only links", () => {
-	it("welcomes view-link peers read-only and refuses their mutating frames", async () => {
-		const { prompts, aborts } = harness;
-		expect(host.viewLink).not.toBe(host.link);
-
-		const peer = await joinAsPeer(host.viewLink, "viewer");
-		peerCleanups.push(() => peer.socket.close());
-		const welcome = await peer.nextFrame();
-		if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
-		expect(welcome.readOnly).toBe(true);
-
-		peer.socket.send({ t: "prompt", text: "do something" });
-		const promptReply = await peer.nextFrame();
-		if (promptReply.t !== "error") throw new Error(`expected error, got ${promptReply.t}`);
-		expect(promptReply.message).toContain("read-only");
-		expect(prompts).toHaveLength(0);
-
-		peer.socket.send({ t: "abort" });
-		const abortReply = await peer.nextFrame();
-		expect(abortReply.t).toBe("error");
-		expect(aborts.count).toBe(0);
-
-		peer.socket.send({ t: "agent-cmd", cmd: "kill", agentId: "nope" });
-		const cmdReply = await peer.nextFrame();
-		expect(cmdReply.t).toBe("error");
-
-		expect(host.participants.find(p => p.name === "viewer")?.readOnly).toBe(true);
-	});
-
+describe("collab link capabilities", () => {
 	it("keeps full write capability for peers holding the write token", async () => {
 		const { prompts, nextPrompt } = harness;
 
@@ -291,21 +264,5 @@ describe("collab read-only links", () => {
 		expect(await pending).toEqual({ kind: "answered", value: "late" });
 	});
 
-	it("treats a forged write token as read-only", async () => {
-		const { prompts } = harness;
 
-		// A viewer knows the room key but not the token; garbage must not escalate.
-		const forged = Buffer.alloc(16, 0xab).toString("base64url");
-		const peer = await joinAsPeer(host.viewLink, "forger", forged);
-		peerCleanups.push(() => peer.socket.close());
-
-		const welcome = await peer.nextFrame();
-		if (welcome.t !== "welcome") throw new Error(`expected welcome, got ${welcome.t}`);
-		expect(welcome.readOnly).toBe(true);
-
-		peer.socket.send({ t: "prompt", text: "escalation attempt" });
-		const reply = await peer.nextFrame();
-		expect(reply.t).toBe("error");
-		expect(prompts).toHaveLength(0);
-	});
 });

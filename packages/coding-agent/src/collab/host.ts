@@ -208,7 +208,8 @@ export class CollabHost {
 	#socket: CollabSocket | null = null;
 	#link = "";
 	#webLink = "";
-	#viewLink = "";
+	// No `#viewLink`: the read-only share link is retired. One link form remains,
+		// and it always carries the write token.
 	#webViewLink = "";
 	#writeToken: Uint8Array | null = null;
 	#sessionId = "";
@@ -254,9 +255,7 @@ export class CollabHost {
 	}
 
 	/** Read-only variant of {@link link}: bare share key, no write token. */
-	get viewLink(): string {
-		return this.#viewLink;
-	}
+
 
 	/** Read-only variant of {@link webLink}. */
 	get webViewLink(): string {
@@ -318,8 +317,7 @@ export class CollabHost {
 		const joinForWeb = webJoinUrl || relayUrl;
 		this.#link = formatCollabLink(relayUrl, roomId, rawKey, writeToken);
 		this.#webLink = formatCollabWebLink(joinForWeb, roomId, rawKey, writeToken, webUrl);
-		this.#viewLink = formatCollabLink(relayUrl, roomId, rawKey);
-		this.#webViewLink = formatCollabWebLink(joinForWeb, roomId, rawKey, undefined, webUrl);
+
 		const parsed = parseCollabLink(this.#link);
 		if ("error" in parsed) throw new Error(parsed.error);
 		const key = await importRoomKey(rawKey);

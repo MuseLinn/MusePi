@@ -1564,7 +1564,7 @@ export class DaemonServer {
 					{ mode, ...(opts.sessionId ? { sessionId: opts.sessionId } : {}) },
 					dummyConn,
 				);
-				return result as { link?: string; webLink?: string; viewLink?: string };
+				return result as { link?: string; webLink?: string };
 			},
 			stop: async () => (await this.handle("collab.stop", {}, dummyConn)) as { ok: boolean },
 			status: async () =>
@@ -4906,7 +4906,7 @@ export class DaemonServer {
 						return {
 							link: hosted.host.link,
 							webLink: hosted.host.webLink,
-							viewLink: hosted.host.viewLink,
+
 							mode: hosted.mode,
 							sessionId: hosted.sessionId ?? null,
 							exposure: hosted.exposure,
@@ -5186,7 +5186,7 @@ export class DaemonServer {
 				return {
 					link: collabHost.link,
 					webLink: collabHost.webLink,
-					viewLink: collabHost.viewLink,
+
 					mode: collabMode,
 					sessionId: shareRef.sessionId ?? null,
 					exposure: requestedExposure,
@@ -5276,7 +5276,6 @@ export class DaemonServer {
 					})),
 					link: current.host.link,
 					webLink: current.host.webLink,
-					viewLink: current.host.viewLink,
 					...(current.transport.shareExpiresAt ? { expiresAt: current.transport.shareExpiresAt } : {}),
 					...(current.warning ? { warning: current.warning } : {}),
 				};

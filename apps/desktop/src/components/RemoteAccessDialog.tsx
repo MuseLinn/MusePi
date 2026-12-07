@@ -39,7 +39,7 @@ interface RemoteAccessInfo {
 	health?: { health: ExposureHealth; detail?: string } | null;
 	link?: string;
 	webLink?: string;
-	viewLink?: string;
+
 	participants?: RemoteAccessGuest[];
 	/** Wall-clock end of a time-limited share; absent when it runs until stopped. */
 	expiresAt?: number;
@@ -479,16 +479,6 @@ export function RemoteAccessDialog({
 		} catch {}
 	};
 
-	const copyViewLink = async (): Promise<void> => {
-		const viewLink = info?.viewLink;
-		if (!viewLink) return;
-		try {
-			await navigator.clipboard.writeText(viewLink);
-			setCopiedView(true);
-			setTimeout(() => setCopiedView(false), 1500);
-		} catch {}
-	};
-
 	const channelFields: Record<string, { key: string; label: string; secret: boolean; optional?: boolean }[]> = {
 		discord: [{ key: "token", label: t("Bot token"), secret: true }],
 		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
@@ -739,14 +729,7 @@ export function RemoteAccessDialog({
 												<Icon name="external-link" className="h-3.5 w-3.5" />
 												<span>{t("settings.openShareInBrowser")}</span>
 											</button>
-											{info?.viewLink ? (
-												<button type="button" className="gui-btn" onClick={() => void copyViewLink()}>
-													<Icon name="eye" className="h-3.5 w-3.5" />
-													<span aria-live="polite">
-														{copiedView ? t("settings.copied") : t("settings.copyWatchOnlyLink")}
-													</span>
-												</button>
-											) : null}
+
 										</div>
 										{currentExposureId === "lan" ? (
 											<div className="gui-collab-pair">

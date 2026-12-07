@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { generateRoomKey, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
+import { generateRoomKey, generateWriteToken, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
 import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import {
 	type AgentSnapshot,
@@ -120,7 +120,7 @@ describe("collab peer running-subagents badge", () => {
 		const roomId = "badge-room-1";
 		const roomKey = generateRoomKey();
 		const cryptoKey = await importRoomKey(roomKey);
-		const link = formatCollabLink("ws://localhost:8788", roomId, roomKey);
+		const link = formatCollabLink("ws://localhost:8788", roomId, roomKey, generateWriteToken());
 		const hostSocket = new CollabSocket({ wsUrl: `ws://localhost:8788/r/${roomId}`, role: "host", key: cryptoKey });
 		const hostOpen = Promise.withResolvers<void>();
 		let nextWelcomeAgents = makeAgents(["remote-one"]);

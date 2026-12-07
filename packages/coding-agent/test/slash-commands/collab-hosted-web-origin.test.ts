@@ -246,7 +246,6 @@ function mockStartedHost(): void {
 	vi.spyOn(CollabHost.prototype, "start").mockImplementation(function (this: CollabHost): Promise<void> {
 		Object.defineProperties(this, {
 			link: { value: "relay.example.com/r/full-control", configurable: true },
-			viewLink: { value: "relay.example.com/r/read-only", configurable: true },
 			webLink: { value: "https://stub.example/#started", configurable: true },
 			webViewLink: { value: "https://stub.example/#started-view", configurable: true },
 			participants: { value: [{ name: "host", role: "host" as const }], configurable: true },

@@ -153,20 +153,21 @@ export interface CollabLinkOptions {
  * never leave the client. The legacy path form
  * (`/r/<roomId>.<key>`) stays parseable; it is no longer generated.
  *
- * Full links append the write token to the key
- * (`base64url(key ∥ writeToken)`); read-only (view) links carry the bare
- * 32-byte key, which is also the pre-token link format.
+ * A link's secret is always `base64url(key ∥ writeToken)`. The bare-key form was
+ * the read-only (view) link and is retired: there is one kind of link now, and
+ * making the token required keeps generation and parsing in agreement — a link this
+ * produced but `parseCollabLink` refuses would fail only for whoever opened it.
  */
 export function formatCollabLink(
 	relayUrl: string,
 	roomId: string,
 	key: Uint8Array,
-	writeToken?: Uint8Array,
+	writeToken: Uint8Array,
 	options: CollabLinkOptions = {},
 ): string {
 	const normalized = normalizeRelayOrigin(relayUrl);
 	if ("error" in normalized) throw new Error(normalized.error);
-	const secret = writeToken ? concat(key, writeToken) : key;
+	const secret = concat(key, writeToken);
 	const keyText = encodeBase64Url(secret);
 	if (normalized.origin === DEFAULT_RELAY_URL) {
 		// The bare form carries no origin and no path, so nothing reaches the
@@ -226,7 +227,7 @@ export function formatCollabWebLink(
 	relayUrl: string,
 	roomId: string,
 	key: Uint8Array,
-	writeToken?: Uint8Array,
+	writeToken: Uint8Array,
 	webUrl?: string,
 ): string {
 	return `${normalizeCollabWebBaseUrl(relayUrl, webUrl)}/#${formatCollabLink(relayUrl, roomId, key, writeToken, { keyInPath: true })}`;
@@ -289,11 +290,15 @@ export function parseCollabLink(link: string, defaultRelay = DEFAULT_RELAY_URL):
 		return { error: "Collab link is missing the <key> part" };
 	}
 	const secret = B64URL_RE.test(fragment) ? decodeBase64Url(fragment) : null;
-	if (!secret || (secret.byteLength !== ROOM_KEY_BYTES && secret.byteLength !== ROOM_KEY_BYTES + WRITE_TOKEN_BYTES)) {
-		return { error: "Collab link key must be 32 (view) or 48 (full) base64url bytes" };
+	// Full access only. A bare 32-byte key was the read-only (view) link, retired
+	// with the feature it served: sharing a session for someone else to watch is not
+	// something this product does, so every link that still parses grants the same
+	// access its holder needs to actually use the session.
+	if (!secret || secret.byteLength !== ROOM_KEY_BYTES + WRITE_TOKEN_BYTES) {
+		return { error: "Collab link key must be 48 base64url bytes (read-only links are no longer accepted)" };
 	}
 	const key = secret.subarray(0, ROOM_KEY_BYTES);
-	const writeToken = secret.byteLength > ROOM_KEY_BYTES ? secret.subarray(ROOM_KEY_BYTES) : undefined;
+	const writeToken = secret.subarray(ROOM_KEY_BYTES);
 	return { wsUrl: `${normalized.origin}/r/${roomId}`, roomId, key, writeToken };
 }
 

@@ -140,20 +140,18 @@ afterEach(async () => {
 });
 
 describe("remote peer tool approvals", () => {
-	it("routes only writable peers, resolves the host once, and closes every device", async () => {
+	it("routes approval requests to writable peers, resolves the host once, and closes every device", async () => {
 		const approvals = makeApprovals();
 		const host = new CollabHost(makeHostContext(), "session", approvals.provider);
 		await host.start("ws://localhost:8787");
 		cleanups.push(() => host.stop("test done"));
 		const first = await joinAsPeer(host.link, "writer-a");
 		const second = await joinAsPeer(host.link, "writer-b");
-		const viewer = await joinAsPeer(host.viewLink, "viewer");
 		cleanups.push(
 			() => first.socket.close(),
 			() => second.socket.close(),
-			() => viewer.socket.close(),
 		);
-		await Promise.all([expectWelcome(first), expectWelcome(second), expectWelcome(viewer)]);
+		await Promise.all([expectWelcome(first), expectWelcome(second)]);
 
 		const request: ToolApprovalRequest = {
 			requestId: "approval-1",
@@ -165,11 +163,6 @@ describe("remote peer tool approvals", () => {
 		expect(await first.nextFrame()).toEqual({ t: "approval-request", request });
 		expect(await second.nextFrame()).toEqual({ t: "approval-request", request });
 
-		viewer.socket.send({ t: "approval-response", requestId: request.requestId, approved: true });
-		const rejected = await viewer.nextFrame();
-		if (rejected.t !== "error") throw new Error(`expected read-only error, got ${rejected.t}`);
-		expect(rejected.message).toContain("read-only");
-		expect(approvals.resolved).toEqual([]);
 
 		// A later writable peer receives only requests that are still pending.
 		const late = await joinAsPeer(host.link, "writer-late");

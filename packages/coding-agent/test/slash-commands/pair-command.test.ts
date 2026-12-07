@@ -41,7 +41,6 @@ afterAll(() => {
 function fakeHost(): NonNullable<InteractiveModeContext["collabHost"]> {
 	return {
 		link: "relay.example.com/r/full-control",
-		viewLink: "relay.example.com/r/read-only",
 		webLink: "https://192.168.1.5:7655/#wss://192.168.1.5:7655/r/room.key",
 		webViewLink: "https://192.168.1.5:7655/#wss://192.168.1.5:7655/r/room.viewkey",
 		participants: [{ name: "host", role: "host" }],

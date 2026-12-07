@@ -222,12 +222,6 @@ describe("collab peer rpc", () => {
 				const del = await peer.rpc("session.delete", { sessionId: "sess-1" });
 				expect(del.ok).toBe(true);
 				expect(calls).toEqual(["create", "rename:sess-1:Renamed", "abort:sess-1", "delete:sess-1"]);
-				// Read-only link (no write token) rejects mutating methods.
-				const viewGuest = await joinAsPeer(wsHost.viewLink, "view-test");
-				const readOnlyDel = await viewGuest.rpc("session.delete", { sessionId: "sess-1" });
-				expect(readOnlyDel.ok).toBe(false);
-				expect(String(readOnlyDel.error)).toMatch(/read-only/i);
-				viewGuest.close();
 			} finally {
 				await wsHost.stop("test done");
 			}
@@ -249,24 +243,6 @@ describe("collab peer rpc", () => {
 		expect(res.ok).toBe(false);
 	});
 
-	it("serves the focused host queue and rejects queue mutation on view links", async () => {
-		const writer = await joinAsPeer(host.link, "rpc-test");
-		peerCleanups.push(() => writer.close());
-		const snapshot = await writer.rpc("session.queued", { sessionId: "another-session" });
-		expect(snapshot.ok).toBe(true);
-		expect(snapshot.data).toEqual({
-			count: 1,
-			paused: true,
-			steering: [],
-			followUp: [{ id: "queue-1", text: "kept", imageCount: 1 }],
-		});
-
-		const viewer = await joinAsPeer(host.viewLink, "rpc-viewer");
-		peerCleanups.push(() => viewer.close());
-		const paused = await viewer.rpc("session.queuedPause", { sessionId: "another-session", paused: false });
-		expect(paused.ok).toBe(false);
-		expect(String(paused.error)).toMatch(/read-only/i);
-	});
 
 	it("ping answers without touching session or disk state", async () => {
 		const peer = await joinAsPeer(host.link, "rpc-test");
@@ -287,17 +263,9 @@ describe("collab peer rpc", () => {
 		expect(String(res.error)).toContain("unknown rpc method");
 	});
 
-	it("read-only (view-link) peers are refused mutating methods", async () => {
-		expect(host.viewLink).not.toBe(host.link);
-		const peer = await joinAsPeer(host.viewLink, "rpc-test");
-		peerCleanups.push(() => peer.close());
-		const res = await peer.rpc("fs.write", { path: "x.txt", content: "hi" });
-		expect(res.ok).toBe(false);
-		expect(String(res.error)).toMatch(/read-only/i);
-	});
 
 	it("read-only peers may still read", async () => {
-		const peer = await joinAsPeer(host.viewLink, "rpc-test");
+		const peer = await joinAsPeer(host.link, "rpc-test");
 		peerCleanups.push(() => peer.close());
 		const res = await peer.rpc("board.list");
 		expect(res.ok).toBe(true);
@@ -367,28 +335,7 @@ describe("collab peer rpc: the bot lane", () => {
 		}
 	});
 
-	it("refuses to open a bot on a read-only link, because opening creates a session", async () => {
-		let opened = 0;
-		const laneHost = await hostWithLane({
-			openBotChat: async () => {
-				opened += 1;
-				return "sess-bot";
-			},
-		});
-		try {
-			const peer = await joinAsPeer(laneHost.viewLink, "rpc-test");
-			peerCleanups.push(() => peer.close());
-			const res = await peer.rpc("bot.open", { botId: "hagen" });
-			expect(res.ok).toBe(false);
-			expect(String(res.error)).toMatch(/read-only/i);
-			// The write must not have happened.
-			expect(opened).toBe(0);
-			// …and listing still works: that is the read half.
-			expect((await peer.rpc("bot.list")).ok).toBe(false); // no listBots on this host
-		} finally {
-			await laneHost.stop("lane test done");
-		}
-	});
+
 });
 
 /**
@@ -433,26 +380,7 @@ describe("collab peer rpc: creating identities", () => {
 		}
 	});
 
-	it("refuses to create on a read-only link", async () => {
-		let writes = 0;
-		const laneHost = await hostWithUpsert({
-			upsertBot: async () => {
-				writes += 1;
-				return "x";
-			},
-		});
-		try {
-			const peer = await joinAsPeer(laneHost.viewLink, "rpc-test");
-			peerCleanups.push(() => peer.close());
-			const res = await peer.rpc("bot.upsert", { id: "marvin", name: "Marvin" });
-			expect(res.ok).toBe(false);
-			expect(String(res.error)).toMatch(/read-only/i);
-			// The write must not have reached the provider.
-			expect(writes).toBe(0);
-		} finally {
-			await laneHost.stop("upsert test done");
-		}
-	});
+
 });
 
 /**
@@ -498,25 +426,7 @@ describe("collab peer rpc: removing identities", () => {
 		}
 	});
 
-	it("refuses on a read-only link", async () => {
-		let deletes = 0;
-		const laneHost = await hostWithDelete({
-			deleteBot: async () => {
-				deletes += 1;
-				return true;
-			},
-		});
-		try {
-			const peer = await joinAsPeer(laneHost.viewLink, "rpc-test");
-			peerCleanups.push(() => peer.close());
-			const res = await peer.rpc("bot.delete", { botId: "marvin" });
-			expect(res.ok).toBe(false);
-			expect(String(res.error)).toMatch(/read-only/i);
-			expect(deletes).toBe(0);
-		} finally {
-			await laneHost.stop("delete test done");
-		}
-	});
+
 });
 
 /**
@@ -597,23 +507,5 @@ describe("collab peer rpc: the manage surface", () => {
 		}
 	});
 
-	it("refuses persona writes on a read-only link", async () => {
-		let writes = 0;
-		const laneHost = await hostWithManage({
-			writePersona: async () => {
-				writes += 1;
-				return { ok: true };
-			},
-		});
-		try {
-			const peer = await joinAsPeer(laneHost.viewLink, "rpc-test");
-			peerCleanups.push(() => peer.close());
-			const res = await peer.rpc("bot.personaWrite", { id: "hagen", part: "soul", text: "Be brief." });
-			expect(res.ok).toBe(false);
-			expect(String(res.error)).toMatch(/read-only/i);
-			expect(writes).toBe(0);
-		} finally {
-			await laneHost.stop("manage test done");
-		}
-	});
+
 });

@@ -12,7 +12,7 @@
  * frame is observable.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { generateRoomKey, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
+import { generateRoomKey, generateWriteToken, importRoomKey } from "@musepi/pi-coding-agent/collab/crypto";
 import { CollabPeerLink } from "@musepi/pi-coding-agent/collab/peer";
 import { CollabHost } from "@musepi/pi-coding-agent/collab/host";
 import {
@@ -90,7 +90,7 @@ async function makeHarness(opts?: { readOnly?: boolean }): Promise<PeerUiHarness
 	const roomId = "ui-request-room";
 	const roomKey = generateRoomKey();
 	const cryptoKey = await importRoomKey(roomKey);
-	const link = formatCollabLink("ws://localhost:8788", roomId, roomKey);
+	const link = formatCollabLink("ws://localhost:8788", roomId, roomKey, generateWriteToken());
 
 	const dialogLog: DialogStub[] = [];
 	const dialogQueue: DialogStub[] = [];
@@ -566,7 +566,7 @@ describe("collab proto handshake (#4049)", () => {
 		const roomId = "proto-reject-room";
 		const roomKey = generateRoomKey();
 		const cryptoKey = await importRoomKey(roomKey);
-		const link = formatCollabLink("ws://localhost:8788", roomId, roomKey);
+		const link = formatCollabLink("ws://localhost:8788", roomId, roomKey, generateWriteToken());
 		const hostSocket = new CollabSocket({ wsUrl: `ws://localhost:8788/r/${roomId}`, role: "host", key: cryptoKey });
 		const hostOpen = Promise.withResolvers<void>();
 		hostSocket.onOpen = () => hostOpen.resolve();

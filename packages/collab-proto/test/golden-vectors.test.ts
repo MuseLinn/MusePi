@@ -33,14 +33,28 @@ import {
 const KEY32 = new Uint8Array(32);
 for (let i = 0; i < 32; i++) KEY32[i] = i + 1; // 01..20
 const TOKEN16 = new Uint8Array(16);
+
+/** A link's secret: the room key followed by the write token. */
+function fullSecret(key: Uint8Array, token: Uint8Array): Uint8Array {
+	const out = new Uint8Array(key.byteLength + token.byteLength);
+	out.set(key, 0);
+	out.set(token, key.byteLength);
+	return out;
+}
 for (let i = 0; i < 16; i++) TOKEN16[i] = 0x41 + i; // A..P
 
 describe("link format golden vectors", () => {
 	it("view link names its relay and keeps the secret in the fragment", () => {
 		// The dot-joined `<roomId>.<key>` collapse only existed to stand in for a
 		// built-in relay. With none shipped, every generated link names its host.
-		const link = formatCollabLink("wss://relay.example.com", "abcdefghij0123456789", KEY32);
-		expect(link).toBe("relay.example.com/r/abcdefghij0123456789#AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA");
+		// A bare-key link is no longer minted, and the parser refuses the old form.
+		expect(() =>
+			formatCollabLink("wss://relay.example.com", "abcdefghij0123456789", KEY32, undefined as never),
+		).toThrow();
+		const refused = parseCollabLink(
+			"relay.example.com/r/abcdefghij0123456789#AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+		);
+		expect("error" in refused && /read-only links are no longer accepted/.test(refused.error)).toBe(true);
 	});
 
 	it("full link appends write token", () => {
@@ -51,15 +65,25 @@ describe("link format golden vectors", () => {
 	});
 
 	it("non-default wss relay drops the scheme and keeps the secret in the fragment", () => {
-		const link = formatCollabLink("wss://relay.example.com:8443", "abcdefghij0123456789", KEY32);
-		expect(link).toBe("relay.example.com:8443/r/abcdefghij0123456789#AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA");
+		const link = formatCollabLink("wss://relay.example.com:8443", "abcdefghij0123456789", KEY32, TOKEN16);
+		// Derived, not typed: a hand-concatenated 48-byte secret is how the first
+		// attempt at this expected the wrong string.
+		const secret = new Uint8Array(KEY32.byteLength + TOKEN16.byteLength);
+		secret.set(KEY32, 0);
+		secret.set(TOKEN16, KEY32.byteLength);
+		expect(link).toBe(`relay.example.com:8443/r/abcdefghij0123456789#${encodeBase64Url(secret)}`);
 	});
 
 	it("still produces the legacy path form on request", () => {
-		const link = formatCollabLink("wss://relay.example.com:8443", "abcdefghij0123456789", KEY32, undefined, {
+		const link = formatCollabLink("wss://relay.example.com:8443", "abcdefghij0123456789", KEY32, TOKEN16, {
 			keyInPath: true,
 		});
-		expect(link).toBe("relay.example.com:8443/r/abcdefghij0123456789.AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA");
+		const legacySecret = new Uint8Array(KEY32.byteLength + TOKEN16.byteLength);
+		legacySecret.set(KEY32, 0);
+		legacySecret.set(TOKEN16, KEY32.byteLength);
+		expect(link).toBe(
+			`relay.example.com:8443/r/abcdefghij0123456789.${encodeBase64Url(legacySecret)}`,
+		);
 	});
 
 	it("parseCollabLink round-trips every accepted form", () => {
@@ -72,16 +96,17 @@ describe("link format golden vectors", () => {
 		expect(encodeBase64Url(parsed.key)).toBe(encodeBase64Url(KEY32));
 		expect(parsed.writeToken && encodeBase64Url(parsed.writeToken)).toBe(encodeBase64Url(TOKEN16));
 
+		// A link's secret is key ∥ token. These two cases used to carry KEY32 alone —
+		// the read-only form the parser refuses now — so they are built from the same
+		// constants instead of a hand-written base64 string.
+		const secretText = encodeBase64Url(fullSecret(KEY32, TOKEN16));
+
 		// scheme-less host form
-		const schemeLess = parseCollabLink(
-			"relay.example.com/r/abcdefghij0123456789.AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
-		);
+		const schemeLess = parseCollabLink(`relay.example.com/r/abcdefghij0123456789.${secretText}`);
 		expect("error" in schemeLess).toBe(false);
 
 		// legacy # form
-		const legacy = parseCollabLink(
-			"wss://relay.example.com/r/abcdefghij0123456789#AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
-		);
+		const legacy = parseCollabLink(`wss://relay.example.com/r/abcdefghij0123456789#${secretText}`);
 		expect("error" in legacy).toBe(false);
 	});
 
@@ -179,7 +204,8 @@ describe("normalizeRelayOrigin plaintext policy", () => {
 
 	it("formats and parses a LAN share link round-trip", () => {
 		const key = new Uint8Array(32).fill(7);
-		const link = formatCollabLink("ws://192.168.1.5:7654", "roomid123456", key);
+		const token = new Uint8Array(16).fill(9);
+		const link = formatCollabLink("ws://192.168.1.5:7654", "roomid123456", key, token);
 		expect(link).toMatch(/^ws:\/\/192\.168\.1\.5:7654\/r\/roomid123456#[A-Za-z0-9_-]+$/);
 		const parsed = parseCollabLink(link);
 		if ("error" in parsed) throw new Error(parsed.error);

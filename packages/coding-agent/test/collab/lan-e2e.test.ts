@@ -17,6 +17,7 @@ import {
 	importRoomKey,
 	parseCollabLink,
 } from "@musepi/collab-proto";
+import { generateWriteToken } from "@musepi/pi-coding-agent/collab/crypto";
 import { LocalShareManager } from "@musepi/pi-coding-agent/collab/local-share";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -205,7 +206,7 @@ describe("LAN share end-to-end", () => {
 
 		const roomId = generateRoomId();
 		const rawKey = generateRoomKey();
-		const link = formatCollabLink(relayUrl, roomId, rawKey);
+		const link = formatCollabLink(relayUrl, roomId, rawKey, generateWriteToken());
 		const parsed = parseCollabLink(link);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`${relayUrl}/r/${roomId}`);

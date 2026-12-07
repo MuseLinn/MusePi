@@ -59,8 +59,9 @@ function collabLinkHint(
 	certHint?: string,
 ): string {
 	const bullet = theme.fg("accent", theme.format.bullet);
-	const link = view ? host.viewLink : host.link;
-	const webLink = view ? host.webViewLink : host.webLink;
+	// One link form: there is no read-only variant to choose.
+	const link = host.link;
+	const webLink = host.webLink;
 	const rows = [
 		theme.fg("success", heading),
 		` ${bullet} ${theme.fg("muted", view ? t("commands.watchAnotherTerminal") : t("commands.joinAnotherTerminal"))} ${APP_NAME} join "${link}"`,

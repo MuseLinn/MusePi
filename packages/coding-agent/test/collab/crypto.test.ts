@@ -35,13 +35,24 @@ describe("collab crypto", () => {
 
 describe("collab link format", () => {
 	const key = generateRoomKey();
+
+/** One token for the whole file: a hand-built secret must be stable across calls. */
+const fileToken = generateWriteToken();
+
+/** base64url(key ∥ token) — the only secret layout a link carries now. */
+function secretText(roomKey: Uint8Array): string {
+	const joined = new Uint8Array(roomKey.byteLength + fileToken.byteLength);
+	joined.set(roomKey, 0);
+	joined.set(fileToken, roomKey.byteLength);
+	return Buffer.from(joined).toString("base64url");
+}
 	const roomId = generateRoomId();
 
 	it("refuses a bare link without a relay and resolves one that names its origin", () => {
 		// No relay is published by this build, so a bare `<roomId>.<key>` link
 		// cannot be produced: there is no origin to collapse onto.
-		expect(() => formatCollabLink("", roomId, key)).toThrow(/Invalid relay URL/);
-		const bare = `${roomId}.${Buffer.from(key).toString("base64url")}`;
+		expect(() => formatCollabLink("", roomId, key, fileToken)).toThrow(/Invalid relay URL/);
+		const bare = `${roomId}.${secretText(key)}`;
 		expect("error" in parseCollabLink(bare)).toBe(true);
 		const parsed = parseCollabLink(bare, "wss://relay.example.com");
 		if ("error" in parsed) throw new Error(parsed.error);
@@ -51,7 +62,7 @@ describe("collab link format", () => {
 	});
 
 	it("drops the wss scheme for custom relays and infers it on parse", () => {
-		const link = formatCollabLink("wss://relay.example.com:8443", roomId, key);
+		const link = formatCollabLink("wss://relay.example.com:8443", roomId, key, fileToken);
 		expect(link.startsWith("relay.example.com:8443/r/")).toBe(true);
 		const parsed = parseCollabLink(link);
 		if ("error" in parsed) throw new Error(parsed.error);
@@ -59,7 +70,7 @@ describe("collab link format", () => {
 	});
 
 	it("keeps full ws:// URLs for localhost relays", () => {
-		const link = formatCollabLink("ws://localhost:7475", roomId, key);
+		const link = formatCollabLink("ws://localhost:7475", roomId, key, fileToken);
 		expect(link.startsWith("ws://localhost:7475/r/")).toBe(true);
 		const parsed = parseCollabLink(link);
 		if ("error" in parsed) throw new Error(parsed.error);
@@ -67,13 +78,13 @@ describe("collab link format", () => {
 	});
 
 	it("rewrites https relay URLs to wss", () => {
-		const parsed = parseCollabLink(`https://relay.example.com/r/${roomId}#${Buffer.from(key).toString("base64url")}`);
+		const parsed = parseCollabLink(`https://relay.example.com/r/${roomId}#${secretText(key)}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
 	});
 
 	it("rejects plain ws:// for non-localhost hosts", () => {
-		const parsed = parseCollabLink(`ws://relay.example.com/r/${roomId}#${Buffer.from(key).toString("base64url")}`);
+		const parsed = parseCollabLink(`ws://relay.example.com/r/${roomId}#${secretText(key)}`);
 		expect("error" in parsed && parsed.error.includes("wss://")).toBe(true);
 	});
 
@@ -83,7 +94,7 @@ describe("collab link format", () => {
 	});
 
 	it("accepts legacy #-separated links", () => {
-		const keyText = Buffer.from(key).toString("base64url");
+		const keyText = secretText(key);
 		for (const legacy of [
 			`relay.example.com:8443/r/${roomId}#${keyText}`,
 			// A bare `<roomId>#<key>` has no origin; it resolves only against a
@@ -98,7 +109,7 @@ describe("collab link format", () => {
 	});
 
 	it("accepts %23-mangled legacy deep links (macOS Foundation re-encoding)", () => {
-		const keyText = Buffer.from(key).toString("base64url");
+		const keyText = secretText(key);
 		const parsed = parseCollabLink(`https://relay.example.com/#${roomId}%23${keyText}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
@@ -107,8 +118,8 @@ describe("collab link format", () => {
 
 	it("renders web deep links that parse back to the same room", () => {
 		for (const relay of ["wss://relay.example.com", "wss://relay.example.com:8443", "ws://localhost:7475"]) {
-			const webLink = formatCollabWebLink(relay, roomId, key);
-			const direct = parseCollabLink(formatCollabLink(relay, roomId, key));
+			const webLink = formatCollabWebLink(relay, roomId, key, fileToken);
+			const direct = parseCollabLink(formatCollabLink(relay, roomId, key, fileToken));
 			const viaWeb = parseCollabLink(webLink);
 			if ("error" in direct) throw new Error(direct.error);
 			if ("error" in viaWeb) throw new Error(viaWeb.error);
@@ -125,7 +136,7 @@ describe("collab link format", () => {
 			"wss://relay.example.com:8443",
 			roomId,
 			key,
-			undefined,
+			fileToken,
 			"https://web.example",
 		);
 		expect(webLink.startsWith("https://web.example/#relay.example.com:8443/r/")).toBe(true);
@@ -135,14 +146,14 @@ describe("collab link format", () => {
 	});
 
 	it("parses non-local http web UI wrappers by their relay fragment", () => {
-		const keyText = Buffer.from(key).toString("base64url");
+		const keyText = secretText(key);
 		const parsed = parseCollabLink(`http://web.example/collab/#relay.example.com:8443/r/${roomId}.${keyText}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com:8443/r/${roomId}`);
 	});
 
 	it("parses split web UI wrappers with full relay URLs in the fragment", () => {
-		const keyText = Buffer.from(key).toString("base64url");
+		const keyText = secretText(key);
 		const parsed = parseCollabLink(`https://web.example/collab/#wss://relay.example.com/r/${roomId}.${keyText}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
@@ -155,30 +166,30 @@ describe("collab link format", () => {
 	});
 
 	it("prefers browser wrapper fragments over relay-like web paths", () => {
-		const inner = formatCollabLink("wss://relay.example.com", roomId, key);
+		const inner = formatCollabLink("wss://relay.example.com", roomId, key, fileToken);
 		const parsed = parseCollabLink(`https://web.example/r/abcdefghij#${inner}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
 	});
 
 	it("parses the scheme-less display form of web deep links", () => {
-		const parsed = parseCollabLink(`relay.example.com/#${formatCollabLink("wss://relay.example.com", roomId, key)}`);
+		const parsed = parseCollabLink(`relay.example.com/#${formatCollabLink("wss://relay.example.com", roomId, key, fileToken)}`);
 		if ("error" in parsed) throw new Error(parsed.error);
 		expect(parsed.wsUrl).toBe(`wss://relay.example.com/r/${roomId}`);
 		expect(Buffer.from(parsed.key)).toEqual(Buffer.from(key));
 	});
 
-	it("embeds the write token in full links and omits it from view links", () => {
+	it("embeds the write token, and refuses a link without one", () => {
 		const token = generateWriteToken();
 		const full = parseCollabLink(formatCollabLink("wss://relay.example.com", roomId, key, token));
 		if ("error" in full) throw new Error(full.error);
 		expect(Buffer.from(full.key)).toEqual(Buffer.from(key));
 		expect(Buffer.from(full.writeToken ?? new Uint8Array())).toEqual(Buffer.from(token));
 
-		const view = parseCollabLink(formatCollabLink("wss://relay.example.com", roomId, key));
-		if ("error" in view) throw new Error(view.error);
-		expect(Buffer.from(view.key)).toEqual(Buffer.from(key));
-		expect(view.writeToken).toBeUndefined();
+		// The bare-key (view) link is retired: the parser refuses it rather than
+		// handing back a peer that could not write.
+		const refused = parseCollabLink(`wss://relay.example.com/r/${roomId}#${Buffer.from(key).toString("base64url")}`);
+		expect("error" in refused && /read-only links are no longer accepted/.test(refused.error)).toBe(true);
 	});
 
 	it("carries the write token through web deep links", () => {
@@ -195,23 +206,23 @@ describe("collab link format", () => {
 	});
 
 	it("keeps the key out of web-link path and query", () => {
-		const webLink = formatCollabWebLink("wss://relay.example.com", roomId, key);
+		const webLink = formatCollabWebLink("wss://relay.example.com", roomId, key, fileToken);
 		const url = new URL(webLink);
 		expect(url.origin).toBe("https://relay.example.com");
 		expect(url.pathname).toBe("/");
 		expect(url.search).toBe("");
-		expect(url.hash).toBe(`#relay.example.com/r/${roomId}.${Buffer.from(key).toString("base64url")}`);
+		expect(url.hash).toBe(`#relay.example.com/r/${roomId}.${secretText(key)}`);
 	});
 
 	it("normalizes explicit web UI roots, paths, trailing slashes, and ports", () => {
-		const rootLink = formatCollabWebLink("wss://relay.example.com", roomId, key, undefined, " https://web.example/ ");
+		const rootLink = formatCollabWebLink("wss://relay.example.com", roomId, key, fileToken, " https://web.example/ ");
 		expect(rootLink.startsWith("https://web.example/#")).toBe(true);
 
 		const pathLink = formatCollabWebLink(
 			"wss://relay.example.com",
 			roomId,
 			key,
-			undefined,
+			fileToken,
 			"https://web.example:8443/collab///",
 		);
 		expect(pathLink.startsWith("https://web.example:8443/collab/#")).toBe(true);
@@ -220,26 +231,26 @@ describe("collab link format", () => {
 			"wss://relay.example.com",
 			roomId,
 			key,
-			undefined,
+			fileToken,
 			"http://localhost:5173/app/",
 		);
 		expect(localHttpLink.startsWith("http://localhost:5173/app/#")).toBe(true);
 	});
 
 	it("rejects web UI URLs without an http or https protocol", () => {
-		expect(() => formatCollabWebLink("wss://relay.example.com", roomId, key, undefined, "ftp://web.example")).toThrow(
+		expect(() => formatCollabWebLink("wss://relay.example.com", roomId, key, fileToken, "ftp://web.example")).toThrow(
 			"collab.webUrl must start with http:// or https://",
 		);
 	});
 
 	it("rejects non-local plain-http web UI URLs", () => {
 		expect(() =>
-			formatCollabWebLink("wss://relay.example.com", roomId, key, undefined, "http://web.example"),
+			formatCollabWebLink("wss://relay.example.com", roomId, key, fileToken, "http://web.example"),
 		).toThrow("collab.webUrl must use https:// unless it targets localhost");
 	});
 	it("rejects web UI URLs with query strings or fragments", () => {
 		expect(() =>
-			formatCollabWebLink("wss://relay.example.com", roomId, key, undefined, "https://web.example/?x=1"),
+			formatCollabWebLink("wss://relay.example.com", roomId, key, fileToken, "https://web.example/?x=1"),
 		).toThrow("collab.webUrl must not include a query string or fragment");
 	});
 });
