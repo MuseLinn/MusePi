@@ -86,7 +86,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../li
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import type { SendCorrelation } from "../lib/send-identity";
 import type { GuiSessionStore } from "../lib/session-store";
 import { onSettingsChanged } from "../lib/settings-events";

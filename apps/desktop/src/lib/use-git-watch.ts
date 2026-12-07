@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /**
  * Subscribe the daemon's git-dir watcher for the roots a surface displays.

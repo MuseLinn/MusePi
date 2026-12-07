@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { t, useSystemTheme } from "@musepi/client-core";
-import type { RpcClient, StreamEvent } from "../lib/rpc";
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { moveTabBefore } from "../lib/terminal-tab-order";
 import { Icon } from "../vendor/oc-icons";
 

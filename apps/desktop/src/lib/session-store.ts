@@ -25,7 +25,7 @@ import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import { dispatchPetActivity } from "./companion-events";
 import { type FetchHistoryPage, loadAlignedHistoryBatch } from "./history-batch";
 import { dispatchNotification, documentUnfocused, type FocusReport, type NotifyContext } from "./notify";
-import type { StreamEvent } from "./rpc";
+import type { StreamEvent } from "@musepi/client-core";
 import { sessionNoticeForEvent } from "./session-notice";
 import { sfxFor } from "./sfx";
 

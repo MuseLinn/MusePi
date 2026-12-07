@@ -25,7 +25,7 @@ import { Icon, type IconName } from "../../vendor/oc-icons";
 import { useAgentIdentity } from "../agent-identity";
 import { agentSignalsFromSnapshot } from "../agent-signals";
 import { pathBaseName } from "../project-label";
-import type { RpcClient } from "../rpc";
+import type { RpcClient } from "@musepi/client-core";
 import type { GuiSessionState } from "../session-store";
 
 interface ThinkingInfo {

@@ -52,7 +52,7 @@ import {
 import type { PanelTab } from "../lib/panel-tabs";
 import { pathBaseName } from "../lib/project-label";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import type { SessionInfoPluginRow, SessionInfoSlotData } from "../lib/slot-host";
 import {
 	extensionDisplayName,

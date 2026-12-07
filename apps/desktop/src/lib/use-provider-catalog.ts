@@ -1,8 +1,8 @@
 import { t } from "@musepi/client-core";
 import { useCallback, useEffect, useState } from "react";
 import { reportRequestFailure } from "./report-request-failure";
-import type { RpcClient, StreamEvent } from "./rpc";
-import { PROVIDER_LOGIN_TIMEOUT_MS } from "./rpc";
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import { PROVIDER_LOGIN_TIMEOUT_MS } from "@musepi/client-core";
 import { cancelProviderLogin, logoutProvider, submitProviderLoginInput } from "./rpc-commands";
 
 /** One OAuth/CLI provider row (daemon `providers.list` → `oauth`). */

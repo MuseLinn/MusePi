@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { useConfirm } from "../lib/prompt-dialog";
 import { channelStateText } from "../lib/remote-access";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { Icon } from "../vendor/oc-icons";
 import { QrCode } from "../vendor/qrcode";

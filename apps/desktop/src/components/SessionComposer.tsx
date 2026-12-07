@@ -24,7 +24,7 @@ import type { ComposerAttachRef } from "../lib/composer-attach";
 import { ComposerFrame } from "../lib/composer-frame";
 import { isContextCommand } from "../lib/context-command";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
 import { onSettingsChanged } from "../lib/settings-events";

@@ -8,7 +8,7 @@ import {
 	flattenWorkspaceFiles,
 	type PickerTreeEntry,
 } from "../lib/plus-pickers";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { bindingLabel } from "@musepi/client-ui-primitives";
 import type { ExtensionItem } from "../lib/slot-host";
 import { useFloatingMenu } from "../lib/use-floating-menu";

@@ -3,14 +3,20 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import type { McpItem } from "../../components/settings-sections/shared";
 import { tapFeedback } from "../../lib/haptic";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 import { useExtensionRegistry } from "../../lib/slot-host";
 
 /** Settings → 智能体 → 钩子: hook-capability extensions (pre/post tool
  * scripts) with enable toggles — same extensions.list/setEnabled path the
  * skills center and MCP tab use. Data comes from the shared registry
  * singleton (10s poll + extensions.changed instant refresh). */
-export default function HooksSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function HooksSettingsPage({ rpc }: SlotProps): ReactNode {
 	const data = useExtensionRegistry(rpc ?? null);
 	const hooks = useMemo(() => (data?.extensions ?? []).filter(e => e.kind === "hook"), [data]);
 	const toggle = (e: McpItem, next: boolean): void => {

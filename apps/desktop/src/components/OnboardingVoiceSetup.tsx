@@ -11,7 +11,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import "../i18n/voice";
 import { onboardingPending } from "../lib/onboarding";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { SpeakerEnrollment } from "./composer/speaker-enrollment";
 import { GuiSelect } from "./GuiSelect";
 import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";

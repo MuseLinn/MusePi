@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** What this page renders with. Declared here rather than taken from the host's
+ *  slot interface: a contribution depends on the members it uses. */
+interface MigrationSettingsProps {
+	rpc?: RpcClient | null;
+}
 
 /** Settings tab: 数据迁移. The daemon's
  *  agent has file tools, so packing/unpacking runs as a prompted workflow:
@@ -14,7 +20,7 @@ import type { SlotComponentProps } from "../../lib/slot-host";
  *  - daemonDir: RUNTIME-ONLY temp dir (os.tmpdir()/musepi-daemon) — socket,
  *    journal/, materialized.db, channels.json. Ephemeral; never a backup
  *    source except channels.json, which lives there too by design. */
-export default function MigrationSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): ReactNode {
 	const [dirs, setDirs] = useState<{ agentDir: string; daemonDir: string } | null>(null);
 	const [copied, setCopied] = useState<string | null>(null);
 

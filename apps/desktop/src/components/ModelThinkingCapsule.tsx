@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { ModelSelector } from "./ModelSelector";
 import { thinkingValueLabel } from "./ThinkingSelector";
 import type { ThinkingLevel } from "./thinking-selector-shared";

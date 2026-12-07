@@ -5,7 +5,7 @@ import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "../lib/agent-signals";
 import { useAvatarPreference } from "../lib/avatar-preference";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
 import { Icon } from "../vendor/oc-icons";

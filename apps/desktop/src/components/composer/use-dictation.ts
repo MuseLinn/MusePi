@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registerGlobalDictationTarget } from "../../lib/global-dictation-target";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	cancelActiveDictation,
 	evaluateSubmitTrigger,

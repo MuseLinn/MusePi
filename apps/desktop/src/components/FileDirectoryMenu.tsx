@@ -3,7 +3,7 @@ import { FileText, Folder } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { resolveNativeFilePath, type WorkspaceEntry } from "../lib/file-workspace";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { addFileToChat, addToChatUnavailableReason } from "./composer/add-to-chat";

@@ -66,8 +66,8 @@ import { Reveal } from "@musepi/client-ui-primitives";
 const ONBOARDING_EXIT_MS = 180;
 
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "../lib/companion";
-import type { RpcClient, StreamEvent } from "../lib/rpc";
-import { PROVIDER_LOGIN_TIMEOUT_MS } from "../lib/rpc";
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import { PROVIDER_LOGIN_TIMEOUT_MS } from "@musepi/client-core";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "../vendor/oc-icons";
 import { AgentAvatar } from "./AgentAvatar";

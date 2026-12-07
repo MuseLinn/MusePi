@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { SchemaTabSection } from "./schema";
 
 /** Settings → 交互: TUI interaction-tab parity (input/approvals/

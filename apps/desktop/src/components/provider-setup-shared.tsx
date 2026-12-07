@@ -17,7 +17,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { DialogFrame } from "./DialogFrame";
 import { FadeScroll } from "./FadeScroll";
 

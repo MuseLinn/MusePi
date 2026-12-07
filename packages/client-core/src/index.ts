@@ -292,3 +292,7 @@ export {
 	widgetDef,
 	widgetDefs,
 } from "./widgets/registry";
+
+export type { RpcError, RpcRequestOptions, StreamEvent } from "./lib/rpc";
+export { ExpectedDisconnects, PROVIDER_LOGIN_TIMEOUT_MS, RpcClient } from "./lib/rpc";
+export { withSlowHint, type RpcProgressTick } from "./lib/rpc-slow-hint";

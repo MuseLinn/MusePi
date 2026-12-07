@@ -4,7 +4,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DialogFrame } from "../../components/DialogFrame";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useExtensionRegistry } from "../../lib/slot-host";
 
 /** One server another agent on this machine has configured. */

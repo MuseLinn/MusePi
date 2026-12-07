@@ -1,7 +1,13 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 
 interface SlashCommandItem {
 	name: string;
@@ -13,7 +19,7 @@ interface SlashCommandItem {
 
 /** Settings → 智能体 → 命令: read-only slash-command catalog (commands.list
  * — same source of truth as the composer's / completion and the TUI). */
-export default function CommandsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function CommandsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [items, setItems] = useState<SlashCommandItem[] | null>(null);
 	useEffect(() => {
 		if (!rpc) return;

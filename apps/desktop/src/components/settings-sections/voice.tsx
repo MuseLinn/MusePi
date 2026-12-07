@@ -33,7 +33,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import "../../i18n/voice";
 import { useAvatarPreference } from "../../lib/avatar-preference";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import {
 	createIncrementalSpeaker,

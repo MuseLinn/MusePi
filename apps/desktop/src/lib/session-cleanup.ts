@@ -1,4 +1,4 @@
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /**
  * Stale-session cleanup (Settings → 会话 → 自动清理 parity). Shared by the

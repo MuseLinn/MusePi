@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { type ExternalExecutableProbeResult, externalAgentBinary } from "../lib/external-agent-config";
 import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
 import { Icon } from "../vendor/oc-icons";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";

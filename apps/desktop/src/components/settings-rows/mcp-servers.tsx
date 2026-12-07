@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useExtensionRegistry } from "../../lib/slot-host";
 import type { McpItem } from "../settings-sections/shared";
 import { useMcpOAuth } from "../settings-sections/use-mcp-oauth";

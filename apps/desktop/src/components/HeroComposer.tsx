@@ -19,7 +19,7 @@ import { templateTabForChip } from "../lib/creation";
 import { projectName } from "../lib/electron";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "../lib/mode-label";
 import { projectLabels } from "../lib/project-label";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { onSettingsChanged } from "../lib/settings-events";
 import { sfxFor } from "../lib/sfx";
 import { modLabel } from "@musepi/client-ui-primitives";

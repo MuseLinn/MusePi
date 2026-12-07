@@ -2,7 +2,13 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { ModelPickerRow } from "../../components/ModelPickerRow";
 import { SchemaTabSection } from "../../components/settings-sections/schema";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 
 const SUBAGENT_MODEL_KEY = "task.subagentModel";
 const SUMMARY_MODEL_KEY = "session.summary.model";
@@ -20,7 +26,7 @@ const TASKS_TAB = "tasks";
  *
  *  The live subagent roster lives in the session right rail (AgentsPanel), not
  *  in settings (dedupe 2026-08-11). */
-export default function SubagentsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function SubagentsSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
 			<h2 className="gui-settings-page-title">{t("settings.tasksSubagents")}</h2>

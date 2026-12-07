@@ -2,7 +2,7 @@ import { Markdown } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.js";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { wrapSelectionForChat } from "../lib/selection-capture";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "../vendor/oc-icons";

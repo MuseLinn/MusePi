@@ -16,7 +16,7 @@ import {
 } from "../../components/CustomProviderForm";
 import { DialogFrame } from "../../components/DialogFrame";
 import { reportRequestFailure } from "../../lib/report-request-failure";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { addProviderModels } from "../../lib/rpc-commands";
 import { Icon } from "../../vendor/oc-icons";
 

@@ -106,7 +106,7 @@ import {
 	setPanelOccupancy,
 } from "../lib/panel-width";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import type { GuiSessionState } from "../lib/session-store";
 import {
 	RIGHT_PANEL_SLOT,

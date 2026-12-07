@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { matchesModelQuery } from "../lib/fuzzy-model-match";
 import { tapFeedback } from "../lib/haptic";
 import { reportRequestFailure } from "../lib/report-request-failure";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { setSessionModel } from "../lib/rpc-commands";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import { Icon } from "../vendor/oc-icons";

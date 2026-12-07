@@ -15,7 +15,7 @@ import {
 	DEFAULT_CREATION_DRAFT,
 	hydrateDraftFromMetadata,
 } from "../lib/creation";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { AssetPolicyRow } from "./composer/asset-policy-row";

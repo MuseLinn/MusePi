@@ -83,7 +83,7 @@ import { type OfficeDraft, parseOfficeDraft, serializeOfficeDraft, writeOfficeDr
 import { previewMappingFor } from "../../lib/preview-from-viewer";
 import { pathBaseName } from "../../lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { captureSelectionContext } from "../../lib/selection-capture";
 import { directoriesEqual } from "../../lib/workspace-projects";
 import { Icon } from "../../vendor/oc-icons";

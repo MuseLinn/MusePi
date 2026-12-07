@@ -17,7 +17,7 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,

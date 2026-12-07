@@ -15,7 +15,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { restrictToYAxis } from "../lib/dnd-axis";
 import { FILE_WORKSPACE_SURFACE } from "../lib/file-workspace";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { bindingKeys } from "@musepi/client-ui-primitives";
 import {
 	RIGHT_RAIL_SLOT,

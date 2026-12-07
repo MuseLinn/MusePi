@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pickDirectory } from "../lib/electron";
 import { pathBaseName } from "../lib/project-label";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	createProject,
 	directoriesEqual,

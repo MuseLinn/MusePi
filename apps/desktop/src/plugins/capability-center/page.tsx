@@ -15,7 +15,7 @@ import {
 	subscribeCapabilityNavAction,
 } from "../../lib/capability-nav";
 import { readPluginPackages, setPluginManagementEnabled } from "../../lib/plugin-management";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.
  *  The tab UNION lives in `lib/capability-nav` so the second-tier panel and

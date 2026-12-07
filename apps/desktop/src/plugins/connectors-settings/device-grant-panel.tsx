@@ -5,7 +5,7 @@ import { DeviceCode } from "../../components/DeviceCode";
 import { DialogFrame } from "../../components/DialogFrame";
 import { openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /**
  * A device-grant sign-in.

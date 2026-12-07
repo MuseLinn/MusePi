@@ -15,7 +15,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyToClipboard, openExternalUrl } from "../lib/electron";
 import { branchToTitle, prVisualState, rollupCheckState } from "../lib/pr-status";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";

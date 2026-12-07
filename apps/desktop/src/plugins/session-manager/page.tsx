@@ -15,7 +15,15 @@ import {
 	cleanupEnabled as readCleanupEnabled,
 	runCleanupOnce,
 } from "../../lib/session-cleanup";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	sessionId?: string | null;
+	onOpenSession?: (arg: string) => void;
+}
 import { Icon } from "../../vendor/oc-icons";
 import {
 	buildSessionViews,
@@ -159,7 +167,7 @@ function MessageRow({ message, query, expanded, onToggleExpanded }: MessageRowPr
 	);
 }
 
-export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: SlotComponentProps): ReactNode {
+export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: SlotProps): ReactNode {
 	const [rows, setRows] = useState<SessionListRow[] | null>(null);
 	const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
 	const [loadError, setLoadError] = useState<string | null>(null);

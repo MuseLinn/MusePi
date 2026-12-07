@@ -18,7 +18,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ComputerPermissionsSection } from "../lib/computer-permissions/rows";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 
 interface ComputerCapabilities {

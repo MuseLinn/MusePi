@@ -8,7 +8,7 @@
  * are cached as null so we don't re-query on every message.
  */
 
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 export interface GitUser {
 	name: string;

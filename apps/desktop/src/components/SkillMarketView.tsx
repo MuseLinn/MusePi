@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient, StreamEvent } from "../lib/rpc";
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import {
 	type InstalledMarketIndex,
 	type InstalledMarketLike,

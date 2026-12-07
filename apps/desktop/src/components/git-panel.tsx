@@ -25,7 +25,7 @@ import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "../lib/git-root";
 import { invalidateGitStatus, onGitStatusChanged } from "../lib/git-status-cache";
 import { useChatHighlight } from "../lib/highlight";
 import { pathBaseName } from "../lib/project-label";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useGitWatch } from "../lib/use-git-watch";
 import { directoriesEqual } from "../lib/workspace-projects";
 import { Icon } from "../vendor/oc-icons";

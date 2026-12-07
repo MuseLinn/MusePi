@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { dispatchSettingsChanged } from "../lib/settings-events";
 import { GuiSelect, type SelectOption } from "./GuiSelect";
 import type { SchemaItem } from "./SchemaSettings";

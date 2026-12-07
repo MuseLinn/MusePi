@@ -1,6 +1,6 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../../vendor/oc-icons";
 
 /**

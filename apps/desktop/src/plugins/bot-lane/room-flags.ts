@@ -8,9 +8,9 @@
  * responder, the bulletin and the room's to-do list on every pin.
  */
 import type { GroupIdentity } from "@musepi/pi-coding-agent/groups/store";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
 
-type GroupRpc = NonNullable<SlotComponentProps["rpc"]>;
+type GroupRpc = RpcClient;
 
 /**
  * Set (or clear) a room's pin.

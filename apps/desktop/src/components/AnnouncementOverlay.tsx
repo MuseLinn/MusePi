@@ -23,7 +23,7 @@ import { activeCompanionArt } from "../lib/companion";
 import { changelogMatchesAppVersion } from "../lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "../lib/electron";
 import { onboardingPending } from "../lib/onboarding";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 import { FadeScroll } from "./FadeScroll";

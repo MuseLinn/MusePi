@@ -2,7 +2,14 @@ import { SearchField, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { tapFeedback } from "../../lib/haptic";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	cwd?: string;
+}
 
 /** File-index service status (daemon file-index RPC). */
 interface IndexStatus {
@@ -23,7 +30,7 @@ interface IndexHit {
 /** Settings → 数据与统计 → 索引库: Zed-style code-library index — workspace
  * file contents → daemon FTS5 → instant search. (History-session search
  * lives in its own 历史会话 tab now.) */
-export default function IndexLibraryPage({ rpc, cwd }: SlotComponentProps): ReactNode {
+export default function IndexLibraryPage({ rpc, cwd }: SlotProps): ReactNode {
 	const [idxStatus, setIdxStatus] = useState<IndexStatus | null>(null);
 	const [idxEnabled, setIdxEnabled] = useState(() => {
 		try {

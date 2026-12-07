@@ -1,5 +1,5 @@
 import { setUpdateAutoRestart, setUpdateChannel, type UpdateChannel } from "./electron";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { onSettingsChanged } from "./settings-events";
 
 /**

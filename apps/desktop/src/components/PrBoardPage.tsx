@@ -17,7 +17,7 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 import { PrCenter } from "./pr-center";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

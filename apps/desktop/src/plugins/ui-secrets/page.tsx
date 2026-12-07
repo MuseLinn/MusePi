@@ -25,7 +25,13 @@ import { useCallback, useEffect, useState } from "react";
 import { HeightMorph } from "../../components/HeightMorph";
 import { tapFeedback } from "../../lib/haptic";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 
 /** Wire contract for the daemon's `secret.*` methods. Timestamps are epoch ms. */
 type SecretScope = "all" | string[];
@@ -288,7 +294,7 @@ function SecretForm({
 	);
 }
 
-export default function SecretsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const { confirm } = useConfirm();
 	const [entries, setEntries] = useState<SecretEntryView[]>([]);
 	const [status, setStatus] = useState<SecretStatusResult | null>(null);

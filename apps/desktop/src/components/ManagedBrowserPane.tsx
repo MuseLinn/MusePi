@@ -84,7 +84,7 @@ import {
 	subscribeHost,
 	takeoverAgentOp,
 } from "../lib/managed-browser-host";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { type SuggestionStepKey, stepSuggestionIndex } from "../lib/suggestion-nav";
 import { useFloatingMenu } from "../lib/use-floating-menu";
 import { Icon } from "../vendor/oc-icons";

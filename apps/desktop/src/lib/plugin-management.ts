@@ -1,5 +1,5 @@
 import type { PluginPackageEntry } from "../components/UnifiedPluginsView";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 export interface PluginManagementToggleResult {
 	ok: boolean;

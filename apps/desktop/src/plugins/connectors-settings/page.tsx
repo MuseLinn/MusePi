@@ -20,7 +20,14 @@ import { McpServersSection } from "../../components/settings-rows/mcp-servers";
 import { useMcpOAuth } from "../../components/settings-sections/use-mcp-oauth";
 import { copyToClipboard, openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	onApplyPrompt?: (arg: string) => void;
+}
 import { morphSurfaceBack, morphSurfaceFrom } from "../../lib/view-transition";
 import { CONNECTOR_BRAND_GLYPHS } from "./connector-brand-icons.generated";
 import { ConnectorImportDialog } from "./connector-import-dialog";
@@ -216,7 +223,7 @@ function connectorAuthLabel(connector: CatalogConnector): string {
 	return t("settings.connectorsAuthNone");
 }
 
-export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotComponentProps): ReactNode {
+export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps): ReactNode {
 	const [connectors, setConnectors] = useState<CatalogConnector[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [detailId, setDetailId] = useState<string | null>(null);

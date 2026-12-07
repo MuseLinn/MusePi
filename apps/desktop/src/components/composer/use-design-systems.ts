@@ -1,6 +1,6 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /**
  * 设计体系数据源（M3.7b，docs/review/0.5.0-m3-mode-page-redesign.md "Motion"）——

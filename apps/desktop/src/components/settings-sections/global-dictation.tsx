@@ -10,7 +10,7 @@
  */
 import { Segmented, t } from "@musepi/client-core";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 const SHORTCUT_KEYS = new Set([
 	"Space",

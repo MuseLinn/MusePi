@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { t } from "../../i18n/index.js";
 import { resolveNativeFilePath, type WorkspaceEntry } from "../../lib/file-workspace";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { FileDirectoryMenu } from "../FileDirectoryMenu";
 import {
 	type AddToChatDraftApi,

@@ -1,4 +1,4 @@
-import type { StreamEvent } from "./rpc";
+import type { StreamEvent } from "@musepi/client-core";
 import type { GuiSessionStore } from "./session-store";
 
 /**

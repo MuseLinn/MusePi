@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { matchSettingRows, useSettingSearchRows } from "../lib/settings-search";
 import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useFocusTrap } from "../lib/use-focus-trap";

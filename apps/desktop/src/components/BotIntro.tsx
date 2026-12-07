@@ -26,7 +26,7 @@ import { t } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { botFace } from "../lib/bot-face";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { AgentAvatar } from "./AgentAvatar";
 import { AVATAR_PRESETS } from "./avatar-presets";
 

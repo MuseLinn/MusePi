@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { type ComputerPermissionKind, computerPermissionRows } from "../lib/computer-permissions/rows";
 import { openExternalUrl } from "../lib/electron";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import type { IconName } from "../vendor/oc-icons";
 import { Icon } from "../vendor/oc-icons";
 import { DialogFrame } from "./DialogFrame";

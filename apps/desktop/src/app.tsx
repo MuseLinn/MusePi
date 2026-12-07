@@ -188,7 +188,7 @@ import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destin
 import { railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { buildWsUrl, newHostId, type RemoteHost } from "./lib/remote-hosts";
-import { ExpectedDisconnects, RpcClient, type StreamEvent } from "./lib/rpc";
+import { ExpectedDisconnects, RpcClient, type StreamEvent } from "@musepi/client-core";
 import { scheduledRunNote } from "./lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "./lib/selection-capture";
 import { guiClientId, sendRequestIdentity } from "./lib/send-identity";

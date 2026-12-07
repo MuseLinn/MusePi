@@ -11,7 +11,14 @@ import {
 	type ModeDefLike,
 	resolveModeView,
 } from "../../lib/resolve-mode-view";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	onCreateChat?: (arg: string) => void;
+}
 import { Icon } from "../../vendor/oc-icons";
 
 /** Settings → 智能体 → 预设:命名预设(工具集 + 提示词 + settings 覆盖)卡片面板
@@ -57,7 +64,7 @@ type ViewState =
 	| { status: "error"; id: string; error: string }
 	| { status: "ready"; id: string; view: ModeChainView };
 
-export default function ModesSettingsPage({ rpc, onCreateChat }: SlotComponentProps): ReactNode {
+export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): ReactNode {
 	const [modes, setModes] = useState<ModeRow[] | null>(null);
 	const [errors, setErrors] = useState<string[]>([]);
 

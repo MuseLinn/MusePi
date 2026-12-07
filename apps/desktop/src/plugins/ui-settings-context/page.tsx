@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import { DirectoryListEditor } from "../../components/DirectoryListEditor";
 import { SchemaTabSection } from "../../components/settings-sections/schema";
 import { pickDirectory } from "../../lib/electron";
-import type { RpcClient } from "../../lib/rpc";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 
 /**
  * Settings → 上下文: the global default roots every new session inherits.
@@ -82,7 +87,7 @@ function WorkspaceDirectoriesSection({ rpc }: { rpc: RpcClient | null }): ReactN
 
 /** Settings → 上下文: TUI context-tab parity (general/compaction/
  *  TTSR/experimental groups), schema driven. */
-export default function ContextSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function ContextSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
 			<h2 className="gui-settings-page-title">{t("settings.context")}</h2>

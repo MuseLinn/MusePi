@@ -18,7 +18,15 @@ import { type BotFace, botFace } from "../../lib/bot-face";
 import { freeBotId, identityFromImport } from "../../lib/bot-identity";
 import { pickFile, saveText } from "../../lib/electron";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	onOpenSession?: (arg: string) => void;
+	onCloseSession?: (arg: string) => void;
+}
 import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
 import { withViewTransition } from "../../lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";
@@ -226,7 +234,7 @@ export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
 }
 
 /** The RPC surface this panel needs; structural so a test mounts no client. */
-type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+type BotRpc = RpcClient;
 
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -463,7 +471,7 @@ export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
 	return ordered.filter(bot => bot.main === true || bot.pinned === true);
 }
 
-export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: SlotComponentProps): ReactNode {
+export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: SlotProps): ReactNode {
 	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);

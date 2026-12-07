@@ -15,7 +15,7 @@ import {
 	seedAgentTranscript,
 	subscribeAgentTranscripts,
 } from "../lib/agent-transcripts";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { AgentAvatar } from "./AgentAvatar";
 

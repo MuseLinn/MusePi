@@ -9,7 +9,7 @@ import { Segmented, type SegmentedOption } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { t } from "../../i18n/index.js";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { useFloatingMenu } from "../../lib/use-floating-menu";
 import { Icon } from "../../vendor/oc-icons";
 import { useModeToggles } from "./use-mode-toggles";

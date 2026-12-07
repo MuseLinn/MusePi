@@ -10,7 +10,7 @@
  * 在连接关闭时撤销登记），所以这里也从不写 settings。
  */
 import { getHostState, subscribeHost } from "./managed-browser-host";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 interface PushedBridge {
 	rpc: RpcClient;

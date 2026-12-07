@@ -2,7 +2,7 @@ import { punkAvatarUri, t, tLoose } from "@musepi/client-core";
 import { type IconInput, MorphIcon } from "morphicons/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type GitUser, readGitUser } from "../lib/git-user";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
 import { Icon } from "../vendor/oc-icons";
 import type { IconName } from "../vendor/oc-icons/icons";

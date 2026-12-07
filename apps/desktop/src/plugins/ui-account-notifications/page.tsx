@@ -45,7 +45,13 @@ import {
 	soundFor,
 	volumePref,
 } from "../../lib/sfx";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 import { Icon } from "../../vendor/oc-icons";
 
 /** Sfx/notification event labels are keyed per event id; the ids come from
@@ -220,7 +226,7 @@ const TEMPLATE_VARIABLES = [
 /** Desktop notifications + sound. Delivery switches, one row per event
  *  (toast toggle + palette sound), optional templates, then interaction cues
  *  and their shared volume/quiet-hours controls. */
-export default function NotificationsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [notify, setNotify] = useState<boolean>(() => notifyEnabled());
 	const [focused, setFocused] = useState<boolean>(() => notifyWhileFocused());
 	const [notifySound, setNotifySound] = useState<boolean>(() => notifySoundEnabled());

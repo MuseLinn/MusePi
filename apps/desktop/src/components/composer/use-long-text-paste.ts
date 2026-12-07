@@ -26,7 +26,7 @@ export function useLongTextPaste(onAttach: (text: string) => void): { requestPas
 	return { requestPaste };
 }
 
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { type ComposerAttachment, uploadOneAttachment } from "./use-attachments";
 
 /** Collapse a large paste into an attachment chip with line/char metadata. */

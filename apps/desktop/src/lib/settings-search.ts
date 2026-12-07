@@ -1,7 +1,7 @@
 import { getLocaleSnapshot, type TranslationKey, tFor, tLoose } from "@musepi/client-core/src/i18n/index";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 interface SchemaUi {
 	hidden?: boolean;

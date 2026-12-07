@@ -35,7 +35,7 @@ import {
 } from "../lib/project-actions";
 import { pathBaseName } from "../lib/project-label";
 import { usePrompt } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	buildSessionMarkdown,
 	finalAssistantText,

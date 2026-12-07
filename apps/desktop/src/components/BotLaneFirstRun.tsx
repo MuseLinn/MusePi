@@ -15,7 +15,7 @@ import { type ReactNode, useCallback, useState } from "react";
 import { pushActionToast } from "../lib/action-toast";
 import { freeBotId, identityFromImport } from "../lib/bot-identity";
 import { pickFile } from "../lib/electron";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { BotSettingsDialog } from "../plugins/bot-lane/settings";
 import { AgentAvatar } from "./AgentAvatar";
 

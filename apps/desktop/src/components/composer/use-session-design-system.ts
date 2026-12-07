@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /**
  * 会话内设计体系选中态（M3.7b §3.2 生效链路）——Composer 的

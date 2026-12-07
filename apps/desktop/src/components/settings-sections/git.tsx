@@ -11,7 +11,7 @@ import {
 	writeShowIgnored,
 } from "../../lib/git-prefs";
 import { useConfirm, usePrompt } from "../../lib/prompt-dialog";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	onUserAvatarChanged,
 	readUserAvatarMode,

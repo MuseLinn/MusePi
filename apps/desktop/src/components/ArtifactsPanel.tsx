@@ -2,7 +2,7 @@ import { Markdown, type TranslationKey, t } from "@musepi/client-core";
 import { ArrowLeft, FileWarning, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 
 /**

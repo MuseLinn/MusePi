@@ -6,7 +6,7 @@
  */
 import { isVoiceFrontendStreamEvent, type VoiceGateState } from "@musepi/pi-wire";
 import { getLocaleSnapshot, t } from "../i18n/index.js";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 /* ── 类型（沿用） ─────────────────────────────────────────────── */
 

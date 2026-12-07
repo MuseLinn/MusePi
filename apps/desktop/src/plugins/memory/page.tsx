@@ -4,8 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { SchemaTabSection } from "../../components/settings-sections/schema";
 import { workspaceKeyLabels } from "../../lib/project-label";
 import { useConfirm } from "../../lib/prompt-dialog";
-import type { RpcClient } from "../../lib/rpc";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 import { Icon } from "../../vendor/oc-icons";
 
 /** memory.status wire contract (daemon MemoryBackendStatus). */
@@ -94,7 +99,7 @@ function formatMemoryBytes(bytes: number): string {
 
 /** Settings → Memory: backend schema first, then the local-only workspace
  *  browser, then live status and maintenance. */
-export default function MemorySettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function MemorySettingsPage({ rpc }: SlotProps): ReactNode {
 	const [status, setStatus] = useState<MemoryStatusResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [statusError, setStatusError] = useState<string | null>(null);

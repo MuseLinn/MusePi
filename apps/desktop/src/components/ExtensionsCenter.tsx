@@ -7,7 +7,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { dismissActionToastSource, pushActionToast } from "../lib/action-toast";
 import { readPluginPackages, setPluginManagementEnabled } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	ConfigFormSlotMount,
 	type ExtensionItem,

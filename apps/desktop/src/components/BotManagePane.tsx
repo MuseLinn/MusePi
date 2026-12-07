@@ -29,7 +29,7 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText
 import type { ComputerControl } from "../lib/computer-control";
 import type { ComputerPlace } from "../lib/computer-place";
 import { currentFrame, findComputerTool } from "../lib/computer-viewer";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { BotAppearancePicker } from "../plugins/bot-lane/appearance";
 import { joinBotModel, splitBotModel } from "../plugins/bot-lane/bot-model-level";
 import { type BotChoiceOption, BotChoicePicker } from "../plugins/bot-lane/model-picker";

@@ -17,7 +17,7 @@ import { t } from "@musepi/client-core";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 interface MemoryFile {
 	name: string;

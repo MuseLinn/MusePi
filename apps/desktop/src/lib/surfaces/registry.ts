@@ -11,7 +11,7 @@ import {
 } from "@musepi/client-core/src/lib/layout-metrics";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import type { PanelTabDescriptor } from "../panel-tabs";
-import type { RpcClient } from "../rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 export type SurfaceAvailability = "always" | "has-content";
 export type SurfaceId =

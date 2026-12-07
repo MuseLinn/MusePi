@@ -12,9 +12,9 @@
  * The rules live in the daemon's store (one main bot; a hidden bot cannot be
  * main), so nothing here re-derives them.
  */
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
 
-type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+type BotRpc = RpcClient;
 
 /** The daemon's route for a partial write of the boolean marks. */
 export async function writeBotFlags(

@@ -15,7 +15,15 @@ import { openExternalUrl } from "../../lib/electron";
 import { usePrompt } from "../../lib/prompt-dialog";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	sessionId?: string | null;
+	settingsSection?: { id: string; close(): void };
+}
 import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { Icon } from "../../vendor/oc-icons";
@@ -126,7 +134,7 @@ interface CredentialInfo {
 	note?: string | null;
 }
 
-export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: SlotComponentProps): ReactNode {
+export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: SlotProps): ReactNode {
 	// The provider catalog and its login flows come from the shared hook, so
 	// this page owns no copy of that state; the daemon's auth envelopes are
 	// subscribed here because the page is mounted on its own.

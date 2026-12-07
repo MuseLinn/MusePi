@@ -17,13 +17,19 @@ import {
 	type UpdateCheckResult,
 } from "../../lib/electron";
 import { dispatchSettingsChanged } from "../../lib/settings-events";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 import { localizeUpdateNotes } from "../../lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "../../lib/update-ux";
 import { readWelcomeGreeting, writeWelcomeGreeting } from "../../lib/welcome-greeting";
 import { Icon } from "../../vendor/oc-icons";
 
-export default function GeneralSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();
 	const [info, setInfo] = useState<{
 		version?: string;

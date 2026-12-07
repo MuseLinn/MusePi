@@ -23,7 +23,7 @@ import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { encodeBotAvatar, randomPreset, randomStyleFor, randomTint, tintFromText } from "../../lib/bot-tints";
 import { usePrompt } from "../../lib/prompt-dialog";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
 import { BotAppearancePicker } from "./appearance";
 import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { writeBotFlags } from "./flags";
@@ -31,7 +31,7 @@ import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
 import { useModelLadder } from "./use-model-ladder";
 
-type BotRpc = NonNullable<SlotComponentProps["rpc"]>;
+type BotRpc = RpcClient;
 
 /** One model as `models.listAvailable` reports it. */
 interface ModelRow {

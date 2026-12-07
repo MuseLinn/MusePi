@@ -3,7 +3,7 @@ import { Check, CircleAlert, LoaderCircle, Mic } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import "../../i18n/voice";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { quantiseForWire, recordPcm } from "../../lib/voice";
 import { DialogFrame } from "../DialogFrame";
 import { HeightMorph } from "../HeightMorph";

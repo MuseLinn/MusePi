@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { ComputerPermissionsDialog } from "../../components/ComputerPermissionsDialog";
 import { SchemaTabSection } from "../../components/settings-sections/schema";
 import { ComputerPermissionsSection } from "../../lib/computer-permissions/rows";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 
 /** localStorage dismiss 标记:首次启用 computer 时弹出的权限引导,
  *  用户点"稍后"后不再自动弹出(设置面板仍可手动进入)。 */
@@ -14,7 +20,7 @@ const PERMISSIONS_DISMISSED_KEY = "musepi-gui-computer-permissions-dismissed";
  *  browser/computer/github/output-limits/execution/discovery/dev groups),
  *  schema driven. macOS computer-use 权限区 + 首次启用引导弹窗(Kimi Work
  *  parity:computer 开启时检测屏幕录制/辅助功能/输入监控,缺失弹窗引导授权)。 */
-export default function ToolsSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function ToolsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [dialogOpen, setDialogOpen] = useState(false);
 
 	// 首次启用 computer 功能时,若权限缺失且用户未 dismiss,弹出权限引导。

@@ -12,7 +12,7 @@ import {
 	registerMonacoLanguageFeatures,
 } from "../lib/monaco-lsp";
 import { loadMonaco, observeMonacoTheme } from "../lib/monaco-runtime";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 export function createFileEditorModel(monaco: typeof Monaco, path: string, value: string): Monaco.editor.ITextModel {
 	const uri = monaco.Uri.file(path);

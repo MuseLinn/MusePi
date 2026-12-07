@@ -1,5 +1,9 @@
 /**
- * Browser JSON-RPC 2.0 client over the daemon's WebSocket transport
+ * Browser JSON-RPC 2.0 client over the daemon's WebSocket transport.
+ *
+ * Lives here rather than in the desktop shell because plugins need it: a slot
+ * contribution receives `rpc` and nothing else from the host, and typing that
+ * field against a desktop-only module would make every plugin depend on the app.
  * (src/daemon/ws-transport.ts).
  *
  * The daemon multiplexes two kinds of frames on one connection:

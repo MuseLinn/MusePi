@@ -18,7 +18,13 @@ import { useEffect, useRef, useState } from "react";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import { logoutProvider } from "../../lib/rpc-commands";
-import type { SlotComponentProps } from "../../lib/slot-host";
+import type { RpcClient } from "@musepi/client-core";
+
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+}
 import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
 import { Icon } from "../../vendor/oc-icons";
 
@@ -261,7 +267,7 @@ function MediaProviderGroup({
 	);
 }
 
-export default function MediaSettingsPage({ rpc }: SlotComponentProps): ReactNode {
+export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	// The catalog and the login flows come from the shared hook, so this page owns
 	// no copy of them and the host threads no callbacks in. The daemon's auth
 	// envelopes are subscribed here because the page is mounted on its own.

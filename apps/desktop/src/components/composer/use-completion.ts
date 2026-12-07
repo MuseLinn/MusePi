@@ -8,7 +8,7 @@ import {
 	rankAtCandidates,
 } from "../../lib/at-completion";
 import { currentLine, tokenQuery } from "../../lib/completion-trigger";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { rankSlashEntries } from "../../lib/slash-rank";
 import { autosize } from "../composer-autosize";
 import type { SessionListNode } from "../SessionList";

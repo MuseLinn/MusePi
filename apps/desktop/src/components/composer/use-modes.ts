@@ -1,6 +1,6 @@
 import type { SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { todoPhasesFromEntries } from "./todo-from-transcript";
 import type { TodoPhaseView } from "./todo-panel";
 

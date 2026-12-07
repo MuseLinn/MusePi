@@ -21,7 +21,7 @@ import type { SessionEntry } from "@musepi/pi-wire";
 import { ChatView } from "../../src/components/ChatView";
 import { ContextPanel } from "../../src/components/ContextPanel";
 import type { PanelTab } from "../../src/lib/panel-tabs";
-import type { RpcClient } from "../../src/lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "../../src/lib/session-store";
 import type { UsePanelTabsResult } from "../../src/lib/use-panel-tabs";
 import type { GuiScenario } from "../gui-probe-helpers";

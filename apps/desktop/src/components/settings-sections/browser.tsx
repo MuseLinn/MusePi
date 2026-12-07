@@ -11,7 +11,7 @@ import {
 } from "../../lib/browser-preferences";
 import { pickDirectory } from "../../lib/electron";
 import { getHostState, subscribeHost } from "../../lib/managed-browser-host";
-import type { RpcClient } from "../../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import { BrowserExtensionsPanel } from "../browser-extensions-panel";
 import { BrowserImportCard } from "../browser-import-card";
 import { GuiSelect } from "../GuiSelect";

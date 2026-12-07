@@ -126,7 +126,7 @@ import {
 	type ManagedTab,
 	setBrowserSession,
 } from "./managed-browser-host";
-import type { RpcClient } from "./rpc";
+import type { RpcClient } from "@musepi/client-core";
 
 export const hostReactBindings = {
 	...React,

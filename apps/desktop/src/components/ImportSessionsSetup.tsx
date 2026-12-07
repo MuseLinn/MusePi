@@ -18,7 +18,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { projectLabels } from "../lib/project-label";
-import type { RpcClient } from "../lib/rpc";
+import type { RpcClient } from "@musepi/client-core";
 import "../styles/gui-import.css";
 import type { CustomGroup } from "./CustomGroups";
 import { FadeScroll } from "./FadeScroll";
