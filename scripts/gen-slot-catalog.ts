@@ -19,14 +19,14 @@ import { join } from "node:path";
 import { Glob } from "bun";
 import { EXTENSION_SLOT_DECLARATION, slotKindOf } from "../packages/collab-proto/src/extension-slots";
 import { SLOT_CONTRACTS, SLOT_PREFIX_CONTRACTS } from "../packages/collab-proto/src/slot-contracts";
+import { FIRST_PARTY_PLUGIN_ENTRY_GLOBS } from "../packages/coding-agent/src/extensions/plugin-roots";
 
 const ROOT = join(import.meta.dir, "..");
 const OUTPUT = "packages/collab-proto/src/slot-catalog.generated.ts";
 
 /** Where first-party plugins live; a `slots.register` here is a shipped occupant. */
 const PLUGIN_GLOBS = [
-	"packages/coding-agent/src/plugins/*/*/index.ts",
-	"apps/desktop/src/plugins/*/index.ts",
+	...FIRST_PARTY_PLUGIN_ENTRY_GLOBS,
 	"packages/client-core/src/plugins/*/index.ts",
 	// Component entries (`musepi.components[].entry`) register seats too, one
 	// directory deeper than the package entry. Without these globs a package

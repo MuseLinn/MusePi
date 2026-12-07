@@ -219,6 +219,9 @@ async function stagePlugin(sourceDir: string, destinationDir: string): Promise<v
 export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 	const codingAgentRoot = path.join(options.repoRoot, "packages", "coding-agent");
 	const packageRoot = path.join(options.repoRoot, "apps", "desktop");
+	// Derived from the shared root list so a promoted package ships with the rest.
+	// Promoted packages keep their own workspace packages, so their tree stages as
+	// an additional `desktop-plugins` source rather than into the daemon tree.
 	const pluginTrees = [
 		{
 			source: path.join(codingAgentRoot, "src", "plugins"),
@@ -226,6 +229,10 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 		},
 		{
 			source: path.join(packageRoot, "src", "plugins"),
+			destination: path.join(options.outputDir, "desktop-plugins"),
+		},
+		{
+			source: path.join(options.repoRoot, "packages", "client"),
 			destination: path.join(options.outputDir, "desktop-plugins"),
 		},
 	];

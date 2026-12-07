@@ -8,6 +8,7 @@ import { getAgentDir, logger, parseFrontmatter, tryParseJson } from "@musepi/pi-
 import { YAML } from "bun";
 import { getManagedSkillsDir, MANAGED_SKILLS_PROVIDER_ID } from "../autolearn/managed-skills";
 import { registerProvider } from "../capability";
+import { FIRST_PARTY_PLUGIN_ROOTS } from "../extensions/plugin-roots";
 import { type ContextFile, contextFileCapability } from "../capability/context-file";
 import { type Extension, type ExtensionManifest, extensionCapability } from "../capability/extension";
 import {
@@ -689,13 +690,15 @@ async function readBundledPluginPackages(): Promise<BundledPluginPackage[]> {
 		packagedRoots.length > 0
 			? packagedRoots
 			: [
-					path.resolve(import.meta.dir, "..", "plugins"),
-					// Desktop plugins (chat-view, capability center, panels, rail)
-					// live in the apps/ workspace; the daemon discovers them here so
-					// session-less RPCs and the GUI's slot host see them. Keep the
-					// pre-move location as a fallback for older checkouts — an absent
-					// root reads as empty.
-					path.resolve(import.meta.dir, "../../../../apps/desktop/src/plugins"),
+					// One list for every consumer (see `extensions/plugin-roots`): when
+					// packages are promoted to `packages/client`, discovery, packaging
+					// and the generated slot catalog all learn the new root together.
+					// Each entry used to be hard-coded here.
+					...FIRST_PARTY_PLUGIN_ROOTS.map(root =>
+						path.resolve(import.meta.dir, "..", "..", "..", "..", root),
+					),
+					// Keep the pre-move location as a fallback for older checkouts — an
+					// absent root reads as empty.
 					path.resolve(import.meta.dir, "../../../desktop-app/src/plugins"),
 					path.resolve(process.cwd(), "plugins"),
 				];

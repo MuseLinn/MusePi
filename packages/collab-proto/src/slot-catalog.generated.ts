@@ -557,12 +557,6 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.section",
-				"source": "apps/desktop/src/plugins/ui-settings-shortcuts/index.ts",
-				"plugin": "musepi-ui-settings-shortcuts",
-				"id": "shortcuts"
-			},
-			{
-				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-settings-subagent/index.ts",
 				"plugin": "musepi-ui-settings-subagent",
 				"id": "subagents"
@@ -578,6 +572,12 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"source": "apps/desktop/src/plugins/ui-settings-usage/index.ts",
 				"plugin": "musepi-ui-settings-usage",
 				"id": "usage"
+			},
+			{
+				"slot": "settings.section",
+				"source": "packages/client/ui-settings-shortcuts/index.ts",
+				"plugin": "musepi-ui-settings-shortcuts",
+				"id": "shortcuts"
 			}
 		]
 	},
@@ -1122,7 +1122,7 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "conversation.hero.frame",
-				"source": "apps/desktop/src/plugins/ui-brand/index.ts",
+				"source": "packages/client/ui-brand/index.ts",
 				"plugin": "musepi-ui-brand"
 			}
 		]
@@ -1417,7 +1417,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.item.appearance.seasonal",
-				"source": "apps/desktop/src/plugins/ui-seasonal-touches/index.ts",
+				"source": "packages/client/ui-seasonal-touches/index.ts",
 				"plugin": "musepi-ui-seasonal-touches",
 				"id": "seasonal-touches"
 			}
