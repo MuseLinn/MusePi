@@ -616,15 +616,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 
 
 /* No tiles and no drag: the row is a drop target with nothing to show. It stays
- * in the DOM — it is the only way to pin by dragging — but takes no space. */
-.gui-bot-tiles--empty {
-	display: none;
-}
-
-/* …except while a pinning drop is in flight, when the target has to exist. */
-.gui-bot-tiles--empty.gui-bot-tiles--armed {
-	display: grid;
-}
+ * in the DOM — it is the only way to pin by dragging — but takes no space. The
+ * armed rules live with the rest of the zone's states below. */
 
 .gui-bot-tile {
 	position: relative;
@@ -785,8 +778,38 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 }
 
+/* The zone's own paint animates; the tiles inside do not move.
+ *
+ * Without this the highlight appeared and vanished in a single frame, which
+ * reads as a flicker rather than as a target — and the flicker was worse while
+ * `dragleave` was clearing the zone at every child crossing. */
+.gui-bot-tiles {
+	transition:
+		background 140ms ease-out,
+		padding 140ms ease-out,
+		border-radius 140ms ease-out;
+}
+
+/* While a pin can land, the row reserves ONE tile box whether or not it holds
+ * the ghost: the row used to appear at `dragover` (`display: none` → `grid`)
+ * and grow from 124px to 234px as the ghost inserted, pushing the list down
+ * 110px mid-gesture. The pointer stayed where it was and the element under it
+ * changed, so `dragleave`/`dragover` alternated and the drop target could slip
+ * away entirely. A stable box means the target never moves under the cursor. */
 .gui-bot-tiles--armed {
 	align-items: flex-start;
+	min-height: 92px;
+}
+
+/* Empty and no drag in flight: the row takes no space, as before. */
+.gui-bot-tiles--empty {
+	display: none;
+}
+
+/* …but a drag that could pin it must be able to reach it, so it stands open
+ * for the whole gesture rather than being created under the pointer. */
+.gui-bot-tiles--empty.gui-bot-tiles--armed {
+	display: grid;
 }
 
 /* The slot the dragged card lands in. It spans the row rather than taking one
@@ -823,9 +846,61 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 /* The list is the drop target that UNPINS. It carries its highlight on the
  * section rather than on a row, because the drop is about the list as a whole
  * — this panel keeps no order of its own to drop between. */
+.gui-bot-list {
+	transition:
+		background 140ms ease-out,
+		border-radius 140ms ease-out;
+}
+
 .gui-bot-list--over {
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+	outline: 1px dashed color-mix(in oklab, var(--color-accent) 45%, transparent);
+	outline-offset: -1px;
+}
+
+/* Every bot pinned: the section has no rows, and a rowless flex column is zero
+ * pixels tall — so the unpin target did not exist. While an unpin is possible
+ * the hint below gives it one row's height, which is the area a person drags
+ * a tile into. */
+.gui-bot-list--empty.gui-bot-list--armed {
+	min-height: var(--gui-side-panel-row-h);
+}
+
+.gui-bot-list-hint {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--gui-side-panel-row-h);
+	border-radius: var(--radius-lg);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+/* A hint that only says where to drop is decoration unless a drop is in
+ * flight, so it fades in with the gesture instead of appearing with it. */
+.gui-bot-list-hint {
+	animation: gui-bot-hint-in 140ms ease-out both;
+}
+
+@keyframes gui-bot-hint-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-tiles,
+	.gui-bot-list {
+		transition: none;
+	}
+
+	.gui-bot-list-hint {
+		animation: none;
+	}
 }
 
 /* Title on the leading edge, the two create glyphs trailing it — the

@@ -1071,6 +1071,103 @@ describe("BotLanePanel drag", () => {
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
 	});
+
+	/**
+	 * The three failures a real gesture produced, none of which the synthetic
+	 * event above could see: it awaited a commit between `dragstart` and
+	 * `dragover`, so the zone always read a settled `draggingId`, and it never
+	 * crossed a child on the way in.
+	 */
+	it("answers the FIRST dragover, before React commits the drag's state", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list" ? [fullIdentity({ id: "a" })] : { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const row = container.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		const into = transfer();
+
+		// One task: `dragstart` and `dragover` before React has re-rendered. A
+		// zone that reads `draggingId` from state refuses this move, never calls
+		// `preventDefault`, and the drop lands nowhere.
+		await act(async () => {
+			row.dispatchEvent(drag("dragstart", into));
+			tiles.dispatchEvent(drag("dragover", into));
+		});
+		await flush(2);
+		expect(tiles.classList.contains("gui-bot-tiles--over")).toBe(true);
+		expect(container.querySelector<HTMLElement>("[data-bot-ghost]")?.dataset.botGhost).toBe("a");
+
+		await act(async () => tiles.dispatchEvent(drag("drop", into)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
+			{ method: "bot.flags", params: { id: "a", pinned: true } },
+		]);
+	});
+
+	it("keeps the zone lit while the pointer crosses its own children", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "a" }), fullIdentity({ id: "b", pinned: true })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const child = tiles.querySelector<HTMLElement>("[data-bot-id='b']")!;
+		const row = container.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		const into = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", into)));
+		await flush(2);
+		await act(async () => tiles.dispatchEvent(drag("dragover", into)));
+		await flush(2);
+		expect(tiles.classList.contains("gui-bot-tiles--over")).toBe(true);
+
+		// Crossing from the zone onto a tile inside it: Chromium fires
+		// `dragleave` on the tile with a null `relatedTarget`, which bubbles.
+		await act(async () => tiles.dispatchEvent(drag("dragenter", into)));
+		await act(async () => child.dispatchEvent(drag("dragenter", into)));
+		await act(async () => child.dispatchEvent(drag("dragleave", into)));
+		await flush(2);
+		expect(tiles.classList.contains("gui-bot-tiles--over")).toBe(true);
+
+		// Leaving the zone entirely is still a departure.
+		await act(async () => tiles.dispatchEvent(drag("dragleave", into)));
+		await flush(2);
+		expect(tiles.classList.contains("gui-bot-tiles--over")).toBe(false);
+	});
+
+	it("gives the unpin zone a target when every bot is pinned", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				return method === "bot.list" ? [fullIdentity({ id: "a", pinned: true })] : { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const tiles = container.querySelector<HTMLElement>("[data-bot-zone='tiles']")!;
+		const listZone = container.querySelector<HTMLElement>("[data-bot-zone='list']")!;
+		const tile = tiles.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		const out = transfer();
+		await act(async () => tile.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		await act(async () => listZone.dispatchEvent(drag("dragover", out)));
+		await flush(2);
+		// The section had no rows, so without the hint it had no height and a
+		// real pointer found nothing to drop on.
+		expect(listZone.classList.contains("gui-bot-list--armed")).toBe(true);
+		expect(container.querySelector("[data-bot-unpin-hint]")).not.toBeNull();
+
+		await act(async () => listZone.dispatchEvent(drag("drop", out)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.flags").at(-1)).toEqual({
+			method: "bot.flags",
+			params: { id: "a", pinned: false },
+		});
+	});
 });
 
 describe("BotLanePanel delete and first run", () => {

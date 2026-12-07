@@ -482,6 +482,22 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 	/** Which zone the pointer is over, or null. A zone only lights up for a drop
 	 *  that would change something — see {@link dropPinChange}. */
 	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
+	/**
+	 * The same identity as a ref, because `dragover` reads it.
+	 *
+	 * A drop target is the element under the pointer, so the browser only asks
+	 * THIS zone whether it accepts the payload if the drag reached it: a zone
+	 * that answers "no" never calls `preventDefault()`, gets no `drop`, and the
+	 * gesture ends where it started. Reading `draggingId` from state made that
+	 * answer depend on whether React had committed `dragstart` yet — and a
+	 * `dragstart` and the next `dragover` can land in one task, where the state
+	 * is still `null`. The ref is written at the source, so the answer is the
+	 * same on the first move and on the tenth.
+	 */
+	const draggingRef = useRef<string | null>(null);
+	/** The last element entered inside the painted zone. `dragleave` fires on
+	 *  every crossing, so a zone that cleared itself on each one flickered. */
+	const zoneDepthRef = useRef(0);
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
 	 *  it, a right-click supplies a point. */
 	const [menu, setMenu] = useState<
@@ -968,9 +984,15 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 				onDragStart: (event: DragEvent<HTMLElement>) => {
 					event.dataTransfer.effectAllowed = "move";
 					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
+					// Both representations, because the two readers differ: the ref
+					// answers `dragover` in the same task, the state paints the
+					// source row and the zones.
+					draggingRef.current = bot.id;
 					setDraggingId(bot.id);
 				},
 				onDragEnd: () => {
+					draggingRef.current = null;
+					zoneDepthRef.current = 0;
 					setDraggingId(null);
 					setDropZone(null);
 				},
@@ -981,31 +1003,59 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 
 	const zoneProps = useCallback(
 		(zone: BotDropZone): Record<string, unknown> => {
+			/** The bot this zone would act on, or null when a drop changes nothing. */
 			const accepts = (event: DragEvent<HTMLElement>): BotRow | null => {
-				if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return null;
-				const bot = (bots ?? []).find(candidate => candidate.id === draggingId);
+				// A drag that began in this document carries the payload type; the
+				// ref carries the id. Reading the ref rather than the committed
+				// state is what makes the FIRST `dragover` answerable.
+				const id = draggingRef.current;
+				if (id === null) return null;
+				if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return null;
+				const bot = (bots ?? []).find(candidate => candidate.id === id);
 				if (!bot || dropPinChange(zone, bot) === null) return null;
 				return bot;
 			};
 			return {
+				onDragEnter: () => {
+					if (draggingRef.current === null) return;
+					// The pointer is over the zone from now on: one, whichever child
+					// the enter came from. The matching leaves are counted below, so
+					// the crossing that leaves the zone is the one that reaches zero.
+					zoneDepthRef.current += 1;
+				},
 				onDragOver: (event: DragEvent<HTMLElement>) => {
-					if (!accepts(event)) return;
+					if (!accepts(event)) {
+						// This zone does not take the payload (already pinned, or the
+						// main bot): drop a highlight a previous move put here, so the
+						// zone never promises a drop it will refuse.
+						if (dropZone === zone) setDropZone(null);
+						return;
+					}
 					// Preventing the default is what makes this element a drop
 					// target at all; a zone that did not accept the payload leaves
 					// the browser's own "not allowed" cursor in place.
 					event.preventDefault();
 					event.dataTransfer.dropEffect = "move";
-					setDropZone(zone);
+					if (dropZone !== zone) setDropZone(zone);
 				},
 				onDragLeave: (event: DragEvent<HTMLElement>) => {
-					// `dragleave` also fires when the pointer crosses a child, so the
-					// zone is cleared only when it truly left: a related target
-					// still inside this element is not a departure.
-					if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-					setDropZone(null);
+					// `dragleave` fires for every crossing, usually with a null
+					// `relatedTarget`, so neither "target is inside" nor "target is
+					// null" distinguishes a crossing from a departure. Enters and
+					// leaves are counted instead: the pointer is over the zone while
+					// the count is positive, whichever child it happens to be on.
+					// A related target still inside is the short form of the same
+					// rule, and it costs nothing to honour it.
+					const next = event.relatedTarget as Node | null;
+					if (next !== null && event.currentTarget.contains(next)) return;
+					zoneDepthRef.current = Math.max(0, zoneDepthRef.current - 1);
+					if (zoneDepthRef.current > 0) return;
+					setDropZone(current => (current === zone ? null : current));
 				},
 				onDrop: (event: DragEvent<HTMLElement>) => {
 					const bot = accepts(event);
+					draggingRef.current = null;
+					zoneDepthRef.current = 0;
 					setDropZone(null);
 					setDraggingId(null);
 					if (!bot) return;
@@ -1015,7 +1065,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 				},
 			};
 		},
-		[bots, draggingId, setPinned],
+		[bots, dropZone, setPinned],
 	);
 
 	/**
@@ -1269,10 +1319,13 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 		const ordered = pinFirst(visible);
 		const tiles = tiledBots(ordered);
 		const rows = ordered.filter(bot => !tiles.includes(bot));
-		// Only offer a pin zone while a draggable bot is in flight: an empty
-		// dashed box on a still panel is chrome for a gesture nobody started.
-		const drag = draggingId === null ? null : ((bots ?? []).find(bot => bot.id === draggingId) ?? null);
+		// Only offer a zone while a draggable bot is in flight: an empty dashed
+		// box on a still panel is chrome for a gesture nobody started. Read from
+		// the ref, so the row that would move is known on the FIRST `dragover`.
+		const dragId = draggingId ?? draggingRef.current;
+		const drag = dragId === null ? null : ((bots ?? []).find(bot => bot.id === dragId) ?? null);
 		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
+		const canUnpin = drag !== null && dropPinChange("list", drag) !== null;
 		return (
 			<>
 				{/* Tiles: the main bot first, then the pinned ones, the reference's
@@ -1283,15 +1336,24 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 				{/* The tile row is ALWAYS in the DOM: it is the drop target that
 				 *  pins, so a lane whose bots are all in the list would otherwise
 				 *  have nowhere to drag one to. Empty it collapses to nothing —
-				 *  except during a drag, when it comes back to receive the drop. */}
+				 *  except during a drag that could land in it, when it opens to
+				 *  receive the drop. `--armed` holds that box at one tile's height
+				 *  BEFORE the pointer arrives, so the row is not created under the
+				 *  pointer mid-gesture: growing it on `dragover` pushed the list
+				 *  down 110px and the target moved out from under the cursor. */}
 				<div
-					className={`gui-bot-tiles${tiles.length === 0 ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
+					className={`gui-bot-tiles${tiles.length === 0 && !canPin ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
 					role="group"
 					aria-label={t("agents.botsPinned")}
 					data-bot-zone="tiles"
 					// Column count follows the tiles, capped at three: a short row
-					// then centres as a block instead of hugging the left edge.
-					style={{ "--tile-cols": Math.min(3, Math.max(1, tiles.length || 3)) } as CSSProperties}
+					// then centres as a block instead of hugging the left edge. The
+					// ghost takes the next column while a pin is in flight.
+					style={
+						{
+							"--tile-cols": Math.min(3, Math.max(1, tiles.length + (canPin ? 1 : 0) || 3)),
+						} as CSSProperties
+					}
 					{...zoneProps("tiles")}
 				>
 					{tiles.map(bot => (
@@ -1506,7 +1568,7 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 					</div>
 				)}
 				<div
-					className={`gui-side-panel-section${dropZone === "list" ? " gui-bot-list--over" : ""}`}
+					className={`gui-side-panel-section gui-bot-list${rows.length === 0 ? " gui-bot-list--empty" : ""}${canUnpin ? " gui-bot-list--armed" : ""}${dropZone === "list" ? " gui-bot-list--over" : ""}`}
 					role="tablist"
 					aria-label={t("agents.botsTitle")}
 					data-bot-zone="list"
@@ -1521,6 +1583,17 @@ export default function BotLanePanel({ rpc, onOpenSession, onCloseSession }: Slo
 						<div className="gui-side-panel-section-title">
 							<span>{t("agents.botsTitle")}</span>
 							<span className="gui-side-panel-count">{rows.length}</span>
+						</div>
+					)}
+					{/* With every bot pinned this section has no rows, and a section
+					 *  with no rows has no height — so the unpin drop target was a
+					 *  zero-pixel line under the tiles and a drag down from them fell
+					 *  through to the scroll box. The hint gives the zone a row's
+					 *  worth of height once an unpin is actually possible, and says
+					 *  what releasing there does; without a drag it stays absent. */}
+					{rows.length === 0 && canUnpin && (
+						<div className="gui-bot-list-hint" data-bot-unpin-hint>
+							{t("agents.botsUnpinHint")}
 						</div>
 					)}
 					{rows.map(bot => (
