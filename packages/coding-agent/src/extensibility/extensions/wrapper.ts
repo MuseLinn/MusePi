@@ -14,7 +14,12 @@ import type { Settings } from "../../config/settings";
 import { t } from "../../i18n";
 import type { Theme } from "../../render/theme/theme";
 import { formatApprovalPrompt, resolveApproval, truncateForPrompt } from "../../tools/approval";
-import { resolveApprovalMode, resolveApprovalPolicies } from "../../tools/approval-mode";
+import {
+	approvalSettingsOf,
+	computerSafetyChecks,
+	approvalArgs,
+	preApproval,
+} from "../../tools/execution/approval-gate";
 import { defaultLoadModeForToolName } from "../../tools/essential-tools";
 import { withFileMutationSession } from "../../tools/file-write-fallback";
 import { normalizeToolEventInput, resolveToolEventInput } from "../tool-event-input";
@@ -105,16 +110,6 @@ export function wrapRegisteredTools(registeredTools: RegisteredTool[], runner: E
 	return registeredTools.map(rt => wrapRegisteredTool(rt, runner));
 }
 
-function computerSafetyChecks(context: AgentToolContext | undefined): ComputerSafetyCheck[] {
-	const metadata = context?.toolCall?.providerMetadata;
-	return metadata?.type === "computer" ? metadata.pendingSafetyChecks : [];
-}
-
-function approvalArgs(params: unknown, context: AgentToolContext | undefined): unknown {
-	const metadata = context?.toolCall?.providerMetadata;
-	return metadata?.type === "computer" ? { actions: metadata.actions } : params;
-}
-
 function toolEventArgs(params: unknown, context: AgentToolContext | undefined): Record<string, unknown> {
 	const metadata = context?.toolCall?.providerMetadata;
 	if (metadata?.type === "computer") {
@@ -193,11 +188,8 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		// runner is touched — an already-denied tool never emits `tool_call` — while the full gate below
 		// re-resolves against the (possibly revised) input so a handler cannot rewrite into a denied or
 		// newly prompt-gated command and have it run unapproved.
-		const cliAutoApprove = context?.autoApprove === true;
-		const settings: Settings | undefined = context?.settings;
-		const approvalMode = resolveApprovalMode(settings, { autoApprove: cliAutoApprove }).mode;
-		const userPolicies = resolveApprovalPolicies(settings);
-		const preResolved = resolveApproval(this.tool, approvalArgs(params, context), approvalMode, userPolicies);
+		const { mode: approvalMode, policies: userPolicies } = approvalSettingsOf(context);
+		const preResolved = preApproval(this.tool, params, context);
 		if (preResolved.policy === "deny") {
 			throw new Error(
 				`Tool "${preResolved.policyKey ?? this.tool.name}" is blocked by user policy.\n` +
@@ -249,7 +241,7 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		// input that newly resolves to `deny` is caught here even though the original passed the
 		// short-circuit above.
 		const resolvedArgs = approvalArgs(effectiveParams, context);
-		const resolved = resolveApproval(this.tool, resolvedArgs, approvalMode, userPolicies);
+		const resolved = resolveApproval(this.tool, resolvedArgs, approvalMode, userPolicies as Record<string, "allow" | "deny" | "prompt">);
 		context?.xdevTierResolved?.(resolved.tier);
 		if (resolved.policy === "deny") {
 			throw new Error(
