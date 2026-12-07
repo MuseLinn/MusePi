@@ -65,7 +65,7 @@ import {
 	useSlotComponentsByPrefix,
 } from "../lib/slot-host";
 import { readHiddenSurfaces, SURFACE_HIDDEN_KEY, SURFACES, surfaceVisible } from "../lib/surfaces/registry";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useGitWatch } from "../lib/use-git-watch";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { ConnectorPanel, nextSelection, useConnectors } from "./composer/connector-panel";

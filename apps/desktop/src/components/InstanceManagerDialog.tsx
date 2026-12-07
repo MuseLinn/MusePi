@@ -40,7 +40,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
 import { ConnectionManager } from "./ConnectionManager";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /** Loopback endpoints are forwards, not locations: the daemon answers there,
  *  but it does not run there. */

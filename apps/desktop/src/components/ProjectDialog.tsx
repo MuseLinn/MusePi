@@ -12,7 +12,7 @@ import {
 	type WorkspaceMutationResult,
 } from "../lib/workspace-projects";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { DirectoryListEditor } from "./DirectoryListEditor";
 import { RemotePathPicker } from "./RemotePathPicker";
 

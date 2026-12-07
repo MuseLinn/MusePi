@@ -27,7 +27,7 @@ interface SlotProps {
 	onOpenSession?: (arg: string) => void;
 	onCloseSession?: (arg: string) => void;
 }
-import { type MenuPoint, useFloatingMenu } from "../../lib/use-floating-menu";
+import { type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { withViewTransition } from "../../lib/view-transition";
 import type { OrbState } from "../../vendor/thinking-orbs";
 import { CreateRoomDialog } from "./create-room";

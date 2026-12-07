@@ -4,7 +4,7 @@ import { CountUp } from "@musepi/client-core/src/widgets/count-up";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
 import { formatTokenCount } from "../lib/format-tokens";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon } from "../vendor/oc-icons";
 import { AutoCompactThresholdControl, type CompactionThresholdView } from "./composer/auto-compact-threshold";
 

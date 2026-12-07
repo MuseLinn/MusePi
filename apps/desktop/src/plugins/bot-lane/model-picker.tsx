@@ -21,7 +21,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingSection } from "../../components/ThinkingSelector";
 import { matchesFuzzyQuery } from "../../lib/fuzzy-model-match";
-import { useFloatingMenu } from "../../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { BotThinkingSuffix } from "./bot-model-level";
 import type { ModelLadder } from "./use-model-ladder";
 

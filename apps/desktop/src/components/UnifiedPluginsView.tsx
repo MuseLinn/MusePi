@@ -9,7 +9,7 @@ import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
 import { Icon } from "../vendor/oc-icons";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { kindGlyph, PluginIcon } from "./PluginIcon";
 import { PluginInstallDialog } from "./PluginInstallDialog";

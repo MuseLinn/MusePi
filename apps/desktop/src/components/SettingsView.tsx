@@ -13,7 +13,7 @@ import {
 } from "../lib/slot-host";
 import { useProviderCatalog } from "../lib/use-provider-catalog";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { HeightMorph } from "./HeightMorph";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { navGroups, SettingsNav } from "./SettingsNav";
 
 /** Entry points address a section by CAPABILITY, the nav addresses it by

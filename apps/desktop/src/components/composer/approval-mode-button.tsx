@@ -4,7 +4,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { useFloatingMenu } from "../../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon } from "../../vendor/oc-icons";
 
 /**

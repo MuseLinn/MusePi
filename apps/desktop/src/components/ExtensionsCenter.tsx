@@ -22,7 +22,7 @@ import {
 import { Icon } from "../vendor/oc-icons";
 import { DiagnosticsView } from "./CapabilityCenter";
 import { addTextToChat } from "./composer/add-to-chat";
-import { HeightMorph } from "./HeightMorph";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MarketplaceView } from "./MarketplaceView";
 import { Reveal } from "@musepi/client-ui-primitives";
 import {

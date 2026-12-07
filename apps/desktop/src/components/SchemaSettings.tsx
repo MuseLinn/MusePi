@@ -21,7 +21,7 @@ import { restrictToYAxis } from "../lib/dnd-axis";
 import { sortOrderedOptions } from "../lib/ordered-options";
 import { dispatchSettingsChanged } from "../lib/settings-events";
 import { Icon } from "../vendor/oc-icons";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { LadderSlider } from "./settings-controls/LadderSlider";
 import { RollingNumber } from "./settings-controls/RollingNumber";

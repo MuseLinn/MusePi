@@ -39,7 +39,7 @@ import { Icon } from "../vendor/oc-icons";
 import { UserAccountButton } from "./AppRail";
 import { ContextMenu } from "./ContextMenu";
 import { type CustomGroup, CustomGroups } from "./CustomGroups";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { GroupedSessionList } from "./GroupedSessionList";
 import { InstanceButton } from "./InstanceButton";
 import { MemoryModeOptions, type SessionMemoryMode } from "./MemoryModePicker";

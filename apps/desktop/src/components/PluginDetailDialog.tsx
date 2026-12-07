@@ -5,7 +5,7 @@ import { useConfirm } from "../lib/prompt-dialog";
 import type { RpcClient } from "@musepi/client-core";
 import type { ExtensionItem } from "../lib/slot-host";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { kindGlyph, PluginIcon } from "./PluginIcon";
 import {
 	hiddenTiersFromComponents,

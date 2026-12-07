@@ -26,7 +26,7 @@ import {
 	type SlotComponent,
 } from "../lib/slot-host";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { PluginIcon } from "./PluginIcon";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 

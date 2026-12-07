@@ -86,7 +86,7 @@ import {
 } from "../lib/managed-browser-host";
 import type { RpcClient } from "@musepi/client-core";
 import { type SuggestionStepKey, stepSuggestionIndex } from "../lib/suggestion-nav";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon } from "../vendor/oc-icons";
 import { BrowserControlOverlay } from "./browser-control-overlay";
 import {

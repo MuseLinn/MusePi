@@ -9,7 +9,7 @@ import { Eye, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { useFloatingMenu } from "../../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 
 type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" }>;
 type ContextEntry = { context: QuoteContext; index: number };

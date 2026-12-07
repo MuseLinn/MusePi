@@ -12,7 +12,7 @@ import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/Tu
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox, sleep } from "../gui-probe-helpers";
-import { DialogFrame } from "../../src/components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 const trace: TurnTrace = {
 	startedAt: 0,

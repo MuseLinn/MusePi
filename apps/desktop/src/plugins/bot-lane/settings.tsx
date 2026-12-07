@@ -17,7 +17,7 @@ import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AVATAR_PRESETS } from "../../components/avatar-presets";
-import { DialogFrame } from "../../components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "../../components/thinking-selector-shared";
 import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";

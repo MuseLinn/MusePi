@@ -13,7 +13,7 @@ import "../i18n/voice";
 import { onboardingPending } from "../lib/onboarding";
 import type { RpcClient } from "@musepi/client-core";
 import { SpeakerEnrollment } from "./composer/speaker-enrollment";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";

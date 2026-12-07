@@ -1,7 +1,7 @@
 import { t, tLoose } from "@musepi/client-core";
 import { type ReactNode, useEffect, useState } from "react";
 import "../i18n/voice";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { enumerateMicDevices, getVoiceInputDevice, type MicDevice, setVoiceInputDevice } from "../lib/voice";
 import { Icon } from "../vendor/oc-icons";
 

@@ -3,7 +3,7 @@ import type { DragEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Install a plugin from a spec: a package name, a git source, a tarball, or an

@@ -5,7 +5,7 @@ import { type CatalogHost, loadHostCatalog } from "../lib/connection/remote-life
 import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../vendor/oc-icons";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 
 interface RemoteHostEntry {

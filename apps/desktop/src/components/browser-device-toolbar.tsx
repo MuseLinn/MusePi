@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import "../styles/gui-browser-toolbar.css";
 import type { BrowserDisplayScale } from "../lib/browser-viewport";
 import { clampViewportSize } from "../lib/browser-viewport";
-import { useFloatingMenu } from "../lib/use-floating-menu";
-import { GuiSelect } from "./GuiSelect";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 
 export const BROWSER_VIEWPORTS = [
 	{ key: "tools.browserViewportFit", width: null, height: null, device: "fit" },

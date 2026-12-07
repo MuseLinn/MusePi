@@ -46,12 +46,12 @@ import {
 	upgradeSampleWidget,
 } from "../lib/board-model";
 import { tapFeedback } from "../lib/haptic";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../lib/view-transition";
 import { Icon } from "../vendor/oc-icons";
 import { ContextMenu } from "./ContextMenu";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { TaskModal, widgetHasTask } from "./TaskModal";
 import { WidgetEditor } from "./WidgetEditor";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

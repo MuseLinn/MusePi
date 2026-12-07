@@ -7,7 +7,7 @@ import {
 	externalEnvironmentIssue,
 } from "../lib/external-agent-config";
 import { ExecutablePathInput } from "./ExecutablePathInput";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { TextListEditor } from "./settings-controls/ValueLists";
 import { NumberStepper } from "./settings-sections/shared";
 

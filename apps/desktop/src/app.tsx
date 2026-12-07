@@ -70,7 +70,7 @@ import { ConnectDialog } from "./components/ConnectDialog";
 import { ConnectionGate } from "./components/ConnectionGate";
 import type { CreationMessage } from "./components/CreationModeRow";
 import { uploadAttachmentFiles } from "./components/composer/use-attachments";
-import { DialogFrame } from "./components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GettingStartedCard, type GettingStartedStepId } from "./components/GettingStartedCard";
 import { GlobalPauseOverlay } from "./components/GlobalPauseOverlay";

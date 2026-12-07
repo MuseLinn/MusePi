@@ -13,7 +13,7 @@ import { shortcutLabel } from "@musepi/client-ui-primitives";
 import { useFocusTrap } from "../lib/use-focus-trap";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { Icon } from "../vendor/oc-icons";
-import { HeightMorph } from "./HeightMorph";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "./MenuPopup";
 import { navGroups } from "./SettingsNav";
 

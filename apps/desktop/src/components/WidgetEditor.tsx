@@ -8,7 +8,7 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
 import { Icon } from "../vendor/oc-icons";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**
  * Board edit panel (kimi 修改 parity): opens from the header 编辑 button.

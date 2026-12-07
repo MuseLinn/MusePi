@@ -1,7 +1,7 @@
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GuiSelect } from "../../components/GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "../../components/settings-sections/schema";
 import { projectRuntimeVersions } from "../../lib/daemon-version";
 import {

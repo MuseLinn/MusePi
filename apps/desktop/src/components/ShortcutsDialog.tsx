@@ -8,7 +8,7 @@ import {
 	type ShortcutEntry,
 } from "@musepi/client-ui-primitives";
 import { Icon } from "../vendor/oc-icons/Icon";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).

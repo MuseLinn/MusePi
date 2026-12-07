@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { RpcClient } from "@musepi/client-core";
-import { useFloatingMenu } from "../../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon } from "../../vendor/oc-icons";
 import { useModeToggles } from "./use-mode-toggles";
 

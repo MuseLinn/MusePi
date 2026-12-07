@@ -11,7 +11,7 @@ import {
 import type { RpcClient } from "@musepi/client-core";
 import { bindingLabel } from "@musepi/client-ui-primitives";
 import type { ExtensionItem } from "../lib/slot-host";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon } from "../vendor/oc-icons";
 
 /** Load lifecycle for one picker's source data (fetched once per open). */

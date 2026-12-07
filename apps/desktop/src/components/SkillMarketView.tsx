@@ -12,7 +12,7 @@ import {
 	rememberSkillMarketIcons,
 } from "../lib/skill-market";
 import { Icon } from "../vendor/oc-icons";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**
  * 技能市场 · 发现 (capability center → 技能 tab, 设计稿 frame 01).

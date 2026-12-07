@@ -3,7 +3,7 @@ import * as clientCoreI18n from "@musepi/client-core/src/i18n";
 import { EXTENSION_HOST_MODULES, type ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as agentAvatar from "../components/AgentAvatar";
 import * as avatars from "../components/avatar-presets";
-import * as dialogFrame from "../components/DialogFrame";
+import * as dialogFrame from "@musepi/client-ui-primitives";
 import * as scrollbarSkins from "../plugins/ui-theme/skins";
 import * as actionToast from "./action-toast";
 import * as agentSignals from "./agent-signals";
@@ -23,7 +23,7 @@ import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as suggestions from "./suggestions";
 import * as tooltips from "./tooltips";
 import * as updateUx from "./update-ux";
-import * as useFloatingMenu from "./use-floating-menu";
+import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as viewTransition from "./view-transition";
 import * as voice from "./voice";
 

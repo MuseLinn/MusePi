@@ -12,7 +12,7 @@ import {
 } from "../../lib/creation";
 import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "../../vendor/oc-icons";
-import { GuiSelect } from "../GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
 
 /**

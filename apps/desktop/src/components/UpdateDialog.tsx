@@ -19,7 +19,7 @@ import {
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
 } from "../lib/update-ux";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**
  * L-dialog layer over the update toast (design §3.2 — 分层共存, never a

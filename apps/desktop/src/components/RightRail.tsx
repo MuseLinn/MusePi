@@ -35,7 +35,7 @@ import {
 	writeHiddenSurfaces,
 	writeSurfaceOrder,
 } from "../lib/surfaces/registry";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Icon, type IconName } from "../vendor/oc-icons";
 import { ContextMenu } from "./ContextMenu";
 import { FillWipeIcon } from "./FillWipeIcon";

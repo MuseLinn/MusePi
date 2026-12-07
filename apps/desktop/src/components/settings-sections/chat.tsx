@@ -18,7 +18,7 @@ import { tapFeedback } from "../../lib/haptic";
 import { useChatHighlight } from "../../lib/highlight";
 import { SESSION_TABS_CHANGED_EVENT, SESSION_TABS_ENABLED_KEY } from "../../lib/session-tabs";
 import { STATS_MODE_EVENT, STATS_MODE_KEY } from "../composer/stats-pills";
-import { GuiSelect } from "../GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { TypewriterPreview } from "../MockConversationPreview";
 
 /** Segmented option tables — module scope is fine, the labels are static

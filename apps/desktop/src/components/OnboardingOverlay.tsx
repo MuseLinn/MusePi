@@ -45,7 +45,7 @@ import { reportRequestFailure } from "../lib/report-request-failure";
 import { addProviderModels, cancelProviderLogin, logoutProvider, submitProviderLoginInput } from "../lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "../lib/session-tabs";
 import { THEME_PRESET_LABEL } from "../lib/theme-preset-labels";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { ColorPickerPanel } from "./ColorPicker";
 import {
 	type CustomProviderDraft,
@@ -54,7 +54,7 @@ import {
 	emptyCustomProviderDraft,
 } from "./CustomProviderForm";
 import { FadeScroll } from "./FadeScroll";
-import { GuiSelect } from "./GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
 import { MenuPopup } from "./MenuPopup";
 import { ModelBrandIcon } from "./model-brand-icon";

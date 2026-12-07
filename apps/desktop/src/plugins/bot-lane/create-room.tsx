@@ -13,7 +13,7 @@
 import { t } from "@musepi/client-core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentAvatar } from "../../components/AgentAvatar";
-import { DialogFrame } from "../../components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /** One bot that could join. */
 interface RoomCandidate {

@@ -1,7 +1,7 @@
 import { Segmented } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "./use-floating-menu";
 
 /**
  * GuiSelect — frosted dropdown replacing the native <select> (whose option

@@ -6,7 +6,7 @@ import { openExternalUrl } from "../lib/electron";
 import type { RpcClient } from "@musepi/client-core";
 import type { IconName } from "../vendor/oc-icons";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 
 const SYSTEM_PREFERENCE_URLS: Record<ComputerPermissionKind, string> = {
 	capture: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",

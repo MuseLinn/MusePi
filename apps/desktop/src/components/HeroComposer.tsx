@@ -42,7 +42,7 @@ import {
 } from "../lib/suggestions";
 import { clampThinkingChipLevel } from "../lib/thinking-chip";
 import { isUsageCommand } from "../lib/usage-command";
-import { useFloatingMenu } from "../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { SttSubmitTrigger } from "../lib/voice";
 import {
 	readWelcomeGreeting,
@@ -99,7 +99,7 @@ import { attachPaste, isLongPastedText, saveEditedPaste, useLongTextPaste } from
 import { VoiceOverlays } from "./composer/voice-overlays";
 import { useVoiceSetupGate } from "./composer/voice-setup";
 import { autosize } from "./composer-autosize";
-import { HeightMorph } from "./HeightMorph";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { MemoryModeChip, type SessionMemoryMode } from "./MemoryModePicker";
 import { ModelThinkingCapsule } from "./ModelThinkingCapsule";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";

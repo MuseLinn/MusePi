@@ -22,7 +22,7 @@ import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { KeyRound, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { HeightMorph } from "../../components/HeightMorph";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { tapFeedback } from "../../lib/haptic";
 import { useConfirm } from "../../lib/prompt-dialog";
 import type { RpcClient } from "@musepi/client-core";

@@ -12,7 +12,7 @@ import {
 	wireHost,
 } from "../lib/managed-browser-host";
 import { managedTabIsBlank } from "../lib/managed-browser-visibility";
-import { getFloatingMenuOpen, subscribeFloatingMenuOpen } from "../lib/use-floating-menu";
+import { getFloatingMenuOpen, subscribeFloatingMenuOpen } from "@musepi/client-ui-primitives";
 
 /** Guest partition — every managed tab shares it, so logins persist here. */
 const MANAGED_BROWSER_PARTITION = "persist:musepi-managed-browser";

@@ -8,8 +8,8 @@ import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../l
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
 import { Icon } from "../vendor/oc-icons";
-import { DialogFrame } from "./DialogFrame";
-import { GuiSelect } from "./GuiSelect";
+import { DialogFrame } from "@musepi/client-ui-primitives";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 import { TaskBoardView, TaskCalendarView } from "./TaskCenterViews";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

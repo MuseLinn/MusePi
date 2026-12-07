@@ -30,7 +30,7 @@ import {
 	userPunkSeed,
 } from "../../components/avatar-presets";
 import { ColorPickerPanel } from "../../components/ColorPicker";
-import { GuiSelect } from "../../components/GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { MockConversationPreview } from "../../components/MockConversationPreview";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { RightRail } from "../../components/RightRail";
@@ -100,7 +100,7 @@ import { nativeHighlight } from "../../lib/highlight";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
-import { useFloatingMenu } from "../../lib/use-floating-menu";
+import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "../../lib/user-avatar";
 import { Icon } from "../../vendor/oc-icons";

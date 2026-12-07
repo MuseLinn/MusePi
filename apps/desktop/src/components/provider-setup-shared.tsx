@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { tapFeedback } from "../lib/haptic";
 import type { RpcClient } from "@musepi/client-core";
-import { DialogFrame } from "./DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 
 /** One-tap fills for common OpenAI-compatible providers — the object of

@@ -9,7 +9,7 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GuiSelect } from "../../components/GuiSelect";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
 import {
 	defaultTemplate,

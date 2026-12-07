@@ -1,7 +1,7 @@
 import { SpotlightCard, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { DialogFrame } from "../../components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "../../components/FadeScroll";
 import { resolveModeLabel } from "../../lib/mode-label";
 import {
