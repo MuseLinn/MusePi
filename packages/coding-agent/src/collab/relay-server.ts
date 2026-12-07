@@ -44,6 +44,7 @@ import type { AddressInfo } from "node:net";
 import * as net from "node:net";
 import * as path from "node:path";
 import * as tls from "node:tls";
+import { listenHostFor } from "../daemon/listen-scope";
 import type { RelayControlMessage } from "./protocol";
 import { rewriteEnvelopePeer, unpackEnvelope } from "./protocol";
 
@@ -275,8 +276,18 @@ function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 // ── Relay server ────────────────────────────────────────────────────────────
 
 export interface RelayServerOptions {
-	/** Bind host; default "0.0.0.0". LAN links use the machine's routable address, not this. */
+	/**
+	 * Bind host. Defaults to loopback.
+	 *
+	 * A share reaches other devices, so the relay is the one server here that
+	 * genuinely wants a wide bind — but only when the share asked for one. The
+	 * previous default of `0.0.0.0` meant every relay, including a loopback-only
+	 * one, accepted from every interface. Pass `"0.0.0.0"` (or confirmLan) to
+	 * publish; see `listen-scope.ts` for the accept-time check that comes with it.
+	 */
 	host?: string;
+	/** Open the listener to the local network; loopback otherwise. */
+	confirmLan?: boolean;
 	/** Port to listen on; 0 picks a free port. */
 	port: number;
 	maxPeers?: number;
@@ -371,7 +382,6 @@ export interface Room {
 }
 
 export function startRelayServer(options: RelayServerOptions): Promise<RelayServerHandle> {
-	const host = options.host ?? "0.0.0.0";
 	const maxPeers = options.maxPeers ?? DEFAULT_MAX_PEERS;
 	const maxPeersPerIp = options.maxPeersPerIp ?? DEFAULT_MAX_PEERS_PER_IP;
 	const maxConnections = options.maxConnections ?? DEFAULT_MAX_CONNECTIONS;
@@ -890,6 +900,17 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 
 	const { promise, resolve, reject } = Promise.withResolvers<RelayServerHandle>();
 	const srv = server as unknown as tls.Server;
+	// Bind policy + the accept-time private-network check, both from one place.
+	// Attached to `srv`, so it covers the plaintext listener and its TLS twin
+	// identically — see the note in `listen-scope.ts` about `tls.Server`.
+	const host = listenHostFor(srv, {
+		confirmLan: options.confirmLan === true || options.host === "0.0.0.0",
+		// Reported through the caller's own status channel rather than a logger
+		// this module does not import: the relay already narrates its lifecycle
+		// that way (room joins, host drops), so a refusal belongs in the same
+		// stream as the rest of its diagnostics.
+		onRejected: reason => options.onStatus?.(`relay refused a connection: ${reason}`),
+	});
 	srv.once("error", reject);
 	srv.listen({ port: options.port, host }, () => {
 		srv.off("error", reject);
@@ -1017,7 +1038,6 @@ function closeWithCode(socket: import("node:net").Socket, code: number, reason: 
 	resolve();
 	return promise;
 }
-
 
 function rejectHttp(socket: import("node:net").Socket, status: number, message: string): void {
 	const body = `${status} ${message}`;

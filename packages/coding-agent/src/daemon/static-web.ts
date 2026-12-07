@@ -11,6 +11,7 @@
  */
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
+import { isPrivateAddress, lanRequested } from "./listen-scope";
 import { RouteTable, type WebRouteRegistry } from "./web-routes";
 
 export interface DaemonWebOptions {
@@ -18,6 +19,16 @@ export interface DaemonWebOptions {
 	port: number;
 	/** Bind host. Defaults to loopback (local GUI / compat shell). */
 	host?: string;
+	/**
+	 * Open this listener to the local network.
+	 *
+	 * Without it the handle binds loopback whatever `host` says: this server
+	 * hands out compiled plugin modules, which is an execution surface, so a
+	 * stray `host` value in a config file must not be enough to publish it. See
+	 * `listen-scope.ts` for the three layers, including the accept-time check
+	 * that drops any peer whose addresses are not on a private network.
+	 */
+	confirmLan?: boolean;
 	/** Absolute path to the renderer dist directory (client-core/dist). */
 	distDir: string;
 	/** Daemon JSON-RPC WebSocket port — served to the renderer via
@@ -46,6 +57,33 @@ export interface DaemonWebHandle {
 }
 
 const DAEMON_CONFIG_PATH = "/__daemon.json";
+
+/**
+ * The address this handle listens on, after the LAN policy.
+ *
+ * `options.host` is honoured only when it names loopback or when the LAN is
+ * confirmed: this server serves compiled plugin modules, so an address sitting
+ * in a config file is evidence of intent, never permission. A caller that asks
+ * for `0.0.0.0` without confirming gets loopback and a warning — refusing to
+ * start would be worse than starting safe and saying so.
+ */
+function resolveBindHost(options: DaemonWebOptions): string {
+	const requested = options.host?.trim();
+	const wantsLan = options.confirmLan === true || lanRequested();
+	const requestedIsLoopback = !requested || requested === "127.0.0.1" || requested === "localhost";
+	if (!wantsLan) {
+		if (!requestedIsLoopback) {
+			logger.warn(
+				`web handle ignoring host ${requested}: LAN access needs confirmLan (or MUSEPI_LAN=1); binding loopback`,
+			);
+		}
+		return "127.0.0.1";
+	}
+	// `::` is the IPv6 wildcard; treat it as the same intent as `0.0.0.0` rather
+	// than binding a family the rest of this file cannot address.
+	if (!requested || requested === "localhost" || requested === "::") return "0.0.0.0";
+	return requested;
+}
 
 /** Injected compat slot host: served only to
  *  `?shell=1` (the Electron compat shell). The client-core bundle stays a
@@ -198,16 +236,39 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 	if (!options.distDir || !(await Bun.file(path.join(options.distDir, "index.html")).exists())) {
 		throw new Error(`renderer dist not found at ${options.distDir} (build client-core first)`);
 	}
-	const bindHost = options.host ?? "127.0.0.1";
+	const bindHost = resolveBindHost(options);
+	// Layer 3 only when the bind is wide. `listen-scope.ts` explains why the
+	// check exists; the note there about checking BOTH ends cannot be honoured
+	// on this server (see the fetch branch below).
+	const wideBind = bindHost === "0.0.0.0";
 	// Declared before serve() so the fetch handler closes over it. Its `origin`
 	// needs the ACTUAL port (0 = ephemeral), so it is created just after the
 	// server reports one — the handler reads the variable, not a value captured
 	// at construction.
 	let routeTable: RouteTable | undefined;
-	const server = Bun.serve({
+	let server: ReturnType<typeof Bun.serve> | undefined;
+	server = Bun.serve({
 		hostname: bindHost,
 		port: options.port,
 		async fetch(req) {
+			// Layer 3 for a wide bind. `Bun.serve` exposes no `connection` event,
+			// so the check runs at the head of the fetch path: a refused peer is
+			// answered 403 before reaching a plugin route, the SPA or
+			// `__daemon.json` (which carries the bearer token).
+			//
+			// This checks the REMOTE end only. `requestIP` reports the peer, not
+			// the local address of this connection, so the "both ends private"
+			// rule `listen-scope.ts` describes for `node:net` listeners is applied
+			// here in its half-form. The missing half is covered by the bind
+			// address: a wide bind accepts on every interface, and the remote
+			// check is what refuses a stranger.
+			if (wideBind) {
+				const peer = server?.requestIP(req)?.address;
+				if (!isPrivateAddress(peer)) {
+					logger.warn(`web handle refused ${peer ?? "unknown"}: not a private network`);
+					return new Response("forbidden", { status: 403 });
+				}
+			}
 			const url = new URL(req.url);
 			if (url.pathname === DAEMON_CONFIG_PATH) {
 				const config = daemonWebConfig(options);

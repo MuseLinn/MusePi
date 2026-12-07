@@ -287,9 +287,15 @@ export class LocalShareManager {
 		await this.stop();
 		const interfaces = listLanIpv4();
 		if (interfaces.length === 0) throw new Error("no routable LAN IPv4 address found");
+		// A LAN share is the one case that genuinely needs a wide bind: the whole
+		// point is that another device reaches it. `startLan` IS the confirmation
+		// — a person asked for a LAN link — so the relay is told to open, and
+		// `listen-scope.ts` attaches the accept-time check that keeps the bind to
+		// networks they run.
 		this.relay = await startRelayServer({
 			port: this.#port,
 			host: "0.0.0.0",
+			confirmLan: true,
 			rooms: this.#rooms,
 			onStatus: this.#onStatus,
 		});
@@ -299,6 +305,7 @@ export class LocalShareManager {
 		this.tlsRelay = await startRelayServer({
 			port: this.relay.port + 1,
 			host: "0.0.0.0",
+			confirmLan: true,
 			tls: { key: cert.keyPem, cert: cert.certPem },
 			rooms: this.#rooms,
 			onStatus: this.#onStatus,
