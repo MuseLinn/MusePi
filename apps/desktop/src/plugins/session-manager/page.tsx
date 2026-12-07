@@ -24,7 +24,7 @@ interface SlotProps {
 	sessionId?: string | null;
 	onOpenSession?: (arg: string) => void;
 }
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import {
 	buildSessionViews,
 	clampPage,

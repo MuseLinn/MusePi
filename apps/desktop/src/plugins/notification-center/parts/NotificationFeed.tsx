@@ -8,7 +8,7 @@ import { noteCopy } from "../../../lib/note-copy";
 import { notificationPreview, notificationRelativeTime } from "../../../lib/notification-format";
 import { groupNotificationHistory, type NotificationDayGroup } from "../../../lib/notification-grouping";
 import { revealScrollbarOnScroll } from "../../../lib/scroll-reveal";
-import { Icon, type IconName } from "../../../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {

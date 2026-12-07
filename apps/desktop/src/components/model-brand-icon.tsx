@@ -60,7 +60,7 @@ import Zhipu from "@lobehub/icons/es/Zhipu";
 import type { ReactNode } from "react";
 import { memo } from "react";
 import { useBrandIconStyle } from "../lib/brand-icon-style";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * Provider → Lobe Icons brand component mapping. Renders the brand logo

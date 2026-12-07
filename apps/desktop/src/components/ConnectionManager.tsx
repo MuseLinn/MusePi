@@ -51,8 +51,8 @@ import {
 } from "../lib/connection/targets";
 import { defaultWslRunner, detectWsl, isWindowsShell, type WslDetection, type WslRunner } from "../lib/connection/wsl";
 import { normalizeRemoteHostUrl } from "../lib/remote-hosts";
-import type { IconName } from "../vendor/oc-icons";
-import { Icon } from "../vendor/oc-icons";
+import type { IconName } from "@musepi/client-ui-primitives";
+import { Icon } from "@musepi/client-ui-primitives";
 
 interface Draft {
 	kind: ConnectionTargetKind;

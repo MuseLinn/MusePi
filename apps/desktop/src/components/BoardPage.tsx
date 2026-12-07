@@ -49,7 +49,7 @@ import { tapFeedback } from "../lib/haptic";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
 import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "../lib/view-transition";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { ContextMenu } from "./ContextMenu";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { TaskModal, widgetHasTask } from "./TaskModal";

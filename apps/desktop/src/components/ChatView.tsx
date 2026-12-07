@@ -124,7 +124,7 @@ import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";

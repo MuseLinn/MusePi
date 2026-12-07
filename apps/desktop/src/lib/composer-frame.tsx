@@ -6,7 +6,7 @@ import { ImageLightbox, SpotlightCard, t } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ComposerFrostCorners, ComposerSnowCap } from "../components/composer/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
 import { type SeasonId, useSeasonalTouches, writeSeasonalEnabled } from "@musepi/client-ui-primitives";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "./view-transition";

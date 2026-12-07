@@ -16,7 +16,7 @@ import {
 	treeTextOf,
 	treeToolNameOf,
 } from "../lib/message-tree";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
 import { turnEndEventOf, turnUserEventOf } from "./TurnMapCanvas";

@@ -3,7 +3,7 @@ import { ArrowLeft, FileWarning, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * Artifacts panel (设计板 W3) — the consumer side of the design-preset

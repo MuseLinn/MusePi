@@ -3,7 +3,7 @@ import { ListPlus, SendHorizontal, Square, WandSparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { TextMorph } from "../TextMorph";
 
 /** Prompt-enhancement lifecycle (aicss AI Agent Input parity). */

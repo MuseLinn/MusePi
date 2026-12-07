@@ -14,7 +14,7 @@ import { checkAppUpdates, getShellVersion } from "../lib/electron";
 import { getHostState, subscribeHost } from "../lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "../lib/remote-hosts";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 
 export function InstanceButton({

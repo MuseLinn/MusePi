@@ -2,7 +2,7 @@ import { type TranslationKey, t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useState } from "react";
 import { openExternalUrl } from "../lib/electron";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Application menu (the header's leading hamburger).

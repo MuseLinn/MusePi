@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** Plan file record from session.plan show (TUI plan-approval parity). */
 export interface PlanShowResult {

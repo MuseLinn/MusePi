@@ -26,7 +26,7 @@ interface SlotProps {
 }
 import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { CustomProviderPane } from "./custom-provider";
 
 /**

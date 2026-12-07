@@ -11,7 +11,7 @@ import type { RpcClient } from "@musepi/client-core";
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** memory.status wire contract (daemon MemoryBackendStatus). */
 interface MemoryBackendStatus {

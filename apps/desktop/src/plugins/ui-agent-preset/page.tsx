@@ -19,7 +19,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	onCreateChat?: (arg: string) => void;
 }
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** Settings → 智能体 → 预设:命名预设(工具集 + 提示词 + settings 覆盖)卡片面板
  *  + 完整编辑器(ModesCenter)。数据源 daemon modes.list/

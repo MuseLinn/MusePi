@@ -13,8 +13,8 @@ import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-
 // component cannot be passed (it throws during the first render).
 import { BotMessageSquare, Bot as BotNode } from "lucide";
 import type { RailItem } from "../components/AppRail";
-import type { IconName } from "../vendor/oc-icons/icons";
-import { iconSpriteData } from "../vendor/oc-icons/sprite";
+import type { IconName } from "@musepi/client-ui-primitives";
+import { iconSpriteData } from "@musepi/client-ui-primitives";
 
 /** What the rail reads from a destination — built in or contributed alike.
  *  Narrower than the wire row on purpose: the rail never sees `extensionPath`. */

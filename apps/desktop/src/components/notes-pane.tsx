@@ -23,7 +23,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm, usePrompt } from "../lib/prompt-dialog";
 import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Project knowledge panel (right-panel 项目知识, openchamber v1.19

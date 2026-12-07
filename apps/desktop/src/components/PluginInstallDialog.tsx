@@ -2,7 +2,7 @@ import { SearchField, t } from "@musepi/client-core";
 import type { DragEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**

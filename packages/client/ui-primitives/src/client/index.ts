@@ -10,3 +10,4 @@ export * from "./HeightMorph";
 export * from "./DialogFrame";
 export * from "./GuiSelect";
 export * from "./use-floating-menu";
+export * from "./oc-icons";

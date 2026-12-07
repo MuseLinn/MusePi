@@ -26,7 +26,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 import { useProviderCatalog, useProviderEvents } from "../../lib/use-provider-catalog";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 interface MediaProviderEntry {
 	id: string;

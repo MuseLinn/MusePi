@@ -103,7 +103,7 @@ import { THEME_PRESET_LABEL } from "../../lib/theme-preset-labels";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "../../lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "../../lib/user-avatar";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the

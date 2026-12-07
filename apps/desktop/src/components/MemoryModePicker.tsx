@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 
 export type SessionMemoryMode = "persistent" | "incognito" | "temporary";

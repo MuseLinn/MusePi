@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { t } from "../../i18n/index.js";
 import { type AtCandidate, type AtCandidateGroup, atCandidateGroup } from "../../lib/at-completion";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { type SlashEntry, SlashRow } from "../SlashRow";
 
 /** One session row in the "@" menu (session.list shape). */

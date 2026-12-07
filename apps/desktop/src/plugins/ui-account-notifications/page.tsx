@@ -52,7 +52,7 @@ import type { RpcClient } from "@musepi/client-core";
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** Sfx/notification event labels are keyed per event id; the ids come from
  *  SFX_EVENTS / NOTIFY_EVENTS, so both lookups are closed over that set. */

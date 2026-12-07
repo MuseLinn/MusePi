@@ -19,7 +19,7 @@ import {
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
 } from "../lib/update-ux";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * OTA update notice (opencode/electron-updater parity): the Electron main

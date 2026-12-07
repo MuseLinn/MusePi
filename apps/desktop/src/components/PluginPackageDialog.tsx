@@ -25,7 +25,7 @@ import {
 	SETTINGS_ITEM_SLOT_PREFIX,
 	type SlotComponent,
 } from "../lib/slot-host";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { PluginIcon } from "./PluginIcon";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";

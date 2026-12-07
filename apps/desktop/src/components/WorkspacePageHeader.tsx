@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 export function WorkspacePageHeader({
 	icon,

@@ -3,7 +3,7 @@ import { Check as CheckIconData, Palette as PaletteIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DesignSystemHoverCard, DesignSystemSwatchBar } from "./design-system-preview";
 import { type DesignSystemEntry, designSystemLabel } from "./use-design-systems";
 

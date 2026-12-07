@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Reveal } from "@musepi/client-ui-primitives";
 import type { SlotComponentProps } from "../../../lib/slot-host";
-import { Icon } from "../../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * 信息卡「插件」分区(Cordis `chat.session-info.plugins`)。

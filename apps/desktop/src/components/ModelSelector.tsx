@@ -12,7 +12,7 @@ import { reportRequestFailure } from "../lib/report-request-failure";
 import type { RpcClient } from "@musepi/client-core";
 import { setSessionModel } from "../lib/rpc-commands";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { ModelBrandIcon } from "./model-brand-icon";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { ThinkingSection } from "./ThinkingSelector";

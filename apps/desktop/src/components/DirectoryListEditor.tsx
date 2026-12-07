@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { pathBaseName } from "../lib/project-label";
 import { directoriesEqual } from "../lib/workspace-projects";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * One workspace's directory rows: a fixed primary row (when `primary` is set)

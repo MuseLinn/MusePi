@@ -5,7 +5,7 @@ import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { assertCanvasHasContent } from "../lib/rasterize";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**

@@ -25,7 +25,7 @@ import { useMemo, useState } from "react";
 import type { ComputerControl } from "../lib/computer-control";
 import { type ComputerPlace, placeChoices, resolvePlace } from "../lib/computer-place";
 import type { ViewerFrame } from "../lib/computer-viewer";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { ControlBar } from "./ComputerControlBar";
 
 export type ComputerTabId = "home" | "browser" | "data" | "files";

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { type CatalogHost, loadHostCatalog } from "../lib/connection/remote-lifecycle";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";

@@ -19,7 +19,7 @@ import {
 	useExtensionRegistry,
 	useUnhostedSlots,
 } from "../lib/slot-host";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DiagnosticsView } from "./CapabilityCenter";
 import { addTextToChat } from "./composer/add-to-chat";
 import { HeightMorph } from "@musepi/client-ui-primitives";

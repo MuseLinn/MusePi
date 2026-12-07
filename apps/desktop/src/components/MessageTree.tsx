@@ -13,7 +13,7 @@ import { t } from "@musepi/client-core";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** Empty tree for the closed panel (P1-12): the component stays mounted,
  *  but with the panel closed the tree/filter/full render must not run on

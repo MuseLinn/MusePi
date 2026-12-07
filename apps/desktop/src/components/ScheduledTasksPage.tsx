@@ -7,7 +7,7 @@ import { pathBaseName, projectLabels } from "../lib/project-label";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../lib/schedule-target";
 import { clearTaskNav, publishTaskNav, subscribeTaskNavAction } from "../lib/scheduled-task-nav";
 import type { TaskCenterView } from "../lib/scheduled-task-types";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";

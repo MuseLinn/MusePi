@@ -11,7 +11,7 @@ import {
 	marketEntryInstalled,
 	rememberSkillMarketIcons,
 } from "../lib/skill-market";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**

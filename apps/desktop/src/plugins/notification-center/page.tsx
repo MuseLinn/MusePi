@@ -20,7 +20,7 @@ import { groupNotificationHistory } from "../../lib/notification-grouping";
 import { openNotificationSession } from "../../lib/notification-nav";
 import { notificationPrompt } from "../../lib/notification-prompt";
 import { openScheduledTask } from "../../lib/scheduled-task-nav";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 

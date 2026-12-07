@@ -46,7 +46,7 @@ import {
 import type { GuiSessionStore } from "../lib/session-store";
 import { SlotComponentHost } from "../lib/slot-host";
 import { useStore } from "../lib/use-store";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { type SessionTabRow, SessionTabsStrip } from "./SessionTabsStrip";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the

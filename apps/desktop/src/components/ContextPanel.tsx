@@ -128,7 +128,7 @@ import {
 } from "../lib/surfaces/registry";
 import type { UsePanelTabsResult } from "../lib/use-panel-tabs";
 import { type PointerDragHandlers, usePointerDrag } from "../lib/use-pointer-drag";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { ArtifactsPanel } from "./ArtifactsPanel";
 import { BotManagePane } from "./BotManagePane";
 import { ContextMenu } from "./ContextMenu";

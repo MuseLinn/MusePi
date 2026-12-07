@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "../../lib/prompt-dialog";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * TemplateRail — template chip 的内容区（M3.7a §3.4 机制不变），落在欢迎页

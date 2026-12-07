@@ -1,6 +1,6 @@
 import { relTime, t } from "@musepi/client-core";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** One row of the welcome-scene reminders (kimi 实时提醒 parity). */
 export interface ReminderRow {

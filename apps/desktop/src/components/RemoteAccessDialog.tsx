@@ -6,7 +6,7 @@ import { useConfirm } from "../lib/prompt-dialog";
 import { channelStateText } from "../lib/remote-access";
 import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { QrCode } from "../vendor/qrcode";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";

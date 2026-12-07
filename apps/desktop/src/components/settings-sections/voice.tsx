@@ -42,7 +42,7 @@ import {
 	startDictation,
 	type VoiceActivity,
 } from "../../lib/voice";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { SpeakerEnrollment } from "../composer/speaker-enrollment";
 import { MockComposer, MockConversationPreview, MockUserRow } from "../MockConversationPreview";
 import { VoiceInputDevicePicker } from "../VoiceInputDevicePicker";

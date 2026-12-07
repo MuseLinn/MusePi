@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timeFormatOptions } from "../lib/appearance";
 import { type TurnEventRow, turnEventRows, turnFacts, turnJumpEntryId, turnPreview } from "../lib/turn-map-facts";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { durationText, TimelineOverview, type TimelineRange } from "./TimelineOverview";
 import { type RoundDurationMap, type TrajectoryEvent, trajectoryTurnKey } from "./trajectory-data";

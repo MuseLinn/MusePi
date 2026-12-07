@@ -19,7 +19,7 @@ import {
 	type UserAvatarMode,
 	writeUserAvatarMode,
 } from "../../lib/user-avatar";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DeviceCode } from "../DeviceCode";
 
 /* Both segment lists are built per render instead of at module load: `t()`

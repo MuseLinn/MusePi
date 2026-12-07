@@ -252,7 +252,7 @@ import {
 	SCROLLBAR_SKINS_CHANGED_EVENT,
 	SCROLLBAR_STYLE_CHANGED_EVENT,
 } from "./plugins/ui-theme/skins";
-import { Icon } from "./vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
 

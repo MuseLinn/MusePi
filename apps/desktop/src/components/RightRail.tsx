@@ -36,7 +36,7 @@ import {
 	writeSurfaceOrder,
 } from "../lib/surfaces/registry";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { ContextMenu } from "./ContextMenu";
 import { FillWipeIcon } from "./FillWipeIcon";
 import { RailTooltip } from "./RailTooltip";

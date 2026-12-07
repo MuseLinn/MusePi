@@ -69,7 +69,7 @@ import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { PROVIDER_LOGIN_TIMEOUT_MS } from "@musepi/client-core";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import { CompanionArt, useCompanionDecor } from "./CompanionArt";
 

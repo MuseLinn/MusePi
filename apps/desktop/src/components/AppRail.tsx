@@ -4,8 +4,8 @@ import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, 
 import { type GitUser, readGitUser } from "../lib/git-user";
 import type { RpcClient } from "@musepi/client-core";
 import { onUserAvatarChanged, readUserAvatarPrefs, type UserAvatarPrefs } from "../lib/user-avatar";
-import { Icon } from "../vendor/oc-icons";
-import type { IconName } from "../vendor/oc-icons/icons";
+import { Icon } from "@musepi/client-ui-primitives";
+import type { IconName } from "@musepi/client-ui-primitives";
 import { PunkAvatar } from "./avatar-presets";
 import { BrandOrb } from "./BrandOrb";
 import { MenuPopup } from "./MenuPopup";

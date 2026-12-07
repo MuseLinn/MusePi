@@ -46,7 +46,7 @@ import {
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
 import { type CompanionDecor, companionDecor } from "../../lib/companion-decor";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** Style picker: the mode gate that decides which creation paths the
  *  appearance section offers. */

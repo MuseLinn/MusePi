@@ -25,7 +25,7 @@ import {
 	type StoredSuggestion,
 	saveSuggestions,
 } from "../../lib/suggestions";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * 预设提示词 (openchamber DraftPresetChips parity): manages the quick

@@ -17,7 +17,7 @@ import {
 } from "../lib/creation";
 import type { RpcClient } from "@musepi/client-core";
 import { useScrollShadow } from "../lib/use-scroll-shadow";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { AssetPolicyRow } from "./composer/asset-policy-row";
 
 /**

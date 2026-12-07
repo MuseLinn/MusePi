@@ -10,7 +10,7 @@ import {
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
 import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "../lib/scheduled-task-nav";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "./MenuPopup";
 
 export interface SidebarQuickSession {

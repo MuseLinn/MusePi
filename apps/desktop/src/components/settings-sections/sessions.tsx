@@ -9,7 +9,7 @@ import {
 	cleanupEnabled as cleanupEnabledPref,
 	runCleanupOnce,
 } from "../../lib/session-cleanup";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** What expiry does to a stale session: snapshot it or drop it. */
 const CLEANUP_ACTION_SEGMENTS: SegmentedOption<"archive" | "delete">[] = [

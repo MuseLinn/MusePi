@@ -25,8 +25,8 @@
  */
 
 import type { ReactNode } from "react";
-import type { IconName } from "../vendor/oc-icons";
-import { Icon } from "../vendor/oc-icons";
+import type { IconName } from "@musepi/client-ui-primitives";
+import { Icon } from "@musepi/client-ui-primitives";
 
 export interface ConnectionLocationRowProps {
 	/** Leading mark: a presence dot or a kind glyph. */

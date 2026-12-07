@@ -13,7 +13,7 @@ import type { RpcClient } from "@musepi/client-core";
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /* ============ 数据与统计: 使用统计 / 索引库 / 钩子 ============ */
 

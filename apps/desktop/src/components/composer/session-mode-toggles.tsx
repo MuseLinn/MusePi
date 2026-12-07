@@ -11,7 +11,7 @@ import { useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { RpcClient } from "@musepi/client-core";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { useModeToggles } from "./use-mode-toggles";
 
 export function SessionModeToggles({ rpc, sessionId }: { rpc: RpcClient; sessionId: string }): ReactNode {

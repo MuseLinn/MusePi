@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { tapFeedback } from "../lib/haptic";
 import { useTwoPhaseEnter } from "../lib/use-two-phase-enter";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "./MenuPopup";
 
 /** Message a DOM selection came from, so the quote can be anchored back to it. */

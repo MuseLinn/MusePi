@@ -67,7 +67,7 @@ import {
 import { readHiddenSurfaces, SURFACE_HIDDEN_KEY, SURFACES, surfaceVisible } from "../lib/surfaces/registry";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useGitWatch } from "../lib/use-git-watch";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { ConnectorPanel, nextSelection, useConnectors } from "./composer/connector-panel";
 import { Reveal } from "@musepi/client-ui-primitives";
 

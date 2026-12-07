@@ -4,7 +4,7 @@ import type * as Monaco from "monaco-editor";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { loadMonaco, observeMonacoTheme } from "../lib/monaco-runtime";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 export interface MonacoDiffContent {
 	original: string;

@@ -6,7 +6,7 @@ import { readPluginPackages } from "../lib/plugin-management";
 import { useConfirm } from "../lib/prompt-dialog";
 import type { RpcClient } from "@musepi/client-core";
 import { type ExtensionItem, useExtensionRegistry } from "../lib/slot-host";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { ConfigFormRenderer } from "./ConfigFormRenderer";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { GuiSelect } from "@musepi/client-ui-primitives";

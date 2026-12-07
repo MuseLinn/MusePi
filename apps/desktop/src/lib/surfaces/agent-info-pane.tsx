@@ -21,7 +21,7 @@ import { ModelSelector } from "../../components/ModelSelector";
 import { ModelBrandIcon } from "../../components/model-brand-icon";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "../../components/thinking-selector-shared";
-import { Icon, type IconName } from "../../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { useAgentIdentity } from "../agent-identity";
 import { agentSignalsFromSnapshot } from "../agent-signals";
 import { pathBaseName } from "../project-label";

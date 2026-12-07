@@ -18,7 +18,7 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import { reportRequestFailure } from "../../lib/report-request-failure";
 import type { RpcClient } from "@musepi/client-core";
 import { addProviderModels } from "../../lib/rpc-commands";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 export interface CustomProvider {
 	name: string;

@@ -25,7 +25,7 @@
 import { Markdown, t } from "@musepi/client-core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 interface MemoryEntryView {
 	id: string;

@@ -24,7 +24,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { lookupSkillMarketIcon } from "../lib/skill-market";
 import { extensionDisplayName } from "../lib/slot-host";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "../lib/view-transition";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { StateIcon } from "./StateIcon";
 

@@ -28,7 +28,7 @@ import { pathBaseName } from "../lib/project-label";
 import type { RpcClient } from "@musepi/client-core";
 import { useGitWatch } from "../lib/use-git-watch";
 import { directoriesEqual } from "../lib/workspace-projects";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "./FadeScroll";
 import { MenuPopup } from "./MenuPopup";
 import { type MonacoDiffContent, MonacoDiffEditor } from "./MonacoDiffEditor";

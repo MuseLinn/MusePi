@@ -50,7 +50,7 @@ import {
 	WELCOME_GREETING_CHANGED_EVENT,
 	WELCOME_GREETING_STORAGE_KEY,
 } from "../lib/welcome-greeting";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { AttachMenu } from "./AttachMenu";
 import { CompanionArt, useCompanionArt } from "./CompanionArt";
 import {

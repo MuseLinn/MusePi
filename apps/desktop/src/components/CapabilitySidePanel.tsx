@@ -6,7 +6,7 @@ import {
 	readCapabilityNav,
 	subscribeCapabilityNav,
 } from "../lib/capability-nav";
-import { Icon, type IconName } from "../vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Capability-center SECOND-TIER PANEL — the same rail sidebar slot the home

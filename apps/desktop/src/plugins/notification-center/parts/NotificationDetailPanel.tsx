@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { noteCopy } from "../../../lib/note-copy";
 import { fullNotificationStamp, originIcon, originLabel, severityLabel } from "../../../lib/notification-format";
-import { Icon } from "../../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * One note, in full: what it said, the technical context the toast could not

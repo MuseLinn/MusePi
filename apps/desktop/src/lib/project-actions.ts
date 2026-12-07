@@ -1,4 +1,4 @@
-import type { IconName } from "../vendor/oc-icons";
+import type { IconName } from "@musepi/client-ui-primitives";
 
 /**
  * Per-project custom actions (openchamber ProjectActionsButton parity):

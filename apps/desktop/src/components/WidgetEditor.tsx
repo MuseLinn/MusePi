@@ -7,7 +7,7 @@ import {
 } from "@musepi/client-core/src/widgets/registry";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 
 /**

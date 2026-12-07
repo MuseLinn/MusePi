@@ -20,7 +20,7 @@ import { type ReactNode, useState } from "react";
 import { restrictToYAxis } from "../lib/dnd-axis";
 import { sortOrderedOptions } from "../lib/ordered-options";
 import { dispatchSettingsChanged } from "../lib/settings-events";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { LadderSlider } from "./settings-controls/LadderSlider";

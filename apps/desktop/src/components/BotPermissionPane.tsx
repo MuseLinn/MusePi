@@ -15,7 +15,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /** 与 `tools.approvalMode` 同名的四档；`undefined` 表示跟随全局。 */
 export type BotPermission = "always-ask" | "write" | "review" | "yolo";

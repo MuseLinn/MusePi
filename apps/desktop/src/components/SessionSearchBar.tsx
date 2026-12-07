@@ -1,7 +1,7 @@
 import { SearchField, t } from "@musepi/client-core";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { Reveal } from "@musepi/client-ui-primitives";
 
 /**

@@ -8,7 +8,7 @@ import { useAvatarPreference } from "../lib/avatar-preference";
 import type { RpcClient } from "@musepi/client-core";
 import { subscribeSideSessionEvents } from "../lib/side-session-stores";
 import { useSideSessionStore } from "../lib/use-side-session-store";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { Composer } from "./Composer";

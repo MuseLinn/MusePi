@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { makeProjectActionId, type ProjectAction, resolveProjectActionIcon } from "../lib/project-actions";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 
 /**

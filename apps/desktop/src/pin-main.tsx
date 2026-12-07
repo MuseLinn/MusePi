@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { initTooltips } from "./lib/tooltips";
-import { Icon, type IconName } from "./vendor/oc-icons";
+import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/base.css";
 import "@musepi/client-core/src/styles/fonts.css";

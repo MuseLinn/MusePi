@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import type { MouseEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "../FadeScroll";
 import { DesignSystemHoverCard, DesignSystemSwatchBar } from "./design-system-preview";
 import { type DesignSystemEntry, designSystemLabel } from "./use-design-systems";

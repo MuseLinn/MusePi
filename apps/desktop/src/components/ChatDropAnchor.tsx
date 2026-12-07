@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 interface AnchorRect {
 	left: number;
