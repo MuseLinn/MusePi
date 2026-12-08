@@ -6920,6 +6920,19 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	white-space: nowrap;
 }
 
+/* The computer's own name. It had no rule at all, which left it at the default
+ * `min-width: auto` — a flex item that refuses to shrink below its text — so a
+ * long name pushed the `current` badge 72px past the copy column and over the
+ * edit button (measured at 412 CSS px with a renamed computer). The row is
+ * where a person confirms WHICH computer they are about to edit or delete, so
+ * the name is the part allowed to ellipsize. */
+.sh-mobile-computer-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .sh-mobile-computer-cur {
 	padding: 1px 7px;
 	border-radius: 999px;
@@ -6927,6 +6940,10 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	color: var(--accent);
 	font-size: 10px;
 	font-weight: 600;
+	/* The badge is the row's most compressible part and must never be the
+	 * thing that gives way: the name beside it is what identifies the computer,
+	 * and a truncated `current` reads as a rendering fault rather than a state. */
+	flex: none;
 }
 
 .sh-mobile-computer-addr {
