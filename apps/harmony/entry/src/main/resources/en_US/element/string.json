@@ -225,6 +225,18 @@
       "value": "Current connection"
     },
     {
+      "name": "settings_no_connection",
+      "value": "Not connected"
+    },
+    {
+      "name": "settings_connection_live",
+      "value": "Connected"
+    },
+    {
+      "name": "settings_connection_idle",
+      "value": "Not connected"
+    },
+    {
       "name": "settings_disconnect",
       "value": "Disconnect"
     },

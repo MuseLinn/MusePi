@@ -1144,6 +1144,35 @@ struct Index {
 		return this.insets().bottom + BAR_BLOCK;
 	}
 
+	/**
+	 * Name of the computer the live session is attached to, empty when nothing
+	 * is connected.
+	 *
+	 * The connect sheet records the host it last paired with in
+	 * `lastPairHost`; matching that against the saved-host list turns the
+	 * identifier into the label the user saw when they connected. Anything the
+	 * shell cannot resolve falls back to the raw host string rather than
+	 * showing nothing — a connection page that cannot name its connection is
+	 * the one thing it must not do.
+	 */
+	private activeHostLabel(): string {
+		if (this.sessionRows.length === 0 && !this.connectLive()) {
+			return '';
+		}
+		const host = AppStorage.get<string>('lastPairHost') ?? '';
+		if (host === '') {
+			return '';
+		}
+		const match = this.connectHosts.find((row: ConnectHostRow): boolean => row.id === host);
+		return match !== undefined ? match.label : host;
+	}
+
+	/** Whether a session is actually attached, as opposed to a list of rows the
+	 *  page happens to hold from a previous connection. */
+	private connectLive(): boolean {
+		return !this.connectSkipped && !this.connectOffline && this.connectError === '';
+	}
+
 	/** Root area change — the only signal fold, rotation, split and resize share. */
 	private applyWindowArea(width: Length, height: Length): void {
 		const w = parseFloat(`${width}`);
@@ -3467,6 +3496,7 @@ struct Index {
 				},
 				onClearWebData: (): void => this.reloadPage(),
 				sessionCount: this.sessionRows.length,
+				currentHostLabel: this.activeHostLabel(),
 			})
 				.layoutWeight(1)
 				.height('100%')

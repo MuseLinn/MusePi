@@ -58,6 +58,9 @@
 		{ "name": "settings_computers_sub", "value": "会话与已保存的电脑" },
 		{ "name": "settings_connect_other", "value": "连接其他电脑" },
 		{ "name": "settings_connection", "value": "当前连接" },
+		{ "name": "settings_no_connection", "value": "未连接" },
+		{ "name": "settings_connection_live", "value": "已连接" },
+		{ "name": "settings_connection_idle", "value": "未连接" },
     {
       "name": "settings_disconnect",
       "value": "断开连接"

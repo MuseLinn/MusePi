@@ -33,12 +33,12 @@ import { inkOn, readableOn } from '../common/contrast';
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
 /**
- * Height the navigation title bar occupies, in vp.
+ * Clearance for the navigation title bar, in vp.
  *
- * `HdsNavigation` reserves the bar above its content area, but a FREE title bar
- * is drawn tall (a 28vp face plus its padding), so scrolling content has to
- * clear more than the MINI height or the first section header collides with
- * the title. Measured on device: 56vp left "设置" and "通用" overlapping.
+ * The bar is an overlay, not a layout row: content that does not reserve this
+ * rides under the title. Measured on the emulator — 56vp left the title
+ * overlapping the first section header, and a 20vp attempt collided outright.
+ * 96vp is the smallest value that stays clear in the FREE mode used here.
  */
 const TITLE_BAR_SPACE: number = 96;
 
@@ -265,6 +265,16 @@ export struct MuseSettings {
 	onTestNotify: () => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
 	@Prop sessionCount: number;
+	/**
+	 * Label of the computer this session is connected to, empty when nothing is
+	 * live.
+	 *
+	 * A connection page that lists "open sessions / connect another computer"
+	 * but never names the machine it is attached to answers the least
+	 * interesting half of the question. The shell resolves it from the active
+	 * session's host row.
+	 */
+	@Prop currentHostLabel: string;
 	/** Which page of the stack is showing: `hub` or one of the sub-pages.
 	 *  Owned by the shell page: the hardware back key is handled there, and it
 	 *  has to walk the same stack (section → hub → closed) this page slides. */
@@ -1652,6 +1662,34 @@ export struct MuseSettings {
 	computersPage() {
 		Scroll() {
 			Column({ space: 16 }) {
+				Column({ space: 16 }) {
+					this.section($r('app.string.settings_connection'))
+					// Which machine this session is attached to. Without it the
+					// page lists activities but never answers the question the
+					// page exists for.
+					HdsListItemCard({
+						cardId: 'connection-current',
+						cardHeight: 64,
+						textItem: {
+							primaryText: {
+								text: this.currentHostLabel === ''
+									? $r('app.string.settings_no_connection')
+									: this.currentHostLabel,
+							},
+							// Only when there is a host name to sit under. An empty
+							// connection drew "未连接 / 未连接" — the same words twice,
+							// which reads as a rendering fault rather than a state.
+							secondaryText: this.currentHostLabel === ''
+								? undefined
+								: { text: this.sessionCount > 0
+									? $r('app.string.settings_connection_live')
+									: $r('app.string.settings_connection_idle') },
+						},
+					})
+				}
+				.width('100%')
+				.alignItems(HorizontalAlign.Start)
+
 				Column({ space: 16 }) {
 					this.section($r('app.string.settings_computers'))
 					HdsListItemCard({
