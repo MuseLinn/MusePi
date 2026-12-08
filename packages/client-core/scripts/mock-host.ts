@@ -348,6 +348,33 @@ function handleRpcRequest(reqId: number, method: string, params: unknown, fromPe
 	const p = (params ?? {}) as Record<string, unknown>;
 	try {
 		switch (method) {
+			case "extensions.list":
+				// The slot plugin this stub publishes, so a peer's extension seam
+				// can be exercised against a live relay rather than a stub RPC.
+				// The body is real ESM the peer blob-imports; it reaches React
+				// through the global the peer installs, which is what a compiled
+				// contribution's bundled JSX helper ends up calling.
+				rpcOk(
+					reqId,
+					{
+						version: "mock-1",
+						components: [
+							{
+								extensionId: "mock-probe",
+								slot: "main.conversation",
+								label: "宿主下发的插件",
+								code: [
+									"const h = globalThis.__PROBE_REACT__.createElement;",
+									"export default function MockProbe() {",
+									'  return h("div", { "data-mock-plugin": "" }, "来自宿主的插件内容");',
+									"}",
+								].join("\n"),
+							},
+						],
+					},
+					fromPeer,
+				);
+				break;
 			case "board.list":
 				rpcOk(reqId, { boards: mockBoards }, fromPeer);
 				break;

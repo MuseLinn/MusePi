@@ -86,25 +86,37 @@ export interface DesktopCapability {
 /**
  * Derive the capability from what the platform told us.
  *
- * `deviceType` is the platform's own answer for the window's device class, and it
- * is what changes when the user switches a MatePad Edge between tablet mode and
- * computer mode. That switch is the whole answer: a desktop is a system mode, not
- * a coincidence of hardware.
+ * A desktop is a SYSTEM MODE, not a coincidence of hardware: switching a MatePad
+ * Edge between tablet mode and computer mode is the thing that decides it, and
+ * `deviceType` is the platform's own answer for the current class (`2in1` covers
+ * HarmonyOS PC and a tablet sitting in computer mode; `pc` is the older naming).
  *
- * `pointerFine` is still accepted because the page uses a fine pointer for cursor
- * affordances — but it is deliberately NOT consulted for `desktopMode`. Neither is
- * `widthVp`: a wide window is not a desktop mode, and a small free-floating window
- * in computer mode still is one.
+ * `freeformWindow` is the second, independent signal, and it exists because the
+ * `deviceType` reading above is not verifiable without a device to switch modes
+ * on. In computer mode an app runs in a resizable freeform window; in tablet mode
+ * it is full screen. So a window the platform reports as floating also means
+ * computer mode — which keeps the decision correct even if a build of HarmonyOS
+ * reports `tablet` for a tablet that has switched modes.
+ *
+ * The two signals are ORed rather than one being trusted: either is sufficient
+ * evidence of the mode, and neither can produce a desktop out of a plain phone.
+ *
+ * `pointerFine` and `hasHardwareKeyboard` are accepted but deliberately NOT
+ * consulted for `desktopMode`. They describe input, not mode, and they are
+ * reported as facts for the page's cursor affordances. `widthVp` is not consulted
+ * either: a wide window is not a desktop mode, and a small free-floating window in
+ * computer mode still is one.
  */
 export function desktopCapabilityOf(
 	deviceType: string,
 	widthVp: number,
 	pointerFine: boolean,
 	hasHardwareKeyboard: boolean,
+	freeformWindow: boolean = false,
 ): DesktopCapability {
 	// The platform's device class AFTER any mode switch. `2in1` covers HarmonyOS PC
 	// and a tablet sitting in computer mode; `pc` covers the older naming.
-	const computerMode = deviceType === '2in1' || deviceType === 'pc';
+	const computerMode = deviceType === '2in1' || deviceType === 'pc' || freeformWindow;
 	return {
 		desktopMode: computerMode,
 		// A computer-mode window is driven by a mouse or trackpad, so reporting a

@@ -295,7 +295,14 @@ struct Index {
 	 */
 	@State pointerFine: boolean = false;
 	@State hardwareKeyboardAttached: boolean = false;
-	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
+	/**
+	 * The window is currently resizable (computer mode's freeform window).
+	 *
+	 * The second signal for computer mode; `deviceType` is the first. See
+	 * `desktopCapabilityOf` for why two are read and why neither is an inference
+	 * from input hardware.
+	 */
+	@State @Watch('onFreeformChanged') freeformWindow: boolean = false;	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
 	@State materialStyle: number = 0;
 	/**
 	 * Remembered session-column width in vp. 0 means "whatever the breakpoint
@@ -1065,9 +1072,16 @@ struct Index {
 		const next = metricsOf(w, h);
 		if (next.layout === this.metrics.layout && next.width === this.metrics.width &&
 			next.height === this.metrics.height && next.railWidth === this.metrics.railWidth) {
+			// Same metrics, but the window status can still have changed (a mode
+			// switch that kept the size), and that is the second computer-mode
+			// signal — so it is re-read before returning.
+			this.refreshFreeformWindow();
 			return;
 		}
 		this.metrics = next;
+		// A window change is the moment a mode switch surfaces, so the freeform
+		// signal is re-read here rather than polled.
+		this.refreshFreeformWindow();
 		this.pushWindowForm();
 		this.pushChromeLayout();
 	}
@@ -1134,7 +1148,46 @@ struct Index {
 			this.metrics.widthVp,
 			this.pointerFine,
 			this.hardwareKeyboardAttached,
+			this.freeformWindow,
 		);
+	}
+
+	/**
+	 * The freeform signal moved: the page's form now describes a different mode,
+	 * so it is pushed again. Without this the Web side would keep the previous
+	 * `data-surface` until some other window change re-sent the form.
+	 */
+	private onFreeformChanged(): void {
+		this.pushWindowForm();
+	}
+
+	/**
+	 * Whether this window is a resizable freeform window.	 *
+	 * The second signal for computer mode, and the one that does not depend on
+	 * `deviceType` changing when the user switches modes: in computer mode the app
+	 * runs in a freeform window (`WindowStatusType.FLOATING`), in tablet mode it is
+	 * full screen.
+	 *
+	 * `getLastWindow` is asynchronous, so this starts a read and lets the state
+	 * change re-render; every unexpected answer — the handle missing, the call
+	 * rejecting, a status the build does not define — leaves `freeformWindow`
+	 * false, which lets the device-class signal decide alone. This is a second
+	 * opinion, never the only one.
+	 */
+	private refreshFreeformWindow(): void {
+		window
+			.getLastWindow(getContext(this))
+			.then((win: window.Window) => {
+				// `FLOATING` is 4 in `WindowStatusType`; comparing the number rather
+				// than the enum member keeps this compiling on API levels that predate
+				// the enum export while reading the same platform answer.
+				const FLOATING = 4;
+				const next = win.getWindowStatus() === FLOATING;
+				if (next !== this.freeformWindow) this.freeformWindow = next;
+			})
+			.catch(() => {
+				// No window handle: the device class alone decides the mode.
+			});
 	}
 
 	/** Rail → page: the page owns the session rows, so the rail only asks its
