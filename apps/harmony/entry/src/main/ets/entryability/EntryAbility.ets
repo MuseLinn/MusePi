@@ -72,19 +72,30 @@ export default class EntryAbility extends UIAbility {
 	}
 
 	/*
-	 * Continuous task.
+	 * Continuous task — requested, and cut by the platform's own consistency
+	 * check.
 	 *
-	 * The shell's only background work is the websocket to the desktop
-	 * daemon. A backgrounded process is suspended a moment later, and a
-	 * suspended process cannot read its socket — so every message that
-	 * arrives while the app is away is lost, which the user reads as "the
-	 * phone stopped receiving". `multiDeviceConnection` is the platform's
-	 * long task for exactly this business: a distributed connection
-	 * between devices.
+	 * The shell's background work is the websocket to the desktop daemon, and a
+	 * backgrounded process cannot read its socket, so messages that arrive while
+	 * the app is away are lost. `multiDeviceConnection` is the type that
+	 * describes this business (a distributed connection between devices), so the
+	 * request is made on the way out and released on the way back in.
 	 *
-	 * Requested on the way out and released on the way back in.
-	 * Requesting while in the foreground would park a notification on
-	 * screen with no work left for it to describe.
+	 * Measured on HUAWEI Pura X Max, 2026-12-08: the request succeeds and the
+	 * system then cancels it ~61 s later, because the platform verifies that the
+	 * app actually uses the Distributed Service Bus for that type and a plain
+	 * LAN websocket is not that:
+	 *
+	 *   CheckIsDisSchedScene: multi device detect fail. uid: ... not use MultiDevice
+	 *   NotifySuspendOrStopTask: check failed again, cancel continuous task
+	 *
+	 * So this call does not keep the process alive. It is kept because the
+	 * decision is the platform's, per device and per release — the same call is
+	 * correct on a device where this business does go through the bus, and
+	 * nothing here should have to change then. Do not read it as working:
+	 * delivery in the background is unproven, and the foreground return path
+	 * (`connection-health.ts`, which probes and reconnects on visibilitychange)
+	 * is what actually recovers the session today.
 	 */
 	onBackground(): void {
 		hilog.info(DOMAIN, TAG, 'onBackground');
