@@ -37,6 +37,7 @@ import {
 	isHarmonyShell,
 	isMobileShell,
 	isNativeShell,
+	SHORTCUT_EVENT,
 } from "./lib/capacitor";
 import { PeerClient } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
@@ -177,6 +178,32 @@ export function App(): ReactNode {
 		window.addEventListener(DEEP_LINK_EVENT, onLink);
 		return () => window.removeEventListener(DEEP_LINK_EVENT, onLink);
 	}, [connect]);
+
+	// Launcher shortcuts: a destination to open, not a room to join.
+	//
+	// "New session" needs a live connection before it can create anything, so on
+	// an idle app it lands on the connect screen instead of pretending to have
+	// started a session. "Scan to connect" is that screen's own entry point.
+	useEffect(() => {
+		if (!isMobileShell()) return;
+		const onShortcut = (event: Event): void => {
+			const action = (event as CustomEvent<{ action: string }>).detail?.action;
+			if (!action) return;
+			const phase = clientRef.current?.getSnapshot().phase;
+			const live = phase === "live" || phase === "workspace";
+			if (action === "new-session") {
+				// A session needs a connection first: on an idle app the honest
+				// destination is the connect screen, not a session that cannot
+				// exist yet.
+				if (live) newSession();
+				else selectTab("connect");
+			} else if (action === "scan-connect") {
+				selectTab("connect");
+			}
+		};
+		window.addEventListener(SHORTCUT_EVENT, onShortcut);
+		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+	}, [newSession, selectTab]);
 
 	// CollabSocket owns live reconnect backoff. This application-level path is
 	// only for an ended peer (or the initial empty restore), so foreground and

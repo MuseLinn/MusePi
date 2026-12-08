@@ -264,6 +264,45 @@ export async function setupAndroidBackHandler(): Promise<void> {
 export const DEEP_LINK_EVENT = "musepi:deep-link";
 
 /**
+ * A launcher shortcut was used (`musepi://shortcut?action=<action>`).
+ *
+ * Separate from DEEP_LINK_EVENT because the two carry different payloads: a
+ * deep link names a collab room to join, a shortcut names an in-app
+ * destination to open. Folding them into one event would force every listener
+ * to check the shape before it could act.
+ */
+export const SHORTCUT_EVENT = "musepi:shortcut";
+
+/**
+ * Route one ArkTS launch URI to the listener that understands it.
+ *
+ * Two shapes arrive from the shell: `musepi://connect?link=…` from a QR code or
+ * shared link, and `musepi://shortcut?action=…` from a long-press shortcut.
+ * Anything else is dropped rather than guessed at.
+ */
+function dispatchHarmonyIntent(raw: string): void {
+	let parsed: URL;
+	try {
+		parsed = new URL(raw);
+	} catch {
+		return; // malformed
+	}
+	if (parsed.protocol !== "musepi:") return;
+
+	const link = parsed.searchParams.get("link");
+	if (link) {
+		pendingDeepLink = link;
+		window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
+		return;
+	}
+
+	const action = parsed.searchParams.get("action");
+	if (action) {
+		window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+	}
+}
+
+/**
  * Result of a native session sheet gesture, delivered by the ArkTS shell:
  * `pick` (with the chosen id), `new`, `settings`, `hosts`, or `closed` when
  * the sheet was dismissed. The header owns the list, so the sheet only ever
@@ -344,29 +383,15 @@ export async function setupDeepLinkHandler(): Promise<void> {
 		try {
 			const raw = window.harmonyNative!.consumeDeepLink();
 			if (raw) {
-				const parsed = new URL(raw);
-				const link = parsed.searchParams.get("link");
-				if (parsed.protocol === "musepi:" && link) {
-					pendingDeepLink = link;
-					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
-				}
+				dispatchHarmonyIntent(raw);
 			}
 		} catch {
 			// bridge not ready — rely on WebView warm-start push
-		}
-		// Warm-start deep links are pushed from ArkTS via
+		}		// Warm-start deep links are pushed from ArkTS via
 		// controller.runJavaScript('window.__harmonyDeepLink("...")').
 		// Register the handler once.
 		(window as unknown as Record<string, unknown>).__harmonyDeepLink = (raw: string): void => {
-			try {
-				const parsed = new URL(raw);
-				const link = parsed.searchParams.get("link");
-				if (parsed.protocol === "musepi:" && link) {
-					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
-				}
-			} catch {
-				// malformed
-			}
+			dispatchHarmonyIntent(raw);
 		};
 		// Also register the keyboard callback from ArkTS.
 		(window as unknown as Record<string, unknown>).__harmonyKeyboard = (height: number): void => {

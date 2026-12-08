@@ -41,10 +41,7 @@ export default class EntryAbility extends UIAbility {
 	onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
 		hilog.info(DOMAIN, TAG, 'onCreate');
 		this.publishColorMode(this.context.config.colorMode);
-		const uri = want?.uri ?? '';
-		if (uri.startsWith('musepi://')) {
-			AppStorage.setOrCreate('pendingDeepLink', uri);
-		}
+		this.captureLaunchIntent(want);
 	}
 
 	/** System light/dark flip — page mirrors it through __harmonyColorMode. */
@@ -64,11 +61,35 @@ export default class EntryAbility extends UIAbility {
 
 	onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
 		hilog.info(DOMAIN, TAG, 'onNewWant');
+		this.captureLaunchIntent(want);
+	}
+
+	/**
+	 * Turn a launch Want into the one thing the page acts on.
+	 *
+	 * Two shapes arrive here: a `musepi://` deep link (from a QR code or a
+	 * shared link) and a launcher shortcut, which carries its destination in
+	 * `parameters.musepiShortcut`. Both are resolved to the same
+	 * `pendingDeepLink` key, so the page has a single entry point rather than
+	 * two paths that could drift.
+	 *
+	 * A shortcut with no value is left alone: a plain icon tap must not look
+	 * like an instruction.
+	 */
+	private captureLaunchIntent(want: Want): void {
 		const uri = want?.uri ?? '';
 		if (uri.startsWith('musepi://')) {
-			// Index watches this key and pushes into the live page.
 			AppStorage.setOrCreate('pendingDeepLink', uri);
+			return;
 		}
+		const params = want?.parameters as Record<string, Object> | undefined;
+		const shortcut = params?.['musepiShortcut'];
+		if (typeof shortcut !== 'string' || shortcut === '') {
+			return;
+		}
+		// The page drains this through the same channel a deep link uses.
+		AppStorage.setOrCreate('pendingDeepLink', `musepi://shortcut?action=${shortcut}`);
+		hilog.info(DOMAIN, TAG, 'shortcut launch: %{public}s', shortcut);
 	}
 
 	/*

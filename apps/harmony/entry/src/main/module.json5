@@ -72,6 +72,17 @@
 				// dataTransfer — that type is cancelled after ten minutes
 				// without a progress update and would misfile this business.
 				"backgroundModes": ["multiDeviceConnection"],
+				// Long-press shortcuts: the two things worth reaching without
+				// opening the app first. The launcher reads this metadata to find
+				// the definitions in `shortcuts_config.json`; each entry carries a
+				// `musepiShortcut` parameter that EntryAbility turns into the
+				// matching in-app destination.
+				"metadata": [
+					{
+						"name": "ohos.ability.shortcuts",
+						"resource": "$profile:shortcuts_config"
+					}
+				],
 				// Enhanced start window (API 19+): the brand icon is drawn at a
 				// system-scaled 128/192/256vp inside the brand plate and
 				// cross-fades into the first frame. `startWindowIcon` /

@@ -1,0 +1,34 @@
+{
+	"shortcuts": [
+		{
+			"shortcutId": "id_new_session",
+			"label": "$string:shortcut_new_session",
+			"icon": "$media:tab_chat",
+			"wants": [
+				{
+					"bundleName": "com.musepi.mobile",
+					"moduleName": "entry",
+					"abilityName": "EntryAbility",
+					"parameters": {
+						"musepiShortcut": "new-session"
+					}
+				}
+			]
+		},
+		{
+			"shortcutId": "id_scan_connect",
+			"label": "$string:shortcut_scan_connect",
+			"icon": "$media:connect_scan",
+			"wants": [
+				{
+					"bundleName": "com.musepi.mobile",
+					"moduleName": "entry",
+					"abilityName": "EntryAbility",
+					"parameters": {
+						"musepiShortcut": "scan-connect"
+					}
+				}
+			]
+		}
+	]
+}

@@ -61,6 +61,8 @@
 		{ "name": "settings_no_connection", "value": "未连接" },
 		{ "name": "settings_connection_live", "value": "已连接" },
 		{ "name": "settings_connection_idle", "value": "未连接" },
+		{ "name": "shortcut_new_session", "value": "新建会话" },
+		{ "name": "shortcut_scan_connect", "value": "扫码连接" },
     {
       "name": "settings_disconnect",
       "value": "断开连接"

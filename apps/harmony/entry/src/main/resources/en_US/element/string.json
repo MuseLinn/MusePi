@@ -237,6 +237,14 @@
       "value": "Not connected"
     },
     {
+      "name": "shortcut_new_session",
+      "value": "New session"
+    },
+    {
+      "name": "shortcut_scan_connect",
+      "value": "Scan to connect"
+    },
+    {
       "name": "settings_disconnect",
       "value": "Disconnect"
     },
