@@ -21,6 +21,8 @@
  * gets the dependency gate.
  */
 
+import { Service } from "@deepseek-ai/cordis";
+
 import { logger } from "@musepi/pi-utils";
 
 /** A plugin entry in cordis shape. */
@@ -120,7 +122,15 @@ export function hostOnlyRegistry(): ServiceRegistry {
  */
 export function declaredInject(entry: CordisPluginEntry | PluginEntryFactory | null): readonly string[] {
 	if (entry === null) return [];
-	const raw = (entry as { inject?: unknown }).inject;
+	// A class carries its dependencies on the CONSTRUCTOR (`static inject`), because an
+	// instance field cannot exist before construction. Reading only the instance shape made a
+	// class-shaped plugin's dependencies invisible — the gate said "nothing required", let it
+	// mount, and it failed later on first use. The comment above described this; the code did
+	// not, so every `Service` subclass silently lost its `inject`.
+	const raw =
+		(entry as { inject?: unknown }).inject ??
+		(entry as { static?: unknown } & { constructor?: { inject?: unknown } }).constructor?.inject ??
+		(entry as unknown as { constructor: { inject?: unknown } }).constructor?.inject;
 	if (!Array.isArray(raw)) return [];
 	return raw.filter((name): name is string => typeof name === "string");
 }
@@ -128,7 +138,12 @@ export function declaredInject(entry: CordisPluginEntry | PluginEntryFactory | n
 /** A plugin's declared provided services, in either entry shape. */
 export function declaredProvide(entry: CordisPluginEntry | PluginEntryFactory | null): readonly string[] {
 	if (entry === null) return [];
-	const raw = (entry as { provide?: unknown }).provide;
+	// Same shape rule as `declaredInject`: a class names its provided services on the
+	// constructor. Missing this meant a `Service` subclass published nothing — the host had no
+	// name to hand a consumer even though the service object existed.
+	const raw =
+		(entry as { provide?: unknown }).provide ??
+		(entry as unknown as { constructor: { provide?: unknown } }).constructor?.provide;
 	if (!Array.isArray(raw)) return [];
 	return raw.filter((name): name is string => typeof name === "string" && name.length > 0);
 }
@@ -232,8 +247,28 @@ export function toFactory(entry: CordisPluginEntry | PluginEntryFactory): Plugin
 	if (isBareFactory(entry)) {
 		if (!isConstructorPlugin(entry)) return entry;
 		// Wrapped so the pipeline keeps one calling convention; `new` happens here.
+		//
+		// A class plugin's constructor is a CORDIS constructor: it calls
+		// `super(ctx, 'name')`, so the first argument must be the Cordis context, not the
+		// plugin facade. Passing the facade made every `Service` subclass fail inside
+		// `super` — which surfaced as "Spread syntax requires ...iterable" because Cordis
+		// dereferenced a field the facade does not have. The facade carries the real context
+		// on `.cordis`, so that is what is handed over; a non-class entry keeps receiving the
+		// facade as before.
 		const Ctor = entry as unknown as new (ctx: unknown, config?: unknown) => unknown;
-		const constructed: PluginEntryFactory = (ctx, config) => new Ctor(ctx, config);
+		const constructed: PluginEntryFactory = async (ctx, config) => {
+			const cordis = (ctx as { cordis?: unknown } | undefined)?.cordis ?? ctx;
+			const instance = new Ctor(cordis, config);
+			// Cordis runs `[Service.init]` after construction when a plugin is mounted with
+			// `ctx.plugin()`; this host mounts through `bus.inject`, which does not. Without
+			// this call a service that starts work in `init` never starts, and its inner
+			// service stays undefined — leaving a consumer holding the mount instead of the
+			// service. Calling it here keeps both mount paths equivalent.
+			const initKey = (Service as unknown as { init: symbol }).init;
+			const initBody = (instance as Record<symbol, unknown>)[initKey];
+			if (typeof initBody === "function") await (initBody as () => Promise<void>).call(instance);
+			return instance;
+		};
 		return constructed;
 	}
 	return entry.apply.bind(entry) as PluginEntryFactory;

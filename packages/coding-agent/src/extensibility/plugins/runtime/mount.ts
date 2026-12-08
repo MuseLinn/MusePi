@@ -29,6 +29,8 @@
  * validation) living on the track that owns it, not about forking mechanisms.
  */
 
+import { Service } from "@deepseek-ai/cordis";
+
 import { runWithToolProviderOwner } from "../../../tools/tool-ownership";
 import type { EventBus } from "../../../utils/event-bus";
 import type { DynamicExtensionLoadErrorCode } from "../../extensions/dynamic-extension-error";
@@ -45,6 +47,7 @@ import { entryNeedsGraphSnapshot, loadLegacyPiModule } from "../compat/legacy-pi
 import {
 	type CordisPluginEntry,
 	declaredInject,
+	providedServices,
 	hostOnlyRegistry,
 	isCordisPluginEntry,
 	type PluginEntryFactory,
@@ -306,6 +309,28 @@ export function pluginEntryAcceptsConfig(entry: unknown): boolean {
  * registered a single tool. That is the difference between "this plugin is not
  * installed" and "this plugin is installed but half of it is missing".
  */
+/** Whether a plugin's return value is a Cordis service instance rather than a publish map. */
+function isServiceInstance(value: object): boolean {
+	return value instanceof Service;
+}
+
+/**
+ * What a `Service` plugin actually hands to consumers.
+ *
+ * A class may register itself (`super(ctx, name)`) and still delegate the behaviour to an
+ * object it owns — `musepi-hmr` does exactly that, because the watcher's lifetime is its own
+ * and the plugin is only the mount. When the instance exposes a `service` property, that is
+ * what a consumer wants; otherwise the instance is the service.
+ *
+ * Without this a consumer received the mount instead of the service and called methods the
+ * mount does not have (`service.requestRestart is not a function`), which is a regression the
+ * plugin-loading tests caught.
+ */
+function publishedServiceFor(instance: object): object {
+	const inner = (instance as { service?: unknown }).service;
+	return inner !== undefined && inner !== null && typeof inner === "object" ? inner : instance;
+}
+
 export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 	let module: unknown;
 	try {
@@ -421,9 +446,18 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 		// Only a plain object is a publish. A string/number/array returned by a
 		// cordis entry is not one, and treating it as such would hand a consumer
 		// nonsense under a name it trusts.
+		//
+		// A CORDIS CLASS plugin is the exception, and the important one: a `Service`
+		// subclass registers itself in `super(ctx, name)`, so its instance IS the service for
+		// every name it `provide`s. Reading its own fields as published names gave consumers
+		// `{ ctx, name }` instead of the service — the plugin mounted, nothing was handed over,
+		// and a consumer's `inject` saw a name that resolved to the wrong object.
+		const provides = providedServices(entry);
 		const published =
 			typeof returned === "object" && returned !== null && !Array.isArray(returned)
-				? (returned as Record<string, unknown>)
+				? isServiceInstance(returned)
+					? Object.fromEntries(provides.map(name => [name, publishedServiceFor(returned)]))
+					: (returned as Record<string, unknown>)
 				: undefined;
 		// Host-level preset registry: a mode is listable without a live session
 		// once any mount has declared it (presets register at host level).

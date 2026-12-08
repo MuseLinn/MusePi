@@ -57,6 +57,15 @@ function list(value: unknown): string[] {
 export class HmrPlugin extends Service {
 	static inject = [] as const;
 
+	/**
+	 * The name this service publishes under.
+	 *
+	 * On the CONSTRUCTOR, which is where a class carries it: `super(ctx, "hmr")` registers the
+	 * instance in Cordis, and this is what the host reads to know the name exists before
+	 * mounting anything that declares `inject: ["hmr"]`.
+	 */
+	static provide = ["hmr"] as const;
+
 	/** The schema the loader validates `musepi.config` against. */
 	static Config = Config;
 
