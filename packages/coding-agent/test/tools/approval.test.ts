@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
 import type { AgentTool, ToolApproval } from "@musepi/pi-agent-core";
+import { getLocale, setLocale } from "../../src/i18n/index.ts";
 import { LSP_READONLY_ACTIONS } from "@musepi/pi-coding-agent/lsp";
 import {
 	type ApprovalMode,
@@ -10,6 +11,16 @@ import {
 } from "@musepi/pi-coding-agent/tools/approval";
 import { BashTool } from "@musepi/pi-coding-agent/tools/bash";
 import { DEBUG_READONLY_ACTIONS } from "@musepi/pi-coding-agent/tools/debug";
+
+// `formatApprovalPrompt` runs its labels through `t()`, which falls back to the
+// system locale. These assertions pin English text, so without this they pass
+// on an en-US machine and fail on a zh-CN one — a test that depends on the
+// developer's OS rather than on the code.
+const priorLocale = getLocale();
+setLocale("en-US");
+afterAll(() => {
+	setLocale(priorLocale);
+});
 
 type ApprovalTool = Pick<AgentTool, "name" | "approval" | "formatApprovalDetails">;
 

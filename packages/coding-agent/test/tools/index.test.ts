@@ -4,13 +4,20 @@ import { createTools, HIDDEN_TOOLS, type ToolSession } from "@musepi/pi-coding-a
 
 Bun.env.PI_PYTHON_SKIP_CHECK = "1";
 
+/**
+ * Auto-learn is on by default and force-includes `manage_skill`/`learn` into an
+ * explicit `requestedTools` list, so leaving it at the product default makes
+ * every explicit-list assertion here carry two unrelated tools. The helper
+ * disables it to keep these tests about slate filtering; the force-inclusion
+ * contract has its own test below.
+ */
 function createTestSession(overrides: Partial<ToolSession> = {}): ToolSession {
 	return {
 		cwd: "/tmp/test",
 		hasUI: false,
 		getSessionFile: () => null,
 		getSessionSpawns: () => "*",
-		settings: Settings.isolated(),
+		settings: createSettingsWithOverrides({ "autolearn.enabled": false }),
 		...overrides,
 	};
 }
@@ -221,7 +228,7 @@ describe("createTools", () => {
 	it("excludes ask tool when ask.enabled is false", async () => {
 		const session = createTestSession({
 			hasUI: true,
-			settings: createSettingsWithOverrides({ "ask.enabled": false }),
+			settings: createSettingsWithOverrides({ "ask.enabled": false, "autolearn.enabled": false }),
 		});
 		const tools = await createTools(session);
 		expect(tools.map(t => t.name)).not.toContain("ask");
@@ -229,7 +236,7 @@ describe("createTools", () => {
 		const requested = await createTools(
 			createTestSession({
 				hasUI: true,
-				settings: createSettingsWithOverrides({ "ask.enabled": false }),
+				settings: createSettingsWithOverrides({ "ask.enabled": false, "autolearn.enabled": false }),
 			}),
 			["ask", "read"],
 		);
@@ -248,6 +255,7 @@ describe("createTools", () => {
 	it("filters disabled builtin tools by settings", async () => {
 		const session = createTestSession({
 			settings: createSettingsWithOverrides({
+				"autolearn.enabled": false,
 				"glob.enabled": false,
 				"grep.enabled": false,
 				"astGrep.enabled": false,
@@ -279,6 +287,7 @@ describe("createTools", () => {
 	it("auto-includes goal when goal mode is active", async () => {
 		const session = createTestSession({
 			settings: createSettingsWithOverrides({
+				"autolearn.enabled": false,
 				"goal.enabled": true,
 			}),
 			getGoalModeState: () => createActiveGoalState(),
@@ -310,6 +319,45 @@ describe("createTools", () => {
 
 		expect(session.isToolActive?.("bash")).toBe(true);
 		expect(session.isToolActive?.("read")).toBe(false);
+	});
+
+	it("force-includes the auto-learn tools a restricted top-level list would hide", async () => {
+		// The auto-learn controller nudges the model toward `manage_skill`/`learn`
+		// at top level; if the explicit whitelist dropped them the nudge would
+		// point at tools the model does not have.
+		const session = createTestSession({
+			settings: createSettingsWithOverrides({ "autolearn.enabled": true, "memory.backend": "musemem" }),
+		});
+
+		const names = (await createTools(session, ["read"])).map(tool => tool.name);
+
+		expect(names).toContain("read");
+		expect(names).toContain("manage_skill");
+		expect(names).toContain("learn");
+	});
+
+	it("keeps a subagent's explicit list free of the auto-learn tools", async () => {
+		// Gated to taskDepth 0: the controller only runs at top level, so widening
+		// a child's whitelist with write-capable tools would be a silent grant.
+		const session = createTestSession({
+			taskDepth: 1,
+			settings: createSettingsWithOverrides({ "autolearn.enabled": true, "memory.backend": "musemem" }),
+		});
+
+		const names = (await createTools(session, ["read"])).map(tool => tool.name);
+
+		expect(names).toEqual(["read"]);
+	});
+
+	it("omits `learn` when the memory backend keeps no lesson store", async () => {
+		const session = createTestSession({
+			settings: createSettingsWithOverrides({ "autolearn.enabled": true, "memory.backend": "off" }),
+		});
+
+		const names = (await createTools(session, ["read"])).map(tool => tool.name);
+
+		expect(names).toContain("manage_skill");
+		expect(names).not.toContain("learn");
 	});
 
 	it("allows checkpoint/rewind in subagent when explicitly requested and enabled", async () => {

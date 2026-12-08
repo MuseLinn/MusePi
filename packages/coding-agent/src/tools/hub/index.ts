@@ -5,9 +5,14 @@
  *
  * Op families:
  * - messaging: `send` (with `to`), `inbox`, `list`, `wait` (with `from`);
- * - jobs: `wait` (bare or with `ids`), `cancel`, `jobs`;
  * - processes: `start`, `ps`, `logs`, `stop`, `restart`, `describe`, plus
  *   `send`/`wait` when they carry a process `name`.
+ *
+ * Background-job control used to live here as `jobs`/`cancel`. It is now the
+ * standalone `job_list` / `job_kill` / `job_output` tools, named the way dsh
+ * names them: the `op` switch hid three unrelated domains behind one word, and
+ * `task.md` had to teach the model to call `hub jobs` to collect a subagent.
+ * `wait` stays because it still races a job against a peer message.
  *
  * The unified `wait` blocks until the FIRST of: a matching peer message, a
  * watched job settling, the wait window elapsing, or a steering interrupt.
@@ -34,8 +39,6 @@ import type { Theme } from "../../render/theme/theme";
 import type { ToolSession } from "..";
 import {
 	buildJobResult,
-	executeCancel,
-	executeJobsSnapshot,
 	jobsRenderCall,
 	jobsRenderResult,
 	noMatchingJobsResult,
@@ -63,7 +66,7 @@ import {
 	messagingRenderResult,
 	normalizeIrcTimeoutMs,
 } from "./messaging";
-import { type HubDetails, type HubRenderArgs, hubErrorResult } from "./types";
+import { type CoordinationDetails, type HubDetails, type HubRenderArgs, hubErrorResult } from "./types";
 
 export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
@@ -72,7 +75,7 @@ export * from "./types";
 
 const hubSchema = type({
 	op: type(
-		"'send' | 'wait' | 'inbox' | 'list' | 'jobs' | 'cancel' | 'start' | 'ps' | 'logs' | 'stop' | 'restart' | 'describe'",
+		"'send' | 'wait' | 'inbox' | 'list' | 'start' | 'ps' | 'logs' | 'stop' | 'restart' | 'describe'",
 	).describe("hub operation"),
 	"to?": type("string").describe('send: recipient agent id or "all"'),
 	"message?": type("string").describe("send: message body"),
@@ -125,7 +128,7 @@ interface MessagingDeps {
 
 const PROGRESS_INTERVAL_MS = 500;
 
-/** Mutating process ops require exec approval; messaging, jobs, and inspection are read-only. */
+/** Mutating process ops require exec approval; messaging and inspection are read-only. */
 function hubApproval(params: unknown): ToolApprovalDecision {
 	if (typeof params !== "object" || params === null || !("op" in params)) return "exec";
 	const op = params.op;
@@ -133,8 +136,6 @@ function hubApproval(params: unknown): ToolApprovalDecision {
 		case "wait":
 		case "inbox":
 		case "list":
-		case "jobs":
-		case "cancel":
 		case "ps":
 		case "logs":
 		case "describe":
@@ -194,14 +195,6 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 		{
 			caption: "Block until a specific peer answers",
 			call: { op: "wait", from: "AuthLoader", timeoutMs: 60000 },
-		},
-		{
-			caption: "Kill a hung background job",
-			call: { op: "cancel", ids: ["bash_a1b2c3"] },
-		},
-		{
-			caption: "Snapshot every background job without waiting",
-			call: { op: "jobs" },
 		},
 		{
 			caption: "Start a dev server and wait for its log banner and port",
@@ -277,19 +270,6 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 			case "wait":
 				if (params.name?.trim()) return this.#launch(params, "wait", signal);
 				return this.#executeWait(params, signal, onUpdate);
-			case "cancel": {
-				const manager = this.session.asyncJobManager;
-				if (!manager) return this.#asyncDisabled("cancel");
-				if (!params.ids?.length) {
-					return hubErrorResult('`ids` is required for op="cancel".', { op: "cancel", jobs: [] });
-				}
-				return await executeCancel(this.session, manager, this.#ownerId(), params.ids);
-			}
-			case "jobs": {
-				const manager = this.session.asyncJobManager;
-				if (!manager) return this.#asyncDisabled("jobs");
-				return executeJobsSnapshot(this.session, manager, this.#ownerId());
-			}
 			case "start":
 			case "ps":
 			case "logs":
@@ -297,21 +277,24 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 			case "restart":
 			case "describe":
 				return this.#launch(params, params.op === "ps" ? "list" : params.op, signal);
-			default:
-				return hubErrorResult("Unknown hub op.", { op: params.op });
+			default: {
+				// The schema no longer accepts `jobs`/`cancel`; a model that learned
+				// them from an old transcript gets pointed at the tools that replaced
+				// them instead of a bare "unknown op".
+				const raw = (params as { op?: string }).op;
+				if (raw === "jobs" || raw === "cancel") {
+					return hubErrorResult(
+						`op="${raw}" moved out of hub: use the \`job_list\` tool for a snapshot and \`job_kill\` to stop jobs.`,
+					);
+				}
+				return hubErrorResult("Unknown hub op.");
+			}
 		}
 	}
 
 	/** Job visibility scope: everything the calling agent owns (tests/SDK without an agent id see all). */
 	#ownerId(): string | undefined {
 		return this.session.getAgentId?.() ?? undefined;
-	}
-
-	#asyncDisabled(op: "cancel" | "jobs"): AgentToolResult<HubDetails> {
-		return {
-			content: [{ type: "text", text: "Async execution is disabled; no background jobs are available." }],
-			details: { op, jobs: [] },
-		};
 	}
 
 	/** Route a process-supervision op to the launch broker, honoring `launch.enabled`. */
@@ -321,7 +304,8 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 		signal?: AbortSignal,
 	): Promise<AgentToolResult<HubDetails>> {
 		if (!this.session.settings.get("launch.enabled")) {
-			return hubErrorResult("Process supervision is disabled (launch.enabled=false).", { op: params.op });
+			// Launch-shaped details: the frame the caller expects for a process op.
+			return hubErrorResult("Process supervision is disabled (launch.enabled=false).", { op });
 		}
 		const { op: _hubOp, ...rest } = params;
 		return executeLaunch(this.session, { ...rest, op }, signal);
@@ -511,6 +495,9 @@ function isLaunchStyleArgs(args: HubRenderArgs | undefined): boolean {
 /** Job-style call: job ops, or a `wait` that does not target a peer or process. */
 function isJobStyleArgs(args: HubRenderArgs | undefined): boolean {
 	switch (args?.op) {
+		// `jobs`/`cancel` are no longer hub ops — they belong to `job_list`/`job_kill`.
+		// Kept here only so transcripts recorded before the split still render
+		// through the job frame instead of falling back to the messaging one.
 		case "jobs":
 		case "cancel":
 			return true;
@@ -585,3 +572,46 @@ export const hubToolRenderer = {
 		return messagingRenderResult({ ...result, details: coordination }, options, uiTheme, args);
 	},
 };
+
+/**
+ * Renderers for the split-out `job_list` / `job_kill` tools.
+ *
+ * The job frame dispatches on `hub`'s `op`, and a TUI renderer is only handed
+ * the call args — never the tool name — so the two tools cannot share one
+ * renderer object: each closes over the op its own frame expects.
+ * `job_output` is not here yet; its wait still lives inside `HubTool`.
+ *
+ * Untyped return, like `hubToolRenderer`: the registry casts, and annotating
+ * here would force `unknown` params that the frame helpers cannot take.
+ */
+function jobsToolRendererFor(op: "jobs" | "cancel") {
+	return {
+		inline: true,
+		mergeCallAndResult: true,
+		// Job frames are static until the result lands; nothing animates in flight.
+		animatedPendingPreview: (): boolean => false,
+
+		renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+			return jobsRenderCall({ ...args, op }, options, uiTheme);
+		},
+
+		renderResult(
+			result: { content: Array<{ type: string; text?: string }>; details?: HubDetails; isError?: boolean },
+			options: RenderResultOptions,
+			uiTheme: Theme,
+			args?: HubRenderArgs,
+		): Component {
+			// Results already carry the tag the frame dispatches on; the args op is
+			// only the fallback for framework-generated errors with no details.
+			return jobsRenderResult(
+				result as { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
+				options,
+				uiTheme,
+				{ ...args, op },
+			);
+		},
+	};
+}
+
+export const jobListToolRenderer = jobsToolRendererFor("jobs");
+export const jobKillToolRenderer = jobsToolRendererFor("cancel");

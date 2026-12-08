@@ -203,6 +203,13 @@ export function mapToolKind(toolName: string, args?: unknown): ToolKind {
 			return "fetch";
 		case "todo":
 			return "think";
+		// Job control reads job state (`job_list`, `job_output`) or stops a
+		// process (`job_kill`) — same split the `hub` op switch used to carry.
+		case "job_list":
+		case "job_output":
+			return "read";
+		case "job_kill":
+			return "execute";
 		default:
 			return "other";
 	}

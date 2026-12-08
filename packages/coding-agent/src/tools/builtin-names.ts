@@ -19,6 +19,8 @@ export const BUILTIN_TOOL_NAMES = [
 	"security_scan",
 	"task",
 	"hub",
+	"job_list",
+	"job_kill",
 	"todo",
 	"knowledge",
 	"notify_user",

@@ -26,7 +26,14 @@ import type { Theme } from "../../render/theme/theme";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
 import { Ellipsis, Hasher, type RenderCache, renderStatusLine, renderTreeList, truncateToWidth } from "../../tui";
 import type { ToolSession } from "..";
-import type { AgentActivitySnapshot, CancelOutcome, CoordinationDetails, HubRenderArgs, JobSnapshot } from "./types";
+import type {
+	AgentActivitySnapshot,
+	CancelOutcome,
+	CoordinationDetails,
+	CoordinationOp,
+	HubRenderArgs,
+	JobSnapshot,
+} from "./types";
 
 const WAIT_DURATION_MS: Record<string, number> = {
 	"5s": 5_000,
@@ -196,7 +203,7 @@ export function snapshotJobs(session: ToolSession, jobs: TrackedJobLike[]): JobS
 export function buildJobResult(
 	session: ToolSession,
 	manager: AsyncJobManager,
-	op: "wait" | "cancel" | "jobs",
+	op: Extract<CoordinationOp, "wait" | "cancel" | "jobs">,
 	jobs: TrackedJobLike[],
 	cancelOutcomes: CancelOutcome[],
 	agents: AgentActivitySnapshot[] = [],

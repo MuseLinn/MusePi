@@ -20,6 +20,7 @@ import { openArchive, readArchiveEntries } from "@musepi/pi-utils/ar";
 import { GlobTool } from "../src/tools/glob";
 import { DEFAULT_FILE_LIMIT, GrepTool, MULTI_FILE_PER_FILE_MATCHES } from "../src/tools/grep";
 import { HubTool } from "../src/tools/hub";
+import { JobListTool } from "../src/tools/hub/job-tools";
 
 // Helper to extract text from content blocks
 function getTextOutput(result: any): string {
@@ -2416,7 +2417,7 @@ function b() {
 			expect(polled.useless).toBe(true);
 
 			// A list snapshot showing only running jobs is equally uneventful.
-			const listed = await jobTool.execute("test-call-useless-list", { op: "jobs" });
+			const listed = await new JobListTool(session).execute();
 			expect(listed.useless).toBe(true);
 
 			// Once the job settles, the result is informative — flag absent.

@@ -29,6 +29,7 @@ import { GithubTool } from "./gh";
 import { GlobTool } from "./glob";
 import { GrepTool } from "./grep";
 import { HubTool, isIrcEnabled } from "./hub";
+import { JobKillTool, JobListTool } from "./hub/job-tools";
 import { InspectImageTool } from "./inspect-image";
 import { KnowledgeTool } from "./knowledge";
 import { LearnTool } from "./learn";
@@ -128,6 +129,8 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	rewind: RewindTool.createIf,
 	task: s => TaskTool.create(s),
 	hub: s => new HubTool(s),
+	job_list: s => new JobListTool(s),
+	job_kill: s => new JobKillTool(s),
 	todo: s => new TodoTool(s),
 	knowledge: s => new KnowledgeTool(s),
 	present: s => new PresentTool(s),

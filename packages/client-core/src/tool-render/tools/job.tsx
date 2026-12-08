@@ -2,6 +2,11 @@
  * `job` — async job control: poll running background jobs, cancel them, or
  * list everything in flight. Aliases: `await`, `poll`, `cancel_job`.
  *
+ * Also renders the split-out `job_list` / `job_kill` tools, which take plain
+ * arguments (`job_list` none, `job_kill` an `ids` array) instead of the old
+ * `hub` op + shared field bag. {@link normalizeJobArgs} maps both shapes onto
+ * the same `list`/`cancel`/`poll` props so one renderer covers them.
+ *
  * The TUI renders `details.jobs` as a status tree (running first, then failed,
  * then cancelled/completed) with type badge, label, duration, and a one-line
  * result preview; we mirror that as rows plus the raw snapshot text.
@@ -60,6 +65,20 @@ function cancelIds(args: Record<string, unknown>): string[] {
 /** "poll a1b2" / "poll a1b2, c3d4" when few ids, "poll 5" otherwise. */
 function groupLabel(verb: string, ids: string[]): string {
 	return ids.length <= 2 ? `${verb} ${ids.join(", ")}` : `${verb} ${ids.length}`;
+}
+
+/**
+ * Map a tool call onto the arg shape this renderer reads.
+ *
+ * `job_list` and `job_kill` are their own tools now, so they carry neither a
+ * `list` flag nor a `cancel` array: without this they would render as an
+ * empty "all running jobs" header with the real result only in the body.
+ * `hub` calls recorded before the split keep their `op`, so both shapes work.
+ */
+function normalizeJobArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {
+	if (name === "job_list") return { ...args, list: true };
+	if (name === "job_kill") return { ...args, cancel: idList(args.ids) };
+	return args;
 }
 
 function jobOf(value: unknown): JobSnapshotLike | null {
@@ -155,11 +174,12 @@ function JobRow({ job }: { job: JobSnapshotLike }): ReactNode {
 	);
 }
 
-function Summary({ args }: ToolRenderProps): ReactNode {
-	const poll = pollIds(args);
-	const cancel = cancelIds(args);
+function Summary({ name, args }: ToolRenderProps): ReactNode {
+	const shaped = normalizeJobArgs(name, args);
+	const poll = pollIds(shaped);
+	const cancel = cancelIds(shaped);
 	const items: ReactNode[] = [];
-	if (args.list === true) {
+	if (shaped.list === true) {
 		items.push(
 			<Badge key="list" tone="accent">
 				list
@@ -184,9 +204,10 @@ function Summary({ args }: ToolRenderProps): ReactNode {
 	return <Badges items={items} />;
 }
 
-function Body({ args, result }: ToolRenderProps): ReactNode {
-	const poll = pollIds(args);
-	const cancel = cancelIds(args);
+function Body({ name, args, result }: ToolRenderProps): ReactNode {
+	const shaped = normalizeJobArgs(name, args);
+	const poll = pollIds(shaped);
+	const cancel = cancelIds(shaped);
 	const details = detailsRecord(result);
 	const jobs = jobsOf(details);
 	const badOutcomes = cancelOutcomesOf(details).filter(o => o.status !== "cancelled" && o.status !== "");
@@ -210,9 +231,9 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 
 	return (
 		<>
-			{(args.list === true || poll.length > 0 || cancel.length > 0) && (
+			{(shaped.list === true || poll.length > 0 || cancel.length > 0) && (
 				<div className="tv-list">
-					{args.list === true && <Row k="list">{t("tools.allJobs")}</Row>}
+					{shaped.list === true && <Row k="list">{t("tools.allJobs")}</Row>}
 					{poll.length > 0 && <Row k="poll">{poll.join(", ")}</Row>}
 					{cancel.length > 0 && <Row k="cancel">{cancel.join(", ")}</Row>}
 				</div>

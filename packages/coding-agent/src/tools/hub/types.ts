@@ -9,17 +9,16 @@ import type { IrcDeliveryReceipt, IrcMessage } from "../../irc/bus";
 import type { LaunchParams, LaunchToolDetails } from "./launch";
 
 /**
- * Hub operations: messaging (`send`/`wait`/`inbox`/`list`), jobs
- * (`wait`/`cancel`/`jobs`), and process supervision (`start`/`ps`/`logs`/
- * `stop`/`restart`/`describe`, plus `send`/`wait` when they carry `name`).
+ * Hub operations: messaging (`send`/`wait`/`inbox`/`list`) and process
+ * supervision (`start`/`ps`/`logs`/`stop`/`restart`/`describe`, plus
+ * `send`/`wait` when they carry `name`). Background jobs moved to the
+ * standalone `job_list` / `job_kill` / `job_output` tools.
  */
 export type HubOp =
 	| "send"
 	| "wait"
 	| "inbox"
 	| "list"
-	| "jobs"
-	| "cancel"
 	| "start"
 	| "ps"
 	| "logs"
@@ -39,7 +38,7 @@ export interface HubPeerInfo {
 	activity?: string;
 }
 
-/** Background-job row surfaced by `wait`/`cancel`/`jobs` results. */
+/** Background-job row surfaced by `job_list`/`job_kill`/`job_output` results. */
 export interface JobSnapshot {
 	id: string;
 	type: "bash" | "task" | "agnes-video";
@@ -78,9 +77,20 @@ export interface AgentActivitySnapshot {
 	live: boolean;
 }
 
+/**
+ * Result tag on coordination details — a render-layer label, not a tool `op`.
+ *
+ * It keeps `jobs` and `cancel` because those two snapshots still exist as
+ * results: they now arrive from the standalone `job_list` and `job_kill` tools,
+ * which take no `op` argument at all. Typing this as `HubOp` tied the renderer
+ * to the tool's argument surface, so dropping an op from the tool broke the
+ * renderer for a result that never changed.
+ */
+export type CoordinationOp = "send" | "wait" | "inbox" | "list" | "jobs" | "cancel";
+
 /** Result details for messaging and job ops; fields are disjoint per op. */
 export interface CoordinationDetails {
-	op: HubOp;
+	op: CoordinationOp;
 	from?: string;
 	to?: string;
 	receipts?: IrcDeliveryReceipt[];
@@ -110,10 +120,17 @@ export type HubRenderArgs = {
 	ids?: string[];
 } & Partial<Omit<LaunchParams, "op">>;
 
-export function hubErrorResult(text: string, details: CoordinationDetails): AgentToolResult<HubDetails> {
+/**
+ * An error result carrying whatever details the failing op produces, so callers
+ * keep their own detail type. Generic because `HubDetails` is a union: a
+ * coordination error must not widen to a launch result, and vice versa. Omit
+ * `details` when the failure has no op-shaped state; the renderer then falls
+ * back to the call arguments to pick a frame.
+ */
+export function hubErrorResult<T extends HubDetails>(text: string, details?: T): AgentToolResult<T> {
 	return {
 		content: [{ type: "text", text }],
-		details,
+		...(details ? { details } : {}),
 		isError: true,
 	};
 }
