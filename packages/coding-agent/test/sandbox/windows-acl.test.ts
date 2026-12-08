@@ -1,0 +1,132 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AclSandbox, tempWriteSid, workspaceWriteSid } from "../../src/sandbox/windows-acl";
+
+/**
+ * The Windows backend, on the platform it exists for.
+ *
+ * This is the rung that decides whether the port is real. It drives Win32 through koffi
+ * to build a restricted token and spawn a child under it, so it either confines or fails —
+ * there is no "looks fine" middle ground.
+ *
+ * The decisive case is the last one: a confined child tries to write OUTSIDE its allowed
+ * directory and must be refused by the OS. Everything else here pins the construction
+ * rules, which are the things that would let a policy silently mean something else.
+ *
+ * Skipped off win32 rather than mocked: a mocked restricted token would prove nothing
+ * about whether this host can produce a real one.
+ */
+const onWindows = process.platform === "win32";
+
+describe.skipIf(!onWindows)("AclSandbox on Windows", () => {
+	test("read-only rejects write SIDs rather than silently ignoring them", () => {
+		const workspace = mkdtempSync(join(tmpdir(), "acl-ro-"));
+		try {
+			expect(
+				() =>
+					new AclSandbox({
+						mode: "read-only",
+						writableDirs: [workspace],
+						writeSid: workspaceWriteSid(workspace),
+					}),
+			).toThrow(/read-only does not accept write SIDs/);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
+	test("workspace-write demands a write SID", () => {
+		const workspace = mkdtempSync(join(tmpdir(), "acl-ww-"));
+		try {
+			expect(
+				() =>
+					new AclSandbox({
+						mode: "workspace-write",
+						writableDirs: [workspace],
+						tempDir: null,
+					}),
+			).toThrow(/requires a write SID/);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
+	test("a writable dir that does not exist is refused", () => {
+		expect(
+			() =>
+				new AclSandbox({
+					mode: "read-only",
+					writableDirs: ["C:/definitely-not-here-" + Date.now()],
+				}),
+		).toThrow(/does not exist or is not a directory/);
+	});
+
+	test("the workspace SID is stable for a path and differs between paths", () => {
+		// The SID is the workspace's identity: two sessions in one workspace must share the
+		// same ACE, and two workspaces must not.
+		const a = mkdtempSync(join(tmpdir(), "acl-sid-a-"));
+		const b = mkdtempSync(join(tmpdir(), "acl-sid-b-"));
+		try {
+			expect(workspaceWriteSid(a)).toBe(workspaceWriteSid(a));
+			expect(workspaceWriteSid(a)).not.toBe(workspaceWriteSid(b));
+		} finally {
+			rmSync(a, { recursive: true, force: true });
+			rmSync(b, { recursive: true, force: true });
+		}
+	});
+
+	test("the temp write SID differs per directory", () => {
+		// A temp capability belongs to one directory: sharing it between sessions would let
+		// one session write into another's private temp space.
+		const a = mkdtempSync(join(tmpdir(), "acl-temp-a-"));
+		const b = mkdtempSync(join(tmpdir(), "acl-temp-b-"));
+		try {
+			expect(tempWriteSid(a)).not.toBe(tempWriteSid(b));
+			expect(tempWriteSid(a)).toBe(tempWriteSid(a));
+		} finally {
+			rmSync(a, { recursive: true, force: true });
+			rmSync(b, { recursive: true, force: true });
+		}
+	});
+
+	test("init() builds a real restricted token through koffi", async () => {
+		// The port hinges on this: koffi must reach CreateRestrictedToken and produce a
+		// handle. A failure here means the backend cannot confine at all.
+		const sandbox = new AclSandbox({ mode: "read-only", writableDirs: [] });
+		try {
+			await sandbox.init();
+		} finally {
+			sandbox.dispose();
+		}
+	});
+
+	test("a confined child cannot write outside its allowed directory", async () => {
+		// The end-to-end claim: the OS refuses the write. If this passes, the sandbox is
+		// real; if it throws somewhere earlier, the backend is not usable here.
+		const workspace = mkdtempSync(join(tmpdir(), "acl-ws-"));
+		const outside = join(tmpdir(), `acl-outside-${Date.now()}.txt`);
+		const sandbox = new AclSandbox({
+			mode: "workspace-write",
+			writableDirs: [workspace],
+			writeSid: workspaceWriteSid(workspace),
+			tempDir: null,
+		});
+		try {
+			await sandbox.init();
+			const child = sandbox.spawn({
+				command: "cmd.exe",
+				args: ["/c", `echo probe> "${outside}"`],
+			});
+			// The write must NOT land. Either the child refuses or the file stays absent.
+			const result = await child.wait();
+			expect(result.exitCode).not.toBe(0);
+			expect(existsSync(outside)).toBe(false);
+		} finally {
+			sandbox.dispose();
+			rmSync(workspace, { recursive: true, force: true });
+			rmSync(outside, { force: true });
+		}
+	}, 30_000);
+});
