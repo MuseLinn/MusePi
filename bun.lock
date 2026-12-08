@@ -774,6 +774,16 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/runtime/sandbox": {
+      "name": "musepi-sandbox",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:",
+        "@musepi/pi-coding-agent": "workspace:*",
+        "@musepi/sandbox": "workspace:*",
+        "@musepi/sandbox-local": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/runtime/shell-seats": {
       "name": "musepi-shell-seats",
       "version": "0.8.0",
@@ -1073,6 +1083,13 @@
       "dependencies": {
         "@musepi/sandbox": "workspace:*",
         "@musepi/win32-process": "workspace:*",
+      },
+    },
+    "packages/scope": {
+      "name": "@musepi/scope",
+      "version": "0.8.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:",
       },
     },
     "packages/sdk": {
@@ -1965,6 +1982,8 @@
     "@musepi/sandbox-policy": ["@musepi/sandbox-policy@workspace:packages/sandbox-policy"],
 
     "@musepi/sandbox-windows-acl": ["@musepi/sandbox-windows-acl@workspace:packages/sandbox-windows-acl"],
+
+    "@musepi/scope": ["@musepi/scope@workspace:packages/scope"],
 
     "@musepi/sdk": ["@musepi/sdk@workspace:packages/sdk"],
 
@@ -3709,6 +3728,8 @@
     "musepi-product-skills": ["musepi-product-skills@workspace:packages/coding-agent/src/plugins/prompt/product-skills"],
 
     "musepi-prompt-suggestion": ["musepi-prompt-suggestion@workspace:packages/coding-agent/src/plugins/interaction/prompt-suggestion"],
+
+    "musepi-sandbox": ["musepi-sandbox@workspace:packages/coding-agent/src/plugins/runtime/sandbox"],
 
     "musepi-shell-seats": ["musepi-shell-seats@workspace:packages/coding-agent/src/plugins/runtime/shell-seats"],
 
