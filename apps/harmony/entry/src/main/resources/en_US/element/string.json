@@ -401,6 +401,22 @@
       "value": "No banners — keep them in the notification center"
     },
     {
+      "name": "notify_test",
+      "value": "Send a test notification"
+    },
+    {
+      "name": "notify_test_sub",
+      "value": "Check that permission and alert style work"
+    },
+    {
+      "name": "notify_test_title",
+      "value": "MusePi notification test"
+    },
+    {
+      "name": "notify_test_body",
+      "value": "If you can see this, background alerts are set up correctly."
+    },
+    {
       "name": "notify_state_on",
       "value": "On"
     },

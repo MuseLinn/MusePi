@@ -148,6 +148,15 @@ declare global {
 			 * callers never need to probe for support.
 			 */
 			setLiveView?: (active: boolean, title: string, detail: string) => void;
+			/**
+			 * System notification. The session socket does not survive the app
+			 * going to the background (the platform cuts TCP without a working
+			 * long task), so anything the user must learn while away — a turn
+			 * that finished, a prompt that is waiting — goes through here.
+			 * Silently does nothing when the user has not allowed
+			 * notifications, so callers never need to probe.
+			 */
+			notify?: (title: string, text: string) => void;
 		};
 	}
 }

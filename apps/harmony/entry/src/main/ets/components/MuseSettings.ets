@@ -238,6 +238,9 @@ export struct MuseSettings {
 	 *  page owns the socket, so this closes settings and lets the shell tell
 	 *  it to leave — the native side cannot unsubscribe on its own. */
 	onLeaveSession: () => void = () => {};
+	/** Publish a sample notification, so the switches above can be checked
+	 *  against the real system rather than trusted. */
+	onTestNotify: () => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
 	@Prop sessionCount: number;
 	/** Which page of the stack is showing: `hub` or one of the sub-pages.
@@ -1176,7 +1179,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1191,6 +1194,22 @@ export struct MuseSettings {
 		const fallback = 320;
 		const w = this.paneW > 0 ? this.paneW : fallback;
 		return Math.round(Math.min(Math.max(w, 220), 400));
+	}
+
+	/**
+	 * Bottom padding for a scrolling page's own content.
+	 *
+	 * The root applies `bottomReserve` as container padding, but a `Scroll` child
+	 * still scrolls its content to the padded edge — so the last row slid under
+	 * the floating pill while every other surface in the app cleared it. The
+	 * reserve therefore has to be INSIDE the scroll content, added to the page's
+	 * own breathing room.
+	 *
+	 * `base` is the page's own bottom spacing; the result is that plus whatever
+	 * the shell says the pill occupies.
+	 */
+	private scrollBottom(base: number): number {
+		return base + Math.max(this.bottomReserve, 0);
 	}
 
 	/** Drag the list/detail boundary; committed once on release. */
@@ -1231,7 +1250,7 @@ export struct MuseSettings {
 					this.formatBytes(this.cacheBytes), 'storage', true)
 			}
 			.width('100%')
-			.padding({ left: 8, right: 8, top: 4, bottom: 24 })
+			.padding({ left: 8, right: 8, top: 4, bottom: this.scrollBottom(24) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1272,7 +1291,7 @@ export struct MuseSettings {
 				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1295,7 +1314,7 @@ export struct MuseSettings {
 				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1394,7 +1413,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1424,7 +1443,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1494,7 +1513,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1544,8 +1563,38 @@ export struct MuseSettings {
 				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
 
 				.systemMaterial(this.surfaceMaterial())
+
+				// The switches above are only a preference until the system
+				// agrees: permission can be off, the slot can be muted, a device
+				// can suppress banners. One real notification answers all of
+				// that at once — reading the code cannot.
+				Button() {
+					Column({ space: 2 }) {
+						Text($r('app.string.notify_test'))
+							.fontSize(16)
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+						Text($r('app.string.notify_test_sub'))
+							.fontSize(12)
+							.fontColor(this.textSecondary())
+					}
+				}
+				.width('100%')
+				.height(60)
+				.type(ButtonType.Normal)
+				.borderRadius(18)
+				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.systemMaterial(this.surfaceMaterial())
+				.stateStyles({
+					pressed: {
+						.scale({ x: 0.98, y: 0.98 })
+					},
+				})
+				.animation({ duration: 180, curve: Curve.FastOutSlowIn })
+				.onClick(() => this.onTestNotify())
+				.accessibilityText($r('app.string.notify_test'))
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1597,7 +1646,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1651,7 +1700,7 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
@@ -1830,7 +1879,7 @@ export struct MuseSettings {
 					.accessibilityText($r('app.string.settings_disconnect'))
 				}
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: 32 })
+			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)

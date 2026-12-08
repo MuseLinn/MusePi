@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { curves, display, uiMaterial, window } from '@kit.ArkUI';
 import { notificationManager } from '@kit.NotificationKit';
-import { abilityAccessCtrl, bundleManager, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { liveViewManager } from '@kit.LiveViewKit';
@@ -65,6 +65,15 @@ const MUSEPI_LIVE_VIEW_EVENT: string = 'MUSEPI_AGENT_SESSION';
 
 /** Bar content height, per the HarmonyOS floating tab bar spec. */
 const BAR_HEIGHT: number = 56;
+/**
+ * Tab-switch beat.
+ *
+ * HarmonyOS destination changes are short and eased, not instant: the platform's
+ * own transitions run 200–300 ms on `FastOutSlowIn`. This is the shell's half of
+ * that beat (the page's own scene animation runs in the WebView, on the same
+ * duration so the two cannot disagree).
+ */
+const TAB_SWITCH_MS: number = 240;
 /** Breathing room above the bar and between the bar and the gesture area. */
 const BAR_GAP: number = 8;
 /** Launcher-bar height (`BAR_HEIGHT`) plus both gaps — never the raw bar. */
@@ -198,6 +207,13 @@ interface MuseBridgeObject {
 	setHosts: (payload: string) => void;
 	setLiveView: (active: boolean, title: string, detail: string) => void;
 	/**
+	 * System notification, for what has to reach the user while the app is
+	 * away. The websocket does not survive the background (the platform cuts
+	 * TCP for an app without a working long task), so this is the channel that
+	 * reports a finished turn or a waiting prompt outside the app.
+	 */
+	notify: (title: string, text: string) => void;
+	/**
 	 * Credential storage, backed by the system Asset Store.
 	 *
 	 * These are the async half of the bridge: `secure-store.ts` prefers them
@@ -236,6 +252,15 @@ struct Index {
 	private liveViewId: number = 20261110;
 	private liveViewRunning: boolean = false;
 	private liveViewStarted: boolean = false;
+	/**
+	 * One notification id for the whole shell: a later turn replaces the
+	 * previous card instead of stacking a card per turn, which is what a
+	 * long session would otherwise leave in the notification centre.
+	 */
+	private readonly notifyId: number = 20261111;
+	/** Whether `requestEnableNotification` was answered this launch — asking
+	 *  twice per turn would be a prompt loop. */
+	private notifyPrompted: boolean = false;
 	/** Layer depth mirrored from the page (`harmonyNative.setBackDepth`). */
 	private backDepth: number = 0;
 	/** The Web component has finished its first load. `runJavaScript` before
@@ -798,6 +823,59 @@ struct Index {
 	}
 
 	/**
+	 * System notification — the only channel that reaches the user while the app
+	 * is away.
+	 *
+	 * The backgrounded websocket does not survive: the platform cuts TCP for an
+	 * app without a working long task (measured on device, see
+	 * EntryAbility.startContinuousTask), so "the agent finished" cannot be
+	 * delivered through the session socket. It is delivered here instead.
+	 *
+	 * Authorization follows the documented order — check, then ask once via
+	 * `requestEnableNotification`, and stop asking if the user declines; the
+	 * second attempt belongs to the notification settings dialog the UI opens.
+	 */
+	private notify(title: string, text: string): void {
+		const heading = title.trim() || 'MusePi';
+		const body = text.trim();
+		if (body === '') {
+			return;
+		}
+		const request: notificationManager.NotificationRequest = {
+			id: this.notifyId,
+			notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+			content: {
+				notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+				normal: { title: heading, text: body },
+			},
+		};
+		const publish = (): void => {
+			notificationManager.publish(request).catch((e: BusinessError) => {
+				console.warn(`[musepi] notify failed: ${JSON.stringify(e)}`);
+			});
+		};
+		notificationManager.isNotificationEnabled()
+			.then((enabled: boolean) => {
+				if (enabled) {
+					publish();
+					return;
+				}
+				if (this.notifyPrompted) {
+					return;
+				}
+				this.notifyPrompted = true;
+				notificationManager.requestEnableNotification(this.getUIContext().getHostContext() as common.UIAbilityContext)
+					.then(() => publish())
+					.catch((e: BusinessError) => {
+						console.warn(`[musepi] notify authorization declined: ${JSON.stringify(e)}`);
+					});
+			})
+			.catch((e: BusinessError) => {
+				console.warn(`[musepi] notify state unknown: ${JSON.stringify(e)}`);
+			});
+	}
+
+	/**
 	 * Live View（实况窗）— the status-bar capsule that keeps a running agent
 	 * session visible while the app is in the background.
 	 *
@@ -898,18 +976,30 @@ struct Index {
 			return;
 		}
 		if (index === 2) {
-			this.settingsOpen = true;
-			this.activeTab = 2;
+			// The settings overlay gets the same beat as a tab switch: it is a
+			// destination, not a modal, so it arrives rather than appearing. The
+			// panel's own `transition` runs on mount; `animateTo` is what makes the
+			// state change and that transition land in one frame.
+			this.getUIContext().animateTo({ duration: TAB_SWITCH_MS, curve: Curve.FastOutSlowIn }, () => {
+				this.settingsOpen = true;
+				this.activeTab = 2;
+			});
 			this.tabsController.changeIndex(2);
 			return;
 		}
 		const wasSettings = this.settingsOpen;
-		this.settingsOpen = false;
 		if (!wasSettings && index === this.activeTab) {
 			return;
 		}
-		this.activeTab = index;
-		this.webTab = index;
+		// A tab switch is a page change, so it gets the platform's own beat:
+		// opacity plus the small horizontal travel HarmonyOS uses between
+		// destinations. Without the wrapper the two screens swapped on one frame,
+		// which reads as a redraw rather than a move.
+		this.getUIContext().animateTo({ duration: TAB_SWITCH_MS, curve: Curve.FastOutSlowIn }, () => {
+			this.settingsOpen = false;
+			this.activeTab = index;
+			this.webTab = index;
+		});
 		this.tabsController.changeIndex(index);
 		this.pushTab(index);
 	}
@@ -3040,6 +3130,7 @@ struct Index {
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
 			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
+			notify: (title: string, text: string): void => this.notify(title, text),
 			// Credentials live in the Asset Store, not in the WebView's origin
 			// storage. `javaScriptProxy` passes async results back through a
 			// Promise, which is what `secure-store.ts` awaits.
@@ -3284,6 +3375,13 @@ struct Index {
 				onLeaveSession: (): void => {
 					this.settingsOpen = false;
 					this.activateTab(0);
+				},
+				onTestNotify: (): void => {
+					const ctx = this.getUIContext();
+					this.notify(
+						ctx.getHostContext()!.resourceManager.getStringSync($r('app.string.notify_test_title').id),
+						ctx.getHostContext()!.resourceManager.getStringSync($r('app.string.notify_test_body').id),
+					);
 				},
 				onClearWebData: (): void => this.reloadPage(),
 				sessionCount: this.sessionRows.length,

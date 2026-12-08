@@ -897,6 +897,30 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		}
 	}, [working, header]);
 
+	// HarmonyOS system notification for a turn that ended while the app was
+	// away. The session socket does not survive the background (the platform
+	// cuts TCP without a working long task — measured on device), so a turn that
+	// finishes out of sight is otherwise silent until the user comes back.
+	//
+	// Only while hidden: the transcript is already on screen when the app is
+	// visible, so a card there would be noise. `working` going true→false is the
+	// end of a turn; the ref keeps the previous value across renders.
+	const wasWorking = useRef(false);
+	useEffect(() => {
+		if (!isHarmonyShell()) return;
+		const settled = wasWorking.current && !working;
+		wasWorking.current = working;
+		if (!settled || !document.hidden) return;
+		try {
+			window.harmonyNative?.notify?.(
+				header?.title?.trim() || t("shell.musepiCollab"),
+				t("agents.notifyTurnDone"),
+			);
+		} catch {
+			// bridge missing — nothing to report
+		}
+	}, [working, header]);
+
 	// HarmonyOS shell pushes its window form, not the device name: the chrome
 	// layout (`rail` on a tablet / unfolded foldable / landscape, `bottom` on a
 	// phone), the left gutter the rail occupies, and the bottom strip the

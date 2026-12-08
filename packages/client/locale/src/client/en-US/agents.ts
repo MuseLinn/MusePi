@@ -23,6 +23,8 @@ export const agents = {
 	"agents.agentStatusIdle": "Idle",
 	"agents.agentStatusParked": "Parked",
 	"agents.agentStatusAborted": "Aborted",
+	// System notification title for a turn that ended while the app was away.
+	"agents.notifyTurnDone": "Turn finished",
 	// Completed while the user wasn't looking — cleared on open.
 	"agents.new": "New",
 	// Sub-session row action: dock the subagent's full conversation over the panel.

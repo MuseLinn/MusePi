@@ -21,6 +21,8 @@ export const agents = {
 	"agents.agentStatusIdle": "空闲",
 	"agents.agentStatusParked": "已挂起",
 	"agents.agentStatusAborted": "已终止",
+	// 应用退到后台时回合结束的系统通知标题。
+	"agents.notifyTurnDone": "回合已完成",
 	// Completed while the user wasn't looking — cleared on open.
 	"agents.new": "新",
 	// 子会话行的内嵌预览动作：在右侧面板就地停靠子代理完整会话。
