@@ -1,5 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { curves, display, uiMaterial, window } from '@kit.ArkUI';
+import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -1940,6 +1941,61 @@ struct Index {
 	}
 
 	/**
+	 * Two slow lights travelling along the pill's long edges.
+	 *
+	 * The platform ships this as a ready-made visual component
+	 * (`HdsVisualComponent` + a scene controller), not as a set of shader
+	 * parameters to assemble by hand, and it names capsules as the scenario.
+	 * It reads as the bar having a physical rim rather than being a blurred
+	 * rectangle, and it costs no content area — the light stays on the edge.
+	 *
+	 * The controller lives for the page's lifetime: the scene is stateful, and a
+	 * fresh controller per build would restart the animation on every scroll
+	 * tick that happens to rebuild the bar.
+	 */
+	private pillSceneController: HdsSceneController = new HdsSceneController()
+		.setSceneParams({
+			// The mask is the layer the light is drawn on; transparent keeps the
+			// capsule itself invisible so only the moving rim shows through.
+			backgroundMaskColors: [Color.Transparent, Color.Transparent],
+			firstEdgeFlowLight: {
+				// The two edges drift out of phase, so the rim never flashes as
+				// one whole outline at the same instant. Gold matches the brand
+				// accent the pill's material already uses.
+				startPos: 0,
+				endPos: 0.55,
+				color: '#E8C070',
+			},
+			secondEdgeFlowLight: {
+				startPos: 0.5,
+				endPos: 1.05,
+				color: '#8FA8D8',
+			},
+		});
+
+	/**
+	 * The pill's edge light, drawn as a capsule matching the bar's geometry.
+	 *
+	 * Sits behind the bar (lower zIndex) so the light shows only where it
+	 * escapes the pill's own outline; the content of the bar stays untouched.
+	 * Gated at the API where the scene exists, and skipped while the bar is
+	 * hidden so the scene is not left animating off-screen.
+	 */
+	@Builder
+	pillEdgeLight() {
+		if (this.apiLevel >= 20 && this.activeTab !== 0 && this.bottomChromeVisible() === Visibility.Visible) {
+			HdsVisualComponent()
+				.scene(HdsSceneType.DUAL_EDGE_FLOW_LIGHT_WITH_BACKGROUND_MASK, this.pillSceneController)
+				.width('100%')
+				.height(BAR_HEIGHT + 8)
+				.borderRadius((BAR_HEIGHT + 8) / 2)
+				.margin({ bottom: this.insets().bottom + BAR_GAP - 4 })
+				.zIndex(4)
+				.hitTestBehavior(HitTestMode.None)
+		}
+	}
+
+	/**
 	 * Immersive material for a sheet. Dialogs sit above content and take the
 	 * thick end of the ladder (the guide's recommendation for popups), so the
 	 * form stays legible while the page shows through. No `interactive` press
@@ -3316,6 +3372,12 @@ struct Index {
 			}
 
 			this.bottomChrome()
+
+			// 双边边缘流光: the light rides on the pill's own outline, so it is
+			// drawn as a matching capsule directly under the bar rather than as
+			// a filter on the Tabs node (the effect is a scene, not an
+			// attribute, and a Tabs node cannot host one).
+			this.pillEdgeLight()
 
 			if (this.settingsOpen) {
 				this.settingsRow()
