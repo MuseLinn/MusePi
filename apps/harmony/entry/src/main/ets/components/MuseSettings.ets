@@ -13,13 +13,31 @@ import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
-import { HdsListItemCard, SuffixArrow, SuffixSwitch } from '@kit.UIDesignKit';
+import {
+	hdsMaterial,
+	HdsListItemCard,
+	HdsNavigation,
+	HdsNavigationTitleMode,
+	ScrollEffectType,
+	SuffixArrow,
+	SuffixSwitch,
+	TitleSize,
+} from '@kit.UIDesignKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
 import { inkOn, readableOn } from '../common/contrast';
 
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
+/**
+ * Height the navigation title bar occupies, in vp.
+ *
+ * `HdsNavigation` reserves the bar above its content area, but a FREE title bar
+ * is drawn tall (a 28vp face plus its padding), so scrolling content has to
+ * clear more than the MINI height or the first section header collides with
+ * the title. Measured on device: 56vp left "设置" and "通用" overlapping.
+ */
+const TITLE_BAR_SPACE: number = 96;
 
 /** Stops of the two voice pickers; the labels live in string resources. */
 const VOICE_STYLES: string[] = ['default', 'concise', 'warm'];
@@ -253,16 +271,6 @@ export struct MuseSettings {
 	@State fontScale: string = '15';
 	@State locale: string = 'zh-CN';
 	@State material: string = '0';
-	/**
-	 * How far the current page has scrolled, 0…1 over the first stretch.
-	 *
-	 * Drives the sticky header: at rest the big title sits over plain page
-	 * background, and as content slides under it the bar fades in its blur and
-	 * hairline. A bar that is always blurred reads as a permanently docked
-	 * chrome strip; one that materialises only when there is something to hide
-	 * is how the platform's own large-title screens behave.
-	 */
-	@State scrollT: number = 0;
 	@State version: string = '';
 	/** The system's grant, not a stored flag: see `setNotificationsOn`. */
 	@State notificationsOn: boolean = false;
@@ -767,73 +775,121 @@ export struct MuseSettings {
 
 	/* ---- builders ------------------------------------------------------- */
 
+	/**
+	 * The wide-window title: a plain row over the level-one list column.
+	 *
+	 * Narrow windows use the official `HdsNavigation` bar instead (see
+	 * `titleBarConfig`), because only that container can link a title bar to a
+	 * scrolling content area. A two-column layout has no single scroller to
+	 * link, so it keeps the static row.
+	 */
 	@Builder
 	header() {
 		Row() {
-			if (this.page !== 'hub' && !this.wide) {
-				Button({ type: ButtonType.Circle }) {
-					Text('‹').fontSize(24).fontColor(this.textPrimary()).margin({ bottom: 3 })
-				}
-				.width(40)
-				.height(40)
-				// Fill and hairline always drawn, material on top where the
-				// platform honours it. The material alone left a bare glyph:
-				// `systemMaterial` resets backgroundColor to transparent and
-				// borderWidth to none on capable devices, and a Button outside a
-				// title bar or the tab bar gets no material back — so the control
-				// lost its shape exactly on the devices supposed to look best.
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.hairline() })
-				.systemMaterial(this.surfaceMaterial())
-				.accessibilityText($r('app.string.settings_back'))
-				.onClick(() => this.goTo('hub'))
-				.margin({ right: 8 })
-			}
 			Text(this.page === 'hub' || this.wide ? $r('app.string.tab_settings') : this.pageTitle())
 				.fontSize(this.page === 'hub' || this.wide ? 28 : 20)
 				.fontWeight(FontWeight.Bold)
 				.fontColor(this.textPrimary())
 				.layoutWeight(1)
-
 		}
 		.width('100%')
 		.height(64)
 		.padding({ left: 16, right: 16 })
 		.alignItems(VerticalAlign.Center)
-		// Sticky title: the bar itself is always here, but its surface only
-		// appears once content has scrolled under it. Blur and hairline both
-		// ride `scrollT`, so the header grows out of the page instead of
-		// starting as a docked strip with a line across the top.
-		.backgroundColor(this.scrollT > 0 ? this.headerSurface() : Color.Transparent)
-		.backgroundBlurStyle(this.scrollT > 0 ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE,
-			{ colorMode: this.blurMode() })
-		.border({ width: { bottom: this.scrollT > 0.02 ? 0.5 : 0 }, color: this.hairline() })
-		.animation({ duration: 160, curve: Curve.FastOutSlowIn })
 	}
 
-	/** The header's surface at the current scroll depth: transparent at rest,
-	 *  the page's own tone once content is passing beneath. */
-	private headerSurface(): ResourceColor {
-		return this.themeDark ? '#CC0E0F12' : '#E6F6F4F1';
-	}
-
-	/** Blur picks its mask from the app colour mode, not from our own tints. */
-	private blurMode(): ThemeColorMode {
-		return this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT;
-	}
-
-	/** Scroll progress for the sticky header, 0…1 over the first 56vp. */
-	private onPageScroll(yOffset: number): void {
-		const span = 56;
-		const next = Math.min(1, Math.max(0, yOffset / span));
-		// Quantised: a state write per frame would rebuild the header on every
-		// pixel of a fling. Sixteenths are finer than the fade can show.
-		const stepped = Math.round(next * 16) / 16;
-		if (stepped !== this.scrollT) {
-			this.scrollT = stepped;
+	/**
+	 * The official immersive title bar.
+	 *
+	 * The system owns the scroll link. `IMMERSIVE_GRADIENT_BLUR` is the
+	 * platform's immersive solution — the blur grows spatially instead of
+	 * switching on — and `systemMaterialEffect` lets the bar take the real
+	 * light-sense material rather than a painted approximation. Driving it by
+	 * hand needed a scroll state, a threshold and an animation curve, and still
+	 * could not match the system's spatial gradient.
+	 *
+	 * The options are passed inline rather than returned from a helper: the
+	 * option interfaces are re-exported by `@kit.UIDesignKit` but their
+	 * declarations are absent from this SDK, so no type name is available to
+	 * write on a return value.
+	 */
+	@Builder
+	titleBar() {
+		HdsNavigation() {
+			// One directional motion: pushing a sub-page slides it in from the
+			// trailing edge. Without it the native page snapped between levels
+			// while the WebView behind kept animating, which read as two apps.
+			if (this.page === 'hub') {
+				this.hubPage()
+			} else {
+				this.detailBody()
+			}
 		}
+		// No `hideNavBar(true)`: the docs are explicit that it hides the nav
+		// bar "including the title bar, the content area and the toolbar" — which
+		// is why the page came up blank. The content area is what renders the
+		// page here.
+		.titleBar({
+			style: {
+				scrollEffectOpts: {
+					enableScrollEffect: true,
+					scrollEffectType: this.apiLevel() >= 23
+						? ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+						: ScrollEffectType.COMMON_BLUR,
+					blurEffectiveStartOffset: LengthMetrics.vp(0),
+					blurEffectiveEndOffset: LengthMetrics.vp(56),
+				},
+				// At rest the bar is the page: no plate, no line. The gradient
+				// material appears only when content passes beneath.
+				originalStyle: {
+					backgroundStyle: {
+						backgroundColor: Color.Transparent,
+						blurRadius: 0,
+					},
+					// Title ink set explicitly. The documented default for an
+					// immersive bar is `font_on_primary` — white — which is
+					// invisible over a light page: the title was rendering, just
+					// in the wrong colour.
+					contentStyle: {
+						titleStyle: {
+							mainTitleColor: this.textPrimary(),
+						},
+					},
+				},
+				scrollEffectStyle: {
+					backgroundStyle: {
+						blurRadius: 16,
+					},
+					contentStyle: {
+						titleStyle: {
+							mainTitleColor: this.textPrimary(),
+						},
+					},
+				},
+				// Light-sense without naming a tier: the enum members for a
+				// specific weight are not declared in this SDK, and the
+				// documented default (adaptive) is the recommended choice — the
+				// system picks the tier the device can carry.
+				systemMaterialEffect: this.apiLevel() >= 23 ? {} : undefined,
+			},
+			content: {
+				title: {
+					mainTitle: this.page === 'hub' || this.wide
+						? $r('app.string.tab_settings')
+						: this.pageTitle(),
+				},
+			},
+		})
+		.titleMode(this.wide ? HdsNavigationTitleMode.MINI : HdsNavigationTitleMode.FREE)
+		.width('100%')
+		// Fill the page. `layoutWeight(1)` gave it no height: the navigation was
+		// the only child of its Column, so there was no sibling to share space
+		// with and the bar collapsed to nothing — the title simply was not there.
+		.height('100%')
 	}
 
+	/** The title bar owns its own scroll link (`scrollEffectOpts`), so the page
+	 *  no longer tracks scroll depth or drives a fade by hand. */
 	private pageTitle(): Resource {
 		if (this.page === 'appearance') {
 			return $r('app.string.settings_appearance');
@@ -1275,13 +1331,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1309,6 +1364,32 @@ export struct MuseSettings {
 	 */
 	private scrollBottom(base: number): number {
 		return base + Math.max(this.bottomReserve, 0);
+	}
+
+	/**
+	 * Top padding for a scrolling page.
+	 *
+	 * The FREE navigation title is an overlay: without this the first row rides
+	 * up under it. In a wide window the bar is MINI and the list column has its
+	 * own static header, so the extra space is not needed there.
+	 */
+	private contentTop(): number {
+		const base = 8;
+		if (this.wide) {
+			return base;
+		}
+		return base + TITLE_BAR_SPACE;
+	}
+
+	/**
+	 * Bottom padding for a scrolling page.
+	 *
+	 * The floating pill hovers over the page, so the last row must be able to
+	 * scroll clear of it. `bottomReserve` is the pill block the shell reports;
+	 * the base keeps a little breathing room under the final card.
+	 */
+	private contentBottom(): number {
+		return 24 + Math.max(this.bottomReserve, 0);
 	}
 
 	/** Drag the list/detail boundary; committed once on release. */
@@ -1349,13 +1430,12 @@ export struct MuseSettings {
 					this.formatBytes(this.cacheBytes), 'storage', true)
 			}
 			.width('100%')
-			.padding({ left: 8, right: 8, top: 4, bottom: this.scrollBottom(24) })
+			.padding({ left: 8, right: 8, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 	}
 
@@ -1393,13 +1473,12 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1419,13 +1498,12 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1521,13 +1599,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1554,13 +1631,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1627,13 +1703,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1728,13 +1803,12 @@ export struct MuseSettings {
 			// margins (cardPrefixMargin / cardSuffixMargin). Padding the column
 			// as well would inset the cards twice, and a cardWidth in percent is
 			// rejected — the component measures itself.
-			.padding({ top: 8, bottom: this.scrollBottom(32) })
+			.padding({ top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1783,13 +1857,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1840,13 +1913,12 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -2021,14 +2093,15 @@ export struct MuseSettings {
 					.onClick(() => this.onLeaveSession())
 					.accessibilityText($r('app.string.settings_disconnect'))
 				}
+				// Clears the floating pill so the last row can scroll above it.
+				Blank().height(this.contentBottom())
 			}
-			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
+			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
-		.layoutWeight(1)
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -2206,15 +2279,7 @@ export struct MuseSettings {
 				.layoutWeight(1)
 				.height('100%')
 			} else {
-				this.header()
-				// One directional motion: pushing a sub-page slides it in from the
-				// trailing edge. Without it the native page snapped between levels
-				// while the WebView behind kept animating, which read as two apps.
-				if (this.page === 'hub') {
-					this.hubPage()
-				} else {
-					this.detailBody()
-				}
+				this.titleBar()
 			}
 		}
 		// The shell decides how much width this page gets (full width on a phone,
@@ -2230,8 +2295,7 @@ export struct MuseSettings {
 		// row still ends up clear of it.
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insetTop })
-		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
+		.padding({ top: this.insetTop })		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
 	}
 }

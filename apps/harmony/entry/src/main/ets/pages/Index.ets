@@ -1984,15 +1984,44 @@ struct Index {
 	@Builder
 	pillEdgeLight() {
 		if (this.apiLevel >= 20 && this.activeTab !== 0 && this.bottomChromeVisible() === Visibility.Visible) {
-			HdsVisualComponent()
-				.scene(HdsSceneType.DUAL_EDGE_FLOW_LIGHT_WITH_BACKGROUND_MASK, this.pillSceneController)
-				.width('100%')
-				.height(BAR_HEIGHT + 8)
-				.borderRadius((BAR_HEIGHT + 8) / 2)
-				.margin({ bottom: this.insets().bottom + BAR_GAP - 4 })
-				.zIndex(4)
-				.hitTestBehavior(HitTestMode.None)
+			// The scene lights the component's own outline, so it has to be the
+			// pill's size and shape — a full-width strip drew a line across the
+			// whole screen instead of a rim around the capsule.
+			//
+			// Wrapped in a clipped Stack: the scene is a shader drawn across its
+			// node, and on its own it painted outside the capsule too — those
+			// streaks landed on the settings icons above the bar.
+			Stack() {
+				HdsVisualComponent()
+					.scene(HdsSceneType.DUAL_EDGE_FLOW_LIGHT_WITH_BACKGROUND_MASK, this.pillSceneController)
+					.width('100%')
+					.height('100%')
+			}
+			.width(this.pillWidth())
+			.height(BAR_HEIGHT)
+			.borderRadius(BAR_HEIGHT / 2)
+			.clip(true)
+			.margin({ bottom: this.insets().bottom + BAR_GAP })
+			.zIndex(4)
+			.hitTestBehavior(HitTestMode.None)
 		}
+	}
+
+	/**
+	 * The pill's own width, following the same three tiers the bar is given in
+	 * `barFloatingStyle`. Kept in one place so the light and the capsule cannot
+	 * drift apart when a breakpoint moves.
+	 */
+	private pillWidth(): number {
+		// `metrics.width` is stored as a string; compare numerically.
+		const w = Number(this.metrics.width);
+		if (w >= 600) {
+			return 320;
+		}
+		if (w >= 400) {
+			return 280;
+		}
+		return 228;
 	}
 
 	/**
