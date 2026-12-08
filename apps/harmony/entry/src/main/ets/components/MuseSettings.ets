@@ -1,13 +1,14 @@
 import { BusinessError, deviceInfo, pasteboard } from '@kit.BasicServicesKit';
 import {
+	ColorMetrics,
 	LengthMetrics,
-	SegmentButton,
-	SegmentButtonItemTuple,
-	SegmentButtonOptions,
 	SubHeader,
 	TextModifier,
 	UIContext,
 	uiMaterial,
+	CapsuleSegmentButtonV2,
+	SegmentButtonV2ItemOptions,
+	SegmentButtonV2Items,
 } from '@kit.ArkUI';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
@@ -90,23 +91,16 @@ interface DiagnosticsPayload {
 /**
  * Capsule stops for one setting.
  *
- * The field initialisers of `MuseSettings` run before `aboutToAppear`, so they
- * cannot read the resolved accent; the colours are optional so the empty
- * default (no stops yet) stays valid.
+ * `CapsuleSegmentButtonV2` takes its styling as individual `@Param`s rather than
+ * an options object, so this maps the page's already-resolved colours onto the
+ * one place they are spelled.
  */
-function capsuleStops(labels: SegmentButtonItemTuple, track: ResourceColor, selected: ResourceColor,
-	idleInk: ResourceColor, selectedInk: ResourceColor): SegmentButtonOptions {
-	return SegmentButtonOptions.capsule({
-		buttons: labels,
-		backgroundColor: track,
-		selectedBackgroundColor: selected,
-		fontColor: idleInk,
-		selectedFontColor: selectedInk,
-		fontSize: 13,
-		selectedFontSize: 13,
-		fontWeight: FontWeight.Medium,
-		selectedFontWeight: FontWeight.Medium,
-	});
+function capsuleItems(labels: Resource[]): SegmentButtonV2Items {
+	const items: SegmentButtonV2ItemOptions[] = [];
+	for (const label of labels) {
+		items.push({ text: label });
+	}
+	return new SegmentButtonV2Items(items);
 }
 
 interface SettingRow {
@@ -116,84 +110,55 @@ interface SettingRow {
 }
 
 /**
- * Capsule segmented control (official `SegmentButton`).
+ * Capsule segmented control — the official V2 component.
  *
- * A child component, not a `@Builder`: `SegmentButton` takes its options
- * through `@ObjectLink` and its selection through `@Link`, so both have to be
- * `@Observed`/state owned by the component that renders it. Colours arrive as
- * props instead of being read here — the page already resolves the accent and
- * the ink that stays readable on it.
+ * This used to be `SegmentButton` (the V1 one) driven through `@Link` /
+ * `@ObjectLink`, which a `@ComponentV2` cannot host at all: the compiler
+ * rejects it with "A V2 component cannot be used with any member property
+ * decorated by '@Link' in a V1 component". `CapsuleSegmentButtonV2` is the
+ * same control rebuilt for V2 — plain `items` + `selectedIndex` + a change
+ * event, no two-way binding and no options object to rebuild.
+ *
+ * That also removes the reason this was a component at all: the V1 version
+ * needed local state for its `@Link`s. It stays a component because the page
+ * builds five of these and the colour mapping belongs in one place.
  */
-@Component
+@ComponentV2
 struct SegmentedControl {
-	/** Stop labels, in display order; 2 to 5 entries (the component's limit). */
-	@Prop labels: Resource[];
+	/** Stop labels, in display order. `@Require`: a control with no stops has
+	 *  nothing to show, so the caller must supply them. */
+	@Require @Param labels: Resource[];
 	/** Selected stop, mirrored from the page's own value. */
-	@Prop @Watch('onSelectedChanged') selected: number;
-	@Prop @Watch('onSelectedChanged') trackBg: ResourceColor;
-	/** Watched as well as `selected`: a colour change is not a selection change,
-	 *  so without this the pill kept the accent the component booted with —
-	 *  measured on the emulator, where picking a new accent recoloured the
-	 *  preview and left both segmented controls on the previous colour. */
-	@Prop @Watch('onSelectedChanged') selectedBg: ResourceColor;
-	@Prop @Watch('onSelectedChanged') idleInk: ResourceColor;
-	@Prop @Watch('onSelectedChanged') selectedInk: ResourceColor;
+	@Param selected: number = 0;
+	@Param trackBg: ResourceColor = Color.Transparent;
+	@Param selectedBg: ResourceColor = Color.Transparent;
+	@Param idleInk: ResourceColor = Color.Gray;
+	@Param selectedInk: ResourceColor = Color.Black;
 	/** Report a tap; the page animates and persists the value. */
-	onPick: (index: number) => void = () => {};
-	/** Placeholder options for the two field states that exist before the first
-	 *  build: `aboutToAppear` rebuilds them from the real labels and colours. */
-	@State options: SegmentButtonOptions = SegmentButtonOptions.capsule({
-		buttons: [{ text: '' }, { text: '' }],
-	});
-	@State private indexes: number[] = [0];
-
-	aboutToAppear(): void {
-		this.rebuild();
-		this.indexes = [this.selected];
-	}
-
-	/** The page changed the value, or the accent/scheme did: restyle, re-select. */
-	onSelectedChanged(): void {
-		this.rebuild();
-		if (this.indexes[0] !== this.selected) {
-			this.indexes = [this.selected];
-		}
-	}
-
-	private rebuild(): void {
-		this.options = capsuleStops(this.buttons(), this.trackBg, this.selectedBg,
-			this.idleInk, this.selectedInk);
-	}
-
-	/**
-	 * The component takes a tuple of 2..5 stops, so the length is spelled out
-	 * instead of mapped — a mapped array does not type as a tuple.
-	 */
-	private buttons(): SegmentButtonItemTuple {
-		const labels = this.labels;
-		if (labels.length >= 5) {
-			return [{ text: labels[0] }, { text: labels[1] }, { text: labels[2] },
-				{ text: labels[3] }, { text: labels[4] }];
-		}
-		if (labels.length === 4) {
-			return [{ text: labels[0] }, { text: labels[1] }, { text: labels[2] }, { text: labels[3] }];
-		}
-		if (labels.length === 3) {
-			return [{ text: labels[0] }, { text: labels[1] }, { text: labels[2] }];
-		}
-		return [{ text: labels[0] }, { text: labels[1] }];
-	}
+	@Event onPick: (index: number) => void = () => {};
 
 	build() {
-		SegmentButton({
-			options: this.options,
-			selectedIndexes: $indexes,
+		CapsuleSegmentButtonV2({
+			items: capsuleItems(this.labels),
+			selectedIndex: this.selected,
 			onItemClicked: (index: number) => {
 				if (index !== this.selected) {
 					this.onPick(index);
 				}
 			},
+			// Colour props, not the options object the V1 control needed: the
+			// page resolves the accent and the ink that stays readable on it.
+			itemFontColor: ColorMetrics.resourceColor(this.idleInk),
+			itemSelectedFontColor: ColorMetrics.resourceColor(this.selectedInk),
+			itemSelectedBackgroundColor: ColorMetrics.resourceColor(this.selectedBg),
+			itemFontSize: LengthMetrics.vp(13),
+			itemSelectedFontSize: LengthMetrics.vp(13),
+			itemFontWeight: FontWeight.Medium,
+			itemSelectedFontWeight: FontWeight.Medium,
+			itemBorderRadius: LengthMetrics.vp(16),
 		})
+			.backgroundColor(this.trackBg)
+			.width('100%')
 	}
 }
 
@@ -231,30 +196,31 @@ class SectionTitleModifier extends TextModifier {
  * into the page through `__musepiPref` — while the stack level is owned by the
  * shell, because the back key that walks it is a page lifecycle callback.
  */
-@Component
+@ComponentV2
 export struct MuseSettings {
-	/** Owned by the page: the overlay covers the WebView without unmounting it. */
-	@Link open: boolean;
+	/** Whether the overlay is up. Read-only here: closing is `onClose`, because
+	 *  the state lives in the shell page (it also drives the back key). */
+	@Param open: boolean = false;
 	/** Resolved scheme, so the overlay matches the page behind it. */
-	@Prop themeDark: boolean;
+	@Param themeDark: boolean = true;
 	/** System insets in vp: the overlay is a page, so it pads rather than
 	 *  painting under the status bar. */
-	@Prop insetTop: number;
+	@Param insetTop: number = 0;
 	/** Bottom strip owned by the floating bar: gesture inset + pill block.
 	 *  The page background paints through it (no second band of the shell's
 	 *  own colour), while content scrolls no further than its top edge —
 	 *  the pill floats over the page, exactly like it floats over the WebView. */
-	@Prop bottomReserve: number;
+	@Param bottomReserve: number = 0;
 	/** Left gutter owned by the wide-window sidebar. Zero on phones: settings is
 	 *  a full page there, and a page docked beside the sidebar otherwise. */
-	@Prop insetLeft: number;
+	@Param insetLeft: number = 0;
 	/** `{ theme, brand, mono, ocean, jade }` → hex, pushed by the page. */
-	@Prop palette: string;
+	@Param palette: string = '{}';
 	/** True when the content column is wide enough for list + detail side by
 	 *  side (the shell decides; a phone always drills in instead). */
-	@Prop wide: boolean;
+	@Param wide: boolean = false;
 	/** Persist + mirror one preference into the page. */
-	onPref: (key: string, value: string) => void = () => {};
+	@Event onPref: (key: string, value: string) => void = () => {};
 	/**
 	 * A custom accent colour chosen in the picker.
 	 *
@@ -263,22 +229,22 @@ export struct MuseSettings {
 	 * that hex in OKLCH — the same derivation the web client runs — so the shell
 	 * hands over the colour instead of pretending it can compute the family.
 	 */
-	onCustomAccent: (hex: string) => void = () => {};
+	@Event onCustomAccent: (hex: string) => void = () => {};
 	/** Open the page's own session switcher (the list lives there). */
-	onOpenSessions: () => void = () => {};
+	@Event onOpenSessions: () => void = () => {};
 	/** Close settings and switch the page to its connect destination. */
-	onGoConnect: () => void = () => {};
+	@Event onGoConnect: () => void = () => {};
 	/** Reload the WebView after its stored credentials were wiped. */
-	onClearWebData: () => void = () => {};
+	@Event onClearWebData: () => void = () => {};
 	/** Drop the live session and land back on the connect destination. The
 	 *  page owns the socket, so this closes settings and lets the shell tell
 	 *  it to leave — the native side cannot unsubscribe on its own. */
-	onLeaveSession: () => void = () => {};
+	@Event onLeaveSession: () => void = () => {};
 	/** Publish a sample notification, so the switches above can be checked
 	 *  against the real system rather than trusted. */
-	onTestNotify: () => void = () => {};
+	@Event onTestNotify: () => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
-	@Prop sessionCount: number;
+	@Param sessionCount: number = 0;
 	/**
 	 * Label of the computer this session is connected to, empty when nothing is
 	 * live.
@@ -288,37 +254,43 @@ export struct MuseSettings {
 	 * interesting half of the question. The shell resolves it from the active
 	 * session's host row.
 	 */
-	@Prop currentHostLabel: string;
+	@Param currentHostLabel: string = '';
 	/** Which page of the stack is showing: `hub` or one of the sub-pages.
 	 *  Owned by the shell page: the hardware back key is handled there, and it
-	 *  has to walk the same stack (section → hub → closed) this page slides. */
-	@Link page: string;
-	@State theme: string = 'system';
-	@State accent: string = 'theme';
+	 *  has to walk the same stack (section → hub → closed) this page slides.
+	 *  Read-only here for the same reason — moving is `onNavigate`. */
+	@Param page: string = 'hub';
+	/** The stack moved (a section opened, or the docked page picked its first
+	 *  one). The shell owns `page` because the back key walks the same stack. */
+	@Event onNavigate: (page: string) => void = () => {};
+	/** Close the overlay. Same ownership split as `page`. */
+	@Event onClose: () => void = () => {};
+	@Local theme: string = 'system';
+	@Local accent: string = 'theme';
 	/** The custom accent's hex. Kept beside `accent` because `accent` only says
 	 *  WHICH axis is active; this is the colour that axis renders. */
-	@State customAccent: string = '#D9A441';
-	@State fontScale: string = '15';
-	@State locale: string = 'zh-CN';
-	@State material: string = '0';
-	@State version: string = '';
+	@Local customAccent: string = '#D9A441';
+	@Local fontScale: string = '15';
+	@Local locale: string = 'zh-CN';
+	@Local material: string = '0';
+	@Local version: string = '';
 	/** The system's grant, not a stored flag: see `setNotificationsOn`. */
-	@State notificationsOn: boolean = false;
-	@State notifyOnFinish: boolean = true;
-	@State notifyDnd: boolean = false;
-	@State voiceStyle: string = 'default';
-	@State voiceLocale: string = 'system';
+	@Local notificationsOn: boolean = false;
+	@Local notifyOnFinish: boolean = true;
+	@Local notifyDnd: boolean = false;
+	@Local voiceStyle: string = 'default';
+	@Local voiceLocale: string = 'system';
 	/** Cache footprint in bytes; -1 until the first measurement lands. */
-	@State cacheBytes: number = -1;
+	@Local cacheBytes: number = -1;
 	/** True while the footprint walk / origin query is running. */
-	@State measuring: boolean = false;
+	@Local measuring: boolean = false;
 	/** Entries the current cache walk has visited (see WALK_LIMIT). */
 	private walked: number = 0;
 	/** Wide-mode level-one list width (0 = the 320vp default). Persisted like
 	 *  the session column, so a user who widens the list keeps it. */
-	@State paneW: number = 0;
+	@Local paneW: number = 0;
 	private paneDragFrom: number = 0;
-	@State paneDragging: boolean = false;
+	@Local paneDragging: boolean = false;
 	/** Localized "selected" hint, resolved once: `accessibilityDescription` has
 	 *  separate string/Resource overloads, so a `Resource | ''` ternary matches
 	 *  neither. */
@@ -351,7 +323,7 @@ export struct MuseSettings {
 		// A docked page opens on its first section: an empty right-hand column
 		// with only a title would read as "nothing here".
 		if (this.wide) {
-			this.page = 'appearance';
+			this.onNavigate('appearance');
 		}
 		try {
 			this.version = bundleManager.getBundleInfoForSelfSync(0).versionName;
@@ -369,7 +341,7 @@ export struct MuseSettings {
 	/** Navigate the stack with the slide the rest of the system uses. */
 	private goTo(target: string): void {
 		animateSettingsPush(this.getUIContext(), () => {
-			this.page = target;
+			this.onNavigate(target);
 		});
 		// The footprint is a measurement, not a stored value: re-take it every
 		// time the section is entered instead of showing what it was at boot.
@@ -1806,7 +1778,7 @@ export struct MuseSettings {
 						},
 						suffixItem: new SuffixArrow(),
 						onClick: (): void => {
-							this.open = false;
+							this.onClose();
 							this.onGoConnect();
 						},
 					})

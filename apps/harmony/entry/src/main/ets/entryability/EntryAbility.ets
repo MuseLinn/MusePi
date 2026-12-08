@@ -5,6 +5,7 @@ import { display, window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { foldFormOf, Insets, FoldForm } from '../common/window-model';
+import { windowState } from '../common/window-state';
 
 const TAG: string = 'MusePiEntry';
 const DOMAIN: number = 0x0000;
@@ -51,11 +52,13 @@ export default class EntryAbility extends UIAbility {
 
 	private publishColorMode(mode: number | undefined): void {
 		const dark = mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-		AppStorage.setOrCreate('systemColorMode', dark ? 'dark' : 'light');
+		const state = windowState();
+		state.systemColorMode = dark ? 'dark' : 'light';
 		// Boot value only; afterwards the page's own resolved scheme wins
 		// (the user may override the system inside the app).
-		if (AppStorage.get<boolean>('themeDark') === undefined) {
-			AppStorage.setOrCreate('themeDark', dark);
+		if (state.themeDarkBooted !== true) {
+			state.themeDark = dark;
+			state.themeDarkBooted = true;
 		}
 	}
 
@@ -79,7 +82,7 @@ export default class EntryAbility extends UIAbility {
 	private captureLaunchIntent(want: Want): void {
 		const uri = want?.uri ?? '';
 		if (uri.startsWith('musepi://')) {
-			AppStorage.setOrCreate('pendingDeepLink', uri);
+			windowState().pendingDeepLink = uri;
 			return;
 		}
 		const params = want?.parameters as Record<string, Object> | undefined;
@@ -88,7 +91,7 @@ export default class EntryAbility extends UIAbility {
 			return;
 		}
 		// The page drains this through the same channel a deep link uses.
-		AppStorage.setOrCreate('pendingDeepLink', `musepi://shortcut?action=${shortcut}`);
+		windowState().pendingDeepLink = `musepi://shortcut?action=${shortcut}`;
 		hilog.info(DOMAIN, TAG, 'shortcut launch: %{public}s', shortcut);
 	}
 
@@ -214,7 +217,7 @@ export default class EntryAbility extends UIAbility {
 
 	/** Keep the status bar transparent and its content readable on both schemes. */
 	private applySystemBarStyle(win: window.Window): void {
-		const dark = AppStorage.get<boolean>('themeDark') ?? true;
+		const dark = windowState().themeDark;
 		win.setWindowSystemBarProperties({
 			statusBarColor: '#00000000',
 			statusBarContentColor: dark ? '#E5FFFFFF' : '#FF1A1A1A',
@@ -279,7 +282,7 @@ export default class EntryAbility extends UIAbility {
 				left: toVp(Math.max(cutout.leftRect.width, system.leftRect.width, 0)),
 				right: toVp(Math.max(cutout.rightRect.width, system.rightRect.width, 0)),
 			};
-			AppStorage.setOrCreate('systemInsets', JSON.stringify(insets));
+			windowState().systemInsets = JSON.stringify(insets);
 		} catch (e) {
 			// avoid areas unreachable — the page's env() fallback stands
 			hilog.warn(DOMAIN, TAG, 'avoid area failed: %{public}s', JSON.stringify(e));
@@ -299,10 +302,10 @@ export default class EntryAbility extends UIAbility {
 			const rect = win.getWindowProperties().windowRect;
 			const density = display.getDefaultDisplaySync().densityPixels;
 			const scale = density > 0 ? density : 1;
-			AppStorage.setOrCreate('windowSizeVp', JSON.stringify({
+			windowState().windowSizeVp = JSON.stringify({
 				width: Math.round(rect.width / scale),
 				height: Math.round(rect.height / scale),
-			}));
+			});
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'window metrics failed: %{public}s', JSON.stringify(e));
 		}
@@ -326,7 +329,7 @@ export default class EntryAbility extends UIAbility {
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'fold status failed: %{public}s', JSON.stringify(e));
 		}
-		AppStorage.setOrCreate('foldForm', form);
+		windowState().foldForm = form;
 	}
 
 	/**
@@ -339,7 +342,7 @@ export default class EntryAbility extends UIAbility {
 			this.publishInsets(win);
 		};
 		this.onKeyboardHeightChange = (height: number): void => {
-			AppStorage.setOrCreate('imeHeightPx', height);
+			windowState().imeHeightPx = height;
 		};
 		this.onWindowSizeChange = (size: window.Size): void => {
 			this.publishInsets(win);
@@ -357,7 +360,7 @@ export default class EntryAbility extends UIAbility {
 		}
 		if (display.isFoldable()) {
 			this.onFoldStatusChange = (status: display.FoldStatus): void => {
-				AppStorage.setOrCreate('foldForm', foldFormOf(status));
+				windowState().foldForm = foldFormOf(status);
 				// A hinge turning moves the avoid areas on some products.
 				this.publishInsets(win);
 			};

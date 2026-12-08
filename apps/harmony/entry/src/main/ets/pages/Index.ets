@@ -23,6 +23,7 @@ import { PREF_KEYS, PrefsStore } from '../common/prefs';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { PairError, resolvePairCode } from '../common/pair-code';
+import { WindowState, windowState } from '../common/window-state';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -229,24 +230,31 @@ interface MuseBridgeObject {
 }
 
 @Entry
-@Component
+@ComponentV2
 struct Index {
 	controller: webview.WebviewController = new webview.WebviewController();
-	@StorageLink('pendingDeepLink') @Watch('onDeepLinkChanged') pendingDeepLink: string = '';
-	/** Four-arm inset JSON published by EntryAbility from the window avoid areas. */
-	@StorageLink('systemInsets') @Watch('onInsetsChanged') systemInsets: string =
-		'{"top":0,"bottom":0,"left":0,"right":0}';
-	/** Window size in vp, seeded by EntryAbility for the first layout pass. */
-	@StorageLink('windowSizeVp') windowSizeVp: string = '';
-	/** OS colour mode, published by EntryAbility on boot / config change. */
-	@StorageLink('systemColorMode') @Watch('onSystemColorModeChanged') systemColorMode: string = 'dark';
-	/** Foldable form (`unknown|folded|expanded|half|dual`), published by EntryAbility. */
-	@StorageLink('foldForm') @Watch('onFoldFormChanged') foldForm: string = 'unknown';
-	/** Resolved page scheme — drives the native window background + bar icons. */
-	@StorageLink('themeDark') @Watch('onThemeDarkChanged') themeDark: boolean = true;
-	/** Soft-keyboard height in px (0 = no IME), published by EntryAbility. */
-	@StorageLink('imeHeightPx') @Watch('onImeChanged') imeHeightPx: number = 0;
+	/**
+	 * Window/config events from the ability, as ONE V2 singleton.
+	 *
+	 * These were `@StorageLink` bindings; V2 has no such decorator, so the
+	 * values live on an `@ObservedV2` object and the reactions moved into
+	 * `@Monitor`s (see `onWindowStateChanged`). A monitor on `'window.x'`
+	 * observes the nested field, so the page reads the live value instead of a
+	 * copy — and there is only one copy to go stale.
+	 */
+	private window: WindowState = windowState();
 	private badgeCount: number = 0;
+	/**
+	 * Small process-local values that do NOT drive rendering.
+	 *
+	 * These were `AppStorage` keys, which was never the right home: none of them
+	 * crosses an ability, none is observed by the UI, and `AppStorage` is the V1
+	 * store — a `@ComponentV2` reading it would be mixing the two systems. Plain
+	 * fields keep them where their only reader is.
+	 */
+	private lastPairHost: string = '';
+	private cameraOrigin: string = '';
+	private cameraAuthResult: string = '';
 	/** API level of the running device — gates symbols newer than the floor. */
 	private readonly apiLevel: number = deviceInfo.sdkApiVersion;
 	/** HarmonyOS Live View（实况窗）session capsule. */
@@ -273,7 +281,7 @@ struct Index {
 	 * `window.__musepiTab` pushes and reports user taps back through
 	 * `harmonyNative.setActiveTab`.
 	 */
-	@State activeTab: number = 0;
+	@Local activeTab: number = 0;
 	/**
 	 * The destination the WebView is actually showing.
 	 *
@@ -282,27 +290,27 @@ struct Index {
 	 * highlight to whatever the page still displays. Two numbers, because one
 	 * would leave the bar pointing at a page that is not on screen.
 	 */
-	@State webTab: number = 0;
+	@Local webTab: number = 0;
 	/** Native settings overlay (HarmonyOS owns settings; the page does not). */
-	@State @Watch('onSettingsOpenChanged') settingsOpen: boolean = false;
+		@Local settingsOpen: boolean = false;
 	/**
 	 * Which level of the settings stack is showing (`hub` or one of its
 	 * sections). Owned here rather than inside the overlay because the back KEY
 	 * is handled by this page: closing the whole overlay from a section would
 	 * skip the level the user expects to land on first.
 	 */
-	@State settingsPage: string = 'hub';
+	@Local settingsPage: string = 'hub';
 	/** `{theme,brand,mono,ocean,jade}` → hex, pushed by the page so the accent
 	 *  swatches show the colour they will actually apply. */
-	@State accentPalette: string = '{}';
+	@Local accentPalette: string = '{}';
 	/** Full-screen overlays (QR scanner) hide the chrome; page pushes this. */
-	@State tabBarVisible: boolean = true;
+	@Local tabBarVisible: boolean = true;
 	/**
 	 * Current window form. Width and aspect ratio only — no device list: fold
 	 * state, orientation, split screen and a resized free window all arrive as
 	 * the same area change, and every one of them deserves the same answer.
 	 */
-	@State metrics: WindowMetrics = metricsOf(360, 780);
+	@Local metrics: WindowMetrics = metricsOf(360, 780);
 	/**
 	 * Input facts behind the desktop-capability answer.
 	 *
@@ -316,8 +324,8 @@ struct Index {
 	 * keyboard attach event lags the dock event, and a soft keyboard reports
 	 * nothing. The shell holds the state and states the conclusion.
 	 */
-	@State pointerFine: boolean = false;
-	@State hardwareKeyboardAttached: boolean = false;
+	@Local pointerFine: boolean = false;
+	@Local hardwareKeyboardAttached: boolean = false;
 	/**
 	 * The window is currently resizable (computer mode's freeform window).
 	 *
@@ -325,49 +333,49 @@ struct Index {
 	 * `desktopCapabilityOf` for why two are read and why neither is an inference
 	 * from input hardware.
 	 */
-	@State @Watch('onFreeformChanged') freeformWindow: boolean = false;	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
-	@State materialStyle: number = 0;
+		@Local freeformWindow: boolean = false;	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
+	@Local materialStyle: number = 0;
 	/**
 	 * Remembered session-column width in vp. 0 means "whatever the breakpoint
 	 * prescribes" — a drag is a deliberate act, so it sticks across launches,
 	 * while a window that never dragged keeps adapting to its width.
 	 */
-	@State paneWidthPref: number = 0;
+	@Local paneWidthPref: number = 0;
 	/** Width at drag start: the pan delta is absolute, so it needs an origin. */
 	private paneDragFrom: number = 0;
 	/** True while the divider is being dragged (grip grows, tints). */
-	@State paneDragging: boolean = false;
+	@Local paneDragging: boolean = false;
 	/** "What's new" card, shown once per version (see `maybeShowWhatsNew`). */
-	@State whatsNewOpen: boolean = false;
+	@Local whatsNewOpen: boolean = false;
 	private appVersion: string = '';
 	/** Connect-form sheet: '' closed, 'pair' pair code, 'link' remote link.
 	 * A modal sheet replaces the web accordion — expanding a card in place made
 	 * the whole guide jump between one and two rows. */
-	@State sheetKind: string = '';
-	@State sheetVisible: boolean = false;
-	@State pairCode: string = '';
-	@State pairHost: string = '';
-	@State linkUrl: string = '';
-	@State linkName: string = '';
+	@Local sheetKind: string = '';
+	@Local sheetVisible: boolean = false;
+	@Local pairCode: string = '';
+	@Local pairHost: string = '';
+	@Local linkUrl: string = '';
+	@Local linkName: string = '';
 	/** Native session switcher: rows fed by the page, one intent sent back. */
-	@State sessionSheetOpen: boolean = false;
-	@State sessionRows: HarmonySessionRow[] = [];
-	@State sessionQuery: string = '';
+	@Local sessionSheetOpen: boolean = false;
+	@Local sessionRows: HarmonySessionRow[] = [];
+	@Local sessionQuery: string = '';
 	/** Filter typed into the wide-window list column (not the sheet's). */
-	@State paneQuery: string = '';
+	@Local paneQuery: string = '';
 	/** Connect guide mirror (skipped / offline / error), pushed by the page. */
-	@State connectSkipped: boolean = false;
-	@State connectOffline: boolean = false;
-	@State connectError: string = '';
+	@Local connectSkipped: boolean = false;
+	@Local connectOffline: boolean = false;
+	@Local connectError: string = '';
 	/** Pair resolution in flight — the button shows its disabled state and a
 	 *  second tap cannot open a second socket. */
-	@State pairBusy: boolean = false;
+	@Local pairBusy: boolean = false;
 	/** Scheme the open sheet was built under. A sheet resolves its material
 	 *  once, on creation, so a theme flip while it is up leaves a light panel
 	 *  over a dark page; comparing against this lets the watcher close it. */
 	private sheetSchemeDark: boolean = true;
 	/** Saved computers of the native connect page, pushed by the page. */
-	@State connectHosts: ConnectHostRow[] = [];
+	@Local connectHosts: ConnectHostRow[] = [];
 	private tabsController: TabsController = new TabsController();
 	/** True while the page itself is moving the bar, so onChange is not echoed back. */
 	private tabFromPage: boolean = false;
@@ -397,14 +405,14 @@ struct Index {
 		const prefsCtx = this.getUIContext().getHostContext();
 		if (prefsCtx) {
 			PrefsStore.init(prefsCtx);
-			this.themeDark = PrefsStore.get('theme', 'system') === 'dark' ||
-				(PrefsStore.get('theme', 'system') === 'system' && this.themeDark);
+			this.window.themeDark = PrefsStore.get('theme', 'system') === 'dark' ||
+				(PrefsStore.get('theme', 'system') === 'system' && this.window.themeDark);
 			// The shell is the single writer of the theme, so it must also be the
 			// one that tells the SYSTEM about it. Without this the app booted in
 			// dark while `prefers-color-scheme` still answered light: every
 			// ArkUI surface (sheets especially, which resolve their material at
 			// creation) rendered its light variant over a dark page.
-			this.applyAppColorMode(this.themeDark);
+			this.applyAppColorMode(this.window.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
 			try {
@@ -428,7 +436,7 @@ struct Index {
 		}
 		window.getLastWindow(ctx).then((win: window.Window) => {
 			this.hostWindow = win;
-			this.applySystemBarStyle(this.themeDark);
+			this.applySystemBarStyle(this.window.themeDark);
 		}).catch((e: BusinessError) => {
 			console.warn(`[musepi] main window unavailable: ${JSON.stringify(e)}`);
 		});
@@ -436,7 +444,7 @@ struct Index {
 
 	private seedWindowSize(): void {
 		try {
-			const parsed: MuseWindowSizeVp = JSON.parse(this.windowSizeVp) as MuseWindowSizeVp;
+			const parsed: MuseWindowSizeVp = JSON.parse(this.window.windowSizeVp) as MuseWindowSizeVp;
 			const width = typeof parsed.width === 'number' ? parsed.width : 0;
 			const height = typeof parsed.height === 'number' ? parsed.height : 0;
 			if (width > 0 && height > 0) {
@@ -459,9 +467,16 @@ struct Index {
 		}
 	}
 
-	/** Warm-start deep link landed while the page is live — push it in. */
+	/**
+	 * Warm-start deep link landed while the page is live — push it in.
+	 *
+	 * One `@Monitor` per event, because each reacts to a different field and a
+	 * shared callback would have to re-derive which one moved. `@Monitor` takes
+	 * the field path from the component root, hence the `window.` prefix.
+	 */
+	@Monitor('window.pendingDeepLink')
 	onDeepLinkChanged(): void {
-		const uri = this.pendingDeepLink;
+		const uri = this.window.pendingDeepLink;
 		if (uri === '' || uri === undefined) {
 			return;
 		}
@@ -477,11 +492,12 @@ struct Index {
 	 * kept in state, so reopening is not a loss, and the sheet they reopen
 	 * takes the new scheme.
 	 */
+	@Monitor('window.themeDark')
 	onThemeDarkChanged(): void {
-		if (this.sheetVisible && this.sheetSchemeDark !== this.themeDark) {
+		if (this.sheetVisible && this.sheetSchemeDark !== this.window.themeDark) {
 			this.sheetVisible = false;
 		}
-		this.sheetSchemeDark = this.themeDark;
+		this.sheetSchemeDark = this.window.themeDark;
 	}
 
 	/**
@@ -492,11 +508,12 @@ struct Index {
 	 * associated throws `17100001` and takes the process down. `webReady` is
 	 * set by `onPageEnd`; before that there is nothing to tell.
 	 */
+	@Monitor('window.systemColorMode')
 	onSystemColorModeChanged(): void {
 		if (!this.webReady) {
 			return;
 		}
-		const mode = this.systemColorMode === 'light' ? 'light' : 'dark';
+		const mode = this.window.systemColorMode === 'light' ? 'light' : 'dark';
 		this.controller.runJavaScript(`window.__harmonyColorMode && window.__harmonyColorMode("${mode}")`)
 			.catch(() => {});
 	}
@@ -509,6 +526,7 @@ struct Index {
 	 * `systemInsets` is the only thing that changes when a phone rotates
 	 * without the window resizing.
 	 */
+	@Monitor('window.systemInsets')
 	onInsetsChanged(): void {
 		this.pushChromeLayout();
 	}
@@ -520,6 +538,7 @@ struct Index {
 	 * a size change (some products report it late) still has to reach the page:
 	 * it decides whether a modal may straddle the crease.
 	 */
+	@Monitor('window.foldForm')
 	onFoldFormChanged(): void {
 		this.pushWindowForm();
 	}
@@ -531,8 +550,9 @@ struct Index {
 	 * the WebView at full height, exactly like the Android shell's
 	 * `Keyboard resize: 'none'`.
 	 */
+	@Monitor('window.imeHeightPx')
 	onImeChanged(): void {
-		const vp = this.pxToVp(this.imeHeightPx);
+		const vp = this.pxToVp(this.window.imeHeightPx);
 		this.controller.runJavaScript(`window.__harmonyKeyboard && window.__harmonyKeyboard(${vp})`)
 			.catch(() => {});
 	}
@@ -568,7 +588,7 @@ struct Index {
 			this.settingsOpen = false;
 			return true;
 		}
-		if (this.imeHeightPx > 0) {
+		if (this.window.imeHeightPx > 0) {
 			// Blurring inside the page dismisses the IME without an IMEKit
 			// dependency — same primitive the Android shell uses.
 			this.controller
@@ -630,8 +650,8 @@ struct Index {
 				// Delivered: drain the stash so a later page reload cannot replay
 				// a link the user has already acted on. A push that never resolved
 				// (page not ready) leaves it for `onPageEnd`/`consumeDeepLink()`.
-				if ((AppStorage.get<string>('pendingDeepLink') ?? '') === uri) {
-					AppStorage.setOrCreate('pendingDeepLink', '');
+				if (this.window.pendingDeepLink === uri) {
+					this.window.pendingDeepLink = '';
 				}
 			})
 			.catch(() => {
@@ -652,16 +672,16 @@ struct Index {
 	}
 
 	private systemBars(): string {
-		return this.systemInsets;
+		return this.window.systemInsets;
 	}
 
 	private getColorMode(): string {
-		return this.systemColorMode === 'light' ? 'light' : 'dark';
+		return this.window.systemColorMode === 'light' ? 'light' : 'dark';
 	}
 
 	/** Page flipped its theme: keep the window background and bar icons in sync. */
 	private setThemeColor(dark: boolean): void {
-		AppStorage.setOrCreate('themeDark', dark);
+		this.window.themeDark = dark;
 		this.applySystemBarStyle(dark);
 		// The immersive light-sense material samples the SYSTEM colour mode,
 		// not the page's data-theme. Forcing dark in the app while the OS was
@@ -743,7 +763,7 @@ struct Index {
 	 */
 	private async ensureCameraPermission(): Promise<boolean> {
 		const granted = await this.ensurePermission('ohos.permission.CAMERA');
-		AppStorage.setOrCreate('cameraAuthResult', granted ? '[0]' : '[-1]');
+		this.cameraAuthResult = granted ? '[0]' : '[-1]';
 		return granted;
 	}
 
@@ -798,8 +818,8 @@ struct Index {
 	 *  nothing has asked yet. */
 	getCameraDiagnostics(): string {
 		return JSON.stringify({
-			origin: AppStorage.get<string>('cameraOrigin') ?? '',
-			auth: AppStorage.get<string>('cameraAuthResult') ?? '',
+			origin: this.cameraOrigin,
+			auth: this.cameraAuthResult,
 		});
 	}
 
@@ -927,9 +947,9 @@ struct Index {
 	}
 
 	private consumeDeepLink(): string {
-		const uri = AppStorage.get<string>('pendingDeepLink') ?? '';
+		const uri = this.window.pendingDeepLink;
 		if (uri !== '') {
-			AppStorage.setOrCreate('pendingDeepLink', '');
+			this.window.pendingDeepLink = '';
 		}
 		return uri;
 	}
@@ -999,6 +1019,7 @@ struct Index {
 	/** Closing the overlay returns the bar to the page's own destination, and
 	 *  the next open starts on the hub again (the state used to reset by
 	 *  unmounting with the overlay). */
+	@Monitor('settingsOpen')
 	onSettingsOpenChanged(): void {
 		if (this.settingsOpen) {
 			return;
@@ -1050,14 +1071,14 @@ struct Index {
 	 */
 	private applyPref(key: string, value: string): void {
 		if (key === 'theme') {
-			this.themeDark = value === 'dark' || (value === 'system' && this.systemColorMode === 'dark');
+			this.window.themeDark = value === 'dark' || (value === 'system' && this.window.systemColorMode === 'dark');
 			// `backgroundBlurStyle` and the system materials pick their mask from
 			// the APP colour mode, not from our tints: without this the sidebar
 			// stayed a dark glass slab on a light page.
-			this.applyAppColorMode(this.themeDark);
+			this.applyAppColorMode(this.window.themeDark);
 			// Bar icons belong to the same decision: the page no longer pushes
 			// the scheme, so the shell has to repaint them itself.
-			this.applySystemBarStyle(this.themeDark);
+			this.applySystemBarStyle(this.window.themeDark);
 		}
 		if (key === 'tabBarMaterial') {
 			const style = Number(value);
@@ -1119,7 +1140,7 @@ struct Index {
 
 	/** Insets in vp, re-parsed on read: they change on rotation and folding. */
 	private insets(): Insets {
-		return parseInsets(this.systemInsets);
+		return parseInsets(this.window.systemInsets);
 	}
 
 	/**
@@ -1174,7 +1195,7 @@ struct Index {
 		if (this.sessionRows.length === 0 && !this.connectLive()) {
 			return '';
 		}
-		const host = AppStorage.get<string>('lastPairHost') ?? '';
+		const host = this.lastPairHost;
 		if (host === '') {
 			return '';
 		}
@@ -1250,7 +1271,7 @@ struct Index {
 		const form: MuseWindowForm = {
 			width: this.metrics.width,
 			height: this.metrics.height,
-			fold: this.foldForm,
+			fold: this.window.foldForm,
 			rail: this.railTotalWidth(),
 			desktopMode: desktop.desktopMode,
 			pointer: desktop.pointer,
@@ -1283,6 +1304,7 @@ struct Index {
 	 * so it is pushed again. Without this the Web side would keep the previous
 	 * `data-surface` until some other window change re-sent the form.
 	 */
+	@Monitor('freeformWindow')
 	private onFreeformChanged(): void {
 		this.pushWindowForm();
 	}
@@ -1362,7 +1384,7 @@ struct Index {
 		.width('100%')
 		.padding({ left: 12, right: 8, top: 9, bottom: 9 })
 		.borderRadius(12)
-		.backgroundColor(row.current ? this.accentTint(this.themeDark ? 0.20 : 0.16) : Color.Transparent)
+		.backgroundColor(row.current ? this.accentTint(this.window.themeDark ? 0.20 : 0.16) : Color.Transparent)
 		.alignItems(HorizontalAlign.Start)
 		.accessibilityText(`${row.title} ${row.meta}`)
 		.accessibilityDescription(row.current ? this.selectedLabel : '')
@@ -1410,7 +1432,7 @@ struct Index {
 					.placeholderFont({ size: 13 })
 					.placeholderColor(this.secondaryTextColor())
 					.fontColor(this.primaryTextColor())
-					.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
+					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
 					.margin({ left: 8, right: 8, top: 4 })
 					.onChange((value: string) => {
 						this.paneQuery = value;
@@ -1426,7 +1448,7 @@ struct Index {
 					Image($r('app.media.tab_chat'))
 						.width(34)
 						.height(34)
-						.fillColor(this.accentTint(this.themeDark ? 0.55 : 0.45))
+						.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
 					Text($r('app.string.sessions_none'))
 						.fontSize(14)
 						.fontWeight(FontWeight.Medium)
@@ -1462,7 +1484,7 @@ struct Index {
 									this.paneRowBody(row)
 								}
 								.stateStyles({
-									pressed: { .backgroundColor(this.accentTint(this.themeDark ? 0.26 : 0.20)) },
+									pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
 								})
 								.onClick(() => this.pushSessionAction('pick', row.id))
 							}, (row: HarmonySessionRow) => `${row.id}|${row.current}|${row.meta}|${row.title}`)
@@ -1513,7 +1535,7 @@ struct Index {
 			bottom: this.insets().bottom + BAR_GAP,
 		})
 		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
-		.backgroundColor(this.themeDark ? '#400C0E12' : '#33F5F2EC')
+		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
 	}
 
@@ -1659,7 +1681,7 @@ struct Index {
 						.fontColor(this.tabSelectedColor())
 						.padding({ left: 10, right: 10, top: 4, bottom: 4 })
 						.borderRadius(999)
-						.backgroundColor(this.accentTint(this.themeDark ? 0.22 : 0.16))
+						.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.16))
 					Text($r('app.string.whats_new'))
 						.fontSize(12)
 						.fontColor(this.secondaryTextColor())
@@ -1722,7 +1744,7 @@ struct Index {
 			// The card is glass over the page, like the sheets: same material
 			// ladder, one step thicker because it carries text.
 			.backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: this.blurMode() })
-			.backgroundColor(this.themeDark ? '#B3101319' : '#C7FBF8F2')
+			.backgroundColor(this.window.themeDark ? '#B3101319' : '#C7FBF8F2')
 			.border({ width: 0.5, color: this.dividerColor() })
 			.shadow({ radius: 40, color: '#59000000', offsetY: 12 })
 			.scale({ x: this.whatsNewOpen ? 1 : 0.94, y: this.whatsNewOpen ? 1 : 0.94 })
@@ -1771,7 +1793,7 @@ struct Index {
 		}
 		return new uiMaterial.ImmersiveMaterial({
 			style: uiMaterial.ImmersiveStyle.REGULAR,
-			materialColor: this.accentTint(this.themeDark ? 0.26 : 0.22),
+			materialColor: this.accentTint(this.window.themeDark ? 0.26 : 0.22),
 			interactive: interactive,
 			applyShadow: true,
 			colorInvert: false,
@@ -1792,7 +1814,7 @@ struct Index {
 		}
 		return new uiMaterial.ImmersiveMaterial({
 			style: uiMaterial.ImmersiveStyle.REGULAR,
-			materialColor: this.accentTint(this.themeDark ? 0.55 : 0.45),
+			materialColor: this.accentTint(this.window.themeDark ? 0.55 : 0.45),
 			interactive: true,
 			applyShadow: true,
 			colorInvert: false,
@@ -1803,7 +1825,7 @@ struct Index {
 	/** The material mask follows the PAGE's scheme, not the system's: an app
 	 *  forced to light inside a dark system must not draw dark glass. */
 	private blurMode(): ThemeColorMode {
-		return this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT;
+		return this.window.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT;
 	}
 
 	/**
@@ -1815,7 +1837,7 @@ struct Index {
 	 * jade in settings, and one screen then showed two accents (the page's
 	 * green CTA above a gold tab bar). This mirrors whatever the page resolved.
 	 */
-	@State accentHex: string = '#D9A441';
+	@Local accentHex: string = '#D9A441';
 
 	/** Page → native: mirror the accent. Shape-checked, not trusted. */
 	setAccentColor(hex: string): void {
@@ -1840,11 +1862,11 @@ struct Index {
 	}
 
 	private tabIdleColor(): ResourceColor {
-		return this.themeDark ? '#8E8A93' : '#7A7480';
+		return this.window.themeDark ? '#8E8A93' : '#7A7480';
 	}
 
 	private dividerColor(): ResourceColor {
-		return this.themeDark ? '#2A3140' : '#E2D9CB';
+		return this.window.themeDark ? '#2A3140' : '#E2D9CB';
 	}
 
 	/** Ink on the accent-coloured action button, chosen by measured contrast so
@@ -1858,7 +1880,7 @@ struct Index {
 	/* ---- connect-page palette (same tokens as the settings page) ------- */
 
 	private pageBg(): ResourceColor {
-		return this.themeDark ? '#0E0F12' : '#F6F4F1';
+		return this.window.themeDark ? '#0E0F12' : '#F6F4F1';
 	}
 
 	/**
@@ -1869,7 +1891,7 @@ struct Index {
 	 */
 	private pageBgGradient(): Array<[ResourceColor, number]> {
 		const stops: Array<[ResourceColor, number]> = [];
-		if (this.themeDark) {
+		if (this.window.themeDark) {
 			stops.push(['#0E0F12', 0]);
 			stops.push(['#17121A', 1]);
 		} else {
@@ -1880,7 +1902,7 @@ struct Index {
 	}
 
 	private cardBg(): ResourceColor {
-		return this.themeDark ? '#17181C' : '#FFFFFF';
+		return this.window.themeDark ? '#17181C' : '#FFFFFF';
 	}
 
 	/** Base for the small chips that sit directly on the page (offline notice,
@@ -1888,15 +1910,15 @@ struct Index {
 	 *  nothing over a flat page colour on the device this was measured on, so
 	 *  these surfaces carry their own tint and let the material add the rest. */
 	private chipBg(): ResourceColor {
-		return this.themeDark ? '#1C1D22' : '#EFEBE6';
+		return this.window.themeDark ? '#1C1D22' : '#EFEBE6';
 	}
 
 	private hairline(): ResourceColor {
-		return this.themeDark ? '#26FFFFFF' : '#14000000';
+		return this.window.themeDark ? '#26FFFFFF' : '#14000000';
 	}
 
 	private errorColor(): ResourceColor {
-		return this.themeDark ? '#F38BA0' : '#C53A4A';
+		return this.window.themeDark ? '#F38BA0' : '#C53A4A';
 	}
 
 	/** Neutral immersive glass for cards and chrome (no accent, no press
@@ -1908,7 +1930,7 @@ struct Index {
 		}
 		return new uiMaterial.ImmersiveMaterial({
 			style: uiMaterial.ImmersiveStyle.THIN,
-			materialColor: this.themeDark ? '#20FFFFFF' : '#16FFFFFF',
+			materialColor: this.window.themeDark ? '#20FFFFFF' : '#16FFFFFF',
 			interactive: false,
 			applyShadow: false,
 		});
@@ -1973,10 +1995,10 @@ struct Index {
 			// floating over the surface. White is stronger on dark (the pill
 			// lifts off the page), near-neutral on light (the glass is already
 			// bright there).
-			materialColor: this.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
+			materialColor: this.window.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
 			interactive: true,
 			// Warm gold to match the brand accent; pure white reads as a flash.
-			lightEffect: { color: this.themeDark ? '#F0C860' : '#B8860B' },
+			lightEffect: { color: this.window.themeDark ? '#F0C860' : '#B8860B' },
 			// Thin materials need the system's auto-inverted labels to stay
 			// readable over bright content.
 			colorInvert: index >= 2,
@@ -2087,7 +2109,7 @@ struct Index {
 			// a theme flip keeps the colour it was born with, which is how a
 			// white sheet ended up over a dark page. The tint is derived from
 			// `themeDark` so the sheet is right the moment it opens.
-			materialColor: this.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
+			materialColor: this.window.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
 			interactive: false,
 			applyShadow: true,
 		});
@@ -2095,9 +2117,9 @@ struct Index {
 
 	/** Page → native: open the pair-code sheet. */
 	openPairSheet(): void {
-		this.sheetSchemeDark = this.themeDark;
+		this.sheetSchemeDark = this.window.themeDark;
 		this.pairCode = '';
-		this.pairHost = AppStorage.get<string>('lastPairHost') ?? '';
+		this.pairHost = this.lastPairHost;
 		this.sheetKind = 'pair';
 		this.sheetVisible = true;
 	}
@@ -2106,7 +2128,7 @@ struct Index {
 	 *  The form is a one-shot hand-off: reusing the previous link would look
 	 *  like a pre-filled suggestion and made a mistyped link reappear. */
 	openLinkSheet(): void {
-		this.sheetSchemeDark = this.themeDark;
+		this.sheetSchemeDark = this.window.themeDark;
 		this.linkUrl = '';
 		this.linkName = '';
 		this.sheetKind = 'link';
@@ -2525,11 +2547,11 @@ struct Index {
 	}
 
 	private primaryTextColor(): ResourceColor {
-		return this.themeDark ? '#F5F5F5' : '#1F1F1F';
+		return this.window.themeDark ? '#F5F5F5' : '#1F1F1F';
 	}
 
 	private secondaryTextColor(): ResourceColor {
-		return this.themeDark ? '#9A9AA2' : '#767676';
+		return this.window.themeDark ? '#9A9AA2' : '#767676';
 	}
 
 	/**
@@ -2546,7 +2568,7 @@ struct Index {
 		if (code === '' || host === '' || this.pairBusy) {
 			return;
 		}
-		AppStorage.setOrCreate('lastPairHost', host);
+		this.lastPairHost = host;
 		this.pairBusy = true;
 		this.connectError = '';
 		try {
@@ -2686,7 +2708,7 @@ struct Index {
 			if (this.connectError !== '') {
 				Text(this.connectError)
 					.fontSize(12.5)
-					.fontColor(this.themeDark ? '#FF7B72' : '#C62828')
+					.fontColor(this.window.themeDark ? '#FF7B72' : '#C62828')
 					.padding({ left: 2, top: -4 })
 					.maxLines(2)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -2934,7 +2956,7 @@ struct Index {
 					.padding({ left: 14, right: 14 })
 					.alignItems(VerticalAlign.Center)
 					.stateStyles({
-						pressed: { .backgroundColor(this.accentTint(this.themeDark ? 0.20 : 0.16)) },
+						pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
 					})
 					.onClick(() => {
 						this.connectHost(row.id);
@@ -2999,7 +3021,7 @@ struct Index {
 		.padding({ left: 14, right: 14 })
 		.alignItems(VerticalAlign.Center)
 		.stateStyles({
-			pressed: { .backgroundColor(this.accentTint(this.themeDark ? 0.20 : 0.16)) },
+			pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
 		})
 		.onClick(() => {
 			if (kind === 1) {
@@ -3036,7 +3058,7 @@ struct Index {
 			// The sheet background must be left to the material: setting an
 			// opaque colour overrides it, and some materials paint nothing of
 			// their own without a transparent backing (docs, example 10).
-			backgroundColor: this.apiLevel >= 26 ? Color.Transparent : (this.themeDark ? '#1C1A20' : '#FFFFFF'),
+			backgroundColor: this.apiLevel >= 26 ? Color.Transparent : (this.window.themeDark ? '#1C1A20' : '#FFFFFF'),
 			systemMaterial: this.sheetMaterial(),
 			onDisappear: () => {
 				this.sheetVisible = false;
@@ -3065,7 +3087,7 @@ struct Index {
 			dragBar: !centred,
 			showClose: true,
 			maskColor: '#66000000',
-			backgroundColor: this.apiLevel >= 26 ? Color.Transparent : (this.themeDark ? '#1C1A20' : '#FFFFFF'),
+			backgroundColor: this.apiLevel >= 26 ? Color.Transparent : (this.window.themeDark ? '#1C1A20' : '#FFFFFF'),
 			systemMaterial: this.sheetMaterial(),
 			onDisappear: () => {
 				this.sessionSheetOpen = false;
@@ -3297,7 +3319,7 @@ struct Index {
 					// page pads with --safe-left/--safe-right.
 					.expandSafeArea([SafeAreaType.SYSTEM],
 						[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-					.backgroundColor(this.themeDark ? '#0B0E14' : '#FAF7FC')
+					.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
 					.overScrollMode(OverScrollMode.NEVER)
 					.verticalScrollBarAccess(false)
 					// This is an app surface, not a web page: pinch / double-tap
@@ -3333,7 +3355,7 @@ struct Index {
 						}
 						const request = event.request;
 						const reqOrigin = request.getOrigin();
-						AppStorage.setOrCreate('cameraOrigin', reqOrigin);
+						this.cameraOrigin = reqOrigin;
 						// ArkWeb may report the origin with a trailing slash: a strict
 						// equality check denied the bundled page itself, and
 						// getUserMedia failed with a silent NotAllowedError.
@@ -3464,7 +3486,7 @@ struct Index {
 		.height('100%')
 		.expandSafeArea([SafeAreaType.SYSTEM],
 			[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-		.backgroundColor(this.themeDark ? '#0B0E14' : '#FAF7FC')
+		.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
 		.onAreaChange((_old: Area, area: Area) => {
 			this.applyWindowArea(area.width, area.height);
 		})
@@ -3482,13 +3504,22 @@ struct Index {
 	settingsRow() {
 		Row() {
 			MuseSettings({
-				open: $settingsOpen,
-				themeDark: this.themeDark,
+				open: this.settingsOpen,
+				themeDark: this.window.themeDark,
 				insetTop: this.insets().top,
 				bottomReserve: this.bottomChromeHeight(),
 				palette: this.accentPalette,
 				wide: this.settingsWide(),
-				page: $settingsPage,
+				page: this.settingsPage,
+				// V2: the stack level and the overlay's open flag stay HERE —
+				// the back key walks the same stack — so the page reports moves
+				// instead of writing them.
+				onNavigate: (page: string): void => {
+					this.settingsPage = page;
+				},
+				onClose: (): void => {
+					this.settingsOpen = false;
+				},
 				onPref: (key: string, value: string): void => this.applyPref(key, value),
 				onCustomAccent: (hex: string): void => this.applyCustomAccent(hex),
 				onOpenSessions: (): void => this.openSessionsFromChrome(),
