@@ -1,11 +1,14 @@
 import { setLocale } from "../i18n/index.js";
 import { isHarmonyShell } from "./capacitor";
 import { cssColorToHex } from "./color";
-import { readVersionedOneOf } from "./storage-keys";
+import { readVersioned, readVersionedOneOf } from "./storage-keys";
 import {
 	ACCENT_KEY,
 	ACCENT_PRESETS,
 	type AccentPreference,
+	applyCustomAccent,
+	CUSTOM_ACCENT_KEY,
+	onAccentChange,
 	setAccentPreference,
 	setThemePreference,
 	THEME_KEY,
@@ -36,6 +39,10 @@ function isPrefKey(value: string): value is NativePrefKey {
  * scale variable and the locale — so the shell writes through the same setters
  * the in-page controls use instead of setting attributes behind their backs.
  * That keeps one source of truth per preference: the store, with two writers.
+ *
+ * `accent === "custom"` cannot be handled here: the axis id says nothing about
+ * the colour, and the colour is what the whole accent family derives from. The
+ * shell therefore sends the hex through `applyNativeCustomAccent` instead.
  */
 export function applyNativePref(key: string, value: string): void {
 	if (!isPrefKey(key)) return;
@@ -44,6 +51,7 @@ export function applyNativePref(key: string, value: string): void {
 			setThemePreference(value as ThemePreference);
 			break;
 		case "accent":
+			if (value === "custom") return; // see above — needs a colour
 			setAccentPreference(value as AccentPreference);
 			break;
 		case "fontScale": {
@@ -72,6 +80,35 @@ export function applyNativePref(key: string, value: string): void {
 			}
 			break;
 		}
+	}
+}
+
+/**
+ * Apply a custom accent chosen in the native picker.
+ *
+ * A preset travels as `accent = <id>`; a custom colour cannot, because the id
+ * carries no colour and the whole accent family is derived from it. The shell
+ * therefore sends the hex, and the page runs the SAME entry point its own
+ * picker's apply button uses (`applyCustomAccent`) — one code path, one veil,
+ * one store write, so the native and in-page pickers cannot drift.
+ */
+export function applyNativeCustomAccent(hex: string): void {
+	const normalized = /^#?[0-9a-f]{6}$/i.exec(hex.trim());
+	if (!normalized) return;
+	// The bar's push comes from the accent subscription, not from here: the
+	// swap runs behind a ~560ms veil, so reading `--accent` on this tick would
+	// read the PREVIOUS colour (measured: green applied, bar still gold).
+	applyCustomAccent(hex.trim());
+}
+
+/** Send the page's resolved accent to the native bar. */
+function pushAccentColor(): void {
+	if (!isHarmonyShell()) return;
+	try {
+		const accent = cssColorToHex(getComputedStyle(document.documentElement).getPropertyValue("--accent"));
+		if (accent) window.harmonyNative?.setAccentColor?.(accent);
+	} catch {
+		// bridge absent
 	}
 }
 
@@ -116,10 +153,7 @@ function currentPrefs(): Record<NativePrefKey, string> {
 	const root = document.documentElement;
 	const theme = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const) ?? "system";
 	const accent =
-		readVersionedOneOf(
-			ACCENT_KEY,
-			ACCENT_PRESETS.map(p => p.id),
-		) ?? "theme";
+		readVersionedOneOf(ACCENT_KEY, ["theme", "brand", "mono", "ocean", "jade", "custom"] as const) ?? "theme";
 	const font = localStorage.getItem(FONT_SCALE_KEY);
 	const locale = localStorage.getItem("omp.collab.locale");
 	const material = localStorage.getItem(MATERIAL_KEY);
@@ -155,13 +189,31 @@ export function syncNativePrefs(): void {
 		// is allowed to tell the shell its scheme — afterwards the shell owns it.
 		const current = currentPrefs();
 		for (const value of Object.entries(current)) pushPref(value[0] as NativePrefKey, value[1]);
+		// The shell has no record at all, so it also has no custom colour. Hand
+		// it the page's own, or the native swatch would paint the brand gold
+		// while the page renders the user's colour.
+		const custom = readVersioned(CUSTOM_ACCENT_KEY);
+		if (custom) {
+			try {
+				window.harmonyNative?.setPref?.("accentCustom", custom);
+			} catch {
+				// bridge absent
+			}
+		}
 		try {
 			window.harmonyNative?.setThemeColor?.(document.documentElement.dataset.theme !== "light");
 		} catch {
 			// bridge absent
 		}
 	} else {
+		// Order matters: the accent axis is applied first, then a stored custom
+		// colour — `accent = custom` on its own is skipped (it carries no
+		// colour), so without this pass a boot with a custom accent would land
+		// on whatever preset the page last rendered.
 		for (const key of keys) applyNativePref(key, stored[key] ?? "");
+		if (stored.accent === "custom" && stored.accentCustom) {
+			applyNativeCustomAccent(stored.accentCustom);
+		}
 	}
 	pushAccentPalette();
 }
@@ -184,7 +236,22 @@ export function installNativePrefBridge(): () => void {
 		applyNativePref(key, value);
 		if (key === "accent" || key === "theme") pushAccentPalette();
 	};
+	// A separate entry point because the payload is a colour, not a key/value
+	// pair: see `applyNativeCustomAccent`.
+	host.__musepiCustomAccent = (hex: string): void => {
+		applyNativeCustomAccent(hex);
+		pushAccentPalette();
+	};
+	// The bar's colour follows the accent STORE, not the DOM: one custom colour
+	// replacing another leaves `data-accent` unchanged, so an attribute
+	// observer never fires and the bar kept the previous colour.
+	const offAccent = onAccentChange(() => {
+		pushAccentColor();
+		pushAccentPalette();
+	});
 	return () => {
+		offAccent();
 		delete host.__musepiPref;
+		delete host.__musepiCustomAccent;
 	};
 }

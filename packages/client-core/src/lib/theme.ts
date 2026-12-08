@@ -764,6 +764,21 @@ function subscribeAccent(callback: () => void): () => void {
 	return () => accentListeners.delete(callback);
 }
 
+/**
+ * Notify on every accent change, including a custom colour replaced by another
+ * custom colour.
+ *
+ * The HarmonyOS bar mirrors `--accent` and cannot read CSS variables, so it
+ * needs a push per change. The DOM route is not enough: `data-accent` stays
+ * `"custom"` when one custom colour replaces another, and assigning the same
+ * attribute value is not a mutation, so the bar kept the old colour while the
+ * page showed the new one. Emitted from inside the swap, so a listener reads
+ * the NEW colour (the same contract `useAccentPreference` relies on).
+ */
+export function onAccentChange(callback: () => void): () => void {
+	return subscribeAccent(callback);
+}
+
 /** Reader + writer for the accent preference (presets + custom color). */
 export function useAccentPreference(): {
 	accent: AccentPreference;

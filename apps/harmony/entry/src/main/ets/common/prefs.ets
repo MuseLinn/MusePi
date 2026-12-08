@@ -105,6 +105,10 @@ export class PrefsStore {
 export const PREF_KEYS: string[] = [
 	'theme',
 	'accent',
+	// The colour the `custom` accent axis renders. Mirrored so a boot can
+	// restore "custom + this colour" as one state: `accent` alone says the axis
+	// is custom but not which colour, which would boot on the last preset.
+	'accentCustom',
 	'fontScale',
 	'locale',
 	'tabBarMaterial',

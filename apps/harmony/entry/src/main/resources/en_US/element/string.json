@@ -369,6 +369,10 @@
       "value": "Jade"
     },
     {
+      "name": "accent_custom",
+      "value": "Custom color"
+    },
+    {
       "name": "tabbar_hint",
       "value": "Fancier to the left, lighter on battery to the right"
     },

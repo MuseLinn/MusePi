@@ -95,8 +95,14 @@ describe("a settings hint wraps instead of running out of its card", () => {
 	test("the bare label keeps its single line", () => {
 		// The reason the nowrap exists: a two-glyph subject at 320px must not
 		// break into one glyph per line.
+		//
+		// The selector is anchored to the START of a line so it matches the
+		// standalone rule, not the descendant override
+		// `.sh-setting-label-row > .sh-setting-label` — which is declared
+		// EARLIER in the file and has no `white-space` at all, so the unanchored
+		// pattern was asserting against the wrong rule and could never pass.
 		const css = stripComments(CSS);
-		const rule = /\.sh-setting-label\s*\{([^}]*)\}/.exec(css);
+		const rule = /^\.sh-setting-label\s*\{([^}]*)\}/m.exec(css);
 		expect(rule).not.toBeNull();
 		expect(rule![1]).toMatch(/white-space:\s*nowrap/);
 	});

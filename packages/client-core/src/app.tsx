@@ -179,32 +179,6 @@ export function App(): ReactNode {
 		return () => window.removeEventListener(DEEP_LINK_EVENT, onLink);
 	}, [connect]);
 
-	// Launcher shortcuts: a destination to open, not a room to join.
-	//
-	// "New session" needs a live connection before it can create anything, so on
-	// an idle app it lands on the connect screen instead of pretending to have
-	// started a session. "Scan to connect" is that screen's own entry point.
-	useEffect(() => {
-		if (!isMobileShell()) return;
-		const onShortcut = (event: Event): void => {
-			const action = (event as CustomEvent<{ action: string }>).detail?.action;
-			if (!action) return;
-			const phase = clientRef.current?.getSnapshot().phase;
-			const live = phase === "live" || phase === "workspace";
-			if (action === "new-session") {
-				// A session needs a connection first: on an idle app the honest
-				// destination is the connect screen, not a session that cannot
-				// exist yet.
-				if (live) newSession();
-				else selectTab("connect");
-			} else if (action === "scan-connect") {
-				selectTab("connect");
-			}
-		};
-		window.addEventListener(SHORTCUT_EVENT, onShortcut);
-		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
-	}, [newSession, selectTab]);
-
 	// CollabSocket owns live reconnect backoff. This application-level path is
 	// only for an ended peer (or the initial empty restore), so foreground and
 	// online events can never create a second socket around a live client.
@@ -344,6 +318,25 @@ export function App(): ReactNode {
 		},
 		[leave, mobileTab],
 	);
+
+	// Launcher shortcuts that only need the tab: "scan to connect" is the
+	// connect screen's own entry point, and "new session" with nothing live is
+	// honestly the connect screen too. The LIVE case belongs to Session (it
+	// owns the panel and rail state a new session has to reset), so this
+	// listener deliberately ignores it and the event is handled there.
+	useEffect(() => {
+		if (!isMobileShell()) return;
+		const onShortcut = (event: Event): void => {
+			const action = (event as CustomEvent<{ action: string }>).detail?.action;
+			if (action === "scan-connect") {
+				selectTab("connect");
+			} else if (action === "new-session" && clientRef.current === null) {
+				selectTab("connect");
+			}
+		};
+		window.addEventListener(SHORTCUT_EVENT, onShortcut);
+		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+	}, [selectTab]);
 
 	// HarmonyOS native bar → page. The page stays the source of truth for
 	// connect/session state: a tap in the native bar only requests a
@@ -1212,6 +1205,19 @@ function Session({
 		// to be somewhere else.
 		onMobileTabChange?.("chat");
 	}, [client, onMobileTabChange]);
+
+	// The LIVE half of the launcher shortcut. App handles the idle case (both
+	// shortcuts land on the connect screen there); creating a session needs the
+	// panel and rail state this component owns, so it is done here.
+	useEffect(() => {
+		if (!isMobileShell()) return;
+		const onShortcut = (event: Event): void => {
+			const action = (event as CustomEvent<{ action: string }>).detail?.action;
+			if (action === "new-session") newSession();
+		};
+		window.addEventListener(SHORTCUT_EVENT, onShortcut);
+		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+	}, [newSession]);
 	const sessionCwd = state?.cwd ?? null;
 	/** The panel body, shared by the outer full page and the inner screen's
 	 *  centred modal so the two surfaces can never drift apart. */

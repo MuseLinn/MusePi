@@ -97,6 +97,7 @@
 		{ "name": "accent_mono", "value": "单色" },
 		{ "name": "accent_ocean", "value": "海洋" },
 		{ "name": "accent_jade", "value": "翡翠" },
+		{ "name": "accent_custom", "value": "自定义颜色" },
 		{ "name": "tabbar_hint", "value": "越靠左越精致，越靠右越省电" },
 		{ "name": "material_regular", "value": "精美" },
 		{ "name": "material_balanced", "value": "均衡" },

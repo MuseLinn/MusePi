@@ -15,6 +15,7 @@ import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
 import {
 	hdsMaterial,
+	HdsColorPicker,
 	HdsListItem,
 	HdsListItemCard,
 	HdsNavigation,
@@ -129,10 +130,14 @@ struct SegmentedControl {
 	@Prop labels: Resource[];
 	/** Selected stop, mirrored from the page's own value. */
 	@Prop @Watch('onSelectedChanged') selected: number;
-	@Prop trackBg: ResourceColor;
-	@Prop selectedBg: ResourceColor;
-	@Prop idleInk: ResourceColor;
-	@Prop selectedInk: ResourceColor;
+	@Prop @Watch('onSelectedChanged') trackBg: ResourceColor;
+	/** Watched as well as `selected`: a colour change is not a selection change,
+	 *  so without this the pill kept the accent the component booted with —
+	 *  measured on the emulator, where picking a new accent recoloured the
+	 *  preview and left both segmented controls on the previous colour. */
+	@Prop @Watch('onSelectedChanged') selectedBg: ResourceColor;
+	@Prop @Watch('onSelectedChanged') idleInk: ResourceColor;
+	@Prop @Watch('onSelectedChanged') selectedInk: ResourceColor;
 	/** Report a tap; the page animates and persists the value. */
 	onPick: (index: number) => void = () => {};
 	/** Placeholder options for the two field states that exist before the first
@@ -147,7 +152,7 @@ struct SegmentedControl {
 		this.indexes = [this.selected];
 	}
 
-	/** The page changed the value (or the accent/scheme did): restyle, re-select. */
+	/** The page changed the value, or the accent/scheme did: restyle, re-select. */
 	onSelectedChanged(): void {
 		this.rebuild();
 		if (this.indexes[0] !== this.selected) {
@@ -250,6 +255,15 @@ export struct MuseSettings {
 	@Prop wide: boolean;
 	/** Persist + mirror one preference into the page. */
 	onPref: (key: string, value: string) => void = () => {};
+	/**
+	 * A custom accent colour chosen in the picker.
+	 *
+	 * A preset is one id, so `onPref('accent', id)` carries everything. A custom
+	 * colour is an id PLUS the hex, and the page derives the whole family from
+	 * that hex in OKLCH — the same derivation the web client runs — so the shell
+	 * hands over the colour instead of pretending it can compute the family.
+	 */
+	onCustomAccent: (hex: string) => void = () => {};
 	/** Open the page's own session switcher (the list lives there). */
 	onOpenSessions: () => void = () => {};
 	/** Close settings and switch the page to its connect destination. */
@@ -281,6 +295,9 @@ export struct MuseSettings {
 	@Link page: string;
 	@State theme: string = 'system';
 	@State accent: string = 'theme';
+	/** The custom accent's hex. Kept beside `accent` because `accent` only says
+	 *  WHICH axis is active; this is the colour that axis renders. */
+	@State customAccent: string = '#D9A441';
 	@State fontScale: string = '15';
 	@State locale: string = 'zh-CN';
 	@State material: string = '0';
@@ -318,6 +335,10 @@ export struct MuseSettings {
 		}
 		this.theme = PrefsStore.get('theme', 'system');
 		this.accent = PrefsStore.get('accent', 'theme');
+		const storedCustom = PrefsStore.get('accentCustom', '');
+		if (/^#[0-9a-fA-F]{6}$/.test(storedCustom)) {
+			this.customAccent = storedCustom;
+		}
 		this.fontScale = PrefsStore.get('fontScale', '15');
 		this.locale = PrefsStore.get('locale', 'zh-CN');
 		this.material = PrefsStore.get('tabBarMaterial', '0');
@@ -537,6 +558,11 @@ export struct MuseSettings {
 	}
 
 	private accentColor(): string {
+		// A custom accent is not in the preset list, so it has to be answered
+		// before the lookup: everything tinted by the accent reads this method.
+		if (this.accent === 'custom') {
+			return this.customAccent;
+		}
 		const wanted = this.swatches().find((item: AccentSwatch) => item.id === this.accent);
 		return wanted !== undefined ? wanted.hex : (this.themeDark ? '#D9A441' : '#8A6A1F');
 	}
@@ -1381,8 +1407,77 @@ export struct MuseSettings {
 					? { width: 2, color: this.textPrimary() }
 					: { width: 2, color: Color.Transparent })
 			}, (item: AccentSwatch) => item.id)
+
+			// The custom swatch is the OFFICIAL picker, not a button of my own
+			// that opens one: `HdsColorPicker` renders as exactly this — a
+			// circular colour button that opens the system colour dialog (grid /
+			// spectrum / sliders / opacity / hex / favourites). Wrapping it in a
+			// sheet put a swatch inside a sheet that the swatch itself opens.
+			HdsColorPicker({
+				initialColor: this.customAccent,
+				initialFavoriteColors: this.favorites(),
+				options: { circleRadius: 15 },
+				onColorSelected: (color: string): void => {
+					this.applyCustomAccent(color);
+				},
+				onFavoriteColorsUpdate: (list: string[]): void => {
+					this.commit('accentFavorites', JSON.stringify(list));
+				},
+			})
+				.width(44)
+				.height(44)
 		}
 		.width('100%')
+	}
+
+	/** Stored favourites, parsed defensively: a corrupt record must not keep
+	 *  the picker from opening. */
+	private favorites(): string[] {
+		const raw = PrefsStore.get('accentFavorites', '');
+		if (raw === '') {
+			return [];
+		}
+		try {
+			const parsed = JSON.parse(raw) as string[];
+			return Array.isArray(parsed) ? parsed : [];
+		} catch (e) {
+			return [];
+		}
+	}
+
+	/**
+	 * Commit a custom accent.
+	 *
+	 * Two records, because the page needs both: `accent = custom` says which
+	 * axis is active, `accentCustom` is the colour that axis renders. The page
+	 * is handed the hex and derives the family itself (OKLCH, one colour →
+	 * `--accent`, `--accent-hover`, `--accent-fg`…), so the shell never guesses
+	 * a contrast it cannot compute.
+	 */
+	private applyCustomAccent(hex: string): void {
+		// The system dialog reports ArkUI's `#AARRGGBB`, not `#RRGGBB` — the
+		// opacity slider is part of the same value. Reading the FIRST six digits
+		// took the alpha and red channels and turned every pick into a shade of
+		// the alpha byte: picking red `#FFFA5053` applied `#FFFF50`, a yellow.
+		// The colour is the last six digits, and the accent family is derived at
+		// full opacity (the page has no translucent-accent token to apply it to).
+		const match = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(hex);
+		if (!match) {
+			return;
+		}
+		const digits = match[1]!;
+		const normalized = `#${(digits.length === 8 ? digits.slice(2) : digits).toUpperCase()}`;
+		this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+			this.accent = 'custom';
+			this.customAccent = normalized;
+		});
+		PrefsStore.set('accent', 'custom');
+		PrefsStore.set('accentCustom', normalized);
+		// One call, not two: the page's `applyCustomAccent` records the colour
+		// AND moves the accent axis to `custom` in one veiled swap, so pushing
+		// `accent` separately would run the transition twice and briefly show
+		// the new colour on the old preset.
+		this.onCustomAccent(normalized);
 	}
 
 	/**

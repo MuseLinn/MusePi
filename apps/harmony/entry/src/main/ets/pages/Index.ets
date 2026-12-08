@@ -1076,6 +1076,21 @@ struct Index {
 		this.accentPalette = json;
 	}
 
+	/**
+	 * Native settings → page: a custom accent colour.
+	 *
+	 * Not a preference push: `accent = custom` says nothing about WHICH colour,
+	 * and the page derives the whole family from that colour (OKLCH). The page
+	 * owns the derivation, so it gets the hex and runs its own picker's apply
+	 * path — one code path, one veil, one store write.
+	 */
+	private applyCustomAccent(hex: string): void {
+		const js = `window.__musepiCustomAccent && window.__musepiCustomAccent(${JSON.stringify(hex)})`;
+		this.controller.runJavaScript(js).catch((e: BusinessError) => {
+			console.warn(`[musepi] custom accent push failed: ${JSON.stringify(e)}`);
+		});
+	}
+
 	private pushTab(index: number): void {
 		const name = index === 0 ? 'connect' : index === 1 ? 'chat' : 'settings';
 		this.controller
@@ -3475,6 +3490,7 @@ struct Index {
 				wide: this.settingsWide(),
 				page: $settingsPage,
 				onPref: (key: string, value: string): void => this.applyPref(key, value),
+				onCustomAccent: (hex: string): void => this.applyCustomAccent(hex),
 				onOpenSessions: (): void => this.openSessionsFromChrome(),
 				onGoConnect: (): void => {
 					this.settingsOpen = false;
