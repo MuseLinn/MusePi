@@ -302,6 +302,14 @@ export declare class Shell {
    * dropping it (which would SIGKILL them via kill-on-drop).
    */
   liveBackgroundJobCount(): Promise<number>
+  /**
+   * Replace the confinement runner used by subsequent commands.
+   *
+   * Read at spawn time, so a permission level change takes effect on the next command
+   * without rebuilding the shell — no lost cwd, no killed background jobs. An empty array
+   * means no confinement.
+   */
+  setLaunchPrefix(prefix: Array<string>): void
 }
 
 /**

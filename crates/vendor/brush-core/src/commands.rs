@@ -15,7 +15,7 @@ use sys::commands::{CommandExt, CommandFdInjectionExt, CommandFgControlExt, Comm
 use crate::{
 	ErrorKind, ExecutionControlFlow, ExecutionExitCode, ExecutionParameters, ExecutionResult, Shell,
 	ShellFd, builtins, commands, env, error, escape,
-	extensions::{self, ShellExtensions},
+	extensions::{self, ErrorFormatter, ShellExtensions},
 	functions,
 	interp::{self, Execute, ExternalCommandInfo, ExternalCommandOutputMarkers, ProcessGroupPolicy},
 	openfiles::{self, OpenFiles},
@@ -189,7 +189,22 @@ pub fn compose_std_command<S: AsRef<OsStr>, SE: extensions::ShellExtensions>(
 	args: &[S],
 	empty_env: bool,
 ) -> Result<std::process::Command, error::Error> {
-	let mut cmd = std::process::Command::new(command_name);
+	// A host that owns a process boundary rewrites the launch here — before anything is
+	// composed, so its runner becomes the executable and the resolved command rides along as
+	// an argument. The default override is the identity.
+	let launch = context.shell.extensions().launch_override(
+		command_name,
+		&args
+			.iter()
+			.map(|arg| arg.as_ref().to_string_lossy().into_owned())
+			.collect::<Vec<_>>(),
+	);
+	let mut cmd = std::process::Command::new(launch.program.as_deref().unwrap_or(command_name));
+
+	// Args the runner needs ahead of the wrapped command.
+	if !launch.prefix_args.is_empty() {
+		cmd.args(&launch.prefix_args);
+	}
 
 	// Override argv[0].
 	// NOTE: Not supported on all platforms.

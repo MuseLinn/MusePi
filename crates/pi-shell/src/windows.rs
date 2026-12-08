@@ -14,7 +14,9 @@ use std::{
 };
 
 use anyhow::{Error, Result};
-use brush_core::{Shell as BrushShell, ShellValue, ShellVariable};
+use brush_core::{ShellValue, ShellVariable};
+
+use crate::shell::BrushShell;
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};

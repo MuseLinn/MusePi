@@ -204,6 +204,14 @@ impl<SE: extensions::ShellExtensions> AsMut<Self> for Shell<SE> {
 }
 
 impl<SE: extensions::ShellExtensions> Shell<SE> {
+	/// The injected behavior extension, for the seams that need host policy at spawn time.
+	///
+	/// Kept as a method rather than a public field: the formatter is the one piece of `SE` the
+	/// shell retains, and a host that wants to wrap process launches configures it here.
+	pub(crate) fn extensions(&self) -> &SE::ErrorFormatter {
+		&self.error_formatter
+	}
+
 	/// Returns a new shell instance created with the given options.
 	/// Does *not* load any configuration files (e.g., bashrc).
 	///

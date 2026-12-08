@@ -2,6 +2,26 @@
 
 use crate::{Shell, error, extensions};
 
+/// How one external command should be launched.
+///
+/// The shell decides *what* to run; the host that owns a process boundary decides *how* it is
+/// launched. Keeping the two apart is what lets a sandbox wrap every command without the shell
+/// knowing what a sandbox is.
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOverride {
+	/// Program to run instead of the one the shell resolved. `None` keeps the shell's choice.
+	pub program: Option<String>,
+	/// Arguments inserted BEFORE the resolved program and its arguments.
+	pub prefix_args: Vec<String>,
+}
+
+impl LaunchOverride {
+	/// Whether this override changes anything.
+	pub fn is_identity(&self) -> bool {
+		self.program.is_none() && self.prefix_args.is_empty()
+	}
+}
+
 /// Trait for static shell extensions. Collects all associated types needed to
 /// instantiate a shell into a single containing struct.
 pub trait ShellExtensions: Clone + Default + Send + Sync + 'static {
@@ -39,6 +59,20 @@ pub trait ErrorFormatter: Clone + Default + Send + Sync + 'static {
 	) -> String {
 		let _ = shell;
 		std::format!("error: {error:#}\n")
+	}
+
+	/// Rewrite how one external command is launched.
+	///
+	/// This lives on the formatter because it is the one piece of `SE` the shell keeps — the
+	/// host configures it when it builds the shell and brushes it through every spawn. Called
+	/// immediately before the process is composed; the default is the identity.
+	///
+	/// A sandbox returns a `program` naming its runner and passes the original command through
+	/// `prefix_args`, so every external command runs inside the boundary without the shell
+	/// knowing what a boundary is.
+	fn launch_override(&self, program: &str, args: &[String]) -> LaunchOverride {
+		let _ = (program, args);
+		LaunchOverride::default()
 	}
 }
 

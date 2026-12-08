@@ -247,6 +247,19 @@ impl Shell {
 		Ok(())
 	}
 
+	/// Replace the confinement runner used by subsequent commands.
+	///
+	/// Read at spawn time, so this takes effect on the very next command: no shell rebuild,
+	/// no lost `cwd`, no killed background jobs. A permission level can change mid-session —
+	/// in a long-lived bot conversation that is the normal case — and every reference host
+	/// applies it to the running session rather than restarting.
+	///
+	/// An empty array means "no confinement": commands run as the shell resolved them.
+	#[napi]
+	pub fn set_launch_prefix(&self, prefix: Vec<String>) {
+		self.inner.set_launch_prefix(prefix);
+	}
+
 	/// Count live background jobs (`&`/`nohup` children still running) on this
 	/// session. Completed jobs are reaped first. The host uses this to retain a
 	/// per-call shell whose background processes are still running instead of

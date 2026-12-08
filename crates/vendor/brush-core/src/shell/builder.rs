@@ -270,16 +270,21 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
 	}
 }
 
+// Generic over the extensions type: a host that injects its own `ShellExtensions` still
+// needs a way to start a builder. Previously this `impl` was written for the default type
+// only, so a custom extension had no entry point at all — which made `builder_with_extensions`
+// unreachable from exactly the callers it was written for.
+impl<SE: extensions::ShellExtensions> Shell<SE> {
+	/// Create an instance of [Shell] using the builder syntax, with custom
+	/// extensions.
+	pub fn builder_with_extensions() -> ShellBuilder<SE, shell_builder::Empty> {
+		CreateOptions::builder()
+	}
+}
+
 impl Shell {
 	/// Create an instance of [Shell] using the builder syntax
 	pub fn builder() -> ShellBuilder<extensions::DefaultShellExtensions, shell_builder::Empty> {
-		CreateOptions::builder()
-	}
-
-	/// Create an instance of [Shell] using the builder syntax, with custom
-	/// extensions.
-	pub fn builder_with_extensions<SE: extensions::ShellExtensions>()
-	-> ShellBuilder<SE, shell_builder::Empty> {
 		CreateOptions::builder()
 	}
 }

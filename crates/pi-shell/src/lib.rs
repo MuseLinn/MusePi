@@ -1,3 +1,4 @@
+pub mod behavior;
 pub mod cancel;
 pub mod minimizer;
 pub mod process;
