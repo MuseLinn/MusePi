@@ -1,7 +1,12 @@
 import * as path from "node:path";
 import { Context } from "@deepseek-ai/cordis";
 
-import { PLUGIN_KEY } from "../plugins/services/core-services";
+import {
+	PLUGIN_KEY,
+	PluginCommandsService,
+	PluginSettingsService,
+	PluginToolsService,
+} from "../plugins/services/core-services";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
@@ -308,6 +313,27 @@ export class PluginRuntime implements IExtensionRuntime {
  * Shared by the lazy `on` path and the factory loader that starts the
  * extension's own fiber on the same context.
  */
+/**
+ * Install the plugin-facing services on the bus, once.
+ *
+ * A service instance is created per bus and published on the host context, so every plugin
+ * fiber under it resolves the SAME instance — which is what lets one `PluginToolsService`
+ * attribute each registration to its caller through `this.ctx`.
+ *
+ * Guarded by a flag on the context: reinstalling would throw ("already provided"), and the
+ * bus outlives individual plugins on purpose.
+ */
+const SERVICES_INSTALLED = Symbol.for("musepi.pluginServices");
+
+function ensurePluginServices(bus: Context): void {
+	const marked = bus as Context & { [SERVICES_INSTALLED]?: true };
+	if (marked[SERVICES_INSTALLED]) return;
+	marked[SERVICES_INSTALLED] = true;
+	new PluginToolsService(bus);
+	new PluginCommandsService(bus);
+	new PluginSettingsService(bus);
+}
+
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
 	let bus = runtime.eventBus;
 	if (!bus) {
@@ -1595,6 +1621,10 @@ export async function runPluginInFiber(
 	scopeTag?: object,
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
+	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
+	// host context makes each name resolvable from every plugin fiber under it, which is how a
+	// plugin's `inject: ["tools"]` is satisfied by the SAME instance every other plugin sees.
+	ensurePluginServices(bus);
 	extension.config = config;
 	let published: unknown;
 	const fiber = bus.inject({}, async scope => {

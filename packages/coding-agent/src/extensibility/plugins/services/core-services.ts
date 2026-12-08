@@ -50,7 +50,7 @@ export interface ToolDefinitionLike {
  * registry, which this service writes into — a service that owned both would be the
  * "everything module" this split exists to avoid.
  */
-export class ToolsService extends Service {
+export class PluginToolsService extends Service {
 	constructor(ctx: Context) {
 		super(ctx, "tools");
 	}
@@ -78,10 +78,10 @@ export class ToolsService extends Service {
 	}
 }
 
-export default ToolsService;
+export default PluginToolsService;
 
 /** The `commands` surface, kept beside `tools` because a plugin registers both the same way. */
-export class CommandsService extends Service {
+export class PluginCommandsService extends Service {
 	constructor(ctx: Context) {
 		super(ctx, "commands");
 	}
@@ -99,7 +99,7 @@ export class CommandsService extends Service {
 }
 
 /** The `settings` surface: one declared setting per plugin. */
-export class SettingsService extends Service {
+export class PluginSettingsService extends Service {
 	constructor(ctx: Context) {
 		super(ctx, "settings");
 	}

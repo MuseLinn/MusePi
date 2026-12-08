@@ -10,9 +10,17 @@
  * every surface would still render, just attributing tools to the wrong owner — which only
  * shows up when one of them unloads.
  */
+import "../../src/extensibility/plugins/services/context-services";
 import { describe, expect, test } from "bun:test";
+import "../../src/extensibility/plugins/services/context-services";
 import { Context, Service } from "@deepseek-ai/cordis";
-import { CommandsService, PLUGIN_KEY, SettingsService, ToolsService } from "../../src/extensibility/plugins/services/core-services";
+import "../../src/extensibility/plugins/services/context-services";
+import {
+	PLUGIN_KEY,
+	PluginCommandsService,
+	PluginSettingsService,
+	PluginToolsService,
+} from "../../src/extensibility/plugins/services/core-services";
 import type { Extension } from "../../src/extensibility/extensions/types";
 
 /** A bare plugin record: the fields the services touch. */
@@ -40,9 +48,9 @@ async function mountAs(app: Context, plugin: Extension, body: (ctx: Context) => 
 describe("the tools service", () => {
 	test("one instance attributes registrations to the calling plugin", async () => {
 		const app = new Context();
-		new ToolsService(app);
-		new CommandsService(app);
-		new SettingsService(app);
+		new PluginToolsService(app);
+		new PluginCommandsService(app);
+		new PluginSettingsService(app);
 
 		const first = pluginRecord("first-plugin");
 		const second = pluginRecord("second-plugin");
@@ -66,13 +74,13 @@ describe("the tools service", () => {
 		// The failure mode this guards: a service used outside a fiber tags nothing, so the
 		// registration would land nowhere and the tool would simply not exist.
 		const app = new Context();
-		new ToolsService(app);
-		expect(() => (app.get("tools") as ToolsService).register({ name: "orphan" } as never)).toThrow(/outside a plugin mount/);
+		new PluginToolsService(app);
+		expect(() => (app.get("tools") as PluginToolsService).register({ name: "orphan" } as never)).toThrow(/outside a plugin mount/);
 	});
 
 	test("the tool view keeps the plugin's own module URL", async () => {
 		const app = new Context();
-		new ToolsService(app);
+		new PluginToolsService(app);
 		const plugin = pluginRecord("view-plugin");
 		await mountAs(app, plugin, ctx => {
 			ctx.tools.registerView("some-tool", { moduleUrl: "blob:abc", label: "Some" });

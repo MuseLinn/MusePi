@@ -1,0 +1,25 @@
+/**
+ * Declare the plugin-facing services on the Cordis `Context`.
+ *
+ * This is the shape dsh uses: capabilities are services, and a plugin reaches them as
+ * `ctx.tools` / `ctx.commands` / `ctx.settings` on the real context. Declaring them here is
+ * what makes that spelling type-check without any facade in between.
+ *
+ * The classes themselves live in `core-services.ts`; this file only adds the names, so a
+ * plugin author's editor sees `ctx.tools.register(…)` and the implementation stays free to
+ * change.
+ */
+
+import type {
+	PluginCommandsService,
+	PluginSettingsService,
+	PluginToolsService,
+} from "./core-services";
+
+declare module "@deepseek-ai/cordis" {
+	interface Context {
+		readonly tools: PluginToolsService;
+		readonly commands: PluginCommandsService;
+		readonly settings: PluginSettingsService;
+	}
+}
