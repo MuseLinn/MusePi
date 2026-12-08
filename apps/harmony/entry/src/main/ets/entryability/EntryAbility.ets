@@ -1,8 +1,9 @@
-import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want, wantAgent, WantAgent } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { display, window } from '@kit.ArkUI';
 // `BusinessError` is a type, not a global: every AsyncCallback below needs it.
 import { BusinessError } from '@kit.BasicServicesKit';
+import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { foldFormOf, Insets, FoldForm } from '../common/window-model';
 
 const TAG: string = 'MusePiEntry';
@@ -34,6 +35,8 @@ export default class EntryAbility extends UIAbility {
 	private onKeyboardHeightChange: ((height: number) => void) | null = null;
 	private onWindowSizeChange: ((size: window.Size) => void) | null = null;
 	private onFoldStatusChange: ((status: display.FoldStatus) => void) | null = null;
+	/** Whether the background long task is currently requested. */
+	private continuousTaskActive: boolean = false;
 
 	onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
 		hilog.info(DOMAIN, TAG, 'onCreate');
@@ -65,6 +68,87 @@ export default class EntryAbility extends UIAbility {
 		if (uri.startsWith('musepi://')) {
 			// Index watches this key and pushes into the live page.
 			AppStorage.setOrCreate('pendingDeepLink', uri);
+		}
+	}
+
+	/*
+	 * Continuous task.
+	 *
+	 * The shell's only background work is the websocket to the desktop
+	 * daemon. A backgrounded process is suspended a moment later, and a
+	 * suspended process cannot read its socket — so every message that
+	 * arrives while the app is away is lost, which the user reads as "the
+	 * phone stopped receiving". `multiDeviceConnection` is the platform's
+	 * long task for exactly this business: a distributed connection
+	 * between devices.
+	 *
+	 * Requested on the way out and released on the way back in.
+	 * Requesting while in the foreground would park a notification on
+	 * screen with no work left for it to describe.
+	 */
+	onBackground(): void {
+		hilog.info(DOMAIN, TAG, 'onBackground');
+		this.startContinuousTask();
+	}
+
+	onForeground(): void {
+		hilog.info(DOMAIN, TAG, 'onForeground');
+		this.stopContinuousTask();
+	}
+
+	private startContinuousTask(): void {
+		if (this.continuousTaskActive) {
+			return;
+		}
+		this.continuousTaskActive = true;
+		const context = this.context;
+		try {
+			const info: wantAgent.WantAgentInfo = {
+				wants: [
+					{
+						bundleName: context.abilityInfo.bundleName,
+						abilityName: context.abilityInfo.name,
+					},
+				],
+				actionType: wantAgent.OperationType.START_ABILITY,
+				requestCode: 0,
+				wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG],
+			};
+			wantAgent.getWantAgent(info).then((agent: WantAgent) => {
+				const modes: Array<string> = ['multiDeviceConnection'];
+				backgroundTaskManager.startBackgroundRunning(context, modes, agent)
+					.then((_: backgroundTaskManager.ContinuousTaskNotification) => {
+						hilog.info(DOMAIN, TAG, 'continuous task started');
+					})
+					.catch((e: BusinessError) => {
+						this.continuousTaskActive = false;
+						hilog.warn(DOMAIN, TAG, 'continuous task failed: %{public}s', JSON.stringify(e));
+					});
+			}).catch((e: BusinessError) => {
+				this.continuousTaskActive = false;
+				hilog.warn(DOMAIN, TAG, 'wantAgent failed: %{public}s', JSON.stringify(e));
+			});
+		} catch (e) {
+			this.continuousTaskActive = false;
+			hilog.warn(DOMAIN, TAG, 'continuous task request threw: %{public}s', JSON.stringify(e));
+		}
+	}
+
+	private stopContinuousTask(): void {
+		if (!this.continuousTaskActive) {
+			return;
+		}
+		this.continuousTaskActive = false;
+		try {
+			backgroundTaskManager.stopBackgroundRunning(this.context)
+				.then(() => {
+					hilog.info(DOMAIN, TAG, 'continuous task stopped');
+				})
+				.catch((e: BusinessError) => {
+					hilog.warn(DOMAIN, TAG, 'continuous task stop failed: %{public}s', JSON.stringify(e));
+				});
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'continuous task stop threw: %{public}s', JSON.stringify(e));
 		}
 	}
 

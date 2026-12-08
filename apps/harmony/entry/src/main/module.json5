@@ -37,6 +37,16 @@
 				"name": "ohos.permission.MICROPHONE",
 				"reason": "$string:perm_mic_reason",
 				"usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+			},
+			// Continuous task: the shell holds a websocket to the desktop
+			// daemon, and suspending the process would silently drop every
+			// message that arrives while the app is in the background. The
+			// task is requested in onBackground and released in onForeground
+			// (see EntryAbility.startContinuousTask).
+			{
+				"name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
+				"reason": "$string:perm_bg_task_reason",
+				"usedScene": { "abilities": ["EntryAbility"], "when": "always" }
 			}
 		],
 		"abilities": [
@@ -50,6 +60,12 @@
 				// needed — and a locked landscape would break the unfolded layout.
 				"orientation": "auto_rotation_unspecified",
 				"description": "$string:ability_desc",
+				// The only long-task type this app runs: the shell is a remote
+				// control surface for a daemon on another device, so its
+				// background work IS a distributed business connection. No
+				// dataTransfer — that type is cancelled after ten minutes
+				// without a progress update and would misfile this business.
+				"backgroundModes": ["multiDeviceConnection"],
 				"icon": "$media:app_icon",
 				"label": "$string:app_name",
 				// Enhanced start window (API 19+): the brand icon is drawn at a

@@ -21,6 +21,10 @@
       "value": "Voice input in agent chat"
     },
     {
+      "name": "perm_bg_task_reason",
+      "value": "Stay connected to your desktop MusePi session while the app is in the background"
+    },
+    {
       "name": "camera_permission_needed",
       "value": "Camera access is needed to scan — enable it in Settings"
     },
