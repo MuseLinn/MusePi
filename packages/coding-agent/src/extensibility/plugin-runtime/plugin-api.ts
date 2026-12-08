@@ -6,6 +6,7 @@ import {
 	PluginCommandsService,
 	PluginToolsService,
 } from "../plugins/services/core-services";
+import { MemoryService } from "../plugins/services/memory-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { type } from "@musepi/musepi-type";
@@ -332,6 +333,7 @@ function ensurePluginServices(bus: Context): void {
 	new PluginToolsService(bus);
 	new PluginCommandsService(bus);
 	new SystemPromptService(bus);
+	new MemoryService(bus);
 }
 
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
