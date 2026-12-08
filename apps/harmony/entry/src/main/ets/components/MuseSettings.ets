@@ -431,7 +431,12 @@ export struct MuseSettings {
 		const style = styles[index >= 0 && index < styles.length ? index : 0];
 		return new uiMaterial.ImmersiveMaterial({
 			style: style,
-			interactive: false,
+			// 交互形变 + 光感反馈: the platform's own press response — the
+			// surface deforms under the finger and a light travels with the
+			// touch. Both were off, which is exactly why the cards read as flat
+			// rectangles painted with a blur instead of system material.
+			interactive: true,
+			lightEffect: {},
 			applyShadow: true,
 			colorInvert: false,
 		});
