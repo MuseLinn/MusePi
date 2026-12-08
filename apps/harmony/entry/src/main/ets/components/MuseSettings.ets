@@ -21,6 +21,8 @@ import {
 	ScrollEffectType,
 	SuffixArrow,
 	SuffixSwitch,
+	SuffixText,
+	PrefixCustomBuilder,
 	TitleSize,
 } from '@kit.UIDesignKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -943,55 +945,86 @@ export struct MuseSettings {
 	 *  be a rounded square tinted from the single accent, which made every
 	 *  section the same colour and the list read as one flat block. */
 	@Builder
-	navRow(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string, last: boolean) {
-		Column() {
+	/**
+	 * A row that opens a page: icon tile left, label + subtitle, current value
+	 * and chevron right.
+	 *
+	 * The system's own list card, so press, hover and focus behave the way every
+	 * other list in the system does. The tile rides in as the card's prefix area
+	 * (`PrefixCustomBuilder`), because the built-in prefix items cover images,
+	 * icons, badges and switches but not a filled glyph disc.
+	 *
+	 * `last` is gone: HdsListItemCard separates itself from the next card.
+	 */
+	@Builder
+	/**
+	 * A row that opens a page: icon disc, label + subtitle, current value, arrow.
+	 *
+	 * The card itself is the system's, so the press, hover and focus states and
+	 * the surface are the platform's. Only the content line is drawn here, via
+	 * `textItem.customBuilder` — the documented way to put arbitrary content in
+	 * the middle band. `PrefixCustomBuilder` was tried first and does not lay
+	 * out inside the prefix area: the disc claimed a whole line above the label
+	 * no matter what size it was given.
+	 *
+	 * `last` is gone: HdsListItemCard separates itself from the next card.
+	 */
+	@Builder
+	navRow(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
+		HdsListItemCard({
+			cardId: `nav-${target}`,
+			textItem: {
+				customBuilder: this.navContent(tile, label, subtitle, value, target),
+			},
+			suffixItem: new SuffixArrow(),
+			onClick: (): void => this.goTo(target),
+		})
+	}
+
+	@Builder
+	navContent(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
+		Row() {
+			// The disc needs a box of its own: a bare Text with width/height
+			// reaches this band unconstrained and stretches across the row.
 			Row() {
 				Text(tile)
 					.fontSize(17)
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
-					.textAlign(TextAlign.Center)
-					.width(40)
-					.height(40)
-					.borderRadius(20)
-					.backgroundColor(this.tileColor(target))
-					.margin({ right: 14 })
-				Column({ space: 2 }) {
-					Text(label)
-						.fontSize(17)
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-						.maxLines(1)
-					Text(subtitle)
-						.fontSize(13)
-						.fontColor(this.textSecondary())
-						.maxLines(1)
-						.textOverflow({ overflow: TextOverflow.Ellipsis })
-				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
+			}
+			.width(40)
+			.height(40)
+			.borderRadius(20)
+			.backgroundColor(this.tileColor(target))
+			.justifyContent(FlexAlign.Center)
+			.margin({ right: 14 })
+
+			Column({ space: 2 }) {
+				Text(label)
+					.fontSize(17)
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.textPrimary())
+					.maxLines(1)
+				Text(subtitle)
+					.fontSize(13)
+					.fontColor(this.textSecondary())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+			}
+			.alignItems(HorizontalAlign.Start)
+			.layoutWeight(1)
+
+			if (value !== '') {
 				Text(value)
 					.fontSize(14)
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
-				Text('›')
-					.fontSize(20)
-					.fontColor(this.textSecondary())
-					.margin({ left: 6, bottom: 2 })
-			}
-			.width('100%')
-			.height(72)
-			.padding({ left: 16, right: 12 })
-			.alignItems(VerticalAlign.Center)
-			if (!last) {
-				Divider().strokeWidth(0.5).color(this.hairline()).margin({ left: 16 })
+					.margin({ right: 8 })
 			}
 		}
 		.width('100%')
-		.onClick(() => this.goTo(target))
-		.accessibilityGroup(true)
-		.accessibilityText(label)
+		.alignItems(VerticalAlign.Center)
 	}
 
 	/**
@@ -1008,55 +1041,60 @@ export struct MuseSettings {
 	 * changes. Every other row passes a plain value and is unaffected.
 	 */
 	@Builder
-	materialNavRow(target: string, last: boolean) {
-		Column() {
+	materialNavRow(target: string) {
+		HdsListItemCard({
+			cardId: `nav-${target}`,
+			textItem: {
+				// Built here rather than passed in: an ArkUI builder argument is
+				// evaluated when the parent builds, so the tier label would freeze
+				// and the row would keep showing the old value until the whole
+				// page rebuilt.
+				customBuilder: this.materialContent(target),
+			},
+			suffixItem: new SuffixArrow(),
+			onClick: (): void => this.goTo(target),
+		})
+	}
+
+	@Builder
+	materialContent(target: string) {
+		Row() {
 			Row() {
 				Text('材')
 					.fontSize(17)
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
-					.textAlign(TextAlign.Center)
-					.width(40)
-					.height(40)
-					.borderRadius(20)
-					.backgroundColor(this.tileColor('material'))
-					.margin({ right: 14 })
-				Column({ space: 2 }) {
-					Text($r('app.string.settings_material'))
-						.fontSize(17)
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-						.maxLines(1)
-					Text($r('app.string.settings_material_sub'))
-						.fontSize(13)
-						.fontColor(this.textSecondary())
-						.maxLines(1)
-						.textOverflow({ overflow: TextOverflow.Ellipsis })
-				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-				Text(this.materialLabel())
-					.fontSize(14)
+			}
+			.width(40)
+			.height(40)
+			.borderRadius(20)
+			.backgroundColor(this.tileColor('material'))
+			.justifyContent(FlexAlign.Center)
+			.margin({ right: 14 })
+
+			Column({ space: 2 }) {
+				Text($r('app.string.settings_material'))
+					.fontSize(17)
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.textPrimary())
+					.maxLines(1)
+				Text($r('app.string.settings_material_sub'))
+					.fontSize(13)
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
-				Text('›')
-					.fontSize(20)
-					.fontColor(this.textSecondary())
-					.margin({ left: 6, bottom: 2 })
 			}
-			.width('100%')
-			.height(72)
-			.padding({ left: 16, right: 12 })
-			.alignItems(VerticalAlign.Center)
-			if (!last) {
-				Divider().strokeWidth(0.5).color(this.hairline()).margin({ left: 16 })
-			}
+			.alignItems(HorizontalAlign.Start)
+			.layoutWeight(1)
+
+			Text(this.materialLabel())
+				.fontSize(14)
+				.fontColor(this.textSecondary())
+				.maxLines(1)
+				.margin({ right: 8 })
 		}
 		.width('100%')
-		.onClick(() => this.goTo(target))
-		.accessibilityGroup(true)
-		.accessibilityText($r('app.string.settings_material'))
+		.alignItems(VerticalAlign.Center)
 	}
 
 	/**
@@ -1081,30 +1119,24 @@ export struct MuseSettings {
 		return $r('app.string.material_balanced');
 	}
 
-	/** A row that only reports a value (version, system). */
+	/**
+	 * A row that only reports a value (version, system).
+	 *
+	 * The system's own list card, as everywhere else in settings: it brings the
+	 * press/hover/focus states, the theme surface and the row geometry, none of
+	 * which a hand-built Column can reproduce in any state but the resting one.
+	 * `last` is gone — HdsListItemCard draws its own separators between cards,
+	 * and a caller-supplied hairline would double them.
+	 */
 	@Builder
-	infoRow(label: ResourceStr, value: string, last: boolean) {
-		Column() {
-			Row() {
-				Text(label)
-					.fontSize(16)
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.textPrimary())
-					.layoutWeight(1)
-				Text(value)
-					.fontSize(14)
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-			}
-			.width('100%')
-			.height(72)
-			.padding({ left: 16, right: 16 })
-			.alignItems(VerticalAlign.Center)
-			if (!last) {
-				Divider().strokeWidth(0.5).color(this.hairline()).margin({ left: 16 })
-			}
-		}
-		.width('100%')
+	infoRow(label: ResourceStr, value: string) {
+		HdsListItemCard({
+			cardId: `info-${label}-${value}`,
+			textItem: {
+				primaryText: { text: label },
+			},
+			suffixItem: new SuffixText({ text: value }),
+		})
 	}
 
 	/**
@@ -1163,40 +1195,24 @@ export struct MuseSettings {
 	/** A row that destroys something. Same geometry and press feedback as the
 	 *  diagnostics row, with the label in the danger ink. */
 	@Builder
+	/**
+	 * A row that destroys something.
+	 *
+	 * Same official card as every other row, with the label in the danger ink.
+	 * A hand-built row here would be the one control on the page whose press
+	 * feedback differed from its neighbours.
+	 */
+	@Builder
 	dangerRow(label: Resource, hint: ResourceStr) {
-		Column() {
-			Row() {
-				Column({ space: 2 }) {
-					Text(label)
-						.fontSize(16)
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.dangerColor())
-						.maxLines(1)
-					Text(hint)
-						.fontSize(12)
-						.fontColor(this.textSecondary())
-						.maxLines(1)
-						.textOverflow({ overflow: TextOverflow.Ellipsis })
-				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-				Text('›')
-					.fontSize(20)
-					.fontColor(this.textSecondary())
-					.margin({ bottom: 2 })
-			}
-			.width('100%')
-			.height(72)
-			.padding({ left: 16, right: 12 })
-			.alignItems(VerticalAlign.Center)
-			.stateStyles({
-				pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) },
-			})
-			.onClick(() => this.confirmClear())
-			.accessibilityGroup(true)
-			.accessibilityText(label)
-		}
-		.width('100%')
+		HdsListItemCard({
+			cardId: 'storage-clear',
+			textItem: {
+				primaryText: { text: label },
+				secondaryText: { text: hint },
+			},
+			suffixItem: new SuffixArrow(),
+			onClick: (): void => this.confirmClear(),
+		})
 	}
 
 
@@ -1412,22 +1428,22 @@ export struct MuseSettings {
 		Scroll() {
 			Column({ space: 2 }) {
 				this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'),
-					this.themeValue(), 'appearance', false)
+					this.themeValue(), 'appearance')
 				this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'),
-					this.localeValue(), 'language', false)
-				this.materialNavRow('tabbar', false)
+					this.localeValue(), 'language')
+				this.materialNavRow('tabbar')
 				this.navRow('通', $r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'),
-					this.notificationsValue(), 'notifications', false)
+					this.notificationsValue(), 'notifications')
 				this.navRow('声', $r('app.string.settings_voice'), $r('app.string.settings_voice_sub'),
-					this.voiceValue(), 'voice', false)
+					this.voiceValue(), 'voice')
 				this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
-					this.sessionsValue(), 'computers', false)
+					this.sessionsValue(), 'computers')
 				this.navRow('帮', $r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'),
-					'', 'diagnostics', false)
+					'', 'diagnostics')
 				this.navRow('关', $r('app.string.settings_about'), $r('app.string.settings_version'),
-					this.version === '' ? '—' : `v${this.version}`, 'about', false)
+					this.version === '' ? '—' : `v${this.version}`, 'about')
 				this.navRow('存', $r('app.string.settings_storage'), $r('app.string.settings_storage_sub'),
-					this.formatBytes(this.cacheBytes), 'storage', true)
+					this.formatBytes(this.cacheBytes), 'storage')
 			}
 			.width('100%')
 			.padding({ left: 8, right: 8, top: this.contentTop() })
@@ -1490,8 +1506,8 @@ export struct MuseSettings {
 		Scroll() {
 			Column() {
 				Column() {
-					this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : `v${this.version}`, false)
-					this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`, true)
+					this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : `v${this.version}`)
+					this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`)
 				}
 				.width('100%')
 				.borderRadius(22)
@@ -1895,7 +1911,7 @@ export struct MuseSettings {
 						.alignItems(VerticalAlign.Center)
 						.accessibilityText($r('app.string.storage_footprint'))
 					} else {
-						this.infoRow($r('app.string.storage_footprint'), this.formatBytes(this.cacheBytes), true)
+						this.infoRow($r('app.string.storage_footprint'), this.formatBytes(this.cacheBytes))
 					}
 				}
 				.width('100%')
@@ -1961,9 +1977,9 @@ export struct MuseSettings {
 				Column() {
 					this.section($r('app.string.settings_group_general'))
 					Column() {
-						this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), this.themeValue(), 'appearance', false)
-						this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'), this.localeValue(), 'language', false)
-						this.materialNavRow('tabbar', true)
+						this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), this.themeValue(), 'appearance')
+						this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'), this.localeValue(), 'language')
+						this.materialNavRow('tabbar')
 					}
 					.width('100%')
 					.borderRadius(22)
@@ -1977,9 +1993,9 @@ export struct MuseSettings {
 					this.section($r('app.string.settings_group_reach'))
 					Column() {
 						this.navRow('通', $r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'),
-							this.notificationsValue(), 'notifications', false)
+							this.notificationsValue(), 'notifications')
 						this.navRow('声', $r('app.string.settings_voice'), $r('app.string.settings_voice_sub'),
-							this.voiceValue(), 'voice', true)
+							this.voiceValue(), 'voice')
 					}
 					.width('100%')
 					.borderRadius(22)
@@ -1993,7 +2009,7 @@ export struct MuseSettings {
 					this.section($r('app.string.settings_computers'))
 					Column() {
 						this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
-							this.sessionsValue(), 'computers', true)
+							this.sessionsValue(), 'computers')
 					}
 					.width('100%')
 					.borderRadius(22)
@@ -2042,8 +2058,8 @@ export struct MuseSettings {
 				Column() {
 					this.section($r('app.string.settings_about'))
 					Column() {
-						this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : this.version, false)
-						this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`, true)
+						this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : this.version)
+						this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`)
 					}
 					.width('100%')
 					.borderRadius(22)
@@ -2057,7 +2073,7 @@ export struct MuseSettings {
 					this.section($r('app.string.settings_storage'))
 					Column() {
 						this.navRow('存', $r('app.string.settings_storage'), $r('app.string.settings_storage_sub'),
-							this.formatBytes(this.cacheBytes), 'storage', true)
+							this.formatBytes(this.cacheBytes), 'storage')
 					}
 					.width('100%')
 					.borderRadius(22)
