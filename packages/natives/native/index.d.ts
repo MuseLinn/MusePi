@@ -296,20 +296,23 @@ export declare class Shell {
    */
   abort(): Promise<void>
   /**
+   * Replace the confinement runner used by subsequent commands.
+   *
+   * Read at spawn time, so this takes effect on the very next command: no shell rebuild,
+   * no lost `cwd`, no killed background jobs. A permission level can change mid-session —
+   * in a long-lived bot conversation that is the normal case — and every reference host
+   * applies it to the running session rather than restarting.
+   *
+   * An empty array means "no confinement": commands run as the shell resolved them.
+   */
+  setLaunchPrefix(prefix: Array<string>): void
+  /**
    * Count live background jobs (`&`/`nohup` children still running) on this
    * session. Completed jobs are reaped first. The host uses this to retain a
    * per-call shell whose background processes are still running instead of
    * dropping it (which would SIGKILL them via kill-on-drop).
    */
   liveBackgroundJobCount(): Promise<number>
-  /**
-   * Replace the confinement runner used by subsequent commands.
-   *
-   * Read at spawn time, so a permission level change takes effect on the next command
-   * without rebuilding the shell — no lost cwd, no killed background jobs. An empty array
-   * means no confinement.
-   */
-  setLaunchPrefix(prefix: Array<string>): void
 }
 
 /**

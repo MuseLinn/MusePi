@@ -7,6 +7,9 @@ import { ExponentialYield } from "@musepi/pi-agent-core/utils/yield";
 import { type MinimizerOptions, Shell, type ShellRunResult } from "@musepi/pi-natives";
 import { isCmdShell, isExecutable, type ShellConfig } from "@musepi/pi-utils/procmgr";
 import { Settings, type ShellMinimizerSettings } from "../config/settings";
+import { resolveApprovalMode } from "../tools/approval-mode";
+import { needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
 import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
@@ -41,6 +44,11 @@ export interface BashExecutorOptions {
 		originalText: string,
 		info: { filter: string; inputBytes: number; outputBytes: number },
 	) => Promise<string | undefined>;
+	/**
+	 * The `sandbox` service, when the host mounted one. Absent means no confinement is
+	 * possible, which a level that promised a boundary treats as a refusal.
+	 */
+	sandbox?: ConfinementHost["sandbox"];
 }
 
 export interface BashMinimization {
@@ -136,6 +144,37 @@ export async function applyDirenvPreflight(
 	);
 	const unsetPrefix = direnvUnsets.length > 0 ? `unset -v ${direnvUnsets.join(" ")}; ` : "";
 	return { command: `${unsetPrefix}${withPrefix(command)}`, env: mergedEnv };
+}
+
+/**
+ * The launch prefix for the level in force right now, or an empty array when no boundary is
+ * wanted or none can be enforced.
+ *
+ * Read on every run rather than fixed per session: a permission level can change mid-session,
+ * and in a long-lived bot conversation that is the normal case. Rebuilding the shell to apply
+ * it would cost `cwd`, exported variables and live background jobs.
+ *
+ * A level that needs a boundary but has no backend yields an EMPTY prefix, and the command
+ * would run unconfined — so that case throws instead, matching `execCommand`.
+ */
+async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): Promise<string[]> {
+	let mode;
+	try {
+		const settings = await Settings.init();
+		mode = sandboxModeFor(resolveApprovalMode(settings).mode);
+	} catch {
+		return [];
+	}
+	if (!needsConfinement(mode)) return [];
+
+	// Ask the provider to compose a wrap around no command: what comes back is exactly the
+	// runner and its profile, ending at the `--` separator.
+	const confined = await confineArgv(
+		sandboxHost,
+		[],
+		{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
+	);
+	return [...confined.argv];
 }
 
 const shellSessions = new Map<string, Shell>();
@@ -461,6 +500,14 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 		shellSessions.set(sessionKey, shellSession);
 	}
 	const executionShell = shellSession ?? new Shell(shellOptions);
+	// Bring the shell's launch prefix up to date with the level in force. Read per run rather
+	// than per session: a level change must reach the very next command, and neither a reused
+	// nor a fresh shell should run under a stale boundary. Empty means "no confinement".
+	executionShell.setLaunchPrefix(
+		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }).catch(
+			() => [] as string[],
+		),
+	);
 	const ownsPersistentSession = shellSession !== undefined;
 	if (ownsPersistentSession) {
 		shellSessionsInUse.add(sessionKey);

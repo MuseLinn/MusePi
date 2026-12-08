@@ -11,6 +11,7 @@ import type { Component } from "@musepi/pi-tui";
 import { ImageProtocol, TERMINAL } from "@musepi/pi-tui";
 import { getProjectDir, isEnoent, logger, prompt } from "@musepi/pi-utils";
 import type { Settings } from "../config/settings";
+import type { SandboxSurface } from "./context";
 import { applyDirenvPreflight, type BashMinimization, type BashResult, executeBash } from "../exec/bash-executor";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import { InternalUrlRouter } from "../internal-urls";
@@ -628,7 +629,11 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 	readonly #autoBackgroundEnabled: boolean;
 	readonly #autoBackgroundThresholdMs: number;
 
-	constructor(private readonly session: ToolSession) {
+	constructor(
+		private readonly session: ToolSession,
+		/** The `sandbox` service this plugin was given, if the host mounted one. */
+		private readonly sandbox?: SandboxSurface,
+	) {
 		this.#asyncEnabled = this.session.settings.get("async.enabled");
 		this.#autoBackgroundEnabled = this.session.settings.get("bash.autoBackground.enabled");
 		this.#autoBackgroundThresholdMs = Math.max(
@@ -866,7 +871,8 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 							latestText = text;
 							void reportProgress(latestText, { async: { state: "running", jobId, type: "bash" } });
 						}),
-						onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
+						sandbox: this.sandbox,
+					onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
 					});
 					const wallTimeMs = performance.now() - wallTimeStart;
 					const finalResult = await this.#buildCompletedResult(result, options.timeoutSec, {
@@ -1531,6 +1537,7 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 					onChunk: createRedactedTailStreamer(tailBuffer, redactOutput, text => {
 						onUpdate?.({ content: [{ type: "text", text }], details: {} as BashToolDetails });
 					}),
+					sandbox: this.sandbox,
 					onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
 				});
 		const wallTimeMs = performance.now() - wallTimeStart;

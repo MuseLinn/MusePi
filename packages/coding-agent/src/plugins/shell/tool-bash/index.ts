@@ -2,13 +2,31 @@
 import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { BashTool } from "@musepi/pi-coding-agent/tools/bash";
+import type { SandboxSurface } from "@musepi/pi-coding-agent/tools/context";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
 
-/** Provides `bash`. */
+/**
+ * Provides `bash`.
+ *
+ * The `sandbox` service is captured in this plugin's closure and handed to each tool
+ * instance, which is how dsh does it: `tool-bash` declares
+ * `inject = ['tools', 'shell', 'systemPrompt', …]` and its tool body reaches `ctx.shell`. The
+ * capability belongs to the plugin, so a tool this plugin does not own never receives it.
+ *
+ * `inject` is what makes a missing provider a LOAD-time error rather than a silent absence:
+ * the mount gate refuses a plugin whose dependency nothing provides.
+ */
+export const inject = ["sandbox"] as const;
+
 export function apply(ctx: PluginAPI): void {
+	// `undefined` when no provider is mounted — the tool then refuses to confine rather than
+	// running commands loose, which is the same fail-closed rule `execCommand` follows.
+	const sandbox = ctx.service?.<SandboxSurface>("sandbox");
 	ctx.effect!(activateCapability("tool", "bash"), "tool-bash:bash");
 	ctx.effect!(
-		registerToolProvider("bash", session => new BashTool(session)),
+		registerToolProvider("bash", session => new BashTool(session, sandbox), {
+			packageName: "musepi-tool-bash",
+		}),
 		"tool-bash:provide",
 	);
 }
