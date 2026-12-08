@@ -6753,6 +6753,10 @@
 	--tile-color: #c2569e;
 }
 
+.sh-mobile-settings-section[data-tile="general"] {
+	--tile-color: #6b7280;
+}
+
 /* The disc. 20px is small enough to read as a marker, large enough to carry a
  * hue; the row grows to 72px so a two-line row still breathes (HarmonyOS rows
  * are 72vp). */
@@ -6801,6 +6805,10 @@
 
 .sh-setting-tile[data-tile="storage"] {
 	--tile-color: #0e9da8;
+}
+
+.sh-setting-tile[data-tile="voice"] {
+	--tile-color: #8b5cf6;
 }
 
 .sh-setting-tile > svg {
@@ -6943,6 +6951,9 @@
 
 /* Trailing read-only readout in a settings row (cache size, version). */
 .sh-mobile-setting-value {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	flex: none;
 	color: var(--fg-muted);
 	font-size: 14px;
@@ -6955,6 +6966,70 @@
 	color: var(--accent);
 	font-size: 14px;
 	font-weight: 500;
+}
+
+/* ── Settings sub-page ────────────────────────────────────────────────────
+ * The hub navigates; a destination that needs a whole panel gets its own page
+ * (docs/mobile-app-redesign.md §3, from dsh-go's `settings-ia.md`). Painting
+ * those panels into the list made the screen 3138px against a 718px viewport.
+ *
+ * One leading back action and the title, then the panel. The back control is a
+ * 44px target that mirrors the header's own leading slot, so a person's thumb
+ * finds it in the place the app taught them. */
+.sh-settings-subpage {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 16px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
+}
+
+/* The sub-page title is the destination's name, so the panel it hosts must not
+ * say it again. `VoicePanel` ships its own `.sh-panel-head` (a desktop panel's
+ * heading); inside a sub-page that heading is the second "语音" on one screen. */
+.sh-settings-subpage .sh-panel-head {
+	display: none;
+}
+
+.sh-settings-subpage-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+}
+
+.sh-settings-subpage-back {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 22px;
+	background: transparent;
+	color: var(--fg);
+	/* The chevron points left; it is authored pointing right (the row's own
+	 * affordance) so one glyph serves both directions. */
+	transform: rotate(180deg);
+}
+
+.sh-settings-subpage-back:hover {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.sh-settings-subpage-head > h2 {
+	margin: 0;
+	color: var(--fg);
+	font-size: 20px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+/* The value a hub row shows on its right, before the chevron. */
+.sh-setting-row-value {
+	color: var(--fg-muted);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
 }
 
 /* A row that only explains a state (permission unavailable). */

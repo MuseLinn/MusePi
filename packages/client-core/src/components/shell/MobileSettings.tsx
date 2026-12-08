@@ -1,8 +1,22 @@
 import type { LucideIcon } from "lucide-react";
-import { Bell, Check, ChevronRight, Languages, LogOut, Monitor, Palette, Pencil, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+	AudioLines,
+	Bell,
+	Check,
+	ChevronRight,
+	Database,
+	Info,
+	Languages,
+	LogOut,
+	Monitor,
+	Palette,
+	Pencil,
+	Trash2,
+} from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { setLocale, type TranslationKey, t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
+import { useBackLayer } from "../../lib/back-stack";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import type { ConnectionPhase, SessionClient } from "../../lib/client";
 import {
@@ -16,6 +30,7 @@ import {
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
 import { ACCENT_PRESETS, type AccentPreference, useAccentPreference } from "../../lib/theme.js";
 import { VoicePanel } from "../panels/VoicePanel";
+import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -327,6 +342,180 @@ function SettingLabel({
 	);
 }
 
+/** A settings sub-page id. The hub navigates; these are the destinations that
+ *  used to be painted inline in the list. */
+type SettingsPage = "voice" | "storage" | "about";
+
+/** Approximate on-disk size of what the page cached, per origin. */
+async function cacheFootprint(): Promise<number> {
+	if (typeof caches === "undefined") return 0;
+	let bytes = 0;
+	try {
+		const names = await caches.keys();
+		for (const name of names) {
+			const cache = await caches.open(name);
+			const requests = await cache.keys();
+			for (const request of requests) {
+				const response = await cache.match(request);
+				if (!response) continue;
+				const buffer = await response.clone().arrayBuffer();
+				bytes += buffer.byteLength;
+			}
+		}
+	} catch {
+		// A cache entry that vanished mid-count only makes the number smaller;
+		// reporting 0 is more honest than failing the whole section.
+		return 0;
+	}
+	return bytes;
+}
+
+function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	const units = ["KB", "MB", "GB"];
+	let value = bytes / 1024;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+/** The hub row's trailing readout for the voice destination.
+ *
+ * It reads the same preference keys `VoicePanel` writes, so the row states what
+ * the sub-page would open on without mounting a panel that needs a live client
+ * and a daemon round trip. Re-reading on `storage` keeps it honest when the
+ * sub-page (or the composer's own engine picker) changes it underneath. */
+function useVoiceEngineLabel(): string {
+	const read = (): string => {
+		try {
+			const engine = localStorage.getItem("omp.collab.tts.engine");
+			if (engine === "daemon") return t("settings.voiceEngineDaemon");
+			if (engine === "native") return t("settings.voiceEngineNative");
+		} catch {
+			// storage unavailable — the default below is still the truth
+		}
+		return t("settings.voiceEngineAuto");
+	};
+	const [label, setLabel] = useState(read);
+	useEffect(() => {
+		const sync = (): void => setLabel(read());
+		window.addEventListener("storage", sync);
+		return () => window.removeEventListener("storage", sync);
+	}, []);
+	return label;
+}
+
+/** The cache size the storage sub-page will open on, so the hub row can state
+ *  it instead of making the user open the page to find out. */
+function useCacheFootprintLabel(): string {
+	const [label, setLabel] = useState("—");
+	useEffect(() => {
+		let alive = true;
+		void cacheFootprint().then(bytes => {
+			if (alive) setLabel(formatBytes(bytes));
+		});
+		return () => {
+			alive = false;
+		};
+	}, []);
+	return label;
+}
+
+/** The installed app version, from the native package when there is one.
+ *
+ * The page had `0.7.6` typed into the markup while `build.gradle` said
+ * `0.7.9`: a number that ships in the binary but is maintained by hand in two
+ * places is wrong in at least one of them. `App.getInfo()` is the only source
+ * that describes the running build. */
+function useAppVersion(): string {
+	const [version, setVersion] = useState(import.meta.env?.VITE_APP_VERSION ?? "");
+	useEffect(() => {
+		if (!isNativeShell()) return;
+		let alive = true;
+		void (async () => {
+			try {
+				const { App } = await import("@capacitor/app");
+				const info = await App.getInfo();
+				if (alive && info.version) setVersion(info.version);
+			} catch {
+				// bridge absent or denied — the build-time value stands
+			}
+		})();
+		return () => {
+			alive = false;
+		};
+	}, []);
+	return version;
+}
+
+/**
+ * A hub row that opens a sub-page, showing its current value on the right.
+ *
+ * `docs/mobile-app-redesign.md` §3 (from dsh-go `settings-ia.md`) states the
+ * rule this satisfies: "能进入子页的行，右侧显示当前值 … 首页只做导航". The page
+ * had been painting whole panels into the list instead — measured at 412px,
+ * the settings screen was 3138px tall against a 718px viewport, and one
+ * embedded panel alone (Voice) was 1637px of that. A hub of twelve rows that
+ * each say what they currently are beats four screens of scroll.
+ */
+function SettingsNavRow({
+	icon,
+	tile,
+	label,
+	value,
+	onOpen,
+}: {
+	icon: LucideIcon;
+	tile: string;
+	label: string;
+	/** What the sub-page currently reads as — the reason to open it is usually
+	 *  to check this, so it belongs on the row. */
+	value?: string;
+	onOpen(): void;
+}): ReactNode {
+	return (
+		<button type="button" className="sh-mobile-setting-row" onClick={onOpen} {...pressableProps()}>
+			<SettingLabel label={label} icon={icon} tile={tile} />
+			<span className="sh-mobile-setting-value">
+				{value !== undefined && <span className="sh-setting-row-value">{value}</span>}
+				<ChevronRight size={15} aria-hidden="true" />
+			</span>
+		</button>
+	);
+}
+
+/** A sub-page: one leading back action, the title, then the real controls. */
+function SettingsSubPage({
+	title,
+	onBack,
+	children,
+}: {
+	title: string;
+	onBack(): void;
+	children: ReactNode;
+}): ReactNode {
+	return (
+		<div className="sh-settings-subpage">
+			<header className="sh-settings-subpage-head">
+				<button
+					type="button"
+					className="sh-settings-subpage-back"
+					onClick={onBack}
+					aria-label={t("agents.botManageBack")}
+					{...pressableProps()}
+				>
+					<ChevronRight size={18} aria-hidden="true" />
+				</button>
+				<h2>{title}</h2>
+			</header>
+			{children}
+		</div>
+	);
+}
+
 /** A switch row: label, optional one-line hint, and an accessible toggle.
  *
  * Built on a native `button[role="switch"]` rather than a checkbox so the
@@ -468,42 +657,6 @@ function MobileNotificationSettings(): ReactNode {
 	);
 }
 
-/** Approximate on-disk size of what the page cached, per origin. */
-async function cacheFootprint(): Promise<number> {
-	if (typeof caches === "undefined") return 0;
-	let bytes = 0;
-	try {
-		const names = await caches.keys();
-		for (const name of names) {
-			const cache = await caches.open(name);
-			const requests = await cache.keys();
-			for (const request of requests) {
-				const response = await cache.match(request);
-				if (!response) continue;
-				const buffer = await response.clone().arrayBuffer();
-				bytes += buffer.byteLength;
-			}
-		}
-	} catch {
-		// A cache entry that vanished mid-count only makes the number smaller;
-		// reporting 0 is more honest than failing the whole section.
-		return 0;
-	}
-	return bytes;
-}
-
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	const units = ["KB", "MB", "GB"];
-	let value = bytes / 1024;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit++;
-	}
-	return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
-}
-
 /**
  * Storage and privacy.
  *
@@ -513,7 +666,7 @@ function formatBytes(bytes: number): string {
  * the second consequence in one line — the design spec forbids a paragraph
  * here, and a user who has just lost their pairing needs to know why.
  */
-function MobileStorageSettings({ onCleared }: { onCleared(): void }): ReactNode {
+function MobileStorageSettings({ onCleared, bare }: { onCleared(): void; bare?: boolean }): ReactNode {
 	const [bytes, setBytes] = useState<number | null>(null);
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [done, setDone] = useState(false);
@@ -556,8 +709,14 @@ function MobileStorageSettings({ onCleared }: { onCleared(): void }): ReactNode 
 	};
 
 	return (
-		<section className="sh-mobile-settings-section" data-tile="storage" aria-labelledby="mobile-storage-title">
-			<h3 id="mobile-storage-title">{t("settings.mobile.storage")}</h3>
+		<section
+			className="sh-mobile-settings-section"
+			data-tile="storage"
+			aria-labelledby={bare === true ? undefined : "mobile-storage-title"}
+		>
+			{/* On its own page the sub-page's h2 is already the heading; repeating
+			 * it as an h3 puts the same words on two lines. */}
+			{bare !== true && <h3 id="mobile-storage-title">{t("settings.mobile.storage")}</h3>}
 			<div className="sh-setting-group">
 				<div className="sh-mobile-setting-row">
 					<span className="sh-setting-label">{t("settings.mobile.cacheUsed")}</span>
@@ -603,8 +762,9 @@ function MobileStorageSettings({ onCleared }: { onCleared(): void }): ReactNode 
 
 /** Version, platform and a diagnostics copy — the three things a support
  *  thread asks for first. */
-function MobileAboutSettings({ link }: { link: string }): ReactNode {
+function MobileAboutSettings({ link, bare }: { link: string; bare?: boolean }): ReactNode {
 	const [copied, setCopied] = useState(false);
+	const version = useAppVersion();
 	const platform = isHarmonyShell()
 		? t("settings.mobile.platformHarmony")
 		: isNativeShell()
@@ -613,7 +773,7 @@ function MobileAboutSettings({ link }: { link: string }): ReactNode {
 
 	const copyDiagnostics = (): void => {
 		const lines = [
-			`version: ${import.meta.env?.VITE_APP_VERSION ?? "dev"}`,
+			`version: ${version !== "" ? version : "dev"}`,
 			`platform: ${platform}`,
 			`userAgent: ${navigator.userAgent}`,
 			`link: ${link ? `${link.split(".")[0]}…` : "none"}`,
@@ -633,12 +793,16 @@ function MobileAboutSettings({ link }: { link: string }): ReactNode {
 	};
 
 	return (
-		<section className="sh-mobile-settings-section" data-tile="about" aria-labelledby="mobile-about-title">
-			<h3 id="mobile-about-title">{t("settings.mobile.about")}</h3>
+		<section
+			className="sh-mobile-settings-section"
+			data-tile="about"
+			aria-labelledby={bare === true ? undefined : "mobile-about-title"}
+		>
+			{bare !== true && <h3 id="mobile-about-title">{t("settings.mobile.about")}</h3>}
 			<div className="sh-setting-group">
 				<div className="sh-mobile-setting-row">
 					<span className="sh-setting-label">{t("settings.mobile.version")}</span>
-					<span className="sh-mobile-setting-value">0.7.6</span>
+					<span className="sh-mobile-setting-value">{version !== "" ? version : "—"}</span>
 				</div>
 				<div className="sh-mobile-setting-row">
 					<span className="sh-setting-label">{t("settings.mobile.platform")}</span>
@@ -673,6 +837,47 @@ export function MobileSettings({
 	onConnectHost?(link: string, name: string): void;
 	onLeave?(): void;
 }): ReactNode {
+	// The hub is the page; a sub-page replaces the list. The Android back key
+	// closes the sub-page before it reaches the tab bar, so one press never
+	// leaves two layers (lib/back-stack's contract).
+	const [page, setPage] = useState<SettingsPage | null>(null);
+	// Kept in a callback so the layer registers once per `active` change rather
+	// than on every render (useBackLayer stores the handler in a ref).
+	const closePage = useCallback((): boolean => {
+		setPage(null);
+		return true;
+	}, []);
+	useBackLayer(55, page !== null, closePage);
+
+	// Read before the sub-page returns below: a hook after a conditional return
+	// changes the hook order between the hub and a sub-page, which React treats
+	// as a different component.
+	const voiceEngine = useVoiceEngineLabel();
+	const cacheLabel = useCacheFootprintLabel();
+	const version = useAppVersion();
+
+	if (page === "voice" && client) {
+		return (
+			<SettingsSubPage title={t("settings.voice")} onBack={() => setPage(null)}>
+				<VoicePanel client={client} />
+			</SettingsSubPage>
+		);
+	}
+	if (page === "storage") {
+		return (
+			<SettingsSubPage title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
+				<MobileStorageSettings onCleared={() => {}} bare />
+			</SettingsSubPage>
+		);
+	}
+	if (page === "about") {
+		return (
+			<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
+				<MobileAboutSettings link={currentLink} bare />
+			</SettingsSubPage>
+		);
+	}
+
 	return (
 		<div className="sh-mobile-settings" role="region" aria-label={t("settings.settings")}>
 			<section
@@ -730,19 +935,48 @@ export function MobileSettings({
 				</div>
 			</section>
 
-			{client && (
-				<section className="sh-mobile-settings-section sh-mobile-settings-voice" aria-label={t("settings.voice")}>
-					{/* No visible heading here: VoicePanel paints its own ("Voice —
-					 *  input and output"). Adding one printed the word twice, which
-					 *  is how this was caught. The label keeps the section named
-					 *  for a screen reader, which the heading was meant to do. */}
-					<VoicePanel client={client} />
-				</section>
-			)}
+			{/* One group, three destinations — not three groups of one row each.
+			 *
+			 * Each of these used to be its own section with its own heading, so
+			 * the list read "语音 / 语音", "存储与隐私 / 存储与隐私", "关于 / 关于":
+			 * six lines of chrome carrying three entries, and the heading said
+			 * nothing the row did not. A heading earns its place by naming a
+			 * GROUP, so they share one.
+			 *
+			 * Every row states its current value, which is the rule that makes a
+			 * hub worth having (docs/mobile-app-redesign.md §3, from dsh-go's
+			 * `settings-ia.md`): the reason to open a page is usually to check
+			 * what it says, and a row that answers that costs no navigation. */}
+			<section className="sh-mobile-settings-section" data-tile="general" aria-labelledby="mobile-general-title">
+				<h3 id="mobile-general-title">{t("settings.general")}</h3>
+				<div className="sh-setting-group">
+					{client && (
+						<SettingsNavRow
+							icon={AudioLines}
+							tile="voice"
+							label={t("settings.voice")}
+							value={voiceEngine}
+							onOpen={() => setPage("voice")}
+						/>
+					)}
+					<SettingsNavRow
+						icon={Database}
+						tile="storage"
+						label={t("settings.mobile.storage")}
+						value={cacheLabel}
+						onOpen={() => setPage("storage")}
+					/>
+					<SettingsNavRow
+						icon={Info}
+						tile="about"
+						label={t("settings.mobile.about")}
+						value={version !== "" ? version : undefined}
+						onOpen={() => setPage("about")}
+					/>
+				</div>
+			</section>
 
 			<MobileNotificationSettings />
-			<MobileStorageSettings onCleared={() => {}} />
-			<MobileAboutSettings link={currentLink} />
 
 			{onLeave && (
 				<button type="button" className="sh-mobile-disconnect" onClick={onLeave}>

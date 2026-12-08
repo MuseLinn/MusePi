@@ -58,7 +58,11 @@ describe("every destination carries its own coloured disc", () => {
 		// section-red (one colour), then two pairs still collided (three
 		// colours for four destinations). Both look like "it works" in a
 		// screenshot until the discs are counted.
-		const hues = [...css.matchAll(/\.sh-setting-tile\[data-tile="(theme|accent|font|language)"\]\s*\{\s*--tile-color:\s*([^;]+);/g)];
+		const hues = [
+			...css.matchAll(
+				/\.sh-setting-tile\[data-tile="(theme|accent|font|language)"\]\s*\{\s*--tile-color:\s*([^;]+);/g,
+			),
+		];
 		expect(hues.length).toBe(4);
 		const distinct = new Set(hues.map(m => m[2]!.trim().toLowerCase()));
 		expect(distinct.size).toBe(4);
