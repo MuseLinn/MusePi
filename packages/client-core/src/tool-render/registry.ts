@@ -121,6 +121,7 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	// Split out of `hub` so the tool name says what it does; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,
+	job_output: jobRenderer,
 	lsp: lspRenderer,
 	learn: learnRenderer,
 	recall: recallRenderer,

@@ -70,14 +70,16 @@ function groupLabel(verb: string, ids: string[]): string {
 /**
  * Map a tool call onto the arg shape this renderer reads.
  *
- * `job_list` and `job_kill` are their own tools now, so they carry neither a
- * `list` flag nor a `cancel` array: without this they would render as an
- * empty "all running jobs" header with the real result only in the body.
- * `hub` calls recorded before the split keep their `op`, so both shapes work.
+ * `job_list` / `job_kill` / `job_output` are their own tools now, so they carry
+ * neither a `list` flag nor a `cancel` array, and the wait names its ids `ids`
+ * instead of `poll`: without this they would render as an empty "all running
+ * jobs" header with the real result only in the body. `hub` calls recorded
+ * before the split keep their `op`, so both shapes work.
  */
 function normalizeJobArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {
 	if (name === "job_list") return { ...args, list: true };
 	if (name === "job_kill") return { ...args, cancel: idList(args.ids) };
+	if (name === "job_output") return { ...args, poll: idList(args.ids) };
 	return args;
 }
 

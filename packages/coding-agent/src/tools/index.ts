@@ -30,6 +30,7 @@ import { GlobTool } from "./glob";
 import { GrepTool } from "./grep";
 import { HubTool, isIrcEnabled } from "./hub";
 import { JobKillTool, JobListTool } from "./hub/job-tools";
+import { JobOutputTool } from "./hub/job-output";
 import { InspectImageTool } from "./inspect-image";
 import { KnowledgeTool } from "./knowledge";
 import { LearnTool } from "./learn";
@@ -131,6 +132,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	hub: s => new HubTool(s),
 	job_list: s => new JobListTool(s),
 	job_kill: s => new JobKillTool(s),
+	job_output: s => new JobOutputTool(s),
 	todo: s => new TodoTool(s),
 	knowledge: s => new KnowledgeTool(s),
 	present: s => new PresentTool(s),

@@ -67,6 +67,7 @@ import {
 	normalizeIrcTimeoutMs,
 } from "./messaging";
 import { type CoordinationDetails, type HubDetails, type HubRenderArgs, hubErrorResult } from "./types";
+import { executeWait } from "./wait";
 
 export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
@@ -312,163 +313,21 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 	}
 
 	/**
-	 * Unified wait: race the caller's running jobs against incoming peer
-	 * messages. Returns on the FIRST settled job, the first matching message,
-	 * window expiry, or abort — never "when everything finishes"; the model
-	 * re-issues to keep waiting. With no job legs it degrades to a pure
-	 * message wait; with no messaging it is exactly the old job poll.
+	 * Unified wait, delegated to the extracted `executeWait` so `job_output`
+	 * shares the exact same race instead of re-implementing it.
 	 */
 	async #executeWait(
 		params: HubParams,
 		signal?: AbortSignal,
-		onUpdate?: AgentToolUpdateCallback<HubDetails>,
-	): Promise<AgentToolResult<HubDetails>> {
-		const messaging = this.#messaging();
-		const manager = this.session.asyncJobManager;
-		const ownerId = this.#ownerId();
-		const from = params.from?.trim() || undefined;
-
-		// A message already buffered on the session satisfies the wait first.
-		if (messaging) {
-			const pending = drainPendingInbox(messaging.registry, messaging.senderId, from);
-			if (pending) return messageResult(messaging.senderId, pending);
-		}
-
-		// Resolve which jobs to watch:
-		// - explicit `ids` → exactly those (owner-scoped; missing ids corrected);
-		// - omitted → every running job the caller owns.
-		const ids = params.ids;
-		const jobsToWatch = manager
-			? ids?.length
-				? visibleJobs(manager, ids, ownerId)
-				: manager.getRunningJobs(ownerId ? { ownerId } : undefined)
-			: [];
-		if (manager && ids?.length && jobsToWatch.length === 0) {
-			return noMatchingJobsResult(this.session, ids);
-		}
-		const runningJobs = jobsToWatch.filter(j => j.status === "running");
-		if (manager && jobsToWatch.length > 0 && runningJobs.length === 0) {
-			// Every explicitly watched job already settled — immediate snapshot.
-			return buildJobResult(this.session, manager, "wait", jobsToWatch, []);
-		}
-
-		if (!manager || runningJobs.length === 0) {
-			// No job legs: pure message wait — or nothing to block on at all.
-			if (!messaging) return nothingToWaitForResult(this.session);
-			// The bus mailbox is a separate store from the session-pending buffer
-			// drained above, and only `executeMessageWait` below ever reads it. A
-			// peer that sends and then stops running leaves its message queued
-			// there, so without this take the liveness gate would answer "nothing
-			// to wait for" while `hub inbox` hands back the very message being
-			// waited on. Single atomic take: the rest of the backlog stays queued.
-			const queued = IrcBus.global().take(messaging.senderId, from);
-			if (queued) return messageResult(messaging.senderId, queued);
-			if (!from) {
-				// A bare wait can only be satisfied by a running peer eventually
-				// sending something; with none, return the snapshot immediately
-				// instead of blocking a full message-timeout window.
-				const hasRunningPeer = messaging.registry
-					.listVisibleTo(messaging.senderId)
-					.some(ref => messaging.registry.isRunning(ref));
-				if (!hasRunningPeer) return nothingToWaitForResult(this.session);
-			}
-			return executeMessageWait(messaging, { from, timeoutMs: params.timeoutMs }, signal);
-		}
-
-		// Wait window: explicit timeout wins (0 = no window); otherwise the
-		// `async.pollWaitDuration` fixed value or smart ladder. The ladder
-		// starts at the floor and climbs as the agent waits in a tight loop,
-		// then resets once it steps away (see AsyncJobManager.nextPollWaitMs).
-		const window = resolvePollWindow(this.session, manager, ownerId);
-		const windowMs = params.timeoutMs !== undefined ? normalizeIrcTimeoutMs(params.timeoutMs) : window.waitMs;
-		const usedSmartWindow = window.smart && params.timeoutMs === undefined;
-
-		const racePromises: Promise<unknown>[] = runningJobs.map(j => j.promise);
-
-		// Message leg: park a bus waiter with no timeout of its own — the race
-		// window governs. Cancelled via sentinel so late losers do not reject.
-		const busAbort = messaging ? new AbortController() : undefined;
-		const busCancelled = new Error("hub wait settled");
-		let removeBusAbortListener: (() => void) | undefined;
-		const busLeg =
-			messaging && busAbort
-				? IrcBus.global()
-						.wait(messaging.senderId, { from }, 0, busAbort.signal)
-						.then(
-							message => ({ message, error: null as Error | null }),
-							error => ({
-								message: null,
-								error:
-									error === busCancelled ? null : error instanceof Error ? error : new Error(String(error)),
-							}),
-						)
-				: undefined;
-		if (busLeg) racePromises.push(busLeg);
-		if (busAbort && signal) {
-			if (signal.aborted) {
-				busAbort.abort(signal.reason instanceof Error ? signal.reason : new Error("hub wait aborted"));
-			} else {
-				const onAbort = (): void => {
-					busAbort.abort(signal.reason instanceof Error ? signal.reason : new Error("hub wait aborted"));
-				};
-				signal.addEventListener("abort", onAbort, { once: true });
-				removeBusAbortListener = () => signal.removeEventListener("abort", onAbort);
-			}
-		}
-
-		const { promise: timeoutPromise, resolve: timeoutResolve } = Promise.withResolvers<void>();
-		const timeoutHandle = windowMs > 0 ? setTimeout(() => timeoutResolve(), windowMs) : undefined;
-		if (timeoutHandle) racePromises.push(timeoutPromise);
-
-		const watchedJobIds = runningJobs.map(job => job.id);
-		manager.watchJobs(watchedJobIds);
-
-		const emitProgress = () => {
-			if (!onUpdate) return;
-			onUpdate({
-				content: [{ type: "text", text: "" }],
-				details: { op: "wait", jobs: snapshotJobs(this.session, jobsToWatch) },
-			});
-		};
-		const progressTimer = onUpdate ? setInterval(emitProgress, PROGRESS_INTERVAL_MS) : undefined;
-		emitProgress();
-
-		try {
-			if (signal) {
-				const { promise: abortPromise, resolve: abortResolve } = Promise.withResolvers<void>();
-				const onAbort = () => abortResolve();
-				signal.addEventListener("abort", onAbort, { once: true });
-				racePromises.push(abortPromise);
-				try {
-					await Promise.race(racePromises);
-				} finally {
-					signal.removeEventListener("abort", onAbort);
-				}
-			} else {
-				await Promise.race(racePromises);
-			}
-		} finally {
-			manager.unwatchJobs(watchedJobIds);
-			if (timeoutHandle) clearTimeout(timeoutHandle);
-			if (progressTimer) clearInterval(progressTimer);
-			busAbort?.abort(busCancelled);
-			removeBusAbortListener?.();
-			if (usedSmartWindow) {
-				// Reset the idle-gap clock: escalate if the agent waits again soon,
-				// drop back to the floor once it goes quiet for a while.
-				manager.recordPollWaitEnd(ownerId);
-			}
-		}
-
-		// A message consumed by the bus waiter must never be dropped — it wins
-		// even a photo-finish race (job results re-deliver themselves; a
-		// dequeued message would otherwise be lost).
-		if (busLeg && messaging) {
-			const settled = await busLeg;
-			if (settled.message) return messageResult(messaging.senderId, settled.message);
-		}
-
-		return buildJobResult(this.session, manager, "wait", jobsToWatch, []);
+		onUpdate?: AgentToolUpdateCallback<CoordinationDetails>,
+	): Promise<AgentToolResult<CoordinationDetails>> {
+		return executeWait(
+			this.session,
+			{ messaging: this.#messaging(), ownerId: this.#ownerId(), manager: this.session.asyncJobManager },
+			params,
+			signal,
+			onUpdate,
+		);
 	}
 }
 
@@ -584,7 +443,7 @@ export const hubToolRenderer = {
  * Untyped return, like `hubToolRenderer`: the registry casts, and annotating
  * here would force `unknown` params that the frame helpers cannot take.
  */
-function jobsToolRendererFor(op: "jobs" | "cancel") {
+function jobsToolRendererFor(op: "jobs" | "cancel" | "wait") {
 	return {
 		inline: true,
 		mergeCallAndResult: true,
@@ -615,3 +474,4 @@ function jobsToolRendererFor(op: "jobs" | "cancel") {
 
 export const jobListToolRenderer = jobsToolRendererFor("jobs");
 export const jobKillToolRenderer = jobsToolRendererFor("cancel");
+export const jobOutputToolRenderer = jobsToolRendererFor("wait");

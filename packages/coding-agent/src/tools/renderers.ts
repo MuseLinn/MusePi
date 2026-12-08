@@ -22,7 +22,7 @@ import { evalToolRenderer } from "./eval-render";
 import { githubToolRenderer } from "./gh-renderer";
 import { globToolRenderer } from "./glob";
 import { grepToolRenderer } from "./grep";
-import { hubToolRenderer, jobKillToolRenderer, jobListToolRenderer } from "./hub";
+import { hubToolRenderer, jobKillToolRenderer, jobListToolRenderer, jobOutputToolRenderer } from "./hub";
 import { inspectImageToolRenderer } from "./inspect-image-renderer";
 import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./memory-render";
 import { readToolRenderer } from "./read";
@@ -124,6 +124,9 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	},
 	get job_kill(): ToolRenderer {
 		return jobKillToolRenderer as ToolRenderer;
+	},
+	get job_output(): ToolRenderer {
+		return jobOutputToolRenderer as ToolRenderer;
 	},
 	read: readToolRenderer as ToolRenderer,
 	// Keyed by xd:// resolution-device names: the write dispatch delegates here

@@ -21,6 +21,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"hub",
 	"job_list",
 	"job_kill",
+	"job_output",
 	"todo",
 	"knowledge",
 	"notify_user",
