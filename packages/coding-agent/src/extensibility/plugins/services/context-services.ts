@@ -11,6 +11,7 @@
  */
 
 import type { SettingsService } from "../../../daemon/services/settings-service";
+import type { SystemPromptService } from "./system-prompt-service";
 import type { PluginCommandsService, PluginToolsService } from "./core-services";
 
 declare module "@deepseek-ai/cordis" {
@@ -18,5 +19,6 @@ declare module "@deepseek-ai/cordis" {
 		readonly tools: PluginToolsService;
 		readonly commands: PluginCommandsService;
 		readonly settings: SettingsService;
+		readonly systemPrompt: SystemPromptService;
 	}
 }
