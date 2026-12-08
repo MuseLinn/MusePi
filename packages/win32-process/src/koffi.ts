@@ -1,7 +1,7 @@
 /** Process-realm lazy access to Koffi's CommonJS entry. */
 
 import type koffi from 'koffi'
-import { createLazyRequire } from "@musepi/pi-sandbox"
+import { createLazyRequire } from "@musepi/sandbox"
 
 /** Koffi runtime export type. */
 export type Koffi = typeof koffi

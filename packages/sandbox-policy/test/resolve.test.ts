@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolveSandboxPolicy } from "../src/resolve";
-import { asSessionId } from "@musepi/pi-sandbox/src/vendor/session-types";
-import { workspaceWritableRoots, writableRoots } from "@musepi/pi-sandbox/src/roots";
+import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
+import { workspaceWritableRoots, writableRoots } from "@musepi/sandbox/src/roots";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

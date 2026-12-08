@@ -44,7 +44,7 @@
  * @module @deepseek-ai/dsh-sandbox-windows-acl/runner
  */
 
-import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "@musepi/pi-sandbox"
+import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "@musepi/sandbox"
 import { closeSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 

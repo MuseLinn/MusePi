@@ -1,5 +1,5 @@
 {
-	"name": "@musepi/pi-sandbox",
+	"name": "@musepi/sandbox",
 	"version": "0.8.0",
 	"description": "The process-sandbox contract: modes, policy types and the provider seam shared by every enforcing backend.",
 	"type": "module",

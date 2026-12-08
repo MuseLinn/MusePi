@@ -1041,33 +1041,33 @@
       },
     },
     "packages/sandbox": {
-      "name": "@musepi/pi-sandbox",
+      "name": "@musepi/sandbox",
       "version": "0.8.0",
     },
     "packages/sandbox-local": {
-      "name": "@musepi/pi-sandbox-local",
+      "name": "@musepi/sandbox-local",
       "version": "0.8.0",
       "dependencies": {
         "@deepseek-ai/cordis": "catalog:",
         "@deepseek-ai/node-addon-system": "^0.1.2",
         "@deepseek-ai/schemastery": "^3.19.0",
-        "@musepi/pi-sandbox": "workspace:*",
-        "@musepi/pi-sandbox-windows-acl": "workspace:*",
+        "@musepi/sandbox": "workspace:*",
+        "@musepi/sandbox-windows-acl": "workspace:*",
       },
     },
     "packages/sandbox-policy": {
-      "name": "@musepi/pi-sandbox-policy",
+      "name": "@musepi/sandbox-policy",
       "version": "0.8.0",
       "dependencies": {
-        "@musepi/pi-sandbox": "workspace:*",
+        "@musepi/sandbox": "workspace:*",
       },
     },
     "packages/sandbox-windows-acl": {
-      "name": "@musepi/pi-sandbox-windows-acl",
+      "name": "@musepi/sandbox-windows-acl",
       "version": "0.8.0",
       "dependencies": {
-        "@musepi/pi-sandbox": "workspace:*",
-        "@musepi/pi-win32-process": "workspace:*",
+        "@musepi/sandbox": "workspace:*",
+        "@musepi/win32-process": "workspace:*",
       },
     },
     "packages/sdk": {
@@ -1153,10 +1153,10 @@
       },
     },
     "packages/win32-process": {
-      "name": "@musepi/pi-win32-process",
+      "name": "@musepi/win32-process",
       "version": "0.8.0",
       "dependencies": {
-        "@musepi/pi-sandbox": "workspace:*",
+        "@musepi/sandbox": "workspace:*",
       },
     },
     "packages/wire": {
@@ -1945,29 +1945,29 @@
 
     "@musepi/pi-natives": ["@musepi/pi-natives@workspace:packages/natives"],
 
-    "@musepi/pi-sandbox": ["@musepi/pi-sandbox@workspace:packages/sandbox"],
-
-    "@musepi/pi-sandbox-local": ["@musepi/pi-sandbox-local@workspace:packages/sandbox-local"],
-
-    "@musepi/pi-sandbox-policy": ["@musepi/pi-sandbox-policy@workspace:packages/sandbox-policy"],
-
-    "@musepi/pi-sandbox-windows-acl": ["@musepi/pi-sandbox-windows-acl@workspace:packages/sandbox-windows-acl"],
-
     "@musepi/pi-tool-select": ["@musepi/pi-tool-select@workspace:packages/tool-select"],
 
     "@musepi/pi-tui": ["@musepi/pi-tui@workspace:packages/tui"],
 
     "@musepi/pi-utils": ["@musepi/pi-utils@workspace:packages/utils"],
 
-    "@musepi/pi-win32-process": ["@musepi/pi-win32-process@workspace:packages/win32-process"],
-
     "@musepi/pi-wire": ["@musepi/pi-wire@workspace:packages/wire"],
+
+    "@musepi/sandbox": ["@musepi/sandbox@workspace:packages/sandbox"],
+
+    "@musepi/sandbox-local": ["@musepi/sandbox-local@workspace:packages/sandbox-local"],
+
+    "@musepi/sandbox-policy": ["@musepi/sandbox-policy@workspace:packages/sandbox-policy"],
+
+    "@musepi/sandbox-windows-acl": ["@musepi/sandbox-windows-acl@workspace:packages/sandbox-windows-acl"],
 
     "@musepi/sdk": ["@musepi/sdk@workspace:packages/sdk"],
 
     "@musepi/snapcompact": ["@musepi/snapcompact@workspace:packages/snapcompact"],
 
     "@musepi/typescript-edit-benchmark": ["@musepi/typescript-edit-benchmark@workspace:tools/typescript-edit-benchmark"],
+
+    "@musepi/win32-process": ["@musepi/win32-process@workspace:packages/win32-process"],
 
     "@napi-rs/cli": ["@napi-rs/cli@3.7.2", "", { "dependencies": { "@inquirer/prompts": "^8.5.2", "@napi-rs/cross-toolchain": "^1.0.3", "@napi-rs/wasm-tools": "^1.0.1", "@octokit/rest": "^22.0.1", "clipanion": "^4.0.0-rc.4", "colorette": "^2.0.20", "emnapi": "^1.11.1", "es-toolkit": "^1.47.0", "js-yaml": "^4.2.0", "obug": "^2.1.2", "semver": "^7.8.2", "typanion": "^3.14.0" }, "peerDependencies": { "@emnapi/runtime": "^1.7.1" }, "optionalPeers": ["@emnapi/runtime"], "bin": { "napi": "dist/cli.js", "napi-raw": "cli.mjs" } }, "sha512-shDW0Td/XZQpP04Yy+OsMt1ILMKGGkoLcy1zVAsSAK0fLfWm0Upgkmfs/NOV2ZhMQwkgpR3ZEdyHmTwgrUDQuA=="],
 

@@ -1,5 +1,5 @@
 {
-	"name": "@musepi/pi-sandbox-windows-acl",
+	"name": "@musepi/sandbox-windows-acl",
 	"version": "0.8.0",
 	"description": "The Windows sandbox backend: a restricted token plus per-workspace ACL grants.",
 	"type": "module",
@@ -13,7 +13,7 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
-		"@musepi/pi-sandbox": "workspace:*",
-		"@musepi/pi-win32-process": "workspace:*"
+		"@musepi/sandbox": "workspace:*",
+		"@musepi/win32-process": "workspace:*"
 	}
 }

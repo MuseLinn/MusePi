@@ -1,4 +1,4 @@
-# `@musepi/pi-win32-process`
+# `@musepi/win32-process`
 
 Win32 process control over koffi FFI: restricted tokens, SID construction, and confined
 child spawn.
@@ -27,7 +27,7 @@ has. FFI reaches the same APIs from one artifact.
 
 ## Verification
 
-`test/` in `@musepi/pi-sandbox-windows-acl` drives this layer end to end on Windows: a
+`test/` in `@musepi/sandbox-windows-acl` drives this layer end to end on Windows: a
 confined child tries to write outside its allowed directory and the OS refuses. Those cases
 skip off `win32` rather than mocking — a mocked restricted token would prove nothing about
 whether the host can produce a real one.

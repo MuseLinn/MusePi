@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-policy`
+# `@musepi/sandbox-policy`
 
 Resolves which sandbox policy one call runs under.
 

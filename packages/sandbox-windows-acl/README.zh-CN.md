@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-windows-acl`
+# `@musepi/sandbox-windows-acl`
 
 Windows 沙箱后端：受限 token 加按工作区的 ACL 授权。
 
@@ -10,7 +10,7 @@ Windows 沙箱后端：受限 token 加按工作区的 ACL 授权。
 - `workspace-sid.ts` —— 两个身份：由规范化工作区路径派生的**工作区 SID**（同一工作区的两个
   会话共用一个 ACE），以及按目录区分的**临时 SID**（一个会话无法写入另一个的临时空间）。
 - `grant.ts`、`token.ts`、`spawn.ts`、`path-boundary.ts`、`runner.ts` —— 上述各件。
-- Win32 ABI 不在这里，在 `@musepi/pi-win32-process`；本包使用那一层而不是重新声明。
+- Win32 ABI 不在这里，在 `@musepi/win32-process`；本包使用那一层而不是重新声明。
 
 ## 为什么它是一个包
 

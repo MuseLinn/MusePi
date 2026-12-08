@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-local`
+# `@musepi/sandbox-local`
 
 本地后端：Linux 的 bwrap 与 Landlock、macOS 的 Seatbelt、Windows 的 ACL 运行器。
 

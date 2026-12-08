@@ -1,5 +1,5 @@
 {
-	"name": "@musepi/pi-sandbox-policy",
+	"name": "@musepi/sandbox-policy",
 	"version": "0.8.0",
 	"description": "Resolves which sandbox policy one call runs under: an approved mode, the session mode, or the default.",
 	"type": "module",
@@ -13,6 +13,6 @@
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
-		"@musepi/pi-sandbox": "workspace:*"
+		"@musepi/sandbox": "workspace:*"
 	}
 }

@@ -4,15 +4,15 @@ import {
   spawnInheritedJobProcess,
   spawnPipedProcess,
   waitForProcessExit,
-} from "@musepi/pi-win32-process"
+} from "@musepi/win32-process"
 import type {
   NativePtr,
   SpawnedJobProcess,
   SpawnedPipedProcess,
-} from "@musepi/pi-win32-process"
+} from "@musepi/win32-process"
 import type { Win32Bindings } from './ffi.ts'
 
-export { drainPipe } from "@musepi/pi-win32-process"
+export { drainPipe } from "@musepi/win32-process"
 
 /** Restricted-token child with piped stdio resources. */
 export interface SpawnedNative extends SpawnedPipedProcess {}

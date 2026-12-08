@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-windows-acl`
+# `@musepi/sandbox-windows-acl`
 
 The Windows sandbox backend: a restricted token plus per-workspace ACL grants.
 
@@ -12,7 +12,7 @@ The Windows sandbox backend: a restricted token plus per-workspace ACL grants.
   workspace path (so two sessions in one workspace share an ACE) and the per-directory temp
   SID (so one session cannot write into another's temp space).
 - `grant.ts`, `token.ts`, `spawn.ts`, `path-boundary.ts`, `runner.ts` — the pieces above.
-- `abi.ts` / `win32-abi.ts` — no; those live in `@musepi/pi-win32-process`. This package
+- `abi.ts` / `win32-abi.ts` — no; those live in `@musepi/win32-process`. This package
   uses that layer rather than re-declaring Win32.
 
 ## Why it is a package

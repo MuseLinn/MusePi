@@ -1,4 +1,4 @@
-# `@musepi/pi-win32-process`
+# `@musepi/win32-process`
 
 通过 koffi FFI 的 Win32 进程控制：受限 token、SID 构造，以及受限子进程的启动。
 
@@ -22,6 +22,6 @@
 
 ## 验证
 
-`@musepi/pi-sandbox-windows-acl` 的 `test/` 在 Windows 上端到端驱动这一层：受限子进程
+`@musepi/sandbox-windows-acl` 的 `test/` 在 Windows 上端到端驱动这一层：受限子进程
 尝试往允许目录之外写入，被操作系统拒绝。这些用例在非 `win32` 上跳过而不是 mock——
 mock 出来的受限 token 无法证明宿主能否造出真的。

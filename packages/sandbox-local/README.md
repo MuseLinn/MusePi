@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-local`
+# `@musepi/sandbox-local`
 
 The local backends: bwrap and Landlock on Linux, Seatbelt on macOS, the ACL runner on
 Windows.

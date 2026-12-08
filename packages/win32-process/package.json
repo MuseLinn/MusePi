@@ -1,5 +1,5 @@
 {
-  "name": "@musepi/pi-win32-process",
+  "name": "@musepi/win32-process",
   "version": "0.8.0",
   "description": "Win32 process control over koffi FFI: restricted tokens, SID construction and confined child spawn.",
   "type": "module",
@@ -13,6 +13,6 @@
     "./src/*": "./src/*"
   },
   "dependencies": {
-    "@musepi/pi-sandbox": "workspace:*"
+    "@musepi/sandbox": "workspace:*"
   }
 }

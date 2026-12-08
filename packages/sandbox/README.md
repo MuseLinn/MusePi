@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox`
+# `@musepi/sandbox`
 
 The process-sandbox contract: modes, policy types, and the provider seam every enforcing
 backend implements.
@@ -28,6 +28,6 @@ this host composes its other capabilities — one provider per host, chosen by p
 
 ## Verification
 
-Types only; the behaviour lives in the backends. `@musepi/pi-sandbox-policy` tests the
-resolution rule, `@musepi/pi-sandbox-local` the platform profiles, and
-`@musepi/pi-sandbox-windows-acl` the real confinement on Windows.
+Types only; the behaviour lives in the backends. `@musepi/sandbox-policy` tests the
+resolution rule, `@musepi/sandbox-local` the platform profiles, and
+`@musepi/sandbox-windows-acl` the real confinement on Windows.

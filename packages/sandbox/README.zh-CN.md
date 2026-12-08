@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox`
+# `@musepi/sandbox`
 
 进程沙箱的契约：档位、策略类型，以及每个执行后端实现的 provider 契约。
 
@@ -23,6 +23,6 @@
 
 ## 验证
 
-只有类型；行为在后端里。`@musepi/pi-sandbox-policy` 测解析规则，
-`@musepi/pi-sandbox-local` 测平台参数，`@musepi/pi-sandbox-windows-acl` 在 Windows 上测
+只有类型；行为在后端里。`@musepi/sandbox-policy` 测解析规则，
+`@musepi/sandbox-local` 测平台参数，`@musepi/sandbox-windows-acl` 在 Windows 上测
 真实隔离。

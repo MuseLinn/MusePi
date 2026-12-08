@@ -5,8 +5,8 @@
  */
 
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
-import { workspaceWritableRoots, writableRoots } from "@musepi/pi-sandbox"
-import type { SandboxPolicy } from "@musepi/pi-sandbox"
+import { workspaceWritableRoots, writableRoots } from "@musepi/sandbox"
+import type { SandboxPolicy } from "@musepi/sandbox"
 
 /**
  * Build the bwrap profile arguments for one file-effect policy.

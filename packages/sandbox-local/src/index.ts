@@ -34,11 +34,11 @@ import {
 } from '@deepseek-ai/node-addon-system/landlock-run'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SandboxPreparationError, SandboxProvider, SandboxUnavailableError, canonicalPath } from "@musepi/pi-sandbox"
-import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxEnforcement, SandboxPolicy } from "@musepi/pi-sandbox"
-import type { SessionId } from "@musepi/pi-sandbox"
-import { AclWriteGrant, isTempRootInsideWorkspace, tempWriteSid, workspaceWriteSid } from "@musepi/pi-sandbox-windows-acl"
-import { assertNever } from "@musepi/pi-sandbox"
+import { SandboxPreparationError, SandboxProvider, SandboxUnavailableError, canonicalPath } from "@musepi/sandbox"
+import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxEnforcement, SandboxPolicy } from "@musepi/sandbox"
+import type { SessionId } from "@musepi/sandbox"
+import { AclWriteGrant, isTempRootInsideWorkspace, tempWriteSid, workspaceWriteSid } from "@musepi/sandbox-windows-acl"
+import { assertNever } from "@musepi/sandbox"
 import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from './profiles.ts'
 
 /**

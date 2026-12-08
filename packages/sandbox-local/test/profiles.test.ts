@@ -4,7 +4,7 @@ import {
 	landlockProfileArgs,
 	seatbeltProfileArgs,
 } from "../src/profiles";
-import { asSessionId } from "@musepi/pi-sandbox/src/vendor/session-types";
+import { asSessionId } from "@musepi/sandbox/src/vendor/session-types";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

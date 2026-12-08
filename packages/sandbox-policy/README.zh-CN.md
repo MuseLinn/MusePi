@@ -1,4 +1,4 @@
-# `@musepi/pi-sandbox-policy`
+# `@musepi/sandbox-policy`
 
 解析一次调用运行在哪个沙箱策略之下。
 

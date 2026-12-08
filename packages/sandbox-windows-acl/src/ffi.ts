@@ -1,14 +1,14 @@
 /** ACL/token bindings layered on the shared Win32 process owner. */
 
-import { createLazyRequire } from "@musepi/pi-sandbox"
+import { createLazyRequire } from "@musepi/sandbox"
 import {
   ERROR_INSUFFICIENT_BUFFER,
   Win32Error,
   extendWin32ProcessBindings,
   isNullPtr,
   throwLastError,
-} from "@musepi/pi-win32-process"
-import type { NativePtr, Win32ProcessBindings } from "@musepi/pi-win32-process"
+} from "@musepi/win32-process"
+import type { NativePtr, Win32ProcessBindings } from "@musepi/win32-process"
 import * as abi from './win32-abi.ts'
 
 export {
@@ -19,8 +19,8 @@ export {
   isNullPtr,
   throwLastError,
   throwWin32,
-} from "@musepi/pi-win32-process"
-export type { NativePtr } from "@musepi/pi-win32-process"
+} from "@musepi/win32-process"
+export type { NativePtr } from "@musepi/win32-process"
 
 type Koffi = typeof import('koffi')['default']
 type Ptr = ReturnType<Koffi['pointer']>
