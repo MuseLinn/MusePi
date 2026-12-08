@@ -24,8 +24,7 @@ export type InlineRefKind = "image" | "file" | "bot";
  *  room router applies (`mentionedBotIds`), so a chip only exists where the
  *  daemon would also have read a mention. `@` inside a word (an email, a
  *  decorator) is not a mention because the character before it matters. */
-const MENTION_REF =
-	/(?<=^|[\s(（「【,，.。!！?？;；:：、>》」】])(?:@)([^\s@,，.。!！?？;；:：、)）】"\]']+)/gu;
+const MENTION_REF = /(?<=^|[\s(（「【,，.。!！?？;；:：、>》」】])(?:@)([^\s@,，.。!！?？;；:：、)）】"\]']+)/gu;
 
 export interface InlineRef {
 	start: number;

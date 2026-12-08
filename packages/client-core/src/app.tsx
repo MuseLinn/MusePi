@@ -982,10 +982,7 @@ function Session({
 		wasWorking.current = working;
 		if (!settled || !document.hidden) return;
 		try {
-			window.harmonyNative?.notify?.(
-				header?.title?.trim() || t("shell.musepiCollab"),
-				t("agents.notifyTurnDone"),
-			);
+			window.harmonyNative?.notify?.(header?.title?.trim() || t("shell.musepiCollab"), t("agents.notifyTurnDone"));
 		} catch {
 			// bridge missing — nothing to report
 		}

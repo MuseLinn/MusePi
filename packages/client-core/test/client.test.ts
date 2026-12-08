@@ -3,8 +3,8 @@ import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type {
 	AgentSnapshot,
 	AssistantMessage,
-	PeerFrame,
 	HostFrame,
+	PeerFrame,
 	SessionEntry,
 	SessionHeader,
 	SessionState,

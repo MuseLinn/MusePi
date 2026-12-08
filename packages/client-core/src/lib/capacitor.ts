@@ -387,7 +387,7 @@ export async function setupDeepLinkHandler(): Promise<void> {
 			}
 		} catch {
 			// bridge not ready — rely on WebView warm-start push
-		}		// Warm-start deep links are pushed from ArkTS via
+		} // Warm-start deep links are pushed from ArkTS via
 		// controller.runJavaScript('window.__harmonyDeepLink("...")').
 		// Register the handler once.
 		(window as unknown as Record<string, unknown>).__harmonyDeepLink = (raw: string): void => {

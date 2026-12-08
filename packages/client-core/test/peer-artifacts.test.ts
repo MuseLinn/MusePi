@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ComponentType } from "react";
-import { type ArtifactRpc, mountHostExtensions } from "../src/lib/peer-artifacts";
 import type { MusePiCompatHost } from "../src/components/transcript/Transcript";
+import { type ArtifactRpc, mountHostExtensions } from "../src/lib/peer-artifacts";
 
 /**
  * A peer app mounts the host's plugin components.
@@ -29,7 +29,10 @@ interface Registered {
 
 function fakeHost(): { host: MusePiCompatHost; registered: Registered[] } {
 	const registered: Registered[] = [];
-	const bySlot = new Map<string, Array<{ Component: ComponentType<Record<string, unknown>>; extensionId: string; entryKinds: string[] }>>();
+	const bySlot = new Map<
+		string,
+		Array<{ Component: ComponentType<Record<string, unknown>>; extensionId: string; entryKinds: string[] }>
+	>();
 	const host: MusePiCompatHost = {
 		register(slot, entryKinds, Component, extensionId) {
 			registered.push({ slot, entryKinds, extensionId });
@@ -54,12 +57,16 @@ const hadRevoke = typeof URL.revokeObjectURL === "function";
 
 // Minimal Blob/URL shims: the mount path needs a URL per module body, and the
 // test does not care what the bytes are once the dynamic import is stubbed.
-if (!hadBlob) (globalThis as Record<string, unknown>).Blob = class { constructor(public parts: unknown[]) {} };
-if (!hadCreate) URL.createObjectURL = () => {
-	const url = `blob:probe/${created.length}`;
-	created.push(url);
-	return url;
-};
+if (!hadBlob)
+	(globalThis as Record<string, unknown>).Blob = class {
+		constructor(public parts: unknown[]) {}
+	};
+if (!hadCreate)
+	URL.createObjectURL = () => {
+		const url = `blob:probe/${created.length}`;
+		created.push(url);
+		return url;
+	};
 if (!hadRevoke) URL.revokeObjectURL = () => {};
 
 afterEach(() => {
@@ -131,9 +138,12 @@ describe("peer mounts host extensions", () => {
 	});
 
 	test("no host registry means nothing to do", async () => {
-		const result = await mountHostExtensions(fakeRpc(() => ({ components: [] })), {
-			host: undefined,
-		});
+		const result = await mountHostExtensions(
+			fakeRpc(() => ({ components: [] })),
+			{
+				host: undefined,
+			},
+		);
 		expect(result).toEqual({ mounted: [], failed: [] });
 	});
 });

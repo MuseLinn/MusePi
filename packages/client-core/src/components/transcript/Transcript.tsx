@@ -843,9 +843,6 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Open the full-size image preview lightbox (transcript-level state). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
-	/** Open the bot a `@mention` names. Supplied only where a roster exists (a bot
-	 *  conversation or a room); elsewhere the mention stays an inert chip. */
-	onOpenBot?(botName: string): void;
 	/** Open the full summary for a compaction entry in the host UI. */
 	onOpenCompaction?(entry: Extract<SessionEntry, { type: "compaction" }>): void;
 	/** True when THIS compaction entry's summary panel is the open, focused tab. */

@@ -121,19 +121,14 @@ export async function mountHostExtensions(
 
 	let answer: ExtensionsListAnswer | null = null;
 	try {
-		answer = await rpc<ExtensionsListAnswer>(
-			"extensions.list",
-			options.preferUrl ? { delivery: "url" } : {},
-		);
+		answer = await rpc<ExtensionsListAnswer>("extensions.list", options.preferUrl ? { delivery: "url" } : {});
 	} catch {
 		// Host unreachable: the built-in UI is the whole answer, by design.
 		return EMPTY;
 	}
 
 	const wanted = options.slots ? new Set(options.slots) : null;
-	const items = (answer?.components ?? []).filter(
-		item => item && (wanted === null || wanted.has(item.slot)),
-	);
+	const items = (answer?.components ?? []).filter(item => item && (wanted === null || wanted.has(item.slot)));
 
 	const mounted: string[] = [];
 	const failed: Array<{ extensionId: string; reason: string }> = [];

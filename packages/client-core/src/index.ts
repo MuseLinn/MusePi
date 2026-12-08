@@ -238,6 +238,9 @@ export {
 	visiblePromptSuggestion,
 } from "./lib/prompt-suggestion";
 export { hashSeed, punkAvatarUri } from "./lib/punk-gen";
+export type { RpcError, RpcRequestOptions, StreamEvent } from "./lib/rpc";
+export { ExpectedDisconnects, PROVIDER_LOGIN_TIMEOUT_MS, RpcClient } from "./lib/rpc";
+export { type RpcProgressTick, withSlowHint } from "./lib/rpc-slow-hint";
 export {
 	type ArchivedSession,
 	archivedSessionIds,
@@ -292,7 +295,3 @@ export {
 	widgetDef,
 	widgetDefs,
 } from "./widgets/registry";
-
-export type { RpcError, RpcRequestOptions, StreamEvent } from "./lib/rpc";
-export { ExpectedDisconnects, PROVIDER_LOGIN_TIMEOUT_MS, RpcClient } from "./lib/rpc";
-export { withSlowHint, type RpcProgressTick } from "./lib/rpc-slow-hint";
