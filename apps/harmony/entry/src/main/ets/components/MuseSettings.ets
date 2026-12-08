@@ -1375,10 +1375,79 @@ export struct MuseSettings {
 		.width('100%')
 	}
 
+	/**
+	 * A live preview of the current theme / accent / text size.
+	 *
+	 * The three controls below only mean something in combination, and a chip
+	 * preview shows the result directly instead of asking the reader to imagine
+	 * "follow system + medium + 15". Every colour comes from the same helpers
+	 * the rest of the page uses, so the preview cannot drift from the real
+	 * surface.
+	 *
+	 * The text scales with the chosen step: that is the one setting a still
+	 * preview would otherwise hide.
+	 */
+	@Builder
+	appearancePreview() {
+		Column({ space: 10 }) {
+			Row({ space: 8 }) {
+				Row() {
+					Text('M')
+						.fontSize(this.previewFontSize() - 2)
+						.fontWeight(FontWeight.Bold)
+						.fontColor(Color.White)
+				}
+				.width(28)
+				.height(28)
+				.borderRadius(14)
+				.backgroundColor(this.accentColor())
+				.justifyContent(FlexAlign.Center)
+
+				Text($r('app.string.appearance_preview_message'))
+					.fontSize(this.previewFontSize())
+					.fontColor(this.textPrimary())
+					.maxLines(2)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.layoutWeight(1)
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			Row() {
+				Text($r('app.string.appearance_preview_reply'))
+					.fontSize(this.previewFontSize())
+					.fontColor(Color.White)
+					.maxLines(2)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.padding({ left: 10, right: 10, top: 6, bottom: 6 })
+					.borderRadius(12)
+					.backgroundColor(this.accentColor())
+			}
+			.width('100%')
+			.justifyContent(FlexAlign.End)
+		}
+		.width('100%')
+		.padding(14)
+		.borderRadius(22)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+	}
+
+	/** The preview's type size for the chosen step. The page's own stops are
+	 *  13 / 15 / 17, so the preview mirrors them rather than inventing a scale. */
+	private previewFontSize(): number {
+		const step = Number(this.fontScale);
+		return step > 0 ? step : 15;
+	}
+
 	@Builder
 	appearancePage() {
 		Scroll() {
 			Column({ space: 16 }) {
+				// Preview first: the three controls below only mean something in
+				// combination, and a chip preview beats reading "medium / 15 /
+				// follow system" and imagining the result.
+				this.appearancePreview()
 				Column({ space: 12 }) {
 					this.cardHead($r('app.string.theme_title'), '', true)
 					this.stops('theme', ['system', 'light', 'dark'],

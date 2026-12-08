@@ -77,6 +77,8 @@
 		{ "name": "whats_new_ok", "value": "知道了" },
 		{ "name": "settings_group_general", "value": "通用" },
 		{ "name": "theme_title", "value": "主题" },
+		{ "name": "appearance_preview_message", "value": "这是当前主题与字号的预览" },
+		{ "name": "appearance_preview_reply", "value": "强调色用于你自己的消息" },
 		{ "name": "theme_system", "value": "跟随系统" },
 		{ "name": "theme_light", "value": "浅色" },
 		{ "name": "theme_dark", "value": "深色" },

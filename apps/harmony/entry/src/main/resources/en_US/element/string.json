@@ -289,6 +289,14 @@
       "value": "Theme"
     },
     {
+      "name": "appearance_preview_message",
+      "value": "A preview of the current theme and text size"
+    },
+    {
+      "name": "appearance_preview_reply",
+      "value": "The accent colours your own messages"
+    },
+    {
       "name": "theme_system",
       "value": "System"
     },
