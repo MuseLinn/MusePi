@@ -405,6 +405,37 @@ export struct MuseSettings {
 		return this.themeDark ? '#26FFFFFF' : '#14000000';
 	}
 
+	/**
+	 * Per-destination tile colour, the way the desktop client distinguishes
+	 * sections at a glance: a filled circle in a hue that belongs to the entry,
+	 * not a tint of the single accent. Hues are fixed rather than derived so a
+	 * user-chosen accent colour cannot turn two sections into the same shade.
+	 */
+	private tileColor(target: string): string {
+		switch (target) {
+			case 'appearance':
+				return '#F0574B';
+			case 'material':
+				return '#E8883C';
+			case 'language':
+				return '#3B7CF6';
+			case 'notifications':
+				return '#F0A020';
+			case 'voice':
+				return '#8B5CF6';
+			case 'computers':
+				return '#2FA36B';
+			case 'storage':
+				return '#0E9DA8';
+			case 'diagnostics':
+				return '#6B7280';
+			case 'about':
+				return '#C2569E';
+			default:
+				return this.accentColor();
+		}
+	}
+
 	/** Accent at low alpha for tinted surfaces (`#AARRGGBB`). */
 	private tint(alpha: number): string {
 		const rgb = this.accentColor().replace('#', '');
@@ -421,16 +452,26 @@ export struct MuseSettings {
 		if (deviceInfo.sdkApiVersion < 26) {
 			return undefined;
 		}
+		// Four distinct rungs. The first two used to share THICK, so the first
+		// half of the slider moved nothing — which reads as the control being
+		// broken rather than as a taste choice.
 		const styles: uiMaterial.ImmersiveStyle[] = [
+			uiMaterial.ImmersiveStyle.ULTRA_THICK,
 			uiMaterial.ImmersiveStyle.THICK,
-			uiMaterial.ImmersiveStyle.THICK,
-			uiMaterial.ImmersiveStyle.THIN,
+			uiMaterial.ImmersiveStyle.REGULAR,
 			uiMaterial.ImmersiveStyle.ULTRA_THIN,
 		];
 		const index = Number(this.material);
 		const style = styles[index >= 0 && index < styles.length ? index : 0];
 		return new uiMaterial.ImmersiveMaterial({
 			style: style,
+			// No `materialColor`: it tints the material layer, and the layer is
+			// translucent by design — a white card came out washed into the page
+			// because the tint is mixed under the blur, not painted as a panel.
+			// The card keeps its own opaque `backgroundColor` instead (see
+			// `cardSurface`), and the material supplies the light and the press
+			// behaviour on top of it. `applyShadow` stays: that shadow is what
+			// lifts the panel off the page.
 			// 交互形变 + 光感反馈: the platform's own press response — the
 			// surface deforms under the finger and a light travels with the
 			// touch. Both were off, which is exactly why the cards read as flat
@@ -725,7 +766,14 @@ export struct MuseSettings {
 				}
 				.width(40)
 				.height(40)
-				.backgroundColor(this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0F000000') : Color.Transparent)
+				// Fill and hairline always drawn, material on top where the
+				// platform honours it. The material alone left a bare glyph:
+				// `systemMaterial` resets backgroundColor to transparent and
+				// borderWidth to none on capable devices, and a Button outside a
+				// title bar or the tab bar gets no material back — so the control
+				// lost its shape exactly on the devices supposed to look best.
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 				.accessibilityText($r('app.string.settings_back'))
 				.onClick(() => this.goTo('hub'))
@@ -790,34 +838,34 @@ export struct MuseSettings {
 	}
 
 	/** A row that opens a page: icon tile left, label + subtitle, current value
-	 *  and chevron right. The tile is the section's first character inside an
-	 *  accent-tinted block — the reference list language, with no icon assets. */
+	 *  and chevron right.
+	 *
+	 *  The tile is a filled circle in the destination's own hue (see
+	 *  `tileColor`), matching the desktop client's section language. It used to
+	 *  be a rounded square tinted from the single accent, which made every
+	 *  section the same colour and the list read as one flat block. */
 	@Builder
 	navRow(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string, last: boolean) {
 		Column() {
 			Row() {
 				Text(tile)
-					.fontSize(15)
+					.fontSize(17)
 					.fontWeight(FontWeight.Bold)
-					// The glyph sits on its own low-alpha accent tile, so the
-					// plain accent measured 3.4:1 there. Darkened along the same
-					// hue instead of replaced with grey: the tile is what tells
-					// sections apart at a glance.
-					.fontColor(readableOn(this.accentColor(), this.themeDark ? '#0E0F12' : '#F6F4F1'))
+					.fontColor(Color.White)
 					.textAlign(TextAlign.Center)
-					.width(34)
-					.height(34)
-					.borderRadius(10)
-					.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.16))
-					.margin({ right: 12 })
+					.width(40)
+					.height(40)
+					.borderRadius(20)
+					.backgroundColor(this.tileColor(target))
+					.margin({ right: 14 })
 				Column({ space: 2 }) {
 					Text(label)
-						.fontSize(16)
+						.fontSize(17)
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.textPrimary())
 						.maxLines(1)
 					Text(subtitle)
-						.fontSize(12)
+						.fontSize(13)
 						.fontColor(this.textSecondary())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -835,7 +883,7 @@ export struct MuseSettings {
 					.margin({ left: 6, bottom: 2 })
 			}
 			.width('100%')
-			.height(66)
+			.height(72)
 			.padding({ left: 16, right: 12 })
 			.alignItems(VerticalAlign.Center)
 			if (!last) {
@@ -866,23 +914,23 @@ export struct MuseSettings {
 		Column() {
 			Row() {
 				Text('材')
-					.fontSize(15)
+					.fontSize(17)
 					.fontWeight(FontWeight.Bold)
-					.fontColor(this.accentColor())
+					.fontColor(Color.White)
 					.textAlign(TextAlign.Center)
-					.width(34)
-					.height(34)
-					.borderRadius(10)
-					.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.16))
-					.margin({ right: 12 })
+					.width(40)
+					.height(40)
+					.borderRadius(20)
+					.backgroundColor(this.tileColor('material'))
+					.margin({ right: 14 })
 				Column({ space: 2 }) {
 					Text($r('app.string.settings_material'))
-						.fontSize(16)
+						.fontSize(17)
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.textPrimary())
 						.maxLines(1)
 					Text($r('app.string.settings_material_sub'))
-						.fontSize(12)
+						.fontSize(13)
 						.fontColor(this.textSecondary())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -900,7 +948,7 @@ export struct MuseSettings {
 					.margin({ left: 6, bottom: 2 })
 			}
 			.width('100%')
-			.height(66)
+			.height(72)
 			.padding({ left: 16, right: 12 })
 			.alignItems(VerticalAlign.Center)
 			if (!last) {
@@ -951,7 +999,7 @@ export struct MuseSettings {
 					.maxLines(1)
 			}
 			.width('100%')
-			.height(66)
+			.height(72)
 			.padding({ left: 16, right: 16 })
 			.alignItems(VerticalAlign.Center)
 			if (!last) {
@@ -997,7 +1045,7 @@ export struct MuseSettings {
 					.accessibilityLevel('no')
 			}
 			.width('100%')
-			.height(66)
+			.height(72)
 			.padding({ left: 16, right: 16 })
 			.alignItems(VerticalAlign.Center)
 			.stateStyles({
@@ -1040,7 +1088,7 @@ export struct MuseSettings {
 					.margin({ bottom: 2 })
 			}
 			.width('100%')
-			.height(66)
+			.height(72)
 			.padding({ left: 16, right: 12 })
 			.alignItems(VerticalAlign.Center)
 			.stateStyles({
@@ -1153,8 +1201,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 
@@ -1164,8 +1212,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 
@@ -1180,8 +1228,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1190,6 +1238,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1262,6 +1311,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 	}
 
@@ -1295,8 +1345,8 @@ export struct MuseSettings {
 					.width('100%')
 				}
 				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
@@ -1304,6 +1354,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1319,8 +1370,8 @@ export struct MuseSettings {
 					this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`, true)
 				}
 				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.padding({ left: 16, right: 16, top: 4, bottom: this.scrollBottom(32) })
@@ -1328,6 +1379,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1349,8 +1401,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 				.alignItems(HorizontalAlign.Start)
@@ -1418,8 +1470,8 @@ export struct MuseSettings {
 					.accessibilityGroup(true)
 				}
 				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1428,6 +1480,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1449,8 +1502,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1459,6 +1512,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1520,8 +1574,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1530,6 +1584,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1605,7 +1660,19 @@ export struct MuseSettings {
 						secondaryText: { text: $r('app.string.notify_test_sub') },
 					},
 					suffixItem: new SuffixArrow(),
-					onClick: (): void => this.onTestNotify(),
+					onClick: (): void => {
+						// Say why nothing arrives instead of sending into a closed
+						// gate: with notifications off the publish is a no-op, and
+						// a silently dead button reads as a broken app.
+						if (!this.readNotificationsOn()) {
+							this.getUIContext().getPromptAction().showToast({
+								message: $r('app.string.notify_test_needs_allow'),
+								duration: 2000,
+							});
+							return;
+						}
+						this.onTestNotify();
+					},
 				})
 			}
 			// Only vertical padding: HdsListItemCard owns its own screen-side
@@ -1617,6 +1684,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1644,8 +1712,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 
@@ -1660,8 +1728,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.padding(16)
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1670,6 +1738,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1697,7 +1766,7 @@ export struct MuseSettings {
 								.color(this.accentColor())
 						}
 						.width('100%')
-						.height(66)
+						.height(72)
 						.padding({ left: 16, right: 16 })
 						.alignItems(VerticalAlign.Center)
 						.accessibilityText($r('app.string.storage_footprint'))
@@ -1706,8 +1775,8 @@ export struct MuseSettings {
 					}
 				}
 				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 
@@ -1715,8 +1784,8 @@ export struct MuseSettings {
 					this.dangerRow($r('app.string.storage_clear'), $r('app.string.storage_clear_sub'))
 				}
 				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+				.borderRadius(22)
+				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1725,6 +1794,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1772,8 +1842,8 @@ export struct MuseSettings {
 						this.materialNavRow('tabbar', true)
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1788,8 +1858,8 @@ export struct MuseSettings {
 							this.voiceValue(), 'voice', true)
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1802,8 +1872,8 @@ export struct MuseSettings {
 							this.sessionsValue(), 'computers', true)
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1838,8 +1908,8 @@ export struct MuseSettings {
 						.width('100%')
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1852,8 +1922,8 @@ export struct MuseSettings {
 						this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`, true)
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1866,8 +1936,8 @@ export struct MuseSettings {
 							this.formatBytes(this.cacheBytes), 'storage', true)
 					}
 					.width('100%')
-					.borderRadius(18)
-					.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
+					.borderRadius(22)
+					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1887,7 +1957,7 @@ export struct MuseSettings {
 					.width('100%')
 					.height(52)
 					.type(ButtonType.Normal)
-					.borderRadius(18)
+					.borderRadius(22)
 					.backgroundColor(this.cardBg())
 					.systemMaterial(this.surfaceMaterial())
 					.stateStyles({
@@ -1905,6 +1975,7 @@ export struct MuseSettings {
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))

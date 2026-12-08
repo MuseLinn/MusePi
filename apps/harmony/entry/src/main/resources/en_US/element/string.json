@@ -417,6 +417,10 @@
       "value": "If you can see this, background alerts are set up correctly."
     },
     {
+      "name": "notify_test_needs_allow",
+      "value": "Turn on “Allow notifications” first"
+    },
+    {
       "name": "notify_state_on",
       "value": "On"
     },

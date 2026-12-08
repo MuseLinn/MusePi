@@ -258,9 +258,6 @@ struct Index {
 	 * long session would otherwise leave in the notification centre.
 	 */
 	private readonly notifyId: number = 20261111;
-	/** Whether `requestEnableNotification` was answered this launch — asking
-	 *  twice per turn would be a prompt loop. */
-	private notifyPrompted: boolean = false;
 	/** Layer depth mirrored from the page (`harmonyNative.setBackDepth`). */
 	private backDepth: number = 0;
 	/** The Web component has finished its first load. `runJavaScript` before
@@ -854,21 +851,15 @@ struct Index {
 				console.warn(`[musepi] notify failed: ${JSON.stringify(e)}`);
 			});
 		};
+		// The authorization belongs to the settings switch, not to this call.
+		// Asking here made "allow notifications" meaningless: with the switch
+		// off, publishing still raised the system prompt and a notification
+		// appeared. Whoever wants the grant asks for it, once, from the switch.
 		notificationManager.isNotificationEnabled()
 			.then((enabled: boolean) => {
 				if (enabled) {
 					publish();
-					return;
 				}
-				if (this.notifyPrompted) {
-					return;
-				}
-				this.notifyPrompted = true;
-				notificationManager.requestEnableNotification(this.getUIContext().getHostContext() as common.UIAbilityContext)
-					.then(() => publish())
-					.catch((e: BusinessError) => {
-						console.warn(`[musepi] notify authorization declined: ${JSON.stringify(e)}`);
-					});
 			})
 			.catch((e: BusinessError) => {
 				console.warn(`[musepi] notify state unknown: ${JSON.stringify(e)}`);
