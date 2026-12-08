@@ -60,6 +60,8 @@ import { fileHyperlink, framedBlock, renderStatusLine } from "../tui";
 import { resolveFileDisplayMode } from "../utils/file-display-mode";
 import { routeWriteThroughBridge } from "./acp-bridge";
 import { resolveToolTier, truncateForPrompt } from "./approval";
+import { resolveApprovalMode } from "./approval-mode";
+import { assertWritableUnder } from "./execution/workspace-boundary";
 import { assertEditableFile } from "./auto-generated-guard";
 import {
 	type ConflictEntry,
@@ -1261,6 +1263,9 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 			await assertNotReadSelectorMisfire(path, cleanContent, this.session.cwd);
 			enforcePlanModeWrite(this.session, path, { op: "create" });
 			const absolutePath = resolvePlanPath(this.session, path);
+			// A file tool's write never reaches the process sandbox, so the boundary is
+			// enforced here. Only levels that promise one are checked (see the module).
+			assertWritableUnder(absolutePath, this.session.cwd, resolveApprovalMode(this.session.settings).mode);
 			const batchRequest = getLspBatchRequest(context?.toolCall);
 
 			// Check if file exists and is auto-generated before overwriting
