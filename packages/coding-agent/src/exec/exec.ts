@@ -1,7 +1,15 @@
 /**
  * Shared command execution utilities for hooks and custom tools.
+ *
+ * Every non-shell command in the host goes through here, which makes it the one place the
+ * process sandbox has to be applied: `bash` is the exception (it runs a persistent native
+ * shell session, not a one-shot spawn), and is handled separately.
  */
 import { ptree } from "@musepi/pi-utils";
+import { Settings } from "../config/settings";
+import { resolveApprovalMode } from "../tools/approval-mode";
+import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import { confineArgv } from "../tools/execution/sandbox-provider";
 
 /**
  * Options for executing shell commands.
@@ -13,6 +21,14 @@ export interface ExecOptions {
 	timeout?: number;
 	/** Working directory */
 	cwd?: string;
+	/**
+	 * Do not apply the process sandbox, whatever the approval level says.
+	 *
+	 * Only for calls that already run inside a boundary the caller owns — a confined child
+	 * spawning its own helper, for instance. Re-wrapping would nest two policies and make
+	 * the effective boundary depend on which one happened to be wider.
+	 */
+	noSandbox?: boolean;
 }
 
 /**
@@ -27,7 +43,7 @@ export interface ExecResult {
 
 /**
  * Execute a shell command and return stdout/stderr/code.
- * Supports timeout and abort signal.
+ * Supports timeout, abort signal, and the process sandbox.
  */
 export async function execCommand(
 	command: string,
@@ -35,7 +51,8 @@ export async function execCommand(
 	cwd: string,
 	options?: ExecOptions,
 ): Promise<ExecResult> {
-	const result = await ptree.exec([command, ...args], {
+	const argv = await sandboxedArgv([command, ...args], cwd, options);
+	const result = await ptree.exec(argv, {
 		cwd,
 		signal: options?.signal,
 		timeout: options?.timeout,
@@ -50,4 +67,52 @@ export async function execCommand(
 		code: result.exitCode ?? 0,
 		killed: Boolean(result.exitError?.aborted),
 	};
+}
+
+/**
+ * The argv to actually spawn, after the sandbox has had its say.
+ *
+ * The approval level decides the file-effect mode (see `confine.ts`), and the sandbox
+ * provider turns that into a runner invocation. Two deliberate failure directions:
+ *
+ * - a confined mode with no backend THROWS (`CONFINEMENT_REQUIRED`): running loose would
+ *   remove the boundary the level promised;
+ * - a level that needs no boundary returns the argv untouched, so the common case pays
+ *   nothing and a host without a sandbox keeps working exactly as before.
+ */
+async function sandboxedArgv(
+	argv: readonly string[],
+	cwd: string,
+	options: ExecOptions | undefined,
+): Promise<string[]> {
+	if (options?.noSandbox === true) return [...argv];
+
+	let mode: ReturnType<typeof sandboxModeFor>;
+	try {
+		const settings = await Settings.init();
+		mode = sandboxModeFor(resolveApprovalMode(settings).mode);
+	} catch {
+		// No settings resolvable (early boot, a bare embedding): the approval gate uses the
+		// same fallback, and it is the strictest level — which needs no boundary.
+		return [...argv];
+	}
+	if (!needsConfinement(mode)) return [...argv];
+
+	let confined;
+	try {
+		confined = await confineArgv(
+			argv,
+			// Narrowed by the `needsConfinement` check above: everything it rejects is
+			// exactly `danger-full-access`, which is not a confined mode.
+			{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
+			options?.signal,
+		);
+	} catch (error) {
+		if (error instanceof ConfinementRequiredError) throw error;
+		throw new ConfinementRequiredError(
+			mode,
+			error instanceof Error ? error.message : String(error),
+		);
+	}
+	return [...confined.argv];
 }
