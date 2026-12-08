@@ -68,6 +68,10 @@ describe("extensions.slots (remote peer snapshot)", () => {
 			cwd: () => cwd,
 			webUrl: () => null,
 			webPortFile: () => path.join(agentDir, "web.port"),
+			// The service fans `extensions.changed` out through this. A test that never
+			// exercises a change has nothing to broadcast, but the dependency is required —
+			// leaving it out would make the service read as optional when it is not.
+			onChanged: () => {},
 		});
 	}, 30_000);
 

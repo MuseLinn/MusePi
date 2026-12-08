@@ -454,6 +454,20 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly hmr: ExtensionAPI["hmr"];
 	readonly sessionActions: ExtensionAPI["sessionActions"];
 	readonly toolManagement: ExtensionAPI["toolManagement"];
+	/**
+	 * The plugin's own Cordis context — the real one its fiber was mounted under.
+	 *
+	 * Upstream plugins are written `class Foo extends Service` and publish with
+	 * `super(ctx, 'name')`, which needs a genuine Cordis `Context`. This host has always
+	 * mounted plugins in a fiber (so that context existed) but handed the entry a facade
+	 * instead, which is why no plugin here could publish that way.
+	 *
+	 * Exposing it changes nothing for an existing plugin: the facade and this context
+	 * coexist, and only a plugin that reaches for `ctx.cordis` sees it.
+	 */
+	get cordis(): ExtensionAPI["cordis"] {
+		return this.ownContext as ExtensionAPI["cordis"];
+	}
 
 	constructor(
 		public readonly pi: typeof PiCodingAgent,

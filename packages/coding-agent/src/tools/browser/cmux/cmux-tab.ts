@@ -44,7 +44,7 @@ import {
 	mapWaitUntil,
 	serializeEvalWithEnvelope,
 	unwrapEvalEnvelope,
-} from "@musepi/client-core";
+} from "./rpc";
 import type { CmuxSocketClient } from "./socket-client";
 
 interface ScreenshotOptions {
