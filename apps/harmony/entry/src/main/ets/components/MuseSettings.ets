@@ -1184,6 +1184,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1255,6 +1256,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 	}
 
@@ -1296,6 +1298,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1319,6 +1322,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1418,6 +1422,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1448,6 +1453,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1518,6 +1524,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1550,7 +1557,6 @@ export struct MuseSettings {
 				// drawn row can approximate the metrics but never the states.
 				HdsListItemCard({
 					cardId: 'notify-allow',
-					cardWidth: '100%',
 					textItem: {
 						primaryText: { text: $r('app.string.notify_allow') },
 						secondaryText: { text: $r('app.string.notify_allow_sub') },
@@ -1562,7 +1568,6 @@ export struct MuseSettings {
 				})
 				HdsListItemCard({
 					cardId: 'notify-turn-done',
-					cardWidth: '100%',
 					textItem: {
 						primaryText: { text: $r('app.string.notify_turn_done') },
 						secondaryText: { text: $r('app.string.notify_turn_done_sub') },
@@ -1574,7 +1579,6 @@ export struct MuseSettings {
 				})
 				HdsListItemCard({
 					cardId: 'notify-dnd',
-					cardWidth: '100%',
 					textItem: {
 						primaryText: { text: $r('app.string.notify_dnd') },
 						secondaryText: { text: $r('app.string.notify_dnd_sub') },
@@ -1591,7 +1595,6 @@ export struct MuseSettings {
 				// that at once — reading the code cannot.
 				HdsListItemCard({
 					cardId: 'notify-test',
-					cardWidth: '100%',
 					textItem: {
 						primaryText: { text: $r('app.string.notify_test') },
 						secondaryText: { text: $r('app.string.notify_test_sub') },
@@ -1600,10 +1603,15 @@ export struct MuseSettings {
 					onClick: (): void => this.onTestNotify(),
 				})
 			}
-			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
+			// Only vertical padding: HdsListItemCard owns its own screen-side
+			// margins (cardPrefixMargin / cardSuffixMargin). Padding the column
+			// as well would inset the cards twice, and a cardWidth in percent is
+			// rejected — the component measures itself.
+			.padding({ top: 8, bottom: this.scrollBottom(32) })
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1656,6 +1664,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1710,6 +1719,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1889,6 +1899,7 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -2079,12 +2090,18 @@ export struct MuseSettings {
 		}
 		// The shell decides how much width this page gets (full width on a phone,
 		// the content column on a wide window) — the page itself only pads for
-		// the system bars. `bottomReserve` keeps content clear of the floating
-		// pill; the background still paints through the whole box, so the strip
-		// under the pill is this page's own surface, not a band of the shell.
+		// the system bars.
+		//
+		// No bottom padding on the root: the page must run under the floating
+		// pill, not stop above it. Reserving the pill's height here used to lift
+		// the whole page and leave a band of its own gradient below the pill —
+		// an avoided region where an immersive page should show content. The
+		// pill floats over the content, and each Scroll reserves the pill's
+		// height inside its own bottom padding (see `scrollBottom`), so the last
+		// row still ends up clear of it.
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insetTop, bottom: this.bottomReserve })
+		.padding({ top: this.insetTop })
 		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
 	}
