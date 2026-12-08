@@ -253,6 +253,16 @@ export struct MuseSettings {
 	@State fontScale: string = '15';
 	@State locale: string = 'zh-CN';
 	@State material: string = '0';
+	/**
+	 * How far the current page has scrolled, 0…1 over the first stretch.
+	 *
+	 * Drives the sticky header: at rest the big title sits over plain page
+	 * background, and as content slides under it the bar fades in its blur and
+	 * hairline. A bar that is always blurred reads as a permanently docked
+	 * chrome strip; one that materialises only when there is something to hide
+	 * is how the platform's own large-title screens behave.
+	 */
+	@State scrollT: number = 0;
 	@State version: string = '';
 	/** The system's grant, not a stored flag: see `setNotificationsOn`. */
 	@State notificationsOn: boolean = false;
@@ -790,6 +800,38 @@ export struct MuseSettings {
 		.height(64)
 		.padding({ left: 16, right: 16 })
 		.alignItems(VerticalAlign.Center)
+		// Sticky title: the bar itself is always here, but its surface only
+		// appears once content has scrolled under it. Blur and hairline both
+		// ride `scrollT`, so the header grows out of the page instead of
+		// starting as a docked strip with a line across the top.
+		.backgroundColor(this.scrollT > 0 ? this.headerSurface() : Color.Transparent)
+		.backgroundBlurStyle(this.scrollT > 0 ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE,
+			{ colorMode: this.blurMode() })
+		.border({ width: { bottom: this.scrollT > 0.02 ? 0.5 : 0 }, color: this.hairline() })
+		.animation({ duration: 160, curve: Curve.FastOutSlowIn })
+	}
+
+	/** The header's surface at the current scroll depth: transparent at rest,
+	 *  the page's own tone once content is passing beneath. */
+	private headerSurface(): ResourceColor {
+		return this.themeDark ? '#CC0E0F12' : '#E6F6F4F1';
+	}
+
+	/** Blur picks its mask from the app colour mode, not from our own tints. */
+	private blurMode(): ThemeColorMode {
+		return this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT;
+	}
+
+	/** Scroll progress for the sticky header, 0…1 over the first 56vp. */
+	private onPageScroll(yOffset: number): void {
+		const span = 56;
+		const next = Math.min(1, Math.max(0, yOffset / span));
+		// Quantised: a state write per frame would rebuild the header on every
+		// pixel of a fling. Sixteenths are finer than the fade can show.
+		const stepped = Math.round(next * 16) / 16;
+		if (stepped !== this.scrollT) {
+			this.scrollT = stepped;
+		}
 	}
 
 	private pageTitle(): Resource {
@@ -1239,6 +1281,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1312,6 +1355,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 	}
 
@@ -1355,6 +1399,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1380,6 +1425,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1481,6 +1527,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1513,6 +1560,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1585,6 +1633,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1685,6 +1734,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1739,6 +1789,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1795,6 +1846,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1976,6 +2028,7 @@ export struct MuseSettings {
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+.onScroll((_x: number, y: number) => this.onPageScroll(y))
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
