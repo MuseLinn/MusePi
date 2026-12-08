@@ -11,14 +11,8 @@ import * as path from "node:path";
  * the connect screen's saved-computer row and skip link carrying none at all.
  */
 
-const SHELL_CSS = fs.readFileSync(
-	path.resolve(import.meta.dir, "../src/components/shell/shell.css"),
-	"utf8",
-);
-const CONNECT = fs.readFileSync(
-	path.resolve(import.meta.dir, "../src/components/shell/ConnectScreen.tsx"),
-	"utf8",
-);
+const SHELL_CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/shell.css"), "utf8");
+const CONNECT = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/ConnectScreen.tsx"), "utf8");
 
 const stripComments = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -100,10 +94,7 @@ describe("every tappable control on the connect screen presses", () => {
 	test("the pulse rides the press, not the action", () => {
 		// `onPointerDown` is the press; `click` fires after release, too late to
 		// feel attached to the finger.
-		const pressable = fs.readFileSync(
-			path.resolve(import.meta.dir, "../src/components/shell/Pressable.tsx"),
-			"utf8",
-		);
+		const pressable = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/Pressable.tsx"), "utf8");
 		expect(pressable).toMatch(/onPointerDown/);
 		expect(pressable).toMatch(/haptic\(/);
 		// A disabled control must stay silent.

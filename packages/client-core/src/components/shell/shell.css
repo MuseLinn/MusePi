@@ -2850,21 +2850,35 @@
 	}
 	.sh-connect-card {
 		max-width: 480px;
-		/* Never let the card outgrow the viewport: `max-height:none` +
-		 * `overflow:visible` here made the OUTER .sh-connect scroll even when
-		 * everything was visible — the folded Pura X Max (459x672) hits this
-		 * breakpoint, while the unfolded layout tested earlier did not. */
+		/* Height is the only thing this block owns.
+		 *
+		 * `max-height: 100%` made the card fill the grid row, so the host's
+		 * `place-items: safe center` had no free space left to centre it in and
+		 * the card sat against the top: measured at 412x915, the card began at
+		 * y=215 with ~194px of empty page above it and ~270px below. The card
+		 * must size to its content (`fit-content` in the block direction) and
+		 * keep a ceiling only so a tall pair-code form still scrolls inside
+		 * itself instead of pushing the page. */
 		max-height: 100%;
+		height: fit-content;
 		gap: 10px;
-		padding: 0;
 		overflow-y: auto;
 		overflow-y: overlay;
 		overscroll-behavior: contain;
-		background: transparent;
-		border: 0;
-		box-shadow: none;
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
+		/* The card KEEPS its glass on a phone.
+		 *
+		 * This block used to flatten the surface — `padding: 0`,
+		 * `background: transparent`, `border: 0`, `box-shadow: none`,
+		 * `backdrop-filter: none` — as part of the folded-Pura-X-Max fix above.
+		 * That fix was about HEIGHT, and the flattening travelled with it to
+		 * every phone: measured at 412px, the card's computed padding was 0px
+		 * with a transparent fill and no border, so the dot-matrix page showed
+		 * straight through it and the three entries read as three loose pills
+		 * floating on the wallpaper instead of as one panel. The screen lost the
+		 * one thing that made it a surface.
+		 *
+		 * Height is owned above; surface and padding are not touched here. */
+		padding: 18px 16px;
 	}
 	.sh-connect-head {
 		min-height: 48px;
@@ -2873,8 +2887,16 @@
 		padding: 10px 0 2px;
 	}
 	.sh-connect-hero h1 {
-		max-width: 340px;
-		font-size: clamp(30px, 9vw, 38px);
+		/* Fill the card instead of a fixed 340px.
+		 *
+		 * The card's inner width at a 412px viewport is 355px (18px card padding
+		 * + 16px content), so a `max-width: 340px` headline stopped 15px short of
+		 * the entries below it while starting at the same left edge — the column
+		 * read as ragged, and the headline itself wrapped one word earlier than
+		 * it had room to. The ceiling that matters is the card's, not a number
+		 * that predates the padding this block now keeps. */
+		max-width: 100%;
+		font-size: clamp(26px, 7.5vw, 34px);
 	}
 	.sh-connect-hero p {
 		max-width: 340px;
