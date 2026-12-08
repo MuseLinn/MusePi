@@ -1040,6 +1040,36 @@
         "@types/bun": "catalog:",
       },
     },
+    "packages/sandbox": {
+      "name": "@musepi/pi-sandbox",
+      "version": "0.8.0",
+    },
+    "packages/sandbox-local": {
+      "name": "@musepi/pi-sandbox-local",
+      "version": "0.8.0",
+      "dependencies": {
+        "@deepseek-ai/cordis": "catalog:",
+        "@deepseek-ai/node-addon-system": "^0.1.2",
+        "@deepseek-ai/schemastery": "^3.19.0",
+        "@musepi/pi-sandbox": "workspace:*",
+        "@musepi/pi-sandbox-windows-acl": "workspace:*",
+      },
+    },
+    "packages/sandbox-policy": {
+      "name": "@musepi/pi-sandbox-policy",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/pi-sandbox": "workspace:*",
+      },
+    },
+    "packages/sandbox-windows-acl": {
+      "name": "@musepi/pi-sandbox-windows-acl",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/pi-sandbox": "workspace:*",
+        "@musepi/pi-win32-process": "workspace:*",
+      },
+    },
     "packages/sdk": {
       "name": "@musepi/sdk",
       "version": "0.8.0",
@@ -1120,6 +1150,13 @@
         "@types/cross-spawn": "catalog:",
         "react": "catalog:",
         "react-dom": "catalog:",
+      },
+    },
+    "packages/win32-process": {
+      "name": "@musepi/pi-win32-process",
+      "version": "0.8.0",
+      "dependencies": {
+        "@musepi/pi-sandbox": "workspace:*",
       },
     },
     "packages/wire": {
@@ -1908,11 +1945,21 @@
 
     "@musepi/pi-natives": ["@musepi/pi-natives@workspace:packages/natives"],
 
+    "@musepi/pi-sandbox": ["@musepi/pi-sandbox@workspace:packages/sandbox"],
+
+    "@musepi/pi-sandbox-local": ["@musepi/pi-sandbox-local@workspace:packages/sandbox-local"],
+
+    "@musepi/pi-sandbox-policy": ["@musepi/pi-sandbox-policy@workspace:packages/sandbox-policy"],
+
+    "@musepi/pi-sandbox-windows-acl": ["@musepi/pi-sandbox-windows-acl@workspace:packages/sandbox-windows-acl"],
+
     "@musepi/pi-tool-select": ["@musepi/pi-tool-select@workspace:packages/tool-select"],
 
     "@musepi/pi-tui": ["@musepi/pi-tui@workspace:packages/tui"],
 
     "@musepi/pi-utils": ["@musepi/pi-utils@workspace:packages/utils"],
+
+    "@musepi/pi-win32-process": ["@musepi/pi-win32-process@workspace:packages/win32-process"],
 
     "@musepi/pi-wire": ["@musepi/pi-wire@workspace:packages/wire"],
 

@@ -1,0 +1,17 @@
+{
+	"extends": "../tsconfig.workspace.json",
+	"include": [
+		"src"
+	],
+	"compilerOptions": {
+		"lib": [
+			"ES2024"
+		],
+		"noEmit": true,
+		"skipLibCheck": true,
+		"types": [
+			"bun",
+			"node"
+		]
+	}
+}
