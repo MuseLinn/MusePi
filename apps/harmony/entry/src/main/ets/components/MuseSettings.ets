@@ -1139,58 +1139,6 @@ export struct MuseSettings {
 		})
 	}
 
-	/**
-	 * A switch row.
-	 *
-	 * The whole row is the target: ArkUI's Toggle is about 36×20 by itself, far
-	 * under the 44vp touch floor, and a separate row + toggle would present one
-	 * decision as two accessibility nodes. The Toggle is a read-out of the state
-	 * passed in, so it neither takes hit tests nor speaks to a screen reader.
-	 */
-	@Builder
-	switchRow(label: Resource, hint: ResourceStr, isOn: boolean, onToggle: () => void, last: boolean) {
-		Column() {
-			Row() {
-				Column({ space: 2 }) {
-					Text(label)
-						.fontSize(16)
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-						.maxLines(1)
-					if (hint !== '') {
-						Text(hint)
-							.fontSize(12)
-							.fontColor(this.textSecondary())
-							.maxLines(1)
-							.textOverflow({ overflow: TextOverflow.Ellipsis })
-					}
-				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-
-				Toggle({ type: ToggleType.Switch, isOn: isOn })
-					.selectedColor(this.accentColor())
-					.margin({ left: 12 })
-					.hitTestBehavior(HitTestMode.None)
-					.accessibilityLevel('no')
-			}
-			.width('100%')
-			.height(72)
-			.padding({ left: 16, right: 16 })
-			.alignItems(VerticalAlign.Center)
-			.stateStyles({
-				pressed: { .backgroundColor(this.tint(this.themeDark ? 0.22 : 0.16)) },
-			})
-			.onClick(() => onToggle())
-			.accessibilityGroup(true)
-			.accessibilityText(label)
-			.accessibilityDescription(isOn ? $r('app.string.a11y_switch_on') : $r('app.string.a11y_switch_off'))
-			if (!last) {
-				Divider().strokeWidth(0.5).color(this.hairline()).margin({ left: 16 })
-			}
-		}
-		.width('100%')
-	}
 
 	/** A row that destroys something. Same geometry and press feedback as the
 	 *  diagnostics row, with the label in the danger ink. */
@@ -1352,7 +1300,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1451,7 +1399,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 	}
 
@@ -1459,42 +1407,19 @@ export struct MuseSettings {
 	diagnosticsPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				Column() {
-					Column() {
-						Row() {
-							Text($r('app.string.settings_copy_diagnostics'))
-								.fontSize(16)
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.textPrimary())
-								.layoutWeight(1)
-							Text('›')
-								.fontSize(20)
-								.fontColor(this.textSecondary())
-								.margin({ bottom: 2 })
-						}
-						.width('100%')
-						.height(58)
-						.padding({ left: 16, right: 12 })
-						.alignItems(VerticalAlign.Center)
-						.stateStyles({
-							pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) },
-						})
-						.onClick(() => this.copyDiagnostics())
-						.accessibilityGroup(true)
-					}
-					.width('100%')
-				}
-				.width('100%')
-				.borderRadius(22)
-				.backgroundColor(this.cardBg())
-				.systemMaterial(this.surfaceMaterial())
+				HdsListItemCard({
+					cardId: 'diagnostics-copy',
+					textItem: { primaryText: { text: $r('app.string.settings_copy_diagnostics') } },
+					suffixItem: new SuffixArrow(),
+					onClick: (): void => this.copyDiagnostics(),
+				})
 			}
 			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1519,7 +1444,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1547,68 +1472,29 @@ export struct MuseSettings {
 				.systemMaterial(this.surfaceMaterial())
 				.alignItems(HorizontalAlign.Start)
 
-				Column() {
-					Row() {
-						Column({ space: 2 }) {
-							Text($r('app.string.settings_sessions_open'))
-								.fontSize(16)
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.textPrimary())
-								.maxLines(1)
-							Text(this.sessionsValue())
-								.fontSize(12)
-								.fontColor(this.textSecondary())
-								.maxLines(1)
-						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
-						Text('›')
-							.fontSize(20)
-							.fontColor(this.textSecondary())
-							.margin({ bottom: 2 })
-					}
-					.width('100%')
-					.height(64)
-					.padding({ left: 16, right: 12 })
-					.alignItems(VerticalAlign.Center)
-					.stateStyles({ pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) } })
-					.onClick(() => this.onOpenSessions())
-					.accessibilityGroup(true)
-
-					Divider().strokeWidth(0.5).color(this.hairline()).margin({ left: 16, right: 16 })
-
-					Row() {
-						Column({ space: 2 }) {
-							Text($r('app.string.settings_connect_other'))
-								.fontSize(16)
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.textPrimary())
-								.maxLines(1)
-							Text($r('app.string.settings_computers_sub'))
-								.fontSize(12)
-								.fontColor(this.textSecondary())
-								.maxLines(1)
-						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
-						Text('›')
-							.fontSize(20)
-							.fontColor(this.textSecondary())
-							.margin({ bottom: 2 })
-					}
-					.width('100%')
-					.height(64)
-					.padding({ left: 16, right: 12 })
-					.alignItems(VerticalAlign.Center)
-					.stateStyles({ pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) } })
-					.onClick(() => {
-						// Leaving settings to the connect screen: the page's own
-						// saved-computer list and QR entry live there.
+				HdsListItemCard({
+					cardId: 'computers-sessions',
+					textItem: {
+						primaryText: { text: $r('app.string.settings_sessions_open') },
+						secondaryText: { text: this.sessionsValue() },
+					},
+					suffixItem: new SuffixArrow(),
+					onClick: (): void => this.onOpenSessions(),
+				})
+				HdsListItemCard({
+					cardId: 'computers-connect',
+					textItem: {
+						primaryText: { text: $r('app.string.settings_connect_other') },
+						secondaryText: { text: $r('app.string.settings_computers_sub') },
+					},
+					suffixItem: new SuffixArrow(),
+					// Leaving settings for the connect screen: the page's own
+					// saved-computer list and QR entry live there.
+					onClick: (): void => {
 						this.open = false;
 						this.onGoConnect();
-					})
-					.accessibilityGroup(true)
-				}
+					},
+				})
 				.width('100%')
 				.borderRadius(22)
 				.backgroundColor(this.cardBg())
@@ -1620,7 +1506,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1652,7 +1538,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1724,7 +1610,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1824,7 +1710,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1878,7 +1764,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -1934,7 +1820,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
@@ -2021,38 +1907,14 @@ export struct MuseSettings {
 
 				Column() {
 					this.section($r('app.string.settings_diagnostics'))
-					Column() {
-						Column() {
-							Row() {
-								Text($r('app.string.settings_copy_diagnostics'))
-									.fontSize(16)
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.textPrimary())
-									.layoutWeight(1)
-								Text('›')
-									.fontSize(20)
-									.fontColor(this.textSecondary())
-									.margin({ bottom: 2 })
-							}
-							.width('100%')
-							.height(58)
-							.padding({ left: 16, right: 12 })
-							.alignItems(VerticalAlign.Center)
-							.stateStyles({
-								pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) },
-							})
-							.onClick(() => this.copyDiagnostics())
-							.accessibilityGroup(true)
-							.accessibilityText($r('app.string.settings_copy_diagnostics'))
-						}
-						.width('100%')
-					}
-					.width('100%')
-					.borderRadius(22)
-					.backgroundColor(this.cardBg())
-
-					.systemMaterial(this.surfaceMaterial())
+					HdsListItemCard({
+						cardId: 'diagnostics-copy-wide',
+						textItem: { primaryText: { text: $r('app.string.settings_copy_diagnostics') } },
+						suffixItem: new SuffixArrow(),
+						onClick: (): void => this.copyDiagnostics(),
+					})
 				}
+				.width('100%')
 				.width('100%')
 
 				Column() {
@@ -2117,7 +1979,7 @@ export struct MuseSettings {
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
