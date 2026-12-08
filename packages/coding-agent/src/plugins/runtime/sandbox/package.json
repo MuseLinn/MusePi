@@ -1,0 +1,47 @@
+{
+	"name": "musepi-sandbox",
+	"version": "0.8.0",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Provides ctx.sandbox: wraps a command's argv so it runs under an OS-level file-effect boundary.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@musepi/sandbox": "workspace:*",
+		"@musepi/sandbox-local": "workspace:*",
+		"@deepseek-ai/cordis": "catalog:"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "Process Sandbox",
+		"labelZhCN": "进程沙箱",
+		"description": "Wraps a command's argv so it runs under an OS-level file-effect boundary (bwrap / Landlock / Seatbelt / Windows ACL).",
+		"descriptionZhCN": "把命令的 argv 包装成受操作系统约束的形式（bwrap／Landlock／Seatbelt／Windows ACL）。",
+		"icon": "▤",
+		"scope": "host",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

@@ -5,7 +5,8 @@
  * - 名称+ns：`musepi-board` 插件、`board` Agent 工具、`board.list` /
  *   `board.save` daemon RPC 共用的存储（`store.ts`）。
  * - 输入：board id / 完整看板对象；RPC 侧为 boards 数组。
- * - 依赖：`inject: ["genui"]` —— 看板渲染的是会话可视化插件产出的块/页面，
+ * - 依赖：无。看板与可视化插件各自注册工具，它们之间没有服务往来——原先声明的
+ *   `inject: ["genui"]` 从未被读取，而 `genui` 也从未被提供，是一个两头都空的契约。
  *   卡片类型表由本插件自己拥有（`catalog.ts` 的 `WIDGET_TYPES`）。
  * - 输出：看板清单与单板内容；保存前按 `WIDGET_TYPES` 校验卡片类型与整数坐标。
  * - 生命周期：无状态；存储是 `~/.musepi/boards/boards.json`（原子写）。
@@ -18,8 +19,7 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { BoardTool } from "./tool";
 
 export const name = "musepi-board";
-/** A board renders what the session's visual surface produces, so it loads after it. */
-export const inject = ["genui"] as const;
+export const inject = [] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {

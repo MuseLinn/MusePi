@@ -1,45 +1,72 @@
 /**
- * Does `execCommand` really confine a command under `review`?
+ * `review` mode really confines a command — mounted through the PLUGIN, not around it.
  *
- * The previous test proves the wiring does not break ordinary execution. This one proves
- * the opposite direction, which is the whole point of the change: with the approval level
- * at `review`, the windows-acl backend is composed and a write outside the workspace is
- * refused by the OS.
+ * The sandbox is a plugin (`musepi-sandbox`) that provides the `sandbox` service. Testing it
+ * by importing the provider directly would skip the part most likely to break: whether the
+ * plugin publishes the service a consumer reads. So this mounts the real plugin entry,
+ * publishes its return value exactly as the host does, and then drives a real command.
  *
- * It composes the argv the same way `execCommand` does — via the provider — then runs it,
- * because `execCommand` itself reads the level from settings, and a test must not depend on
- * whatever the developer's settings file happens to say.
+ * The decisive case is the control: the same write WITHOUT the wrap must land. Without it, a
+ * refused command could just be a malformed one — an earlier attempt had both sides fail on
+ * `cmd.exe` quoting and would have "proved" confinement while proving nothing.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ptree } from "@musepi/pi-utils";
+import { apply } from "../../../src/plugins/runtime/sandbox/index";
+import type { PluginAPI } from "../../../src/extensibility/extensions/types";
+import {
+	clearHostServices,
+	provideHostService,
+} from "../../../src/extensibility/plugins/runtime/host-services";
 import { confineArgv, sandboxAvailable } from "../../../src/tools/execution/sandbox-provider";
 
 const onWindows = process.platform === "win32";
 
+/** Mount the plugin the way the host does: call apply, publish what it returns. */
+function mountSandbox(): () => void {
+	const returned = apply({} as PluginAPI) as Record<string, unknown>;
+	const disposers = Object.entries(returned).map(([name, service]) => provideHostService(name, service));
+	return () => {
+		for (const dispose of disposers) dispose();
+	};
+}
+
+afterEach(() => {
+	clearHostServices();
+});
+
 async function run(argv: readonly string[], cwd: string): Promise<number> {
-	const result = await ptree.exec([...argv], {
-		cwd,
-		allowNonZero: true,
-		allowAbort: true,
-		stderr: "full",
-	});
+	const result = await ptree.exec([...argv], { cwd, allowNonZero: true, allowAbort: true, stderr: "full" });
 	return result.exitCode ?? 0;
 }
 
-describe.skipIf(!onWindows)("review level confines a real command", () => {
-	test("the backend is available on this host", async () => {
-		// If this fails, every assertion below would fail for the wrong reason.
-		expect(await sandboxAvailable()).toBe(true);
+describe.skipIf(!onWindows)("the sandbox plugin", () => {
+	test("provides the service a consumer reads", async () => {
+		// The whole point of the plugin shape: mount it, and the consumer finds it.
+		const unmount = mountSandbox();
+		try {
+			expect(await sandboxAvailable()).toBe(true);
+		} finally {
+			unmount();
+		}
+	});
+
+	test("no plugin means no boundary, and a confined mode refuses", async () => {
+		// Fail closed. Returning the argv unchanged would remove the boundary the mode
+		// promised, which is the one outcome this layer exists to prevent.
+		await expect(
+			confineArgv(["cmd.exe", "/c", "echo", "x"], { mode: "workspace-write", workspaceRoot: process.cwd() }),
+		).rejects.toThrow(/not mounted/);
 	});
 
 	test("a write outside the workspace is refused, and the control lands", async () => {
+		const unmount = mountSandbox();
 		const workspace = mkdtempSync(join(tmpdir(), "review-ws-"));
 		const outside = join(tmpdir(), `review-outside-${Date.now()}.txt`);
 		try {
-			// The confined run: the same write, wrapped for workspace-write.
 			const confined = await confineArgv(
 				["cmd.exe", "/c", "echo", "probe", ">", outside],
 				{ mode: "workspace-write", workspaceRoot: workspace },
@@ -47,8 +74,7 @@ describe.skipIf(!onWindows)("review level confines a real command", () => {
 			const confinedCode = await run(confined.argv, workspace);
 			const landedUnderSandbox = existsSync(outside);
 
-			// The control: identical command, no wrap. If this also fails, the command
-			// syntax is wrong and the assertion above proves nothing.
+			// Control: identical command, no wrap.
 			const controlCode = await run(["cmd.exe", "/c", "echo", "probe", ">", outside], workspace);
 			const landedUnconfined = existsSync(outside);
 
@@ -61,11 +87,12 @@ describe.skipIf(!onWindows)("review level confines a real command", () => {
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 			rmSync(outside, { force: true });
+			unmount();
 		}
 	}, 30_000);
 
 	test("a write inside the workspace still works", async () => {
-		// A boundary that also blocks the allowed side is not a boundary, it is a wall.
+		const unmount = mountSandbox();
 		const workspace = mkdtempSync(join(tmpdir(), "review-inside-"));
 		const inside = join(workspace, "inside.txt");
 		try {
@@ -73,11 +100,11 @@ describe.skipIf(!onWindows)("review level confines a real command", () => {
 				["cmd.exe", "/c", "echo", "probe", ">", inside],
 				{ mode: "workspace-write", workspaceRoot: workspace },
 			);
-			const code = await run(confined.argv, workspace);
-			expect(code).toBe(0);
+			expect(await run(confined.argv, workspace)).toBe(0);
 			expect(existsSync(inside)).toBe(true);
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
+			unmount();
 		}
 	}, 30_000);
 });
