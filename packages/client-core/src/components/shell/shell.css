@@ -6695,9 +6695,131 @@
 .sh-setting-group {
 	overflow: hidden;
 	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
-	border-radius: var(--radius-2xl);
+	/* 22px, not the 16px card radius: this is the settings-list radius the
+	 * HarmonyOS shell settled on after its own device round (`borderRadius(22)`
+	 * on its list cards), and the two phones are the same product — a 16px list
+	 * beside a 22px one reads as two different apps. `--radius-2xl` stays the
+	 * generic card step elsewhere. */
+	border-radius: 22px;
 	background: var(--gui-card-surface, var(--bg-raised));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+/* ── Destination tiles ─────────────────────────────────────────────────────
+ * Each settings destination carries a small round colour disc before its
+ * label, and the hue belongs to the DESTINATION, not to the theme accent.
+ *
+ * Fixed hues, copied from the HarmonyOS shell's `tileColor()`: a user-chosen
+ * accent would otherwise turn two unrelated sections into the same shade, and
+ * the disc is what makes a long scroll scannable — it is the only colour in
+ * the list. The two shells must name the same destination the same colour, or
+ * the same settings page looks like two products.
+ *
+ * The hue is declared on the SECTION and inherited by its rows, so a row never
+ * repeats the name: one destination, one declaration. */
+.sh-mobile-settings-section[data-tile="appearance"] {
+	--tile-color: #f0574b;
+}
+
+.sh-mobile-settings-section[data-tile="material"] {
+	--tile-color: #e8883c;
+}
+
+.sh-mobile-settings-section[data-tile="language"] {
+	--tile-color: #3b7cf6;
+}
+
+.sh-mobile-settings-section[data-tile="notifications"] {
+	--tile-color: #f0a020;
+}
+
+.sh-mobile-settings-section[data-tile="voice"] {
+	--tile-color: #8b5cf6;
+}
+
+.sh-mobile-settings-section[data-tile="computers"] {
+	--tile-color: #2fa36b;
+}
+
+.sh-mobile-settings-section[data-tile="storage"] {
+	--tile-color: #0e9da8;
+}
+
+.sh-mobile-settings-section[data-tile="diagnostics"] {
+	--tile-color: #6b7280;
+}
+
+.sh-mobile-settings-section[data-tile="about"] {
+	--tile-color: #c2569e;
+}
+
+/* The disc. 20px is small enough to read as a marker, large enough to carry a
+ * hue; the row grows to 72px so a two-line row still breathes (HarmonyOS rows
+ * are 72vp). */
+.sh-setting-tile {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 20px;
+	background: var(--tile-color, var(--color-accent));
+	color: #fff;
+}
+
+/* A row may name its own hue when it is its own destination.
+ *
+ * The section default only covers a section whose rows share one meaning; the
+ * Appearance group holds four DIFFERENT destinations (theme, accent, type
+ * size, language), and painting all four red threw away the one thing the disc
+ * is for — telling them apart at a glance. Measured before this rule: four
+ * rows, one colour. After: still only three, because two pairs shared a hue;
+ * every destination now has its own. */
+.sh-setting-tile[data-tile="theme"] {
+	--tile-color: #f0574b;
+}
+
+.sh-setting-tile[data-tile="accent"] {
+	--tile-color: #e8883c;
+}
+
+.sh-setting-tile[data-tile="font"] {
+	--tile-color: #3b7cf6;
+}
+
+.sh-setting-tile[data-tile="language"] {
+	--tile-color: #8b5cf6;
+}
+
+.sh-setting-tile[data-tile="notifications"] {
+	--tile-color: #f0a020;
+}
+
+.sh-setting-tile[data-tile="about"] {
+	--tile-color: #c2569e;
+}
+
+.sh-setting-tile[data-tile="storage"] {
+	--tile-color: #0e9da8;
+}
+
+.sh-setting-tile > svg {
+	width: 12px;
+	height: 12px;
+}
+
+/* The row's leading slot: disc, then the label column which takes the rest. */
+.sh-setting-label-row {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	align-items: center;
+	gap: 12px;
+}
+
+.sh-setting-label-row > .sh-setting-label {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 .sh-mobile-setting-row {

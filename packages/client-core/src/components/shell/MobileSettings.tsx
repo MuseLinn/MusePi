@@ -1,4 +1,5 @@
-import { Check, ChevronRight, LogOut, Monitor, Pencil, Trash2 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Bell, Check, ChevronRight, Languages, LogOut, Monitor, Palette, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { setLocale, type TranslationKey, t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
@@ -291,6 +292,41 @@ function MobileComputers({
 	);
 }
 
+/**
+ * A row's label, with the destination disc that makes a long list scannable.
+ *
+ * The disc is decorative: the row's own text is the accessible name. Its hue
+ * comes from the SECTION (`data-tile`) when the section is one destination,
+ * and from the row itself otherwise — the Appearance group holds four
+ * different destinations, and painting all four one colour is exactly what
+ * the disc exists to prevent.
+ */
+function SettingLabel({
+	label,
+	hint,
+	icon: Icon,
+	tile,
+}: {
+	label: string;
+	hint?: string;
+	icon?: LucideIcon;
+	tile?: string;
+}): ReactNode {
+	return (
+		<span className="sh-setting-label-row">
+			{Icon && (
+				<span className="sh-setting-tile" data-tile={tile} aria-hidden="true">
+					<Icon />
+				</span>
+			)}
+			<span className="sh-setting-label">
+				{label}
+				{hint !== undefined && <small className="sh-setting-hint">{hint}</small>}
+			</span>
+		</span>
+	);
+}
+
 /** A switch row: label, optional one-line hint, and an accessible toggle.
  *
  * Built on a native `button[role="switch"]` rather than a checkbox so the
@@ -302,12 +338,16 @@ function SettingSwitch({
 	checked,
 	disabled,
 	onChange,
+	icon,
+	tile,
 }: {
 	label: string;
 	hint?: string;
 	checked: boolean;
 	disabled?: boolean;
 	onChange(next: boolean): void;
+	icon?: LucideIcon;
+	tile?: string;
 }): ReactNode {
 	return (
 		<button
@@ -319,10 +359,7 @@ function SettingSwitch({
 			disabled={disabled}
 			onClick={() => onChange(!checked)}
 		>
-			<span className="sh-setting-label">
-				{label}
-				{hint !== undefined && <small className="sh-setting-hint">{hint}</small>}
-			</span>
+			<SettingLabel label={label} hint={hint} icon={icon} tile={tile} />
 			<span className={`sh-switch${checked ? " sh-switch--on" : ""}`} aria-hidden="true">
 				<span className="sh-switch-knob" />
 			</span>
@@ -381,7 +418,11 @@ function MobileNotificationSettings(): ReactNode {
 	const blocked = permission === "denied" || permission === "unsupported";
 
 	return (
-		<section className="sh-mobile-settings-section" aria-labelledby="mobile-notifications-title">
+		<section
+			className="sh-mobile-settings-section"
+			data-tile="notifications"
+			aria-labelledby="mobile-notifications-title"
+		>
 			<h3 id="mobile-notifications-title">{t("settings.mobile.notifications")}</h3>
 			<div className="sh-setting-group">
 				{permission === "denied" && (
@@ -403,6 +444,7 @@ function MobileNotificationSettings(): ReactNode {
 				<SettingSwitch
 					label={t("settings.mobile.notifyOnFinish")}
 					hint={t("settings.mobile.notifyOnFinishHint")}
+					icon={Bell}
 					checked={onFinish}
 					disabled={blocked}
 					onChange={next => {
@@ -413,6 +455,7 @@ function MobileNotificationSettings(): ReactNode {
 				<SettingSwitch
 					label={t("settings.mobile.notifyOnAsk")}
 					hint={t("settings.mobile.notifyOnAskHint")}
+					icon={Bell}
 					checked={onAsk}
 					disabled={blocked}
 					onChange={next => {
@@ -513,7 +556,7 @@ function MobileStorageSettings({ onCleared }: { onCleared(): void }): ReactNode 
 	};
 
 	return (
-		<section className="sh-mobile-settings-section" aria-labelledby="mobile-storage-title">
+		<section className="sh-mobile-settings-section" data-tile="storage" aria-labelledby="mobile-storage-title">
 			<h3 id="mobile-storage-title">{t("settings.mobile.storage")}</h3>
 			<div className="sh-setting-group">
 				<div className="sh-mobile-setting-row">
@@ -590,7 +633,7 @@ function MobileAboutSettings({ link }: { link: string }): ReactNode {
 	};
 
 	return (
-		<section className="sh-mobile-settings-section" aria-labelledby="mobile-about-title">
+		<section className="sh-mobile-settings-section" data-tile="about" aria-labelledby="mobile-about-title">
 			<h3 id="mobile-about-title">{t("settings.mobile.about")}</h3>
 			<div className="sh-setting-group">
 				<div className="sh-mobile-setting-row">
@@ -632,23 +675,27 @@ export function MobileSettings({
 }): ReactNode {
 	return (
 		<div className="sh-mobile-settings" role="region" aria-label={t("settings.settings")}>
-			<section className="sh-mobile-settings-section" aria-labelledby="mobile-appearance-title">
+			<section
+				className="sh-mobile-settings-section"
+				data-tile="appearance"
+				aria-labelledby="mobile-appearance-title"
+			>
 				<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
 				<div className="sh-setting-group">
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<span className="sh-setting-label">{t("settings.theme")}</span>
+						<SettingLabel label={t("settings.theme")} icon={Palette} tile="theme" />
 						<ThemeToggle />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<span className="sh-setting-label">{t("settings.accent")}</span>
+						<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
 						<AccentSwatches />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<span className="sh-setting-label">{t("settings.interfaceFontSize")}</span>
+						<SettingLabel label={t("settings.interfaceFontSize")} icon={Monitor} tile="font" />
 						<InterfaceFontSizeControl />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<span className="sh-setting-label">{t("settings.language")}</span>
+						<SettingLabel label={t("settings.language")} icon={Languages} tile="language" />
 						<MobileLanguageControl />
 					</div>
 					{isHarmonyShell() && (
@@ -667,7 +714,7 @@ export function MobileSettings({
 			 * session: the moment a user needs it most is right after a failed
 			 * connect. It also replaces the header switcher on phones — one list,
 			 * one place, whether or not anything is connected. */}
-			<section className="sh-mobile-settings-section" aria-labelledby="mobile-hosts-title">
+			<section className="sh-mobile-settings-section" data-tile="computers" aria-labelledby="mobile-hosts-title">
 				<h3 id="mobile-hosts-title">
 					{t("settings.manageHosts")}
 					{phase === "live" || phase === "workspace" ? (
