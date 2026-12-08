@@ -14,7 +14,6 @@ import { Context } from "@deepseek-ai/cordis";
 import "../../src/extensibility/plugins/services/context-services";
 import {
 	PluginCommandsService,
-	PluginSettingsService,
 	PluginToolsService,
 } from "../../src/extensibility/plugins/services/core-services";
 import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/core-services";
@@ -46,19 +45,18 @@ describe("ctx.tools on the real context", () => {
 		const bus = new Context();
 		new PluginToolsService(bus);
 		new PluginCommandsService(bus);
-		new PluginSettingsService(bus);
+		
 
 		const plugin = pluginRecord("ctx-plugin");
 		await runPlugin(bus, plugin, ctx => {
 			expect(typeof ctx.tools?.register).toBe("function");
 			ctx.tools.register({ name: "from-context" } as never);
 			ctx.commands.register("cmd-from-context", { handler: () => {} } as never);
-			ctx.settings.register({ key: "a.setting", type: "boolean", default: false } as never);
 		});
 
 		expect([...plugin.tools.keys()]).toEqual(["from-context"]);
 		expect([...plugin.commands.keys()]).toEqual(["cmd-from-context"]);
-		expect([...plugin.settings.keys()]).toEqual(["a.setting"]);
+		// `settings` is the daemon service (it owns read/write/schema); a plugin reaches it\n		// through the same context once that service is mounted, which is covered by\n		// settings-service tests rather than here.
 	});
 
 	test("the same service instance serves two plugins without mixing them up", async () => {

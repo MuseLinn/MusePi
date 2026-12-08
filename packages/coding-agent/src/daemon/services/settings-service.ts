@@ -11,8 +11,31 @@
 
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { resolveReleaseChannel, VERSION } from "@musepi/pi-utils";
+import { logger } from "@musepi/pi-utils";
 import { isSensitiveSettingPath, type Settings } from "../../config/settings";
+import { settingsRegistry } from "../../config/settings-registry";
+import type { ExtensionSetting } from "../../extensibility/extensions/types";
+import { PLUGIN_KEY } from "../../extensibility/plugins/services/core-services";
+
+/**
+ * A unique owner token per plugin INSTANCE.
+ *
+ * Two sessions may mount the same extension path, so the path alone cannot identify an owner;
+ * the registry uses this token to tell those instances apart when the same setting is
+ * registered more than once.
+ */
+let settingOwnerSequence = 0;
+const settingOwners = new WeakMap<object, string>();
+
+function settingOwnerFor(extension: object): string {
+	const existing = settingOwners.get(extension);
+	if (existing !== undefined) return existing;
+	const token = `extension-instance:${settingOwnerSequence++}`;
+	settingOwners.set(extension, token);
+	return token;
+}
 import { managedBrowserBridgeUrl } from "../../tools/browser/managed-bridge";
+import type { Context } from "@deepseek-ai/cordis";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 
@@ -36,6 +59,20 @@ function isBuiltinRole(role: string): boolean {
 
 export class SettingsService implements DaemonService {
 	readonly key = "settings";
+
+	/**
+	 * The Cordis context this service was mounted with.
+	 *
+	 * Set by `start`, which the host calls for a `lifecycle: "cordis"` mount. `register` needs
+	 * it because the calling plugin is identified by the RESOLVING fiber's context, and only
+	 * this service's own context can reach that.
+	 */
+	#ctx: Context | undefined;
+
+	/** @inheritDoc */
+	start(ctx: Context): void {
+		this.#ctx = ctx;
+	}
 	readonly routes = {
 		"settings.shellMinimizerStats": "shellMinimizerStats",
 		"settings.get": "get",
@@ -47,6 +84,69 @@ export class SettingsService implements DaemonService {
 	constructor(
 		private readonly host: Pick<DaemonSessionHost, "cwd" | "ensureRegistry" | "extensionSettings" | "settings">,
 	) {}
+
+	/**
+	 * Declare a setting on behalf of the PLUGIN that is calling.
+	 *
+	 * The owner comes from `this.ctx`, not from an argument: Cordis binds the context to the
+	 * resolving fiber, and the mount tags that fiber with its plugin record. That is what lets
+	 * one `settings` service serve every plugin without a wrapper object each — dsh does the
+	 * same with `configure(presentation, owner = this.ctx.fiber)`.
+	 *
+	 * A conflict does not throw at the caller: another owner may already hold the key, and the
+	 * plugin's own config surface can still read what it declared. It is logged instead, which
+	 * is what the facade did before this moved here.
+	 */
+	register(setting: ExtensionSetting): void {
+		const extension = (
+			this.#ctx as { [PLUGIN_KEY]?: { path: string; settingDisposers?: Array<() => void> } } | undefined
+		)?.[PLUGIN_KEY];
+		if (extension === undefined) {
+			throw new Error(
+				"settings.register was called outside a plugin mount: the owning plugin is read from the calling fiber.",
+			);
+		}
+		const source = `extension:${extension.path}`;
+		try {
+			const existing = settingsRegistry.get(setting.key);
+			let dispose: () => void;
+			if (existing) {
+				// A core descriptor owns the value and default; a plugin may own the PRESENTATION
+				// (the migration path for built-in backend settings). Two plugins cannot both
+				// claim one row.
+				if (settingsRegistry.source(setting.key) !== "core") {
+					throw new Error(`Setting "${setting.key}" is already owned by another plugin.`);
+				}
+				if (existing.type !== setting.type) {
+					throw new Error(
+						`Setting "${setting.key}" is declared as ${existing.type}; the plugin cannot present it as ${setting.type}.`,
+					);
+				}
+				dispose = settingsRegistry.registerUi(setting.key, setting.ui, source, settingOwnerFor(extension));
+			} else {
+				dispose = settingsRegistry.register(
+					{
+						key: setting.key,
+						type: setting.type,
+						default: setting.default,
+						ui: setting.ui,
+						...(setting.credential ? { credential: setting.credential } : {}),
+						...(setting.validate ? { validate: setting.validate } : {}),
+					},
+					source,
+					settingOwnerFor(extension),
+				);
+			}
+			extension.settingDisposers ??= [];
+			extension.settingDisposers.push(dispose);
+		} catch (error) {
+			logger.warn("Extension setting was not registered", {
+				extensionPath: extension.path,
+				key: setting.key,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
 
 	async shellMinimizerStats(params: unknown, conn?: DaemonConnection): Promise<unknown> {
 		const { readShellMinimizerStats } = await import("../../session/shell-minimizer-stats");

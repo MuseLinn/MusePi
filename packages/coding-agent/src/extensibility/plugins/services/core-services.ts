@@ -98,13 +98,3 @@ export class PluginCommandsService extends Service {
 	}
 }
 
-/** The `settings` surface: one declared setting per plugin. */
-export class PluginSettingsService extends Service {
-	constructor(ctx: Context) {
-		super(ctx, "settings");
-	}
-
-	register(setting: ExtensionSetting): void {
-		pluginOf(this.ctx).settings.set(setting.key, setting);
-	}
-}

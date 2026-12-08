@@ -10,16 +10,13 @@
  * change.
  */
 
-import type {
-	PluginCommandsService,
-	PluginSettingsService,
-	PluginToolsService,
-} from "./core-services";
+import type { SettingsService } from "../../../daemon/services/settings-service";
+import type { PluginCommandsService, PluginToolsService } from "./core-services";
 
 declare module "@deepseek-ai/cordis" {
 	interface Context {
 		readonly tools: PluginToolsService;
 		readonly commands: PluginCommandsService;
-		readonly settings: PluginSettingsService;
+		readonly settings: SettingsService;
 	}
 }

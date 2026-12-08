@@ -4,7 +4,6 @@ import { Context } from "@deepseek-ai/cordis";
 import {
 	PLUGIN_KEY,
 	PluginCommandsService,
-	PluginSettingsService,
 	PluginToolsService,
 } from "../plugins/services/core-services";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
@@ -331,7 +330,6 @@ function ensurePluginServices(bus: Context): void {
 	marked[SERVICES_INSTALLED] = true;
 	new PluginToolsService(bus);
 	new PluginCommandsService(bus);
-	new PluginSettingsService(bus);
 }
 
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
