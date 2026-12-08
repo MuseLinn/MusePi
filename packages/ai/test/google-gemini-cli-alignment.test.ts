@@ -7,7 +7,7 @@ import {
 	streamGoogleGeminiCli,
 } from "@musepi/pi-ai/providers/google-gemini-cli";
 import { getOAuthApiKey } from "@musepi/pi-ai/registry/oauth";
-import type { AssistantMessageEvent, Context, FetchImpl, Model, TJsonSchema } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, GenerateContext, FetchImpl, Model, TJsonSchema } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { ModelSpec } from "@musepi/pi-catalog/types";
 
@@ -31,7 +31,7 @@ function createModel(provider: "google-gemini-cli" | "google-antigravity"): Mode
 	});
 }
 
-function createContext(): Context {
+function createContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "implement token refresh", timestamp: Date.now() }],
 	};
@@ -170,7 +170,7 @@ describe("Google Gemini CLI alignment", () => {
 	});
 	it("keeps every system prompt block in systemInstruction instead of conversation contents", () => {
 		const model = createModel("google-gemini-cli");
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["primary instruction", "", "supplemental \uD800instruction"],
 			messages: [{ role: "user", content: "implement token refresh", timestamp: Date.now() }],
 		};
@@ -192,7 +192,7 @@ describe("Google Gemini CLI alignment", () => {
 		const signedThinking = "signed reasoning";
 		const unsignedThinking = "unsigned reasoning";
 		const signature = "c2lnbmVk";
-		const createThinkingContext = (model: Model<"google-gemini-cli">): Context => ({
+		const createThinkingContext = (model: Model<"google-gemini-cli">): GenerateContext => ({
 			messages: [
 				{
 					role: "assistant",
@@ -250,7 +250,7 @@ describe("Google Gemini CLI alignment", () => {
 
 	it("keeps antigravity metadata in antigravity request payloads", () => {
 		const model = createModel("google-antigravity");
-		const context: Context = { ...createContext(), systemPrompt: ["be terse"] };
+		const context: GenerateContext = { ...createContext(), systemPrompt: ["be terse"] };
 		const payload = buildRequest(model, context, "proj-123", {}, true) as {
 			request: {
 				sessionId?: string;
@@ -313,7 +313,7 @@ describe("Google Gemini CLI alignment", () => {
 	});
 
 	it("defaults antigravity tools to VALIDATED but omits AUTO toolConfig for plain gemini-cli", () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "inspect repo", timestamp: Date.now() }],
 			tools: [
 				{
@@ -355,7 +355,7 @@ describe("Google Gemini CLI alignment", () => {
 
 	it("strips patternProperties when antigravity rewrites tools to legacy parameters", () => {
 		const model = createModel("google-antigravity");
-		const toolContext: Context = {
+		const toolContext: GenerateContext = {
 			messages: [{ role: "user", content: "rewrite files", timestamp: Date.now() }],
 			tools: [
 				{

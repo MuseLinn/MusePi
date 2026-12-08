@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { streamOpenAICodexResponses } from "@musepi/pi-ai/providers/openai-codex-responses";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { __resetProxyCache } from "@musepi/pi-ai/utils/proxy";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";
@@ -42,7 +42,7 @@ function createCodexTestModel(baseUrl = "https://chatgpt.com/backend-api"): Mode
 	});
 }
 
-function createCodexTestContext(): Context {
+function createCodexTestContext(): GenerateContext {
 	return {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { StreamFn } from "@musepi/pi-agent-core";
-import type { AssistantMessage, Context, Model } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Model } from "@musepi/pi-ai";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { ImageUrlService } from "@musepi/pi-coding-agent/blob-broker/service";
@@ -40,7 +40,7 @@ function message(text: string, stopReason: "stop" | "error" = "stop"): Assistant
 	};
 }
 
-function imageContext(channel: "native" | "url" | "inline"): Context {
+function imageContext(channel: "native" | "url" | "inline"): GenerateContext {
 	return {
 		messages: [
 			{
@@ -60,7 +60,7 @@ function imageContext(channel: "native" | "url" | "inline"): Context {
 	};
 }
 
-function channelOf(context: Context): "native" | "url" | "inline" {
+function channelOf(context: GenerateContext): "native" | "url" | "inline" {
 	const first = context.messages[0];
 	if (!first || !Array.isArray(first.content)) throw new Error("missing image message");
 	const image = first.content.find(part => part.type === "image");
@@ -76,7 +76,7 @@ class FakeFallbackService extends ImageUrlService {
 		super("/tmp/provider-fallback-test", [], { daemon: false });
 	}
 
-	override async fallbackContext(context: Context, _model: Model): Promise<Context> {
+	override async fallbackContext(context: GenerateContext, _model: Model): Promise<GenerateContext> {
 		const channel = channelOf(context);
 		this.fallbacks.push(channel);
 		if (channel === "native") return imageContext("url");
@@ -126,7 +126,7 @@ describe("provider-file stream fallback", () => {
 	});
 
 	it("removes a rejected native handle and stops after URL succeeds", async () => {
-		const seen: Context[] = [];
+		const seen: GenerateContext[] = [];
 		const base: StreamFn = (_model, context) => {
 			seen.push(context);
 			return scriptedStream(seen.length === 1 ? "error" : "success");

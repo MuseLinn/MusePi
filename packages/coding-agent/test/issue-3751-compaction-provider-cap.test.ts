@@ -106,7 +106,7 @@ describe("issue #3751: compaction summaries respect provider concurrency cap", (
 			.mockResolvedValue(makeAssistantMessage("default transport must not run", model));
 
 		const overrideCalls: { model: Model; system: string | undefined }[] = [];
-		const override = async (requestModel: Model, ctx: ai.Context): Promise<AssistantMessage> => {
+		const override = async (requestModel: Model, ctx: ai.GenerateContext): Promise<AssistantMessage> => {
 			overrideCalls.push({ model: requestModel, system: ctx.systemPrompt?.[0] });
 			return makeAssistantMessage("summary text", requestModel);
 		};
@@ -152,7 +152,7 @@ describe("issue #3751: compaction summaries respect provider concurrency cap", (
 		// Exactly the shape agent-session.ts:#compactWithFallbackModel installs.
 		const completeImpl = async (
 			requestModel: Model,
-			requestContext: ai.Context,
+			requestContext: ai.GenerateContext,
 			requestOptions: ai.SimpleStreamOptions,
 		): Promise<AssistantMessage> => {
 			const stream = await sideStreamFn(requestModel, requestContext, requestOptions);

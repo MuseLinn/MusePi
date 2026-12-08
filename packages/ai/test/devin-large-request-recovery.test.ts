@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { create, toBinary } from "@bufbuild/protobuf";
 import * as AIError from "@musepi/pi-ai/error";
 import { streamDevin } from "@musepi/pi-ai/providers/devin";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { GetChatMessageResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/api_server_pb/api_server_pb";
 import { GetUserJwtResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/auth_pb/auth_pb";
@@ -23,7 +23,7 @@ const devinModel: Model<"devin-agent"> = buildModel({
 	maxTokens: 64_000,
 });
 
-const largeReadContext: Context = {
+const largeReadContext: GenerateContext = {
 	messages: Array.from({ length: 4 }, (_, index) => ({
 		role: "toolResult" as const,
 		toolCallId: `read-${index}`,
@@ -33,7 +33,7 @@ const largeReadContext: Context = {
 		timestamp: index + 1,
 	})),
 };
-const largeFixedContext: Context = {
+const largeFixedContext: GenerateContext = {
 	systemPrompt: ["s".repeat(320 * 1024)],
 	messages: [{ role: "user", content: "small history", timestamp: 1 }],
 	tools: [
@@ -58,7 +58,7 @@ function connectErrorFrame(code: string, message: string): Uint8Array {
 	return connectFrame(payload, CONNECT_END_STREAM_FLAG);
 }
 
-async function runTrailerError(context: Context, code: string, message: string, leadingFrames: Uint8Array[] = []) {
+async function runTrailerError(context: GenerateContext, code: string, message: string, leadingFrames: Uint8Array[] = []) {
 	const authPayload = toBinary(GetUserJwtResponseSchema, create(GetUserJwtResponseSchema, { userJwt: "jwt" }));
 	const trailer = connectErrorFrame(code, message);
 	const fetchImpl = (async (input: string | URL | Request) => {

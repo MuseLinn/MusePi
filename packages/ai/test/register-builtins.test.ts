@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "bun:test";
 import * as AIError from "@musepi/pi-ai/error";
 import { setBedrockProviderModule, streamBedrock } from "@musepi/pi-ai/providers/register-builtins";
-import type { AssistantMessage, Context, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model } from "@musepi/pi-ai/types";
 import type { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
 
@@ -55,7 +55,7 @@ function createAssistantMessage(
 	};
 }
 
-const baseContext: Context = { messages: [] };
+const baseContext: GenerateContext = { messages: [] };
 
 describe("register-builtins lazy streams", () => {
 	it("resolves the outer stream result from source.result() when no terminal event is iterated", async () => {

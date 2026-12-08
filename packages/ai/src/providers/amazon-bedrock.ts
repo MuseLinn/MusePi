@@ -19,7 +19,7 @@ import type {
 	Api,
 	AssistantMessage,
 	CacheRetention,
-	Context,
+	GenerateContext,
 	Model,
 	StopReason,
 	StreamFunction,
@@ -307,7 +307,7 @@ interface MetadataEvent {
  */
 function streamBedrockAnthropicCompaction(
 	model: Model<"bedrock-converse-stream">,
-	context: Context,
+	context: GenerateContext,
 	options: BedrockOptions,
 ): AssistantMessageEventStream {
 	const stream = new AssistantMessageEventStream();
@@ -506,7 +506,7 @@ function streamBedrockAnthropicCompaction(
 
 export const streamBedrock: StreamFunction<"bedrock-converse-stream"> = (
 	model: Model<"bedrock-converse-stream">,
-	context: Context,
+	context: GenerateContext,
 	options: BedrockOptions,
 ): AssistantMessageEventStream => {
 	if (options.anthropicCompaction && model.compat.supportsServerCompaction === true) {
@@ -1019,7 +1019,7 @@ function buildSystemPrompt(
 }
 
 function convertMessages(
-	context: Context,
+	context: GenerateContext,
 	model: Model<"bedrock-converse-stream">,
 	promptCachePolicy: BedrockPromptCachePolicy,
 ): WireMessage[] {

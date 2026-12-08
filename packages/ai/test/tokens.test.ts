@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { stream } from "@musepi/pi-ai/stream";
-import type { Api, Context, Model, OptionsForApi } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, OptionsForApi } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey, resolveApiKey } from "./oauth";
 
@@ -15,7 +15,7 @@ const oauthTokens = await Promise.all([
 const [anthropicOAuthToken, githubCopilotToken, geminiCliToken, antigravityToken, openaiCodexToken] = oauthTokens;
 
 async function testTokensOnAbort<TApi extends Api>(llm: Model<TApi>, options: OptionsForApi<TApi> = {}) {
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [
 			{
 				role: "user",

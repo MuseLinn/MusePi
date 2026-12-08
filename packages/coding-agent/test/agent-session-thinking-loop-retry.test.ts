@@ -5,7 +5,7 @@ import { Agent } from "@musepi/pi-agent-core";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Model,
 	SimpleStreamOptions,
 	TextContent,
@@ -144,7 +144,7 @@ describe("AgentSession thinking-loop retry", () => {
 				tools: [],
 				messages: [],
 			},
-			streamFn: (requestedModel, _context: Context, options?: SimpleStreamOptions) => {
+			streamFn: (requestedModel, _context: GenerateContext, options?: SimpleStreamOptions) => {
 				calls.push(`${requestedModel.provider}/${requestedModel.id}`);
 				return calls.length === 1
 					? chunkedThinkingLoopStream(requestedModel, options)
@@ -249,7 +249,7 @@ describe("AgentSession thinking-loop retry", () => {
 		const model = createMockModel({ provider: "openrouter", id: "google/gemini-3.5-flash" }).model;
 		const modelRegistry = new ModelRegistry(authStorage);
 		const calls: string[] = [];
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		const agent = new Agent({
 			getApiKey: requestedModel => `${requestedModel.provider}-test-key`,
 			initialState: {
@@ -317,7 +317,7 @@ describe("AgentSession thinking-loop retry", () => {
 		const model = createMockModel({ provider: "openrouter", id: "google/gemini-3.5-flash" }).model;
 		const modelRegistry = new ModelRegistry(authStorage);
 		const calls: string[] = [];
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		const agent = new Agent({
 			getApiKey: requestedModel => `${requestedModel.provider}-test-key`,
 			initialState: {

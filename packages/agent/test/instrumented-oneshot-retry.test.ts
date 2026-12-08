@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { instrumentedCompleteSimple } from "@musepi/pi-agent-core/telemetry";
-import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions, Usage } from "@musepi/pi-ai/types";
+import type { Api, AssistantMessage, GenerateContext, Model, SimpleStreamOptions, Usage } from "@musepi/pi-ai/types";
 
 /**
  * Defends the opt-in contract of the oneshot retry funnel.
@@ -35,7 +35,7 @@ const model = {
 	baseUrl: "https://api.anthropic.com",
 } as unknown as Model<Api>;
 
-const ctx = { systemPrompt: "s", messages: [] } as unknown as Context;
+const ctx = { systemPrompt: "s", messages: [] } as unknown as GenerateContext;
 
 function reply(overrides: Partial<AssistantMessage> = {}): AssistantMessage {
 	return {

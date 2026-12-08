@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Context, ImageContent, TextContent } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, TextContent } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { clampProviderContextImages } from "@musepi/pi-coding-agent/session/provider-image-budget";
 
@@ -24,7 +24,7 @@ function text(value: string): TextContent {
 	return { type: "text", text: value };
 }
 
-function imageData(context: Context): string[] {
+function imageData(context: GenerateContext): string[] {
 	const data: string[] = [];
 	for (const message of context.messages) {
 		if (!Array.isArray(message.content)) continue;
@@ -35,7 +35,7 @@ function imageData(context: Context): string[] {
 	return data;
 }
 
-function textData(context: Context): string[] {
+function textData(context: GenerateContext): string[] {
 	const data: string[] = [];
 	for (const message of context.messages) {
 		if (typeof message.content === "string") {
@@ -51,7 +51,7 @@ function textData(context: Context): string[] {
 
 describe("provider context image budgets", () => {
 	it("drops oldest images above the active provider cap while preserving text", () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["system"],
 			tools: [],
 			messages: Array.from({ length: 31 }, (_, index) => ({
@@ -70,7 +70,7 @@ describe("provider context image budgets", () => {
 	});
 
 	it("keeps image-only tool results meaningful when every image block is dropped", () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			tools: [],
 			messages: Array.from({ length: 11 }, (_, index) => ({
@@ -100,7 +100,7 @@ describe("provider context image budgets", () => {
 			type: "openaiResponsesHistory" as const,
 			items: [{ type: "message", role: "developer", content: [{ type: "input_image", image_url: "dev-native" }] }],
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			tools: [],
 			messages: [
@@ -138,7 +138,7 @@ describe("provider context image budgets", () => {
 	});
 
 	it("preserves context identity when the provider cap is not exceeded", () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			tools: [],
 			messages: [

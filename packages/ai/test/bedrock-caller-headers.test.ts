@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
 import { crc32 } from "@musepi/pi-ai/providers/aws-eventstream";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Caller headers (including `before_provider_headers` extension edits) reach the
@@ -114,7 +114,7 @@ function model(): Model<"bedrock-converse-stream"> {
 	});
 }
 
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 describe("Bedrock caller headers", () => {
 	it("forwards caller headers but never lets them supply SigV4's own", async () => {

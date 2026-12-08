@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Agent } from "@musepi/pi-agent-core";
-import type { AssistantMessage, Context, Model, SimpleStreamOptions, StopReason } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Model, SimpleStreamOptions, StopReason } from "@musepi/pi-ai";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
@@ -36,7 +36,7 @@ const BLOCK_REASON =
 // truncated final message (the crash the reporter observed on the recap).
 function malformedContentSideStreamFn(
 	model: Model,
-	_context: Context,
+	_context: GenerateContext,
 	_options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	const stream = new AssistantMessageEventStream();

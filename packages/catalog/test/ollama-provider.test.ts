@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "bun:test";
 import { streamOllama } from "@musepi/pi-ai/providers/ollama";
-import type { Context, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { clampThinkingLevelForModel } from "@musepi/pi-catalog/model-thinking";
@@ -138,7 +138,7 @@ describe("ollama tool forcing", () => {
 		const context = {
 			messages: [{ role: "user", content: "Create README.md", timestamp: Date.now() }],
 			tools: [readTool, writeTool],
-		} satisfies Context;
+		} satisfies GenerateContext;
 
 		const eventTypes: string[] = [];
 		for await (const event of streamOllama(model, context, {

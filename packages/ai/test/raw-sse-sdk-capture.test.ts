@@ -5,11 +5,11 @@ import type { RawMessageStreamEvent } from "@musepi/pi-ai/providers/anthropic-wi
 import { streamAzureOpenAIResponses } from "@musepi/pi-ai/providers/azure-openai-responses";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model, RawSseEvent } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, RawSseEvent } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 };
 

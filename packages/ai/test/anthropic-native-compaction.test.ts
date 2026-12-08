@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { convertAnthropicMessages, streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { AnthropicMessages } from "@musepi/pi-ai/providers/anthropic-client";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model: Model<"anthropic-messages"> = buildModel({
@@ -22,7 +22,7 @@ const model: Model<"anthropic-messages"> = buildModel({
 	maxTokens: 64_000,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Summarize this work", timestamp: Date.now() }],
 };
 

@@ -5,7 +5,7 @@ import {
 	isAnthropicFastModeFallbackDisabled,
 	streamAnthropic,
 } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model, ProviderSessionState, ServiceTier } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ProviderSessionState, ServiceTier } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 function makeAnthropicModel(id: string): Model<"anthropic-messages"> {
@@ -23,7 +23,7 @@ function makeAnthropicModel(id: string): Model<"anthropic-messages"> {
 	});
 }
 
-const CONTEXT: Context = {
+const CONTEXT: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
 };

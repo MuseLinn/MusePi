@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { type } from "@musepi/musepi-type";
-import type { AssistantMessage, Context } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -87,7 +87,7 @@ describe("Agent — buildSideRequestContext", () => {
 
 	it("matches the main loop's native stable prefix", async () => {
 		await withNativeDialectEnv(async () => {
-			let mainContext: Context | undefined;
+			let mainContext: GenerateContext | undefined;
 			const agent = new Agent({
 				initialState: {
 					model,
@@ -131,7 +131,7 @@ describe("Agent — buildSideRequestContext", () => {
 				name: "mcp__fixture_report",
 				label: "Fixture Report",
 			};
-			let mainContext: Context | undefined;
+			let mainContext: GenerateContext | undefined;
 			const agent = new Agent({
 				initialState: {
 					model: cursorModel,
@@ -182,7 +182,7 @@ describe("Agent — buildSideRequestContext", () => {
 	it("omits the tool catalog when the active model advertises supportsTools: false", async () => {
 		await withNativeDialectEnv(async () => {
 			const noToolsModel = { ...cursorModel, supportsTools: false };
-			let mainContext: Context | undefined;
+			let mainContext: GenerateContext | undefined;
 			const agent = new Agent({
 				initialState: {
 					model: noToolsModel,
@@ -211,7 +211,7 @@ describe("Agent — buildSideRequestContext", () => {
 	});
 
 	it("invokes transformProviderContext filter if present", async () => {
-		const transformSpy = mock((ctx: Context): Context => {
+		const transformSpy = mock((ctx: GenerateContext): GenerateContext => {
 			return {
 				...ctx,
 				systemPrompt: ["transformed-system"],

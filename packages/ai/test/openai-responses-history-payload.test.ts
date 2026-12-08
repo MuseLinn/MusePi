@@ -6,7 +6,7 @@ import {
 } from "@musepi/pi-ai/providers/openai-codex-responses";
 import { type OpenAIResponsesOptions, streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { buildResponsesInput } from "@musepi/pi-ai/providers/openai-shared";
-import type { Context, Model, ModelSpec, ProviderSessionState, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, ProviderSessionState, Tool } from "@musepi/pi-ai/types";
 import { createOpenAIResponsesHistoryPayload, truncateResponseItemId } from "@musepi/pi-ai/utils";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { type GeneratedProvider, getBundledModel } from "@musepi/pi-catalog/models";
@@ -86,7 +86,7 @@ const snapshotHistoryItems = [
 	{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Canonical assistant" }] },
 ];
 
-const preservedHistoryContext: Context = {
+const preservedHistoryContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -97,7 +97,7 @@ const preservedHistoryContext: Context = {
 	],
 };
 
-const assistantSnapshotContext: Context = {
+const assistantSnapshotContext: GenerateContext = {
 	messages: [
 		{ role: "user", content: "generic history that should be replaced", timestamp: Date.now() },
 		makeAssistantMessage(snapshotHistoryItems),
@@ -105,7 +105,7 @@ const assistantSnapshotContext: Context = {
 	],
 };
 
-const codexAssistantSnapshotContext: Context = {
+const codexAssistantSnapshotContext: GenerateContext = {
 	messages: [
 		{ role: "user", content: "generic history that should be replaced", timestamp: Date.now() },
 		makeAssistantMessage(snapshotHistoryItems, false, "openai-codex", "gpt-5.5"),
@@ -113,7 +113,7 @@ const codexAssistantSnapshotContext: Context = {
 	],
 };
 
-const codexToCopilotContext: Context = {
+const codexToCopilotContext: GenerateContext = {
 	messages: [
 		{ role: "user", content: "generic user before switch", timestamp: Date.now() },
 		{
@@ -128,7 +128,7 @@ const codexToCopilotContext: Context = {
 	],
 };
 
-const resumedSameProviderContext: Context = {
+const resumedSameProviderContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -144,7 +144,7 @@ const resumedSameProviderContext: Context = {
 	],
 };
 
-const resumedCopilotSameProviderContext: Context = {
+const resumedCopilotSameProviderContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -165,7 +165,7 @@ const resumedCopilotSameProviderContext: Context = {
 	],
 };
 
-const resumedSameProviderWithRemoteCompactionPayloadContext: Context = {
+const resumedSameProviderWithRemoteCompactionPayloadContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -181,7 +181,7 @@ const resumedSameProviderWithRemoteCompactionPayloadContext: Context = {
 	],
 };
 
-const resumedSameProviderWithStaleThinkingContext: Context = {
+const resumedSameProviderWithStaleThinkingContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -216,7 +216,7 @@ function markResponsesProviderSessionStateWarmed(providerSessionState: Map<strin
 
 function captureResponsesPayload(
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	providerSessionState?: Map<string, ProviderSessionState>,
 	options?: Omit<OpenAIResponsesOptions, "apiKey" | "signal" | "providerSessionState" | "onPayload">,
 ): Promise<unknown> {
@@ -231,7 +231,7 @@ function captureResponsesPayload(
 	return promise;
 }
 
-function captureCodexPayload(model: Model<"openai-codex-responses">, context: Context): Promise<unknown> {
+function captureCodexPayload(model: Model<"openai-codex-responses">, context: GenerateContext): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
 	streamOpenAICodexResponses(model, context, {
 		apiKey: createCodexToken("acc_test"),
@@ -289,7 +289,7 @@ function makeAssistantMessage(
 	};
 }
 
-const incrementalContext: Context = {
+const incrementalContext: GenerateContext = {
 	messages: [
 		{ role: "user", content: "first question", timestamp: Date.now() },
 		makeAssistantMessage(incrementalItems1, true),
@@ -379,7 +379,7 @@ describe("OpenAI responses history payload", () => {
 			{ type: "function_call", call_id: "call_middle", name: "middle_tool", arguments: "{}" },
 			{ type: "function_call_output", call_id: "call_middle", output: "middle result" },
 		];
-		const makeContext = (provider: "openai" | "openai-codex"): Context => ({
+		const makeContext = (provider: "openai" | "openai-codex"): GenerateContext => ({
 			messages: [
 				{ role: "user", content: "prefix user", timestamp: Date.now() },
 				{
@@ -434,7 +434,7 @@ describe("OpenAI responses history payload", () => {
 	});
 
 	it("adapts reconstructed apply_patch replay for xai-oauth while preserving OpenAI custom replay", () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -534,7 +534,7 @@ describe("OpenAI responses history payload", () => {
 				output: ISSUE_5002_TOOL_OUTPUT,
 			},
 		];
-		const xaiContext: Context = {
+		const xaiContext: GenerateContext = {
 			messages: [
 				{
 					role: "assistant",
@@ -573,7 +573,7 @@ describe("OpenAI responses history payload", () => {
 		expect(collectResponsesInputImageDetails(xaiInput)).toEqual(["auto"]);
 
 		const openaiModel = getOpenAIReasoningModel("openai", "gpt-5-mini");
-		const openaiContext: Context = {
+		const openaiContext: GenerateContext = {
 			messages: [
 				{
 					role: "assistant",
@@ -632,7 +632,7 @@ describe("OpenAI responses history payload", () => {
 				output: "delivered",
 			},
 		];
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "assistant",
@@ -728,7 +728,7 @@ describe("OpenAI responses history payload", () => {
 
 	it("normalizes result-bearing native images for full Codex replay", () => {
 		const model = getBundledModel<"openai-codex-responses">("openai-codex", "gpt-5.5");
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "first user", timestamp: Date.now() },
 				makeAssistantMessage(
@@ -893,7 +893,7 @@ describe("OpenAI responses history payload", () => {
 			},
 		];
 		const followUp = "continue after hidden empty assistant turn";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					...makeAssistantMessage(hiddenEmptyNativeItems, false, "github-copilot", "gpt-5.4"),
@@ -932,7 +932,7 @@ describe("OpenAI responses history payload", () => {
 			},
 		];
 		const followUp = "continue after hidden empty assistant turn (cold)";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					...makeAssistantMessage(hiddenEmptyNativeItems, false, "github-copilot", "gpt-5.4"),
@@ -965,7 +965,7 @@ describe("OpenAI responses history payload", () => {
 
 	it("preserves native-only assistant response items without visible assistant text", async () => {
 		const followUp = "continue after native-only assistant turn";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				makeAssistantMessage(
 					[
@@ -1009,7 +1009,7 @@ describe("OpenAI responses history payload", () => {
 	});
 
 	it("preserves assistant message phase when rebuilding fallback replay history", async () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "first user", timestamp: Date.now() },
 				{
@@ -1054,7 +1054,7 @@ describe("OpenAI responses history payload", () => {
 	});
 
 	it("omits legacy plain-string text signature IDs when rebuilding fallback replay history without reasoning", async () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "first user", timestamp: Date.now() },
 				{
@@ -1093,7 +1093,7 @@ describe("OpenAI responses history payload", () => {
 
 	it("omits long non-msg legacy signature IDs when rebuilding fallback replay history without reasoning", async () => {
 		const legacySignature = `item_${"copilot/legacy+opaque=".repeat(8)}`;
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "first user", timestamp: Date.now() },
 				{
@@ -1132,7 +1132,7 @@ describe("OpenAI responses history payload", () => {
 
 	it("keeps hashed long legacy signature IDs when the replayed turn carries its reasoning item", async () => {
 		const legacySignature = `item_${"copilot/legacy+opaque=".repeat(8)}`;
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "first user", timestamp: Date.now() },
 				{
@@ -1222,7 +1222,7 @@ describe("OpenAI responses history payload", () => {
 			},
 			{ type: "item_reference", id: opaqueMessageId },
 		];
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				makeAssistantMessage(replayHistoryItems, false),
 				{ role: "user", content: "follow-up user", timestamp: Date.now() },
@@ -1300,7 +1300,7 @@ describe("OpenAI responses history payload", () => {
 				output: { type: "computer_screenshot", image_url: "data:image/png;base64,AAEC" },
 			},
 		];
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				makeAssistantMessage(nativeComputerHistory, false, "openai", "gpt-5.4"),
 				{ role: "user", content: "continue after interrupt", timestamp: Date.now() },
@@ -1335,7 +1335,7 @@ describe("OpenAI responses history payload", () => {
 	});
 
 	it("preserves linked reasoning when the screenshot is a later tool result", async () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					...makeAssistantMessage(
@@ -1410,7 +1410,7 @@ describe("OpenAI responses history payload", () => {
 			{ type: "message", role: "user", content: [{ type: "input_text", text: "Canonical user" }] },
 			{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Canonical assistant" }] },
 		];
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "old user message that gets replaced", timestamp: Date.now() },
 				{
@@ -1429,7 +1429,7 @@ describe("OpenAI responses history payload", () => {
 	});
 	it("rebuilds failed tool calls before replaying tool results for openai-responses", async () => {
 		const callId = "call_failed_openai_1";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Start", timestamp: Date.now() },
 				{
@@ -1481,7 +1481,7 @@ describe("OpenAI responses history payload", () => {
 
 	it("rebuilds failed tool calls before replaying tool results for openai-codex-responses", async () => {
 		const callId = "call_failed_codex_1";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Start", timestamp: Date.now() },
 				{
@@ -1540,7 +1540,7 @@ describe("OpenAI responses history payload", () => {
 		const orphanCallId = "call_jR3cVxeU10g0YVtR2KSgpveO";
 		const orphanOutput = "(see attached image)";
 		const pairedCallId = "call_paired_ok";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -1601,7 +1601,7 @@ describe("OpenAI responses history payload", () => {
 	it("honors strict pairing overrides against opposite catalog defaults", async () => {
 		const orphanCallId = "call_override_orphan";
 		const orphanOutput = "orphan result";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "assistant",

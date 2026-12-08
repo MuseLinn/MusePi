@@ -3,7 +3,7 @@ import { type } from "@musepi/musepi-type";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import type {
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ModelSpec,
@@ -50,7 +50,7 @@ const looseYieldTool: Tool = {
 	},
 };
 
-const testContext: Context = {
+const testContext: GenerateContext = {
 	messages: [
 		{
 			role: "user",
@@ -146,7 +146,7 @@ function createResponsesTextSseResponse(text: string): Response {
 
 function captureCompletionsPayload(
 	model: Model<"openai-completions">,
-	context: Context = testContext,
+	context: GenerateContext = testContext,
 ): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
 	streamOpenAICompletions(model, context, {
@@ -157,7 +157,7 @@ function captureCompletionsPayload(
 	return promise;
 }
 
-function captureResponsesPayload(model: Model<"openai-responses">, context: Context = testContext): Promise<unknown> {
+function captureResponsesPayload(model: Model<"openai-responses">, context: GenerateContext = testContext): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
 	streamOpenAIResponses(model, context, {
 		apiKey: "test-key",
@@ -263,7 +263,7 @@ describe("OpenAI tool strict mode", () => {
 			api: "openai-completions",
 			compat: { toolStrictMode: "all_strict" } satisfies OpenAICompat,
 		} as ModelSpec<"openai-completions">);
-		const context: Context = {
+		const context: GenerateContext = {
 			...testContext,
 			tools: [
 				testTool,
@@ -770,7 +770,7 @@ describe("OpenAI tool strict mode", () => {
 			},
 			{ preconnect: fetch.preconnect },
 		);
-		const context: Context = { ...testContext, tools: [testTool] };
+		const context: GenerateContext = { ...testContext, tools: [testTool] };
 
 		const result = await streamOpenAIResponses(model, context, {
 			apiKey: "test-key",

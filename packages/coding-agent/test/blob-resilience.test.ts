@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import type { Context, ImageContent, Model } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Model } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as snapcompact from "@musepi/snapcompact";
 import { type BlobBackend, LocalBlobBackend } from "../src/blob-broker/broker";
@@ -36,7 +36,7 @@ const model: Model = buildModel({
 	maxTokens: 8_192,
 });
 
-function imageContext(): Context {
+function imageContext(): GenerateContext {
 	return {
 		messages: [
 			{
@@ -48,7 +48,7 @@ function imageContext(): Context {
 	};
 }
 
-function onlyImage(context: Context): ImageContent {
+function onlyImage(context: GenerateContext): ImageContent {
 	const message = context.messages[0];
 	if (!message || !Array.isArray(message.content)) throw new Error("missing image message");
 	const image = message.content.find(block => block.type === "image");
@@ -311,7 +311,7 @@ describe("ImageUrlService ordered failover", () => {
 		if (!lazyFrame) throw new Error("missing lazy frame");
 		expect(lazyFrame.data).toBe("");
 		expect(lazyFrame.url).toMatch(new RegExp(`^${edge.origin.replaceAll(".", "\\.")}/`));
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: [lazyFrame], timestamp: 0 }],
 		};
 

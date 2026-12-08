@@ -10,7 +10,7 @@
  */
 
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const apiKey = process.env.FIREPASS_API_KEY;
@@ -39,7 +39,7 @@ const fetchImpl: FetchImpl = async (input: FetchInput, init?: RequestInit) => {
 	return originalFetch(input, init);
 };
 
-const context: Context = {
+const context: GenerateContext = {
 	systemPrompt: ["Reply with exactly two words."],
 	messages: [{ role: "user", content: "Say hi.", timestamp: Date.now() }],
 };

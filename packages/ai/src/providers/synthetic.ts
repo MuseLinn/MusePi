@@ -8,7 +8,7 @@
  * @see https://dev.synthetic.new/docs/api/overview
  */
 
-import type { Api, Context, Model } from "../types";
+import type { Api, GenerateContext, Model } from "../types";
 import type { AssistantMessageEventStream } from "../utils/event-stream";
 import {
 	type OpenAIAnthropicApiFormat,
@@ -32,7 +32,7 @@ export interface SyntheticOptions extends OpenAIAnthropicShimOptions {
  */
 export function streamSynthetic(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	options?: SyntheticOptions,
 ): AssistantMessageEventStream {
 	return streamOpenAIAnthropicShim(model, context, options, {

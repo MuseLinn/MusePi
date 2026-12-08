@@ -10,7 +10,7 @@
 import type {
 	AnthropicCompactionPayload,
 	ApiKey,
-	Context,
+	GenerateContext,
 	Effort,
 	Model,
 	SimpleStreamOptions,
@@ -180,7 +180,7 @@ export function buildAnthropicCompactionInstructions(
 
 export interface AnthropicNativeCompactionRequest {
 	/** The summarized prefix as the live turn would send it. */
-	context: Context;
+	context: GenerateContext;
 	instructions: string;
 	maxTokens: number;
 	reasoning?: Effort;

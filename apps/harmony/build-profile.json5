@@ -1,39 +1,56 @@
 {
-	"app": {
-		"signingConfigs": [],
-		"products": [
-			{
-				"name": "default",
-				"signingConfig": "default",
-				"compatibleSdkVersion": "5.0.0(12)",
-				// Immersive light-sense (沉浸光感, uiMaterial) needs API 26+.
-				// The install floor stays at API 12, so older HarmonyOS
-				// devices keep working — the bar falls back to a plain one.
-				"targetSdkVersion": "26.0.0",
-				"runtimeOS": "HarmonyOS",
-				"buildOption": {
-					"strictMode": {
-						"caseSensitiveCheck": true,
-						"useNormalizedOHMUrl": true
-					}
-				}
-			}
-		],
-		"buildModeSet": [
-			{ "name": "debug" },
-			{ "name": "release" }
-		]
-	},
-	"modules": [
-		{
-			"name": "entry",
-			"srcPath": "./entry",
-			"targets": [
-				{
-					"name": "default",
-					"applyToProducts": ["default"]
-				}
-			]
-		}
-	]
+  app: {
+    signingConfigs: [
+      {
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\universe\\.ohos\\config\\default_harmony_km2ueX0KtOXLzCvTFfYSOpcyXn7Lbq7ZTWxmm6xmOIY=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001b92f90fa344cf00a2eb38001674fd0e625976d214f81390a00b72f836e01f62e851b5613b69625e',
+          profile: 'C:\\Users\\universe\\.ohos\\config\\default_harmony_km2ueX0KtOXLzCvTFfYSOpcyXn7Lbq7ZTWxmm6xmOIY=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\universe\\.ohos\\config\\default_harmony_km2ueX0KtOXLzCvTFfYSOpcyXn7Lbq7ZTWxmm6xmOIY=.p12',
+          storePassword: '0000001b92f90fa344cf00a2eb38001674fd0e625976d214f81390a00b72f836e01f62e851b5613b69625e',
+        },
+      },
+    ],
+    products: [
+      {
+        name: 'default',
+        signingConfig: 'default',
+        compatibleSdkVersion: '5.0.0(12)',
+        targetSdkVersion: '26.0.0',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
+      },
+      {
+        name: 'release',
+      },
+    ],
+  },
+  modules: [
+    {
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
+        {
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }

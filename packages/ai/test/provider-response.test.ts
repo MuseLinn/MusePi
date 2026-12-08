@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, Model, ProviderResponseMetadata } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ProviderResponseMetadata } from "@musepi/pi-ai/types";
 import { normalizeProviderResponse, notifyProviderResponse } from "@musepi/pi-ai/utils/provider-response";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -94,7 +94,7 @@ describe("streamSimple onResponse propagation", () => {
 			{ preconnect: fetch.preconnect },
 		);
 
-		const context: Context = { messages: [{ role: "user", content: "hello", timestamp: Date.now() }] };
+		const context: GenerateContext = { messages: [{ role: "user", content: "hello", timestamp: Date.now() }] };
 		const seen: ProviderResponseMetadata[] = [];
 		const result = await streamSimple(model, context, {
 			apiKey: "test-key",

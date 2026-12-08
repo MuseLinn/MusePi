@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { convertCodexResponsesMessages } from "@musepi/pi-ai/providers/openai-codex-responses";
 import type { ResponseInput } from "@musepi/pi-ai/providers/openai-responses-wire";
 import { buildResponsesInput } from "@musepi/pi-ai/providers/openai-shared";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const genericModel = buildModel({
@@ -41,7 +41,7 @@ const zeroUsage = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function makeContext(model: Model): Context {
+function makeContext(model: Model): GenerateContext {
 	return {
 		messages: [
 			{

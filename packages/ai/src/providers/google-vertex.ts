@@ -1,7 +1,7 @@
 import { resolveVertexEndpointHost } from "@musepi/pi-catalog/hosts";
 import { $env } from "@musepi/pi-utils";
 import * as AIError from "../error";
-import type { Context, Model, StreamFunction } from "../types";
+import type { GenerateContext, Model, StreamFunction } from "../types";
 import type { AssistantMessageEventStream } from "../utils/event-stream";
 import { getVertexAccessToken } from "./google-auth";
 import {
@@ -20,7 +20,7 @@ const API_VERSION = "v1";
 
 export const streamGoogleVertex: StreamFunction<"google-vertex"> = (
 	model: Model<"google-vertex">,
-	context: Context,
+	context: GenerateContext,
 	options?: GoogleVertexOptions,
 ): AssistantMessageEventStream => {
 	return streamGoogleGenAI({

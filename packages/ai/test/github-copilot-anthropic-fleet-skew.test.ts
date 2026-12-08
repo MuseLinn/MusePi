@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { OPENCODE_HEADERS } from "@musepi/pi-catalog/wire/github-copilot";
 
@@ -24,7 +24,7 @@ function makeCopilotClaudeModel(): Model<"anthropic-messages"> {
 	});
 }
 
-const testContext: Context = {
+const testContext: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
 };
 

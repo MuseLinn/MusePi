@@ -3,7 +3,7 @@ import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses"
 import type {
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ProviderSessionState,
@@ -12,7 +12,7 @@ import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const model = getBundledModel("openai", "gpt-5-mini") as Model<"openai-responses">;
 const firstUser = { role: "user" as const, content: "Read the file", timestamp: 1_000 };
-const context: Context = { messages: [firstUser] };
+const context: GenerateContext = { messages: [firstUser] };
 
 function createSseResponse(events: unknown[]): Response {
 	return new Response(`${events.map(event => `data: ${JSON.stringify(event)}`).join("\n\n")}\n\n`, {

@@ -26,7 +26,7 @@
 import {
 	type Api,
 	type AssistantMessage,
-	type Context,
+	type GenerateContext,
 	completeSimple,
 	type Message,
 	type Model,
@@ -194,7 +194,7 @@ export interface ChatUsageSnapshot {
 	readonly reasoningOutputTokens: number | undefined;
 }
 
-/** Context passed to the cost estimator. */
+/** GenerateContext passed to the cost estimator. */
 export interface CostEstimatorContext {
 	readonly provider: string;
 	readonly model: string;
@@ -294,7 +294,7 @@ export interface AgentTelemetryWarning {
 	readonly error?: unknown;
 }
 
-/** Context passed to attribute resolvers and lifecycle hooks. */
+/** GenerateContext passed to attribute resolvers and lifecycle hooks. */
 export interface TelemetryAttributeContext {
 	readonly kind: TelemetrySpanKind;
 	readonly model: Model | undefined;
@@ -307,7 +307,7 @@ export interface TelemetryAttributeContext {
 	readonly toolName?: string;
 }
 
-/** Context passed to {@link AgentTelemetryConfig.onSpanStart} / `onSpanEnd`. */
+/** GenerateContext passed to {@link AgentTelemetryConfig.onSpanStart} / `onSpanEnd`. */
 export interface TelemetryHookContext extends TelemetryAttributeContext {
 	readonly span: Span;
 }
@@ -1662,7 +1662,7 @@ export interface InstrumentedChatSpanOptions {
 	 */
 	readonly completeImpl?: <TApi extends Api>(
 		model: Model<TApi>,
-		ctx: Context,
+		ctx: GenerateContext,
 		options: SimpleStreamOptions,
 	) => Promise<AssistantMessage>;
 	/**
@@ -1694,7 +1694,7 @@ export interface InstrumentedChatSpanOptions {
  */
 export async function instrumentedCompleteSimple<TApi extends Api>(
 	model: Model<TApi>,
-	ctx: Context,
+	ctx: GenerateContext,
 	options: SimpleStreamOptions,
 	span: InstrumentedChatSpanOptions,
 ): Promise<AssistantMessage> {

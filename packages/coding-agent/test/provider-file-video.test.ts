@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Context, Model } from "@musepi/pi-ai";
+import type { GenerateContext, Model } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { TempDir } from "@musepi/pi-utils";
 
@@ -21,11 +21,11 @@ function model(input: Array<"text" | "image" | "video">): Model<"google-generati
 	});
 }
 
-function userVideoContext(url: string): Context {
+function userVideoContext(url: string): GenerateContext {
 	return {
 		messages: [{ role: "user", content: [{ type: "video", mimeType: "video/mp4", url }], timestamp: 1 }],
 		tools: [],
-	} as unknown as Context;
+	} as unknown as GenerateContext;
 }
 
 function stubClient(uploads: { bytes: number; mime: string }[]): ProviderFileClient {

@@ -5,7 +5,7 @@
  * messages, OpenAI Responses) and dispatches through pi-ai's `streamSimple()`
  * — which handles credential injection, anthropic-beta headers, codex
  * websocket transport, and all the per-provider intricacies. The gateway is
- * pure protocol translation: foreign wire → omp Context → pi-ai stream() →
+ * pure protocol translation: foreign wire → omp GenerateContext → pi-ai stream() →
  * omp events → foreign wire.
  *
  * Endpoints:
@@ -30,7 +30,7 @@ import * as openaiChat from "../providers/openai-chat-server";
 import * as openaiResponses from "../providers/openai-responses-server";
 import * as piNative from "../providers/pi-native-server";
 import { completeSimple, streamSimple } from "../stream";
-import type { Api, AssistantMessageEventStream, Context, Model, SimpleStreamOptions } from "../types";
+import type { Api, AssistantMessageEventStream, GenerateContext, Model, SimpleStreamOptions } from "../types";
 import { deterministicUuid } from "../utils/deterministic-id";
 import { parseBind } from "../utils/parse-bind";
 import {
@@ -105,7 +105,7 @@ const FORMAT_ROUTES: Record<string, { module: FormatModule; label: string }> = {
  *
  * Anthropic-backed requests ignore `sessionId`; the key is harmless there.
  */
-function deriveSessionId(modelId: string, context: Context): string {
+function deriveSessionId(modelId: string, context: GenerateContext): string {
 	const parts: string[] = [modelId];
 	if (context.systemPrompt && context.systemPrompt.length > 0) {
 		parts.push(context.systemPrompt.join("\n\n"));
@@ -529,7 +529,7 @@ async function handleFormatEndpoint(
 
 /**
  * Pi-native fast path: `POST /v1/pi/stream`. Accepts the canonical pi-ai
- * `Context` directly (no wire-format round-trip) and emits a bandwidth-shrunk
+ * `GenerateContext` directly (no wire-format round-trip) and emits a bandwidth-shrunk
  * event stream matching `pi-agent`'s `streamProxy`. Skips the OpenAI /
  * Anthropic / Responses translation layers — those exist to bridge foreign
  * SDKs (llm-git, anthropic-sdk, openai-sdk), and bridging back to pi-native

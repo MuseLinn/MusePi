@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { convertAnthropicMessages, streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { AnthropicMessages } from "@musepi/pi-ai/providers/anthropic-client";
 import type { MessageParam } from "@musepi/pi-ai/providers/anthropic-wire";
-import type { AssistantMessage, Context, Model, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model, ToolResultMessage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const fableModel: Model<"anthropic-messages"> = buildModel({
@@ -47,7 +47,7 @@ const umansModel: Model<"anthropic-messages"> = buildModel({
 	maxTokens: 32_768,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Say hi", timestamp: Date.now() }],
 };
 

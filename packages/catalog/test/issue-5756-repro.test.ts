@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { moonshotModelManagerOptions } from "@musepi/pi-catalog/provider-models/openai-compat";
 import type { ModelSpec } from "@musepi/pi-catalog/types";
@@ -84,7 +84,7 @@ describe("issue #5756 — moonshot kimi-k3 pricing and wire format", () => {
 			);
 		}) as typeof fetch;
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 		};
 		const stream = streamOpenAICompletions(model, context, {
@@ -140,7 +140,7 @@ describe("issue #5756 — moonshot kimi-k3 pricing and wire format", () => {
 			);
 		}) as typeof fetch;
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			tools: [{ name: "plan", description: "plan", parameters: { type: "object", properties: {} } }],
 		};

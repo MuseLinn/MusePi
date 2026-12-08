@@ -11,7 +11,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	Usage,
 } from "@musepi/pi-ai/types";
 import { Effort } from "@musepi/pi-catalog/effort";
@@ -67,7 +67,7 @@ function baseAssistant(overrides?: Partial<AssistantMessage>): AssistantMessage 
 	};
 }
 
-const baseContext: Context = {
+const baseContext: GenerateContext = {
 	systemPrompt: ["you are helpful"],
 	messages: [{ role: "user", content: "hi", timestamp: 0 }],
 };

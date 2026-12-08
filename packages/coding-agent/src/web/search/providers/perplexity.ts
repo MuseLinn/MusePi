@@ -12,7 +12,7 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
 	type AuthStorage,
-	type Context,
+	type GenerateContext,
 	type FetchImpl,
 	type Usage,
 	withOAuthAccess,
@@ -400,9 +400,9 @@ function buildPerplexityResponsesModel(config: ApiConfig, request: PerplexityReq
 	return buildModel(spec);
 }
 
-function buildPerplexityContext(request: PerplexityRequest): Context {
+function buildPerplexityContext(request: PerplexityRequest): GenerateContext {
 	const systemPrompt: string[] = [];
-	const messages: Context["messages"] = [];
+	const messages: GenerateContext["messages"] = [];
 	for (const message of request.messages) {
 		if (typeof message.content !== "string" || message.content.length === 0) continue;
 		if (message.role === "system") {

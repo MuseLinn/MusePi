@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { scheduler } from "node:timers/promises";
 import * as AIError from "@musepi/pi-ai/error";
 import { streamOllama } from "@musepi/pi-ai/providers/ollama";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model: Model<"ollama-chat"> = buildModel({
@@ -18,7 +18,7 @@ const model: Model<"ollama-chat"> = buildModel({
 	maxTokens: 8192,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Use bash to run a Python command.", timestamp: 0 }],
 };
 

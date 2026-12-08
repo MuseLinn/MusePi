@@ -13,7 +13,7 @@ import {
 } from "../../src/providers/openai-shared";
 import * as kimiOauth from "../../src/registry/oauth/kimi";
 import { streamSimple } from "../../src/stream";
-import type { Context, Model } from "../../src/types";
+import type { GenerateContext, Model } from "../../src/types";
 
 const BASE_CHAT_COMPLETIONS_PARAMS: OpenAICompletionsParams = { messages: [], model: "unused", stream: true };
 const KIMI_HEADERS = Object.freeze({
@@ -25,7 +25,7 @@ const KIMI_HEADERS = Object.freeze({
 	"X-Msh-Os-Version": "test",
 	"X-Msh-Device-Id": "test",
 });
-const TITLE_CONTEXT: Context = {
+const TITLE_CONTEXT: GenerateContext = {
 	systemPrompt: ["Generate a title."],
 	messages: [{ role: "user", content: "Explain the login failure", timestamp: 0 }],
 	tools: [

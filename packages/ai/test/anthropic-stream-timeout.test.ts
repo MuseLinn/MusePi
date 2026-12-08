@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as AIError from "@musepi/pi-ai/error";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { AnthropicMessagesClient, type AnthropicMessagesClientLike } from "@musepi/pi-ai/providers/anthropic-client";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { waitForDelayOrAbort } from "./helpers";
 
@@ -19,7 +19,7 @@ const model: Model<"anthropic-messages"> = buildModel({
 	maxTokens: 8_192,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Say hi", timestamp: Date.now() }],
 };
 

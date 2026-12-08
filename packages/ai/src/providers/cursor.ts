@@ -154,7 +154,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	CursorExecHandlerResult,
 	CursorExecHandlers,
 	CursorExecPairing,
@@ -495,7 +495,7 @@ function omitTypeName(record: Record<string, unknown>): Record<string, unknown> 
 
 export const streamCursor: StreamFunction<"cursor-agent"> = (
 	model: Model<"cursor-agent">,
-	context: Context,
+	context: GenerateContext,
 	options?: CursorOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -4623,7 +4623,7 @@ function extractImages(content: (TextContent | ImageContent | VideoContent)[]) {
 
 function buildGrpcRequest(
 	model: Model<"cursor-agent">,
-	context: Context,
+	context: GenerateContext,
 	options: CursorOptions | undefined,
 	state: {
 		conversationId: string;

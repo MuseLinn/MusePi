@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
 import { crc32 } from "@musepi/pi-ai/providers/aws-eventstream";
-import type { Context, FetchImpl, Model, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const originalSkipAuth = process.env.AWS_BEDROCK_SKIP_AUTH;
@@ -119,7 +119,7 @@ function model(): Model<"bedrock-converse-stream"> {
 	});
 }
 
-function toolHistoryContext(): Context {
+function toolHistoryContext(): GenerateContext {
 	return {
 		messages: [
 			{ role: "user", content: "Read the file", timestamp: 0 },
@@ -160,7 +160,7 @@ function abortedSignal(): AbortSignal {
 	return controller.signal;
 }
 
-function captureBedrockPayload(context: Context): Promise<BedrockToolConfigPayload> {
+function captureBedrockPayload(context: GenerateContext): Promise<BedrockToolConfigPayload> {
 	const { promise, resolve } = Promise.withResolvers<BedrockToolConfigPayload>();
 	void streamBedrock(model(), context, {
 		signal: abortedSignal(),
@@ -197,7 +197,7 @@ describe("issue #3124 — Bedrock /btw with tool history", () => {
 			description: "Caller-registered tool that collides with the sentinel name.",
 			parameters: type({ query: type("string") }),
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "Use my tool", timestamp: 0 }],
 			tools: [userTool],
 		};

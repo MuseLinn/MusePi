@@ -23,7 +23,7 @@ import {
 	type Api,
 	type AssistantMessage,
 	type AssistantMessageEventStream,
-	type Context,
+	type GenerateContext,
 	type Model,
 	type SimpleStreamOptions,
 	streamSimple,
@@ -137,7 +137,7 @@ export const getModels = getBundledModels;
  */
 export function streamSimpleOpenAIResponses(
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	return streamSimple(model, context, options);

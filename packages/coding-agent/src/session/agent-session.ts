@@ -57,7 +57,7 @@ import {
 import type {
 	AssistantMessage,
 	CodexCompactionContext,
-	Context,
+	GenerateContext,
 	ImageContent,
 	Message,
 	Model,
@@ -4101,7 +4101,7 @@ export class AgentSession {
 	 * session's streamFn after the request's options are finalized; a no-op
 	 * when the session has no warmer.
 	 */
-	startCacheWarming(model: Model, context: Context, options: SimpleStreamOptions): void {
+	startCacheWarming(model: Model, context: GenerateContext, options: SimpleStreamOptions): void {
 		const warmer = this.#cacheWarmer;
 		if (!warmer) return;
 		const armMessages = this.messages;

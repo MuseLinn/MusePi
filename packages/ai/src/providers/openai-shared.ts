@@ -42,7 +42,7 @@ import {
 	type CacheRetention,
 	type ComputerAction,
 	type ComputerToolCallMetadata,
-	type Context,
+	type GenerateContext,
 	type ImageContent,
 	type Message,
 	type MessageAttribution,
@@ -1836,7 +1836,7 @@ function adaptResponsesReplayItemsForModel(
 
 export interface BuildResponsesInputOptions<TApi extends Api> {
 	model: Model<TApi>;
-	context: Context;
+	context: GenerateContext;
 	strictResponsesPairing: boolean;
 	supportsImageDetailOriginal: boolean;
 	systemRole?: "system" | "developer";

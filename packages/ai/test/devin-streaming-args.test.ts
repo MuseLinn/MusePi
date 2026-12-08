@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { streamDevin } from "@musepi/pi-ai/providers/devin";
-import type { Context, Model, ToolCall } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ToolCall } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { GetChatMessageResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/api_server_pb/api_server_pb";
 import { GetUserJwtResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/auth_pb/auth_pb";
@@ -41,7 +41,7 @@ const devinModel: Model<"devin-agent"> = buildModel({
 	maxTokens: 1,
 });
 
-const context: Context = { messages: [{ role: "user", content: "call tool", timestamp: 1 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "call tool", timestamp: 1 }] };
 
 describe("streamDevin args streaming", () => {
 	it("throttles tiny mid-stream arg reparses but flushes final args", async () => {

@@ -8,7 +8,7 @@ import {
 } from "@musepi/pi-ai/providers/openai-completions";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ModelSpec,
@@ -69,7 +69,7 @@ function createMockFetch(events: unknown[]): FetchImpl {
 	return Object.assign(mockFetch, { preconnect: fetch.preconnect });
 }
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return {
 		messages: [
 			{
@@ -114,7 +114,7 @@ function kimiZaiModel(): Model<"openai-completions"> {
 
 async function captureOpenAICompletionsPayload(
 	model: Model<"openai-completions">,
-	context: Context = baseContext(),
+	context: GenerateContext = baseContext(),
 	options?: { reasoning?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max"; temperature?: number },
 ): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
@@ -2359,7 +2359,7 @@ describe("anthropic cache control for OpenAI-compatible chat completions", () =>
 		} as ModelSpec<"openai-completions">);
 	}
 
-	function cacheContext(): Context {
+	function cacheContext(): GenerateContext {
 		return { messages: [{ role: "user", content: "cache me", timestamp: 0 }] };
 	}
 

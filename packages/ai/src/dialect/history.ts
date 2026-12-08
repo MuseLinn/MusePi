@@ -1,6 +1,6 @@
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	ImageContent,
 	Message,
 	TextContent,
@@ -11,10 +11,10 @@ import { getDialectDefinition } from "./factory";
 import type { Dialect, DialectDefinition, DialectToolResult, InbandTool } from "./types";
 
 export function encodeInbandToolHistory(
-	messages: Context["messages"],
+	messages: GenerateContext["messages"],
 	dialect: Dialect,
 	tools: readonly InbandTool[] = [],
-): Context["messages"] {
+): GenerateContext["messages"] {
 	const definition = getDialectDefinition(dialect);
 	const out: Message[] = [];
 	for (let i = 0; i < messages.length; i++) {

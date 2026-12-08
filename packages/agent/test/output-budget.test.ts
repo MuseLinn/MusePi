@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { AssistantMessage, Context, Message, Model } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Message, Model } from "@musepi/pi-ai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { countContextOverrun, MIN_FITTED_OUTPUT_TOKENS, OUTPUT_FIT_HEADWAY_TOKENS } from "../src/output-budget";
 import { Tokenizer } from "../src/tokenizer";
@@ -44,7 +44,7 @@ describe("countContextOverrun", () => {
 
 	test("refuses only a prompt that leaves no room for the minimum fitted output", () => {
 		const minimumRequest = OUTPUT_FIT_HEADWAY_TOKENS + MIN_FITTED_OUTPUT_TOKENS;
-		const context: Context = { messages: [userOf(100_000, 1)] };
+		const context: GenerateContext = { messages: [userOf(100_000, 1)] };
 		const exact = { ...model, contextWindow: 100_000 + minimumRequest };
 		expect(countContextOverrun(context, exact, tokenizer)).toBeUndefined();
 		expect(countContextOverrun(context, { ...exact, contextWindow: exact.contextWindow - 1 }, tokenizer)).toBe(
@@ -55,7 +55,7 @@ describe("countContextOverrun", () => {
 	test("counts history a stale usage report understates", () => {
 		// History re-expanded behind a native compaction the model cannot replay:
 		// the newest report still describes the small compacted prefix that was sent.
-		const context: Context = { messages: [userOf(300_000, 1), reported(10_000, 2)] };
+		const context: GenerateContext = { messages: [userOf(300_000, 1), reported(10_000, 2)] };
 		const result = countContextOverrun(context, model, tokenizer);
 		expect(result).toBeDefined();
 		expect(result!).toBeGreaterThanOrEqual(300_000);
@@ -69,7 +69,7 @@ describe("countContextOverrun", () => {
 	test("counts the framing prefix outside messages", () => {
 		// The system prompt alone busts the window; the small message tail is never
 		// reached, so the verdict must come from the framing count.
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["x".repeat(800_000)],
 			messages: [userOf(10, 1)],
 		};

@@ -1,5 +1,5 @@
 import * as fs from "node:fs/promises";
-import type { Context, ImageContent, Message, Model, OpenAIResponsesHistoryPayload, TextContent } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Message, Model, OpenAIResponsesHistoryPayload, TextContent } from "@musepi/pi-ai";
 import { formatBytes, isRecord, logger, readImageMetadata, SUPPORTED_IMAGE_MIME_TYPES } from "@musepi/pi-utils";
 import { LRUCache } from "@musepi/pi-utils/lru";
 import { resolveReadPath } from "../render/path-utils";
@@ -314,7 +314,7 @@ export async function normalizeModelContextMessages(messages: Message[], model: 
 }
 
 /** Normalizes historical image blocks in an ephemeral provider request. */
-export async function normalizeProviderContextImagesForModel(context: Context, model: Model): Promise<Context> {
+export async function normalizeProviderContextImagesForModel(context: GenerateContext, model: Model): Promise<GenerateContext> {
 	const messages = await normalizeModelContextMessages(context.messages, model);
 	return messages === context.messages ? context : { ...context, messages };
 }

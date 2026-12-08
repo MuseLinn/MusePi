@@ -1,6 +1,6 @@
 import * as AIError from "../error";
 import { getEnvApiKey } from "../stream";
-import type { Context, Model, StreamFunction } from "../types";
+import type { GenerateContext, Model, StreamFunction } from "../types";
 import type { AssistantMessageEventStream } from "../utils/event-stream";
 import {
 	buildGoogleGenerateContentParams,
@@ -30,7 +30,7 @@ function normalizeGenerativeLanguageBase(baseUrl: string | undefined): string {
 
 export const streamGoogle: StreamFunction<"google-generative-ai"> = (
 	model: Model<"google-generative-ai">,
-	context: Context,
+	context: GenerateContext,
 	options?: GoogleOptions,
 ): AssistantMessageEventStream => {
 	const apiKey = options?.apiKey || getEnvApiKey(model.provider);

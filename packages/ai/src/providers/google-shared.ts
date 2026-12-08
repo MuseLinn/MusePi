@@ -10,7 +10,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	ImageContent,
 	Model,
@@ -190,7 +190,7 @@ function convertGoogleVideoPart(video: VideoContent): Part {
 /**
  * Convert internal messages to Gemini Content[] format.
  */
-export function convertMessages<T extends GoogleApiType>(model: Model<T>, context: Context): Content[] {
+export function convertMessages<T extends GoogleApiType>(model: Model<T>, context: GenerateContext): Content[] {
 	const contents: Content[] = [];
 	const emittedToolCallNames = new Map<string, string>();
 
@@ -824,7 +824,7 @@ interface GoogleGenerationConfig extends GenerateContentConfig {
  */
 export function buildGoogleGenerateContentParams<T extends "google-generative-ai" | "google-vertex">(
 	model: Model<T>,
-	context: Context,
+	context: GenerateContext,
 	options: GoogleSharedStreamOptions,
 ): GenerateContentParameters {
 	const systemPrompts = normalizeSystemPrompts(context.systemPrompt);

@@ -5,7 +5,7 @@ import type {
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
 	AuthCredentialSnapshotEntry,
-	Context,
+	GenerateContext,
 	Model,
 	OAuthAccess,
 	OAuthAccessResolution,
@@ -142,7 +142,7 @@ export interface DryBalanceSummary {
 
 type DryBalanceStreamSimple = (
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ) => AssistantMessageEventStream;
 
@@ -414,7 +414,7 @@ async function runBenchRequest(
 		return refreshed.credential.type === "oauth" ? refreshed.credential.access : undefined;
 	};
 	try {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",

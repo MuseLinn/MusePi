@@ -8,7 +8,7 @@ import {
 } from "@musepi/pi-agent-core";
 import {
 	type Api,
-	type Context,
+	type GenerateContext,
 	clearCustomApis,
 	type ImageContent,
 	type Message,
@@ -184,7 +184,7 @@ describe("AgentSession message pipeline", () => {
 	it("normalizes historical WebP on the main provider request path", async () => {
 		using tempDir = TempDir.createSync("@pi-stb-main-path-");
 		const api = "test-stb-main-path";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		registerCustomApi(api, (_model, context) => {
 			contexts.push(context);
 			const stream = new AssistantMessageEventStream();
@@ -275,7 +275,7 @@ describe("AgentSession message pipeline", () => {
 	it("continues a user turn when an attached WebP is undecodable by an STB model", async () => {
 		using tempDir = TempDir.createSync("@pi-stb-corrupt-attachment-");
 		const api = "test-stb-corrupt-attachment";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		registerCustomApi(api, (_model, context) => {
 			contexts.push(context);
 			const stream = new AssistantMessageEventStream();
@@ -468,7 +468,7 @@ describe("AgentSession message pipeline", () => {
 			maxTokens: 1024,
 		} as ModelSpec<Api>) as Model<Api>;
 		let capturedOptions: SimpleStreamOptions | undefined;
-		let capturedContext: Context | undefined;
+		let capturedContext: GenerateContext | undefined;
 		const sideStreamFn: StreamFn = (_model, context, options) => {
 			capturedContext = context;
 			capturedOptions = options;
@@ -627,7 +627,7 @@ describe("AgentSession message pipeline", () => {
 	it("obfuscates user messages on ephemeral side-channel requests", async () => {
 		const api = "test-ephemeral-secret-redaction";
 		const secret = "EPHEMERAL_SECRET_TOKEN_12345";
-		let capturedContext: Context | undefined;
+		let capturedContext: GenerateContext | undefined;
 		registerCustomApi(api, (_model, context, _options) => {
 			capturedContext = context;
 			const stream = new AssistantMessageEventStream();
@@ -680,8 +680,8 @@ describe("AgentSession message pipeline", () => {
 			const api = "test-ephemeral-obfuscated-prefix-parity";
 			const secret = "PREFIX_SECRET_TOKEN_12345";
 			let callCount = 0;
-			let mainContext: Context | undefined;
-			let sideContext: Context | undefined;
+			let mainContext: GenerateContext | undefined;
+			let sideContext: GenerateContext | undefined;
 			registerCustomApi(api, (_model, context, _options) => {
 				if (callCount === 0) {
 					mainContext = context;
@@ -845,7 +845,7 @@ describe("AgentSession message pipeline", () => {
 
 	it("keeps first-turn memory in the stable prompt on the next turn", async () => {
 		const api = "test-injected-memory-append-only-cache";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		let remembered = false;
 		const injected = "<memories>remember blue</memories>";
 		const fakeBackend: MemoryBackend = {
@@ -920,7 +920,7 @@ describe("AgentSession message pipeline", () => {
 	it("preserves append-only prefixes in subagent sessions when context handlers rewrite prior turns", async () => {
 		using tempDir = TempDir.createSync("@pi-subagent-append-only-");
 		const api = "test-subagent-append-only-cache";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		registerCustomApi(api, (_model, context) => {
 			contexts.push(context);
 			const stream = new AssistantMessageEventStream();
@@ -1227,7 +1227,7 @@ describe("AgentSession message pipeline", () => {
 		await nextSessionManager.flush();
 
 		const api = "test-injected-memory-switch-cache";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		let remembered = false;
 		let recallAvailable = true;
 		const injected = "<memories>session A only</memories>";
@@ -1316,7 +1316,7 @@ describe("AgentSession message pipeline", () => {
 
 	it("clears promoted memory from the base prompt when starting a new session", async () => {
 		const api = "test-injected-memory-new-session-cache";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		let remembered = false;
 		let recallAvailable = true;
 		const injected = "<memories>previous session only</memories>";
@@ -1410,7 +1410,7 @@ describe("AgentSession message pipeline", () => {
 		await sessionManager.flush();
 
 		const api = "test-injected-memory-fork-cache";
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		let remembered = false;
 		const injected = "<memories>forked recall</memories>";
 		const fakeBackend: MemoryBackend = {
@@ -1498,7 +1498,7 @@ describe("AgentSession message pipeline", () => {
 	it("ephemeral side-channel forwards native tools, injects developer reminder, leaves toolChoice auto", async () => {
 		await withNativeDialectEnv(async () => {
 			const api = "test-ephemeral-tools-warm-cache";
-			let capturedContext: Context | undefined;
+			let capturedContext: GenerateContext | undefined;
 			let capturedOptions: SimpleStreamOptions | undefined;
 			registerCustomApi(api, (_model, context, options) => {
 				capturedContext = context;

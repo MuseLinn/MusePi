@@ -1,7 +1,7 @@
 import { type TranslationKey, t } from "@musepi/client-core";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { Icon } from "../../vendor/oc-icons";
+import { Icon } from "@musepi/client-ui-primitives";
 
 /**
  * Connector picker — M4 P1 连接器面的客户端（composer 上的连接器 chip）。

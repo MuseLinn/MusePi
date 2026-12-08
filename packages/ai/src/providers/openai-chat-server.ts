@@ -10,7 +10,7 @@ import * as AIError from "../error";
 import type {
 	AssistantMessage,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	ImageContent,
 	Message,
 	ServiceTier,
@@ -158,7 +158,7 @@ export function parseRequest(body: unknown, headers?: Headers): ParsedRequest {
 
 	const tools = data.tools ? buildTools(data.tools as OpenAIChatTool[]) : undefined;
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages,
 		...(systemParts.length > 0 ? { systemPrompt: [systemParts.join("\n\n")] } : {}),
 		...(tools ? { tools } : {}),

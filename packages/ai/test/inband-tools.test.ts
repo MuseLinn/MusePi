@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { AssistantMessage, Context, ToolCall, ToolResultMessage, Usage } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, ToolCall, ToolResultMessage, Usage } from "@musepi/pi-ai";
 import {
 	createInbandScanner,
 	type Dialect,
@@ -30,7 +30,7 @@ const TOOLS = [
 			required: ["path", "content"],
 		},
 	},
-] as unknown as NonNullable<Context["tools"]>;
+] as unknown as NonNullable<GenerateContext["tools"]>;
 
 const DIALECTS: readonly Dialect[] = [
 	"glm",
@@ -339,7 +339,7 @@ describe("in-band tool dialects", () => {
 	});
 
 	it("encodes assistant calls and tool results through the selected dialect", () => {
-		const history: Context["messages"] = [
+		const history: GenerateContext["messages"] = [
 			{ role: "user", content: "hi", timestamp: 0 },
 			assistant([
 				{ type: "text", text: "let me read" },

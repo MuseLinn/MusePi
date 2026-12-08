@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -38,7 +38,7 @@ function createMockFetch(events: unknown[]): FetchImpl {
 	return Object.assign(mockFetch, { preconnect: fetch.preconnect });
 }
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "1+1=?", timestamp: Date.now() }],
 	};

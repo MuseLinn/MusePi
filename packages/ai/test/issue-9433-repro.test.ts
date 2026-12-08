@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Issue #9433: the openai-completions consumer threw
@@ -25,7 +25,7 @@ const model = buildModel({
 	maxTokens: 8_000,
 });
 
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 function fetchFor(frames: readonly unknown[]): FetchImpl {
 	const body = frames.map(f => `data: ${typeof f === "string" ? f : JSON.stringify(f)}\n\n`).join("");

@@ -5,9 +5,9 @@ import * as path from "node:path";
 import { clearCustomApis } from "@musepi/pi-ai/api-registry";
 import { createMockModel, registerMockApi } from "@musepi/pi-ai/providers/mock";
 import { __providerInFlightForTesting, configureProviderMaxInFlightRequests, streamSimple } from "@musepi/pi-ai/stream";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 
-function context(): Context {
+function context(): GenerateContext {
 	return {
 		systemPrompt: [],
 		messages: [{ role: "user", content: "hi", timestamp: 0 }],

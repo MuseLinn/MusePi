@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
 import { crc32 } from "@musepi/pi-ai/providers/aws-eventstream";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model: Model<"bedrock-converse-stream"> = buildModel({
@@ -22,7 +22,7 @@ const model: Model<"bedrock-converse-stream"> = buildModel({
 	maxTokens: 64_000,
 });
 
-const context: Context = { messages: [{ role: "user", content: "summarize", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "summarize", timestamp: 0 }] };
 
 async function withSkippedAuth<T>(body: () => Promise<T>): Promise<T> {
 	const originalSkipAuth = process.env.AWS_BEDROCK_SKIP_AUTH;

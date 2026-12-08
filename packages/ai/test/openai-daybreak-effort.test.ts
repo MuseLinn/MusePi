@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildParams } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -17,7 +17,7 @@ const GPT_56_MODEL_IDS = [
 	"gpt-5.6-terra-pro",
 ];
 const GPT_56_EFFORTS = [Effort.Low, Effort.Medium, Effort.High, Effort.XHigh, Effort.Max];
-const CONTEXT: Context = {
+const CONTEXT: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: 0 }],
 };
 

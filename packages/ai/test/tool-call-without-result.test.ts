@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { complete } from "@musepi/pi-ai/stream";
-import type { Api, Context, Model, OptionsForApi, Tool } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, OptionsForApi, Tool } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey, resolveApiKey } from "./oauth";
 
@@ -31,7 +31,7 @@ async function testToolCallWithoutResult<TApi extends Api>(
 	options: OptionsForApi<TApi> = {} as OptionsForApi<TApi>,
 ) {
 	// Step 1: Create context with the calculate tool
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant. Use the calculate tool when asked to perform calculations."],
 		messages: [],
 		tools: [calculateTool],

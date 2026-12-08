@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, Model, ModelSpec, Tool, ToolChoice } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, Tool, ToolChoice } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 interface ChatCompletionsPayload {
@@ -27,12 +27,12 @@ const todoTool: Tool = {
 	parameters: type({ note: type("string") }),
 };
 
-const multiToolContext: Context = {
+const multiToolContext: GenerateContext = {
 	messages: [{ role: "user", content: "Inspect this project.", timestamp: 0 }],
 	tools: [todoTool, resolveTool],
 };
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Resolve the pending preview.", timestamp: 0 }],
 	tools: [resolveTool],
 };
@@ -79,7 +79,7 @@ function abortedSignal(): AbortSignal {
 
 function capturePayload(
 	target: Model<"openai-completions">,
-	overrides?: { context?: Context; toolChoice?: ToolChoice },
+	overrides?: { context?: GenerateContext; toolChoice?: ToolChoice },
 ): Promise<ChatCompletionsPayload> {
 	const { promise, resolve } = Promise.withResolvers<ChatCompletionsPayload>();
 	streamOpenAICompletions(target, overrides?.context ?? context, {
@@ -93,7 +93,7 @@ function capturePayload(
 
 function captureResponsesPayload(
 	target: Model<"openai-responses">,
-	requestContext: Context,
+	requestContext: GenerateContext,
 	toolChoice: ToolChoice,
 ): Promise<ResponsesPayload> {
 	const { promise, resolve } = Promise.withResolvers<ResponsesPayload>();

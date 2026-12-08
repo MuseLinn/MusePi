@@ -10,7 +10,7 @@ import { getKimiCommonHeaders } from "../registry/oauth/kimi";
 import { getEnvApiKey } from "../stream";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Message,
 	MessageAttribution,
 	Model,
@@ -587,7 +587,7 @@ const OPENAI_COMPLETIONS_POST_FINISH_GRACE_MS = 2_500;
 
 const streamOpenAICompletionsOnce = (
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	options?: OpenAICompletionsOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -1417,7 +1417,7 @@ export const streamOpenAICompletions: StreamFunction<"openai-completions"> = (mo
 
 function createRequestSetup(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	apiKey?: string,
 	extraHeaders?: Record<string, string>,
 	initiatorOverride?: MessageAttribution,
@@ -1560,7 +1560,7 @@ function applyOpenAIChatCompletionsPromptCachePolicy(
 
 function buildParams(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	options: OpenAICompletionsOptions | undefined,
 	toolStrictModeOverride?: ToolStrictModeOverride,
 ): {
@@ -1837,7 +1837,7 @@ function maybeAddAnthropicCacheControl(compat: ResolvedOpenAICompat, messages: C
 
 export function convertMessages(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	compat: ResolvedOpenAICompat,
 ): ChatCompletionMessageParam[] {
 	const params: ChatCompletionMessageParam[] = [];

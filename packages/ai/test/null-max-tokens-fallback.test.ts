@@ -3,11 +3,11 @@ import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, ModelSpec } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
-const ctx: Context = {
+const ctx: GenerateContext = {
 	systemPrompt: ["hi"],
 	messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 };

@@ -8,7 +8,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	Model,
 	SimpleStreamOptions,
 } from "@musepi/pi-ai";
@@ -77,7 +77,7 @@ function successfulMessage(cacheRead: number, cacheWrite: number): AssistantMess
 
 describe("bench cache mode", () => {
 	it("splits the cache breakpoint prefix from each variable suffix with native MusePi messages", async () => {
-		const calls: Array<{ context: Context; options: SimpleStreamOptions }> = [];
+		const calls: Array<{ context: GenerateContext; options: SimpleStreamOptions }> = [];
 		let coldCompleted = false;
 		let stdout = "";
 		let id = 0;
@@ -215,7 +215,7 @@ describe("bench cache mode", () => {
 	});
 
 	it("gives every pair a private stable namespace and flags a prewarmed cold request", async () => {
-		const calls: Array<{ context: Context; options: SimpleStreamOptions }> = [];
+		const calls: Array<{ context: GenerateContext; options: SimpleStreamOptions }> = [];
 		let stdout = "";
 		const summary = await runBenchCommand(
 			{ models: ["openai/gpt-cache-test"], flags: { cache: true, cachePairs: 2 } },

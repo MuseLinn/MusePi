@@ -1568,31 +1568,48 @@ export struct MuseSettings {
 				// agrees: permission can be off, the slot can be muted, a device
 				// can suppress banners. One real notification answers all of
 				// that at once — reading the code cannot.
-				Button() {
-					Column({ space: 2 }) {
-						Text($r('app.string.notify_test'))
-							.fontSize(16)
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.textPrimary())
-						Text($r('app.string.notify_test_sub'))
-							.fontSize(12)
+				//
+				// A plain row, not a `Button`: this page is a stack of rows with
+				// one geometry (66vp, 16vp insets, a tint on press), and a
+				// button's own chrome made it the one control that did not
+				// belong here.
+				Column() {
+					Row() {
+						Column({ space: 2 }) {
+							Text($r('app.string.notify_test'))
+								.fontSize(16)
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.accentColor())
+								.maxLines(1)
+							Text($r('app.string.notify_test_sub'))
+								.fontSize(12)
+								.fontColor(this.textSecondary())
+								.maxLines(1)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+						Text('›')
+							.fontSize(20)
 							.fontColor(this.textSecondary())
+							.margin({ bottom: 2 })
 					}
+					.width('100%')
+					.height(66)
+					.padding({ left: 16, right: 12 })
+					.alignItems(VerticalAlign.Center)
+					.borderRadius(18)
+					.stateStyles({
+						pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) },
+					})
+					.onClick(() => this.onTestNotify())
+					.accessibilityGroup(true)
+					.accessibilityText($r('app.string.notify_test'))
 				}
 				.width('100%')
-				.height(60)
-				.type(ButtonType.Normal)
 				.borderRadius(18)
 				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
 				.systemMaterial(this.surfaceMaterial())
-				.stateStyles({
-					pressed: {
-						.scale({ x: 0.98, y: 0.98 })
-					},
-				})
-				.animation({ duration: 180, curve: Curve.FastOutSlowIn })
-				.onClick(() => this.onTestNotify())
-				.accessibilityText($r('app.string.notify_test'))
 			}
 			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}

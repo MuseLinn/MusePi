@@ -5,7 +5,7 @@
  */
 
 import type { StreamFn } from "@musepi/pi-agent-core";
-import type { Context } from "@musepi/pi-ai";
+import type { GenerateContext } from "@musepi/pi-ai";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { logger } from "@musepi/pi-utils";
 import { contextHasImageUrls, contextHasProviderFiles } from "./context-images";
@@ -13,7 +13,7 @@ import type { ImageUrlService } from "./service";
 
 type ImageSource = "provider-file" | "url" | "inline";
 
-function imageSource(context: Context): ImageSource {
+function imageSource(context: GenerateContext): ImageSource {
 	if (contextHasProviderFiles(context)) return "provider-file";
 	return contextHasImageUrls(context) ? "url" : "inline";
 }

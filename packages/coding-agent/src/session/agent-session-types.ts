@@ -9,7 +9,7 @@ import type {
 	ThinkingLevel,
 } from "@musepi/pi-agent-core";
 import type {
-	Context,
+	GenerateContext,
 	Effort,
 	ImageContent,
 	Message,
@@ -227,7 +227,7 @@ export interface AgentSessionConfig {
 	/** Current session pre-LLM message transform pipeline. */
 	transformContext?: (messages: AgentMessage[], signal?: AbortSignal) => AgentMessage[] | Promise<AgentMessage[]>;
 	/** Provider request transform applied after message conversion. */
-	transformProviderContext?: (context: Context, model: Model) => Context | Promise<Context>;
+	transformProviderContext?: (context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>;
 	/** Stream wrapper for side-channel requests. */
 	sideStreamFn?: StreamFn;
 	/** Stream wrapper for advisor requests. */

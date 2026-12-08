@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { configureCredentialRedaction } from "@musepi/pi-ai/providers/transform-messages";
-import type { Context, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -45,7 +45,7 @@ function createSseResponse(): Response {
 
 async function captureRequestBody(
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 ): Promise<Record<string, unknown>> {
 	let captured: Record<string, unknown> = {};
 	const fetchMock: FetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
@@ -67,7 +67,7 @@ afterEach(() => {
 describe("openai-responses system prompt routing", () => {
 	describe("non-reasoning model (canonical instructions field)", () => {
 		it("sends single system prompt as top-level instructions", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["You are a helpful assistant."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -79,7 +79,7 @@ describe("openai-responses system prompt routing", () => {
 		});
 
 		it("joins multiple system prompts into a single instructions string", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["Primary prompt.", "Secondary prompt."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -91,7 +91,7 @@ describe("openai-responses system prompt routing", () => {
 		});
 
 		it("redacts sensitive credentials in instructions", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["Token: gho_************************************"],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -101,7 +101,7 @@ describe("openai-responses system prompt routing", () => {
 		});
 
 		it("omits instructions field when there is no system prompt", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: undefined,
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -117,7 +117,7 @@ describe("openai-responses system prompt routing", () => {
 				baseUrl: "https://proxy.example.com/v1",
 				compat: gpt4oMiniModel.compatConfig,
 			} as ModelSpec<"openai-responses">);
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["You are a proxy assistant."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -131,7 +131,7 @@ describe("openai-responses system prompt routing", () => {
 
 	describe("reasoning model on known OpenAI endpoints (developer role)", () => {
 		it("sends all system prompts as input[role=developer] for api.openai.com", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["Developer prompt."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -144,7 +144,7 @@ describe("openai-responses system prompt routing", () => {
 		});
 
 		it("sends multiple system prompts as input[role=developer] for api.openai.com", async () => {
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["First.", "Second."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};
@@ -168,7 +168,7 @@ describe("openai-responses system prompt routing", () => {
 				baseUrl: "https://proxy.example.com/v1",
 				compat: o4MiniModel.compatConfig,
 			} as ModelSpec<"openai-responses">);
-			const context: Context = {
+			const context: GenerateContext = {
 				systemPrompt: ["Proxy reasoning prompt."],
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			};

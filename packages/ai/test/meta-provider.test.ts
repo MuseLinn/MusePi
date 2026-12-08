@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { loginMeta } from "@musepi/pi-ai/registry/meta";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { META_MUSE_STATIC_MODELS } from "@musepi/pi-catalog/provider-models/openai-compat";
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
 };
 

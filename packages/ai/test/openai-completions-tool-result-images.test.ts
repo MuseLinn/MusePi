@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { convertMessages } from "@musepi/pi-ai/providers/openai-completions";
 import { NON_VISION_IMAGE_PLACEHOLDER } from "@musepi/pi-ai/providers/vision-guard";
-import type { AssistantMessage, Context, Model, ToolResultMessage, Usage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model, ToolResultMessage, Usage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import type { ResolvedOpenAICompat } from "@musepi/pi-catalog/types";
@@ -93,7 +93,7 @@ describe("openai-completions convertMessages", () => {
 			contextWindow: 128_000,
 			maxTokens: 8_192,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -145,7 +145,7 @@ describe("openai-completions convertMessages", () => {
 			timestamp: now,
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Read the images", timestamp: now - 2 },
 				assistantMessage,
@@ -179,7 +179,7 @@ describe("openai-completions convertMessages", () => {
 		};
 
 		const now = Date.now();
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Read missing file", timestamp: now - 1 },
 				{
@@ -238,7 +238,7 @@ describe("openai-completions convertMessages", () => {
 			timestamp: now,
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Read README", timestamp: now - 1 },
 				assistantMessage,
@@ -298,7 +298,7 @@ describe("openai-completions convertMessages", () => {
 			timestamp: now,
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "Read README", timestamp: now - 1 }, assistantMessage],
 		};
 
@@ -343,7 +343,7 @@ describe("openai-completions convertMessages", () => {
 			timestamp: now,
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -424,7 +424,7 @@ describe("openai-completions convertMessages", () => {
 				timestamp: now,
 			};
 
-			const context: Context = {
+			const context: GenerateContext = {
 				messages: [
 					{ role: "user", content: "Read the image", timestamp: now - 2 },
 					assistantMessage,
@@ -478,7 +478,7 @@ describe("openai-completions convertMessages", () => {
 				timestamp: now,
 			};
 
-			const context: Context = {
+			const context: GenerateContext = {
 				messages: [
 					{
 						role: "user",
@@ -524,7 +524,7 @@ describe("openai-completions convertMessages", () => {
 	});
 	it("preserves image_url for the multimodal DeepSeek OCR model", () => {
 		const model = getBundledModel("novita", "deepseek/deepseek-ocr-2") as Model<"openai-completions">;
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",

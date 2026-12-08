@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 interface Payload {
@@ -30,8 +30,8 @@ function abortedSignal(): AbortSignal {
 
 // Capture the request payload the provider would send, without a network call:
 // an already-aborted signal short-circuits after `onPayload` fires.
-async function capturePayload(systemPrompt: Context["systemPrompt"]): Promise<Payload> {
-	const context: Context = {
+async function capturePayload(systemPrompt: GenerateContext["systemPrompt"]): Promise<Payload> {
+	const context: GenerateContext = {
 		systemPrompt,
 		messages: [{ role: "user", content: "hi", timestamp: 0 }],
 	};
@@ -64,7 +64,7 @@ function textBlocks(payload: Payload): string[] {
 
 describe("Bedrock system prompt normalization", () => {
 	// Regression for #7037: legacy pi extensions remapped onto the fork pass
-	// Context.systemPrompt as a bare string, which crashed buildSystemPrompt's
+	// GenerateContext.systemPrompt as a bare string, which crashed buildSystemPrompt's
 	// unguarded `.map()`. It must normalize to a single-element system block.
 	test("accepts a bare-string systemPrompt", async () => {
 		const payload = await capturePayload("You are a test." as unknown as string[]);

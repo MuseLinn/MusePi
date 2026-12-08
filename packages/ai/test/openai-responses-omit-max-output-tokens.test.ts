@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const baseModel = getBundledModel("openai", "gpt-4o-mini") as Model<"openai-responses">;
@@ -30,7 +30,7 @@ function mockSseFetch(): { fetchMock: FetchImpl; captured: Record<string, unknow
 	return { fetchMock, captured };
 }
 
-const ctx: Context = {
+const ctx: GenerateContext = {
 	systemPrompt: ["hi"],
 	messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 };

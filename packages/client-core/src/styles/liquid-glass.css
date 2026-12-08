@@ -18,10 +18,23 @@
  * --gui-liquid-glass-blur on the pane for a blur that differs from the global
  * glass token. */
 .gui-liquid-glass {
-	position: relative;
 	isolation: isolate;
 	background: var(--glass-pane-tint);
 	box-shadow: var(--glass-pane-shadow);
+}
+/* Containing block for the warp, at ZERO specificity.
+ *
+ * The warp is `position: absolute; inset: 0`, so the pane must be positioned.
+ * But layout belongs to the host (see above), and the pane's own rule would
+ * otherwise OUTRANK a host that says `fixed` or `sticky`: on Android the tab
+ * bar's `.sh-tabbar { position: fixed }` lost to this file — which the mobile
+ * entry loads after `shell.css` — so the floating pill fell into normal flow,
+ * hung off the bottom edge, and its labels were cut off by the viewport.
+ * `:where()` puts this declaration at 0,0,0, so ANY host rule wins no matter
+ * which sheet loads first, while a host that declares nothing still gets the
+ * containing block it needs. */
+:where(.gui-liquid-glass) {
+	position: relative;
 }
 /* The warp: a REAL child (lib/liquid-glass.ts inserts it) that carries the
  * frost in an oversampled box, clipped back by the pane's own rounded outline.

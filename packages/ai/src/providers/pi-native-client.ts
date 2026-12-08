@@ -22,7 +22,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream as AssistantMessageEventStreamType,
-	Context,
+	GenerateContext,
 	Model,
 	SimpleStreamOptions,
 } from "../types";
@@ -138,7 +138,7 @@ function buildHeaders(model: Model<Api>, apiKey: string | undefined): Record<str
  */
 export function streamPiNative<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStreamType {
 	const stream = new AssistantMessageEventStream();

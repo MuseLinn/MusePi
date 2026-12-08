@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { convertMessages } from "@musepi/pi-ai/providers/google-shared";
-import type { Context, Model, Usage } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, Usage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const ZERO_USAGE: Usage = {
@@ -35,7 +35,7 @@ function createGoogleModel(
 	});
 }
 
-function contextWithToolResult(toolName = "stale_tool_name"): Context {
+function contextWithToolResult(toolName = "stale_tool_name"): GenerateContext {
 	return {
 		messages: [
 			{
@@ -77,7 +77,7 @@ function contextWithToolResult(toolName = "stale_tool_name"): Context {
 	};
 }
 
-function functionCallAndResponse(model: Model<"google-generative-ai" | "google-vertex">, context: Context) {
+function functionCallAndResponse(model: Model<"google-generative-ai" | "google-vertex">, context: GenerateContext) {
 	const contents = convertMessages(model, context);
 	const functionCall = contents.find(c => c.role === "model")?.parts?.find(part => part.functionCall)?.functionCall;
 	const functionResponse = contents

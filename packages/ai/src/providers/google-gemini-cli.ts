@@ -17,7 +17,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Model,
 	ProviderSessionState,
 	StreamFunction,
@@ -484,7 +484,7 @@ interface CloudCodeAssistResponseChunk {
 
 export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli"> = (
 	model: Model<"google-gemini-cli">,
-	context: Context,
+	context: GenerateContext,
 	options?: GoogleGeminiCliOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -1168,7 +1168,7 @@ function randomSignedDecimalSessionId(): string {
 	return formatSignedDecimalSessionId(randomBoundedInt63(ANTIGRAVITY_RANDOM_BOUND));
 }
 
-function getFirstUserTextForAntigravitySession(context: Context): string | undefined {
+function getFirstUserTextForAntigravitySession(context: GenerateContext): string | undefined {
 	for (const message of context.messages) {
 		if (message.role !== "user") {
 			continue;
@@ -1189,7 +1189,7 @@ function getFirstUserTextForAntigravitySession(context: Context): string | undef
 	return undefined;
 }
 
-function deriveAntigravitySessionId(context: Context): string {
+function deriveAntigravitySessionId(context: GenerateContext): string {
 	const text = getFirstUserTextForAntigravitySession(context);
 	if (text && text.trim().length > 0) {
 		return deriveSignedDecimalFromHash(text);
@@ -1232,7 +1232,7 @@ interface AntigravityRequestEnvelope {
  */
 function buildAntigravityRequestEnvelope(
 	model: Model<"google-gemini-cli">,
-	context: Context,
+	context: GenerateContext,
 	wireModelId: string,
 	state: AntigravityProviderSessionState | undefined,
 ): AntigravityRequestEnvelope {
@@ -1261,7 +1261,7 @@ function buildAntigravityRequestEnvelope(
 
 export function buildRequest(
 	model: Model<"google-gemini-cli">,
-	context: Context,
+	context: GenerateContext,
 	projectId: string,
 	options: GoogleGeminiCliOptions = {},
 	isAntigravity = false,

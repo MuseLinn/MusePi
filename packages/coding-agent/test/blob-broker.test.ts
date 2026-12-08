@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { AssistantMessage, AssistantMessageEvent, Context, Model } from "@musepi/pi-ai";
+import type { AssistantMessage, AssistantMessageEvent, GenerateContext, Model } from "@musepi/pi-ai";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as snapcompact from "@musepi/snapcompact";
@@ -34,7 +34,7 @@ function makeModel(api: string, provider: string): Model {
 
 const anthropicModel = makeModel("anthropic-messages", "anthropic");
 
-function makeContext(): Context {
+function makeContext(): GenerateContext {
 	return {
 		messages: [
 			{
@@ -300,7 +300,7 @@ describe("ImageUrlService", () => {
 		expect([...bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]); // "PNG"
 
 		// Inline retry: placeholder frames gain data and lose their urls.
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: [{ type: "text", text: "ctx" }, ...(frames ?? [])], timestamp: 0 }],
 		};
 		const inlined = await service.inlineContext(context);
@@ -399,9 +399,9 @@ function streamOf(events: AssistantMessageEvent[]): AssistantMessageEventStream 
 describe("wrapStreamFnWithBlobUrlFallback", () => {
 	it("retries an error-first decorated request inline and quarantines on success", async () => {
 		const service = makeService();
-		const calls: Context[] = [];
+		const calls: GenerateContext[] = [];
 		const done = doneMessage();
-		const base = (_model: Model, context: Context) => {
+		const base = (_model: Model, context: GenerateContext) => {
 			calls.push(context);
 			if (calls.length === 1) {
 				return streamOf([
@@ -431,9 +431,9 @@ describe("wrapStreamFnWithBlobUrlFallback", () => {
 
 	it("does not retry once content streamed, and passes undecorated contexts through", async () => {
 		const service = makeService();
-		const calls: Context[] = [];
+		const calls: GenerateContext[] = [];
 		const partial = errorMessage("");
-		const base = (_model: Model, context: Context) => {
+		const base = (_model: Model, context: GenerateContext) => {
 			calls.push(context);
 			return streamOf([
 				{ type: "start", partial },

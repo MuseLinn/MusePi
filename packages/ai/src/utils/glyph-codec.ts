@@ -1,6 +1,6 @@
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	CursorExecHandlers,
 	ImageContent,
 	Message,
@@ -20,14 +20,14 @@ const GLYPH_DECODE_PATTERN = /⟦E⟧|⟦U([0-9a-fA-F]{4,6})⟧/gu;
 
 const kGlyphEncoded = Symbol("provider.context.glyphEncoded");
 
-interface GlyphEncodedContext extends Context {
+interface GlyphEncodedContext extends GenerateContext {
 	[kGlyphEncoded]: true;
 }
 
 /** Per-request glyph codec applied at the provider wire boundary. */
 export interface GlyphCodec {
-	/** Context with model-bound glyphs encoded and one conditional convention notice. */
-	context: Context;
+	/** GenerateContext with model-bound glyphs encoded and one conditional convention notice. */
+	context: GenerateContext;
 	/** Decodes glyph tokens in the stream's terminal assistant message. */
 	wrap(inner: AssistantMessageEventStream): AssistantMessageEventStream;
 	/** Decodes Cursor Pi calls and encodes their provider-bound results. */
@@ -54,7 +54,7 @@ export function decodeGlyphText(text: string): string {
  * Encode a context for the provider wire without mutating stored history.
  * Reapplying it to the returned branded context is an inert identity pass.
  */
-export function applyGlyphCodec(context: Context): GlyphCodec {
+export function applyGlyphCodec(context: GenerateContext): GlyphCodec {
 	if (isGlyphEncodedContext(context)) {
 		return {
 			context,
@@ -70,7 +70,7 @@ export function applyGlyphCodec(context: Context): GlyphCodec {
 	let tools = context.tools;
 	let messages = context.messages;
 
-	// Context.systemPrompt is typed string[], but legacy (earendil-works)
+	// GenerateContext.systemPrompt is typed string[], but legacy (earendil-works)
 	// extensions pass a bare string; provider paths tolerate it via
 	// normalizeSystemPrompts, so normalize here before iterating.
 	const rawSystemPrompt = context.systemPrompt;
@@ -153,7 +153,7 @@ function appendGlyphNotice(text: string): string {
 	return `${text}\n\n${glyphNotice}`;
 }
 
-function isGlyphEncodedContext(context: Context): context is GlyphEncodedContext {
+function isGlyphEncodedContext(context: GenerateContext): context is GlyphEncodedContext {
 	return kGlyphEncoded in context;
 }
 

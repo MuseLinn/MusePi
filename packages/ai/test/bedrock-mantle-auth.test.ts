@@ -6,7 +6,7 @@ import { clearAwsCredentialCache } from "@musepi/pi-ai/providers/aws-credentials
 import type { BedrockMantleOptions } from "@musepi/pi-ai/providers/bedrock-mantle";
 import { getProviderDefinition } from "@musepi/pi-ai/registry";
 import { stream, streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, Model, SimpleStreamOptions } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, SimpleStreamOptions } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { removeWithRetries } from "../../utils/src/temp";
 import { withEnv } from "./helpers";
@@ -24,7 +24,7 @@ const mantleModel: Model<"openai-responses"> = buildModel({
 	maxTokens: 128_000,
 });
 
-const context: Context = { messages: [{ role: "user", content: "Say hello", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "Say hello", timestamp: 0 }] };
 const cleanAwsEnv = {
 	AWS_BEARER_TOKEN_BEDROCK: undefined,
 	AWS_ACCESS_KEY_ID: undefined,

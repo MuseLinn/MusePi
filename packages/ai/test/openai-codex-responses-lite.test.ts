@@ -12,7 +12,7 @@ import {
 } from "@musepi/pi-ai/providers/openai-codex-responses";
 import { isOpenAIResponsesProgressEvent } from "@musepi/pi-ai/providers/openai-shared";
 import { configureCredentialRedaction } from "@musepi/pi-ai/providers/transform-messages";
-import type { CodexCompactionRequestContext, Context, FetchImpl, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { CodexCompactionRequestContext, GenerateContext, FetchImpl, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";
 import { createCodexModel } from "./helpers";
@@ -38,7 +38,7 @@ function createCodexTestToken(accountId = "acc_test"): string {
 	return `aaa.${payload}.bbb`;
 }
 
-function createCodexTestContext(): Context {
+function createCodexTestContext(): GenerateContext {
 	return {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
@@ -1235,7 +1235,7 @@ describe("openai-codex native history redaction", () => {
 	it("redacts credentials from user provider history before replaying it", () => {
 		const model = createCodexModel("gpt-5.1-codex");
 		const credential = "sk-ABCdef1234567890ABCdef1234567890ABCdef1234567890ABCdef123456";
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -1246,7 +1246,7 @@ describe("openai-codex native history redaction", () => {
 						provider: model.provider,
 						items: [{ type: "message", role: "user", content: [{ type: "input_text", text: credential }] }],
 					},
-				} as Context["messages"][number],
+				} as GenerateContext["messages"][number],
 			],
 		};
 

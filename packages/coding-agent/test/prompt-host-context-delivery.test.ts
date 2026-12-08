@@ -18,7 +18,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as path from "node:path";
 import { Agent, type AgentMessage } from "@musepi/pi-agent-core";
-import { type Api, type Context, clearCustomApis, type Model, type ModelSpec, registerCustomApi } from "@musepi/pi-ai";
+import { type Api, type GenerateContext, clearCustomApis, type Model, type ModelSpec, registerCustomApi } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -237,7 +237,7 @@ describe("AgentSession prompt-context delivery (real session lifecycle)", () => 
 
 describe("SDK wires collectPromptContexts through createAgentSession", () => {
 	const api = "test-prompt-context-sdk";
-	const contexts: Context[] = [];
+	const contexts: GenerateContext[] = [];
 
 	beforeEach(() => {
 		registerCustomApi(api, (_model, context) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 function createSseResponse(events: unknown[]): Response {
@@ -19,7 +19,7 @@ function createMockFetch(events: unknown[]): FetchImpl {
 	}) as typeof fetch;
 }
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return {
 		messages: [
 			{

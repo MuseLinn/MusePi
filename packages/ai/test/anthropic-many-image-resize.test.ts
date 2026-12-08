@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { AssistantMessage, Context, ImageContent, Model, TextContent, Usage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, ImageContent, Model, TextContent, Usage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const RED_1X1_PNG_BASE64 =
@@ -57,7 +57,7 @@ async function makeRedPng(width: number, height: number): Promise<string> {
 	return Buffer.from(upscaled).toString("base64");
 }
 
-function makeToolResultContext(images: ImageContent[]): Context {
+function makeToolResultContext(images: ImageContent[]): GenerateContext {
 	const assistant: AssistantMessage = {
 		role: "assistant",
 		api: "anthropic-messages",
@@ -84,7 +84,7 @@ function makeToolResultContext(images: ImageContent[]): Context {
 	};
 }
 
-function capturePayload(context: Context): Promise<AnthropicPayload> {
+function capturePayload(context: GenerateContext): Promise<AnthropicPayload> {
 	const { promise, resolve } = Promise.withResolvers<AnthropicPayload>();
 	void streamAnthropic(model, context, {
 		apiKey: "sk-ant-test",

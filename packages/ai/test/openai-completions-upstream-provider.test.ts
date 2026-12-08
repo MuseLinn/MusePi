@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const model = {
@@ -8,7 +8,7 @@ const model = {
 	api: "openai-completions",
 } satisfies Model<"openai-completions">;
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return { messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }] };
 }
 

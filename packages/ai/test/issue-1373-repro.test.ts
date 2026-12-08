@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
@@ -50,7 +50,7 @@ function budgetModel(id: string): Model<"bedrock-converse-stream"> {
 	});
 }
 
-const baseContext: Context = {
+const baseContext: GenerateContext = {
 	systemPrompt: ["You are concise."],
 	messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 };

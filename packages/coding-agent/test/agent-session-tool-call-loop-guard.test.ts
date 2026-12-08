@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import { Agent, type AgentTool } from "@musepi/pi-agent-core";
-import type { AssistantMessage, Context } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
@@ -42,7 +42,7 @@ describe("AgentSession tool-call loop guard", () => {
 	it("injects a hidden redirect before the next model call", async () => {
 		const model = createMockModel({ provider: "openai", id: "gpt-test" }).model;
 		const modelRegistry = new ModelRegistry(authStorage);
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		const bashTool: AgentTool = {
 			name: "bash",
 			label: "Bash",

@@ -18,7 +18,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	Model,
 	OptionsForApi,
 } from "../types";
@@ -49,13 +49,13 @@ import type { OpenAIResponsesOptions } from "./openai-responses";
 // ---------------------------------------------------------------------------
 
 interface LazyProviderModule<TApi extends Api> {
-	stream: (model: Model<TApi>, context: Context, options: OptionsForApi<TApi>) => AsyncIterable<AssistantMessageEvent>;
+	stream: (model: Model<TApi>, context: GenerateContext, options: OptionsForApi<TApi>) => AsyncIterable<AssistantMessageEvent>;
 }
 
 interface AnthropicProviderModule {
 	streamAnthropic: (
 		model: Model<"anthropic-messages">,
-		context: Context,
+		context: GenerateContext,
 		options: AnthropicOptions,
 	) => AssistantMessageEventStream;
 }
@@ -63,7 +63,7 @@ interface AnthropicProviderModule {
 interface AzureOpenAIResponsesProviderModule {
 	streamAzureOpenAIResponses: (
 		model: Model<"azure-openai-responses">,
-		context: Context,
+		context: GenerateContext,
 		options: AzureOpenAIResponsesOptions,
 	) => AssistantMessageEventStream;
 }
@@ -71,7 +71,7 @@ interface AzureOpenAIResponsesProviderModule {
 interface GoogleProviderModule {
 	streamGoogle: (
 		model: Model<"google-generative-ai">,
-		context: Context,
+		context: GenerateContext,
 		options: GoogleOptions,
 	) => AssistantMessageEventStream;
 }
@@ -79,7 +79,7 @@ interface GoogleProviderModule {
 interface GoogleGeminiCliProviderModule {
 	streamGoogleGeminiCli: (
 		model: Model<"google-gemini-cli">,
-		context: Context,
+		context: GenerateContext,
 		options: GoogleGeminiCliOptions,
 	) => AssistantMessageEventStream;
 }
@@ -87,7 +87,7 @@ interface GoogleGeminiCliProviderModule {
 interface GoogleVertexProviderModule {
 	streamGoogleVertex: (
 		model: Model<"google-vertex">,
-		context: Context,
+		context: GenerateContext,
 		options: GoogleVertexOptions,
 	) => AssistantMessageEventStream;
 }
@@ -95,7 +95,7 @@ interface GoogleVertexProviderModule {
 interface OpenAICodexResponsesProviderModule {
 	streamOpenAICodexResponses: (
 		model: Model<"openai-codex-responses">,
-		context: Context,
+		context: GenerateContext,
 		options: OpenAICodexResponsesOptions,
 	) => AssistantMessageEventStream;
 }
@@ -103,7 +103,7 @@ interface OpenAICodexResponsesProviderModule {
 interface OpenAICompletionsProviderModule {
 	streamOpenAICompletions: (
 		model: Model<"openai-completions">,
-		context: Context,
+		context: GenerateContext,
 		options: OpenAICompletionsOptions,
 	) => AssistantMessageEventStream;
 }
@@ -111,7 +111,7 @@ interface OpenAICompletionsProviderModule {
 interface OpenAIResponsesProviderModule {
 	streamOpenAIResponses: (
 		model: Model<"openai-responses">,
-		context: Context,
+		context: GenerateContext,
 		options: OpenAIResponsesOptions,
 	) => AssistantMessageEventStream;
 }
@@ -119,7 +119,7 @@ interface OpenAIResponsesProviderModule {
 interface OllamaProviderModule {
 	streamOllama: (
 		model: Model<"ollama-chat">,
-		context: Context,
+		context: GenerateContext,
 		options: OllamaChatOptions,
 	) => AssistantMessageEventStream;
 }
@@ -127,19 +127,19 @@ interface OllamaProviderModule {
 interface CursorProviderModule {
 	streamCursor: (
 		model: Model<"cursor-agent">,
-		context: Context,
+		context: GenerateContext,
 		options: CursorOptions,
 	) => AssistantMessageEventStream;
 }
 
 interface DevinProviderModule {
-	streamDevin: (model: Model<"devin-agent">, context: Context, options: DevinOptions) => AssistantMessageEventStream;
+	streamDevin: (model: Model<"devin-agent">, context: GenerateContext, options: DevinOptions) => AssistantMessageEventStream;
 }
 
 interface BedrockProviderModule {
 	streamBedrock: (
 		model: Model<"bedrock-converse-stream">,
-		context: Context,
+		context: GenerateContext,
 		options: BedrockOptions,
 	) => AssistantMessageEventStream;
 }
@@ -341,7 +341,7 @@ function createLazyLoadErrorMessage<TApi extends Api>(
 function createLazyStream<TApi extends Api>(
 	loadModule: () => Promise<LazyProviderModule<TApi>>,
 	limits?: LazyStreamLimits,
-): (model: Model<TApi>, context: Context, options: OptionsForApi<TApi>) => EventStreamImpl {
+): (model: Model<TApi>, context: GenerateContext, options: OptionsForApi<TApi>) => EventStreamImpl {
 	return (model, context, options) => {
 		const outer = new EventStreamImpl();
 		const streamOptions = (options ?? {}) as OptionsForApi<TApi>;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
@@ -12,7 +12,7 @@ import { Effort } from "@musepi/pi-catalog/effort";
 // max tier. The catalog bakes the right ladder/`thinking.effortMap`; these
 // tests pin the resulting wire value so a future change can't silently 400
 // either host.
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 function chatSse(): Response {
 	const chunk = (delta: unknown, finish: string | null) =>

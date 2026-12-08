@@ -1,4 +1,4 @@
-import type { Context, Model, Tool } from "@musepi/pi-ai";
+import type { GenerateContext, Model, Tool } from "@musepi/pi-ai";
 import { stringifyJson } from "@musepi/pi-utils";
 import type { Tokenizer } from "./tokenizer";
 
@@ -41,7 +41,7 @@ function toolFragments(tools: readonly Tool[]): string[] {
 }
 
 /** System prompt and tool schemas: the request prefix outside `messages`. */
-function countFramingTokens(context: Context, tokenizer: Tokenizer): number {
+function countFramingTokens(context: GenerateContext, tokenizer: Tokenizer): number {
 	const { systemPrompt, tools } = context;
 	return (
 		countFraming(systemPrompt, tokenizer, () => [...(systemPrompt ?? [])]) +
@@ -61,7 +61,7 @@ function countFramingTokens(context: Context, tokenizer: Tokenizer): number {
  * caller refuses on this verdict, so only a clear overrun counts and a
  * near-full request is still left to the provider.
  */
-export function countContextOverrun(context: Context, model: Model, tokenizer: Tokenizer): number | undefined {
+export function countContextOverrun(context: GenerateContext, model: Model, tokenizer: Tokenizer): number | undefined {
 	const contextWindow = model.contextWindow;
 	if (!contextWindow || contextWindow <= 0) return undefined;
 	const budget = contextWindow - OUTPUT_FIT_HEADWAY_TOKENS - MIN_FITTED_OUTPUT_TOKENS;

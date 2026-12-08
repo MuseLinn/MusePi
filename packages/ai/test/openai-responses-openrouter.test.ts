@@ -4,7 +4,7 @@ import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses"
 import { streamSimple } from "@musepi/pi-ai/stream";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ModelSpec,
@@ -14,7 +14,7 @@ import type {
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
-const context: Context = {
+const context: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "ping", timestamp: 0 }],
 };
@@ -452,7 +452,7 @@ describe("OpenRouter Responses request shape", () => {
 			items: [nativeItem],
 		});
 
-		const followup: Context = {
+		const followup: GenerateContext = {
 			messages: [firstMessage!, { role: "user", content: "continue", timestamp: 1 }],
 		};
 		const secondStream = streamOpenAIResponses(responseModel, followup, { apiKey: "test-key", fetch: fetchMock });

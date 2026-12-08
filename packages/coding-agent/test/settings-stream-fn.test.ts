@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import type { StreamFn } from "@musepi/pi-agent-core";
-import type { Context, Model, SimpleStreamOptions } from "@musepi/pi-ai";
+import type { GenerateContext, Model, SimpleStreamOptions } from "@musepi/pi-ai";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import { createSettingsAwareStreamFn } from "@musepi/pi-coding-agent/session/settings-stream-fn";
@@ -26,7 +26,7 @@ function captureBase(): { fn: StreamFn; calls: Array<{ options?: SimpleStreamOpt
 const stubModel = {} as unknown as Model;
 const stubCodexModel = { api: "openai-codex-responses" } as unknown as Model;
 const stubResponsesModel = { api: "openai-responses" } as unknown as Model;
-const stubContext = { messages: [], tools: [], systemPrompt: [] } as unknown as Context;
+const stubContext = { messages: [], tools: [], systemPrompt: [] } as unknown as GenerateContext;
 
 describe("createSettingsAwareStreamFn", () => {
 	it("applies provider settings to the forwarded options when caller omits them", () => {

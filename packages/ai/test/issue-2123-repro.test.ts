@@ -21,7 +21,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
@@ -52,7 +52,7 @@ const todoTool: Tool = {
 	} as unknown as Tool["parameters"],
 };
 
-const firstTurnContext: Context = {
+const firstTurnContext: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "Plan my migration", timestamp: Date.now() }],
 	tools: [todoTool],

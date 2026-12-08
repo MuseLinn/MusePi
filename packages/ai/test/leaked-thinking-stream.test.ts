@@ -4,7 +4,7 @@ import type {
 	AnthropicServerToolContent,
 	AssistantMessage,
 	AssistantMessageEvent,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	TextContent,
@@ -765,7 +765,7 @@ describe("leaked thinking healing through stream()", () => {
 	}
 
 	const leaked = "```thinking\nDeliberate.\n```\nFinal answer.";
-	const context: Context = { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] };
+	const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] };
 
 	it("leaves a leaked fence intact for the official Anthropic API", async () => {
 		// Official first-party endpoints return structured thinking and are exempt
@@ -972,7 +972,7 @@ describe("leaked thinking healing through stream()", () => {
 			"toolCall",
 		]);
 
-		const continuedContext: Context = {
+		const continuedContext: GenerateContext = {
 			messages: [
 				...context.messages,
 				first,

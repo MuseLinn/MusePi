@@ -1,8 +1,8 @@
-Discover the connectors this machine can mount. A connector is a remote MCP server plus display and auth metadata; connecting one adds its tools to the session.
+Discover the connectors this machine can mount. A connector is an MCP server — remote endpoint or pinned local command — plus display and auth metadata; connecting one adds its tools to the session.
 
 - `list` — every catalog entry, with `enabled` state. Start here when the user asks what integrations exist or asks you to connect a service.
 - `search` — case-insensitive match over id, name, description and category. Use the service or vendor name the user gave.
-- `detail` — one entry's endpoint, auth mode, docs and example prompts. Call it before recommending a specific connector.
+- `detail` — one entry's endpoint, auth mode, docs, example prompts, and the working guidance written for that service. Call it before recommending a specific connector or working with one you have not used in this session.
 - `request` — ask the user to connect one entry, with a one-sentence `purpose` saying why this turn needs it. A card appears in the conversation; the user decides. Returns `connected`, `declined`, `needs-user` or `error`, and you carry on from that answer.
 
 Rules:

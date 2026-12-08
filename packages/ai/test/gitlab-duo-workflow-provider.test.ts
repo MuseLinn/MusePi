@@ -31,7 +31,7 @@ import {
 import { configureCredentialRedaction } from "@musepi/pi-ai/providers/transform-messages";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Message,
 	Model,
@@ -60,7 +60,7 @@ const model: Model<"gitlab-duo-agent"> = buildModel({
 	supportsTools: true,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Help me update the code.", timestamp: Date.now() }],
 };
 
@@ -256,7 +256,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 	});
 
 	it("puts the MusePi system prompt in the inline flow system slot with reasoning events", () => {
-		const systemContext: Context = {
+		const systemContext: GenerateContext = {
 			systemPrompt: ["MusePi authoritative operating rules. Bridge the local tools."],
 			messages: context.messages,
 		};
@@ -296,7 +296,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		const patToken = `${"glpat"}-abcdefgh12345678ijkl`;
 		const sessionCookie = "_gitlab_session=0123456789abcdef0123456789abcdef";
 
-		const replayContext: Context = {
+		const replayContext: GenerateContext = {
 			systemPrompt: [`MusePi system instructions: preserve the local tool bridge. token ${patToken}`],
 			messages: [
 				{
@@ -408,7 +408,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 	});
 
 	it("strips the MusePi-internal intent (i) field from replayed tool-call args", () => {
-		const replayContext: Context = {
+		const replayContext: GenerateContext = {
 			systemPrompt: ["system"],
 			messages: [
 				{ role: "user", content: "Do the thing.", timestamp: 1 },
@@ -1316,7 +1316,7 @@ describe("GitLab Duo Workflow WebSocket state machine", () => {
 		// as-is), past the hard byte budget. The provider must NOT spend the request: no
 		// WebSocket is opened, and the stream ends with an OVERFLOW_PATTERNS-matching
 		// error so the session auto-compacts. The created workflow is still stopped.
-		const bigGoal: Context = {
+		const bigGoal: GenerateContext = {
 			messages: [{ role: "user", content: "x".repeat(2_500_000), timestamp: Date.now() }],
 		};
 		const stopped: string[] = [];
@@ -1385,7 +1385,7 @@ describe("GitLab Duo Workflow WebSocket state machine", () => {
 		// socket and try once. When the server FAILs, the size is the likely cause, so
 		// the raw error is re-labeled as an OVERFLOW_PATTERNS-matching message. The raw
 		// server text must NOT leak through.
-		const jitterGoal: Context = {
+		const jitterGoal: GenerateContext = {
 			messages: [{ role: "user", content: "x".repeat(1_500_000), timestamp: Date.now() }],
 		};
 		let socketOpened = false;

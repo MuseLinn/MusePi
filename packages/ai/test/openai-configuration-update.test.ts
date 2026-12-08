@@ -5,7 +5,7 @@ import {
 	planStableOpenAIEffort,
 } from "@musepi/pi-ai/providers/openai-configuration-update";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";
 import { createCodexModel } from "./helpers";
@@ -142,7 +142,7 @@ describe("openai-codex configuration_update", () => {
 		vi.restoreAllMocks();
 	});
 
-	function turnContext(messages: Context["messages"]): Context {
+	function turnContext(messages: GenerateContext["messages"]): GenerateContext {
 		return { systemPrompt: ["You are a helpful assistant."], messages };
 	}
 
@@ -260,7 +260,7 @@ describe("openai-responses configuration_update", () => {
 			bodies.push(typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {});
 			return sse(`resp_${bodies.length}`);
 		});
-		const run = (context: Context, reasoning: "low" | "high") =>
+		const run = (context: GenerateContext, reasoning: "low" | "high") =>
 			streamOpenAIResponses(model, context, {
 				apiKey: "test-key",
 				fetch: fetchMock,

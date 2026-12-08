@@ -8,7 +8,7 @@
  * identity (e.g. Anthropic's resize memo) stay warm.
  */
 
-import type { Context, ImageContent, Message, Model, TextContent, VideoContent } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Message, Model, TextContent, VideoContent } from "@musepi/pi-ai";
 
 /** Responses/Chat APIs whose `image_url` accepts arbitrary https URLs. */
 const URL_CAPABLE_OPENAI_APIS: Record<string, true> = {
@@ -43,7 +43,7 @@ function isImageBearing(message: Message): message is ImageBearingMessage {
 	return message.role === "user" || message.role === "developer" || message.role === "toolResult";
 }
 
-function mapContextImages(context: Context, mapBlock: (block: ImageContent) => ImageContent): Context {
+function mapContextImages(context: GenerateContext, mapBlock: (block: ImageContent) => ImageContent): GenerateContext {
 	let messagesChanged = false;
 	const messages = context.messages.map(message => {
 		if (!isImageBearing(message) || !Array.isArray(message.content)) return message;
@@ -65,7 +65,7 @@ function mapContextImages(context: Context, mapBlock: (block: ImageContent) => I
  * Attach a broker URL to every image block lacking one. `urlFor` resolves a
  * block (by identity) to its stable URL, or `undefined` to leave it inline.
  */
-export function decorateContextImages(context: Context, urlFor: (block: ImageContent) => string | undefined): Context {
+export function decorateContextImages(context: GenerateContext, urlFor: (block: ImageContent) => string | undefined): GenerateContext {
 	return mapContextImages(context, block => {
 		if (block.url || block.providerFile) return block;
 		const url = urlFor(block);
@@ -75,9 +75,9 @@ export function decorateContextImages(context: Context, urlFor: (block: ImageCon
 
 /** Attach provider-native file references without disturbing independent URL mirrors. */
 export function decorateContextProviderFiles(
-	context: Context,
+	context: GenerateContext,
 	referenceFor: (block: ImageContent) => ImageContent["providerFile"] | undefined,
-): Context {
+): GenerateContext {
 	return mapContextImages(context, block => {
 		if (block.url) return block;
 		const providerFile = referenceFor(block);
@@ -94,9 +94,9 @@ export function decorateContextProviderFiles(
  * block identity, so untouched blocks keep theirs.
  */
 export function decorateContextMediaFiles(
-	context: Context,
+	context: GenerateContext,
 	referenceFor: (block: ImageContent | VideoContent) => ImageContent["providerFile"] | undefined,
-): Context {
+): GenerateContext {
 	let messagesChanged = false;
 	const messages = context.messages.map(message => {
 		if (!isImageBearing(message) || !Array.isArray(message.content)) return message;
@@ -116,7 +116,7 @@ export function decorateContextMediaFiles(
 }
 
 /** True when any user/developer/toolResult message carries an image or video block. */
-export function contextHasMedia(context: Context): boolean {
+export function contextHasMedia(context: GenerateContext): boolean {
 	return context.messages.some(
 		message =>
 			isImageBearing(message) &&
@@ -126,7 +126,7 @@ export function contextHasMedia(context: Context): boolean {
 }
 
 /** True when any user/developer/toolResult message carries an image block. */
-export function contextHasImages(context: Context): boolean {
+export function contextHasImages(context: GenerateContext): boolean {
 	return context.messages.some(
 		message =>
 			isImageBearing(message) &&
@@ -143,9 +143,9 @@ export function contextHasImages(context: Context): boolean {
  * provider would reject.
  */
 export async function inlineContextImages(
-	context: Context,
+	context: GenerateContext,
 	resolveData: (block: ImageContent) => Promise<string | null>,
-): Promise<Context> {
+): Promise<GenerateContext> {
 	let messagesChanged = false;
 	const messages = await Promise.all(
 		context.messages.map(async message => {
@@ -171,7 +171,7 @@ export async function inlineContextImages(
 }
 
 /** Remove every image URL so the request carries pure inline base64. */
-export function stripContextImageUrls(context: Context): Context {
+export function stripContextImageUrls(context: GenerateContext): GenerateContext {
 	return mapContextImages(context, block => {
 		if (!block.url) return block;
 		const { url: _url, ...rest } = block;
@@ -180,7 +180,7 @@ export function stripContextImageUrls(context: Context): Context {
 }
 
 /** Remove provider-native references without disturbing independent URL mirrors. */
-export function stripContextProviderFiles(context: Context): Context {
+export function stripContextProviderFiles(context: GenerateContext): GenerateContext {
 	return mapContextImages(context, block => {
 		if (!block.providerFile) return block;
 		const { providerFile: _providerFile, ...rest } = block;
@@ -189,7 +189,7 @@ export function stripContextProviderFiles(context: Context): Context {
 }
 
 /** True when any outgoing image block carries a provider-native reference. */
-export function contextHasProviderFiles(context: Context): boolean {
+export function contextHasProviderFiles(context: GenerateContext): boolean {
 	return context.messages.some(
 		message =>
 			isImageBearing(message) &&
@@ -199,7 +199,7 @@ export function contextHasProviderFiles(context: Context): boolean {
 }
 
 /** True when any outgoing image block carries a URL mirror. */
-export function contextHasImageUrls(context: Context): boolean {
+export function contextHasImageUrls(context: GenerateContext): boolean {
 	return context.messages.some(
 		message =>
 			isImageBearing(message) &&

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type OpenAICompletionsOptions, streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { AssistantMessage, Context, FetchImpl, Model, SimpleStreamOptions, Usage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, FetchImpl, Model, SimpleStreamOptions, Usage } from "@musepi/pi-ai/types";
 import { buildOpenAICompat } from "@musepi/pi-catalog/compat/openai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -10,7 +10,7 @@ if (!openAI56ResponsesModel) throw new Error("Expected bundled OpenAI GPT-5.6 mo
 if (openAI56ResponsesModel.api !== "openai-responses") {
 	throw new Error(`Expected OpenAI Responses model, received ${openAI56ResponsesModel.api}`);
 }
-const context: Context = { messages: [{ role: "user", content: "hello", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hello", timestamp: 0 }] };
 const {
 	compat: _responsesCompat,
 	remoteCompaction: _responsesRemoteCompaction,
@@ -53,7 +53,7 @@ function chatCompletionsSse(): Response {
 async function captureRequest(
 	options: OpenAICompletionsOptions,
 	requestModel: Model<"openai-completions"> = openAI56CompletionsModel,
-	requestContext: Context = context,
+	requestContext: GenerateContext = context,
 ): Promise<{ headers: Headers; body: Record<string, unknown> }> {
 	let requestHeaders: Headers | undefined;
 	let body: Record<string, unknown> | undefined;
@@ -80,7 +80,7 @@ async function captureRequest(
 async function captureSimpleRequest(
 	options: SimpleStreamOptions,
 	requestModel: Model<"openai-completions"> = openAI56CompletionsModel,
-	requestContext: Context = context,
+	requestContext: GenerateContext = context,
 ): Promise<{ headers: Headers; body: Record<string, unknown> }> {
 	let requestHeaders: Headers | undefined;
 	let body: Record<string, unknown> | undefined;
@@ -101,7 +101,7 @@ async function captureSimpleRequest(
 }
 
 describe("OpenAI Chat Completions explicit prompt cache policy", () => {
-	const historicalContext: Context = {
+	const historicalContext: GenerateContext = {
 		messages: [
 			{ role: "user", content: [{ type: "text", text: "stable history" }], timestamp: 0 },
 			{ role: "user", content: [{ type: "text", text: "current prompt" }], timestamp: 1 },
@@ -126,7 +126,7 @@ describe("OpenAI Chat Completions explicit prompt cache policy", () => {
 			stopReason: "stop",
 			timestamp: 1,
 		};
-		const textOnlyHistory: Context = {
+		const textOnlyHistory: GenerateContext = {
 			messages: [
 				{ role: "user", content: "stable history", timestamp: 0 },
 				previousAssistant,
@@ -163,7 +163,7 @@ describe("OpenAI Chat Completions explicit prompt cache policy", () => {
 	});
 
 	it("does not synthesize first-turn content or a caller-disabled breakpoint", async () => {
-		const firstTurn: Context = {
+		const firstTurn: GenerateContext = {
 			messages: [{ role: "user", content: "only prompt", timestamp: 0 }],
 		};
 		const first = await captureRequest({ promptCache: { mode: "explicit" } }, openAI56CompletionsModel, firstTurn);

@@ -30,6 +30,7 @@
 import type { type as ArkType } from "@musepi/musepi-type";
 import type * as TypeBox from "@musepi/musepi-type/typebox";
 import type * as zod from "@musepi/musepi-type/zod";
+import type { Context as CordisContext } from "@deepseek-ai/cordis";
 import type {
 	AgentMessage,
 	AgentToolResult,
@@ -43,7 +44,7 @@ import type {
 	Api,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	ImageContent,
 	Model,
 	ModelSpec,
@@ -167,7 +168,7 @@ export type { ExecOptions, ExecResult } from "../../exec/exec";
 export type { AgentToolResult, AgentToolUpdateCallback };
 
 // ============================================================================
-// UI Context
+// UI GenerateContext
 // ============================================================================
 
 export interface ExtensionUISelectOption {
@@ -478,14 +479,14 @@ export interface ComposerShapeDefinition {
 }
 
 // ============================================================================
-// Extension Context
+// Extension GenerateContext
 // ============================================================================
 
 export interface ContextUsage {
 	/** Estimated context tokens. */
 	tokens: number;
 	contextWindow: number;
-	/** Context usage as percentage of context window. */
+	/** GenerateContext usage as percentage of context window. */
 	percent: number;
 }
 
@@ -524,7 +525,7 @@ export interface CompactOptions {
 }
 
 /**
- * Context passed to extension event handlers.
+ * GenerateContext passed to extension event handlers.
  */
 // fallow-ignore-next-line code-duplication
 // Parallel to HookContext: extensions expose a strictly larger runtime
@@ -1533,6 +1534,20 @@ export interface PluginContextNamespaces {
 		getAllTools(): ToolInfo[];
 		getCommands(): SlashCommandInfo[];
 	};
+	/**
+	 * The plugin's own Cordis context — the real one its fiber was mounted under.
+	 *
+	 * dsh plugins are written `class Foo extends Service` and publish with
+	 * `super(ctx, 'name')`, which needs a genuine Cordis `GenerateContext`. This host has
+	 * always mounted plugins in a fiber (so that context existed), but handed the
+	 * entry a facade instead, which is why no MusePi plugin could publish that way.
+	 *
+	 * Exposing it does not change any existing plugin: the facade and this
+	 * context coexist, and a plugin that wants native services reaches for this.
+	 * `undefined` in hosts that mount without a Cordis application (print mode,
+	 * some tests) — a plugin must handle that rather than assume a service bus.
+	 */
+	readonly cordis?: CordisContext;
 }
 
 /** The `ctx.hmr` service surface a plugin sees. */
@@ -2408,7 +2423,7 @@ export interface ProviderConfig {
 	/** API type identifier. Required when registering streamSimple or when models don't specify one. */
 	api?: Api;
 	/** Custom streaming function for non-built-in APIs. */
-	streamSimple?: (model: Model<Api>, context: Context, options?: SimpleStreamOptions) => AssistantMessageEventStream;
+	streamSimple?: (model: Model<Api>, context: GenerateContext, options?: SimpleStreamOptions) => AssistantMessageEventStream;
 	/** Custom headers to include in requests. */
 	headers?: Record<string, string>;
 	/** If true, adds Authorization: Bearer header with the resolved API key. */
@@ -2921,7 +2936,7 @@ export type SetServiceTierHandler = (family: ServiceTierFamily, tier: ServiceTie
 /**
  * The Cordis event surface used for lifecycle events that are already migrated.
  * Structural on purpose: the loader/runtime live in loader.ts, and importing
- * the concrete Context type here would tie the contract to one implementation.
+ * the concrete GenerateContext type here would tie the contract to one implementation.
  */
 export interface ExtensionEventBusSurface {
 	on(name: string, listener: (...args: unknown[]) => unknown, options?: { prepend?: boolean }): () => boolean;

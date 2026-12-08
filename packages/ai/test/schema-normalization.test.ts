@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { buildRequest } from "@musepi/pi-ai/providers/google-gemini-cli";
 import { convertTools } from "@musepi/pi-ai/providers/google-shared";
-import type { Context, Model, TJsonSchema, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, TJsonSchema, Tool } from "@musepi/pi-ai/types";
 import {
 	enforceStrictSchema,
 	mergeCompatibleEnumSchemas,
@@ -912,7 +912,7 @@ describe("normalizeSchemaForCCA", () => {
 		const sharedTools = convertTools(tools, createGoogleCliModel("claude-sonnet-4-5"));
 		const sharedDeclaration = sharedTools?.[0]?.functionDeclarations[0] as Record<string, unknown>;
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hello", timestamp: 0 }],
 			tools,
 		};

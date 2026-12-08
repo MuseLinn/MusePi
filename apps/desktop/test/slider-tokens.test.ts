@@ -216,7 +216,7 @@ describe("shared slider tokens", () => {
 		const settings = read(SETTINGS_COMPONENT);
 		// One pointer implementation: the settings ladder imports the thinking
 		// ladder's hook instead of restating the math.
-		expect(settings).toContain('from "../LadderSlider"');
+		expect(settings).toContain('from "@musepi/client-ui-settings-form"');
 		expect(settings).toContain("useSliderDrag");
 		expect(settings).not.toContain("getBoundingClientRect");
 		// The rendered position is `--gui-slider-p`, and the knob AND the fill are

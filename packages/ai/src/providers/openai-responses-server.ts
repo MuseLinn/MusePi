@@ -1,5 +1,5 @@
 /**
- * OpenAI Responses HTTP wire-format ↔ omp Context bridge for the auth-gateway.
+ * OpenAI Responses HTTP wire-format ↔ omp GenerateContext bridge for the auth-gateway.
  *
  * Inbound: parses `POST /v1/responses` request bodies into a {@link ParsedRequest}.
  * Outbound: encodes omp's {@link AssistantMessage} (and event stream) back into
@@ -20,7 +20,7 @@ import type {
 	ComputerAction,
 	ComputerSafetyCheck,
 	ComputerScreenshotRef,
-	Context,
+	GenerateContext,
 	Message,
 	TextContent,
 	ThinkingContent,
@@ -528,7 +528,7 @@ export function parseRequest(body: unknown, headers?: Headers): ParsedRequest {
 	}
 
 	const tools = buildTools(data.tools);
-	const context: Context = {
+	const context: GenerateContext = {
 		...(systemPrompt.length > 0 ? { systemPrompt } : {}),
 		messages,
 		...(tools ? { tools } : {}),

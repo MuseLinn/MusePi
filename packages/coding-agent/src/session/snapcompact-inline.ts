@@ -3,7 +3,7 @@
  * prompt, loaded context-file instructions, and/or large historical tool
  * results for dense PNG frames on vision-capable models.
  * Runs inside the agent loop's `transformProviderContext` hook — after the
- * persisted history is converted to the outgoing `Context`, before the
+ * persisted history is converted to the outgoing `GenerateContext`, before the
  * provider stream call. It only ever builds NEW message objects/arrays; the
  * input context shares `content` array references with the persisted
  * `SessionMessageEntry` messages, so mutation would leak rendered images
@@ -16,7 +16,7 @@
 
 import { Tokenizer } from "@musepi/pi-agent-core";
 import type {
-	Context,
+	GenerateContext,
 	ImageContent,
 	Model,
 	TextContent,
@@ -66,7 +66,7 @@ const MIN_TOOL_RESULT_TOKENS = 3000;
 const SAVINGS_MARGIN = 0.9;
 
 /** Count image blocks already present across all message contents. */
-function countContextImages(context: Context): number {
+function countContextImages(context: GenerateContext): number {
 	let count = 0;
 	for (const message of context.messages) {
 		const content = message.content;
@@ -96,7 +96,7 @@ interface SystemPromptImageTarget {
 
 const CONTEXT_SECTION_PATTERNS = [
 	/<repo-rules>\n[\s\S]*?\n<\/repo-rules>/g,
-	/## Context\n<instructions>\n[\s\S]*?\n<\/instructions>/g,
+	/## GenerateContext\n<instructions>\n[\s\S]*?\n<\/instructions>/g,
 ] as const;
 
 function replaceContextSections(block: string, extracted: string[]): string {
@@ -426,7 +426,7 @@ export class SnapcompactInlineTransformer {
 		private readonly frameSink?: SnapcompactFrameSink,
 	) {}
 
-	async transform(context: Context, model: Model): Promise<Context> {
+	async transform(context: GenerateContext, model: Model): Promise<GenerateContext> {
 		// Vision gate: providers silently DROP images on text-only models —
 		// rendering would lose the content entirely.
 		if (!sendsImageInputOnWire(model)) return context;

@@ -1,7 +1,7 @@
 /**
  * Test context overflow error handling across providers.
  *
- * Context overflow occurs when the input (prompt + history) exceeds
+ * GenerateContext overflow occurs when the input (prompt + history) exceeds
  * the model's context window. This is different from output token limits.
  *
  * Expected behavior: All providers should return stopReason: "error"
@@ -16,7 +16,7 @@ import type { ChildProcess } from "node:child_process";
 import { execSync, spawn } from "node:child_process";
 import { isContextOverflow as originalIsContextOverflow } from "@musepi/pi-ai/error";
 import { complete } from "@musepi/pi-ai/stream";
-import type { AssistantMessage, Context, Model, Usage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model, Usage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { $which } from "@musepi/pi-utils";
@@ -62,7 +62,7 @@ interface OverflowResult {
 async function testContextOverflow(model: Model, apiKey: string): Promise<OverflowResult> {
 	const overflowContent = generateOverflowContent(model.contextWindow ?? 0);
 
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [
 			{
@@ -207,7 +207,7 @@ const lmStudioModel = await discoverLmStudioModel();
 // Expected pattern: "prompt is too long: X tokens > Y maximum"
 // =============================================================================
 
-describe("Context overflow error handling", () => {
+describe("GenerateContext overflow error handling", () => {
 	describe.skipIf(!e2eApiKey("ANTHROPIC_API_KEY"))("Anthropic (API Key)", () => {
 		it("claude-haiku-4-5 - should detect overflow via isContextOverflow", async () => {
 			const model = getBundledModel("anthropic", "claude-haiku-4-5-20251001");

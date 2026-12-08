@@ -28,7 +28,7 @@ import { writeFile } from "node:fs/promises";
 import { BUNDLED_CONNECTORS } from "../packages/coding-agent/src/connectors/bundled-catalog";
 
 const OUTPUT = new URL(
-	"../apps/desktop/src/components/settings-sections/connector-brand-icons.generated.ts",
+	"../apps/desktop/src/plugins/connectors-settings/connector-brand-icons.generated.ts",
 	import.meta.url,
 );
 
@@ -44,6 +44,7 @@ const SLUGS: Record<string, string[]> = {
 	sentry: ["simple-icons/sentry"],
 	cloudflare: ["simple-icons/cloudflare"],
 	vercel: ["simple-icons/vercel"],
+	cloudbase: ["thesvg/tencentcloud"],
 	netlify: ["simple-icons/netlify"],
 	render: ["simple-icons/render"],
 	postman: ["simple-icons/postman"],

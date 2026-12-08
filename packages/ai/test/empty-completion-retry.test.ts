@@ -6,11 +6,11 @@
  * backoff failures surface unless the caller aborted.
  */
 import { describe, expect, it } from "bun:test";
-import type { AssistantMessage, AssistantMessageEvent, Context, Usage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, AssistantMessageEvent, GenerateContext, Usage } from "@musepi/pi-ai/types";
 import { MAX_EMPTY_COMPLETION_RETRIES, withEmptyCompletionRetry } from "@musepi/pi-ai/utils/empty-completion-retry";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 
-const CTX = {} as Context;
+const CTX = {} as GenerateContext;
 
 function usage(): Usage {
 	return {

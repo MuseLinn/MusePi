@@ -5,7 +5,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	Effort,
 	Model,
 	ProviderSessionState,
@@ -177,7 +177,7 @@ export interface BenchSummary {
 
 type BenchStreamSimple = (
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ) => AssistantMessageEventStream;
 
@@ -369,7 +369,7 @@ async function resolveCachePrefix(
 	return truncateUtf8(prefix, bytes);
 }
 
-function cacheBenchmarkMessages(stablePrefix: string, suffix: string): Context["messages"] {
+function cacheBenchmarkMessages(stablePrefix: string, suffix: string): GenerateContext["messages"] {
 	const timestamp = Date.now();
 	return [
 		{ role: "user", content: stablePrefix, timestamp, attribution: "user" },
@@ -416,7 +416,7 @@ interface BenchRequestOptions {
 	sessionId: string;
 	prompt: string;
 	/** Native MusePi messages; cache mode splits the stable prefix from the suffix. */
-	contextMessages?: Context["messages"];
+	contextMessages?: GenerateContext["messages"];
 	maxTokens: number;
 	/** Explicit effort from a `:level` selector suffix; absent = provider default. */
 	reasoning?: Effort;
@@ -439,7 +439,7 @@ async function runBenchRequest(
 	let firstTokenAt: number | undefined;
 	const providerSessionState = new Map<string, ProviderSessionState>();
 	try {
-		const context: Context = {
+		const context: GenerateContext = {
 			// Codex's Responses endpoint 400s with "Instructions are required" when no
 			// system prompt is present — same guard as eval's completion bridge.
 			systemPrompt: ["You are a helpful assistant."],

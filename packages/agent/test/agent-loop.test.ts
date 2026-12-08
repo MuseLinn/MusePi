@@ -17,7 +17,7 @@ import type {
 	ToolCallContext,
 } from "@musepi/pi-agent-core/types";
 import { ASIDE_MESSAGE_COMMIT, ASIDE_MESSAGE_DISCARD } from "@musepi/pi-agent-core/types";
-import type { AssistantMessage, AssistantMessageEvent, Context, Message, ToolResultMessage } from "@musepi/pi-ai";
+import type { AssistantMessage, AssistantMessageEvent, GenerateContext, Message, ToolResultMessage } from "@musepi/pi-ai";
 import { createMockModel, type MockResponse } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { INTENT_FIELD } from "@musepi/pi-wire";
@@ -3398,7 +3398,7 @@ describe("agentLoop pre-model-call gate", () => {
 		const providerMessage = createUserMessage("provider") as Message;
 		const mock = createMockModel({ responses: [{ content: ["should not be reached"] }] });
 		let pending = true;
-		let gatedContext: Context | undefined;
+		let gatedContext: GenerateContext | undefined;
 		const config: AgentLoopConfig = {
 			model: mock.model,
 			convertToLlm: identityConverter,
@@ -3741,7 +3741,7 @@ describe("agentLoop pre-model-call gate", () => {
 		const reminder = createUserMessage("resolve the pending preview");
 		const context: AgentContext = { systemPrompt: [""], messages: [], tools: [] };
 		const mock = createMockModel({ responses: [{ content: ["done"], stopReason: "aborted" }] });
-		let gatedContext: Context | undefined;
+		let gatedContext: GenerateContext | undefined;
 		let gateCalls = 0;
 		const config: AgentLoopConfig = {
 			model: mock.model,

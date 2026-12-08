@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 function sseResponse(events: unknown[]): Response {
@@ -41,7 +41,7 @@ describe("Fire Pass provider", () => {
 			]);
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 		};
@@ -78,7 +78,7 @@ describe("Fire Pass provider", () => {
 			]);
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 		};
@@ -115,7 +115,7 @@ describe("Fire Pass provider", () => {
 			]);
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 		};
@@ -149,7 +149,7 @@ describe("Fire Pass provider", () => {
 			]);
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [],
 			messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 		};

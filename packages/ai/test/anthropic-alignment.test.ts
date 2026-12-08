@@ -23,7 +23,7 @@ import { claudeCodeVersion } from "@musepi/pi-ai/providers/claude-code-fingerpri
 import { getEnvApiKey, streamSimple } from "@musepi/pi-ai/stream";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	TJsonSchema,
@@ -89,7 +89,7 @@ type CaptureAnthropicOptions = {
 
 function captureAnthropicPayload(
 	model: Model<"anthropic-messages">,
-	context: Context,
+	context: GenerateContext,
 	options?: CaptureAnthropicOptions,
 ): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
@@ -115,7 +115,7 @@ function captureAnthropicPayload(
 
 function captureSimpleAnthropicPayload(
 	model: Model<"anthropic-messages">,
-	context: Context,
+	context: GenerateContext,
 	reasoning: Effort,
 ): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
@@ -609,7 +609,7 @@ describe("Anthropic request fingerprint alignment", () => {
 			}) as typeof fetch;
 			return { fetchMock, beta: () => captured ?? "" };
 		};
-		const cacheContext: Context = {
+		const cacheContext: GenerateContext = {
 			systemPrompt: ["Stay concise."],
 			messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
 		};

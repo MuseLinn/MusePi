@@ -3,13 +3,13 @@ import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model, StreamOptions } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, StreamOptions } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { getInstallId } from "@musepi/pi-utils";
 
 type SessionAffinityOptions = Pick<StreamOptions, "sessionId" | "promptCacheKey" | "headers" | "cacheRetention">;
 
-const CONTEXT: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const CONTEXT: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 function chatSse(): Response {
 	const chunk = (delta: unknown, finish: string | null) =>

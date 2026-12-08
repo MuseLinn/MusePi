@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as http2 from "node:http2";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { streamCursor } from "@musepi/pi-ai/providers/cursor";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import {
 	AgentServerMessageSchema,
@@ -110,7 +110,7 @@ function makeModel(baseUrl: string): Model<"cursor-agent"> {
 	});
 }
 
-const context: Context = { messages: [{ role: "user", content: "headers", timestamp: 1 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "headers", timestamp: 1 }] };
 
 /** Drive one request to completion and hand back the headers the server saw. */
 async function send(headers: Record<string, string>): Promise<http2.IncomingHttpHeaders> {

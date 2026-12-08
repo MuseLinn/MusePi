@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { convertCodexResponsesMessages } from "@musepi/pi-ai/providers/openai-codex-responses";
 import type { ResponseInput } from "@musepi/pi-ai/providers/openai-responses-wire";
 import { buildResponsesInput } from "@musepi/pi-ai/providers/openai-shared";
-import type { AssistantMessage, Context, ToolResultMessage, UserMessage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, ToolResultMessage, UserMessage } from "@musepi/pi-ai/types";
 import { createOpenAIResponsesHistoryPayload } from "@musepi/pi-ai/utils";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { createCodexModel } from "./helpers";
@@ -25,7 +25,7 @@ const ZERO_USAGE = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function harmonyPoisonedContext(): { context: Context; user: UserMessage; toolResult: ToolResultMessage } {
+function harmonyPoisonedContext(): { context: GenerateContext; user: UserMessage; toolResult: ToolResultMessage } {
 	const user: UserMessage = {
 		role: "user",
 		timestamp: 0,

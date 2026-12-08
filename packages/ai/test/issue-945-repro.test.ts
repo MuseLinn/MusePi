@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, Model, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, Tool } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const echoTool: Tool = {
@@ -10,7 +10,7 @@ const echoTool: Tool = {
 	parameters: type({ text: "string" }),
 };
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "call echo", timestamp: Date.now() }],
 	tools: [echoTool],
 };

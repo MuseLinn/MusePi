@@ -9,7 +9,7 @@ import {
 	streamOpenAIResponses,
 } from "@musepi/pi-ai/providers/openai-responses";
 import { stream as streamModel, streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, Model, ProviderSessionState, SimpleStreamOptions } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ProviderSessionState, SimpleStreamOptions } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
 
@@ -147,7 +147,7 @@ async function captureOpenAIResponseHeaders(
 		]);
 	});
 
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["stable system", "stable durable context"],
 		messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 	};
@@ -212,7 +212,7 @@ async function captureDispatchedOpenAIResponseHeaders(
 		]);
 	});
 
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["stable system", "stable durable context"],
 		messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 	};
@@ -228,7 +228,7 @@ async function captureDispatchedOpenAIResponseHeaders(
 async function captureSimpleOpenAIResponseBody(
 	options: SimpleStreamOptions,
 	requestModel: Model<"openai-responses"> = model,
-	requestContext: Context = {
+	requestContext: GenerateContext = {
 		systemPrompt: ["stable system", "stable durable context"],
 		messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 	},
@@ -281,7 +281,7 @@ afterEach(() => {
 });
 
 describe("OpenAI Responses explicit prompt cache policy", () => {
-	const historicalContext: Context = {
+	const historicalContext: GenerateContext = {
 		messages: [
 			{ role: "user", content: [{ type: "text", text: "stable history" }], timestamp: 0 },
 			{ role: "user", content: [{ type: "text", text: "current prompt" }], timestamp: 1 },
@@ -373,7 +373,7 @@ describe("OpenAI Responses explicit prompt cache policy", () => {
 	});
 
 	it("marks an existing first-turn developer string without adding a message or changing its text", () => {
-		const firstTurnWithSystem: Context = {
+		const firstTurnWithSystem: GenerateContext = {
 			systemPrompt: ["stable developer instruction"],
 			messages: [{ role: "user", content: [{ type: "text", text: "only prompt" }], timestamp: 0 }],
 		};
@@ -416,7 +416,7 @@ describe("OpenAI Responses explicit prompt cache policy", () => {
 	});
 
 	it("does not manufacture a breakpoint on a first-turn prompt or when the caller opts out", () => {
-		const firstTurn: Context = {
+		const firstTurn: GenerateContext = {
 			messages: [{ role: "user", content: [{ type: "text", text: "only prompt" }], timestamp: 0 }],
 		};
 		const firstTurnParams = buildParams(
@@ -456,7 +456,7 @@ describe("OpenAI Responses explicit prompt cache policy", () => {
 		const fetchMock: FetchImpl = vi.fn(async () => {
 			throw new Error("Unsupported Responses requests must not reach fetch");
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: [{ type: "text", text: "prompt" }], timestamp: 0 }],
 		};
 		const options: SimpleStreamOptions = {
@@ -478,7 +478,7 @@ describe("OpenAI Responses explicit prompt cache policy", () => {
 		const fetchMock: FetchImpl = vi.fn(async () => {
 			throw new Error("Unsupported Azure Responses requests must not reach fetch");
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: [{ type: "text", text: "prompt" }], timestamp: 0 }],
 		};
 		const options: AzureOpenAIResponsesOptions = {
@@ -851,7 +851,7 @@ describe("openai-responses cache affinity", () => {
 			]);
 		});
 
-		const runContext = (context: Context) =>
+		const runContext = (context: GenerateContext) =>
 			streamOpenAIResponses(model, context, {
 				apiKey: "test-key",
 				fetch: fetchMock,

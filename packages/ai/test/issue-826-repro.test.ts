@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
@@ -28,7 +28,7 @@ const bashTool: Tool = {
 	} as unknown as Tool["parameters"],
 };
 
-const baseContext: Context = {
+const baseContext: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
 	tools: [bashTool],

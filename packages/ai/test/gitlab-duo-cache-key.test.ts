@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import type { Context } from "@musepi/pi-ai";
+import type { GenerateContext } from "@musepi/pi-ai";
 import {
 	clearGitLabDuoDirectAccessCache,
 	getGitLabDuoModels,
@@ -7,7 +7,7 @@ import {
 } from "@musepi/pi-ai/providers/gitlab-duo";
 import * as registerBuiltins from "@musepi/pi-ai/providers/register-builtins";
 
-const context: Context = {
+const context: GenerateContext = {
 	systemPrompt: ["You are helpful."],
 	messages: [{ role: "user", content: "Reply OK", timestamp: 0 }],
 	tools: [],

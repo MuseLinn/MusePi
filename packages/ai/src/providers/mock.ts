@@ -47,7 +47,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Model,
 	SimpleStreamOptions,
 	StopDetails,
@@ -110,7 +110,7 @@ export interface MockResponse {
 /** Handler resolved per call: static script or function. */
 export type MockHandler =
 	| MockResponse
-	| ((context: Context, options?: SimpleStreamOptions) => MockResponse | Promise<MockResponse>);
+	| ((context: GenerateContext, options?: SimpleStreamOptions) => MockResponse | Promise<MockResponse>);
 
 /**
  * A source of handlers, one per call.
@@ -127,7 +127,7 @@ export type MockResponseSource = Iterable<MockHandler> | AsyncIterable<MockHandl
 
 /** Recorded call for inspection. */
 export interface MockCall {
-	readonly context: Context;
+	readonly context: GenerateContext;
 	readonly options?: SimpleStreamOptions;
 }
 
@@ -143,7 +143,7 @@ export interface MockModelOptions {
 	handler?: MockHandler;
 	/** Cost per million tokens. Defaults to zeros. */
 	cost?: Model["cost"];
-	/** Context window. Defaults to 200_000. */
+	/** GenerateContext window. Defaults to 200_000. */
 	contextWindow?: number;
 	/** Max output tokens. Defaults to 32_768. */
 	maxTokens?: number;
@@ -204,7 +204,7 @@ export class MockModel implements Model<MockApi> {
 	}
 
 	/** A streamFn-compatible callable. Forward to `agentLoop` or pi `stream()`. */
-	stream = (_model: Model<Api>, context: Context, options?: SimpleStreamOptions): AssistantMessageEventStream =>
+	stream = (_model: Model<Api>, context: GenerateContext, options?: SimpleStreamOptions): AssistantMessageEventStream =>
 		streamMock(this, context, options);
 
 	/**
@@ -236,7 +236,7 @@ export function createMockModel(options: MockModelOptions = {}): MockModel {
 /** Stream function for `Model<"mock">`. Matches the pi-ai per-provider stream signature. */
 export function streamMock(
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	const stream = new AssistantMessageEventStream();
@@ -285,7 +285,7 @@ async function pullHandler(state: MockModel): Promise<MockHandler | undefined> {
 async function runMock(
 	stream: AssistantMessageEventStream,
 	model: MockModel,
-	context: Context,
+	context: GenerateContext,
 	options: SimpleStreamOptions | undefined,
 ): Promise<void> {
 	const startedAt = Date.now();

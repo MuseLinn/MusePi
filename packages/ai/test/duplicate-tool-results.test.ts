@@ -9,7 +9,7 @@ import { transformMessages } from "@musepi/pi-ai/providers/transform-messages";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	DeveloperMessage,
 	Message,
 	Model,
@@ -616,7 +616,7 @@ describe("Duplicate Tool Results Regression", () => {
 				makeEvalAssistantMessage(duplicateId, 3),
 				makeEvalToolResult(duplicateId, "second", 4),
 			];
-			const context: Context = { messages };
+			const context: GenerateContext = { messages };
 			const wireMessages = convertMessages(providerModel, context, providerModel.compat);
 			const assistantIds = assistantWireMessages(wireMessages).flatMap(
 				message => message.tool_calls?.map(toolCall => toolCall.id) ?? [],

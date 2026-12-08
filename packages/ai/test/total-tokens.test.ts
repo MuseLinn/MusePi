@@ -14,7 +14,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { complete } from "@musepi/pi-ai/stream";
-import type { Api, Context, Model, OptionsForApi, Usage } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, OptionsForApi, Usage } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey, resolveApiKey } from "./oauth";
 
@@ -46,7 +46,7 @@ async function testTotalTokensWithCache<TApi extends Api>(
 	options: OptionsForApi<TApi> = {} as OptionsForApi<TApi>,
 ): Promise<{ first: Usage; second: Usage }> {
 	// First request - no cache
-	const context1: Context = {
+	const context1: GenerateContext = {
 		systemPrompt: [LONG_SYSTEM_PROMPT],
 		messages: [
 			{
@@ -61,7 +61,7 @@ async function testTotalTokensWithCache<TApi extends Api>(
 	expect(response1.stopReason).toBe("stop");
 
 	// Second request - should trigger cache read (same system prompt, add conversation)
-	const context2: Context = {
+	const context2: GenerateContext = {
 		systemPrompt: [LONG_SYSTEM_PROMPT],
 		messages: [
 			...context1.messages,

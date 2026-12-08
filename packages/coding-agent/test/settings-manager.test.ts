@@ -5,7 +5,7 @@ import { Effort } from "@musepi/pi-ai";
 import { clearCustomApis } from "@musepi/pi-ai/api-registry";
 import { createMockModel, registerMockApi } from "@musepi/pi-ai/providers/mock";
 import { __providerInFlightForTesting, streamSimple } from "@musepi/pi-ai/stream";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import {
 	isSensitiveSettingPath,
 	onAppendOnlyModeChanged,
@@ -22,7 +22,7 @@ import * as fileLock from "@musepi/pi-utils/file-lock";
 import { YAML } from "bun";
 import { beginSettingsTest, restoreSettingsTestState, type SettingsTestState } from "./helpers/settings-test-state";
 
-function context(): Context {
+function context(): GenerateContext {
 	return {
 		systemPrompt: [],
 		messages: [{ role: "user", content: "hi", timestamp: 0 }],

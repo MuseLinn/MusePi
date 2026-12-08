@@ -4,7 +4,7 @@ import { streamSimple } from "@musepi/pi-ai/stream";
 import type {
 	AssistantMessage,
 	AssistantMessageEvent,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ModelSpec,
@@ -149,7 +149,7 @@ function fakeBedrockModel(overrides: Partial<Model<"bedrock-converse-stream">> =
 	} as ModelSpec<"bedrock-converse-stream">);
 }
 
-const baseContext: Context = {
+const baseContext: GenerateContext = {
 	systemPrompt: ["you are helpful"],
 	messages: [{ role: "user", content: "hi", timestamp: 0 }],
 };

@@ -10,7 +10,7 @@
  */
 
 import { getKimiCommonHeaders } from "../registry/oauth/kimi";
-import type { Api, Context, Model } from "../types";
+import type { Api, GenerateContext, Model } from "../types";
 import type { AssistantMessageEventStream } from "../utils/event-stream";
 import {
 	type OpenAIAnthropicApiFormat,
@@ -31,7 +31,7 @@ export interface KimiOptions extends OpenAIAnthropicShimOptions {
  */
 export function streamKimi(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	options?: KimiOptions,
 ): AssistantMessageEventStream {
 	return streamOpenAIAnthropicShim(model, context, options, {

@@ -7,7 +7,7 @@ import { setCodexAttestationProvider } from "@musepi/pi-ai/providers/openai-code
 import { getProviderDefinition } from "@musepi/pi-ai/registry";
 import type {
 	Api,
-	Context,
+	GenerateContext,
 	Model,
 	ModelSpec,
 	RemoteCompactionConfig,
@@ -2556,7 +2556,7 @@ export interface ProviderConfigInput {
 	label?: string;
 	apiKey?: string;
 	api?: Api;
-	streamSimple?: (model: Model<Api>, context: Context, options?: SimpleStreamOptions) => AssistantMessageEventStream;
+	streamSimple?: (model: Model<Api>, context: GenerateContext, options?: SimpleStreamOptions) => AssistantMessageEventStream;
 	headers?: Record<string, string>;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: RemoteCompactionConfig<Api>;

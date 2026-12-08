@@ -5,11 +5,11 @@
 //    deferred tools from `context.tools[]` before LLM request
 //  - select_tools tool — model calls this to load deferred tools
 //  - Gate (tool_call interceptor) — catches calls to unloaded tools
-//  - Context announcement — tells model about available deferred tools
+//  - GenerateContext announcement — tells model about available deferred tools
 // ============================================================
 
 import type { AgentToolResult } from "@musepi/pi-agent-core";
-import type { Context, UserMessage } from "@musepi/pi-ai";
+import type { GenerateContext, UserMessage } from "@musepi/pi-ai";
 import {
 	planLoad,
 	renderLoadableToolsAnnouncement,
@@ -85,7 +85,7 @@ export function createToolSelectExtension(options?: {
 		}
 
 		// ── shapeTools filter logic ───────────────────────────
-		function applyShapeTools(context: Context, _model: unknown): Context {
+		function applyShapeTools(context: GenerateContext, _model: unknown): GenerateContext {
 			if (!context.tools || context.tools.length === 0) return context;
 
 			ensureDeferrableDiscovered(context.tools);
@@ -161,7 +161,7 @@ export function createToolSelectExtension(options?: {
 
 		api.registerTool(SELECT_TOOLS_TOOL);
 
-		// ── Context announcement injection ────────────────────
+		// ── GenerateContext announcement injection ────────────────────
 		api.on("context", (event: ContextEvent, _ctx: ExtensionContext) => {
 			if (deferrableNames.length === 0) return;
 

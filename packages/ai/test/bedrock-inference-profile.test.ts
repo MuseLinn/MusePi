@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { removeWithRetries } from "../../utils/src/temp";
@@ -28,7 +28,7 @@ const profileModel: Model<"bedrock-converse-stream"> = buildModel({
 	},
 });
 
-function userContext(): Context {
+function userContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "Say hello", timestamp: 0 }],
 	};
@@ -58,7 +58,7 @@ describe("Bedrock inference profile ARNs", () => {
 	});
 
 	test("replays captured thinking signatures for ARN profiles", async () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Plan the change", timestamp: 0 },
 				{

@@ -17,7 +17,7 @@
 import {
 	type Api,
 	type AssistantMessage,
-	type Context,
+	type GenerateContext,
 	type Model,
 	resolveCacheRetention,
 	type SimpleStreamOptions,
@@ -148,7 +148,7 @@ export interface CacheWarmingStatus {
 /** The request whose prompt cache entry should be kept warm, exactly as it was sent. */
 export interface CacheWarmRequest {
 	model: Model<Api>;
-	context: Context;
+	context: GenerateContext;
 	options: SimpleStreamOptions;
 }
 
@@ -173,7 +173,7 @@ export interface CacheWarmerDeps {
 	 */
 	stream: (
 		model: Model<Api>,
-		context: Context,
+		context: GenerateContext,
 		options: SimpleStreamOptions | undefined,
 	) => { result(): Promise<AssistantMessage> } | Promise<{ result(): Promise<AssistantMessage> }>;
 	/** Prompt size (input + cacheRead + cacheWrite) of the most recent real provider response. */

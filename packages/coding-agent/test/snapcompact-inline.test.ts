@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import type { Context, ImageContent, Message, TextContent, ToolResultMessage } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Message, TextContent, ToolResultMessage } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import {
 	estimateInlineSavings,
@@ -71,7 +71,7 @@ function makeModel(
 	});
 }
 
-function makeContext(): Context {
+function makeContext(): GenerateContext {
 	return {
 		systemPrompt: ["You are a coding agent.", "Follow the rules."],
 		messages: [
@@ -83,7 +83,7 @@ function makeContext(): Context {
 	};
 }
 
-function imageCount(context: Context): number {
+function imageCount(context: GenerateContext): number {
 	let count = 0;
 	for (const message of context.messages) {
 		if (typeof message.content === "string") continue;
@@ -219,7 +219,7 @@ describe("SnapcompactInlineTransformer", () => {
 				{ type: "image", data: "aGk=", mimeType: "image/png" },
 			],
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [userMessage("hi"), withImage, toolResult("call_tail", LARGE)],
 		};
 		const result = await transformer.transform(context, makeModel());
@@ -230,7 +230,7 @@ describe("SnapcompactInlineTransformer", () => {
 			withTestShape({ renderSystemPrompt: "none", renderToolResults: true }),
 		);
 		const errorResult: ToolResultMessage = { ...toolResult("call_error", LARGE), isError: true };
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [userMessage("hi"), errorResult, toolResult("call_tail", LARGE)],
 		};
 		const result = await transformer.transform(context, makeModel());
@@ -245,7 +245,7 @@ describe("SnapcompactInlineTransformer", () => {
 			withTestShape({ renderSystemPrompt: "all", renderToolResults: false }),
 		);
 		const longPrompt = denseText(3000);
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [longPrompt],
 			messages: [userMessage("do the thing"), toolResult("call_1", SMALL)],
 		};
@@ -271,7 +271,7 @@ describe("SnapcompactInlineTransformer", () => {
 			}),
 		);
 		const longContext = denseText(3000);
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [
 				`Core instructions.\n\n<repo-rules>\nYou MUST follow the context files below for all tasks:\n<file path="AGENTS.md">\n${longContext}\n</file>\n</repo-rules>\n\nToday is 2026-06-12.`,
 				"Final system block.",
@@ -296,10 +296,10 @@ describe("SnapcompactInlineTransformer", () => {
 		const transformer = new SnapcompactInlineTransformer(
 			withTestShape({ renderSystemPrompt: "all", renderToolResults: false }),
 		);
-		const small: Context = { systemPrompt: ["Be terse."], messages: [userMessage("hi")] };
+		const small: GenerateContext = { systemPrompt: ["Be terse."], messages: [userMessage("hi")] };
 		expect(await transformer.transform(small, makeModel())).toBe(small);
 
-		const noUser: Context = { systemPrompt: [denseText(3000)], messages: [toolResult("call_1", SMALL)] };
+		const noUser: GenerateContext = { systemPrompt: [denseText(3000)], messages: [toolResult("call_1", SMALL)] };
 		expect(await transformer.transform(noUser, makeModel())).toBe(noUser);
 	});
 
@@ -308,7 +308,7 @@ describe("SnapcompactInlineTransformer", () => {
 		// ~1.7k soft tokens: the google shape estimates 1 frame ≈ 1120 tokens, so the
 		// savings gate alone would rasterize this — the floor must keep it text.
 		const midsize = denseText(900);
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [userMessage("go"), toolResult("call_1", midsize), toolResult("call_2", LARGE)],
 		};
 		const result = await transformer.transform(
@@ -322,7 +322,7 @@ describe("SnapcompactInlineTransformer", () => {
 		const transformer = new SnapcompactInlineTransformer(
 			withTestShape({ renderSystemPrompt: "none", renderToolResults: true }),
 		);
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				userMessage("go"),
 				toolResult("call_1", LARGE),

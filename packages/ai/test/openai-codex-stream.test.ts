@@ -12,7 +12,7 @@ import {
 } from "@musepi/pi-ai/providers/openai-codex-responses";
 import type {
 	CodexCompactionRequestContext,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ModelSpec,
@@ -89,7 +89,7 @@ function createCodexTestModel(baseUrl?: string): Model<"openai-codex-responses">
 	});
 }
 
-function createCodexTestContext(): Context {
+function createCodexTestContext(): GenerateContext {
 	return {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
@@ -1822,7 +1822,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -1896,7 +1896,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -1968,7 +1968,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2015,7 +2015,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 400000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2073,7 +2073,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2139,7 +2139,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2369,7 +2369,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2596,7 +2596,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2687,7 +2687,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2750,7 +2750,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2819,7 +2819,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -2946,7 +2946,7 @@ describe("openai-codex streaming", () => {
 			preferWebsockets: false,
 			compat: websocketModel.compatConfig,
 		} as ModelSpec<"openai-codex-responses">);
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -3012,7 +3012,7 @@ describe("openai-codex streaming", () => {
 		});
 		// Turn-state is scoped to the current turn, so the SSE replay must be a
 		// within-turn continuation (trailing tool result) to carry the header.
-		const followUp: Context = {
+		const followUp: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...context.messages,
@@ -3256,7 +3256,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -3329,7 +3329,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant.", "Use concise answers."],
 			messages: [{ role: "user", content: "First question", timestamp: Date.now() }],
 		};
@@ -3340,7 +3340,7 @@ describe("openai-codex streaming", () => {
 			providerSessionState,
 		}).result();
 		expect(firstResponse.stopReason).toBe("stop");
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant.", "Use concise answers."],
 			messages: [
 				...firstContext.messages,
@@ -3742,7 +3742,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First question", timestamp: Date.now() }],
 		};
@@ -3752,7 +3752,7 @@ describe("openai-codex streaming", () => {
 			sessionId: "ws-stale-frame-session",
 			providerSessionState,
 		}).result();
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...firstContext.messages,
@@ -3818,7 +3818,7 @@ describe("openai-codex streaming", () => {
 			maxTokens: 128000,
 		});
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First question", timestamp: Date.now() }],
 		};
@@ -3831,7 +3831,7 @@ describe("openai-codex streaming", () => {
 
 		let hookCalls = 0;
 		let capturedSecondPayload: Record<string, unknown> | undefined;
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...firstContext.messages,
@@ -3861,7 +3861,7 @@ describe("openai-codex streaming", () => {
 				};
 			},
 		}).result();
-		const thirdContext: Context = {
+		const thirdContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...secondContext.messages,
@@ -4056,7 +4056,7 @@ describe("openai-codex streaming", () => {
 		global.WebSocket = PreviousResponseMissingWebSocket as unknown as typeof WebSocket;
 		const model = createCodexTestModel("https://chatgpt.com/backend-api");
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First question", timestamp: Date.now() }],
 		};
@@ -4066,7 +4066,7 @@ describe("openai-codex streaming", () => {
 			sessionId: "ws-expired-previous-response-session",
 			providerSessionState,
 		}).result();
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...firstContext.messages,
@@ -4164,7 +4164,7 @@ describe("openai-codex streaming", () => {
 		global.WebSocket = ProxyStaleAnchorWebSocket as unknown as typeof WebSocket;
 		const model = createCodexTestModel("https://chatgpt.com/backend-api");
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First question", timestamp: Date.now() }],
 		};
@@ -4174,7 +4174,7 @@ describe("openai-codex streaming", () => {
 			sessionId: "ws-proxy-stale-anchor-session",
 			providerSessionState,
 		}).result();
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				...firstContext.messages,
@@ -4257,7 +4257,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -4314,7 +4314,7 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -4955,18 +4955,18 @@ describe("openai-codex streaming", () => {
 			contextWindow: 128000,
 			maxTokens: 128000,
 		});
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				{ role: "user", content: "Say hello", timestamp: Date.now() },
 				{ role: "user", content: "Keep going", timestamp: Date.now() + 1 },
 			],
 		};
-		const thirdContext: Context = {
+		const thirdContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				{ role: "user", content: "Say hello", timestamp: Date.now() },
@@ -5160,11 +5160,11 @@ describe("openai-codex streaming", () => {
 			preferWebsockets: false,
 			compat: websocketModel.compatConfig,
 		} as ModelSpec<"openai-codex-responses">);
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["Prompt A"],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["Prompt B"],
 			messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 		};
@@ -5258,11 +5258,11 @@ describe("openai-codex streaming", () => {
 		expect(prewarmHeaders?.["x-codex-turn-metadata"]).toBeUndefined();
 		expect(prewarmHeaders?.["x-codex-installation-id"]).toBeUndefined();
 
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First", timestamp: Date.now() }],
 		};
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				{ role: "user", content: "First", timestamp: Date.now() },
@@ -5829,11 +5829,11 @@ describe("openai-codex streaming", () => {
 
 		const model = createCodexTestModel("https://chatgpt.com/backend-api");
 		const providerSessionState = new Map<string, ProviderSessionState>();
-		const firstContext: Context = {
+		const firstContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "First", timestamp: Date.now() }],
 		};
-		const secondContext: Context = {
+		const secondContext: GenerateContext = {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [
 				{ role: "user", content: "First", timestamp: Date.now() },

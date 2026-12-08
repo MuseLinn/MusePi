@@ -18,7 +18,7 @@ import {
 	convertResponsesAssistantMessage,
 	processResponsesStream,
 } from "@musepi/pi-ai/providers/openai-shared";
-import type { AssistantMessage, Context, Model, ModelSpec, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model, ModelSpec, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
 import { sanitizeOpenAIResponsesHistoryItemsForReplay } from "@musepi/pi-ai/utils";
 import { buildModel } from "@musepi/pi-catalog/build";
 
@@ -108,7 +108,7 @@ describe("OpenAI GA computer contract", () => {
 			baseUrl: "https://proxy.example.com/v1",
 			compat: direct.compatConfig,
 		} as ModelSpec<"openai-responses">);
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "inspect", timestamp: 1 }],
 			tools: [computerTool],
 		};
@@ -167,7 +167,7 @@ describe("OpenAI GA computer contract", () => {
 		const otherTool: Tool = { name: "read", description: "read", parameters: type({ path: "string" }) };
 		for (const id of ["gpt-5.3-codex-spark", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"]) {
 			const subscription = model("openai-codex-responses", id);
-			const context: Context = {
+			const context: GenerateContext = {
 				messages: [{ role: "user", content: "capture the screen", timestamp: 1 }],
 				tools: [computerTool, otherTool],
 			};
@@ -198,7 +198,7 @@ describe("OpenAI GA computer contract", () => {
 
 	test("preserves an explicit future Codex native opt-in through regular and Lite requests", async () => {
 		const optedIn = model("openai-codex-responses", "gpt-5.6-terra", true);
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "capture", timestamp: 1 }],
 			tools: [computerTool],
 		};
@@ -868,7 +868,7 @@ describe("OpenAI GA computer contract", () => {
 			expect.objectContaining({ type: "function_call_output", call_id: "call_direct_computer" }),
 		);
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [call, result, { role: "user", content: "continue", timestamp: 3 }],
 			tools: [computerTool],
 		};

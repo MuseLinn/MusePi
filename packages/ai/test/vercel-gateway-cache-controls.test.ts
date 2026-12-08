@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, Model, ModelSpec, VercelGatewayRouting } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, VercelGatewayRouting } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { withEnv } from "./helpers";
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Hello", timestamp: 0 }],
 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { AssistantMessage, Context, Tool, ToolResultMessage, Usage } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Tool, ToolResultMessage, Usage } from "@musepi/pi-ai";
 import { streamOllama } from "@musepi/pi-ai/providers/ollama";
 import { NON_VISION_IMAGE_PLACEHOLDER } from "@musepi/pi-ai/providers/vision-guard";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -69,7 +69,7 @@ describe("Ollama chat thinking controls", () => {
 				status: 200,
 			});
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "What is 17*23?", timestamp: 0 }],
 		};
 
@@ -97,7 +97,7 @@ describe("Ollama chat thinking controls", () => {
 				{ status: 200 },
 			);
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "Continue the task.", timestamp: 0 }],
 		};
 
@@ -158,7 +158,7 @@ describe("Ollama chat thinking controls", () => {
 				additionalProperties: false,
 			},
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hola", timestamp: 0 }],
 			tools: [tool],
 		};
@@ -214,7 +214,7 @@ describe("Ollama chat thinking controls", () => {
 			});
 		};
 		const now = Date.now();
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["static system"],
 			messages: [
 				{ role: "user", content: "Do work", timestamp: now - 2 },
@@ -259,7 +259,7 @@ describe("Ollama chat thinking controls", () => {
 			});
 		};
 		const now = Date.now();
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["static system"],
 			messages: [
 				{ role: "user", content: "Do work", timestamp: now - 2 },
@@ -325,7 +325,7 @@ describe("Ollama chat thinking controls", () => {
 			isError: false,
 			timestamp: now + 1,
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "Inspect the page", timestamp: now - 1 }, assistantMessage, toolResult],
 		};
 
@@ -377,7 +377,7 @@ describe("Ollama chat thinking controls", () => {
 			isError: false,
 			timestamp: now + 1,
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "Inspect the page", timestamp: now - 1 }, assistantMessage, toolResult],
 		};
 
@@ -412,7 +412,7 @@ describe("Ollama chat sampling options", () => {
 				status: 200,
 			});
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "title this", timestamp: 0 }],
 		};
 
@@ -439,7 +439,7 @@ describe("Ollama chat sampling options", () => {
 				status: 200,
 			});
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hello", timestamp: 0 }],
 		};
 

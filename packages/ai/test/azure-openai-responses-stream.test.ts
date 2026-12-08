@@ -3,7 +3,7 @@ import {
 	type AzureOpenAIResponsesOptions,
 	streamAzureOpenAIResponses,
 } from "@musepi/pi-ai/providers/azure-openai-responses";
-import type { Context, FetchImpl, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const azureModel: Model<"azure-openai-responses"> = buildModel({
@@ -61,7 +61,7 @@ function createAssistantMessage(text: string, textSignature?: string) {
 }
 
 async function captureAzurePayload(
-	context: Context,
+	context: GenerateContext,
 	model: Model<"azure-openai-responses"> = azureModel,
 	options: Partial<AzureOpenAIResponsesOptions> = {},
 ): Promise<Record<string, unknown>> {

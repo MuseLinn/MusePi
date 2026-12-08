@@ -14,7 +14,7 @@ import {
 	type ThinkingLevel,
 } from "@musepi/pi-agent-core";
 import type {
-	Context,
+	GenerateContext,
 	CredentialDisabledEvent,
 	Effort,
 	Message,
@@ -591,7 +591,7 @@ export interface CreateAgentSessionOptions {
 	skills?: Skill[];
 	/** Rules. Default: discovered from multiple locations */
 	rules?: Rule[];
-	/** Context files (AGENTS.md content). Default: discovered walking up from cwd */
+	/** GenerateContext files (AGENTS.md content). Default: discovered walking up from cwd */
 	contextFiles?: Array<{ path: string; content: string }>;
 	/** Pre-built workspace tree (skips re-scanning; passed by parents to subagents). */
 	workspaceTree?: WorkspaceTree;
@@ -4191,7 +4191,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						blobBroker?.frameSink,
 					)
 				: undefined;
-		const transformProviderContext = async (context: Context, transformModel: Model): Promise<Context> => {
+		const transformProviderContext = async (context: GenerateContext, transformModel: Model): Promise<GenerateContext> => {
 			let transformed = obfuscator ? obfuscateProviderContext(obfuscator, context) : context;
 			if (snapcompactInline) transformed = await snapcompactInline.transform(transformed, transformModel);
 			transformed = clampProviderContextImages(transformed, transformModel);

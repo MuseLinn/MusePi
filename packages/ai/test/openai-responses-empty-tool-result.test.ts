@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildResponsesInput } from "@musepi/pi-ai/providers/openai-shared";
-import type { Context, ImageContent, ModelSpec, TextContent } from "@musepi/pi-ai/types";
+import type { GenerateContext, ImageContent, ModelSpec, TextContent } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model = buildModel({
@@ -25,7 +25,7 @@ const zeroUsage = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function makeContext(content: (TextContent | ImageContent)[]): Context {
+function makeContext(content: (TextContent | ImageContent)[]): GenerateContext {
 	return {
 		messages: [
 			{

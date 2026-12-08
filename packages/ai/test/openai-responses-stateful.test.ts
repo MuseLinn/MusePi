@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -598,7 +598,7 @@ describe("openai-responses stateful chaining", () => {
 			fetch: fetchMock,
 		};
 
-		const messages: Context["messages"] = [{ role: "user", content: "Question 1", timestamp: 1000 }];
+		const messages: GenerateContext["messages"] = [{ role: "user", content: "Question 1", timestamp: 1000 }];
 		for (let turn = 1; turn <= 5; turn++) {
 			const result = await streamOpenAIResponses(model, { systemPrompt, messages }, options).result();
 			expect(result.stopReason).toBe("stop");
@@ -644,7 +644,7 @@ describe("openai-responses stateful chaining", () => {
 			fetch: fetchMock,
 		};
 
-		const messages: Context["messages"] = [];
+		const messages: GenerateContext["messages"] = [];
 		for (let turn = 1; turn <= 3; turn++) {
 			messages.push({ role: "user", content: `Question ${turn}`, timestamp: 1000 + turn });
 			const result = await streamOpenAIResponses(model, { systemPrompt, messages }, options).result();

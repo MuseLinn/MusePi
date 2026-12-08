@@ -12,7 +12,7 @@ import {
 	type ToolCallState,
 } from "@musepi/pi-ai/providers/cursor";
 import { streamCursor as lazyStreamCursor, setCursorProviderModule } from "@musepi/pi-ai/providers/register-builtins";
-import type { AssistantMessage, Context, CursorExecHandlers, Model, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, CursorExecHandlers, Model, ToolResultMessage } from "@musepi/pi-ai/types";
 import { kCursorExecResolved } from "@musepi/pi-ai/utils/block-symbols";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -89,7 +89,7 @@ function cursorAssistant(
 	};
 }
 
-function captureCursorPayload(context: Context, model: Model<"cursor-agent"> = cursorModel): Promise<AgentRunRequest> {
+function captureCursorPayload(context: GenerateContext, model: Model<"cursor-agent"> = cursorModel): Promise<AgentRunRequest> {
 	const { promise, resolve, reject } = Promise.withResolvers<AgentRunRequest>();
 	streamCursor(model, context, {
 		apiKey: "test-token",
@@ -109,7 +109,7 @@ function isAgentRunRequest(payload: unknown): payload is AgentRunRequest {
 	return !!payload && typeof payload === "object" && "$typeName" in payload;
 }
 
-function toolResultContext(): Context {
+function toolResultContext(): GenerateContext {
 	return {
 		messages: [
 			{ role: "user", content: "Use the read tool.", timestamp: 1 },
@@ -556,7 +556,7 @@ describe("Cursor request action encoding", () => {
 
 describe("Cursor history encoding", () => {
 	it("keeps an empty tool result paired with its structured call", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Read the empty window.", timestamp: 1 },
 			cursorAssistant(
 				"cursor-composer-2.5",
@@ -593,7 +593,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("omits undefined optional tool arguments from protobuf replay", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Search for TODOs.", timestamp: 1 },
 			cursorAssistant(
 				"cursor-composer-2.5",
@@ -653,7 +653,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("preserves same-model K3 thinking and paired tool structure in request history", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Inspect package.json", timestamp: 1 },
 			cursorAssistant(
 				"kimi-k3-high",
@@ -747,7 +747,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("rejects switching existing foreign history to K3", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Plan this change.", timestamp: 1 },
 			{
 				...cursorAssistant(
@@ -767,7 +767,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("replays a same-model K3 turn missing thinking instead of bricking the session", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Do a big multi-tool task", timestamp: 1 },
 			cursorAssistant(
 				"kimi-k3-high",
@@ -812,7 +812,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("keeps non-K3 Cursor thinking out of model-facing history", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Inspect package.json", timestamp: 1 },
 			cursorAssistant(
 				"cursor-composer-2.5",
@@ -836,7 +836,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("keeps foreign thinking out of turns when switching to a non-K3 Cursor model", () => {
-		const messages: Context["messages"] = [
+		const messages: GenerateContext["messages"] = [
 			{ role: "user", content: "Plan this change.", timestamp: 1 },
 			{
 				...cursorAssistant(
@@ -968,7 +968,7 @@ describe("Cursor history encoding", () => {
 	});
 
 	it("preserves structured tool errors", () => {
-		const errorContext: Context = {
+		const errorContext: GenerateContext = {
 			messages: [
 				{
 					role: "user",

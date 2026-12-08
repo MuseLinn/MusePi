@@ -4,7 +4,7 @@ import { AnthropicMessages } from "@musepi/pi-ai/providers/anthropic-client";
 import type {
 	AssistantMessage,
 	AssistantMessageEvent,
-	Context,
+	GenerateContext,
 	Message,
 	Model,
 	ProviderSessionState,
@@ -32,7 +32,7 @@ const model: Model<"anthropic-messages"> = buildModel({
 	maxTokens: 8_192,
 });
 
-const priorTurnContext: Context = {
+const priorTurnContext: GenerateContext = {
 	messages: [
 		{ role: "user", content: "Summarize README", timestamp: 0 },
 		{

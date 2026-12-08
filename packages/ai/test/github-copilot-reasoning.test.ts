@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
-const testContext: Context = {
+const testContext: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
 };
 

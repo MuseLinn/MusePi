@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { buildParams, convertTools } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
 import { findStrictToolSchemaViolation } from "@musepi/pi-ai/utils/schema";
 import { buildModel } from "@musepi/pi-catalog/build";
 
@@ -99,8 +99,8 @@ describe("convertTools quarantine (#2652)", () => {
 });
 
 describe("buildParams tool_choice reconciliation (#2652)", () => {
-	function ctx(tools: Tool[]): Context {
-		return { systemPrompt: [], messages: [], tools } as unknown as Context;
+	function ctx(tools: Tool[]): GenerateContext {
+		return { systemPrompt: [], messages: [], tools } as unknown as GenerateContext;
 	}
 
 	test("drops a forced tool_choice when the selected tool was quarantined", () => {

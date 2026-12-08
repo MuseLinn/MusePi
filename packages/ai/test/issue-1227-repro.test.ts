@@ -18,7 +18,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { AssistantMessage, Context, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model, ModelSpec, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -42,7 +42,7 @@ function bedrockModel(): Model<"openai-completions"> {
 }
 
 async function capturePayload(
-	context: Context,
+	context: GenerateContext,
 	opts: Parameters<typeof streamOpenAICompletions>[2],
 ): Promise<Record<string, unknown>> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();

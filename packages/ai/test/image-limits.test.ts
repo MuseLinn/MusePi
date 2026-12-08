@@ -44,7 +44,7 @@
  * - xAI: 25MB per image but strict request size limit (~20MB total).
  * - Groq: ** Most restrictive. 5 images max, 33177600 pixels max (≈5760x5760).
  * - zAI: 50MB request limit (explicit in error message).
- * - OpenRouter: *** Context-window limited (65536 tokens).
+ * - OpenRouter: *** GenerateContext-window limited (65536 tokens).
  *
  * ============================================================================
  * PRACTICAL RECOMMENDATIONS FOR CODING AGENTS:
@@ -73,7 +73,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { complete } from "@musepi/pi-ai/stream";
-import type { Api, Context, ImageContent, Model, OptionsForApi, UserMessage } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, ImageContent, Model, OptionsForApi, UserMessage } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { $which, removeSyncWithRetries } from "@musepi/pi-utils";
 import { e2eApiKey } from "./oauth";
@@ -148,7 +148,7 @@ async function testImageCount<TApi extends Api>(
 	imageBase64: string,
 	options?: OptionsForApi<TApi>,
 ): Promise<{ success: boolean; error?: string }> {
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [createMultiImageMessage(imageCount, imageBase64)],
 	};
 
@@ -171,7 +171,7 @@ async function testSingleImage<TApi extends Api>(
 	imageBase64: string,
 	options?: OptionsForApi<TApi>,
 ): Promise<{ success: boolean; error?: string }> {
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [
 			{
 				role: "user",
@@ -593,7 +593,7 @@ describe("Image Limits E2E Tests", () => {
 
 	// -------------------------------------------------------------------------
 	// OpenRouter (z-ai/glm-4.5v)
-	// Limits: Context-window limited (~45 images at 100x100), ~15MB per image
+	// Limits: GenerateContext-window limited (~45 images at 100x100), ~15MB per image
 	// -------------------------------------------------------------------------
 	describe.skipIf(!e2eApiKey("OPENROUTER_API_KEY"))("OpenRouter (z-ai/glm-4.5v)", () => {
 		const model = getBundledModel("openrouter", "z-ai/glm-4.5v");
@@ -1147,7 +1147,7 @@ describe("Image Limits E2E Tests", () => {
 			async () => {
 				const model = getBundledModel("zai", "glm-4.5v");
 				const image15mb = await getImageAtSize(15);
-				// Context-limited, test progressively
+				// GenerateContext-limited, test progressively
 				const counts = [1, 2, 5, 10, 20];
 
 				let lastSuccess = 0;
@@ -1179,7 +1179,7 @@ describe("Image Limits E2E Tests", () => {
 			async () => {
 				const model = getBundledModel("openrouter", "z-ai/glm-4.5v");
 				const image5mb = await getImageAtSize(5);
-				// Context-limited, test progressively
+				// GenerateContext-limited, test progressively
 				const counts = [1, 2, 5, 10, 20];
 
 				let lastSuccess = 0;

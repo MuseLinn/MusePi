@@ -33,7 +33,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Message,
 	Model,
 	StreamFunction,
@@ -91,7 +91,7 @@ const LARGE_HISTORY_RECOVERY_BYTES = 512 * 1024;
 
 export const streamDevin: StreamFunction<"devin-agent"> = (
 	model: Model<"devin-agent">,
-	context: Context,
+	context: GenerateContext,
 	options?: DevinOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -513,7 +513,7 @@ function decodeDevinUserJwtResponse(payload: Uint8Array) {
  */
 function buildDevinChatRequest(
 	model: Model<"devin-agent">,
-	context: Context,
+	context: GenerateContext,
 	options: DevinOptions | undefined,
 	apiKey: string,
 	userJwt: string,

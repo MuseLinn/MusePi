@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, FetchImpl, Model, ModelSpec, OpenAICompat, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, ModelSpec, OpenAICompat, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 // Each Chat Completions reasoning dialect carries "thinking is on" on a
@@ -38,7 +38,7 @@ const readTool: Tool = {
 	},
 };
 
-function forcedToolContext(): Context {
+function forcedToolContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "Summarize the README", timestamp: Date.now() }],
 		tools: [readTool],

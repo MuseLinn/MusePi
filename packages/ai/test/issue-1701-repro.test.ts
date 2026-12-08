@@ -4,7 +4,7 @@ import { streamAzureOpenAIResponses } from "@musepi/pi-ai/providers/azure-openai
 import { streamOpenAICodexResponses } from "@musepi/pi-ai/providers/openai-codex-responses";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, Model, Tool, ToolChoice } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, Tool, ToolChoice } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as piUtils from "@musepi/pi-utils";
 
@@ -88,12 +88,12 @@ const todoTool: Tool = {
 	parameters: type({ ops: type.array(type({ op: type("string") })) }),
 };
 
-const absentTodoContext: Context = {
+const absentTodoContext: GenerateContext = {
 	messages: [{ role: "user", content: "do the thing", timestamp: Date.now() }],
 	tools: [forkAgentTool, searchTool],
 };
 
-const presentTodoContext: Context = {
+const presentTodoContext: GenerateContext = {
 	messages: [{ role: "user", content: "list everything", timestamp: Date.now() }],
 	tools: [forkAgentTool, todoTool],
 };
@@ -114,7 +114,7 @@ function createCodexToken(accountId: string): string {
 	return `${header}.${payload}.signature`;
 }
 
-function captureCompletionsPayload(context: Context): Promise<Record<string, unknown>> {
+function captureCompletionsPayload(context: GenerateContext): Promise<Record<string, unknown>> {
 	const { promise, resolve } = Promise.withResolvers<Record<string, unknown>>();
 	streamOpenAICompletions(completionsModel, context, {
 		apiKey: "test-key",
@@ -125,7 +125,7 @@ function captureCompletionsPayload(context: Context): Promise<Record<string, unk
 	return promise;
 }
 
-function captureResponsesPayload(context: Context): Promise<Record<string, unknown>> {
+function captureResponsesPayload(context: GenerateContext): Promise<Record<string, unknown>> {
 	const { promise, resolve } = Promise.withResolvers<Record<string, unknown>>();
 	streamOpenAIResponses(responsesModel, context, {
 		apiKey: "test-key",
@@ -136,7 +136,7 @@ function captureResponsesPayload(context: Context): Promise<Record<string, unkno
 	return promise;
 }
 
-function captureAzurePayload(context: Context): Promise<Record<string, unknown>> {
+function captureAzurePayload(context: GenerateContext): Promise<Record<string, unknown>> {
 	const { promise, resolve } = Promise.withResolvers<Record<string, unknown>>();
 	streamAzureOpenAIResponses(azureModel, context, {
 		apiKey: "test-key",
@@ -149,7 +149,7 @@ function captureAzurePayload(context: Context): Promise<Record<string, unknown>>
 	return promise;
 }
 
-function captureCodexPayload(context: Context): Promise<Record<string, unknown>> {
+function captureCodexPayload(context: GenerateContext): Promise<Record<string, unknown>> {
 	const { promise, resolve } = Promise.withResolvers<Record<string, unknown>>();
 	streamOpenAICodexResponses(codexModel, context, {
 		apiKey: createCodexToken("acct_test"),

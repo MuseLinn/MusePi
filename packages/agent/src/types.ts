@@ -3,7 +3,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	Effort,
 	ImageContent,
 	Message,
@@ -74,7 +74,7 @@ export type AgentPreModelCallResult = AgentPreModelCallStop | undefined;
  * request, or nothing to proceed; the signal aborts with the run.
  */
 export type AgentBeforeModelCall = (
-	context: Context,
+	context: GenerateContext,
 	signal?: AbortSignal,
 ) => AgentPreModelCallResult | void | Promise<AgentPreModelCallResult | void>;
 
@@ -212,7 +212,7 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	 * Optional transform applied to the context before `convertToLlm`.
 	 *
 	 * Use this for operations that work at the AgentMessage level:
-	 * - Context window management (pruning old messages)
+	 * - GenerateContext window management (pruning old messages)
 	 * - Injecting context from external sources
 	 *
 	 * @example
@@ -232,7 +232,7 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	 * normalization, and append-only context handling, but before telemetry capture
 	 * and provider send.
 	 */
-	transformProviderContext?: (context: Context, model: Model) => Context | Promise<Context>;
+	transformProviderContext?: (context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>;
 
 	/**
 	 * Resolves the API key or resolver for the current model before each LLM call.
@@ -630,7 +630,7 @@ export interface AfterToolCallResult {
 	useless?: boolean;
 }
 
-/** Context passed to `beforeToolCall`. */
+/** GenerateContext passed to `beforeToolCall`. */
 export interface BeforeToolCallContext {
 	/** The assistant message that requested the tool call. */
 	assistantMessage: AssistantMessage;
@@ -648,7 +648,7 @@ export interface BeforeToolCallContext {
 	context: AgentContext;
 }
 
-/** Context passed to `afterToolCall`. */
+/** GenerateContext passed to `afterToolCall`. */
 export interface AfterToolCallContext {
 	/** The assistant message that requested the tool call. */
 	assistantMessage: AssistantMessage;
@@ -773,7 +773,7 @@ export type ToolApprovalDecision =
 export type ToolApproval = ToolApprovalDecision | ((args: unknown) => ToolApprovalDecision);
 
 /**
- * Context passed to tool execution.
+ * GenerateContext passed to tool execution.
  * Apps can extend via declaration merging.
  */
 export interface AgentToolContext {
@@ -896,7 +896,7 @@ export interface AgentTool<TParameters extends TSchema = TSchema, TDetails = any
 	) => unknown;
 }
 
-// AgentContext is like Context but uses AgentTool
+// AgentContext is like GenerateContext but uses AgentTool
 export interface AgentContext {
 	systemPrompt: string[];
 	messages: AgentMessage[];

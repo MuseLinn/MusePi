@@ -1,12 +1,12 @@
 import { afterEach, expect, test, vi } from "bun:test";
 import { streamGoogleGeminiCli } from "@musepi/pi-ai/providers/google-gemini-cli";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const ANTIGRAVITY_DAILY_ENDPOINT = "https://daily-cloudcode-pa.googleapis.com";
 const ANTIGRAVITY_SANDBOX_ENDPOINT = "https://daily-cloudcode-pa.sandbox.googleapis.com";
 const FLASH_FIRST_EVENT_TIMEOUT_MS = 60_000;
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 1 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 1 }] };
 const antigravityModel: Model<"google-gemini-cli"> = buildModel({
 	id: "gemini-3-flash",
 	name: "Gemini 3 Flash (Antigravity)",

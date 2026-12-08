@@ -64,7 +64,7 @@ import type {
 	Api,
 	AssistantMessage,
 	AssistantMessageEvent,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	OptionsForApi,
@@ -902,7 +902,7 @@ export function listProvidersWithEnvKey(): string[] {
 
 export function stream<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: OptionsForApi<TApi>,
 ): AssistantMessageEventStream {
 	if (!model.requiresGlyphTokenization) {
@@ -923,7 +923,7 @@ export function stream<TApi extends Api>(
 
 function streamDispatch<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: OptionsForApi<TApi>,
 ): AssistantMessageEventStream {
 	const inputOptions = (options || {}) as StreamOptions;
@@ -1110,7 +1110,7 @@ async function resolveWithThinkingLoopRetries(
 
 export async function complete<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: OptionsForApi<TApi>,
 ): Promise<AssistantMessage> {
 	return resolveWithThinkingLoopRetries(options?.signal, () => stream(model, context, options));
@@ -1168,7 +1168,7 @@ function emitBufferedEvents(stream: AssistantMessageEventStream, events: Assista
 
 export function streamSimple<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	if (!model.requiresGlyphTokenization) {
@@ -1190,7 +1190,7 @@ export function streamSimple<TApi extends Api>(
 
 function streamSimpleRequest<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	const inputOptions = (options || {}) as SimpleStreamOptions;
@@ -1428,7 +1428,7 @@ function streamSimpleRequest<TApi extends Api>(
 
 export async function completeSimple<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): Promise<AssistantMessage> {
 	return resolveWithThinkingLoopRetries(options?.signal, () => streamSimple(model, context, options));

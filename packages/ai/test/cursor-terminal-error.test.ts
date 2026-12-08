@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as http2 from "node:http2";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { streamCursor } from "@musepi/pi-ai/providers/cursor";
-import type { Context, CursorToolResultHandler, Model, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { GenerateContext, CursorToolResultHandler, Model, ToolResultMessage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import {
 	AgentServerMessageSchema,
@@ -267,7 +267,7 @@ function makeModel(baseUrl: string): Model<"cursor-agent"> {
 	});
 }
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "terminal lifecycle", timestamp: 1 }],
 };
 

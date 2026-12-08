@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { complete } from "@musepi/pi-ai/stream";
-import type { Api, Context, Model, OptionsForApi, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, OptionsForApi, ToolResultMessage } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey, resolveApiKey } from "./oauth";
 
@@ -31,7 +31,7 @@ const [anthropicOAuthToken, githubCopilotToken, geminiCliToken, antigravityToken
 
 async function testEmojiInToolResults<TApi extends Api>(llm: Model<TApi>, options: OptionsForApi<TApi> = {}) {
 	// Simulate a tool that returns emoji
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [
 			{
@@ -116,7 +116,7 @@ async function testEmojiInToolResults<TApi extends Api>(llm: Model<TApi>, option
 }
 
 async function testRealWorldLinkedInData<TApi extends Api>(llm: Model<TApi>, options: OptionsForApi<TApi> = {}) {
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [
 			{
@@ -204,7 +204,7 @@ Unanswered Comments: 2
 }
 
 async function testUnpairedHighSurrogate<TApi extends Api>(llm: Model<TApi>, options: OptionsForApi<TApi> = {}) {
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [
 			{

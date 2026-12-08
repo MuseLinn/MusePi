@@ -1,5 +1,5 @@
 /**
- * Context compaction for long sessions.
+ * GenerateContext compaction for long sessions.
  *
  * Pure functions for compaction logic. The session manager handles I/O,
  * and after compaction the session is reloaded.
@@ -10,7 +10,7 @@ import {
 	type ApiKey,
 	type AssistantMessage,
 	type CodexCompactionContext,
-	type Context,
+	type GenerateContext,
 	Effort,
 	type FetchImpl,
 	type Message,
@@ -363,7 +363,7 @@ export function shouldCompact(contextTokens: number, contextWindow: number, sett
 }
 
 /**
- * Context tokens to feed the compaction decision, floored by a local estimate of
+ * GenerateContext tokens to feed the compaction decision, floored by a local estimate of
  * the stored conversation.
  *
  * The provider-reported usage is normally ground truth, but a
@@ -773,7 +773,7 @@ export interface SummaryOptions {
 	 */
 	completeImpl?: <TApi extends Api>(
 		model: Model<TApi>,
-		ctx: Context,
+		ctx: GenerateContext,
 		options: SimpleStreamOptions,
 	) => Promise<AssistantMessage>;
 	/**
@@ -1169,7 +1169,7 @@ export interface HandoffFromContextOptions {
 	/** Optional completion transport override for host-level request wrappers. */
 	completeImpl?: <TApi extends Api>(
 		model: Model<TApi>,
-		ctx: Context,
+		ctx: GenerateContext,
 		options: SimpleStreamOptions,
 	) => Promise<AssistantMessage>;
 	/** See {@link HandoffOptions.telemetry}. */
@@ -1179,7 +1179,7 @@ export interface HandoffFromContextOptions {
 }
 
 /**
- * Run the handoff oneshot against a fully-built provider {@link Context}.
+ * Run the handoff oneshot against a fully-built provider {@link GenerateContext}.
  *
  * The caller assembles `context` exactly like a live agent turn — same system
  * prompt, normalized tools, transformed + obfuscated message history, with the
@@ -1192,7 +1192,7 @@ export interface HandoffFromContextOptions {
  * and provider-error mapping.
  */
 export async function generateHandoffFromContext(
-	context: Context,
+	context: GenerateContext,
 	model: Model,
 	options: HandoffFromContextOptions,
 ): Promise<string> {
@@ -1849,7 +1849,7 @@ export async function compact(
 					customInstructions,
 					options?.extraContext?.join("\n\n"),
 				);
-				const requestContext: Context = {
+				const requestContext: GenerateContext = {
 					...(summaryOptions.remoteInstructions ? { systemPrompt: [summaryOptions.remoteInstructions] } : {}),
 					messages: (summaryOptions.convertToLlm ?? defaultConvertToLlm)(prefix),
 					...(summaryOptions.tools ? { tools: summaryOptions.tools } : {}),
@@ -1937,7 +1937,7 @@ export async function compact(
 			generateTurnPrefixSummary(turnPrefixMessages, model, reserveTokens, apiKey, signal, summaryOptions),
 		]);
 		// Merge into single summary
-		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
+		summary = `${historyResult}\n\n---\n\n**Turn GenerateContext (split turn):**\n\n${turnPrefixResult}`;
 	} else if (messagesToSummarize.length > 0) {
 		// Generate history summary from messages to summarize
 		summary = await generateSummary(

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamSimple } from "@musepi/pi-ai/stream";
 import type { FetchImpl } from "@musepi/pi-ai/types";
-import { type Context, type Model, type ModelSpec, OPENAI_MAX_OUTPUT_TOKENS } from "@musepi/pi-ai/types";
+import { type GenerateContext, type Model, type ModelSpec, OPENAI_MAX_OUTPUT_TOKENS } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -14,7 +14,7 @@ import { getBundledModel } from "@musepi/pi-catalog/models";
 //     value (e.g. Cerebras GLM-4.7 ~40k), silently defeating provider routing.
 //     Explicit caller caps and Kimi chat-completions via OpenRouter are still sent.
 
-const ctx: Context = {
+const ctx: GenerateContext = {
 	systemPrompt: ["hi"],
 	messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
 };

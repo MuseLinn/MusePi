@@ -21,6 +21,7 @@ beforeAll(async () => {
 					id: "alpha",
 					name: "Alpha Meetings",
 					description: "Schedule meetings",
+					details: "Read the calendar before proposing a slot; changes reach other people immediately.",
 					category: "productivity",
 					server: {
 						type: "http",
@@ -72,6 +73,12 @@ describe("connector_catalog tool", () => {
 		expect(text).toContain("auth: oauth");
 		expect(text).not.toContain("should-not-leak");
 		expect(text).not.toContain("headers");
+	});
+
+	it("carries the service's working guidance into detail", async () => {
+		const detail = await tool.execute("call-3b", { action: "detail", id: "alpha" });
+		const text = detail.content[0]?.type === "text" ? detail.content[0].text : "";
+		expect(text).toContain("Read the calendar before proposing a slot");
 	});
 
 	it("rejects missing or unknown ids", async () => {

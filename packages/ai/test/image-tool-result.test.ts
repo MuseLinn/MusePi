@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
-import type { Api, Context, Model, Tool, ToolResultMessage } from "@musepi/pi-ai";
+import type { Api, GenerateContext, Model, Tool, ToolResultMessage } from "@musepi/pi-ai";
 import { complete } from "@musepi/pi-ai";
 import type { OptionsForApi } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -45,7 +45,7 @@ async function handleToolWithImageResult<TApi extends Api>(model: Model<TApi>, o
 		parameters: getImageSchema,
 	};
 
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant that uses tools when asked."],
 		messages: [
 			{
@@ -133,7 +133,7 @@ async function handleToolWithTextAndImageResult<TApi extends Api>(model: Model<T
 		parameters: getImageSchema,
 	};
 
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant that uses tools when asked."],
 		messages: [
 			{

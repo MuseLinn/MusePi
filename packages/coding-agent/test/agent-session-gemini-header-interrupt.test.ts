@@ -4,7 +4,7 @@ import { Agent } from "@musepi/pi-agent-core";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Message,
 	Model,
 	SimpleStreamOptions,
@@ -185,7 +185,7 @@ describe("AgentSession Gemini header-runaway interrupt", () => {
 	}
 
 	it("interrupts the reasoning runaway, injects a tool-call reminder, and continues", async () => {
-		const contexts: Context[] = [];
+		const contexts: GenerateContext[] = [];
 		let call = 0;
 		buildSession((model, context, options) => {
 			contexts.push(context);

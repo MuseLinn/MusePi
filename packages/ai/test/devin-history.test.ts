@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { streamDevin } from "@musepi/pi-ai/providers/devin";
-import type { AssistantMessage, Context, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { GetChatMessageRequestSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/api_server_pb/api_server_pb";
 import { GetUserJwtResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/auth_pb/auth_pb";
@@ -43,7 +43,7 @@ function assistant(overrides: Partial<AssistantMessage>): AssistantMessage {
 	};
 }
 
-async function captureRequest(context: Context) {
+async function captureRequest(context: GenerateContext) {
 	const authPayload = toBinary(GetUserJwtResponseSchema, create(GetUserJwtResponseSchema, { userJwt: "jwt" }));
 	let requestPayload: Uint8Array | undefined;
 	const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -64,7 +64,7 @@ async function captureRequest(context: Context) {
 
 describe("streamDevin history handoff", () => {
 	it("removes foreign provider metadata and empty aborted turns", async () => {
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "start", timestamp: 1 },
 				assistant({

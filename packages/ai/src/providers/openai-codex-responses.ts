@@ -28,7 +28,7 @@ import type {
 	AssistantMessage,
 	CodexCompactionContext,
 	CodexCompactionRequestContext,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Model,
 	ProviderSessionState,
@@ -1523,7 +1523,7 @@ function createCodexRequestContext(
 
 async function buildCodexRequestContext(
 	model: Model<"openai-codex-responses">,
-	context: Context,
+	context: GenerateContext,
 	options: OpenAICodexResponsesOptions | undefined,
 ): Promise<CodexRequestContext> {
 	const promptCacheKey = getOpenAIPromptCacheKey(options);
@@ -1538,7 +1538,7 @@ async function buildCodexRequestContext(
 /** @internal Exported for tests. */
 export async function buildTransformedCodexRequestBody(
 	model: Model<"openai-codex-responses">,
-	context: Context,
+	context: GenerateContext,
 	options: OpenAICodexResponsesOptions | undefined,
 	promptCacheKey = getOpenAIPromptCacheKey(options),
 ): Promise<RequestBody> {
@@ -1885,7 +1885,7 @@ async function openCodexWebSocketTransport(
 	};
 }
 
-function getCodexTurnStartedAtUnixMs(context: Context): number {
+function getCodexTurnStartedAtUnixMs(context: GenerateContext): number {
 	for (let i = context.messages.length - 1; i >= 0; i--) {
 		const message = context.messages[i];
 		if (message?.role === "user" && Number.isFinite(message.timestamp)) {
@@ -1901,7 +1901,7 @@ function getCodexTurnStartedAtUnixMs(context: Context): number {
  * Mirrors codex-rs, which scopes `x-codex-turn-state` to a single turn and
  * clears it when the next one begins.
  */
-function isCodexWithinTurnContinuation(context: Context): boolean {
+function isCodexWithinTurnContinuation(context: GenerateContext): boolean {
 	for (let i = context.messages.length - 1; i >= 0; i--) {
 		const role = context.messages[i]?.role;
 		if (role === "toolResult") continue;
@@ -2917,7 +2917,7 @@ class CodexStreamProcessor {
 
 export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"> = (
 	model: Model<"openai-codex-responses">,
-	context: Context,
+	context: GenerateContext,
 	options?: OpenAICodexResponsesOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -4440,7 +4440,7 @@ export function resolveCodexResponsesUrl(baseUrl: string | undefined): string {
 	return `${normalized}/codex/responses`;
 }
 
-function convertMessages(model: Model<"openai-codex-responses">, context: Context): ResponseInput {
+function convertMessages(model: Model<"openai-codex-responses">, context: GenerateContext): ResponseInput {
 	const messages: ResponseInput = [];
 
 	const normalizeToolCallId = (id: string): string => {

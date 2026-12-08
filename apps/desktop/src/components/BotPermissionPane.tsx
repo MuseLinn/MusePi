@@ -16,8 +16,11 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
+import { availableTiers } from "@musepi/pi-coding-agent/tools/approval-tiers";
 
-/** 与 `tools.approvalMode` 同名的四档；`undefined` 表示跟随全局。 */
+/** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
+ *  here so existing importers keep working, and so this file cannot drift from it.
+ *  `undefined` means the bot pins nothing and the session keeps the global level. */
 export type BotPermission = "always-ask" | "write" | "review" | "yolo";
 
 interface PermissionChoice {
@@ -53,8 +56,37 @@ interface BotPermissionPaneProps {
 	onChange(next: BotPermission | undefined): void;
 }
 
-/** 五档（含"跟随全局"）各自放的到底是什么。 */
-function choices(): PermissionChoice[] {
+/** Per-level copy. The LEVELS come from the shared list; only the wording is here. */
+const LEVEL_COPY: Record<"always-ask" | "write" | "review" | "yolo", { label: string; detail: string; tone: "strict" | "normal" | "loose" }> = {
+	"always-ask": {
+		label: t("agents.botManagePermissionAlwaysAsk"),
+		detail: t("agents.botManagePermissionAlwaysAskDetail"),
+		tone: "strict",
+	},
+	write: {
+		label: t("agents.botManagePermissionWrite"),
+		detail: t("agents.botManagePermissionWriteDetail"),
+		tone: "normal",
+	},
+	review: {
+		label: t("agents.botManagePermissionReview"),
+		detail: t("agents.botManagePermissionReviewDetail"),
+		tone: "normal",
+	},
+	yolo: {
+		label: t("agents.botManagePermissionYolo"),
+		detail: t("agents.botManagePermissionYoloDetail"),
+		tone: "loose",
+	},
+};
+
+/**
+ * The rows: "pin nothing" first, then the offerable levels in the shared order.
+ *
+ * A host without an approval reviewer is not offered `review` at all rather than shown a
+ * disabled row: a level that cannot take effect should not read as one that can.
+ */
+function choices(reviewAvailable: boolean): PermissionChoice[] {
 	return [
 		{
 			value: null,
@@ -62,30 +94,10 @@ function choices(): PermissionChoice[] {
 			detail: t("agents.botManagePermissionInheritDetail"),
 			tone: "normal",
 		},
-		{
-			value: "always-ask",
-			label: t("agents.botManagePermissionAlwaysAsk"),
-			detail: t("agents.botManagePermissionAlwaysAskDetail"),
-			tone: "strict",
-		},
-		{
-			value: "write",
-			label: t("agents.botManagePermissionWrite"),
-			detail: t("agents.botManagePermissionWriteDetail"),
-			tone: "normal",
-		},
-		{
-			value: "review",
-			label: t("agents.botManagePermissionReview"),
-			detail: t("agents.botManagePermissionReviewDetail"),
-			tone: "normal",
-		},
-		{
-			value: "yolo",
-			label: t("agents.botManagePermissionYolo"),
-			detail: t("agents.botManagePermissionYoloDetail"),
-			tone: "loose",
-		},
+		...availableTiers(reviewAvailable).map((tier): PermissionChoice => ({
+			value: tier.value,
+			...LEVEL_COPY[tier.value],
+		})),
 	];
 }
 
@@ -155,7 +167,7 @@ export function BotPermissionPane({
 		};
 	}, [load]);
 
-	const all = useMemo(choices, []);
+	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
 
 	return (

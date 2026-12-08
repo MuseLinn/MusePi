@@ -8,9 +8,9 @@
 // the tool-select extension registers its handler via setShapeToolsHandler().
 // ============================================================
 
-import type { Context, Model } from "@musepi/pi-ai";
+import type { GenerateContext, Model } from "@musepi/pi-ai";
 
-export type ShapeToolsHandler = (context: Context, model: Model) => Context | Promise<Context>;
+export type ShapeToolsHandler = (context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>;
 
 let handler: ShapeToolsHandler | undefined;
 

@@ -5,7 +5,7 @@ import {
 	partitionVisionContent,
 	replaceVideoWithPlaceholder,
 } from "@musepi/pi-ai/providers/vision-guard";
-import type { Context, Model, Usage, VideoContent } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, Usage, VideoContent } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const ZERO_USAGE: Usage = {
@@ -34,8 +34,8 @@ function googleModel(id: string, input: Array<"text" | "image" | "video">): Mode
 
 const VIDEO: VideoContent = { type: "video", mimeType: "video/mp4", url: "https://cdn.example/clip.mp4" };
 
-function context(content: Context["messages"][number]["content"]): Context {
-	return { messages: [{ role: "user", content, timestamp: 1 }], tools: [] } as Context;
+function context(content: GenerateContext["messages"][number]["content"]): GenerateContext {
+	return { messages: [{ role: "user", content, timestamp: 1 }], tools: [] } as GenerateContext;
 }
 
 describe("video content boundary", () => {

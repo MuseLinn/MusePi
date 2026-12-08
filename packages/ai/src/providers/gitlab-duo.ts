@@ -1,7 +1,7 @@
 import { buildModel } from "@musepi/pi-catalog/build";
 import * as AIError from "../error";
 import { ANTHROPIC_THINKING, mapAnthropicToolChoice } from "../stream";
-import type { Api, Context, FetchImpl, Model, ModelSpec, SimpleStreamOptions } from "../types";
+import type { Api, GenerateContext, FetchImpl, Model, ModelSpec, SimpleStreamOptions } from "../types";
 import { AssistantMessageEventStream } from "../utils/event-stream";
 import { createProviderErrorMessage } from "./error-message";
 import type { OpenAICompletionsOptions } from "./openai-completions";
@@ -243,7 +243,7 @@ export function isGitLabDuoModel(model: Model<Api>): boolean {
 
 export function streamGitLabDuo(
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	const stream = new AssistantMessageEventStream();

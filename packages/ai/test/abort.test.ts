@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { complete, stream } from "@musepi/pi-ai/stream";
-import type { Api, Context, Model, OptionsForApi } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, OptionsForApi } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey, resolveApiKey } from "./oauth";
 
@@ -11,7 +11,7 @@ const [geminiCliToken, openaiCodexToken] = await Promise.all([
 ]);
 
 async function testAbortSignal<TApi extends Api>(llm: Model<TApi>, options: OptionsForApi<TApi> = {}) {
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [
 			{
 				role: "user",
@@ -58,7 +58,7 @@ async function testImmediateAbort<TApi extends Api>(llm: Model<TApi>, options: O
 
 	controller.abort();
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [{ role: "user", content: "Hello", timestamp: Date.now() }],
 	};
 

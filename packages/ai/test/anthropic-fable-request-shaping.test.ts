@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 
@@ -47,7 +47,7 @@ function adaptiveModel(id: string): Model<"anthropic-messages"> {
 	} as ModelSpec<"anthropic-messages">);
 }
 
-const CONTEXT: Context = {
+const CONTEXT: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "weather in paris?", timestamp: Date.now() }],
 };

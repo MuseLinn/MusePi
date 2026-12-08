@@ -14,7 +14,7 @@
  *    message delta is a cache miss each turn.
  */
 
-import type { Context, Message, Tool } from "@musepi/pi-ai";
+import type { GenerateContext, Message, Tool } from "@musepi/pi-ai";
 import { normalizeTools } from "./agent-loop";
 import type { AgentContext } from "./types";
 
@@ -151,7 +151,7 @@ export class AppendOnlyLog {
 /**
  * Manages a stable prefix + append-only log for the agent loop.
  *
- * Call `build(context)` each turn to get a `Context` with stable
+ * Call `build(context)` each turn to get a `GenerateContext` with stable
  * `systemPrompt` and `tools` and append-only messages. Call
  * `syncMessages(normalizedMessages)` after `convertToLlm` each
  * turn to keep the log in sync.
@@ -178,7 +178,7 @@ export class AppendOnlyContextManager {
 	 */
 	#messageDigests: number[] = [];
 
-	build(context: AgentContext, options: BuildOptions): Context {
+	build(context: AgentContext, options: BuildOptions): GenerateContext {
 		this.prefix.build(context, options);
 		const { systemPrompt, tools } = this.prefix.toContext();
 		return { systemPrompt, messages: this.log.toMessages(), tools };

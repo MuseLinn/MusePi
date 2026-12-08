@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildAnthropicClientOptions, streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, Model, ModelSpec, TJsonSchema, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model, ModelSpec, TJsonSchema, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const STRUCTURED_OUTPUTS_BETA = "structured-outputs-2025-12-15";
@@ -15,7 +15,7 @@ const bashTool: Tool = {
 	} satisfies TJsonSchema,
 };
 
-const toolContext: Context = {
+const toolContext: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "Hi", timestamp: 0 }],
 	tools: [bashTool],

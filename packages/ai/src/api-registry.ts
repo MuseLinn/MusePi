@@ -9,7 +9,7 @@ import * as AIError from "./error";
 import type {
 	Api,
 	AssistantMessageEventStream,
-	Context,
+	GenerateContext,
 	KnownApi,
 	Model,
 	SimpleStreamOptions,
@@ -43,12 +43,12 @@ const BUILTIN_APIS = new Set<KnownApi>(BUILTIN_API_IDS);
 
 export type CustomStreamFn = (
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: StreamOptions,
 ) => AssistantMessageEventStream;
 export type CustomStreamSimpleFn = (
 	model: Model<Api>,
-	context: Context,
+	context: GenerateContext,
 	options?: SimpleStreamOptions,
 ) => AssistantMessageEventStream;
 

@@ -4,7 +4,7 @@ import { getEnvApiKey } from "../stream";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	ImageContent,
 	Message,
 	Model,
@@ -242,7 +242,7 @@ function convertMessage(
 	};
 }
 
-function convertMessages(model: Model<"ollama-chat">, context: Context): OllamaMessage[] {
+function convertMessages(model: Model<"ollama-chat">, context: GenerateContext): OllamaMessage[] {
 	const systemPrompts = normalizeSystemPrompts(context.systemPrompt);
 	const systemMessages: Message[] = systemPrompts.map(systemPrompt => ({
 		role: "developer",
@@ -324,7 +324,7 @@ function resolveNumPredict(model: Model<"ollama-chat">, requested: number): numb
 	return requested;
 }
 
-function createChatBody(model: Model<"ollama-chat">, context: Context, options: OllamaChatOptions | undefined) {
+function createChatBody(model: Model<"ollama-chat">, context: GenerateContext, options: OllamaChatOptions | undefined) {
 	const think = mapReasoning(model, options?.reasoning, options?.disableReasoning);
 	const toolChoice = mapToolChoice(options?.toolChoice);
 	const selectedTools = selectToolsForToolChoice(context.tools, options?.toolChoice);
@@ -460,7 +460,7 @@ const OLLAMA_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
 
 const streamOllamaOnce = (
 	model: Model<"ollama-chat">,
-	context: Context,
+	context: GenerateContext,
 	options: OllamaChatOptions = {},
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();

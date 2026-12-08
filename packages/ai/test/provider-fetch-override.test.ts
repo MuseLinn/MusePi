@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const openAIResponsesModel = getBundledModel("openai", "gpt-5-mini") as Model<"openai-responses">;
@@ -10,7 +10,7 @@ const openAICompletionsModel = {
 	api: "openai-completions",
 } satisfies Model<"openai-completions">;
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 	};

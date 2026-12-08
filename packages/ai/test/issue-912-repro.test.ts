@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { stream } from "@musepi/pi-ai/stream";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 function makeCopilotResponsesModel(baseUrl: string): Model<"openai-responses"> {
@@ -19,7 +19,7 @@ function makeCopilotResponsesModel(baseUrl: string): Model<"openai-responses"> {
 	});
 }
 
-function makeContext(): Context {
+function makeContext(): GenerateContext {
 	return {
 		systemPrompt: ["You are a helpful assistant."],
 		messages: [{ role: "user", content: "hello", timestamp: Date.now() }],

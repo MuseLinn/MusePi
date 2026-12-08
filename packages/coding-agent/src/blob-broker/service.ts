@@ -9,7 +9,7 @@
  */
 
 import * as path from "node:path";
-import type { Context, ImageContent, Model } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Model } from "@musepi/pi-ai";
 import { getBlobsDir, logger } from "@musepi/pi-utils";
 import * as snapcompact from "@musepi/snapcompact";
 import type { Settings } from "../config/settings";
@@ -231,7 +231,7 @@ export class ImageUrlService {
 	 * represent an image wins; provider-native upload failures continue into
 	 * the following URL destinations without changing the session context.
 	 */
-	async decorateContext(context: Context, model: Model): Promise<Context> {
+	async decorateContext(context: GenerateContext, model: Model): Promise<GenerateContext> {
 		// Video-only turns must reach the provider-file step too: a local clip
 		// needs an upload reference exactly like an inline image does.
 		if (!contextHasMedia(context)) return context;
@@ -258,7 +258,7 @@ export class ImageUrlService {
 		return decorated;
 	}
 
-	async #recordSavings(source: Context, decorated: Context, model: Model): Promise<void> {
+	async #recordSavings(source: GenerateContext, decorated: GenerateContext, model: Model): Promise<void> {
 		if (!this.#savingsJournal || source === decorated) return;
 		const sourceImages: ImageContent[] = [];
 		const decoratedImages: ImageContent[] = [];
@@ -330,11 +330,11 @@ export class ImageUrlService {
 	}
 
 	async #decorateUrls(
-		context: Context,
+		context: GenerateContext,
 		model: Model,
 		configs: readonly BlobBrokerWorkerConfig[],
 		backendKey: string,
-	): Promise<Context> {
+	): Promise<GenerateContext> {
 		if (configs.length === 0 || this.#quarantined.has(model.provider) || !supportsRemoteImageUrls(model)) {
 			return context;
 		}
@@ -445,7 +445,7 @@ export class ImageUrlService {
 	 * Undo URL decoration for an inline retry: strip URLs and materialize
 	 * lazy placeholders (empty `data`) through their session-side producers.
 	 */
-	inlineContext(context: Context): Promise<Context> {
+	inlineContext(context: GenerateContext): Promise<GenerateContext> {
 		return inlineContextImages(context, async block => {
 			if (block.data.length > 0) return block.data;
 			const key = block.url ? this.#lazyKeyByUrl.get(block.url) : undefined;
@@ -455,7 +455,7 @@ export class ImageUrlService {
 		});
 	}
 
-	#imageUrls(context: Context): string[] {
+	#imageUrls(context: GenerateContext): string[] {
 		const urls: string[] = [];
 		for (const message of context.messages) {
 			if (message.role !== "user" && message.role !== "developer" && message.role !== "toolResult") continue;
@@ -495,7 +495,7 @@ export class ImageUrlService {
 	 * URL chain from its beginning. URL rejection resumes strictly after the
 	 * destination that produced the failed publication, then falls back inline.
 	 */
-	async fallbackContext(context: Context, model: Model): Promise<Context> {
+	async fallbackContext(context: GenerateContext, model: Model): Promise<GenerateContext> {
 		const urls = this.#imageUrls(context);
 		if (contextHasProviderFiles(context)) {
 			await this.#providerFiles?.invalidateContext(context, model);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { buildGoogleGenerateContentParams } from "@musepi/pi-ai/providers/google-shared";
 import { mapGoogleToolChoice } from "@musepi/pi-ai/stream";
-import type { Context, Tool, ToolChoice } from "@musepi/pi-ai/types";
+import type { GenerateContext, Tool, ToolChoice } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 describe("mapGoogleToolChoice (F7)", () => {
@@ -45,7 +45,7 @@ describe("buildGoogleGenerateContentParams toolConfig serialization (F7)", () =>
 		parameters: { type: "object", properties: {}, additionalProperties: false } as never,
 	};
 
-	function ctx(): Context {
+	function ctx(): GenerateContext {
 		return {
 			systemPrompt: ["You are a helpful assistant."],
 			messages: [{ role: "user", content: "hi", timestamp: Date.now() }],

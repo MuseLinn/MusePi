@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { stream } from "@musepi/pi-ai/stream";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey } from "./oauth";
 
-function makeContext(): Context {
+function makeContext(): GenerateContext {
 	return {
 		messages: [
 			{

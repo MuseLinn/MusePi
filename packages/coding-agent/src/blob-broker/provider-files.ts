@@ -1,4 +1,4 @@
-import type { Context, ImageContent, Model, VideoContent } from "@musepi/pi-ai";
+import type { GenerateContext, ImageContent, Model, VideoContent } from "@musepi/pi-ai";
 import { logger } from "@musepi/pi-utils";
 import { fileUrlPath } from "../utils/video-loading";
 import { contextHasMedia, decorateContextMediaFiles } from "./context-images";
@@ -28,7 +28,7 @@ const DEFAULT_CLIENT_FACTORIES: readonly ProviderFileClientFactory[] = [
 	createOpenAIFileClient,
 ];
 
-function imageBlocks(context: Context): ImageContent[] {
+function imageBlocks(context: GenerateContext): ImageContent[] {
 	const blocks: ImageContent[] = [];
 	for (const message of context.messages) {
 		if (
@@ -53,7 +53,7 @@ function decodeImage(block: ImageContent): Uint8Array | undefined {
 	}
 }
 
-function videoBlocks(context: Context): VideoContent[] {
+function videoBlocks(context: GenerateContext): VideoContent[] {
 	const blocks: VideoContent[] = [];
 	for (const message of context.messages) {
 		if (
@@ -118,7 +118,7 @@ export class ProviderFileManager {
 		this.#factories = factories;
 	}
 
-	async decorateContext(context: Context, model: Model): Promise<Context> {
+	async decorateContext(context: GenerateContext, model: Model): Promise<GenerateContext> {
 		const acceptsImages = model.input.includes("image");
 		const acceptsVideo = model.input.includes("video");
 		if (!acceptsImages && !acceptsVideo) return context;
@@ -191,7 +191,7 @@ export class ProviderFileManager {
 	}
 
 	/** Remove cached handles carried by a provider-rejected request. */
-	async invalidateContext(context: Context, model: Model): Promise<void> {
+	async invalidateContext(context: GenerateContext, model: Model): Promise<void> {
 		const blocks: (ImageContent | VideoContent)[] = [
 			...imageBlocks(context).filter(block => block.providerFile !== undefined && block.data.length > 0),
 			...videoBlocks(context).filter(block => block.providerFile !== undefined && block.data !== undefined),

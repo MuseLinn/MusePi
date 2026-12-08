@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { streamBedrock } from "@musepi/pi-ai/providers/amazon-bedrock";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { withEnv } from "./helpers";
@@ -16,7 +16,7 @@ interface Payload {
 	additionalModelRequestFields?: Record<string, unknown>;
 }
 
-const context: Context = {
+const context: GenerateContext = {
 	systemPrompt: ["Use concise answers."],
 	messages: [{ role: "user", content: "What is the answer?", timestamp: 0 }],
 };

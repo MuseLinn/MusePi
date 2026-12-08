@@ -7,7 +7,7 @@ import {
 	type AssistantMessageEvent,
 	type ComputerAction,
 	type ComputerSafetyCheck,
-	type Context,
+	type GenerateContext,
 	EventStream,
 	isApiKeyResolver,
 	type Model,
@@ -752,9 +752,9 @@ function createDetailedCapture(config: AgentLoopConfig): {
 }
 
 export function normalizeMessagesForProvider(
-	messages: Context["messages"],
+	messages: GenerateContext["messages"],
 	model: AgentLoopConfig["model"],
-): Context["messages"] {
+): GenerateContext["messages"] {
 	if (model.provider !== "cerebras") {
 		return messages;
 	}
@@ -850,7 +850,7 @@ export interface NormalizeToolsOptions {
 	pruneDescriptions?: boolean;
 }
 
-export function normalizeTools(tools: AgentContext["tools"], options: NormalizeToolsOptions): Context["tools"] {
+export function normalizeTools(tools: AgentContext["tools"], options: NormalizeToolsOptions): GenerateContext["tools"] {
 	const pruneDescriptions = options.pruneDescriptions === true;
 	const injectIntent = options.injectIntent && Bun.env.PI_NO_INTENT !== "1";
 	return tools?.map(t => {
@@ -1600,8 +1600,8 @@ async function emitHarmonyAudit(
 
 interface PreparedProviderCall {
 	model: Model;
-	context: Context;
-	promptToolWireTools: Context["tools"];
+	context: GenerateContext;
+	promptToolWireTools: GenerateContext["tools"];
 	ownedDialect: Dialect | undefined;
 }
 
@@ -1620,7 +1620,7 @@ async function prepareProviderCall(
 	const normalizedMessages = normalizeMessagesForProvider(llmMessages, model);
 	const ownedDialect: Dialect | undefined = config.dialect ?? resolveOwnedDialectFromEnv(Bun.env.PI_DIALECT);
 	const pruneToolDescriptions = !!config.pruneToolDescriptions && !ownedDialect;
-	let llmContext: Context;
+	let llmContext: GenerateContext;
 	if (config.appendOnlyContext) {
 		config.appendOnlyContext.syncMessages(normalizedMessages);
 		llmContext = config.appendOnlyContext.build(context, {
@@ -1641,7 +1641,7 @@ async function prepareProviderCall(
 		llmContext = await config.transformProviderContext(llmContext, model);
 	}
 
-	let promptToolWireTools: Context["tools"];
+	let promptToolWireTools: GenerateContext["tools"];
 	if (ownedDialect && llmContext.tools && llmContext.tools.length > 0) {
 		promptToolWireTools = llmContext.tools;
 		llmContext = {

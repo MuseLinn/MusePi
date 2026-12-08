@@ -3,7 +3,7 @@ import type {
 	AssistantMessage,
 	AssistantMessageEventStream,
 	CacheRetention,
-	Context,
+	GenerateContext,
 	OpenAIResponseInclude,
 	ServiceTier,
 	TokenTaskBudget,
@@ -107,7 +107,7 @@ export interface AuthGatewayParsedRequestOptions {
 
 export interface AuthGatewayParsedRequest {
 	modelId: string;
-	context: Context;
+	context: GenerateContext;
 	stream: boolean;
 	options: AuthGatewayParsedRequestOptions;
 }

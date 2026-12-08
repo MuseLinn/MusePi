@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderDemotedThinking } from "@musepi/pi-ai/dialect";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
-import type { Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const model: Model<"google-generative-ai"> = buildModel({
@@ -18,7 +18,7 @@ const model: Model<"google-generative-ai"> = buildModel({
 });
 
 async function captureGooglePayload(
-	context: Context,
+	context: GenerateContext,
 ): Promise<{ config: { systemInstruction?: unknown }; contents: unknown[] }> {
 	let captured: { config: { systemInstruction?: unknown }; contents: unknown[] } | undefined;
 	const fetchMock: FetchImpl = async () =>

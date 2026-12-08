@@ -6,7 +6,7 @@ import { buildGoogleGenerateContentParams } from "@musepi/pi-ai/providers/google
 import { streamGoogleVertex } from "@musepi/pi-ai/providers/google-vertex";
 import { parseRequest as parsePiNativeRequest } from "@musepi/pi-ai/providers/pi-native-server";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { ApiOptionsMap, AssistantMessageEvent, Context, FetchImpl, Model, Tool } from "@musepi/pi-ai/types";
+import type { ApiOptionsMap, AssistantMessageEvent, GenerateContext, FetchImpl, Model, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const CACHE_NAME = "cachedContents/caller-owned-corpus-abc";
@@ -18,13 +18,13 @@ const tool: Tool = {
 	parameters: { type: "object", properties: {}, additionalProperties: false } as never,
 };
 
-const contextWithSystemAndTools: Context = {
+const contextWithSystemAndTools: GenerateContext = {
 	systemPrompt: ["stable system instruction"],
 	messages: [{ role: "user", content: "use the cache", timestamp: 1 }],
 	tools: [tool],
 };
 
-const cacheOnlyContext: Context = {
+const cacheOnlyContext: GenerateContext = {
 	messages: [{ role: "user", content: "use the cache", timestamp: 1 }],
 };
 

@@ -9,7 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import type { AgentMessage } from "@musepi/pi-agent-core";
-import type { AssistantMessage, Context, Message, TextContent } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Message, TextContent } from "@musepi/pi-ai";
 import {
 	builtinCredentialSecretEntries,
 	getExistingSecretPlaceholderKey,
@@ -160,7 +160,7 @@ describe("SecretObfuscator regex behavior", () => {
 	it("obfuscates conversation messages but leaves the system prompt untouched", () => {
 		const secret = "SUPER_SECRET_TOKEN_12345";
 		const obfuscator = new SecretObfuscator([{ type: "plain", content: secret }]);
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: [`workspace contains ${secret}`],
 			messages: [{ role: "user", content: `use ${secret}`, timestamp: 1 }],
 		};
@@ -180,7 +180,7 @@ describe("SecretObfuscator regex behavior", () => {
 		const parameters = type({
 			note: "string",
 		}).describe(`write ${secret}`);
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [],
 			tools: [
 				{

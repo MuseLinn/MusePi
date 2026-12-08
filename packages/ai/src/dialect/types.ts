@@ -1,5 +1,5 @@
 import type { Dialect as CatalogDialect } from "@musepi/pi-catalog/identity";
-import type { Context, Message, ToolCall } from "../types";
+import type { GenerateContext, Message, ToolCall } from "../types";
 
 export type { Dialect } from "@musepi/pi-catalog/identity";
 
@@ -53,4 +53,4 @@ export interface InbandScannerOptions {
 	parseThinking?: boolean;
 }
 
-export type InbandTool = NonNullable<Context["tools"]>[number];
+export type InbandTool = NonNullable<GenerateContext["tools"]>[number];

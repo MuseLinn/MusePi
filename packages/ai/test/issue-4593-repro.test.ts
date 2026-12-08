@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { setBedrockProviderModule, streamBedrock } from "@musepi/pi-ai/providers/register-builtins";
-import type { AssistantMessage, Context, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { iterateWithIdleTimeout } from "@musepi/pi-ai/utils/idle-iterator";
 import { buildModel } from "@musepi/pi-catalog/build";
@@ -53,7 +53,7 @@ function createAssistantMessage(): AssistantMessage {
 	};
 }
 
-const baseContext: Context = { messages: [] };
+const baseContext: GenerateContext = { messages: [] };
 
 describe("idle watchdog local-work deferral (issue #4593)", () => {
 	it("slides the idle deadline while consumer-side local work is pending", async () => {

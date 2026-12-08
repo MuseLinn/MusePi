@@ -5,7 +5,7 @@ import { convertCodexResponsesMessages } from "@musepi/pi-ai/providers/openai-co
 import { convertMessages as convertOpenAICompletionsMessages } from "@musepi/pi-ai/providers/openai-completions";
 import { appendResponsesToolResultMessages, convertResponsesInputContent } from "@musepi/pi-ai/providers/openai-shared";
 import { NON_VISION_IMAGE_PLACEHOLDER } from "@musepi/pi-ai/providers/vision-guard";
-import type { Api, AssistantMessage, Context, Model, ModelSpec, ToolResultMessage, Usage } from "@musepi/pi-ai/types";
+import type { Api, AssistantMessage, GenerateContext, Model, ModelSpec, ToolResultMessage, Usage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { ResolvedOpenAICompat } from "@musepi/pi-catalog/types";
 
@@ -134,7 +134,7 @@ function countObjectKeys(value: unknown, key: string): number {
 describe("issue #967 vision guard", () => {
 	it("strips non-vision images from OpenAI chat-completions user and tool-result payloads", () => {
 		const model = makeModel("openai-completions", "openrouter");
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -207,7 +207,7 @@ describe("issue #967 vision guard", () => {
 
 	it("strips non-vision images from Codex responses user and tool-result payloads", () => {
 		const model = makeModel("openai-codex-responses", "openai-codex");
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -267,7 +267,7 @@ describe("issue #967 vision guard", () => {
 
 	it("strips non-vision images from Google payloads", () => {
 		const model = makeModel("google-generative-ai", "google");
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -321,7 +321,7 @@ describe("DeepSeek multimodal SKUs keep images", () => {
 		} as ModelSpec<"openai-completions">);
 	}
 
-	function imageContext(): Context {
+	function imageContext(): GenerateContext {
 		return {
 			messages: [
 				{

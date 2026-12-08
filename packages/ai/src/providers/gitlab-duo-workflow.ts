@@ -8,7 +8,7 @@ import * as AIError from "../error";
 import type {
 	Api,
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	Message,
 	Model,
@@ -422,7 +422,7 @@ export interface GitLabAvailableModelsPayload {
 
 export const streamGitLabDuoWorkflow: StreamFunction<"gitlab-duo-agent"> = (
 	model: Model<"gitlab-duo-agent">,
-	context: Context,
+	context: GenerateContext,
 	options: GitLabDuoWorkflowOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -532,7 +532,7 @@ export function buildGitLabDuoWorkflowWebSocketHeaders(options: {
 export function buildGitLabDuoWorkflowStartRequest(
 	workflowId: string,
 	model: Model<"gitlab-duo-agent">,
-	context: Context,
+	context: GenerateContext,
 	tools: Tool[] | undefined = context.tools,
 	availableModels?: GitLabAvailableModelsPayload | null,
 	metadataOptions: GitLabDuoWorkflowStartMetadataOptions = {},
@@ -977,7 +977,7 @@ interface GitLabDuoWorkflowNamespaceSetup {
 
 async function runGitLabDuoWorkflow(
 	model: Model<"gitlab-duo-agent">,
-	context: Context,
+	context: GenerateContext,
 	options: GitLabDuoWorkflowOptions,
 	state: GitLabDuoWorkflowStreamState,
 ): Promise<void> {
@@ -2559,7 +2559,7 @@ const GITLAB_DUO_WORKFLOW_CHATML_HISTORY_NOTE = chatmlHistoryNote.trim();
 // transcript (not a lone bare-text prompt), append the history-note so the model does
 // not mimic the transcript's `<|im_start|>`/`<ran …>` markers as its own tool-call
 // output — markers it kept copying even after they were reframed to past tense.
-function buildGitLabDuoWorkflowSystemPrompt(context: Context): string {
+function buildGitLabDuoWorkflowSystemPrompt(context: GenerateContext): string {
 	const base = normalizeSystemPrompts(context.systemPrompt).join("\n\n");
 	if (!isGitLabDuoWorkflowChatMlGoal(context)) return base;
 	return base ? `${base}\n\n${GITLAB_DUO_WORKFLOW_CHATML_HISTORY_NOTE}` : GITLAB_DUO_WORKFLOW_CHATML_HISTORY_NOTE;
@@ -2568,7 +2568,7 @@ function buildGitLabDuoWorkflowSystemPrompt(context: Context): string {
 // A goal renders as a literal ChatML transcript only when more than one turn survives
 // the replay filter; a lone turn is sent as bare text (see buildGitLabDuoWorkflowGoal),
 // so the history-note would describe markers that are not present.
-function isGitLabDuoWorkflowChatMlGoal(context: Context): boolean {
+function isGitLabDuoWorkflowChatMlGoal(context: GenerateContext): boolean {
 	return buildGitLabDuoWorkflowConversationHistory(context.messages).length > 1;
 }
 
@@ -2580,7 +2580,7 @@ function isGitLabDuoWorkflowChatMlGoal(context: Context): boolean {
 // not tokenize the goal as a chat template), chosen because `<|im_start|>`/`<|im_end|>`
 // effectively never collide with natural message content and are not Claude-reserved
 // conversation sequences the way `Human:`/`Assistant:` are.
-function buildGitLabDuoWorkflowGoal(context: Context): string {
+function buildGitLabDuoWorkflowGoal(context: GenerateContext): string {
 	const conversation = buildGitLabDuoWorkflowConversationHistory(context.messages);
 	// The goal transcript bypasses transformMessages, so apply the outbound
 	// credential redaction here — the same scrub the flow-config system slot

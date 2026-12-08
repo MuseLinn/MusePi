@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { streamDevin } from "@musepi/pi-ai/providers/devin";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { GetUserJwtResponseSchema } from "@musepi/pi-catalog/discovery/devin-gen/exa/auth_pb/auth_pb";
 
@@ -25,7 +25,7 @@ const devinModel: Model<"devin-agent"> = buildModel({
 	maxTokens: 1,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "hi", timestamp: 1 }],
 };
 

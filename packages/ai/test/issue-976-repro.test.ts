@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildRequest } from "@musepi/pi-ai/providers/google-gemini-cli";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 function createModel(): Model<"google-gemini-cli"> {
@@ -28,7 +28,7 @@ describe("issue #976 — legacy string systemPrompt", () => {
 		const context = {
 			systemPrompt: "Stay concise.",
 			messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
-		} as unknown as Context;
+		} as unknown as GenerateContext;
 
 		const request = buildRequest(createModel(), context, "proj-123");
 

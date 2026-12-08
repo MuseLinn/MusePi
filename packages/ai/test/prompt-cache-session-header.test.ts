@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { resolveOpenAIRequestSetup } from "@musepi/pi-ai/providers/openai-shared";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 function model(header: string) {
 	return {

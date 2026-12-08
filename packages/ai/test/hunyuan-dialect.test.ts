@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Context } from "@musepi/pi-ai";
+import type { GenerateContext } from "@musepi/pi-ai";
 import { createInbandScanner, type Dialect, getDialectDefinition, type InbandScanEvent } from "@musepi/pi-ai/dialect";
 
 /**
@@ -21,7 +21,7 @@ const TOOLS = [
 		description: "Read a file",
 		parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
 	},
-] as unknown as NonNullable<Context["tools"]>;
+] as unknown as NonNullable<GenerateContext["tools"]>;
 
 function scan(text: string, chunkSize = 1): InbandScanEvent[] {
 	const scanner = createInbandScanner("hunyuan", { tools: TOOLS, parseThinking: true });

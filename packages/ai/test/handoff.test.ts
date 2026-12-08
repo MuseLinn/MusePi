@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { complete } from "@musepi/pi-ai/stream";
-import type { Api, AssistantMessage, Context, Message, Model, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { Api, AssistantMessage, GenerateContext, Message, Model, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { e2eApiKey } from "./oauth";
 
@@ -303,7 +303,7 @@ async function testProviderHandoff<TApi extends Api>(
 		timestamp: Date.now(),
 	});
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages,
 		tools: [weatherTool],
 	};

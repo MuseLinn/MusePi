@@ -1,6 +1,6 @@
 import * as net from "node:net";
 import { streamCursor } from "@musepi/pi-ai/providers/cursor";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
 const server = net.createServer(socket => socket.resetAndDestroy());
@@ -24,7 +24,7 @@ const model: Model<"cursor-agent"> = buildModel({
 	contextWindow: 1,
 	maxTokens: 1,
 });
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "trigger TLS reset", timestamp: Date.now() }],
 };
 

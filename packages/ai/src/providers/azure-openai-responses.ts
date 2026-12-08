@@ -3,7 +3,7 @@ import * as AIError from "../error";
 import { getEnvApiKey } from "../stream";
 import type {
 	AssistantMessage,
-	Context,
+	GenerateContext,
 	Model,
 	RawSseEvent,
 	ServiceTier,
@@ -81,7 +81,7 @@ type AzureOpenAIResponsesSamplingParams = ResponseCreateParamsStreaming & {
  */
 export const streamAzureOpenAIResponses: StreamFunction<"azure-openai-responses"> = (
 	model: Model<"azure-openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	options?: AzureOpenAIResponsesOptions,
 ): AssistantMessageEventStream => {
 	if (options?.promptCache?.mode === "explicit" && resolveCacheRetention(options.cacheRetention) !== "none") {
@@ -354,7 +354,7 @@ function buildAzureResponsesRequest(
 
 function buildParams(
 	model: Model<"azure-openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	options: AzureOpenAIResponsesOptions | undefined,
 	deploymentName: string,
 ) {

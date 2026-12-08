@@ -18,7 +18,7 @@
  * Anthropic-messages providers.
  */
 import { scheduler } from "node:timers/promises";
-import type { AssistantMessage, AssistantMessageEvent, Context } from "../types";
+import type { AssistantMessage, AssistantMessageEvent, GenerateContext } from "../types";
 import { AssistantMessageEventStream } from "./event-stream";
 
 export const MAX_EMPTY_COMPLETION_RETRIES = 2;
@@ -73,9 +73,9 @@ interface EmptyCompletionRetryOptions {
  */
 export function withEmptyCompletionRetry<M, O extends EmptyCompletionRetryOptions>(
 	model: M,
-	context: Context,
+	context: GenerateContext,
 	options: O | undefined,
-	attempt: (model: M, context: Context, options?: O) => AssistantMessageEventStream,
+	attempt: (model: M, context: GenerateContext, options?: O) => AssistantMessageEventStream,
 ): AssistantMessageEventStream {
 	const outer = new AssistantMessageEventStream();
 	const signal = options?.signal;

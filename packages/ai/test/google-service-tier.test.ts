@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { streamGoogle } from "@musepi/pi-ai/providers/google";
 import { streamGoogleVertex } from "@musepi/pi-ai/providers/google-vertex";
-import type { AssistantMessageEvent, Context, FetchImpl, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, GenerateContext, FetchImpl, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 1 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 1 }] };
 
 function sseStop(): Response {
 	const chunk = {

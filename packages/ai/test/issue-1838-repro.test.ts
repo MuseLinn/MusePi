@@ -34,7 +34,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { AssistantMessage, Context, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, FetchImpl, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -82,7 +82,7 @@ function openRouterKimiModel(id: string): Model<"openai-completions"> {
 	} as ModelSpec<"openai-completions">);
 }
 
-function basicContext(): Context {
+function basicContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "Build a flight sim dashboard", timestamp: Date.now() }],
 	};
@@ -91,7 +91,7 @@ function basicContext(): Context {
 async function capturePayload(
 	model: Model<"openai-completions">,
 	opts: Parameters<typeof streamOpenAICompletions>[2],
-	context: Context = basicContext(),
+	context: GenerateContext = basicContext(),
 ): Promise<unknown> {
 	const { promise, resolve } = Promise.withResolvers<unknown>();
 	streamOpenAICompletions(model, context, {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Effort, type FetchImpl } from "@musepi/pi-ai";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { ModelSpec, ThinkingConfig } from "@musepi/pi-catalog/types";
 
@@ -11,7 +11,7 @@ interface CapturedBody {
 	reasoning_effort?: string;
 }
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
 };
 

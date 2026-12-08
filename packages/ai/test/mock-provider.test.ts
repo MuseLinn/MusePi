@@ -9,13 +9,13 @@ import {
 	registerMockApi,
 	streamMock,
 } from "@musepi/pi-ai/providers/mock";
-import type { AssistantMessage, AssistantMessageEvent, Context, ToolCall } from "@musepi/pi-ai/types";
+import type { AssistantMessage, AssistantMessageEvent, GenerateContext, ToolCall } from "@musepi/pi-ai/types";
 
 afterEach(() => {
 	clearCustomApis();
 });
 
-function emptyContext(): Context {
+function emptyContext(): GenerateContext {
 	return {
 		systemPrompt: [],
 		messages: [{ role: "user", content: "hi", timestamp: 0 }],
@@ -311,7 +311,7 @@ describe("mock provider — async-iterable response sources", () => {
 		const r1 = await handle.stream(handle.model, emptyContext()).result();
 		expect(r1.content).toEqual([{ type: "text", text: "turn 0" }]);
 
-		const ctx: Context = {
+		const ctx: GenerateContext = {
 			systemPrompt: [],
 			messages: [
 				{ role: "user", content: "a", timestamp: 0 },

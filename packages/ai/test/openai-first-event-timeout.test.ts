@@ -3,7 +3,7 @@ import { streamAzureOpenAIResponses } from "@musepi/pi-ai/providers/azure-openai
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
 import { streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, FetchImpl, Model, TextContent } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl, Model, TextContent } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { waitForDelayOrAbort } from "./helpers";
@@ -38,7 +38,7 @@ const ollamaChatModel: Model<"ollama-chat"> = buildModel({
 	maxTokens: 8192,
 });
 
-function baseContext(): Context {
+function baseContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
 	};

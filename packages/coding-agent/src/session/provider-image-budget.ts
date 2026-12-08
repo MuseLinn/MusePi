@@ -1,5 +1,5 @@
 import type {
-	Context,
+	GenerateContext,
 	DeveloperMessage,
 	ImageContent,
 	Model,
@@ -15,7 +15,7 @@ const TOOL_RESULT_IMAGE_OMISSION: TextContent = {
 	text: "[image omitted: provider image limit]",
 };
 
-function countImages(context: Context): number {
+function countImages(context: GenerateContext): number {
 	let count = 0;
 	for (const message of context.messages) {
 		if (!Array.isArray(message.content)) continue;
@@ -63,7 +63,7 @@ function clampToolResultMessage(message: ToolResultMessage, state: { remainingDr
 }
 
 /** Drops oldest transient image blocks so outgoing vision requests fit the active provider's image cap. */
-export function clampProviderContextImages(context: Context, model: Model): Context {
+export function clampProviderContextImages(context: GenerateContext, model: Model): GenerateContext {
 	if (!model.input.includes("image")) return context;
 	const limit = providerImageBudget(model.provider);
 	const totalImages = countImages(context);

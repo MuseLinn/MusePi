@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { buildAnthropicClientOptions, streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
-import type { Context, TJsonSchema, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, TJsonSchema, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import type { Model, ModelSpec } from "@musepi/pi-catalog/types";
 
@@ -48,7 +48,7 @@ const COPILOT_MODEL_SPEC: ModelSpec<"anthropic-messages"> = {
 	maxTokens: 8_192,
 };
 
-const CONTEXT: Context = {
+const CONTEXT: GenerateContext = {
 	systemPrompt: ["Stay concise."],
 	messages: [{ role: "user", content: "Hi", timestamp: Date.now() }],
 	tools: TOOLS,

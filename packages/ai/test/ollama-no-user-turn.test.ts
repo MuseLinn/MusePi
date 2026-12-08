@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Context } from "@musepi/pi-ai";
+import type { GenerateContext } from "@musepi/pi-ai";
 import { streamOllama } from "@musepi/pi-ai/providers/ollama";
 import { buildModel } from "@musepi/pi-catalog/build";
 
@@ -47,7 +47,7 @@ describe("Ollama no-user-turn handling", () => {
 				},
 			);
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			systemPrompt: ["static system"],
 			messages: [
 				{
@@ -72,7 +72,7 @@ describe("Ollama no-user-turn handling", () => {
 	it('surfaces done_reason:"load" as an error instead of a clean empty stop', async () => {
 		const fetchMock = async (): Promise<Response> =>
 			new Response('{"message":{"content":""},"done":true,"done_reason":"load"}\n', { status: 200 });
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hi", timestamp: 0 }],
 		};
 

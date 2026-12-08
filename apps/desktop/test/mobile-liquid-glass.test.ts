@@ -7,9 +7,16 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
 const ROOT = path.resolve(import.meta.dir, "../../..");
 const ENTRY = path.join(ROOT, "packages/client-core/src/mobile.tsx");
 const entry = fs.readFileSync(ENTRY, "utf8");
-const cascade = [...entry.matchAll(/^import "(\.\/styles\/[^"]+\.css)";$/gm)]
-	.map(match => match[1]!)
-	.map(specifier => path.resolve(path.dirname(ENTRY), specifier))
+/** The sheets of the built mobile bundle, in the order that bundle actually
+ *  carries them. `mobile.tsx` imports `App` before its own styles, so
+ *  `shell.css` (imported by `app.tsx`) lands FIRST and `liquid-glass.css`
+ *  comes later — verified in the emitted stylesheet. Reading only the entry's
+ *  own imports would invert that order and hide the very conflict this file
+ *  guards: two equal-specificity `position` rules where the later one wins. */
+const entrySheets = [...entry.matchAll(/^import "(\.\/styles\/[^"]+\.css)";$/gm)].map(match =>
+	path.resolve(path.dirname(ENTRY), match[1]!),
+);
+const cascade = [path.join(ROOT, "packages/client-core/src/components/shell/shell.css"), ...entrySheets]
 	.map(file => fs.readFileSync(file, "utf8"))
 	.join("\n");
 
@@ -66,5 +73,34 @@ describe("the mobile entry loads the shared liquid-glass material", () => {
 		const fallback = await read();
 		expect(fallback.frost).toBe("none");
 		expect(fallback.background).not.toBe("rgba(0, 0, 0, 0)");
+	});
+
+	// The pane has to be a containing block for its absolute warp, but the
+	// material must never outrank the host's layout. This is not hypothetical:
+	// the Android tab bar is `position: fixed`, and the pane's own
+	// `position: relative` won on equal specificity because the mobile entry
+	// loads this sheet after `shell.css`. The result was a floating pill that
+	// fell into normal flow, hung 26px past the bottom edge, and cut off its
+	// own labels — measured on an API 36 emulator, 412x915 CSS px.
+	//
+	// The host sheet goes FIRST in this document, matching the real bundle
+	// order (shell.css at byte 1 751 129, liquid-glass.css at 1 809 152). A
+	// host rule written after the material would win on source order alone and
+	// the check would pass without the fix.
+	test("never outranks the host's own positioning", async () => {
+		await page.setContent(`
+			<style>.host-fixed { position: fixed; top: 10px; }</style>
+			<style>${cascade}</style>
+			<div id="free" class="gui-liquid-glass" style="width:80px;height:40px"></div>
+			<div id="hosted" class="gui-liquid-glass host-fixed" style="width:80px;height:40px"></div>
+		`);
+		const positions = await page.evaluate(() => ({
+			// No host rule: the material still supplies the containing block.
+			free: getComputedStyle(document.getElementById("free")!).position,
+			// Host wins even though this sheet loads later.
+			hosted: getComputedStyle(document.getElementById("hosted")!).position,
+		}));
+		expect(positions.free).toBe("relative");
+		expect(positions.hosted).toBe("fixed");
 	});
 });

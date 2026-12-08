@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Agent } from "@musepi/pi-agent-core";
-import type { Context } from "@musepi/pi-ai";
+import type { GenerateContext } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
@@ -56,7 +56,7 @@ describe("print mode + plan.defaultOnStartup (#8272)", () => {
 
 		const model = createMockModel({
 			id: "mock-plan",
-			handler: (_context: Context) => {
+			handler: (_context: GenerateContext) => {
 				// Reflect the real model's plan-mode behavior: driven by the plan
 				// prompt, it keeps trying to finalize a plan. Headless there is no
 				// artifact and no surface to fix one, so this never succeeds.

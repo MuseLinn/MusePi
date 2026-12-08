@@ -18,7 +18,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { buildOpenAICompat } from "@musepi/pi-catalog/compat/openai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import type { FetchImpl, Model, ModelSpec } from "@musepi/pi-catalog/types";
@@ -79,7 +79,7 @@ describe("issue #2299 — NVIDIA NIM qwen thinking format", () => {
 			return sseDoneResponse();
 		};
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 		};
 		const stream = streamOpenAICompletions(model as Model<"openai-completions">, context, {

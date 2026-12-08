@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildParams } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -45,7 +45,7 @@ describe("effort-dial-less reasoner encoding (regression)", () => {
 	});
 });
 
-const singleUserContext: Context = {
+const singleUserContext: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: 0 }],
 };
 

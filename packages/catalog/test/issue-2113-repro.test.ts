@@ -18,7 +18,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { type OpenAICompletionsOptions, streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { AssistantMessage, Context } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -40,7 +40,7 @@ function moonshotKimiModel(id: string, reasoning: boolean): Model<"openai-comple
 	} as ModelSpec<"openai-completions">);
 }
 
-function basicContext(): Context {
+function basicContext(): GenerateContext {
 	return {
 		messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 	};

@@ -26,7 +26,7 @@ import type {
 	Api,
 	AssistantMessage,
 	CacheRetention,
-	Context,
+	GenerateContext,
 	FetchImpl,
 	ImageContent,
 	Message,
@@ -957,7 +957,7 @@ async function resizeAnthropicManyImageMessage(
 	return message;
 }
 
-async function prepareAnthropicManyImageContext(context: Context, supportsImages: boolean): Promise<Context> {
+async function prepareAnthropicManyImageContext(context: GenerateContext, supportsImages: boolean): Promise<GenerateContext> {
 	if (!supportsImages) return context;
 	const imageCount = countAnthropicImageBlocks(context.messages);
 	if (imageCount <= ANTHROPIC_MANY_IMAGE_THRESHOLD) return context;
@@ -1784,7 +1784,7 @@ export function maybeAddReplayUnsignedThinkingHint(model: Model<"anthropic-messa
 
 const streamAnthropicOnce = (
 	model: Model<"anthropic-messages">,
-	context: Context,
+	context: GenerateContext,
 	options?: AnthropicOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -3316,7 +3316,7 @@ type AnthropicParamBuildOptions = {
 
 function buildParams(
 	model: Model<"anthropic-messages">,
-	context: Context,
+	context: GenerateContext,
 	isOAuthToken: boolean,
 	options: AnthropicOptions | undefined,
 	buildOptions: AnthropicParamBuildOptions,

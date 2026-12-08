@@ -7,7 +7,7 @@ import { type } from "@musepi/musepi-type";
 import { Effort } from "@musepi/pi-ai";
 import { __resetVertexTokenCache } from "@musepi/pi-ai/providers/google-auth";
 import { complete, getEnvApiKey, stream } from "@musepi/pi-ai/stream";
-import type { Api, Context, ImageContent, Model, OptionsForApi, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, ImageContent, Model, OptionsForApi, Tool, ToolResultMessage } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { $which } from "@musepi/pi-utils";
@@ -50,7 +50,7 @@ const calculatorTool: Tool<typeof calculatorSchema> = {
 };
 
 async function basicTextGeneration<TApi extends Api>(model: Model<TApi>, options?: OptionsForApi<TApi>) {
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant. Be concise."],
 		messages: [{ role: "user", content: "Reply with exactly: 'Hello test successful'", timestamp: Date.now() }],
 	};
@@ -77,7 +77,7 @@ async function basicTextGeneration<TApi extends Api>(model: Model<TApi>, options
 }
 
 async function handleToolCall<TApi extends Api>(model: Model<TApi>, options?: OptionsForApi<TApi>) {
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant that uses tools when asked."],
 		messages: [
 			{
@@ -159,7 +159,7 @@ async function handleStreaming<TApi extends Api>(model: Model<TApi>, options?: O
 	let textChunks = "";
 	let textCompleted = false;
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [{ role: "user", content: "Count from 1 to 3", timestamp: Date.now() }],
 	};
 
@@ -188,7 +188,7 @@ async function handleThinking<TApi extends Api>(model: Model<TApi>, options?: Op
 	let thinkingChunks = "";
 	let thinkingCompleted = false;
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [
 			{
 				role: "user",
@@ -239,7 +239,7 @@ async function handleImage<TApi extends Api>(model: Model<TApi>, options?: Optio
 		mimeType: "image/png",
 	};
 
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [
 			{
 				role: "user",
@@ -267,7 +267,7 @@ async function handleImage<TApi extends Api>(model: Model<TApi>, options?: Optio
 }
 
 async function multiTurn<TApi extends Api>(model: Model<TApi>, options?: OptionsForApi<TApi>) {
-	const context: Context = {
+	const context: GenerateContext = {
 		systemPrompt: ["You are a helpful assistant that can use tools to answer questions."],
 		messages: [
 			{

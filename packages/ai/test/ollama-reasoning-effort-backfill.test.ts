@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { clampThinkingLevelForModel, getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 
-const testContext: Context = {
+const testContext: GenerateContext = {
 	messages: [{ role: "user", content: "hi", timestamp: 0 }],
 };
 

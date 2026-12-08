@@ -5,7 +5,7 @@
  * a summary of the branch being left so context isn't lost.
  */
 
-import type { Api, ApiKey, AssistantMessage, Context, Model, SimpleStreamOptions } from "@musepi/pi-ai";
+import type { Api, ApiKey, AssistantMessage, GenerateContext, Model, SimpleStreamOptions } from "@musepi/pi-ai";
 import { preferredDialect } from "@musepi/pi-catalog/identity";
 import { prompt } from "@musepi/pi-utils";
 import { type AgentTelemetry, instrumentedCompleteSimple } from "../telemetry";
@@ -97,7 +97,7 @@ export interface GenerateBranchSummaryOptions {
 	 */
 	completeImpl?: <TApi extends Api>(
 		model: Model<TApi>,
-		ctx: Context,
+		ctx: GenerateContext,
 		options: SimpleStreamOptions,
 	) => Promise<AssistantMessage>;
 }

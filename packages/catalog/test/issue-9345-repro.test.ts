@@ -20,7 +20,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context } from "@musepi/pi-ai/types";
+import type { GenerateContext } from "@musepi/pi-ai/types";
 import { buildOpenAICompat } from "@musepi/pi-catalog/compat/openai";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -68,7 +68,7 @@ async function captureVeniceQwenBody(options: VeniceReasoningOptions) {
 		captured.body = typeof init?.body === "string" ? init.body : null;
 		return sseDoneResponse();
 	};
-	const context: Context = {
+	const context: GenerateContext = {
 		messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 	};
 	const stream = streamOpenAICompletions(model, context, {

@@ -7,7 +7,7 @@ import { getEnvApiKey } from "../stream";
 import type {
 	AssistantMessage,
 	CacheRetention,
-	Context,
+	GenerateContext,
 	Model,
 	OpenAICompat,
 	ProviderSessionState,
@@ -413,7 +413,7 @@ function maybeAddOpenRouterAnthropicCacheControl(
  */
 const streamOpenAIResponsesOnce = (
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	options?: OpenAIResponsesOptions,
 ): AssistantMessageEventStream => {
 	const stream = new AssistantMessageEventStream();
@@ -1150,7 +1150,7 @@ function applyOpenAIResponsesPromptCachePolicy(
 
 export function buildParams(
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	options: OpenAIResponsesOptions | undefined,
 	providerSessionState: OpenAIResponsesProviderSessionState | undefined,
 	strictToolsScope?: OpenAIStrictToolsScope,

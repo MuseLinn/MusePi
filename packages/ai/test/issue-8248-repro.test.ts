@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { AssistantMessage, Context, Model } from "@musepi/pi-ai/types";
+import type { AssistantMessage, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
@@ -37,7 +37,7 @@ function abortedSignal(): AbortSignal {
 
 function capture(
 	model: Model<"openai-responses">,
-	context: Context,
+	context: GenerateContext,
 	overrides: { reasoning?: Effort; disableReasoning?: boolean } = {},
 ): Promise<ResponsesPayload> {
 	const { promise, resolve } = Promise.withResolvers<ResponsesPayload>();
@@ -100,7 +100,7 @@ describe("issue #8248: DeepSeek Responses reasoning replay after prewalk/compact
 			],
 			timestamp: Date.now(),
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Refactor foo", timestamp: Date.now() },
 				prior,
@@ -141,7 +141,7 @@ describe("issue #8248: DeepSeek Responses reasoning replay after prewalk/compact
 			],
 			timestamp: Date.now(),
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Edit bar", timestamp: Date.now() },
 				prior,
@@ -173,7 +173,7 @@ describe("issue #8248: DeepSeek Responses reasoning replay after prewalk/compact
 			],
 			timestamp: Date.now(),
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Refactor foo", timestamp: Date.now() },
 				prior,
@@ -202,7 +202,7 @@ describe("issue #8248: DeepSeek Responses reasoning replay after prewalk/compact
 			],
 			timestamp: Date.now(),
 		};
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "Question", timestamp: Date.now() },
 				prior,

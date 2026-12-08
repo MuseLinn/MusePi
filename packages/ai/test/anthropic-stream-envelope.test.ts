@@ -7,7 +7,7 @@ import {
 	type AnthropicRequestOptions,
 } from "@musepi/pi-ai/providers/anthropic-client";
 import type { WebSearchToolResultBlockParam } from "@musepi/pi-ai/providers/anthropic-wire";
-import type { AssistantMessageEvent, Context, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
+import type { AssistantMessageEvent, GenerateContext, Model, ModelSpec, ProviderSessionState } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { structuredCloneJSON } from "@musepi/pi-utils";
 import { withEnv } from "./helpers";
@@ -38,7 +38,7 @@ const umansModel: Model<"anthropic-messages"> = buildModel({
 	maxTokens: 32_768,
 });
 
-const context: Context = {
+const context: GenerateContext = {
 	messages: [{ role: "user", content: "Say hi", timestamp: Date.now() }],
 };
 const queryObjectSchema = {
@@ -1177,7 +1177,7 @@ describe("anthropic stream envelope handling", () => {
 	});
 
 	it("retries without strict tools after Anthropic compiled grammar errors and keeps strict disabled", async () => {
-		const toolContext: Context = {
+		const toolContext: GenerateContext = {
 			...context,
 			tools: [
 				{
@@ -1246,7 +1246,7 @@ describe("anthropic stream envelope handling", () => {
 			),
 		],
 	])("retries without strict tools when the endpoint rejects %s", async (_case, rejection) => {
-		const toolContext: Context = {
+		const toolContext: GenerateContext = {
 			...context,
 			tools: [
 				{
@@ -1285,7 +1285,7 @@ describe("anthropic stream envelope handling", () => {
 	});
 
 	it("does not disable strict tools for unrelated Anthropic invalid request errors", async () => {
-		const toolContext: Context = {
+		const toolContext: GenerateContext = {
 			...context,
 			tools: [
 				{
@@ -1654,7 +1654,7 @@ describe("anthropic stream envelope handling", () => {
 	});
 
 	it("emits per-tool eager_input_streaming only when Anthropic compat allows it", async () => {
-		const toolContext: Context = {
+		const toolContext: GenerateContext = {
 			...context,
 			tools: [
 				{

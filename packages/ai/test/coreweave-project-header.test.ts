@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import { completeSimple } from "@musepi/pi-ai";
 import { resolveOpenAIRequestSetup } from "@musepi/pi-ai/providers/openai-shared";
-import type { Context, FetchImpl } from "@musepi/pi-ai/types";
+import type { GenerateContext, FetchImpl } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
 const COREWEAVE_ENV_KEYS = ["COREWEAVE_PROJECT", "WANDB_INFERENCE_PROJECT", "WANDB_ENTITY", "WANDB_PROJECT"] as const;
@@ -22,7 +22,7 @@ afterEach(() => {
 	restoreCoreWeaveEnv();
 });
 
-const context: Context = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
+const context: GenerateContext = { messages: [{ role: "user", content: "hi", timestamp: 0 }] };
 
 function chatSse(): Response {
 	const chunk = (delta: unknown, finish: string | null) =>

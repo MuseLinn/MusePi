@@ -4,7 +4,7 @@ import { clearCustomApis, registerCustomApi } from "@musepi/pi-ai/api-registry";
 import * as AIError from "@musepi/pi-ai/error";
 import { createMockModel, type MockContent, registerMockApi } from "@musepi/pi-ai/providers/mock";
 import { complete, completeSimple, stream, streamSimple } from "@musepi/pi-ai/stream";
-import type { Api, AssistantMessage, AssistantMessageEvent, Context, Model } from "@musepi/pi-ai/types";
+import type { Api, AssistantMessage, AssistantMessageEvent, GenerateContext, Model } from "@musepi/pi-ai/types";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import {
 	GEMINI_HEADER_RUNAWAY_THRESHOLD,
@@ -17,7 +17,7 @@ import {
 } from "@musepi/pi-ai/utils/thinking-loop";
 import { isRetryableError } from "@musepi/pi-utils";
 
-function context(): Context {
+function context(): GenerateContext {
 	return { systemPrompt: [], messages: [{ role: "user", content: "go", timestamp: 0 }] };
 }
 

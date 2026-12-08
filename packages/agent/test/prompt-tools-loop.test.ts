@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import { agentLoop } from "@musepi/pi-agent-core/agent-loop";
 import type { AgentContext, AgentLoopConfig, AgentMessage, AgentTool } from "@musepi/pi-agent-core/types";
-import type { AssistantMessage, Context, Message, TextContent, ToolResultMessage } from "@musepi/pi-ai";
+import type { AssistantMessage, GenerateContext, Message, TextContent, ToolResultMessage } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { createUserMessage } from "./helpers";
 
@@ -32,7 +32,7 @@ describe("agentLoop with owned in-band tool calls", () => {
 			},
 		};
 
-		const captured: Context[] = [];
+		const captured: GenerateContext[] = [];
 		const mock = createMockModel({
 			responses: [
 				context => {
@@ -113,7 +113,7 @@ describe("agentLoop with owned in-band tool calls", () => {
 				return { content: [{ type: "text", text: `echoed:${params.msg}` }], details: params };
 			},
 		};
-		const captured: Context[] = [];
+		const captured: GenerateContext[] = [];
 		const mock = createMockModel({
 			responses: [
 				context => {
@@ -149,7 +149,7 @@ describe("agentLoop with owned in-band tool calls", () => {
 				return { content: [{ type: "text", text: `echoed:${params.msg}` }], details: params };
 			},
 		};
-		const captured: Context[] = [];
+		const captured: GenerateContext[] = [];
 		const mock = createMockModel({
 			responses: [
 				context => {
@@ -189,7 +189,7 @@ describe("agentLoop with owned in-band tool calls", () => {
 			},
 		};
 
-		const captured: Context[] = [];
+		const captured: GenerateContext[] = [];
 		const mock = createMockModel({
 			responses: [
 				context => {
@@ -236,7 +236,7 @@ describe("agentLoop with owned in-band tool calls", () => {
 				},
 			};
 
-			const captured: Context[] = [];
+			const captured: GenerateContext[] = [];
 			const mock = createMockModel({
 				responses: [
 					context => {

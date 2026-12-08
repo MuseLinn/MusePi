@@ -163,6 +163,10 @@ export class ConnectorCatalogTool implements AgentTool<typeof connectorCatalogSc
 			const entry = catalog.entries.find(candidate => candidate.id === id);
 			if (!entry) throw new Error(`unknown connector: ${id}`);
 			const lines = [`${entry.name} (${entry.id})`, entry.description || "(no description)"];
+			// What the row is for and how to work it: the settings page shows this
+			// under the one-liner, and it is the only per-service guidance the
+			// catalog carries, so the model gets it here too.
+			if (entry.details) lines.push(entry.details);
 			if (entry.cli) {
 				lines.push(`kind: cli`);
 			} else if (entry.server?.type === "stdio") {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
-import type { Context, Model } from "@musepi/pi-ai/types";
+import type { GenerateContext, Model } from "@musepi/pi-ai/types";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 
-const context: Context = {
+const context: GenerateContext = {
 	systemPrompt: ["stable instructions", "cacheable policy"],
 	messages: [{ role: "user", content: "hello", timestamp: Date.now() }],
 };

@@ -10,7 +10,7 @@
 
 import { buildModel } from "@musepi/pi-catalog/build";
 import { ANTHROPIC_THINKING, mapAnthropicToolChoice } from "../stream";
-import type { Context, Model, ModelSpec, SimpleStreamOptions, ThinkingControlMode } from "../types";
+import type { GenerateContext, Model, ModelSpec, SimpleStreamOptions, ThinkingControlMode } from "../types";
 import { AssistantMessageEventStream } from "../utils/event-stream";
 import { createProviderErrorMessage } from "./error-message";
 import { streamAnthropic, streamOpenAICompletions } from "./register-builtins";
@@ -43,7 +43,7 @@ export interface OpenAIAnthropicShimConfig {
  */
 export function streamOpenAIAnthropicShim(
 	model: Model<"openai-completions">,
-	context: Context,
+	context: GenerateContext,
 	options: OpenAIAnthropicShimOptions | undefined,
 	config: OpenAIAnthropicShimConfig,
 ): AssistantMessageEventStream {

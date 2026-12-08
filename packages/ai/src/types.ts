@@ -679,7 +679,7 @@ export interface SimpleStreamOptions extends Omit<StreamOptions, "apiKey"> {
 // Generic StreamFunction with typed options
 export type StreamFunction<TApi extends Api> = (
 	model: Model<TApi>,
-	context: Context,
+	context: GenerateContext,
 	options: OptionsForApi<TApi>,
 ) => AssistantMessageEventStream;
 
@@ -1303,7 +1303,11 @@ export interface Tool<TParameters extends TSchema = TSchema> {
 	examples?: readonly ToolExample[];
 }
 
-export interface Context {
+/**
+ * One conversation being continued: the system prompt, the messages so far, and the tools
+ * offered. Renamed from `Context`, a name the Cordis application context needs.
+ */
+export interface GenerateContext {
 	systemPrompt?: string[];
 	messages: Message[];
 	tools?: Tool[];

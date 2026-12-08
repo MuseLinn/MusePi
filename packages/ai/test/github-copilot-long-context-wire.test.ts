@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { streamAnthropic } from "@musepi/pi-ai/providers/anthropic";
 import { streamOpenAICompletions } from "@musepi/pi-ai/providers/openai-completions";
 import { streamOpenAIResponses } from "@musepi/pi-ai/providers/openai-responses";
-import type { Api, Context, Model, ModelSpec } from "@musepi/pi-ai/types";
+import type { Api, GenerateContext, Model, ModelSpec } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { COPILOT_API_HEADERS } from "@musepi/pi-catalog/wire/github-copilot";
 
@@ -19,7 +19,7 @@ afterEach(() => {
 // never read on the wire, but pinning it avoids any incidental nondeterminism.
 const FIXED_TIMESTAMP = 1_700_000_000_000;
 
-const testContext: Context = {
+const testContext: GenerateContext = {
 	messages: [{ role: "user", content: "hello", timestamp: FIXED_TIMESTAMP }],
 };
 
@@ -125,7 +125,7 @@ describe("GitHub Copilot long-context variant wire model id", () => {
  * to `"auto"` so the wire stays valid. Every other host preserves `"original"`.
  */
 describe("GitHub Copilot Responses image detail clamp (#2822)", () => {
-	const imageContext: Context = {
+	const imageContext: GenerateContext = {
 		messages: [
 			{
 				role: "user",

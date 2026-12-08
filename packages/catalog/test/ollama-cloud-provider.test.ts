@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import { completeSimple, getEnvApiKey, stream, streamSimple } from "@musepi/pi-ai/stream";
-import type { Context, Tool } from "@musepi/pi-ai/types";
+import type { GenerateContext, Tool } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { ollamaCloudModelManagerOptions } from "@musepi/pi-catalog/provider-models/ollama";
@@ -436,7 +436,7 @@ describe("ollama-cloud provider support", () => {
 			]);
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{
 					role: "user",
@@ -512,7 +512,7 @@ describe("ollama-cloud provider support", () => {
 			]);
 		});
 
-		const context: Context = {
+		const context: GenerateContext = {
 			messages: [
 				{ role: "user", content: "kick off", timestamp: Date.now() },
 				{
