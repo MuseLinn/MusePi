@@ -6662,6 +6662,24 @@
 	letter-spacing: 0.005em;
 }
 
+/* A label that carries a hint is a two-line BLOCK, and the nowrap above was
+ * sized for a bare subject.
+ *
+ * The hint is a sentence ("Removes pages and files the page cached for offline
+ * reading"), so nowrap + `flex: 0 0 auto` made the span refuse to shrink and it
+ * ran straight out of the card: measured at 412 CSS px, the span ended at 405px
+ * inside a card whose right edge is 371px, and the group's `overflow: hidden`
+ * cut 34px of the sentence off. Nothing about that is a width the layout can
+ * negotiate — a wrapped sentence is the only correct rendering.
+ *
+ * `flex: 1 1 auto` + `min-width: 0` let the block take the row's free width and
+ * shrink to it; the switch or value beside it keeps its own size. */
+.sh-mobile-setting-row .sh-setting-label:has(> .sh-setting-hint) {
+	flex: 1 1 auto;
+	min-width: 0;
+	white-space: normal;
+}
+
 /* ---- mobile switches, values, destructive rows, confirm block -----------
  * A settings switch is a 44px-tall button whose visual track is small: the
  * platform floor is about the hot zone, not the painted pixels. The knob is
@@ -7632,9 +7650,12 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	}
 }
 
-.sh-has-tabbar .sh-panel {
-	padding-bottom: calc(var(--sh-tabbar-space) + 8px);
-}
+/* `.sh-has-tabbar .sh-panel`'s padding lives at the panel's own declaration
+ * (see the "A panel on the phone shell owns the bottom strip" block). A second
+ * copy here used to win on source order and drop the 18px breathing room and
+ * the keyboard inset: measured `padding-bottom: 84px` = 76 + 8, where the panel
+ * needs 18 + 76. That is the last 10px of every settings section disappearing
+ * under the floating bar. One owner per scroll host. */
 
 .sh-tab-page {
 	height: var(--viewport-height, 100%);
@@ -7670,10 +7691,23 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 
 /* Destination swap: a short rise + fade so Connect ↔ Settings reads as a
  * scene change instead of a hard repaint. The transform ends at `none`, so it
- * never becomes a containing block for the fixed overlays that mount later. */
+ * never becomes a containing block for the fixed overlays that mount later.
+ *
+ * The connected screens get the SAME beat through `[data-tab-scene]`. They used
+ * to hard-switch: `.sh-tab-scene` wraps only the disconnected branch, so
+ * chat ↔ settings was an instant repaint while connect ↔ settings animated —
+ * the same gesture felt different depending on connection state, and a person
+ * reads the instant version as a flash. Announcing the destination on the
+ * element (rather than wrapping it in another div) keeps the shell's own
+ * `.sh-content` box, which every panel width and scroll rule is written
+ * against. */
+.sh-tab-scene,
+.sh-content[data-tab-scene] {
+	animation: sh-tab-scene-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .sh-tab-scene {
 	height: var(--viewport-height, 100%);
-	animation: sh-tab-scene-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sh-tab-scene-in {
@@ -7684,6 +7718,20 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	to {
 		opacity: 1;
 		transform: none;
+	}
+}
+
+/* Motion off: instant switch, no intermediate frames — the shared degradation
+ * contract every one-take transition follows. */
+.gui-motion-off .sh-tab-scene,
+.gui-motion-off .sh-content[data-tab-scene] {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-tab-scene,
+	.sh-content[data-tab-scene] {
+		animation: none;
 	}
 }
 
@@ -8501,6 +8549,33 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 			color-mix(in oklab, var(--bg) 92%, transparent) 46%,
 			var(--bg) 68%
 		);
+	}
+
+	/* The panel destination feathers the same way the transcript does.
+	 *
+	 * Settings is a scroll host under the same floating bar, and feathers were
+	 * only ever wired to `.tr-root` — so a settings row scrolling under the pill
+	 * stayed razor-sharp while the chat dissolved, and the same bar looked like
+	 * it sat on two different materials. `scroll()`/`scroll-state()` are not
+	 * available here (the transcript writes attributes from JS because the
+	 * panel's scroll event already has consumers), so this is the always-on
+	 * shape: every edge feathers, which is what reads as "a surface under a
+	 * floating bar" rather than as a crop. 20px at the top (the header band) and
+	 * 24px at the bottom (the pill plus its 10px margin) — the two edges do not
+	 * have the same neighbour.
+	 *
+	 * Masking the scroller fades its own pixels, which is what the transcript
+	 * does — never a `backdrop-filter` (Chromium skips the sampling and paints
+	 * only the tint). */
+	.sh-panel {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			#000 20px,
+			#000 calc(100% - 24px),
+			transparent 100%
+		);
+		mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 24px), transparent 100%);
 	}
 }
 

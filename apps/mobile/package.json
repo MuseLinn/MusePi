@@ -7,7 +7,7 @@
 	"scripts": {
 		"build": "bun run --cwd ../../packages/client-core build && bun run build:assets",
 		"build:assets": "node scripts/prepare-web-assets.mjs",
-		"sync": "bun run build:assets && cap sync",
+		"sync": "bun run build && cap sync",
 		"add:android": "cap add android",
 		"build:android:debug": "bun run sync && ./android/gradlew -p android assembleDebug",
 		"android:devices": "adb devices",

@@ -146,28 +146,35 @@ describe("hmr service", () => {
 	});
 
 	it("honors base/root/ignored/debounce from the plugin config", async () => {
-		const { apply } = await import("../src/plugins/runtime/hmr/index");
+		// Constructed directly and initialised by hand, because this test is about the
+		// plugin's own behaviour: which roots its config produces. Routing it through
+		// `ctx.plugin` would be testing Cordis's mounting, which the scope package's tests
+		// already cover, and would hide the watcher behind the service proxy — which is
+		// exactly what made the first attempts read `undefined`.
+		const { HmrPlugin } = await import("../src/plugins/runtime/hmr/index");
+		const { Context, Service } = await import("@deepseek-ai/cordis");
 		const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
 		const { tmpdir } = await import("node:os");
 		const path = await import("node:path");
 		const dir = await mkdtemp(path.join(tmpdir(), "musepi-hmr-config-"));
 		await mkdir(path.join(dir, "watched"));
-		let cleanup: (() => void) | undefined;
+		const ctx = new Context();
 		try {
-			const result = await apply(
-				{
-					cwd: dir,
-					effect: (fn: () => void) => {
-						cleanup = fn;
-						return () => {};
-					},
-				} as never,
-				{ base: dir, root: "watched", ignored: "**/tmp/**", debounce: 5 },
-			);
-			expect(result.hmr.roots).toEqual([path.join(dir, "watched")]);
-			expect(result.hmr.enabled).toBe(true);
+			// `static Config` is validated by Cordis on mount; the schema's defaults are
+			// applied there, so a direct construction passes the same shape the mount would.
+			const plugin = new HmrPlugin(ctx, {
+				base: dir,
+				root: ["watched"],
+				ignored: ["**/tmp/**"],
+				debounce: 5,
+			} as never);
+			await plugin[Service.init]();
+
+			const watcher = plugin.service;
+			expect(watcher?.roots).toEqual([path.join(dir, "watched")]);
+			expect(watcher?.enabled).toBe(true);
+			await watcher?.dispose();
 		} finally {
-			cleanup?.();
 			await rm(dir, { recursive: true, force: true });
 		}
 	});

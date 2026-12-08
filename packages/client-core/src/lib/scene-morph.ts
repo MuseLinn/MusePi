@@ -35,17 +35,21 @@ export function sessionTitleMorphId(sessionId: string): string {
 }
 
 /**
- * Shared-element identity for a tab destination, used by both ends of the
- * mobile tab↔tab morph.
+ * Shared-element identity for the accent tile that travels between tab slots.
  *
- * The pair is not two elements: only one tab bar item is "active" at a time, so
- * the SAME id is carried by whichever item is active before and after the
- * switch. That makes the accent tint and the glyph the thing that travels,
- * rather than the whole page cross-fading around a stationary control — which
- * is what a person reads as "I moved to that tab".
+ * It is deliberately ONE constant, not one id per tab. Only one item is active
+ * at a time, so the element that must travel is the single tile — the same
+ * element before and after the switch. Keying it by destination (`tab-a`,
+ * `tab-b`) meant the rect cached under the OUTGOING id was looked up under the
+ * INCOMING one, so the lookup never matched and the tile teleported between
+ * slots with no flight at all — the exact blink the constant prevents.
  */
-export function tabMorphId(tab: string): string {
-	return `tab-destination-${tab}`;
+export const TAB_DESTINATION_MORPH_ID = "tab-destination";
+
+/** Kept for callers that still ask per destination; every tab resolves to the
+ *  single travelling tile. */
+export function tabMorphId(_tab: string): string {
+	return TAB_DESTINATION_MORPH_ID;
 }
 
 /**

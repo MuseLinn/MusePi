@@ -1,6 +1,6 @@
 import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AgentDrawer } from "./components/agents/AgentDrawer";
 import { AgentsPanel } from "./components/agents/AgentsPanel";
 import { MarketplacePanel } from "./components/marketplace/MarketplacePanel";
@@ -289,7 +289,12 @@ export function App(): ReactNode {
 			// on a phone reads as a page reload rather than a move. Same mechanism
 			// the workspace ↔ session switch already uses.
 			if (tab !== mobileTab) {
-				const leaving = document.querySelector<HTMLElement>(".sh-tab-scene");
+				// Either the disconnected wrapper (.sh-tab-scene) or the connected
+				// destination element ([data-tab-scene]) — the connected screens
+				// carry the marker instead of being wrapped, so this must match
+				// both or the cache-and-freeze step silently never ran there and
+				// the accent tile jumped between slots with no flight.
+				const leaving = document.querySelector<HTMLElement>(".sh-tab-scene, .sh-content[data-tab-scene]");
 				if (leaving) {
 					cacheMorphRects(document);
 					stageLeavingScene(leaving);
@@ -854,7 +859,14 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 	// Mirror the App-owned tab into the session's panel stack. HeaderBar panel
 	// switches stay local — the tab bar represents the two destinations, not
 	// every transient panel (board / files / voice …).
-	useEffect(() => {
+	//
+	// This runs in a LAYOUT effect, not a passive one: the tab bar flips its
+	// selected item in the same commit that App's `mobileTab` changes, so a
+	// passive effect let one painted frame show Settings as the active tab
+	// while the transcript was still on screen — read as a flash on every
+	// switch to Settings. A layout effect lands in the same frame as the
+	// paint, so the destination and the selection are never out of step.
+	useLayoutEffect(() => {
 		setActivePanel(current => {
 			if (mobileTab === "settings") return "settings";
 			if (mobileTab === "chat") return null;
@@ -1287,11 +1299,22 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 				) : activePanel !== null && !innerScreen ? (
 					// Outer screen (one pane): a panel is a full page and the chat
 					// is not on screen while it is open.
-					<section className="sh-content" data-rail="false">
+					// `data-tab-scene` replays the same enter beat the disconnected
+					// screens get: without it, a connected tab switch was a hard
+					// repaint while connect↔settings animated, so the same gesture
+					// felt different depending on connection state. No `key`: the
+					// branch already mounts a fresh element, and a keyed section
+					// would remount the transcript (losing its scroll position) on
+					// every destination change.
+					<section className="sh-content" data-rail="false" data-tab-scene={mobileTab}>
 						<div className="sh-panel">{renderActivePanel()}</div>
 					</section>
 				) : (
-					<section className="sh-content" data-rail={railOpen ? "true" : "false"}>
+					<section
+						className="sh-content"
+						data-rail={railOpen ? "true" : "false"}
+						data-tab-scene={activePanel === null ? mobileTab : undefined}
+					>
 						<div className="sh-transcript">
 							<PullToRefresh onRefresh={refreshTranscript}>
 								<TranscriptPane client={client} host={toolHost} findTarget={findTarget} />
