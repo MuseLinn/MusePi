@@ -60,14 +60,18 @@
 				// needed — and a locked landscape would break the unfolded layout.
 				"orientation": "auto_rotation_unspecified",
 				"description": "$string:ability_desc",
+				// A layered icon, not the single SVG: the single-layer resource is
+				// a transparent orb, and the launcher fills the transparency with
+				// white — the icon read as a blank tile. The layered form lets the
+				// system compose the orb over an opaque brand background.
+				"icon": "$media:layered_image",
+				"label": "$string:app_name",
 				// The only long-task type this app runs: the shell is a remote
 				// control surface for a daemon on another device, so its
 				// background work IS a distributed business connection. No
 				// dataTransfer — that type is cancelled after ten minutes
 				// without a progress update and would misfile this business.
 				"backgroundModes": ["multiDeviceConnection"],
-				"icon": "$media:app_icon",
-				"label": "$string:app_name",
 				// Enhanced start window (API 19+): the brand icon is drawn at a
 				// system-scaled 128/192/256vp inside the brand plate and
 				// cross-fades into the first frame. `startWindowIcon` /

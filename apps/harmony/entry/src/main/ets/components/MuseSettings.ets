@@ -13,6 +13,7 @@ import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
+import { HdsListItemCard, SuffixArrow, SuffixSwitch } from '@kit.UIDesignKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
 import { inkOn, readableOn } from '../common/contrast';
@@ -1541,75 +1542,63 @@ export struct MuseSettings {
 	@Builder
 	notificationsPage() {
 		Scroll() {
-			Column({ space: 16 }) {
-				Column() {
-					this.switchRow($r('app.string.notify_allow'), $r('app.string.notify_allow_sub'),
-						this.notificationsOn, () => this.setNotificationsOn(!this.notificationsOn), true)
-				}
-				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
-
-				.systemMaterial(this.surfaceMaterial())
-
-				Column() {
-					this.switchRow($r('app.string.notify_turn_done'), $r('app.string.notify_turn_done_sub'),
-						this.notifyOnFinish, () => this.setTurnDone(!this.notifyOnFinish), false)
-					this.switchRow($r('app.string.notify_dnd'), $r('app.string.notify_dnd_sub'),
-						this.notifyDnd, () => this.setDnd(!this.notifyDnd), true)
-				}
-				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
-
-				.systemMaterial(this.surfaceMaterial())
+			Column({ space: 12 }) {
+				// The system's own list item, not a hand-built row: HdsListItemCard
+				// brings the HarmonyOS press/hover/focus states, the theme-aware
+				// card surface and the 6.0(20) geometry in one component, which is
+				// exactly what a settings list is supposed to look like. A locally
+				// drawn row can approximate the metrics but never the states.
+				HdsListItemCard({
+					cardId: 'notify-allow',
+					cardWidth: '100%',
+					textItem: {
+						primaryText: { text: $r('app.string.notify_allow') },
+						secondaryText: { text: $r('app.string.notify_allow_sub') },
+					},
+					suffixItem: new SuffixSwitch({
+						isCheck: this.notificationsOn,
+						onChange: (isOn: boolean): void => this.setNotificationsOn(isOn),
+					}),
+				})
+				HdsListItemCard({
+					cardId: 'notify-turn-done',
+					cardWidth: '100%',
+					textItem: {
+						primaryText: { text: $r('app.string.notify_turn_done') },
+						secondaryText: { text: $r('app.string.notify_turn_done_sub') },
+					},
+					suffixItem: new SuffixSwitch({
+						isCheck: this.notifyOnFinish,
+						onChange: (isOn: boolean): void => this.setTurnDone(isOn),
+					}),
+				})
+				HdsListItemCard({
+					cardId: 'notify-dnd',
+					cardWidth: '100%',
+					textItem: {
+						primaryText: { text: $r('app.string.notify_dnd') },
+						secondaryText: { text: $r('app.string.notify_dnd_sub') },
+					},
+					suffixItem: new SuffixSwitch({
+						isCheck: this.notifyDnd,
+						onChange: (isOn: boolean): void => this.setDnd(isOn),
+					}),
+				})
 
 				// The switches above are only a preference until the system
 				// agrees: permission can be off, the slot can be muted, a device
 				// can suppress banners. One real notification answers all of
 				// that at once — reading the code cannot.
-				//
-				// A plain row, not a `Button`: this page is a stack of rows with
-				// one geometry (66vp, 16vp insets, a tint on press), and a
-				// button's own chrome made it the one control that did not
-				// belong here.
-				Column() {
-					Row() {
-						Column({ space: 2 }) {
-							Text($r('app.string.notify_test'))
-								.fontSize(16)
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.accentColor())
-								.maxLines(1)
-							Text($r('app.string.notify_test_sub'))
-								.fontSize(12)
-								.fontColor(this.textSecondary())
-								.maxLines(1)
-								.textOverflow({ overflow: TextOverflow.Ellipsis })
-						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
-						Text('›')
-							.fontSize(20)
-							.fontColor(this.textSecondary())
-							.margin({ bottom: 2 })
-					}
-					.width('100%')
-					.height(66)
-					.padding({ left: 16, right: 12 })
-					.alignItems(VerticalAlign.Center)
-					.borderRadius(18)
-					.stateStyles({
-						pressed: { .backgroundColor(this.tint(this.themeDark ? 0.26 : 0.20)) },
-					})
-					.onClick(() => this.onTestNotify())
-					.accessibilityGroup(true)
-					.accessibilityText($r('app.string.notify_test'))
-				}
-				.width('100%')
-				.borderRadius(18)
-				.backgroundColor(this.apiLevel() < 26 ? this.cardBg() : Color.Transparent)
-				.systemMaterial(this.surfaceMaterial())
+				HdsListItemCard({
+					cardId: 'notify-test',
+					cardWidth: '100%',
+					textItem: {
+						primaryText: { text: $r('app.string.notify_test') },
+						secondaryText: { text: $r('app.string.notify_test_sub') },
+					},
+					suffixItem: new SuffixArrow(),
+					onClick: (): void => this.onTestNotify(),
+				})
 			}
 			.padding({ left: 16, right: 16, top: 8, bottom: this.scrollBottom(32) })
 		}
