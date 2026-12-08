@@ -1,675 +1,680 @@
 {
-	"type": "module",
-	"name": "@musepi/pi-coding-agent",
-	"version": "0.8.0",
-	"description": "Coding agent CLI with read, bash, edit, write tools and session management",
-	"homepage": "https://github.com/MuseLinn/MusePi",
-	"author": "MuseLinn",
-	"contributors": [
-		"Mario Zechner"
-	],
-	"license": "Apache-2.0",
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/MuseLinn/MusePi.git",
-		"directory": "packages/coding-agent"
-	},
-	"bugs": {
-		"url": "https://github.com/MuseLinn/MusePi/issues"
-	},
-	"keywords": [
-		"coding-agent",
-		"ai",
-		"llm",
-		"cli",
-		"tui",
-		"agent"
-	],
-	"main": "./src/index.ts",
-	"types": "./src/index.ts",
-	"bin": {
-		"musepi": "src/musepi.ts"
-	},
-	"scripts": {
-		"build": "bun scripts/build-binary.ts",
-		"check": "biome check . && bun run check:types",
-		"check:types": "tsgo -p tsconfig.json --noEmit --incremental false",
-		"lint": "biome lint .",
-		"test": "bun ../../scripts/ci-test-ts.ts coding-agent-heavy --full",
-		"fix": "biome check --write --unsafe . && bun run format-prompts",
-		"fmt": "biome format --write . && bun run format-prompts",
-		"format-prompts": "bun scripts/format-prompts.ts",
-		"gen:tool-views": "bun --cwd=../client-core run gen:tool-views",
-		"gen:bundle": "bun scripts/bundle-dist.ts",
-		"gen:native": "bun --cwd=../natives run gen:native",
-		"gen:native:reset": "bun --cwd=../natives run gen:native:reset",
-		"gen:plugin-config": "bun scripts/gen-plugin-config.ts",
-		"prepack": "bun run build:plugins && bun run gen:tool-views && bun run gen:bundle",
-		"bench:guard": "bun scripts/bench-guard.ts",
-		"build:plugins": "bun scripts/build-plugins.ts",
-		"check:plugins": "bun scripts/build-plugins.ts --check"
-	},
-	"dependencies": {
-		"@babel/parser": "catalog:",
-		"@bufbuild/protobuf": "catalog:",
-		"@deepseek-ai/cordis": "catalog:",
-		"@deepseek-ai/node-addon-system": "^0.1.2",
-		"@deepseek-ai/schemastery": "^3.19.0",
-		"@musepi/collab-proto": "workspace:*",
-		"@musepi/hashline": "catalog:",
-		"@musepi/musepi-stats": "catalog:",
-		"@musepi/musepi-type": "catalog:",
-		"@musepi/pi-agent-core": "catalog:",
-		"@musepi/pi-ai": "catalog:",
-		"@musepi/pi-catalog": "catalog:",
-		"@musepi/pi-mnemopi": "catalog:",
-		"@musepi/pi-natives": "catalog:",
-		"@musepi/pi-tool-select": "catalog:",
-		"@musepi/pi-tui": "catalog:",
-		"@musepi/pi-utils": "catalog:",
-		"@musepi/pi-wire": "catalog:",
-		"@musepi/sdk": "workspace:*",
-		"@musepi/snapcompact": "catalog:",
-		"@opentelemetry/api": "catalog:",
-		"@opentelemetry/api-logs": "catalog:",
-		"@opentelemetry/context-async-hooks": "catalog:",
-		"@opentelemetry/exporter-logs-otlp-proto": "catalog:",
-		"@opentelemetry/exporter-metrics-otlp-proto": "catalog:",
-		"@opentelemetry/exporter-trace-otlp-proto": "catalog:",
-		"@opentelemetry/resources": "catalog:",
-		"@opentelemetry/sdk-logs": "catalog:",
-		"@opentelemetry/sdk-metrics": "catalog:",
-		"@opentelemetry/sdk-trace-base": "catalog:",
-		"@opentelemetry/sdk-trace-node": "catalog:",
-		"arktype": "catalog:",
-		"bun-pty": "^0.4.10",
-		"chalk": "catalog:",
-		"chokidar": "catalog:",
-		"fflate": "^0.8.3",
-		"node-pty": "^1.2.0-beta.15",
-		"onnxruntime-node": "catalog:",
-		"opencc-js": "^1.0.5",
-		"puppeteer-core": "catalog:",
-		"yaml": "catalog:"
-	},
-	"optionalDependencies": {
-		"@huggingface/transformers": "^4.2.0",
-		"sherpa-onnx-node": "1.13.2"
-	},
-	"devDependencies": {
-		"@happy-dom/global-registrator": "^20.12.0",
-		"@larksuiteoapi/node-sdk": "^1.73.0",
-		"@types/bun": "catalog:",
-		"react": "catalog:"
-	},
-	"engines": {
-		"bun": ">=1.4.5"
-	},
-	"files": [
-		"src",
-		"dist/cli.js",
-		"dist/CHANGELOG-*.md",
-		"dist/*.node",
-		"dist/template-*.css",
-		"dist/template-*.html",
-		"dist/template-*.js",
-		"dist/tool-views.generated-*.js",
-		"scripts",
-		"examples",
-		"README.md",
-		"CHANGELOG.musepi.md"
-	],
-	"exports": {
-		".": {
-			"types": "./src/index.ts",
-			"import": "./src/index.ts"
-		},
-		"./*": {
-			"types": "./src/*.ts",
-			"import": "./src/*.ts"
-		},
-		"./*.js": "./src/*.ts",
-		"./assembly": {
-			"types": "./src/assembly/index.ts",
-			"import": "./src/assembly/index.ts"
-		},
-		"./assembly/*": {
-			"types": "./src/assembly/*.ts",
-			"import": "./src/assembly/*.ts"
-		},
-		"./async": {
-			"types": "./src/async/index.ts",
-			"import": "./src/async/index.ts"
-		},
-		"./async/*": {
-			"types": "./src/async/*.ts",
-			"import": "./src/async/*.ts"
-		},
-		"./autoresearch": {
-			"types": "./src/autoresearch/index.ts",
-			"import": "./src/autoresearch/index.ts"
-		},
-		"./autoresearch/*": {
-			"types": "./src/autoresearch/*.ts",
-			"import": "./src/autoresearch/*.ts"
-		},
-		"./autoresearch/tools/*": {
-			"types": "./src/autoresearch/tools/*.ts",
-			"import": "./src/autoresearch/tools/*.ts"
-		},
-		"./capability": {
-			"types": "./src/capability/index.ts",
-			"import": "./src/capability/index.ts"
-		},
-		"./capability/*": {
-			"types": "./src/capability/*.ts",
-			"import": "./src/capability/*.ts"
-		},
-		"./cli/*": {
-			"types": "./src/cli/*.ts",
-			"import": "./src/cli/*.ts"
-		},
-		"./cli/commands/*": {
-			"types": "./src/cli/commands/*.ts",
-			"import": "./src/cli/commands/*.ts"
-		},
-		"./cli/gallery-fixtures": {
-			"types": "./src/cli/gallery-fixtures/index.ts",
-			"import": "./src/cli/gallery-fixtures/index.ts"
-		},
-		"./cli/gallery-fixtures/*": {
-			"types": "./src/cli/gallery-fixtures/*.ts",
-			"import": "./src/cli/gallery-fixtures/*.ts"
-		},
-		"./commands/*": {
-			"types": "./src/commands/*.ts",
-			"import": "./src/commands/*.ts"
-		},
-		"./commit": {
-			"types": "./src/commit/index.ts",
-			"import": "./src/commit/index.ts"
-		},
-		"./commit/*": {
-			"types": "./src/commit/*.ts",
-			"import": "./src/commit/*.ts"
-		},
-		"./commit/agentic": {
-			"types": "./src/commit/agentic/index.ts",
-			"import": "./src/commit/agentic/index.ts"
-		},
-		"./commit/agentic/*": {
-			"types": "./src/commit/agentic/*.ts",
-			"import": "./src/commit/agentic/*.ts"
-		},
-		"./commit/agentic/tools": {
-			"types": "./src/commit/agentic/tools/index.ts",
-			"import": "./src/commit/agentic/tools/index.ts"
-		},
-		"./commit/agentic/tools/*": {
-			"types": "./src/commit/agentic/tools/*.ts",
-			"import": "./src/commit/agentic/tools/*.ts"
-		},
-		"./commit/analysis": {
-			"types": "./src/commit/analysis/index.ts",
-			"import": "./src/commit/analysis/index.ts"
-		},
-		"./commit/analysis/*": {
-			"types": "./src/commit/analysis/*.ts",
-			"import": "./src/commit/analysis/*.ts"
-		},
-		"./commit/changelog": {
-			"types": "./src/commit/changelog/index.ts",
-			"import": "./src/commit/changelog/index.ts"
-		},
-		"./commit/changelog/*": {
-			"types": "./src/commit/changelog/*.ts",
-			"import": "./src/commit/changelog/*.ts"
-		},
-		"./commit/git/*": {
-			"types": "./src/commit/git/*.ts",
-			"import": "./src/commit/git/*.ts"
-		},
-		"./commit/map-reduce": {
-			"types": "./src/commit/map-reduce/index.ts",
-			"import": "./src/commit/map-reduce/index.ts"
-		},
-		"./commit/map-reduce/*": {
-			"types": "./src/commit/map-reduce/*.ts",
-			"import": "./src/commit/map-reduce/*.ts"
-		},
-		"./commit/utils/*": {
-			"types": "./src/commit/utils/*.ts",
-			"import": "./src/commit/utils/*.ts"
-		},
-		"./config/*": {
-			"types": "./src/config/*.ts",
-			"import": "./src/config/*.ts"
-		},
-		"./connectors/bundled-catalog": {
-			"types": "./src/connectors/bundled-catalog.ts",
-			"import": "./src/connectors/bundled-catalog.ts"
-		},
-		"./daemon/terminal-provider": {
-			"types": "./src/daemon/terminal-provider.ts",
-			"import": "./src/daemon/terminal-provider.ts"
-		},
-		"./daemon/terminal-registry": {
-			"types": "./src/daemon/terminal-registry.ts",
-			"import": "./src/daemon/terminal-registry.ts"
-		},
-		"./dap": {
-			"types": "./src/dap/index.ts",
-			"import": "./src/dap/index.ts"
-		},
-		"./dap/*": {
-			"types": "./src/dap/*.ts",
-			"import": "./src/dap/*.ts"
-		},
-		"./debug": {
-			"types": "./src/debug/index.ts",
-			"import": "./src/debug/index.ts"
-		},
-		"./debug/*": {
-			"types": "./src/debug/*.ts",
-			"import": "./src/debug/*.ts"
-		},
-		"./discovery": {
-			"types": "./src/discovery/index.ts",
-			"import": "./src/discovery/index.ts"
-		},
-		"./discovery/*": {
-			"types": "./src/discovery/*.ts",
-			"import": "./src/discovery/*.ts"
-		},
-		"./edit": {
-			"types": "./src/edit/index.ts",
-			"import": "./src/edit/index.ts"
-		},
-		"./edit/*": {
-			"types": "./src/edit/*.ts",
-			"import": "./src/edit/*.ts"
-		},
-		"./edit/modes/*": {
-			"types": "./src/edit/modes/*.ts",
-			"import": "./src/edit/modes/*.ts"
-		},
-		"./eval": {
-			"types": "./src/eval/index.ts",
-			"import": "./src/eval/index.ts"
-		},
-		"./eval/js/*": {
-			"types": "./src/eval/js/*.ts",
-			"import": "./src/eval/js/*.ts"
-		},
-		"./eval/py/*": {
-			"types": "./src/eval/py/*.ts",
-			"import": "./src/eval/py/*.ts"
-		},
-		"./exa": {
-			"types": "./src/exa/index.ts",
-			"import": "./src/exa/index.ts"
-		},
-		"./exa/*": {
-			"types": "./src/exa/*.ts",
-			"import": "./src/exa/*.ts"
-		},
-		"./exec/*": {
-			"types": "./src/exec/*.ts",
-			"import": "./src/exec/*.ts"
-		},
-		"./export/*": {
-			"types": "./src/export/*.ts",
-			"import": "./src/export/*.ts"
-		},
-		"./export/html": {
-			"types": "./src/export/html/index.ts",
-			"import": "./src/export/html/index.ts"
-		},
-		"./export/html/*": {
-			"types": "./src/export/html/*.ts",
-			"import": "./src/export/html/*.ts"
-		},
-		"./extensibility/*": {
-			"types": "./src/extensibility/*.ts",
-			"import": "./src/extensibility/*.ts"
-		},
-		"./extensibility/custom-commands": {
-			"types": "./src/extensibility/custom-commands/index.ts",
-			"import": "./src/extensibility/custom-commands/index.ts"
-		},
-		"./extensibility/custom-commands/*": {
-			"types": "./src/extensibility/custom-commands/*.ts",
-			"import": "./src/extensibility/custom-commands/*.ts"
-		},
-		"./extensibility/custom-commands/bundled/ci-green": {
-			"types": "./src/extensibility/custom-commands/bundled/ci-green/index.ts",
-			"import": "./src/extensibility/custom-commands/bundled/ci-green/index.ts"
-		},
-		"./extensibility/custom-commands/bundled/review": {
-			"types": "./src/extensibility/custom-commands/bundled/review/index.ts",
-			"import": "./src/extensibility/custom-commands/bundled/review/index.ts"
-		},
-		"./extensibility/custom-tools": {
-			"types": "./src/extensibility/custom-tools/index.ts",
-			"import": "./src/extensibility/custom-tools/index.ts"
-		},
-		"./extensibility/custom-tools/*": {
-			"types": "./src/extensibility/custom-tools/*.ts",
-			"import": "./src/extensibility/custom-tools/*.ts"
-		},
-		"./extensibility/extensions": {
-			"types": "./src/extensibility/extensions/index.ts",
-			"import": "./src/extensibility/extensions/index.ts"
-		},
-		"./extensibility/extensions-center": {
-			"types": "./src/extensibility/extensions-center/index.ts",
-			"import": "./src/extensibility/extensions-center/index.ts"
-		},
-		"./extensibility/extensions-center/*": {
-			"types": "./src/extensibility/extensions-center/*.ts",
-			"import": "./src/extensibility/extensions-center/*.ts"
-		},
-		"./extensibility/extensions/*": {
-			"types": "./src/extensibility/extensions/*.ts",
-			"import": "./src/extensibility/extensions/*.ts"
-		},
-		"./extensibility/hooks": {
-			"types": "./src/extensibility/hooks/index.ts",
-			"import": "./src/extensibility/hooks/index.ts"
-		},
-		"./extensibility/hooks/*": {
-			"types": "./src/extensibility/hooks/*.ts",
-			"import": "./src/extensibility/hooks/*.ts"
-		},
-		"./extensibility/plugins": {
-			"types": "./src/extensibility/plugins/index.ts",
-			"import": "./src/extensibility/plugins/index.ts"
-		},
-		"./extensibility/plugins/*": {
-			"types": "./src/extensibility/plugins/*.ts",
-			"import": "./src/extensibility/plugins/*.ts"
-		},
-		"./extensibility/plugins/marketplace": {
-			"types": "./src/extensibility/plugins/marketplace/index.ts",
-			"import": "./src/extensibility/plugins/marketplace/index.ts"
-		},
-		"./extensibility/plugins/marketplace/*": {
-			"types": "./src/extensibility/plugins/marketplace/*.ts",
-			"import": "./src/extensibility/plugins/marketplace/*.ts"
-		},
-		"./hindsight": {
-			"types": "./src/hindsight/index.ts",
-			"import": "./src/hindsight/index.ts"
-		},
-		"./hindsight/*": {
-			"types": "./src/hindsight/*.ts",
-			"import": "./src/hindsight/*.ts"
-		},
-		"./internal-urls": {
-			"types": "./src/internal-urls/index.ts",
-			"import": "./src/internal-urls/index.ts"
-		},
-		"./internal-urls/*": {
-			"types": "./src/internal-urls/*.ts",
-			"import": "./src/internal-urls/*.ts"
-		},
-		"./lsp": {
-			"types": "./src/lsp/index.ts",
-			"import": "./src/lsp/index.ts"
-		},
-		"./lsp/*": {
-			"types": "./src/lsp/*.ts",
-			"import": "./src/lsp/*.ts"
-		},
-		"./lsp/clients": {
-			"types": "./src/lsp/clients/index.ts",
-			"import": "./src/lsp/clients/index.ts"
-		},
-		"./lsp/clients/*": {
-			"types": "./src/lsp/clients/*.ts",
-			"import": "./src/lsp/clients/*.ts"
-		},
-		"./markit": {
-			"types": "./src/markit/index.ts",
-			"import": "./src/markit/index.ts"
-		},
-		"./markit/*": {
-			"types": "./src/markit/*.ts",
-			"import": "./src/markit/*.ts"
-		},
-		"./mcp": {
-			"types": "./src/mcp/index.ts",
-			"import": "./src/mcp/index.ts"
-		},
-		"./mcp/*": {
-			"types": "./src/mcp/*.ts",
-			"import": "./src/mcp/*.ts"
-		},
-		"./mcp/transports": {
-			"types": "./src/mcp/transports/index.ts",
-			"import": "./src/mcp/transports/index.ts"
-		},
-		"./mcp/transports/*": {
-			"types": "./src/mcp/transports/*.ts",
-			"import": "./src/mcp/transports/*.ts"
-		},
-		"./memories": {
-			"types": "./src/memories/index.ts",
-			"import": "./src/memories/index.ts"
-		},
-		"./memories/*": {
-			"types": "./src/memories/*.ts",
-			"import": "./src/memories/*.ts"
-		},
-		"./memory-backend": {
-			"types": "./src/memory-backend/index.ts",
-			"import": "./src/memory-backend/index.ts"
-		},
-		"./memory-backend/*": {
-			"types": "./src/memory-backend/*.ts",
-			"import": "./src/memory-backend/*.ts"
-		},
-		"./modes": {
-			"types": "./src/modes/index.ts",
-			"import": "./src/modes/index.ts"
-		},
-		"./modes/acp": {
-			"types": "./src/modes/acp/index.ts",
-			"import": "./src/modes/acp/index.ts"
-		},
-		"./modes/acp/*": {
-			"types": "./src/modes/acp/*.ts",
-			"import": "./src/modes/acp/*.ts"
-		},
-		"./modes/components": {
-			"types": "./src/modes/components/index.ts",
-			"import": "./src/modes/components/index.ts"
-		},
-		"./modes/components/*": {
-			"types": "./src/modes/components/*.ts",
-			"import": "./src/modes/components/*.ts"
-		},
-		"./modes/components/status-line": {
-			"types": "./src/modes/components/status-line/index.ts",
-			"import": "./src/modes/components/status-line/index.ts"
-		},
-		"./modes/components/status-line/*": {
-			"types": "./src/modes/components/status-line/*.ts",
-			"import": "./src/modes/components/status-line/*.ts"
-		},
-		"./modes/controllers/*": {
-			"types": "./src/modes/controllers/*.ts",
-			"import": "./src/modes/controllers/*.ts"
-		},
-		"./modes/orchestrate": {
-			"types": "./src/modes/orchestrate.ts",
-			"import": "./src/modes/orchestrate.ts"
-		},
-		"./modes/rpc/*": {
-			"types": "./src/modes/rpc/*.ts",
-			"import": "./src/modes/rpc/*.ts"
-		},
-		"./modes/setup-wizard": {
-			"types": "./src/modes/setup-wizard/index.ts",
-			"import": "./src/modes/setup-wizard/index.ts"
-		},
-		"./modes/setup-wizard/*": {
-			"types": "./src/modes/setup-wizard/*.ts",
-			"import": "./src/modes/setup-wizard/*.ts"
-		},
-		"./modes/ultrathink": {
-			"types": "./src/modes/ultrathink.ts",
-			"import": "./src/modes/ultrathink.ts"
-		},
-		"./modes/utils/*": {
-			"types": "./src/modes/utils/*.ts",
-			"import": "./src/modes/utils/*.ts"
-		},
-		"./modes/workflow": {
-			"types": "./src/modes/workflow.ts",
-			"import": "./src/modes/workflow.ts"
-		},
-		"./plan-mode/*": {
-			"types": "./src/plan-mode/*.ts",
-			"import": "./src/plan-mode/*.ts"
-		},
-		"./plugin-credentials": {
-			"types": "./src/plugin-credentials/index.ts",
-			"import": "./src/plugin-credentials/index.ts"
-		},
-		"./plugin-credentials/*": {
-			"types": "./src/plugin-credentials/*.ts",
-			"import": "./src/plugin-credentials/*.ts"
-		},
-		"./presets/*": {
-			"types": "./src/presets/*.ts",
-			"import": "./src/presets/*.ts"
-		},
-		"./prompts/*": "./src/prompts/*.md",
-		"./prompts/composer": {
-			"types": "./src/prompts/composer.ts",
-			"import": "./src/prompts/composer.ts"
-		},
-		"./prompts/host": {
-			"types": "./src/prompts/host.ts",
-			"import": "./src/prompts/host.ts"
-		},
-		"./prompts/orders": {
-			"types": "./src/prompts/orders.ts",
-			"import": "./src/prompts/orders.ts"
-		},
-		"./prompts/project-context": {
-			"types": "./src/prompts/project-context.ts",
-			"import": "./src/prompts/project-context.ts"
-		},
-		"./prompts/registry": {
-			"types": "./src/prompts/registry.ts",
-			"import": "./src/prompts/registry.ts"
-		},
-		"./prompts/scope": {
-			"types": "./src/prompts/scope.ts",
-			"import": "./src/prompts/scope.ts"
-		},
-		"./prompts/store": {
-			"types": "./src/prompts/store.ts",
-			"import": "./src/prompts/store.ts"
-		},
-		"./prompts/types": {
-			"types": "./src/prompts/types.ts",
-			"import": "./src/prompts/types.ts"
-		},
-		"./secrets": {
-			"types": "./src/secrets/index.ts",
-			"import": "./src/secrets/index.ts"
-		},
-		"./secrets/*": {
-			"types": "./src/secrets/*.ts",
-			"import": "./src/secrets/*.ts"
-		},
-		"./session/*": {
-			"types": "./src/session/*.ts",
-			"import": "./src/session/*.ts"
-		},
-		"./slash-commands/*": {
-			"types": "./src/slash-commands/*.ts",
-			"import": "./src/slash-commands/*.ts"
-		},
-		"./ssh/*": {
-			"types": "./src/ssh/*.ts",
-			"import": "./src/ssh/*.ts"
-		},
-		"./stt": {
-			"types": "./src/stt/index.ts",
-			"import": "./src/stt/index.ts"
-		},
-		"./stt/*": {
-			"types": "./src/stt/*.ts",
-			"import": "./src/stt/*.ts"
-		},
-		"./task": {
-			"types": "./src/task/index.ts",
-			"import": "./src/task/index.ts"
-		},
-		"./task/*": {
-			"types": "./src/task/*.ts",
-			"import": "./src/task/*.ts"
-		},
-		"./tools": {
-			"types": "./src/tools/index.ts",
-			"import": "./src/tools/index.ts"
-		},
-		"./tools/*": {
-			"types": "./src/tools/*.ts",
-			"import": "./src/tools/*.ts"
-		},
-		"./tools/hub": {
-			"types": "./src/tools/hub/index.ts",
-			"import": "./src/tools/hub/index.ts"
-		},
-		"./tools/hub/*": {
-			"types": "./src/tools/hub/*.ts",
-			"import": "./src/tools/hub/*.ts"
-		},
-		"./tui": {
-			"types": "./src/tui/index.ts",
-			"import": "./src/tui/index.ts"
-		},
-		"./tui/*": {
-			"types": "./src/tui/*.ts",
-			"import": "./src/tui/*.ts"
-		},
-		"./utils/*": {
-			"types": "./src/utils/*.ts",
-			"import": "./src/utils/*.ts"
-		},
-		"./web/*": {
-			"types": "./src/web/*.ts",
-			"import": "./src/web/*.ts"
-		},
-		"./web/scrapers": {
-			"types": "./src/web/scrapers/index.ts",
-			"import": "./src/web/scrapers/index.ts"
-		},
-		"./web/scrapers/*": {
-			"types": "./src/web/scrapers/*.ts",
-			"import": "./src/web/scrapers/*.ts"
-		},
-		"./web/search": {
-			"types": "./src/web/search/index.ts",
-			"import": "./src/web/search/index.ts"
-		},
-		"./web/search/*": {
-			"types": "./src/web/search/*.ts",
-			"import": "./src/web/search/*.ts"
-		},
-		"./web/search/providers/*": {
-			"types": "./src/web/search/providers/*.ts",
-			"import": "./src/web/search/providers/*.ts"
-		}
-	},
-	"piConfig": {
-		"name": "musepi",
-		"title": "MusePi",
-		"configDir": ".musepi"
-	}
+  "type": "module",
+  "name": "@musepi/pi-coding-agent",
+  "version": "0.8.0",
+  "description": "Coding agent CLI with read, bash, edit, write tools and session management",
+  "homepage": "https://github.com/MuseLinn/MusePi",
+  "author": "MuseLinn",
+  "contributors": [
+    "Mario Zechner"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MuseLinn/MusePi.git",
+    "directory": "packages/coding-agent"
+  },
+  "bugs": {
+    "url": "https://github.com/MuseLinn/MusePi/issues"
+  },
+  "keywords": [
+    "coding-agent",
+    "ai",
+    "llm",
+    "cli",
+    "tui",
+    "agent"
+  ],
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "bin": {
+    "musepi": "src/musepi.ts"
+  },
+  "scripts": {
+    "build": "bun scripts/build-binary.ts",
+    "check": "biome check . && bun run check:types",
+    "check:types": "tsgo -p tsconfig.json --noEmit --incremental false",
+    "lint": "biome lint .",
+    "test": "bun ../../scripts/ci-test-ts.ts coding-agent-heavy --full",
+    "fix": "biome check --write --unsafe . && bun run format-prompts",
+    "fmt": "biome format --write . && bun run format-prompts",
+    "format-prompts": "bun scripts/format-prompts.ts",
+    "gen:tool-views": "bun --cwd=../client-core run gen:tool-views",
+    "gen:bundle": "bun scripts/bundle-dist.ts",
+    "gen:native": "bun --cwd=../natives run gen:native",
+    "gen:native:reset": "bun --cwd=../natives run gen:native:reset",
+    "gen:plugin-config": "bun scripts/gen-plugin-config.ts",
+    "prepack": "bun run build:plugins && bun run gen:tool-views && bun run gen:bundle",
+    "bench:guard": "bun scripts/bench-guard.ts",
+    "build:plugins": "bun scripts/build-plugins.ts",
+    "check:plugins": "bun scripts/build-plugins.ts --check"
+  },
+  "dependencies": {
+    "@musepi/pi-agent-core": "catalog:",
+    "@musepi/pi-wire": "catalog:",
+    "@opentelemetry/sdk-logs": "catalog:",
+    "@musepi/musepi-type": "catalog:",
+    "@musepi/collab-proto": "workspace:*",
+    "@musepi/pi-natives": "catalog:",
+    "@deepseek-ai/node-addon-system": "^0.1.2",
+    "@musepi/pi-tool-select": "catalog:",
+    "@musepi/pi-utils": "catalog:",
+    "@musepi/pi-ai": "catalog:",
+    "@musepi/pi-tui": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@bufbuild/protobuf": "catalog:",
+    "@musepi/snapcompact": "catalog:",
+    "@babel/parser": "catalog:",
+    "@opentelemetry/sdk-trace-base": "catalog:",
+    "@musepi/hashline": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "@opentelemetry/exporter-logs-otlp-proto": "catalog:",
+    "arktype": "catalog:",
+    "@opentelemetry/sdk-metrics": "catalog:",
+    "@opentelemetry/exporter-metrics-otlp-proto": "catalog:",
+    "@musepi/pi-catalog": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "puppeteer-core": "catalog:",
+    "node-pty": "^1.2.0-beta.15",
+    "@deepseek-ai/cordis": "catalog:",
+    "@musepi/sdk": "workspace:*",
+    "chokidar": "catalog:",
+    "@musepi/sandbox": "workspace:*",
+    "opencc-js": "^1.0.5",
+    "@musepi/win32-process": "workspace:*",
+    "yaml": "catalog:",
+    "fflate": "^0.8.3",
+    "@opentelemetry/api-logs": "catalog:",
+    "chalk": "catalog:",
+    "bun-pty": "^0.4.10",
+    "onnxruntime-node": "catalog:",
+    "@opentelemetry/sdk-trace-node": "catalog:",
+    "@musepi/musepi-stats": "catalog:",
+    "@musepi/sandbox-policy": "workspace:*",
+    "@musepi/sandbox-windows-acl": "workspace:*",
+    "@musepi/pi-mnemopi": "catalog:",
+    "@musepi/sandbox-local": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "^4.2.0",
+    "sherpa-onnx-node": "1.13.2"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^20.12.0",
+    "@larksuiteoapi/node-sdk": "^1.73.0",
+    "@types/bun": "catalog:",
+    "react": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "files": [
+    "src",
+    "dist/cli.js",
+    "dist/CHANGELOG-*.md",
+    "dist/*.node",
+    "dist/template-*.css",
+    "dist/template-*.html",
+    "dist/template-*.js",
+    "dist/tool-views.generated-*.js",
+    "scripts",
+    "examples",
+    "README.md",
+    "CHANGELOG.musepi.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
+    },
+    "./*.js": "./src/*.ts",
+    "./assembly": {
+      "types": "./src/assembly/index.ts",
+      "import": "./src/assembly/index.ts"
+    },
+    "./assembly/*": {
+      "types": "./src/assembly/*.ts",
+      "import": "./src/assembly/*.ts"
+    },
+    "./async": {
+      "types": "./src/async/index.ts",
+      "import": "./src/async/index.ts"
+    },
+    "./async/*": {
+      "types": "./src/async/*.ts",
+      "import": "./src/async/*.ts"
+    },
+    "./autoresearch": {
+      "types": "./src/autoresearch/index.ts",
+      "import": "./src/autoresearch/index.ts"
+    },
+    "./autoresearch/*": {
+      "types": "./src/autoresearch/*.ts",
+      "import": "./src/autoresearch/*.ts"
+    },
+    "./autoresearch/tools/*": {
+      "types": "./src/autoresearch/tools/*.ts",
+      "import": "./src/autoresearch/tools/*.ts"
+    },
+    "./capability": {
+      "types": "./src/capability/index.ts",
+      "import": "./src/capability/index.ts"
+    },
+    "./capability/*": {
+      "types": "./src/capability/*.ts",
+      "import": "./src/capability/*.ts"
+    },
+    "./cli/*": {
+      "types": "./src/cli/*.ts",
+      "import": "./src/cli/*.ts"
+    },
+    "./cli/commands/*": {
+      "types": "./src/cli/commands/*.ts",
+      "import": "./src/cli/commands/*.ts"
+    },
+    "./cli/gallery-fixtures": {
+      "types": "./src/cli/gallery-fixtures/index.ts",
+      "import": "./src/cli/gallery-fixtures/index.ts"
+    },
+    "./cli/gallery-fixtures/*": {
+      "types": "./src/cli/gallery-fixtures/*.ts",
+      "import": "./src/cli/gallery-fixtures/*.ts"
+    },
+    "./commands/*": {
+      "types": "./src/commands/*.ts",
+      "import": "./src/commands/*.ts"
+    },
+    "./commit": {
+      "types": "./src/commit/index.ts",
+      "import": "./src/commit/index.ts"
+    },
+    "./commit/*": {
+      "types": "./src/commit/*.ts",
+      "import": "./src/commit/*.ts"
+    },
+    "./commit/agentic": {
+      "types": "./src/commit/agentic/index.ts",
+      "import": "./src/commit/agentic/index.ts"
+    },
+    "./commit/agentic/*": {
+      "types": "./src/commit/agentic/*.ts",
+      "import": "./src/commit/agentic/*.ts"
+    },
+    "./commit/agentic/tools": {
+      "types": "./src/commit/agentic/tools/index.ts",
+      "import": "./src/commit/agentic/tools/index.ts"
+    },
+    "./commit/agentic/tools/*": {
+      "types": "./src/commit/agentic/tools/*.ts",
+      "import": "./src/commit/agentic/tools/*.ts"
+    },
+    "./commit/analysis": {
+      "types": "./src/commit/analysis/index.ts",
+      "import": "./src/commit/analysis/index.ts"
+    },
+    "./commit/analysis/*": {
+      "types": "./src/commit/analysis/*.ts",
+      "import": "./src/commit/analysis/*.ts"
+    },
+    "./commit/changelog": {
+      "types": "./src/commit/changelog/index.ts",
+      "import": "./src/commit/changelog/index.ts"
+    },
+    "./commit/changelog/*": {
+      "types": "./src/commit/changelog/*.ts",
+      "import": "./src/commit/changelog/*.ts"
+    },
+    "./commit/git/*": {
+      "types": "./src/commit/git/*.ts",
+      "import": "./src/commit/git/*.ts"
+    },
+    "./commit/map-reduce": {
+      "types": "./src/commit/map-reduce/index.ts",
+      "import": "./src/commit/map-reduce/index.ts"
+    },
+    "./commit/map-reduce/*": {
+      "types": "./src/commit/map-reduce/*.ts",
+      "import": "./src/commit/map-reduce/*.ts"
+    },
+    "./commit/utils/*": {
+      "types": "./src/commit/utils/*.ts",
+      "import": "./src/commit/utils/*.ts"
+    },
+    "./config/*": {
+      "types": "./src/config/*.ts",
+      "import": "./src/config/*.ts"
+    },
+    "./connectors/bundled-catalog": {
+      "types": "./src/connectors/bundled-catalog.ts",
+      "import": "./src/connectors/bundled-catalog.ts"
+    },
+    "./daemon/terminal-provider": {
+      "types": "./src/daemon/terminal-provider.ts",
+      "import": "./src/daemon/terminal-provider.ts"
+    },
+    "./daemon/terminal-registry": {
+      "types": "./src/daemon/terminal-registry.ts",
+      "import": "./src/daemon/terminal-registry.ts"
+    },
+    "./dap": {
+      "types": "./src/dap/index.ts",
+      "import": "./src/dap/index.ts"
+    },
+    "./dap/*": {
+      "types": "./src/dap/*.ts",
+      "import": "./src/dap/*.ts"
+    },
+    "./debug": {
+      "types": "./src/debug/index.ts",
+      "import": "./src/debug/index.ts"
+    },
+    "./debug/*": {
+      "types": "./src/debug/*.ts",
+      "import": "./src/debug/*.ts"
+    },
+    "./discovery": {
+      "types": "./src/discovery/index.ts",
+      "import": "./src/discovery/index.ts"
+    },
+    "./discovery/*": {
+      "types": "./src/discovery/*.ts",
+      "import": "./src/discovery/*.ts"
+    },
+    "./edit": {
+      "types": "./src/edit/index.ts",
+      "import": "./src/edit/index.ts"
+    },
+    "./edit/*": {
+      "types": "./src/edit/*.ts",
+      "import": "./src/edit/*.ts"
+    },
+    "./edit/modes/*": {
+      "types": "./src/edit/modes/*.ts",
+      "import": "./src/edit/modes/*.ts"
+    },
+    "./eval": {
+      "types": "./src/eval/index.ts",
+      "import": "./src/eval/index.ts"
+    },
+    "./eval/js/*": {
+      "types": "./src/eval/js/*.ts",
+      "import": "./src/eval/js/*.ts"
+    },
+    "./eval/py/*": {
+      "types": "./src/eval/py/*.ts",
+      "import": "./src/eval/py/*.ts"
+    },
+    "./exa": {
+      "types": "./src/exa/index.ts",
+      "import": "./src/exa/index.ts"
+    },
+    "./exa/*": {
+      "types": "./src/exa/*.ts",
+      "import": "./src/exa/*.ts"
+    },
+    "./exec/*": {
+      "types": "./src/exec/*.ts",
+      "import": "./src/exec/*.ts"
+    },
+    "./export/*": {
+      "types": "./src/export/*.ts",
+      "import": "./src/export/*.ts"
+    },
+    "./export/html": {
+      "types": "./src/export/html/index.ts",
+      "import": "./src/export/html/index.ts"
+    },
+    "./export/html/*": {
+      "types": "./src/export/html/*.ts",
+      "import": "./src/export/html/*.ts"
+    },
+    "./extensibility/*": {
+      "types": "./src/extensibility/*.ts",
+      "import": "./src/extensibility/*.ts"
+    },
+    "./extensibility/custom-commands": {
+      "types": "./src/extensibility/custom-commands/index.ts",
+      "import": "./src/extensibility/custom-commands/index.ts"
+    },
+    "./extensibility/custom-commands/*": {
+      "types": "./src/extensibility/custom-commands/*.ts",
+      "import": "./src/extensibility/custom-commands/*.ts"
+    },
+    "./extensibility/custom-commands/bundled/ci-green": {
+      "types": "./src/extensibility/custom-commands/bundled/ci-green/index.ts",
+      "import": "./src/extensibility/custom-commands/bundled/ci-green/index.ts"
+    },
+    "./extensibility/custom-commands/bundled/review": {
+      "types": "./src/extensibility/custom-commands/bundled/review/index.ts",
+      "import": "./src/extensibility/custom-commands/bundled/review/index.ts"
+    },
+    "./extensibility/custom-tools": {
+      "types": "./src/extensibility/custom-tools/index.ts",
+      "import": "./src/extensibility/custom-tools/index.ts"
+    },
+    "./extensibility/custom-tools/*": {
+      "types": "./src/extensibility/custom-tools/*.ts",
+      "import": "./src/extensibility/custom-tools/*.ts"
+    },
+    "./extensibility/extensions": {
+      "types": "./src/extensibility/extensions/index.ts",
+      "import": "./src/extensibility/extensions/index.ts"
+    },
+    "./extensibility/extensions-center": {
+      "types": "./src/extensibility/extensions-center/index.ts",
+      "import": "./src/extensibility/extensions-center/index.ts"
+    },
+    "./extensibility/extensions-center/*": {
+      "types": "./src/extensibility/extensions-center/*.ts",
+      "import": "./src/extensibility/extensions-center/*.ts"
+    },
+    "./extensibility/extensions/*": {
+      "types": "./src/extensibility/extensions/*.ts",
+      "import": "./src/extensibility/extensions/*.ts"
+    },
+    "./extensibility/hooks": {
+      "types": "./src/extensibility/hooks/index.ts",
+      "import": "./src/extensibility/hooks/index.ts"
+    },
+    "./extensibility/hooks/*": {
+      "types": "./src/extensibility/hooks/*.ts",
+      "import": "./src/extensibility/hooks/*.ts"
+    },
+    "./extensibility/plugins": {
+      "types": "./src/extensibility/plugins/index.ts",
+      "import": "./src/extensibility/plugins/index.ts"
+    },
+    "./extensibility/plugins/*": {
+      "types": "./src/extensibility/plugins/*.ts",
+      "import": "./src/extensibility/plugins/*.ts"
+    },
+    "./extensibility/plugins/marketplace": {
+      "types": "./src/extensibility/plugins/marketplace/index.ts",
+      "import": "./src/extensibility/plugins/marketplace/index.ts"
+    },
+    "./extensibility/plugins/marketplace/*": {
+      "types": "./src/extensibility/plugins/marketplace/*.ts",
+      "import": "./src/extensibility/plugins/marketplace/*.ts"
+    },
+    "./hindsight": {
+      "types": "./src/hindsight/index.ts",
+      "import": "./src/hindsight/index.ts"
+    },
+    "./hindsight/*": {
+      "types": "./src/hindsight/*.ts",
+      "import": "./src/hindsight/*.ts"
+    },
+    "./internal-urls": {
+      "types": "./src/internal-urls/index.ts",
+      "import": "./src/internal-urls/index.ts"
+    },
+    "./internal-urls/*": {
+      "types": "./src/internal-urls/*.ts",
+      "import": "./src/internal-urls/*.ts"
+    },
+    "./lsp": {
+      "types": "./src/lsp/index.ts",
+      "import": "./src/lsp/index.ts"
+    },
+    "./lsp/*": {
+      "types": "./src/lsp/*.ts",
+      "import": "./src/lsp/*.ts"
+    },
+    "./lsp/clients": {
+      "types": "./src/lsp/clients/index.ts",
+      "import": "./src/lsp/clients/index.ts"
+    },
+    "./lsp/clients/*": {
+      "types": "./src/lsp/clients/*.ts",
+      "import": "./src/lsp/clients/*.ts"
+    },
+    "./markit": {
+      "types": "./src/markit/index.ts",
+      "import": "./src/markit/index.ts"
+    },
+    "./markit/*": {
+      "types": "./src/markit/*.ts",
+      "import": "./src/markit/*.ts"
+    },
+    "./mcp": {
+      "types": "./src/mcp/index.ts",
+      "import": "./src/mcp/index.ts"
+    },
+    "./mcp/*": {
+      "types": "./src/mcp/*.ts",
+      "import": "./src/mcp/*.ts"
+    },
+    "./mcp/transports": {
+      "types": "./src/mcp/transports/index.ts",
+      "import": "./src/mcp/transports/index.ts"
+    },
+    "./mcp/transports/*": {
+      "types": "./src/mcp/transports/*.ts",
+      "import": "./src/mcp/transports/*.ts"
+    },
+    "./memories": {
+      "types": "./src/memories/index.ts",
+      "import": "./src/memories/index.ts"
+    },
+    "./memories/*": {
+      "types": "./src/memories/*.ts",
+      "import": "./src/memories/*.ts"
+    },
+    "./memory-backend": {
+      "types": "./src/memory-backend/index.ts",
+      "import": "./src/memory-backend/index.ts"
+    },
+    "./memory-backend/*": {
+      "types": "./src/memory-backend/*.ts",
+      "import": "./src/memory-backend/*.ts"
+    },
+    "./modes": {
+      "types": "./src/modes/index.ts",
+      "import": "./src/modes/index.ts"
+    },
+    "./modes/acp": {
+      "types": "./src/modes/acp/index.ts",
+      "import": "./src/modes/acp/index.ts"
+    },
+    "./modes/acp/*": {
+      "types": "./src/modes/acp/*.ts",
+      "import": "./src/modes/acp/*.ts"
+    },
+    "./modes/components": {
+      "types": "./src/modes/components/index.ts",
+      "import": "./src/modes/components/index.ts"
+    },
+    "./modes/components/*": {
+      "types": "./src/modes/components/*.ts",
+      "import": "./src/modes/components/*.ts"
+    },
+    "./modes/components/status-line": {
+      "types": "./src/modes/components/status-line/index.ts",
+      "import": "./src/modes/components/status-line/index.ts"
+    },
+    "./modes/components/status-line/*": {
+      "types": "./src/modes/components/status-line/*.ts",
+      "import": "./src/modes/components/status-line/*.ts"
+    },
+    "./modes/controllers/*": {
+      "types": "./src/modes/controllers/*.ts",
+      "import": "./src/modes/controllers/*.ts"
+    },
+    "./modes/orchestrate": {
+      "types": "./src/modes/orchestrate.ts",
+      "import": "./src/modes/orchestrate.ts"
+    },
+    "./modes/rpc/*": {
+      "types": "./src/modes/rpc/*.ts",
+      "import": "./src/modes/rpc/*.ts"
+    },
+    "./modes/setup-wizard": {
+      "types": "./src/modes/setup-wizard/index.ts",
+      "import": "./src/modes/setup-wizard/index.ts"
+    },
+    "./modes/setup-wizard/*": {
+      "types": "./src/modes/setup-wizard/*.ts",
+      "import": "./src/modes/setup-wizard/*.ts"
+    },
+    "./modes/ultrathink": {
+      "types": "./src/modes/ultrathink.ts",
+      "import": "./src/modes/ultrathink.ts"
+    },
+    "./modes/utils/*": {
+      "types": "./src/modes/utils/*.ts",
+      "import": "./src/modes/utils/*.ts"
+    },
+    "./modes/workflow": {
+      "types": "./src/modes/workflow.ts",
+      "import": "./src/modes/workflow.ts"
+    },
+    "./plan-mode/*": {
+      "types": "./src/plan-mode/*.ts",
+      "import": "./src/plan-mode/*.ts"
+    },
+    "./plugin-credentials": {
+      "types": "./src/plugin-credentials/index.ts",
+      "import": "./src/plugin-credentials/index.ts"
+    },
+    "./plugin-credentials/*": {
+      "types": "./src/plugin-credentials/*.ts",
+      "import": "./src/plugin-credentials/*.ts"
+    },
+    "./presets/*": {
+      "types": "./src/presets/*.ts",
+      "import": "./src/presets/*.ts"
+    },
+    "./prompts/*": "./src/prompts/*.md",
+    "./prompts/composer": {
+      "types": "./src/prompts/composer.ts",
+      "import": "./src/prompts/composer.ts"
+    },
+    "./prompts/host": {
+      "types": "./src/prompts/host.ts",
+      "import": "./src/prompts/host.ts"
+    },
+    "./prompts/orders": {
+      "types": "./src/prompts/orders.ts",
+      "import": "./src/prompts/orders.ts"
+    },
+    "./prompts/project-context": {
+      "types": "./src/prompts/project-context.ts",
+      "import": "./src/prompts/project-context.ts"
+    },
+    "./prompts/registry": {
+      "types": "./src/prompts/registry.ts",
+      "import": "./src/prompts/registry.ts"
+    },
+    "./prompts/scope": {
+      "types": "./src/prompts/scope.ts",
+      "import": "./src/prompts/scope.ts"
+    },
+    "./prompts/store": {
+      "types": "./src/prompts/store.ts",
+      "import": "./src/prompts/store.ts"
+    },
+    "./prompts/types": {
+      "types": "./src/prompts/types.ts",
+      "import": "./src/prompts/types.ts"
+    },
+    "./secrets": {
+      "types": "./src/secrets/index.ts",
+      "import": "./src/secrets/index.ts"
+    },
+    "./secrets/*": {
+      "types": "./src/secrets/*.ts",
+      "import": "./src/secrets/*.ts"
+    },
+    "./session/*": {
+      "types": "./src/session/*.ts",
+      "import": "./src/session/*.ts"
+    },
+    "./slash-commands/*": {
+      "types": "./src/slash-commands/*.ts",
+      "import": "./src/slash-commands/*.ts"
+    },
+    "./ssh/*": {
+      "types": "./src/ssh/*.ts",
+      "import": "./src/ssh/*.ts"
+    },
+    "./stt": {
+      "types": "./src/stt/index.ts",
+      "import": "./src/stt/index.ts"
+    },
+    "./stt/*": {
+      "types": "./src/stt/*.ts",
+      "import": "./src/stt/*.ts"
+    },
+    "./task": {
+      "types": "./src/task/index.ts",
+      "import": "./src/task/index.ts"
+    },
+    "./task/*": {
+      "types": "./src/task/*.ts",
+      "import": "./src/task/*.ts"
+    },
+    "./tools": {
+      "types": "./src/tools/index.ts",
+      "import": "./src/tools/index.ts"
+    },
+    "./tools/*": {
+      "types": "./src/tools/*.ts",
+      "import": "./src/tools/*.ts"
+    },
+    "./tools/hub": {
+      "types": "./src/tools/hub/index.ts",
+      "import": "./src/tools/hub/index.ts"
+    },
+    "./tools/hub/*": {
+      "types": "./src/tools/hub/*.ts",
+      "import": "./src/tools/hub/*.ts"
+    },
+    "./tui": {
+      "types": "./src/tui/index.ts",
+      "import": "./src/tui/index.ts"
+    },
+    "./tui/*": {
+      "types": "./src/tui/*.ts",
+      "import": "./src/tui/*.ts"
+    },
+    "./utils/*": {
+      "types": "./src/utils/*.ts",
+      "import": "./src/utils/*.ts"
+    },
+    "./web/*": {
+      "types": "./src/web/*.ts",
+      "import": "./src/web/*.ts"
+    },
+    "./web/scrapers": {
+      "types": "./src/web/scrapers/index.ts",
+      "import": "./src/web/scrapers/index.ts"
+    },
+    "./web/scrapers/*": {
+      "types": "./src/web/scrapers/*.ts",
+      "import": "./src/web/scrapers/*.ts"
+    },
+    "./web/search": {
+      "types": "./src/web/search/index.ts",
+      "import": "./src/web/search/index.ts"
+    },
+    "./web/search/*": {
+      "types": "./src/web/search/*.ts",
+      "import": "./src/web/search/*.ts"
+    },
+    "./web/search/providers/*": {
+      "types": "./src/web/search/providers/*.ts",
+      "import": "./src/web/search/providers/*.ts"
+    }
+  },
+  "piConfig": {
+    "name": "musepi",
+    "title": "MusePi",
+    "configDir": ".musepi"
+  }
 }

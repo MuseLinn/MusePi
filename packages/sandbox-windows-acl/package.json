@@ -10,6 +10,7 @@
 			"types": "./src/index.ts",
 			"import": "./src/index.ts"
 		},
+		"./runner": { "types": "./src/runner.ts", "import": "./src/runner.ts" },
 		"./src/*": "./src/*"
 	},
 	"dependencies": {
