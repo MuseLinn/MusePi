@@ -15,6 +15,7 @@ import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
 import {
 	hdsMaterial,
+	HdsListItem,
 	HdsListItemCard,
 	HdsNavigation,
 	HdsNavigationTitleMode,
@@ -970,15 +971,91 @@ export struct MuseSettings {
 	 * `last` is gone: HdsListItemCard separates itself from the next card.
 	 */
 	@Builder
+	/**
+	 * A row that opens a page: icon disc left, label + subtitle, current value,
+	 * arrow.
+	 *
+	 * Structure is the card's own: `prefixItem` carries the disc, `textItem`
+	 * carries the two text lines, `suffixItem` the arrow. Everything goes
+	 * through the slots the component provides — handing the whole line to
+	 * `textItem.customBuilder` was tried and drew the content above the card
+	 * surface instead of inside it, because that slot is laid out inside the
+	 * card's own band rather than replacing it.
+	 */
+	@Builder
+	/**
+	 * A row that opens a page: icon disc left, label + subtitle, current value,
+	 * arrow.
+	 *
+	 * `HdsListItem` with `customItemBuilder`, not `HdsListItemCard`: the card's
+	 * prefix slot does not lay out a custom child (the disc ended up on a line
+	 * above the label at every size tried), and its `customBuilder` slot draws
+	 * inside the card band rather than replacing it. `HdsListItem` takes the
+	 * whole row as a builder and still supplies the press state through
+	 * `listItemStateStyles`, which is the part that has to be the platform's.
+	 */
+	@Builder
 	navRow(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
-		HdsListItemCard({
-			cardId: `nav-${target}`,
-			textItem: {
-				customBuilder: this.navContent(tile, label, subtitle, value, target),
+		HdsListItem({
+			// The builder is passed as a closure, not invoked: writing
+			// `this.navRowContent(...)` hands over the render result, and the
+			// component then rendered both that result and its own call of the
+			// param — every row appeared twice.
+			customItemBuilder: () => {
+				this.navRowContent(tile, label, subtitle, value, target)
 			},
-			suffixItem: new SuffixArrow(),
-			onClick: (): void => this.goTo(target),
 		})
+	}
+
+	@Builder
+	navRowContent(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
+		Row() {
+			Row() {
+				Text(tile)
+					.fontSize(17)
+					.fontWeight(FontWeight.Bold)
+					.fontColor(Color.White)
+			}
+			.width(40)
+			.height(40)
+			.borderRadius(20)
+			.backgroundColor(this.tileColor(target))
+			.justifyContent(FlexAlign.Center)
+			.margin({ right: 14 })
+
+			Column({ space: 2 }) {
+				Text(label)
+					.fontSize(17)
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.textPrimary())
+					.maxLines(1)
+				Text(subtitle)
+					.fontSize(13)
+					.fontColor(this.textSecondary())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+			}
+			.alignItems(HorizontalAlign.Start)
+			.layoutWeight(1)
+
+			if (value !== '') {
+				Text(value)
+					.fontSize(14)
+					.fontColor(this.textSecondary())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.margin({ right: 8 })
+			}
+			Text('›')
+				.fontSize(20)
+				.fontColor(this.textSecondary())
+		}
+		.width('100%')
+		.height(72)
+		.padding({ left: 16, right: 16 })
+		.alignItems(VerticalAlign.Center)
+		.backgroundColor(this.cardBg())
+		.onClick(() => this.goTo(target))
 	}
 
 	@Builder
@@ -1041,19 +1118,69 @@ export struct MuseSettings {
 	 * changes. Every other row passes a plain value and is unaffected.
 	 */
 	@Builder
+	/**
+	 * The material row, with its value resolved INSIDE the builder.
+	 *
+	 * `navRow` takes the value as a parameter, and an ArkUI builder argument is
+	 * evaluated when the parent builds — the row then keeps that string even
+	 * after the preference changes. Reading `this.material` inside the builder
+	 * body is what registers the dependency, so this row has its own builder
+	 * rather than reusing `navRow`.
+	 */
+	@Builder
 	materialNavRow(target: string) {
-		HdsListItemCard({
-			cardId: `nav-${target}`,
-			textItem: {
-				// Built here rather than passed in: an ArkUI builder argument is
-				// evaluated when the parent builds, so the tier label would freeze
-				// and the row would keep showing the old value until the whole
-				// page rebuilt.
-				customBuilder: this.materialContent(target),
+		HdsListItem({
+			customItemBuilder: () => {
+				this.materialRowContent(target)
 			},
-			suffixItem: new SuffixArrow(),
-			onClick: (): void => this.goTo(target),
 		})
+	}
+
+	@Builder
+	materialRowContent(target: string) {
+		Row() {
+			Row() {
+				Text('材')
+					.fontSize(17)
+					.fontWeight(FontWeight.Bold)
+					.fontColor(Color.White)
+			}
+			.width(40)
+			.height(40)
+			.borderRadius(20)
+			.backgroundColor(this.tileColor('material'))
+			.justifyContent(FlexAlign.Center)
+			.margin({ right: 14 })
+
+			Column({ space: 2 }) {
+				Text($r('app.string.settings_material'))
+					.fontSize(17)
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.textPrimary())
+					.maxLines(1)
+				Text($r('app.string.settings_material_sub'))
+					.fontSize(13)
+					.fontColor(this.textSecondary())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+			}
+			.alignItems(HorizontalAlign.Start)
+			.layoutWeight(1)
+
+			Text(this.materialLabel())
+				.fontSize(14)
+				.fontColor(this.textSecondary())
+				.maxLines(1)
+				.margin({ right: 8 })
+			Text('›')
+				.fontSize(20)
+				.fontColor(this.textSecondary())
+		}
+		.width('100%')
+		.height(72)
+		.padding({ left: 16, right: 16 })
+		.alignItems(VerticalAlign.Center)
+		.backgroundColor(this.cardBg())
 	}
 
 	@Builder
@@ -1452,54 +1579,72 @@ export struct MuseSettings {
 	}
 
 	@Builder
+	@Builder
 	computersPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				Column({ space: 2 }) {
-					Text(this.sessionsValue())
-						.fontSize(16)
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-					Text($r('app.string.settings_computers_sub'))
-						.fontSize(12)
-						.fontColor(this.textSecondary())
+				Column({ space: 16 }) {
+					this.section($r('app.string.settings_computers'))
+					HdsListItemCard({
+						cardId: 'computers-sessions',
+						cardHeight: 64,
+						textItem: {
+							primaryText: { text: $r('app.string.settings_sessions_open') },
+							secondaryText: { text: this.sessionsValue() },
+						},
+						suffixItem: new SuffixArrow(),
+						onClick: (): void => this.onOpenSessions(),
+					})
+					HdsListItemCard({
+						cardId: 'computers-connect',
+						cardHeight: 64,
+						textItem: {
+							primaryText: { text: $r('app.string.settings_connect_other') },
+							secondaryText: { text: $r('app.string.settings_computers_sub') },
+						},
+						suffixItem: new SuffixArrow(),
+						onClick: (): void => {
+							this.open = false;
+							this.onGoConnect();
+						},
+					})
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
-				.backgroundColor(this.cardBg())
-
-				.systemMaterial(this.surfaceMaterial())
 				.alignItems(HorizontalAlign.Start)
 
-				HdsListItemCard({
-					cardId: 'computers-sessions',
-					textItem: {
-						primaryText: { text: $r('app.string.settings_sessions_open') },
-						secondaryText: { text: this.sessionsValue() },
-					},
-					suffixItem: new SuffixArrow(),
-					onClick: (): void => this.onOpenSessions(),
-				})
-				HdsListItemCard({
-					cardId: 'computers-connect',
-					textItem: {
-						primaryText: { text: $r('app.string.settings_connect_other') },
-						secondaryText: { text: $r('app.string.settings_computers_sub') },
-					},
-					suffixItem: new SuffixArrow(),
-					// Leaving settings for the connect screen: the page's own
-					// saved-computer list and QR entry live there.
-					onClick: (): void => {
-						this.open = false;
-						this.onGoConnect();
-					},
-				})
-				.width('100%')
-				.borderRadius(22)
-				.backgroundColor(this.cardBg())
+				// Leaving the session is a connection action, so it lives on the
+				// connection page — not at the foot of preferences, where it would
+				// file a page-level action among settings and offer a red button
+				// next to version numbers. Shown only while something is live.
+				if (this.sessionCount > 0) {
+					Column({ space: 16 }) {
+						this.section($r('app.string.settings_connection'))
+						Button() {
+							Text($r('app.string.settings_disconnect'))
+								.fontSize(16)
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.dangerColor())
+						}
+						.width('100%')
+						.height(52)
+						.type(ButtonType.Normal)
+						.borderRadius(22)
+						.backgroundColor(this.cardBg())
+						.systemMaterial(this.surfaceMaterial())
+						.stateStyles({
+							pressed: {
+								.scale({ x: 0.98, y: 0.98 })
+							},
+						})
+						.animation({ duration: 180, curve: Curve.FastOutSlowIn })
+						.onClick(() => this.onLeaveSession())
+						.accessibilityText($r('app.string.settings_disconnect'))
+					}
+					.width('100%')
+					.alignItems(HorizontalAlign.Start)
+				}
 
-				.systemMaterial(this.surfaceMaterial())
+				Blank().height(this.contentBottom())
 			}
 			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
@@ -1868,8 +2013,8 @@ export struct MuseSettings {
 						this.materialNavRow('tabbar')
 					}
 					.width('100%')
-					.borderRadius(22)
-					.backgroundColor(this.cardBg())
+
+
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1884,8 +2029,8 @@ export struct MuseSettings {
 							this.voiceValue(), 'voice')
 					}
 					.width('100%')
-					.borderRadius(22)
-					.backgroundColor(this.cardBg())
+
+
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1898,8 +2043,8 @@ export struct MuseSettings {
 							this.sessionsValue(), 'computers')
 					}
 					.width('100%')
-					.borderRadius(22)
-					.backgroundColor(this.cardBg())
+
+
 
 					.systemMaterial(this.surfaceMaterial())
 				}
@@ -1945,32 +2090,6 @@ export struct MuseSettings {
 				}
 				.width('100%')
 
-				// Leaving the session is a settings action, not a navigation one:
-				// it sits at the end of the hub, quiet and ungrouped, exactly
-				// where the web settings page put it. Hidden while nothing is
-				// live, because there is nothing to leave.
-				if (this.sessionCount > 0) {
-					Button() {
-						Text($r('app.string.settings_disconnect'))
-							.fontSize(16)
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.dangerColor())
-					}
-					.width('100%')
-					.height(52)
-					.type(ButtonType.Normal)
-					.borderRadius(22)
-					.backgroundColor(this.cardBg())
-					.systemMaterial(this.surfaceMaterial())
-					.stateStyles({
-						pressed: {
-							.scale({ x: 0.98, y: 0.98 })
-						},
-					})
-					.animation({ duration: 180, curve: Curve.FastOutSlowIn })
-					.onClick(() => this.onLeaveSession())
-					.accessibilityText($r('app.string.settings_disconnect'))
-				}
 				// Clears the floating pill so the last row can scroll above it.
 				Blank().height(this.contentBottom())
 			}

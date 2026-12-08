@@ -221,6 +221,10 @@
       "value": "Connect another computer"
     },
     {
+      "name": "settings_connection",
+      "value": "Current connection"
+    },
+    {
       "name": "settings_disconnect",
       "value": "Disconnect"
     },
