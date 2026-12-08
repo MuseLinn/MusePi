@@ -28,6 +28,37 @@ export default {
 			const rows = [...body.querySelectorAll<HTMLElement>("button.sh-connect-method")];
 			const first = rows[0] ?? null;
 			const rect = first?.getBoundingClientRect();
+			// Press response (docs/mobile-design.md §5.2). Read the cascade, not a
+			// simulated `:active` — no event triggers a pseudo-class, so an
+			// event-driven check would be green on a control with no rule at all.
+			const pressRules = [
+				...[...document.styleSheets].flatMap(sheet => {
+					try {
+						return [...sheet.cssRules];
+					} catch {
+						return [];
+					}
+				}),
+			].filter(
+				(rule): rule is CSSStyleRule =>
+				"selectorText" in rule && /\[data-pressable\][^{]*:active/.test((rule as CSSStyleRule).selectorText),
+			);
+			const pressScale = pressRules
+				.map(rule => /scale\(([\d.]+)\)/.exec(rule.style.transform)?.[1])
+				.find(value => value !== undefined);
+			// Every tappable control on the screen must carry the attribute, or it
+			// silently belongs to the old per-control regime. One documented
+			// exception: a segmented control's segments are not independent
+			// targets — the press response is drawn on the track, because a finger
+			// lands on the control and a shrinking segment would fight the thumb
+			// sliding under it (docs/mobile-design.md §5.2).
+			const tappables = [...body.querySelectorAll<HTMLElement>("button, [role='button'], a[href]")].filter(el => {
+				const box = el.getBoundingClientRect();
+				if (box.width === 0 || box.height === 0) return false;
+				// A segment inherits its track's press response.
+				return !el.classList.contains("gui-seg-item");
+			});
+			const missingPress = tappables.filter(el => !el.hasAttribute("data-pressable")).map(el => el.className);
 			return {
 				elements: { screen: readElement(screen), firstRow: readElement(first) },
 				// No horizontal overflow: a phone screen that can be panned
@@ -57,6 +88,13 @@ export default {
 				innerWidth: window.innerWidth,
 				matches840: window.matchMedia("(min-width: 840px)").matches,
 				rowColors: rows.slice(0,3).map(r => { const cs = getComputedStyle(r); const t = r.querySelector(".sh-connect-method-title"); return { cls: r.className.split(" ").join("."), color: cs.color, opacity: cs.opacity, titleColor: t ? getComputedStyle(t).color : null, disabled: r instanceof HTMLButtonElement ? r.disabled : null, ariaDisabled: r.getAttribute("aria-disabled") }; }),
+				// Press response facts.
+				pressScale: pressScale ?? "none",
+				pressTransition: getComputedStyle(first ?? document.body).transition,
+				// Zero means every tappable control on the screen opted in.
+				missingPress: missingPress.length,
+				missingPressClasses: missingPress.slice(0, 4),
+				tappableCount: tappables.length,
 			};
 		},
 		expect: {
@@ -64,6 +102,11 @@ export default {
 			hasPairCode: true,
 			touchHeightOk: true,
 			firstRowInView: true,
+			// The one press scale. A different value here means a control went back
+			// to declaring its own, which is what produced six scales.
+			pressScale: "0.97",
+			// No tappable control may be left out of the press protocol.
+			missingPress: 0,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

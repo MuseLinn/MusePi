@@ -14,6 +14,7 @@ import { AccentToggle } from "./AccentToggle";
 import { BlurText } from "./BlurText";
 import { DotMatrixMark } from "./DotMatrixMark";
 import { LanguageToggle } from "./LanguageToggle";
+import { pressableProps } from "./Pressable";
 import { QrScanner } from "./QrScanner";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -157,6 +158,7 @@ function SavedComputers({
 								className="sh-connect-recent-main"
 								title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}`}
 								onClick={() => onConnect(host)}
+								{...pressableProps({ tone: "strong" })}
 							>
 								<span className="sh-connect-recent-icon" aria-hidden="true">
 									<Monitor size={18} />
@@ -533,7 +535,12 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 						<h1>{t("settings.connectComputer")}</h1>
 					</div>
 					{savedComputers}
-					<button type="button" className="sh-btn sh-btn-primary sh-connect-submit" onClick={returnToGuide}>
+					<button
+						type="button"
+						className="sh-btn sh-btn-primary sh-connect-submit"
+						onClick={returnToGuide}
+						{...pressableProps()}
+					>
 						{t("settings.connectComputer")}
 					</button>
 				</div>
@@ -564,6 +571,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 							className="sh-connect-method sh-connect-method--scan"
 							style={{ "--order": 0 } as CSSProperties}
 							onClick={scanQr}
+							{...pressableProps()}
 						>
 							<span className="sh-connect-method-ico" aria-hidden="true">
 								<ScanLine size={20} />
@@ -589,6 +597,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 									? window.harmonyNative?.openPairSheet?.()
 									: setOpenMethod(openMethod === "pair" ? null : "pair")
 							}
+							{...pressableProps()}
 						>
 							<span className="sh-connect-method-ico" aria-hidden="true">
 								<KeyRound size={18} />
@@ -637,6 +646,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 										type="submit"
 										disabled={pairBusy || pairCode.length !== 6 || !pairHost.trim()}
 										data-morph-id="composer-send"
+										{...pressableProps({ disabled: pairBusy || pairCode.length !== 6 || !pairHost.trim() })}
 									>
 										{pairBusy ? t("settings.connecting2") : t("settings.pair")}
 									</button>
@@ -660,6 +670,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 									? window.harmonyNative?.openLinkSheet?.()
 									: setOpenMethod(openMethod === "link" ? null : "link")
 							}
+							{...pressableProps()}
 						>
 							<span className="sh-connect-method-ico" aria-hidden="true">
 								<Link2 size={18} />
@@ -703,6 +714,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 									className="sh-btn sh-btn-primary sh-connect-submit"
 									type="submit"
 									data-morph-id="composer-send"
+									{...pressableProps()}
 								>
 									{t("settings.connect")}
 								</button>
@@ -719,7 +731,7 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 						{tLoose(shown)}
 					</div>
 				)}
-				<button type="button" className="sh-connect-skip" onClick={skip}>
+				<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
 					{t("settings.skipNow")}
 				</button>
 			</div>

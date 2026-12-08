@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pressableProps } from "./Pressable";
 
 /** One segment of a sliding segmented control. */
 export type SegmentedOption<T extends string> = {
@@ -189,6 +190,11 @@ export function Segmented<T extends string>({
 			style={{ "--seg-count": options.length, "--seg-index": thumbIndex } as CSSProperties}
 			onPointerLeave={() => setHoverIndex(null)}
 			onKeyDown={onKeyDown}
+			// The TRACK presses, not the segments: a finger lands on the control,
+			// and shrinking one segment inside its own row would fight the thumb
+			// that is sliding under it. `docs/mobile-design.md` §5.2 names this as
+			// the segmented control's one exception.
+			{...pressableProps({ disabled })}
 		>
 			<span className="gui-seg-thumb" aria-hidden onAnimationEnd={onShakeEnd} />
 			{options.map((o, i) => {

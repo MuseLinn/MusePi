@@ -582,7 +582,18 @@
 	border-color: var(--border-strong);
 }
 
+/* `.sh-btn` already presses at the contract's 0.97, but it also carries the
+ * shared "primary button" skin, which is a several-sided 2D press
+ * (translate + shadow drop) rather than a scale. The phone's contract is one
+ * scale, so the phone surfaces opt in with `data-pressable` and this rule stays
+ * as the desktop/pointer behaviour. The attribute wins where both apply: it is
+ * later in the sheet and equal on specificity, which is deliberate — a phone
+ * press must never be the 2D button drop. */
 .sh-btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+[data-pressable].sh-btn:active:not(:disabled) {
 	transform: scale(0.97);
 }
 
@@ -2317,11 +2328,13 @@
 	/* Entry cascade: --order is set inline per method (0/1/2). */
 	animation: sh-rise 340ms var(--spring) both;
 	animation-delay: calc(var(--order, 0) * 70ms);
+	/* No `transform` here: the press response owns it (see `[data-pressable]`).
+	 * This rule used to declare `transform 120ms` and was then outranked by the
+	 * geometry group's transition, so the press scale jumped with no easing. */
 	transition:
 		background 150ms var(--spring-snappy),
 		border-color 150ms var(--spring-snappy),
-		box-shadow 150ms var(--spring-snappy),
-		transform 120ms var(--spring-snappy);
+		box-shadow 150ms var(--spring-snappy);
 }
 
 .sh-connect-method:hover {
@@ -2330,8 +2343,55 @@
 	box-shadow: 0 4px 14px oklch(0 0 0 / 18%);
 }
 
-.sh-connect-method:active {
-	transform: scale(0.98);
+/* Press response: `[data-pressable]` below, not a per-control scale here. */
+
+/* ── The one press response (docs/mobile-design.md §5.2) ───────────────────
+ * A phone has no hover, so a press is the only proof the tap landed. This
+ * block is the ONLY place a press scale is declared; controls opt in with
+ * `data-pressable` and get their pulse from `Pressable.tsx`.
+ *
+ * Why it is a block and not 34 inline rules: they had drifted to six different
+ * scales (0.92 / 0.94 / 0.96 / 0.97 / 0.98 / 0.99) over the same gesture, and
+ * two tappable rows on the connect screen had none at all.
+ *
+ * Transform only — never padding/margin/width. A press must not reflow the row
+ * it sits in, and the geometry group above this one deliberately owns the
+ * transitions of the containers it lists. */
+[data-pressable] {
+	transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	touch-action: manipulation;
+}
+
+[data-pressable]:active:not(:disabled),
+[data-pressable]:active:not([aria-disabled="true"]) {
+	transform: scale(0.97);
+}
+
+/* A full-bleed row or card is big enough that 0.97 of its own size reads as
+ * almost nothing, so it takes the deeper step. Named exception, not a second
+ * default. */
+[data-pressable="strong"]:active:not(:disabled),
+[data-pressable="strong"]:active:not([aria-disabled="true"]) {
+	transform: scale(0.96);
+}
+
+/* Motion off: no transform at all. The shared degradation contract. */
+.gui-motion-off [data-pressable] {
+	transition: none;
+}
+
+.gui-motion-off [data-pressable]:active {
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-pressable] {
+		transition: none;
+	}
+
+	[data-pressable]:active {
+		transform: none;
+	}
 }
 
 .sh-connect-method--scan {
@@ -3085,7 +3145,6 @@
 .sh-btn-icon,
 .sh-btn,
 .sh-connect-card,
-.sh-connect-method,
 .sh-connect-submit,
 .sh-workspace,
 .sh-ws-sidebar,
@@ -7533,9 +7592,9 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	transition: background 160ms var(--spring), color 160ms var(--spring), transform 160ms var(--spring);
 }
 
-.sh-tabbar-item:active {
-	transform: scale(0.94);
-}
+/* Press response: `[data-pressable]` (docs/mobile-design.md §5.2), not a
+ * private scale. This rule used to be `scale(0.94)` — a seventh value for the
+ * same gesture; the tab bar now presses with everything else. */
 
 .sh-tabbar-item--active {
 	background: transparent;

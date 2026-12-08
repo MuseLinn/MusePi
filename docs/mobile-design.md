@@ -288,7 +288,26 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 
 原则：手势从不承载唯一入口（Arc 惯例）。
 
-### 5.2 触觉反馈（haptics）
+### 5.2 按压反馈（press）
+
+手机只有手指输入，hover 是 no-op，所以**按压是唯一能证明「这一下被接收了」的反馈**。
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| 缩放 | `scale(0.97)` | 松手回弹，**不越过 1.0**（越过会读成“弹了一下”，不是“按下去”） |
+| 时长 | 200ms | 按下即到位，用 `cubic-bezier(0.22, 1, 0.36, 1)`；松手同一条曲线回弹 |
+| 触觉 | 8ms | 与按压同帧触发，不叠加在点击后的动作触觉上 |
+| 动效关闭 | 无变换 | `gui-motion-off` 或 `prefers-reduced-motion` 时 `transform: none` |
+| 只动合成属性 | transform / background / opacity | 不碰 padding、margin、width——按压不得触发重排 |
+
+**唯一实现**：`Pressable`（`components/shell/Pressable.tsx`）。新控件一律用它；`shell.css`
+里逐条硬写 `:active { transform: scale(…) }` 是缺陷——历史上有 6 种缩放值（0.92/0.94/0.96/
+0.97/0.98/0.99）散落在 34 条规则里，同一手势在不同控件上力度不同。
+
+例外：`gui-seg-item` 这类分段控件的每一格不是独立目标（手指点的是整条 48px 轨道），按压
+反馈画在轨道上，不画在格子上。
+
+### 5.3 触觉反馈（haptics）
 
 原生壳内关键动作轻震（`navigator.vibrate`，Android WebView 支持；桌面/浏览器静默跳过）：
 
@@ -301,13 +320,13 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 
 `prefers-reduced-motion` 或非原生壳 → 全部跳过。WebView 无权限 API，包 try/catch 静默。
 
-### 5.3 触控目标与间距
+### 5.4 触控目标与间距
 
 - 移动端正文默认 15px，设置提供 13／15／17px 三档；输入框保持 16px，`caret-color` 跟随 accent；
 - 图标按钮、选项按钮及触屏公式／Mermaid／表格操作均以 44px 为最小触控尺寸；紧凑视觉样式不缩小实际热区；
 - 行距：消息行 ≥ 8px 垂直间距（已有），群组按钮间 ≥ 4px 缝隙防误触。
 
-### 5.4 触屏无 hover 的处理
+### 5.5 触屏无 hover 的处理
 
 - `.tr-actions`（消息操作行）在 `(hover: none)` 设备上 `opacity: 1` 常显；
 - 所有"hover 提示"信息必须同时有 `title` 属性（长按可读）；

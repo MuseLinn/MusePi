@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import { ACCENT_PRESETS, useAccentPreference } from "../../lib/theme.js";
+import { pressableProps } from "./Pressable";
 
 /**
  * Accent-axis toggle — orthogonal to the light/dark scheme (mirrors the
@@ -23,6 +24,7 @@ export function AccentToggle(): ReactNode {
 			onClick={() => setAccent(next.id)}
 			aria-label={title}
 			title={title}
+			{...pressableProps()}
 		>
 			<span className="sh-accent-dot" style={{ background: `var(--accent)` }} aria-hidden="true" />
 		</button>

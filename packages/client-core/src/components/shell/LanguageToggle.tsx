@@ -1,6 +1,7 @@
 import { Languages } from "lucide-react";
 import { setLocale, t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
+import { pressableProps } from "./Pressable";
 
 /** Language switch: toggles en-US / zh-CN, persisted to localStorage. */
 export function LanguageToggle() {
@@ -16,6 +17,7 @@ export function LanguageToggle() {
 			onClick={() => setLocale(next)}
 			aria-label={label}
 			title={label}
+			{...pressableProps()}
 		>
 			<Languages size={13} />
 			<span className="sh-lang-code">{isZh ? "EN" : "中"}</span>

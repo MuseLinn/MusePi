@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { t } from "../../i18n/index.js";
 import { isHarmonyShell } from "../../lib/capacitor";
 import { flyElement, tabMorphId, takeMorphRect } from "../../lib/scene-morph";
+import { pressableProps } from "./Pressable";
 
 export type MobileTab = "connect" | "chat" | "settings";
 
@@ -92,6 +93,7 @@ export function MobileTabBar({
 						aria-current={active === tab ? "page" : undefined}
 						disabled={chatGated}
 						onClick={() => onChange(tab)}
+						{...pressableProps({ disabled: chatGated })}
 					>
 						<Icon size={20} aria-hidden="true" />
 						<span>{t(LABELS[tab])}</span>
