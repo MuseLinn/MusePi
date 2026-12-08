@@ -4,6 +4,48 @@
  * target floor. Desktop web never loads this file.
  */
 
+/* ── Chrome text is not selectable ────────────────────────────────────────
+ * A finger held on a phone starts a text selection by default, and this app's
+ * surfaces are chrome: labels, tab names, headings, button captions, settings
+ * rows. Selecting them is never useful — the long press that would copy
+ * "Skip for now" instead pops a selection handle over the control the person
+ * was trying to press, and the entry stops behaving like a button.
+ *
+ * Measured before this rule: `html` and `body` computed `user-select: auto`,
+ * and the hero headline, every entry title, the skip link and the tab bar
+ * labels all yielded a real range from `getSelection()`.
+ *
+ * The exception is CONTENT, not chrome — a conversation is something people
+ * quote, copy and paste. `.tr-root` (the transcript) and any editable field
+ * opt back in below, and so does anything that explicitly asks with
+ * `[data-selectable]`. */
+html,
+body {
+	-webkit-user-select: none;
+	user-select: none;
+	/* The iOS/Android callout menu that otherwise appears over a long press. */
+	-webkit-touch-callout: none;
+}
+
+/* Conversation text stays copyable. `.tr-root` is the transcript scroller; the
+ * composer is a CodeMirror surface whose own content must stay editable. */
+.sh-transcript .tr-root,
+.sh-transcript .tr-root *,
+.cm-editor,
+.cm-editor *,
+[data-selectable],
+[data-selectable] * {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* `user-select: none` does not stop the drag that starts a text selection on
+ * an image, so the brand marks and icon glyphs opt out of being draggable. */
+img,
+svg {
+	-webkit-user-drag: none;
+}
+
 /* Connect card: full-width on phones, tighter padding. */
 @media (max-width: 420px) {
 	.sh-connect {

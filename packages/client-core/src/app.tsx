@@ -398,6 +398,17 @@ export function App(): ReactNode {
  * This is the LAN-architecture equivalent of openchamber's APNs/FCM relay
  * (which requires a cloud server we do not have).
  */
+
+/**
+ * The one notification id this app ever posts.
+ *
+ * Reusing it is what makes a later turn REPLACE the card rather than add to it.
+ * The shell keeps a single card per app, because the only durable question a
+ * notification answers is "is there something new for me right now" — the
+ * per-turn history lives in the transcript.
+ */
+const MOBILE_SESSION_NOTIFICATION_ID = 1;
+
 function useMobileNotifications(client: SessionClient | null, link: string | null): void {
 	const lastNotifiedRef = useRef(0);
 	// Android 13+ requires an explicit POST_NOTIFICATIONS grant before
@@ -469,7 +480,17 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 					await LocalNotifications.schedule({
 						notifications: [
 							{
-								id: ts % 2147483647,
+								// ONE id for the whole session, so a later turn REPLACES
+								// the card instead of stacking one per turn.
+								//
+								// This used to be `ts % 2147483647` — a fresh id every
+								// turn. A phone left in a pocket while an agent works
+								// collected one notification per reply, each naming a
+								// different turn, and the shade became a wall of
+								// "MusePi session update" cards that all had to be
+								// dismissed one by one. The newest state is the only
+								// useful one; the transcript is where history lives.
+								id: MOBILE_SESSION_NOTIFICATION_ID,
 								title: t("settings.musepiSessionUpdate"),
 								body: text.slice(0, 140) || t("settings.sessionUpdate"),
 								smallIcon: "ic_stat_musepi",
