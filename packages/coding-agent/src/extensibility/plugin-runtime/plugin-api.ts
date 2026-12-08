@@ -1,5 +1,7 @@
 import * as path from "node:path";
 import { Context } from "@deepseek-ai/cordis";
+
+import { PLUGIN_KEY } from "../plugins/services/core-services";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
@@ -1596,7 +1598,13 @@ export async function runPluginInFiber(
 	extension.config = config;
 	let published: unknown;
 	const fiber = bus.inject({}, async scope => {
-		const ownContext = scopeTag ? (scope as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : (scope as Context);
+		// The plugin record rides on the fiber's own context, which is how a shared service
+		// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING
+		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its
+		// own record from it. One service instance then serves every plugin without a wrapper
+		// object per plugin — which is what the facade's `bind(this)` was imitating.
+		const tagged = (scope as Context).extend({ [PLUGIN_KEY]: extension });
+		const ownContext = scopeTag ? (tagged as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : tagged;
 		const api = createApi(ownContext);
 		published = await runExtensionFactory(factory, api, runtime, config);
 	});
