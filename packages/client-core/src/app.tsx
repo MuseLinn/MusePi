@@ -384,6 +384,7 @@ export function App(): ReactNode {
 				currentLink={credsRef.current?.link ?? ""}
 				onSwitchTo={connect}
 				mobileTab={mobileTab}
+				onMobileTabChange={setMobileTab}
 			/>
 			{showTabBar && <MobileTabBar active={mobileTab} chatAvailable onChange={selectTab} />}
 		</>
@@ -549,6 +550,14 @@ interface SessionProps {
 	onSwitchTo(link: string, name: string): void;
 	/** Selected bottom tab, owned by App so it survives connect/disconnect. */
 	mobileTab: MobileTab;
+	/** Report a destination change back to App.
+	 *
+	 * The panel stack lives here while the tab lives in App, and the back stack
+	 * closed the panel without telling App: measured on device, pressing back on
+	 * the Settings destination dropped to the transcript while the pill still
+	 * showed Settings as the active tab. Two owners, one visible destination —
+	 * so anything that changes the destination has to say so. */
+	onMobileTabChange?(tab: MobileTab): void;
 }
 
 /**
@@ -871,7 +880,15 @@ function AgentsRail({
 	);
 }
 
-function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab }: SessionProps): ReactNode {
+function Session({
+	client,
+	onLeave,
+	onRejoin,
+	currentLink,
+	onSwitchTo,
+	mobileTab,
+	onMobileTabChange,
+}: SessionProps): ReactNode {
 	const layout = useShellLayout();
 	const [railOpen, setRailOpen] = useState(false);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1163,7 +1180,11 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		setActivePanel(null);
 		setRailOpen(false);
 		client.selectWorkspaceSession(null);
-	}, [client]);
+		// A new session is a chat destination: leaving the pill on Settings
+		// after starting one showed the conversation behind a tab that claimed
+		// to be somewhere else.
+		onMobileTabChange?.("chat");
+	}, [client, onMobileTabChange]);
 	const sessionCwd = state?.cwd ?? null;
 	/** The panel body, shared by the outer full page and the inner screen's
 	 *  centred modal so the two surfaces can never drift apart. */
@@ -1210,9 +1231,13 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 		60,
 		activePanel !== null,
 		useCallback(() => {
+			// Closing a destination closes it in BOTH owners. Leaving `mobileTab`
+			// on Settings is what made the pill claim a destination the screen had
+			// already left.
 			setActivePanel(null);
+			onMobileTabChange?.("chat");
 			return true;
-		}, []),
+		}, [onMobileTabChange]),
 	);
 	useBackLayer(
 		40,
@@ -1351,7 +1376,13 @@ function Session({ client, onLeave, onRejoin, currentLink, onSwitchTo, mobileTab
 			 * screen's back control performs. */}
 			{innerScreen && !inWorkspace && activePanel !== null && (
 				<>
-					<div className="sh-panel-modal-backdrop" onClick={() => setActivePanel(null)} />
+					<div
+						className="sh-panel-modal-backdrop"
+						onClick={() => {
+							setActivePanel(null);
+							onMobileTabChange?.("chat");
+						}}
+					/>
 					<div className="sh-panel-modal" role="dialog" aria-modal="true" aria-label={t("general.panels")}>
 						<div className="sh-panel-modal-body">{renderActivePanel()}</div>
 					</div>

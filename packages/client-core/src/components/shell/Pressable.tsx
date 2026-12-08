@@ -76,7 +76,10 @@ export function Pressable({
 	className?: string;
 	children: ReactNode;
 	type?: "button" | "submit";
-} & Omit<React.JSX.IntrinsicElements["button"], "onClick" | "onPointerDown" | "className" | "children" | "type">): ReactNode {
+} & Omit<
+	React.JSX.IntrinsicElements["button"],
+	"onClick" | "onPointerDown" | "className" | "children" | "type"
+>): ReactNode {
 	return (
 		<button
 			{...rest}
