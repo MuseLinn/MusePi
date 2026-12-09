@@ -357,11 +357,18 @@ const PLUGIN_SERVICES = [
 	PluginHmrService,
 ] as const;
 
-function ensurePluginServices(bus: Context): void {
-	const marked = bus as Context & { [SERVICES_INSTALLED]?: true };
-	if (marked[SERVICES_INSTALLED]) return;
-	marked[SERVICES_INSTALLED] = true;
-	for (const service of PLUGIN_SERVICES) bus.plugin(service as never, undefined as never);
+function ensurePluginServices(bus: Context): Promise<void> {
+	const marked = bus as Context & { [SERVICES_INSTALLED]?: Promise<void> };
+	// Await the service fibers, not only their creation. Cordis starts a fiber pending and
+	// activates it a microtask later; a plugin fiber created in the same tick finds no
+	// implementation to commit, stays PENDING, and `fiber.await()` still resolves — so the
+	// factory silently never ran and the mount looked successful. Awaiting the services is what
+	// makes every injected name resolvable before the first plugin fiber is created.
+	marked[SERVICES_INSTALLED] ??= (async () => {
+		const fibers = PLUGIN_SERVICES.map(service => bus.plugin(service as never, undefined as never));
+		await Promise.all(fibers);
+	})();
+	return marked[SERVICES_INSTALLED];
 }
 
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
@@ -501,6 +508,11 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly hmr: ExtensionAPI["hmr"];
 	readonly sessionActions: ExtensionAPI["sessionActions"];
 	readonly toolManagement: ExtensionAPI["toolManagement"];
+	readonly flags: ExtensionAPI["flags"];
+	readonly providers: ExtensionAPI["providers"];
+	readonly search: ExtensionAPI["search"];
+	readonly skills: ExtensionAPI["skills"];
+	readonly compaction: ExtensionAPI["compaction"];
 	/**
 	 * The plugin's own Cordis context — the real one its fiber was mounted under.
 	 *
@@ -514,6 +526,28 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 */
 	get cordis(): ExtensionAPI["cordis"] {
 		return this.ownContext as ExtensionAPI["cordis"];
+	}
+
+	/**
+	 * Cordis's `ctx.get(name)` for a plugin mounted through the façade.
+	 *
+	 * Track B's façade has no `inject` ledger, so the name resolves through the
+	 * same `service()` seam the mount puts on the fiber's context — present only
+	 * when the mount had a plugin service registry. A name this mount cannot see
+	 * reads as `undefined`, which is what the optional `ctx.service?.()` returned
+	 * before the migration and what a bundled Track A source gets when the legacy
+	 * extension loader mounts it for a session.
+	 */
+	get<T = unknown>(name: string): T | undefined {
+		try {
+			const resolve = (this.ownContext as unknown as { service?: unknown } | undefined)?.service;
+			return typeof resolve === "function" ? (resolve as (n: string) => T | undefined)(name) : undefined;
+		} catch {
+			// A Cordis context refuses reads it was never given (the mount's
+			// `service` seam is an own property of the fiber's tagged context, not
+			// an injected name). Track-B code gets `undefined` instead of a throw.
+			return undefined;
+		}
 	}
 
 	/**
@@ -604,6 +638,23 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			setActiveTools: this.setActiveTools.bind(this),
 			getAllTools: this.getAllTools.bind(this),
 			getCommands: this.getCommands.bind(this),
+		};
+		// The remaining seams are services too. Reading them from this fiber context keeps ONE
+		// implementation per seam: a Track B extension and a Track A plugin reach the same
+		// registry, so a flag or provider registered through either spelling is one entry.
+		this.flags = services?.flags ?? { register: this.registerFlag.bind(this) };
+		this.providers = services?.providers ?? {
+			register: this.registerProvider.bind(this),
+			unregister: this.unregisterProvider.bind(this),
+		};
+		this.search = services?.search ?? {
+			register: this.registerSearchProvider.bind(this),
+			unregister: this.unregisterSearchProvider.bind(this),
+		};
+		this.skills = services?.skills ?? { register: this.registerSkill.bind(this) };
+		this.compaction = services?.compaction ?? {
+			registerThresholdStrategy: this.registerCompactionThresholdStrategy.bind(this),
+			registerMethodProvider: this.registerCompactionMethodProvider.bind(this),
 		};
 		// `ctx.hmr` is process-level, not per-extension: the host starts one
 		// watcher and every plugin subscribes to the same batches. A plugin's
@@ -1472,14 +1523,27 @@ export async function runPluginInFiber(
 	 * no plugin-to-plugin services (inline factories, one-off loads).
 	 */
 	serviceRegistry?: ServiceRegistry,
+	/**
+	 * The names this entry declares in `provide`.
+	 *
+	 * A plugin that publishes a name the bus also installs a placeholder for (a host
+	 * plugin providing the very service its consumers inject) keeps its provision in
+	 * its own isolated scope: consumers read the bus placeholder, which delegates to
+	 * the host registry the mount publishes into, and the provision itself never
+	 * collides with the placeholder.
+	 */
+	provideNames?: readonly string[],
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
 	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
 	// host context makes each name resolvable from every plugin fiber under it, which is how a
 	// plugin's `inject: ["tools"]` is satisfied by the SAME instance every other plugin sees.
-	ensurePluginServices(bus);
+	// Awaiting the installation matters: a fiber created before its services activate commits
+	// nothing, and Cordis settles `await fiber` anyway, so the entry would never run.
+	await ensurePluginServices(bus);
 	extension.config = config;
 	let published: unknown;
+	let ran = false;
 	// Every plugin fiber injects the services this host publishes. Cordis refuses to read a
 	// service a context has not declared, and the façade reads them on the plugin's behalf, so
 	// declaring them here is what keeps "a plugin may just use ctx.tools" true while still going
@@ -1527,8 +1591,13 @@ export async function runPluginInFiber(
 				enumerable: true,
 			});
 		}
-		const ownContext = scopeTag ? (tagged as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : tagged;
+		const ownContext = (() => {
+			let scoped = tagged;
+			for (const name of provideNames ?? []) scoped = scoped.isolate(name);
+			return scopeTag ? (scoped as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : scoped;
+		})();
 		const api = createApi(ownContext);
+		ran = true;
 		published = await runExtensionFactory(factory, api, runtime, config);
 	});
 	// Errors from the factory reject the fiber; awaiting it keeps the load-time
@@ -1539,6 +1608,20 @@ export async function runPluginInFiber(
 	} catch (error) {
 		await fiber.dispose().catch(() => {});
 		throw error;
+	}
+	if (!ran) {
+		// The fiber was born with a dependency it could not commit and Cordis settled the
+		// await without entering the body. Report it instead of returning a half-mounted
+		// extension whose factory never ran.
+		const unresolved = (Object.keys(fiber.inject ?? {}) as string[]).filter(
+			name => fiber.committed?.[name] === undefined,
+		);
+		await fiber.dispose().catch(() => {});
+		throw new Error(
+			`plugin never activated: unresolved dependenc${unresolved.length === 1 ? "y" : "ies"} ${
+				unresolved.length > 0 ? unresolved.join(", ") : "(no inject declared)"
+			}`,
+		);
 	}
 	extension.fiber = {
 		get state() {

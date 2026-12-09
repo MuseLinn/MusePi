@@ -408,6 +408,23 @@ const LEDGERED_VERBS = new Set([
 	"registerDesignSystem",
 ]);
 
+/** 命名空间面 → 其登记动词。插件写 `pi.commands.register(…)` 与写
+ *  `pi.registerCommand(…)` 是同一笔登记，账本标签与撤销表都不该分岔。 */
+const NAMESPACE_VERBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	commands: { register: "registerCommand", registerShortcut: "registerShortcut" },
+	tools: { register: "registerTool", registerView: "registerToolView" },
+	settings: { register: "registerSetting" },
+	flags: { register: "registerFlag" },
+	providers: { register: "registerProvider" },
+	skills: { register: "registerSkill" },
+	slots: {
+		register: "registerComponent",
+		registerWidget: "registerWidget",
+		registerMarkdownBlock: "registerMarkdownBlock",
+	},
+	systemPrompt: { section: "registerPrompt" },
+};
+
 /** 从登记参数提取效果标签键（取不到就退回 verb 本身——标签是诊断面，不追求唯一）。 */
 function effectLabel(verb: string, args: unknown[]): string {
 	const first = args[0];
@@ -1258,35 +1275,47 @@ export class CordisDynamicPluginRuntime {
 	#ledgerApi(name: string, api: ExtensionAPI, extension: Extension, ctx: Context): ExtensionAPI {
 		// 注意：Proxy trap 内 this 指向 handler 对象，须箭头闭包包住运行时实例。
 		const registrations = this.#registrations;
+		// 一笔登记：跨扩展碰撞守卫 + fiber effect（带标签），撤销表反向回收。
+		const ledgered = (verb: string, fn: (...inner: unknown[]) => unknown, thisArg: unknown, args: unknown[]) => {
+			if (verb === "registerCommand") {
+				const commandName = args[0];
+				const owner = typeof commandName === "string" ? registrations.get(`command:${commandName}`) : undefined;
+				if (owner !== undefined && owner !== name) {
+					throw new DynamicExtensionLoadError(
+						"collision",
+						`command "${String(commandName)}" is already registered by extension "${owner}" — unload that extension first or pick another name`,
+					);
+				}
+			}
+			return ctx.effect(
+				() => {
+					if (verb === "registerCommand" && typeof args[0] === "string") {
+						registrations.set(`command:${args[0]}`, name);
+					}
+					fn.apply(thisArg, args);
+					return undoRegistration(verb, api, extension, args);
+				},
+				effectLabel(verb, args),
+			);
+		};
 		return new Proxy(api, {
 			get: (target, prop, receiver) => {
 				const value = Reflect.get(target, prop, receiver);
-				if (typeof prop !== "string" || typeof value !== "function" || !LEDGERED_VERBS.has(prop)) {
-					return value;
+				if (typeof prop !== "string") return value;
+				if (typeof value === "function" && LEDGERED_VERBS.has(prop)) {
+					return (...args: unknown[]) => ledgered(prop, value as (...inner: unknown[]) => unknown, target, args);
 				}
-				return (...args: unknown[]) => {
-					if (prop === "registerCommand") {
-						const commandName = args[0];
-						const owner =
-							typeof commandName === "string" ? registrations.get(`command:${commandName}`) : undefined;
-						if (owner !== undefined && owner !== name) {
-							throw new DynamicExtensionLoadError(
-								"collision",
-								`command "${String(commandName)}" is already registered by extension "${owner}" — unload that extension first or pick another name`,
-							);
-						}
-					}
-					return ctx.effect(
-						() => {
-							if (prop === "registerCommand" && typeof args[0] === "string") {
-								registrations.set(`command:${args[0]}`, name);
-							}
-							(value as (...inner: unknown[]) => void).apply(target, args);
-							return undoRegistration(prop, api, extension, args);
-						},
-						effectLabel(prop, args),
-					);
-				};
+				const methods = NAMESPACE_VERBS[prop];
+				if (methods === undefined || value === null || typeof value !== "object") return value;
+				return new Proxy(value as object, {
+					get: (nsTarget, nsProp, nsReceiver) => {
+						const nsValue = Reflect.get(nsTarget, nsProp, nsReceiver);
+						const verb = typeof nsProp === "string" ? methods[nsProp] : undefined;
+						if (verb === undefined || typeof nsValue !== "function") return nsValue;
+						return (...args: unknown[]) =>
+							ledgered(verb, nsValue as (...inner: unknown[]) => unknown, nsTarget, args);
+					},
+				});
 			},
 		}) as ExtensionAPI;
 	}

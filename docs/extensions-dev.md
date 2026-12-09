@@ -853,6 +853,17 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 - 打开定时器、监听器、子进程、watcher → 用 `ctx.effect(() => () => cleanup())`，所有形态都可以。
 - 需要随插件卸载清空的可变状态 → 收敛到插件闭包里（一个 fiber 一个实例）。
 
+### 两条轨道拿到的 `ctx`（2026-12-10）
+
+装载管道按入口**形状**决定交出哪个对象，不按目录分：
+
+| 入口形状 | 拿到的对象 | 可用面 |
+|---|---|---|
+| cordis 入口（`apply(ctx)` 的三元组、`class extends Service`） | 真正的 Cordis `Context` | `ctx.get(name)`、`ctx.service(name)`、`ctx.effect(() => disposer)`、`ctx.on`、`ctx.session.on` |
+| legacy 工厂（`export default function (pi)`） | `ExtensionAPI` façade | 平铺 `pi.register*`、`pi.typebox`、`pi.config` 原样；façade 同时提供 `pi.commands.register` 等命名空间与 `pi.get(name)`（拿不到时为 `undefined`，不抛错） |
+
+所以同一个 `apply(ctx)` 源文件在两条管道里的形状不同：插件管道（host、dynamic、bundled host）给 Context，会话扩展管道给 façade。插件在自己 `provide` 里声明的名字注册在它自己的隔离作用域里；消费方读总线上的占位服务，占位服务转调宿主服务表——提供 `hmr` 的宿主插件与注入 `hmr` 的其他插件因此能在同一棵树上共存而不撞名。
+
 ## 18. `apply(ctx)` lifecycle for plugin UI modules (2026-10-24)
 
 A plugin's **compiled UI artifact** (`ui/*.tsx`, compiled by the daemon via

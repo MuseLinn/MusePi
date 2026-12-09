@@ -174,23 +174,17 @@ export function isBareFactory(value: unknown): value is PluginEntryFactory {
 /**
  * Whether a function value must be invoked with `new` rather than called.
  *
- * The predicate is the CORDIS one, deliberately, so a plugin's shape means the
- * same thing here as in the runtime that specification targets. A plain
- * `function (ctx)` and a `class` both have a `prototype` and are constructed;
- * an arrow function and a generator do not and are called.
- *
- * The distinction matters because plugins are written the class way upstream —
- * `class Foo extends Service { static inject = [...]; constructor(ctx) {
- * super(ctx, 'name') } }` — and calling that without `new` throws
- * "Class constructor cannot be invoked without 'new'" instead of loading.
+ * Only `class` syntax needs it. Cordis's own heuristic (`prototype` present → construct)
+ * counts a plain `function (ctx, config)` as a constructor, but that is exactly Track B's
+ * legacy factory shape (`export default function (pi)`); constructing it hands the entry the
+ * context instead of the facade, so every flat `pi.register*` call disappears. A generator
+ * has a prototype too and is called, never constructed.
  */
 export function isConstructorPlugin(value: PluginEntryFactory): boolean {
-	if (value.prototype === undefined) return false;
 	const GeneratorFunction = function* () {}.constructor;
-	if (value instanceof GeneratorFunction) return false;
 	const AsyncGeneratorFunction = async function* () {}.constructor;
-	if (AsyncGeneratorFunction !== Function && value instanceof AsyncGeneratorFunction) return false;
-	return true;
+	if (value instanceof GeneratorFunction || value instanceof AsyncGeneratorFunction) return false;
+	return /^\s*class\b/.test(Function.prototype.toString.call(value));
 }
 
 /**

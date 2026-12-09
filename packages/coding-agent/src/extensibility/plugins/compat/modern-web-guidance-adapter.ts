@@ -49,7 +49,7 @@ export default function apply(pi: ExtensionAPI): void {
 	try {
 		const content = readFileSync(path.join(pluginRoot, "skills", "modern-web-guidance", "SKILL.md"), "utf8");
 		const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-		pi.registerSkill({
+		pi.skills.register({
 			name: "modern-web-guidance",
 			description: "Modern Web development best practices",
 			content: `${body}\n\n## Cordis tool mapping\nUse the registered modern_web_guidance tool for search, retrieve, and list operations. It runs the CLI version pinned by this installation.`,

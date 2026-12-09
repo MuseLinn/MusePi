@@ -51,12 +51,18 @@ describe("calling convention", () => {
 		expect(called).toEqual({ id: "ctx" });
 	});
 
-	test("a plain function is constructed, matching the runtime's rule", () => {
-		// CORDIS decides with `prototype` presence, so a plain `function` counts
-		// as a constructor. Mirroring that rule is what keeps a plugin's shape
-		// meaning the same thing here as in the runtime it targets.
-		function PlainFunction(this: unknown) {}
-		expect(isConstructorPlugin(PlainFunction as never)).toBe(true);
+	test("a plain function is called with the api it was handed, not constructed", () => {
+		// Track B's legacy shape (`export default function (pi)`) is a plain function. Cordis
+		// would treat its `prototype` as proof of a constructor and hand it the context, which
+		// silently removed the facade's flat `pi.register*` surface. Only `class` syntax is
+		// constructed now.
+		let called: unknown;
+		function PlainFunction(api: unknown, config?: unknown) {
+			called = [api, config];
+		}
+		expect(isConstructorPlugin(PlainFunction as never)).toBe(false);
+		toFactory(PlainFunction as never)({ id: "facade" } as never, { k: 3 });
+		expect(called).toEqual([{ id: "facade" }, { k: 3 }]);
 	});
 
 	test("a generator function is called, not constructed", () => {

@@ -48,6 +48,7 @@ import {
 	type CordisPluginEntry,
 	declaredInject,
 	hostOnlyRegistry,
+	isConstructorPlugin,
 	isCordisPluginEntry,
 	type PluginEntryFactory,
 	providedServices,
@@ -285,6 +286,10 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 	// later, on first use, with no mention of the missing service.
 	const entry = resolvePluginEntry(module as never);
 	const declared = isCordisPluginEntry(inner) ? inner : null;
+	// A plain `export default function (pi)` predates cordis and reads the flat
+	// `pi.register*` surface, which a Context does not expose outside `inject`.
+	// It keeps Track B's façade; only a cordis entry gets its real context.
+	const legacySurface = typeof entry === "function" && !isConstructorPlugin(entry);
 	const factory = resolveFactory(module);
 	if (factory === null) {
 		return {
@@ -354,14 +359,19 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				factory as unknown as ExtensionFactory,
 				// Track A hands the plugin the real Cordis context it was mounted under. Every
 				// capability is a service on that context, and `effect` / `on` / `logger` are
-				// Cordis's own — there is no facade object left to build.
-				ownContext =>
-					ctx.wrapApi === undefined
-						? (ownContext as unknown as ExtensionAPI)
-						: ctx.wrapApi(ownContext as unknown as ExtensionAPI, extension),
+				// Cordis's own — there is no facade object left to build. A legacy factory
+				// keeps the flat surface it was written against, bound to this fiber so its
+				// listeners and effects still belong to the instance.
+				ownContext => {
+					const api = legacySurface
+						? createPluginAPI(extension, ctx.runtime, ctx.cwd, ctx.eventBus, ownContext)
+						: (ownContext as unknown as ExtensionAPI);
+					return ctx.wrapApi === undefined ? api : ctx.wrapApi(api, extension);
+				},
 				values,
 				ctx.scopeTag,
 				ctx.serviceRegistry,
+				providedServices(entry),
 			);
 		// Tool-provider registrations belong to the generation that mounted this
 		// entry, so a later generation shadows them instead of colliding.

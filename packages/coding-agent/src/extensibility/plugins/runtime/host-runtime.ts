@@ -48,6 +48,7 @@ import {
 	replaceMemoryBackendProvider,
 } from "../../../memory-backend/providers";
 import { EventBus } from "../../../utils/event-bus";
+import type { ExtensionAPI } from "../../extensions/types";
 import { getPluginConfigPath } from "../../extensions-center/plugin-config-store";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import type { HmrRestartRequirement, HmrService } from "../hmr/service";
@@ -261,10 +262,21 @@ async function mountHostEntry(
 							registerEffect(extension, dispose, `memory-backend:${provider.id}`);
 							return dispose;
 						};
-						return Object.assign(api, {
-							registerMemoryBackendProvider: register,
-							memory: { ...api.memory, registerBackendProvider: register },
+						// A Cordis context refuses property assignment outside
+						// `provide`, so the extra surface is layered on with proxies
+						// instead of `Object.assign` (which the facade tolerated).
+						const memory = (api as { memory?: object }).memory ?? {};
+						const memorySurface = new Proxy(memory, {
+							get: (target, prop, receiver) =>
+								prop === "registerBackendProvider" ? register : Reflect.get(target, prop, receiver),
 						});
+						return new Proxy(api as object, {
+							get: (target, prop, receiver) => {
+								if (prop === "registerMemoryBackendProvider") return register;
+								if (prop === "memory") return memorySurface;
+								return Reflect.get(target, prop, receiver);
+							},
+						}) as ExtensionAPI;
 					},
 				}),
 	});

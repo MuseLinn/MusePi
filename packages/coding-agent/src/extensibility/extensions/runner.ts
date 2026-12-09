@@ -45,6 +45,7 @@ import {
 	type ScheduleUpdate,
 } from "./schedule";
 import { runInSessionScope, SESSION_SCOPE_TAG, sessionCarrier } from "./session-dispatch";
+import { applyToolResultPatch } from "./tool-result-patch";
 import type {
 	AfterProviderResponseEvent,
 	AssistantThinkingRenderer,
@@ -2297,6 +2298,28 @@ export class ExtensionRunner {
 		else logger.warn("extension lifecycle listener failed", { event, error: message });
 	}
 
+	/**
+	 * Build the event a `ctx.on` listener sees for the two events whose payload lives in the
+	 * dispatch state rather than in a prepared event object.
+	 *
+	 * `input` and `context` chain: each listener sees the previous listener's rewrite, which the
+	 * facade's wrapper used to assemble per listener. Synthesizing it here gives a Track A
+	 * listener the same `event.text` / `event.messages` and keeps the chain observable.
+	 */
+	#synthesizeEvent(name: string, args: unknown[]): void {
+		if (name === "input") {
+			const state = args[2] as { text?: unknown; images?: unknown; source?: unknown } | undefined;
+			if (state && typeof state.text === "string") {
+				args[0] = { type: "input", text: state.text, images: state.images, source: state.source };
+			}
+			return;
+		}
+		if (name === "context") {
+			const state = args[2] as { messages?: unknown } | undefined;
+			if (state && Array.isArray(state.messages)) args[0] = { type: "context", messages: state.messages };
+		}
+	}
+
 	async #dispatch(mode: "serial" | "parallel", name: string, args: unknown[]): Promise<unknown> {
 		const bus = this.runtime.eventBus as unknown as
 			| {
@@ -2311,6 +2334,7 @@ export class ExtensionRunner {
 		const callbacks = bus.events.dispatch(mode, dispatchArgs);
 		const run = async (callback: (...values: unknown[]) => unknown): Promise<unknown> => {
 			try {
+				this.#synthesizeEvent(name, dispatchArgs);
 				return await callback(...dispatchArgs);
 			} catch (error) {
 				this.#reportListenerFailure(name, error);
@@ -2322,8 +2346,22 @@ export class ExtensionRunner {
 			return undefined;
 		}
 		const scope = this.#sessionScope;
+		// `session_stop` and `tool_call` carry the dispatch's own signal. A listener registered
+		// with `ctx.on` has no executor racing it, so the signal is honoured here: an abort settles
+		// the pass instead of parking on a handler that is still awaiting.
+		const signal = (dispatchArgs[0] as { signal?: unknown } | undefined)?.signal;
+		const abortedSymbol = Symbol("aborted");
+		const aborted =
+			signal instanceof AbortSignal
+				? new Promise<typeof abortedSymbol>(resolve => {
+						if (signal.aborted) resolve(abortedSymbol);
+						else signal.addEventListener("abort", () => resolve(abortedSymbol), { once: true });
+					})
+				: undefined;
 		for (const callback of callbacks) {
-			const result = await runInSessionScope(scope, () => run(callback));
+			const work = runInSessionScope(scope, () => run(callback));
+			const result = aborted === undefined ? await work : await Promise.race([work, aborted]);
+			if (result === abortedSymbol) return undefined;
 			if (result !== null && result !== false && result !== undefined) return result;
 		}
 		return undefined;
@@ -2375,7 +2413,12 @@ export class ExtensionRunner {
 		if (!bus || !this.#hasListeners("tool_result")) return undefined;
 		const currentEvent: ToolResultEvent = { ...event };
 		const state = { event: currentEvent, modified: false };
-		await this.#serial("tool_result", currentEvent, this.createContext(), state);
+		const patch = (await this.#serial("tool_result", currentEvent, this.createContext(), state)) as
+			| ToolResultEventResult
+			| undefined;
+		// A `ctx.on` listener returns its patch; the facade's wrapper applied it to `state`. Both
+		// paths must produce the same rewritten result.
+		if (!state.modified && patch) applyToolResultPatch(state.event, patch) && (state.modified = true);
 		if (!state.modified) return undefined;
 		return { content: state.event.content, details: state.event.details, isError: state.event.isError };
 	}
@@ -2463,8 +2506,12 @@ export class ExtensionRunner {
 		const bus = this.runtime.eventBus;
 		if (!bus || !this.#hasListeners("input")) return {};
 		const state = { text, images, source };
-		const handled = (await this.#serial("input", null, this.createContext(), state)) as InputEventResult | undefined;
-		if (handled?.handled) return handled;
+		const result = (await this.#serial("input", null, this.createContext(), state)) as InputEventResult | undefined;
+		// A listener registered through `ctx.on` returns its patch; the facade's wrapper wrote it
+		// into `state` instead. Apply the returned fields here so both paths transform alike.
+		if (result?.handled) return result;
+		if (result?.text !== undefined) state.text = result.text;
+		if (result?.images !== undefined) state.images = result.images;
 		const transformed: InputEventResult = {};
 		if (state.text !== text) transformed.text = state.text;
 		if (state.images !== images) transformed.images = state.images as ImageContent[] | undefined;
@@ -2484,7 +2531,12 @@ export class ExtensionRunner {
 			currentMessages = [...messages];
 		}
 		const state = { messages: currentMessages };
-		await this.#serial("context", null, this.createContext(), state);
+		const patch = (await this.#serial("context", null, this.createContext(), state)) as
+			| { messages?: AgentMessage[] }
+			| undefined;
+		// A `ctx.on` listener returns the replacement array; the facade's wrapper wrote it into
+		// `state`. Either way the caller sees the same chain result.
+		if (patch?.messages !== undefined) state.messages = patch.messages;
 		return state.messages;
 	}
 
@@ -2534,12 +2586,20 @@ export class ExtensionRunner {
 			cancelled: false,
 			reason: undefined as string | undefined,
 		};
-		await this.#serial(
+		const result = await this.#serial(
 			"before_agent_start",
 			{ type: "before_agent_start", prompt, images, systemPrompt },
 			this.createContext(),
 			state,
 		);
+		// A Track A listener registered with `ctx.on` returns its patch directly and the serial
+		// chain stops on the first non-empty result. Interpret that refusal the same way the
+		// facade's wrapper recorded it, so both registration paths cancel alike.
+		if (!state.cancelled && (result as { cancel?: unknown } | undefined)?.cancel === true) {
+			state.cancelled = true;
+			const reason = (result as { reason?: unknown }).reason;
+			if (typeof reason === "string" && reason.trim()) state.reason = reason.trim();
+		}
 		if (state.cancelled) {
 			return {
 				...(state.messages.length > 0

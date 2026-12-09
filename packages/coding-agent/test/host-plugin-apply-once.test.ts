@@ -263,7 +263,7 @@ describe("host plugin mount contract", () => {
 			export const provide = ["${name}-extra", "shared"];
 			export function apply(ctx) {
 				globalThis.__musepiHostApplied = [...(globalThis.__musepiHostApplied ?? []), "${name}"];
-				ctx.effect(() => {
+				ctx.effect(() => () => {
 					globalThis.__musepiHostRejectedCleanups = (globalThis.__musepiHostRejectedCleanups ?? 0) + 1;
 				});
 				return { ["${name}-extra"]: { name: "${name}-extra" }, shared: { name: "${name}" } };

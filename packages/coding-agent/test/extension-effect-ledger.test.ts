@@ -38,7 +38,7 @@ describe("extension effect ledger", () => {
 		expect(ran).toEqual(["second", "first"]);
 	});
 
-	it("removes one cleanup through the disposer without unloading the plugin", async () => {
+	it("tears down one effect through its disposer without unloading the plugin", async () => {
 		const ran: string[] = [];
 		let off: (() => void) | undefined;
 		const extension = await loadExtensionFromFactory(
@@ -56,9 +56,13 @@ describe("extension effect ledger", () => {
 			"<effects>",
 		);
 
-		off?.();
+		// Cordis's disposer is `() => Promise<void>` and it RUNS the effect's
+		// cleanup as it removes it; only the other effect must survive to the
+		// instance's own disposal.
+		await off?.();
+		expect(ran).toEqual(["cancelled"]);
 		await disposePluginPrimitives(extension);
-		expect(ran).toEqual(["kept"]);
+		expect(ran).toEqual(["cancelled", "kept"]);
 	});
 
 	it("drains a bundled host plugin's effects when its loader resets", async () => {

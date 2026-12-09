@@ -1511,6 +1511,28 @@ export interface PluginContextNamespaces {
 	};
 	readonly magicKeywords: { register: ExtensionAPI["registerMagicKeyword"] };
 	readonly memory: { registerBackendProvider: ExtensionAPI["registerMemoryBackendProvider"] };
+	/**
+	 * CLI flags a plugin declares. Same service the Context exposes as `ctx.flags`, so a
+	 * Track A plugin and a Track B extension reach one registry.
+	 */
+	readonly flags: { register: ExtensionAPI["registerFlag"] };
+	/** Model-provider contributions (the loader drains the queue after the factory). */
+	readonly providers: {
+		register: ExtensionAPI["registerProvider"];
+		unregister: ExtensionAPI["unregisterProvider"];
+	};
+	/** Web-search providers; `register` answers the id the registry assigned. */
+	readonly search: {
+		register: ExtensionAPI["registerSearchProvider"];
+		unregister: ExtensionAPI["unregisterSearchProvider"];
+	};
+	/** Plugin-contributed skills. */
+	readonly skills: { register: ExtensionAPI["registerSkill"] };
+	/** Compaction seams: threshold strategies and method providers. */
+	readonly compaction: {
+		registerThresholdStrategy: ExtensionAPI["registerCompactionThresholdStrategy"];
+		registerMethodProvider: ExtensionAPI["registerCompactionMethodProvider"];
+	};
 	/** Floating-rail skins (registerScrollbarSkin): a theme bundle owns the
 	 *  catalog without shipping renderer code. */
 	readonly skins: { register: ExtensionAPI["registerScrollbarSkin"] };

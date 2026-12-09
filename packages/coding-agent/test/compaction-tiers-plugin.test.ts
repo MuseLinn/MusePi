@@ -101,11 +101,13 @@ describe("compaction-tiers plugin", () => {
 		let dispose: (() => void) | undefined;
 		apply(
 			{
-				registerCompactionThresholdStrategy: (
-					strategy: Parameters<typeof registerCompactionThresholdStrategy>[0],
-				) => {
-					dispose = registerCompactionThresholdStrategy(strategy);
-					return dispose;
+				compaction: {
+					registerThresholdStrategy: (
+						strategy: Parameters<typeof registerCompactionThresholdStrategy>[0],
+					) => {
+						dispose = registerCompactionThresholdStrategy(strategy);
+						return dispose;
+					},
 				},
 			} as never,
 			config,
@@ -132,9 +134,13 @@ function applyPlugin(config?: { capPercent: number }): () => void {
 	let dispose: (() => void) | undefined;
 	apply(
 		{
-			registerCompactionThresholdStrategy: (strategy: Parameters<typeof registerCompactionThresholdStrategy>[0]) => {
-				dispose = registerCompactionThresholdStrategy(strategy);
-				return dispose;
+			compaction: {
+				registerThresholdStrategy: (
+					strategy: Parameters<typeof registerCompactionThresholdStrategy>[0],
+				) => {
+					dispose = registerCompactionThresholdStrategy(strategy);
+					return dispose;
+				},
 			},
 		} as never,
 		config ? { capPercent: makeVolatileRef(config.capPercent) } : undefined,
