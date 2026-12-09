@@ -1,5 +1,5 @@
 # Consistency record for board-dashboard-intro.md / board-dashboard-intro.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/board-dashboard-intro
-board-dashboard-intro.md: 3d7a88d384f63d92e8297f45dbf70e32dc2f58fb
-board-dashboard-intro.zh-CN.md: 4f45ca168c3071860150137b867d2a1be2f22c60
+board-dashboard-intro.md: ebb058b764c9b1bf2bacece0b82aa0aa87b062ac
+board-dashboard-intro.zh-CN.md: 515bb660da7ab489da9293245cd919c44f5c5d1d

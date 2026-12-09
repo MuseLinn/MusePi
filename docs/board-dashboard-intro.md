@@ -1,34 +1,83 @@
-# MusePi 看板：让 AI 亲手设计你的桌面组件墙
-English | [中文](board-dashboard-intro.zh-CN.md)
+# MusePi Board: let the AI design your desktop widget wall
 
 English | [中文](board-dashboard-intro.zh-CN.md)
 
-> 本文是看板（Board/Dashboard）组件平台的通俗介绍文档，面向使用与理解系统的人。
-> 组件渲染规范见 `docs/gui/widgets.md`。
+> A plain-language introduction to the Board/Dashboard widget platform, for people who use
+> the system and want to understand it. The widget rendering standard lives in
+> `docs/gui/widgets.md`.
 
-MusePi 看板是 musepi-omp 在 2026 年 8 月立项的"组件看板"平台——它不是传统意义上的仪表盘，而是一块可交互、可编辑、可常驻桌面的组件画布，用户既可以直接使用，也可以让 AI 代理（agent）通过工具亲手为你排版、填数据、甚至生成新组件。它参考了 Kimi Work 的产品形态（可交互可编辑的看板卡片、消息内联 widget）与 BitFun Canvas 的技术范式（Agentic Mini Apps、iframe 沙箱桥接），但最终走出了一条属于自己的路线：**白名单组件注册表 + schema 驱动的数据流**。
+MusePi Board is the "widget board" platform musepi-omp started in August 2026. It is not a
+dashboard in the traditional sense but an interactive, editable widget canvas that can stay
+pinned to the desktop: you can use it directly, or let an agent lay it out, fill it with data
+and even create new widgets for you through tools. It took its product shape from Kimi Work
+(interactive, editable board cards and in-message widgets) and its technical stance from
+BitFun Canvas (Agentic Mini Apps, iframe sandbox bridging), but settled on a route of its own:
+**a whitelisted widget registry plus schema-driven data flow**.
 
-## 一、三端一体的架构：GUI、daemon 与 agent
+## 1. One architecture across three processes: GUI, daemon, agent
 
-看板系统的代码横跨三个进程。最上层是 Electron GUI 里的 `BoardPage`（React）：它渲染看板网格，支持拖放与缩放，每个组件卡由 `<WidgetShell>` 包裹注册表中的组件，还可以打开独立的小窗把看板"钉"到桌面常驻。中间层是 daemon（`packages/coding-agent/src/daemon`），它通过既有的 WebSocket JSON-RPC 通道暴露一组新方法：`board.list`、`board.save`、`board.template`，以及 `widget.data`（行情、股票等数据源代理）、`widget.schema`（向 agent 暴露组件类型/字段）与 `widget.render`。最底层是 agent 本身——模型不直接读写 DOM，而是通过 `board` 与 `widget` 两个工具与看板交互，GUI 与 agent 共享同一份权威存储，验证逻辑也完全一致。
+The board spans three processes. At the top, `BoardPage` (React) in the Electron GUI renders
+the board grid with drag and resize; each widget card is wrapped by `<WidgetShell>` around a
+component from the registry, and the board can also open a small standalone window and stay
+pinned to the desktop. In the middle, the daemon (`packages/coding-agent/src/daemon`) exposes
+a set of methods over the existing WebSocket JSON-RPC channel: `board.list`, `board.save`,
+`board.template`, plus `widget.data` (market and stock data-source proxy), `widget.schema`
+(widget types and fields, exposed to the agent) and `widget.render`. At the bottom is the
+agent itself: the model never reads or writes the DOM, it works on the board through the
+`board` and `widget` tools, and the GUI and the agent share one authoritative store and the
+same validation logic.
 
-## 二、白名单组件注册表：一次开发、三处渲染
+## 2. A whitelisted registry: build once, render in three places
 
-看板最核心的设计决策是**组件运行环境**。团队没有选择"AI 自由生成任意 HTML"的开放模式作为首选，而是维护一个编译进 GUI 的白名单组件注册表（`WidgetRegistry`）：组件是 TSX 源码，来自 reactbits 视觉件（CountUp、ShinyText、SpotlightCard 等已落地）加自研功能件，agent 只能通过工具**选类型 + 填数据**。理由很实在：其一，Kimi 式的消息内联 widget 若每条消息都开一个 iframe 沙箱代价太重，注册表组件可以直接渲染在消息流里；其二，reactbits 组件全是声明式受控组件，白名单本身就是**类型级隔离**，无需运行沙箱；其三，经过 schema 校验的数据流比任意 HTML 更可靠、可审计、可 diff。
+The central decision is the widget runtime. Rather than choosing "the AI writes arbitrary
+HTML" as the default, the team keeps a widget registry (`WidgetRegistry`) compiled into the
+GUI: widgets are TSX source, drawn from reactbits visual pieces (CountUp, ShinyText,
+SpotlightCard and others are already in) plus in-house functional widgets, and the agent can
+only **pick a type and fill in data** through tools. The reasons are practical. First, a
+Kimi-style in-message widget would pay for an iframe sandbox on every message, while a
+registry widget renders straight into the message stream. Second, reactbits widgets are
+declarative and controlled, so the whitelist is **isolation at the type level** and needs no
+runtime sandbox. Third, data validated against a schema is more reliable, auditable and
+diffable than arbitrary HTML.
 
-一份组件可以三处复用：看板卡、transcript 消息内联卡（kimi 式），以及钉在桌面的常驻小窗。peer-client 里已有的 `tool-render/registry.ts`（30+ 工具渲染器）正是消息内联 widget 的雏形，扩展它加入通用 `widget.*` 渲染器即可复用整条管线。
+One widget definition is reused in three places: a board card, an inline transcript card
+(the kimi style), and a pinned desktop window. The existing `tool-render/registry.ts` in
+peer-client (30+ tool renderers) is the forerunner of the inline widget; extending it with a
+generic `widget.*` renderer reuses the whole pipeline.
 
-## 三、组件库：十七种类型与四种色调
+## 3. The widget library: seventeen types and four tones
 
-当前组件清单相当丰富，`WIDGET_TYPES` 表里定义了 17 种类型，每种都带有字段与默认值：`clock`（数字时钟 + 市场状态，深色）、`ticker`（汇率卡，值 + 涨跌 + 迷你线图，深色）、`metric`（指标卡）、`calc`（个税计算器式的 toggle + 输入 + 进度条，浅色）、`slider`（参数控制卡，多滑块实时重绘，浅色）、`todo`（待办增删勾选）、`pomodoro`（番茄钟，圆环进度 + 专注/短休/长休模式 + 今日轮数统计，蓝色）、`video`（内嵌视频播放）、`gallery`、`gauge`（行情温度计）、`kline`（A 股 K 线 + 盯盘列表）、`heatwall`（涨跌热力墙）、`indextape`（指数行情条）、`music`（复古黑胶播放器，含 78 RPM 唱片队列）、`history`（历史上的今天时间线）、`html`（自由 HTML 卡）与 `fx`（多货币对汇率列表）。每种类型还带 `tone` 标注——default/dark/light/blue 四种卡壳色调，让 agent 在填数据前就知道这张卡的视觉风格。
+The catalogue is substantial. `WIDGET_TYPES` defines 17 types, each with fields and defaults:
+`clock` (digital clock plus market state, dark), `ticker` (exchange-rate card with value,
+change and a sparkline, dark), `metric` (metric card), `calc` (tax-calculator-style toggle,
+inputs and progress bar, light), `slider` (parameter card with several sliders that redraw
+live, light), `todo` (add, remove and tick items), `pomodoro` (ring progress, focus / short
+break / long break modes and today's round count, blue), `video` (embedded playback),
+`gallery`, `gauge` (market thermometer), `kline` (A-share candles plus a watchlist),
+`heatwall` (gain/loss heat wall), `indextape` (index tape), `music` (retro vinyl player with
+a 78 RPM queue), `history` (this-day-in-history timeline), `html` (free-form HTML card) and
+`fx` (multi-pair exchange list). Every type carries a `tone` — one of four card shells
+(default/dark/light/blue) — so the agent knows a card's visual register before filling it in.
 
-## 四、画布交互：拖拽、缩放、编辑与模板
+## 4. Canvas interaction: drag, resize, edit and templates
 
-看板页是一张网格画布，卡片默认四档尺寸（1×1 / 2×1 / 1×2 / 2×2 grid 单元，统一最小 180×140）。交互清单参考了 Kimi Work Hello World 示例看板：按住顶栏 **DRAG** 拖动位置、拖右下角手柄 **RESIZE**（尺寸数字实时跟随）、点击 **OPEN** 展开折叠内容、点击 **RUN** 执行卡片上的本地代码并重跑、**FOCUS** 聚焦放大为模态大图、**PIN** 固定到桌面成为常驻小窗。编辑模式下可以改标题、换数据源、调配色、拖动排序、增删组件；模板市场提供"每日财经""Hello World"等示例模板一键创建。
+The board page is a grid canvas; cards take one of four default sizes (1×1, 2×1, 1×2, 2×2
+grid units, all with a 180×140 minimum). The interaction list follows Kimi Work's Hello World
+sample board: **DRAG** by the top bar to move, **RESIZE** from the bottom-right handle with
+the size readout following live, **OPEN** to expand collapsed content, **RUN** to execute the
+card's local code and re-run it, **FOCUS** to enlarge into a modal view, and **PIN** to make
+it a permanent desktop window. Edit mode changes title, data source, colour, order, and adds
+or removes widgets; the template market creates boards such as "daily finance" and
+"Hello World" in one click.
 
-## 五、agent 亲手设计看板
+## 5. An agent designs the board itself
 
-这是整个系统最有意思的部分：**agent 不需要懂 React 或动画**，只需要通过两个工具操作看板。`board` 工具提供四种 action——`list`（列出所有看板）、`get`（读取某看板完整布局）、`save`（整体替换看板，写入前按 schema 校验）、`schema`（返回 widget 类型/字段/默认值/色调表）。`widget` 工具则用于在对话流中内联渲染可交互卡片。工具示例里就有一条"给 hello 看板加一张番茄钟卡"的调用：
+The most interesting part: **the agent needs no React or animation knowledge**, only the two
+tools. The `board` tool offers four actions — `list` (every board), `get` (one board's full
+layout), `save` (replace the board wholesale, validated against the schema before writing)
+and `schema` (widget types, fields, defaults and tones). The `widget` tool renders an
+interactive card inline in the conversation. The tool examples include "add a pomodoro card
+to the hello board":
 
 ```json
 {
@@ -36,28 +85,63 @@ MusePi 看板是 musepi-omp 在 2026 年 8 月立项的"组件看板"平台—�
   "id": "hello",
   "board": {
     "id": "hello",
-    "title": "一块活的看板",
+    "title": "A living board",
     "widgets": [
-      { "id": "w1", "type": "pomodoro", "title": "番茄钟", "data": {}, "pos": { "x": 0, "y": 0, "w": 300, "h": 300 } }
+      { "id": "w1", "type": "pomodoro", "title": "Pomodoro", "data": {}, "pos": { "x": 0, "y": 0, "w": 300, "h": 300 } }
     ]
   }
 }
 ```
 
-一次调用，卡片就出现在看板上。`widget.schema` 是关键：agent 先查询可用的类型与字段，再由工具按 schema 自动补全参数，形成"封装好底座、暴露给 agent"的能力闭环。
+One call and the card is on the board. `widget.schema` is the key: the agent asks which types
+and fields exist first, then the tool completes the arguments from the schema — a closed loop
+of "solid foundation, exposed to the agent".
 
-## 六、任务系统与数据源代理
+## 6. Task system and data-source proxy
 
-看板卡不止是展示。widget 的 `data.task` 字段可以给卡片挂一个可运行任务：`{enabled, name, desc, schedule, runs[]}`——既可以点卡片上的运行按钮手动执行，也可以设每小时/每天定时执行（调度引擎列为后续里程碑），运行记录会持久化并展示成功/失败状态。典型例子是"汇率抓取（每小时，成功记录）"和"电脑体检（每天，含失败记录）"。数据方面，组件不直连外网：行情、股票数据统一走 daemon 的 `widget.data` 代理，数据策略可审计；MVP 阶段允许静态示例数据加一个真实数据源。
+Board cards do more than display. A widget's `data.task` can hang a runnable task on a card:
+`{enabled, name, desc, schedule, runs[]}` — run it manually from the card's run button, or
+schedule it hourly or daily (the scheduling engine is a later milestone); run records persist
+and show success or failure. Typical examples are "fetch exchange rates (hourly, successful)"
+and "computer checkup (daily, with a failure record)". On data, widgets never reach the
+network directly: market and stock data go through the daemon's `widget.data` proxy, so the
+data policy is auditable. The MVP allows static sample data plus one real source.
 
-## 七、持久化与示例保护
+## 7. Persistence and builtin protection
 
-所有看板落在 `~/.musepi/boards/boards.json`，与 notes、plans 同级，跨重启可备份。读写层（`daemon/boards.ts`）做了三件值得注意的事：写入采用 tmp + rename 的**原子写**；读取时强制把位置坐标取整为整数像素，保证画布不出现半像素错位；`validateBoards` 在落盘前校验 widget 类型是否在注册表内、`html` 卡的 HTML 是否 ≤ 64KB、id/title 是否为字符串。内置示例看板带 `builtin` 标记，agent 和 GUI 都无权修改或删除它们——想改只能新建一张自己的看板。
+Every board lives in `~/.musepi/boards/boards.json`, beside notes and plans, so it survives
+restarts and can be backed up. The read/write layer (`daemon/boards.ts`) does three notable
+things: writes are **atomic** via tmp + rename; reads round positions to integer pixels so the
+canvas never shows half-pixel drift; and `validateBoards` checks, before touching disk, that
+each widget type is in the registry, that an `html` card's markup is at most 64 KB, and that
+id and title are strings. Builtin sample boards carry a `builtin` flag that neither the agent
+nor the GUI may modify or delete — changing one means creating your own board.
 
-## 八、设计系统：kimi 规范到 MusePi token
+## 8. Design system: from the kimi spec to MusePi tokens
 
-组件视觉不是各画各的，而是共用一份从 kimi 官方 widget 设计系统提炼、映射到 MusePi token 的规范（`docs/gui/widgets.md`）。核心原则是**黑白优先、灰为层级**：交互强调用 text-primary 加灰色 tint，accent 蓝只用于数据可视化与语义强调，绝不拿彩色当"可交互"标记；组件不设默认背景，宿主背景透出，禁用渐变光球、bokeh、重阴影等装饰。图表色遵循色盲安全规则（红绿不同图、灰度可辨、不单靠颜色），数字显示强制 `tabular-nums` 且不换 mono 字体，间距/圆角全部落在固定阶梯上（4/8/12/16/20/24/32 与 4/6/8/10/12/16/full），嵌套圆角外大内小，动效限 60–300ms 且有目的。规范同时约束了流式渲染：内容早出、样式短、控件用 inline style、`<script>` 放最后，保证在流式 DOM diff 中不闪烁。
+Widgets do not each invent a look; they share one standard distilled from the official kimi
+widget design system and mapped onto MusePi tokens (`docs/gui/widgets.md`). The core principle
+is **black and white first, grey for hierarchy**: interaction emphasis uses text-primary plus
+a grey tint, accent blue is reserved for data visualization and semantic emphasis and never
+marks "this is interactive", and widgets set no default background so the host background
+shows through; gradient orbs, bokeh and heavy shadows are banned decoration. Chart colour
+follows colour-blind-safe rules (red and green never carry the same chart, greys stay
+distinguishable, colour is never the only signal), numerals force `tabular-nums` without
+switching to mono, spacing and radii sit on fixed ladders (4/8/12/16/20/24/32 and
+4/6/8/10/12/16/full) with nested radii larger outside than inside, and motion stays within
+60–300 ms and always has a purpose. The standard also constrains streaming: content early,
+styles short, controls in inline style, `<script>` last, so a streaming DOM diff does not
+flicker.
 
-## 九、安全边界与未来路线
+## 9. Security boundary and roadmap
 
-安全上，iframe 沙箱仍保留为高级路径：AI 自由生成的单 HTML 组件会被隔离运行，通过带 origin 白名单校验的 postMessage bridge 访问数据，并走 bitfun 式的"notice → draft → preview → permission review → apply"流程，强制预览与人工确认后才生效。`allow-scripts` 必须开、`allow-same-origin` 必须禁，防止逃逸。白名单与沙箱两套并存，沙箱组件会打上专属 badge。里程碑上，M1 画布骨架 + WidgetRegistry（约 1 周）、M2 组件运行时与内置五组件、M3 编辑与持久化（拖放缩放、daemon RPC 落盘）、M4 AI 生成与模板市场、M5 桌面常驻小窗——一个让用户和 AI 共同创作桌面组件墙的平台，正按这条路线稳步推进。
+On security, the iframe sandbox remains the advanced path: an AI-generated single-HTML widget
+runs isolated, reaches data through a postMessage bridge with origin allowlist validation, and
+follows the bitfun-style "notice → draft → preview → permission review → apply" flow with a
+mandatory preview and human confirmation before it takes effect. `allow-scripts` must be on
+and `allow-same-origin` must be off to prevent escape. The whitelist and the sandbox coexist,
+and sandboxed widgets carry their own badge. On milestones: M1 canvas skeleton and
+WidgetRegistry (about a week), M2 widget runtime and five builtin widgets, M3 editing and
+persistence (drag, resize, daemon RPC to disk), M4 AI generation and the template market, M5
+pinned desktop windows — a platform for people and AI to build a desktop widget wall together,
+moving along that route.
