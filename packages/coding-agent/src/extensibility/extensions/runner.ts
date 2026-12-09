@@ -31,7 +31,7 @@ import { releaseSearchProviders as releaseSearchProvidersForOwner } from "../../
 import { pluginHostOwner } from "../plugin-runtime/plugin-api";
 import { disposePluginPrimitives } from "../plugins/runtime/cordis-primitives";
 import { updateVolatileValue } from "../plugins/runtime/declared-config";
-import { isSharedSessionExtension, retireSessionPluginGeneration } from "../plugins/runtime/session-loader";
+import { isSharedSessionExtension } from "../plugins/runtime/session-loader";
 import type { BranchHandler, NavigateTreeHandler, NewSessionHandler } from "../session-handler-types";
 import { loadExtensions } from "./loader";
 import { ManagedTimers } from "./managed-timers";
@@ -1289,13 +1289,12 @@ export class ExtensionRunner {
 		const toolNames = [...extension.tools.keys()];
 		releaseExtensionSettings(extension);
 		this.extensions.splice(index, 1);
-		if (!isSharedSessionExtension(extension)) releaseSearchProvidersForOwner(extension.path, extension);
+		releaseSearchProvidersForOwner(extension.path, extension);
 		this.#extensionEntryMtimes.delete(resolvedTarget);
-		if (isSharedSessionExtension(extension)) {
-			retireSessionPluginGeneration(extension);
-		} else {
-			this.#stopServicesForExtension(extension, { full: true });
-		}
+		// dsh disposes the fiber that owns the plugin; its listeners go with it. There is no
+		// cross-session generation to hand off, so every instance is disposed here.
+		void extension.fiber?.dispose();
+		this.#stopServicesForExtension(extension, { full: true });
 		this.startServices();
 		this.applyThemeTokens();
 		return toolNames;
@@ -1422,15 +1421,12 @@ export class ExtensionRunner {
 		if (!isSharedSessionExtension(oldExt)) releaseSearchProvidersForOwner(oldExt.path, oldExt);
 		this.#recordExtensionEntryMtime(replacement.resolvedPath);
 		// Full teardown of the old instance before the replacement is live, so
-		// one emit cannot run both: effects, listeners, and state. A cached
-		// instance may still serve other sessions: retire its generation
-		// instead, and dispose it when the last session releases.
-		if (isSharedSessionExtension(oldExt)) {
-			retireSessionPluginGeneration(oldExt);
-		} else {
-			await disposePluginPrimitives(oldExt);
-			this.#stopServicesForExtension(oldExt, { full: true });
-		}
+		// one emit cannot run both: effects, listeners, and state. The fiber owns the listeners,
+		// so disposing it is what makes an old `session_start` handler stop re-registering the
+		// prompt contribution the replacement just replaced.
+		await disposePluginPrimitives(oldExt);
+		await oldExt.fiber?.dispose();
+		this.#stopServicesForExtension(oldExt, { full: true });
 		this.startServices();
 		this.applyThemeTokens();
 		logger.info("Extension hot-reloaded", { extensionPath: oldExt.path, removedTools: removedTools.length });

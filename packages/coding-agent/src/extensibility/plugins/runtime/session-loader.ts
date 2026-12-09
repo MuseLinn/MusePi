@@ -84,21 +84,7 @@ export interface SessionPluginLoadOptions {
  */
 interface CachedSessionLoad {
 	readonly result: LoadExtensionsResult;
-	/** Live sessions joined to this generation. A retired generation is kept
-	 *  alive for them and disposed when the last one releases (preset GC). */
-	users: number;
-	retired: boolean;
-	/** Registrations queued during the first load, replayed to every session
-	 *  that acquires the cache entry. A session may carry its own ModelRegistry,
-	 *  so draining once would leave the second session without them. */
-	readonly pending: {
-		providers: LoadExtensionsResult["runtime"]["pendingProviderRegistrations"];
-		media: LoadExtensionsResult["runtime"]["pendingMediaProviderRegistrations"];
-		design: LoadExtensionsResult["runtime"]["pendingDesignSystemRegistrations"];
-	};
 }
-
-const sessionLoadCache = new Map<string, Promise<CachedSessionLoad>>();
 
 let nextPluginScope = 0;
 
@@ -107,35 +93,14 @@ function mintPluginScope(): string {
 	return `plugin-scope-${++nextPluginScope}`;
 }
 
-/** Extensions owned by a cached generation. A per-session reload must not
- *  dispose one another live session is still using. */
-const sharedExtensions = new WeakSet<Extension>();
-
-/** Whether this instance belongs to a cached (cross-session) generation. */
-export function isSharedSessionExtension(extension: Extension): boolean {
-	return sharedExtensions.has(extension);
-}
-
-async function disposeCachedGeneration(entry: CachedSessionLoad): Promise<void> {
-	for (const extension of entry.result.extensions) await disposePluginPrimitives(extension);
-}
-
 /**
- * Retire the generation that owns `extension` (a per-session reload or
- * removal). New sessions load a fresh generation; sessions already joined keep
- * the old one until they release, then it is disposed.
+ * Whether this instance belongs to a cached (cross-session) generation.
+ *
+ * Always false now: there is no cross-session generation to belong to. Kept as the predicate the
+ * runner branches on so the ownership question stays in one place while the callers are slimmed.
  */
-export function retireSessionPluginGeneration(extension: Extension): void {
-	for (const [key, pending] of sessionLoadCache) {
-		void pending
-			.then(entry => {
-				if (!entry.result.extensions.includes(extension)) return;
-				sessionLoadCache.delete(key);
-				entry.retired = true;
-				if (entry.users === 0) void disposeCachedGeneration(entry);
-			})
-			.catch(() => {});
-	}
+export function isSharedSessionExtension(_extension: Extension): boolean {
+	return false;
 }
 
 /** Cache identity for one session load. The cwd is load-bearing: plugins
@@ -147,10 +112,8 @@ export function sessionPluginCacheKey(paths: readonly string[], cwd: string): st
 		.join("\u0000")}`;
 }
 
-/** Drop every cached load (tests, and a full plugin-set change). */
-export function clearSessionPluginCache(): void {
-	sessionLoadCache.clear();
-}
+/** No cached loads remain; kept for tests and full plugin-set changes. */
+export function clearSessionPluginCache(): void {}
 
 /**
  * Load the session's plugins, reusing a previous load for the same
@@ -171,45 +134,14 @@ export async function loadSessionPluginsCached(
 	eventBus: EventBus,
 	options: SessionPluginLoadOptions = {},
 ): Promise<CachedSessionPluginLoad> {
-	if (options.fresh === true || options.runtime !== undefined) {
-		return { result: await loadSessionPlugins(paths, cwd, eventBus, options), release: () => {} };
-	}
-	const key = sessionPluginCacheKey(paths, cwd);
-	let pending = sessionLoadCache.get(key);
-	if (!pending) {
-		pending = (async () => {
-			const result = await loadSessionPlugins(paths, cwd, eventBus, options);
-			for (const extension of result.extensions) sharedExtensions.add(extension);
-			return {
-				result,
-				users: 0,
-				retired: false,
-				pending: {
-					providers: [...result.runtime.pendingProviderRegistrations],
-					media: [...result.runtime.pendingMediaProviderRegistrations],
-					design: [...result.runtime.pendingDesignSystemRegistrations],
-				},
-			};
-		})();
-		sessionLoadCache.set(key, pending);
-		// A load that throws is not cached; the next session retries.
-		pending.catch(() => sessionLoadCache.delete(key));
-	}
-	const entry = await pending;
-	entry.users += 1;
-	let released = false;
-	const release = (): void => {
-		if (released) return;
-		released = true;
-		entry.users = Math.max(0, entry.users - 1);
-		if (entry.users === 0 && entry.retired) void disposeCachedGeneration(entry);
-	};
-	// Refill the queues: a session with its own ModelRegistry must still see
-	// the registrations, and `sdk` drains them per session.
-	entry.result.runtime.pendingProviderRegistrations = [...entry.pending.providers];
-	entry.result.runtime.pendingMediaProviderRegistrations = [...entry.pending.media];
-	entry.result.runtime.pendingDesignSystemRegistrations = [...entry.pending.design];
-	return { result: entry.result, release };
+	// dsh mounts plugins to the fiber that owns them and keeps no cross-session instance cache.
+	// MusePi's cache shared one generation between sessions, so a per-session reload could not
+	// dispose it without pulling the plugin out from under another live session — and the
+	// compromise (mark retired, dispose when the last user leaves) left the old fiber's
+	// listeners answering, which re-registered replaced prompt sections on every session_start
+	// replay. Loading per session restores the dsh lifetime: a reload disposes exactly what this
+	// session mounted.
+	return { result: await loadSessionPlugins(paths, cwd, eventBus, options), release: () => {} };
 }
 
 /**
