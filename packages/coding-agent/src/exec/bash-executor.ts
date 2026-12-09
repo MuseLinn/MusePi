@@ -8,7 +8,7 @@ import { type MinimizerOptions, Shell, type ShellRunResult } from "@musepi/pi-na
 import { isCmdShell, isExecutable, type ShellConfig } from "@musepi/pi-utils/procmgr";
 import { Settings, type ShellMinimizerSettings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
-import { needsConfinement, sandboxModeFor } from "../tools/execution/confine";
+import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
 import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
 import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
@@ -169,12 +169,21 @@ async function resolveLaunchPrefix(cwd: string, sandboxHost: ConfinementHost): P
 
 	// Ask the provider to compose a wrap around no command: what comes back is exactly the
 	// runner and its profile, ending at the `--` separator.
-	const confined = await confineArgv(
-		sandboxHost,
-		[],
-		{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
-	);
-	return [...confined.argv];
+	//
+	// Wrapped into `ConfinementRequiredError` the same way `execCommand` does, so both
+	// executors report "this host cannot enforce the level you chose" rather than leaking the
+	// backend-level `SandboxUnavailableError` from one of them.
+	try {
+		const confined = await confineArgv(
+			sandboxHost,
+			[],
+			{ mode: mode as Exclude<typeof mode, "danger-full-access">, workspaceRoot: cwd },
+		);
+		return [...confined.argv];
+	} catch (error) {
+		if (error instanceof ConfinementRequiredError) throw error;
+		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
+	}
 }
 
 const shellSessions = new Map<string, Shell>();
@@ -503,11 +512,12 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 	// Bring the shell's launch prefix up to date with the level in force. Read per run rather
 	// than per session: a level change must reach the very next command, and neither a reused
 	// nor a fresh shell should run under a stale boundary. Empty means "no confinement".
-	executionShell.setLaunchPrefix(
-		await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }).catch(
-			() => [] as string[],
-		),
-	);
+	//
+	// A throw here is NOT ignorable: `resolveLaunchPrefix` throws precisely when the level
+	// asked for a boundary this host cannot enforce, and swallowing it would hand the command
+	// an empty prefix — the unconfined run the throw exists to prevent. Same contract as
+	// `execCommand`, so the two executors cannot disagree about whether a boundary happened.
+	executionShell.setLaunchPrefix(await resolveLaunchPrefix(commandCwd ?? process.cwd(), { sandbox: options?.sandbox }));
 	const ownsPersistentSession = shellSession !== undefined;
 	if (ownsPersistentSession) {
 		shellSessionsInUse.add(sessionKey);
