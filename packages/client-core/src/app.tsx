@@ -35,7 +35,6 @@ import {
 	DEEP_LINK_EVENT,
 	DISMISS_TRANSIENT_EVENT,
 	incrementBadge,
-	isHarmonyShell,
 	isMobileShell,
 	isNativeShell,
 	SHORTCUT_EVENT,
@@ -51,6 +50,13 @@ import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
+import {
+	chromeProfile,
+	hasWindowForm,
+	mirrorActiveTab,
+	mirrorLiveActivity,
+	mirrorTurnFinished,
+} from "./lib/shell-bridge";
 import { loadSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import { useTts } from "./lib/tts";
@@ -246,22 +252,15 @@ export function App(): ReactNode {
 	useEffect(() => {
 		const root = document.documentElement;
 		root.classList.toggle("sh-has-tabbar", showTabBar);
-		// ArkWeb does not composite backdrop-filter over scrolling content, so
-		// the glass header would show crisp half-clipped bubbles through it.
-		// Mark the shell so CSS can swap glass for a solid bar on HarmonyOS.
-		root.classList.toggle("sh-harmony", isHarmonyShell());
-		// HarmonyOS floats a NATIVE bar (its own height plus the gesture inset)
-		// over the web view; Android / PWA float the web pill (76px). Neither
-		// owns layout, so every full-height surface reserves this through CSS.
-		// A rail owns the width, not the bottom strip; the chrome handler below
-		// replaces this provisional number with the bar's real geometry.
-		root.style.setProperty(
-			"--sh-tabbar-space",
-			root.dataset.harmonyChrome === "rail" ? "0px" : isHarmonyShell() ? "96px" : "76px",
-		);
+		// The shell reports the two facts the page cannot derive itself: whether
+		// its engine composites blur over scrolling content, and how tall its
+		// floating bar is. The page only applies them.
+		const profile = chromeProfile();
+		root.classList.toggle("sh-native-chrome", profile.nativeChrome);
+		root.style.setProperty("--sh-tabbar-space", root.dataset.harmonyChrome === "rail" ? "0px" : profile.tabBarSpace);
 		return () => {
 			root.classList.remove("sh-has-tabbar");
-			root.classList.remove("sh-harmony");
+			root.classList.remove("sh-native-chrome");
 			root.style.removeProperty("--sh-tabbar-space");
 		};
 	}, [showTabBar]);
@@ -283,15 +282,10 @@ export function App(): ReactNode {
 	}, [mobileTab]);
 
 	// Mirror every tab change — including the connect / disconnect switches
-	// above, which do not come from a tap — into the HarmonyOS native bar.
+	// above, which do not come from a tap — into a native bar that owns its own
+	// selection. A shell without one ignores the call.
 	useEffect(() => {
-		if (!isHarmonyShell()) return;
-		const index = mobileTab === "connect" ? 0 : mobileTab === "chat" ? 1 : 2;
-		try {
-			window.harmonyNative?.setActiveTab?.(index);
-		} catch {
-			// bridge missing — nothing to mirror
-		}
+		mirrorActiveTab(mobileTab);
 	}, [mobileTab, client]);
 
 	const selectTab = useCallback(
@@ -314,21 +308,19 @@ export function App(): ReactNode {
 				}
 			}
 			setMobileTab(tab);
-			if (isHarmonyShell()) {
-				// Keep the native Tabs bar in sync. ArkTS marks this as
-				// page-originated so its onChange never echoes back.
-				const index = tab === "connect" ? 0 : tab === "chat" ? 1 : 2;
-				try {
-					window.harmonyNative?.setActiveTab?.(index);
-				} catch {
-					// bridge missing — nothing to mirror
-				}
-			}
-			// On a live session, "Connect" means going back to the connect
-			// screen (the same explicit leave MobileSettings offers).
-			if (tab === "connect" && clientRef.current !== null) leave();
+			// Immediate mirror for a native bar, so its selection does not lag a
+			// render. The shell marks this as page-originated and never echoes it
+			// back into `selectTab`.
+			mirrorActiveTab(tab);
+			// A tab is a DESTINATION, never a destructive action. This used to
+			// call `leave()` when a session was live, so tapping "Connect" to go
+			// and look at the saved computers silently dropped the conversation —
+			// measured on device: `phase live` before the tap, disconnected after.
+			// It existed only because the render path below could not show the
+			// connect screen while connected, which was the actual defect; the
+			// render condition now handles it, so the tab can be honest.
 		},
-		[leave, mobileTab],
+		[mobileTab],
 	);
 
 	// Launcher shortcuts that only need the tab: "scan to connect" is the
@@ -376,7 +368,15 @@ export function App(): ReactNode {
 	//
 	// The bar is chrome: it belongs to the shell, not to a screen, so it renders
 	// as a sibling of whichever screen is current and never inside one.
-	const screen = client ? (
+	//
+	// WHICH screen is current is the tab's job, and the connection is not part of
+	// that answer. A live session renders only on Chat and Settings; the Connect
+	// tab shows the connect screen while the session stays alive in `client`, so
+	// going to look at the other computers — or at the address of this one — no
+	// longer costs the conversation. `client !== null && mobileTab !== "connect"`
+	// is the whole rule.
+	const showSession = client !== null && mobileTab !== "connect";
+	const screen = showSession ? (
 		<Session
 			client={client}
 			onLeave={leave}
@@ -421,6 +421,7 @@ export function App(): ReactNode {
 					defaultLink={hashLink() ?? undefined}
 					error={connectError}
 					onConnect={connect}
+					destination={client !== null}
 				/>
 			)}
 		</div>
@@ -976,50 +977,41 @@ function Session({
 	const readOnly = usePeerSelector(client, s => s.readOnly);
 	const working = usePeerSelector(client, s => s.working);
 
-	// HarmonyOS Live View（实况窗）: a running turn stays visible in the status
-	// bar / notification centre while the app is backgrounded. The native side
-	// no-ops without the AGC entitlement, so this costs nothing on other shells.
+	// Live activity: a running turn stays visible in the status bar / control
+	// centre while the app is backgrounded. A shell without the capability
+	// ignores the call, and one without the platform entitlement no-ops it, so
+	// this costs nothing anywhere else.
 	useEffect(() => {
-		if (!isHarmonyShell()) return;
-		try {
-			window.harmonyNative?.setLiveView?.(
-				working,
-				header?.title?.trim() || t("shell.musepiCollab"),
-				working ? t("agents.agentStatusRunning") : "",
-			);
-		} catch {
-			// bridge missing — nothing to mirror
-		}
+		mirrorLiveActivity(
+			working,
+			header?.title?.trim() || t("shell.musepiCollab"),
+			working ? t("agents.agentStatusRunning") : "",
+		);
 	}, [working, header]);
 
-	// HarmonyOS system notification for a turn that ended while the app was
-	// away. The session socket does not survive the background (the platform
-	// cuts TCP without a working long task — measured on device), so a turn that
-	// finishes out of sight is otherwise silent until the user comes back.
+	// A system notification for a turn that ended while the app was away. The
+	// session socket does not survive the background (the platform cuts TCP
+	// without a working long task — measured on device), so a turn that finishes
+	// out of sight is otherwise silent until the user comes back.
 	//
 	// Only while hidden: the transcript is already on screen when the app is
 	// visible, so a card there would be noise. `working` going true→false is the
 	// end of a turn; the ref keeps the previous value across renders.
 	const wasWorking = useRef(false);
 	useEffect(() => {
-		if (!isHarmonyShell()) return;
 		const settled = wasWorking.current && !working;
 		wasWorking.current = working;
 		if (!settled || !document.hidden) return;
-		try {
-			window.harmonyNative?.notify?.(header?.title?.trim() || t("shell.musepiCollab"), t("agents.notifyTurnDone"));
-		} catch {
-			// bridge missing — nothing to report
-		}
+		mirrorTurnFinished(header?.title?.trim() || t("shell.musepiCollab"), t("agents.notifyTurnDone"));
 	}, [working, header]);
 
-	// HarmonyOS shell pushes its window form, not the device name: the chrome
-	// layout (`rail` on a tablet / unfolded foldable / landscape, `bottom` on a
-	// phone), the left gutter the rail occupies, and the bottom strip the
-	// floating bar occupies. The page swaps one reservation for the other and
-	// exposes the breakpoints so the stylesheet can pick a reading column.
+	// The shell pushes its window FORM, not the device name: the chrome layout
+	// (`rail` on a tablet / unfolded foldable / landscape, `bottom` on a phone),
+	// the left gutter the rail occupies, and the bottom strip the floating bar
+	// occupies. The page swaps one reservation for the other and exposes the
+	// breakpoints so the stylesheet can pick a reading column.
 	useEffect(() => {
-		if (!isHarmonyShell()) return;
+		if (!hasWindowForm()) return;
 		const root = document.documentElement;
 		const applyChrome = (layout: string, rail: number, reserve?: number): void => {
 			if (layout === "rail") {
