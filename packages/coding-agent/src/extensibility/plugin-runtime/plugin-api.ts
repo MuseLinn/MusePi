@@ -1,11 +1,5 @@
 import * as path from "node:path";
 import { Context } from "@deepseek-ai/cordis";
-
-import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
-import { PluginCommandsService } from "../plugins/services/commands-service";
-import { PluginToolsService } from "../plugins/services/tools-service";
-import { MemoryService } from "../plugins/services/memory-service";
-import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
@@ -101,6 +95,11 @@ import type { HmrService } from "../plugins/hmr/service";
 import { registerEffect } from "../plugins/runtime/cordis-primitives";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
+import { PluginCommandsService } from "../plugins/services/commands-service";
+import { MemoryService } from "../plugins/services/memory-service";
+import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { SystemPromptService } from "../plugins/services/system-prompt-service";
+import { PluginToolsService } from "../plugins/services/tools-service";
 
 /** Cancelable pre-events: `cancel: true` stops the chain (serial bail); any
  *  other result is remembered and the chain continues, as the old loop did. */
@@ -526,11 +525,16 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	) {
 		this.extension.eventBus = this.events;
 		const self = this;
-		this.tools = {
+		// `tools` and `commands` are already Cordis services on this plugin's fiber context. Read
+		// them from there when the context has them, and keep the local objects only for the
+		// loaders that run a factory outside a fiber — one implementation of a seam, reached
+		// through whichever door the caller has.
+		const services = this.ownContext as unknown as Partial<PluginContextNamespaces> | undefined;
+		this.tools = services?.tools ?? {
 			register: this.registerTool.bind(this),
 			registerView: this.registerToolView.bind(this),
 		};
-		this.commands = {
+		this.commands = services?.commands ?? {
 			register: this.registerCommand.bind(this),
 			registerShortcut: this.registerShortcut.bind(this),
 		};
