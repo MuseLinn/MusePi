@@ -10,7 +10,8 @@
 
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
-import type { RegisteredCommand } from "../../extensions/types";
+import type { KeyId } from "@musepi/pi-tui";
+import type { ExtensionContext, RegisteredCommand } from "../../extensions/types";
 import { pluginOf } from "./plugin-carrier";
 
 /** The `commands` service. */
@@ -29,6 +30,18 @@ export class PluginCommandsService extends Service {
 		},
 	): void {
 		pluginOf(this.ctx, "commands").commands.set(name, { name, ...options });
+	}
+
+	/** Register a keyboard shortcut for the calling plugin. */
+	registerShortcut(
+		shortcut: KeyId,
+		options: {
+			description?: string;
+			handler: (ctx: ExtensionContext) => Promise<void> | void;
+		},
+	): void {
+		const plugin = pluginOf(this.ctx, "commands");
+		plugin.shortcuts.set(shortcut, { shortcut, extensionPath: plugin.path, ...options });
 	}
 }
 

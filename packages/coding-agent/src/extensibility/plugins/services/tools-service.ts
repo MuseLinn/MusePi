@@ -18,6 +18,8 @@
 
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
+import type { TSchema } from "@musepi/pi-ai";
+import type { ToolDefinition } from "../../extensions/types";
 import { pluginOf } from "./plugin-carrier";
 
 /** Provider registration body a tool definition carries. */
@@ -31,8 +33,15 @@ export class PluginToolsService extends Service {
 		super(ctx, "tools");
 	}
 
-	/** Register one tool for the calling plugin. */
-	register<T extends ToolDefinitionLike>(tool: T): void {
+	/**
+	 * Register one tool for the calling plugin.
+	 *
+	 * The generic parameters stay on the service method: a plugin's `parameters` schema and
+	 * result details are inferred from the argument, exactly as they are through the flat
+	 * `registerTool`. Widening this to a structural `{ name }` would accept a malformed tool
+	 * and then fail at execution instead of at compile time.
+	 */
+	register<TParams extends TSchema = TSchema, TDetails = unknown>(tool: ToolDefinition<TParams, TDetails>): void {
 		const plugin = pluginOf(this.ctx, "tools");
 		plugin.tools.set(tool.name, { definition: tool, extensionPath: plugin.path } as never);
 		for (const listener of plugin.toolRegistrationListeners ?? []) listener(tool.name);

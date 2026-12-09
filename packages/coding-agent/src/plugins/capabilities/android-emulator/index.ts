@@ -13,6 +13,7 @@
  *   各自命令执行，截图采集串行且仅缓存最新帧。
  * - 检视入口：`src/plugins/capabilities/android-emulator/`、`docs/extensions-dev.md`。
  */
+import { type as arktype } from "@musepi/musepi-type";
 import type { ExtensionRpcHandler, PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { AndroidDeviceService } from "./android-service";
 import type { Config } from "./config";
@@ -107,7 +108,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		return { device: input.device, logs: await android.logcat(input.device, input) };
 	});
 
-	ctx.tools.register(createAndroidEmulatorTool(ctx.arktype, service()));
+	ctx.tools.register(createAndroidEmulatorTool(arktype, service()));
 	ctx.tools.registerView("android_emulator", {
 		moduleUrl: "./ui/tool-view.tsx",
 		label: "Android 模拟器",

@@ -1,5 +1,5 @@
 import type { AgentToolResult } from "@musepi/pi-agent-core";
-import type { PluginAPI, ToolDefinition } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import type { ToolDefinition } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import type { AndroidDeviceService } from "./android-service";
 
 interface AndroidToolParams {
@@ -40,8 +40,10 @@ function number(value: number | undefined, name: string): number {
 	return value;
 }
 
+import type { type as arktype } from "@musepi/musepi-type";
+
 export function createAndroidEmulatorTool(
-	schema: PluginAPI["arktype"],
+	schema: typeof arktype,
 	service: AndroidDeviceService | Promise<AndroidDeviceService>,
 ): ToolDefinition {
 	return {

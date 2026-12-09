@@ -1,3 +1,4 @@
+import { type as arktype } from "@musepi/musepi-type";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import {
 	CONTEXT_NOTES_ENTRY_TYPE,
@@ -47,10 +48,10 @@ export function apply(pi: PluginAPI): void {
 		name: "context_notes",
 		label: "Context Notes",
 		description: contextNotesDescription,
-		parameters: pi.arktype({
-			"text?": pi
-				.arktype("string")
-				.describe(contextNotesTextDescription.replace("{{maxBytes}}", String(MAX_CONTEXT_NOTES_BYTES))),
+		parameters: arktype({
+			"text?": arktype("string").describe(
+				contextNotesTextDescription.replace("{{maxBytes}}", String(MAX_CONTEXT_NOTES_BYTES)),
+			),
 		}),
 		// An omitted `text` means read; strict-mode providers would force `""`.
 		strict: false,
@@ -112,7 +113,7 @@ export function apply(pi: PluginAPI): void {
 		name: "new_context",
 		label: "New Context",
 		description: newContextDescription,
-		parameters: pi.arktype({}),
+		parameters: arktype({}),
 		strict: true,
 		loadMode: "essential",
 		approval: "write",
