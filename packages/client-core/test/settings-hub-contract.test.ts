@@ -140,7 +140,16 @@ describe("a row that opens a page states what the page says", () => {
 describe("a sub-page is a layer the back key can close", () => {
 	test("the hub holds the open page in state and registers a back layer", () => {
 		expect(tsx).toMatch(/useState<SettingsPage \| null>\(null\)/);
-		expect(tsx).toMatch(/useBackLayer\(\s*55,\s*page !== null,\s*closePage\s*\)/);
+		expect(tsx).toMatch(/useBackLayer\(\s*65,\s*page !== null,\s*closePage\s*\)/);
+	});
+
+	test("the sub-page outranks the panel that hosts it", () => {
+		// `dispatchBack()` runs the HIGHEST priority first. The settings panel
+		// registers 60 in app.tsx; at 55 the panel consumed the press before
+		// the sub-page saw it, so one back key closed both layers and dumped
+		// the user on the transcript. Measured on device.
+		const subPagePriority = Number(/useBackLayer\(\s*(\d+),\s*page !== null/.exec(tsx)?.[1] ?? "0");
+		expect(subPagePriority).toBeGreaterThan(60);
 	});
 
 	test("closing the page is a handler that claims the press", () => {

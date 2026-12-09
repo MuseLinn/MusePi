@@ -847,7 +847,13 @@ export function MobileSettings({
 		setPage(null);
 		return true;
 	}, []);
-	useBackLayer(55, page !== null, closePage);
+	// Priority 65, ABOVE the panel's own 60 (app.tsx). The sub-page is one
+	// layer deeper than the panel that hosts it, and `dispatchBack()` runs the
+	// highest priority first — at 55 the panel consumed the press before the
+	// sub-page saw it, so one back key closed BOTH layers and landed on the
+	// transcript. Measured on device: `subPage: false` and `hub: false` from a
+	// single press.
+	useBackLayer(65, page !== null, closePage);
 
 	// Read before the sub-page returns below: a hook after a conditional return
 	// changes the hook order between the hub and a sub-page, which React treats
