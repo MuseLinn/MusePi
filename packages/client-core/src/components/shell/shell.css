@@ -7143,8 +7143,23 @@ button.sh-mobile-setting-row {
 	cursor: pointer;
 }
 
+/* A settings row presses by TINT, not by shrinking.
+ *
+ * `[data-pressable]:active` scales by 0.97, which is right for a control that
+ * floats on its own (a glass disc, a chip) and wrong for a full-bleed row
+ * inside a card: the row's 6% background shrank with it, so the press painted a
+ * grey plate inset from the card on all four sides — a stray block floating in
+ * the list rather than the row lighting up. Measured on device: the row's own
+ * `border-radius` is 0, so the plate had square corners too, and only the
+ * card's `overflow: hidden` rounded it back.
+ *
+ * The tint stays and is a touch stronger, because it is now the only cue. */
+button.sh-mobile-setting-row[data-pressable]:active:not(:disabled) {
+	transform: none;
+}
+
 button.sh-mobile-setting-row:active {
-	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
 }
 
 /* Destructive row: the label turns red on press, never at rest — a permanently

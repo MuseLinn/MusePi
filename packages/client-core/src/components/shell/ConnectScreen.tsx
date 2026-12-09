@@ -25,6 +25,18 @@ export interface ConnectScreenProps {
 	defaultLink?: string;
 	error: string | null;
 	onConnect(link: string, name: string): void;
+	/**
+	 * Rendered as a tab DESTINATION while a session is live, not as the
+	 * first-run wall.
+	 *
+	 * The two are different screens with the same markup: as a wall it may be
+	 * dismissed ("skip"), because everything behind it is empty anyway; as a
+	 * destination there is nothing to skip — you are already connected, and the
+	 * reason you came here is to switch computers. `skipped` is persisted, so
+	 * without this flag a returning user who had once dismissed the wall would
+	 * find a collapsed card here instead of the saved computers.
+	 */
+	destination?: boolean;
 }
 
 const PAIR_HOST_KEY = "musepi.collab.pairHost";
@@ -195,7 +207,13 @@ function SavedComputers({
 /** Remote-workspace entry point. Saved computers are the fastest route;
  *  QR is the primary new-connection action, while pair codes and links are
  *  progressively disclosed alternatives. */
-export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: ConnectScreenProps): ReactNode {
+export function ConnectScreen({
+	defaultName,
+	defaultLink,
+	error,
+	onConnect,
+	destination = false,
+}: ConnectScreenProps): ReactNode {
 	const [link, setLink] = useState(defaultLink ?? "");
 	const [name, setName] = useState(defaultName);
 	const [localError, setLocalError] = useState<string | null>(null);
@@ -529,7 +547,10 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 		return null;
 	}
 
-	if (skipped) {
+	// A destination is never dismissible: the skipped flag belongs to the
+	// first-run wall (see the prop's comment), and honouring it here would show
+	// a collapsed card to anyone who once tapped "skip".
+	if (skipped && !destination) {
 		return (
 			<div className="sh-connect">
 				<div className="sh-connect-card sh-connect-card--empty">
@@ -755,9 +776,11 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 								: t("settings.mobile.platformWeb")}
 					</span>
 				</div>
-				<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
-					{t("settings.skipNow")}
-				</button>
+				{!destination && (
+					<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
+						{t("settings.skipNow")}
+					</button>
+				)}
 			</div>
 			{scanning && <QrScanner onCancel={onScanCancel} onResult={onScanResult} />}
 		</div>
