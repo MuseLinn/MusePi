@@ -19,7 +19,7 @@ import {
 	SquarePen,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
@@ -184,7 +184,10 @@ export function HeaderBar({
 	const state = usePeerSelector(client, s => s.state);
 	const phase = usePeerSelector(client, s => s.phase);
 	const readOnly = usePeerSelector(client, s => s.readOnly);
-	const subCount = usePeerSelector(client, s => s.agents.filter(a => a.kind === "sub").length);
+	// The array is the stable snapshot field; counting it is O(agents) and belongs in a memo,
+	// not in the selector, which runs on every store notification (progress ticks included).
+	const agents = usePeerSelector(client, s => s.agents);
+	const subCount = useMemo(() => agents.filter(a => a.kind === "sub").length, [agents]);
 	const draftSession = mobile && sessions !== null && focusedSessionId === null;
 	const title =
 		activePanel === "settings"
