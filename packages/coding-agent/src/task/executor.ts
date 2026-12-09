@@ -53,8 +53,9 @@ import { SessionManager } from "../session/session-manager";
 import { truncateTail } from "../session/streaming-output";
 import { type ConfiguredThinkingLevel, prewalkWouldBeNoop, resolveTaskEffortLevel, type TaskEffort } from "../thinking";
 import type { ContextFileEntry, ToolSession } from "../tools";
+import { isIrcEnabled } from "../tools/coordination";
+import { COORDINATION_TOOL_NAMES } from "../tools/coordination/names";
 import { resolveEvalBackends } from "../tools/eval-backends";
-import { isIrcEnabled } from "../tools/hub";
 import { normalizeSchema } from "../tools/jtd-to-json-schema";
 import { buildOutputValidator, summarizeValidationFailure } from "../tools/output-schema-validator";
 import { ToolAbortError } from "../tools/tool-errors";
@@ -2873,9 +2874,11 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 		toolNames = toolNames.filter(name => name !== "task");
 	}
 	// Ordinary agents retain the host's always-on collaboration capability.
-	// Restricted sessions must not widen their explicit host tool list with hub.
-	if (toolNames && !options.restrictToolNames && !toolNames.includes("hub")) {
-		toolNames = [...toolNames, "hub"];
+	// Restricted sessions must not widen their explicit host tool list with it.
+	const explicitTools = toolNames;
+	if (explicitTools && !options.restrictToolNames) {
+		const missing = COORDINATION_TOOL_NAMES.filter(name => !explicitTools.includes(name));
+		if (missing.length > 0) toolNames = [...explicitTools, ...missing];
 	}
 	if (toolNames?.includes("exec")) {
 		const backends = resolveEvalBackends({ settings } as ToolSession);

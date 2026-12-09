@@ -1,8 +1,13 @@
+import { COORDINATION_READ_TOOL_NAMES } from "../tools/coordination/names";
 import type { AgentDefinition } from "./types";
 
 // Built-in tools whose approval tier is "read" (see tool classes' `approval`).
 // An agent is read-only iff its declared tools are a non-empty subset of this set.
 // Fail-safe: any unknown tool makes the agent not read-only.
+//
+// The coordination surface is listed by its read-tier members only. It used to be one
+// `hub`, which was `read` or `exec` depending on the op — so listing it here let a
+// "read-only" agent call `hub start`. `process` and `job_kill` are exec and stay out.
 export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"read",
 	"grep",
@@ -10,7 +15,7 @@ export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"web_search",
 	"ast_grep",
 	"yield",
-	"hub",
+	...COORDINATION_READ_TOOL_NAMES,
 	"ask",
 	"todo",
 	"recall",

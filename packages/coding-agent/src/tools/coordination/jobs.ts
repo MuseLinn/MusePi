@@ -31,7 +31,7 @@ import type {
 	CancelOutcome,
 	CoordinationDetails,
 	CoordinationOp,
-	HubRenderArgs,
+	CoordinationRenderArgs,
 	JobSnapshot,
 } from "./types";
 
@@ -436,7 +436,7 @@ interface JobRenderArgs {
 }
 
 /** Hub args → legacy job-renderer arg shape, preserving the exact frame titles. */
-function toJobRenderArgs(args: HubRenderArgs | undefined): JobRenderArgs | undefined {
+function toJobRenderArgs(args: CoordinationRenderArgs | undefined): JobRenderArgs | undefined {
 	if (!args) return undefined;
 	switch (args.op) {
 		case "wait":
@@ -525,7 +525,7 @@ function describeTarget(args: JobRenderArgs | undefined): string {
 }
 
 /** Pending-call frame for job ops (wait/cancel/jobs). */
-export function jobsRenderCall(args: HubRenderArgs, _options: RenderResultOptions, uiTheme: Theme): Component {
+export function jobsRenderCall(args: CoordinationRenderArgs, _options: RenderResultOptions, uiTheme: Theme): Component {
 	const text = renderStatusLine({ icon: "pending", title: describeTarget(toJobRenderArgs(args)) || "Job" }, uiTheme);
 	return new Text(text, 0, 0);
 }
@@ -535,7 +535,7 @@ export function jobsRenderResult(
 	result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
 	options: RenderResultOptions,
 	uiTheme: Theme,
-	hubArgs?: HubRenderArgs,
+	hubArgs?: CoordinationRenderArgs,
 ): Component {
 	const args = toJobRenderArgs(hubArgs);
 	let jobs = result.details?.jobs ?? [];

@@ -29,7 +29,7 @@ import {
 import type { Theme } from "../../render/theme/theme";
 import { canSpawnAtDepth } from "../../task/types";
 import { Ellipsis, renderStatusLine, renderTreeList, truncateToWidth } from "../../tui";
-import { type CoordinationDetails, type HubRenderArgs, hubErrorResult } from "./types";
+import { type CoordinationDetails, type CoordinationRenderArgs, hubErrorResult } from "./types";
 
 export const DEFAULT_IRC_TIMEOUT_MS = 120_000;
 
@@ -434,7 +434,7 @@ function bodyLines(
 }
 
 /** Header title carrying the op direction: `IRC ➤ peer` out, `IRC ⟵ peer` in. */
-function callTitle(args: HubRenderArgs | undefined, theme: Theme): string {
+function callTitle(args: CoordinationRenderArgs | undefined, theme: Theme): string {
 	switch (args?.op) {
 		case "send":
 			return `IRC ${theme.nav.selected} ${args.to?.trim() || "…"}`;
@@ -449,7 +449,7 @@ function callTitle(args: HubRenderArgs | undefined, theme: Theme): string {
 	}
 }
 
-function callMeta(args: HubRenderArgs | undefined): string[] {
+function callMeta(args: CoordinationRenderArgs | undefined): string[] {
 	const meta: string[] = [];
 	if (args?.op === "send") {
 		if (args.to === "all") meta.push("broadcast");
@@ -463,7 +463,7 @@ function callMeta(args: HubRenderArgs | undefined): string[] {
 
 function renderErrorResult(
 	result: { content: Array<{ type: string; text?: string }> },
-	args: HubRenderArgs | undefined,
+	args: CoordinationRenderArgs | undefined,
 	theme: Theme,
 ): string[] {
 	const text = textContent(result) || "IRC call failed.";
@@ -521,7 +521,7 @@ export function createIrcMessageCard(
 function renderSendResult(
 	result: { content: Array<{ type: string; text?: string }>; isError?: boolean },
 	details: Partial<CoordinationDetails>,
-	args: HubRenderArgs | undefined,
+	args: CoordinationRenderArgs | undefined,
 	expanded: boolean,
 	theme: Theme,
 ): string[] {
@@ -601,7 +601,7 @@ function renderSendResult(
 function renderWaitResult(
 	result: { content: Array<{ type: string; text?: string }>; isError?: boolean },
 	details: Partial<CoordinationDetails>,
-	args: HubRenderArgs | undefined,
+	args: CoordinationRenderArgs | undefined,
 	expanded: boolean,
 	theme: Theme,
 ): string[] {
@@ -626,7 +626,7 @@ function renderWaitResult(
 
 function renderInboxResult(
 	details: Partial<CoordinationDetails>,
-	args: HubRenderArgs | undefined,
+	args: CoordinationRenderArgs | undefined,
 	expanded: boolean,
 	theme: Theme,
 ): string[] {
@@ -692,7 +692,7 @@ function renderListResult(details: Partial<CoordinationDetails>, expanded: boole
 function buildResultLines(
 	result: { content: Array<{ type: string; text?: string }>; isError?: boolean },
 	details: Partial<CoordinationDetails>,
-	args: HubRenderArgs | undefined,
+	args: CoordinationRenderArgs | undefined,
 	expanded: boolean,
 	theme: Theme,
 ): string[] {
@@ -718,7 +718,11 @@ function buildResultLines(
 }
 
 /** Pending-call frame for messaging ops (send/wait-from/inbox/list). */
-export function messagingRenderCall(args: HubRenderArgs, _options: RenderResultOptions, uiTheme: Theme): Component {
+export function messagingRenderCall(
+	args: CoordinationRenderArgs,
+	_options: RenderResultOptions,
+	uiTheme: Theme,
+): Component {
 	const lines = [
 		renderStatusLine({ icon: "pending", title: callTitle(args, uiTheme), meta: callMeta(args) }, uiTheme),
 	];
@@ -733,7 +737,7 @@ export function messagingRenderResult(
 	result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
 	options: RenderResultOptions,
 	uiTheme: Theme,
-	args?: HubRenderArgs,
+	args?: CoordinationRenderArgs,
 ): Component {
 	const details: Partial<CoordinationDetails> = result.details ?? {};
 	return createCachedComponent(

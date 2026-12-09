@@ -2947,7 +2947,7 @@ export const settings = {
 		"`auto` 分类器可解析的最高 effort。`xhigh` 使分类器停留在顶端以下一级，只有明确的 `ultrathink` 才能达到 `max`；`max` 允许分类器判定为特殊的回合在支持该功能的模型上使用最高层级。",
 	"settings.howIsolatedTaskChanges": "隔离任务变更的集成方式（patch apply 或 branch merge）",
 	"settings.howLongHub.desc":
-		"`hub` wait 在返回当前状态前监视后台作业的时间长度。固定值每次等待确切时长。`smart` 自适应：从 5 秒开始，每次连续等待递增（最长 5 分钟），停止轮询约一分钟后重置为 5 秒。",
+		"`job_output` 等待在返回当前状态前监视后台作业的时间长度。固定值每次等待确切时长。`smart` 自适应：从 5 秒开始，每次连续等待递增（最长 5 分钟），停止轮询约一分钟后重置为 5 秒。",
 	"settings.howLongIdle.desc":
 		"空闲子代理在写入磁盘驻留前可在内存中保留的最长时间（毫秒）。驻留代理会在收到消息或恢复时自动唤醒。设为 0 则保持空闲代理存活直至退出。",
 	"settings.howManyLevelsDeep": "子代理可生成其子代理的最大深度层级",
@@ -4509,7 +4509,7 @@ export const settings = {
 	"How a settled terminal resize refreshes transcript rows retained in terminal scrollback":
 		"终端窗口尺寸变化稳定后，如何刷新保留在回滚区里的对话行",
 	"How isolated task changes are integrated (patch apply or branch merge)": "隔离任务变更如何合入（打补丁或分支合并）",
-	"How long a `hub` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
+	"How long a `job_output` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
 		"hub wait 观察后台任务多久后返回当前状态。固定值每次等满该时长。smart 自适应：从 5s 起随连续等待拉长（至多 5m），约一分钟未等待后重置回 5s。",
 	"How long an idle subagent stays live in memory before being parked to disk (ms). Parked agents are revived automatically when messaged or resumed. 0 keeps idle agents live until exit.":
 		"空闲子代理在内存中存活多久后驻留磁盘（毫秒）。被驻留的代理在收到消息或恢复时自动复活。0 表示空闲代理一直存活到退出。",

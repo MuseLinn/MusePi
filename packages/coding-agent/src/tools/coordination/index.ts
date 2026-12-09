@@ -46,12 +46,18 @@ import {
 	launchRenderResult,
 } from "./launch";
 import { messagingRenderCall, messagingRenderResult } from "./messaging";
-import { type CoordinationDetails, type HubDetails, type HubRenderArgs, hubErrorResult } from "./types";
+import {
+	type CoordinationDetails,
+	type CoordinationRenderArgs,
+	type CoordinationToolDetails,
+	hubErrorResult,
+} from "./types";
 import { executeWait } from "./wait";
 
 export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
 export { createIrcMessageCard, isIrcEnabled } from "./messaging";
+export * from "./names";
 export { CheckInboxTool, ListAgentsTool } from "./peer-tools";
 export { SendMessageTool } from "./send-message";
 export * from "./types";
@@ -132,7 +138,7 @@ function hubApproval(params: unknown): ToolApprovalDecision {
 	}
 }
 
-export class ProcessTool implements AgentTool<typeof hubSchema, HubDetails> {
+export class ProcessTool implements AgentTool<typeof hubSchema, CoordinationToolDetails> {
 	readonly name = "process";
 	readonly approval = hubApproval;
 	readonly label = "Process";
@@ -191,9 +197,9 @@ export class ProcessTool implements AgentTool<typeof hubSchema, HubDetails> {
 		_toolCallId: string,
 		params: HubParams,
 		signal?: AbortSignal,
-		onUpdate?: AgentToolUpdateCallback<HubDetails>,
+		onUpdate?: AgentToolUpdateCallback<CoordinationToolDetails>,
 		_context?: AgentToolContext,
-	): Promise<AgentToolResult<HubDetails>> {
+	): Promise<AgentToolResult<CoordinationToolDetails>> {
 		switch (params.op) {
 			case "send":
 				// Writes a process's stdin; `name` is required and peer `to` is gone.
@@ -244,7 +250,7 @@ export class ProcessTool implements AgentTool<typeof hubSchema, HubDetails> {
 		params: HubParams,
 		op: LaunchParams["op"],
 		signal?: AbortSignal,
-	): Promise<AgentToolResult<HubDetails>> {
+	): Promise<AgentToolResult<CoordinationToolDetails>> {
 		if (!this.session.settings.get("launch.enabled")) {
 			// Launch-shaped details: the frame the caller expects for a process op.
 			return hubErrorResult("Process supervision is disabled (launch.enabled=false).", { op });
@@ -293,14 +299,14 @@ const LAUNCH_OPS: Record<string, true> = {
 };
 
 /** Launch-style call: an explicit process op, or `send`/`wait` targeting a process `name`. */
-function isLaunchStyleArgs(args: HubRenderArgs | undefined): boolean {
+function isLaunchStyleArgs(args: CoordinationRenderArgs | undefined): boolean {
 	if (!args?.op) return false;
 	if (LAUNCH_OPS[args.op]) return true;
 	return (args.op === "send" || args.op === "wait") && !!args.name && !args.to && !args.from;
 }
 
 /** Launch details carry process/broker state; coordination details never define these keys. */
-function isLaunchDetails(details: HubDetails): details is LaunchToolDetails {
+function isLaunchDetails(details: CoordinationToolDetails): details is LaunchToolDetails {
 	// `state`/`cursor` cover logs results, which may carry neither a daemon
 	// snapshot nor terminal rows; coordination details never define these keys.
 	return (
@@ -314,7 +320,7 @@ function isLaunchDetails(details: HubDetails): details is LaunchToolDetails {
 }
 
 /** Hub args → launch renderer args: `ps` is the broker's `list`; everything else is verbatim. */
-function toLaunchArgs(args: HubRenderArgs | undefined): LaunchRenderArgs {
+function toLaunchArgs(args: CoordinationRenderArgs | undefined): LaunchRenderArgs {
 	if (!args) return {};
 	const { op, ...rest } = args;
 	return { ...rest, op: op === "ps" ? "list" : op };
@@ -333,18 +339,18 @@ export const processToolRenderer = {
 	mergeCallAndResult: true,
 	// Launch pending frames consume the spinner (broker RPC in flight); a bare
 	// peer wait is a static frame.
-	animatedPendingPreview: (args: unknown): boolean => isLaunchStyleArgs(args as HubRenderArgs | undefined),
+	animatedPendingPreview: (args: unknown): boolean => isLaunchStyleArgs(args as CoordinationRenderArgs | undefined),
 
-	renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+	renderCall(args: CoordinationRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
 		if (isLaunchStyleArgs(args)) return launchRenderCall(toLaunchArgs(args), options, uiTheme);
 		return messagingRenderCall(args, options, uiTheme);
 	},
 
 	renderResult(
-		result: { content: Array<{ type: string; text?: string }>; details?: HubDetails; isError?: boolean },
+		result: { content: Array<{ type: string; text?: string }>; details?: CoordinationToolDetails; isError?: boolean },
 		options: RenderResultOptions,
 		uiTheme: Theme,
-		args?: HubRenderArgs,
+		args?: CoordinationRenderArgs,
 	): Component {
 		const details = result.details;
 		if (details && isLaunchDetails(details)) {
@@ -376,7 +382,7 @@ export const sendMessageToolRenderer = {
 	// Peer messaging frames are static; nothing animates while a send is in flight.
 	animatedPendingPreview: (): boolean => false,
 
-	renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+	renderCall(args: CoordinationRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
 		return messagingRenderCall({ ...args, op: "send" }, options, uiTheme);
 	},
 
@@ -384,7 +390,7 @@ export const sendMessageToolRenderer = {
 		result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
 		options: RenderResultOptions,
 		uiTheme: Theme,
-		args?: HubRenderArgs,
+		args?: CoordinationRenderArgs,
 	): Component {
 		return messagingRenderResult(result, options, uiTheme, { ...args, op: "send" });
 	},
@@ -402,7 +408,7 @@ function peerToolRendererFor(op: "list" | "inbox") {
 		mergeCallAndResult: true,
 		animatedPendingPreview: (): boolean => false,
 
-		renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+		renderCall(args: CoordinationRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
 			return messagingRenderCall({ ...args, op }, options, uiTheme);
 		},
 
@@ -410,7 +416,7 @@ function peerToolRendererFor(op: "list" | "inbox") {
 			result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
 			options: RenderResultOptions,
 			uiTheme: Theme,
-			args?: HubRenderArgs,
+			args?: CoordinationRenderArgs,
 		): Component {
 			return messagingRenderResult(result, options, uiTheme, { ...args, op });
 		},
@@ -438,15 +444,19 @@ function jobsToolRendererFor(op: "jobs" | "cancel" | "wait") {
 		// Job frames are static until the result lands; nothing animates in flight.
 		animatedPendingPreview: (): boolean => false,
 
-		renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+		renderCall(args: CoordinationRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
 			return jobsRenderCall({ ...args, op }, options, uiTheme);
 		},
 
 		renderResult(
-			result: { content: Array<{ type: string; text?: string }>; details?: HubDetails; isError?: boolean },
+			result: {
+				content: Array<{ type: string; text?: string }>;
+				details?: CoordinationToolDetails;
+				isError?: boolean;
+			},
 			options: RenderResultOptions,
 			uiTheme: Theme,
-			args?: HubRenderArgs,
+			args?: CoordinationRenderArgs,
 		): Component {
 			// Results already carry the tag the frame dispatches on; the args op is
 			// only the fallback for framework-generated errors with no details.

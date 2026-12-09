@@ -252,21 +252,21 @@ describe("ACP event mapper", () => {
 		expect(updates).toEqual([]);
 	});
 
-	it("keeps xd-routed Hub traffic off the ACP session stream", () => {
+	it("keeps xd-routed peer traffic off the ACP session stream", () => {
 		const args = {
-			path: "xd://hub",
-			content: JSON.stringify({ inbox: true, from: "Scout" }),
+			path: "xd://check_inbox",
+			content: JSON.stringify({ peek: true, from: "Scout" }),
 		};
 		const events = [
 			{
 				type: "tool_execution_start",
-				toolCallId: "tc-xd-hub-inbox",
+				toolCallId: "tc-xd-inbox",
 				toolName: "write",
 				args,
 			},
 			{
 				type: "tool_execution_end",
-				toolCallId: "tc-xd-hub-inbox",
+				toolCallId: "tc-xd-inbox",
 				toolName: "write",
 				isError: false,
 				result: { content: [{ type: "text", text: "Private reply" }] },

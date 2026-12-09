@@ -1,7 +1,7 @@
-// Gallery fixtures for the agentic orchestration tools (task, hub, goal).
+// Gallery fixtures for the agentic orchestration tools (task, coordination, goal).
 import type { Usage } from "@musepi/pi-ai";
 import type { TaskToolDetails } from "../../task/types";
-import type { HubDetails } from "../../tools/hub";
+import type { CoordinationToolDetails } from "../../tools/coordination";
 import type { GalleryFixture } from "./types";
 
 /** Message/activity timestamps are offsets from load time so gallery ages stay plausible. */
@@ -142,13 +142,12 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 		},
 	},
 
-	hub_send: {
-		label: "Hub send",
-		renderer: "hub",
+	send_message: {
+		label: "Send message",
+		renderer: "send_message",
 		// Streaming: recipient known; the message body still arriving.
-		streamingArgs: { op: "send", to: "AuthLoader", message: "Are you still touching" },
+		streamingArgs: { to: "AuthLoader", message: "Are you still touching" },
 		args: {
-			op: "send",
 			to: "AuthLoader",
 			message: "Are you still touching src/server/auth.ts? I need to add a 401 path.",
 			await: true,
@@ -179,7 +178,7 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 					ts: FIXTURE_NOW - 5_000,
 					replyTo: "7181122334455667788",
 				},
-			} satisfies HubDetails,
+			} satisfies CoordinationToolDetails,
 		},
 		errorResult: {
 			isError: true,
@@ -194,14 +193,14 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 				from: "Main",
 				to: "RateLimiter",
 				receipts: [{ to: "RateLimiter", outcome: "failed", error: 'unknown agent "RateLimiter"' }],
-			} satisfies HubDetails,
+			} satisfies CoordinationToolDetails,
 		},
 	},
 
-	hub_wait: {
-		label: "Hub wait",
+	peer_wait: {
+		label: "Peer wait",
 		customRendered: true,
-		renderer: "hub",
+		renderer: "process",
 		streamingArgs: { op: "wait", from: "AuthLoader" },
 		args: { op: "wait", from: "AuthLoader", timeoutMs: 60_000 },
 		result: {
@@ -221,16 +220,16 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 					body: "session-store rename is merged; auth.ts is yours.",
 					ts: FIXTURE_NOW - 30_000,
 				},
-			} satisfies HubDetails,
+			} satisfies CoordinationToolDetails,
 		},
 	},
 
-	hub_inbox: {
-		label: "Hub inbox",
+	check_inbox: {
+		label: "Check inbox",
 		customRendered: true,
-		renderer: "hub",
-		streamingArgs: { op: "inbox" },
-		args: { op: "inbox", peek: true },
+		renderer: "check_inbox",
+		streamingArgs: {},
+		args: { peek: true },
 		result: {
 			content: [
 				{
@@ -262,21 +261,21 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 						replyTo: "7181122334455667791",
 					},
 				],
-			} satisfies HubDetails,
+			} satisfies CoordinationToolDetails,
 		},
 		errorResult: {
 			isError: true,
 			content: [{ type: "text", text: "IRC inbox failed: message store unavailable." }],
-			details: { op: "inbox" } satisfies HubDetails,
+			details: { op: "inbox" } satisfies CoordinationToolDetails,
 		},
 	},
 
-	hub_list: {
-		label: "Hub peers",
+	list_agents: {
+		label: "List agents",
 		customRendered: true,
-		renderer: "hub",
-		streamingArgs: { op: "list" },
-		args: { op: "list" },
+		renderer: "list_agents",
+		streamingArgs: {},
+		args: {},
 		result: {
 			content: [
 				{
@@ -313,12 +312,12 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 						lastActivity: FIXTURE_NOW - 12 * 60_000,
 					},
 				],
-			} satisfies HubDetails,
+			} satisfies CoordinationToolDetails,
 		},
 		errorResult: {
 			isError: true,
 			content: [{ type: "text", text: "IRC list failed: agent hub is unavailable." }],
-			details: { op: "list" } satisfies HubDetails,
+			details: { op: "list" } satisfies CoordinationToolDetails,
 		},
 	},
 
@@ -377,9 +376,9 @@ export const agenticFixtures: Record<string, GalleryFixture> = {
 		},
 	},
 
-	hub_jobs: {
-		label: "Hub jobs",
-		renderer: "hub",
+	job_list: {
+		label: "Background jobs",
+		renderer: "job_list",
 		// Streaming: waiting on a single job id; the second id is still arriving.
 		streamingArgs: { op: "wait", ids: ["job_a1"] },
 		args: { op: "wait", ids: ["job_a1", "job_b2", "job_c3"] },

@@ -56,9 +56,9 @@ export const shellFixtures: Record<string, GalleryFixture> = {
 		},
 	},
 
-	hub_start: {
-		label: "Hub start",
-		renderer: "hub",
+	process_start: {
+		label: "Process start",
+		renderer: "process",
 		streamingArgs: { op: "start", name: "web" },
 		args: {
 			op: "start",
@@ -100,9 +100,9 @@ export const shellFixtures: Record<string, GalleryFixture> = {
 		},
 	},
 
-	hub_logs: {
-		label: "Hub logs",
-		renderer: "hub",
+	process_logs: {
+		label: "Process logs",
+		renderer: "process",
 		args: { op: "logs", name: "comp-debug", lines: 100, follow: true, cursor: 233_512, timeout: 30 },
 		result: {
 			content: [

@@ -9,6 +9,7 @@ import type {
 import { parseXdUrl } from "../../internal-urls/xd-protocol";
 import { resolveToCwd } from "../../render/path-utils";
 import type { AgentSessionEvent } from "../../session/agent-session";
+import { COORDINATION_TOOL_NAMES } from "../../tools/coordination/names";
 import type { TodoStatus } from "../../tools/todo";
 import { canonicalizeMessage } from "../../utils/thinking-display";
 
@@ -155,23 +156,22 @@ function xdevDispatchDevice(toolName: string, args: unknown): string | undefined
  */
 const PEER_TOOLS: ReadonlySet<string> = new Set(["send_message", "list_agents", "check_inbox"]);
 
+/** Every tool the coordination surface owns, for `xd://<tool>` device dispatch. */
+const COORDINATION_TOOLS: ReadonlySet<string> = new Set(COORDINATION_TOOL_NAMES);
+
 function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 	let effectiveName = toolName;
 	let effectiveArgs = args;
-	// An `xd://` device write dispatches into the mounted tool; unwrap it and decide
-	// from the payload, because `xd://hub` could carry either messaging or a process op.
+	// A `write xd://<tool>` device dispatch executes the mounted tool by name, so the
+	// device alone says which tool ran — no payload sniffing needed. `hub` used to be the
+	// one device covering three verbs, which is why this had to guess from the payload.
 	if (!PEER_TOOLS.has(toolName) && toolName !== "process") {
-		if (xdevDispatchDevice(toolName, args) !== "hub" || typeof args !== "object" || args === null) {
-			return false;
-		}
-		const content = Reflect.get(args, "content");
-		if (typeof content !== "string") return false;
-		try {
-			effectiveArgs = JSON.parse(content);
-		} catch {
-			return false;
-		}
-		effectiveName = xdDispatchTarget(effectiveArgs);
+		const device = xdevDispatchDevice(toolName, args);
+		if (device === undefined || !COORDINATION_TOOLS.has(device)) return false;
+		if (typeof args !== "object" || args === null) return false;
+		effectiveArgs = parseDispatchContent(args);
+		if (effectiveArgs === undefined) return false;
+		effectiveName = device;
 	}
 	if (PEER_TOOLS.has(effectiveName)) return true;
 	if (effectiveName !== "process") return false;
@@ -182,19 +182,15 @@ function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 	return op === "wait" && typeof Reflect.get(effectiveArgs, "name") !== "string";
 }
 
-/**
- * Which tool an `xd://hub` payload belongs to.
- *
- * The `xd://hub` device name survives the tool split, so the payload decides:
- * `inbox`/`peek` → `check_inbox`, `list` → `list_agents`, `to` → `send_message`, and
- * anything else is a `process` op. All four are peer-or-process, never file work.
- */
-function xdDispatchTarget(payload: unknown): string {
-	if (typeof payload !== "object" || payload === null) return "process";
-	if (Reflect.get(payload, "inbox") === true || Reflect.get(payload, "peek") === true) return "check_inbox";
-	if (Reflect.get(payload, "list") === true) return "list_agents";
-	if (typeof Reflect.get(payload, "to") === "string") return "send_message";
-	return "process";
+/** The JSON payload an `xd://` device dispatch carries; undefined when it is not one. */
+function parseDispatchContent(args: object): unknown {
+	const content = Reflect.get(args, "content");
+	if (typeof content !== "string") return undefined;
+	try {
+		return JSON.parse(content);
+	} catch {
+		return undefined;
+	}
 }
 
 export function mapToolKind(toolName: string, args?: unknown): ToolKind {

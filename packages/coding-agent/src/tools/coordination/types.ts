@@ -8,16 +8,8 @@ import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { IrcDeliveryReceipt, IrcMessage } from "../../irc/bus";
 import type { LaunchParams, LaunchToolDetails } from "./launch";
 
-/**
- * Hub operations: messaging (`send`/`wait`/`inbox`/`list`) and process
- * supervision (`start`/`ps`/`logs`/`stop`/`restart`/`describe`, plus
- * `send`/`wait` when they carry `name`). Background jobs moved to the
- * standalone `job_list` / `job_kill` / `job_output` tools.
- */
-export type HubOp = "send" | "wait" | "inbox" | "list" | "start" | "ps" | "logs" | "stop" | "restart" | "describe";
-
-/** Peer row surfaced by `op:"list"`. */
-export interface HubPeerInfo {
+/** Peer row surfaced by `list_agents`. */
+export interface PeerInfo {
 	id: string;
 	displayName: string;
 	kind: string;
@@ -87,7 +79,7 @@ export interface CoordinationDetails {
 	/** Message consumed by `wait` / `send await:true`; null when the wait timed out. */
 	waited?: IrcMessage | null;
 	inbox?: IrcMessage[];
-	peers?: HubPeerInfo[];
+	peers?: PeerInfo[];
 	jobs?: JobSnapshot[];
 	cancelled?: { id: string; status: CancelStatus }[];
 	/** Running subagents not represented by a job row in this result. */
@@ -95,10 +87,10 @@ export interface CoordinationDetails {
 }
 
 /** Hub result details: coordination snapshots or launch (process) state. */
-export type HubDetails = CoordinationDetails | LaunchToolDetails;
+export type CoordinationToolDetails = CoordinationDetails | LaunchToolDetails;
 
 /** Partially-streamed hub call arguments, as seen by the renderers. */
-export type HubRenderArgs = {
+export type CoordinationRenderArgs = {
 	op?: string;
 	to?: string;
 	message?: string;
@@ -112,12 +104,12 @@ export type HubRenderArgs = {
 
 /**
  * An error result carrying whatever details the failing op produces, so callers
- * keep their own detail type. Generic because `HubDetails` is a union: a
+ * keep their own detail type. Generic because `CoordinationToolDetails` is a union: a
  * coordination error must not widen to a launch result, and vice versa. Omit
  * `details` when the failure has no op-shaped state; the renderer then falls
  * back to the call arguments to pick a frame.
  */
-export function hubErrorResult<T extends HubDetails>(text: string, details?: T): AgentToolResult<T> {
+export function hubErrorResult<T extends CoordinationToolDetails>(text: string, details?: T): AgentToolResult<T> {
 	return {
 		content: [{ type: "text", text }],
 		...(details ? { details } : {}),
