@@ -1435,6 +1435,7 @@ export * from "./secret";
 
 /** 可见窗口性能折叠(`session.contextUsage.windowStats`,daemon 与 renderer 共用)。 */
 export * from "./window-stats";
+export * from "./agent-lineage";
 
 export type VoiceGateState = "accept" | "uncertain" | "reject";
 
