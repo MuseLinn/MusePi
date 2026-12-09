@@ -27,6 +27,7 @@ import {
 	isTurnStart,
 	type RoundFold,
 	roundFoldFromSpan,
+	roundScansOf,
 	type ToolRunSummary,
 } from "./round-collapse.js";
 
@@ -117,6 +118,10 @@ export function deriveTurns(
 		if (isTurnStart(entries[i])) starts.push(i);
 	}
 
+	// Both whole-transcript scans, once per derivation. Asking for them per round is what
+	// made a cold derive O(N^2) on a long session (see RoundScans in round-collapse).
+	const scans = roundScansOf(entries);
+
 	// ── Per-round spans, cache-first ─────────────────────────────────────
 	const seenKeys = new Set<string>();
 	const folds: RoundFold[] = [];
@@ -135,7 +140,7 @@ export function deriveTurns(
 			// The span body is computed identically whether or not the round
 			// is in flight — the policy gate is applied at MATERIALIZATION
 			// (below), so a working→idle flip reuses the cached span.
-			const fold = foldSpan(entries, startIdx, entryUserId(startEntry), endIdx, policy.foldedReplies);
+			const fold = foldSpan(entries, startIdx, entryUserId(startEntry), endIdx, policy.foldedReplies, scans);
 			const unit = turnUnitSpan(entries, startIdx, endIdx);
 			span = { startObj: startEntry, endObj: endEntry, fold, unit };
 			c.spans.set(key, span);

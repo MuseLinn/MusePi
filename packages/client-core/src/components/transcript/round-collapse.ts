@@ -261,6 +261,24 @@ function foldChanges(m: { details?: unknown }, state: { files: Set<string>; adde
 	state.removed += stats.removed;
 }
 
+/**
+ * The two whole-transcript scans a fold needs, computed once per derivation.
+ *
+ * Both `artifactRowSet` and `failedWorkRowSet` walk every entry. Asking for them inside
+ * `countWorkInside` meant one full walk per ROUND, which made deriving a long session O(N²):
+ * measured at ~970 ms for 8k entries and ~10.6 s for 20k, all of it in the repeated scans.
+ * They depend only on `entries`, so a caller derives them once and threads them down.
+ */
+export interface RoundScans {
+	readonly artifactRows: ReadonlySet<number>;
+	readonly failedRows: ReadonlySet<number>;
+}
+
+/** Compute both scans once, for threading through a whole derivation. */
+export function roundScansOf(entries: readonly SessionEntry[]): RoundScans {
+	return { artifactRows: artifactRowSet(entries), failedRows: failedWorkRowSet(entries) };
+}
+
 /** Count tools/commands/changes inside the foldable span and derive the
  *  preview. The final assistant message's own toolCall blocks count too (the
  *  tools the round ran live in its final reply, not just the intermediate
@@ -269,6 +287,7 @@ function countWorkInside(
 	entries: readonly SessionEntry[],
 	start: number,
 	end: number,
+	scans: RoundScans,
 ): {
 	toolCount: number;
 	commandCount: number;
@@ -291,10 +310,7 @@ function countWorkInside(
 	let preview = "";
 	const changeState = { files: new Set<string>(), added: 0, removed: 0 };
 	const exempt: number[] = [];
-	const artifactRows = artifactRowSet(entries);
-	// A failure is the reason the turn went wrong, not process: keep its rows
-	// visible (see failedWorkRowSet) and count them for the header.
-	const failedRows = failedWorkRowSet(entries);
+	const { artifactRows, failedRows } = scans;
 	let failedCount = 0;
 	let toolMs = 0;
 	for (let i = start; i <= end; i++) {
@@ -380,13 +396,16 @@ export function buildRoundFolds(
 ): RoundFold[] {
 	if (!policy.foldCompletedTurns || policy.stepGrouping === "none") return [];
 	const folds: RoundFold[] = [];
+	// Both whole-transcript scans, once for the whole derivation: asking per round is what
+	// made this O(N^2) (see RoundScans).
+	const scans = roundScansOf(entries);
 	let userIdx = -1;
 	let userId: string | null = null;
 	for (let i = 0; i < entries.length; i++) {
 		const e = entries[i];
 		if (!isTurnStart(e)) continue;
 		// Close the previous turn: it runs up to the row BEFORE this one.
-		if (userIdx >= 0) pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false);
+		if (userIdx >= 0) pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false, scans);
 		userIdx = i;
 		// Revert anchors on a real user message only (an advisor has no text to
 		// put back in the composer).
@@ -404,6 +423,7 @@ export function buildRoundFolds(
 			entries.length - 1,
 			policy.foldedReplies,
 			!working && policy.deferTrailingFold,
+			scans,
 		);
 	}
 	return folds;
@@ -515,6 +535,9 @@ export function foldSpan(
 	userId: string | null,
 	endIdx: number,
 	foldedReplies: FoldedReplies = "final",
+	/** Precomputed whole-transcript scans; omitted means "compute them here", which is
+	 *  correct for a single call and quadratic inside a per-round loop. */
+	scans?: RoundScans,
 ): FoldSpan | null {
 	// The turn must have something between the prompt and its end.
 	if (endIdx <= startIdx + 1) return null;
@@ -533,7 +556,7 @@ export function foldSpan(
 		changes,
 		preview,
 		exempt,
-	} = countWorkInside(entries, startIdx + 1, endIdx + 1);
+	} = countWorkInside(entries, startIdx + 1, endIdx + 1, scans ?? roundScansOf(entries));
 	if (toolCount === 0 && commandCount === 0) return null; // text-only round
 	// `foldedReplies: "all"` keeps every reply row visible; `"final"` (the
 	// default) folds intermediate replies with the process, so they need no
@@ -605,8 +628,9 @@ function pushFold(
 	endIdx: number,
 	foldedReplies: FoldedReplies,
 	deferred: boolean,
+	scans: RoundScans,
 ): void {
-	const span = foldSpan(entries, startIdx, userId, endIdx, foldedReplies);
+	const span = foldSpan(entries, startIdx, userId, endIdx, foldedReplies, scans);
 	if (span === null) return;
 	folds.push(roundFoldFromSpan(span, startIdx, endIdx, userId, deferred));
 }
