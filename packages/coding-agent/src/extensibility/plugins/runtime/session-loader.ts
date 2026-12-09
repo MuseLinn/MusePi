@@ -37,7 +37,6 @@ import { readCompatibilityExemptions, resolveCompatibilityPath } from "../compat
 import { compatibilityGateForExtensionPath, pluginCompatibilityWarning } from "../compat/plugin-compatibility";
 import type { CordisPluginEntry, ServiceRegistry } from "./cordis-entry";
 import { HOST_SERVICES, providedServices } from "./cordis-entry";
-import { disposePluginPrimitives } from "./cordis-primitives";
 import { readDeclaredPluginConfig } from "./declared-config";
 import type { MountContext } from "./mount";
 import { mountPlugin } from "./mount";
