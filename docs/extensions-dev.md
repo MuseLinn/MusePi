@@ -866,6 +866,8 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 注册面已按 dsh 的颗粒度全部服务化：`tools`、`commands`、`settings`、`systemPrompt`、`slots`、`rpc`、`subagents`、`workingDirectory`、`magicKeywords`、`memory`、`flags`、`providers`、`search`、`skills`、`compaction`、`skins`、`destinations`、`ui`、`files`、`services`、`modes`、`designSystems`、`mediaProviders`、`sessionActions`、`toolManagement`、`agent`、`session`、`hmr`。其中 `ui` 收拢渲染面（消息渲染器、思考渲染器、composer 形状、通知通道、主题 token、状态栏段），`files` 收拢写入/删除 fallback，`services` 收拢插件自己的后台服务，`flags.get` 读有效值，`agent` 收拢模型/思考等级/service tier/会话名。仍只在 handler ctx（`ExtensionContext`）上提供的是会话交互面：`exec` 需要显式 cwd，UI 提示与异步任务由 handler ctx 给出 —— 它们本来就需要活跃会话或宿主 UI。
 
+**插件装载只接受 cordis 入口。** `mountPlugin` 对 `export default function (pi)` 返回结构化 `entry-shape`，不再为它构造适配对象；会话装载按入口形状分流：cordis 入口走插件管道，foreign 扩展走兼容装载器（`extensions/loader.ts`，它提供 `pi` 适配器）。因此插件管道只有一套 API（`Context` + 服务），适配器只存在于兼容底座内部，其命名空间在有 fiber 上下文时也解析到同一批服务。
+
 ## 18. `apply(ctx)` lifecycle for plugin UI modules (2026-10-24)
 
 A plugin's **compiled UI artifact** (`ui/*.tsx`, compiled by the daemon via

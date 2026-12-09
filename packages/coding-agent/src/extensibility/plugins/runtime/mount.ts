@@ -20,11 +20,10 @@
  *
  * What it deliberately still shares: the module loader
  * (`loadLegacyPiModule`), because there is one way to import a user-supplied TS
- * entry in this host. The API follows the ENTRY SHAPE: a cordis entry gets its
- * real `Context`; `export default function (pi)` is a Track B extension that
- * this path still accepts (Track B files are session-loaded through it) and
- * keeps the façade. MusePi's own packages are cordis entries, pinned by the
- * conformance test.
+ * entry in this host. The API is **not** shared: this pipeline hands every entry
+ * its real Cordis `Context` and refuses a foreign `export default (pi)`
+ * extension (`entry-shape`) — those are mounted by the compatibility layer with
+ * its adapter, so the plugin pipeline has exactly one API.
  *
  * The split is therefore about *policy* (identity, dependency gating, config
  * validation) living on the track that owns it, not about forking mechanisms.
@@ -38,7 +37,7 @@ import type { DynamicExtensionLoadErrorCode } from "../../extensions/dynamic-ext
 import { DynamicExtensionLoadError } from "../../extensions/dynamic-extension-error";
 import { recordHostExtensionModes } from "../../extensions/host-modes";
 import type { Extension, ExtensionAPI, ExtensionFactory } from "../../extensions/types";
-import { createPluginAPI, runPluginInFiber } from "../../plugin-runtime/plugin-api";
+import { runPluginInFiber } from "../../plugin-runtime/plugin-api";
 // STATIC, not `await import()`: this module holds process-wide state (the source
 // graph snapshot the loader records, and the module cache it keys imports on). A
 // dynamic import resolved to a second instance in practice — the loader wrote
@@ -287,18 +286,24 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 	// later, on first use, with no mention of the missing service.
 	const entry = resolvePluginEntry(module as never);
 	const declared = isCordisPluginEntry(inner) ? inner : null;
-	// The surface follows the ENTRY SHAPE, not the directory: a cordis entry is
-	// handed the real Context (Track A), while `export default function (pi)` is a
-	// Track B extension and keeps the flat façade — Track B files are loaded
-	// through this same session mount, so the façade cannot be retired here until
-	// they are routed elsewhere.
-	const legacySurface = typeof entry === "function" && !isConstructorPlugin(entry);
+	// A plugin is a cordis entry: a named triple (`name` / `inject` / `apply`) or a
+	// `Service` class. `export default function (pi)` is a foreign extension and
+	// belongs to the compatibility layer, which mounts it through the extension
+	// loader with the adapter. Accepting it here would put a second API into the
+	// plugin pipeline.
+	if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+		return {
+			ok: false,
+			code: "entry-shape",
+			message: `plugin entry is a foreign extension (\`export default function (pi)\`); a plugin must export a named cordis entry (\`export const name\` / \`export const inject\` / \`export function apply(ctx)\`) or a Service class: ${ctx.entryPath}`,
+		};
+	}
 	const factory = resolveFactory(module);
 	if (factory === null) {
 		return {
 			ok: false,
 			code: "entry-missing",
-			message: `plugin entry exports nothing loadable (expected \`export default function\` or a cordis \`{ name, inject, apply }\`): ${ctx.entryPath}`,
+			message: `plugin entry exports nothing loadable (expected a cordis \`{ name, inject, apply }\` or a Service class): ${ctx.entryPath}`,
 		};
 	}
 
@@ -360,17 +365,13 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				ctx.cwd,
 				ctx.eventBus,
 				factory as unknown as ExtensionFactory,
-				// Track A hands the plugin the real Cordis context it was mounted under. Every
+				// A plugin is handed the real Cordis context it was mounted under. Every
 				// capability is a service on that context, and `effect` / `on` / `logger` are
-				// Cordis's own — there is no facade object left to build for a cordis entry.
-				// A legacy factory (Track B) keeps the flat surface it was written against,
-				// bound to this fiber so its listeners and effects still belong to the instance.
-				ownContext => {
-					const api = legacySurface
-						? createPluginAPI(extension, ctx.runtime, ctx.cwd, ctx.eventBus, ownContext)
-						: (ownContext as unknown as ExtensionAPI);
-					return ctx.wrapApi === undefined ? api : ctx.wrapApi(api, extension);
-				},
+				// Cordis's own — the plugin pipeline builds no second API.
+				ownContext =>
+					ctx.wrapApi === undefined
+						? (ownContext as unknown as ExtensionAPI)
+						: ctx.wrapApi(ownContext as unknown as ExtensionAPI, extension),
 				values,
 				ctx.scopeTag,
 				ctx.serviceRegistry,

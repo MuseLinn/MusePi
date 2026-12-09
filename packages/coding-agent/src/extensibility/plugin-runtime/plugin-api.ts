@@ -309,11 +309,6 @@ export class PluginRuntime implements IExtensionRuntime {
 }
 
 /**
- * 同源工厂：ConcretePluginAPI 的唯一构造入口（收编第二刀）——会话装载
- * （bindExtension）与 cordis 宿主级动态装载（cordis-dynamic-plugins）
- * 共用同一 API 实例来源，换实现处只此一点，两条加载路径不会漂移。
- */
-/**
  * The extension event context, created on first use.
  *
  * Shared by the lazy `on` path and the factory loader that starts the
@@ -394,6 +389,16 @@ function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensio
 	return bus;
 }
 
+/**
+ * Compatibility adapter for foreign extensions (Track B).
+ *
+ * **The plugin pipeline never calls this.** A plugin mount hands the entry its
+ * real `Context`; only `export default function (pi)` entries reach here, through
+ * the extension loader that acts as the compatibility base. The adapter writes
+ * the same `Extension` records the services write, and its namespaces resolve to
+ * the services whenever a fiber context exists, so there is one implementation of
+ * each seam, not one per API shape.
+ */
 export function createPluginAPI(
 	extension: Extension,
 	runtime: IExtensionRuntime,

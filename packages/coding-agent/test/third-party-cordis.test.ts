@@ -7,6 +7,7 @@ import { ExtensionRuntime } from "@musepi/pi-coding-agent/extensibility/extensio
 import { ExtensionRunner } from "@musepi/pi-coding-agent/extensibility/extensions/runner";
 import { adaptThirdPartyCordisPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/compat/third-party-cordis";
 import { MarketplaceManager } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace/manager";
+import { loadSessionPlugins } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/session-loader";
 import { mountPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/mount";
 import { EventBus } from "../src/utils/event-bus";
 
@@ -126,14 +127,11 @@ describe("third-party Cordis cache adaptation", () => {
 		await adaptThirdPartyCordisPlugin(cache);
 		const entryPath = path.join(cache, ".pi", "extensions", "superpowers.ts");
 		const runtime = new ExtensionRuntime();
-		const mounted = await mountPlugin({
-			entryPath,
-			cwd: cache,
-			eventBus: new EventBus(),
-			runtime: runtime as never,
-			readConfig: async () => ({ fields: [], values: {} }),
-		});
-		if (!mounted.ok) throw new Error(mounted.message);
+		// Superpowers is a foreign extension: the compatibility loader mounts it
+		// with the adapter; the plugin mount refuses that shape.
+		const loaded = await loadSessionPlugins([entryPath], cache, new EventBus(), { runtime: runtime as never });
+		expect(loaded.errors).toEqual([]);
+		expect(loaded.extensions).toHaveLength(1);
 		const bus = runtime.eventBus;
 		if (!bus) throw new Error("runtime has no event bus");
 		expect(runtime.eventHandlerCounts?.get("context")).toBe(1);

@@ -31,15 +31,16 @@ import type { Settings } from "../../../config/settings";
 import type { PromptHostSurface } from "../../../prompts/host";
 import type { EventBus } from "../../../utils/event-bus";
 import { enablementAllowsPath } from "../../enablement-manifest";
+import { loadExtensions } from "../../extensions/loader";
 import type { Extension, LoadExtensionsResult } from "../../extensions/types";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import { readCompatibilityExemptions, resolveCompatibilityPath } from "../compat/compatibility-store";
 import { compatibilityGateForExtensionPath, pluginCompatibilityWarning } from "../compat/plugin-compatibility";
 import type { CordisPluginEntry, ServiceRegistry } from "./cordis-entry";
-import { HOST_SERVICES, providedServices } from "./cordis-entry";
+import { HOST_SERVICES, isConstructorPlugin, providedServices, resolvePluginEntry } from "./cordis-entry";
 import { readDeclaredPluginConfig } from "./declared-config";
 import type { MountContext } from "./mount";
-import { mountPlugin } from "./mount";
+import { importPluginEntry, mountPlugin } from "./mount";
 
 /** What a session load may vary. */
 export interface SessionPluginLoadOptions {
@@ -186,12 +187,47 @@ export async function loadSessionPlugins(
 	const ordered = orderByDeclaredServices(admissible);
 
 	for (const entryPath of ordered) {
+		// The plugin pipeline accepts cordis entries only. A foreign extension
+		// (`export default function (pi)`) is routed to the compatibility loader,
+		// which mounts it with the adapter — the plugin mount never builds a
+		// second API.
+		let module: unknown;
+		try {
+			module = await importPluginEntry(entryPath, options.fresh === true);
+		} catch (err) {
+			errors.push({
+				path: entryPath,
+				error: `entry-missing: failed to import plugin entry: ${err instanceof Error ? err.message : String(err)}`,
+			});
+			continue;
+		}
+		const entry = resolvePluginEntry(module as never);
+		if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+			try {
+				// Foreign extensions go through the compatibility loader, which mounts
+				// them with the adapter; the plugin mount never builds a second API.
+				const legacy = await loadExtensions([entryPath], cwd, eventBus, {
+					fresh: options.fresh === true,
+					promptHost: runtime.promptHost,
+					runtime: runtime as never,
+				});
+				if (legacy.extensions[0]) extensions.push(legacy.extensions[0]);
+				else errors.push(...legacy.errors);
+			} catch (err) {
+				errors.push({
+					path: entryPath,
+					error: `factory-threw: ${err instanceof Error ? err.message : String(err)}`,
+				});
+			}
+			continue;
+		}
 		// No `wrapApi`: `mountPlugin` builds the API itself from `ctx.runtime`,
 		// `cwd` and `eventBus` — the three things that make this the SESSION's
 		// plugin rather than a shared one. Overriding it here would hand the
 		// plugin a second API that bypasses the cordis primitives.
 		const mounted = await mountPlugin({
 			entryPath,
+			module,
 			cwd,
 			eventBus,
 			runtime: runtime as unknown as MountContext["runtime"],

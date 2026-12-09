@@ -8,6 +8,7 @@
 
 export type DynamicExtensionLoadErrorCode =
 	| "entry-missing"
+	| "entry-shape"
 	| "manifest-invalid"
 	| "collision"
 	| "factory-threw"
