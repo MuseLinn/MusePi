@@ -25,6 +25,23 @@ import { mount, readElement } from "../gui-probe-helpers";
 const TOUCH_FLOOR = 44;
 
 /**
+ * The smallest a control may be PAINTED, whatever its hit area.
+ *
+ * The sweep used to assert only that the border box clears 44, which conflated
+ * two different things: how big the thing looks and how big the thing a thumb
+ * lands on is. Material separates them — a 40dp icon button inside a 48dp touch
+ * target is the canonical example — and so does this sheet: the phone header's
+ * discs are painted at 40 and carry a 44px hit area on `::after`.
+ *
+ * Both are asserted now, because either one alone is wrong:
+ *   - hit area only → a 20px dot with a 44px invisible halo passes, and it
+ *     looks like a mistake even though it is tappable;
+ *   - paint only     → the discs are flagged although the finger target is the
+ *     platform size (that is exactly the false red this constant removes).
+ */
+const PAINT_FLOOR = 40;
+
+/**
  * The floor for a control inside a pill track.
  *
  * A segmented item is not its own target: the tap lands in a 48px track and the
@@ -41,9 +58,28 @@ function isLandscapeWindow(): boolean {
 	return window.innerWidth > window.innerHeight;
 }
 
-/** Is this control a slice of a segmented track? */
-function insideSegment(node: HTMLElement): boolean {
-	return node.classList.contains("gui-seg-item");
+/**
+ * The box a finger can actually land on: the border box, enlarged by an
+ * `::after` that the stylesheet uses as a hit pad (`inset: -2px` on the phone
+ * header's discs).
+ *
+ * Read from the pseudo-element's computed insets rather than assumed, so a
+ * control that declares no pad measures as its painted box and still has to
+ * clear the floor on its own.
+ */
+function hitBox(node: HTMLElement): { w: number; h: number } {
+	const rect = node.getBoundingClientRect();
+	const after = getComputedStyle(node, "::after");
+	if (after.content === "none" || after.content === "") return { w: rect.width, h: rect.height };
+	const px = (value: string): number => {
+		const parsed = Number.parseFloat(value);
+		return Number.isFinite(parsed) ? parsed : 0;
+	};
+	// Only a negative inset grows the box; a positive one insets it, which the
+	// border box already covers.
+	const growX = Math.max(0, -px(after.left)) + Math.max(0, -px(after.right));
+	const growY = Math.max(0, -px(after.top)) + Math.max(0, -px(after.bottom));
+	return { w: rect.width + growX, h: rect.height + growY };
 }
 
 /**
@@ -77,17 +113,23 @@ function tooSmall(body: ParentNode): Array<{ tag: string; cls: string; w: number
 	return interactive(body)
 		.map(node => {
 			const rect = node.getBoundingClientRect();
+			const hit = hitBox(node);
 			return {
 				tag: node.tagName.toLowerCase(),
 				cls: (node.className ?? "").toString().split(/\s+/).filter(Boolean).slice(0, 2).join("."),
 				w: Math.round(rect.width),
 				h: Math.round(rect.height),
+				hitW: Math.round(hit.w),
+				hitH: Math.round(hit.h),
 				label: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 24),
 			};
 		})
 		.filter(entry => {
 			const floor = entry.tag === "button" && entry.cls.includes("gui-seg-item") ? SEG_ITEM_FLOOR : TOUCH_FLOOR;
-			return entry.w < Math.min(floor, TOUCH_FLOOR) || entry.h < floor;
+			// Two separate contracts: the finger target, and the painted size.
+			const hitTooSmall = entry.hitW < Math.min(floor, TOUCH_FLOOR) || entry.hitH < floor;
+			const paintTooSmall = entry.w < Math.min(PAINT_FLOOR, floor) || entry.h < Math.min(PAINT_FLOOR, floor);
+			return hitTooSmall || paintTooSmall;
 		});
 }
 
@@ -183,7 +225,8 @@ const scenarios = {
 			const buttons = [...body.querySelectorAll<HTMLElement>(".sh-header .sh-btn-icon")];
 			const sizes = buttons.map(node => {
 				const rect = node.getBoundingClientRect();
-				return { w: Math.round(rect.width), h: Math.round(rect.height) };
+				const hit = hitBox(node);
+				return { w: Math.round(rect.width), h: Math.round(rect.height), hitW: Math.round(hit.w), hitH: Math.round(hit.h) };
 			});
 			return {
 				elements: { first: readElement(buttons[0] ?? null) },
@@ -192,6 +235,13 @@ const scenarios = {
 				// count is part of the assertion.
 				headerButtons: buttons.length,
 				sizes,
+				// The two halves of the contract, each measured on its own: the discs
+				// are painted at 40 (a thumb-sized plate beside the tab bar read as
+				// the loudest row on the screen) and the FINGER TARGET stays at the
+				// platform 44 through `::after`. Asserting only the border box is what
+				// made a correct design look like a regression here.
+				paintedOk: sizes.every(size => size.w >= PAINT_FLOOR && size.h >= PAINT_FLOOR),
+				hitOk: sizes.every(size => size.hitW >= TOUCH_FLOOR && size.hitH >= TOUCH_FLOOR),
 				tooSmall: small.length,
 				offenders: small,
 				floorOk: small.length === 0,
@@ -199,6 +249,8 @@ const scenarios = {
 		},
 		expect: {
 			headerButtons: { min: 4 },
+			paintedOk: true,
+			hitOk: true,
 			floorOk: true,
 		},
 	},
