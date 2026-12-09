@@ -66,4 +66,11 @@ export function pluginHostOwner(extensionPath: string): string {
  * `settings` is deliberately absent: it is the daemon's service, not one this host publishes,
  * and injecting a name nothing provides makes the fiber wait forever instead of running.
  */
-export const PLUGIN_SERVICE_NAMES = ["tools", "commands", "systemPrompt", "memory", "subagents"] as const;
+export const PLUGIN_SERVICE_NAMES = [
+	"tools",
+	"commands",
+	"systemPrompt",
+	"memory",
+	"subagents",
+	"workingDirectory",
+] as const;

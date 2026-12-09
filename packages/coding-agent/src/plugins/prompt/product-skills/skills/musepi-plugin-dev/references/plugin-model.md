@@ -53,6 +53,8 @@ export async function apply(ctx: PluginAPI, config?: Record<string, unknown>): P
 
 ## 包身份与配置
 
-`apply` 的第二个参数是清单 `musepi.config` 字段表的钳制后取值；`ctx.cwd` 是装载根。取值、表单与写入共用同一条钳制链路：存储坏值回退声明默认，未声明键读不到。
+`apply` 的第二个参数是清单 `musepi.config` 字段表的钳制后取值。取值、表单与写入共用同一条钳制链路：存储坏值回退声明默认，未声明键读不到。
+
+解析路径时区分两个目录：`ctx.cwd` 是**装载根**（插件被装载时的目录，`apply` 阶段唯一可用的那个）；`ctx.workingDirectory.get()` 是**当前会话的工作目录**，与 dsh 的 `ctx.workingDirectory` 同名同义。会话可以记录与装载根不同的目录，所以拼接与会话相关的相对路径（技能根、钩子配置、产物路径）要用后者；在 `apply` 阶段还没有会话，它回退到部署默认目录。`ensure()` 是同一目录的校验版本，目录已消失时同样回退。
 
 需要跨插件服务时：入口声明 `provide: ["foo"]`，`apply` 返回 `{ foo: service }`；消费方 `inject: ["foo"]` 后用 `ctx.service("foo")`。

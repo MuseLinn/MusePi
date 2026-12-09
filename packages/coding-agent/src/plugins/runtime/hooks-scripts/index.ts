@@ -44,12 +44,13 @@ async function shellForHooks(): Promise<string> {
 }
 
 export async function apply(ctx: PluginAPI, rowConfig?: RowConfig): Promise<void> {
-	const roots = stringArrayFromRow(rowConfig?.roots, "roots").map(root => path.resolve(ctx.cwd, root));
+	const cwd = ctx.workingDirectory.get();
+	const roots = stringArrayFromRow(rowConfig?.roots, "roots").map(root => path.resolve(cwd, root));
 	if (roots.length === 0) return;
 	const pythonRaw = text(rowConfig?.python);
 	const { config, skipped } = await scanScriptHookRoots(roots, {
 		shell: await shellForHooks(),
-		...(pythonRaw ? { python: path.resolve(ctx.cwd, pythonRaw) } : {}),
+		...(pythonRaw ? { python: path.resolve(cwd, pythonRaw) } : {}),
 	});
 	for (const entry of skipped) ctx.logger.warn(`Hook script skipped (${entry.event}): ${entry.reason}`);
 	const timeout =

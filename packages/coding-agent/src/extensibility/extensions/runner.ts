@@ -2056,6 +2056,10 @@ export class ExtensionRunner {
 		this.#sessionKey = key;
 		this.#sessionScope = {
 			key,
+			// The live session's directory and identity resolve through this view, so a
+			// service can answer "which directory does this session work in" the way dsh's
+			// `workingDirectory.get(session)` does.
+			sessionManager: this.sessionManager,
 			// The session's prompt host is per session, even when plugin
 			// instances are shared: contributions register in `session_start`.
 			promptHost: this.#promptHost ?? this.runtime.promptHost,

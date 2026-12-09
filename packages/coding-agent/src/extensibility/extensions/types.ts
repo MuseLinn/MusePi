@@ -1498,6 +1498,21 @@ export interface PluginContextNamespaces {
 		webRoute: ExtensionAPI["registerWebRoute"];
 	};
 	readonly subagents: { register: ExtensionAPI["registerSubagent"] };
+	/**
+	 * The directory the active session works in, as a Cordis service.
+	 *
+	 * dsh's seam for this is `ctx.workingDirectory`; every path-taking capability resolves
+	 * through it. `cwd` on the façade is the launch directory, which is wrong for a session that
+	 * recorded its own directory, so a plugin that resolves a path should read this instead.
+	 */
+	readonly workingDirectory: {
+		/** The session's directory; the deployment default outside a session. */
+		get(): string;
+		/** The same directory, validated to exist on disk. */
+		ensure(): Promise<string>;
+		/** Deployment default for sessions that recorded no directory of their own. */
+		readonly defaultDirectory: string;
+	};
 	readonly magicKeywords: { register: ExtensionAPI["registerMagicKeyword"] };
 	readonly memory: { registerBackendProvider: ExtensionAPI["registerMemoryBackendProvider"] };
 	/** Floating-rail skins (registerScrollbarSkin): a theme bundle owns the
@@ -1613,6 +1628,12 @@ export interface HmrSurface {
 export interface ExtensionSessionScope {
 	/** Identity the dispatch carrier filters on. */
 	readonly key: object;
+	/** The live session's read-only view: identity, directory, and log entries.
+	 *
+	 *  Dispatch already injects the same object as `ctx.sessionManager`; keeping it on the scope
+	 *  lets services resolve the session-oriented seams (`workingDirectory`) outside a handler,
+	 *  the way dsh passes the Session explicitly to `workingDirectory.get(session)`. */
+	readonly sessionManager?: ReadonlySessionManager;
 	/** This session's prompt host; `ctx.promptHost` is only available inside a
 	 *  session, so contributions register per session instead of at apply. */
 	readonly promptHost?: PromptHostSurface;

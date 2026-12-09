@@ -44,13 +44,14 @@ async function shellForHooks(): Promise<string> {
 export async function apply(ctx: PluginAPI, rowConfig?: RowConfig): Promise<void> {
 	const configPath = text(rowConfig?.configPath);
 	if (configPath === "") return;
-	const file = path.resolve(ctx.cwd, configPath);
+	const cwd = ctx.workingDirectory.get();
+	const file = path.resolve(cwd, configPath);
 	const projectDirRaw = text(rowConfig?.projectDir);
-	const projectDir = projectDirRaw === "" ? undefined : path.resolve(ctx.cwd, projectDirRaw);
+	const projectDir = projectDirRaw === "" ? undefined : path.resolve(cwd, projectDirRaw);
 	const pluginRootRaw = text(rowConfig?.pluginRoot);
 	const { parsed, error } = await loadHookConfigFile(file, "claude-code", {
 		...(projectDir ? { projectDir } : {}),
-		...(pluginRootRaw ? { pluginRoot: path.resolve(ctx.cwd, pluginRootRaw) } : {}),
+		...(pluginRootRaw ? { pluginRoot: path.resolve(cwd, pluginRootRaw) } : {}),
 	});
 	if (error || !parsed) {
 		ctx.logger.warn(error ?? `hook config ${file} is empty`);

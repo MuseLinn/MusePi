@@ -41,7 +41,7 @@ async function shellForHooks(): Promise<string> {
 export async function apply(ctx: PluginAPI, rowConfig?: RowConfig): Promise<void> {
 	const configPath = text(rowConfig?.configPath);
 	if (configPath === "") return;
-	const file = path.resolve(ctx.cwd, configPath);
+	const file = path.resolve(ctx.workingDirectory.get(), configPath);
 	const { parsed, error } = await loadHookConfigFile(file, "codex");
 	if (error || !parsed) {
 		ctx.logger.warn(error ?? `hook config ${file} is empty`);

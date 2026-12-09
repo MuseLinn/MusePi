@@ -16,6 +16,7 @@ import type { MemoryService } from "./memory-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
 import type { PluginToolsService } from "./tools-service";
+import type { WorkingDirectoryService } from "./working-directory-service";
 
 declare module "@deepseek-ai/cordis" {
 	interface Context {
@@ -25,5 +26,6 @@ declare module "@deepseek-ai/cordis" {
 		readonly systemPrompt: SystemPromptService;
 		readonly memory: MemoryService;
 		readonly subagents: SubagentsService;
+		readonly workingDirectory: WorkingDirectoryService;
 	}
 }

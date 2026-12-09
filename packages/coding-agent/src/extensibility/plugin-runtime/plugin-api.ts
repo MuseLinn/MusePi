@@ -29,7 +29,6 @@ import { registerMemoryBackendProvider as registerMemoryProvider } from "../../m
 import type { StoredPluginCredential } from "../../plugin-credentials";
 import { getPluginCredentialManager } from "../../plugin-credentials";
 import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/host";
-import { scopePromptHostToOwner } from "../../prompts/host";
 import type { CompactionMethodProvider } from "../../session/compaction-method-provider";
 import { registerCompactionMethodProvider as registerCompactionMethod } from "../../session/compaction-method-provider";
 import {
@@ -101,6 +100,7 @@ import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
+import { WorkingDirectoryService } from "../plugins/services/working-directory-service";
 
 /** Cancelable pre-events: `cancel: true` stops the chain (serial bail); any
  *  other result is remembered and the chain continues, as the old loop did. */
@@ -339,6 +339,7 @@ const PLUGIN_SERVICES = [
 	SystemPromptService,
 	MemoryService,
 	SubagentsService,
+	WorkingDirectoryService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -527,6 +528,24 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		return ctx.systemPrompt;
 	}
 
+	/**
+	 * The session's working directory through the `workingDirectory` Cordis service.
+	 *
+	 * `cwd` below is the directory the plugin was mounted from — the launch directory — and a
+	 * session that recorded its own directory is not that directory. dsh resolves every path
+	 * through `ctx.workingDirectory`, so this seam keeps a migrated plugin's skill roots, hook
+	 * configs and artifact paths anchored to the session instead of the daemon.
+	 */
+	get workingDirectory(): PluginContextNamespaces["workingDirectory"] {
+		const ctx = this.cordis as unknown as { workingDirectory?: PluginContextNamespaces["workingDirectory"] };
+		if (ctx?.workingDirectory === undefined) {
+			throw new Error(
+				"ctx.workingDirectory is unavailable: the plugin was mounted outside a Cordis fiber that carries the service.",
+			);
+		}
+		return ctx.workingDirectory;
+	}
+
 	constructor(
 		public readonly pi: typeof PiCodingAgent,
 		private readonly extension: Extension,
@@ -659,7 +678,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	};
 
 	#configFieldsPromise: Promise<ConfigFieldDesc[]> | null = null;
-	#warnedPromptHostOutsideSession = false;
 
 	#configFields(): Promise<ConfigFieldDesc[]> {
 		this.#configFieldsPromise ??= readExtensionPluginMeta(this.extension.path).then(meta => meta?.fields ?? []);

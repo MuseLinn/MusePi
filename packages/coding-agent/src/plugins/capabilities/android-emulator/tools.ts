@@ -140,6 +140,9 @@ export function createAndroidEmulatorTool(
 					case "install": {
 						const installed = await android.install(
 							required(device, "device"),
+							// `ExtensionContext.cwd` is the session's own directory (the runner
+							// updates it with the session), unlike the mount-time `cwd` a plugin
+							// sees in `apply`.
 							ctx.cwd,
 							required(params.apkPath, "apkPath"),
 						);
