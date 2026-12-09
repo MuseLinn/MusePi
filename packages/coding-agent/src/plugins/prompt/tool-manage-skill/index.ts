@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { ManageSkillTool } from "@musepi/pi-coding-agent/tools/manage-skill";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-manage-skill";
+export const inject = [] as const;
+
 
 /** Provides `manage_skill`. */
 export function apply(ctx: PluginAPI): void {

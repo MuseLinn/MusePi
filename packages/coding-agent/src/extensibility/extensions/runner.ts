@@ -33,6 +33,7 @@ import { disposePluginPrimitives } from "../plugins/runtime/cordis-primitives";
 import { updateVolatileValue } from "../plugins/runtime/declared-config";
 import { isSharedSessionExtension } from "../plugins/runtime/session-loader";
 import type { BranchHandler, NavigateTreeHandler, NewSessionHandler } from "../session-handler-types";
+import { hasCordisListeners } from "./bus-listeners";
 import { loadExtensions } from "./loader";
 import { ManagedTimers } from "./managed-timers";
 import { type ExtensionMcpHost, ExtensionMcpRegistry } from "./mcp-servers";
@@ -1699,8 +1700,7 @@ export class ExtensionRunner {
 	 */
 	#hasListeners(name: string): boolean {
 		if ((this.runtime.eventHandlerCounts?.get(name) ?? 0) > 0) return true;
-		const bus = this.runtime.eventBus as unknown as { events?: { _hooks?: Record<string, unknown[]> } } | undefined;
-		return (bus?.events?._hooks?.[name]?.length ?? 0) > 0;
+		return hasCordisListeners(this.runtime.eventBus, name);
 	}
 
 	hasHandlers(eventType: string): boolean {

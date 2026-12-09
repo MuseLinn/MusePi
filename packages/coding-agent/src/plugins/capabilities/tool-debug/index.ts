@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { DebugTool } from "@musepi/pi-coding-agent/tools/debug";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-debug";
+export const inject = [] as const;
+
 
 /** Provides `debug`. */
 export function apply(ctx: PluginAPI): void {

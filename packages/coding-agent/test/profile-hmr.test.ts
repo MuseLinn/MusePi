@@ -36,7 +36,7 @@ async function writePlugin(name: string, command: string, shared = false): Promi
 	const importShared = shared ? 'import { sharedValue } from "../shared";\n' : "";
 	await fs.writeFile(
 		path.join(dir, "index.ts"),
-		`${importShared}export default function (pi: any) {\n	pi.commands.register("${command}", { handler: async () => ${value} });\n	pi.commands.register("${command}-count", { handler: async () => String((globalThis as any)[${JSON.stringify(command)}] = ((globalThis as any)[${JSON.stringify(command)}] ?? 0) + 1) });\n}\n`,
+		`${importShared}export const name = "profile-plugin";\nexport const inject = [] as const;\nexport function apply(pi: any) {\n	pi.commands.register("${command}", { handler: async () => ${value} });\n	pi.commands.register("${command}-count", { handler: async () => String((globalThis as any)[${JSON.stringify(command)}] = ((globalThis as any)[${JSON.stringify(command)}] ?? 0) + 1) });\n}\n`,
 	);
 	return dir;
 }
@@ -103,7 +103,7 @@ describe("Track A profile HMR transactions", () => {
 		await writeShared("shared-v2");
 		await fs.writeFile(
 			path.join(b, "index.ts"),
-			'import { sharedValue } from "../shared";\nexport default function (_pi: any) {\n	void sharedValue;\n	throw new Error("replacement apply failed");\n}\n',
+			'import { sharedValue } from "../shared";\nexport const name = "profile-replacement";\nexport const inject = [] as const;\nexport function apply(_pi: any) {\n	void sharedValue;\n	throw new Error("replacement apply failed");\n}\n',
 		);
 		const result = await runtime.loadAll([a, b], root);
 

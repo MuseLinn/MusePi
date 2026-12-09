@@ -5,6 +5,9 @@ import { ComputerTool } from "@musepi/pi-coding-agent/tools/computer";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
 
 export { Config } from "./config";
+export const name = "musepi-computer";
+export const inject = [] as const;
+
 
 /** The computer package provides `computer`. */
 export function apply(ctx: PluginAPI): void {

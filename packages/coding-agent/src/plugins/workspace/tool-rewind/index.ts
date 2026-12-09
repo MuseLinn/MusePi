@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { RewindTool } from "@musepi/pi-coding-agent/tools/checkpoint";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-rewind";
+export const inject = [] as const;
+
 
 /** Provides `rewind`. */
 export function apply(ctx: PluginAPI): void {

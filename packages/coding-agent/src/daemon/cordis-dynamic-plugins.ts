@@ -47,11 +47,12 @@
 import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import type { Context, Fiber, Plugin } from "@deepseek-ai/cordis";
+import { Context, type Fiber, type Plugin } from "@deepseek-ai/cordis";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
 import { type PluginCompatibility, type PluginComponentDecl, parsePluginComponents } from "@musepi/pi-wire";
 import { getExtensionNameFromPath } from "../discovery/helpers";
+import { hasCordisListeners } from "../extensibility/extensions/bus-listeners";
 import { DynamicExtensionLoadError } from "../extensibility/extensions/dynamic-extension-error";
 import type {
 	Extension,
@@ -378,7 +379,8 @@ const HOST_COMMAND_CTX = new Proxy(
 	},
 ) as unknown as ExtensionCommandContext;
 
-/** 效果账本覆盖的登记动词（每 verb = 一种「登记 = fiber effect」贡献面）。 */
+/** 效果账本覆盖的平铺动词：Track B 的 façade 仍会走到它们；cordis 入口只用
+ *  命名空间，由 {@link NAMESPACE_VERBS} 映射到同一批动词。 */
 const LEDGERED_VERBS = new Set([
 	"on",
 	"registerCommand",
@@ -408,8 +410,8 @@ const LEDGERED_VERBS = new Set([
 	"registerDesignSystem",
 ]);
 
-/** 命名空间面 → 其登记动词。插件写 `pi.commands.register(…)` 与写
- *  `pi.registerCommand(…)` 是同一笔登记，账本标签与撤销表都不该分岔。 */
+/** 命名空间面 → 其登记动词。插件写 `ctx.commands.register(…)`，标签与撤销表都以
+ *  该动词为准；插件拿到的真 Context 上没有平铺动词，所以账本只拦命名空间。 */
 const NAMESPACE_VERBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	commands: { register: "registerCommand", registerShortcut: "registerShortcut" },
 	tools: { register: "registerTool", registerView: "registerToolView" },
@@ -610,7 +612,7 @@ function undoRegistration(verb: string, api: ExtensionAPI, extension: Extension,
 		case "registerProvider": {
 			const [name] = args as [string];
 			return () => {
-				api.unregisterProvider(name);
+				api.providers.unregister(name);
 			};
 		}
 		case "registerMediaProvider": {
@@ -1269,11 +1271,15 @@ export class CordisDynamicPluginRuntime {
 		}
 	}
 
-	/** 效果账本壳：register 类动词/on 每次登记 = ctx.effect 一条带标签 effect，
-	 *  dispose 即按 verb 撤销表反向回收；registerCommand 额外过跨扩展
-	 *  碰撞守卫（先加载者归属不被抢）。 */
+	/** 效果账本壳：命名空间登记（`ctx.commands.register(…)` 等）每次 = ctx.effect
+	 *  一条带标签 effect，dispose 即按动词撤销表反向回收；`commands.register` 额外
+	 *  过跨扩展碰撞守卫（先加载者归属不被抢）。 */
 	#ledgerApi(name: string, api: ExtensionAPI, extension: Extension, ctx: Context): ExtensionAPI {
 		// 注意：Proxy trap 内 this 指向 handler 对象，须箭头闭包包住运行时实例。
+		// The ledger wraps two shapes: a Track B façade (flat verbs, including `on`)
+		// and a Track A Context (service namespaces only). `Context.is` is the
+		// discriminator — reading a marker property off a Context would throw.
+		const legacyApi = !Context.is(api as unknown as Context);
 		const registrations = this.#registrations;
 		// 一笔登记：跨扩展碰撞守卫 + fiber effect（带标签），撤销表反向回收。
 		const ledgered = (verb: string, fn: (...inner: unknown[]) => unknown, thisArg: unknown, args: unknown[]) => {
@@ -1301,11 +1307,25 @@ export class CordisDynamicPluginRuntime {
 		return new Proxy(api, {
 			get: (target, prop, receiver) => {
 				const value = Reflect.get(target, prop, receiver);
-				if (typeof prop !== "string") return value;
-				if (typeof value === "function" && LEDGERED_VERBS.has(prop)) {
-					return (...args: unknown[]) => ledgered(prop, value as (...inner: unknown[]) => unknown, target, args);
+				// A bus subscription is not a service registration, but it is a
+				// capability a plugin contributes, and `cordis_inspect` names it.
+				// The listener itself is fiber-owned (Cordis disposes it); the
+				// effect exists only so the ledger can report `on:<event>`.
+				if (legacyApi && typeof prop === "string" && typeof value === "function" && LEDGERED_VERBS.has(prop)) {
+					return (...args: unknown[]) =>
+						ledgered(prop, value as (...inner: unknown[]) => unknown, target, args);
 				}
-				const methods = NAMESPACE_VERBS[prop];
+				if (!legacyApi && prop === "on" && typeof value === "function") {
+					return (event: string, listener: (...inner: unknown[]) => unknown, ...rest: unknown[]) => {
+						const off = (value as (...inner: unknown[]) => unknown).call(target, event, listener, ...rest);
+						ctx.effect(
+							() => () => {},
+							`on:${event}`,
+						);
+						return off;
+					};
+				}
+				const methods = typeof prop === "string" ? NAMESPACE_VERBS[prop] : undefined;
 				if (methods === undefined || value === null || typeof value !== "object") return value;
 				return new Proxy(value as object, {
 					get: (nsTarget, nsProp, nsReceiver) => {
@@ -1389,7 +1409,11 @@ export class CordisDynamicPluginRuntime {
 	emit(event: string, ...args: unknown[]): void {
 		const runtime = this.#runtime;
 		const bus = runtime?.eventBus;
-		if (!bus || (runtime.eventHandlerCounts?.get(event) ?? 0) === 0) return;
+		if (!bus) return;
+		// Two registries can answer: the façade's counter (Track B) and Cordis's
+		// hook table (`ctx.on`, every plugin). Consulting only the counter would
+		// drop an event a plugin subscribed to.
+		if ((runtime.eventHandlerCounts?.get(event) ?? 0) === 0 && !hasCordisListeners(bus, event)) return;
 		void bus.parallel(event, ...args);
 	}
 

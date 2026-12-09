@@ -4,6 +4,8 @@ import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions
 import { BashTool } from "@musepi/pi-coding-agent/tools/bash";
 import type { SandboxSurface } from "@musepi/pi-coding-agent/tools/context";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-bash";
+
 
 /**
  * Provides `bash`.

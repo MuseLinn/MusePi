@@ -6,6 +6,9 @@ import { WorkflowTool } from "@musepi/pi-coding-agent/tools/workflow";
 import type { Config } from "./config";
 
 export { Config } from "./config";
+export const name = "musepi-tool-workflow";
+export const inject = [] as const;
+
 
 /** Provides `workflow`. */
 export function apply(ctx: PluginAPI, config?: Config): void {

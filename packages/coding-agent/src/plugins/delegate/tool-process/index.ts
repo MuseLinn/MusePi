@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { ProcessTool } from "@musepi/pi-coding-agent/tools/coordination";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-process";
+export const inject = [] as const;
+
 
 /** Provides `process`. */
 export function apply(ctx: PluginAPI): void {

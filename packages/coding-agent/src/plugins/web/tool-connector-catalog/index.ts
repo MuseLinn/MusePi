@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { ConnectorCatalogTool } from "@musepi/pi-coding-agent/tools/connector-catalog";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-connector-catalog";
+export const inject = [] as const;
+
 
 /** Provides `connector_catalog`. */
 export function apply(ctx: PluginAPI): void {

@@ -6,6 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 import type { Config } from "./config";
 
 export { Config } from "./config";
+export const name = "musepi-tool-present";
+export const inject = [] as const;
+
 
 /** Provides `present`. */
 export function apply(ctx: PluginAPI, config?: Config): void {

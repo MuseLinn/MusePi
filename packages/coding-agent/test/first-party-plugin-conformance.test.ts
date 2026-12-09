@@ -1,72 +1,122 @@
 /**
- * Track A entry contract: every bundled plugin is a named Cordis entry
- * (`name` / `inject` / `apply`), never a default export, and registers through
- * the `ctx.*` namespaces rather than the flat `pi.register*` aliases.
+ * Track A entry contract: every bundled plugin package ships a **named Cordis
+ * entry** — `export const name` plus `apply(ctx)` (or a `Service` subclass) —
+ * and registers through the `ctx.*` service namespaces rather than the flat
+ * `pi.register*` aliases a facade used to provide.
  *
- * A plugin that drifts here fails silently at load — the loader reports
- * "exports nothing loadable" and the feature simply disappears — so the shape
- * is pinned by test instead of by review.
+ * The shape is pinned by test instead of review: a drift fails at load with
+ * "exports nothing loadable" and the feature disappears silently, while a flat
+ * alias fails only when the code path runs.
  */
 import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 const PLUGINS_DIR = path.join(import.meta.dir, "..", "src", "plugins");
-const FLAT_REGISTRATION = /\bpi\.register[A-Z]\w*\s*\(/;
+/** A flat registration call, including one reached through a `pi` alias. */
+const FLAT_REGISTRATION = /(?:^|[^\w.>])(?:pi|ctx)\.register[A-Z]\w*\s*\(/m;
+const REMOVED_STATE = /(?:^|[^\w.>])ctx\.state\b/m;
 
-function pluginDirs(): string[] {
-	return fs
-		.readdirSync(PLUGINS_DIR, { withFileTypes: true })
-		.filter(entry => entry.isDirectory())
-		.map(entry => path.join(PLUGINS_DIR, entry.name))
-		.filter(dir => fs.existsSync(path.join(dir, "index.ts")))
-		.sort();
+/** Drop comments so prose about an old spelling is not a code finding. */
+function stripComments(source: string): string {
+	return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-function typescriptFiles(dir: string): string[] {
-	return fs
-		.readdirSync(dir)
-		.filter(name => name.endsWith(".ts"))
-		.map(name => path.join(dir, name));
+/** Every package below `src/plugins`; the category folders are just folders. */
+function packageDirs(): string[] {
+	const out: string[] = [];
+	const walk = (dir: string): void => {
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			if (!entry.isDirectory() || entry.name === "node_modules" || entry.name === "lib") continue;
+			const full = path.join(dir, entry.name);
+			if (fs.existsSync(path.join(full, "package.json"))) out.push(full);
+			walk(full);
+		}
+	};
+	walk(PLUGINS_DIR);
+	return out.sort();
+}
+
+interface Manifest {
+	musepi?: { extensions?: unknown; components?: unknown };
+}
+
+function manifestOf(dir: string): Manifest {
+	return JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as Manifest;
+}
+
+function declaredEntries(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+}
+
+function typescriptFiles(dir: string, out: string[] = []): string[] {
+	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			if (entry.name !== "node_modules" && entry.name !== "lib") typescriptFiles(full, out);
+		} else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+			out.push(full);
+		}
+	}
+	return out;
 }
 
 describe("bundled plugin conformance", () => {
+	it("covers every package below the category folders", () => {
+		// Guards the walk itself: the old version looked one level down, found no
+		// package, and passed without checking anything.
+		expect(packageDirs().length).toBeGreaterThan(50);
+	});
+
 	it("exports a named Cordis entry from every package", () => {
 		const offenders: string[] = [];
-		for (const dir of pluginDirs()) {
+		for (const dir of packageDirs()) {
 			const rel = path.relative(PLUGINS_DIR, dir);
-			const entry = fs.readFileSync(path.join(dir, "index.ts"), "utf8");
-			if (!/^export const name = /m.test(entry)) offenders.push(`${rel}: missing export const name`);
-			if (!/^export const inject = /m.test(entry)) offenders.push(`${rel}: missing export const inject`);
-			if (!/^export (async )?function apply\(/m.test(entry)) offenders.push(`${rel}: missing export function apply`);
-			if (/^export default/m.test(entry)) offenders.push(`${rel}: default export is not a Cordis entry`);
-			for (const file of typescriptFiles(dir)) {
-				if (FLAT_REGISTRATION.test(fs.readFileSync(file, "utf8"))) {
-					offenders.push(`${path.relative(PLUGINS_DIR, file)}: uses a flat pi.register* alias`);
+			const manifest = manifestOf(dir);
+			const entries = declaredEntries(manifest.musepi?.extensions);
+			if (entries.length === 0) {
+				offenders.push(`${rel}: manifest declares no plugin entry`);
+				continue;
+			}
+			for (const relEntry of entries) {
+				const entryPath = path.resolve(dir, relEntry);
+				const file = `${rel}/${relEntry}`;
+				if (!fs.existsSync(entryPath)) {
+					offenders.push(`${file}: entry file is missing`);
+					continue;
+				}
+				const source = fs.readFileSync(entryPath, "utf8");
+				if (!/^export const name = /m.test(source)) offenders.push(`${file}: missing export const name`);
+				const hasApply = /^export (async )?function apply\s*\(/m.test(source);
+				const hasService = /class\s+\w+\s+extends\s+Service\b/.test(source);
+				if (!hasApply && !hasService) offenders.push(`${file}: neither apply(ctx) nor a Service subclass`);
+				if (hasApply && !/^export const inject = /m.test(source)) {
+					offenders.push(`${file}: missing export const inject`);
+				}
+				if (hasService && !/^\s*static inject = /m.test(source)) {
+					offenders.push(`${file}: Service entry missing static inject`);
+				}
+				if (/^export default function\b/m.test(source)) {
+					offenders.push(`${file}: a default-exported factory is not a Cordis entry`);
+				}
+			}
+			for (const relComponent of declaredEntries(manifest.musepi?.components)) {
+				if (!fs.existsSync(path.resolve(dir, relComponent))) {
+					offenders.push(`${rel}/${relComponent}: component entry is missing`);
 				}
 			}
 		}
 		expect(offenders).toEqual([]);
 	});
 
-	it("keeps every manifest entry pointing at a real file", () => {
-		const missing: string[] = [];
-		for (const dir of pluginDirs()) {
-			const manifestPath = path.join(dir, "package.json");
-			if (!fs.existsSync(manifestPath)) continue;
-			const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-				musepi?: { extensions?: unknown; components?: unknown };
-			};
-			for (const field of [manifest.musepi?.extensions, manifest.musepi?.components]) {
-				if (!Array.isArray(field)) continue;
-				for (const candidate of field) {
-					if (typeof candidate !== "string") continue;
-					if (!fs.existsSync(path.join(dir, candidate))) {
-						missing.push(`${path.relative(PLUGINS_DIR, dir)}: ${candidate}`);
-					}
-				}
-			}
+	it("registers only through the ctx services, never a flat alias", () => {
+		const offenders: string[] = [];
+		for (const file of typescriptFiles(PLUGINS_DIR)) {
+			const code = stripComments(fs.readFileSync(file, "utf8"));
+			const where = path.relative(PLUGINS_DIR, file);
+			if (FLAT_REGISTRATION.test(code)) offenders.push(`${where}: uses a flat register* alias`);
+			if (REMOVED_STATE.test(code)) offenders.push(`${where}: uses ctx.state, which Track A does not expose`);
 		}
-		expect(missing).toEqual([]);
+		expect(offenders).toEqual([]);
 	});
 });

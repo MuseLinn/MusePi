@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { RequestSecretTool } from "@musepi/pi-coding-agent/tools/request-secret";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-request-secret";
+export const inject = [] as const;
+
 
 /** Provides `request_secret`. */
 export function apply(ctx: PluginAPI): void {

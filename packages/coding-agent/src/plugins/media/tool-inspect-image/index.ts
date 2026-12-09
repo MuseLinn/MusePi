@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { InspectImageTool } from "@musepi/pi-coding-agent/tools/inspect-image";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-inspect-image";
+export const inject = [] as const;
+
 
 /** Provides `inspect_image`. */
 export function apply(ctx: PluginAPI): void {

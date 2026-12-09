@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { TaskTool } from "@musepi/pi-coding-agent/task";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-task";
+export const inject = [] as const;
+
 
 /** Provides `task`. */
 export function apply(ctx: PluginAPI): void {

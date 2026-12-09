@@ -7,6 +7,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 import type { Config } from "./config";
 
 export { Config } from "./config";
+export const name = "musepi-tool-office";
+export const inject = [] as const;
+
 
 /** Provides the Office tools; each is admitted after an Office skill loads. */
 export function apply(ctx: PluginAPI, config?: Config): void {

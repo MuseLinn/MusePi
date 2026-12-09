@@ -30,9 +30,11 @@ describe("preset scope dispatch", () => {
 		const entry = path.join(tempDir.path(), "preset-ext.ts");
 		fs.writeFileSync(
 			entry,
-			`export default function (pi: any) {
-				pi.on("agent_end", () => { (globalThis as any).__presetCalls += 1; });
-			}`,
+			`export const name = "preset-ext";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.on("agent_end", () => { (globalThis as any).__presetCalls += 1; });
+}`,
 		);
 		(globalThis as any).__presetCalls = 0;
 

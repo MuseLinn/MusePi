@@ -3,6 +3,9 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { CheckpointTool } from "@musepi/pi-coding-agent/tools/checkpoint";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
+export const name = "musepi-tool-checkpoint";
+export const inject = [] as const;
+
 
 /** Provides `checkpoint`. */
 export function apply(ctx: PluginAPI): void {

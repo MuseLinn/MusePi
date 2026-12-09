@@ -19,11 +19,12 @@
  * shared code that only one of them owns. So Track A mounts here.
  *
  * What it deliberately still shares: the module loader
- * (`loadLegacyPiModule`) and the API factory (`createPluginAPI`).
- * Those are *mechanisms*, not track policy — there is one way to import a
- * user-supplied TS entry in this host, and one façade the whole extension
- * surface speaks. Duplicating them would create two behaviours of the same
- * thing, which is the bug this split exists to avoid.
+ * (`loadLegacyPiModule`), because there is one way to import a user-supplied TS
+ * entry in this host. The API follows the ENTRY SHAPE: a cordis entry gets its
+ * real `Context`; `export default function (pi)` is a Track B extension that
+ * this path still accepts (Track B files are session-loaded through it) and
+ * keeps the façade. MusePi's own packages are cordis entries, pinned by the
+ * conformance test.
  *
  * The split is therefore about *policy* (identity, dependency gating, config
  * validation) living on the track that owns it, not about forking mechanisms.
@@ -118,7 +119,7 @@ export interface MountContext {
 	entryPath: string;
 	cwd: string;
 	eventBus: EventBus;
-	runtime: Parameters<typeof createPluginAPI>[1];
+	runtime: Parameters<typeof runPluginInFiber>[1];
 	/**
 	 * Reads this plugin's config values out of the store, coerced to its fields.
 	 *
@@ -286,9 +287,11 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 	// later, on first use, with no mention of the missing service.
 	const entry = resolvePluginEntry(module as never);
 	const declared = isCordisPluginEntry(inner) ? inner : null;
-	// A plain `export default function (pi)` predates cordis and reads the flat
-	// `pi.register*` surface, which a Context does not expose outside `inject`.
-	// It keeps Track B's façade; only a cordis entry gets its real context.
+	// The surface follows the ENTRY SHAPE, not the directory: a cordis entry is
+	// handed the real Context (Track A), while `export default function (pi)` is a
+	// Track B extension and keeps the flat façade — Track B files are loaded
+	// through this same session mount, so the façade cannot be retired here until
+	// they are routed elsewhere.
 	const legacySurface = typeof entry === "function" && !isConstructorPlugin(entry);
 	const factory = resolveFactory(module);
 	if (factory === null) {
@@ -359,9 +362,9 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				factory as unknown as ExtensionFactory,
 				// Track A hands the plugin the real Cordis context it was mounted under. Every
 				// capability is a service on that context, and `effect` / `on` / `logger` are
-				// Cordis's own — there is no facade object left to build. A legacy factory
-				// keeps the flat surface it was written against, bound to this fiber so its
-				// listeners and effects still belong to the instance.
+				// Cordis's own — there is no facade object left to build for a cordis entry.
+				// A legacy factory (Track B) keeps the flat surface it was written against,
+				// bound to this fiber so its listeners and effects still belong to the instance.
 				ownContext => {
 					const api = legacySurface
 						? createPluginAPI(extension, ctx.runtime, ctx.cwd, ctx.eventBus, ownContext)

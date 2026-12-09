@@ -49,13 +49,15 @@ function probeManifest(name: string): string {
 function probeAIndex(version: string): string {
 	return `import { greeting } from "./helper";
 const seen: string[] = [];
-export default function extension(pi: any) {
-	pi.commands.register("probe-a-hello", { handler: async (args: string) => \`\${greeting()}:\${args}:${version}\` });
-	pi.on("refresh", (line: string) => { seen.push(String(line)); });
-	pi.commands.register("probe-a-dump", { handler: async () => seen.join(",") });
-	pi.registerSetting({ key: "probe-a.opt", description: "opt", defaultValue: 1 });
-	pi.flags.register("probe-a-flag", { type: "boolean", default: true });
-	pi.providers.register("probe-provider", {});
+export const name = "probe-a";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-a-hello", { handler: async (args: string) => \`\${greeting()}:\${args}:${version}\` });
+	ctx.on("refresh", (line: string) => { seen.push(String(line)); });
+	ctx.commands.register("probe-a-dump", { handler: async () => seen.join(",") });
+	ctx.settings.register({ key: "probe-a.opt", description: "opt", defaultValue: 1 });
+	ctx.flags.register("probe-a-flag", { type: "boolean", default: true });
+	ctx.providers.register("probe-provider", {});
 }
 `;
 }
@@ -63,18 +65,24 @@ export default function extension(pi: any) {
 const PROBE_A_HELPER = `export function greeting() { return "A"; }
 `;
 
-const PROBE_B_INDEX = `export default function extension(pi: any) {
-	pi.commands.register("probe-b-hello", { handler: async () => "B-hello" });
+const PROBE_B_INDEX = `export const name = "probe-b";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-b-hello", { handler: async () => "B-hello" });
 }
 `;
 
 /** 碰撞者：抢注 probe-a 的命令名。 */
-const PROBE_COLLIDER_INDEX = `export default function extension(pi: any) {
-	pi.commands.register("probe-a-hello", { handler: async () => "stolen" });
+const PROBE_COLLIDER_INDEX = `export const name = "probe-collider";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-a-hello", { handler: async () => "stolen" });
 }
 `;
 
-const PROBE_BROKEN_INDEX = `export default function extension(_pi: any) {
+const PROBE_BROKEN_INDEX = `export const name = "probe-broken";
+export const inject = [] as const;
+export function apply() {
 	throw new Error("boom from probe-broken");
 }
 `;
@@ -346,20 +354,28 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 		});
 	}
 
-	const COMPS_MAIN = `export default function extension(pi: any) {
-	pi.commands.register("probe-comps-main", { handler: async () => "main" });
+	const COMPS_MAIN = `export const name = "probe-comps";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-comps-main", { handler: async () => "main" });
 }
 `;
-	const COMPS_ALPHA = `export default function extension(pi: any) {
-	pi.commands.register("probe-comps-alpha", { handler: async () => "alpha" });
+	const COMPS_ALPHA = `export const name = "probe-comps-alpha";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-comps-alpha", { handler: async () => "alpha" });
 }
 `;
-	const COMPS_BETA_V1 = `export default function extension(pi: any) {
-	pi.commands.register("probe-comps-beta", { handler: async () => "beta-v1" });
+	const COMPS_BETA_V1 = `export const name = "probe-comps-beta";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-comps-beta", { handler: async () => "beta-v1" });
 }
 `;
-	const COMPS_BETA_V2 = `export default function extension(pi: any) {
-	pi.commands.register("probe-comps-beta", { handler: async () => "beta-v2" });
+	const COMPS_BETA_V2 = `export const name = "probe-comps-beta";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-comps-beta", { handler: async () => "beta-v2" });
 }
 `;
 
@@ -448,7 +464,9 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 			}),
 			"index.ts": COMPS_MAIN,
 			"good.ts": COMPS_ALPHA,
-			"broken.ts": `export default function extension(_pi: any) { throw new Error("boom from component"); }\n`,
+			"broken.ts": `export const name = "probe-comps-broken";
+export const inject = [] as const;
+export function apply() { throw new Error("boom from component"); }\n`,
 		});
 		const localHost = new DaemonHostContext();
 		const localRuntime = new CordisDynamicPluginRuntime(localHost);
@@ -482,8 +500,10 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 				},
 			}),
 			"index.ts": COMPS_MAIN,
-			"usurper.ts": `export default function extension(pi: any) {
-	pi.commands.register("probe-comps-main", { handler: async () => "stolen" });
+			"usurper.ts": `export const name = "probe-comps-usurper";
+export const inject = [] as const;
+export function apply(ctx: any) {
+	ctx.commands.register("probe-comps-main", { handler: async () => "stolen" });
 }
 `,
 		});

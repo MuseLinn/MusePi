@@ -5,6 +5,9 @@ import { LspTool } from "@musepi/pi-coding-agent/lsp/tool";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
 
 export { Config } from "./config";
+export const name = "musepi-lsp";
+export const inject = [] as const;
+
 
 /** The lsp package provides `lsp`. */
 export function apply(ctx: PluginAPI): void {
