@@ -366,6 +366,10 @@ struct Index {
 	@Local cPlaceholder: string = '';
 	@Local cAttach: number = 0;
 	@Local cModel: string = '';
+	/** Which of the two states the shared bottom row is in: false = tabs
+	 *  collapsed to a chip beside the input, true = tab bar out and the input
+	 *  collapsed to a chip. Only one of them owns the row at a time. */
+	@Local tabRowOpen: boolean = false;
 	/**
 	 * Remembered session-column width in vp. 0 means "whatever the breakpoint
 	 * prescribes" — a drag is a deliberate act, so it sticks across launches,
@@ -2066,46 +2070,97 @@ struct Index {
 	@Builder
 	composerBar() {
 		Row({ space: 8 }) {
-			if (this.cAttach > 0) {
-				Text(`+${this.cAttach}`)
-					.fontSize(12)
-					.fontColor(this.tabIdleColor())
-					.padding({ left: 8, right: 8, top: 4, bottom: 4 })
-					.borderRadius(10)
-					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-			}
-			TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
-				.layoutWeight(1)
-				.fontSize(15)
-				.fontColor(this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
-				.placeholderColor(this.window.themeDark ? '#8E8A93' : '#9C9AA1')
-				.placeholderFont({ size: 15 })
-				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-				.borderRadius(20)
-				.height(40)
-				.padding({ left: 14, right: 14 })
-				.onChange((value: string) => {
-					this.cDraft = value;
-					this.composerIntent('draft', value);
-				})
-			// Send / stop: the same affordance the web composer has, so the
-			// thumb never has to learn a second position.
-			Button() {
-				if (this.cStreaming) {
-					Text('■').fontSize(14).fontColor(this.inkOnAccent())
-				} else {
-					Text('↑').fontSize(18).fontColor(this.inkOnAccent())
+			// One row, two owners. Collapsed: the tabs are a chip and the input
+			// takes the width. Expanded: the tab bar is out and the input is a
+			// chip that brings it back. Every tap here only flips `tabRowOpen`
+			// — the bar and the field share the same row, so they can never
+			// disagree about where the other one is.
+			if (!this.tabRowOpen) {
+				Button() {
+					Image(this.activeTab === 0 ? $r('app.media.tab_connect')
+						: (this.activeTab === 1 ? $r('app.media.tab_chat') : $r('app.media.tab_settings')))
+						.width(22)
+						.height(22)
+						.fillColor(this.accentHex)
 				}
+				.width(40)
+				.height(40)
+				.borderRadius(20)
+				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.accessibilityText($r('app.string.tab_chat'))
+				.onClick(() => {
+					this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+						this.tabRowOpen = true;
+					});
+				})
 			}
-			.width(40)
-			.height(40)
-			.borderRadius(20)
-			.backgroundColor(this.accentHex)
-			.enabled(this.cStreaming ? true : this.cCanSend)
-			.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
-			.onClick(() => {
-				this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
-			})
+
+			if (this.tabRowOpen) {
+				// The input, collapsed. It stays a control rather than
+				// disappearing, so the row never loses its anchor and the way
+				// back is the same place the way out was.
+				Button() {
+					Text(this.cDraft !== '' ? this.cDraft : this.cPlaceholder)
+						.fontSize(15)
+						.fontColor(this.cDraft !== '' ? (this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
+							: this.tabIdleColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.layoutWeight(1)
+						.textAlign(TextAlign.Start)
+				}
+				.layoutWeight(1)
+				.height(40)
+				.borderRadius(20)
+				.padding({ left: 14, right: 14 })
+				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.onClick(() => {
+					this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+						this.tabRowOpen = false;
+					});
+				})
+			} else {
+				if (this.cAttach > 0) {
+					Text(`+${this.cAttach}`)
+						.fontSize(12)
+						.fontColor(this.tabIdleColor())
+						.padding({ left: 8, right: 8, top: 4, bottom: 4 })
+						.borderRadius(10)
+						.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				}
+				TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
+					.layoutWeight(1)
+					.fontSize(15)
+					.fontColor(this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
+					.placeholderColor(this.window.themeDark ? '#8E8A93' : '#9C9AA1')
+					.placeholderFont({ size: 15 })
+					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+					.borderRadius(20)
+					.height(40)
+					.padding({ left: 14, right: 14 })
+					.onChange((value: string) => {
+						this.cDraft = value;
+						this.composerIntent('draft', value);
+					})
+				// Send / stop: the same affordance the web composer has, so the
+				// thumb never has to learn a second position.
+				Button() {
+					if (this.cStreaming) {
+						Text('■').fontSize(14).fontColor(this.inkOnAccent())
+					} else {
+						Text('↑').fontSize(18).fontColor(this.inkOnAccent())
+					}
+				}
+				.width(40)
+				.height(40)
+				.borderRadius(20)
+				.backgroundColor(this.accentHex)
+				.enabled(this.cStreaming ? true : this.cCanSend)
+				.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
+				.onClick(() => {
+					this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
+				})
+			}
 		}
 		.width('100%')
 		.padding({ left: 12, right: 12, top: 8, bottom: 8 })
@@ -3338,6 +3393,12 @@ struct Index {
 	/** The bar is hidden under full-screen overlays and on rail layouts; the
 	 *  Tabs stays mounted so returning to phone width keeps its index. */
 	private bottomChromeVisible(): Visibility {
+		// While the native composer owns the chat tab's bottom row, the bar and
+		// the input take turns in that one row: hidden here means "collapsed to
+		// the chip in the composer row", not "no navigation".
+		if (this.composerNative && this.activeTab === 1 && !this.tabRowOpen) {
+			return Visibility.None;
+		}
 		return this.tabBarVisible ? Visibility.Visible : Visibility.None;
 	}
 
@@ -3622,7 +3683,13 @@ struct Index {
 					this.composerBar()
 				}
 				.width('100%')
-				.padding({ bottom: this.insets().bottom + BAR_HEIGHT })
+				// Collapsed: the row IS the bottom chrome, so it only clears the
+				// gesture inset. Expanded: the bar is out, and the row sits
+				// above it.
+				.padding({ bottom: this.insets().bottom + (this.tabRowOpen ? BAR_HEIGHT : 8) })
+				// No background on this column: in the expanded state it reserves
+				// the bar's height as padding, and an opaque fill here would paint
+				// OVER the bar that padding was making room for.
 				.zIndex(6)
 			}
 
