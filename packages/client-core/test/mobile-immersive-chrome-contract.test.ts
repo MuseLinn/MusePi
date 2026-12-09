@@ -75,18 +75,35 @@ describe("the header is the top edge of the page, not a bar on it", () => {
 		expect(HEADER_TSX).toMatch(/mobile \? " gui-liquid-glass" : ""/);
 	});
 
-	test("the discs are square and have an enlarged hit area", () => {
+	test("the discs are square and their hit area clears the platform floor", () => {
 		const disc = lastRule(".sh-has-tabbar .sh-header .sh-btn-icon");
 		// Width, height AND min/max: four other rules in this sheet set a 44/48px
 		// floor, and leaving one of them in place made the disc 44 wide by 40
 		// tall — an ellipse under `border-radius: 50%`.
-		expect(disc).toMatch(/width:\s*40px/);
-		expect(disc).toMatch(/height:\s*40px/);
-		expect(disc).toMatch(/min-width:\s*40px/);
-		expect(disc).toMatch(/max-width:\s*40px/);
-		// The platform floor is about the hot zone, not the painted pixels.
-		const hit = lastRule(".sh-has-tabbar .sh-header .sh-btn-icon::after");
-		expect(hit).toMatch(/inset:\s*-2px/);
+		const width = /width:\s*(\d+)px/.exec(disc)?.[1];
+		expect(width).toBeDefined();
+		expect(disc).toContain(`height: ${width}px`);
+		expect(disc).toContain(`min-width: ${width}px`);
+		expect(disc).toContain(`max-width: ${width}px`);
+
+		// The floor is about the TARGET, not the paint: a small disc with a
+		// padding `::after` is still a 44px finger target. Asserted as
+		// arithmetic so the painted size can change without this test becoming
+		// a rubber stamp — the number it pins is the one that matters.
+		const inset = /inset:\s*(-\d+)px/.exec(lastRule(".sh-has-tabbar .sh-header .sh-btn-icon::after"))?.[1];
+		expect(inset).toBeDefined();
+		const hit = Number(width) + Math.abs(Number(inset)) * 2;
+		expect(hit).toBeGreaterThanOrEqual(44);
+	});
+
+	test("the disc paints no body fill", () => {
+		// Glass is the frost and the rim; a tinted body reads as a painted grey
+		// plate, and over the flat page behind the header the tint is the only
+		// thing visible. Both `.sh-btn` (`--bg-raised`) and `.gui-liquid-glass`
+		// (`--glass-pane-tint`) would otherwise fill it.
+		const disc = lastRule(".sh-has-tabbar .sh-header .sh-btn-icon");
+		expect(disc).toContain("background: transparent");
+		expect(disc).not.toContain("--glass-pane-tint");
 	});
 
 	test("no later phone rule re-sizes the discs", () => {

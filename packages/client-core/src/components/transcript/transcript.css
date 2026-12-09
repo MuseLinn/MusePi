@@ -5,6 +5,19 @@
 	overflow-y: auto;
 	overflow-y: overlay;
 	overflow-x: hidden;
+	/* A scroll gesture that reaches the top must stop HERE.
+	 *
+	 * Without this the gesture chains out of the transcript to the document and
+	 * then to the WebView's own overscroll, which on Android shows the
+	 * pull-to-refresh affordance — so a flick to the top of a conversation read
+	 * as "the app is reloading". `contain` keeps the bounce inside the scroller
+	 * and stops the chain at the boundary; `none` would also kill the glow, but
+	 * the transcript's own overscroll feedback is useful, so only the chaining
+	 * is removed.
+	 *
+	 * `.sh-transcript` / `.sh-content` already carried this on the phone; the
+	 * scroller that actually receives the touch is `.tr-root`, which did not. */
+	overscroll-behavior-y: contain;
 	/* Reserve the bar's layout width so a session that starts or stops
 	 * overflowing does not shift every row sideways by it; the desktop
 	 * transcript reads the same gutter for its turn navigator offset. */
@@ -5554,6 +5567,13 @@ a.tr-tool-search-title:hover {
 .tr-tree-outline-more {
 	flex: none;
 	padding-right: 2px;
+	color: var(--fg-faint);
+}
+
+/* 这一行的引导图标:说明整排是"会话树的分支路径",而不是几个来路不明的词。 */
+.tr-tree-outline-lead {
+	flex: none;
+	margin-right: 2px;
 	color: var(--fg-faint);
 }
 

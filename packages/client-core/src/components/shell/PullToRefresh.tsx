@@ -8,6 +8,27 @@ const THRESHOLD = 56;
 const MAX_PULL = 96;
 
 /**
+ * The element that actually scrolls, walking up from the pull host.
+ *
+ * This used to be `el.closest(".sh-transcript")`, which is an ANCESTOR that
+ * never scrolls — the transcript's scroll container is `.tr-root`, a
+ * descendant. `scrollTop` on the wrapper is therefore always 0, so the guard
+ * below ("only start at the top") never fired and a downward drag anywhere in
+ * a conversation was captured as a pull: the gesture called
+ * `preventDefault()` and stopped scrolling, then refreshed. That is the
+ * "scrolling accidentally refreshes" report, and it is why the fix is to find
+ * the real scroller rather than to add another threshold.
+ */
+function scrollHost(from: HTMLElement): HTMLElement | null {
+	for (let node: HTMLElement | null = from; node !== null; node = node.parentElement) {
+		const style = getComputedStyle(node);
+		const scrolls = style.overflowY === "auto" || style.overflowY === "scroll" || style.overflowY === "overlay";
+		if (scrolls && node.scrollHeight > node.clientHeight) return node;
+	}
+	return null;
+}
+
+/**
  * Pull-to-refresh for the transcript.
  *
  * The gesture is a convenience, never the only path: the reconnect banner's
@@ -38,15 +59,17 @@ export function PullToRefresh({
 		if (!el || typeof window === "undefined") return;
 		if (!window.matchMedia("(pointer: coarse)").matches) return;
 
-		const scroller = (): HTMLElement | null => el.closest(".sh-transcript") as HTMLElement | null;
 		const reset = (): void => {
 			pullRef.current = 0;
 			setPull(0);
 		};
 		const onStart = (event: TouchEvent): void => {
 			if (busyRef.current || event.touches.length !== 1) return;
-			const box = scroller();
-			if (box && box.scrollTop > 0) return;
+			// The real scroller, not a wrapper that never scrolls. With no
+			// scroller at all (content shorter than the viewport) a pull is
+			// harmless, so it is allowed.
+			const box = scrollHost(el);
+			if (box !== null && box.scrollTop > 0) return;
 			startRef.current = event.touches[0]!.clientY;
 			activeRef.current = true;
 		};

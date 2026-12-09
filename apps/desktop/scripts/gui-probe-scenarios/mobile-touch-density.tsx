@@ -31,15 +31,18 @@ const TOUCH_FLOOR = 44;
  * two different things: how big the thing looks and how big the thing a thumb
  * lands on is. Material separates them — a 40dp icon button inside a 48dp touch
  * target is the canonical example — and so does this sheet: the phone header's
- * discs are painted at 40 and carry a 44px hit area on `::after`.
+ * discs are painted at 34 and carry a 44px hit area on `::after`.
  *
  * Both are asserted now, because either one alone is wrong:
  *   - hit area only → a 20px dot with a 44px invisible halo passes, and it
  *     looks like a mistake even though it is tappable;
  *   - paint only     → the discs are flagged although the finger target is the
  *     platform size (that is exactly the false red this constant removes).
+ *
+ * 34 is the value the header settled on after two rounds of "still too big" at
+ * 40; it is a floor, not a target, so a control may be larger.
  */
-const PAINT_FLOOR = 40;
+const PAINT_FLOOR = 34;
 
 /**
  * The floor for a control inside a pill track.

@@ -7602,45 +7602,56 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * 8% tint: on a page with a gradient behind it, a flat disc reads as painted
  * plastic, while the material bends the backdrop at its rim. lib/liquid-glass.ts
  * attaches the warp automatically through its MutationObserver. */
-/* The painted disc is 40px; the hit area is the ::after below.
+/* The painted disc is 34px; the hit area stays at the platform 44 through the
+ * `::after` below.
  *
- * `min-width` is re-declared because four other rules in this sheet give the
- * header's icon buttons a 44px or 48px floor (the coarse-pointer touch floor,
- * the compact-landscape block and two toolbar variants). Those floors are
- * right for a full-size button and wrong for a disc whose TARGET is already
- * enlarged by the ::after — leaving one of them in place made the disc 44 wide
- * by 40 tall, an ellipse under `border-radius: 50%`. */
+ * `min-width`/`max-width` are re-declared because four other rules in this
+ * sheet give the header's icon buttons a 44px or 48px floor (the
+ * coarse-pointer touch floor, the compact-landscape block and two toolbar
+ * variants). Those floors are right for a full-size button and wrong for a disc
+ * whose TARGET is enlarged by the `::after` — leaving one of them in place made
+ * the disc 44 wide by 40 tall, an ellipse under `border-radius: 50%`.
+ *
+ * 34, down from 40: three 40px plates plus their gaps took a third of a 412px
+ * header and read heavier than the title they sit beside. The ring is lighter
+ * too — at 40px the rim was doing the work of a border, which is what made them
+ * read as plates rather than as glass. */
 .sh-has-tabbar .sh-header .sh-btn-icon {
 	position: relative;
-	width: 40px;
-	height: 40px;
-	min-width: 40px;
-	min-height: 40px;
-	max-width: 40px;
+	width: 34px;
+	height: 34px;
+	min-width: 34px;
+	min-height: 34px;
+	max-width: 34px;
 	justify-content: center;
 	padding: 0;
 	border: 0;
 	border-radius: 50%;
 	color: var(--fg);
-	/* The glass tint, declared HERE rather than inherited from
-	 * `.gui-liquid-glass`. `.sh-btn` also declares `background: var(--bg-raised)`
-	 * at the same 0,1,0 specificity, and `shell.css` loads BEFORE
-	 * `liquid-glass.css` on the mobile entry — so the material's own fill lost
-	 * to the button skin and every disc painted as a flat opaque plate. */
-	background: var(--glass-pane-tint);
-	/* A hairline rim plus a top highlight: on a dark page the material's own
-	 * tint is nearly invisible, and the rim is what makes the disc read as an
-	 * object with an edge rather than a soft blob. */
+	/* NO body fill. The pane is glass: the frost layer refracts what is behind
+	 * it and the rim gives it an edge, which is the whole material. A tinted
+	 * body is what makes it read as a painted grey disc instead — over the flat
+	 * page behind the header there is nothing for the frost to pick up, so the
+	 * tint was the only thing visible and it looked like a solid plate.
+	 *
+	 * `transparent` is declared explicitly because two other rules would
+	 * otherwise fill it: `.sh-btn` sets `background: var(--bg-raised)` (opaque)
+	 * and `.gui-liquid-glass` sets `var(--glass-pane-tint)` (a 45% wash). The
+	 * disc wants neither. */
+	background: transparent;
+	/* The rim, and only the rim: at this size a shadow would read as a plate
+	 * too. The top highlight is what makes it look like an edge catching light
+	 * rather than a 0.5px stroke. */
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
-		0 0 0 0.5px color-mix(in oklab, var(--fg) 12%, transparent);
+		0 0 0 0.5px color-mix(in oklab, var(--fg) 14%, transparent);
 }
 
 /* The hit area, kept at the platform floor while the paint shrinks. */
 .sh-has-tabbar .sh-header .sh-btn-icon::after {
 	content: "";
 	position: absolute;
-	inset: -2px;
+	inset: -5px;
 	border-radius: 50%;
 }
 
@@ -7648,11 +7659,11 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	transform: scale(0.94);
 }
 
-/* A slightly smaller glyph to match the smaller disc: a 14px icon in a 40px
- * circle leaves 13px of padding a side, which reads as an empty button. */
+/* A 16px glyph in a 34px disc: the 14px icons the desktop toolbar uses left
+ * almost no margin inside the small circle, so they read as a dot in a ring. */
 .sh-has-tabbar .sh-header .sh-btn-icon > svg {
-	width: 18px;
-	height: 18px;
+	width: 16px;
+	height: 16px;
 }
 
 /* Space between the discs. `.sh-header-right` sets `gap: 0` on phones (the old
