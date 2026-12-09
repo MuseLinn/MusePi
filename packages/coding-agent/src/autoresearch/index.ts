@@ -118,12 +118,12 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 		api.sessionActions.appendEntry("autoresearch-control", goal ? { mode, goal } : { mode });
 	};
 
-	api.registerTool(createInitExperimentTool({ dashboard, getRuntime, pi: api }));
-	api.registerTool(createRunExperimentTool({ dashboard, getRuntime, pi: api }));
-	api.registerTool(createLogExperimentTool({ dashboard, getRuntime, pi: api }));
-	api.registerTool(createUpdateNotesTool({ dashboard, getRuntime, pi: api }));
+	api.tools.register(createInitExperimentTool({ dashboard, getRuntime, pi: api }));
+	api.tools.register(createRunExperimentTool({ dashboard, getRuntime, pi: api }));
+	api.tools.register(createLogExperimentTool({ dashboard, getRuntime, pi: api }));
+	api.tools.register(createUpdateNotesTool({ dashboard, getRuntime, pi: api }));
 
-	api.registerCommand("autoresearch", {
+	api.commands.register("autoresearch", {
 		description: "Toggle builtin autoresearch mode, or pass off / clear, or a goal message.",
 		getArgumentCompletions(argumentPrefix: string): AutocompleteItem[] | null {
 			if (argumentPrefix.includes(" ")) return null;
@@ -233,7 +233,7 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 		},
 	});
 
-	api.registerShortcut("ctrl+x", {
+	api.commands.registerShortcut("ctrl+x", {
 		description: "Toggle autoresearch dashboard",
 		handler(ctx): void {
 			const runtime = getRuntime(ctx);
@@ -246,7 +246,7 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 		},
 	});
 
-	api.registerShortcut("ctrl+shift+x", {
+	api.commands.registerShortcut("ctrl+shift+x", {
 		description: "Show autoresearch dashboard overlay",
 		handler(ctx): Promise<void> {
 			return dashboard.showOverlay(ctx, getRuntime(ctx));

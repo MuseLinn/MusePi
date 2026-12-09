@@ -30,9 +30,8 @@ function buildHarness(): { handlers: CapturedHandlers; activeTools: string[] } {
 		on(event: string, handler: ExtensionHandler<unknown, unknown>): void {
 			(handlers as Record<string, ExtensionHandler<unknown, unknown>>)[event] = handler;
 		},
-		registerCommand(): void {},
-		registerShortcut(): void {},
-		registerTool(): void {},
+		commands: { register(): void {}, registerShortcut(): void {} },
+		tools: { register(): void {} },
 		getActiveTools: (): string[] => [...activeTools],
 		setActiveTools: async (names: string[]): Promise<void> => {
 			activeTools.splice(0, activeTools.length, ...names);

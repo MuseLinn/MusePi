@@ -159,7 +159,7 @@ export function createToolSelectExtension(options?: {
 			},
 		};
 
-		api.registerTool(SELECT_TOOLS_TOOL);
+		api.tools.register(SELECT_TOOLS_TOOL);
 
 		// ── GenerateContext announcement injection ────────────────────
 		api.on("context", (event: ContextEvent, _ctx: ExtensionContext) => {

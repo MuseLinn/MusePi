@@ -451,11 +451,13 @@ function createCommandHarness(
 			return execImpl ? execImpl(commandName, args) : { code: 0, stderr: "", stdout: "" };
 		},
 		on(): void {},
-		registerCommand(name: string, options: Omit<RegisteredCommand, "name">): void {
-			command = { name, ...options };
+		commands: {
+			register(name: string, options: Omit<RegisteredCommand, "name">): void {
+				command = { name, ...options };
+			},
+			registerShortcut(): void {},
 		},
-		registerShortcut(): void {},
-		registerTool(): void {},
+		tools: { register(): void {} },
 		toolManagement: {
 			getActiveTools(): string[] {
 				return [];
@@ -612,9 +614,9 @@ describe("autoresearch tool-call hook", () => {
 			on(event: string, handler: unknown): void {
 				handlers.set(event, handler);
 			},
-			registerCommand(): void {},
+			commands: { register(): void {}, registerShortcut(): void {} },
 			registerShortcut(): void {},
-			registerTool(): void {},
+			tools: { register(): void {} },
 			getActiveTools(): string[] {
 				return [];
 			},
