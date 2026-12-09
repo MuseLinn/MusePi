@@ -836,6 +836,8 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 所以同一个 `apply(ctx)` 源文件在两条管道里的形状不同：插件管道（host、dynamic、bundled host）给 Context，会话扩展管道给 façade。插件在自己 `provide` 里声明的名字注册在它自己的隔离作用域里；消费方读总线上的占位服务，占位服务转调宿主服务表——提供 `hmr` 的宿主插件与注入 `hmr` 的其他插件因此能在同一棵树上共存而不撞名。
 
+注册面已按 dsh 的颗粒度全部服务化：`tools`、`commands`、`settings`、`systemPrompt`、`slots`、`rpc`、`subagents`、`workingDirectory`、`magicKeywords`、`memory`、`flags`、`providers`、`search`、`skills`、`compaction`、`skins`、`destinations`、`ui`、`files`、`services`、`modes`、`designSystems`、`mediaProviders`、`sessionActions`、`toolManagement`、`session`、`hmr`。其中 `ui` 收拢渲染面（消息渲染器、思考渲染器、composer 形状、通知通道、主题 token、状态栏段），`files` 收拢写入/删除 fallback，`services` 收拢插件自己的后台服务，`flags.get` 读有效值。仍只在 handler ctx（`ExtensionContext`）上提供的是会话动作：`exec`、`setModel`、thinking level、service tier、session name —— 它们本来就需要活跃会话。
+
 ## 18. 插件 UI 模块的 `apply(ctx)` 生命周期(2026-10-24)
 
 插件的**编译产物**(`ui/*.tsx`,daemon 用 `bun.build` 编译后经 blob 导入)除

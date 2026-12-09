@@ -1,0 +1,86 @@
+﻿/**
+ * The contribution seams that used to be flat fa莽ade verbs are Cordis services
+ * now: a plugin holding the real Context reaches `ctx.ui` / `ctx.files` /
+ * `ctx.services` / `ctx.modes` / `ctx.designSystems` / `ctx.mediaProviders`,
+ * and every registration lands on the calling plugin's record with its label.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { disposePluginPrimitives } from "../../src/extensibility/plugins/runtime/cordis-primitives";
+import { loadSessionPlugins } from "../../src/extensibility/plugins/runtime/session-loader";
+import { EventBus } from "../../src/utils/event-bus";
+
+const SURFACE_PLUGIN = `
+export const name = "surface";
+export const inject = [] as const;
+
+export function apply(ctx) {
+	ctx.ui.message("surface-message", async () => ({ content: [] }));
+	ctx.ui.assistantThinking(async () => []);
+	ctx.ui.composerShape({ label: "Surface", style: { id: "surface-shape" } });
+	ctx.ui.notificationChannel("surface-channel", { label: "Surface" });
+	ctx.ui.themeToken("surface-token", "#123456");
+	ctx.ui.statusBarSegment("surface-seg", { label: "Surface" });
+	ctx.files.onWrite(async () => undefined);
+	ctx.files.onDelete(async () => undefined);
+	ctx.services.register("surface-service", { start() {}, stop() {} });
+	ctx.modes.register({ id: "surface-mode", label: "Surface" });
+	ctx.designSystems.register({ id: "surface-design" });
+	ctx.mediaProviders.register({ id: "surface-media" });
+	ctx.flags.register("surface-flag", { type: "boolean", default: true });
+	globalThis.__surfaceFlag = ctx.flags.get("surface-flag");
+}
+`;
+
+describe("plugin service surface", () => {
+	let dir = "";
+
+	beforeAll(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-service-surface-"));
+		fs.writeFileSync(path.join(dir, "index.ts"), SURFACE_PLUGIN, "utf8");
+	});
+
+	afterAll(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("writes every contribution to the calling plugin's record", async () => {
+		const global = globalThis as { __surfaceFlag?: boolean | string };
+		delete global.__surfaceFlag;
+		const result = await loadSessionPlugins([path.join(dir, "index.ts")], dir, new EventBus());
+		expect(result.errors).toEqual([]);
+		const extension = result.extensions[0];
+		expect(extension).toBeDefined();
+		if (!extension) return;
+
+		expect(extension.messageRenderers.has("surface-message")).toBe(true);
+		expect(extension.assistantThinkingRenderers).toHaveLength(1);
+		expect(extension.composerShapes.has("surface-shape")).toBe(true);
+		expect(extension.notificationChannels.map(channel => channel.channel)).toEqual(["surface-channel"]);
+		expect(extension.themeTokens).toEqual([{ key: "surface-token", value: "#123456" }]);
+		expect(extension.statusBarSegments.map(segment => segment.id)).toEqual(["surface-seg"]);
+		expect(extension.fileWriteFallbackHandlers).toHaveLength(1);
+		expect(extension.fileDeleteFallbackHandlers).toHaveLength(1);
+		expect(extension.services.map(service => service.name)).toEqual(["surface-service"]);
+		expect(extension.modes.map(mode => mode.id)).toEqual(["surface-mode"]);
+		expect(extension.designSystems.map(system => system.config.id)).toEqual(["surface-design"]);
+		expect(extension.mediaProviders.map(provider => provider.config.id)).toEqual(["surface-media"]);
+		expect(extension.flags.has("surface-flag")).toBe(true);
+		expect(global.__surfaceFlag).toBe(true);
+
+		await disposePluginPrimitives(extension);
+	});
+
+	it("refuses a contribution from outside a plugin mount", async () => {
+		// A service resolved on a bare Context has no plugin record: the failure names
+		// the seam instead of silently dropping the registration.
+		const { Context } = await import("@deepseek-ai/cordis");
+		const { UiService } = await import("../../src/extensibility/plugins/services/ui-service");
+		const ctx = new Context();
+		const service = new UiService(ctx as never);
+		expect(() => service.message("x", (() => ({})) as never)).toThrow(/outside a plugin mount/);
+	});
+});
+

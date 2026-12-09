@@ -1585,6 +1585,42 @@ export interface PluginContextNamespaces {
 		getCommands(): SlashCommandInfo[];
 	};
 	/**
+	 * Renderer-shaped UI contributions: a custom message type's renderer, the
+	 * assistant-thinking renderer, a composer shape, a notification channel, a
+	 * theme token and a status-bar segment. `slots` owns structural UI; this seam
+	 * owns what a host renders around the conversation.
+	 */
+	readonly ui: {
+		message<T = unknown>(customType: string, renderer: MessageRenderer<T>): void;
+		assistantThinking(renderer: AssistantThinkingRenderer): void;
+		composerShape(definition: ComposerShapeDefinition): void;
+		notificationChannel(
+			channel: string,
+			options?: { label?: string },
+		): (message: ExtensionNotificationMessage) => void;
+		themeToken(key: string, value: string): void;
+		statusBarSegment(id: string, options: { label: string; order?: number; renderKey?: string }): void;
+	};
+	/** Write/delete fallbacks for files the direct layer cannot handle. */
+	readonly files: {
+		onWrite(handler: FileWriteFallbackHandler): void;
+		onDelete(handler: FileDeleteFallbackHandler): void;
+	};
+	/** Background services driven by the plugin lifecycle (`start` / `stop`). */
+	readonly services: { register(name: string, service: ExtensionService): void };
+	/** Agent modes (preset rows) a plugin contributes. */
+	readonly modes: { register(mode: ExtensionModeDefinition): void };
+	/** Design-system catalogs; `unregister` retires one by id. */
+	readonly designSystems: {
+		register(config: DesignSystemConfig): void;
+		unregister(id: string): void;
+	};
+	/** Media providers; `unregister` retires one by id. */
+	readonly mediaProviders: {
+		register(config: MediaProviderConfig): void;
+		unregister(id: string): void;
+	};
+	/**
 	 * The plugin's own Cordis context — the real one its fiber was mounted under.
 	 *
 	 * dsh plugins are written `class Foo extends Service` and publish with

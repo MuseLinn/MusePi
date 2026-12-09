@@ -13,7 +13,7 @@
 
 import type { Context } from "@deepseek-ai/cordis";
 import { getExtensionNameFromPath } from "../../../discovery/helpers";
-import type { Extension } from "../../extensions/types";
+import type { Extension, ExtensionRuntime } from "../../extensions/types";
 
 /** Key under which the mount puts the plugin record on its fiber's context. */
 export const PLUGIN_KEY = Symbol.for("musepi.plugin");
@@ -28,6 +28,7 @@ export const PLUGIN_RUNTIME_KEY = Symbol.for("musepi.pluginRuntime");
 /** The plugin record a fiber carries, or undefined outside a plugin mount. */
 export interface PluginCarrier {
 	[PLUGIN_KEY]?: Extension;
+	[PLUGIN_RUNTIME_KEY]?: ExtensionRuntime;
 }
 
 /**
@@ -59,6 +60,23 @@ export function pluginOf(ctx: Context, seam: string): Extension {
  */
 export function pluginHostOwner(extensionPath: string): string {
 	return `ext:${getExtensionNameFromPath(extensionPath)}`;
+}
+
+/**
+ * The runtime a plugin mount carries on its fiber.
+ *
+ * Host capabilities that are registries rather than actions (model providers,
+ * CLI flags, notification delivery) live on the shared runtime; services find
+ * the same object through the calling fiber instead of through a façade.
+ */
+export function pluginRuntimeOf(ctx: Context, seam: string): ExtensionRuntime {
+	const runtime = (ctx as Context & PluginCarrier)[PLUGIN_RUNTIME_KEY];
+	if (runtime === undefined) {
+		throw new Error(
+			`ctx.${seam} was used outside a plugin mount: the service resolves the shared runtime from its fiber context.`,
+		);
+	}
+	return runtime;
 }
 
 /**
@@ -96,4 +114,10 @@ export const PLUGIN_SERVICE_NAMES = [
 	"search",
 	"session",
 	"hmr",
+	"ui",
+	"files",
+	"services",
+	"modes",
+	"designSystems",
+	"mediaProviders",
 ] as const;

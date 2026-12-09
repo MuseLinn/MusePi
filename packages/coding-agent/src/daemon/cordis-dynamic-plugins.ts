@@ -425,6 +425,19 @@ const NAMESPACE_VERBS: Readonly<Record<string, Readonly<Record<string, string>>>
 		registerMarkdownBlock: "registerMarkdownBlock",
 	},
 	systemPrompt: { section: "registerPrompt" },
+	ui: {
+		message: "registerMessageRenderer",
+		assistantThinking: "registerAssistantThinkingRenderer",
+		composerShape: "registerComposerShape",
+		notificationChannel: "registerNotificationChannel",
+		themeToken: "registerThemeToken",
+		statusBarSegment: "registerStatusBarSegment",
+	},
+	files: { onWrite: "registerFileWriteFallback", onDelete: "registerFileDeleteFallback" },
+	services: { register: "registerService" },
+	modes: { register: "registerMode" },
+	designSystems: { register: "registerDesignSystem" },
+	mediaProviders: { register: "registerMediaProvider" },
 };
 
 /** 从登记参数提取效果标签键（取不到就退回 verb 本身——标签是诊断面，不追求唯一）。 */

@@ -94,11 +94,15 @@ import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
 import { CompactionService } from "../plugins/services/compaction-service";
+import { DesignSystemsService } from "../plugins/services/design-systems-service";
 import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
+import { FilesService } from "../plugins/services/files-service";
 import { FlagsService } from "../plugins/services/flags-service";
 import { PluginHmrService } from "../plugins/services/hmr-service";
 import { MagicKeywordsService, registerMagicKeywordFor } from "../plugins/services/magic-keywords-service";
 import { MemoryService } from "../plugins/services/memory-service";
+import { MediaProvidersService } from "../plugins/services/media-providers-service";
+import { ModesService } from "../plugins/services/modes-service";
 import { PLUGIN_KEY, PLUGIN_RUNTIME_KEY } from "../plugins/services/plugin-carrier";
 import { ProvidersService } from "../plugins/services/providers-service";
 import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
@@ -107,6 +111,7 @@ import { SessionActionsService } from "../plugins/services/session-actions-servi
 import { SessionService } from "../plugins/services/session-service";
 import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
 import { SkillsService } from "../plugins/services/skills-service";
+import { ServicesService } from "../plugins/services/services-service";
 import { registerScrollbarSkinFor, SkinsService } from "../plugins/services/skins-service";
 import {
 	registerComponentFor,
@@ -116,6 +121,7 @@ import {
 } from "../plugins/services/slots-service";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
+import { UiService } from "../plugins/services/ui-service";
 import { ToolManagementService } from "../plugins/services/tool-management-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
 import { WorkingDirectoryService } from "../plugins/services/working-directory-service";
@@ -354,6 +360,12 @@ const PLUGIN_SERVICES = [
 	FlagsService,
 	SearchService,
 	SessionService,
+	UiService,
+	FilesService,
+	ServicesService,
+	ModesService,
+	DesignSystemsService,
+	MediaProvidersService,
 	PluginHmrService,
 ] as const;
 
@@ -513,6 +525,12 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly search: ExtensionAPI["search"];
 	readonly skills: ExtensionAPI["skills"];
 	readonly compaction: ExtensionAPI["compaction"];
+	readonly ui: ExtensionAPI["ui"];
+	readonly files: ExtensionAPI["files"];
+	readonly services: ExtensionAPI["services"];
+	readonly modes: ExtensionAPI["modes"];
+	readonly designSystems: ExtensionAPI["designSystems"];
+	readonly mediaProviders: ExtensionAPI["mediaProviders"];
 	/**
 	 * The plugin's own Cordis context — the real one its fiber was mounted under.
 	 *
@@ -655,6 +673,30 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.compaction = services?.compaction ?? {
 			registerThresholdStrategy: this.registerCompactionThresholdStrategy.bind(this),
 			registerMethodProvider: this.registerCompactionMethodProvider.bind(this),
+		};
+		// The contribution seams that used to be flat-only. A Track B extension reads them as
+		// namespaces, and a Track A plugin reads the same service; both write one record.
+		this.ui = services?.ui ?? {
+			message: (customType, renderer) => this.registerMessageRenderer(customType, renderer),
+			assistantThinking: renderer => this.registerAssistantThinkingRenderer(renderer),
+			composerShape: definition => this.registerComposerShape(definition),
+			notificationChannel: (channel, options) => this.registerNotificationChannel(channel, options),
+			themeToken: (key, value) => this.registerThemeToken(key, value),
+			statusBarSegment: (id, options) => this.registerStatusBarSegment(id, options),
+		};
+		this.files = services?.files ?? {
+			onWrite: this.registerFileWriteFallback.bind(this),
+			onDelete: this.registerFileDeleteFallback.bind(this),
+		};
+		this.services = services?.services ?? { register: this.registerService.bind(this) };
+		this.modes = services?.modes ?? { register: this.registerMode.bind(this) };
+		this.designSystems = services?.designSystems ?? {
+			register: this.registerDesignSystem.bind(this),
+			unregister: this.unregisterDesignSystem.bind(this),
+		};
+		this.mediaProviders = services?.mediaProviders ?? {
+			register: this.registerMediaProvider.bind(this),
+			unregister: this.unregisterMediaProvider.bind(this),
 		};
 		// `ctx.hmr` is process-level, not per-extension: the host starts one
 		// watcher and every plugin subscribes to the same batches. A plugin's
