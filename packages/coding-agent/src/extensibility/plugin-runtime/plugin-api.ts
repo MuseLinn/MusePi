@@ -84,7 +84,7 @@ import type {
 	ToolResultEvent,
 	ToolResultEventResult,
 } from "../extensions/types";
-import { namespaceOf, type PluginWebRouteRequest, scopeRoute } from "../extensions/web-route-scope";
+import type { PluginWebRouteRequest } from "../extensions/web-route-scope";
 import { readPluginConfigStore } from "../extensions-center/plugin-config-store";
 import * as TypeBox from "../legacy-typebox";
 import type { HmrService } from "../plugins/hmr/service";
@@ -92,9 +92,12 @@ import { registerEffect } from "../plugins/runtime/cordis-primitives";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
+import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
 import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
+import { registerScrollbarSkinFor, SkinsService } from "../plugins/services/skins-service";
 import {
 	registerComponentFor,
 	registerMarkdownBlockFor,
@@ -346,6 +349,9 @@ const PLUGIN_SERVICES = [
 	WorkingDirectoryService,
 	SettingsService,
 	SlotsService,
+	RpcService,
+	SkinsService,
+	DestinationsService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -590,16 +596,16 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			registerMarkdownBlock: this.registerMarkdownBlock.bind(this),
 			inject: (slot: string, register: () => () => void) => injectSeat(slot, register),
 		};
-		this.rpc = {
+		// Same rule as `tools`/`commands`: the seam is already a service on this fiber context.
+		this.rpc = services?.rpc ?? {
 			register: this.registerRpc.bind(this),
 			webRoute: this.registerWebRoute.bind(this),
 		};
-		// Same rule as `tools`/`commands`: the seam is already a service on this fiber context.
 		this.subagents = services?.subagents ?? { register: this.registerSubagent.bind(this) };
 		this.magicKeywords = { register: this.registerMagicKeyword.bind(this) };
 		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
-		this.skins = { register: this.registerScrollbarSkin.bind(this) };
-		this.destinations = { register: this.registerDestination.bind(this) };
+		this.skins = services?.skins ?? { register: this.registerScrollbarSkin.bind(this) };
+		this.destinations = services?.destinations ?? { register: this.registerDestination.bind(this) };
 		this.sessionActions = {
 			appendEntry: this.appendEntry.bind(this),
 			sendMessage: this.sendMessage.bind(this),
@@ -1080,32 +1086,11 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerRpc(method: string, handler: ExtensionRpcHandler): void {
-		if (typeof method !== "string" || method.length === 0) {
-			throw new TypeError("registerRpc: method must be a non-empty string");
-		}
-		if (typeof handler !== "function") {
-			throw new TypeError(`registerRpc: handler for "${method}" must be a function`);
-		}
-		this.extension.rpcs.set(method, handler);
+		registerRpcFor(this.extension, method, handler);
 	}
 
 	registerWebRoute(route: PluginWebRouteRequest): () => void {
-		if (typeof route?.handler !== "function") {
-			throw new TypeError("registerWebRoute: handler must be a function");
-		}
-		if (route.kind !== "exact" && route.kind !== "prefix") {
-			throw new TypeError(`registerWebRoute: kind must be "exact" or "prefix", got ${String(route.kind)}`);
-		}
-		// The namespace is derived from THIS extension's identity, so a plugin
-		// physically cannot name a path outside its own subtree. `scopeRoute`
-		// rejects the traversal shapes; the namespace makes `/` mean "my root".
-		const namespace = namespaceOf(this.extension.path);
-		const scoped = scopeRoute(route, namespace);
-		this.extension.webRoutes.push(scoped);
-		return () => {
-			const index = this.extension.webRoutes.indexOf(scoped);
-			if (index >= 0) this.extension.webRoutes.splice(index, 1);
-		};
+		return registerWebRouteFor(this.extension, route);
 	}
 
 	registerSkill(skill: ExtensionSkillDeclaration): void {
@@ -1296,78 +1281,11 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerScrollbarSkin(skin: ExtensionScrollbarSkin): void {
-		if (!skin || typeof skin.id !== "string" || skin.id.length === 0) {
-			throw new TypeError("registerScrollbarSkin: id is required");
-		}
-		if (typeof skin.displayName !== "string" || skin.displayName.trim().length === 0) {
-			throw new TypeError(`registerScrollbarSkin: displayName required for "${skin.id}"`);
-		}
-		if (skin.base !== "gummy" && skin.base !== "pacman") {
-			throw new TypeError(`registerScrollbarSkin: base must be "gummy" or "pacman" ("${skin.id}")`);
-		}
-		const color = (key: "accent" | "track" | "eaten"): string => {
-			const value = skin.colors?.[key];
-			if (typeof value !== "string" || value.length === 0) {
-				throw new TypeError(`registerScrollbarSkin: colors.${key} required for "${skin.id}"`);
-			}
-			// Skin colours land in CSS custom properties: a value that can fetch
-			// is a network/execution surface, not a colour.
-			if (/url\s*\(|image[-\w]*\s*\(|expression\s*\(/i.test(value)) {
-				throw new TypeError(`registerScrollbarSkin: colors.${key} may not fetch ("${skin.id}")`);
-			}
-			return value;
-		};
-		if (typeof skin.size !== "number" || !Number.isFinite(skin.size)) {
-			throw new TypeError(`registerScrollbarSkin: numeric size required for "${skin.id}"`);
-		}
-		const pacGlyph = typeof skin.pacGlyph === "string" && skin.pacGlyph.startsWith("data:") ? skin.pacGlyph : null;
-		this.extension.scrollbarSkins.push({
-			id: skin.id,
-			displayName: skin.displayName,
-			base: skin.base,
-			colors: { accent: color("accent"), track: color("track"), eaten: color("eaten") },
-			size: Math.min(16, Math.max(6, Math.round(skin.size))),
-			...(pacGlyph ? { pacGlyph } : {}),
-		});
+		registerScrollbarSkinFor(this.extension, skin);
 	}
 
 	registerDestination(destination: ExtensionDestination): void {
-		if (!destination || typeof destination.id !== "string" || destination.id.length === 0) {
-			throw new TypeError("registerDestination: id is required");
-		}
-		if (typeof destination.label !== "string" || destination.label.length === 0) {
-			throw new TypeError(`registerDestination: label required for "${destination.id}"`);
-		}
-		if (typeof destination.icon !== "string" || destination.icon.length === 0) {
-			throw new TypeError(`registerDestination: icon required for "${destination.id}"`);
-		}
-		const morph = destination.morphIcon;
-		if (
-			morph !== undefined &&
-			(typeof morph.idle !== "string" ||
-				morph.idle.length === 0 ||
-				typeof morph.current !== "string" ||
-				morph.current.length === 0)
-		) {
-			throw new TypeError(`registerDestination: morphIcon needs both idle and current ("${destination.id}")`);
-		}
-		if (destination.order !== undefined && !Number.isFinite(destination.order)) {
-			throw new TypeError(`registerDestination: numeric order required ("${destination.id}")`);
-		}
-		// Re-registering an id replaces it: a plugin that re-applies on reload
-		// must not leave a duplicate button in the column.
-		const entry: ExtensionDestination = {
-			id: destination.id,
-			label: destination.label,
-			icon: destination.icon,
-			...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
-			...(destination.panelId ? { panelId: destination.panelId } : {}),
-			...(destination.keepsLane === true ? { keepsLane: true } : {}),
-			...(destination.order !== undefined ? { order: destination.order } : {}),
-		};
-		const existing = this.extension.destinations.findIndex(candidate => candidate.id === entry.id);
-		if (existing >= 0) this.extension.destinations.splice(existing, 1, entry);
-		else this.extension.destinations.push(entry);
+		registerDestinationFor(this.extension, destination);
 	}
 
 	getFlag(name: string): boolean | string | undefined {

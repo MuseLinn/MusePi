@@ -76,4 +76,7 @@ export const PLUGIN_SERVICE_NAMES = [
 	"workingDirectory",
 	"settings",
 	"slots",
+	"rpc",
+	"skins",
+	"destinations",
 ] as const;

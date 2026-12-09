@@ -11,8 +11,11 @@
  */
 
 import type { PluginCommandsService } from "./commands-service";
+import type { DestinationsService } from "./destinations-service";
 import type { MemoryService } from "./memory-service";
+import type { RpcService } from "./rpc-service";
 import type { SettingsService } from "./settings-service";
+import type { SkinsService } from "./skins-service";
 import type { SlotsService } from "./slots-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
@@ -29,5 +32,8 @@ declare module "@deepseek-ai/cordis" {
 		readonly subagents: SubagentsService;
 		readonly workingDirectory: WorkingDirectoryService;
 		readonly slots: SlotsService;
+		readonly rpc: RpcService;
+		readonly skins: SkinsService;
+		readonly destinations: DestinationsService;
 	}
 }
