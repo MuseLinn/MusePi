@@ -1,0 +1,8 @@
+{
+	"rule": "docs/check-translation-language: the English side of a paired document must stay under 5% CJK. Existing offenders are frozen here so the gate can land; translating one lowers its number, nothing may raise one.",
+	"files": {
+		"docs/board-dashboard-intro.md": 0.4238,
+		"docs/extensions-dev.md": 0.1322,
+		"docs/plugin-tracks.md": 0.2631
+	}
+}
