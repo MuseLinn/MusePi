@@ -78,3 +78,72 @@ export function mirrorTurnFinished(title: string, text: string): void {
 export function hasWindowForm(): boolean {
 	return withMethod("getChromeLayout") !== null;
 }
+
+/**
+ * Whether this shell draws its OWN connect screen and only borrows this one's
+ * logic (pair-code resolution, saved hosts, scanning).
+ *
+ * One capability answers three questions that would otherwise each spell out
+ * "and not HarmonyOS": may the page render its connect UI, may it publish the
+ * guide state, and may it publish the host list. A shell that answers
+ * `setConnectInfo` is a shell with a native connect page; any other shell is
+ * the one that renders.
+ */
+export function hasConnectGuide(): boolean {
+	return withMethod("setConnectInfo") !== null;
+}
+
+/** Everything a shell can ask the connect screen to do. */
+export interface ConnectIntentHandlers {
+	/** Pair code + optional host hint, from the native pair sheet. */
+	pair(code: string, host: string): void;
+	/** A pasted/typed remote link, from the native link sheet. */
+	connectLink(url: string, deviceName: string): void;
+	/** Connect to a row in the saved-computer list. */
+	connectHost(id: string): void;
+	/** Leave the guide for the session surface. */
+	skip(): void;
+	/** Come back to the guide from the session surface. */
+	returnToGuide(): void;
+	/** Open the native scanner. */
+	openScanner(): void;
+	/** A decoded scan result. */
+	scanResult(link: string): void;
+}
+
+/**
+ * Register the shell → page connect intents. Returns the teardown.
+ *
+ * A shell drives the connect screen from its own native forms, so the handlers
+ * are installed on `window` for it to call. Registering them here rather than
+ * at each call site keeps one list of names, one teardown, and one capability
+ * check — a shell without a connect guide installs nothing.
+ */
+export function onNativeConnectIntent(handlers: ConnectIntentHandlers): () => void {
+	if (!hasConnectGuide()) return () => {};
+	const w = window as unknown as Record<string, unknown>;
+	w.__musepiPair = (code: string, host: string): void => handlers.pair(code, host);
+	w.__musepiConnectLink = (url: string, deviceName: string): void => handlers.connectLink(url, deviceName);
+	w.__musepiConnectHost = (id: string): void => handlers.connectHost(id);
+	w.__musepiSkipConnect = (): void => handlers.skip();
+	w.__musepiReturnToConnect = (): void => handlers.returnToGuide();
+	w.__musepiOpenScanner = (): void => handlers.openScanner();
+	w.__musepiScanResult = (link: string): void => {
+		// A shell can hand back an empty scan; that is a cancelled scan, not a
+		// link to connect to.
+		if (typeof link === "string" && link !== "") handlers.scanResult(link);
+	};
+	return () => {
+		for (const name of [
+			"__musepiPair",
+			"__musepiConnectLink",
+			"__musepiConnectHost",
+			"__musepiSkipConnect",
+			"__musepiReturnToConnect",
+			"__musepiOpenScanner",
+			"__musepiScanResult",
+		]) {
+			delete w[name];
+		}
+	};
+}
