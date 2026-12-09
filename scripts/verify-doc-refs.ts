@@ -28,13 +28,28 @@ const SOURCE_GLOBS = [
 ] as const;
 
 /**
- * A root-relative documentation citation: a path under `docs/` or
- * `.agents/notes/` ending in `.md`. The extension is required so a directory
- * mention or a bare `docs/` in prose does not count, and a leading URL segment
- * (`https://host/docs/…`) does not count because a citation starts at a path
- * boundary rather than inside a URL.
+ * Prose that routes work and is always loaded.
+ *
+ * `AGENTS.md` is read at the start of every task and its rule-routing table is the only
+ * index of `.agents/rules/*`; renaming one of those files leaves the hot path pointing at
+ * nothing. The rules themselves cite further documents the same way. Ordinary `docs/*.md`
+ * is deliberately not scanned here: prose there cites planned and neighbouring documents
+ * often enough that scanning it would train people to ignore this gate.
  */
-const DOC_REFERENCE = /(?<![/\w:])(?:\bdocs|\.agents\/notes)\/[A-Za-z0-9._/-]+\.md/g;
+const ROUTING_MARKDOWN_GLOBS = ["AGENTS.md", ".agents/rules/**/*.md"] as const;
+
+/**
+ * A root-relative documentation citation: a path under `docs/`, `.agents/notes/`,
+ * `.agents/rules/` or `.agents/skills/` ending in `.md`. The extension is required so a
+ * directory mention or a bare `docs/` in prose does not count, and a leading URL segment
+ * (`https://host/docs/…`) does not count because a citation starts at a path boundary
+ * rather than inside a URL.
+ *
+ * `.agents/rules/` is included because `AGENTS.md`'s rule-routing table is the only place
+ * that names those files: rename one and the always-loaded hot path points at nothing,
+ * with no build or test stepping on it. `.agents/skills/` is included for the same reason.
+ */
+const DOC_REFERENCE = /(?<![/\w:])(?:\bdocs|\.agents\/(?:notes|rules|skills))\/[A-Za-z0-9._/-]+\.md/g;
 
 /**
  * A citation on a line carrying this marker is illustrative: it names the shape
@@ -114,7 +129,7 @@ export function isExampleCitation(source: string, line: number): boolean {
 /** Repo-authored sources whose citations are checked. */
 export async function sourceFiles(scanRoot: string = ROOT): Promise<string[]> {
 	const files = new Set<string>();
-	for (const pattern of SOURCE_GLOBS) {
+	for (const pattern of [...SOURCE_GLOBS, ...ROUTING_MARKDOWN_GLOBS]) {
 		for await (const rel of new Glob(pattern).scan(scanRoot)) {
 			const normalized = rel.split("\\").join("/");
 			if (isExcludedSource(normalized)) continue;

@@ -48,4 +48,20 @@ describe("documentation citation gate", () => {
 		expect(isExcludedSource("vendor/pkg/index.ts")).toBe(true);
 		expect(isExcludedSource("packages/a/src/index.ts")).toBe(false);
 	});
+
+	// `AGENTS.md`'s rule-routing table is the only index of `.agents/rules/*`, so a
+	// renamed rule file has to fail here: nothing else in the toolchain reads prose.
+	test("covers the always-loaded routing table, not only source comments", () => {
+		const routing = "| Commits | `.agents/rules/git.md` |";
+		expect(findReferenceViolations("AGENTS.md", routing, existing(".agents/rules/git.md"))).toHaveLength(0);
+		expect(findReferenceViolations("AGENTS.md", routing, existing())).toHaveLength(1);
+	});
+
+	test("covers rule files citing each other and skills", () => {
+		const rule = "See `.agents/rules/testing.md` and `.agents/skills/demo/SKILL.md`.";
+		expect(
+			findReferenceViolations("a.md", rule, existing(".agents/rules/testing.md", ".agents/skills/demo/SKILL.md")),
+		).toHaveLength(0);
+		expect(findReferenceViolations("a.md", rule, existing())).toHaveLength(2);
+	});
 });
