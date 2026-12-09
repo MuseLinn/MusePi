@@ -34,7 +34,6 @@ installLegacyPiSpecifierShim();
 import { createPluginAPI, createPluginRecord, PluginRuntime, runPluginInFiber } from "../plugin-runtime/plugin-api";
 
 export {
-	assertKnownComponentSlot,
 	createPluginAPI,
 	createPluginAPI as createConcreteExtensionAPI,
 	createPluginRecord,
@@ -50,6 +49,10 @@ export {
 	runPluginInFiber,
 	runPluginInFiber as runFactoryInFiber,
 } from "../plugin-runtime/plugin-api";
+
+// Seat validation lives with the seat lifecycle; re-exported here for the loaders that
+// already import it from this module.
+export { assertKnownComponentSlot } from "./seat-lifecycle";
 
 type LoadedExtensionModule = PluginEntryModule;
 

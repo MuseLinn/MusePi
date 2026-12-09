@@ -29,6 +29,27 @@
  * it leaves both sets for good.
  */
 
+import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
+
+/** Known component slots (the single authority is `@musepi/collab-proto/extension-slots`,
+ *  shared with the GUI). The daemon validates; the GUI mounts by the same rules. */
+const KNOWN_SLOTS = new Set<string>(EXTENSION_SLOT_NAMES);
+
+/**
+ * Validate a component slot against the known namespaces; an unknown slot throws.
+ *
+ * Throwing inside the factory path lets `bindExtension` record the failure in the load
+ * errors, where `extension_status` shows it — the alternative is a registration that is
+ * silently never mounted.
+ */
+export function assertKnownComponentSlot(slot: string): void {
+	if (KNOWN_SLOTS.has(slot)) return;
+	if (EXTENSION_SLOT_DECLARATION.prefixes.some(prefix => slot.startsWith(prefix))) return;
+	throw new Error(
+		`unknown component slot "${slot}": known slots are ${[...KNOWN_SLOTS].sort().join(", ")} and the namespaces ${EXTENSION_SLOT_DECLARATION.prefixes.join(", ")}`,
+	);
+}
+
 /** State a rider keeps across seat lifetimes. */
 interface Rider {
 	/** Start riding. Called once per seat lifetime. */

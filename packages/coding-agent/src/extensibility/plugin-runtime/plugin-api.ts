@@ -1,6 +1,5 @@
 import * as path from "node:path";
 import { Context } from "@deepseek-ai/cordis";
-import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
 import type { ThinkingLevel } from "@musepi/pi-agent-core";
@@ -18,7 +17,6 @@ import { logger } from "@musepi/pi-utils";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { coerceConfigValues } from "@musepi/pi-wire";
 import { isServiceTierFamily, isServiceTierForFamily } from "../../config/service-tier";
-import { rememberRegisteredWidget } from "../../daemon/registered-widgets";
 import { getExtensionNameFromPath } from "../../discovery/helpers";
 import type { ExecOptions } from "../../exec/exec";
 import { execCommand } from "../../exec/exec";
@@ -45,7 +43,7 @@ import {
 } from "../../web/search/registry";
 import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
 import { readExtensionPluginMeta } from "../extensions/plugin-manifest";
-import { declareSeats, injectSeat } from "../extensions/seat-lifecycle";
+import { injectSeat } from "../extensions/seat-lifecycle";
 import { currentSessionScope, PRESET_SCOPE_TAG } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
@@ -97,6 +95,12 @@ import { PluginCommandsService } from "../plugins/services/commands-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
 import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
+import {
+	registerComponentFor,
+	registerMarkdownBlockFor,
+	registerWidgetFor,
+	SlotsService,
+} from "../plugins/services/slots-service";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
@@ -341,6 +345,7 @@ const PLUGIN_SERVICES = [
 	SubagentsService,
 	WorkingDirectoryService,
 	SettingsService,
+	SlotsService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -578,7 +583,8 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 				return self.promptHost;
 			},
 		};
-		this.slots = {
+		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
+		this.slots = services?.slots ?? {
 			register: this.registerComponent.bind(this),
 			registerWidget: this.registerWidget.bind(this),
 			registerMarkdownBlock: this.registerMarkdownBlock.bind(this),
@@ -1058,8 +1064,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 * Read once and cached: it is on the credential path, which a login flow
 	 * calls several times.
 	 */
-	/** Declarations of the seats this extension's components render. */
-	readonly #seatDeclarations: Array<() => void> = [];
 	#credentialNamespacePromise: Promise<string> | null = null;
 	#credentialNamespace(): Promise<string> {
 		this.#credentialNamespacePromise ??= readPackageNameNear(this.extension.path).then(
@@ -1071,22 +1075,8 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerComponent(component: ExtensionComponent): void {
-		// 槽位声明校验(注册进未声明 slot 抛错进 load 报告):
-		// 未知槽名 → 抛错,扩展整体加载失败且 extension_status 可见 ——
-		// 而不是静默注册、GUI 永不挂载。前缀命名空间保持开放
-		// (panel.tab.<任意 id> 等永远合法),仅兜住拼写错误/未支持槽位。
-		assertKnownComponentSlot(component.slot);
-		// `provides` declares the seats this component renders, so they are live
-		// exactly while it is. Declared before the push: a conflict throws here and
-		// the component never enters the list, which keeps a failed registration
-		// from leaving seats alive for a component the host will not mount.
-		if (component.provides !== undefined && component.provides.length > 0) {
-			for (const seat of component.provides) assertKnownComponentSlot(seat);
-			const release = declareSeats(`${this.extension.path}#${component.slot}`, component.provides);
-			this.#seatDeclarations.push(release);
-			this.extension.seatDeclarations = [...(this.extension.seatDeclarations ?? []), release];
-		}
-		this.extension.components.push(component);
+		// The service owns the seam; this fallback runs for loaders that mount outside a fiber.
+		registerComponentFor(this.extension, component);
 	}
 
 	registerRpc(method: string, handler: ExtensionRpcHandler): void {
@@ -1189,52 +1179,14 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerWidget(widget: ExtensionWidget): void {
-		if (!widget || typeof widget.type !== "string" || widget.type.length === 0) {
-			throw new TypeError("registerWidget: widget.type is required");
-		}
-		if (typeof widget.label !== "string" || widget.label.trim().length === 0) {
-			throw new TypeError(`registerWidget: label required for "${widget.type}"`);
-		}
-		if (typeof widget.moduleUrl !== "string" || widget.moduleUrl.length === 0) {
-			throw new TypeError(`registerWidget: moduleUrl required for "${widget.type}"`);
-		}
-		if (typeof widget.defaults !== "function") {
-			throw new TypeError(`registerWidget: defaults() required for "${widget.type}"`);
-		}
-		if (!Array.isArray(widget.fields)) {
-			throw new TypeError(`registerWidget: fields must be an array for "${widget.type}"`);
-		}
-		this.extension.widgets.push({
-			type: widget.type,
-			label: widget.label,
-			...(widget.description ? { description: widget.description } : {}),
-			fields: widget.fields,
-			defaults: widget.defaults,
-			...(widget.tone ? { tone: widget.tone } : {}),
-			moduleUrl: widget.moduleUrl,
-		});
-		rememberRegisteredWidget(widget);
+		registerWidgetFor(this.extension, widget);
 	}
 
 	/** Contribute a markdown block renderer. Same validation shape as
 	 *  `registerWidget`: the module is compiled by the daemon and imported by
 	 *  the GUI, so the parts the host cannot infer are required up front. */
 	registerMarkdownBlock(block: ExtensionMarkdownBlock): void {
-		if (!block || typeof block.kind !== "string" || block.kind.length === 0) {
-			throw new TypeError("registerMarkdownBlock: block.kind is required");
-		}
-		if (typeof block.label !== "string" || block.label.trim().length === 0) {
-			throw new TypeError(`registerMarkdownBlock: label required for "${block.kind}"`);
-		}
-		if (typeof block.moduleUrl !== "string" || block.moduleUrl.length === 0) {
-			throw new TypeError(`registerMarkdownBlock: moduleUrl required for "${block.kind}"`);
-		}
-		this.extension.markdownBlocks.push({
-			kind: block.kind,
-			label: block.label,
-			...(block.description ? { description: block.description } : {}),
-			moduleUrl: block.moduleUrl,
-		});
+		registerMarkdownBlockFor(this.extension, block);
 	}
 
 	registerPrompt(section: ExtensionPromptSection): void {
@@ -1688,15 +1640,3 @@ export async function loadPluginFromFactory(
 
 /** 已知组件槽位(单一权威 @musepi/collab-proto/extension-slots,与 GUI 侧共用)。
  *  daemon 是校验权威,GUI 按同样规则挂载。 */
-const KNOWN_SLOTS = new Set<string>(EXTENSION_SLOT_NAMES);
-
-/** 校验组件槽位是否在已知命名空间内;未知槽名抛错(fail-loud)。
- *  抛错在 factory 执行路径 → bindExtension 捕获 → 进 load errors,
- *  extension_status 可见,与未声明 slot 静默丢失形成对比。 */
-export function assertKnownComponentSlot(slot: string): void {
-	if (KNOWN_SLOTS.has(slot)) return;
-	if (EXTENSION_SLOT_DECLARATION.prefixes.some(prefix => slot.startsWith(prefix))) return;
-	throw new Error(
-		`unknown component slot "${slot}": known slots are ${[...KNOWN_SLOTS].sort().join(", ")} and the namespaces ${EXTENSION_SLOT_DECLARATION.prefixes.join(", ")}`,
-	);
-}

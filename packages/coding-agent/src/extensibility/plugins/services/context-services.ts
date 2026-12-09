@@ -13,6 +13,7 @@
 import type { PluginCommandsService } from "./commands-service";
 import type { MemoryService } from "./memory-service";
 import type { SettingsService } from "./settings-service";
+import type { SlotsService } from "./slots-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
 import type { PluginToolsService } from "./tools-service";
@@ -27,5 +28,6 @@ declare module "@deepseek-ai/cordis" {
 		readonly memory: MemoryService;
 		readonly subagents: SubagentsService;
 		readonly workingDirectory: WorkingDirectoryService;
+		readonly slots: SlotsService;
 	}
 }

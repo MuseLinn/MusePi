@@ -75,4 +75,5 @@ export const PLUGIN_SERVICE_NAMES = [
 	"subagents",
 	"workingDirectory",
 	"settings",
+	"slots",
 ] as const;
