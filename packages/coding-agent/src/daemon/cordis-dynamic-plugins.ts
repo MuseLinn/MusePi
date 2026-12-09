@@ -379,39 +379,8 @@ const HOST_COMMAND_CTX = new Proxy(
 	},
 ) as unknown as ExtensionCommandContext;
 
-/** 效果账本覆盖的平铺动词：Track B 的 façade 仍会走到它们；cordis 入口只用
- *  命名空间，由 {@link NAMESPACE_VERBS} 映射到同一批动词。 */
-const LEDGERED_VERBS = new Set([
-	"on",
-	"registerCommand",
-	"registerTool",
-	"registerFileWriteFallback",
-	"registerFileDeleteFallback",
-	"registerSetting",
-	"registerComponent",
-	"registerRpc",
-	"registerSkill",
-	"registerToolView",
-	"registerPrompt",
-	"registerMode",
-	"registerShortcut",
-	"registerFlag",
-	"registerMessageRenderer",
-	"registerAssistantThinkingRenderer",
-	"registerComposerShape",
-	"registerNotificationChannel",
-	"registerService",
-	"registerThemeToken",
-	"registerStatusBarSegment",
-	"registerScrollbarSkin",
-	"registerDestination",
-	"registerProvider",
-	"registerMediaProvider",
-	"registerDesignSystem",
-]);
-
-/** 命名空间面 → 其登记动词。插件写 `ctx.commands.register(…)`，标签与撤销表都以
- *  该动词为准；插件拿到的真 Context 上没有平铺动词，所以账本只拦命名空间。 */
+/** 命名空间面 → 其登记动词。账本只拦服务调用：插件管道只发 Context，平铺动词
+ *  不存在（foreign 扩展走兼容装载器，不经过这里）。 */
 const NAMESPACE_VERBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	commands: { register: "registerCommand", registerShortcut: "registerShortcut" },
 	tools: { register: "registerTool", registerView: "registerToolView" },
@@ -1289,10 +1258,6 @@ export class CordisDynamicPluginRuntime {
 	 *  过跨扩展碰撞守卫（先加载者归属不被抢）。 */
 	#ledgerApi(name: string, api: ExtensionAPI, extension: Extension, ctx: Context): ExtensionAPI {
 		// 注意：Proxy trap 内 this 指向 handler 对象，须箭头闭包包住运行时实例。
-		// The ledger wraps two shapes: a Track B façade (flat verbs, including `on`)
-		// and a Track A Context (service namespaces only). `Context.is` is the
-		// discriminator — reading a marker property off a Context would throw.
-		const legacyApi = !Context.is(api as unknown as Context);
 		const registrations = this.#registrations;
 		// 一笔登记：跨扩展碰撞守卫 + fiber effect（带标签），撤销表反向回收。
 		const ledgered = (verb: string, fn: (...inner: unknown[]) => unknown, thisArg: unknown, args: unknown[]) => {
@@ -1324,11 +1289,7 @@ export class CordisDynamicPluginRuntime {
 				// capability a plugin contributes, and `cordis_inspect` names it.
 				// The listener itself is fiber-owned (Cordis disposes it); the
 				// effect exists only so the ledger can report `on:<event>`.
-				if (legacyApi && typeof prop === "string" && typeof value === "function" && LEDGERED_VERBS.has(prop)) {
-					return (...args: unknown[]) =>
-						ledgered(prop, value as (...inner: unknown[]) => unknown, target, args);
-				}
-				if (!legacyApi && prop === "on" && typeof value === "function") {
+				if (prop === "on" && typeof value === "function") {
 					return (event: string, listener: (...inner: unknown[]) => unknown, ...rest: unknown[]) => {
 						const off = (value as (...inner: unknown[]) => unknown).call(target, event, listener, ...rest);
 						ctx.effect(
