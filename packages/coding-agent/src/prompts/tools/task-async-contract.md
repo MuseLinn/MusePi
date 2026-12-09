@@ -2,7 +2,7 @@ No polling needed.
 
 Settled-job inspection: `job_list` | `job_output` delivers its snapshot → no duplicate `async-result`.
 
-Job IDs: process memory ~5min after settlement; afterward use agent ID: `hub send`, `agent://<id>`, `history://<id>`.
+Job IDs: process memory ~5min after settlement; afterward use agent ID: `send_message`, `agent://<id>`, `history://<id>`.
 
 `completed`: subagent yielded successfully; claimed artifacts unverified.
 

@@ -185,7 +185,7 @@ function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 /**
  * Which tool an `xd://hub` payload belongs to.
  *
- * The device name stayed `hub` while the tool split in three, so the payload decides:
+ * The `xd://hub` device name survives the tool split, so the payload decides:
  * `inbox`/`peek` → `check_inbox`, `list` → `list_agents`, `to` → `send_message`, and
  * anything else is a `process` op. All four are peer-or-process, never file work.
  */
@@ -227,7 +227,7 @@ export function mapToolKind(toolName: string, args?: unknown): ToolKind {
 		case "todo":
 			return "think";
 		// Job control reads job state (`job_list`, `job_output`) or stops a
-		// process (`job_kill`) — same split the `hub` op switch used to carry.
+		// process (`job_kill`) — the same split the old op switch used to carry.
 		case "job_list":
 		case "job_output":
 			return "read";

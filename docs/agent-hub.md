@@ -10,7 +10,7 @@ The Hub also discovers parked subagents from the current session's persisted art
 
 The registry is process-global, so identity is scoped per conversation. The first live top-level session holds the bare `Main` id; every further concurrent session registers as `Main-2`, `Main-3`, and so on. No session can take over another's id, and a session's teardown only releases the id it owns.
 
-A subagent addresses `Main` relatively: the bus resolves it through that agent's own lineage, so it always lands on the main agent of its own conversation. Peer rosters (`hub list`, broadcasts, the `# IRC Peers` block) are likewise conversation-scoped — another session's main is not a peer.
+A subagent addresses `Main` relatively: the bus resolves it through that agent's own lineage, so it always lands on the main agent of its own conversation. Peer rosters (`list_agents`, `send_message` broadcasts, the `# IRC Peers` block) are likewise conversation-scoped — another session's main is not a peer.
 
 A settled subagent stays `parked` with its transcript retained: messaging it revives it, and a released agent's transcript remains readable at `history://<id>`.
 
@@ -98,8 +98,8 @@ Agent Hub is the human-facing live session view. Adjacent commands and internal 
 - `/jobs` prints a snapshot of running and recently settled asynchronous tool jobs. It does not replace the per-agent transcript or control view.
 - `history://<id>` gives the coding agent a concise transcript for a live or parked subagent.
 - `agent://<id>` resolves a subagent's saved final output artifact; it is not the live transcript.
-- `hub` `list` exposes the peer roster to the coding agent, and `hub` `send` steers or follows up with a normal subagent programmatically. Messaging a parked subagent revives it.
+- `list_agents` exposes the peer roster to the coding agent, and `send_message` steers or follows up with a normal subagent programmatically. Messaging a parked subagent revives it.
 
-Advisor rows are intentionally excluded from the agent-facing `hub`, `history://`, and `agent://` peer workflows.
+Advisor rows are intentionally excluded from the agent-facing peer tools, `history://`, and `agent://` workflows.
 
 See also [Task Agent Discovery and Selection](./task-agent-discovery.html), [Collaboration](./collab.html), and [Advisor, WATCHDOG.md, and WATCHDOG.yml](./advisor-watchdog.html).

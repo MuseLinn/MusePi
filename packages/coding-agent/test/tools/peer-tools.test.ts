@@ -11,6 +11,7 @@
  * a real tool.
  */
 import { describe, expect, test } from "bun:test";
+import { toolWireSchema } from "@musepi/pi-ai/utils/schema/wire";
 import { CheckInboxTool, ListAgentsTool } from "@musepi/pi-coding-agent/tools/hub/peer-tools";
 import { SendMessageTool } from "@musepi/pi-coding-agent/tools/hub/send-message";
 
@@ -23,15 +24,34 @@ describe("the peer tools each do exactly one thing", () => {
 	});
 
 	test("send_message requires a recipient and a body", () => {
-		// Both are mandatory in the schema: a send with no target or no text is not a
-		// send, and requiring them is what keeps the tool from doubling as a reader.
-		const tool = new SendMessageTool({} as never);
-		const parsed = tool.parameters.safeParse?.({ message: "hi" });
+		// Both are mandatory: a send with no target or no text is not a send, and
+		// requiring them is what keeps the tool from doubling as a reader. Asserted on
+		// the wire schema, which is what the model actually sees and what rejects a
+		// call before `execute` runs.
+		const wire = toolWireSchema(new SendMessageTool({} as never) as never) as {
+			required?: string[];
+			properties?: Record<string, unknown>;
+		};
 
-		// Whether or not the fluent type exposes safeParse, the declaration must name
-		// both fields as required — asserted through the shape it publishes.
-		expect(tool.parameters).toBeDefined();
-		expect(parsed === undefined || parsed.success === false).toBe(true);
+		expect(wire.required).toContain("to");
+		expect(wire.required).toContain("message");
+		// And no mode flags survive the split: a `list`/`inbox` field here would mean
+		// the tool again does more than its name says.
+		expect(wire.properties).not.toHaveProperty("list");
+		expect(wire.properties).not.toHaveProperty("inbox");
+		expect(wire.properties).not.toHaveProperty("peek");
+	});
+
+	test("check_inbox takes only peek, and list_agents takes nothing", () => {
+		const inbox = toolWireSchema(new CheckInboxTool({} as never) as never) as {
+			required?: string[];
+			properties?: Record<string, unknown>;
+		};
+		expect(Object.keys(inbox.properties ?? {})).toEqual(["peek"]);
+		expect(inbox.required ?? []).toEqual([]);
+
+		const list = toolWireSchema(new ListAgentsTool({} as never) as never) as { properties?: Record<string, unknown> };
+		expect(Object.keys(list.properties ?? {})).toEqual([]);
 	});
 
 	test("all three are read-tier: coordination reads state, it never writes files", () => {

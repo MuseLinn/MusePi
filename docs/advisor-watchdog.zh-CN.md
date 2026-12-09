@@ -92,7 +92,7 @@ Advisor 是一个完整的 agent，拥有自己的 `Agent` 实例，以及一个
 - `grep`
 - `glob`
 
-`WATCHDOG.yml` 的 roster 条目可以通过 `tools: [...]` 对其进行扩展，选择会话实际构建的内置工具池中的任意子集（返回 `null` 的 factory 不在其中，例如没有匹配服务器的 `lsp`）。可授予的工具包括可变工具：`edit`、`write`、`bash`、`eval`、`browser`、`debug`、`ast_edit`、`task`、`hub` 以及 memory 工具。不在 [`BUILTIN_TOOL_NAMES`](../packages/coding-agent/src/tools/builtin-names.ts) 中的工具名会被丢弃并给出警告。
+`WATCHDOG.yml` 的 roster 条目可以通过 `tools: [...]` 对其进行扩展，选择会话实际构建的内置工具池中的任意子集（返回 `null` 的 factory 不在其中，例如没有匹配服务器的 `lsp`）。可授予的工具包括可变工具：`edit`、`write`、`bash`、`eval`、`browser`、`debug`、`ast_edit`、`task`、`send_message` 以及 memory 工具。不在 [`BUILTIN_TOOL_NAMES`](../packages/coding-agent/src/tools/builtin-names.ts) 中的工具名会被丢弃并给出警告。
 
 Advisor 的授予不会路由到主代理的 approval wrapper。advisor pool 是使用内置工具工厂、基于其自己的 `-advisor` `ToolSession` 构建，然后按 `WATCHDOG.yml` 过滤；它不是用 `ExtensionToolWrapper` 包装的主 `toolRegistry`。因此，授予 write 或 exec 级工具会让 advisor 直接调用这些工具，受工具自身 runtime guard 约束，但不受 `tools.approvalMode` / `tools.approval.<tool>` 提示约束。请保持可变授予范围狭窄且可信。
 
@@ -261,7 +261,7 @@ advisors:
 - `instructions`（顶层）：共享 prompt，与 `WATCHDOG.md` 一起前置到每个 advisor 的 system prompt。跨所有发现的 `WATCHDOG.yml` 文件拼接。
 - `advisors[].name`：人工标签；slugify 后用于 session id 和 `<session>/__advisor.jsonl` 文件名。跨文件的重复 slug 通过与 `WATCHDOG.md` 发现相同的特异性规则解析（project leaf > project ancestor > user）。
 - `advisors[].model`：可选模型选择器，可带 `:level` thinking 后缀（例如 `x-ai/grok-code-fast:high`）。省略时使用 `modelRoles.advisor`。
-- `advisors[].tools`：可选内置工具名列表。省略或为空时使用默认 `read`/`grep`/`glob` 子集。接受 [`BUILTIN_TOOL_NAMES`](../packages/coding-agent/src/tools/builtin-names.ts) 中的任意名称，包括可变工具（`edit`、`write`、`bash`、`eval`、`browser`、`debug`、`ast_edit`、`task`、`hub` 和 memory tools）。旧别名（`search`→`grep`、`find`→`glob`）会被规范化。未知名称会被丢弃并给出警告。授予可变工具的安全影响见 [Tools and isolation](#工具与隔离)。
+- `advisors[].tools`：可选内置工具名列表。省略或为空时使用默认 `read`/`grep`/`glob` 子集。接受 [`BUILTIN_TOOL_NAMES`](../packages/coding-agent/src/tools/builtin-names.ts) 中的任意名称，包括可变工具（`edit`、`write`、`bash`、`eval`、`browser`、`debug`、`ast_edit`、`task`、`send_message` 和 memory tools）。旧别名（`search`→`grep`、`find`→`glob`）会被规范化。未知名称会被丢弃并给出警告。授予可变工具的安全影响见 [Tools and isolation](#工具与隔离)。
 - `advisors[].instructions`：该 advisor 的 specialization，在共享 baseline 之后追加。两个指令字段都像 `WATCHDOG.md` 一样展开 `@path` 导入。
 
 ### 发现位置
@@ -304,4 +304,4 @@ Advisor 是被动审查者，拥有自己的模型用量，因此——和 task 
 
 ...
 
-Advisor 从来不是 peer。`advisor` 类型的 registry ref 被排除在所有面向 agent 的界面之外——`hub` peer roster 和广播目标、subagent peer prompt，以及 `history://` 的 index/lookup/completions——并且不能被发消息（`hub` send 和 collab chat 都会拒绝），也不能从 Agent Hub 或 collab 被 [revived or killed](./agent-hub.html#persisted-agents-and-advisors)。无论它被授予了什么工具，它都不可作为 peer 被寻址。
+Advisor 从来不是 peer。`advisor` 类型的 registry ref 被排除在所有面向 agent 的界面之外——`list_agents` 名单和 `send_message` 广播目标、subagent peer prompt，以及 `history://` 的 index/lookup/completions——并且不能被发消息（`send_message` 和 collab chat 都会拒绝），也不能从 Agent Hub 或 collab 被 [revived or killed](./agent-hub.html#persisted-agents-and-advisors)。无论它被授予了什么工具，它都不可作为 peer 被寻址。

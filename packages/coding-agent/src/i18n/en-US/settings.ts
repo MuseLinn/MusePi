@@ -746,7 +746,7 @@ export const settings: TranslationMap = {
 	"settings.howDrainFollowUp": "How to drain follow-up messages after a turn completes",
 	"settings.howIsolatedTaskChanges": "How isolated task changes are integrated (patch apply or branch merge)",
 	"settings.howLongHub.desc":
-		"How long a `hub` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.",
+		"How long a `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.",
 	"settings.howLongIdle.desc":
 		"How long an idle subagent stays live in memory before being parked to disk (ms). Parked agents are revived automatically when messaged or resumed. 0 keeps idle agents live until exit.",
 	"settings.howManyLevelsDeep": "How many levels deep subagents can spawn their own subagents",

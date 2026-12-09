@@ -10,7 +10,7 @@ Hub 还会在会话恢复时，从当前会话的持久化产物中发现已停�
 
 注册表是进程级的，所以身份按会话划分。第一个存活的顶层会话持有裸 `Main` id；之后每个并发的顶层会话依次注册为 `Main-2`、`Main-3`。没有会话能顶替别的会话的 id，一个会话退出时也只注销自己持有的 id。
 
-子代理对 `Main` 的寻址是相对的:总线沿该 agent 自己的父链解析，因此永远落到本会话的主代理上。对等名单(`hub list`、广播、`# IRC Peers` 区块)同样按会话划分 —— 另一个会话的主代理不是对等方。
+子代理对 `Main` 的寻址是相对的:总线沿该 agent 自己的父链解析，因此永远落到本会话的主代理上。对等名单(`list_agents`、`send_message` 广播、`# IRC Peers` 区块)同样按会话划分 —— 另一个会话的主代理不是对等方。
 
 结算后的子代理保持 `parked` 并保留转录:给它发消息会复活它;被释放的 agent,其转录仍可在 `history://<id>` 读取。
 
@@ -98,8 +98,8 @@ Agent Hub 是面向用户实时会话视图。相邻命令和内部 URL 服务�
 - `/jobs` 打印运行中以及最近结束的异步 tool jobs 快照；它不替代逐代理 transcript 或控制视图。
 - `history://<id>` 为 coding agent 提供 live 或 parked 子代理的精简 transcript。
 - `agent://<id>` 解析子代理保存的最终输出产物；它不是实时 transcript。
-- `hub` `list` 向 coding agent 暴露 peer 名单，`hub` `send` 可以以编程方式 steer 或跟进普通子代理。给 parked 子代理发消息会复活它。
+- `list_agents` 向 coding agent 暴露 peer 名单，`send_message` 可以以编程方式 steer 或跟进普通子代理。给 parked 子代理发消息会复活它。
 
-Advisor 行被有意排除在面向 agent 的 `hub`、`history://` 和 `agent://` peer 工作流之外。
+Advisor 行被有意排除在面向 agent 的 peer 工具、`history://` 和 `agent://` 工作流之外。
 
 另见 [Task Agent Discovery and Selection](./task-agent-discovery.html)、[Collaboration](./collab.html) 和 [Advisor, WATCHDOG.md, and WATCHDOG.yml](./advisor-watchdog.html)。

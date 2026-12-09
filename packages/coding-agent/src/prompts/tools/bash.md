@@ -17,7 +17,7 @@ A checked-in entry point (`python pipeline.py`, `pytest`, `make <target>`) is AL
 {{#if hasGrep}}- NEVER use shell `grep`/`rg`; use built-in `grep`.{{/if}}
 {{#if hasRead}}{{#if hasGlob}}- List directories with `read` and find paths with `glob`; NEVER use `ls`/`find`.{{/if}}{{/if}}
 - Avoid `head`/`tail`/redirection: minimized or truncated output links raw text to `artifact://<id>`.
-{{#if hasLaunch}}- Services, watchers, debuggers, and REPLs MUST use `hub` (`op:"start"`).{{/if}}
+{{#if hasLaunch}}- Services, watchers, debuggers, and REPLs MUST use `process` (`op:"start"`).{{/if}}
 </critical>
 
 {{#if autoBackgroundEnabled}}Long foreground calls may auto-background by the configured threshold and deliver later.

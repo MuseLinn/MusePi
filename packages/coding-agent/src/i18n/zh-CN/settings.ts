@@ -1518,7 +1518,7 @@ export const settings = {
 		"使用带内工具调用时，当模型在轮次中途开始产生工具结果幻觉时立即停止。禁用后，让模型完成生成并丢弃伪造的后续内容。",
 	"settings.maximumTimeoutSecondsAgent": "Agent 可为任意工具设置的最大超时时间（秒）（0 = 无限制）",
 	"settings.howLongHub.desc":
-		"`hub` wait 在返回当前状态前监视后台作业的时间长度。固定值每次等待确切时长。`smart` 自适应：从 5 秒开始，每次连续等待递增（最长 5 分钟），停止轮询约一分钟后重置为 5 秒。",
+		"`job_output` 在返回当前状态前监视后台作业的时间长度。固定值每次等待确切时长。`smart` 自适应：从 5 秒开始，每次连续等待递增（最长 5 分钟），停止轮询约一分钟后重置为 5 秒。",
 	"settings.defaultAdaptive5s.info": "默认 —— 自适应 5 秒→5 分钟，停止轮询时重置",
 	"settings.defaultTimeoutHub.info": "hub 消息等待（以及 send await:true）的默认超时时间（毫秒）；0 表示禁用超时",
 	"settings.mountRarelyUsed.desc":
@@ -2847,8 +2847,8 @@ export const settings = {
 	"Holds a long task's tail in view.": "让长任务的画面停在尾部",
 	"How isolated task changes are integrated (patch apply or branch merge)":
 		"隔离任务的改动如何合入（应用补丁或合并分支）",
-	"How long a `hub` wait watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
-		"`hub` 等待监视后台任务的时长，超时后返回当前状态。固定值每次都等这么久。`smart` 会自适应：从 5 秒起，每次连续等待都延长（最多 5 分钟），约一分钟后没有再次等待则重置为 5 秒。",
+	"How long a `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
+		"`job_output` 等待监视后台任务的时长，超时后返回当前状态。固定值每次都等这么久。`smart` 会自适应：从 5 秒起，每次连续等待都延长（最多 5 分钟），约一分钟后没有再次等待则重置为 5 秒。",
 	"How long an idle subagent stays live in memory before being parked to disk (ms). Parked agents are revived automatically when messaged or resumed. 0 keeps idle agents live until exit.":
 		"空闲子代理在内存中保留多久后落盘停放（毫秒）。被停放的智能体在收到消息或恢复时自动唤醒。0 表示空闲智能体一直保留到进程退出。",
 	"How many levels deep subagents can spawn their own subagents": "子代理可生成其子代理的最大深度层级",

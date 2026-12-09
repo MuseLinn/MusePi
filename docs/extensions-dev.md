@@ -68,7 +68,7 @@ Discovered JavaScript and TypeScript hooks use the production extension chain: `
 - LLM 工具:`ctx.tools.register({ name, description, parameters, execute })`(进入工具注册表,权限链照常生效)。有副作用的工具在执行前会 flush 唯一一条 start intent 与宿主 journal；可证明只读的工具可声明 `requiresDurableIntent: false`，也可提供 `(args) => boolean` 按调用豁免；未声明的插件/MCP 工具默认需要屏障。LSP 仅对只读 action 跳过，raw/未知 action 与写操作保留屏障。
 - 会话日志写入:`ctx.ensureSessionOnDisk()`、`ctx.appendCustomEntry(type, data)`、`ctx.flushSession()` 让工具持久化自定义条目;写入前检查 `signal`,并处理 `sessionManager` 只读快照无法写入的情况。
 - 会话维护接入:`ctx.settings.get(key)` 读取当前会话设置;`ctx.isIdle()` 与可选的 `ctx.isSettled()` 构成空闲门禁,`ctx.hasDraftInput()`(仅终端宿主提供)报告编辑器是否有未提交草稿;`ctx.runIdleCompaction()` 触发压缩,`ctx.runEphemeralTurn()` 生成 recap,`ctx.getGoalModeState()` / `ctx.getTodoPhases()` 提供锚点,`ctx.recordRecap()` 落库、`ctx.showRecap()` 交给宿主展示。`musepi-idle-maintenance` 插件只用这些缝调度,计时器归插件,不归各宿主控制器。
-- 子智能体:`ctx.subagents.register({ name, description, systemPrompt, external })`;本地 Agent 必须提供非空 `systemPrompt`,外部 Agent 改为提供一次性 `external(context)` 执行器,并复用现有 task 进度、取消、超时、结果卡片和完整 Markdown 产物。子智能体类型本身已是 Cordis 插件能力;本地子智能体的多轮接续属于运行时生命周期(`hub send` / `agents.chat` / 冷恢复),不需要第二个 Agent 定义。共享任务板等团队协作应是独立 Cordis 插件:团队服务、模型工具与 UI 分属各自的包,不要把任务所有权塞进子智能体注册。
+- 子智能体:`ctx.subagents.register({ name, description, systemPrompt, external })`;本地 Agent 必须提供非空 `systemPrompt`,外部 Agent 改为提供一次性 `external(context)` 执行器,并复用现有 task 进度、取消、超时、结果卡片和完整 Markdown 产物。子智能体类型本身已是 Cordis 插件能力;本地子智能体的多轮接续属于运行时生命周期(`send_message` / `agents.chat` / 冷恢复),不需要第二个 Agent 定义。共享任务板等团队协作应是独立 Cordis 插件:团队服务、模型工具与 UI 分属各自的包,不要把任务所有权塞进子智能体注册。
 - 斜杠命令:`ctx.commands.register(...)`(TUI `/cmd` + GUI 命令面板)
 - 快捷键/flags、自定义消息渲染、会话/消息注入(`sendMessage` / `sendUserMessage` / `appendEntry`)
 - **工具执行拦截**:每个工具执行都被扩展拦截层包裹(`tool_call` / `tool_result` 事件可介入)

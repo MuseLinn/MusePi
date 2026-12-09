@@ -14,7 +14,7 @@ Repair wave {{wave}}, worker {{worker}}.
 
 {{write_scope}}
 
-Read related code freely. Project-level diagnostics MAY require the smallest necessary edit outside named files; use `hub` before touching a peer-owned file.
+Read related code freely. Project-level diagnostics MAY require the smallest necessary edit outside named files; use `send_message` before touching a peer-owned file.
 
 ## Diagnostics
 

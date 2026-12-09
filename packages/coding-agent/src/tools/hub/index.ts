@@ -33,7 +33,7 @@ import type { Component } from "@musepi/pi-tui";
 import { prompt } from "@musepi/pi-utils";
 import type { RenderResultOptions } from "../../extensibility/custom-tools/types";
 import { IrcBus } from "../../irc/bus";
-import hubDescription from "../../prompts/tools/hub.md" with { type: "text" };
+import processDescription from "../../prompts/tools/process.md" with { type: "text" };
 import type { AgentRegistry } from "../../registry/agent-registry";
 import type { Theme } from "../../render/theme/theme";
 import type { ToolSession } from "..";
@@ -70,6 +70,7 @@ export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
 export { createIrcMessageCard, isIrcEnabled } from "./messaging";
 export { SendMessageTool } from "./send-message";
+export { CheckInboxTool, ListAgentsTool } from "./peer-tools";
 export * from "./types";
 
 const hubSchema = type({
@@ -192,7 +193,7 @@ export class ProcessTool implements AgentTool<typeof hubSchema, HubDetails> {
 	];
 
 	constructor(private readonly session: ToolSession) {
-		this.description = prompt.render(hubDescription);
+		this.description = prompt.render(processDescription);
 	}
 
 	/** Messaging deps when this session can address peers; null otherwise. */
@@ -381,7 +382,7 @@ export const processToolRenderer = {
 };
 
 /**
- * `send_message` renderer — send / inbox / list, all messaging frames.
+ * `send_message` renderer — a send, in the messaging frame.
  *
  * Kept separate from `process` because the two tools no longer share an op switch:
  * a messaging result must never be able to reach a launch frame.
@@ -393,7 +394,7 @@ export const sendMessageToolRenderer = {
 	animatedPendingPreview: (): boolean => false,
 
 	renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
-		return messagingRenderCall(args, options, uiTheme);
+		return messagingRenderCall({ ...args, op: "send" }, options, uiTheme);
 	},
 
 	renderResult(
@@ -402,9 +403,39 @@ export const sendMessageToolRenderer = {
 		uiTheme: Theme,
 		args?: HubRenderArgs,
 	): Component {
-		return messagingRenderResult(result, options, uiTheme, args);
+		return messagingRenderResult(result, options, uiTheme, { ...args, op: "send" });
 	},
 };
+
+/**
+ * Renderer for the two peer tools whose frame the messaging renderer picks by op.
+ *
+ * A TUI renderer only receives the call args, never the tool name, so `list_agents` and
+ * `check_inbox` cannot share one object: each closes over the op its frame expects.
+ */
+function peerToolRendererFor(op: "list" | "inbox") {
+	return {
+		inline: true,
+		mergeCallAndResult: true,
+		animatedPendingPreview: (): boolean => false,
+
+		renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+			return messagingRenderCall({ ...args, op }, options, uiTheme);
+		},
+
+		renderResult(
+			result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
+			options: RenderResultOptions,
+			uiTheme: Theme,
+			args?: HubRenderArgs,
+		): Component {
+			return messagingRenderResult(result, options, uiTheme, { ...args, op });
+		},
+	};
+}
+
+export const listAgentsToolRenderer = peerToolRendererFor("list");
+export const checkInboxToolRenderer = peerToolRendererFor("inbox");
 
 
 /**

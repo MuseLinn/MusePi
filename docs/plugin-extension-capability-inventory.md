@@ -674,7 +674,7 @@ plugins.list / plugins.packages / plugins.setEnabled
 
 `packages/coding-agent/src/tools/builtin-names.ts:1-33`：
 
-`read`、`bash`、`edit`、`ast_grep`、`ast_edit`、`ask`、`debug`、`eval`、`github`、`glob`、`grep`、`lsp`、`inspect_image`、`browser`、`computer`、`checkpoint`、`rewind`、`security_scan`、`task`、`hub`、`todo`、`web_search`、`write`、`board`、`widget`、`memory_edit`、`retain`、`recall`、`reflect`、`learn`、`manage_skill`
+`read`、`bash`、`edit`、`ast_grep`、`ast_edit`、`ask`、`debug`、`eval`、`github`、`glob`、`grep`、`lsp`、`inspect_image`、`browser`、`computer`、`checkpoint`、`rewind`、`security_scan`、`task`、`process`、`send_message`、`list_agents`、`check_inbox`、`job_list`、`job_kill`、`job_output`、`todo`、`web_search`、`write`、`board`、`widget`、`memory_edit`、`retain`、`recall`、`reflect`、`learn`、`manage_skill`
 
 - 工厂表 `BUILTIN_TOOLS`：`packages/coding-agent/src/tools/index.ts:424`（`Record<BuiltinToolName, ToolFactory>`）
 - 隐藏工具 3 个：`builtin-names.ts:37` — `yield`、`goal`、`think`
@@ -790,7 +790,7 @@ plugins.list / plugins.packages / plugins.setEnabled
 | 能力 | 位置 |
 |---|---|
 | 内置 TUI 命令（bundled custom commands） | `extensibility/custom-commands/bundled/ci-green/index.ts`、`.../review/index.ts`（后者 601 行） |
-| 内置 hub 工具通道 | `tools/index.ts` 的 `hub`、`board`、`widget` 工具 |
+| 内置协作工具通道 | `tools/index.ts` 的 `process`、`send_message`、`list_agents`、`check_inbox`、`board`、`widget` 工具 |
 | 主题包（modes 主题包，raw.themes = `getBuiltinThemes()`） | `builtin-registry.ts:266` |
 | tool-render 卡片工具包 | `builtin-registry.ts:275`（权威清单在 client-core `tool-render/card-tools.ts`，此处是快照快照） |
 | legacy pi shim（上游 pi 包兼容层） | `extensibility/legacy-pi-coding-agent-shim.ts`（1384 行）、`legacy-pi-ai-shim.ts`、`legacy-pi-tui-shim.ts`、`legacy-typebox.ts`、`plugins/legacy-pi-compat.ts`（2556 行） |

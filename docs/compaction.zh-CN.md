@@ -183,7 +183,7 @@ LLM 看到的内容：
 
 ### 无意义结果剔除
 
-工具可以将已完成的结果标记为上下文无意义——零匹配的搜索、超时且仍有内容在运行的 `hub` wait、空的 `hub` 收件箱清空。该标记起源于工具结果（`AgentToolResult.useless`，通过 `ToolResultBuilder.useless()` 设置或直接在返回的对象上设置），被 agent 循环复制到持久化的 `ToolResultMessage` 上（绝不与 `isError` 一起——错误总是优先），并在三个位置被消费：
+工具可以将已完成的结果标记为上下文无意义——零匹配的搜索、超时且仍有内容在运行的 `job_output` 等待、空的 `check_inbox` 收件箱清空。该标记起源于工具结果（`AgentToolResult.useless`，通过 `ToolResultBuilder.useless()` 设置或直接在返回的对象上设置），被 agent 循环复制到持久化的 `ToolResultMessage` 上（绝不与 `isError` 一起——错误总是优先），并在三个位置被消费：
 
 - **每轮过时结果通道**（`pruneSupersededToolResults`，由 `compaction.dropUseless` 控制，默认开启）：被标记的结果被清空为精确占位符 `[Uneventful result elided]`（`USELESS_NOTICE`），时机与已过时读取相同的缓存感知策略——仅当候选后面的后缀较小（≤ 约 8k token）或会话空闲时间超过 provider prompt cache 生命周期时。结果本身小于通知的不会被清空（无节省），受保护的工具豁免。
 - **阈值剪枝**（`pruneToolOutputs`）：被标记的结果绕过保护最近窗口，与已过时读取相同，收到 `USELESS_NOTICE` 而非 token 计数占位符。
