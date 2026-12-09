@@ -11,9 +11,9 @@
 import { describe, expect, test } from "bun:test";
 import { Context } from "@deepseek-ai/cordis";
 import "../../src/extensibility/plugins/services/context-services";
-import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/core-services";
-import { SystemPromptService } from "../../src/extensibility/plugins/services/system-prompt-service";
 import type { Extension } from "../../src/extensibility/extensions/types";
+import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/plugin-carrier";
+import { SystemPromptService } from "../../src/extensibility/plugins/services/system-prompt-service";
 
 function pluginRecord(path: string): Extension {
 	return {

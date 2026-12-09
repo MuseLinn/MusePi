@@ -14,8 +14,8 @@
  * was. The disposer is still tied to the fiber, so unloading a plugin unregisters its backend.
  */
 
-import { Service } from "@deepseek-ai/cordis";
 import type { Context } from "@deepseek-ai/cordis";
+import { Service } from "@deepseek-ai/cordis";
 import type { MemoryBackendProvider } from "../../../memory-backend/providers";
 import { registerMemoryBackendProvider } from "../../../memory-backend/providers";
 

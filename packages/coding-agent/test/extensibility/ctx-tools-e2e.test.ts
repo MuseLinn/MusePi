@@ -12,12 +12,10 @@
 import { describe, expect, test } from "bun:test";
 import { Context } from "@deepseek-ai/cordis";
 import "../../src/extensibility/plugins/services/context-services";
-import {
-	PluginCommandsService,
-	PluginToolsService,
-} from "../../src/extensibility/plugins/services/core-services";
-import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/core-services";
 import type { Extension } from "../../src/extensibility/extensions/types";
+import { PluginCommandsService } from "../../src/extensibility/plugins/services/commands-service";
+import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/plugin-carrier";
+import { PluginToolsService } from "../../src/extensibility/plugins/services/tools-service";
 
 function pluginRecord(path: string): Extension {
 	return {
@@ -45,7 +43,6 @@ describe("ctx.tools on the real context", () => {
 		const bus = new Context();
 		new PluginToolsService(bus);
 		new PluginCommandsService(bus);
-		
 
 		const plugin = pluginRecord("ctx-plugin");
 		await runPlugin(bus, plugin, ctx => {

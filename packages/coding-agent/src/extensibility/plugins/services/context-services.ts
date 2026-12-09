@@ -11,9 +11,10 @@
  */
 
 import type { SettingsService } from "../../../daemon/services/settings-service";
+import type { PluginCommandsService } from "./commands-service";
 import type { MemoryService } from "./memory-service";
 import type { SystemPromptService } from "./system-prompt-service";
-import type { PluginCommandsService, PluginToolsService } from "./core-services";
+import type { PluginToolsService } from "./tools-service";
 
 declare module "@deepseek-ai/cordis" {
 	interface Context {

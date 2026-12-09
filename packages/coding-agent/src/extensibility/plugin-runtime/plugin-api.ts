@@ -1,11 +1,9 @@
 import * as path from "node:path";
 import { Context } from "@deepseek-ai/cordis";
 
-import {
-	PLUGIN_KEY,
-	PluginCommandsService,
-	PluginToolsService,
-} from "../plugins/services/core-services";
+import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { PluginCommandsService } from "../plugins/services/commands-service";
+import { PluginToolsService } from "../plugins/services/tools-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";

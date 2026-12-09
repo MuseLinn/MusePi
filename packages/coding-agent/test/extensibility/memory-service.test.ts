@@ -9,10 +9,10 @@
 import { describe, expect, test } from "bun:test";
 import { Context } from "@deepseek-ai/cordis";
 import "../../src/extensibility/plugins/services/context-services";
-import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/core-services";
-import { MemoryService } from "../../src/extensibility/plugins/services/memory-service";
-import { findMemoryBackendProvider } from "../../src/memory-backend/providers";
 import type { Extension } from "../../src/extensibility/extensions/types";
+import { MemoryService } from "../../src/extensibility/plugins/services/memory-service";
+import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/plugin-carrier";
+import { findMemoryBackendProvider } from "../../src/memory-backend/providers";
 
 function pluginRecord(path: string): Extension {
 	return { path, resolvedPath: `/abs/${path}` } as unknown as Extension;
@@ -77,8 +77,8 @@ describe("the memory service", () => {
 		await fiber;
 
 		// A second registration for the same id throws out of the service method.
-		expect(() => service.registerBackendProvider({ id: "shared-backend", create: () => ({}) as never } as never)).toThrow(
-			/already registered/,
-		);
+		expect(() =>
+			service.registerBackendProvider({ id: "shared-backend", create: () => ({}) as never } as never),
+		).toThrow(/already registered/);
 	});
 });

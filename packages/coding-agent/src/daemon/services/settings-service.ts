@@ -15,7 +15,7 @@ import { logger } from "@musepi/pi-utils";
 import { isSensitiveSettingPath, type Settings } from "../../config/settings";
 import { settingsRegistry } from "../../config/settings-registry";
 import type { ExtensionSetting } from "../../extensibility/extensions/types";
-import { PLUGIN_KEY } from "../../extensibility/plugins/services/core-services";
+import { PLUGIN_KEY } from "../../extensibility/plugins/services/plugin-carrier";
 
 /**
  * A unique owner token per plugin INSTANCE.

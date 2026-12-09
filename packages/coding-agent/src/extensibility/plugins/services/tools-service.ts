@@ -11,45 +11,21 @@
  * able to say "this tool belongs to that plugin" without a wrapper object per plugin — the
  * mechanism the facade used `bind(this)` to imitate.
  *
- * The plugin record itself rides on that context under {@link PLUGIN_KEY}, put there by the
- * mount before the entry runs.
+ * Only registration lives here. Execution, listing and selection stay on the host's tool
+ * registry, which this service writes into — a service that owned both would be the
+ * "everything module" the seam split exists to avoid.
  */
 
-import { Service } from "@deepseek-ai/cordis";
 import type { Context } from "@deepseek-ai/cordis";
-import type { Extension, ExtensionSetting, RegisteredCommand } from "../../extensions/types";
-
-/** Key under which the mount puts the plugin record on its fiber's context. */
-export const PLUGIN_KEY = Symbol.for("musepi.plugin");
-
-/** The plugin record a fiber carries, or undefined outside a plugin mount. */
-export interface PluginCarrier {
-	[PLUGIN_KEY]?: Extension;
-}
-
-/** The record for the fiber making this call. Throws outside a plugin mount. */
-function pluginOf(ctx: Context): Extension {
-	const record = (ctx as Context & PluginCarrier)[PLUGIN_KEY];
-	if (record === undefined) {
-		throw new Error(
-			"ctx.tools was used outside a plugin mount: the service resolves the calling plugin from its fiber context.",
-		);
-	}
-	return record;
-}
+import { Service } from "@deepseek-ai/cordis";
+import { pluginOf } from "./plugin-carrier";
 
 /** Provider registration body a tool definition carries. */
 export interface ToolDefinitionLike {
 	readonly name: string;
 }
 
-/**
- * The `tools` service.
- *
- * Only registration lives here. Execution, listing and selection stay on the host's tool
- * registry, which this service writes into — a service that owned both would be the
- * "everything module" this split exists to avoid.
- */
+/** The `tools` service. */
 export class PluginToolsService extends Service {
 	constructor(ctx: Context) {
 		super(ctx, "tools");
@@ -57,7 +33,7 @@ export class PluginToolsService extends Service {
 
 	/** Register one tool for the calling plugin. */
 	register<T extends ToolDefinitionLike>(tool: T): void {
-		const plugin = pluginOf(this.ctx);
+		const plugin = pluginOf(this.ctx, "tools");
 		plugin.tools.set(tool.name, { definition: tool, extensionPath: plugin.path } as never);
 		for (const listener of plugin.toolRegistrationListeners ?? []) listener(tool.name);
 	}
@@ -70,7 +46,7 @@ export class PluginToolsService extends Service {
 		if (!options?.moduleUrl || typeof options.moduleUrl !== "string") {
 			throw new TypeError(`registerView: moduleUrl required for tool "${tool}"`);
 		}
-		pluginOf(this.ctx).toolViews.push({
+		pluginOf(this.ctx, "tools").toolViews.push({
 			tool,
 			moduleUrl: options.moduleUrl,
 			...(options.label ? { label: options.label } : {}),
@@ -79,22 +55,3 @@ export class PluginToolsService extends Service {
 }
 
 export default PluginToolsService;
-
-/** The `commands` surface, kept beside `tools` because a plugin registers both the same way. */
-export class PluginCommandsService extends Service {
-	constructor(ctx: Context) {
-		super(ctx, "commands");
-	}
-
-	register(
-		name: string,
-		options: {
-			description?: string;
-			getArgumentCompletions?: RegisteredCommand["getArgumentCompletions"];
-			handler: RegisteredCommand["handler"];
-		},
-	): void {
-		pluginOf(this.ctx).commands.set(name, { name, ...options });
-	}
-}
-

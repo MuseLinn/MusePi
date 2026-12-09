@@ -12,21 +12,10 @@
  * why this needs no ordering or lifecycle of its own beyond the fiber that owns it.
  */
 
-import { Service } from "@deepseek-ai/cordis";
 import type { Context } from "@deepseek-ai/cordis";
-import type { Extension, ExtensionPromptSection } from "../../extensions/types";
-import { PLUGIN_KEY } from "./core-services";
-
-/** The record for the fiber making this call. Throws outside a plugin mount. */
-function pluginOf(ctx: Context): Extension {
-	const record = (ctx as Context & { [PLUGIN_KEY]?: Extension })[PLUGIN_KEY];
-	if (record === undefined) {
-		throw new Error(
-			"ctx.systemPrompt was used outside a plugin mount: the service resolves the calling plugin from its fiber context.",
-		);
-	}
-	return record;
-}
+import { Service } from "@deepseek-ai/cordis";
+import type { ExtensionPromptSection } from "../../extensions/types";
+import { pluginOf } from "./plugin-carrier";
 
 /** The `systemPrompt` service a plugin resolves. */
 export class SystemPromptService extends Service {
@@ -42,7 +31,7 @@ export class SystemPromptService extends Service {
 	 * remove its words from the prompt rather than leaving them behind.
 	 */
 	section(section: ExtensionPromptSection): void {
-		pluginOf(this.ctx).promptSections.push(section);
+		pluginOf(this.ctx, "systemPrompt").promptSections.push(section);
 	}
 }
 

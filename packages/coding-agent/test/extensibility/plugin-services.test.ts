@@ -14,12 +14,10 @@
 import { describe, expect, test } from "bun:test";
 import { Context } from "@deepseek-ai/cordis";
 import "../../src/extensibility/plugins/services/context-services";
-import {
-	PLUGIN_KEY,
-	PluginCommandsService,
-	PluginToolsService,
-} from "../../src/extensibility/plugins/services/core-services";
 import type { Extension } from "../../src/extensibility/extensions/types";
+import { PluginCommandsService } from "../../src/extensibility/plugins/services/commands-service";
+import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/plugin-carrier";
+import { PluginToolsService } from "../../src/extensibility/plugins/services/tools-service";
 
 /** A bare plugin record: the fields the services touch. */
 function pluginRecord(path: string): Extension {
