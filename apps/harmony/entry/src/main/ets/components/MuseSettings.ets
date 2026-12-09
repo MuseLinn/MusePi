@@ -1508,6 +1508,7 @@ export struct MuseSettings {
 		.width('100%')
 		.padding(14)
 		.borderRadius(22)
+		.clip(true)
 		.backgroundColor(this.cardBg())
 		.systemMaterial(this.surfaceMaterial())
 	}
@@ -1538,6 +1539,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -1549,6 +1551,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -1564,6 +1567,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -1709,6 +1713,7 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
@@ -1803,6 +1808,7 @@ export struct MuseSettings {
 						.height(52)
 						.type(ButtonType.Normal)
 						.borderRadius(22)
+						.clip(true)
 						.backgroundColor(this.cardBg())
 						.systemMaterial(this.surfaceMaterial())
 						.stateStyles({
@@ -1847,6 +1853,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -1919,6 +1926,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -2056,6 +2064,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -2071,6 +2080,7 @@ export struct MuseSettings {
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -2118,6 +2128,7 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -2127,6 +2138,7 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.borderRadius(22)
+				.clip(true)
 				.backgroundColor(this.cardBg())
 
 				.systemMaterial(this.surfaceMaterial())
@@ -2184,9 +2196,14 @@ export struct MuseSettings {
 						this.materialNavRow('tabbar')
 					}
 					.width('100%')
-
-
-
+					// The card's own surface: radius AND fill, not the material
+					// alone. A material with no radius paints a square plate, and
+					// a missing fill lets the page gradient through — both read
+					// as "this group is a different kind of thing" next to the
+					// groups below that kept theirs.
+					.borderRadius(22)
+					.clip(true)
+					.backgroundColor(this.cardBg())
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
@@ -2200,9 +2217,9 @@ export struct MuseSettings {
 							this.voiceValue(), 'voice')
 					}
 					.width('100%')
-
-
-
+					.borderRadius(22)
+					.clip(true)
+					.backgroundColor(this.cardBg())
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
@@ -2214,9 +2231,9 @@ export struct MuseSettings {
 							this.sessionsValue(), 'computers')
 					}
 					.width('100%')
-
-
-
+					.borderRadius(22)
+					.clip(true)
+					.backgroundColor(this.cardBg())
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
@@ -2241,6 +2258,7 @@ export struct MuseSettings {
 					}
 					.width('100%')
 					.borderRadius(22)
+					.clip(true)
 					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
@@ -2255,6 +2273,7 @@ export struct MuseSettings {
 					}
 					.width('100%')
 					.borderRadius(22)
+					.clip(true)
 					.backgroundColor(this.cardBg())
 
 					.systemMaterial(this.surfaceMaterial())
