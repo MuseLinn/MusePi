@@ -3,7 +3,7 @@
  *
  * Contract: every real session (main agent and the subagent-shaped
  * `systemPrompt`-function path) owns one PromptHost; extension factories reach
- * it through `pi.promptHost`; the assembly passes active tools and wire names;
+ * it through `pi.systemPrompt.host`; the assembly passes active tools and wire names;
  * host sections merge into the base prompt anchored by `baseSlots`; extension
  * enable/disable and HMR remove and restore host contributions without
  * residue.
@@ -74,19 +74,19 @@ async function createHostSession(
 }
 
 describe("prompt host session assembly (main agent)", () => {
-	it("reaches pi.promptHost in an inline factory and renders gated tool sections with wire names", async () => {
+	it("reaches pi.systemPrompt.host in an inline factory and renders gated tool sections with wire names", async () => {
 		let sawHost = false;
 		const session = await createHostSession({
 			extensions: [
 				pi => {
 					pi.on("session_start", () => {
-						if (!pi.promptHost) return;
+						if (!pi.systemPrompt.host) return;
 						sawHost = true;
-						pi.promptHost.registerTool({
+						pi.systemPrompt.host.registerTool({
 							tool: "read",
 							text: context => `HOST-READ[wire=${context.wireName}]`,
 						});
-						pi.promptHost.registerTool({
+						pi.systemPrompt.host.registerTool({
 							tool: "lsp",
 							text: () => "HOST-LSP-SHOULD-NOT-RENDER",
 						});
@@ -106,7 +106,7 @@ describe("prompt host session assembly (main agent)", () => {
 			extensions: [
 				pi => {
 					pi.on("session_start", () => {
-						pi.promptHost?.registerTool({ tool: "grep", text: () => "HOST-GREP-SECTION" });
+						pi.systemPrompt.host?.registerTool({ tool: "grep", text: () => "HOST-GREP-SECTION" });
 					});
 				},
 			],
@@ -122,8 +122,8 @@ describe("prompt host session assembly (main agent)", () => {
 			extensions: [
 				pi => {
 					pi.on("session_start", () => {
-						pi.promptHost?.registerSection({ name: "host:injection", order: 25, text: "HOST-INJECTION" });
-						pi.promptHost?.registerSection({ name: "host:tail", order: 350, text: "HOST-TAIL" });
+						pi.systemPrompt.host?.registerSection({ name: "host:injection", order: 25, text: "HOST-INJECTION" });
+						pi.systemPrompt.host?.registerSection({ name: "host:tail", order: 350, text: "HOST-TAIL" });
 					});
 				},
 			],
@@ -141,7 +141,7 @@ describe("prompt host session assembly (main agent)", () => {
 			extensions: [
 				pi => {
 					pi.on("session_start", () => {
-						pi.promptHost?.registerSection({
+						pi.systemPrompt.host?.registerSection({
 							name: "host:refs",
 							order: 25,
 							text: context =>
@@ -168,7 +168,7 @@ describe("prompt host reaches the subagent-shaped prompt branch", () => {
 			extensions: [
 				pi => {
 					pi.on("session_start", () => {
-						pi.promptHost?.registerTool({ tool: "read", text: () => "HOST-SUB-READ" });
+						pi.systemPrompt.host?.registerTool({ tool: "read", text: () => "HOST-SUB-READ" });
 					});
 				},
 			],
@@ -185,9 +185,9 @@ describe("complete prompt conflicts", () => {
 		const session = await createHostSession({
 			extensions: [
 				pi => {
-					pi.registerPrompt({ name: "composer-ordinary", order: 0, text: "COMPOSER" });
+					pi.systemPrompt.section({ name: "composer-ordinary", order: 0, text: "COMPOSER" });
 					pi.on("session_start", () => {
-						pi.promptHost?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
+						pi.systemPrompt.host?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
 					});
 				},
 			],
@@ -211,7 +211,7 @@ describe("complete prompt conflicts", () => {
 				extensions: [
 					pi => {
 						pi.on("session_start", () => {
-							pi.promptHost?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
+							pi.systemPrompt.host?.registerSection({ name: "host-complete", order: 0, text: "HOST", complete: true });
 						});
 					},
 				],
@@ -267,7 +267,7 @@ describe("core prompt packages mount per session", () => {
 			`
 export default function (api) {
 	globalThis.__PRELOAD_OTHER_RUNS = ((globalThis.__PRELOAD_OTHER_RUNS ?? 0) | 0) + 1;
-	api.registerPrompt({ name: "preload-other", order: 25, text: "PRELOAD-OTHER-SECTION" });
+	api.systemPrompt.section({ name: "preload-other", order: 25, text: "PRELOAD-OTHER-SECTION" });
 }
 `,
 			"utf8",
@@ -363,9 +363,9 @@ describe("prompt host extension lifecycle", () => {
 export const name = "hmr-host-ext";
 export function apply(pi) {
 	pi.on("session_start", () => {
-		if (!pi.promptHost) return;
-		pi.promptHost.removeByOwner("hmr-host-ext-owner");
-		pi.promptHost.registerSection({
+		if (!pi.systemPrompt.host) return;
+		pi.systemPrompt.host.removeByOwner("hmr-host-ext-owner");
+		pi.systemPrompt.host.registerSection({
 			name: "hmr-host-section",
 			order: 25,
 			text: ${JSON.stringify(text)},
@@ -398,9 +398,9 @@ export function apply(pi) {
 export const name = "host-toggle-ext";
 export function apply(pi) {
 	pi.on("session_start", () => {
-		if (!pi.promptHost) return;
-		pi.promptHost.removeByOwner("host-toggle-owner");
-		pi.promptHost.registerSection({
+		if (!pi.systemPrompt.host) return;
+		pi.systemPrompt.host.removeByOwner("host-toggle-owner");
+		pi.systemPrompt.host.registerSection({
 			name: "host-toggle-section",
 			order: 25,
 			text: "HOST-TOGGLE-SECTION",
@@ -452,7 +452,7 @@ describe("prompt host ledger for runtime-loaded extensions", () => {
 export const name = "runtime-ledger-ext";
 export function apply(pi) {
 	pi.on("session_start", () => {
-		pi.promptHost?.registerSection({
+		pi.systemPrompt.host?.registerSection({
 			name: "runtime-ledger-section",
 			order: 25,
 			text: ${JSON.stringify(text)},
@@ -462,7 +462,7 @@ export function apply(pi) {
 `;
 	}
 
-	it("keeps a replayable ledger when a pi.promptHost extension is first loaded at runtime", async () => {
+	it("keeps a replayable ledger when a pi.systemPrompt.host extension is first loaded at runtime", async () => {
 		using tempDir = TempDir.createSync("@pi-prompt-host-runtime-load-");
 		const entry = tempDir.join("runtime-ledger-ext.ts");
 		fs.writeFileSync(entry, runtimeLedgerExtSource("RUNTIME-LEDGER-SECTION"), "utf8");

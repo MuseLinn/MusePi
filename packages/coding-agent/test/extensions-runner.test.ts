@@ -303,7 +303,7 @@ describe("ExtensionRunner", () => {
 			const toolCode = (name: string) => `
 				export default function(pi) {
 					const { Type } = pi.typebox;
-					pi.registerTool({
+					pi.tools.register({
 						name: "${name}",
 						label: "${name}",
 						description: "Test tool",
@@ -1538,7 +1538,7 @@ describe("ExtensionRunner", () => {
 					export default function(pi) {
 						pi.on("session_shutdown", () => {
 							const { Type } = pi.typebox;
-							pi.registerTool({
+							pi.tools.register({
 								name: "shutdown_tool",
 								label: "Shutdown Tool",
 								description: "Registered while shutting down.",
@@ -1745,7 +1745,7 @@ describe("ExtensionRunner", () => {
 					export default function(pi) {
 						pi.on("tool_call", () => {
 							const { Type } = pi.typebox;
-							pi.registerTool({
+							pi.tools.register({
 								name: "tool_call_registered",
 								label: "Tool Call Registered",
 								description: "Registered from a tool-call hook.",
@@ -1806,7 +1806,7 @@ describe("ExtensionRunner", () => {
 				`
 					export default function(pi) {
 						const { Type } = pi.typebox;
-						pi.registerTool({
+						pi.tools.register({
 							name: "detached_source_tool",
 							label: "Detached Source Tool",
 							description: "Provides a registration event for the detached barrier test.",
@@ -4493,7 +4493,7 @@ describe("ExtensionRunner", () => {
 				`
 					export default function (pi: any) {
 						(globalThis as any).__hmrCalls = [];
-						pi.registerTool({
+						pi.tools.register({
 							name: "hmr_tool_a",
 							description: "old",
 							parameters: {},
@@ -4522,7 +4522,7 @@ describe("ExtensionRunner", () => {
 				`
 					export default function (pi: any) {
 						(globalThis as any).__hmrCalls = [];
-						pi.registerTool({
+						pi.tools.register({
 							name: "hmr_tool_b",
 							description: "new",
 							parameters: {},
@@ -4557,7 +4557,7 @@ describe("ExtensionRunner", () => {
 				extPath,
 				`
 					export default function (pi: any) {
-						pi.registerTool({
+						pi.tools.register({
 							name: "hmr_tool_keep",
 							description: "keep",
 							parameters: {},
@@ -4600,7 +4600,7 @@ describe("ExtensionRunner", () => {
 				extPath,
 				`
 					export default function (pi: any) {
-						pi.registerTool({
+						pi.tools.register({
 							name: "runtime_tool",
 							description: "runtime",
 							parameters: {},

@@ -64,7 +64,7 @@ describe("session plugin cache", () => {
 			entry,
 			`export default function (pi: any) {
 				pi.on("session_start", () => {
-					pi.promptHost?.registerSection({ name: "cached-section", order: 5, text: "session-scoped-section" });
+					pi.systemPrompt.host?.registerSection({ name: "cached-section", order: 5, text: "session-scoped-section" });
 				});
 			}`,
 		);

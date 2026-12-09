@@ -39,7 +39,7 @@ describe("registered widget index", () => {
 	test("registerWidget writes the index through the real loader", async () => {
 		await loadExtensionFromFactory(
 			pi => {
-				pi.registerWidget(PROBE);
+				pi.slots.registerWidget(PROBE);
 			},
 			process.cwd(),
 			new EventBus(),

@@ -35,7 +35,7 @@ import { createAgentSession } from "@musepi/pi-coding-agent/sdk";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { discoverBundledPluginPaths, discoverBundledPresetPluginPackages } from "../src/discovery/builtin";
-import type { ExtensionAPI } from "../src/extensibility/extensions/types";
+import type { ExtensionAPI, PluginAPI } from "../src/extensibility/extensions/types";
 import { chatPersonaSections } from "../src/plugins/prompt/preset-chat/index";
 import { creatorPersonaSections } from "../src/plugins/prompt/preset-creator/index";
 import { designPersonaSections } from "../src/plugins/prompt/preset-design/index";
@@ -164,8 +164,13 @@ describe("preset composition owns selection, packages own persona text", () => {
 					if (typeof section.text === "string") registered.push({ ...section, text: section.text });
 				},
 			},
+			systemPrompt: {
+				section: (section: { name: string; order: number; text: unknown }) => {
+					if (typeof section.text === "string") registered.push({ ...section, text: section.text });
+				},
+			},
 			logger: { info: () => {} },
-		} as unknown as ExtensionAPI;
+		} as unknown as PluginAPI;
 
 		const design = await import("../src/plugins/prompt/preset-design/index");
 		await design.apply(api);

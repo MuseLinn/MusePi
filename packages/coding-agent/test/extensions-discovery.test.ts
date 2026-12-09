@@ -47,7 +47,7 @@ describe("extensions discovery", () => {
 	const extensionCodeWithTool = (toolName: string) => `
 		export default function(pi) {
 			const { Type } = pi.typebox;
-			pi.registerTool({
+			pi.tools.register({
 				name: "${toolName}",
 				label: "${toolName}",
 				description: "Test tool",
@@ -556,7 +556,7 @@ describe("extensions discovery", () => {
 
 				export default function (pi) {
 					const { Type } = pi.typebox;
-					pi.registerTool({
+					pi.tools.register({
 						name: "parse_duration",
 						label: "Parse Duration",
 						description: "Parse duration strings",

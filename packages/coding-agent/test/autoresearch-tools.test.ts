@@ -14,7 +14,7 @@ import { createLogExperimentTool } from "@musepi/pi-coding-agent/autoresearch/to
 import { createRunExperimentTool } from "@musepi/pi-coding-agent/autoresearch/tools/run-experiment";
 import { createUpdateNotesTool } from "@musepi/pi-coding-agent/autoresearch/tools/update-notes";
 import type { ASIData, LogDetails, NumericMetricMap, RunDetails } from "@musepi/pi-coding-agent/autoresearch/types";
-import type { ExtensionAPI, ExtensionContext } from "@musepi/pi-coding-agent/extensibility/extensions";
+import type { ExtensionContext, PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions";
 import * as git from "@musepi/pi-coding-agent/utils/git";
 import { TempDir } from "@musepi/pi-utils";
 import { $ } from "bun";
@@ -47,7 +47,7 @@ function createCtx(cwd: string): ExtensionContext {
 }
 
 interface PiHarness {
-	api: ExtensionAPI;
+	api: PluginAPI;
 	activeTools: string[];
 	appendEntries: Array<{ customType: string; data: unknown }>;
 	setActiveToolsCalls: string[][];
@@ -67,7 +67,7 @@ function createPiHarness(initialTools: string[] = []): PiHarness {
 			setActiveToolsCalls.push([...toolNames]);
 			activeTools.splice(0, activeTools.length, ...toolNames);
 		},
-	} as unknown as ExtensionAPI;
+	} as unknown as PluginAPI;
 	return { api, activeTools, appendEntries, setActiveToolsCalls };
 }
 

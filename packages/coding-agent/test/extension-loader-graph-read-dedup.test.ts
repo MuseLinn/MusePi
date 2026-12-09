@@ -73,7 +73,7 @@ describe("Extension Loader Graph Read Dedup", () => {
 		const entryContent = `import "./mod-0.ts";
 export default function(pi) {
     const { Type } = pi.typebox;
-    pi.registerTool({
+    pi.tools.register({
         name: "dedup-tool",
         label: "dedup-tool",
         description: "Test tool",

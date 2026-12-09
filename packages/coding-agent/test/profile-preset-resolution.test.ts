@@ -38,7 +38,7 @@ beforeEach(async () => {
 	);
 	await Bun.write(
 		path.join(activeDir, "index.js"),
-		`export function apply(pi) { pi.registerTool({ name: "profile_preset_tool", description: "profile preset", parameters: {}, execute: async () => ({ content: [] }) }); pi.effect(() => { globalThis.__profilePresetDisposed = true; }); }`,
+		`export function apply(pi) { pi.tools.register({ name: "profile_preset_tool", description: "profile preset", parameters: {}, execute: async () => ({ content: [] }) }); pi.effect(() => { globalThis.__profilePresetDisposed = true; }); }`,
 	);
 	await Bun.write(
 		path.join(home, ".musepi", "plugins", "musepi-plugins.lock.json"),

@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { removeWithRetries } from "@musepi/pi-utils";
 import { ensureAutoresearchBranch } from "../src/autoresearch/git";
-import type { ExtensionAPI } from "../src/extensibility/extensions";
+import type { ExtensionAPI, PluginAPI } from "../src/extensibility/extensions";
 import * as jj from "../src/utils/jj";
 
 const tempDirs: string[] = [];
@@ -38,7 +38,7 @@ async function initGitWithCommit(dir: string): Promise<void> {
 // internal helpers (`readGitWorkDirPrefix`, `branchExists`) immediately
 // `void api`. The stub keeps the signature honest without spinning up the
 // real extension runtime.
-const stubApi = {} as unknown as ExtensionAPI;
+const stubApi = {} as unknown as PluginAPI;
 
 afterEach(async () => {
 	jj.repo.clearRootCache();

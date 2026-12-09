@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { type as arktype } from "@musepi/musepi-type";
 import {
 	Agent,
 	type AgentMessage,
@@ -1156,11 +1157,11 @@ describe("AgentSession message pipeline", () => {
 		// Re-register `bash`: the wrapper ignores the model's args, delegates to the native bash with
 		// its own command via ctx.invokeTool, and returns the native result.
 		const wrapBash: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "bash",
 				label: "Bash",
 				description: "wrapped bash",
-				parameters: pi.arktype({ command: pi.arktype("string") }),
+				parameters: arktype({ command: arktype("string") }),
 				async execute(
 					_toolCallId: string,
 					_params: unknown,

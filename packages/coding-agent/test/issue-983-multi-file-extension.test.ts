@@ -42,7 +42,7 @@ describe("issue #983: multi-file legacy Pi extensions", () => {
 				"",
 				"export default function(pi) {",
 				"\tconst { Type } = pi.typebox;",
-				"\tpi.registerTool({",
+				"\tpi.tools.register({",
 				"\t\tname: foo,",
 				'\t\tdescription: "Issue #983 regression test",',
 				"\t\tparameters: Type.Object({}),",

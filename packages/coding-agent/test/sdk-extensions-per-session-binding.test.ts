@@ -32,7 +32,7 @@ describe("loadExtensions per-session binding (#2190 review fix)", () => {
 			extPath,
 			[
 				"export default function (api) {",
-				"  api.registerTool({",
+				"  api.tools.register({",
 				"    name: 'tag',",
 				"    description: 'binding probe',",
 				"    parameters: api.typebox.Type.Object({}),",

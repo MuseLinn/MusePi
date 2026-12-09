@@ -12,6 +12,7 @@ import { AutoresearchStorage, closeAllAutoresearchStorages } from "@musepi/pi-co
 import type { ExperimentResult } from "@musepi/pi-coding-agent/autoresearch/types";
 import type {
 	ExtensionAPI,
+	PluginAPI,
 	ExtensionCommandContext,
 	RegisteredCommand,
 } from "@musepi/pi-coding-agent/extensibility/extensions";
@@ -476,7 +477,7 @@ function createCommandHarness(
 				sentMessages.push(content);
 			},
 		},
-	} as unknown as ExtensionAPI;
+	} as unknown as PluginAPI;
 	createAutoresearchExtension(api);
 	if (!command) throw new Error("Expected autoresearch command to register");
 
@@ -636,7 +637,7 @@ describe("autoresearch tool-call hook", () => {
 				sendMessage(): void {},
 				sendUserMessage(): void {},
 			},
-		} as unknown as ExtensionAPI;
+		} as unknown as PluginAPI;
 		createAutoresearchExtension(api);
 		expect(handlers.has("tool_call")).toBe(false);
 	});

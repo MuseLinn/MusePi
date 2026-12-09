@@ -75,8 +75,8 @@ export class NotifyUserTool implements AgentTool<typeof notifyUserSchema, Notify
 }
 
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "notify"), "tool-notify-user:notify");
-	ctx.effect!(
+	ctx.effect(activateCapability("tool", "notify"), "tool-notify-user:notify");
+	ctx.effect(
 		registerToolProvider("notify_user", session => new NotifyUserTool(session)),
 		"tool-notify-user:provide",
 	);

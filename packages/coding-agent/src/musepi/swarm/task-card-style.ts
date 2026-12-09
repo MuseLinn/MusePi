@@ -489,7 +489,7 @@ class TaskCardWidgetController {
 export function createTaskCardStyleExtension(options?: { enabled?: boolean }): ExtensionFactory {
 	return (api: PluginAPI): void => {
 		if (options?.enabled === false) return;
-		api.registerSetting({
+		api.settings.register({
 			key: "display.taskCardStyle",
 			type: "enum",
 			default: "swarm",

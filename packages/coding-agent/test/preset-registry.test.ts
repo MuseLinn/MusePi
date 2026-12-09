@@ -40,7 +40,7 @@ function definitionOf(id: string): ResolvedMode {
 
 function entry(
 	name: string,
-	source = `export function apply(pi) { pi.registerTool({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) }); }`,
+	source = `export function apply(pi) { pi.tools.register({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) }); }`,
 ): string {
 	const file = path.join(cwd, `${name}.js`);
 	fs.writeFileSync(file, source, "utf8");

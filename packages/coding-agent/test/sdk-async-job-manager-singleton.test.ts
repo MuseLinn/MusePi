@@ -136,7 +136,7 @@ describe("AsyncJobManager singleton across concurrent top-level sessions", () =>
 	it("exposes the owning session's jobs through a production extension context", async () => {
 		let observedSnapshot: AsyncJobSnapshot | null | undefined;
 		const snapshotExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "capture_async_job_snapshot",
 				label: "Capture async job snapshot",
 				description: "Capture the session-owned async job snapshot for this test.",

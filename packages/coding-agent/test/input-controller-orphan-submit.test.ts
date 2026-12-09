@@ -275,7 +275,7 @@ describe("InputController orphaned submit", () => {
 			const runtime = new ExtensionRuntime();
 			const extension = await loadExtensionFromFactory(
 				pi => {
-					pi.registerCommand("widget-status", {
+					pi.commands.register("widget-status", {
 						description: "Display local widget status",
 						handler: localHandler,
 					});

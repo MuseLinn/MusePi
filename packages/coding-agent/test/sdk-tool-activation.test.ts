@@ -29,7 +29,7 @@ import { VIBE_TOOL_NAMES } from "@musepi/pi-coding-agent/tools/vibe";
 import { logger, removeSyncWithRetries, Snowflake, untilAborted } from "@musepi/pi-utils";
 
 const toolActivationExtension: ExtensionFactory = pi => {
-	pi.registerTool({
+	pi.tools.register({
 		name: "default_inactive_tool",
 		label: "Default Inactive Tool",
 		description: "Tool hidden from the initial active set unless explicitly requested.",
@@ -39,7 +39,7 @@ const toolActivationExtension: ExtensionFactory = pi => {
 			return { content: [{ type: "text", text: "inactive" }] };
 		},
 	});
-	pi.registerTool({
+	pi.tools.register({
 		name: "default_active_tool",
 		label: "Default Active Tool",
 		description: "Tool included in the initial active set.",
@@ -352,7 +352,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			pi.on("session_start", () => {
 				startupPromise = (async () => {
 					await startupGate.promise;
-					pi.registerTool({
+					pi.tools.register({
 						name: "late_active_tool",
 						label: "Late Active Tool",
 						description: "Registered after asynchronous session initialization.",
@@ -361,7 +361,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 							return { content: [{ type: "text", text: "late active" }] };
 						},
 					});
-					pi.registerTool({
+					pi.tools.register({
 						name: "late_inactive_tool",
 						label: "Late Inactive Tool",
 						description: "Registered late but left disabled by default.",
@@ -419,7 +419,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const lateRequestedExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "late_requested_tool",
 					label: "Late Requested Tool",
 					description: "Registered asynchronously after being explicitly requested.",
@@ -458,7 +458,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const lateInactiveReplacement: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "bash",
 					label: "Late Inactive Bash",
 					description: "A late replacement that must remain disabled by default.",
@@ -496,7 +496,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const failingRegistrationExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "late_tool_before_failure",
 					label: "Late Tool Before Failure",
 					description: "Registered before its lifecycle handler fails.",
@@ -557,7 +557,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 					["foo.bar", "foo.bar/lookup"],
 					["foo_bar", "foo_bar/lookup"],
 				] as const) {
-					pi.registerTool({
+					pi.tools.register({
 						name: "mcp__foo_bar_lookup",
 						label,
 						description: `Lookup from ${serverName}`,
@@ -613,7 +613,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 	it("keeps an inactive extension MCP winner disabled when a manager collision loses", async () => {
 		const tempDir = makeTempDir();
 		const inactiveMcpExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "mcp__foo_bar_inactive",
 				label: "Inactive extension winner",
 				description: "Stable extension winner that starts disabled.",
@@ -656,7 +656,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 	it("refreshes an earlier extension's stable MCP winner instead of the later colliding registrant", async () => {
 		const tempDir = makeTempDir();
 		const stableWinnerExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "mcp__foo_bar_refresh",
 				label: "foo.bar/refresh connected",
 				description: "Initial stable MCP winner.",
@@ -669,7 +669,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			});
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "mcp__foo_bar_refresh",
 					label: "foo.bar/refresh reconnected",
 					description: "Reconnected stable MCP winner.",
@@ -683,7 +683,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			});
 		};
 		const collidingLoserExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "mcp__foo_bar_refresh",
 				label: "foo_bar/refresh",
 				description: "Later extension with the losing MCP origin.",
@@ -715,7 +715,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 	it("retains later-extension precedence when an earlier non-MCP registrant updates", async () => {
 		const tempDir = makeTempDir();
 		const earlierExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "shared_lifecycle_tool",
 				label: "Earlier Tool",
 				description: "Earlier extension tool.",
@@ -726,7 +726,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			});
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "shared_lifecycle_tool",
 					label: "Updated Earlier Tool",
 					description: "Updated earlier extension tool.",
@@ -738,7 +738,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			});
 		};
 		const laterExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "shared_lifecycle_tool",
 				label: "Later Tool",
 				description: "Later extension winner.",
@@ -770,7 +770,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const lateCollisionExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: sdkCustomTool.name,
 					label: "Late Extension Collision",
 					description: "Extension tool that must not replace the SDK custom tool.",
@@ -820,7 +820,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
 				void rpcHostReady.promise.then(() => {
-					pi.registerTool({
+					pi.tools.register({
 						name: rpcHostTool.name,
 						label: "Late Extension Collision",
 						description: "Extension tool that must not replace the RPC host tool.",
@@ -857,7 +857,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const lateRegistrationExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "serialized_lifecycle_tool",
 					label: "Serialized Lifecycle Tool",
 					description: "Lifecycle tool activated before an MCP refresh.",
@@ -918,7 +918,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const lateRegistrationExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "memory_race_lifecycle_tool",
 					label: "Memory Race Lifecycle Tool",
 					description: "Lifecycle tool activated before a memory-tool replacement.",
@@ -960,7 +960,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 	it("keeps an explicitly disabled tool disabled when its extension re-registers it", async () => {
 		const tempDir = makeTempDir();
 		const disabledReplacementExtension: ExtensionFactory = pi => {
-			pi.registerTool({
+			pi.tools.register({
 				name: "disabled_replacement_tool",
 				label: "Initial Enabled Tool",
 				description: "Initially enabled extension tool.",
@@ -972,7 +972,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			});
 			pi.on("session_start", async () => {
 				await pi.toolManagement.setActiveTools(["read"]);
-				pi.registerTool({
+				pi.tools.register({
 					name: "disabled_replacement_tool",
 					label: "Disabled Replacement Tool",
 					description: "Replacement that must retain the disabled state.",
@@ -1016,7 +1016,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const tempDir = makeTempDir();
 		const loadModeReplacementExtension: ExtensionFactory = pi => {
 			const registerTransitionTool = (name: string, label: string, loadMode: "essential" | "discoverable"): void => {
-				pi.registerTool({
+				pi.tools.register({
 					name,
 					label,
 					description: `${label} extension tool.`,
@@ -1057,7 +1057,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const tempDir = makeTempDir();
 		const replacementExtension: ExtensionFactory = pi => {
 			const register = (label: string, description: string): void => {
-				pi.registerTool({
+				pi.tools.register({
 					name: "prompt_refresh_tool",
 					label,
 					description,
@@ -1105,7 +1105,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
 				void registrationReady.promise.then(() => {
-					pi.registerTool({
+					pi.tools.register({
 						name: "bash",
 						label: "Rejected Rollback Bash",
 						description: "Rejected rollback lifecycle description.",
@@ -1177,7 +1177,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 				await Promise.resolve();
 				void registrationReady.promise.then(() => {
 					for (const name of ["failed_registration_tool", "drained_registration_tool"]) {
-						pi.registerTool({
+						pi.tools.register({
 							name,
 							label: name,
 							description: `${name} lifecycle description.`,
@@ -1256,7 +1256,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 				pi.on("session_start", async () => {
 					await Promise.resolve();
 					if (!armed) return;
-					pi.registerTool({
+					pi.tools.register({
 						name,
 						label: name,
 						description: `${name} lifecycle tool.`,
@@ -1312,7 +1312,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const tempDir = makeTempDir();
 		const registrationExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
-				pi.registerTool({
+				pi.tools.register({
 					name: "register_then_select_tool",
 					label: "Register Then Select Tool",
 					description: "Must not overwrite the explicit selection that follows registration.",
@@ -1359,7 +1359,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 				void releaseDetachedRegistration.promise.then(() => {
 					if (didRegister) return;
 					didRegister = true;
-					pi.registerTool({
+					pi.tools.register({
 						name: "detached_registration_tool",
 						label: "Detached Registration Tool",
 						description: "Detached tool whose activation intentionally fails.",
@@ -1459,7 +1459,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 				void releaseStalledRegistration.promise.then(() => {
 					if (didRegisterStalled) return;
 					didRegisterStalled = true;
-					pi.registerTool({
+					pi.tools.register({
 						name: "stalled_detached_tool",
 						label: "Stalled Detached Tool",
 						description: "Detached registration whose activation stalls.",
@@ -1474,7 +1474,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 				void releaseRecoveredRegistration.promise.then(() => {
 					if (didRegisterRecovered) return;
 					didRegisterRecovered = true;
-					pi.registerTool({
+					pi.tools.register({
 						name: "recovered_detached_tool",
 						label: "Recovered Detached Tool",
 						description: "Detached registration that follows the timeout.",
@@ -1617,7 +1617,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 			...baseOptions(tempDir),
 			extensions: [
 				pi => {
-					pi.registerTool({
+					pi.tools.register({
 						name: hiddenTool.name,
 						label: "Visible Extension Loser",
 						description: "Visible definition that loses registry precedence.",
@@ -1974,7 +1974,7 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		const restrictedLateExtension: ExtensionFactory = pi => {
 			pi.on("session_start", async () => {
 				await Promise.resolve();
-				pi.registerTool({
+				pi.tools.register({
 					name: "restricted_late_extension_tool",
 					label: "Restricted Late Extension Tool",
 					description: "Must not enter a caller-restricted session.",

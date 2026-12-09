@@ -146,7 +146,7 @@ describe("plugin extension discovery", () => {
 				"",
 				"export default function(pi) {",
 				"\tconst { Type } = pi.typebox;",
-				"\tpi.registerTool({",
+				"\tpi.tools.register({",
 				'\t\tname: "legacy-pi-ext",',
 				'\t\tdescription: "Legacy Pi extension smoke test",',
 				"\t\tparameters: Type.Object({}),",

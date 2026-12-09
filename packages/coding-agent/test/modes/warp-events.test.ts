@@ -6,6 +6,7 @@ import type {
 	AgentEndEvent,
 	AgentStartEvent,
 	ExtensionAPI,
+	PluginAPI,
 	ExtensionContext,
 	InputEvent,
 	MessageStartEvent,
@@ -44,7 +45,7 @@ function createHandlers(): Map<string, RegisteredHandler> {
 		on(event: string, handler: RegisteredHandler): void {
 			handlers.set(event, handler);
 		},
-	} as never as ExtensionAPI;
+	} as never as PluginAPI;
 	createWarpEventBridgeExtension()(api);
 	return handlers;
 }

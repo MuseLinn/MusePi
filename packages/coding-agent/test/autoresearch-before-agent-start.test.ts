@@ -5,6 +5,7 @@ import type {
 	BeforeAgentStartEvent,
 	BeforeAgentStartEventResult,
 	ExtensionAPI,
+	PluginAPI,
 	ExtensionContext,
 	ExtensionHandler,
 	SessionStartEvent,
@@ -51,7 +52,7 @@ function buildHarness(): { handlers: CapturedHandlers; activeTools: string[] } {
 			sendUserMessage(): void {},
 		},
 		sendMessage(): void {},
-	} as unknown as ExtensionAPI;
+	} as unknown as PluginAPI;
 	createAutoresearchExtension(api);
 	return { handlers, activeTools };
 }

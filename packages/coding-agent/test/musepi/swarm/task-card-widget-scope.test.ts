@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { visibleWidth } from "@musepi/pi-tui";
-import type { ExtensionAPI, ExtensionUIContext } from "../../../src/extensibility/extensions/types";
+import type { ExtensionAPI, ExtensionUIContext, PluginAPI } from "../../../src/extensibility/extensions/types";
 import { createTaskCardStyleExtension } from "../../../src/musepi/swarm/task-card-style";
 
 /**
@@ -41,7 +41,7 @@ function harness(): Harness {
 			handlers.set(event, list);
 		},
 		registerSetting: () => {},
-	} as unknown as ExtensionAPI;
+	} as unknown as PluginAPI;
 	createTaskCardStyleExtension({ enabled: true })(api);
 	return {
 		fire: (event, payload) => {

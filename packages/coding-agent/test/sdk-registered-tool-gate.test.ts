@@ -40,8 +40,8 @@ async function probeExtension(): Promise<Extension> {
 				...(enabled ? { enabled } : {}),
 				execute: async () => ({ content: [{ type: "text" as const, text: name }] }),
 			});
-			pi.registerTool(probe("gated_probe", () => false));
-			pi.registerTool(probe("always_probe"));
+			pi.tools.register(probe("gated_probe", () => false));
+			pi.tools.register(probe("always_probe"));
 		},
 		dir,
 		new EventBus(),
@@ -125,7 +125,7 @@ describe("registered tool gate in session assembly", () => {
 		let enabled = true;
 		const extension = await loadExtensionFromFactory(
 			pi => {
-				pi.registerTool({
+				pi.tools.register({
 					name: "toggle_probe",
 					label: "toggle_probe",
 					description: "toggle_probe",

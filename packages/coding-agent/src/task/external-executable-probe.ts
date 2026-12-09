@@ -80,7 +80,7 @@ export async function probeExternalExecutable(
 }
 
 export function registerExternalExecutableProbe(pi: PluginAPI, fallback: string): void {
-	pi.registerRpc("probeExecutable", (value, ctx) => {
+	pi.rpc.register("probeExecutable", (value, ctx) => {
 		const input = value && typeof value === "object" ? (value as { executable?: unknown }).executable : undefined;
 		return probeExternalExecutable(typeof input === "string" ? input : undefined, fallback, ctx.cwd);
 	});

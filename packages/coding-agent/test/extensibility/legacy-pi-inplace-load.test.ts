@@ -843,7 +843,7 @@ describe("legacy-pi in-place module loading (issue #1674)", () => {
 				"  highlighted: highlightCode('const x = 1;', 'ts').length,",
 				"  truncated: truncateHead('a\\nb', { maxLines: 1 }).truncated,",
 				"};",
-				"export default function (pi) { for (const definition of definitions) pi.registerTool(definition); }",
+				"export default function (pi) { for (const definition of definitions) pi.tools.register(definition); }",
 			].join("\n"),
 		});
 
@@ -928,7 +928,7 @@ describe("legacy-pi in-place module loading (issue #1674)", () => {
 				"  text: result.content.find(block => block.type === 'text')?.text,",
 				"  updates,",
 				"};",
-				"export default function (pi) { pi.registerTool(tool); }",
+				"export default function (pi) { pi.tools.register(tool); }",
 			].join("\n"),
 		});
 
@@ -964,7 +964,7 @@ describe("legacy-pi in-place module loading (issue #1674)", () => {
 				"const result = await tool.execute('call-1', { pattern: '**/*.ts', path: '.' });",
 				"const text = result.content.find(block => block.type === 'text')?.text ?? '';",
 				"export const lines = text.split('\\n');",
-				"export default function (pi) { pi.registerTool(tool); }",
+				"export default function (pi) { pi.tools.register(tool); }",
 			].join("\n"),
 		});
 
