@@ -1,5 +1,5 @@
 # Consistency record for extensions-dev.md / extensions-dev.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/extensions-dev
-extensions-dev.md: b199b837b3044951f9f0e3ed8aec2c1f3eae5199
-extensions-dev.zh-CN.md: ee5385557274055b0fe87704f7e252ccdb1418b6
+extensions-dev.md: 476a7364c025819641d9c57d1e8fae62d13b1d03
+extensions-dev.zh-CN.md: fc87059921db3ccb2add477e2a16bcca9c5a03c4

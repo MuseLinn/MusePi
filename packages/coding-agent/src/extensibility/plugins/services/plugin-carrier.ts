@@ -120,4 +120,5 @@ export const PLUGIN_SERVICE_NAMES = [
 	"modes",
 	"designSystems",
 	"mediaProviders",
+	"agent",
 ] as const;

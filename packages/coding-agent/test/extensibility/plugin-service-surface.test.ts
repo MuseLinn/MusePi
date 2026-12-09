@@ -31,6 +31,7 @@ export function apply(ctx) {
 	ctx.mediaProviders.register({ id: "surface-media" });
 	ctx.flags.register("surface-flag", { type: "boolean", default: true });
 	globalThis.__surfaceFlag = ctx.flags.get("surface-flag");
+	if (!ctx.agent || typeof ctx.agent.getThinkingLevel !== "function") throw new Error("ctx.agent missing");
 }
 `;
 
@@ -68,7 +69,7 @@ describe("plugin service surface", () => {
 		expect(extension.designSystems.map(system => system.config.id)).toEqual(["surface-design"]);
 		expect(extension.mediaProviders.map(provider => provider.config.id)).toEqual(["surface-media"]);
 		expect(extension.flags.has("surface-flag")).toBe(true);
-		expect(global.__surfaceFlag).toBe(true);
+		expect(global.__surfaceFlag as boolean | string | undefined).toBe(true);
 
 		await disposePluginPrimitives(extension);
 	});

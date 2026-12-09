@@ -93,6 +93,7 @@ import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
+import { AgentService } from "../plugins/services/agent-service";
 import { CompactionService } from "../plugins/services/compaction-service";
 import { DesignSystemsService } from "../plugins/services/design-systems-service";
 import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
@@ -367,6 +368,7 @@ const PLUGIN_SERVICES = [
 	DesignSystemsService,
 	MediaProvidersService,
 	PluginHmrService,
+	AgentService,
 ] as const;
 
 function ensurePluginServices(bus: Context): Promise<void> {
@@ -531,6 +533,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly modes: ExtensionAPI["modes"];
 	readonly designSystems: ExtensionAPI["designSystems"];
 	readonly mediaProviders: ExtensionAPI["mediaProviders"];
+	readonly agent: ExtensionAPI["agent"];
 	/**
 	 * The plugin's own Cordis context — the real one its fiber was mounted under.
 	 *
@@ -697,6 +700,15 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.mediaProviders = services?.mediaProviders ?? {
 			register: this.registerMediaProvider.bind(this),
 			unregister: this.unregisterMediaProvider.bind(this),
+		};
+		this.agent = services?.agent ?? {
+			setModel: this.setModel.bind(this),
+			getThinkingLevel: this.getThinkingLevel.bind(this),
+			setThinkingLevel: this.setThinkingLevel.bind(this),
+			getServiceTiers: this.getServiceTiers.bind(this),
+			setServiceTier: this.setServiceTier.bind(this),
+			getSessionName: this.getSessionName.bind(this),
+			setSessionName: this.setSessionName.bind(this),
 		};
 		// `ctx.hmr` is process-level, not per-extension: the host starts one
 		// watcher and every plugin subscribes to the same batches. A plugin's

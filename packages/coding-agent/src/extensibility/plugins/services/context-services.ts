@@ -18,6 +18,7 @@ import type { CompactionService } from "./compaction-service";
 import type { DestinationsService } from "./destinations-service";
 import type { FlagsService } from "./flags-service";
 import type { PluginHmrService } from "./hmr-service";
+import type { AgentService } from "./agent-service";
 import type { DesignSystemsService } from "./design-systems-service";
 import type { FilesService } from "./files-service";
 import type { MagicKeywordsService } from "./magic-keywords-service";
@@ -70,5 +71,6 @@ declare module "@deepseek-ai/cordis" {
 		readonly modes: ModesService;
 		readonly designSystems: DesignSystemsService;
 		readonly mediaProviders: MediaProvidersService;
+		readonly agent: AgentService;
 	}
 }

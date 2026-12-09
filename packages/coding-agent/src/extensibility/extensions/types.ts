@@ -1621,6 +1621,21 @@ export interface PluginContextNamespaces {
 		unregister(id: string): void;
 	};
 	/**
+	 * Agent knobs: model, thinking level, service tier, session name.
+	 *
+	 * These are actions, not registrations, and they need the live agent — a
+	 * plugin calls them from a handler or a tool, where the session exists.
+	 */
+	readonly agent: {
+		setModel(model: Model): Promise<boolean>;
+		getThinkingLevel(): ThinkingLevel | undefined;
+		setThinkingLevel(level: ThinkingLevel, persist?: boolean): void;
+		getServiceTiers(): Readonly<ServiceTierByFamily>;
+		setServiceTier(family: ServiceTierFamily, tier: ServiceTier | undefined): void;
+		getSessionName(): string | undefined;
+		setSessionName(name: string): Promise<void>;
+	};
+	/**
 	 * The plugin's own Cordis context — the real one its fiber was mounted under.
 	 *
 	 * dsh plugins are written `class Foo extends Service` and publish with
