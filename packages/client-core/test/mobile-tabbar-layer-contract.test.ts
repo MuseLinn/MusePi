@@ -137,6 +137,40 @@ describe("a destination change takes transient popovers down", () => {
 	});
 });
 
+describe("the bar is shell chrome, mounted once", () => {
+	test("exactly one mount site", () => {
+		// It was written out twice, once per branch (disconnected / connected),
+		// and the copies disagreed about `chatAvailable` — `false` in one,
+		// `true` in the other. React reused the DOM node because both sat at the
+		// same position with the same type, so a screenshot could not show the
+		// duplication and a tag-and-check probe could not either: the node
+		// survived. One insertion before it in either branch would have
+		// remounted the bar and dropped its glass warp and indicator geometry.
+		const sites = [...APP.matchAll(/<MobileTabBar\b/g)].length;
+		expect(sites).toBe(1);
+	});
+
+	test("the bar is a sibling of the current screen, not inside one", () => {
+		// `screen` is the branch result; the bar follows it. If the bar were
+		// rendered by the branch it would be per-destination again.
+		expect(APP).toMatch(/\{screen\}/);
+		expect(APP).toMatch(/\{showTabBar && <MobileTabBar/);
+	});
+
+	test("chat availability is derived once, from the connection", () => {
+		// The two copies disagreed; the single one reads the state.
+		expect(APP).toMatch(/<MobileTabBar[^>]*chatAvailable=\{client !== null\}/);
+		// And no hardcoded `false` is left to fight it.
+		expect(APP).not.toMatch(/<MobileTabBar[^>]*chatAvailable=\{false\}/);
+	});
+
+	test("it renders whenever the surface is a phone, not per destination", () => {
+		// "Always visible" has to be structural: the condition depends on the
+		// surface, not on which tab is showing.
+		expect(APP).toContain("const showTabBar = mobileSurface && !desktopSurface;");
+	});
+});
+
 describe("the travelling accent tile has exactly one owner", () => {
 	test("one effect writes the indicator geometry", () => {
 		// Two effects used to write the same inline width/transform on `[active]`

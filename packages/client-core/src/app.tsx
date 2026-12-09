@@ -363,62 +363,75 @@ export function App(): ReactNode {
 		};
 	}, [selectTab]);
 
-	if (!client) {
-		return (
-			<>
-				{/* key on the destination so every tab switch replays the enter
-				 * beat — without it the two screens swapped instantly. */}
-				{/* `data-surface` here too: the disconnected screens are not inside
-				 *  `.sh-app` (that wrapper is the Session's), so every rule scoped
-				 *  to `.sh-app[data-surface="mobile"]` — the whole mobile surface
-				 *  ladder — silently skipped the connect screen. Measured on a
-				 *  HarmonyOS device: `.sh-app` count was 0 while the connect card
-				 *  was on screen. */}
-				<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurfaceLabel}>
-					{mobileTab === "settings" ? (
-						<div className="sh-tab-page">
-							{/* Saved computers work offline: `connect` is the same
-							 * path the connect screen uses, so retrying one from
-							 * here needs neither a session nor a detour. */}
-							<MobileSettings onConnectHost={connect} />
-						</div>
-					) : mobileTab === "chat" ? (
-						/* Chat while offline: a real destination with an empty state,
-						 * not a bounce back. Bouncing made the native bar's icon and
-						 * label disagree for a frame. */
-						<div className="sh-tab-page sh-tab-page--empty">
-							<div className="sh-not-connected">
-								<p>{t("settings.notConnectedYetConnect")}</p>
-								<button type="button" className="sh-btn sh-btn-primary" onClick={() => selectTab("connect")}>
-									{t("settings.connectComputer")}
-								</button>
-							</div>
-						</div>
-					) : (
-						<ConnectScreen
-							defaultName={storedName()}
-							defaultLink={hashLink() ?? undefined}
-							error={connectError}
-							onConnect={connect}
-						/>
-					)}
+	// The destination, and the bar that navigates between them — mounted ONCE.
+	//
+	// The bar used to be written out twice, once per branch, and the two copies
+	// disagreed about the same fact: the disconnected one passed
+	// `chatAvailable={false}`, the connected one `chatAvailable`. React happened
+	// to reuse the DOM node across a connect (same position, same type), so the
+	// duplication was invisible in a screenshot and in a tag-and-check probe —
+	// but it was still two owners of one piece of chrome. One insertion before
+	// it in either branch would have remounted the bar and dropped its glass
+	// warp and its indicator geometry.
+	//
+	// The bar is chrome: it belongs to the shell, not to a screen, so it renders
+	// as a sibling of whichever screen is current and never inside one.
+	const screen = client ? (
+		<Session
+			client={client}
+			onLeave={leave}
+			onRejoin={rejoin}
+			currentLink={credsRef.current?.link ?? ""}
+			onSwitchTo={connect}
+			mobileTab={mobileTab}
+			onMobileTabChange={setMobileTab}
+		/>
+	) : (
+		/* key on the destination so every tab switch replays the enter beat —
+		 * without it the two screens swapped instantly.
+		 *
+		 * `data-surface` here too: the disconnected screens are not inside
+		 * `.sh-app` (that wrapper is the Session's), so every rule scoped to
+		 * `.sh-app[data-surface="mobile"]` — the whole mobile surface ladder —
+		 * silently skipped the connect screen. Measured on a HarmonyOS device:
+		 * `.sh-app` count was 0 while the connect card was on screen. */
+		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurfaceLabel}>
+			{mobileTab === "settings" ? (
+				<div className="sh-tab-page">
+					{/* Saved computers work offline: `connect` is the same path the
+					 * connect screen uses, so retrying one from here needs neither a
+					 * session nor a detour. */}
+					<MobileSettings onConnectHost={connect} />
 				</div>
-				{showTabBar && <MobileTabBar active={mobileTab} chatAvailable={false} onChange={selectTab} />}
-			</>
-		);
-	}
+			) : mobileTab === "chat" ? (
+				/* Chat while offline: a real destination with an empty state, not a
+				 * bounce back. Bouncing made the native bar's icon and label
+				 * disagree for a frame. */
+				<div className="sh-tab-page sh-tab-page--empty">
+					<div className="sh-not-connected">
+						<p>{t("settings.notConnectedYetConnect")}</p>
+						<button type="button" className="sh-btn sh-btn-primary" onClick={() => selectTab("connect")}>
+							{t("settings.connectComputer")}
+						</button>
+					</div>
+				</div>
+			) : (
+				<ConnectScreen
+					defaultName={storedName()}
+					defaultLink={hashLink() ?? undefined}
+					error={connectError}
+					onConnect={connect}
+				/>
+			)}
+		</div>
+	);
+
 	return (
 		<>
-			<Session
-				client={client}
-				onLeave={leave}
-				onRejoin={rejoin}
-				currentLink={credsRef.current?.link ?? ""}
-				onSwitchTo={connect}
-				mobileTab={mobileTab}
-				onMobileTabChange={setMobileTab}
-			/>
-			{showTabBar && <MobileTabBar active={mobileTab} chatAvailable onChange={selectTab} />}
+			{screen}
+			{/* Chat is a destination only once there is a session to show; that is
+			 * a property of the connection, read in one place. */}
+			{showTabBar && <MobileTabBar active={mobileTab} chatAvailable={client !== null} onChange={selectTab} />}
 		</>
 	);
 }
