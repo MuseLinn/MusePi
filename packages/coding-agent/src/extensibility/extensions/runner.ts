@@ -1127,7 +1127,7 @@ export class ExtensionRunner {
 	 */
 	async emitCacheWarmingDecision(event: CacheWarmingDecisionEvent): Promise<CacheWarmingAction> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get(event.type) ?? 0) === 0) return event.action;
+		if (!bus || !this.#hasListeners(event.type)) return event.action;
 		const state = { action: event.action };
 		await this.#serial(event.type, event, this.createContext(), state);
 		return state.action;
@@ -1692,8 +1692,22 @@ export class ExtensionRunner {
 		}
 	}
 
+	/**
+	 * Whether anything listens for `name`.
+	 *
+	 * Two registries can answer: the façade's counter (listeners registered through `pi.on`)
+	 * and Cordis's own hook table (listeners registered through `ctx.on` on the real context).
+	 * Checking only the counter would make a Cordis-registered listener invisible and skip the
+	 * dispatch entirely — the event would look unhandled rather than unheard.
+	 */
+	#hasListeners(name: string): boolean {
+		if ((this.runtime.eventHandlerCounts?.get(name) ?? 0) > 0) return true;
+		const bus = this.runtime.eventBus as unknown as { events?: { _hooks?: Record<string, unknown[]> } } | undefined;
+		return (bus?.events?._hooks?.[name]?.length ?? 0) > 0;
+	}
+
 	hasHandlers(eventType: string): boolean {
-		return (this.runtime.eventHandlerCounts?.get(eventType) ?? 0) > 0;
+		return this.#hasListeners(eventType);
 	}
 
 	getMessageRenderer(customType: string): MessageRenderer | undefined {
@@ -2313,7 +2327,7 @@ export class ExtensionRunner {
 	async emit<TEvent extends RunnerEmitEvent>(event: TEvent): Promise<RunnerEmitResult<TEvent>> {
 		const bus = this.runtime.eventBus;
 		// Zero listeners skip context allocation entirely.
-		if (!bus || (this.runtime.eventHandlerCounts?.get(event.type) ?? 0) === 0) {
+		if (!bus || !this.#hasListeners(event.type)) {
 			return undefined as RunnerEmitResult<TEvent>;
 		}
 		const mode = EVENT_DISPATCH[event.type];
@@ -2338,7 +2352,7 @@ export class ExtensionRunner {
 
 	async emitToolResult(event: ToolResultEvent): Promise<ToolResultEventResult | undefined> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("tool_result") ?? 0) === 0) return undefined;
+		if (!bus || !this.#hasListeners("tool_result")) return undefined;
 		const currentEvent: ToolResultEvent = { ...event };
 		const state = { event: currentEvent, modified: false };
 		await this.#serial("tool_result", currentEvent, this.createContext(), state);
@@ -2363,7 +2377,7 @@ export class ExtensionRunner {
 	 */
 	async emitToolCall(event: ToolCallEvent, signal?: AbortSignal): Promise<ToolCallEventResult | undefined> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("tool_call") ?? 0) === 0) return undefined;
+		if (!bus || !this.#hasListeners("tool_call")) return undefined;
 		const timeoutMs = normalizeHandlerTimeout(
 			this.settings?.get("extensionHandlers.toolCallTimeoutMs") ?? defaultExtensionHandlerTimeoutMs(),
 		);
@@ -2390,7 +2404,7 @@ export class ExtensionRunner {
 		eventName: "user_bash" | "user_python",
 	): Promise<R | undefined> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get(eventName) ?? 0) === 0) return undefined;
+		if (!bus || !this.#hasListeners(eventName)) return undefined;
 		const result = await this.#serial(eventName, event, this.createContext());
 		return (result as R | undefined) ?? undefined;
 	}
@@ -2410,7 +2424,7 @@ export class ExtensionRunner {
 			themePaths: [],
 		};
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("resources_discover") ?? 0) === 0) return state;
+		if (!bus || !this.#hasListeners("resources_discover")) return state;
 		await this.#serial(
 			"resources_discover",
 			{ type: "resources_discover", cwd, reason },
@@ -2427,7 +2441,7 @@ export class ExtensionRunner {
 		source: "interactive" | "rpc" | "extension",
 	): Promise<InputEventResult> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("input") ?? 0) === 0) return {};
+		if (!bus || !this.#hasListeners("input")) return {};
 		const state = { text, images, source };
 		const handled = (await this.#serial("input", null, this.createContext(), state)) as InputEventResult | undefined;
 		if (handled?.handled) return handled;
@@ -2439,7 +2453,7 @@ export class ExtensionRunner {
 
 	async emitContext(messages: AgentMessage[]): Promise<AgentMessage[]> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("context") ?? 0) === 0) return messages;
+		if (!bus || !this.#hasListeners("context")) return messages;
 		let currentMessages: AgentMessage[];
 		try {
 			currentMessages = structuredClone(messages);
@@ -2457,7 +2471,7 @@ export class ExtensionRunner {
 	/** Runs request payload hooks with the model used for that provider request. */
 	async emitBeforeProviderRequest(payload: unknown, model?: Model): Promise<BeforeProviderRequestEventResult> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("before_provider_request") ?? 0) === 0) return payload;
+		if (!bus || !this.#hasListeners("before_provider_request")) return payload;
 		const state = { payload };
 		await this.#serial(
 			"before_provider_request",
@@ -2471,7 +2485,7 @@ export class ExtensionRunner {
 	/** Runs response hooks with the model that produced that provider response. */
 	async emitAfterProviderResponse(response: ProviderResponseMetadata, model?: Model): Promise<void> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("after_provider_response") ?? 0) === 0) return;
+		if (!bus || !this.#hasListeners("after_provider_response")) return;
 		await this.#serial(
 			"after_provider_response",
 			{
@@ -2491,7 +2505,7 @@ export class ExtensionRunner {
 		systemPrompt: string[],
 	): Promise<BeforeAgentStartCombinedResult | undefined> {
 		const bus = this.runtime.eventBus;
-		if (!bus || (this.runtime.eventHandlerCounts?.get("before_agent_start") ?? 0) === 0) return undefined;
+		if (!bus || !this.#hasListeners("before_agent_start")) return undefined;
 
 		const state = {
 			messages: [] as unknown[],
