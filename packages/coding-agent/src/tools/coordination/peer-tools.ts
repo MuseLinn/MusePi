@@ -2,7 +2,7 @@
  * `list_agents` and `check_inbox` — the other two peer verbs, split out of `send_message`.
  *
  * `send_message` briefly carried `list` and `inbox` as boolean fields. That is the same
- * shape the whole `hub` refactor is undoing: a tool whose name describes one of its
+ * shape this refactor is undoing: a tool whose name describes one of its
  * several jobs. dsh keeps one tool per verb (`send_message`, `list_agents`,
  * `wait_agent`), and these follow it.
  *

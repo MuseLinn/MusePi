@@ -1,5 +1,5 @@
 /**
- * `job_output` — the wait half of the old `hub` job family.
+ * `job_output` — wait for background jobs and settle on the first result.
  *
  * dsh's `job_output` waits for a job's output. Ours must also stay able to wait
  * on a peer message at the same time: the previous `hub wait` settled on
@@ -8,7 +8,7 @@
  * `awaitMessages`, that adds the message leg — off by default, so the plain
  * shape is dsh's.
  *
- * The race itself lives in `wait.ts` and is shared with `hub`'s `wait` op,
+ * The race itself lives in `wait.ts` and is shared with `process`' `wait` op,
  * which still serves the peer-only and process cases.
  */
 

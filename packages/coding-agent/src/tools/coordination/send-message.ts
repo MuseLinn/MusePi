@@ -2,7 +2,7 @@
  * Peer messaging, named the way dsh names it.
  *
  * dsh has three tools here, one per verb: `send_message` (send), `list_agents` (discover
- * peers) and `wait_agent` (block for input). `hub` used to bundle all of that behind one
+ * peers) and `wait_agent` (block for input). A single tool used to bundle all of that behind one
  * `op` switch next to process supervision, so `hub send` and `hub start` were the same
  * tool doing unrelated things — and `task.md` had to teach the model to call `hub send`
  * to reach a subagent.

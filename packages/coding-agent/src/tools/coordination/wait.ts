@@ -9,7 +9,7 @@
  *
  * It used to be a private method reading `this.session`, `this.#messaging()` and
  * `this.#ownerId()`. Those are now explicit arguments: nothing here needs the
- * tool object, and both `hub` and `job_output` supply the same three things.
+ * tool object, and both `process` and `job_output` supply the same three things.
  */
 
 import type { AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
@@ -35,7 +35,7 @@ export interface WaitMessagingDeps {
 	settings: Settings;
 }
 
-/** Parameters the wait reads; `hub`'s and `job_output`'s schemas both supply them. */
+/** Parameters the wait reads; `process`' and `job_output`'s schemas both supply them. */
 export interface WaitParams {
 	ids?: string[];
 	from?: string;

@@ -6,7 +6,7 @@ import type { AgentDefinition } from "./types";
 // Fail-safe: any unknown tool makes the agent not read-only.
 //
 // The coordination surface is listed by its read-tier members only. It used to be one
-// `hub`, which was `read` or `exec` depending on the op — so listing it here let a
+// the merged tool, which was `read` or `exec` depending on the op — so listing it let a
 // "read-only" agent call `hub start`. `process` and `job_kill` are exec and stay out.
 export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"read",

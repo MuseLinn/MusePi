@@ -1,7 +1,7 @@
 /**
- * `job_list` and `job_kill`, split out of `hub` and named the way dsh names them.
+ * `job_list` and `job_kill` — the job half of the coordination surface.
  *
- * `hub` bundled three unrelated things behind one `op` switch — peer messaging, background
+ * One tool bundled three unrelated things behind a single `op` switch — peer messaging, background
  * jobs, and long-running process supervision — and the name said none of them. The cost was
  * visible in `task.md`, whose description had to teach the model to call `hub jobs`.
  *

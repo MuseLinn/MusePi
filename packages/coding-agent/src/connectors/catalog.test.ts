@@ -280,11 +280,30 @@ describe("connector catalog", () => {
 		expect(bundled.length).toBeGreaterThan(0);
 		expect(warnings).toEqual([]);
 		for (const entry of bundled) {
-			expect(entry.server?.type).toBe("http");
+			// A bundled row is a remote endpoint or a pinned local command; a CLI
+			// package arrives through a package or the user's index instead.
+			// A missing server would otherwise slide through `toContain` as undefined.
+			const serverType = entry.server?.type;
+			expect(serverType === "http" || serverType === "stdio").toBe(true);
 			expect(entry.description.length).toBeGreaterThan(0);
 			if (entry.auth.mode === "token") expect(entry.tokenSchema).toBeDefined();
 		}
 		expect(bundled.filter(entry => entry.featured === true).length).toBeGreaterThan(0);
+	});
+
+	it("pins the version of a bundled local command", async () => {
+		const agentDir = await tempAgentDir();
+
+		const { entries } = await loadConnectorCatalog({ agentDir, env: {}, refresh: true });
+
+		const stdio = entries.filter(entry => entry.sourceKind === "bundled" && entry.server?.type === "stdio");
+		expect(stdio.length).toBeGreaterThan(0);
+		for (const entry of stdio) {
+			// An approval names the exact command a user will run, so a bundled
+			// local server must not resolve `latest` on every launch.
+			const args = entry.server?.type === "stdio" ? (entry.server.args ?? []) : [];
+			expect(args.join(" ")).not.toContain("@latest");
+		}
 	});
 
 	it("lets a user index and a package both replace a bundled entry", async () => {

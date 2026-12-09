@@ -111,17 +111,17 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	github: githubRenderer,
 	goal: goalRenderer,
 	inspect_image: inspectImageRenderer,
-	// The peer tools split out of `hub`, one verb each; `peerToolRenderer` maps the name
-	// back to the `op` the messaging card reads.
+	// The peer tools, one verb each; `peerToolRenderer` maps the name back to the
+	// `op` the messaging card reads.
 	send_message: peerToolRenderer,
 	list_agents: peerToolRenderer,
 	check_inbox: peerToolRenderer,
-	// Split out of `hub` so the tool name says what it does; same card.
+	// The job tools, one verb each; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,
 	job_output: jobRenderer,
-	// Process supervision is generic by design: the old hub launch family rendered with
-	// the generic card too, and its details are launch-shaped, not messaging-shaped.
+	// Process supervision is generic by design: its details are launch-shaped, not
+	// messaging-shaped.
 	process: genericRenderer,
 	lsp: lspRenderer,
 	learn: learnRenderer,

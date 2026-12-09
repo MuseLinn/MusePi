@@ -329,7 +329,7 @@ function toLaunchArgs(args: CoordinationRenderArgs | undefined): LaunchRenderArg
 /**
  * `process` renderer — every op is a launch/broker operation or a peer-only wait.
  *
- * The old `hub` renderer had to sniff which family a result belonged to because one
+ * A single renderer used to have to sniff which family a result belonged to because one
  * tool served three. Now the tool name says it, so this one only has to keep the
  * launch frames and fall back to the messaging frame for the bare `wait` op that
  * still lives here.
@@ -429,7 +429,7 @@ export const checkInboxToolRenderer = peerToolRendererFor("inbox");
 /**
  * Renderers for the split-out `job_list` / `job_kill` tools.
  *
- * The job frame dispatches on `hub`'s `op`, and a TUI renderer is only handed
+ * The job frame dispatches on an `op`, and a TUI renderer is only handed
  * the call args — never the tool name — so the two tools cannot share one
  * renderer object: each closes over the op its own frame expects.
  * `job_output` is not here yet; its wait still lives inside `HubTool`.

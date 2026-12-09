@@ -31,7 +31,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 2_000): Promise<void> {
 	}
 }
 
-interface Peer {
+interface HostPeer {
 	socket: HostSocket;
 	frames: { frame: unknown; fromPeer: number }[];
 	controls: { t: string; peer: number; plaintext?: boolean }[];
@@ -42,10 +42,10 @@ function frame(shape: object): CollabFrame {
 	return shape as unknown as CollabFrame;
 }
 
-async function connectHost(origin: string, roomId: string, key: CryptoKey): Promise<Peer> {
+async function connectHost(origin: string, roomId: string, key: CryptoKey): Promise<HostPeer> {
 	const socket = new HostSocket({ wsUrl: `${origin}/r/${roomId}`, role: "host", key } satisfies CollabSocketOptions);
-	const frames: Peer["frames"] = [];
-	const controls: Peer["controls"] = [];
+	const frames: HostPeer["frames"] = [];
+	const controls: HostPeer["controls"] = [];
 	const opened = new Promise<void>(resolve => {
 		socket.onOpen = () => resolve();
 	});
@@ -58,7 +58,7 @@ async function connectHost(origin: string, roomId: string, key: CryptoKey): Prom
 	return { socket, frames, controls };
 }
 
-interface Peer {
+interface GuestPeer {
 	socket: ProtoSocket<unknown>;
 	frames: { frame: unknown; fromPeer: number }[];
 	fatal: string | null;
@@ -68,14 +68,14 @@ async function connectGuest(
 	origin: string,
 	roomId: string,
 	opts: { key?: CryptoKey; plaintext?: boolean },
-): Promise<Peer> {
+): Promise<GuestPeer> {
 	const socket = new ProtoSocket<unknown>({
 		wsUrl: `${origin}/r/${roomId}`,
 		role: "peer",
 		key: opts.key,
 		plaintext: opts.plaintext,
 	});
-	const frames: Peer["frames"] = [];
+	const frames: GuestPeer["frames"] = [];
 	let fatal: string | null = null;
 	const opened = new Promise<void>(resolve => {
 		socket.onOpen = () => resolve();
@@ -117,8 +117,8 @@ describe("plaintext peer mode", () => {
 		expect(sealedConn.fatal).toBeNull();
 
 		// Both peer kinds reach the host; plaintext frames auto-decode.
-		plainConn.socket.send({ t: "hello", from: "plain" });
-		sealedConn.socket.send({ t: "hello", from: "sealed" });
+		plainConn.socket.send(frame({ t: "hello", from: "plain" }));
+		sealedConn.socket.send(frame({ t: "hello", from: "sealed" }));
 		await waitFor(() => host.frames.length === 2);
 		const byFrom = new Map(host.frames.map(f => [f.fromPeer, f.frame]));
 		expect(byFrom.get(plainPeer)).toEqual({ t: "hello", from: "plain" });

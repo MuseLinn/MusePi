@@ -1,10 +1,9 @@
 /**
  * Client cards for the split-out peer tools.
  *
- * `hub` used to carry messaging behind one `op` switch, and the web client rendered it with
- * `ircRenderer`, which reads `args.op` to pick a branch ("send" / "wait" / "inbox" / "?").
- * After the split each peer tool owns exactly one verb and passes no `op` at all, so a plain
- * `ircRenderer` registration would fall through to the `"?"` branch and lose the card.
+ * Each peer tool owns exactly one verb and passes no `op`, while `ircRenderer` reads
+ * `args.op` to pick a branch ("send" / "wait" / "inbox" / "?"). A plain `ircRenderer`
+ * registration would therefore fall through to the `"?"` branch and lose the card.
  *
  * A server-side renderer never learns the tool name, but this one does — `ToolRenderProps`
  * carries `name`. So one wrapper can read the verb off the name instead of duplicating a
@@ -34,5 +33,5 @@ const Body: ComponentType<ToolRenderProps> | undefined = PeerBody
 	? props => <PeerBody {...withPeerOp(props)} />
 	: undefined;
 
-/** One card for every peer tool: the messaging look the old `hub` card gave them. */
+/** One card for every peer tool: the messaging look. */
 export const peerToolRenderer: ToolRenderer = { Summary, Body };

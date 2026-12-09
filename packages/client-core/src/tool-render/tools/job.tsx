@@ -2,9 +2,8 @@
  * `job` — async job control: poll running background jobs, cancel them, or
  * list everything in flight. Aliases: `await`, `poll`, `cancel_job`.
  *
- * Also renders the split-out `job_list` / `job_kill` tools, which take plain
- * arguments (`job_list` none, `job_kill` an `ids` array) instead of the old
- * `hub` op + shared field bag. {@link normalizeJobArgs} maps both shapes onto
+ * Also renders `job_list` / `job_kill`, which take plain arguments (`job_list`
+ * none, `job_kill` an `ids` array). {@link normalizeJobArgs} maps both shapes onto
  * the same `list`/`cancel`/`poll` props so one renderer covers them.
  *
  * The TUI renders `details.jobs` as a status tree (running first, then failed,
@@ -73,7 +72,7 @@ function groupLabel(verb: string, ids: string[]): string {
  * `job_list` / `job_kill` / `job_output` are their own tools now, so they carry
  * neither a `list` flag nor a `cancel` array, and the wait names its ids `ids`
  * instead of `poll`: without this they would render as an empty "all running
- * jobs" header with the real result only in the body. `hub` calls recorded
+ * jobs" header with the real result only in the body. Multi-job calls recorded
  * before the split keep their `op`, so both shapes work.
  */
 function normalizeJobArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {

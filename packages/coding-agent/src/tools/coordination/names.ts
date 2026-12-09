@@ -1,7 +1,7 @@
 /**
  * The coordination surface's tool names, as data.
  *
- * These used to be one `hub`, so callers that had to name the collaboration tools
+ * These used to be one tool, so callers that had to name the collaboration tools
  * ("always available to a subagent", "read-tier, so a read-only agent may declare it")
  * wrote a single string. After the split each caller names a subset, and a caller that
  * keeps writing `"hub"` silently matches nothing — `isToolActive("hub")` is false
@@ -28,7 +28,7 @@ export const COORDINATION_TOOL_NAMES = [
  *
  * `process` and `job_kill` are deliberately absent: `process` is `exec` for
  * start/stop/restart/send, and `job_kill` is `exec` outright. A read-only agent must not
- * gain either by declaring them — the whole `hub` was listed here before, which is how a
+ * gain either by declaring them — the merged tool was listed here before, which is how a
  * "read-only" agent could still call `hub start`.
  */
 export const COORDINATION_READ_TOOL_NAMES = [

@@ -46,7 +46,7 @@ const WAIT_DURATION_MS: Record<string, number> = {
 /**
  * A wait snapshot where every watched job is still running and nothing was
  * cancelled — pure "still waiting" noise once a newer wait exists. The TUI
- * keeps such a block un-finalized (displaceable) so a follow-up `hub` call
+ * keeps such a block un-finalized (displaceable) so a follow-up job call
  * replaces it instead of stacking another waiting frame in the transcript.
  */
 export function isWaitingPollDetails(details: unknown): boolean {
@@ -141,10 +141,10 @@ function describeAgents(agents: AgentActivitySnapshot[]): string[] {
 		const stale = agent.live ? "" : " — no turn in flight (stale registration?)";
 		lines.push(`- \`${agent.id}\`${parent} — up ${formatDuration(agent.ageMs)}${activity}${stale}`);
 	}
-	lines.push("", "These agents have no job entry; message them via `hub` send, transcripts at `history://<id>`.");
+	lines.push("", "These agents have no job entry; message them via `send_message`, transcripts at `history://<id>`.");
 	if (agents.some(agent => !agent.live)) {
 		lines.push(
-			"An agent with no turn in flight cannot answer a message and never satisfies a bare `wait`; clear it with `hub` cancel.",
+			"An agent with no turn in flight cannot answer a message and never satisfies a bare wait; clear it with `job_kill`.",
 		);
 	}
 	return lines;

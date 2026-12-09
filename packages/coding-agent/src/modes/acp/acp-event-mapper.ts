@@ -163,8 +163,7 @@ function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 	let effectiveName = toolName;
 	let effectiveArgs = args;
 	// A `write xd://<tool>` device dispatch executes the mounted tool by name, so the
-	// device alone says which tool ran — no payload sniffing needed. `hub` used to be the
-	// one device covering three verbs, which is why this had to guess from the payload.
+	// device alone says which tool ran — no payload sniffing needed.
 	if (!PEER_TOOLS.has(toolName) && toolName !== "process") {
 		const device = xdevDispatchDevice(toolName, args);
 		if (device === undefined || !COORDINATION_TOOLS.has(device)) return false;

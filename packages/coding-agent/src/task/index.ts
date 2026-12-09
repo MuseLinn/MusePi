@@ -26,7 +26,7 @@ import { formatBytes, formatDuration } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
 import { TASK_EFFORTS, type TaskEffort } from "../thinking";
 import { truncateForPrompt } from "../tools/approval";
-import { isIrcEnabled } from "../tools/hub";
+import { isIrcEnabled } from "../tools/coordination";
 import { isReadOnlyAgent } from "./read-only-policy";
 import { isScoutSpawnable, resolveSpawnPolicy } from "./spawn-policy";
 import {
@@ -1128,12 +1128,12 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 					? `transcript at history://${agentId}`
 					: "transcript unavailable";
 				if (ref?.status === "idle" || ref?.status === "parked") {
-					const followUp = ircEnabled ? "message it via `hub` to resume; " : "";
+					const followUp = ircEnabled ? "message it via `send_message` to resume; " : "";
 					return `\n\n${agentId} was stopped but is still resumable — ${followUp}${transcript}`;
 				}
 				return `\n\n${agentId} was aborted — ${transcript}`;
 			}
-			const followUp = ircEnabled ? "message it via `hub` to follow up; " : "";
+			const followUp = ircEnabled ? "message it via `send_message` to follow up; " : "";
 			return `\n\n${agentId} is now idle — ${followUp}transcript at history://${agentId}`;
 		};
 		return manager.register(

@@ -20,4 +20,4 @@ Delegation preferred. Once design settles, SHOULD fan substantial work to `{{tas
 {{#when maxConcurrency ">" 0}}
 - **Cap:** At most {{maxConcurrency}} {{#when maxConcurrency "==" 1}}subagent{{else}}subagents{{/when}} concurrently; excess queues. {{#if taskBatch}}`tasks[]` batch{{else}}Parallel `task` calls{{/if}} > {{maxConcurrency}} delays results: stay within cap.
 {{/when}}
-- **Dependencies only.** A before B only if B strictly needs A; shared prerequisite inline, then fan out. “Parallelize” = parallel execution of independent slices, not agents routing sequential work.{{#if taskIrcEnabled}} Small missing piece: run parallel; B asks A via `hub`!{{/if}}
+- **Dependencies only.** A before B only if B strictly needs A; shared prerequisite inline, then fan out. “Parallelize” = parallel execution of independent slices, not agents routing sequential work.{{#if taskIrcEnabled}} Small missing piece: run parallel; B asks A via `send_message`!{{/if}}

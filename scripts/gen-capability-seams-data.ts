@@ -257,7 +257,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		kind: "seat",
 		domain: "Cordis 会话信息分区",
 		anchor: [
-			{ pkg: "musepi-session-info", path: "index.ts" },
+			{ pkg: "@musepi/client-session-info", path: "index.ts" },
 			"（`chat.session-info.plugins` / `.agents` / `.resources`）",
 		],
 		declaration: [
@@ -278,12 +278,12 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 	{
 		kind: "seat",
 		domain: "Cordis 会话信息子代理分区",
-		anchor: [{ pkg: "musepi-session-info", path: "agents/entry.ts" }, "（`chat.session-info.agents`）"],
+		anchor: [{ pkg: "@musepi/client-session-info", path: "agents/entry.ts" }, "（`chat.session-info.agents`）"],
 		declaration: ["同文件头部；宿主只透传只读投影（百分比/阻塞/耗时/成本），组件停用或编译失败时回退内置分区"],
 	},
 	{
 		domain: "Cordis 主题 bundle（滚动条皮肤）",
-		anchor: [{ pkg: "musepi-ui-theme", path: "index.ts" }, "（`settings.item.appearance.rail`）"],
+		anchor: [{ pkg: "@musepi/client-ui-theme", path: "index.ts" }, "（`settings.item.appearance.rail`）"],
 		declaration: [
 			"同文件头部；皮肤目录 `skins.ts`、配方 CSS `skins.css`、外观分区 `settings.tsx` 全归该 bundle；滚动条本身是原生的（",
 			{ pkg: "@musepi/client-core", path: "src/styles/base.css" },

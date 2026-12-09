@@ -50,7 +50,7 @@ different semantics.
 
 There is deliberately **no** bare `wait` here: an unnamed wait for a peer message is a
 different job, and `job_output` owns waiting on background jobs. A second, quietly
-different way to wait was exactly the confusion the `hub` split removed.
+different way to wait was exactly the confusion this split removed.
 
 ## Outputs
 `details: LaunchToolDetails` — `{ op, daemon?, daemons?, cursor?, timedOut?, state?, terminalRows?, matched?, spec? }`.

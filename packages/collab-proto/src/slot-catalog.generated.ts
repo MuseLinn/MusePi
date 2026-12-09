@@ -479,12 +479,6 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.section",
-				"source": "apps/desktop/src/plugins/ui-commands/index.ts",
-				"plugin": "musepi-ui-commands",
-				"id": "commands"
-			},
-			{
-				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-companion/index.ts",
 				"plugin": "musepi-ui-companion",
 				"id": "pet"
@@ -539,12 +533,6 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.section",
-				"source": "apps/desktop/src/plugins/ui-settings-migration/index.ts",
-				"plugin": "musepi-ui-settings-migration",
-				"id": "migration"
-			},
-			{
-				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/ui-settings-models/index.ts",
 				"plugin": "musepi-ui-settings-models",
 				"id": "model"
@@ -572,6 +560,18 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 				"source": "apps/desktop/src/plugins/ui-settings-usage/index.ts",
 				"plugin": "musepi-ui-settings-usage",
 				"id": "usage"
+			},
+			{
+				"slot": "settings.section",
+				"source": "packages/client/ui-commands/index.ts",
+				"plugin": "musepi-ui-commands",
+				"id": "commands"
+			},
+			{
+				"slot": "settings.section",
+				"source": "packages/client/ui-settings-migration/index.ts",
+				"plugin": "musepi-ui-settings-migration",
+				"id": "migration"
 			},
 			{
 				"slot": "settings.section",
@@ -1412,7 +1412,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "settings.item.appearance.rail",
-				"source": "apps/desktop/src/plugins/ui-theme/index.ts",
+				"source": "packages/client/ui-theme/index.ts",
 				"plugin": "musepi-ui-theme"
 			},
 			{
@@ -1485,23 +1485,7 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"declaredBy": "apps/desktop/src/components/session-info-card.tsx",
 		"lifetime": "component",
 		"replaceRisk": "additive",
-		"occupants": [
-			{
-				"slot": "chat.session-info.agents",
-				"source": "apps/desktop/src/plugins/session-info/agents/entry.ts",
-				"plugin": "(unnamed)"
-			},
-			{
-				"slot": "chat.session-info.plugins",
-				"source": "apps/desktop/src/plugins/session-info/plugins/entry.ts",
-				"plugin": "(unnamed)"
-			},
-			{
-				"slot": "chat.session-info.resources",
-				"source": "apps/desktop/src/plugins/session-info/resources/entry.ts",
-				"plugin": "(unnamed)"
-			}
-		]
+		"occupants": []
 	},
 	{
 		"prefix": "sidebar.panel.",

@@ -133,7 +133,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	get check_inbox(): ToolRenderer {
 		return checkInboxToolRenderer as ToolRenderer;
 	},
-	// `job_list`/`job_kill` are the job half of the old `hub` op switch. They
+	// `job_list`/`job_kill` are the job half of the coordination surface. They
 	// reuse the job frame, and stay lazy for the same import-cycle reason.
 	get job_list(): ToolRenderer {
 		return jobListToolRenderer as ToolRenderer;
