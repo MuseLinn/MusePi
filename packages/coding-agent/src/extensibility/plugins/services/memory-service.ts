@@ -34,7 +34,7 @@ export class MemoryService extends Service {
 	 */
 	registerBackendProvider(provider: MemoryBackendProvider): () => void {
 		const dispose = registerMemoryBackendProvider(provider);
-		this.ctx.effect(() => () => dispose(), `memory-backend:${provider.id}`);
+		this.ctx.effect(() => dispose, `memory-backend:${provider.id}`);
 		return dispose;
 	}
 }

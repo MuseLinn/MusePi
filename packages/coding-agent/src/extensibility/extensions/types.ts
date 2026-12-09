@@ -2400,7 +2400,7 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *
 	 * @example
 	 * // Register a new provider with custom models and streaming
-	 * pi.registerProvider("google-vertex-claude", {
+	 * pi.providers.register("google-vertex-claude", {
 	 *   baseUrl: "https://us-east5-aiplatform.googleapis.com",
 	 *   apiKey: "GOOGLE_CLOUD_PROJECT",
 	 *   api: "vertex-claude-api",
@@ -2420,7 +2420,7 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *
 	 * @example
 	 * // Override baseUrl for an existing provider
-	 * pi.registerProvider("anthropic", {
+	 * pi.providers.register("anthropic", {
 	 *   baseUrl: "https://proxy.example.com"
 	 * });
 	 */
@@ -2472,7 +2472,7 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 // ============================================================================
 // Provider Registration Types
 // ============================================================================
-/** Configuration for registering a provider via pi.registerProvider(). */
+/** Configuration for registering a provider via pi.providers.register(). */
 export interface ProviderConfig {
 	/** Base URL for the API endpoint. Required when defining models. */
 	baseUrl?: string;

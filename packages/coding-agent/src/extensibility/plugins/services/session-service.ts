@@ -26,18 +26,22 @@ export class SessionService extends Service {
 	/** Listen within the session's fiber; the listener is disposed with the session. */
 	on(event: string, listener: (...args: unknown[]) => unknown): () => void {
 		const scope = currentSessionScope();
-		const bus = scope?.runtime?.eventBus;
-		if (!scope || !bus) {
+		if (!scope?.context) {
 			throw new Error("ctx.session.on is only available inside a session (session_start or a tool call)");
 		}
-		let off: (() => void) | undefined;
+		// Register through the session scope's context, not the runtime's root bus: Cordis records
+		// the registering context on each hook, and the dispatch carrier uses that tag to keep one
+		// session's listeners away from another's events. Registering at the root would look
+		// identical and deliver every session's events to every session's listeners.
+		let off: (() => boolean) | undefined;
 		scope.context.effect(() => {
-			const dispose = bus.on(event, listener);
-			off = () => {
-				dispose();
+			off = scope.context.on(event, listener);
+			return () => {
+				off?.();
 			};
-			return off;
 		});
-		return () => off?.();
+		return () => {
+			off?.();
+		};
 	}
 }
