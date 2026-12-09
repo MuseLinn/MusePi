@@ -9,7 +9,8 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async/job-manager";
 import { IrcBus } from "@musepi/pi-coding-agent/irc/bus";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails, HubTool } from "@musepi/pi-coding-agent/tools/hub";
+import { type CoordinationDetails } from "@musepi/pi-coding-agent/tools/hub";
+import { JobOutputTool } from "@musepi/pi-coding-agent/tools/hub/job-output";
 
 const SELF_ID = "Main";
 
@@ -27,7 +28,7 @@ function makeSession(manager: AsyncJobManager | undefined): ToolSession {
 		asyncJobManager: manager,
 		getAgentId: () => SELF_ID,
 	};
-	// Structurally-partial test session: HubTool only touches the fields above.
+	// Structurally-partial test session: ProcessTool only touches the fields above.
 	return stub as unknown as ToolSession;
 }
 
@@ -55,11 +56,11 @@ describe("hub unified wait", () => {
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
 		const job = registerHangingJob(manager, "sleep forever");
-		const tool = new HubTool(makeSession(manager));
+		const tool = new JobOutputTool(makeSession(manager));
 
 		// The bus waiter is parked synchronously before execute()'s first
 		// suspension, so the send below cannot race the park.
-		const pending = tool.execute("call_1", { op: "wait" });
+		const pending = tool.execute("call_1", { awaitMessages: true });
 		await IrcBus.global().send({ from: "Peer", to: SELF_ID, body: "shared file is yours" });
 
 		const result = await pending;
@@ -81,9 +82,9 @@ describe("hub unified wait", () => {
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
 		const job = registerHangingJob(manager, "quick job");
-		const tool = new HubTool(makeSession(manager));
+		const tool = new JobOutputTool(makeSession(manager));
 
-		const pending = tool.execute("call_2", { op: "wait", ids: [job.id] });
+		const pending = tool.execute("call_2", { ids: [job.id] });
 		job.finish("done output");
 
 		const result = await pending;
@@ -101,10 +102,10 @@ describe("hub unified wait", () => {
 		registry.register({ id: "Sleeper", displayName: "task", kind: "sub", session: null, status: "idle" });
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
-		const tool = new HubTool(makeSession(manager));
+		const tool = new JobOutputTool(makeSession(manager));
 
 		// A regression to a blocking message wait fails via the test timeout.
-		const result = await tool.execute("call_3", { op: "wait" });
+		const result = await tool.execute("call_3", { awaitMessages: true });
 		const text = result.content[0]?.type === "text" ? result.content[0].text : "";
 		expect(text).toContain("No running background jobs to wait for.");
 		expect(result.useless).toBe(true);
@@ -123,7 +124,7 @@ describe("hub unified wait", () => {
 		});
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
-		const result = await new HubTool(makeSession(manager)).execute("call_4", { op: "wait", timeoutMs: 0 });
+		const result = await new JobOutputTool(makeSession(manager)).execute("call_4", { awaitMessages: true, timeoutMs: 0 });
 		const text = result.content[0]?.type === "text" ? result.content[0].text : "";
 
 		expect(text).toContain("No running background jobs to wait for.");
@@ -156,7 +157,7 @@ describe("hub unified wait", () => {
 		expect(IrcBus.global().unreadCount(SELF_ID)).toBe(2);
 
 		const manager = new AsyncJobManager({ onJobComplete: () => {} });
-		const result = await new HubTool(makeSession(manager)).execute("call_5", { op: "wait" });
+		const result = await new JobOutputTool(makeSession(manager)).execute("call_5", { awaitMessages: true });
 		const details = result.details as CoordinationDetails;
 
 		expect(details.op).toBe("wait");

@@ -8,7 +8,7 @@ import { describe, expect, it } from "bun:test";
 import type { DaemonSnapshot } from "@musepi/pi-coding-agent/launch/protocol";
 import { renderTerminalOutput } from "@musepi/pi-coding-agent/launch/terminal-output";
 import { getThemeByName } from "@musepi/pi-coding-agent/render/theme/theme";
-import { hubToolRenderer, type LaunchToolDetails } from "@musepi/pi-coding-agent/tools/hub";
+import { processToolRenderer, type LaunchToolDetails } from "@musepi/pi-coding-agent/tools/hub";
 import { toolRenderers } from "@musepi/pi-coding-agent/tools/renderers";
 import { sanitizeText } from "@musepi/pi-utils";
 
@@ -37,14 +37,14 @@ const daemon = (overrides: Partial<DaemonSnapshot>): DaemonSnapshot => ({
 
 describe("hub launch rendering", () => {
 	it("is registered with merged call/result so the pending header is replaced, not stacked", () => {
-		expect(Object.is(toolRenderers.hub.renderResult, hubToolRenderer.renderResult)).toBe(true);
-		expect(toolRenderers.hub.mergeCallAndResult).toBe(true);
+		expect(Object.is(toolRenderers.process.renderResult, processToolRenderer.renderResult)).toBe(true);
+		expect(toolRenderers.process.mergeCallAndResult).toBe(true);
 	});
 
 	it("folds a stop result into one header with op, name, and exit state", async () => {
 		const uiTheme = await theme();
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "Stopped pyc-profile-run: exited exit=0 uptime=22.6s restarts=0" }],
 					details: {
@@ -67,7 +67,7 @@ describe("hub launch rendering", () => {
 	it("renders log lines without the trailing cursor-status suffix, surfacing it as header meta", async () => {
 		const uiTheme = await theme();
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "line one\nline two\n[web: running; cursor=2210]" }],
 					details: { op: "logs", cursor: 2210, timedOut: false, state: "running" } satisfies LaunchToolDetails,
@@ -99,7 +99,7 @@ describe("hub launch rendering", () => {
 		expect(Bun.stripANSI(terminalRows[0] ?? "")).toBe("           ready");
 
 		const uiTheme = await theme();
-		const component = hubToolRenderer.renderResult(
+		const component = processToolRenderer.renderResult(
 			{
 				content: [{ type: "text", text: "ready\n[web: running; cursor=2210]" }],
 				details: {
@@ -125,7 +125,7 @@ describe("hub launch rendering", () => {
 		const uiTheme = await theme();
 		const daemons = Array.from({ length: 11 }, (_, i) => daemon({ name: `svc-${i}`, id: `d-${i}` }));
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "" }],
 					details: { op: "list", daemons } satisfies LaunchToolDetails,
@@ -144,7 +144,7 @@ describe("hub launch rendering", () => {
 	it("marks a failed start with the daemon's exit reason even though the result is not an error", async () => {
 		const uiTheme = await theme();
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "Failed to launch web: failed exit=127" }],
 					details: {
@@ -170,7 +170,7 @@ describe("hub launch rendering", () => {
 	it("surfaces a pre-ready exit in the interactive start result", async () => {
 		const uiTheme = await theme();
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "Process exited before readiness was observed." }],
 					details: {
@@ -198,7 +198,7 @@ describe("hub launch rendering", () => {
 	it("names the unmet readiness condition instead of a contradictory Ready + timed-out pair", async () => {
 		const uiTheme = await theme();
 		const rendered = lines(
-			hubToolRenderer.renderResult(
+			processToolRenderer.renderResult(
 				{
 					content: [{ type: "text", text: "" }],
 					details: {

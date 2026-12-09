@@ -19,8 +19,9 @@ import { $which, removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";
 import { openArchive, readArchiveEntries } from "@musepi/pi-utils/ar";
 import { GlobTool } from "../src/tools/glob";
 import { DEFAULT_FILE_LIMIT, GrepTool, MULTI_FILE_PER_FILE_MATCHES } from "../src/tools/grep";
-import { HubTool } from "../src/tools/hub";
+import { ProcessTool } from "../src/tools/hub";
 import { JobListTool } from "../src/tools/hub/job-tools";
+import { JobOutputTool } from "../src/tools/hub/job-output";
 
 // Helper to extract text from content blocks
 function getTextOutput(result: any): string {
@@ -2371,7 +2372,7 @@ function b() {
 		});
 	});
 
-	describe("HubTool", () => {
+	describe("ProcessTool", () => {
 		it("should wait for jobs and acknowledge deliveries to prevent race conditions", async () => {
 			const manager = new AsyncJobManager({
 				onJobComplete: async () => {},
@@ -2379,12 +2380,12 @@ function b() {
 			const session = createTestToolSession(testDir, Settings.isolated({ "bash.autoBackground.enabled": true }), {
 				asyncJobManager: manager,
 			});
-			const jobTool = new HubTool(session);
+			const jobTool = new JobOutputTool(session);
 
 			const jobId = manager.register("bash", "test job", async () => "success");
 
 			// Job is running, call poll
-			const resultPromise = jobTool.execute("test-call-poll-1", { op: "wait", ids: [jobId] });
+			const resultPromise = jobTool.execute("test-call-poll-1", { ids: [jobId] });
 
 			// Ensure poll finished
 			const result = await resultPromise;
@@ -2404,14 +2405,14 @@ function b() {
 			const session = createTestToolSession(testDir, Settings.isolated({ "bash.autoBackground.enabled": true }), {
 				asyncJobManager: manager,
 			});
-			const jobTool = new HubTool(session);
+			const jobTool = new JobOutputTool(session);
 			const gate = Promise.withResolvers<string>();
 			const jobId = manager.register("bash", "long job", () => gate.promise);
 
 			// Poll cut short while the job is still running: a pure "still
 			// waiting" snapshot carries no information once consumed.
 			const controller = new AbortController();
-			const pollPromise = jobTool.execute("test-call-useless-poll", { op: "wait", ids: [jobId] }, controller.signal);
+			const pollPromise = jobTool.execute("test-call-useless-poll", { ids: [jobId] }, controller.signal);
 			controller.abort();
 			const polled = await pollPromise;
 			expect(polled.useless).toBe(true);
@@ -2422,17 +2423,17 @@ function b() {
 
 			// Once the job settles, the result is informative — flag absent.
 			gate.resolve("done");
-			const settled = await jobTool.execute("test-call-useless-settled", { op: "wait", ids: [jobId] });
+			const settled = await jobTool.execute("test-call-useless-settled", { ids: [jobId] });
 			expect(getTextOutput(settled)).toContain("Completed");
 			expect(settled.useless).toBeUndefined();
 
 			// Nothing left to wait for: noise once consumed.
-			const idle = await jobTool.execute("test-call-useless-idle", { op: "wait" });
+			const idle = await jobTool.execute("test-call-useless-idle", {});
 			expect(getTextOutput(idle)).toContain("No running background jobs");
 			expect(idle.useless).toBe(true);
 
 			// A poll naming unknown ids found nothing — equally uneventful.
-			const missing = await jobTool.execute("test-call-useless-missing", { op: "wait", ids: ["no-such-job"] });
+			const missing = await jobTool.execute("test-call-useless-missing", { ids: ["no-such-job"] });
 			expect(getTextOutput(missing)).toContain("No matching jobs found");
 			expect(missing.useless).toBe(true);
 		});

@@ -57,10 +57,7 @@ import {
 } from "./launch";
 import {
 	drainPendingInbox,
-	executeInbox,
-	executeList,
 	executeMessageWait,
-	executeSend,
 	messageResult,
 	messagingRenderCall,
 	messagingRenderResult,
@@ -72,20 +69,18 @@ import { executeWait } from "./wait";
 export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
 export { createIrcMessageCard, isIrcEnabled } from "./messaging";
+export { SendMessageTool } from "./send-message";
 export * from "./types";
 
 const hubSchema = type({
-	op: type(
-		"'send' | 'wait' | 'inbox' | 'list' | 'start' | 'ps' | 'logs' | 'stop' | 'restart' | 'describe'",
-	).describe("hub operation"),
-	"to?": type("string").describe('send: recipient agent id or "all"'),
-	"message?": type("string").describe("send: message body"),
-	"replyTo?": type("string").describe("send: message id being answered"),
-	"await?": type("boolean").describe('send: wait for the recipient\'s reply (invalid with to:"all")'),
-	"from?": type("string").describe("wait: only accept a message from this agent id"),
-	"ids?": type("string[]").describe("wait: job ids to watch (omit = all running jobs); cancel: job ids to kill"),
-	"timeoutMs?": type("number").describe("wait (messages/jobs): timeout in milliseconds (0 waits indefinitely)"),
-	"peek?": type("boolean").describe("inbox: list messages without consuming them"),
+	// `send` here means "write to a process's stdin" — NOT peer messaging, which is
+	// `send_message`. Kept in the op set because a REPL/debugger needs it, and named
+	// `send` only because the launch broker's operation is called that.
+	op: type("'send' | 'wait' | 'start' | 'ps' | 'logs' | 'stop' | 'restart' | 'describe'").describe(
+		"process operation",
+	),
+	"from?": type("string").describe("wait without name: only accept a message from this agent id"),
+	"timeoutMs?": type("number").describe("wait without name: message timeout in milliseconds (0 waits indefinitely)"),
 	"name?": type("string <= 48").describe("process ops: stable project-scoped launch name"),
 	"application?": type("string > 0").describe("start: executable or application path"),
 	"args?": type("string[]").describe("start: argv passed directly to the application"),
@@ -153,11 +148,11 @@ function hubApproval(params: unknown): ToolApprovalDecision {
 	}
 }
 
-export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
-	readonly name = "hub";
+export class ProcessTool implements AgentTool<typeof hubSchema, HubDetails> {
+	readonly name = "process";
 	readonly approval = hubApproval;
-	readonly label = "Hub";
-	readonly summary = "Message peer agents, control background jobs, and supervise long-running processes";
+	readonly label = "Process";
+	readonly summary = "Supervise project-scoped long-running processes, and wait on peer messages";
 	readonly description: string;
 	readonly parameters = hubSchema;
 	readonly strict = true;
@@ -168,35 +163,6 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 	readonly loadMode = "essential";
 
 	readonly examples: readonly ToolExample<typeof hubSchema.infer>[] = [
-		{
-			caption: "List peers",
-			call: { op: "list" },
-		},
-		{
-			caption: "Fire-and-forget DM — same send wakes idle/parked peers",
-			call: {
-				op: "send",
-				to: "AuthLoader",
-				message: "Still touching src/server/auth.ts? I need to add a 401 path.",
-			},
-		},
-		{
-			caption: "Round-trip when you cannot proceed without the answer",
-			call: {
-				op: "send",
-				to: "Main",
-				message: "JWT or session cookies for the auth flow?",
-				await: true,
-			},
-		},
-		{
-			caption: "Completely blocked: wait for the first finished job or incoming message",
-			call: { op: "wait" },
-		},
-		{
-			caption: "Block until a specific peer answers",
-			call: { op: "wait", from: "AuthLoader", timeoutMs: 60000 },
-		},
 		{
 			caption: "Start a dev server and wait for its log banner and port",
 			call: {
@@ -245,29 +211,14 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 		_context?: AgentToolContext,
 	): Promise<AgentToolResult<HubDetails>> {
 		switch (params.op) {
-			case "list": {
-				const messaging = this.#messaging();
-				if (!messaging) return hubErrorResult("Peer messaging is unavailable in this session.", { op: "list" });
-				return executeList(messaging.registry, messaging.senderId);
-			}
-			case "send": {
-				const toPeer = params.to?.trim();
-				const toProcess = params.name?.trim();
-				if (toPeer && toProcess) {
-					return hubErrorResult('`to` (peer) and `name` (process) are mutually exclusive for op="send".', {
-						op: "send",
-					});
+			case "send":
+				// Writes a process's stdin; `name` is required and peer `to` is gone.
+				if (!params.name?.trim()) {
+					return hubErrorResult(
+						'op="send" writes to a process stdin and needs `name`. To message a peer, use the `send_message` tool.',
+					);
 				}
-				if (toProcess) return this.#launch(params, "send", signal);
-				const messaging = this.#messaging();
-				if (!messaging) return hubErrorResult("Peer messaging is unavailable in this session.", { op: "send" });
-				return executeSend(messaging, params, signal);
-			}
-			case "inbox": {
-				const messaging = this.#messaging();
-				if (!messaging) return hubErrorResult("Peer messaging is unavailable in this session.", { op: "inbox" });
-				return executeInbox(messaging.registry, messaging.senderId, params.peek);
-			}
+				return this.#launch(params, "send", signal);
 			case "wait":
 				if (params.name?.trim()) return this.#launch(params, "wait", signal);
 				return this.#executeWait(params, signal, onUpdate);
@@ -279,16 +230,22 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 			case "describe":
 				return this.#launch(params, params.op === "ps" ? "list" : params.op, signal);
 			default: {
-				// The schema no longer accepts `jobs`/`cancel`; a model that learned
-				// them from an old transcript gets pointed at the tools that replaced
-				// them instead of a bare "unknown op".
+				// Ops that moved to their own tools. A model that learned them from an
+				// old transcript (or a stale prompt) gets pointed at the replacement
+				// instead of a bare "unknown op".
 				const raw = (params as { op?: string }).op;
-				if (raw === "jobs" || raw === "cancel") {
-					return hubErrorResult(
-						`op="${raw}" moved out of hub: use the \`job_list\` tool for a snapshot and \`job_kill\` to stop jobs.`,
-					);
+				switch (raw) {
+					case "jobs":
+						return hubErrorResult('op="jobs" moved out of hub: use the `job_list` tool.');
+					case "cancel":
+						return hubErrorResult('op="cancel" moved out of hub: use the `job_kill` tool.');
+					case "send":
+					case "inbox":
+					case "list":
+						return hubErrorResult(`op="${raw}" moved out of hub: use the \`send_message\` tool.`);
+					default:
+						return hubErrorResult("Unknown process op.");
 				}
-				return hubErrorResult("Unknown hub op.");
 			}
 		}
 	}
@@ -316,6 +273,13 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 	 * Unified wait, delegated to the extracted `executeWait` so `job_output`
 	 * shares the exact same race instead of re-implementing it.
 	 */
+	/**
+	 * Peer wait, delegated to the shared race.
+	 *
+	 * `manager: undefined` on purpose: `job_output` owns waiting on jobs, and a
+	 * `process` wait that also watched them would be a second, quietly different way
+	 * to do the same thing. With no job leg the race degrades to a pure message wait.
+	 */
 	async #executeWait(
 		params: HubParams,
 		signal?: AbortSignal,
@@ -323,7 +287,7 @@ export class HubTool implements AgentTool<typeof hubSchema, HubDetails> {
 	): Promise<AgentToolResult<CoordinationDetails>> {
 		return executeWait(
 			this.session,
-			{ messaging: this.#messaging(), ownerId: this.#ownerId(), manager: this.session.asyncJobManager },
+			{ messaging: this.#messaging(), ownerId: this.#ownerId(), manager: undefined },
 			params,
 			signal,
 			onUpdate,
@@ -351,22 +315,6 @@ function isLaunchStyleArgs(args: HubRenderArgs | undefined): boolean {
 	return (args.op === "send" || args.op === "wait") && !!args.name && !args.to && !args.from;
 }
 
-/** Job-style call: job ops, or a `wait` that does not target a peer or process. */
-function isJobStyleArgs(args: HubRenderArgs | undefined): boolean {
-	switch (args?.op) {
-		// `jobs`/`cancel` are no longer hub ops — they belong to `job_list`/`job_kill`.
-		// Kept here only so transcripts recorded before the split still render
-		// through the job frame instead of falling back to the messaging one.
-		case "jobs":
-		case "cancel":
-			return true;
-		case "wait":
-			return !!args.ids?.length || (!args.from && !args.name);
-		default:
-			return false;
-	}
-}
-
 /** Launch details carry process/broker state; coordination details never define these keys. */
 function isLaunchDetails(details: HubDetails): details is LaunchToolDetails {
 	// `state`/`cursor` cover logs results, which may carry neither a daemon
@@ -388,18 +336,24 @@ function toLaunchArgs(args: HubRenderArgs | undefined): LaunchRenderArgs {
 	return { ...rest, op: op === "ps" ? "list" : op };
 }
 
-export const hubToolRenderer = {
+/**
+ * `process` renderer — every op is a launch/broker operation or a peer-only wait.
+ *
+ * The old `hub` renderer had to sniff which family a result belonged to because one
+ * tool served three. Now the tool name says it, so this one only has to keep the
+ * launch frames and fall back to the messaging frame for the bare `wait` op that
+ * still lives here.
+ */
+export const processToolRenderer = {
 	inline: true,
 	mergeCallAndResult: true,
-	// Only launch pending frames consume the spinner (broker RPC in flight);
-	// messaging/job pending frames are static, exactly as before the merge.
+	// Launch pending frames consume the spinner (broker RPC in flight); a bare
+	// peer wait is a static frame.
 	animatedPendingPreview: (args: unknown): boolean => isLaunchStyleArgs(args as HubRenderArgs | undefined),
 
 	renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
 		if (isLaunchStyleArgs(args)) return launchRenderCall(toLaunchArgs(args), options, uiTheme);
-		return isJobStyleArgs(args)
-			? jobsRenderCall(args, options, uiTheme)
-			: messagingRenderCall(args, options, uiTheme);
+		return messagingRenderCall(args, options, uiTheme);
 	},
 
 	renderResult(
@@ -408,29 +362,50 @@ export const hubToolRenderer = {
 		uiTheme: Theme,
 		args?: HubRenderArgs,
 	): Component {
-		// Results dispatch on what actually happened, falling back to the call
-		// shape when details are absent (framework-generated errors).
 		const details = result.details;
 		if (details && isLaunchDetails(details)) {
 			return launchRenderResult({ ...result, details }, options, uiTheme, toLaunchArgs(args));
 		}
-		const coordination = details;
-		if (coordination && (Array.isArray(coordination.jobs) || Array.isArray(coordination.agents))) {
-			return jobsRenderResult({ ...result, details: coordination }, options, uiTheme, args);
-		}
-		if (
-			coordination &&
-			("receipts" in coordination || "waited" in coordination || "inbox" in coordination || "peers" in coordination)
-		) {
-			return messagingRenderResult({ ...result, details: coordination }, options, uiTheme, args);
-		}
-		// Detail-less or op-only results (validation errors, disabled gates).
-		if (isLaunchStyleArgs(args))
+		// A bare `wait` produces message-shaped coordination details, or none at all
+		// when it validates early; both go to the messaging frame.
+		if (isLaunchStyleArgs(args)) {
 			return launchRenderResult({ ...result, details: undefined }, options, uiTheme, toLaunchArgs(args));
-		if (isJobStyleArgs(args)) return jobsRenderResult({ ...result, details: coordination }, options, uiTheme, args);
-		return messagingRenderResult({ ...result, details: coordination }, options, uiTheme, args);
+		}
+		return messagingRenderResult(
+			{ ...result, details: details as CoordinationDetails | undefined },
+			options,
+			uiTheme,
+			args,
+		);
 	},
 };
+
+/**
+ * `send_message` renderer — send / inbox / list, all messaging frames.
+ *
+ * Kept separate from `process` because the two tools no longer share an op switch:
+ * a messaging result must never be able to reach a launch frame.
+ */
+export const sendMessageToolRenderer = {
+	inline: true,
+	mergeCallAndResult: true,
+	// Peer messaging frames are static; nothing animates while a send is in flight.
+	animatedPendingPreview: (): boolean => false,
+
+	renderCall(args: HubRenderArgs, options: RenderResultOptions, uiTheme: Theme): Component {
+		return messagingRenderCall(args, options, uiTheme);
+	},
+
+	renderResult(
+		result: { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
+		options: RenderResultOptions,
+		uiTheme: Theme,
+		args?: HubRenderArgs,
+	): Component {
+		return messagingRenderResult(result, options, uiTheme, args);
+	},
+};
+
 
 /**
  * Renderers for the split-out `job_list` / `job_kill` tools.

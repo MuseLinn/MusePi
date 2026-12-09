@@ -22,7 +22,13 @@ import { evalToolRenderer } from "./eval-render";
 import { githubToolRenderer } from "./gh-renderer";
 import { globToolRenderer } from "./glob";
 import { grepToolRenderer } from "./grep";
-import { hubToolRenderer, jobKillToolRenderer, jobListToolRenderer, jobOutputToolRenderer } from "./hub";
+import {
+	jobKillToolRenderer,
+	jobListToolRenderer,
+	jobOutputToolRenderer,
+	processToolRenderer,
+	sendMessageToolRenderer,
+} from "./hub";
 import { inspectImageToolRenderer } from "./inspect-image-renderer";
 import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./memory-render";
 import { readToolRenderer } from "./read";
@@ -110,12 +116,14 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	grep: grepToolRenderer as ToolRenderer,
 	lsp: lspToolRenderer as ToolRenderer,
 	inspect_image: inspectImageToolRenderer as ToolRenderer,
-	// Lazy getter: `hubToolRenderer` lives in a module whose deps (messaging →
+	// Lazy getters: these renderers live in a module whose deps (messaging →
 	// persisted-agents → vibe/runtime → task/executor → sdk) close an import
-	// cycle back here, so reading it at init order-dependently hits its
-	// temporal dead zone. Deferring the read to first access sidesteps it.
-	get hub(): ToolRenderer {
-		return hubToolRenderer as ToolRenderer;
+	// cycle back here, so reading them at init time hits the temporal dead zone.
+	get process(): ToolRenderer {
+		return processToolRenderer as ToolRenderer;
+	},
+	get send_message(): ToolRenderer {
+		return sendMessageToolRenderer as ToolRenderer;
 	},
 	// `job_list`/`job_kill` are the job half of the old `hub` op switch. They
 	// reuse the job frame, and stay lazy for the same import-cycle reason.

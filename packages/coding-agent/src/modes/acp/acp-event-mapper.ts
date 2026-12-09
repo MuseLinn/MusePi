@@ -141,37 +141,61 @@ function xdevDispatchDevice(toolName: string, args: unknown): string | undefined
 	return parseXdUrl(path)?.name ?? undefined;
 }
 
-/** Whether a Hub call carries peer-to-peer coordination rather than process control. */
-function isInternalHubMessageTool(toolName: string, args: unknown): boolean {
-	let hubArgs = args;
-	if (toolName !== "hub") {
+/**
+ * Whether a call is peer-to-peer coordination that ACP clients should not see.
+ *
+ * Agent messaging is `send_message` now, a tool whose entire purpose is coordination,
+ * so any non-error call to it is internal. The `process` tool is the other half: its
+ * bare `wait` is a peer wait and internal, while a `start`/`logs`/`stop` and a `wait`
+ * carrying a process `name` are real work the user should see.
+ */
+function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
+	let effectiveName = toolName;
+	let effectiveArgs = args;
+	// An `xd://` device write dispatches into the mounted tool; unwrap it and decide
+	// from the payload, because `xd://hub` could carry either messaging or a process op.
+	if (toolName !== "send_message" && toolName !== "process" && toolName !== "job_output") {
 		if (xdevDispatchDevice(toolName, args) !== "hub" || typeof args !== "object" || args === null) {
 			return false;
 		}
 		const content = Reflect.get(args, "content");
 		if (typeof content !== "string") return false;
 		try {
-			hubArgs = JSON.parse(content);
+			effectiveArgs = JSON.parse(content);
 		} catch {
 			return false;
 		}
+		effectiveName = xdDispatchTarget(effectiveArgs);
 	}
-	if (typeof hubArgs !== "object" || hubArgs === null) return false;
-	const op = Reflect.get(hubArgs, "op");
-	switch (op) {
-		case "list":
-		case "inbox":
-			return true;
-		case "send":
-			return typeof Reflect.get(hubArgs, "to") === "string";
-		case "wait":
-			// A bare wait or an `ids` wait settles on background-job delivery,
-			// whose snapshot IS the job result (hub.md) — keep those visible.
-			// Only a peer-scoped wait (`from`, no jobs) is internal messaging.
-			return typeof Reflect.get(hubArgs, "from") === "string" && Reflect.get(hubArgs, "ids") === undefined;
-		default:
-			return false;
+	if (effectiveName === "send_message") return true;
+	// `job_output` is NOT internal: its settled snapshot IS the job result the user is
+	// waiting for, so hiding it would make a background job appear to vanish.
+	if (effectiveName !== "process") return false;
+	if (typeof effectiveArgs !== "object" || effectiveArgs === null) return false;
+	const op = Reflect.get(effectiveArgs, "op");
+	// Only a peer-scoped wait (`from`, no process `name`) is internal; a process wait
+	// or any process op is real work.
+	return op === "wait" && typeof Reflect.get(effectiveArgs, "name") !== "string";
+}
+
+/**
+ * Which tool an `xd://hub` payload belongs to.
+ *
+ * The device name stayed `hub` while the tool split in two, so the payload decides:
+ * messaging fields (`inbox`, `peek`, `list`, `to`) are `send_message`; anything else
+ * is a `process` op.
+ */
+function xdDispatchTarget(payload: unknown): string {
+	if (typeof payload !== "object" || payload === null) return "process";
+	if (
+		Reflect.get(payload, "inbox") === true ||
+		Reflect.get(payload, "list") === true ||
+		Reflect.get(payload, "peek") === true ||
+		typeof Reflect.get(payload, "to") === "string"
+	) {
+		return "send_message";
 	}
+	return "process";
 }
 
 export function mapToolKind(toolName: string, args?: unknown): ToolKind {
@@ -226,7 +250,7 @@ export function mapAgentSessionEventToAcpSessionUpdates(
 		case "message_end":
 			return mapAssistantMessageEnd(event, sessionId, options);
 		case "tool_execution_start": {
-			if (isInternalHubMessageTool(event.toolName, event.args)) return [];
+			if (isInternalCoordinationTool(event.toolName, event.args)) return [];
 			const update = buildToolCallStartUpdate({
 				toolCallId: event.toolCallId,
 				toolName: event.toolName,
@@ -237,7 +261,7 @@ export function mapAgentSessionEventToAcpSessionUpdates(
 			return [toSessionNotification(sessionId, update)];
 		}
 		case "tool_execution_update": {
-			if (isInternalHubMessageTool(event.toolName, event.args)) return [];
+			if (isInternalCoordinationTool(event.toolName, event.args)) return [];
 			const content = mergeToolUpdateContent(
 				buildToolStartContent(event.toolName, event.args),
 				extractToolCallContent(event.partialResult, options),
@@ -259,7 +283,7 @@ export function mapAgentSessionEventToAcpSessionUpdates(
 		}
 		case "tool_execution_end": {
 			const args = getToolExecutionEndArgs(event, options);
-			if (isInternalHubMessageTool(event.toolName, args)) return [];
+			if (isInternalCoordinationTool(event.toolName, args)) return [];
 			const resultContent = [
 				...extractDiffToolCallContent(event.result),
 				...extractToolCallContent(event.result, options),

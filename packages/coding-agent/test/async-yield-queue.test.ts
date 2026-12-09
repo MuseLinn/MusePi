@@ -9,7 +9,8 @@ import { type AsyncJob, AsyncJobManager } from "@musepi/pi-coding-agent/async";
 import type { CustomMessage } from "@musepi/pi-coding-agent/session/messages";
 import { YieldQueue } from "@musepi/pi-coding-agent/session/yield-queue";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails, HubTool } from "../src/tools/hub";
+import { type CoordinationDetails } from "../src/tools/hub";
+import { JobOutputTool } from "../src/tools/hub/job-output";
 
 type AsyncEntry = {
 	jobId: string;
@@ -136,8 +137,8 @@ describe("async result yield queue delivery", () => {
 		await harness.manager.waitForAll();
 		await waitUntil(() => harness.queue.has("async-result"), "Timed out waiting for staged async result");
 
-		const tool = new HubTool(createToolSession(harness.manager));
-		const result = await tool.execute("tool-call", { op: "wait", ids: [jobId] });
+		const tool = new JobOutputTool(createToolSession(harness.manager));
+		const result = await tool.execute("tool-call", { ids: [jobId] });
 		expect((result.details as CoordinationDetails)?.jobs?.find(job => job.id === jobId)?.status).toBe("completed");
 
 		await harness.queue.flush("streaming");

@@ -1,5 +1,5 @@
 /**
- * The unified wait, extracted from `HubTool` so `job_output` can reach it.
+ * The unified wait, extracted from `ProcessTool` so `job_output` can reach it.
  *
  * It races three legs and returns on whichever settles first: a matching peer
  * message, a watched job settling, or the poll window elapsing (plus an abort).

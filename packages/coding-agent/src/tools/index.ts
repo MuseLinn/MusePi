@@ -28,7 +28,7 @@ import { isFileBackendToolAllowed } from "./file-backend";
 import { GithubTool } from "./gh";
 import { GlobTool } from "./glob";
 import { GrepTool } from "./grep";
-import { HubTool, isIrcEnabled } from "./hub";
+import { ProcessTool, SendMessageTool, isIrcEnabled } from "./hub";
 import { JobKillTool, JobListTool } from "./hub/job-tools";
 import { JobOutputTool } from "./hub/job-output";
 import { InspectImageTool } from "./inspect-image";
@@ -129,7 +129,8 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	checkpoint: CheckpointTool.createIf,
 	rewind: RewindTool.createIf,
 	task: s => TaskTool.create(s),
-	hub: s => new HubTool(s),
+	process: s => new ProcessTool(s),
+	send_message: s => new SendMessageTool(s),
 	job_list: s => new JobListTool(s),
 	job_kill: s => new JobKillTool(s),
 	job_output: s => new JobOutputTool(s),
@@ -355,7 +356,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 				session.settings.get("checkpoint.enabled") &&
 				((session.taskDepth ?? 0) === 0 || requestedTools !== undefined)
 			);
-		if (name === "hub") {
+		if (name === "process" || name === "send_message") {
 			return (
 				!restrictToolNames && session.enableIrc !== false && isIrcEnabled(session.settings, session.taskDepth ?? 0)
 			);

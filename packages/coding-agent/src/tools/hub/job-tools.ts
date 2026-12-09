@@ -11,7 +11,7 @@
  *
  * **`job_output` is deliberately not here yet.** Its wait settles on either a finished job or
  * an incoming message, and that logic is entangled with the messaging and poll-window code
- * inside `HubTool`. Pulling it out is a separate step with its own regression surface; doing it
+ * inside `ProcessTool`. Pulling it out is a separate step with its own regression surface; doing it
  * in the same commit as these two would mix a rename with a rewrite.
  */
 

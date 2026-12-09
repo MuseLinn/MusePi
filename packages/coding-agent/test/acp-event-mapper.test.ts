@@ -224,20 +224,20 @@ describe("ACP event mapper", () => {
 			{
 				type: "tool_execution_start",
 				toolCallId: "tc-hub-send",
-				toolName: "hub",
-				args: { op: "send", to: "Scout", message: "Private coordination" },
+				toolName: "send_message",
+				args: { to: "Scout", message: "Private coordination" },
 			},
 			{
 				type: "tool_execution_update",
 				toolCallId: "tc-hub-send",
-				toolName: "hub",
-				args: { op: "send", to: "Scout", message: "Private coordination" },
+				toolName: "send_message",
+				args: { to: "Scout", message: "Private coordination" },
 				partialResult: { content: [{ type: "text", text: "delivering" }] },
 			},
 			{
 				type: "tool_execution_end",
 				toolCallId: "tc-hub-send",
-				toolName: "hub",
+				toolName: "send_message",
 				isError: false,
 				result: { content: [{ type: "text", text: "delivered" }] },
 			},
@@ -245,7 +245,7 @@ describe("ACP event mapper", () => {
 
 		const updates = events.flatMap(event =>
 			mapAgentSessionEventToAcpSessionUpdates(event, "session-1", {
-				getToolArgs: () => ({ op: "send", to: "Scout", message: "Private coordination" }),
+				getToolArgs: () => ({ to: "Scout", message: "Private coordination" }),
 			}),
 		);
 
@@ -255,7 +255,7 @@ describe("ACP event mapper", () => {
 	it("keeps xd-routed Hub traffic off the ACP session stream", () => {
 		const args = {
 			path: "xd://hub",
-			content: JSON.stringify({ op: "inbox", from: "Scout" }),
+			content: JSON.stringify({ inbox: true, from: "Scout" }),
 		};
 		const events = [
 			{
@@ -287,7 +287,7 @@ describe("ACP event mapper", () => {
 			{
 				type: "tool_execution_start",
 				toolCallId: "tc-hub-process-send",
-				toolName: "hub",
+				toolName: "process",
 				args: { op: "send", name: "server", text: "ping" },
 			},
 			"session-1",
@@ -307,13 +307,13 @@ describe("ACP event mapper", () => {
 			{
 				type: "tool_execution_start",
 				toolCallId: "tc-hub-job-wait",
-				toolName: "hub",
-				args: { op: "wait", ids: ["bash_a1b2c3"] },
+				toolName: "job_output",
+				args: { ids: ["bash_a1b2c3"] },
 			},
 			{
 				type: "tool_execution_end",
 				toolCallId: "tc-hub-job-wait",
-				toolName: "hub",
+				toolName: "job_output",
 				isError: false,
 				result: { content: [{ type: "text", text: "job output" }] },
 			},
@@ -321,7 +321,7 @@ describe("ACP event mapper", () => {
 
 		const updates = events.flatMap(event =>
 			mapAgentSessionEventToAcpSessionUpdates(event, "session-1", {
-				getToolArgs: () => ({ op: "wait", ids: ["bash_a1b2c3"] }),
+				getToolArgs: () => ({ ids: ["bash_a1b2c3"] }),
 			}),
 		);
 
@@ -333,8 +333,8 @@ describe("ACP event mapper", () => {
 			{
 				type: "tool_execution_start",
 				toolCallId: "tc-hub-bare-wait",
-				toolName: "hub",
-				args: { op: "wait" },
+				toolName: "job_output",
+				args: {},
 			},
 			"session-1",
 		);
@@ -348,7 +348,7 @@ describe("ACP event mapper", () => {
 			{
 				type: "tool_execution_start",
 				toolCallId: "tc-hub-peer-wait",
-				toolName: "hub",
+				toolName: "process",
 				args: { op: "wait", from: "Scout" },
 			},
 			"session-1",

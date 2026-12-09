@@ -12,7 +12,8 @@ import { AgentLifecycleManager } from "@musepi/pi-coding-agent/registry/agent-li
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import { JobKillTool, JobListTool } from "../src/tools/hub/job-tools";
-import { type CoordinationDetails, HubTool } from "../src/tools/hub";
+import { JobOutputTool } from "../src/tools/hub/job-output";
+import { type CoordinationDetails } from "../src/tools/hub";
 
 const managers: AsyncJobManager[] = [];
 
@@ -126,9 +127,9 @@ describe("hub jobs snapshot", () => {
 
 describe("hub wait with no matching jobs", () => {
 	test("bare wait with nothing running stays a useless no-op message", async () => {
-		const tool = new HubTool(createToolSession({ manager: createManager(), agentId: "Main" }));
+		const tool = new JobOutputTool(createToolSession({ manager: createManager(), agentId: "Main" }));
 
-		const result = await tool.execute("call", { op: "wait" });
+		const result = await tool.execute("call", {});
 
 		expect(resultText(result)).toBe("No running background jobs to wait for.");
 		expect(result.useless).toBe(true);
@@ -137,9 +138,9 @@ describe("hub wait with no matching jobs", () => {
 	test("bare wait reports running agents outside job control", async () => {
 		const registry = new AgentRegistry();
 		registerRunningSub(registry, "Worker");
-		const tool = new HubTool(createToolSession({ manager: createManager(), registry }));
+		const tool = new JobOutputTool(createToolSession({ manager: createManager(), registry }));
 
-		const result = await tool.execute("call", { op: "wait" });
+		const result = await tool.execute("call", {});
 
 		const text = resultText(result);
 		expect(text).toContain("No running background jobs to wait for.");
@@ -151,9 +152,9 @@ describe("hub wait with no matching jobs", () => {
 	test("waiting on an agent id that has no job explains the agent's state", async () => {
 		const registry = new AgentRegistry();
 		registerRunningSub(registry, "Worker");
-		const tool = new HubTool(createToolSession({ manager: createManager(), registry, agentId: "Main" }));
+		const tool = new JobOutputTool(createToolSession({ manager: createManager(), registry, agentId: "Main" }));
 
-		const result = await tool.execute("call", { op: "wait", ids: ["Worker"] });
+		const result = await tool.execute("call", { ids: ["Worker"] });
 
 		const text = resultText(result);
 		expect(text).toContain("No matching jobs found for IDs: Worker");

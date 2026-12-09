@@ -9,7 +9,7 @@ import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/s
 import { initTheme, theme } from "@musepi/pi-coding-agent/render/theme/theme";
 import { prompt } from "@musepi/pi-utils";
 import taskSummaryTemplate from "../src/prompts/tools/task-summary.md" with { type: "text" };
-import { hubToolRenderer } from "../src/tools/hub";
+import { jobKillToolRenderer, jobListToolRenderer, jobOutputToolRenderer } from "../src/tools/hub";
 
 function renderLines(resultText: string): string {
 	const result = {
@@ -28,9 +28,9 @@ function renderLines(resultText: string): string {
 			],
 		},
 	};
-	const component = hubToolRenderer.renderResult(
+	const component = jobOutputToolRenderer.renderResult(
 		result,
-		{ expanded: true } as Parameters<typeof hubToolRenderer.renderResult>[1],
+		{ expanded: true } as Parameters<typeof jobOutputToolRenderer.renderResult>[1],
 		theme,
 	);
 	return (component.render(120) as readonly string[]).join("\n");
@@ -143,9 +143,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "" }],
 				details: { op: "wait" as const, jobs: jobsData },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobOutputToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: true } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: true } as Parameters<typeof jobOutputToolRenderer.renderResult>[1],
 				theme,
 				{ op: "wait", ids: [] },
 			);
@@ -161,9 +161,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "" }],
 				details: { op: "wait" as const, jobs: jobsData },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobOutputToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobOutputToolRenderer.renderResult>[1],
 				theme,
 				{ op: "wait", ids: [] },
 			);
@@ -188,9 +188,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "" }],
 				details: { op: "wait" as const, jobs: runningJobsOnly },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobOutputToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobOutputToolRenderer.renderResult>[1],
 				theme,
 				{ op: "wait", ids: [] },
 			);
@@ -203,9 +203,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "" }],
 				details: { op: "jobs" as const, jobs: jobsData },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobListToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobListToolRenderer.renderResult>[1],
 				theme,
 				{ op: "jobs" },
 			);
@@ -221,9 +221,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "" }],
 				details: { op: "cancel" as const, jobs: jobsData },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobKillToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobKillToolRenderer.renderResult>[1],
 				theme,
 				{ op: "cancel", ids: ["Job1"] },
 			);
@@ -243,9 +243,9 @@ describe("job renderer task-result preview", () => {
 					agents: [{ id: "Worker", parentId: "Main", activity: "grepping the tree", ageMs: 65_000, live: true }],
 				},
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobListToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobListToolRenderer.renderResult>[1],
 				theme,
 				{ op: "jobs" },
 			);
@@ -260,9 +260,9 @@ describe("job renderer task-result preview", () => {
 				content: [{ type: "text" as const, text: "No running background jobs to wait for." }],
 				details: { op: "wait" as const, jobs: [], agents: [{ id: "Worker", ageMs: 1_000, live: true }] },
 			};
-			const component = hubToolRenderer.renderResult(
+			const component = jobOutputToolRenderer.renderResult(
 				result,
-				{ expanded: true, isPartial: false } as Parameters<typeof hubToolRenderer.renderResult>[1],
+				{ expanded: true, isPartial: false } as Parameters<typeof jobOutputToolRenderer.renderResult>[1],
 				theme,
 				{ op: "wait", ids: [] },
 			);
