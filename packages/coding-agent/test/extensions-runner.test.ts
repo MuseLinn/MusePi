@@ -169,7 +169,7 @@ describe("ExtensionRunner", () => {
 		it("warns when extension shortcut conflicts with built-in", async () => {
 			const extCode = `
 				export default function(pi) {
-					pi.registerShortcut("ctrl+c", {
+					pi.commands.registerShortcut("ctrl+c", {
 						description: "Conflicts with built-in",
 						handler: async () => {},
 					});
@@ -198,7 +198,7 @@ describe("ExtensionRunner", () => {
 		it("rejects ctrl+q so it cannot shadow the app.message.followUp default (#1903)", async () => {
 			const extCode = `
 				export default function(pi) {
-					pi.registerShortcut("ctrl+q", {
+					pi.commands.registerShortcut("ctrl+q", {
 						description: "Tries to bind the follow-up chord",
 						handler: async () => {},
 					});
@@ -231,7 +231,7 @@ describe("ExtensionRunner", () => {
 		it("rejects Alt+M so it cannot shadow the app.model.select default", async () => {
 			const extCode = `
 				export default function(pi) {
-					pi.registerShortcut("alt+m", {
+					pi.commands.registerShortcut("alt+m", {
 						description: "Tries to bind model select",
 						handler: async () => {},
 					});
@@ -261,7 +261,7 @@ describe("ExtensionRunner", () => {
 			// Use a non-reserved shortcut
 			const extCode1 = `
 				export default function(pi) {
-					pi.registerShortcut("ctrl+shift+x", {
+					pi.commands.registerShortcut("ctrl+shift+x", {
 						description: "First extension",
 						handler: async () => {},
 					});
@@ -269,7 +269,7 @@ describe("ExtensionRunner", () => {
 			`;
 			const extCode2 = `
 				export default function(pi) {
-					pi.registerShortcut("ctrl+shift+x", {
+					pi.commands.registerShortcut("ctrl+shift+x", {
 						description: "Second extension",
 						handler: async () => {},
 					});
@@ -338,7 +338,7 @@ describe("ExtensionRunner", () => {
 				path.join(ownerDir, "index.ts"),
 				`
 				export default function(pi) {
-					pi.registerCommand("memory", {
+					pi.commands.register("memory", {
 						description: "Plugin memory page",
 						handler: async () => {},
 					});
@@ -380,7 +380,7 @@ describe("ExtensionRunner", () => {
 				path.join(extensionsDir, "memory.ts"),
 				`
 				export default function(pi) {
-					pi.registerCommand("memory", {
+					pi.commands.register("memory", {
 						description: "Third-party memory",
 						handler: async () => {},
 					});
@@ -404,7 +404,7 @@ describe("ExtensionRunner", () => {
 		it("collects commands from multiple extensions", async () => {
 			const cmdCode = (name: string) => `
 				export default function(pi) {
-					pi.registerCommand("${name}", {
+					pi.commands.register("${name}", {
 						description: "Test command",
 						handler: async () => {},
 					});
@@ -430,7 +430,7 @@ describe("ExtensionRunner", () => {
 		it("gets command by name", async () => {
 			const cmdCode = `
 				export default function(pi) {
-					pi.registerCommand("my-cmd", {
+					pi.commands.register("my-cmd", {
 						description: "My command",
 						handler: async () => {},
 					});
@@ -459,7 +459,7 @@ describe("ExtensionRunner", () => {
 		it("prefers later-loaded explicit extensions for conflicting commands", async () => {
 			const deployCommand = (description: string) => `
 				export default function(pi) {
-					pi.registerCommand("deploy", {
+					pi.commands.register("deploy", {
 						description: "${description}",
 						handler: async () => {},
 					});
@@ -572,7 +572,7 @@ describe("ExtensionRunner", () => {
 		it("collects flags from extensions", async () => {
 			const extCode = `
 				export default function(pi) {
-					pi.registerFlag("--my-flag", {
+					pi.flags.register("--my-flag", {
 						description: "My flag",
 						handler: async () => {},
 					});
@@ -596,7 +596,7 @@ describe("ExtensionRunner", () => {
 		it("can set flag values", async () => {
 			const extCode = `
 				export default function(pi) {
-					pi.registerFlag("--test-flag", {
+					pi.flags.register("--test-flag", {
 						description: "Test flag",
 						handler: async () => {},
 					});
@@ -4606,7 +4606,7 @@ describe("ExtensionRunner", () => {
 							parameters: {},
 							async execute() { return "rt"; },
 						});
-						pi.registerPrompt({ name: "p", order: 10, text: "RT" });
+						pi.systemPrompt.section({ name: "p", order: 10, text: "RT" });
 					}
 				`,
 			);

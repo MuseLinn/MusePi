@@ -56,7 +56,7 @@ describe("插件兼容性预检（回退保护② · 宿主 runtime 整链）", 
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "index.ts"),
-			`export default function (pi) { pi.registerCommand("${PLUGIN}-probe", { handler: async () => "ok" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PLUGIN}-probe", { handler: async () => "ok" }); }\n`,
 		);
 		host = new DaemonHostContext();
 		dynamic = new CordisDynamicPluginRuntime(host);

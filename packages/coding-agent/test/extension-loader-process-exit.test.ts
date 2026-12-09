@@ -151,7 +151,7 @@ void withHostGuard(async () => {
 		const bad = writeModule("rogue-extension.ts", "process.exit(0)\n");
 		const good = writeModule(
 			"good-extension.ts",
-			"export default function(pi) { pi.registerCommand('ok', { handler: async () => {} }); }\n",
+			"export default function(pi) { pi.commands.register('ok', { handler: async () => {} }); }\n",
 		);
 		const cwd = project!.path();
 

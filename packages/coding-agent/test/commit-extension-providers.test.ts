@@ -28,7 +28,7 @@ beforeEach(async () => {
 	await Bun.write(
 		extensionPath,
 		`export default function (pi) {
-	pi.registerProvider("${PROVIDER}", {
+	pi.providers.register("${PROVIDER}", {
 		baseUrl: "https://example.invalid/v1",
 		apiKey: "fixture-key",
 		api: "openai-completions",

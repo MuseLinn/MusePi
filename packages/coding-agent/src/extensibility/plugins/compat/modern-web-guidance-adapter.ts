@@ -58,7 +58,7 @@ export default function apply(pi: ExtensionAPI): void {
 		// A package without its skill resource keeps the tool but has no virtual skill.
 	}
 
-	pi.registerTool({
+	pi.tools.register({
 		name: "modern_web_guidance",
 		label: "Modern Web Guidance",
 		description: "Search and retrieve modern Web development guidance",

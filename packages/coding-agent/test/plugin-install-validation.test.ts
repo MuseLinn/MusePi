@@ -113,7 +113,7 @@ describe("PluginManager.install load validation", () => {
 				await writePluginPackage(pluginsNodeModules, "pi-figma-remote-auth", {
 					version: "1.2.3",
 					source:
-						'export default function(pi) { pi.registerCommand("figma-auth", { handler: async () => {} }); }\n',
+						'export default function(pi) { pi.commands.register("figma-auth", { handler: async () => {} }); }\n',
 				});
 			})();
 
@@ -168,7 +168,7 @@ describe("PluginManager.install load validation", () => {
 						"};",
 						"export function apply(pi, config) {",
 						'\tif (config.retries !== 5 || "unknown" in config) throw new Error("config was not coerced");',
-						'\tpi.registerCommand("cordis-only", { handler: async () => {} });',
+						'\tpi.commands.register("cordis-only", { handler: async () => {} });',
 						"}",
 					].join("\n"),
 				});
@@ -285,7 +285,7 @@ describe("PluginManager.install load validation", () => {
 					version: "1.0.0",
 					peerDependencies: { "missing-peer": "^1.0.0" },
 					source:
-						'import { missing } from "missing-peer";\nexport default function(pi) { pi.registerCommand(String(missing), { handler: async () => {} }); }\n',
+						'import { missing } from "missing-peer";\nexport default function(pi) { pi.commands.register(String(missing), { handler: async () => {} }); }\n',
 				});
 			})();
 
@@ -320,7 +320,7 @@ describe("PluginManager.install load validation", () => {
 		);
 		await writePluginPackage(pluginsNodeModules, "broken-plugin", {
 			version: "1.0.0",
-			source: 'export default function(pi) { pi.registerCommand("old-ok", { handler: async () => {} }); }\n',
+			source: 'export default function(pi) { pi.commands.register("old-ok", { handler: async () => {} }); }\n',
 		});
 
 		vi.spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
@@ -339,7 +339,7 @@ describe("PluginManager.install load validation", () => {
 					version: "2.0.0",
 					peerDependencies: { "missing-peer": "^1.0.0" },
 					source:
-						'import { missing } from "missing-peer";\nexport default function(pi) { pi.registerCommand(String(missing), { handler: async () => {} }); }\n',
+						'import { missing } from "missing-peer";\nexport default function(pi) { pi.commands.register(String(missing), { handler: async () => {} }); }\n',
 				});
 			})();
 
@@ -385,7 +385,7 @@ describe("PluginManager.install load validation", () => {
 		);
 		await writePluginPackage(pluginsNodeModules, "git-plugin", {
 			version: "1.0.0",
-			source: 'export default function(pi) { pi.registerCommand("git-old-ok", { handler: async () => {} }); }\n',
+			source: 'export default function(pi) { pi.commands.register("git-old-ok", { handler: async () => {} }); }\n',
 		});
 
 		vi.spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
@@ -405,7 +405,7 @@ describe("PluginManager.install load validation", () => {
 						version: "2.0.0",
 						peerDependencies: { "missing-peer": "^1.0.0" },
 						source:
-							'import { missing } from "missing-peer";\nexport default function(pi) { pi.registerCommand(String(missing), { handler: async () => {} }); }\n',
+							'import { missing } from "missing-peer";\nexport default function(pi) { pi.commands.register(String(missing), { handler: async () => {} }); }\n',
 					});
 				})();
 
@@ -473,7 +473,7 @@ describe("PluginManager.install load validation", () => {
 				);
 				await Bun.write(
 					path.join(installedDir, "dist", "valid.ts"),
-					'export default function(pi) { pi.registerCommand("valid-ext", { handler: async () => {} }); }\n',
+					'export default function(pi) { pi.commands.register("valid-ext", { handler: async () => {} }); }\n',
 				);
 			})();
 
@@ -521,7 +521,7 @@ describe("PluginManager.install load validation", () => {
 		);
 		await writePluginPackage(pluginsNodeModules, "git-plugin", {
 			version: "1.0.0",
-			source: 'export default function(pi) { pi.registerCommand("git-old-ok", { handler: async () => {} }); }\n',
+			source: 'export default function(pi) { pi.commands.register("git-old-ok", { handler: async () => {} }); }\n',
 		});
 
 		vi.spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
@@ -565,7 +565,7 @@ describe("PluginManager.install load validation", () => {
 						version: "2.0.0",
 						peerDependencies: { "missing-peer": "^1.0.0" },
 						source:
-							'import { missing } from "missing-peer";\nexport default function(pi) { pi.registerCommand(String(missing), { handler: async () => {} }); }\n',
+							'import { missing } from "missing-peer";\nexport default function(pi) { pi.commands.register(String(missing), { handler: async () => {} }); }\n',
 					});
 				})();
 				return {
@@ -623,7 +623,7 @@ describe("PluginManager.install load validation", () => {
 					version: "1.0.0",
 					peerDependencies: { "missing-peer": "^1.0.0" },
 					source:
-						'import { missing } from "missing-peer";\nexport default function(pi) { pi.registerCommand(String(missing), { handler: async () => {} }); }\n',
+						'import { missing } from "missing-peer";\nexport default function(pi) { pi.commands.register(String(missing), { handler: async () => {} }); }\n',
 				});
 			})();
 			return {
@@ -657,7 +657,7 @@ describe("PluginManager.install load validation", () => {
 		await Bun.write(bunLockPath, ORIGINAL_LOCK);
 		await writePluginPackage(pluginsNodeModules, "git-plugin", {
 			version: "1.0.0",
-			source: 'export default function(pi) { pi.registerCommand("git-old-ok", { handler: async () => {} }); }\n',
+			source: 'export default function(pi) { pi.commands.register("git-old-ok", { handler: async () => {} }); }\n',
 		});
 		// The seeded manifest declares one feature `keep`; user will request
 		// the unknown feature `ghost` instead.

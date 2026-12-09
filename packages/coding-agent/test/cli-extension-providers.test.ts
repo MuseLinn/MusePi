@@ -4,7 +4,7 @@
  * One-shot CLIs (`omp bench`, dry-balance) build a bare `ModelRegistry` that
  * only knows built-in catalog providers. Before the helper existed they never
  * loaded extensions, so a provider contributed by an extension
- * (`pi.registerProvider(...)`, e.g. a custom OpenAI-compatible gateway under
+ * (`pi.providers.register(...)`, e.g. a custom OpenAI-compatible gateway under
  * `~/.omp/agent/extensions/`) was invisible to model resolution and
  * `omp bench <provider>/<model>` failed with "Model not found".
  *
@@ -34,7 +34,7 @@ beforeAll(async () => {
 	await fs.writeFile(
 		extPath,
 		`export default function (pi) {
-	pi.registerProvider("bench-gw", {
+	pi.providers.register("bench-gw", {
 		baseUrl: "https://example.com/v1",
 		apiKey: "literal-test-key",
 		api: "openai-completions",

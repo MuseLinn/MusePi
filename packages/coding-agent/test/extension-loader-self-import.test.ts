@@ -52,7 +52,7 @@ describe("extension loader host runtime binding", () => {
 			`
 				export default function(api) {
 					${identityGuard}
-					api.registerCommand("identity_extension", { handler: async () => {} });
+					api.commands.register("identity_extension", { handler: async () => {} });
 				}
 			`,
 		);

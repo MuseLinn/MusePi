@@ -67,7 +67,7 @@ describe("plugin extension discovery", () => {
 			path.join(pluginDir, "dist", "extension.ts"),
 			`
 				export default function(pi) {
-					pi.registerCommand("plugin-ext", { handler: async () => {} });
+					pi.commands.register("plugin-ext", { handler: async () => {} });
 				}
 			`,
 		);
@@ -202,7 +202,7 @@ describe("plugin extension discovery", () => {
 				'import { commandName } from "#src/feature/command";',
 				"",
 				"export default function(pi) {",
-				"\tpi.registerCommand(commandName, { handler: async () => {} });",
+				"\tpi.commands.register(commandName, { handler: async () => {} });",
 				"}",
 			].join("\n"),
 		);
@@ -265,7 +265,7 @@ describe("plugin extension discovery", () => {
 				'import { commandName } from "#src/command";',
 				"",
 				"export default function(pi) {",
-				"\tpi.registerCommand(commandName, { handler: async () => {} });",
+				"\tpi.commands.register(commandName, { handler: async () => {} });",
 				"}",
 			].join("\n"),
 		);
@@ -323,7 +323,7 @@ describe("plugin extension discovery", () => {
 				'import schema from "#schema" with { type: "json" };',
 				"",
 				"export default function(pi) {",
-				"\tpi.registerCommand(schema.commandName, { handler: async () => {} });",
+				"\tpi.commands.register(schema.commandName, { handler: async () => {} });",
 				"}",
 			].join("\n"),
 		);
@@ -373,7 +373,7 @@ describe("plugin extension discovery", () => {
 				'import { commandName } from "#src/internal";',
 				"",
 				"export default function(pi) {",
-				"\tpi.registerCommand(commandName, { handler: async () => {} });",
+				"\tpi.commands.register(commandName, { handler: async () => {} });",
 				"}",
 			].join("\n"),
 		);
@@ -425,7 +425,7 @@ describe("plugin extension discovery", () => {
 				'import { commandName } from "#blocked";',
 				"",
 				"export default function(pi) {",
-				"\tpi.registerCommand(commandName, { handler: async () => {} });",
+				"\tpi.commands.register(commandName, { handler: async () => {} });",
 				"}",
 			].join("\n"),
 		);
@@ -481,7 +481,7 @@ describe("plugin extension discovery", () => {
 				"",
 				"export default function(pi) {",
 				'\tif (!globalThis.__sideEffectMarker?.ok) throw new Error("register side-effect did not run");',
-				'\tpi.registerCommand("side-effect-ext", { handler: async () => {} });',
+				'\tpi.commands.register("side-effect-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -549,7 +549,7 @@ describe("plugin extension discovery", () => {
 			extensionPath,
 			[
 				"export default function(pi) {",
-				'\tpi.registerCommand("dir-entry-ext", { handler: async () => {} });',
+				'\tpi.commands.register("dir-entry-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -596,7 +596,7 @@ describe("plugin extension discovery", () => {
 			extensionPath,
 			[
 				"export default function(pi) {",
-				'\tpi.registerCommand("subdir-entry-ext", { handler: async () => {} });',
+				'\tpi.commands.register("subdir-entry-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -645,7 +645,7 @@ describe("plugin extension discovery", () => {
 			realEntry,
 			[
 				"export default function(pi) {",
-				'\tpi.registerCommand("nested-manifest-ext", { handler: async () => {} });',
+				'\tpi.commands.register("nested-manifest-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -653,7 +653,7 @@ describe("plugin extension discovery", () => {
 			path.join(featureDir, "index.ts"),
 			[
 				"export default function(pi) {",
-				'\tpi.registerCommand("decoy-index-ext", { handler: async () => {} });',
+				'\tpi.commands.register("decoy-index-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -703,7 +703,7 @@ describe("plugin extension discovery", () => {
 			path.join(featureDir, "index.ts"),
 			[
 				"export default function(pi) {",
-				'\tpi.registerCommand("decoy-index-ext", { handler: async () => {} });',
+				'\tpi.commands.register("decoy-index-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);
@@ -741,7 +741,7 @@ describe("plugin extension discovery", () => {
 		);
 		fs.writeFileSync(
 			moduleEntry,
-			["export default function(pi) {", '\tpi.registerCommand("dts-ext", { handler: async () => {} });', "}"].join(
+			["export default function(pi) {", '\tpi.commands.register("dts-ext", { handler: async () => {} });', "}"].join(
 				"\n",
 			),
 		);

@@ -63,7 +63,7 @@ describe("plugin pack to plugins.install distribution", () => {
 			[
 				'export const name = "cordis-distribution";',
 				'export const inject = ["commands"];',
-				'export function apply(pi) { pi.registerCommand("distributed", { handler: async () => {} }); }',
+				'export function apply(pi) { pi.commands.register("distributed", { handler: async () => {} }); }',
 			].join("\n"),
 		);
 

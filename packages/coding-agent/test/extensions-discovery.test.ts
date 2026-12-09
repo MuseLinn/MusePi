@@ -40,7 +40,7 @@ describe("extensions discovery", () => {
 
 	const extensionCode = `
 		export default function(pi) {
-			pi.registerCommand("test", { handler: async () => {} });
+			pi.commands.register("test", { handler: async () => {} });
 		}
 	`;
 
@@ -627,7 +627,7 @@ describe("extensions discovery", () => {
 	it("reports error when extension has no default export", async () => {
 		const extCode = `
 			export function notDefault(pi) {
-				pi.registerCommand("test", { handler: async () => {} });
+				pi.commands.register("test", { handler: async () => {} });
 			}
 		`;
 		fs.writeFileSync(path.join(extensionsDir, "no-default.ts"), extCode);
@@ -736,7 +736,7 @@ describe("extensions discovery", () => {
 	it("loads extension with shortcuts", async () => {
 		const extCode = `
 			export default function(pi) {
-				pi.registerShortcut("ctrl+t", {
+				pi.commands.registerShortcut("ctrl+t", {
 					description: "Test shortcut",
 					handler: async (ctx) => {},
 				});
@@ -754,7 +754,7 @@ describe("extensions discovery", () => {
 	it("loads extension with flags", async () => {
 		const extCode = `
 			export default function(pi) {
-				pi.registerFlag("--my-flag", {
+				pi.flags.register("--my-flag", {
 					description: "My custom flag",
 					handler: async (value) => {},
 				});

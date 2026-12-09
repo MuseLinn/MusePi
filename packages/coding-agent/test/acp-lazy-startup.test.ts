@@ -468,7 +468,7 @@ describe("ACP lazy startup", () => {
 		await Bun.write(
 			path.join(cwd, "runtime-provider.ts"),
 			`export default function(pi) {
-	pi.registerProvider("runtime-provider", {
+	pi.providers.register("runtime-provider", {
 		baseUrl: "https://runtime.example.com/v1",
 		apiKey: "extension-key",
 		api: "openai-completions",

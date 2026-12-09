@@ -59,15 +59,15 @@ describe("extensions.setComponentEnabled user 插件径（组件对齐刀接线�
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "index.ts"),
-			`export default function (pi) { pi.registerCommand("${PLUGIN}-main", { handler: async () => "main" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PLUGIN}-main", { handler: async () => "main" }); }\n`,
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "alpha.ts"),
-			`export default function (pi) { pi.registerCommand("${PLUGIN}-alpha", { handler: async () => "alpha" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PLUGIN}-alpha", { handler: async () => "alpha" }); }\n`,
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "beta.ts"),
-			`export default function (pi) { pi.registerCommand("${PLUGIN}-beta", { handler: async () => "beta" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PLUGIN}-beta", { handler: async () => "beta" }); }\n`,
 		);
 		host = new DaemonHostContext();
 		dynamic = new CordisDynamicPluginRuntime(host);
@@ -168,15 +168,15 @@ describe("plugins.setEnabled 的组件联动（包开关 = 总闸）", () => {
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "index.ts"),
-			`export default function (pi) { pi.registerCommand("${PKG_PLUGIN}-main", { handler: async () => "main" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PKG_PLUGIN}-main", { handler: async () => "main" }); }\n`,
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "alpha.ts"),
-			`export default function (pi) { pi.registerCommand("${PKG_PLUGIN}-alpha", { handler: async () => "alpha" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PKG_PLUGIN}-alpha", { handler: async () => "alpha" }); }\n`,
 		);
 		fs.writeFileSync(
 			path.join(pluginDir, "beta.ts"),
-			`export default function (pi) { pi.registerCommand("${PKG_PLUGIN}-beta", { handler: async () => "beta" }); }\n`,
+			`export default function (pi) { pi.commands.register("${PKG_PLUGIN}-beta", { handler: async () => "beta" }); }\n`,
 		);
 		host = new DaemonHostContext();
 		dynamic = new CordisDynamicPluginRuntime(host);

@@ -55,7 +55,7 @@ export default {
 		if (config.command === "row-b" && sharedValue() === "shared-v3-fail") {
 			throw new Error("row-b replacement apply failed");
 		}
-		pi.registerCommand(config.command, { handler: async () => config.label + ":" + sharedValue() });
+		pi.commands.register(config.command, { handler: async () => config.label + ":" + sharedValue() });
 	},
 };
 `,
@@ -79,7 +79,7 @@ async function writeDeclinedPlugin(): Promise<string> {
 		const key = ${JSON.stringify(counterKey)};
 		const count = ((globalThis as any)[key] ?? 0) + 1;
 		(globalThis as any)[key] = count;
-		pi.registerCommand(config.command, { handler: async () => String(count) });
+		pi.commands.register(config.command, { handler: async () => String(count) });
 	},
 };
 `,

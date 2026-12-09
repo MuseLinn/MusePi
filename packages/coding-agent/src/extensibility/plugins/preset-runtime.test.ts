@@ -125,7 +125,7 @@ describe("CordisPresetRuntime", () => {
 			"tool.js",
 			`
 			export function apply(pi) {
-				pi.registerTool({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) });
+				pi.tools.register({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) });
 			}
 		`,
 		);

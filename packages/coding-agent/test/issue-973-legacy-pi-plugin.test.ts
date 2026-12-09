@@ -38,7 +38,7 @@ describe("issue #973: legacy Pi plugin imports", () => {
 				'if (legacyExtensions !== modernExtensions) throw new Error("legacy extension import did not remap");',
 				"",
 				"export default function(pi) {",
-				'\tpi.registerCommand("legacy-pi-ext", { handler: async () => {} });',
+				'\tpi.commands.register("legacy-pi-ext", { handler: async () => {} });',
 				"}",
 			].join("\n"),
 		);

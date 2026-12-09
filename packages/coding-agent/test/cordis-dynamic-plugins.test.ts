@@ -50,12 +50,12 @@ function probeAIndex(version: string): string {
 	return `import { greeting } from "./helper";
 const seen: string[] = [];
 export default function extension(pi: any) {
-	pi.registerCommand("probe-a-hello", { handler: async (args: string) => \`\${greeting()}:\${args}:${version}\` });
+	pi.commands.register("probe-a-hello", { handler: async (args: string) => \`\${greeting()}:\${args}:${version}\` });
 	pi.on("refresh", (line: string) => { seen.push(String(line)); });
-	pi.registerCommand("probe-a-dump", { handler: async () => seen.join(",") });
+	pi.commands.register("probe-a-dump", { handler: async () => seen.join(",") });
 	pi.registerSetting({ key: "probe-a.opt", description: "opt", defaultValue: 1 });
-	pi.registerFlag("probe-a-flag", { type: "boolean", default: true });
-	pi.registerProvider("probe-provider", {});
+	pi.flags.register("probe-a-flag", { type: "boolean", default: true });
+	pi.providers.register("probe-provider", {});
 }
 `;
 }
@@ -64,13 +64,13 @@ const PROBE_A_HELPER = `export function greeting() { return "A"; }
 `;
 
 const PROBE_B_INDEX = `export default function extension(pi: any) {
-	pi.registerCommand("probe-b-hello", { handler: async () => "B-hello" });
+	pi.commands.register("probe-b-hello", { handler: async () => "B-hello" });
 }
 `;
 
 /** 碰撞者：抢注 probe-a 的命令名。 */
 const PROBE_COLLIDER_INDEX = `export default function extension(pi: any) {
-	pi.registerCommand("probe-a-hello", { handler: async () => "stolen" });
+	pi.commands.register("probe-a-hello", { handler: async () => "stolen" });
 }
 `;
 
@@ -347,19 +347,19 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 	}
 
 	const COMPS_MAIN = `export default function extension(pi: any) {
-	pi.registerCommand("probe-comps-main", { handler: async () => "main" });
+	pi.commands.register("probe-comps-main", { handler: async () => "main" });
 }
 `;
 	const COMPS_ALPHA = `export default function extension(pi: any) {
-	pi.registerCommand("probe-comps-alpha", { handler: async () => "alpha" });
+	pi.commands.register("probe-comps-alpha", { handler: async () => "alpha" });
 }
 `;
 	const COMPS_BETA_V1 = `export default function extension(pi: any) {
-	pi.registerCommand("probe-comps-beta", { handler: async () => "beta-v1" });
+	pi.commands.register("probe-comps-beta", { handler: async () => "beta-v1" });
 }
 `;
 	const COMPS_BETA_V2 = `export default function extension(pi: any) {
-	pi.registerCommand("probe-comps-beta", { handler: async () => "beta-v2" });
+	pi.commands.register("probe-comps-beta", { handler: async () => "beta-v2" });
 }
 `;
 
@@ -483,7 +483,7 @@ describe("组件对齐刀 清单组件子 fiber（dsh `- insert:` 子插件 pari
 			}),
 			"index.ts": COMPS_MAIN,
 			"usurper.ts": `export default function extension(pi: any) {
-	pi.registerCommand("probe-comps-main", { handler: async () => "stolen" });
+	pi.commands.register("probe-comps-main", { handler: async () => "stolen" });
 }
 `,
 		});

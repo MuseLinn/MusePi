@@ -2,7 +2,7 @@
  * Regression test for issue #905.
  *
  * Model listing did not include providers contributed by extensions
- * (via `pi.registerProvider(...)`), regardless of whether the extension was
+ * (via `pi.providers.register(...)`), regardless of whether the extension was
  * supplied via `-e <path>` or configured under `extensions:` in the user
  * settings. The original `--list-models` short-circuit in `runRootCommand`
  * exited before extensions were loaded.
@@ -36,7 +36,7 @@ beforeAll(async () => {
 	await fs.writeFile(
 		extPath,
 		`export default function (pi) {
-	pi.registerProvider("test-gw", {
+	pi.providers.register("test-gw", {
 		baseUrl: "https://example.com/v1",
 		apiKey: "literal-test-key",
 		api: "openai-completions",
@@ -72,7 +72,7 @@ beforeAll(async () => {
 	await fs.writeFile(
 		tmp.join("explicit-package", "src", "main.ts"),
 		`export default function (pi) {
-	pi.registerProvider("explicit-gw", {
+	pi.providers.register("explicit-gw", {
 		baseUrl: "https://explicit.example.com/v1",
 		apiKey: "literal-test-key",
 		api: "openai-completions",
@@ -92,7 +92,7 @@ beforeAll(async () => {
 	await fs.writeFile(
 		ambientExtPath,
 		`export default function (pi) {
-	pi.registerProvider("ambient-gw", {
+	pi.providers.register("ambient-gw", {
 		baseUrl: "https://ambient.example.com/v1",
 		apiKey: "literal-test-key",
 		api: "openai-completions",
