@@ -6,12 +6,7 @@
  * the two ordering policies they deliberately differ on.
  */
 import { describe, expect, test } from "bun:test";
-import {
-	lineageContinuations,
-	projectAgentTree,
-	subtreeFirstOrder,
-	type LineageRow,
-} from "@musepi/pi-wire";
+import { type LineageRow, lineageContinuations, projectAgentTree, subtreeFirstOrder } from "@musepi/pi-wire";
 
 const row = (id: string, over: Partial<LineageRow> = {}): LineageRow => ({
 	id,
@@ -118,7 +113,12 @@ describe("subtreeFirstOrder", () => {
 
 describe("lineageContinuations", () => {
 	test("continues a column while that ancestor has a later sibling", () => {
-		const tree = projectAgentTree([row("root"), row("a", { parentId: "root" }), row("b", { parentId: "root" }), row("a1", { parentId: "a" })]);
+		const tree = projectAgentTree([
+			row("root"),
+			row("a", { parentId: "root" }),
+			row("b", { parentId: "root" }),
+			row("a1", { parentId: "a" }),
+		]);
 
 		// `continuations[0]` describes the depth-0 group, which draws no indent.
 		expect(lineageContinuations("a1", tree.parentById, tree.lastSiblingById).slice(1)).toEqual([true]);

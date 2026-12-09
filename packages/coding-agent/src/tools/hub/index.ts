@@ -32,21 +32,11 @@ import type { ToolExample } from "@musepi/pi-ai";
 import type { Component } from "@musepi/pi-tui";
 import { prompt } from "@musepi/pi-utils";
 import type { RenderResultOptions } from "../../extensibility/custom-tools/types";
-import { IrcBus } from "../../irc/bus";
 import processDescription from "../../prompts/tools/process.md" with { type: "text" };
 import type { AgentRegistry } from "../../registry/agent-registry";
 import type { Theme } from "../../render/theme/theme";
 import type { ToolSession } from "..";
-import {
-	buildJobResult,
-	jobsRenderCall,
-	jobsRenderResult,
-	noMatchingJobsResult,
-	nothingToWaitForResult,
-	resolvePollWindow,
-	snapshotJobs,
-	visibleJobs,
-} from "./jobs";
+import { jobsRenderCall, jobsRenderResult } from "./jobs";
 import {
 	executeLaunch,
 	type LaunchParams,
@@ -55,22 +45,15 @@ import {
 	launchRenderCall,
 	launchRenderResult,
 } from "./launch";
-import {
-	drainPendingInbox,
-	executeMessageWait,
-	messageResult,
-	messagingRenderCall,
-	messagingRenderResult,
-	normalizeIrcTimeoutMs,
-} from "./messaging";
+import { messagingRenderCall, messagingRenderResult } from "./messaging";
 import { type CoordinationDetails, type HubDetails, type HubRenderArgs, hubErrorResult } from "./types";
 import { executeWait } from "./wait";
 
 export { isWaitingPollDetails } from "./jobs";
 export type { LaunchParams, LaunchToolDetails } from "./launch";
 export { createIrcMessageCard, isIrcEnabled } from "./messaging";
-export { SendMessageTool } from "./send-message";
 export { CheckInboxTool, ListAgentsTool } from "./peer-tools";
+export { SendMessageTool } from "./send-message";
 export * from "./types";
 
 const hubSchema = type({
@@ -437,7 +420,6 @@ function peerToolRendererFor(op: "list" | "inbox") {
 export const listAgentsToolRenderer = peerToolRendererFor("list");
 export const checkInboxToolRenderer = peerToolRendererFor("inbox");
 
-
 /**
  * Renderers for the split-out `job_list` / `job_kill` tools.
  *
@@ -469,7 +451,11 @@ function jobsToolRendererFor(op: "jobs" | "cancel" | "wait") {
 			// Results already carry the tag the frame dispatches on; the args op is
 			// only the fallback for framework-generated errors with no details.
 			return jobsRenderResult(
-				result as { content: Array<{ type: string; text?: string }>; details?: CoordinationDetails; isError?: boolean },
+				result as {
+					content: Array<{ type: string; text?: string }>;
+					details?: CoordinationDetails;
+					isError?: boolean;
+				},
 				options,
 				uiTheme,
 				{ ...args, op },

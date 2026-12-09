@@ -64,10 +64,7 @@ export function defaultSiblingOrder<T extends LineageRow>(siblings: readonly T[]
  * top, not wherever the parent's own row happened to sort. So each group ranks by the
  * lowest input position anywhere in its subtree, then by its own position.
  */
-export function subtreeFirstOrder<T extends LineageRow>(
-	siblings: readonly T[],
-	context: SiblingOrderContext<T>,
-): T[] {
+export function subtreeFirstOrder<T extends LineageRow>(siblings: readonly T[], context: SiblingOrderContext<T>): T[] {
 	const earliest = new Map<string, number>();
 	const visiting = new Set<string>();
 	const visit = (id: string): number => {
@@ -88,8 +85,8 @@ export function subtreeFirstOrder<T extends LineageRow>(
 	for (const sibling of siblings) visit(sibling.id);
 	return [...siblings].sort(
 		(a, b) =>
-			(earliest.get(a.id) ?? context.positionOf(a.id)) -
-				(earliest.get(b.id) ?? context.positionOf(b.id)) || context.positionOf(a.id) - context.positionOf(b.id),
+			(earliest.get(a.id) ?? context.positionOf(a.id)) - (earliest.get(b.id) ?? context.positionOf(b.id)) ||
+			context.positionOf(a.id) - context.positionOf(b.id),
 	);
 }
 
