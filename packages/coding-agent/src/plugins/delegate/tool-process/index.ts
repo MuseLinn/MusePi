@@ -1,14 +1,14 @@
-/** Peer messaging, jobs and supervision. */
+/** Long-running process supervision. */
 import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
-import { ProcessTool } from "@musepi/pi-coding-agent/tools/hub";
+import { ProcessTool } from "@musepi/pi-coding-agent/tools/coordination";
 import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownership";
 
-/** Provides `hub`. */
+/** Provides `process`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "hub"), "tool-hub:hub");
+	ctx.effect!(activateCapability("tool", "process"), "tool-process:process");
 	ctx.effect!(
-		registerToolProvider("hub", session => new ProcessTool(session)),
-		"tool-hub:provide",
+		registerToolProvider("process", session => new ProcessTool(session)),
+		"tool-process:provide",
 	);
 }

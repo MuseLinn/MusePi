@@ -516,8 +516,8 @@
         "@musepi/pi-utils": "workspace:*",
       },
     },
-    "packages/coding-agent/src/plugins/delegate/tool-hub": {
-      "name": "musepi-tool-hub",
+    "packages/coding-agent/src/plugins/delegate/tool-process": {
+      "name": "musepi-tool-process",
       "version": "0.8.0",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
@@ -3769,8 +3769,6 @@
 
     "musepi-tool-github": ["musepi-tool-github@workspace:packages/coding-agent/src/plugins/capabilities/tool-github"],
 
-    "musepi-tool-hub": ["musepi-tool-hub@workspace:packages/coding-agent/src/plugins/delegate/tool-hub"],
-
     "musepi-tool-inspect-image": ["musepi-tool-inspect-image@workspace:packages/coding-agent/src/plugins/media/tool-inspect-image"],
 
     "musepi-tool-knowledge": ["musepi-tool-knowledge@workspace:packages/coding-agent/src/plugins/workspace/tool-knowledge"],
@@ -3784,6 +3782,8 @@
     "musepi-tool-office": ["musepi-tool-office@workspace:packages/coding-agent/src/plugins/document/tool-office"],
 
     "musepi-tool-present": ["musepi-tool-present@workspace:packages/coding-agent/src/plugins/session/tool-present"],
+
+    "musepi-tool-process": ["musepi-tool-process@workspace:packages/coding-agent/src/plugins/delegate/tool-process"],
 
     "musepi-tool-request-login": ["musepi-tool-request-login@workspace:packages/coding-agent/src/plugins/session/tool-request-login"],
 

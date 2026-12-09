@@ -1,10 +1,10 @@
 {
-	"name": "musepi-tool-hub",
+	"name": "musepi-tool-process",
 	"version": "0.8.0",
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
-	"description": "Peer messaging, jobs and supervision.",
+	"description": "Long-running process supervision.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
 	"exports": {
@@ -31,8 +31,8 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"label": "Coordination Hub",
-		"description": "Peer messaging, jobs and supervision.",
+		"label": "Process supervision",
+		"description": "Long-running process supervision.",
 		"icon": "🔗",
 		"extensions": [
 			"./index.ts"

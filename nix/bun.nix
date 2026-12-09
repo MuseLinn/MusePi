@@ -385,6 +385,30 @@
     url = "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.9.0.tgz";
     hash = "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==";
   };
+  "@deepseek-ai/node-addon-system-darwin-arm64@0.1.2" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/node-addon-system-darwin-arm64/-/node-addon-system-darwin-arm64-0.1.2.tgz";
+    hash = "sha512-IR0cx8um19mLCZaJ+H5PLblKr6Eg3PWvVo8eTQBr/SwH2nh5tM9CD9/5fHweNS9Pjt15UdFlGqnvLSd/w+O6Rw==";
+  };
+  "@deepseek-ai/node-addon-system-darwin-x64@0.1.2" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/node-addon-system-darwin-x64/-/node-addon-system-darwin-x64-0.1.2.tgz";
+    hash = "sha512-XDbmquNapk9aT28y4EKn9lbONVr9YNs1NM/GKH1Gi5gUhjOT9wgRaTv72FJdNaVIInbPAYbPoyn7/y+MzQMNNg==";
+  };
+  "@deepseek-ai/node-addon-system-linux-arm64@0.1.2" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/node-addon-system-linux-arm64/-/node-addon-system-linux-arm64-0.1.2.tgz";
+    hash = "sha512-Z/DQtqgEYzjBzb2ocHGjMzx51W7xDILkJKKj89nyErr8gZMNiLs+JNL1uKzJqc3VLZB+vYCPaHGyQ3oX6EzEmA==";
+  };
+  "@deepseek-ai/node-addon-system-linux-x64@0.1.2" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/node-addon-system-linux-x64/-/node-addon-system-linux-x64-0.1.2.tgz";
+    hash = "sha512-S2aPVHvYCpNCppCFyNlooMYuTB7ucK5lvD9oXQQ42v5Z2s5AoaiCdjz9r2l+ED2rI5oS1x0cUZmKjJH2dxV0pg==";
+  };
+  "@deepseek-ai/node-addon-system@0.1.2" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/node-addon-system/-/node-addon-system-0.1.2.tgz";
+    hash = "sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw==";
+  };
+  "@deepseek-ai/schemastery@3.19.0" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/schemastery/-/schemastery-3.19.0.tgz";
+    hash = "sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==";
+  };
   "@dnd-kit/accessibility@3.1.1" = fetchurl {
     url = "https://registry.npmjs.org/@dnd-kit/accessibility/-/accessibility-3.1.1.tgz";
     hash = "sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==";
@@ -1208,15 +1232,23 @@
   "@musepi/client-core" = copyPathToStore ../packages/client-core;
   "@musepi/client-locale" = copyPathToStore ../packages/client/locale;
   "@musepi/client-markdown" = copyPathToStore ../packages/client/markdown;
+  "@musepi/client-session-info" = copyPathToStore ../packages/client/session-info;
+  "@musepi/client-ui-brand" = copyPathToStore ../packages/client/ui-brand;
   "@musepi/client-ui-charts" = copyPathToStore ../packages/client/ui-charts;
+  "@musepi/client-ui-commands" = copyPathToStore ../packages/client/ui-commands;
   "@musepi/client-ui-conversation" = copyPathToStore ../packages/client/ui-conversation;
   "@musepi/client-ui-plugin-market" = copyPathToStore ../packages/client/ui-plugin-market;
   "@musepi/client-ui-primitives" = copyPathToStore ../packages/client/ui-primitives;
+  "@musepi/client-ui-seasonal-touches" = copyPathToStore ../packages/client/ui-seasonal-touches;
   "@musepi/client-ui-settings" = copyPathToStore ../packages/client/ui-settings;
+  "@musepi/client-ui-settings-form" = copyPathToStore ../packages/client/ui-settings-form;
+  "@musepi/client-ui-settings-migration" = copyPathToStore ../packages/client/ui-settings-migration;
+  "@musepi/client-ui-settings-shortcuts" = copyPathToStore ../packages/client/ui-settings-shortcuts;
   "@musepi/client-ui-shell" = copyPathToStore ../packages/client/ui-shell;
   "@musepi/client-ui-sidebar" = copyPathToStore ../packages/client/ui-sidebar;
   "@musepi/client-ui-slots" = copyPathToStore ../packages/client/ui-slots;
   "@musepi/client-ui-status" = copyPathToStore ../packages/client/ui-status;
+  "@musepi/client-ui-theme" = copyPathToStore ../packages/client/ui-theme;
   "@musepi/collab-proto" = copyPathToStore ../packages/collab-proto;
   "@musepi/desktop-app" = copyPathToStore ../apps/desktop;
   "@musepi/harmony" = copyPathToStore ../apps/harmony;
@@ -1235,9 +1267,15 @@
   "@musepi/pi-tui" = copyPathToStore ../packages/tui;
   "@musepi/pi-utils" = copyPathToStore ../packages/utils;
   "@musepi/pi-wire" = copyPathToStore ../packages/wire;
+  "@musepi/sandbox" = copyPathToStore ../packages/sandbox;
+  "@musepi/sandbox-local" = copyPathToStore ../packages/sandbox-local;
+  "@musepi/sandbox-policy" = copyPathToStore ../packages/sandbox-policy;
+  "@musepi/sandbox-windows-acl" = copyPathToStore ../packages/sandbox-windows-acl;
+  "@musepi/scope" = copyPathToStore ../packages/scope;
   "@musepi/sdk" = copyPathToStore ../packages/sdk;
   "@musepi/snapcompact" = copyPathToStore ../packages/snapcompact;
   "@musepi/typescript-edit-benchmark" = copyPathToStore ../tools/typescript-edit-benchmark;
+  "@musepi/win32-process" = copyPathToStore ../packages/win32-process;
   "@napi-rs/cli@3.7.2" = fetchurl {
     url = "https://registry.npmjs.org/@napi-rs/cli/-/cli-3.7.2.tgz";
     hash = "sha512-shDW0Td/XZQpP04Yy+OsMt1ILMKGGkoLcy1zVAsSAK0fLfWm0Upgkmfs/NOV2ZhMQwkgpR3ZEdyHmTwgrUDQuA==";
@@ -4943,6 +4981,7 @@
   "musepi-preset-design" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-design;
   "musepi-product-skills" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/product-skills;
   "musepi-prompt-suggestion" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/prompt-suggestion;
+  "musepi-sandbox" = copyPathToStore ../packages/coding-agent/src/plugins/runtime/sandbox;
   "musepi-shell-seats" = copyPathToStore ../packages/coding-agent/src/plugins/runtime/shell-seats;
   "musepi-skill-filesystem" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/skill-filesystem;
   "musepi-stats-pills" = copyPathToStore ../packages/coding-agent/src/plugins/style/stats-pills;
@@ -4962,7 +5001,6 @@
   "musepi-tool-debug" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-debug;
   "musepi-tool-eval" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-eval;
   "musepi-tool-github" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-github;
-  "musepi-tool-hub" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-hub;
   "musepi-tool-inspect-image" = copyPathToStore ../packages/coding-agent/src/plugins/media/tool-inspect-image;
   "musepi-tool-knowledge" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-knowledge;
   "musepi-tool-list-secrets" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-list-secrets;
@@ -4970,6 +5008,7 @@
   "musepi-tool-notify-user" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/tool-notify-user;
   "musepi-tool-office" = copyPathToStore ../packages/coding-agent/src/plugins/document/tool-office;
   "musepi-tool-present" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-present;
+  "musepi-tool-process" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-process;
   "musepi-tool-request-login" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-login;
   "musepi-tool-request-secret" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-secret;
   "musepi-tool-rewind" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-rewind;
