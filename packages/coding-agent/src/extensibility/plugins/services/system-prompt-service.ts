@@ -80,14 +80,18 @@ export class SystemPromptService extends Service {
 		//
 		// MusePi's host predates that: contributions are keyed by `owner` and a separate ledger,
 		// and a reload has to remove them explicitly. Binding each registration to this fiber's
-		// `effect` gives the dsh lifetime without giving up the ledger the replay path reads:
-		// unloading the plugin now removes its host contributions even if the owner bookkeeping
-		// is stale.
+		// `effect` gives the dsh lifetime without giving up the ledger the replay path reads.
+		//
+		// Capture the calling context HERE, while `this.ctx` still resolves to the plugin's
+		// fiber. The retained registrations run a moment later — after this getter returned —
+		// and `this.ctx` would then resolve to the service's own context; an effect bound
+		// there never disposes, so a reloaded plugin would keep its old sections.
+		const ownerCtx = this.ctx;
 		const scoped = scopePromptHostToOwner(sessionHost, owner, ledger);
 		const retained = <T extends (...args: never[]) => () => void>(register: T): T =>
 			((...args: never[]) => {
 				const dispose = register(...args);
-				this.ctx.effect(() => dispose, `promptHost:${owner}`);
+				ownerCtx.effect(() => dispose, `promptHost:${owner}`);
 				return dispose;
 			}) as T;
 		return {
