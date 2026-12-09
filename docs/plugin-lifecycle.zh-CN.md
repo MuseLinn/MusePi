@@ -21,7 +21,7 @@ MusePi 插件同时负责注册与消费。一个包如果只出现在扩展中�
 | 形态 | 含义与生命周期 |
 | --- | --- |
 | Cordis 插件包 | fiber 拥有注册、服务发布、状态和清理。`src/plugins` 包含第一方示例。 |
-| Legacy 扩展 | 通过 `pi.*` 兼容 façade 工作，不具有 Cordis 专属原语；保留 legacy 加载语义，不获得 `pi.effect` 或 `pi.state`。 |
+| Legacy 扩展 | 通过兼容适配器（`pi.*`）接入宿主，保留 legacy 加载语义；适配器提供 `pi.effect`，但没有 `pi.state`。 |
 | Native 配置 provider | 将用户/项目配置读取成能力列表，属于发现流程，不是插件 fiber，没有独立启停生命周期。 |
 | 核心领域服务 | 负责宿主运行必需的会话、模型、持久化、协议等不变量。不要只为扩大插件列表而机械包装。 |
 
@@ -32,7 +32,7 @@ MusePi 插件同时负责注册与消费。一个包如果只出现在扩展中�
 完整迁移包含四部分：
 
 1. **声明**：包导出身份与 `apply`，有依赖时同时声明 `inject` / `provide`。
-2. **注册**：`register*` 将能力接入真实注册表或插槽。
+2. **注册**：通过服务命名空间（`ctx.tools.register` 等）把能力接入真实注册表或插槽。
 3. **消费**：prompt、UI、命令等消费者读取同一注册表，而不是平行的静态实现。
 4. **销毁**：卸载同时移除注册及其可见和运行时效果。
 
@@ -40,15 +40,15 @@ MusePi 插件同时负责注册与消费。一个包如果只出现在扩展中�
 
 ## 副作用与状态
 
-定时器、watcher、socket、AbortController 等未被 `register*` disposer 覆盖的资源使用 `pi.effect(cleanup, label?)`。卸载和回滚按逆序执行清理，一个失败不会阻断其他清理。
+定时器、watcher、socket、AbortController 等未被 `register*` disposer 覆盖的资源使用 `ctx.effect(() => disposer, label?)`。卸载和回滚按逆序执行清理，一个失败不会阻断其他清理。
 
-fiber 作用域值使用 `pi.state`，支持 `get`、`set`、`has`、`delete`、`keys`。清理期间仍可读取，销毁后清空。不要用模块变量或 `globalThis` 代替 fiber 状态：重新求值会创建新的模块实例并分裂所有权。
+Track A 没有 `ctx.state`：一个 fiber 就是一个实例，可变状态收敛到插件闭包即可。不要用模块变量或 `globalThis` 代替：重新求值会创建新的模块实例并分裂所有权。
 
-`pi.effect` 与 `pi.state` 只存在于 Cordis API，由 `plugins/runtime/mount.ts` 按 mounted `Extension` 绑定，不添加到 legacy façade。
+`ctx.effect` 是 Cordis 自己的方法，归属 mount 创建的插件 fiber。只有兼容适配器保留 legacy 的 `pi.effect(cleanup, label)` 签名；`pi.state` 不存在。
 
 ## 依赖
 
-通过 `inject` 声明所需服务，并以 `provide` 名称返回服务对象。缺少依赖时拒绝装载。消费者通过 `pi.service(name)` 获取服务，并处理 provider 运行中消失的情况。
+通过 `inject` 声明所需服务，并以 `provide` 名称返回服务对象。缺少依赖时拒绝装载。消费者通过 `ctx.service(name)`（或 `ctx.get(name)`）获取服务，并处理 provider 运行中消失的情况。
 
 注册表只在成功装载后发布服务，并在卸载时移除，避免消费者拿到装载失败或已经销毁的 provider。
 

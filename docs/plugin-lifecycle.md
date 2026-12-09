@@ -20,7 +20,7 @@ MusePi plugins own both registration and consumption. A package is not fully mig
 | Form | Meaning and lifecycle |
 | --- | --- |
 | Cordis plugin package | A mounted fiber owns registrations, published services, state, and cleanup. `src/plugins` contains first-party examples. |
-| Legacy extension | Uses the `pi.*` compatibility façade without Cordis-only primitives. It keeps legacy loading semantics and does not receive `pi.effect` or `pi.state`. |
+| Legacy extension | Reaches the host through the compatibility adapter (`pi.*`). It keeps legacy loading semantics; the adapter provides `pi.effect`, but not `pi.state`. |
 | Native configuration provider | Reads user/project configuration into a capability list. This is discovery, not a plugin fiber, and has no independent start/stop lifecycle. |
 | Core domain service | Owns session, model, persistence, protocol, or other invariants required for the host to work. Do not wrap it merely to make the plugin list look larger. |
 
@@ -31,7 +31,7 @@ MusePi plugins own both registration and consumption. A package is not fully mig
 A complete migration has four parts:
 
 1. **Declaration**: the package exports its identity and `apply`, plus `inject`/`provide` when dependencies exist.
-2. **Registration**: `register*` calls attach the feature to its actual registry or slot.
+2. **Registration**: `ctx.<service>.register*` calls attach the feature to its actual registry or slot.
 3. **Consumption**: prompt generation, UI rendering, commands, and other consumers read that registry rather than a parallel static implementation.
 4. **Disposal**: unloading removes the registrations and their visible/runtime effects.
 
@@ -39,15 +39,15 @@ A complete migration has four parts:
 
 ## Side effects and state
 
-Use `pi.effect(cleanup, label?)` for timers, watchers, sockets, abort controllers, and other resources not covered by a `register*` disposer. Cleanups run in reverse order on unload and rollback; one failure does not stop the others.
+Use `ctx.effect(() => disposer, label?)` for timers, watchers, sockets, abort controllers, and other resources not covered by a `register*` disposer. Cleanups run in reverse order on unload and rollback; one failure does not stop the others.
 
-Use `pi.state` for fiber-scoped values. It supports `get`, `set`, `has`, `delete`, and `keys`, remains readable during cleanup, and is cleared after disposal. Do not use module-level variables or `globalThis` as a substitute for fiber state: re-evaluation creates a different module instance and splits ownership.
+Track A has no `ctx.state`: one fiber is one instance, so keep mutable state in the plugin closure. Do not use module-level variables or `globalThis` as a substitute: re-evaluation creates a different module instance and splits ownership.
 
-`pi.effect` and `pi.state` exist only on the Cordis API. They are attached by `plugins/runtime/mount.ts` and keyed by the mounted `Extension`, not added to the legacy API façade.
+`ctx.effect` is Cordis's own, owned by the plugin fiber the mount created. Only the compatibility adapter keeps the legacy `pi.effect(cleanup, label)` signature; `pi.state` does not exist.
 
 ## Dependencies
 
-Declare `inject` for required services and return published objects under their `provide` names. Mounting refuses a plugin when a required provider is absent. Consumers call `pi.service(name)` and handle a provider disappearing at runtime.
+Declare `inject` for required services and return published objects under their `provide` names. Mounting refuses a plugin when a required provider is absent. Consumers call `ctx.service(name)` (or `ctx.get(name)`) and handle a provider disappearing at runtime.
 
 The registry publishes a service only after a successful mount and removes it on unload. This prevents consumers from capturing a service whose provider failed or has already gone away.
 

@@ -22,19 +22,20 @@ Cordis 插件是 MusePi 的插件形态：它扩展宿主或会话的能力，�
 
 ## 代码契约
 
-入口拿到的是宿主 `PluginAPI`。能力通过命名空间注册：
+入口拿到的是宿主 `Context`（`PluginAPI` 是它的类型别名）。能力通过服务命名空间注册：
 
 | 命名空间 | 注册什么 |
 | --- | --- |
 | `ctx.tools` | 模型可调用的工具 |
 | `ctx.commands` | 斜杠命令、快捷键 |
 | `ctx.settings` | 需要用户配置的字段 |
-| `ctx.prompts` | 系统提示词区块 |
+| `ctx.systemPrompt` | 系统提示词区块 |
 | `ctx.slots` | 界面座位与 widget |
 | `ctx.rpc` | 宿主 RPC 方法与 web 路由 |
 | `ctx.subagents` / `ctx.memory` | 子代理与记忆后端提供者 |
+| `ctx.ui` | 消息/思考渲染器、composer 形状、通知通道、主题 token、状态栏段 |
 
-每个 `register` 返回 disposer；`ctx.effect` 内的清理在卸载时反向执行。平铺的 `pi.register*` 是 legacy 别名，新插件不要用。
+每个 `register` 返回 disposer；`ctx.effect(() => disposer)` 的清理在卸载时反向执行。插件上下文**没有**平铺的 `pi.register*`：那是 foreign 扩展经兼容层拿到的适配面，不会出现在插件里。
 
 ## 作用域
 
