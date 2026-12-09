@@ -115,7 +115,7 @@ export function createToolSelectExtension(options?: {
 
 		// ── Register the select_tools tool ────────────────────
 
-		const SELECT_TOOLS_TOOL: Parameters<typeof api.registerTool>[0] = {
+		const SELECT_TOOLS_TOOL: Parameters<typeof api.tools.register>[0] = {
 			name: SELECT_TOOLS_TOOL_NAME,
 			label: "Select Tools",
 			description:
