@@ -10,6 +10,9 @@
  * change.
  */
 
+// Side-effect import: declares MusePi's domain events on the Cordis `Events` interface, so a
+// plugin holding the real `Context` can subscribe with `ctx.on('session_start', …)`.
+import "../domain-events";
 import type { PluginCommandsService } from "./commands-service";
 import type { DestinationsService } from "./destinations-service";
 import type { MagicKeywordsService } from "./magic-keywords-service";
