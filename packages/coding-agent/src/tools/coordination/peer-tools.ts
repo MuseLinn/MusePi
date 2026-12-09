@@ -15,8 +15,8 @@
  * a flag on a tool named for a different verb.
  */
 
-import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { type } from "@musepi/musepi-type";
+import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import type { ToolSession } from "../contract";
 import { executeInbox, executeList } from "./messaging";
 import { messagingDepsOf, noPeerMessagingResult } from "./send-message";
@@ -68,10 +68,7 @@ export class CheckInboxTool implements AgentTool<typeof checkInboxSchema, Coordi
 
 	constructor(private readonly session: ToolSession) {}
 
-	async execute(
-		_toolCallId: string,
-		params: { peek?: boolean } = {},
-	): Promise<AgentToolResult<CoordinationDetails>> {
+	async execute(_toolCallId: string, params: { peek?: boolean } = {}): Promise<AgentToolResult<CoordinationDetails>> {
 		const deps = messagingDepsOf(this.session);
 		if (!deps) return noPeerMessagingResult("inbox");
 		return executeInbox(deps.registry, deps.senderId, params.peek);

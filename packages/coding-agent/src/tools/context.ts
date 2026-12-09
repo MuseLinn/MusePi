@@ -1,4 +1,5 @@
 import type { AgentToolContext, ToolCallContext } from "@musepi/pi-agent-core";
+import type { ConfinedArgv, SandboxPolicy } from "@musepi/sandbox";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
 import type { CustomToolContext } from "../extensibility/custom-tools/types";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
@@ -34,7 +35,17 @@ declare module "@musepi/pi-agent-core" {
 		 *  `request`. The card decides; this runs the same `connect` the settings
 		 *  page does. Absent in standalone TUI/CLI sessions. */
 		connectorRequests?: { connect(id: string): Promise<ConnectorConnectOutcome> };
+		/** Daemon-injected `sandbox` service (`musepi-sandbox`). Absent hosts cannot
+		 *  confine at all, which a mode that promised a boundary must treat as a
+		 *  refusal rather than as permission to run loose. */
+		sandbox?: SandboxSurface;
 	}
+}
+
+/** The `sandbox` service as the tool pipeline uses it. */
+export interface SandboxSurface {
+	confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv>;
+	available(): Promise<boolean>;
 }
 
 export class ToolContextStore {
@@ -42,6 +53,7 @@ export class ToolContextStore {
 	#hasUI = false;
 	#toolNames: string[] = [];
 	#connectorRequests: { connect(id: string): Promise<ConnectorConnectOutcome> } | undefined;
+	#sandbox: SandboxSurface | undefined;
 
 	constructor(private readonly getBaseContext: () => CustomToolContext) {}
 
@@ -53,6 +65,7 @@ export class ToolContextStore {
 			toolNames: this.#toolNames,
 			toolCall,
 			...(this.#connectorRequests ? { connectorRequests: this.#connectorRequests } : {}),
+			...(this.#sandbox ? { sandbox: this.#sandbox } : {}),
 		};
 	}
 
@@ -64,6 +77,11 @@ export class ToolContextStore {
 	/** Connector enablement for the agent-facing request path. */
 	setConnectorRequests(port: { connect(id: string): Promise<ConnectorConnectOutcome> } | undefined): void {
 		this.#connectorRequests = port;
+	}
+
+	/** The `sandbox` service, when the host mounted the plugin that provides it. */
+	setSandbox(sandbox: SandboxSurface | undefined): void {
+		this.#sandbox = sandbox;
 	}
 
 	/** The host-injected UI context, if any. Subagents forward it to their own tool session. */

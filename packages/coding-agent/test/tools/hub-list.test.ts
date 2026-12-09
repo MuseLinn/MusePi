@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { AgentRegistry, MAIN_AGENT_ID } from "@musepi/pi-coding-agent/registry/agent-registry";
-import { executeList } from "@musepi/pi-coding-agent/tools/hub/messaging";
+import { executeList } from "@musepi/pi-coding-agent/tools/coordination/messaging";
 import { TempDir } from "@musepi/pi-utils";
 
 describe("hub list", () => {

@@ -15,8 +15,8 @@
  * in the same commit as these two would mix a rename with a rewrite.
  */
 
-import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { type } from "@musepi/musepi-type";
+import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import type { ToolSession } from "../contract";
 import { executeCancel, executeJobsSnapshot } from "./jobs";
 import type { CoordinationDetails } from "./types";
@@ -77,10 +77,7 @@ export class JobKillTool implements AgentTool<typeof killSchema, CoordinationDet
 
 	constructor(private readonly session: ToolSession) {}
 
-	async execute(
-		_toolCallId: string,
-		params: { ids: string[] },
-	): Promise<AgentToolResult<CoordinationDetails>> {
+	async execute(_toolCallId: string, params: { ids: string[] }): Promise<AgentToolResult<CoordinationDetails>> {
 		const manager = this.session.asyncJobManager;
 		if (!manager) return noJobsAvailable();
 		return executeCancel(this.session, manager, ownerIdOf(this.session), params.ids);

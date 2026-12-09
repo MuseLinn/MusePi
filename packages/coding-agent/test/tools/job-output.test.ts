@@ -18,8 +18,8 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async/job-manager";
 import { IrcBus } from "@musepi/pi-coding-agent/irc/bus";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { JobOutputTool } from "@musepi/pi-coding-agent/tools/hub/job-output";
-import type { CoordinationDetails } from "@musepi/pi-coding-agent/tools/hub/types";
+import { JobOutputTool } from "@musepi/pi-coding-agent/tools/coordination/job-output";
+import type { CoordinationDetails } from "@musepi/pi-coding-agent/tools/coordination/types";
 
 const SELF_ID = "Main";
 

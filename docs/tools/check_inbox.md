@@ -10,9 +10,9 @@ arrive through the normal injection path. That capability is a real difference, 
 real tool rather than a mode flag on a tool named for a different verb.
 
 ## Source
-- Entry: `packages/coding-agent/src/tools/hub/peer-tools.ts` (`CheckInboxTool`)
-- Drain: `packages/coding-agent/src/tools/hub/messaging.ts` (`executeInbox`)
-- Renderer: `packages/coding-agent/src/tools/hub/index.ts` (`checkInboxToolRenderer`)
+- Entry: `packages/coding-agent/src/tools/coordination/peer-tools.ts` (`CheckInboxTool`)
+- Drain: `packages/coding-agent/src/tools/coordination/messaging.ts` (`executeInbox`)
+- Renderer: `packages/coding-agent/src/tools/coordination/index.ts` (`checkInboxToolRenderer`)
 - Key collaborators:
   - `packages/coding-agent/src/irc/bus.ts` — `IrcBus.inbox(agentId, { peek })`.
   - `packages/coding-agent/src/session/agent-session.ts` — `drainPendingIrcInboxMessages(...)`, the session's queued interrupts and asides.

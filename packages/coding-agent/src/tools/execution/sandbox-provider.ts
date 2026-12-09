@@ -1,41 +1,35 @@
 /**
- * Getting the `sandbox` service from the plugin that provides it.
+ * Confining one execution's argv.
  *
- * The sandbox is a plugin (`musepi-sandbox`), not a module-level helper — dsh registers it as
- * a plugin row in `bundle/base/cordis.patch.yml`, which is what lets a deployment swap the
- * backend, disable it per platform, and configure the profile. MusePi publishes host-scope
- * plugin services in `host-services.ts`, so the consumer reads the same registry that
- * `ctx.service("sandbox")` reads.
+ * The sandbox is a plugin (`musepi-sandbox`) publishing a Cordis service, so the consumer
+ * does not import the backend — it is handed the service through the tool context, the same
+ * way `collab`, `scheduledTasks` and `connectorRequests` reach the tools that need them.
  *
- * Two hard rules:
+ * Two hard rules, and both are about what happens when the service is ABSENT:
  *
  * - **No provider means no confinement**, and a mode that asked for a boundary must THROW
- *   rather than run loose (`CONFINEMENT_REQUIRED`). A missing plugin must never silently
- *   become a missing boundary.
+ *   rather than run loose. A missing plugin must never silently become a missing boundary.
  * - **The service can be absent at any time**, because a plugin can unload; every reader
  *   handles `undefined` rather than assuming presence.
+ *
+ * Keeping `SandboxService` structural (not importing the plugin class) is deliberate: the
+ * plugin depends on the sandbox packages, and the tool pipeline must not depend on the
+ * plugin.
  */
 
 import type { ConfinedArgv, SandboxPolicy } from "@musepi/sandbox";
 import { SandboxUnavailableError } from "@musepi/sandbox";
-import { getHostService } from "../../extensibility/plugins/runtime/host-services";
+import type { SandboxSurface } from "../context";
 
-/** The shape the `musepi-sandbox` plugin provides under the name `sandbox`. */
-export interface SandboxService {
-	confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv>;
-	available(): Promise<boolean>;
-	dispose(): void;
-}
-
-/** The service, or undefined when no plugin provides it on this host. */
-export function sandboxService(): SandboxService | undefined {
-	return getHostService<SandboxService>("sandbox");
+/** Where the service came from for this call. */
+export interface ConfinementHost {
+	/** The `sandbox` service, when one is mounted. */
+	sandbox?: SandboxSurface;
 }
 
 /** Whether this host can enforce a boundary at all. */
-export async function sandboxAvailable(): Promise<boolean> {
-	const service = sandboxService();
-	return service === undefined ? false : service.available();
+export async function sandboxAvailable(host: ConfinementHost): Promise<boolean> {
+	return host.sandbox === undefined ? false : host.sandbox.available();
 }
 
 /**
@@ -45,18 +39,14 @@ export async function sandboxAvailable(): Promise<boolean> {
  * would remove the boundary the caller's mode promised.
  */
 export async function confineArgv(
+	host: ConfinementHost,
 	argv: readonly string[],
 	policy: SandboxPolicy,
 	signal?: AbortSignal,
 ): Promise<ConfinedArgv> {
-	const service = sandboxService();
+	const service = host.sandbox;
 	if (service === undefined) {
 		throw new SandboxUnavailableError(policy.mode, "the musepi-sandbox plugin is not mounted on this host");
 	}
 	return service.confine(argv, policy, signal);
-}
-
-/** Release the provider (tests, daemon shutdown). */
-export function disposeSandbox(): void {
-	sandboxService()?.dispose();
 }

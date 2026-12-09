@@ -14,12 +14,12 @@ sees and drives the same daemons, with `restart`, `persist`/`detached`, and
 different semantics.
 
 ## Source
-- Entry: `packages/coding-agent/src/tools/hub/index.ts` (schema, `ProcessTool`, renderer dispatch)
-- Launch half: `packages/coding-agent/src/tools/hub/launch.ts`
-- Shared wait: `packages/coding-agent/src/tools/hub/wait.ts`
-- Shared types: `packages/coding-agent/src/tools/hub/types.ts`
-- Model-facing prompt: `packages/coding-agent/src/prompts/tools/hub.md`
-- Renderer: `processToolRenderer` in `packages/coding-agent/src/tools/hub/index.ts`
+- Entry: `packages/coding-agent/src/tools/coordination/index.ts` (schema, `ProcessTool`, renderer dispatch)
+- Launch half: `packages/coding-agent/src/tools/coordination/launch.ts`
+- Shared wait: `packages/coding-agent/src/tools/coordination/wait.ts`
+- Shared types: `packages/coding-agent/src/tools/coordination/types.ts`
+- Model-facing prompt: `packages/coding-agent/src/prompts/tools/process.md`
+- Renderer: `processToolRenderer` in `packages/coding-agent/src/tools/coordination/index.ts`
 - Key collaborators:
   - `packages/coding-agent/src/launch/client.ts` / `broker.ts` / `presence.ts` / `protocol.ts` — process-supervision broker.
   - `packages/coding-agent/src/config/settings-schema.ts` — `launch.enabled`.

@@ -20,11 +20,11 @@
  * path. That is a real difference, so it gets a real tool rather than a flag on send.
  */
 
-import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { type } from "@musepi/musepi-type";
+import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { prompt } from "@musepi/pi-utils";
-import type { AgentRegistry } from "../../registry/agent-registry";
 import sendDescription from "../../prompts/tools/send-message.md" with { type: "text" };
+import type { AgentRegistry } from "../../registry/agent-registry";
 import type { ToolSession } from "../contract";
 import { executeSend } from "./messaging";
 import type { CoordinationDetails } from "./types";

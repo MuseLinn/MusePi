@@ -17,11 +17,6 @@ import { astGrepToolRenderer } from "./ast-grep";
 import { bashToolRenderer } from "./bash";
 import { browserToolRenderer } from "./browser/render";
 import { computerToolRenderer } from "./computer-renderer";
-import { debugToolRenderer } from "./debug";
-import { evalToolRenderer } from "./eval-render";
-import { githubToolRenderer } from "./gh-renderer";
-import { globToolRenderer } from "./glob";
-import { grepToolRenderer } from "./grep";
 import {
 	checkInboxToolRenderer,
 	jobKillToolRenderer,
@@ -30,7 +25,12 @@ import {
 	listAgentsToolRenderer,
 	processToolRenderer,
 	sendMessageToolRenderer,
-} from "./hub";
+} from "./coordination";
+import { debugToolRenderer } from "./debug";
+import { evalToolRenderer } from "./eval-render";
+import { githubToolRenderer } from "./gh-renderer";
+import { globToolRenderer } from "./glob";
+import { grepToolRenderer } from "./grep";
 import { inspectImageToolRenderer } from "./inspect-image-renderer";
 import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./memory-render";
 import { readToolRenderer } from "./read";

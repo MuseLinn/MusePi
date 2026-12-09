@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { IrcMessage } from "@musepi/pi-coding-agent/irc/bus";
 import { getThemeByName } from "@musepi/pi-coding-agent/render/theme/theme";
-import { type CoordinationDetails, sendMessageToolRenderer } from "@musepi/pi-coding-agent/tools/hub";
+import { type CoordinationDetails, sendMessageToolRenderer } from "@musepi/pi-coding-agent/tools/coordination";
 import { sanitizeText } from "@musepi/pi-utils";
 
 async function theme() {

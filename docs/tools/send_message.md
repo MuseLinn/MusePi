@@ -7,9 +7,9 @@ One verb. dsh names its peer tools one per verb (`send_message`, `list_agents`,
 without sending is `check_inbox`.
 
 ## Source
-- Entry: `packages/coding-agent/src/tools/hub/send-message.ts` (schema, `SendMessageTool`)
-- Delivery: `packages/coding-agent/src/tools/hub/messaging.ts` (`executeSend`)
-- Renderer: `packages/coding-agent/src/tools/hub/index.ts` (`sendMessageToolRenderer`)
+- Entry: `packages/coding-agent/src/tools/coordination/send-message.ts` (schema, `SendMessageTool`)
+- Delivery: `packages/coding-agent/src/tools/coordination/messaging.ts` (`executeSend`)
+- Renderer: `packages/coding-agent/src/tools/coordination/index.ts` (`sendMessageToolRenderer`)
 - Model-facing prompt: `packages/coding-agent/src/prompts/tools/send-message.md`
 - Key collaborators:
   - `packages/coding-agent/src/irc/bus.ts` — process-global `IrcBus`: per-agent mailboxes, delivery, waiter matching.

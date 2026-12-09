@@ -13,9 +13,9 @@
  */
 
 import type { AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
+import type { Settings } from "../../config/settings";
 import { IrcBus } from "../../irc/bus";
 import type { AgentRegistry } from "../../registry/agent-registry";
-import type { Settings } from "../../config/settings";
 import type { ToolSession } from "..";
 import {
 	buildJobResult,
@@ -134,8 +134,7 @@ export async function executeWait(
 						message => ({ message, error: null as Error | null }),
 						error => ({
 							message: null,
-							error:
-								error === busCancelled ? null : error instanceof Error ? error : new Error(String(error)),
+							error: error === busCancelled ? null : error instanceof Error ? error : new Error(String(error)),
 						}),
 					)
 			: undefined;

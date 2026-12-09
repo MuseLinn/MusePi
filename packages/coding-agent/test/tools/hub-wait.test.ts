@@ -9,8 +9,8 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async/job-manager";
 import { IrcBus } from "@musepi/pi-coding-agent/irc/bus";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails } from "@musepi/pi-coding-agent/tools/hub";
-import { JobOutputTool } from "@musepi/pi-coding-agent/tools/hub/job-output";
+import { type CoordinationDetails } from "@musepi/pi-coding-agent/tools/coordination";
+import { JobOutputTool } from "@musepi/pi-coding-agent/tools/coordination/job-output";
 
 const SELF_ID = "Main";
 

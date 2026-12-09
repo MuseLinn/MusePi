@@ -12,13 +12,14 @@
  * which still serves the peer-only and process cases.
  */
 
-import type { AgentTool, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import { type } from "@musepi/musepi-type";
-import type { ToolSession } from "../contract";
+import type { AgentTool, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { Settings } from "../../config/settings";
 import type { AgentRegistry } from "../../registry/agent-registry";
+import type { ToolSession } from "../contract";
 import type { CoordinationDetails } from "./types";
 import { executeWait, type WaitMessagingDeps } from "./wait";
+
 const jobOutputSchema = type({
 	"ids?": type("string[]").describe("Job ids to wait for; omit to watch every running job you own"),
 	"from?": type("string").describe("Only accept a message from this agent id (requires awaitMessages)"),
@@ -64,7 +65,7 @@ export class JobOutputTool implements AgentTool<typeof jobOutputSchema, Coordina
 		// nothing, so say so rather than ignore it.
 		if (params.from?.trim() && !params.awaitMessages) {
 			return {
-				content: [{ type: "text", text: '`from` filters messages and needs `awaitMessages: true`.' }],
+				content: [{ type: "text", text: "`from` filters messages and needs `awaitMessages: true`." }],
 				details: { op: "wait", jobs: [] },
 				isError: true,
 			};

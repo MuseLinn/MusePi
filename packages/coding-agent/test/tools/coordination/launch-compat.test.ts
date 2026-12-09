@@ -3,7 +3,7 @@ import type { DaemonBrokerClient } from "../../../src/launch/client";
 import * as daemonClient from "../../../src/launch/client";
 import type { DaemonCompletionNotification, DaemonRpcResult } from "../../../src/launch/protocol";
 import type { ToolSession } from "../../../src/tools";
-import { executeLaunch } from "../../../src/tools/hub/launch";
+import { executeLaunch } from "../../../src/tools/coordination/launch";
 
 afterEach(() => {
 	vi.restoreAllMocks();

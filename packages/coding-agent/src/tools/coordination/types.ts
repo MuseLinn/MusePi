@@ -14,17 +14,7 @@ import type { LaunchParams, LaunchToolDetails } from "./launch";
  * `send`/`wait` when they carry `name`). Background jobs moved to the
  * standalone `job_list` / `job_kill` / `job_output` tools.
  */
-export type HubOp =
-	| "send"
-	| "wait"
-	| "inbox"
-	| "list"
-	| "start"
-	| "ps"
-	| "logs"
-	| "stop"
-	| "restart"
-	| "describe";
+export type HubOp = "send" | "wait" | "inbox" | "list" | "start" | "ps" | "logs" | "stop" | "restart" | "describe";
 
 /** Peer row surfaced by `op:"list"`. */
 export interface HubPeerInfo {

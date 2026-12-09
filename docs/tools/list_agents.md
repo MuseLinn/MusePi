@@ -7,9 +7,9 @@ name; a broadcast (`send_message` with `to: "all"`) is the only way to reach an 
 have not listed.
 
 ## Source
-- Entry: `packages/coding-agent/src/tools/hub/peer-tools.ts` (`ListAgentsTool`)
-- Roster: `packages/coding-agent/src/tools/hub/messaging.ts` (`executeList`)
-- Renderer: `packages/coding-agent/src/tools/hub/index.ts` (`listAgentsToolRenderer`)
+- Entry: `packages/coding-agent/src/tools/coordination/peer-tools.ts` (`ListAgentsTool`)
+- Roster: `packages/coding-agent/src/tools/coordination/messaging.ts` (`executeList`)
+- Renderer: `packages/coding-agent/src/tools/coordination/index.ts` (`listAgentsToolRenderer`)
 - Key collaborators:
   - `packages/coding-agent/src/registry/agent-registry.ts` — process-global agent directory and status.
   - `packages/coding-agent/src/irc/bus.ts` — unread counts per mailbox.

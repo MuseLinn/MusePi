@@ -24,9 +24,7 @@ import { githubRenderer } from "./tools/github";
 import { globRenderer } from "./tools/glob";
 import { goalRenderer } from "./tools/goal";
 import { grepRenderer } from "./tools/grep";
-import { hubRenderer } from "./tools/hub";
 import { inspectImageRenderer } from "./tools/inspect-image";
-import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
 import { knowledgeRenderer } from "./tools/knowledge";
 import { lspRenderer } from "./tools/lsp";
@@ -35,6 +33,7 @@ import { recallRenderer } from "./tools/memory-recall";
 import { reflectRenderer } from "./tools/memory-reflect";
 import { retainRenderer } from "./tools/memory-retain";
 import { notifyUserRenderer } from "./tools/notify-user";
+import { peerToolRenderer } from "./tools/peer";
 import { pluginManagerRenderer } from "./tools/plugin-manager";
 import { pluginsRenderer } from "./tools/plugins";
 import { presentRenderer } from "./tools/present";
@@ -112,16 +111,18 @@ const BUILTIN_TOOL_VIEWS: Readonly<Record<string, ToolRenderer>> = {
 	github: githubRenderer,
 	goal: goalRenderer,
 	inspect_image: inspectImageRenderer,
-	hub: hubRenderer,
-	irc: ircRenderer,
-	job: jobRenderer,
-	await: jobRenderer,
-	poll: jobRenderer,
-	cancel_job: jobRenderer,
+	// The peer tools split out of `hub`, one verb each; `peerToolRenderer` maps the name
+	// back to the `op` the messaging card reads.
+	send_message: peerToolRenderer,
+	list_agents: peerToolRenderer,
+	check_inbox: peerToolRenderer,
 	// Split out of `hub` so the tool name says what it does; same card.
 	job_list: jobRenderer,
 	job_kill: jobRenderer,
 	job_output: jobRenderer,
+	// Process supervision is generic by design: the old hub launch family rendered with
+	// the generic card too, and its details are launch-shaped, not messaging-shaped.
+	process: genericRenderer,
 	lsp: lspRenderer,
 	learn: learnRenderer,
 	recall: recallRenderer,

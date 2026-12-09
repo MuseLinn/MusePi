@@ -12,8 +12,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema/wire";
-import { CheckInboxTool, ListAgentsTool } from "@musepi/pi-coding-agent/tools/hub/peer-tools";
-import { SendMessageTool } from "@musepi/pi-coding-agent/tools/hub/send-message";
+import { CheckInboxTool, ListAgentsTool } from "@musepi/pi-coding-agent/tools/coordination/peer-tools";
+import { SendMessageTool } from "@musepi/pi-coding-agent/tools/coordination/send-message";
 
 describe("the peer tools each do exactly one thing", () => {
 	test("the three names describe their verbs", () => {
