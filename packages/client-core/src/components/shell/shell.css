@@ -2827,6 +2827,48 @@
 	flex: none;
 	color: var(--fg-faint);
 }
+
+/* When was this computer last used. `lastUsedAt` was already the list's sort
+ * key, so the ORDER implied recency while the rows said nothing — the one fact
+ * that separates two machines with similar names was invisible. Muted and
+ * tabular so a column of times reads as a column. */
+.sh-connect-recent-when {
+	flex: none;
+	color: var(--fg-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Which device am I. One quiet line at the foot of the card: it is a fact to
+ * check, not an action, so it carries no border and no press state. */
+.sh-connect-device {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 10px 2px 0;
+	color: var(--fg-muted);
+	font-size: 12px;
+}
+
+.sh-connect-device-label {
+	flex: none;
+}
+
+.sh-connect-device-name {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--fg);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-connect-device-platform {
+	flex: none;
+	margin-left: auto;
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+}
 .sh-connect-recent-rm {
 	margin: 0 4px;
 	background: transparent;

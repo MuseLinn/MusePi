@@ -564,6 +564,8 @@ export const settings = {
 	"settings.mobile.platformAndroid": "Android",
 	"settings.mobile.platformHarmony": "HarmonyOS",
 	"settings.mobile.platformWeb": "网页",
+	"settings.mobile.thisDevice": "这台设备",
+	"settings.mobile.thisDeviceHint": "这台设备连接后，其他电脑看到的名字。",
 	"settings.mobile.copyDiagnostics": "复制诊断信息",
 	"settings.mobile.diagnosticsCopied": "已复制",
 	"settings.mobileRemoteControl": "远程访问",

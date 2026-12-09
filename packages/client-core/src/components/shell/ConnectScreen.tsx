@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t, tLoose } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
-import { isHarmonyShell } from "../../lib/capacitor";
+import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
+import { formatWhen } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { addressParts, loadResolvedHosts, type ResolvedHost, removeHost } from "../../lib/hosts";
 import { secureGet, secureSet } from "../../lib/secure-store";
@@ -148,6 +149,10 @@ function SavedComputers({
 					// not the computer's — showing it labelled every saved machine
 					// with this phone's name. The address is the fact that differs.
 					const subtitle = parts.relay ? t("settings.hostPathRelay") : parts.host;
+					// `lastUsedAt` was already the list's sort key but was never shown,
+					// so "which of these did I use yesterday" was unanswerable from the
+					// screen — the data was there and the UI threw it away.
+					const used = formatWhen(host.lastUsedAt);
 					return (
 						<div
 							key={host.id}
@@ -156,7 +161,7 @@ function SavedComputers({
 							<button
 								type="button"
 								className="sh-connect-recent-main"
-								title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}`}
+								title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}${used ? ` · ${used}` : ""}`}
 								onClick={() => onConnect(host)}
 								{...pressableProps({ tone: "strong" })}
 							>
@@ -167,6 +172,7 @@ function SavedComputers({
 									<span className="sh-connect-recent-name">{host.label}</span>
 									{subtitle !== "" && <span className="sh-connect-recent-link">{subtitle}</span>}
 								</span>
+								{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
 								<ArrowUpRight className="sh-connect-recent-open" size={16} aria-hidden="true" />
 							</button>
 							<button
@@ -731,6 +737,24 @@ export function ConnectScreen({ defaultName, defaultLink, error, onConnect }: Co
 						{tLoose(shown)}
 					</div>
 				)}
+				{/* Which device am I? With more than one phone paired to the same
+				 *  computers, the screen said nothing about the one in your hand —
+				 *  and the name is not decoration: it is what the host lists and
+				 *  what the desktop's session list shows. Read-only; the editable
+				 *  name lives on the link form below, where connecting needs it. */}
+				<div className="sh-connect-device">
+					<span className="sh-connect-device-label">{t("settings.mobile.thisDevice")}</span>
+					<span className="sh-connect-device-name" title={t("settings.mobile.thisDeviceHint")}>
+						{name.trim() !== "" ? name.trim() : t("settings.myPhone")}
+					</span>
+					<span className="sh-connect-device-platform">
+						{isHarmonyShell()
+							? t("settings.mobile.platformHarmony")
+							: isNativeShell()
+								? t("settings.mobile.platformAndroid")
+								: t("settings.mobile.platformWeb")}
+					</span>
+				</div>
 				<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
 					{t("settings.skipNow")}
 				</button>

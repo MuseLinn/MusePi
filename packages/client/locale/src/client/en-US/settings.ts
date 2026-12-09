@@ -606,6 +606,8 @@ export const settings = {
 	"settings.mobile.platformAndroid": "Android",
 	"settings.mobile.platformHarmony": "HarmonyOS",
 	"settings.mobile.platformWeb": "Web",
+	"settings.mobile.thisDevice": "This device",
+	"settings.mobile.thisDeviceHint": "The name other computers see when this one connects.",
 	"settings.mobile.copyDiagnostics": "Copy diagnostics",
 	"settings.mobile.diagnosticsCopied": "Copied",
 	"settings.mobileRemoteControl": "Remote access",
