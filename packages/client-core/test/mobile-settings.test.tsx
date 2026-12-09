@@ -42,14 +42,21 @@ describe("mobile settings sections", () => {
 	it("renders notifications, storage and about without a live session", async () => {
 		const host = await renderSettings();
 		const text = host.textContent ?? "";
-		// These three sections must exist while nothing is connected: the moment
-		// a user needs storage or diagnostics is right after a failed connect.
-		// Asserted through the rendered copy because the suite's default locale
-		// is English — a Chinese literal here would pin the test to `zh-CN`.
+		// These three destinations must be reachable while nothing is connected:
+		// the moment a user needs storage or diagnostics is right after a failed
+		// connect. Asserted through the rendered copy because the suite's default
+		// locale is English — a Chinese literal here would pin the test to `zh-CN`.
+		//
+		// Storage and About are HUB ROWS now, not expanded panels: the page used
+		// to be 3138px tall on a 718px viewport, with one panel alone taking 52%
+		// of it. The row carries the current value, which is the reason to open
+		// the page in the first place; the controls live one level down.
 		expect(text).toContain("Notifications");
 		expect(text).toContain("Storage & privacy");
 		expect(text).toContain("About");
-		expect(text).toContain("Cache used");
+		// The row states the cache size, so the hub answers "how much is in use"
+		// without a tap. "Cache used" is the sub-page's label for the same fact.
+		expect(text).toMatch(/\d+(\.\d+)?\s?(B|KB|MB|GB)/);
 	});
 
 	it("tells a browser that local notifications are unavailable", async () => {
@@ -69,10 +76,22 @@ describe("mobile settings sections", () => {
 		}
 	});
 
-	it("stages the destructive clear behind a confirmation", async () => {
+	it("opens storage as a sub-page, and stages the clear behind a confirmation", async () => {
+		// The destructive control moved with the section: it is on the storage
+		// sub-page now, one tap in from the hub. Reaching it is part of what this
+		// asserts — a clear button on the hub would be a red action one tap from
+		// every other setting.
 		const host = await renderSettings();
-		const before = host.querySelector('[role="alertdialog"]');
-		expect(before).toBeNull();
+		expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+
+		const storageRow = [...host.querySelectorAll("button")].find(node =>
+			node.textContent?.includes("Storage & privacy"),
+		);
+		expect(storageRow).toBeDefined();
+		await act(async () => {
+			storageRow?.click();
+		});
+
 		const clearAll = [...host.querySelectorAll("button")].find(node =>
 			node.textContent?.includes("Clear all local data"),
 		);

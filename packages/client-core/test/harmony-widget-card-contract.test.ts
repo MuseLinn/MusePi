@@ -55,9 +55,7 @@ describe("the card is registered consistently", () => {
 		const keys = [...dataBlock!.matchAll(/^\s+(\w+):/gm)].map(m => m[1]!);
 		expect(keys.length).toBeGreaterThan(0);
 		for (const key of keys) {
-			expect(CARD_PAGE, `card is missing @State ${key}`).toMatch(
-				new RegExp(`@State\\s+${key}\\s*:`),
-			);
+			expect(CARD_PAGE, `card is missing @State ${key}`).toMatch(new RegExp(`@State\\s+${key}\\s*:`));
 		}
 	});
 
