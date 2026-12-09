@@ -2063,6 +2063,7 @@ export class ExtensionRunner {
 			// The host's session actions, so the `sessionActions` / `toolManagement` services
 			// answer for THIS session — the same relation `sessionManager` already has here.
 			actions: this.runtime as unknown as ExtensionActions,
+			runtime: this.runtime,
 			// The session's prompt host is per session, even when plugin
 			// instances are shared: contributions register in `session_start`.
 			promptHost: this.#promptHost ?? this.runtime.promptHost,

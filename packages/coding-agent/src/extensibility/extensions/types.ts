@@ -1636,6 +1636,12 @@ export interface ExtensionSessionScope {
 	 *  scope is what lets the `sessionActions` / `toolManagement` services answer for the live
 	 *  session instead of a per-plugin wrapper. */
 	readonly actions?: ExtensionActions;
+	/** The shared runtime for this session's plugin set.
+	 *
+	 *  Host capabilities that are registries rather than actions (model providers, flags) live
+	 *  here, so their services can write the same queues the loader drains instead of keeping a
+	 *  second copy. */
+	readonly runtime?: ExtensionRuntime;
 	/** This session's prompt host; `ctx.promptHost` is only available inside a
 	 *  session, so contributions register per session instead of at apply. */
 	readonly promptHost?: PromptHostSurface;

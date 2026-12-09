@@ -86,18 +86,26 @@ import type {
 import type { PluginWebRouteRequest } from "../extensions/web-route-scope";
 import { readPluginConfigStore } from "../extensions-center/plugin-config-store";
 import * as TypeBox from "../legacy-typebox";
+import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import { registerEffect } from "../plugins/runtime/cordis-primitives";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
+import { CompactionService } from "../plugins/services/compaction-service";
 import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
+import { FlagsService } from "../plugins/services/flags-service";
+import { PluginHmrService } from "../plugins/services/hmr-service";
 import { MagicKeywordsService, registerMagicKeywordFor } from "../plugins/services/magic-keywords-service";
 import { MemoryService } from "../plugins/services/memory-service";
-import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { PLUGIN_KEY, PLUGIN_RUNTIME_KEY } from "../plugins/services/plugin-carrier";
+import { ProvidersService } from "../plugins/services/providers-service";
 import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
+import { SearchService } from "../plugins/services/search-service";
 import { SessionActionsService } from "../plugins/services/session-actions-service";
+import { SessionService } from "../plugins/services/session-service";
 import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
+import { SkillsService } from "../plugins/services/skills-service";
 import { registerScrollbarSkinFor, SkinsService } from "../plugins/services/skins-service";
 import {
 	registerComponentFor,
@@ -339,6 +347,13 @@ const PLUGIN_SERVICES = [
 	MagicKeywordsService,
 	SessionActionsService,
 	ToolManagementService,
+	SkillsService,
+	CompactionService,
+	ProvidersService,
+	FlagsService,
+	SearchService,
+	SessionService,
+	PluginHmrService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -1403,7 +1418,7 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
  */
 async function runExtensionFactory(
 	factory: ExtensionFactory,
-	api: ExtensionAPI,
+	api: PluginAPI,
 	runtime: IExtensionRuntime,
 	config?: Record<string, unknown>,
 ): Promise<unknown> {
@@ -1463,7 +1478,7 @@ export async function runPluginInFiber(
 		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its
 		// own record from it. One service instance then serves every plugin without a wrapper
 		// object per plugin — which is what the facade's `bind(this)` was imitating.
-		const tagged = (scope as Context).extend({ [PLUGIN_KEY]: extension });
+		const tagged = (scope as Context).extend({ [PLUGIN_KEY]: extension, [PLUGIN_RUNTIME_KEY]: runtime });
 		const ownContext = scopeTag ? (tagged as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : tagged;
 		const api = createApi(ownContext);
 		published = await runExtensionFactory(factory, api, runtime, config);

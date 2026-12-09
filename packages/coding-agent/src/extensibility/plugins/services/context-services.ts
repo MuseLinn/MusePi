@@ -14,12 +14,19 @@
 // plugin holding the real `Context` can subscribe with `ctx.on('session_start', …)`.
 import "../domain-events";
 import type { PluginCommandsService } from "./commands-service";
+import type { CompactionService } from "./compaction-service";
 import type { DestinationsService } from "./destinations-service";
+import type { FlagsService } from "./flags-service";
+import type { PluginHmrService } from "./hmr-service";
 import type { MagicKeywordsService } from "./magic-keywords-service";
 import type { MemoryService } from "./memory-service";
+import type { ProvidersService } from "./providers-service";
 import type { RpcService } from "./rpc-service";
+import type { SearchService } from "./search-service";
 import type { SessionActionsService } from "./session-actions-service";
+import type { SessionService } from "./session-service";
 import type { SettingsService } from "./settings-service";
+import type { SkillsService } from "./skills-service";
 import type { SkinsService } from "./skins-service";
 import type { SlotsService } from "./slots-service";
 import type { SubagentsService } from "./subagents-service";
@@ -44,5 +51,12 @@ declare module "@deepseek-ai/cordis" {
 		readonly magicKeywords: MagicKeywordsService;
 		readonly sessionActions: SessionActionsService;
 		readonly toolManagement: ToolManagementService;
+		readonly skills: SkillsService;
+		readonly compaction: CompactionService;
+		readonly providers: ProvidersService;
+		readonly flags: FlagsService;
+		readonly search: SearchService;
+		readonly session: SessionService;
+		readonly hmr: PluginHmrService;
 	}
 }

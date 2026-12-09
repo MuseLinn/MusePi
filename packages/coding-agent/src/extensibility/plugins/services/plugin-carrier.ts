@@ -18,6 +18,13 @@ import type { Extension } from "../../extensions/types";
 /** Key under which the mount puts the plugin record on its fiber's context. */
 export const PLUGIN_KEY = Symbol.for("musepi.plugin");
 
+/** Key under which the mount puts the shared runtime on its fiber's context.
+ *
+ *  Host capabilities that are registries rather than actions (model providers, CLI flags) live
+ *  on the runtime; a service finds the same queue through the calling fiber instead of through
+ *  a façade object. */
+export const PLUGIN_RUNTIME_KEY = Symbol.for("musepi.pluginRuntime");
+
 /** The plugin record a fiber carries, or undefined outside a plugin mount. */
 export interface PluginCarrier {
 	[PLUGIN_KEY]?: Extension;
@@ -82,4 +89,11 @@ export const PLUGIN_SERVICE_NAMES = [
 	"magicKeywords",
 	"sessionActions",
 	"toolManagement",
+	"skills",
+	"compaction",
+	"providers",
+	"flags",
+	"search",
+	"session",
+	"hmr",
 ] as const;
