@@ -2,6 +2,8 @@
 	"string": [
 		{ "name": "app_name", "value": "MusePi" },
 		{ "name": "app_name_desc", "value": "MusePi 移动客户端" },
+		{ "name": "form_display_name", "value": "MusePi 连接状态" },
+		{ "name": "form_desc", "value": "显示当前连接的电脑，点击直接进入连接页" },
 		{ "name": "module_desc", "value": "MusePi WebView shell" },
 		{ "name": "ability_desc", "value": "MusePi collaborator client" },
 		{ "name": "perm_internet_reason", "value": "连接同一网络下电脑上的 MusePi 会话" },

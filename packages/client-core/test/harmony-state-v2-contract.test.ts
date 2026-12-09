@@ -35,13 +35,26 @@ function etsSources(): Array<{ name: string; code: string }> {
 	return out;
 }
 
+/**
+ * Files exempt from the V2 rule, with the reason.
+ *
+ * A desktop card is not a page: Form Kit renders it in the card service's own
+ * VM, and that runtime is a restricted subset — `@ComponentV2` is not part of
+ * it. The card therefore has to stay V1 (`@Entry @Component` + `@State`), and
+ * the exemption is by filename so a second card inherits the same reasoning
+ * instead of silently widening the hole.
+ */
+const V1_BY_NECESSITY = new Set(["widget_card.ets"]);
+
 /** Drop block and line comments, so prose ABOUT the old decorators is not a hit. */
 function stripComments(code: string): string {
 	return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 }
 
 describe("the shell uses state management V2 only", () => {
-	const sources = etsSources().map(file => ({ name: file.name, code: stripComments(file.code) }));
+	const sources = etsSources()
+		.filter(file => !V1_BY_NECESSITY.has(file.name))
+		.map(file => ({ name: file.name, code: stripComments(file.code) }));
 
 	test("no V1 component decorator", () => {
 		for (const file of sources) {

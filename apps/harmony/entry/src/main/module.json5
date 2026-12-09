@@ -52,8 +52,7 @@
 		"abilities": [
 			{
 				"name": "EntryAbility",
-				"srcEntry": "./ets/entryability/EntryAbility.ets",
-				// Single rotation strategy (official guidance for foldables): the
+				"srcEntry": "./ets/entryability/EntryAbility.ets",				// Single rotation strategy (official guidance for foldables): the
 				// window follows the sensor in every form factor, respecting the
 				// user's rotation lock. The web layer already reflows through its
 				// width/height breakpoints, so no per-device orientation rules are
@@ -102,6 +101,27 @@
 						"uris": [
 							{ "scheme": "musepi" }
 						]
+					}
+				]
+			}
+		],
+		// Desktop card (Form Kit). The card itself renders in the card service's
+		// process, so this extension only supplies its data and lifecycle —
+		// see `form/EntryFormAbility.ets`.
+		"extensionAbilities": [
+			{
+				"name": "EntryFormAbility",
+				"srcEntry": "./ets/form/EntryFormAbility.ets",
+				"label": "$string:form_display_name",
+				"description": "$string:form_desc",
+				"type": "form",
+				"exported": true,
+				// Required by the form framework: the name and the second-level
+				// resource reference are both checked at build time.
+				"metadata": [
+					{
+						"name": "ohos.extension.form",
+						"resource": "$profile:form_config"
 					}
 				]
 			}

@@ -9,6 +9,14 @@
       "value": "MusePi mobile client"
     },
     {
+      "name": "form_display_name",
+      "value": "MusePi connection"
+    },
+    {
+      "name": "form_desc",
+      "value": "The computer this phone is connected to; tap to open the connect screen"
+    },
+    {
       "name": "perm_internet_reason",
       "value": "Connect to the MusePi agent daemon"
     },

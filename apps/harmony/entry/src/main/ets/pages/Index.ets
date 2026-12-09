@@ -24,6 +24,7 @@ import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { PairError, resolvePairCode } from '../common/pair-code';
 import { WindowState, windowState } from '../common/window-state';
+import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 
 /**
@@ -1233,6 +1234,28 @@ struct Index {
 		this.pushChromeLayout();
 	}
 
+	/**
+	 * Mirror the connection state onto the desktop card.
+	 *
+	 * A card lives in the card service's process and cannot read anything of
+	 * ours, so every value it shows has to be pushed. Called from the three
+	 * places that can change those values: a session list arriving, a host list
+	 * arriving, and the connect guide changing state.
+	 *
+	 * Cheap enough to call unconditionally — with no card on the desktop
+	 * `publishCardData` returns immediately.
+	 */
+	private publishCard(): void {
+		const host = this.activeHostLabel();
+		const live = this.connectLive() && (this.sessionRows.length > 0 || host !== '');
+		publishCardData({
+			hostLabel: host,
+			sessionCount: `${this.sessionRows.length}`,
+			statusText: this.connectError !== '' ? this.connectError : (this.connectOffline ? '离线' : ''),
+			status: live ? 'live' : 'offline',
+		});
+	}
+
 	private pushChromeLayout(): void {
 		const layout = 'bottom';
 		// The shell owns all insets (the Row beside the session column), so the
@@ -2164,6 +2187,7 @@ struct Index {
 			return;
 		}
 		this.sessionRows = parsed.sessions;
+		this.publishCard();
 	}
 
 	/** Page → native: mirror the connect guide (skipped / offline / error). */
@@ -2176,6 +2200,7 @@ struct Index {
 			this.connectSkipped = parsed.skipped === true;
 			this.connectOffline = parsed.offline === true;
 			this.connectError = typeof parsed.error === 'string' ? parsed.error : '';
+			this.publishCard();
 		} catch (e) {
 			console.warn(`[musepi] connect info parse failed: ${JSON.stringify(e)}`);
 		}
@@ -2190,6 +2215,7 @@ struct Index {
 			}
 			this.connectHosts = parsed.filter((row: ConnectHostRow): boolean =>
 				typeof row === 'object' && row !== null && typeof row.id === 'string' && typeof row.label === 'string');
+			this.publishCard();
 		} catch (e) {
 			console.warn(`[musepi] hosts parse failed: ${JSON.stringify(e)}`);
 		}
