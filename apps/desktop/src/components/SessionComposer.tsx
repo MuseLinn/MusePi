@@ -1,6 +1,6 @@
+import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation";
-import { AsyncJobBar } from "@musepi/client-core/src/components/shell/AsyncJobBar";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
 import {
 	clearPromptSuggestion,
@@ -15,6 +15,8 @@ import {
 	messageDisplayContext,
 	normalizeDisplayContexts,
 } from "@musepi/client-core/src/messages/display-context";
+import { eventMatches, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -24,12 +26,9 @@ import type { ComposerAttachRef } from "../lib/composer-attach";
 import { ComposerFrame } from "../lib/composer-frame";
 import { isContextCommand } from "../lib/context-command";
 import { tapFeedback } from "../lib/haptic";
-import type { RpcClient } from "@musepi/client-core";
 import { createSendCorrelation } from "../lib/send-identity";
 import type { SessionUsageSnapshot } from "../lib/session-usage-types";
-import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import { sfxFor } from "../lib/sfx";
-import { eventMatches } from "@musepi/client-ui-primitives";
 import type { SketchScene } from "../lib/sketch-scene";
 import {
 	COMPOSER_ACTIVITY_SLOT,
@@ -48,7 +47,6 @@ import {
 	useSlotComponents,
 } from "../lib/slot-host";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "../lib/usage-command";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { SttSubmitTrigger } from "../lib/voice";
 import { AttachMenu } from "./AttachMenu";
 import { AutoresearchPanel } from "./AutoresearchPanel";
@@ -88,10 +86,9 @@ import { QuoteCards } from "./composer/quote-cards";
 import { SessionModeToggles } from "./composer/session-mode-toggles";
 import { withSessionReferences } from "./composer/session-references";
 import { SlashCommandTip } from "./composer/slash-command-tip";
-import { QueueToggleChip, SwarmChip, TodoChip } from "./composer/status-chips";
+import { QueueToggleChip, SwarmChip } from "./composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "./composer/surface";
 import { SwarmCardPreview } from "./composer/swarm-card-preview";
-import { TodoPanel } from "./composer/todo-panel";
 import type {
 	UsageActiveAccountView,
 	UsageDisabledCredentialView,
@@ -291,7 +288,6 @@ export function SessionComposer({
 	companionState,
 	onSend,
 	onStop,
-	onOpenBackgroundJobs,
 	rpc,
 	sessionId,
 	cwd,
@@ -581,23 +577,11 @@ export function SessionComposer({
 	// ── Goal / plan mode + todo progress (TUI /goal /plan parity) ─────────
 	// Extracted to composer/use-modes; destructured names match the
 	// inlined originals exactly.
-	const {
-		modes,
-		setModes,
-		todo,
-		todoTotal,
-		todoDone,
-		goalArmed,
-		setGoalArmed,
-		toggleGoalMode,
-		togglePlanMode,
-		todoOp,
-		refreshModes,
-		todoOpen,
-		setTodoOpen,
-		appendText,
-		setAppendText,
-	} = useModes(rpc, sessionId, entries ?? [], sessionMode);
+	const { modes, setModes, goalArmed, setGoalArmed, toggleGoalMode, togglePlanMode, refreshModes } = useModes(
+		rpc,
+		sessionId,
+		sessionMode,
+	);
 	// ── Design-session style select（M3.7b §3 生效链路）──────────────────
 	// session.modes.agentPreset === "design" gates the row; the pick writes via
 	// session.setDesignSystem RPC (null = 跟随既有/清除) and the initial
@@ -1346,14 +1330,6 @@ export function SessionComposer({
 		if (open) return;
 		setSlashOpen(false);
 		setAtOpen(false);
-	});
-	// Todo panel: portaled the same way (gui-todo-panel used to be an
-	// absolute child of the composer frame — it popped up past the chat
-	// surface's overflow:hidden and got clipped, the panel's lower half
-	// cut off behind the input. The floating menu portals to body with
-	// fixed positioning and flips when the anchor is near the top).
-	const { anchorRef: todoAnchorRef, renderMenu: renderTodoMenu } = useFloatingMenu(todoOpen, setTodoOpen, {
-		className: "gui-todo-popup",
 	});
 	// Swarm status chip: while a `task` tool is running,
 	// a temporary chip sits above the input; clicking opens the frosted
@@ -2171,24 +2147,17 @@ export function SessionComposer({
 					setSketch,
 					openAddMenu: () => anyPickRef.current?.click(),
 				})}
-				// Todo/queue chips + extension dock hang ABOVE the input card
-				// (user direction: the status row belongs above the input,
-				// not inside the framed box).
+				// Status row above the input: the message queue and the running
+				// subagent swarm. Session todos and the background-job HUD moved
+				// into the agent island (they are session status, not input state).
 				aboveRow={
 					<div className="gui-composer-above">
-						{/* Background-job HUD (Kimi parity): the card stays reachable
-						 * above the input while a job runs; the chevron opens the
-						 * host-owned jobs tab for live output. */}
-						<AsyncJobBar client={rpc} sessionId={sessionId} onOpenDetails={() => onOpenBackgroundJobs?.()} />
-						{/* conversation.input.dock 座位槽：输入卡上方的整行条目，
-						 * 与宿主内建的作业/待办/队列行同一条 dock。 */}
+						{/* conversation.input.dock 座位槽：输入卡上方的整行条目。 */}
 						<SlotComponentHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
-						{(modes && (todoTotal > 0 || (queued != null && queued.count > 0))) ||
-						composerLeftItems.length > 0 ||
-						activeTask ? (
+						{composerLeftItems.length > 0 || activeTask || (queued != null && queued.count > 0) ? (
 							<div className="gui-composer-dock">
 								{/* conversation.input.left chips share the status row with the
-								 * todo/queue chips. */}
+								 * queue/swarm chips. */}
 								<SlotComponentHost rpc={rpc} slot={COMPOSER_LEFT_SLOT} sessionId={sessionId} cwd={cwd} />
 								{/* conversation.input.activity 座位槽:
 								 * 进行中的活动(子代理、后台任务)的扩展视图。 */}
@@ -2196,7 +2165,7 @@ export function SessionComposer({
 								{/* conversation.input.plan 座位槽:
 								 * 计划模式旁的扩展控件。 */}
 								<SlotComponentHost rpc={rpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
-								{((modes && (todoTotal > 0 || (queued != null && queued.count > 0))) || activeTask) && (
+								{(activeTask || (queued != null && queued.count > 0)) && (
 									<div className="gui-mode-row gui-mode-row--status">
 										{activeTask && (
 											<SwarmChip
@@ -2219,24 +2188,6 @@ export function SessionComposer({
 													</div>,
 												)}
 											/>
-										)}
-										{todoTotal > 0 && (
-											<TodoChip
-												open={todoOpen}
-												onToggle={() => setTodoOpen(v => !v)}
-												anchorRef={todoAnchorRef}
-												done={todoDone}
-												total={todoTotal}
-												title={todo.map(p => `${p.name} ${p.done}/${p.total}`).join(" · ")}
-											/>
-										)}
-										{renderTodoMenu(
-											<TodoPanel
-												phases={todo}
-												onOp={todoOp}
-												appendText={appendText}
-												onAppendChange={setAppendText}
-											/>,
 										)}
 										{/* Pending-message queue (TUI /queue parity): editable list
 										 * above the input — 取回 pops the newest queued message

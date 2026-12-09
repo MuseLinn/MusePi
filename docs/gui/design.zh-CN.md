@@ -727,6 +727,12 @@ Peer／移动端顶栏使用 `HostManager` 统一完成已保存电脑的切换�
 
 会话胶囊打开 Agent 标签页，并把头像形变为该页身份；账户入口承载设置、快捷键与远程访问。完整几何、交互与设计记录见 [Agent 身份 ADR](../adr/2026-11-21-agent-identity.md)。
 
+### 头像岛的 pod 层
+
+头像岛是载体，不只是身份药丸：岛下挂着**会话状态**的一层紧凑行，点开一行就在原地展开面板。目前的 pod 是「待批准」、会话待办清单和运行中的后台任务——后两者原先占着输入框上方的两个 dock，现在撤掉了，因为会话状态只有一个家。审批那行是**跳到**已停靠的决策卡，不是第二处决策面。
+
+机制守则：同一时刻只开一个 pod，且由调用方（不是 pod）持有这个选择；deck 即使为空也保持挂载，所以第一个 pod 出现时是 0 → 其高度的弹簧形变而不是突然出现；展开/收起走共享弹簧的 `HeightMorph`——绝不用 CSS transition，也绝不出现第二个高度驱动；紧凑行是常驻 chrome，所以滚动容器预留 deck 的实测静高（`--gui-island-deck-h`，写在滚动容器叶子上），而展开的面板像任何浮层一样覆盖；Esc 或外部按压关闭；减少动态效果时直接落到终态。pod 只在有话说时存在，空闲会话不显示 deck。
+
 ## 会话未读与失败标记
 
 - **两个标记，一个位置。** 普通未读行保留标题后的 6px accent 点（`.gui-session-row--unread .gui-session-title::after`）；未读且最近完成轮失败的行走另一条路：`SessionList` 撤掉未读类，改画 `.gui-session-failed`（共享 `.gui-dot .gui-dot-danger` 原语，8px、`--color-danger`），并带 `role="img"` 与「未读 · 最近一轮失败」的可访问名称。两个标记不共存——一个失败行同时画 accent 点和 danger 点，会让「未读」和「未读且失败」读成两种可叠加状态。移动端 `SessionsSheet` 用行首同一个 8px 槽位：`.ss-item-dot--unread` 取 `--accent`，`.ss-item-dot--failed` 取 `--err`（行首点几何不变，行不左右跳），状态名并入行按钮的名字。

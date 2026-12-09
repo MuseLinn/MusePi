@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 import {
 	buildTurnIndex,
 	CodeHighlightProvider,
@@ -16,6 +17,7 @@ import {
 	type TranslationKey,
 	type TurnIndexItem,
 	t,
+	useAsyncJobs,
 } from "@musepi/client-core";
 import { openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
@@ -28,7 +30,9 @@ import {
 	type DisplayContext,
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type ChatQuoteAnchor,
@@ -86,10 +90,8 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "../li
 import { type PendingToolCallWire, pendingToolCallsNotice } from "../lib/pending-tool-calls";
 import { useConfirm } from "../lib/prompt-dialog";
 import { rasterizeToBlob } from "../lib/rasterize";
-import type { RpcClient } from "@musepi/client-core";
 import type { SendCorrelation } from "../lib/send-identity";
 import type { GuiSessionStore } from "../lib/session-store";
-import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	COMPOSER_BAR_SLOT,
 	CONVERSATION_CHAT_NODE_SLOT,
@@ -124,10 +126,12 @@ import { useScrollShadow } from "../lib/use-scroll-shadow";
 import { useStore } from "../lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "../lib/view-transition";
 import { createIncrementalSpeaker, type IncrementalSpeaker, speak } from "../lib/voice";
-import { Icon } from "@musepi/client-ui-primitives";
 import { AgentAvatar } from "./AgentAvatar";
 import type { AskAnswer, AskRequest } from "./AskCard";
 import { AskPopover } from "./AskPopover";
+import { IslandDeck, type IslandPodModel } from "./agent-island/island-deck";
+import { approvalsIslandPod, jobsIslandPod, todoIslandPod } from "./agent-island/island-pods";
+import { useSessionTodos } from "./agent-island/use-session-todos";
 import { AVATAR_PRESETS } from "./avatar-presets";
 import { BotDirectMessageButton } from "./BotDirectMessageButton";
 import { BotIntro } from "./BotIntro";
@@ -138,14 +142,12 @@ import { Composer, type HeroComposerProps } from "./Composer";
 import { type ConnectorRequest, ConnectorRequestCard } from "./ConnectorRequestCard";
 import type { CreationMessage } from "./CreationModeRow";
 import { flushPendingConnectorSelection } from "./composer/connector-panel";
-import { DialogFrame } from "@musepi/client-ui-primitives";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "./DockCards";
 import { McpAuthCard, type McpAuthCardState, type McpAuthRequest } from "./McpAuthCard";
 import { MemoryDialog } from "./MemoryDialog";
 import type { SessionMemoryMode } from "./MemoryModePicker";
 import { MessageTreeButton } from "./MessageTree";
 import type { ReminderRow } from "./RemindersPanel";
-import { Reveal } from "@musepi/client-ui-primitives";
 import { RightRail } from "./RightRail";
 import { RoomFaceStack } from "./RoomFaceStack";
 import type { RoomSettingsValue } from "./RoomSettingsPane";
@@ -309,8 +311,8 @@ function clampDockRightWidth(width: number): number {
  */
 export const TRANSCRIPT_HEAD_INSET = 52;
 
-/** 模块级冻结对象:两个 hook 都按引用比较依赖,内联对象会每次渲染重挂。 */
-const TRANSCRIPT_SCROLL_EDGE = { topInset: TRANSCRIPT_HEAD_INSET } as const;
+/** Module-level frozen object: two hooks compare deps by reference, and an
+ *  inline object would re-attach every render. */
 
 export function ChatView({
 	store,
@@ -1230,6 +1232,10 @@ export function ChatView({
 		if (terminalOpen) setTerminalEverOpened(prev => setDockOpen(prev, dockSessionKey, true));
 	}, [terminalOpen, dockSessionKey]);
 	const terminalPanelMounted = terminalOpen || terminalEverOpened.size > 0;
+	// The agent island's pod deck is chrome pinned under the pill; its resting
+	// height is part of the band the transcript reserves (the rows inside it are
+	// permanent). An OPEN pod panel is a transient overlay and reserves nothing.
+	const [islandDeckRestH, setIslandDeckRestH] = useState(0);
 	const transcriptRef = useRef<HTMLDivElement | null>(null);
 	// The scroller is the element whose mask IS the end fade, so it is the
 	// reader for --chat-composer-inset. Its ref is shared with useScrollShadow
@@ -1243,9 +1249,11 @@ export function ChatView({
 	// 内容边界羽化:纵向上下羽化(transcript 自身,修复静态 data 属性从不
 	// 更新的死接线)+ 深扫描消息内的工具渲染横向滚动块(tv-pre / diff,
 	// 同 mask 配方,只在横向溢出时显示左右羽化)。顶部羽化带滚过 52px
-	// 头部预留才出现——见 TRANSCRIPT_HEAD_INSET。
-	useScrollShadow(transcriptRef, undefined, TRANSCRIPT_SCROLL_EDGE);
-	useDeepScrollShadow(transcriptRef, ".tv-pre, .tv-diff, .tv-diff-sbs-cell", TRANSCRIPT_SCROLL_EDGE);
+	// 头部预留才出现——见 TRANSCRIPT_HEAD_INSET;island 的 pod 会把这
+	// 段预留撑高,所以 inset 跟着实测的 deck 静高一起走。
+	const islandScrollEdge = useMemo(() => ({ topInset: TRANSCRIPT_HEAD_INSET + islandDeckRestH }), [islandDeckRestH]);
+	useScrollShadow(transcriptRef, undefined, islandScrollEdge);
+	useDeepScrollShadow(transcriptRef, ".tv-pre, .tv-diff, .tv-diff-sbs-cell", islandScrollEdge);
 
 	/**
 	 * Type anywhere, land in the composer.
@@ -2416,6 +2424,99 @@ export function ChatView({
 			}),
 		[snap?.entries, activePathIds, leafWalk, currentLeafKey, pinnedPathIds],
 	);
+
+	// ── Agent island pods ────────────────────────────────────────────────
+	// Session status used to sit as docks above the composer (the todo chip and
+	// the background-job HUD). It lives in the island now: one compact row per
+	// piece of status, one panel open at a time, and the island morphs to host
+	// it on MusePi's own height-morph spring (see agent-island/island-deck).
+	const todoBoard = useSessionTodos(rpc, store?.sessionId ?? null, visibleEntries);
+	const { running: runningJobs, cancel: cancelIslandJob } = useAsyncJobs(rpc, store?.sessionId ?? null);
+	const [islandNow, setIslandNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (runningJobs.length === 0) return undefined;
+		const timer = window.setInterval(() => setIslandNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, [runningJobs.length]);
+	const [openIslandPod, setOpenIslandPod] = useState<string | null>(null);
+	const islandDeckRef = useRef<HTMLDivElement | null>(null);
+	useEffect(() => {
+		setOpenIslandPod(null);
+	}, [store?.sessionId]);
+	const islandPods: IslandPodModel[] = [
+		approvalsIslandPod({
+			count: snap?.approvals.length ?? 0,
+			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-approvals")),
+		}),
+		todoIslandPod({
+			phases: todoBoard.phases,
+			total: todoBoard.total,
+			done: todoBoard.done,
+			hasActive: todoBoard.hasActive,
+			current: todoBoard.current,
+			appendText: todoBoard.appendText,
+			onAppendChange: todoBoard.setAppendText,
+			onOp: todoBoard.op,
+		}),
+		jobsIslandPod({
+			running: runningJobs,
+			now: islandNow,
+			onCancel: jobId => void cancelIslandJob(jobId),
+			onDetails: () => {
+				setActiveView("jobs");
+				if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			},
+		}),
+	].filter((pod): pod is IslandPodModel => pod !== null);
+	const islandPodIds = islandPods.map(pod => pod.id).join(",");
+	// A pod that stops applying must not leave its panel open.
+	useEffect(() => {
+		if (openIslandPod !== null && !islandPodIds.split(",").includes(openIslandPod)) setOpenIslandPod(null);
+	}, [islandPodIds, openIslandPod]);
+	// The deck is chrome, not a modal: Escape or a press outside closes it, and
+	// the open panel owns Escape while it is up.
+	useEffect(() => {
+		if (openIslandPod === null) return undefined;
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			event.preventDefault();
+			event.stopPropagation();
+			setOpenIslandPod(null);
+		};
+		const onDown = (event: PointerEvent): void => {
+			const target = event.target;
+			if (target instanceof Node && islandDeckRef.current?.contains(target)) return;
+			setOpenIslandPod(null);
+		};
+		window.addEventListener("keydown", onKey, true);
+		document.addEventListener("pointerdown", onDown, true);
+		return () => {
+			window.removeEventListener("keydown", onKey, true);
+			document.removeEventListener("pointerdown", onDown, true);
+		};
+	}, [openIslandPod]);
+	// Publish the deck's resting height onto the transcript scroller (the same
+	// leaf-writer pattern the composer insets use: writing the custom property on
+	// the column would restyle every virtualized row).
+	useEffect(() => {
+		const deck = islandDeckRef.current;
+		const scroller = transcriptRef.current;
+		if (!deck || !scroller) return undefined;
+		const write = (): void => {
+			if (openIslandPod !== null) return;
+			const height = deck.offsetHeight;
+			const value = `${height}px`;
+			if (scroller.style.getPropertyValue("--gui-island-deck-h") !== value) {
+				scroller.style.setProperty("--gui-island-deck-h", value);
+			}
+			setIslandDeckRestH(prev => (prev === height ? prev : height));
+		};
+		write();
+		if (typeof ResizeObserver !== "function") return undefined;
+		const observer = new ResizeObserver(write);
+		observer.observe(deck);
+		return () => observer.disconnect();
+	}, [openIslandPod, islandPodIds]);
 	// 「对话在视」id 集,交给地图/轨迹/消息树判离路径。
 	//
 	// 这是 M82 遗留 P2 的修法:此前交给地图的是 `trustedPathIds`——walk/pin 的
@@ -4195,6 +4296,19 @@ export function ChatView({
 														<Icon name="arrow-right-s" className="h-3 w-3" />
 													</span>
 												</button>
+											)}
+											{/* Pod deck: the island's second half. Session status
+											 *  (waiting approval, todos, background jobs) rides as
+											 *  compact rows under the pill and expands in place; the
+											 *  deck morphs its height on the shared spring, so a pod
+											 *  appearing or a panel opening is one shape change. */}
+											{viewMode === "chat" && (
+												<IslandDeck
+													pods={islandPods}
+													openId={openIslandPod}
+													onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
+													deckRef={islandDeckRef}
+												/>
 											)}
 											{/* A bot's own chat is where a private chat with ANOTHER bot
 											 *  starts: the reference puts it here, as a chip beside

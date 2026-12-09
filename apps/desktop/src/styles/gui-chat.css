@@ -6478,7 +6478,11 @@ body.gui-resizing .gui-pane-right {
  * content has really slid under the head — never over the empty reserved
  * strip (that reads as a highlight along the container's top edge). */
 .gui-chat-column .gui-transcript {
-	padding-top: 52px;
+	/* 52px head row + the agent island's pod deck resting height, published by
+	 * ChatView onto this scroller (--gui-island-deck-h). Compact pod rows are
+	 * permanent chrome, so the band grows with them; an OPEN pod panel is a
+	 * transient overlay and adds nothing here. */
+	padding-top: calc(52px + var(--gui-island-deck-h, 0px));
 }
 
 /* ⌘F find bar (openchamber parity): a floating field over the conversation's
@@ -7611,6 +7615,218 @@ body.gui-resizing .gui-pane-right {
 	.gui-agent-island-sep,
 	.gui-agent-island-time {
 		display: none;
+	}
+}
+
+/* ── Island pod deck ────────────────────────────────────────────────────
+ * The island's second half: one compact row per piece of session status
+ * (waiting approval, session todos, background jobs). It hangs under the pill
+ * as chrome — it never pushes the transcript (the scroller reserves the deck's
+ * resting height, see `.gui-chat-column .gui-transcript`), and an OPEN pod
+ * panel overlays like any popover.
+ *
+ * Expand/collapse is MusePi's height-morph standard (`HeightMorph` inside
+ * `IslandDeck`), not a CSS transition: one shape change, one spring, and the
+ * deck's 0 → first-pod height is the same tween, so a pod appearing morphs
+ * instead of popping. */
+.gui-island-deck {
+	position: absolute;
+	top: 52px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: min(92%, 520px);
+	max-width: min(92%, 520px);
+	pointer-events: auto;
+	box-sizing: border-box;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
+	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi),
+		0 10px 28px rgb(0 0 0 / 18%);
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.2;
+}
+/* No pods: the deck is absent, not an empty card. */
+.gui-island-deck[data-empty] {
+	display: none;
+}
+.gui-island-deck-body {
+	display: flex;
+	flex-direction: column;
+}
+.gui-island-pod-item + .gui-island-pod-item {
+	border-top: 0.5px solid var(--border);
+}
+.gui-island-pod {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	min-height: 32px;
+	padding: 5px 9px 5px 11px;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	text-align: left;
+	cursor: pointer;
+}
+.gui-island-pod:hover {
+	background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+.gui-island-pod:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+.gui-island-pod-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-accent);
+}
+.gui-island-pod-dot[data-tone="warn"] {
+	background: var(--color-warning);
+}
+.gui-island-pod-dot[data-tone="danger"] {
+	background: var(--color-danger);
+}
+.gui-island-pod-ico {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--color-text-muted);
+}
+.gui-island-pod-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+}
+.gui-island-pod-meta {
+	flex: none;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.gui-island-pod-count {
+	flex: none;
+	min-width: 17px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+.gui-island-pod-chev {
+	flex: none;
+	display: inline-flex;
+	color: var(--color-text-faint);
+	transition: transform 140ms ease;
+}
+.gui-island-pod[aria-expanded="true"] .gui-island-pod-chev {
+	transform: rotate(180deg);
+}
+.gui-island-pod[data-tone="warn"] .gui-island-pod-label {
+	color: var(--color-warning);
+}
+.gui-island-pod-panel {
+	border-top: 0.5px solid var(--border);
+	padding: 8px 11px 10px;
+	/* The overflow contract: one axis scrolls, the counterpart is explicit. */
+	max-height: min(46vh, 340px);
+	overflow-y: auto;
+	overflow-x: clip;
+}
+.gui-island-jobs {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-island-job {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+}
+.gui-island-job-dot {
+	flex: none;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--color-accent);
+}
+.gui-island-job-dot[data-status="completed"] {
+	background: var(--ok);
+}
+.gui-island-job-dot[data-status="failed"],
+.gui-island-job-dot[data-status="lost"] {
+	background: var(--color-danger);
+}
+.gui-island-job-dot[data-status="cancelled"] {
+	background: var(--color-text-faint);
+}
+.gui-island-job-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+}
+.gui-island-job-time {
+	flex: none;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.gui-island-job-act {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+.gui-island-job-act:hover {
+	background: color-mix(in srgb, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+.gui-island-job-act:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+/* The todo board keeps its own skin; the deck only trims its outer padding so
+ * the rows start at the panel edge. */
+.gui-island-todo .gui-todo-panel {
+	padding: 0;
+}
+.gui-motion-off .gui-island-pod-chev {
+	transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-island-pod-chev {
+		transition: none;
 	}
 }
 

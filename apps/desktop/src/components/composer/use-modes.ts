@@ -1,7 +1,6 @@
-import type { SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { todoPhasesFromEntries } from "./todo-from-transcript";
+import type { SessionModeProjection } from "@musepi/pi-wire";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { TodoPhaseView } from "./todo-panel";
 
 /** session.modes wire shape (TUI /goal /plan parity). */
@@ -15,48 +14,35 @@ export interface ComposerModes {
 }
 
 /**
- * Goal / plan mode + todo progress (TUI /goal /plan parity).
+ * Goal / plan mode (TUI /goal /plan parity).
  *
- * Nothing here polls for state. The TODO LIST derives from the transcript
- * (`todoPhasesFromEntries`), and GOAL / PLAN come from the daemon's
- * `sessionMode` projection (`sessionModeProjection`), which the host samples
- * and pushes after every RPC that writes them — so a switch flipped by the TUI
- * or another device lands as a frame instead of on a timer.
+ * Nothing here polls for state. GOAL / PLAN come from the daemon's
+ * `sessionMode` projection (`sessionModeProjection`), which the host samples and
+ * pushes after every RPC that writes them — so a switch flipped by the TUI or
+ * another device lands as a frame instead of on a timer.
  *
  * `session.modes` is still fetched once per surface for the session preset and
  * the compaction flag (neither is projected yet); it is a one-shot read on
  * mount and after a local mutation, not a repeating poll.
  *
- * It also arms goal mode (one tap with no live goal makes the NEXT SENT
- * MESSAGE the objective) and routes todo mutations through session.todo.
- * `setModes` is returned so the composer's send path can apply a goal created
- * from the sent message.
+ * It also arms goal mode (one tap with no live goal makes the NEXT SENT MESSAGE
+ * the objective). The session todo board is NOT here: it lives in the agent
+ * island (`agent-island/use-session-todos`), derived from the transcript.
  */
 export function useModes(
 	rpc: RpcClient | null,
 	sessionId: string,
-	entries: readonly SessionEntry[] = [],
 	sessionMode: SessionModeProjection | null = null,
 ): {
 	modes: ComposerModes | null;
 	setModes(next: ComposerModes | null | ((prev: ComposerModes | null) => ComposerModes | null)): void;
-	todo: TodoPhaseView[];
-	todoTotal: number;
-	todoDone: number;
 	goalArmed: boolean;
 	setGoalArmed(armed: boolean): void;
 	toggleGoalMode(): void;
 	togglePlanMode(): void;
-	todoOp(op: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void;
 	refreshModes(): void;
-	todoOpen: boolean;
-	setTodoOpen(open: boolean | ((prev: boolean) => boolean)): void;
-	appendText: string;
-	setAppendText(value: string): void;
 } {
 	const [modes, setModes] = useState<ComposerModes | null>(null);
-	const [todoOpen, setTodoOpen] = useState(false);
-	const [appendText, setAppendText] = useState("");
 	const refreshModes = useCallback((): void => {
 		if (!rpc || !sessionId) return;
 		void rpc
@@ -85,11 +71,15 @@ export function useModes(
 	// Callers read the badges off `modes`; merging the projection in here keeps
 	// them unchanged while the live values become push-driven. `modes` still
 	// answers for the preset/compaction fields it owns.
-	const mergedModes: ComposerModes | null = modes
-		? { ...modes, goalMode: liveGoal, planMode: livePlan }
-		: sessionMode
-			? { goalMode: liveGoal, planMode: livePlan, isCompacting: false, todo: [] }
-			: null;
+	const mergedModes: ComposerModes | null = useMemo(
+		() =>
+			modes
+				? { ...modes, goalMode: liveGoal, planMode: livePlan }
+				: sessionMode
+					? { goalMode: liveGoal, planMode: livePlan, isCompacting: false, todo: [] }
+					: null,
+		[modes, liveGoal, livePlan, sessionMode],
+	);
 	// A goal arriving from the daemon (projection frame / own send) clears the
 	// armed state.
 	useEffect(() => {
@@ -114,44 +104,14 @@ export function useModes(
 			.then(res => setModes(res as typeof modes))
 			.catch(() => {});
 	};
-	// The transcript is the live source: the agent's own `todo` results and the
-	// panel's `user_todo_edit` rows both land there as pushed entries.
-	const derivedTodo = useMemo(() => todoPhasesFromEntries(entries), [entries]);
-	const todo = entries.length > 0 ? derivedTodo : (modes?.todo ?? []);
-	const todoTotal = todo.reduce((n, p) => n + p.total, 0);
-	const todoDone = todo.reduce((n, p) => n + p.done, 0);
-	// Todo mutations (TUI /todo parity): the panel is read-only without
-	// these; each op round-trips through the daemon (setTodoPhases +
-	// user_todo_edit entry) and swaps the fresh snapshot into the polled
-	// `modes` so the chips/bar update in place.
-	const todoOp = useCallback(
-		(op: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void => {
-			if (!rpc || !sessionId) return;
-			void rpc
-				.request<{ todo: typeof todo }>("session.todo", { sessionId, op, content, phase })
-				.then(res => {
-					if (res?.todo) setModes(prev => (prev ? { ...prev, todo: res.todo } : prev));
-				})
-				.catch(() => {});
-		},
-		[rpc, sessionId],
-	);
 
 	return {
 		modes: mergedModes,
 		setModes,
-		todo,
-		todoTotal,
-		todoDone,
 		goalArmed,
 		setGoalArmed,
 		toggleGoalMode,
 		togglePlanMode,
-		todoOp,
 		refreshModes,
-		todoOpen,
-		setTodoOpen,
-		appendText,
-		setAppendText,
 	};
 }

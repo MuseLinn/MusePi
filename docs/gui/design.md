@@ -796,6 +796,12 @@ The shipped mark is the approved champagne-gold orb with the revised headset, pl
 
 The session capsule opens the Agent tab and morphs its avatar into that tab's identity; the account control owns settings, shortcuts and remote-access actions. The detailed geometry, interaction and design record lives in [the Agent identity ADR](../adr/2026-11-21-agent-identity.md).
 
+### The island's pod deck
+
+The island is a carrier, not only an identity pill: a deck of compact rows hangs under it for **session status**, and a row expands in place into its panel. The pods are the waiting-approval row, the session todo board and running background jobs — the two composer docks those last two used to occupy are gone, because session status has one home. The approval row is a JUMP to the docked decision card, never a second decision surface.
+
+Rules the mechanism holds: one pod open at a time, and the caller (not the pod) owns that choice; the deck mounts even when empty so its first pod springs 0 → its height instead of popping; expand/collapse is `HeightMorph` on the shared spring — never a CSS transition, and never a second height driver; compact rows are chrome, so the scroller reserves the deck's measured resting height (`--gui-island-deck-h`, written on the scroller leaf) while an open panel overlays like any popover; Escape or a press outside closes it; reduced motion lands instantly. A pod exists only while it has something to say, so an idle session shows no deck.
+
 ## Session unread and failure markers
 
 - **Two markers, one slot.** A plain unread row keeps the 6px accent dot after its title (`.gui-session-row--unread .gui-session-title::after`). An unread row whose latest completed turn failed takes the other branch instead: `SessionList` drops the unread class and paints `.gui-session-failed` — the shared `.gui-dot .gui-dot-danger` primitive (8px, `--color-danger`) — with `role="img"` and the 「未读 · 最近一轮失败」 accessible name. The markers never coexist: drawing both an accent and a danger dot on one row would read as two additive states instead of "unread" versus "unread and failed". The mobile `SessionsSheet` uses the same 8px leading slot: `.ss-item-dot--unread` takes `--accent`, `.ss-item-dot--failed` takes `--err`, the slot keeps the idle dot's geometry so the row never shifts, and the state name joins the row button's name.
