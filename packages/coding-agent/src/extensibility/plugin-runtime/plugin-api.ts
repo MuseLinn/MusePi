@@ -324,15 +324,28 @@ export class PluginRuntime implements IExtensionRuntime {
  */
 const SERVICES_INSTALLED = Symbol.for("musepi.pluginServices");
 
+/**
+ * The plugin-facing services, each its own plugin row.
+ *
+ * dsh mounts every service as a row in `cordis.patch.yml` (`- id: settings` /
+ * `name: '@deepseek-ai/dsh-settings'`), so a service's lifetime is its fiber and a bundle can
+ * enable, replace or disable it on its own. Passing the class to `ctx.plugin` here gives the
+ * same relation: the service is constructed in a fiber of its own instead of being `new`ed onto
+ * the bus, where it would live exactly as long as the bus and could not be removed.
+ */
+const PLUGIN_SERVICES = [
+	PluginToolsService,
+	PluginCommandsService,
+	SystemPromptService,
+	MemoryService,
+	SubagentsService,
+] as const;
+
 function ensurePluginServices(bus: Context): void {
 	const marked = bus as Context & { [SERVICES_INSTALLED]?: true };
 	if (marked[SERVICES_INSTALLED]) return;
 	marked[SERVICES_INSTALLED] = true;
-	new PluginToolsService(bus);
-	new PluginCommandsService(bus);
-	new SystemPromptService(bus);
-	new SubagentsService(bus);
-	new MemoryService(bus);
+	for (const service of PLUGIN_SERVICES) bus.plugin(service as never, undefined as never);
 }
 
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
@@ -410,7 +423,7 @@ function toExtensionCredential(stored: StoredPluginCredential): ExtensionCredent
 
 // Re-exported so the host-side callers (runner, sdk) keep one import path; the definition lives
 // beside the services that use it, because a service importing this module would close a cycle.
-import { pluginHostOwner } from "../plugins/services/plugin-carrier";
+import { PLUGIN_SERVICE_NAMES, pluginHostOwner } from "../plugins/services/plugin-carrier";
 
 export { pluginHostOwner };
 
@@ -1627,7 +1640,11 @@ export async function runPluginInFiber(
 	ensurePluginServices(bus);
 	extension.config = config;
 	let published: unknown;
-	const fiber = bus.inject({}, async scope => {
+	// Every plugin fiber injects the services this host publishes. Cordis refuses to read a
+	// service a context has not declared, and the façade reads them on the plugin's behalf, so
+	// declaring them here is what keeps "a plugin may just use ctx.tools" true while still going
+	// through the framework's own dependency check.
+	const fiber = bus.inject(PLUGIN_SERVICE_NAMES as unknown as string[], async scope => {
 		// The plugin record rides on the fiber's own context, which is how a shared service
 		// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING
 		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its

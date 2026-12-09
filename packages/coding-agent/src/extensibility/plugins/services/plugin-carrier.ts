@@ -53,3 +53,17 @@ export function pluginOf(ctx: Context, seam: string): Extension {
 export function pluginHostOwner(extensionPath: string): string {
 	return `ext:${getExtensionNameFromPath(extensionPath)}`;
 }
+
+/**
+ * The services this host publishes for plugins, and therefore the ones every plugin fiber
+ * injects.
+ *
+ * Cordis refuses to read a service from a context that has not declared it, so a plugin that
+ * reaches `ctx.tools` must inject `tools`. These are host-provided and always present, so
+ * declaring them for every plugin fiber is what keeps the façade's convenience (a plugin never
+ * had to ask for them) while still going through the framework's own dependency check.
+ *
+ * `settings` is deliberately absent: it is the daemon's service, not one this host publishes,
+ * and injecting a name nothing provides makes the fiber wait forever instead of running.
+ */
+export const PLUGIN_SERVICE_NAMES = ["tools", "commands", "systemPrompt", "memory", "subagents"] as const;
