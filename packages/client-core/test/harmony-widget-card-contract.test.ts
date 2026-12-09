@@ -47,16 +47,33 @@ describe("the card is registered consistently", () => {
 	});
 
 	test("the card page declares every field the provider sends", () => {
-		// The binding keys and the card's `@State` names are two lists that have
-		// to match exactly; a field added on one side and not the other renders
-		// as a blank in the card and nothing else warns.
+		// The binding keys and the card's state names are two lists that have to
+		// match exactly; a field added on one side and not the other renders as
+		// a blank in the card and nothing else warns.
 		const dataBlock = /interface CardData \{([\s\S]*?)\n\}/.exec(PROVIDER)?.[1];
 		expect(dataBlock).toBeDefined();
 		const keys = [...dataBlock!.matchAll(/^\s+(\w+):/gm)].map(m => m[1]!);
 		expect(keys.length).toBeGreaterThan(0);
 		for (const key of keys) {
-			expect(CARD_PAGE, `card is missing @State ${key}`).toMatch(new RegExp(`@State\\s+${key}\\s*:`));
+			expect(CARD_PAGE, `card is missing a binding for ${key}`).toMatch(
+				new RegExp(`@LocalStorageProp\\('${key}'\\)`),
+			);
 		}
+	});
+
+	test("the card receives its binding through LocalStorage, not @State", () => {
+		// Form Kit delivers a provider's binding by writing it into the card's
+		// LocalStorage, where `@LocalStorageProp` pulls each key out. A plain
+		// `@State` never sees it: the card renders its INITIALISERS and looks
+		// correct only for as long as the defaults happen to match.
+		//
+		// This is not hypothetical. The first version of this card used
+		// `@State`, and every "offline" screenshot looked right because the
+		// defaults WERE the offline state; the defect only appeared when a card
+		// was expected to show a connected host, and it showed "未连接" forever.
+		expect(CARD_PAGE).toContain("new LocalStorage()");
+		expect(CARD_PAGE).toMatch(/@Entry\(/);
+		expect(CARD_PAGE).not.toMatch(/@State\s+\w+\s*:/);
 	});
 
 	test("the card opens the app, and only through a router action", () => {

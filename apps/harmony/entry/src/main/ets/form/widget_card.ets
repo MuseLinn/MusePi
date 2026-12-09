@@ -22,14 +22,30 @@ interface CardData {
 	status: string;
 }
 
-@Entry
+/**
+ * One card, one LocalStorage.
+ *
+ * Form Kit delivers a provider's binding by writing it into the card's
+ * LocalStorage and letting `@LocalStorageProp` pull each key out. A plain
+ * `@State` never sees it — the card then renders its INITIALISERS and looks
+ * fine only for as long as the defaults happen to be right.
+ */
+const cardStorage: LocalStorage = new LocalStorage();
+
+@Entry(cardStorage)
 @Component
 struct WidgetCard {
-	/** Binding values, filled by the provider's `formBindingData`. */
-	@State hostLabel: string = '';
-	@State sessionCount: string = '0';
-	@State statusText: string = '';
-	@State status: string = 'offline';
+	/**
+	 * Binding values, written by `formBindingData` in `EntryFormAbility`.
+	 *
+	 * `@LocalStorageProp`, not `@State`: the key name is the contract with the
+	 * provider's `CardData`, and the default is what a card shows for the one
+	 * frame before its first binding lands.
+	 */
+	@LocalStorageProp('hostLabel') hostLabel: string = '';
+	@LocalStorageProp('sessionCount') sessionCount: string = '0';
+	@LocalStorageProp('statusText') statusText: string = '';
+	@LocalStorageProp('status') status: string = 'offline';
 
 	/** Live/offline dot: the card's only colour, so it reads at a glance. */
 	private dotColor(): ResourceColor {
