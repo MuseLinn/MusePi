@@ -74,7 +74,29 @@ export class SystemPromptService extends Service {
 			ledger = { entries: [] };
 			scope.promptHostLedgers.set(owner, ledger);
 		}
-		return scopePromptHostToOwner(sessionHost, owner, ledger);
+		// dsh's rule: a prompt contribution lives exactly as long as the fiber that registered
+		// it. Its `SystemPrompt.section()` returns a Cordis disposer, so a reload disposes the
+		// old fiber and the old sections leave with it — there is no owner bookkeeping at all.
+		//
+		// MusePi's host predates that: contributions are keyed by `owner` and a separate ledger,
+		// and a reload has to remove them explicitly. Binding each registration to this fiber's
+		// `effect` gives the dsh lifetime without giving up the ledger the replay path reads:
+		// unloading the plugin now removes its host contributions even if the owner bookkeeping
+		// is stale.
+		const scoped = scopePromptHostToOwner(sessionHost, owner, ledger);
+		const retained = <T extends (...args: never[]) => () => void>(register: T): T =>
+			((...args: never[]) => {
+				const dispose = register(...args);
+				this.ctx.effect(() => dispose, `promptHost:${owner}`);
+				return dispose;
+			}) as T;
+		return {
+			...scoped,
+			registerSection: retained(scoped.registerSection),
+			registerContext: retained(scoped.registerContext),
+			registerVariable: retained(scoped.registerVariable),
+			registerTool: retained(scoped.registerTool),
+		};
 	}
 }
 
