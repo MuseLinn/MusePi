@@ -34,16 +34,27 @@ Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA25
 - [gui/components.md](gui/components.html) — **活文档** reusable component and token catalog, including the glass pane contract
 - [gui/implementation.md](gui/implementation.html) — **活文档** GUI implementation notes: daemon RPC contracts, IPC shapes, pitfalls, verification workflows
 - [gui/context-and-session.md](gui/context-and-session.html) — **活文档** structured quote contexts, session subtree collapse, and role/fallback thinking levels
+- [gui/dialogs.md](gui/dialogs.html) — **活文档** dialog and overlay contracts
+- [gui/composer.md](gui/composer.html) — **活文档** composer contracts
+- [gui/notifications.md](gui/notifications.html) — **活文档** in-app notification contracts
+- [gui/right-panel.md](gui/right-panel.html) — **活文档** right panel contracts
+- [gui/model-menu.md](gui/model-menu.html) — **活文档** model menu and provider picker
+- [ui-blocks.md](ui-blocks.html) — **活文档** UI blocks
+- [shell-layout-widths.md](shell-layout-widths.html) — every width the shell styles and reasons about, from one source
 - [i18n.md](i18n.html) — **活文档** i18n architecture: per-domain locale maps, compile-time en parity, plugin translation registration
 - [bot-lane.md](bot-lane.html) — **活文档** bot session lane: identity dir, workspace rules, one conversation per bot, peer fields
 - [gui/settings.md](gui/settings.html) — settings panel notes
 - [mobile-design.md](mobile-design.html) — **活文档** mobile companion design spec · [ota-mobile-design.md](ota-mobile-design.html) OTA / in-app update design
+- [mobile-app-redesign.md](mobile-app-redesign.html) — **活文档** mobile/HarmonyOS refinement plan and current state
+- [plugin-settings.md](plugin-settings.html) — **活文档** plugin-owned settings: value/UI ownership model and how a plugin owns its row
+- [connectors.md](connectors.html) — **活文档** connector catalog: remote MCP onboarding, stdio/CLI approval, secret storage · [github-connector.md](github-connector.html) GitHub connector
 
 ## Sessions & Context
 
 - [session.md](session.html) · [session-operations-export-share-fork-resume.md](session-operations-export-share-fork-resume.html) · [session-switching-and-recent-listing.md](session-switching-and-recent-listing.html)
 - [compaction.md](compaction.html) · [non-compaction-retry-policy.md](non-compaction-retry-policy.html) · [context-files.md](context-files.html)
 - [memory.md](memory.html) · [mnemosyne-memory-backend.md](mnemosyne-memory-backend.html) · [install-id.md](install-id.html) · [ttsr-injection-lifecycle.md](ttsr-injection-lifecycle.html)
+- [input-suggestions.md](input-suggestions.html) — **活文档** next-input suggestions
 
 ## Providers & Models
 

@@ -53,8 +53,8 @@ export function groupAgentFacts(
 /**
  * 一次列举要的 bot 事实：`kind` 与 `owner` 都指向 bot 时才算 bot 会话。
  *
- * 名字在这里读（daemon 侧），不交给客户端 —— 设计见
- * `docs/superpowers/specs/2026-11-28-bot-lane-design.md` 的「行上的名字归属」。
+ * 名字在这里读（daemon 侧），不交给客户端 —— 行上名字的归属见
+ * `docs/bot-lane.md`。
  * `kind`/`owner` 互相印证：只有一半标记的旧行仍按普通会话处理，不猜。
  * 认不出 owner id 的坏行同样只丢名字：车道照样报出去，列举不会因此失败。
  */

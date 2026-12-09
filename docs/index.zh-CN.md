@@ -33,16 +33,27 @@ curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/instal
 - [gui/components.md](gui/components.html) — **活文档** 可复用组件与 token 目录，含玻璃 pane 契约
 - [gui/implementation.md](gui/implementation.html) — **活文档** GUI 实现笔记：daemon RPC 契约、IPC 形状、踩坑、验证工作流
 - [gui/context-and-session.md](gui/context-and-session.html) — **活文档** 结构化引用、子会话折叠和角色/回退模型思考等级
+- [gui/dialogs.md](gui/dialogs.html) — **活文档** 对话框与浮层契约
+- [gui/composer.md](gui/composer.html) — **活文档** 输入框契约
+- [gui/notifications.md](gui/notifications.html) — **活文档** 应用内通知契约
+- [gui/right-panel.md](gui/right-panel.html) — **活文档** 右面板契约
+- [gui/model-menu.md](gui/model-menu.html) — **活文档** 模型菜单与供应商选择器
+- [ui-blocks.md](ui-blocks.html) — **活文档** UI 块
+- [shell-layout-widths.md](shell-layout-widths.html) — 外壳既要样式化又要计算的每个宽度，只在唯一来源声明
 - [i18n.md](i18n.html) — **活文档** i18n 架构：按域 locale 表、编译期英文对等、插件翻译注册
 - [bot-lane.md](bot-lane.html) — **活文档** bot 会话通道：身份目录、工作目录规则、每个 bot 一条连续对话、访客端字段
 - [gui/settings.md](gui/settings.html) — 设置面板笔记
 - [mobile-design.md](mobile-design.html) — **活文档** 移动端设计规范 · [ota-mobile-design.md](ota-mobile-design.html) OTA / 应用内更新设计
+- [mobile-app-redesign.md](mobile-app-redesign.html) — **活文档** 移动端/鸿蒙完善化重构：计划与当前状态
+- [plugin-settings.md](plugin-settings.html) — **活文档** 插件自有设置：值与 UI 归属模型，插件如何拥有自己那行
+- [connectors.md](connectors.html) — **活文档** 连接器目录：远程 MCP 接入、stdio/CLI 审批、密钥存储 · [github-connector.md](github-connector.html) GitHub 连接器
 
 ## 会话与上下文
 
 - [session.md](session.html) · [session-operations-export-share-fork-resume.md](session-operations-export-share-fork-resume.html) · [session-switching-and-recent-listing.md](session-switching-and-recent-listing.html)
 - [compaction.md](compaction.html) · [non-compaction-retry-policy.md](non-compaction-retry-policy.html) · [context-files.md](context-files.html)
 - [memory.md](memory.html) · [mnemosyne-memory-backend.md](mnemosyne-memory-backend.html) · [install-id.md](install-id.html) · [ttsr-injection-lifecycle.md](ttsr-injection-lifecycle.html)
+- [input-suggestions.md](input-suggestions.html) — **活文档** 下一步输入建议
 
 ## 供应商与模型
 
