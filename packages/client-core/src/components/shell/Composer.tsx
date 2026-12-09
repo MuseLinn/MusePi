@@ -53,8 +53,41 @@ import { MessageQueueSheet, useMessageQueue } from "./MessageQueueSheet";
 import { SuggestionChips } from "./SuggestionChips";
 import { isThinkingLadder, THINKING_KEY, THINKING_LADDER, type ThinkingLadder } from "./thinking-level";
 
-export interface ComposerProps {
-	client: SessionClient;
+/** The shell's composer bridge, when this shell has one. */
+function harmonyComposerBridge(): {
+	setComposerNative?: (on: boolean) => void;
+	setComposerState?: (json: string) => void;
+} | null {
+	const w = window as unknown as {
+		harmonyNative?: {
+			setComposerNative?: (on: boolean) => void;
+			setComposerState?: (json: string) => void;
+		};
+	};
+	return w.harmonyNative ?? null;
+}
+
+/**
+ * Whether the shell paints the composer and this component should stay silent.
+ *
+ * Read from the shell's stored preferences, not from a constant: a device that
+ * has not opted in keeps the WebView composer, so the two never both render.
+ * Changes apply on the next launch — the flag swaps which renderer owns the
+ * input, which is not a state a live session should flip underneath itself.
+ */
+function nativeComposerEnabled(): boolean {
+	const bridge = harmonyComposerBridge() as { getPrefs?: () => string } | null;
+	try {
+		const raw = bridge?.getPrefs?.();
+		if (!raw) return false;
+		const prefs = JSON.parse(raw) as Record<string, string>;
+		return prefs["composerNative"] === "1";
+	} catch {
+		return false;
+	}
+}
+
+export interface ComposerProps {	client: SessionClient;
 	/** Connection identity (the collab link or host address) — drafts are keyed
 	 *  by it so two computers never share a half-typed prompt. Absent on the
 	 *  compat shell, which has exactly one host. */
@@ -1077,6 +1110,74 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		}
 	}, [client, canPrompt, text, pending, files]);
 
+	/**
+	 * Native composer bridge.
+	 *
+	 * The shell can render this composer itself (ArkUI), which is the only way
+	 * the input can share a row with the native tab bar. When it does, this
+	 * component stops painting and becomes the *session* half: it keeps owning
+	 * the draft and the send path, pushes what the bar must show, and executes
+	 * the intents the bar reports.
+	 *
+	 * Both halves are needed. The bar cannot read `SessionClient`, and this
+	 * cannot lay out against native chrome — so each side keeps what only it
+	 * can know, and the contract between them is one JSON push and one intent
+	 * call.
+	 */
+	const nativeComposer = nativeComposerEnabled();
+	useEffect(() => {
+		const bridge = harmonyComposerBridge();
+		if (!bridge) return;
+		bridge.setComposerNative?.(nativeComposer);
+	}, [nativeComposer]);
+	useEffect(() => {
+		if (!nativeComposer) return;
+		harmonyComposerBridge()?.setComposerState?.(
+			JSON.stringify({
+				draft: text,
+				// Same resolver the WebView input uses, so the bar's hint says
+				// the same thing at the same moment instead of a second copy
+				// that drifts.
+				placeholder: composerPlaceholder({
+					surface: draftSession ? "welcome" : "session",
+					compact: isMobileSurface(),
+					readOnly,
+					waiting: !canPrompt && !readOnly,
+					working: busy,
+					attachmentCount: pending.length + files.length,
+				}),
+				canSend,
+				streaming: busy,
+				attachCount: pending.length + files.length,
+			}),
+		);
+	}, [nativeComposer, text, canSend, busy, readOnly, canPrompt, draftSession, pending.length, files.length]);
+	useEffect(() => {
+		if (!nativeComposer) return;
+		const w = window as unknown as { __musepiComposer?: (payload: unknown) => void };
+		w.__musepiComposer = (payload: unknown): void => {
+			const intent = payload as { type?: string; text?: string } | null;
+			if (!intent) return;
+			if (intent.type === "draft") {
+				setText(intent.text ?? "");
+				return;
+			}
+			if (intent.type === "stop") {
+				client.sendAbort();
+				return;
+			}
+			if (intent.type === "send") {
+				// The bar mirrors the draft, so it may be ahead of the last
+				// React commit by one keystroke; take its text as the truth.
+				if (typeof intent.text === "string") setText(intent.text);
+				void send();
+			}
+		};
+		return () => {
+			delete w.__musepiComposer;
+		};
+	}, [nativeComposer, client, send]);
+
 	/** Uploads one non-image file and keeps its chip in step with the RPC.
 	 *  Uploads run one at a time: the daemon keeps at most four uncommitted
 	 *  chunked sessions and evicts the oldest on the fifth, so parallel large
@@ -1287,7 +1388,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 
 	return (
 		<div
-			className={`sh-composer${dragging ? " sh-composer--drop" : ""}`}
+			// In native mode the shell draws the bar, so this element stays
+			// MOUNTED (it owns the draft and the send path) but paints nothing.
+			// `display: none` rather than unmounting: the hooks must keep
+			// running, and the bar's pushes depend on their effects.
+			className={`sh-composer${dragging ? " sh-composer--drop" : ""}${nativeComposer ? " sh-composer--native" : ""}`}
 			onDragOver={onDragOver}
 			onDragLeave={onDragLeave}
 			onDrop={onDrop}

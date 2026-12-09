@@ -964,6 +964,16 @@
 	transition: padding-bottom 220ms var(--spring);
 }
 
+/* The shell draws the composer (ArkUI) and this one only owns the state.
+ *
+ * Hidden rather than unmounted: it still holds the draft and the send path,
+ * and the native bar's pushes come from its effects. Keeping it in the tree
+ * also means switching back is a class change, not a remount that would lose
+ * a half-typed prompt. */
+.sh-composer--native {
+	display: none;
+}
+
 /* The composer on a tab-bar phone.
  *
  * `.sh-app` no longer reserves a strip for the pill (the app now reaches the
