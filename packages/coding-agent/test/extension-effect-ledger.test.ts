@@ -21,10 +21,10 @@ describe("extension effect ledger", () => {
 		const ran: string[] = [];
 		const extension = await loadExtensionFromFactory(
 			ctx => {
-				ctx.effect(() => {
+				ctx.effect(() => () => {
 					ran.push("first");
 				});
-				ctx.effect(() => {
+				ctx.effect(() => () => {
 					ran.push("second");
 				});
 			},
@@ -43,10 +43,10 @@ describe("extension effect ledger", () => {
 		let off: (() => void) | undefined;
 		const extension = await loadExtensionFromFactory(
 			ctx => {
-				off = ctx.effect(() => {
+				off = ctx.effect(() => () => {
 					ran.push("cancelled");
 				});
-				ctx.effect(() => {
+				ctx.effect(() => () => {
 					ran.push("kept");
 				});
 			},

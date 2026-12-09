@@ -6,9 +6,9 @@ import { WebSearchTool } from "@musepi/pi-coding-agent/web/search";
 
 /** The web package provides `web_search`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "web_search"), "tool-web:search");
-	ctx.effect!(
-		registerToolProvider("web_search", session => new WebSearchTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "web_search")), "tool-web:search");
+	ctx.effect!(() => (
+		registerToolProvider("web_search", session => new WebSearchTool(session))),
 		"tool-web:provide:web-search",
 	);
 }

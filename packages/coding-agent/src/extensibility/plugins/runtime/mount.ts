@@ -152,75 +152,6 @@ export interface MountContext {
 }
 
 /**
- * Add the cordis primitives (`effect` / `state`) to an API instance.
- *
- * The base API is shared with Track B and must stay that way, so the primitives
- * are attached here rather than in `createPluginAPI`. Track B does
- * not get them: it has no fiber to scope state to and no ledger to attach
- * cleanups to, so exposing them there would be a lie.
- *
- * Both are keyed by the `Extension`, which is what ties "the plugin's
- * registrations" to "the plugin's side effects" — the same object the ledger
- * uses.
- */
-function withCordisPrimitives(api: ExtensionAPI, extension: Extension): ExtensionAPI {
-	// Capture the base implementation BEFORE `Object.assign` overwrites `effect`
-	// on this very object; calling `api.effect` afterwards would recurse.
-	const baseEffect = api.effect.bind(api);
-	const primitives = {
-		effect(cleanup: () => void | Promise<void>, label?: string): () => void {
-			// Ownership follows the call site (apply → instance fiber, session
-			// handler → session fiber, legacy → ledger), implemented by the base.
-			return baseEffect(cleanup, label);
-		},
-		state: {
-			get: <T>(key: string): T | undefined => stateGet<T>(extension, key),
-			set: <T>(key: string, value: T): void => stateSet(extension, key, value),
-			has: (key: string): boolean => stateHas(extension, key),
-			delete: (key: string): boolean => stateDelete(extension, key),
-			keys: (): string[] => stateKeys(extension),
-		},
-	};
-	const registerMemoryBackendProvider = api.registerMemoryBackendProvider.bind(api);
-	return Object.assign(api, primitives, {
-		registerMemoryBackendProvider(
-			provider: Parameters<ExtensionAPI["registerMemoryBackendProvider"]>[0],
-		): () => void {
-			const dispose = registerMemoryBackendProvider(provider);
-			registerEffect(extension, dispose, `memory-backend:${provider.id}`);
-			return dispose;
-		},
-	}) as ExtensionAPI;
-}
-
-/**
- * Add `pi.service(name)` — the delivery half of `inject`.
- *
- * The gate in {@link mountPlugin} refuses a plugin whose `inject` names nothing
- * provides; this is what hands the name over. Both read the SAME registry, so a
- * dependency that passed the gate is reachable at use time.
- *
- * Returns `undefined` rather than throwing for an unknown name: a plugin that
- * declares a service and then loses it mid-session (its provider unloaded) must
- * be able to notice and degrade, not crash. Declaring it in `inject` is what
- * makes a missing service a LOAD-time error; calling for something you never
- * declared is a runtime question, and gets a runtime answer.
- */
-function withServiceAccess(api: ExtensionAPI, registry: ServiceRegistry): ExtensionAPI {
-	return Object.assign(api, {
-		service<T = unknown>(name: string): T | undefined {
-			// Host services are not objects this host can hand out per-call —
-			// they are capabilities the plugin already has (`pi.credentials`,
-			// `pi.logger`, …). Asking for one by name is a declaration error, so
-			// it resolves to undefined and the plugin's own `inject` guard is
-			// what should have caught it.
-			if (registry.host.has(name)) return undefined;
-			return registry.resolve<T>(name);
-		},
-	}) as ExtensionAPI;
-}
-
-/**
  * Create an empty `Extension` for a plugin entry.
  *
  * Track B's `createPluginRecord` is module-private, and reaching into it would
@@ -421,22 +352,16 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				ctx.cwd,
 				ctx.eventBus,
 				factory as unknown as ExtensionFactory,
-				ownContext => {
-					const base = createPluginAPI(extension, ctx.runtime, ctx.cwd, ctx.eventBus, ownContext);
-					// Primitives first, then the ledger: the ledger wraps registrations
-					// into effects, and it must see the primitives too so a `register*`
-					// call made through the wrapped API is still recorded.
-					const primitives = withCordisPrimitives(base, extension);
-					// The service handle comes last so a plugin holds ONE api object:
-					// asking `pi.service("name")` in `apply` must resolve through the
-					// same registry the gate consulted, or a dependency could pass the
-					// check and still be unreachable at use time.
-					const withServices =
-						ctx.serviceRegistry === undefined ? primitives : withServiceAccess(primitives, ctx.serviceRegistry);
-					return ctx.wrapApi === undefined ? withServices : ctx.wrapApi(withServices, extension);
-				},
+				// Track A hands the plugin the real Cordis context it was mounted under. Every
+				// capability is a service on that context, and `effect` / `on` / `logger` are
+				// Cordis's own — there is no facade object left to build.
+				ownContext =>
+					ctx.wrapApi === undefined
+						? (ownContext as unknown as ExtensionAPI)
+						: ctx.wrapApi(ownContext as unknown as ExtensionAPI, extension),
 				values,
 				ctx.scopeTag,
+				ctx.serviceRegistry,
 			);
 		// Tool-provider registrations belong to the generation that mounted this
 		// entry, so a later generation shadows them instead of colliding.

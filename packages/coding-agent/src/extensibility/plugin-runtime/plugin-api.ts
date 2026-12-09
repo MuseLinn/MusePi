@@ -89,6 +89,7 @@ import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import { registerEffect } from "../plugins/runtime/cordis-primitives";
+import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
@@ -1416,9 +1417,11 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
  * Restores the complete registration queue when the factory throws because an
  * extension may unregister entries queued by an earlier extension.
  */
+type PluginFactoryApi = PluginAPI | ExtensionAPI;
+
 async function runExtensionFactory(
 	factory: ExtensionFactory,
-	api: PluginAPI,
+	api: PluginFactoryApi,
 	runtime: IExtensionRuntime,
 	config?: Record<string, unknown>,
 ): Promise<unknown> {
@@ -1429,7 +1432,7 @@ async function runExtensionFactory(
 	try {
 		// The factory's return value is the object its `provide` names refer to
 		// (Cordis `apply` contract); host-scope loading publishes it.
-		return await factory(api, config);
+		return await factory(api as never, config);
 	} catch (error) {
 		runtime.pendingProviderRegistrations.splice(
 			0,
@@ -1456,10 +1459,19 @@ export async function runPluginInFiber(
 	cwd: string,
 	eventBus: EventBus,
 	factory: ExtensionFactory,
-	createApi: (ownContext: Context) => ExtensionAPI,
+	createApi: (ownContext: Context) => PluginFactoryApi,
 	config?: Record<string, unknown>,
 	/** Tag the instance's context as part of one preset generation. */
 	scopeTag?: object,
+	/**
+	 * The `inject`/`provide` ledger this mount's dependencies resolve through.
+	 *
+	 * Delivery needs it: a name a sibling plugin published is reachable through
+	 * `ctx.service(name)` on the SAME registry the gate consulted, so a dependency
+	 * that passed the gate cannot be unreachable at use time. Omitted for mounts with
+	 * no plugin-to-plugin services (inline factories, one-off loads).
+	 */
+	serviceRegistry?: ServiceRegistry,
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
 	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
@@ -1478,7 +1490,43 @@ export async function runPluginInFiber(
 		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its
 		// own record from it. One service instance then serves every plugin without a wrapper
 		// object per plugin — which is what the facade's `bind(this)` was imitating.
-		const tagged = (scope as Context).extend({ [PLUGIN_KEY]: extension, [PLUGIN_RUNTIME_KEY]: runtime });
+		//
+		// `setLabel` rides here for the same reason: it names ONE plugin instance, so it is
+		// per-fiber metadata like the record itself, not a capability a service provides.
+		const tagged = (scope as Context).extend({
+			[PLUGIN_KEY]: extension,
+			[PLUGIN_RUNTIME_KEY]: runtime,
+			setLabel: (label: string) => {
+				extension.label = label;
+			},
+		});
+		// Ownership follows the call site, which is the rule the facade implemented for
+		// `pi.effect`: an effect registered in `apply` belongs to the plugin's fiber, one
+		// registered inside a session handler belongs to the session's fiber. Cordis's own
+		// `ctx.effect` has no ambient scope, so the plugin context carries this one method
+		// that resolves the live session first.
+		Object.defineProperty(tagged, "effect", {
+			value: (execute: () => unknown, label?: string) => {
+				const session = currentSessionScope();
+				// `scope` is the fiber's own context: its `effect` is Cordis's, not this
+				// override (which lives on the derived `tagged` object).
+				return (session?.context ?? scope).effect(execute as never, label);
+			},
+			configurable: true,
+			enumerable: true,
+		});
+		if (serviceRegistry) {
+			// The delivery half of `inject`, on the same ledger the mount gate reads. A host
+			// service is a capability the plugin already holds, so asking for one by name
+			// stays a declaration error; an unknown plugin name is `undefined` so a
+			// provider that unloads can be noticed rather than crash the consumer.
+			Object.defineProperty(tagged, "service", {
+				value: <T = unknown>(name: string): T | undefined =>
+					serviceRegistry.host.has(name) ? undefined : serviceRegistry.resolve<T>(name),
+				configurable: true,
+				enumerable: true,
+			});
+		}
 		const ownContext = scopeTag ? (tagged as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : tagged;
 		const api = createApi(ownContext);
 		published = await runExtensionFactory(factory, api, runtime, config);
@@ -1527,7 +1575,8 @@ export async function loadPluginFromFactory(
 		cwd,
 		eventBus,
 		factory,
-		ownContext => createPluginAPI(extension, runtime, cwd, eventBus, ownContext),
+		// An inline factory is Track A: the same real context a file entry receives.
+		ownContext => ownContext as unknown as PluginAPI,
 		config,
 	);
 	if (capture) capture.published = published;

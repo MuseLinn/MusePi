@@ -47,7 +47,7 @@ function capOf(value: unknown): number {
 
 export function apply(pi: PluginAPI, config?: Config): void {
 	const capRef = config?.capPercent;
-	pi.registerCompactionThresholdStrategy({
+	pi.compaction.registerThresholdStrategy({
 		id: "compactionTiers.premiumCap",
 		priority: 10,
 		resolve: ({ settings, model }) => {

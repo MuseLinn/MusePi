@@ -10,11 +10,11 @@ export { Config } from "./config";
 /** Provides `workflow`. */
 export function apply(ctx: PluginAPI, config?: Config): void {
 	const maxResultChars = config?.maxResultChars ?? 50000;
-	ctx.effect(activateCapability("tool", "workflow"), "tool-workflow:workflow");
-	ctx.effect(
+	ctx.effect(() => (activateCapability("tool", "workflow")), "tool-workflow:workflow");
+	ctx.effect(() => (
 		registerToolProvider("workflow", session => new WorkflowTool(session, maxResultChars), {
 			packageName: "musepi-tool-workflow",
-		}),
+		})),
 		"tool-workflow:provide",
 	);
 }

@@ -822,22 +822,21 @@ is a package the distribution ships, **not a separate kind of thing**」——�
 
 | 原语 | 依赖 | 现状 |
 |---|---|---|
-| `ctx.effect(cleanup)` | 归属调用点的 Cordis fiber | `apply` 里注册归扩展 fiber（卸载/重载执行）；会话处理器里注册归会话 fiber（会话结束执行）；无 fiber 的旧式装载回退到实例账本 |
-| `ctx.state` | 一个随卸载清空的 fiber 作用域存储 | 仍只发给 cordis 插件 |
+| `ctx.effect(factory)` | 归属调用点的 Cordis fiber | `factory` 返回 disposer（Cordis 形状）。`apply` 里注册归扩展 fiber（卸载/重载执行）；会话处理器里注册归会话 fiber（会话结束执行） |
+| `ctx.state` | 不需要 | Track A 没有它：一个 fiber 一个实例，状态收敛到闭包即可；Track B 的 `ExtensionAPI.state?` 保持不变 |
 
 账本按 `Extension` 实例存放，所以“谁来回收”不再是 cordis 独占的问题：bundled 宿主插件（如 `musepi-hmr` 的 watcher）在宿主装载器 reset 时被回收，会话扩展在 runner 收尾时被回收。`effect` 返回 disposer，可单独撤销一条登记而不卸载整个插件。
-
 插件卸载只走一个入口：effects、事件监听 disposer 与 state 一起清空，任何一条卸载路径都不会漏掉监听；会话停止只执行 effects，因为 runner 可能复用，监听要留到真正卸载。
 
-`ctx.effect` 的归属跟随调用点（与 dsh 一致）：在 `apply` 里注册的清理归扩展 fiber，卸载/重载时执行；在 `session_start` 等会话处理器里注册的归会话 fiber，会话结束即执行。没有 fiber 的旧式装载仍用实例账本，卸载与会话停止都会执行。
+`ctx.effect` 的归属跟随调用点（与 dsh 一致）：在 `apply` 里注册的清理归插件 fiber，卸载/重载时执行；在 `session_start` 等会话处理器里注册的归会话 fiber，会话结束即执行。Cordis 自身的 `ctx.effect` 没有环境作用域，所以插件上下文上带一个同名方法：它先看当前会话作用域，有会话就挂会话 fiber，否则挂插件 fiber。Track B 的旧式装载仍用实例账本。
 
-会话级监听用 `ctx.session.on(event, handler)`（dsh 的 `agent.ctx`）：作用域是一个真实的 Cordis fiber（`eventBus.inject`），监听登记进 fiber 的 effect 账本，由 fiber 销毁回收，没有旁路账本。作用域在 `session_start` 派发前打开、会话收尾时销毁，监听不会带到下一个会话；`session_start` 重放（插件重载后的 `refreshSessionStart`）会先销毁旧 fiber 再建新的，所以只重注册、不叠加。`ctx.on` 仍是实例级（活到插件卸载），两者分工与 dsh 的 `ctx.on` / `agent.ctx` 一致；会话外 `ctx.session` 为 `undefined`，插件必须按可选处理。
+会话级监听用 `ctx.session.on(event, handler)`（dsh 的 `agent.ctx`）：作用域是一个真实的 Cordis fiber（`eventBus.inject`），监听登记进 fiber 的 effect 账本，由 fiber 销毁回收，没有旁路账本。作用域在 `session_start` 派发前打开、会话收尾时销毁，监听不会带到下一个会话；`session_start` 重放（插件重载后的 `refreshSessionStart`）会先销毁旧 fiber 再建新的，所以只重注册、不叠加。`ctx.on` 仍是实例级（活到插件卸载），两者分工与 dsh 的 `ctx.on` / `agent.ctx` 一致；`ctx.session` 服务总是存在，会话外调用 `ctx.session.on` 直接抛错（而不是登记一个跨越所有会话的监听）。
 
 与 dsh 的隔离手段对比：dsh 的插件实例挂在宿主 loader 的 fiber 上（`app-boot` 的 `ctx.plugin(Loader)`），一个宿主总线服务多个 agent，所以派发要带 scope 载体（`scopeTarget` + Cordis `Context.filter`）把监听过滤到对应 agent；只有确实需要 per-agent 实例时才在 `agentCtx.plugin(...)` 里装子插件（如 ACP 的 MCP client）。MusePi 现在采用同一机制：会话作用域归 runner，派发携带 carrier，`Context.filter` 只放行「无标签（实例/宿主级）」与「本会话」的监听，所以一个事件总线可以同时服务多个会话而不串台；同一 runtime 同时服务多个活跃会话时，实例级监听按设计接收全部会话事件。插件实例若要跨会话共享，还需把 prompt 贡献与 effect 等会话级注册迁到会话作用域——那是下一步的契约迁移。
 
 实例级监听同样归 fiber：每个扩展装载时在自己的 Cordis fiber 里执行 `apply`（`eventBus.inject`），`pi.on` 登记的监听进该 fiber 的 effect 账本，重载、卸载、回滚只需 `fiber.dispose()`；`eventListenerDisposers` 列表只用于精确计数和没有 fiber 的装载路径，不再承担所有权。
 
-Prompt 贡献与会话绑定：`ctx.promptHost` 只在 `session_start` 之后的会话处理器里可用，`apply` 里读到 `undefined`；核心提示词插件（browser / computer / delegation / file-tools / host-integrations / lsp）都改为在 `session_start` 注册，因此共享实例不会把一个会话的段落带给另一个。服务与内存后端 provider 属于插件实例：`start` 在装载时执行一次，`stop` 只在卸载/重载时执行，某个会话结束不会停掉它们。`pi.state` 与 `pi.events` 同样是实例级，需要会话状态的插件自行按会话 key。
+Prompt 贡献与会话绑定：`ctx.systemPrompt.host` 只在 `session_start` 之后的会话处理器里可用，`apply` 里读到 `undefined`；核心提示词插件（browser / computer / delegation / file-tools / host-integrations / lsp）都改为在 `session_start` 注册，因此共享实例不会把一个会话的段落带给另一个。服务与内存后端 provider 属于插件实例：`start` 在装载时执行一次，`stop` 只在卸载/重载时执行，某个会话结束不会停掉它们。
 
 装载复用：同一 `(cwd, 插件入口集)` 的多个会话共享一套插件实例与 runtime（`loadSessionPluginsCached`）。cwd 进 key 是因为插件在 `apply` 时捕获它；会话各自的监听、提示词贡献与 effect 由会话 fiber 承担，派发按会话过滤。`fresh: true`（HMR 重载）与 CLI 预加载路径不经过缓存。
 
@@ -851,8 +850,8 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 ### 写插件时怎么选
 
-- 打开定时器、监听器、子进程、watcher → 用 `ctx.effect(() => cleanup())`，所有形态都可以。
-- 需要随插件卸载清空的可变状态 → 写成 cordis 插件用 `ctx.state`，或把状态收敛到闭包里。
+- 打开定时器、监听器、子进程、watcher → 用 `ctx.effect(() => () => cleanup())`，所有形态都可以。
+- 需要随插件卸载清空的可变状态 → 收敛到插件闭包里（一个 fiber 一个实例）。
 
 ## 18. `apply(ctx)` lifecycle for plugin UI modules (2026-10-24)
 

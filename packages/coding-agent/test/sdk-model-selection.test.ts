@@ -37,7 +37,7 @@ describe("createAgentSession deferred model pattern resolution", () => {
 	});
 
 	const providerExtension: ExtensionFactory = pi => {
-		pi.registerProvider("runtime-provider", {
+		pi.providers.register("runtime-provider", {
 			baseUrl: "https://runtime.example.com/v1",
 			apiKey: "RUNTIME_KEY",
 			api: "openai-completions",
@@ -82,7 +82,7 @@ describe("createAgentSession deferred model pattern resolution", () => {
 	};
 
 	const dynamicOnlyProviderExtension: ExtensionFactory = pi => {
-		pi.registerProvider("runtime-provider", dynamicOnlyProviderConfig);
+		pi.providers.register("runtime-provider", dynamicOnlyProviderConfig);
 	};
 
 	async function buildSessionOptions(modelPattern: string | string[]) {

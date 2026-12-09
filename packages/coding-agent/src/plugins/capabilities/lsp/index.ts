@@ -8,9 +8,9 @@ export { Config } from "./config";
 
 /** The lsp package provides `lsp`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "lsp"), "tool:lsp");
-	ctx.effect!(
-		registerToolProvider("lsp", session => LspTool.createIf(session)),
+	ctx.effect!(() => (activateCapability("tool", "lsp")), "tool:lsp");
+	ctx.effect!(() => (
+		registerToolProvider("lsp", session => LspTool.createIf(session))),
 		"lsp:provide",
 	);
 }

@@ -5,9 +5,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** The memory-tools package provides `memory_edit` (Mnemopi bank editing). */
 export default function edit(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("memory", "edit"), "memory-tools:edit");
-	ctx.effect!(
-		registerToolProvider("memory_edit", session => MemoryEditTool.createIf(session)),
+	ctx.effect!(() => (activateCapability("memory", "edit")), "memory-tools:edit");
+	ctx.effect!(() => (
+		registerToolProvider("memory_edit", session => MemoryEditTool.createIf(session))),
 		"memory-tools:provide:edit",
 	);
 }

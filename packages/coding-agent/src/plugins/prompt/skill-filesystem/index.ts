@@ -93,7 +93,7 @@ export async function apply(ctx: PluginAPI, config?: Config): Promise<void> {
 	for (const raw of roots) {
 		const root = path.resolve(cwd, expandHome(raw));
 		for (const skill of await scanSkillRoot(root)) {
-			ctx.registerSkill(skill);
+			ctx.skills.register(skill);
 		}
 	}
 }

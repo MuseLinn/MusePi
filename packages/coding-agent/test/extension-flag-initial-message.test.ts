@@ -294,7 +294,7 @@ describe("registerFlag with built-in-named flags (r3323473227)", () => {
 	it("loads an extension that registers a built-in-named flag without throwing", async () => {
 		const ext = await loadExtensionFromFactory(
 			api => {
-				api.registerFlag("plan", { type: "boolean", default: false });
+				api.flags.register("plan", { type: "boolean", default: false });
 			},
 			process.cwd(),
 			new EventBus(),
@@ -305,7 +305,7 @@ describe("registerFlag with built-in-named flags (r3323473227)", () => {
 	it("loads a non-colliding extension flag", async () => {
 		const ext = await loadExtensionFromFactory(
 			api => {
-				api.registerFlag("spawn-peer", { type: "string" });
+				api.flags.register("spawn-peer", { type: "string" });
 			},
 			process.cwd(),
 			new EventBus(),
@@ -322,7 +322,7 @@ describe("registerFlag with built-in-named flags (r3323473227)", () => {
 		const runtime = new ExtensionRuntime();
 		const ext = await loadExtensionFromFactory(
 			api => {
-				api.registerFlag("spawn-peer", { type: "string" });
+				api.flags.register("spawn-peer", { type: "string" });
 			},
 			process.cwd(),
 			new EventBus(),

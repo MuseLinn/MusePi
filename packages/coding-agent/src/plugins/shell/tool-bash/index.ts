@@ -21,12 +21,14 @@ export const inject = ["sandbox"] as const;
 export function apply(ctx: PluginAPI): void {
 	// `undefined` when no provider is mounted — the tool then refuses to confine rather than
 	// running commands loose, which is the same fail-closed rule `execCommand` follows.
-	const sandbox = ctx.service?.<SandboxSurface>("sandbox");
-	ctx.effect!(activateCapability("tool", "bash"), "tool-bash:bash");
-	ctx.effect!(
+	// `ctx.get` reads a service without the inject gate, so an absent provider is
+	// `undefined` (handled below) rather than a throw.
+	const sandbox = ctx.get("sandbox") as SandboxSurface | undefined;
+	ctx.effect!(() => (activateCapability("tool", "bash")), "tool-bash:bash");
+	ctx.effect!(() => (
 		registerToolProvider("bash", session => new BashTool(session, sandbox), {
 			packageName: "musepi-tool-bash",
-		}),
+		})),
 		"tool-bash:provide",
 	);
 }

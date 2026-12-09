@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `knowledge`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "knowledge"), "tool-knowledge:knowledge");
-	ctx.effect!(
-		registerToolProvider("knowledge", session => new KnowledgeTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "knowledge")), "tool-knowledge:knowledge");
+	ctx.effect!(() => (
+		registerToolProvider("knowledge", session => new KnowledgeTool(session))),
 		"tool-knowledge:provide",
 	);
 }

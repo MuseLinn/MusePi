@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `ask`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "ask"), "tool-ask-user:ask");
-	ctx.effect!(
-		registerToolProvider("ask", session => AskTool.createIf(session)),
+	ctx.effect!(() => (activateCapability("tool", "ask")), "tool-ask-user:ask");
+	ctx.effect!(() => (
+		registerToolProvider("ask", session => AskTool.createIf(session))),
 		"tool-ask-user:provide",
 	);
 }

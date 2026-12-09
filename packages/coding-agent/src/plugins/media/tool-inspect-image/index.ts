@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `inspect_image`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "inspect"), "tool-inspect-image:inspect");
-	ctx.effect!(
-		registerToolProvider("inspect_image", session => new InspectImageTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "inspect")), "tool-inspect-image:inspect");
+	ctx.effect!(() => (
+		registerToolProvider("inspect_image", session => new InspectImageTool(session))),
 		"tool-inspect-image:provide",
 	);
 }

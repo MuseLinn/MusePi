@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `process`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "process"), "tool-process:process");
-	ctx.effect!(
-		registerToolProvider("process", session => new ProcessTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "process")), "tool-process:process");
+	ctx.effect!(() => (
+		registerToolProvider("process", session => new ProcessTool(session))),
 		"tool-process:provide",
 	);
 }

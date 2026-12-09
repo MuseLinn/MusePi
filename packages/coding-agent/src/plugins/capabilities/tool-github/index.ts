@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `github`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "github"), "tool-github:github");
-	ctx.effect!(
-		registerToolProvider("github", session => GithubTool.createIf(session)),
+	ctx.effect!(() => (activateCapability("tool", "github")), "tool-github:github");
+	ctx.effect!(() => (
+		registerToolProvider("github", session => GithubTool.createIf(session))),
 		"tool-github:provide",
 	);
 }

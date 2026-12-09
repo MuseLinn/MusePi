@@ -37,7 +37,7 @@ describe("restricted sessions sharing extension providers", () => {
 	});
 
 	const providerExtension: ExtensionFactory = pi => {
-		pi.registerProvider(providerName, {
+		pi.providers.register(providerName, {
 			baseUrl: "https://runtime.example.com/v1",
 			apiKey: "RUNTIME_KEY",
 			api: apiId,

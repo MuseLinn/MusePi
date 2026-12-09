@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `eval`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "eval"), "tool-eval:eval");
-	ctx.effect!(
-		registerToolProvider("eval", session => new EvalTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "eval")), "tool-eval:eval");
+	ctx.effect!(() => (
+		registerToolProvider("eval", session => new EvalTool(session))),
 		"tool-eval:provide",
 	);
 }

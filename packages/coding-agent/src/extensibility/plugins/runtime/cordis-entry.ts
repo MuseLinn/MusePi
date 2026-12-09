@@ -21,7 +21,7 @@
  * gets the dependency gate.
  */
 
-import { Service } from "@deepseek-ai/cordis";
+import { Context, Service } from "@deepseek-ai/cordis";
 
 import { logger } from "@musepi/pi-utils";
 
@@ -249,16 +249,15 @@ export function toFactory(entry: CordisPluginEntry | PluginEntryFactory): Plugin
 		// Wrapped so the pipeline keeps one calling convention; `new` happens here.
 		//
 		// A class plugin's constructor is a CORDIS constructor: it calls
-		// `super(ctx, 'name')`, so the first argument must be the Cordis context, not the
-		// plugin facade. Passing the facade made every `Service` subclass fail inside
-		// `super` — which surfaced as "Spread syntax requires ...iterable" because Cordis
-		// dereferenced a field the facade does not have. The facade carries the real context
-		// on `.cordis`, so that is what is handed over; a non-class entry keeps receiving the
-		// facade as before.
+		// `super(ctx, 'name')`, so the first argument must be the Cordis context.
+		// Track A already hands one over; Track B's facade carries it on `.cordis`.
+		// Testing `Context.is` first matters: reading an unknown property off a real
+		// context goes through its proxy and throws, so `ctx.cordis ?? ctx` cannot be
+		// probed on a context that never had a facade.
 		const Ctor = entry as unknown as new (ctx: unknown, config?: unknown) => unknown;
 		const constructed: PluginEntryFactory = async (ctx, config) => {
-			const cordis = (ctx as { cordis?: unknown } | undefined)?.cordis ?? ctx;
-			const instance = new Ctor(cordis, config);
+			const target = Context.is(ctx) ? ctx : ((ctx as { cordis?: unknown } | undefined)?.cordis ?? ctx);
+			const instance = new Ctor(target, config);
 			// Cordis runs `[Service.init]` after construction when a plugin is mounted with
 			// `ctx.plugin()`; this host mounts through `bus.inject`, which does not. Without
 			// this call a service that starts work in `init` never starts, and its inner

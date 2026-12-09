@@ -8,9 +8,9 @@ export { Config } from "./config";
 
 /** The computer package provides `computer`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "computer"), "tool:computer");
-	ctx.effect!(
-		registerToolProvider("computer", session => new ComputerTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "computer")), "tool:computer");
+	ctx.effect!(() => (
+		registerToolProvider("computer", session => new ComputerTool(session))),
 		"computer:provide",
 	);
 }

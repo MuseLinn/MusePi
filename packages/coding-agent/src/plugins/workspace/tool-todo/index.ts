@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `todo`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "todo"), "tool-todo:todo");
-	ctx.effect!(
-		registerToolProvider("todo", session => new TodoTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "todo")), "tool-todo:todo");
+	ctx.effect!(() => (
+		registerToolProvider("todo", session => new TodoTool(session))),
 		"tool-todo:provide",
 	);
 }

@@ -19,5 +19,5 @@ export const provide = [] as const;
 
 /** Declare the core seats for this process; they live until the host disposes. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(declareCoreSeats(CORE_SEATS), "shell-seats:core");
+	ctx.effect!(() => (declareCoreSeats(CORE_SEATS)), "shell-seats:core");
 }

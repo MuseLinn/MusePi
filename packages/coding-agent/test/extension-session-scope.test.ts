@@ -56,12 +56,16 @@ describe("ctx.session", () => {
 		return { runner, extension };
 	};
 
-	it("is undefined outside a session", async () => {
-		let seen: ExtensionAPI["session"];
+	it("refuses a session listener outside a session", async () => {
+		let error: unknown;
 		const { runner } = await makeRunner(pi => {
-			seen = pi.session;
+			try {
+				pi.session.on("agent_end", () => {});
+			} catch (caught) {
+				error = caught;
+			}
 		});
-		expect(seen).toBeUndefined();
+		expect((error as Error | undefined)?.message).toContain("inside a session");
 		expect(runner.hasHandlers("agent_end")).toBe(false);
 		tempDir.removeSync();
 	});
@@ -200,11 +204,11 @@ describe("ctx.session", () => {
 		// a `session_start` handler owns the session.
 		const order: string[] = [];
 		const { runner, extension } = await makeRunner(pi => {
-			pi.effect(() => {
+			pi.effect(() => () => {
 				order.push("instance");
 			});
 			pi.on("session_start", () => {
-				pi.effect(() => {
+				pi.effect(() => () => {
 					order.push("session");
 				});
 			});

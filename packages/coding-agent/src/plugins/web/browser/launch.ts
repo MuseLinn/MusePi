@@ -10,9 +10,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
  * what it can do (the tool reports which backends are unavailable).
  */
 export default function launch(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("browser", "launch"), "browser-backend:launch");
-	ctx.effect!(
-		registerToolProvider("browser", session => new BrowserTool(session)),
+	ctx.effect!(() => (activateCapability("browser", "launch")), "browser-backend:launch");
+	ctx.effect!(() => (
+		registerToolProvider("browser", session => new BrowserTool(session))),
 		"browser:provide",
 	);
 }

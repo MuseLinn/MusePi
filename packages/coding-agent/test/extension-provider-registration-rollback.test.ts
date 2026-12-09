@@ -34,7 +34,7 @@ describe("extension provider registration rollback", () => {
 		await expect(
 			loadExtensionFromFactory(
 				pi => {
-					pi.registerProvider("should-not-survive", testProviderConfig);
+					pi.providers.register("should-not-survive", testProviderConfig);
 					throw new Error("intentional initialization failure");
 				},
 				process.cwd(),
@@ -53,9 +53,9 @@ describe("extension provider registration rollback", () => {
 
 		await loadExtensionFromFactory(
 			pi => {
-				pi.registerProvider("cliproxyapi", testProviderConfig);
-				pi.unregisterProvider("cliproxyapi");
-				pi.registerProvider("cliproxyapi", {
+				pi.providers.register("cliproxyapi", testProviderConfig);
+				pi.providers.unregister("cliproxyapi");
+				pi.providers.register("cliproxyapi", {
 					baseUrl: "https://replacement.example.invalid/v1",
 				});
 			},
@@ -80,7 +80,7 @@ describe("extension provider registration rollback", () => {
 
 		await loadExtensionFromFactory(
 			pi => {
-				pi.registerProvider("working-provider", testProviderConfig);
+				pi.providers.register("working-provider", testProviderConfig);
 			},
 			process.cwd(),
 			events,
@@ -91,7 +91,7 @@ describe("extension provider registration rollback", () => {
 		await expect(
 			loadExtensionFromFactory(
 				pi => {
-					pi.registerProvider("broken-provider", testProviderConfig);
+					pi.providers.register("broken-provider", testProviderConfig);
 					throw new Error("second extension failed");
 				},
 				process.cwd(),
@@ -110,7 +110,7 @@ describe("extension provider registration rollback", () => {
 
 		await loadExtensionFromFactory(
 			pi => {
-				pi.registerProvider("working-provider", testProviderConfig);
+				pi.providers.register("working-provider", testProviderConfig);
 			},
 			process.cwd(),
 			events,
@@ -121,7 +121,7 @@ describe("extension provider registration rollback", () => {
 		await expect(
 			loadExtensionFromFactory(
 				pi => {
-					pi.unregisterProvider("working-provider");
+					pi.providers.unregister("working-provider");
 					throw new Error("failed after unregistering");
 				},
 				process.cwd(),
@@ -140,10 +140,10 @@ describe("extension provider registration rollback", () => {
 
 		await loadExtensionFromFactory(
 			pi => {
-				pi.registerProvider("provider-one", {
+				pi.providers.register("provider-one", {
 					baseUrl: "https://one.example.invalid/v1",
 				});
-				pi.registerProvider("provider-two", {
+				pi.providers.register("provider-two", {
 					baseUrl: "https://two.example.invalid/v1",
 				});
 			},
@@ -169,8 +169,8 @@ describe("extension provider registration rollback", () => {
 			const extension = await loadExtensionFromFactory(
 				pi => {
 					replaceProvider = () => {
-						pi.unregisterProvider("cliproxyapi");
-						pi.registerProvider("cliproxyapi", {
+						pi.providers.unregister("cliproxyapi");
+						pi.providers.register("cliproxyapi", {
 							baseUrl: "https://replacement.example.invalid/v1",
 							api: "openai-completions",
 							models: testProviderConfig.models,
@@ -242,8 +242,8 @@ describe("extension provider registration rollback", () => {
 		await expect(
 			loadExtensionFromFactory(
 				pi => {
-					pi.registerProvider("broken-provider-one", testProviderConfig);
-					pi.registerProvider("broken-provider-two", testProviderConfig);
+					pi.providers.register("broken-provider-one", testProviderConfig);
+					pi.providers.register("broken-provider-two", testProviderConfig);
 					throw new Error("failed after multiple registrations");
 				},
 				process.cwd(),

@@ -16,9 +16,9 @@ export const inject = [] as const;
 export const provide = [] as const;
 
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "notify"), "tool-notify-user:notify");
-	ctx.effect!(
-		registerToolProvider("notify_user", session => new NotifyUserTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "notify")), "tool-notify-user:notify");
+	ctx.effect!(() => (
+		registerToolProvider("notify_user", session => new NotifyUserTool(session))),
 		"tool-notify-user:provide",
 	);
 }

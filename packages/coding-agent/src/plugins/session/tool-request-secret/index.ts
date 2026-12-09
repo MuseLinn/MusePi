@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `request_secret`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "request"), "tool-request-secret:request");
-	ctx.effect!(
-		registerToolProvider("request_secret", session => new RequestSecretTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "request")), "tool-request-secret:request");
+	ctx.effect!(() => (
+		registerToolProvider("request_secret", session => new RequestSecretTool(session))),
 		"tool-request-secret:provide",
 	);
 }

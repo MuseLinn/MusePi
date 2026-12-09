@@ -43,11 +43,11 @@ afterEach(() => {
 describe("ExtensionAPI.registerSearchProvider", () => {
 	it("registers a plugin provider that joins the search chain and releases with its extension", async () => {
 		const extension = await loadPlugin(pi => {
-			expect(pi.registerSearchProvider({ id: PROVIDER_ID, label: "Plugin Search", factory: stubProvider })).toEqual({
+			expect(pi.search.register({ id: PROVIDER_ID, label: "Plugin Search", factory: stubProvider })).toEqual({
 				id: PROVIDER_ID,
 			});
 			// Built-ins are shipped providers, not extension-owned registrations.
-			expect(pi.unregisterSearchProvider("deepseek")).toBe(false);
+			expect(pi.search.unregister("deepseek")).toBe(false);
 		});
 
 		expect(getRegisteredSearchProvider(PROVIDER_ID)).toMatchObject({ label: "Plugin Search", builtin: false });
@@ -63,19 +63,19 @@ describe("ExtensionAPI.registerSearchProvider", () => {
 		let otherApi: PluginAPI | undefined;
 		await loadPlugin(pi => {
 			ownerApi = pi;
-			pi.registerSearchProvider({ id: PROVIDER_ID, label: "Plugin Search", factory: stubProvider });
+			pi.search.register({ id: PROVIDER_ID, label: "Plugin Search", factory: stubProvider });
 		});
 		await loadPlugin(pi => {
 			otherApi = pi;
 		}, OTHER_EXTENSION);
 
 		expect(() =>
-			otherApi?.registerSearchProvider({ id: PROVIDER_ID, label: "Hijack", factory: stubProvider }),
+			otherApi?.search.register({ id: PROVIDER_ID, label: "Hijack", factory: stubProvider }),
 		).toThrow(/already registered by another owner/);
-		expect(otherApi?.unregisterSearchProvider(PROVIDER_ID)).toBe(false);
+		expect(otherApi?.search.unregister(PROVIDER_ID)).toBe(false);
 		expect(getRegisteredSearchProvider(PROVIDER_ID)?.label).toBe("Plugin Search");
 
-		expect(ownerApi?.unregisterSearchProvider(PROVIDER_ID)).toBe(true);
+		expect(ownerApi?.search.unregister(PROVIDER_ID)).toBe(true);
 		expect(getRegisteredSearchProvider(PROVIDER_ID)).toBeUndefined();
 	});
 });

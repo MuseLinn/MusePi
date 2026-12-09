@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `list_secrets`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "list"), "tool-list-secrets:list");
-	ctx.effect!(
-		registerToolProvider("list_secrets", session => new ListSecretsTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "list")), "tool-list-secrets:list");
+	ctx.effect!(() => (
+		registerToolProvider("list_secrets", session => new ListSecretsTool(session))),
 		"tool-list-secrets:provide",
 	);
 }

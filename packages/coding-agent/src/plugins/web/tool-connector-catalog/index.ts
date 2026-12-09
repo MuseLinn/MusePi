@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `connector_catalog`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "catalog"), "tool-connector-catalog:catalog");
-	ctx.effect!(
-		registerToolProvider("connector_catalog", () => new ConnectorCatalogTool()),
+	ctx.effect!(() => (activateCapability("tool", "catalog")), "tool-connector-catalog:catalog");
+	ctx.effect!(() => (
+		registerToolProvider("connector_catalog", () => new ConnectorCatalogTool())),
 		"tool-connector-catalog:provide",
 	);
 }

@@ -2,5 +2,5 @@ import { activateCapability } from "@musepi/pi-coding-agent/extensibility/capabi
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
 export default function gui(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("browser", "gui"), "browser-backend:gui");
+	ctx.effect!(() => (activateCapability("browser", "gui")), "browser-backend:gui");
 }

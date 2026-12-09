@@ -2274,35 +2274,59 @@ export class ExtensionRunner {
 	 * (untagged) receive every event, session listeners only their own. The
 	 * ambient scope makes `ctx.session` resolve correctly inside a handler even
 	 * when one runtime serves several sessions.
+	 *
+	 * Listeners are enumerated through `events.dispatch` and awaited here instead of
+	 * through `ctx.serial`. A Track A plugin registers with Cordis directly, so the
+	 * facade's per-listener try/catch is gone — and a throwing handler must not starve
+	 * the rest of the chain, which is the contract every dispatch site relies on. Bail
+	 * semantics stay Cordis's: the first non-null/false/undefined result stops the chain.
 	 */
 	#serial(name: string, ...args: unknown[]): Promise<unknown> {
-		const bus = this.runtime.eventBus as unknown as
-			| {
-					serial(subject: object, name: string, ...args: unknown[]): Promise<unknown>;
-					serial(name: string, ...args: unknown[]): Promise<unknown>;
-			  }
-			| undefined;
-		if (!bus) return Promise.resolve(undefined);
-		const key = this.#sessionKey;
-		if (!key) return bus.serial(name, ...(args as never[]));
-		const carrier = sessionCarrier(key, this.#presetKey);
-		const scope = this.#sessionScope;
-		return runInSessionScope(scope, () => bus.serial(carrier, name, ...(args as never[])));
+		return this.#dispatch("serial", name, args);
 	}
 
 	#parallel(name: string, ...args: unknown[]): Promise<unknown> {
+		return this.#dispatch("parallel", name, args);
+	}
+
+	/** Report one listener failure without failing the dispatch. */
+	#reportListenerFailure(event: string, error: unknown): void {
+		const message = error instanceof Error ? error.message : String(error);
+		const report = this.runtime.eventErrorSink;
+		if (report) report({ extensionPath: "<listener>", event, error: message });
+		else logger.warn("extension lifecycle listener failed", { event, error: message });
+	}
+
+	async #dispatch(mode: "serial" | "parallel", name: string, args: unknown[]): Promise<unknown> {
 		const bus = this.runtime.eventBus as unknown as
 			| {
-					parallel(subject: object, name: string, ...args: unknown[]): Promise<unknown>;
-					parallel(name: string, ...args: unknown[]): Promise<unknown>;
+					events?: { dispatch(type: string, args: unknown[]): Array<(...values: unknown[]) => unknown> };
 			  }
 			| undefined;
-		if (!bus) return Promise.resolve(undefined);
+		if (!bus?.events) return undefined;
 		const key = this.#sessionKey;
-		if (!key) return bus.parallel(name, ...(args as never[]));
-		const carrier = sessionCarrier(key, this.#presetKey);
+		const dispatchArgs: unknown[] = key ? [sessionCarrier(key, this.#presetKey), name, ...args] : [name, ...args];
+		// `dispatch` consumes the receiver and the name, leaving the payload arguments; the
+		// returned callbacks are already bound to the dispatch receiver.
+		const callbacks = bus.events.dispatch(mode, dispatchArgs);
+		const run = async (callback: (...values: unknown[]) => unknown): Promise<unknown> => {
+			try {
+				return await callback(...dispatchArgs);
+			} catch (error) {
+				this.#reportListenerFailure(name, error);
+				return undefined;
+			}
+		};
+		if (mode === "parallel") {
+			await Promise.all(callbacks.map(run));
+			return undefined;
+		}
 		const scope = this.#sessionScope;
-		return runInSessionScope(scope, () => bus.parallel(carrier, name, ...(args as never[])));
+		for (const callback of callbacks) {
+			const result = await runInSessionScope(scope, () => run(callback));
+			if (result !== null && result !== false && result !== undefined) return result;
+		}
+		return undefined;
 	}
 
 	/**

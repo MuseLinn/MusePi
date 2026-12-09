@@ -6,9 +6,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** Provides `request_login`. */
 export function apply(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("tool", "request"), "tool-request-login:request");
-	ctx.effect!(
-		registerToolProvider("request_login", session => new RequestLoginTool(session)),
+	ctx.effect!(() => (activateCapability("tool", "request")), "tool-request-login:request");
+	ctx.effect!(() => (
+		registerToolProvider("request_login", session => new RequestLoginTool(session))),
 		"tool-request-login:provide",
 	);
 }

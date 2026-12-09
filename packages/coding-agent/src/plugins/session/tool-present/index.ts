@@ -10,11 +10,11 @@ export { Config } from "./config";
 /** Provides `present`. */
 export function apply(ctx: PluginAPI, config?: Config): void {
 	const maxFiles = config?.maxFiles ?? 8;
-	ctx.effect(activateCapability("tool", "present"), "tool-present:present");
-	ctx.effect(
+	ctx.effect(() => (activateCapability("tool", "present")), "tool-present:present");
+	ctx.effect(() => (
 		registerToolProvider("present", session => new PresentTool(session, maxFiles), {
 			packageName: "musepi-tool-present",
-		}),
+		})),
 		"tool-present:provide",
 	);
 }

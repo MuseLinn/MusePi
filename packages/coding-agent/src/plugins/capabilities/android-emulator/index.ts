@@ -120,7 +120,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		order: 30,
 		availability: "on-demand",
 	});
-	ctx.effect(() => {
+	ctx.effect(() => () => {
 		void ready.then(android => android.dispose());
 	});
 }

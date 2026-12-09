@@ -5,9 +5,9 @@ import { registerToolProvider } from "@musepi/pi-coding-agent/tools/tool-ownersh
 
 /** The memory-tools package provides `reflect` (synthesis over memory). */
 export default function reflect(ctx: PluginAPI): void {
-	ctx.effect!(activateCapability("memory", "reflect"), "memory-tools:reflect");
-	ctx.effect!(
-		registerToolProvider("reflect", session => MemoryReflectTool.createIf(session)),
+	ctx.effect!(() => (activateCapability("memory", "reflect")), "memory-tools:reflect");
+	ctx.effect!(() => (
+		registerToolProvider("reflect", session => MemoryReflectTool.createIf(session))),
 		"memory-tools:provide:reflect",
 	);
 }
