@@ -2065,6 +2065,8 @@ export const tools = {
 	"tools.toolGrep": "搜索内容",
 	"tools.toolProcess": "管理长驻进程",
 	"tools.toolSendMessage": "给代理发消息",
+	"tools.toolListAgents": "查看代理名单",
+	"tools.toolCheckInbox": "查看收件箱",
 	"tools.toolInspectImage": "查看图片",
 	"tools.toolIrc": "给代理发消息",
 	"tools.toolJob": "管理后台任务",

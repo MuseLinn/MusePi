@@ -21,6 +21,8 @@ export const STANDARD_TOP_LEVEL_TOOL_NAMES: readonly string[] = [
 	"task",
 	"process",
 	"send_message",
+	"list_agents",
+	"check_inbox",
 	"learn",
 	"manage_skill",
 	"todo",

@@ -144,17 +144,23 @@ function xdevDispatchDevice(toolName: string, args: unknown): string | undefined
 /**
  * Whether a call is peer-to-peer coordination that ACP clients should not see.
  *
- * Agent messaging is `send_message` now, a tool whose entire purpose is coordination,
- * so any non-error call to it is internal. The `process` tool is the other half: its
- * bare `wait` is a peer wait and internal, while a `start`/`logs`/`stop` and a `wait`
- * carrying a process `name` are real work the user should see.
+ * The peer tools are named for exactly one verb each, so their whole purpose is
+ * coordination: `send_message`, `list_agents` and `check_inbox` are all internal.
+ *
+ * `job_output` is deliberately NOT in that set. Its settled snapshot IS the job result
+ * the user is waiting for, so hiding it would make a background job appear to vanish.
+ *
+ * `process` is the mixed one: a `start`/`logs`/`stop` and a `wait` carrying a process
+ * `name` are real work the user should see; only its bare `wait` is a peer wait.
  */
+const PEER_TOOLS: ReadonlySet<string> = new Set(["send_message", "list_agents", "check_inbox"]);
+
 function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 	let effectiveName = toolName;
 	let effectiveArgs = args;
 	// An `xd://` device write dispatches into the mounted tool; unwrap it and decide
 	// from the payload, because `xd://hub` could carry either messaging or a process op.
-	if (toolName !== "send_message" && toolName !== "process" && toolName !== "job_output") {
+	if (!PEER_TOOLS.has(toolName) && toolName !== "process") {
 		if (xdevDispatchDevice(toolName, args) !== "hub" || typeof args !== "object" || args === null) {
 			return false;
 		}
@@ -167,9 +173,7 @@ function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 		}
 		effectiveName = xdDispatchTarget(effectiveArgs);
 	}
-	if (effectiveName === "send_message") return true;
-	// `job_output` is NOT internal: its settled snapshot IS the job result the user is
-	// waiting for, so hiding it would make a background job appear to vanish.
+	if (PEER_TOOLS.has(effectiveName)) return true;
 	if (effectiveName !== "process") return false;
 	if (typeof effectiveArgs !== "object" || effectiveArgs === null) return false;
 	const op = Reflect.get(effectiveArgs, "op");
@@ -181,20 +185,15 @@ function isInternalCoordinationTool(toolName: string, args: unknown): boolean {
 /**
  * Which tool an `xd://hub` payload belongs to.
  *
- * The device name stayed `hub` while the tool split in two, so the payload decides:
- * messaging fields (`inbox`, `peek`, `list`, `to`) are `send_message`; anything else
- * is a `process` op.
+ * The device name stayed `hub` while the tool split in three, so the payload decides:
+ * `inbox`/`peek` → `check_inbox`, `list` → `list_agents`, `to` → `send_message`, and
+ * anything else is a `process` op. All four are peer-or-process, never file work.
  */
 function xdDispatchTarget(payload: unknown): string {
 	if (typeof payload !== "object" || payload === null) return "process";
-	if (
-		Reflect.get(payload, "inbox") === true ||
-		Reflect.get(payload, "list") === true ||
-		Reflect.get(payload, "peek") === true ||
-		typeof Reflect.get(payload, "to") === "string"
-	) {
-		return "send_message";
-	}
+	if (Reflect.get(payload, "inbox") === true || Reflect.get(payload, "peek") === true) return "check_inbox";
+	if (Reflect.get(payload, "list") === true) return "list_agents";
+	if (typeof Reflect.get(payload, "to") === "string") return "send_message";
 	return "process";
 }
 

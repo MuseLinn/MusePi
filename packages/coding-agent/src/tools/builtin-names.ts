@@ -20,6 +20,8 @@ export const BUILTIN_TOOL_NAMES = [
 	"task",
 	"process",
 	"send_message",
+	"list_agents",
+	"check_inbox",
 	"job_list",
 	"job_kill",
 	"job_output",

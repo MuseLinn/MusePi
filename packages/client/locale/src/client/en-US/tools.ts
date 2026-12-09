@@ -2123,6 +2123,8 @@ export const tools = {
 	"tools.toolGrep": "Search content",
 	"tools.toolProcess": "Supervised a process",
 	"tools.toolSendMessage": "Messaged an agent",
+	"tools.toolListAgents": "Listed agents",
+	"tools.toolCheckInbox": "Checked the inbox",
 	"tools.toolInspectImage": "Inspect image",
 	"tools.toolIrc": "Messaged an agent",
 	"tools.toolJob": "Managed a background job",

@@ -23,9 +23,11 @@ import { githubToolRenderer } from "./gh-renderer";
 import { globToolRenderer } from "./glob";
 import { grepToolRenderer } from "./grep";
 import {
+	checkInboxToolRenderer,
 	jobKillToolRenderer,
 	jobListToolRenderer,
 	jobOutputToolRenderer,
+	listAgentsToolRenderer,
 	processToolRenderer,
 	sendMessageToolRenderer,
 } from "./hub";
@@ -124,6 +126,12 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	},
 	get send_message(): ToolRenderer {
 		return sendMessageToolRenderer as ToolRenderer;
+	},
+	get list_agents(): ToolRenderer {
+		return listAgentsToolRenderer as ToolRenderer;
+	},
+	get check_inbox(): ToolRenderer {
+		return checkInboxToolRenderer as ToolRenderer;
 	},
 	// `job_list`/`job_kill` are the job half of the old `hub` op switch. They
 	// reuse the job frame, and stay lazy for the same import-cycle reason.

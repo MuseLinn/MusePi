@@ -15,6 +15,7 @@ import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager"
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import { type CoordinationDetails, ProcessTool, isIrcEnabled } from "@musepi/pi-coding-agent/tools/hub";
 import { executeList } from "@musepi/pi-coding-agent/tools/hub/messaging";
+import { CheckInboxTool, ListAgentsTool } from "@musepi/pi-coding-agent/tools/hub/peer-tools";
 import { SendMessageTool } from "@musepi/pi-coding-agent/tools/hub/send-message";
 import { removeWithRetries } from "@musepi/pi-utils";
 
@@ -668,8 +669,8 @@ describe("IRC", () => {
 				getSessionSpawns: () => "*",
 				settings: Settings.isolated(),
 			};
-			const tool = new SendMessageTool(session);
-			const result = await tool.execute("call", { list: true });
+			const tool = new ListAgentsTool(session);
+			const result = await tool.execute();
 			expect(result.isError).toBe(true);
 			const text = result.content[0]?.type === "text" ? result.content[0].text : "";
 			expect(text).toContain("Peer messaging is unavailable");
@@ -710,8 +711,8 @@ describe("IRC", () => {
 			sub.setError(new Error("temporarily unavailable"));
 			await bus.send({ from: "0-Main", to: "0-AuthLoader", body: "unread one" });
 
-			const tool = new SendMessageTool(makeToolSession(registry, "0-Main"));
-			const result = await tool.execute("call-1", { list: true });
+			const tool = new ListAgentsTool(makeToolSession(registry, "0-Main"));
+			const result = await tool.execute();
 			const details = result.details as CoordinationDetails | undefined;
 			expect(details?.op).toBe("list");
 			expect(details?.peers).toMatchObject([
@@ -733,8 +734,8 @@ describe("IRC", () => {
 				status: "parked",
 			});
 
-			const tool = new SendMessageTool(makeToolSession(registry, "0-Main"));
-			const result = await tool.execute("call-1", { list: true });
+			const tool = new ListAgentsTool(makeToolSession(registry, "0-Main"));
+			const result = await tool.execute();
 			const details = result.details as CoordinationDetails | undefined;
 			const peerIds = details?.peers?.map(peer => peer.id) ?? [];
 			expect(peerIds).toContain("0-Worker");
@@ -961,9 +962,7 @@ describe("IRC", () => {
 
 			// Draining is `send_message`'s job now, so the "consumed, not merely
 			// peeked" half is asserted through that tool.
-			const empty = await new SendMessageTool(makeToolSession(registry, "0-Running")).execute("call-2", {
-				inbox: true,
-			});
+			const empty = await new CheckInboxTool(makeToolSession(registry, "0-Running")).execute("call");
 			const emptyDetails = empty.details as CoordinationDetails | undefined;
 			expect(emptyDetails?.inbox).toEqual([]);
 		});
@@ -983,8 +982,8 @@ describe("IRC", () => {
 			});
 			expect(delivery).toBe("injected");
 
-			const tool = new SendMessageTool(makeToolSession(registry, "0-Running"));
-			const result = await tool.execute("call-1", { inbox: true });
+			const tool = new CheckInboxTool(makeToolSession(registry, "0-Running"));
+			const result = await tool.execute("call");
 			const details = result.details as CoordinationDetails | undefined;
 			expect(details?.inbox?.map((msg: IrcMessage) => msg.body)).toEqual(["parallel note"]);
 			const text = result.content[0]?.type === "text" ? result.content[0].text : "";
@@ -1005,15 +1004,15 @@ describe("IRC", () => {
 				ts: Date.now(),
 			});
 
-			const tool = new SendMessageTool(makeToolSession(registry, "0-Running"));
-			const peeked = await tool.execute("call-1", { inbox: true, peek: true });
+			const tool = new CheckInboxTool(makeToolSession(registry, "0-Running"));
+			const peeked = await tool.execute("call-1", { peek: true });
 			const peekedDetails = peeked.details as CoordinationDetails | undefined;
 			expect(peekedDetails?.inbox?.map((msg: IrcMessage) => msg.body)).toEqual(["peeked note"]);
 
 			// The peek surfaced the body via the tool result, so the aside-channel
 			// copy must NOT also be auto-injected at the next step: a second drain
 			// returns nothing (the pending aside was consumed out of the
-			const second = await tool.execute("call-2", { inbox: true });
+			const second = await tool.execute("call");
 			const secondDetails = second.details as CoordinationDetails | undefined;
 			expect(secondDetails?.inbox).toEqual([]);
 		});
@@ -1026,14 +1025,14 @@ describe("IRC", () => {
 			main.setError(new Error("temporarily unavailable"));
 			await bus.send({ from: "0-Sub", to: "0-Main", body: "fyi" });
 
-			const tool = new SendMessageTool(makeToolSession(registry, "0-Main"));
-			const peeked = await tool.execute("call-1", { inbox: true, peek: true });
+			const tool = new CheckInboxTool(makeToolSession(registry, "0-Main"));
+			const peeked = await tool.execute("call-1", { peek: true });
 			const peekedDetails = peeked.details as CoordinationDetails | undefined;
 			expect(peekedDetails?.inbox?.map((msg: IrcMessage) => msg.body)).toEqual(["fyi"]);
-			const drained = await tool.execute("call-2", { inbox: true });
+			const drained = await tool.execute("call");
 			const drainedDetails = drained.details as CoordinationDetails | undefined;
 			expect(drainedDetails?.inbox?.map((msg: IrcMessage) => msg.body)).toEqual(["fyi"]);
-			const empty = await tool.execute("call-3", { inbox: true });
+			const empty = await tool.execute("call");
 			const emptyDetails = empty.details as CoordinationDetails | undefined;
 			expect(emptyDetails?.inbox).toEqual([]);
 		});

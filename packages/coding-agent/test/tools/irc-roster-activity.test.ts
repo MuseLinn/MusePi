@@ -4,7 +4,7 @@ import { IrcBus } from "@musepi/pi-coding-agent/irc/bus";
 import { AgentLifecycleManager } from "@musepi/pi-coding-agent/registry/agent-lifecycle";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { SendMessageTool } from "@musepi/pi-coding-agent/tools/hub/send-message";
+import { ListAgentsTool } from "@musepi/pi-coding-agent/tools/hub/peer-tools";
 
 // Contract: the work-aware roster (`irc list`) surfaces each peer's role
 // (via displayName) and current activity gist, and a peer with no activity
@@ -23,8 +23,8 @@ function makeToolSession(registry: AgentRegistry, agentId: string): ToolSession 
 }
 
 async function listText(registry: AgentRegistry, selfId: string): Promise<string> {
-	const tool = new SendMessageTool(makeToolSession(registry, selfId));
-	const result = await tool.execute("call", { list: true });
+	const tool = new ListAgentsTool(makeToolSession(registry, selfId));
+	const result = await tool.execute();
 	return result.content.find(part => part.type === "text")?.text ?? "";
 }
 
