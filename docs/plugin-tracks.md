@@ -1,261 +1,439 @@
-# musePi 两套插件轨道：边界、命名与现状
+# MusePi's two plugin tracks: boundaries, naming and current state
 
-[English](plugin-tracks.md) | [中文](plugin-tracks.zh-CN.md)
+English | [中文](plugin-tracks.zh-CN.md)
 
-> 这份文档是插件体系的**命名与归属权威**。新增文件、改名、写注释前先查这里。
-> 状态：2026-10-19 首版（cordis 对齐改造第一批后）；2026-11-11 宿主级插件迁到进程级 cordis 运行时。
+> This document is the **authority on plugin naming and ownership**. Check it before adding a
+> file, renaming one, or writing a comment.
+> State: first version 2026-10-19 (after the first batch of cordis alignment); 2026-11-11
+> host-scoped plugins moved onto the process-level cordis runtime.
 
 ---
 
-## 1. 为什么有两套
+## 1. Why there are two
 
-musePi 同时服务两类插件作者，两类的诉求不同：
+MusePi serves two kinds of plugin author, with different needs:
 
-| | **Track A — plugin（插件）** | **Track B — extension（扩展）** |
+| | **Track A — plugin** | **Track B — extension** |
 |---|---|---|
-| 写给谁 | musePi 自己的插件生态 | 为 Pi / omp / Claude Code / Codex 写好的扩展 |
-| 运行时 | cordis（`@deepseek-ai/cordis`） | `ExtensionRunner` + `ExtensionAPI` façade |
-| 入口形态 | `name` / `inject` / `Config` / `apply(ctx, config)` | `export default function (pi)` |
-| 代码归属 | `src/extensibility/plugins/` + `src/daemon/cordis-dynamic-plugins.ts` | `src/extensibility/extensions/` |
-| 与上游关系 | musePi 自有，对齐 dsh 的 cordis 插件系统 | **与 omp 源码保持同源**，改动需能上游合并 |
-| 状态存放 | fiber 上（效果账本回收） | 模块级（历史如此） |
-| HMR | fiber dispose + 重新 apply | `runner.reloadExtension()` 整入口重载 |
+| Written for | MusePi's own plugin ecosystem | Extensions already written for Pi / omp / Claude Code / Codex |
+| Runtime | cordis (`@deepseek-ai/cordis`); the entry receives the real `Context` | `ExtensionRunner` + the `pi` compatibility adapter, mounted in its own Cordis fiber |
+| Entry shape | `name` / `inject` / `Config` / `apply(ctx, config)` | `export default function (pi)` |
+| Code home | `src/extensibility/plugins/` + `src/daemon/cordis-dynamic-plugins.ts` | `src/extensibility/extensions/` |
+| Relation to upstream | MusePi's own, aligned with dsh's cordis plugin system | **Same source as omp**, changes must be mergeable upstream |
+| State storage | on the fiber (reclaimed through the effect ledger) | module level (historical) |
+| HMR | fiber dispose + re-apply | `runner.reloadExtension()` reloads the whole entry |
 
-**一句话**：比 omp 多一套 cordis 插件系统，比 dsh 多一套其他 agent 扩展的前向兼容。
+**One line**: one cordis plugin system more than omp, one forward-compatibility layer for other
+agents' extensions more than dsh.
 
-**创造模式只面向 Track A**：creator 预设激活的是只读 Cordis 检查环（`cordis_inspect`，外加清单与 `plugin_manager`），模型交付具名导出的 Track A 插件包，经 `install_bundle` 安装；agent 预设是同一类声明行，经 `save_preset` / `validate_preset` 写入与自检。Track B 的会话加载器（`extension_load` / `reload` / `status` / `validate` / `rollback`）是**兼容面**，不属于创造工具集、默认不激活，只在用户明确处理旧扩展时通过扩展管理面（TUI 面板 / GUI 扩展页）显式启用；`/extensions` 只是 TUI 面入口。模型不应把 Track B 入口当成新插件的写法。
+**Creation mode is Track A only**: the creator preset activates a read-only Cordis inspection
+loop (`cordis_inspect`, plus manifest and `plugin_manager`), and the model delivers a named
+Track A plugin package that is installed through `install_bundle`; agent presets are the same
+kind of declaration row, written and self-checked through `save_preset` / `validate_preset`.
+Track B's session loaders (`extension_load` / `reload` / `status` / `validate` / `rollback`)
+are the **compatibility surface**: they are not part of the creation tool set and are inactive
+by default, enabled explicitly through the extension management surface (TUI panel / GUI
+extensions page) only when the user is deliberately working with an old extension; `/extensions`
+is just the TUI entry. The model must not treat a Track B entry as the way to write a new plugin.
 
-**`plugin_manager` 的管理面横跨两轨**：两条轨道分别把启停记在不同的存储里——cordis 行记在 profile 的 bundle 选择与 patch，扩展包记在 `musepi-plugins.lock.json`。只读其中一份的清单会让另一轨的包「装了、在跑、却查不到」，所以 `list_plugins` 是两者的并集，每行带 `track`（`cordis` / `extension`）；`set_plugin` 按 `track` 回到各自的写入路径（`bundles.rows.setEnabled` / `plugins.setEnabled`），不会把 profile patch 写进一个包根本不读的存储。同名包在两边都出现时只列一行，取组合行——bundle 选择是更窄的事实，且只有组合行能表达 `conditional`。
+**`plugin_manager`'s management surface spans both tracks**: each track records enablement in a
+different store — cordis rows in the profile's bundle selection and patch, extension packages in
+`musepi-plugins.lock.json`. Reading only one of them makes the other track's packages appear
+"installed, running, but unlisted", so `list_plugins` is the union, each row carrying `track`
+(`cordis` / `extension`), and `set_plugin` returns along `track` to its own write path
+(`bundles.rows.setEnabled` / `plugins.setEnabled`) rather than writing a profile patch into a
+store the package never reads. A package present in both is listed once, as the composition
+row — the bundle selection is the narrower fact, and only a composition row can express
+`conditional`.
 
-**标准 work 面**（便于逐项审阅）：`work` 不叠加预设提示词、不声明 preset 行；能力由三部分组成——`system-prompt.md` 的基础提示词、`STANDARD_TOP_LEVEL_TOOL_NAMES` 显式声明的顶层工具（read/write/bash/edit/glob/grep/computer/eval/task/hub/learn/manage_skill/todo/ask/web_search，与 essentials + `XDEV_KEEP_TOP_LEVEL` 由漂移测试锁定）、以及其余工具经 `xd://` 目录按需发现。能力包（文件工具、委派、LSP、压缩等）由环境自动发现供给，不在 preset 行里重复声明；预设若需要不同工具面，自己声明 `topLevelTools`，不与标准列表合并。创建类工具（Cordis、清单、插件管理、Track B）默认不进入这个面。按工具卡片席位是 `tool.call.toolview.<wire tool name>`，由 `registerToolView` 贡献、客户端 keyed 注册表挂载。
+**The standard `work` surface** (laid out for item-by-item review): `work` adds no preset
+prompt and declares no preset rows; its capability comes from three parts — the base prompt in
+`system-prompt.md`, the top-level tools declared explicitly in `STANDARD_TOP_LEVEL_TOOL_NAMES`
+(read/write/bash/edit/glob/grep/computer/eval/task/process/send_message/list_agents/check_inbox/
+learn/manage_skill/todo/ask/present/workflow/office_render/office_convert/office_recalculate/
+web_search, locked against essentials + `XDEV_KEEP_TOP_LEVEL` by a drift test), and the
+remaining tools discovered on demand through the `xd://` catalogue. Capability packs (file
+tools, delegation, LSP, compaction and so on) are supplied by automatic environment discovery
+and are not redeclared as preset rows; a preset that needs a different tool surface declares
+its own `topLevelTools` rather than merging with the standard list. Creation-side tools (Cordis,
+manifest, plugin management, Track B) stay out of this surface by default. Per-tool card slots
+are `tool.call.toolview.<wire tool name>`, contributed by `registerToolView` and mounted by the
+client's keyed registry.
 
-**工具所有权**：每个内建工具在 `tools/tool-ownership.ts` 里可以有一个拥有者组件（`TOOL_OWNERS`），工具可用性跟随该组件的 fiber——卸载或 deny 那个组件，工具就离开工具表；没有拥有者的工具保持隐式可用，从未装载过的域也不会让工具消失。`registerToolOwner(name, owner)` 是运行时声明缝（返回 disposer 恢复上一个拥有者），包可以在 `apply` 里认领自己贡献的工具。
+**Tool ownership**: every built-in tool may have an owning component in `TOOL_OWNERS`
+(`tools/tool-ownership.ts`), and the tool's availability follows that component's fiber —
+unload or deny the component and the tool leaves the tool table; a tool with no owner stays
+implicitly available, and a domain that was never mounted never makes a tool disappear.
+`registerToolOwner(name, owner)` is the runtime declaration seam (it returns a disposer that
+restores the previous owner), so a package can claim the tools it contributes from `apply`.
 
-**工具实现提供**：`registerToolProvider(name, factory)` 让能力包提供内建工具的**实现**，核心工厂表退为默认与兜底——没装载任何包的会话（CLI、隔离 worker）行为不变。全部 32 个内建工具现在都有归属包：`file-tools`（read/write/search/index）、`memory-tools`、`tools-exec`（bash/eval）、`tools-delegation`（task/hub）、`tools-web`（web_search）、`tools-session`（ask/todo/notify/knowledge）、`tools-skill`、`tools-image`、`tools-github`、`tools-security`、`tools-checkpoint`（checkpoint/rewind）、`tools-secrets`（request/list）、`tools-debug`、`tools-connectors`，以及既有的 `browser`/`computer`/`lsp`。这就是 dsh「每个工具一个 plugin 行」在 MusePi 的落地形态：拥有者决定工具**能不能存在**，提供者决定**跑什么**。
+**Tool implementation provision**: `registerToolProvider(name, factory)` lets a capability
+package provide a built-in tool's **implementation**, with the core factory table demoted to
+default and fallback — a session with no packages mounted (CLI, isolated worker) behaves
+exactly as before. Every built-in tool has an owning package: `file-tools`
+(read/write/search/index), `memory-tools`, `tools-exec` (bash/eval), `tools-delegation` (task
+plus the whole coordination set process/send_message/list_agents/check_inbox/job_*),
+`tools-web` (web_search), `tools-session` (ask/todo/notify/knowledge), `tools-skill`,
+`tools-image`, `tools-github`, `tools-security`, `tools-checkpoint` (checkpoint/rewind),
+`tools-secrets` (request/list), `tools-debug`, `tools-connectors`, plus the existing
+`browser`/`computer`/`lsp`. This is dsh's "one plugin row per tool" landed in MusePi form: the
+owner decides whether a tool **may exist**, the provider decides **what runs**.
 
-**与 dsh `standard` 的对照**：dsh 有而 MusePi 已对齐的——`tool-bash`、`tool-fs`、`tool-fs-search`、`tool-todo`、`tool-ask-user`、`tool-web`、`tool-skill`、`tool-goal`、`tool-jobs`、`tool-schedule`、`tool-subagent`、`tool-cordis`、`tool-present`、`tool-workflow`、`tool-plugin-manager`/`tool-plugin-market`（MusePi 的 `plugin_manager` / `plugin_market`）。dsh 没有而 MusePi 有的——`notify_user`（进展更新）、`knowledge`（项目知识库）、`checkpoint`/`rewind`（会话检查点）、`security_scan`、`connector_catalog`、`request_secret`/`list_secrets`（密钥）、`inspect_image`、`computer`（桌面控制）、`browser`（受管浏览器）、`memory_*`（记忆后端与工具）。部分对齐——`tool-office`：`office_render` 通过 Office kit 返回页面图片（表格选区写成工作簿打印区域，仅 `.xlsx`）、`office_convert` 增加二进制目标、`office_recalculate` 已补齐；三个工具都由 Office 技能激活后准入，没有转换/重算引擎时按 `unavailable` 失败而不是替换转换器。文本目标（txt/md/csv）仍由进程内 OOXML 读取实现，是 MusePi 的超集。
+**Against dsh's `standard`**: what dsh has and MusePi has aligned — `tool-bash`, `tool-fs`,
+`tool-fs-search`, `tool-todo`, `tool-ask-user`, `tool-web`, `tool-skill`, `tool-goal`,
+`tool-jobs`, `tool-schedule`, `tool-subagent`, `tool-cordis`, `tool-present`, `tool-workflow`,
+`tool-plugin-manager` / `tool-plugin-market` (MusePi's `plugin_manager` / `plugin_market`).
+What MusePi has and dsh does not — `notify_user` (progress updates), `knowledge` (project
+knowledge base), `checkpoint` / `rewind` (session checkpoints), `security_scan`,
+`connector_catalog`, `request_secret` / `list_secrets` (secrets), `inspect_image`, `computer`
+(desktop control), `browser` (managed browser), `memory_*` (memory backend and tools).
+Partially aligned — `tool-office`: `office_render` returns page images through the Office kit
+(a sheet selection written as a workbook print area, `.xlsx` only), `office_convert` gains
+binary targets, `office_recalculate` is complete; all three are admitted only after the Office
+skill activates, and fail as `unavailable` rather than substituting a converter when no
+conversion or recalculation engine is present. Text targets (txt/md/csv) are still read by the
+in-process OOXML reader, which is MusePi's superset.
 
-**Track A 类型名是 `PluginAPI`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是插件面（`ctx.*` 命名空间、`effect`、`on`、`state`、`service`、`cwd`、`logger` 等）；配置是第二个参数，不是 `ctx.config`。`ExtensionAPI` 是 Track B 兼容面，在其上多出平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作方法以及 `pi.config` 读取面——只有确实要维持旧 `export default (pi)` 扩展工作的包才用它。
+**Track A's type name is `PluginAPI`, and it is the Cordis `Context`**: a first-party plugin
+declares `apply(ctx: PluginAPI, config)` and receives the real context — services through
+`ctx.*` namespaces, and Cordis's own `effect` / `on` / `logger`. Configuration is the second
+parameter, not `ctx.config`; there is no `ctx.state` (one fiber is one instance, so state lives in
+the plugin closure). The alias exists only because "Context" is taken by several local types.
+`ExtensionAPI` is the Track B compatibility surface: the adapter adds flat `pi.register*` aliases,
+session action methods such as `sendMessage` / `exec` / `getActiveTools`, and the `pi.config` read
+surface — only a package that must keep an old `export default (pi)` extension working is loaded
+through it.
 
-不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
+Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
+context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
+LLM request), with several local types of the same name besides; a plugin alias could not use
+it without shadowing them.
 
-**拥有者必须声明式**：`TOOL_OWNERS` 是唯一事实源，不能靠运行时 `registerToolOwner` 认领——组件禁用时 disposer 会撤掉运行时注册，工具就退回「无拥有者即允许」而仍然出现。`registerToolOwner` 只用于运行时**改写**已声明的拥有者（如把某个工具临时归到另一个组件），不作为首次声明手段。
+**Owners must be declarative**: `TOOL_OWNERS` is the single source of truth, not a runtime
+claim through `registerToolOwner` — when a component is disabled its disposer withdraws the
+runtime registration and the tool falls back to "no owner means allowed" and still appears.
+`registerToolOwner` is only for **rewriting** an already-declared owner at runtime (say,
+temporarily attributing a tool to another component), never for declaring one the first time.
 
-**注册即所有权**：两条轨道各有一个判定，不共用答案——`pluginOwnsTool(session, name)` 只在 **Track A 插件**（`ctx.tools.register`）注册该名时为真，`extensionOwnsTool(session, name)` 只在 **Track B 旧扩展**注册时为真。`Extension.track` 是这条区分的依据（两条轨道各自的构造器打标），runner 用 `getExtensionForTool(name)` 反查。工具类让位用 `toolIsRegistered`（任一轨道注册即让位），因为两条轨道同在 session 层，谁近谁远不成立。
+**Registration is ownership**: each track has its own test and they do not share an answer —
+`pluginOwnsTool(session, name)` is true only when a **Track A plugin** (`ctx.tools.register`)
+registered that name, and `extensionOwnsTool(session, name)` only when a **Track B legacy
+extension** did. `Extension.track` is the basis for that distinction (each track's constructor
+stamps it) and the runner resolves it back with `getExtensionForTool(name)`. A tool class
+yields through `toolIsRegistered` (a registration on either track yields), because both tracks
+sit in the session layer, where nearer-versus-farther does not apply.
 
-**分层注册表**：解析顺序是 session 层（两条轨道的注册）→ plugin 层（`registerToolProvider`，按插件代际 scope 注册，首个注册成为进程级默认）→ core（`BUILTIN_TOOLS` 工厂表）。近层遮蔽远层；同一个挂载入口再次挂载会加入现有注册（按挂载计数，最后一个挂载释放时名字才离开），不同入口声称同一个名字仍然报错——这与 dsh「同层重复是组合错误，per-agent 变体走该 agent 的 scope」一致（`pluginProvidesTool` 用于判断 plugin 层是否已提供），disposer 只释放自己那一份挂载。`toolLayerOf` 报告某个名字由哪一层回答。
+**Layered registry**: resolution order is the session layer (registrations from both tracks) →
+the plugin layer (`registerToolProvider`, registered per plugin generation scope, the first
+registration becoming the process-wide default) → core (`BUILTIN_TOOLS` factory table). Nearer
+layers shadow farther ones; mounting the same entry again joins the existing registration
+(counted per mount, and the name only leaves when the last mount releases), while different
+entries claiming one name still error — matching dsh's "a duplicate in one layer is a
+composition error; per-agent variants go through that agent's scope"
+(`pluginProvidesTool` answers whether the plugin layer already provides a name), and a disposer
+releases only its own mount. `toolLayerOf` reports which layer answers a given name.
 
-Track A 入口必须使用**具名导出**：`export const name`、`export const inject`、可选的 `export const provide` / `export const Config`、`export function apply(ctx, config)`。不要写 `export default apply` 或 `export default { ... }`：前者会被宿主解析成 legacy bare factory，`name` / `inject` / `provide` 全部失效；后者不是 dsh 的入口约定。MusePi 的 loader 仍兼容旧写法，但新插件一律用具名导出。
-Track A 的 `apply` 收到同一个对象，既是 `pi`（平铺兼容面），也是 `ctx`（dsh 风格服务面）。新插件应使用 `ctx.tools.register`、`ctx.commands.register`、`ctx.settings.register`、`ctx.prompts.register`、`ctx.slots.register`、`ctx.rpc.register`、`ctx.memory.registerBackendProvider`、`ctx.hmr.onChange`；`pi.registerTool` 等平铺方法只作为既有插件的兼容别名保留。
+Track A entries must use **named exports**: `export const name`, `export const inject`, optional
+`export const provide` / `export const Config`, and `export function apply(ctx, config)`. Do not
+write `export default apply` or `export default { ... }`: the first is parsed as a legacy bare
+factory and `name` / `inject` / `provide` all stop working; the second is not dsh's entry
+convention. MusePi's loader still accepts the old forms, but new plugins always use named
+exports.
+Track A's `apply` receives one object that is both `pi` (the flat compatibility surface) and
+`ctx` (the dsh-style service surface). New plugins should use `ctx.tools.register`,
+`ctx.commands.register`, `ctx.settings.register`, `ctx.prompts.register`, `ctx.slots.register`,
+`ctx.rpc.register`, `ctx.memory.registerBackendProvider`, `ctx.hmr.onChange`; flat methods such
+as `pi.registerTool` remain only as compatibility aliases for existing plugins.
 
-这套入口形状由测试守护：`packages/coding-agent/test/first-party-plugin-conformance.test.ts` 与 `apps/desktop/test/plugin-conformance.test.ts` 校验每个插件包都有 `name` / `inject` / `apply`、没有 default 导出、不使用平铺 `pi.register*`，且清单里的入口文件真实存在。
+This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
+and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has
+`name` / `inject` / `apply`, has no default export, does not use flat `pi.register*`, and that
+the entry file a manifest names really exists.
 
-内置命令名（如 `/memory`）默认是保留名：第三方插件注册同名命令会被跳过并告警。宿主内置目录（`bundled-plugins/`、`desktop-plugins/`，以及仓库内的 `packages/*/src/plugins/`）中的插件可以接管保留名——内建实现退化为插件缺席时的回退，命令补全与分发优先使用插件实现。
+Built-in command names (such as `/memory`) are reserved by default: a third-party plugin
+registering the same name is skipped with a warning. Plugins in the host's built-in
+directories (`bundled-plugins/`, `desktop-plugins/`, and `packages/*/src/plugins/` in this
+repository) may take a reserved name — the built-in implementation degrades to the fallback
+used when the plugin is absent, and completion and dispatch prefer the plugin's implementation.
 
-插件清单可以声明 `musepi.scope: "host"`：这类包由**进程级 cordis 宿主运行时**（`extensibility/plugins/runtime/host-runtime.ts`）在宿主启动时经 `mountPlugin` 装载一次——daemon 在开监听前、其它宿主在首个会话之前。每个插件一条 fiber，`provide` 声明的对象发布到宿主服务注册表，卸载时 fiber 与 memory backend provider 等进程级注册一起回收。宿主包自己的入口/包内依赖/manifest 变化会在进程内替换（注销服务 → 拆 fiber → 重新 import + apply，失败回滚旧模块）；**包目录是归属边界**：包外的宿主模块不在热监视范围内，变更需要重启宿主；这类请求经 `ctx.hmr.requestRestart`（dsh `loader.exit()` 的对位）交给宿主，由宿主决定是否重启。提供 `hmr` 的包本身也不自我替换，因为 watcher 的订阅者不属于该 fiber，替换会静默断开它们，同样走重启请求。它适合注册进程级事实——记忆后端 provider、服务——因为 `memory.status` 这类 RPC 在没有会话时也要解析后端。宿主包只出现在 `host-plugins` 能力里，**不出现在 `extension-modules` 能力**，因此会话发现拿不到它们、不会重复执行入口；扩展中心经 `host-plugins` 列出这两类生命周期。普通插件（默认 `session`）仍按会话装载；`discoverBundledPluginPaths({ scope })` 的三个作用域（`session` / `host` / `all`）分别服务会话装载、宿主运行时与清单查询。其它宿主（TUI / ACP / SDK / print）在 `createAgentSession` 里同一处调用 `ensureHostHalfPluginsLoaded`，所以所有宿主在同一时机看到同一批进程级注册；每个进程只装载一次。
+A plugin manifest may declare `musepi.scope: "host"`: such a package is mounted once at host
+startup by the **process-level cordis host runtime**
+(`extensibility/plugins/runtime/host-runtime.ts`) through `mountPlugin` — the daemon before it
+opens its listener, other hosts before their first session. Each plugin gets one fiber, objects
+declared in `provide` are published to the host service registry, and unloading reclaims the
+fiber together with process-level registrations such as memory backend providers. Changes to a
+host package's own entry, in-package dependencies or manifest are replaced in-process (unregister
+services → tear down the fiber → re-import and apply, rolling back to the old module on failure);
+**the package directory is the ownership boundary** — host modules outside the package are not
+hot-watched and changing them needs a host restart, requested through
+`ctx.hmr.requestRestart` (the counterpart of dsh's `loader.exit()`) and left to the host to
+decide. A package that provides `hmr` does not replace itself either, because the watcher's
+subscribers do not belong to that fiber and replacing it would silently disconnect them, so it
+also goes through a restart request. This suits registering process-level facts — memory backend
+providers and services — because RPC such as `memory.status` must resolve a backend even with no
+session. Host packages appear only in the `host-plugins` capability and **not** in
+`extension-modules`, so session discovery cannot see them and cannot run their entry twice; the
+extension center lists both lifecycles through `host-plugins`. Ordinary plugins (default
+`session`) still load per session; the three scopes of `discoverBundledPluginPaths({ scope })`
+(`session` / `host` / `all`) serve session loading, the host runtime and manifest queries
+respectively. Other hosts (TUI / ACP / SDK / print) call `ensureHostHalfPluginsLoaded` at the
+same point inside `createAgentSession`, so every host sees the same process-level registrations
+at the same moment; each process loads them once.
 
-RPC 与设置不走接管：`memory.*` 这类方法是核心契约，路由只调用活动后端的成员，替换实现走 `ctx.memory.registerBackendProvider`；设置键的所有者是读取它的包，核心记忆运行时读取 `memory.*`，因此这些键固定在核心 schema，`ctx.settings.register` 只追加扩展自己命名空间内的键，与核心键同名时在 `settings.schema` 合并阶段被忽略。这与 dsh 一致：Remote 方法由服务包拥有、插件通过 adapter 替换实现；每个包导出自己的 `Config`，不存在跨包替换同一键。
+RPC and settings are not taken over: methods such as `memory.*` are core contracts and the
+route only calls members of the active backend, replacing an implementation through
+`ctx.memory.registerBackendProvider`; a settings key belongs to the package that reads it, the
+core memory runtime reads `memory.*`, so those keys stay fixed in the core schema and
+`ctx.settings.register` only appends keys in the extension's own namespace, with a clash against
+a core key ignored during the `settings.schema` merge. This matches dsh: remote methods are owned
+by the service package and plugins swap implementations through an adapter; each package exports
+its own `Config`, and no key is replaced across packages.
 
 ---
 
-## 2. 命名规则（本次改造的重点）
+## 2. Naming rules (the focus of this refactor)
 
-混乱的根源是**文件名叫 extensions，干的是 plugins 的活**。规则：
+The confusion starts with **a file named "extensions" doing the work of "plugins"**. The rules:
 
-### 2.1 目录即轨道
+### 2.1 Directories are tracks
 
 ```
 src/extensibility/
-├── plugins/          ← Track A。cordis 插件系统的一切
-│   ├── api.ts                  PluginAPI 类型归属（Omit 掉 config）
+├── plugins/          ← Track A. everything in the cordis plugin system
+│   ├── api.ts                  where the PluginAPI type lives (config omitted)
 │   ├── runtime/                cordis-entry / mount / declared-config / session-loader / host-runtime
-│   ├── dsh-*.ts               dsh 装配面解析（bundle/patch/layers）
-│   ├── loader.ts              清单发现（读 lockfile、找入口路径）
-│   ├── manager.ts             安装/卸载
-│   ├── marketplace/           插件市场
-│   └── legacy-pi-compat.ts    模块装载机制（两条轨道共用）
-├── plugin-runtime/   ← 两条轨道共用的机制
-│   └── plugin-api.ts          PluginRuntime + createPluginAPI + fiber 工厂
-└── extensions/       ← Track B。与 omp 同源，勿改语义
-    ├── loader.ts              import + bind（Track B 自己的）
-    ├── runner.ts              ExtensionRunner（会话编排；Track A 重载走自己的 mount）
-    └── types.ts               ExtensionAPI / Extension 形状（PluginAPI 兼容再导出）
+│   ├── dsh-*.ts               dsh assembly-surface resolution (bundle/patch/layers)
+│   ├── loader.ts              manifest discovery (read the lockfile, find entry paths)
+│   ├── manager.ts             install/uninstall
+│   ├── marketplace/           plugin market
+│   └── legacy-pi-compat.ts    module loading mechanism (shared by both tracks)
+├── plugin-runtime/   ← mechanism shared by both tracks
+│   └── plugin-api.ts          PluginRuntime + createPluginAPI + the fiber factory
+└── extensions/       ← Track B. same source as omp, do not change semantics
+    ├── loader.ts              import + bind (Track B's own)
+    ├── runner.ts              ExtensionRunner (session orchestration; Track A reloads go through its own mount)
+    └── types.ts               ExtensionAPI / Extension shapes (PluginAPI re-exported for compatibility)
 ```
 
-### 2.2 文件名必须说实话
+### 2.2 Filenames must tell the truth
 
-| 实际归属 | 命名 |
+| Actual home | Naming |
 |---|---|
-| Track A（cordis 插件） | `*plugin*` / `cordis-*` |
-| Track B（legacy 扩展） | `*extension*` |
-| 两条轨道共用的**机制** | 按机制本身命名，不带轨道前缀 |
+| Track A (cordis plugin) | `*plugin*` / `cordis-*` |
+| Track B (legacy extension) | `*extension*` |
+| **Mechanism** shared by both tracks | named after the mechanism, with no track prefix |
 
-`daemon/` 下已按此改名：
+`daemon/` has already been renamed this way:
 
-| 旧名 | 新名 | 原因 |
+| Old name | New name | Why |
 |---|---|---|
-| `cordis-dynamic-extensions.ts` | `cordis-dynamic-plugins.ts` | 它是 cordis **插件**装载运行时 |
-| `extension-runtime-tools.ts` | `plugin-runtime-tools.ts` | 它给 **插件**管理面供工具 |
-| `extension-sandbox.ts` | `plugin-sandbox.ts` | node:vm 沙箱承载插件 host 半体（cordis-host-runner 落地） |
-| `test/daemon/extension-runtime-load-fiber.test.ts` | `test/daemon/plugin-runtime-load-fiber.test.ts` | 测的是插件 fiber 装载 |
+| `cordis-dynamic-extensions.ts` | `cordis-dynamic-plugins.ts` | it is the cordis **plugin** load runtime |
+| `extension-runtime-tools.ts` | `plugin-runtime-tools.ts` | it supplies tools to the **plugin** management surface |
+| `extension-sandbox.ts` | `plugin-sandbox.ts` | the node:vm sandbox hosts a plugin's host half (the cordis-host-runner landing) |
+| `test/daemon/extension-runtime-load-fiber.test.ts` | `test/daemon/plugin-runtime-load-fiber.test.ts` | it tests plugin fiber loading |
 
-`daemon/` 下**仍叫** `extension-*` 的，是逐个头文件核实后确认归 Track B 或两条轨道共用：
+What in `daemon/` **still** says `extension-*` was verified header by header as Track B or shared:
 
-| 文件 | 归属 | 依据 |
+| File | Home | Basis |
 |---|---|---|
-| `extension-service.ts` | 共用管理面 | 扩展中心统一数据源，两条轨道都列 |
-| `extension-artifact-compiler.ts` | 共用 | `ext.call` 两条轨道都走（RPC 派发器在此） |
-| `extension-lifecycle-tools.ts` | **Track B** | 操作会话的 `ExtensionRunner`（`extension_load`/`reload` 工具集） |
-| `extension-watch-roots.ts` | 共用 | 头部注释「扩展 / 插件热重载的监视根」，两条轨道都盯 |
+| `extension-service.ts` | shared management surface | the extension center's unified data source; both tracks are listed |
+| `extension-artifact-compiler.ts` | shared | `ext.call` goes through it on both tracks (the RPC dispatcher lives here) |
+| `extension-lifecycle-tools.ts` | **Track B** | it drives a session's `ExtensionRunner` (the `extension_load`/`reload` tool set) |
+| `extension-watch-roots.ts` | shared | its header says "watch roots for extension / plugin hot reload"; both tracks are watched |
 
-### 2.3 类名同步
+### 2.3 Class names follow
 
-`CordisDynamicExtensionRuntime` → `CordisDynamicPluginRuntime`；
-`DynamicExtensionRecord/Handle/Inspection` → `DynamicPlugin*`；
-`#getDynamicExtensions()` → `#getDynamicPlugins()`；
-组 fiber 名 `musepi-dynamic-extensions` → `musepi-dynamic-plugins`。
+`CordisDynamicExtensionRuntime` → `CordisDynamicPluginRuntime`;
+`DynamicExtensionRecord/Handle/Inspection` → `DynamicPlugin*`;
+`#getDynamicExtensions()` → `#getDynamicPlugins()`;
+the group fiber name `musepi-dynamic-extensions` → `musepi-dynamic-plugins`.
 
-**例外**：`DynamicExtensionLoadError` / `DynamicExtensionLoadErrorCode` 保留原名——
-它们定义在 `extensions/dynamic-extension-error.ts`，是两条轨道共用的结构化错误词汇，
-且 Track B 的 loader 直接 import 它。改它会让 Track B 产生无意义 diff。
+**Exception**: `DynamicExtensionLoadError` / `DynamicExtensionLoadErrorCode` keep their names —
+they are defined in `extensions/dynamic-extension-error.ts`, they are the structured error
+vocabulary shared by both tracks, and Track B's loader imports them directly. Renaming them
+would produce a meaningless diff on Track B.
 
 ---
 
-## 3. HMR（一条变更判定，三个重载动作）
+## 3. HMR (one change decision, three reload actions)
 
 ```
-文件变更 → chokidar watcher（500ms 防抖 + 120ms settle）
-  ├─ Track A  user 插件 host-level reconcile → ProfileModuleGraph.plan()
-  │             → accepted/declined 沿 importer 反向传播
-  │             → #reloadRecords()：预导入受影响组合行
-  │                 → 逆序 dispose 旧 fiber，再按行重新 apply
-  │                 → 任一 apply 失败则恢复整批旧实例
-  ├─ Track A  宿主插件 runtime → reloadHostPlugins(paths)
-  │             → 包目录内任意文件 / 入口 / manifest 命中 → 注销服务、
-  │               拆 fiber、注销 provider，再 fresh import + apply
-  │             → 失败用保留的旧模块重新挂载（进程级注册不丢）
-  │             → 包外宿主模块：不热替换，经 ctx.hmr.requestRestart
-  │               把重启请求交给宿主
-  │             → 提供 hmr 的包：不自我替换，同样请求宿主重启
-  └─ Track B  每个活跃会话 → agent-session
-                → runner.reloadExtension(path)      ← 同样 fresh: true
+file change → chokidar watcher (500ms debounce + 120ms settle)
+  ├─ Track A  user plugin, host-level reconcile → ProfileModuleGraph.plan()
+  │             → accepted/declined propagate back along the importer chain
+  │             → #reloadRecords(): pre-import the affected composition rows
+  │                 → dispose old fibers in reverse order, then re-apply per row
+  │                 → if any apply fails, restore the whole batch of old instances
+  ├─ Track A  host plugin runtime → reloadHostPlugins(paths)
+  │             → any file inside the package dir / entry / manifest hit → unregister
+  │               services, tear down fibers, unregister providers, then fresh import + apply
+  │             → on failure, remount the retained old modules (process-level registrations survive)
+  │             → host modules outside the package: no hot replacement; a restart is
+  │               requested through ctx.hmr.requestRestart and left to the host
+  │             → a package providing hmr: does not replace itself; it requests a host restart too
+  └─ Track B  every active session → agent-session
+                → runner.reloadExtension(path)      ← also fresh: true
 ```
 
-### 变更判定的唯一实现：`PluginGraphIdentities`
+### The single implementation of the change decision: `PluginGraphIdentities`
 
-两条轨道都用它决定「哪些源码发生变化」，规则集中在
-`extensibility/plugins/hmr/plugin-graph-identities.ts`：
+Both tracks use it to decide "which source changed"; the rules live in
+`extensibility/plugins/hmr/plugin-graph-identities.ts`:
 
-- **记录的是整张源码图**（入口 + 它 import 到的每个模块），不是入口一个文件。
-  改子模块必须能重载插件——`quota.ts` 改了而入口没改，仍是这个插件的改动。
-- **身份 = `inode:size:mtime`**。同尺寸改写靠 inode 抓（编辑器落盘常是写临时
-  文件再 rename）；`ctime` 刻意不计入——包管理器装包会建硬链接，ctime 变而内容
-  不变，计进去等于每次安装都让所有插件看起来改了。
-- **2000ms 时间戳容差**（FAT 只存 2 秒精度）；观测时钟取自标记文件而非
-  `Date.now()`（系统钟与文件钟可能差一个 tick）。
-- **依赖排除按插件根目录判定，不按路径文本**：安装态插件自己就住在
-  `node_modules/` 下，"路径含 node_modules 就排除"会把每个已安装插件的全部源文件
-  排除掉、记录变成空集——症状是「改了没反应」，而不是报错。
+- **It records the whole source graph** (the entry plus every module it imports), not the entry
+  file alone. Changing a submodule must reload the plugin — `quota.ts` changed with the entry
+  untouched is still a change to this plugin.
+- **Identity is `inode:size:mtime`**. A same-size rewrite is caught through the inode (an editor
+  often writes a temp file and renames it); `ctime` is deliberately excluded — a package manager
+  installs with hard links, so ctime changes while content does not, and counting it would make
+  every plugin look modified on every install.
+- **2000ms timestamp tolerance** (FAT stores only 2-second precision); the observation clock
+  comes from a marker file rather than `Date.now()` (system clock and file clock can differ by a
+  tick).
+- **Dependency exclusion is decided by the plugin's root directory, not by path text**: an
+  installed plugin lives under `node_modules/` itself, so "exclude anything containing
+  node_modules" would exclude every source file of every installed plugin and leave an empty
+  record set — the symptom is "changes do nothing", not an error.
 
-**图从哪来**：`legacy-pi-compat.ts` 的 `collectExtensionModules` 走图，
-`extensionGraphFiles(entry)` 与 `extensionProfileGraph(entry)` 把同一次 walk 的结果
-交给记录方，避免二次遍历与两处对「图是什么」的判断分叉。Track A 的 `mount.ts`
-必须**静态** import 该模块：动态 import 曾解析到第二个实例，loader 写一份、
-runtime 读另一份，记录永远是空。
+**Where the graph comes from**: `collectExtensionModules` in `legacy-pi-compat.ts` walks it, and
+`extensionGraphFiles(entry)` and `extensionProfileGraph(entry)` hand the result of the same walk
+to the recorder, avoiding a second traversal and two diverging answers to "what is the graph".
+Track A's `mount.ts` must import that module **statically**: a dynamic import once resolved to a
+second instance, so the loader wrote one and the runtime read another and the record was always
+empty.
 
-### watcher 用 chokidar，不用 `fs.watch({ recursive: true })`
+### The watcher uses chokidar, not `fs.watch({ recursive: true })`
 
-Windows 下 `fs.watch` 的 recursive 形式对**嵌套较深的文件**不投递事件：实测从
-另一个进程写 `plugins/node_modules/<pkg>/src/helper.ts` 得到 **0 个事件**，同样
-的写入经 chokidar 立即触发。插件包正是这个形状，用 recursive 会「监视了每个已
-安装插件，却永远收不到它们任何模块的改动」。
+On Windows the recursive form of `fs.watch` delivers no events for **deeply nested files**:
+writing `plugins/node_modules/<pkg>/src/helper.ts` from another process produced **zero events**
+in a measurement, while the same write through chokidar fired immediately. A plugin package has
+exactly that shape, so recursive watching would "watch every installed plugin and still never
+receive a change to any of their modules".
 
-**模块身份**：首次装载走**不带查询串**的 import，取进程内同一实例——
-`ext.call`（面板）与活跃会话因此看到同一份插件状态。reload 时才附加
-`?mtime=` 重新求值（Bun 无法只失效单个模块，见 `plugins/legacy-pi-compat.ts` 文档）。
+**Module identity**: the first load imports **without a query string** to get the same in-process
+instance, so `ext.call` (the panel) and active sessions see one plugin state. Only a reload
+appends `?mtime=` to re-evaluate (Bun cannot invalidate a single module; see the documentation in
+`plugins/legacy-pi-compat.ts`).
 
-**Track A 的组合级传播与事务**：`ProfileModuleGraph` 合并当前在役组合行的
-源码图。变更进入 accepted 集合并沿 importer 反向传播；未接受的模块进入 declined。
-共享依赖会影响所有引用它的组合行。生产链保留每行的 `rowId`、`config` 和附加
-`inject`，所以同一 entry 的多个组合行仍拥有独立配置和运行记录。宿主模块与裸包
-位于 externals；它们的变更只记录 pending 并要求重启宿主，不触发模块替换。
+**Track A's composition-level propagation and transaction**: `ProfileModuleGraph` merges the
+source graphs of the composition rows currently in service. A change enters the accepted set and
+propagates back along importers; unaccepted modules go to declined. A shared dependency affects
+every composition row using it. The production chain keeps each row's `rowId`, `config` and
+attached `inject`, so several composition rows of one entry still own independent configuration
+and run records. Host modules and bare packages are externals; their changes only record a
+pending state and require a host restart, without triggering module replacement.
 
-重载先导入全部替代入口和组件，再销毁旧 fiber。任何导入或 apply 失败都会使用
-保留的旧模块命名空间恢复整批实例；只有全部成功后才刷新图源快照。
+A reload imports every replacement entry and component first, then destroys the old fibers. Any
+import or apply failure restores the whole instance batch from the retained old module
+namespaces; only after everything succeeds does it refresh the graph snapshot.
 
 ---
 
-## 4. 当前进度（2026-10-19）
+## 4. Native cordis migration status
 
-### 已完成
+This section records **how far the dsh alignment has actually got**, because that is not the same
+thing as the design targets described above.
+
+**Track A is cordis-native.** Every first-party package exports a named entry (`name` /
+`inject` / `apply(ctx)`, or `class extends Service`); the plugin mount hands it the real `Context`
+and refuses `export default (pi)` with a structured `entry-shape`. A conformance test walks every
+package and forbids the flat aliases and `ctx.state`.
+
+**The façade exists only in the compatibility base.** `extension-module` entries (Pi / omp /
+Claude Code / Codex) are loaded by `extensions/loader.ts`, which runs them in a fiber with a `pi`
+adapter. The plugin pipeline never constructs that adapter, and its namespaces resolve to the same
+services, so a seam has one implementation.
+
+**Not native inside the compatibility base yet:** (1) `provide` arrays returning a map are
+published through `host-runtime`'s host-service registry instead of `class extends Service`;
+(2) the adapter's flat aliases still carry their own method bodies; (3) a fresh load of a foreign
+entry imports the module twice. Track A has no pending shape work.
+
+**Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
+change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps
+moving, and code wins where they disagree.
+
+## 5. Current progress (2026-10-19)
+
+### Done
 
 - [x] `cordis-dynamic-extensions.ts` → `cordis-dynamic-plugins.ts`
 - [x] `extension-runtime-tools.ts` → `plugin-runtime-tools.ts`
 - [x] `extension-sandbox.ts` → `plugin-sandbox.ts`
-- [x] Track A 自建装载管线 `plugins/mount.ts`（不再走 Track B 的 `importAndBindExtension`）
-- [x] 入口三件套 `plugins/cordis-entry.ts`（`name` / `inject` / `provide` / `Config` / `apply`）
-- [x] `inject` 依赖门：声明了宿主不提供的服务 → 拒绝挂载，不半残；消息点名提供者
-- [x] `Config` 装载前钳制，`apply(ctx, config)` 第二参传入
-- [x] `fresh` 双语义：首次共享实例，reload 重新求值
-- [x] `session_start` 事件派发（此前类型存在但从未派发，失败完全静默）
-- [x] 组件子 fiber 也走 Track A 管线
-- [x] **`effect` / `state` 原语**：`pi.effect(cleanup)` 回收任意副作用；
-      `pi.state` 是 fiber 作用域存储，随卸载清空（16 条测试）
-- [x] **插件间依赖全解析**：`provide` 发布服务对象、`inject` 检查、
-      `pi.service(name)` 取用、提供者卸载即摘除（17 条测试）
-- [x] **`musepi-auth-hub` 迁移到 cordis 三件套**，并发布 `auth-hub.pool` /
-      `auth-hub.checkin` 两个只读服务对象（5 条发布契约测试）
-- [x] 修 `ProviderConfig` 缺 `label` / `resolveApiKey`：这两个字段此前只在宿主内部
-      类型上，插件侧拿不到，导致渠道标签在 provider 层丢失
-- [x] **宿主级内置插件迁到进程级 cordis 运行时**（`runtime/host-runtime.ts`）：
-      `musepi-hmr` / `musepi-memory-sharpshooter` 每进程只 `apply` 一次；
-      宿主包从 `extension-modules` 能力移到 `host-plugins`，会话发现不再拿到它们，
-      202a5cdb6 的 `hostScope` 跳过标记随之下线；HMR 批次按源码图原地替换宿主包
-      （失败回滚旧模块），`hmr` 提供者与宿主静态模块只记「需要重启」
+- [x] Track A's own load pipeline `plugins/mount.ts` (no longer Track B's `importAndBindExtension`)
+- [x] Entry triple `plugins/cordis-entry.ts` (`name` / `inject` / `provide` / `Config` / `apply`)
+- [x] The `inject` dependency gate: declaring a service the host does not provide refuses the
+      mount instead of leaving it half-working; the message names the provider
+- [x] `Config` clamped before load, passed to `apply(ctx, config)` as the second argument
+- [x] Dual semantics for `fresh`: a shared instance the first time, re-evaluated on reload
+- [x] `session_start` dispatch (the type existed but was never dispatched, so failures were
+      completely silent)
+- [x] Component sub-fibers also go through the Track A pipeline
+- [x] **`effect` / `state` primitives**: `pi.effect(cleanup)` reclaims any side effect;
+      `pi.state` is fiber-scoped storage cleared on unload (16 tests)
+- [x] **Full inter-plugin dependency resolution**: `provide` publishes a service object, `inject`
+      checks it, `pi.service(name)` consumes it, and unloading the provider removes it
+      (17 tests)
+- [x] **`musepi-auth-hub` migrated to the cordis triple** and publishing the two read-only
+      service objects `auth-hub.pool` / `auth-hub.checkin` (5 publication contract tests)
+- [x] Fixed `ProviderConfig` missing `label` / `resolveApiKey`: both fields existed only on the
+      host's internal type, so plugins could not see them and the channel label was lost at the
+      provider layer
+- [x] **Host-level bundled plugins moved to the process-level cordis runtime**
+      (`runtime/host-runtime.ts`): `musepi-hmr` / `musepi-memory-sharpshooter` apply once per
+      process; host packages moved from the `extension-modules` capability to `host-plugins`,
+      session discovery no longer receives them, and 202a5cdb6's `hostScope` skip marker retired
+      with them; HMR batches replace host packages in place along the source graph (rolling back
+      to the old modules on failure), while the `hmr` provider and host static modules only
+      record "restart required"
 
-### 未完成（已知债，不阻塞）
+### Not done (known debt, not blocking)
 
-- [x] `plugins/` 内 `dsh-*` 系列与 cordis 机制系列的边界文档 →
-      `extensibility/plugins/README.md`（分组规则 + `dsh/` 命名说明，中英双语）
-- [x] Track B 为何没有 `effect` / `state` → `extensions-dev.md` §18：
-      两者都需要 fiber 才能成立，legacy 侧没有可挂的生命周期对象，
-      发一个不会触发回收的 `effect` 就是静默泄漏
-- [x] `daemon/` 下剩余 `extension-*` 的逐一定性，已写进各文件头部：
-      `extension-lifecycle-tools.ts` 是 Track B（会话级 extension_* 工具集）；
-      `extension-service.ts` / `-artifact-compiler.ts` / `-watch-roots.ts`
-      是两轨共用（管理面与 RPC 入口 / 槽位编译与 load-once 缓存 / 监视根）。
-      文件名里的 `extension-` 是历史命名，不代表只服务 legacy 一侧
-- [ ] `provide` 的真实消费者：机制已通且有测试覆盖，但除 auth-hub 自己外还没有
-      第二个插件实际 `inject` 它——属于「未被真实使用验证」而非「未实现」
+- [x] The boundary document for the `dsh-*` family and the cordis-mechanism family in `plugins/` →
+      `extensibility/plugins/README.md` (grouping rules + the `dsh/` naming note, in both languages)
+- [x] Why Track B has no `effect` / `state` → `extensions-dev.md` §18: both need a fiber to exist,
+      the legacy side has no lifecycle object to hang them on, and emitting an `effect` that never
+      reclaims is a silent leak
+- [x] Case-by-case classification of the remaining `extension-*` under `daemon/`, written into each
+      file header: `extension-lifecycle-tools.ts` is Track B (the session-level `extension_*` tool
+      set); `extension-service.ts` / `-artifact-compiler.ts` / `-watch-roots.ts` are shared by both
+      tracks (management surface and RPC entry / slot compilation and the load-once cache / watch
+      roots). The `extension-` in those filenames is historical naming, not a claim that they serve
+      only the legacy side
+- [ ] A real second consumer of `provide`: the mechanism works and is covered by tests, but no
+      plugin other than auth-hub actually `inject`s it — "not yet proven by real use", not
+      "not implemented"
 
 ---
 
-## 5. 新增文件前的检查单
+## 6. Checklist before adding a file
 
-1. 这个文件服务哪条轨道？→ 目录放对
-2. 文件名是否会让下一个人找错轨道？→ 名字说实话
-3. 如果是共用机制 → 放 `plugins/legacy-pi-compat.ts` 这类共享位置，注释说明两轨共用
+1. Which track does this file serve? → put it in the right directory
+2. Will the filename make the next person look at the wrong track? → make the name tell the truth
+3. If it is a shared mechanism → put it in a shared home such as `plugins/legacy-pi-compat.ts`,
+   with a comment saying both tracks use it
 
 ---
 
-## 6. 本次改造的验证基线
+## 7. Verification baseline for this refactor
 
 ```
-cordis-dynamic-plugins.test.ts      16 pass   装载/账本/reconcile/检视
-cordis-primitives.test.ts           16 pass   effect 回收 + state 作用域
-cordis-service-deps.test.ts         11 pass   provide/inject 解析
-cordis-service-delivery.test.ts      6 pass   服务交付（provider 卸载即摘除）
-extension-module-identity.test.ts    4 pass   模块身份双语义
-session-start-dispatch.test.ts       4 pass   session_start 派发契约
+cordis-dynamic-plugins.test.ts      16 pass   load / ledger / reconcile / inspection
+cordis-primitives.test.ts           16 pass   effect reclaim + state scope
+cordis-service-deps.test.ts         11 pass   provide/inject resolution
+cordis-service-delivery.test.ts      6 pass   service delivery (unloading a provider removes it)
+extension-module-identity.test.ts    4 pass   dual module-identity semantics
+session-start-dispatch.test.ts       4 pass   session_start dispatch contract
 agent-session-extension-hmr.test.ts  3 pass   Track B HMR
-plugin-runtime-load-fiber.test.ts    3 pass   宿主级 fiber 装载接线
+plugin-runtime-load-fiber.test.ts    3 pass   host-level fiber load wiring
 ────────────────────────────────────────────
-合计                                 63 pass / 0 fail
+total                               63 pass / 0 fail
 ```
 
-插件侧（musepi-auth-hub）：**194 pass / 0 fail**，含 5 条服务发布契约——
-`provide` 声明的每个名字都必须是 `apply` 返回值里的键（对不上是静默失败：
-依赖检查通过、`pi.service(name)` 却拿到 `undefined`）。
+Plugin side (`musepi-auth-hub`): **194 pass / 0 fail**, including 5 service publication
+contracts — every name declared in `provide` must be a key of `apply`'s return value (a mismatch
+fails silently: the dependency check passes and `pi.service(name)` returns `undefined`).
 
-实机（daemon 8407）：两个 extension-module 同路径装载、17 渠道全部带标签、
-`importDsh` 17→16 账号、backup 16、check-in 9 结果、宿主凭据桥可达。
+On a real machine (daemon 8407): two extension modules loaded from the same path, all 17 channels
+labelled, `importDsh` 17→16 accounts, backup 16, check-in 9 results, and the host credential
+bridge reachable.
