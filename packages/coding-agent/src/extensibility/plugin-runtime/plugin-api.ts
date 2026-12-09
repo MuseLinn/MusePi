@@ -18,7 +18,6 @@ import { logger } from "@musepi/pi-utils";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { coerceConfigValues } from "@musepi/pi-wire";
 import { isServiceTierFamily, isServiceTierForFamily } from "../../config/service-tier";
-import { settingsRegistry } from "../../config/settings-registry";
 import { rememberRegisteredWidget } from "../../daemon/registered-widgets";
 import { getExtensionNameFromPath } from "../../discovery/helpers";
 import type { ExecOptions } from "../../exec/exec";
@@ -97,6 +96,7 @@ import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
@@ -340,6 +340,7 @@ const PLUGIN_SERVICES = [
 	MemoryService,
 	SubagentsService,
 	WorkingDirectoryService,
+	SettingsService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -569,7 +570,8 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			register: this.registerCommand.bind(this),
 			registerShortcut: this.registerShortcut.bind(this),
 		};
-		this.settings = { register: this.registerSetting.bind(this) };
+		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
+		this.settings = services?.settings ?? { register: this.registerSetting.bind(this) };
 		this.prompts = {
 			register: this.registerPrompt.bind(this),
 			get host() {
@@ -982,49 +984,9 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerSetting(setting: ExtensionSetting): void {
-		this.extension.settings.set(setting.key, setting);
-		try {
-			const source = `extension:${this.extension.path}`;
-			const existing = settingsRegistry.get(setting.key);
-			let dispose: () => void;
-			if (existing) {
-				// A core descriptor owns the value/default; the plugin may own the
-				// presentation (the migration path for built-in backend settings).
-				// Two plugins cannot both claim one row.
-				if (settingsRegistry.source(setting.key) !== "core") {
-					throw new Error(`Setting "${setting.key}" is already owned by another plugin.`);
-				}
-				if (existing.type !== setting.type) {
-					throw new Error(
-						`Setting "${setting.key}" is declared as ${existing.type}; the plugin cannot present it as ${setting.type}.`,
-					);
-				}
-				dispose = settingsRegistry.registerUi(setting.key, setting.ui, source, this.#settingOwner);
-			} else {
-				dispose = settingsRegistry.register(
-					{
-						key: setting.key,
-						type: setting.type,
-						default: setting.default,
-						ui: setting.ui,
-						...(setting.credential ? { credential: setting.credential } : {}),
-						...(setting.validate ? { validate: setting.validate } : {}),
-					},
-					source,
-					this.#settingOwner,
-				);
-			}
-			if (!this.extension.settingDisposers) this.extension.settingDisposers = [];
-			this.extension.settingDisposers.push(dispose);
-		} catch (error) {
-			// Another owner already claimed the key: keep the extension's own map
-			// (its config surface may still read it) but do not shadow the winner.
-			logger.warn("Extension setting was not registered", {
-				extensionPath: this.extension.path,
-				key: setting.key,
-				error: error instanceof Error ? error.message : String(error),
-			});
-		}
+		// The service owns registration; this fallback exists for loaders that run a factory
+		// outside a fiber (no services). One function, so the two cannot drift.
+		registerExtensionSetting(this.extension, setting, this.#settingOwner);
 	}
 
 	registerMemoryBackendProvider(provider: Parameters<typeof registerMemoryProvider>[0]): () => void {

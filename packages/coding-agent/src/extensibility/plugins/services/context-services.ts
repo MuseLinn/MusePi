@@ -10,9 +10,9 @@
  * change.
  */
 
-import type { SettingsService } from "../../../daemon/services/settings-service";
 import type { PluginCommandsService } from "./commands-service";
 import type { MemoryService } from "./memory-service";
+import type { SettingsService } from "./settings-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
 import type { PluginToolsService } from "./tools-service";

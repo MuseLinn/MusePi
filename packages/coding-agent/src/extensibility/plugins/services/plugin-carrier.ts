@@ -63,8 +63,9 @@ export function pluginHostOwner(extensionPath: string): string {
  * declaring them for every plugin fiber is what keeps the façade's convenience (a plugin never
  * had to ask for them) while still going through the framework's own dependency check.
  *
- * `settings` is deliberately absent: it is the daemon's service, not one this host publishes,
- * and injecting a name nothing provides makes the fiber wait forever instead of running.
+ * `settings` is this host's own registration seam (`SettingsService`), not the daemon's
+ * `SettingsService` — they share a name and nothing else. Injecting a name nothing provides
+ * makes a fiber wait forever, which is why every entry here must be in `PLUGIN_SERVICES` too.
  */
 export const PLUGIN_SERVICE_NAMES = [
 	"tools",
@@ -73,4 +74,5 @@ export const PLUGIN_SERVICE_NAMES = [
 	"memory",
 	"subagents",
 	"workingDirectory",
+	"settings",
 ] as const;
