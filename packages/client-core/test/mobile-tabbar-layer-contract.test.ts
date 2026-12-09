@@ -1,0 +1,155 @@
+import { describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+/**
+ * The floating tab bar's layer and its lifetime.
+ *
+ * Two bugs, one root cause: the bar was treated as if it were above the phone's
+ * own modals.
+ *
+ *  1. LAYER. The transient popover scrim sat at z-index 30 while the bar was at
+ *     60, so an open menu's scrim could not cover the bar: the pill stayed
+ *     bright and tappable while everything else was modal. Measured on device —
+ *     `popZ 31, overlayZ 30, barZ 60` — and a tap on the bar navigated the page
+ *     out from under the open menu.
+ *
+ *  2. LIFETIME. Nothing took a popover down when the destination changed, and
+ *     the destination also changes WITHOUT a tap (connecting auto-switches to
+ *     chat). So the "more" menu stayed open over the Settings page with its
+ *     scrim still swallowing taps.
+ */
+
+const SRC = path.resolve(import.meta.dir, "../src");
+const read = (rel: string): string => fs.readFileSync(path.join(SRC, rel), "utf8");
+const stripComments = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, "");
+
+const CSS = stripComments(read("components/shell/shell.css"));
+const APP = stripComments(read("app.tsx"));
+const HEADER = stripComments(read("components/shell/HeaderBar.tsx"));
+const TABBAR = stripComments(read("components/shell/MobileTabBar.tsx"));
+const CAPACITOR = stripComments(read("lib/capacitor.ts"));
+
+/** Every rule in the sheet as `{ selector, body }`, media-nested rules included.
+ *
+ *  A naive regex or an `indexOf` scan mis-attributes a rule when the selector
+ *  is a SUFFIX of another: `.sh-tabbar` inside `.sh-ime-open .sh-tabbar`
+ *  (which sets `display: none`) was read as the bar's own rule and hid its
+ *  `z-index: 60` from the assertion. Selectors are therefore taken as the text
+ *  between the previous rule boundary and the `{`. */
+function rules(css: string): Array<{ selector: string; body: string }> {
+	const out: Array<{ selector: string; body: string }> = [];
+	for (let i = 0; i < css.length; i++) {
+		if (css[i] !== "{") continue;
+		// The selector is the text between the nearest preceding brace and this
+		// one — correct for media-nested rules without tracking a cursor.
+		let boundary = i - 1;
+		while (boundary >= 0 && css[boundary] !== "{" && css[boundary] !== "}") boundary--;
+		const selector = css.slice(boundary + 1, i).trim();
+		// Brace-match the body.
+		let depth = 0;
+		let end = i;
+		for (; end < css.length; end++) {
+			if (css[end] === "{") depth++;
+			else if (css[end] === "}") {
+				depth--;
+				if (depth === 0) break;
+			}
+		}
+		if (!selector.startsWith("@")) out.push({ selector, body: css.slice(i + 1, end) });
+	}
+	return out;
+}
+
+const RULES = rules(CSS);
+
+function lastRule(selector: string): string {
+	const found = RULES.filter(rule => rule.selector === selector);
+	return found.length === 0 ? "" : (found[found.length - 1]!.body ?? "");
+}
+
+const zIndexOf = (selector: string): number => {
+	// The EFFECTIVE z-index: the last one declared among every rule with this
+	// exact selector. A later rule that only touches padding must not hide the
+	// layer a previous one set (`.ss-backdrop` is declared twice).
+	const values = RULES.filter(rule => rule.selector === selector)
+		.map(rule => /z-index:\s*(-?\d+)/.exec(rule.body)?.[1])
+		.filter((value): value is string => value !== undefined);
+	return values.length === 0 ? Number.NaN : Number(values[values.length - 1]);
+};
+
+describe("the tab bar sits under every modal scrim", () => {
+	test("the bar's own layer is the chrome layer", () => {
+		// Registered once, so this test also fails loudly if a second rule for
+		// the bar quietly reintroduces a different layer.
+		expect(zIndexOf(".sh-tabbar")).toBe(60);
+	});
+
+	test("the transient scrim covers the bar", () => {
+		// The bug: 30 under 60. A scrim that cannot cover the base chrome is not
+		// a scrim — the control it fails to cover stays live and navigates.
+		expect(zIndexOf(".sh-switcher-overlay")).toBeGreaterThan(zIndexOf(".sh-tabbar"));
+	});
+
+	test("the transient popover is above its own scrim", () => {
+		expect(zIndexOf(".sh-switcher-pop")).toBeGreaterThan(zIndexOf(".sh-switcher-overlay"));
+	});
+
+	test("the mobile panel menu stays above both, and above the bar", () => {
+		// Its z-index lives in the ≤599px block, under the longer selector. This
+		// is the SAME bug fixed once before for this one menu — its comment reads
+		// "the bottom-sheet panel menu sat UNDER the floating tab bar (z 60), so
+		// its last row … was half covered and untappable" — which is exactly the
+		// shape of the general defect fixed above; that fix never reached the
+		// other popovers.
+		const panelMenu = zIndexOf(".sh-has-tabbar .sh-switcher-pop.sh-panel-menu-pop");
+		expect(panelMenu).toBeGreaterThan(zIndexOf(".sh-tabbar"));
+		expect(panelMenu).toBeGreaterThan(zIndexOf(".sh-switcher-pop"));
+	});
+
+	test("real modals still outrank the transient layer", () => {
+		// The ladder: chrome 60 → transient 62/63 → panel menu 70 → sheets 2000.
+		expect(zIndexOf(".ss-backdrop")).toBeGreaterThan(zIndexOf(".sh-switcher-pop"));
+	});
+});
+
+describe("a destination change takes transient popovers down", () => {
+	test("the shell announces the change, keyed on the tab", () => {
+		// Keyed on `mobileTab`, not on a click: the tab also changes without one
+		// (the auto-switch on connect/disconnect), and a menu left open across
+		// that has no row to own.
+		expect(CAPACITOR).toContain('DISMISS_TRANSIENT_EVENT = "musepi:dismiss-transient"');
+		expect(APP).toMatch(/dispatchEvent\(new CustomEvent\(DISMISS_TRANSIENT_EVENT\)\)/);
+		// Keyed on the tab specifically.
+		const effect = /window\.dispatchEvent\(new CustomEvent\(DISMISS_TRANSIENT_EVENT\)\);\s*\}, \[([^\]]*)\]\)/.exec(
+			APP,
+		);
+		expect(effect?.[1]).toBe("mobileTab");
+	});
+
+	test("the header closes every popover it owns", () => {
+		// All three, or one kind of menu survives the change.
+		for (const setter of ["setMoreOpen(false)", "setPanelMenuOpen(false)", "setAppearanceOpen(false)"]) {
+			expect(HEADER).toContain(setter);
+		}
+		expect(HEADER).toContain("addEventListener(DISMISS_TRANSIENT_EVENT, dismiss)");
+		expect(HEADER).toContain("removeEventListener(DISMISS_TRANSIENT_EVENT, dismiss)");
+	});
+});
+
+describe("the travelling accent tile has exactly one owner", () => {
+	test("one effect writes the indicator geometry", () => {
+		// Two effects used to write the same inline width/transform on `[active]`
+		// — the second after paint, re-stating what the flight had animated. A
+		// second owner of one style is how the two drift apart.
+		const writes = [...TABBAR.matchAll(/indicator\.style\.transform\s*=/g)].length;
+		expect(writes).toBe(1);
+	});
+
+	test("the write happens before paint", () => {
+		// A `useEffect` here would place the tile one frame late: the bar would
+		// paint once with the tile at the previous slot (or at width 0 on mount).
+		expect(TABBAR).toContain("useLayoutEffect(");
+		expect(TABBAR).not.toContain("useEffect(");
+	});
+});

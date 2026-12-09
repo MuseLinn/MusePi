@@ -24,7 +24,7 @@ import { createPortal } from "react-dom";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
 import type { SessionActionDetail } from "../../lib/capacitor";
-import { isHarmonyShell, SESSION_ACTION_EVENT } from "../../lib/capacitor";
+import { DISMISS_TRANSIENT_EVENT, isHarmonyShell, SESSION_ACTION_EVENT } from "../../lib/capacitor";
 import type { SessionClient } from "../../lib/client";
 import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
@@ -331,6 +331,23 @@ export function HeaderBar({
 	}, [nativeSessions, onSelectSession, onNewSession, onSelectPanel]);
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [panelMenuOpen, setPanelMenuOpen] = useState(false);
+	/** Close the transient popovers this header owns.
+	 *
+	 *  They are anchored to the screen they were opened on, so a destination
+	 *  change has to take them down: measured on device, the "more" menu stayed
+	 *  open over the Settings page with its scrim still swallowing taps. The
+	 *  tab can also change without a tap (see app.tsx's auto-switch on
+	 *  connect/disconnect), which is why this listens to the event instead of
+	 *  being called from the tab handler. */
+	useEffect(() => {
+		const dismiss = (): void => {
+			setMoreOpen(false);
+			setPanelMenuOpen(false);
+			setAppearanceOpen(false);
+		};
+		window.addEventListener(DISMISS_TRANSIENT_EVENT, dismiss);
+		return () => window.removeEventListener(DISMISS_TRANSIENT_EVENT, dismiss);
+	}, []);
 	// Android back key closes the collapsed panels menu before the layers
 	// beneath (rail/panel/workspace) — priority 84, under the server
 	// switcher 85, above the agents rail 80.

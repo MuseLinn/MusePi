@@ -117,6 +117,25 @@ declare global {
 			getCameraDiagnostics?: () => string;
 			/** Bar material thickness: 0 regular / 1 thin / 2 ultra-thin. */
 			setTabBarMaterial?: (style: number) => void;
+			/**
+			 * Mirror of everything the NATIVE composer bar renders.
+			 *
+			 * The composer is moving out of the WebView: it has to share a row
+			 * with the native tab bar, and cross-boundary layout only stays
+			 * honest if one side owns each fact. The page still owns the session
+			 * (drafts, streaming, queue, model, attachments) because that state
+			 * is the collab client; the native bar is a view. This pushes the
+			 * view's inputs, and `window.__musepiComposer` carries its intents
+			 * back. JSON because the payload grows faster than a positional
+			 * signature survives.
+			 *
+			 * `{draft, placeholder, canSend, streaming, queueCount, modelLabel,
+			 *   thinkingLabel, attachments:[{id,name,state}], voice:{state,level}}`
+			 */
+			setComposerState?: (json: string) => void;
+			/** Turn the native composer bar on/off (the page keeps the WebView
+			 *  one hidden while it is on, so the two never both render). */
+			setComposerNative?: (on: boolean) => void;
 			/** Native半模态 sheet for the pair-code form. */
 			openPairSheet?: () => void;
 			/** Native半模态 sheet for the remote-link form. */
@@ -272,6 +291,18 @@ export const DEEP_LINK_EVENT = "musepi:deep-link";
  * to check the shape before it could act.
  */
 export const SHORTCUT_EVENT = "musepi:shortcut";
+
+/**
+ * The destination changed: close any transient popover.
+ *
+ * A menu or popover belongs to the screen it was opened on. Leaving one open
+ * across a destination change shows a menu that owns no row on the new screen —
+ * measured on device: tapping a tab under the header's "more" menu navigated to
+ * Settings and left the menu floating over it, with its scrim still eating
+ * taps. The same happens without a tap when the tab auto-switches on
+ * connect/disconnect, so the dismissal cannot live in the tab handler alone.
+ */
+export const DISMISS_TRANSIENT_EVENT = "musepi:dismiss-transient";
 
 /**
  * Route one ArkTS launch URI to the listener that understands it.

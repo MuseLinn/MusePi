@@ -1,5 +1,5 @@
 import { Link2, MessageSquare, Settings } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { t } from "../../i18n/index.js";
 import { isHarmonyShell } from "../../lib/capacitor";
 import { flyElement, tabMorphId, takeMorphRect } from "../../lib/scene-morph";
@@ -29,13 +29,14 @@ export function MobileTabBar({
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
 
-	// The accent tile travels between slots instead of blinking off and on.
+	// Positioning the tile is this effect's job alone.
 	//
-	// It is one element for the whole bar, positioned over the active item, so a
-	// switch has somewhere continuous to move FROM. The source rect was cached
-	// by `selectTab` (which knows the switch is about to happen) — without that
-	// the tile would already be at the destination when this effect ran and the
-	// flight would be zero-length.
+	// It runs on mount AND on every `active` change, so a second `useEffect`
+	// that wrote the same `width`/`transform` afterwards was pure duplication —
+	// two owners of one inline style, the second running after paint and
+	// re-stating what the flight had already animated. `flyElement` is a Web
+	// Animations call, so the duplicate did not visibly break the flight, which
+	// is exactly why it survived: it only added a way for the two to disagree.
 	useLayoutEffect(() => {
 		const nav = navRef.current;
 		const indicator = indicatorRef.current;
@@ -51,20 +52,6 @@ export function MobileTabBar({
 		indicator.style.height = `${s.height}px`;
 		indicator.style.transform = `translate(${s.left - n.left}px, ${s.top - n.top}px)`;
 		flyElement(indicator, takeMorphRect(tabMorphId(active)));
-	}, [active]);
-
-	// Position once on mount too (no cached rect: it just appears in place).
-	useEffect(() => {
-		const nav = navRef.current;
-		const indicator = indicatorRef.current;
-		if (!nav || !indicator) return;
-		const slot = nav.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`);
-		if (!slot) return;
-		const n = nav.getBoundingClientRect();
-		const s = slot.getBoundingClientRect();
-		indicator.style.width = `${s.width}px`;
-		indicator.style.height = `${s.height}px`;
-		indicator.style.transform = `translate(${s.left - n.left}px, ${s.top - n.top}px)`;
 	}, [active]);
 
 	// HarmonyOS draws the bar natively (ArkUI Tabs + the system immersive

@@ -2947,17 +2947,31 @@
 	position: relative;
 }
 
+/* Transient popovers (the header's "more" menu, the panel menu, appearance)
+ * and their catch-all scrim.
+ *
+ * 62/63, not 30/31: the phone's floating tab bar is z-index 60, so a scrim at
+ * 30 left the bar sitting ON TOP of the menu's own overlay — it stayed bright
+ * and tappable while everything else was modal, and a tap on it navigated the
+ * page out from under the open menu. Measured on device: `popZ 31, overlayZ 30,
+ * barZ 60`; after tapping a tab the menu was still open over a different
+ * screen. The scrim has to cover every piece of base chrome, the bar included.
+ *
+ * Still below the modals (100+) and the mobile panel menu (70), so the ladder
+ * is: chrome 60 → transient 62/63 → panel menu 70 → modals/toasts 100+.
+ * The overlay paints no background on purpose: it is an invisible click-catcher,
+ * and dimming the bar would read as a state change it does not have. */
 .sh-switcher-overlay {
 	position: fixed;
 	inset: 0;
-	z-index: 30;
+	z-index: 62;
 }
 
 .sh-switcher-pop {
 	position: absolute;
 	top: calc(100% + 8px);
 	right: 0;
-	z-index: 31;
+	z-index: 63;
 	width: min(320px, calc(100vw - 24px));
 	display: flex;
 	flex-direction: column;

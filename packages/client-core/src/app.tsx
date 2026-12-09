@@ -33,6 +33,7 @@ import {
 	clearBadge,
 	consumePendingDeepLink,
 	DEEP_LINK_EVENT,
+	DISMISS_TRANSIENT_EVENT,
 	incrementBadge,
 	isHarmonyShell,
 	isMobileShell,
@@ -269,6 +270,17 @@ export function App(): ReactNode {
 		if (client) setMobileTab(prev => (prev === "connect" ? "chat" : prev));
 		else setMobileTab(prev => (prev === "chat" ? "connect" : prev));
 	}, [client]);
+
+	// A destination change invalidates every transient popover.
+	//
+	// This is keyed on the TAB, not on a tap, because the tab also changes
+	// without one: connecting auto-switches to chat and disconnecting
+	// auto-switches back. Before this, a menu opened on one destination stayed
+	// over the next one — measured on device, the header's "more" popover was
+	// still open over the Settings page with its scrim swallowing taps.
+	useEffect(() => {
+		window.dispatchEvent(new CustomEvent(DISMISS_TRANSIENT_EVENT));
+	}, [mobileTab]);
 
 	// Mirror every tab change — including the connect / disconnect switches
 	// above, which do not come from a tap — into the HarmonyOS native bar.
