@@ -12,7 +12,7 @@
  *   `config`（manifest 声明式配置读取，2026-09-30，extensions-dev.md §13））。
  * - 输入：扩展 factory 的注册调用。规范入口是 `ctx.*` 命名空间
  *   （`ctx.tools.register` / `ctx.commands.register` / `ctx.slots.register` /
- *   `ctx.prompts.register` / `ctx.rpc.register` / `ctx.settings.register` 等）；
+ *   `ctx.systemPrompt.section` / `ctx.rpc.register` / `ctx.settings.register` 等）；
  *   平铺的 `registerTool/registerCommand/registerComponent/...` 只作为 legacy
  *   兼容别名保留。运行时查询走 `getFlag/config.get/config.getAll`。
  * - 输出：进程内注册表（extension 对象的 Map/数组）+ `extensions.list` /
@@ -1457,16 +1457,12 @@ export interface PluginContextNamespaces {
 		registerShortcut: ExtensionAPI["registerShortcut"];
 	};
 	readonly settings: { register: ExtensionAPI["registerSetting"] };
-	readonly prompts: {
-		register: ExtensionAPI["registerPrompt"];
-		readonly host?: PromptHostSurface;
-	};
 	/**
 	 * Prompt contribution as a Cordis service, using dsh's name for this seam.
 	 *
-	 * `prompts` is the façade spelling and is on its way out; a plugin that has moved reads
-	 * `ctx.systemPrompt.section(...)` instead. Both append to the same record, so a plugin
-	 * may be migrated on its own without waiting for the rest.
+	 * The old façade spelling (`prompts.register`) is gone from the Track A surface; a plugin
+	 * reads `ctx.systemPrompt.section(...)`. Both wrote the same record while the migration was
+	 * running, so the change never needed a flag day.
 	 */
 	readonly systemPrompt: {
 		section: ExtensionAPI["registerPrompt"];

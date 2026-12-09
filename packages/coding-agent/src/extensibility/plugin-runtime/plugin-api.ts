@@ -471,7 +471,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly tools: ExtensionAPI["tools"];
 	readonly commands: ExtensionAPI["commands"];
 	readonly settings: ExtensionAPI["settings"];
-	readonly prompts: ExtensionAPI["prompts"];
 	readonly slots: ExtensionAPI["slots"];
 	readonly rpc: ExtensionAPI["rpc"];
 	readonly subagents: ExtensionAPI["subagents"];
@@ -543,7 +542,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		private readonly ownContext?: Context,
 	) {
 		this.extension.eventBus = this.events;
-		const self = this;
 		// `tools` and `commands` are already Cordis services on this plugin's fiber context. Read
 		// them from there when the context has them, and keep the local objects only for the
 		// loaders that run a factory outside a fiber — one implementation of a seam, reached
@@ -559,12 +557,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		};
 		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
 		this.settings = services?.settings ?? { register: this.registerSetting.bind(this) };
-		this.prompts = {
-			register: this.registerPrompt.bind(this),
-			get host() {
-				return self.promptHost;
-			},
-		};
 		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
 		this.slots = services?.slots ?? {
 			register: this.registerComponent.bind(this),

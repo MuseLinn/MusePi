@@ -155,7 +155,7 @@ cordisInspectRegistry.register({
 		},
 		"ctx.commands.register": { description: "Register a slash command and its handler." },
 		"ctx.settings.register": { description: "Declare this plugin's settings namespace and fields." },
-		"ctx.prompts.register": { description: "Contribute a prompt section." },
+		"ctx.systemPrompt.section": { description: "Contribute a prompt section." },
 		"ctx.rpc.register": { description: "Register a daemon JSON-RPC method owned by this plugin." },
 		"ctx.memory.registerBackendProvider": { description: "Register or replace a memory backend provider." },
 		"ctx.on": {
