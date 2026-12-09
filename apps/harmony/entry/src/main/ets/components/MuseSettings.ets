@@ -110,59 +110,6 @@ interface SettingRow {
 }
 
 /**
- * Capsule segmented control — the official V2 component.
- *
- * This used to be `SegmentButton` (the V1 one) driven through `@Link` /
- * `@ObjectLink`, which a `@ComponentV2` cannot host at all: the compiler
- * rejects it with "A V2 component cannot be used with any member property
- * decorated by '@Link' in a V1 component". `CapsuleSegmentButtonV2` is the
- * same control rebuilt for V2 — plain `items` + `selectedIndex` + a change
- * event, no two-way binding and no options object to rebuild.
- *
- * That also removes the reason this was a component at all: the V1 version
- * needed local state for its `@Link`s. It stays a component because the page
- * builds five of these and the colour mapping belongs in one place.
- */
-@ComponentV2
-struct SegmentedControl {
-	/** Stop labels, in display order. `@Require`: a control with no stops has
-	 *  nothing to show, so the caller must supply them. */
-	@Require @Param labels: Resource[];
-	/** Selected stop, mirrored from the page's own value. */
-	@Param selected: number = 0;
-	@Param trackBg: ResourceColor = Color.Transparent;
-	@Param selectedBg: ResourceColor = Color.Transparent;
-	@Param idleInk: ResourceColor = Color.Gray;
-	@Param selectedInk: ResourceColor = Color.Black;
-	/** Report a tap; the page animates and persists the value. */
-	@Event onPick: (index: number) => void = () => {};
-
-	build() {
-		CapsuleSegmentButtonV2({
-			items: capsuleItems(this.labels),
-			selectedIndex: this.selected,
-			onItemClicked: (index: number) => {
-				if (index !== this.selected) {
-					this.onPick(index);
-				}
-			},
-			// Colour props, not the options object the V1 control needed: the
-			// page resolves the accent and the ink that stays readable on it.
-			itemFontColor: ColorMetrics.resourceColor(this.idleInk),
-			itemSelectedFontColor: ColorMetrics.resourceColor(this.selectedInk),
-			itemSelectedBackgroundColor: ColorMetrics.resourceColor(this.selectedBg),
-			itemFontSize: LengthMetrics.vp(13),
-			itemSelectedFontSize: LengthMetrics.vp(13),
-			itemFontWeight: FontWeight.Medium,
-			itemSelectedFontWeight: FontWeight.Medium,
-			itemBorderRadius: LengthMetrics.vp(16),
-		})
-			.backgroundColor(this.trackBg)
-			.width('100%')
-	}
-}
-
-/**
  * Section title token for `SubHeader`.
  *
  * `SubHeader` styles its own title from the system token; MusePi's section
@@ -350,11 +297,22 @@ export struct MuseSettings {
 		}
 	}
 
-	/** A choice that changes a visible surface animates; the store write stays
-	 *  outside the animation, once, so a drag-like sequence of taps cannot
-	 *  write per frame. */
+	/**
+	 * Apply a choice, then persist it.
+	 *
+	 * `apply()` runs FIRST and synchronously. It used to be handed to
+	 * `animateTo`, which looked right — the surfaces that read the value would
+	 * cross-fade — but a V2 `@Local` write inside an `animateTo` closure does
+	 * not land: the control's own `selectedIndex` kept the old value, so the
+	 * highlight stayed on the previous stop while the page repainted from the
+	 * preference the commit had just broadcast. The visible flip was real; the
+	 * control just never agreed with it, so the next tap looked dead.
+	 *
+	 * The animation was never the requirement — a theme is a page-level
+	 * repaint, not an animatable property — so correctness wins over the fade.
+	 */
 	private pick(key: string, value: string, apply: () => void): void {
-		this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, apply);
+		apply();
 		this.commit(key, value);
 	}
 
@@ -1306,22 +1264,66 @@ export struct MuseSettings {
 	 * stop shows; `current` is the stored value, so a value that is not in the
 	 * list selects nothing instead of silently picking stop 0.
 	 */
+	/**
+	 * The stored value behind a preference key, read at BUILD time.
+	 *
+	 * This is not `PrefsStore.get`: that is a plain read and would not be
+	 * tracked. It reads the component's own `@Local`s, which are the reactive
+	 * copy the page keeps, so a change re-renders whoever reads it.
+	 */
+	private prefValue(key: string): string {
+		if (key === 'theme') {
+			return this.theme;
+		}
+		if (key === 'fontScale') {
+			return this.fontScale;
+		}
+		if (key === 'locale') {
+			return this.locale;
+		}
+		if (key === 'voiceStyle') {
+			return this.voiceStyle;
+		}
+		if (key === 'voiceLocale') {
+			return this.voiceLocale;
+		}
+		return '';
+	}
+
 	@Builder
-	stops(key: string, values: string[], labels: Resource[], current: string, apply: (next: string) => void) {
-		SegmentedControl({
-			labels: labels,
-			selected: values.indexOf(current),
-			trackBg: this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent,
-			selectedBg: this.accentColor(),
-			idleInk: this.textSecondary(),
-			selectedInk: this.inkOn(this.accentColor()),
-			onPick: (index: number) => {
+	stops(key: string, values: string[], labels: Resource[], apply: (next: string) => void) {
+		// The selected stop is read from `this.prefValue(key)` INSIDE this body,
+		// never passed in as an argument.
+		//
+		// A `@Builder` that receives a state value by argument is not re-executed
+		// when that value changes — the argument is captured once. The theme did
+		// flip (the page repaints from the preference broadcast), but the
+		// highlight stayed on the old stop, so the control looked dead and the
+		// next tap target was wrong. Reading the `@Local` in the builder body is
+		// what puts the read inside the tracked render scope.
+		CapsuleSegmentButtonV2({
+			items: capsuleItems(labels),
+			selectedIndex: values.indexOf(this.prefValue(key)),
+			onItemClicked: (index: number) => {
 				const next = values[index];
+				if (next === undefined || next === this.prefValue(key)) {
+					return;
+				}
 				this.pick(key, next, () => {
 					apply(next);
 				});
 			},
+			itemFontColor: ColorMetrics.resourceColor(this.textSecondary()),
+			itemSelectedFontColor: ColorMetrics.resourceColor(this.inkOn(this.accentColor())),
+			itemSelectedBackgroundColor: ColorMetrics.resourceColor(this.accentColor()),
+			itemFontSize: LengthMetrics.vp(13),
+			itemSelectedFontSize: LengthMetrics.vp(13),
+			itemFontWeight: FontWeight.Medium,
+			itemSelectedFontWeight: FontWeight.Medium,
+			itemBorderRadius: LengthMetrics.vp(16),
 		})
+			.backgroundColor(this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
+			.width('100%')
 	}
 
 	/** Card title (+ optional hint) above a control. The control is built at the
@@ -1529,7 +1531,6 @@ export struct MuseSettings {
 					this.cardHead($r('app.string.theme_title'), '', true)
 					this.stops('theme', ['system', 'light', 'dark'],
 						[$r('app.string.theme_system'), $r('app.string.theme_light'), $r('app.string.theme_dark')],
-						this.theme,
 						(next: string) => {
 							this.theme = next;
 						})
@@ -1556,7 +1557,6 @@ export struct MuseSettings {
 					this.cardHead($r('app.string.font_scale_title'), '', true)
 					this.stops('fontScale', ['13', '15', '17'],
 						[$r('app.string.font_small'), $r('app.string.font_default'), $r('app.string.font_large')],
-						this.fontScale,
 						(next: string) => {
 							this.fontScale = next;
 						})
@@ -1840,7 +1840,6 @@ export struct MuseSettings {
 					this.cardHead($r('app.string.settings_language'), '', true)
 					this.stops('locale', ['zh-CN', 'en-US'],
 						[$r('app.string.language_zh'), $r('app.string.language_en')],
-						this.locale,
 						(next: string) => {
 							this.locale = next;
 						})
@@ -2050,7 +2049,6 @@ export struct MuseSettings {
 					this.stops('voiceStyle', VOICE_STYLES,
 						[$r('app.string.voice_style_default'), $r('app.string.voice_style_concise'),
 							$r('app.string.voice_style_warm')],
-						this.voiceStyle,
 						(next: string) => {
 							this.voiceStyle = next;
 						})
@@ -2066,7 +2064,6 @@ export struct MuseSettings {
 					this.cardHead($r('app.string.voice_lang_title'), '', true)
 					this.stops('voiceLocale', VOICE_LOCALES,
 						[$r('app.string.voice_lang_system'), $r('app.string.language_zh'), $r('app.string.language_en')],
-						this.voiceLocale,
 						(next: string) => {
 							this.voiceLocale = next;
 						})

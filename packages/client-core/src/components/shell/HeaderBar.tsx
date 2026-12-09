@@ -162,6 +162,19 @@ export function HeaderBar({
 	// touch shell into a desktop. Mobile shells always use the grouped panel
 	// menu; only the remote browser keeps the flat wide toolbar.
 	const compactNav = narrow || mobile;
+	/**
+	 * Header icon buttons: plain on the desktop toolbar, liquid glass on a
+	 * phone.
+	 *
+	 * The desktop header is a dense run of twelve controls in a bar that
+	 * already carries a full-width blur; giving each of them its own warp layer
+	 * and displacement filter would cost twelve backdrop samples for no visible
+	 * gain at 14px. The phone header has two or three, they float over a page
+	 * with a gradient, and they are the only objects in that row — which is
+	 * exactly where the material earns its cost.
+	 */
+	const iconClass = (on: boolean, extra = ""): string =>
+		`sh-btn sh-btn-icon${on ? " sh-btn-on" : ""}${mobile ? " gui-liquid-glass" : ""}${extra}`;
 	/** Inner foldable screen. The chat survives beside a panel there, so the
 	 *  left control folds the sidebar open/closed instead of leaving the
 	 *  workspace the way a one-pane phone's back control does. */
@@ -359,7 +372,7 @@ export function HeaderBar({
 				{activePanel !== null && (
 					<button
 						type="button"
-						className="sh-btn sh-btn-icon"
+						className={iconClass(false)}
 						onClick={() => onSelectPanel(null)}
 						title={t("peer.backChat")}
 					>
@@ -372,7 +385,7 @@ export function HeaderBar({
 					// place rather than navigating back to it.
 					<button
 						type="button"
-						className={railOpen ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+						className={iconClass(railOpen)}
 						onClick={onToggleRail}
 						title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
 						aria-expanded={railOpen}
@@ -383,7 +396,7 @@ export function HeaderBar({
 					onBack && (
 						<button
 							type="button"
-							className="sh-btn sh-btn-icon"
+							className={iconClass(false)}
 							onClick={onBack}
 							title={t("settings.backWorkspace")}
 						>
@@ -455,7 +468,7 @@ export function HeaderBar({
 					<span className="sh-header-nav">
 						<button
 							type="button"
-							className={activePanel !== null ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+							className={iconClass(activePanel !== null)}
 							onClick={() => setPanelMenuOpen(open => !open)}
 							title={t("general.panels")}
 						>
@@ -509,7 +522,7 @@ export function HeaderBar({
 							<button
 								key={panel}
 								type="button"
-								className={activePanel === panel ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+								className={iconClass(activePanel === panel)}
 								onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
 								title={t(title)}
 							>
@@ -523,7 +536,7 @@ export function HeaderBar({
 						{(sessions == null || !mobile) && (
 							<button
 								type="button"
-								className={activePanel === "settings" ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+								className={iconClass(activePanel === "settings")}
 								onClick={() => onSelectPanel(activePanel === "settings" ? null : "settings")}
 								title={t("settings.settings")}
 								aria-label={t("settings.settings")}
@@ -536,7 +549,7 @@ export function HeaderBar({
 				{(mobile || narrow) && activePanel === null && (
 					<button
 						type="button"
-						className={`sh-btn sh-btn-icon${moreOpen ? " sh-btn-on" : ""}`}
+						className={iconClass(moreOpen)}
 						data-header-more=""
 						onClick={() => setMoreOpen(open => !open)}
 						title={t("shell.moreActions")}
@@ -610,7 +623,7 @@ export function HeaderBar({
 						onToggleFind !== undefined && (
 							<button
 								type="button"
-								className={`sh-btn sh-btn-icon${findOpen ? " sh-btn-on" : ""}`}
+								className={iconClass(findOpen)}
 								data-find-open=""
 								onClick={() => {
 									setSheetOpen(false);
@@ -628,7 +641,7 @@ export function HeaderBar({
 					<>
 						<button
 							type="button"
-							className={appearanceOpen ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+							className={iconClass(appearanceOpen)}
 							onClick={() => setAppearanceOpen(open => !open)}
 							title={t("settings.appearance")}
 							aria-label={t("settings.appearance")}
@@ -666,7 +679,7 @@ export function HeaderBar({
 				)}
 				<button
 					type="button"
-					className={railOpen ? "sh-btn sh-btn-icon sh-btn-on" : "sh-btn sh-btn-icon"}
+					className={iconClass(railOpen)}
 					onClick={onToggleRail}
 					title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
 				>
@@ -674,7 +687,7 @@ export function HeaderBar({
 					{subCount > 0 && <span className="sh-badge">{subCount}</span>}
 				</button>
 				{!mobile && !narrow && (
-					<button type="button" className="sh-btn sh-btn-icon" onClick={onLeave} title={t("shell.leaveSession")}>
+					<button type="button" className={iconClass(false)} onClick={onLeave} title={t("shell.leaveSession")}>
 						<LogOut size={14} />
 					</button>
 				)}

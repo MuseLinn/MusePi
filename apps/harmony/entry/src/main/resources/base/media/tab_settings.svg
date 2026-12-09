@@ -1,11 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000000" fill-rule="evenodd">
-  <!-- Settings: three sliders with ring knobs. The previous ring read as a
-       record button and matched neither the web gear nor a settings control.
-       Ring knobs keep the outline weight of the web's stroke icons. -->
-  <path d="M3 4.6h18a1.2 1.2 0 0 1 0 2.4H3a1.2 1.2 0 0 1 0-2.4Z"/>
-  <path d="M9 3.2a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm0 2.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z"/>
-  <path d="M3 10.8h18a1.2 1.2 0 0 1 0 2.4H3a1.2 1.2 0 0 1 0-2.4Z"/>
-  <path d="M15.4 9.4a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm0 2.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z"/>
-  <path d="M3 17h18a1.2 1.2 0 0 1 0 2.4H3a1.2 1.2 0 0 1 0-2.4Z"/>
-  <path d="M10.6 15.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm0 2.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z"/>
+  <!-- Settings: a gear, drawn as a filled outline rather than lucide's two
+       arcs. ArkUI's iconStyle tints FILL and leaves stroke black, so the web
+       client's stroke gear cannot be used; and the stroke-to-fill converter
+       cannot offset lucide's `settings` (its two long arcs dead-end at the
+       tooth joins, which makerjs refuses). This is the same idea drawn as
+       closed geometry: an eight-tooth ring with a punched centre. -->
+  <path d="M10.6 2h2.8l.42 2.52a7.2 7.2 0 0 1 1.86.77l2.1-1.44 1.98 1.98-1.44 2.1a7.2 7.2 0 0 1 .77 1.86L21.6 10.6v2.8l-2.52.42a7.2 7.2 0 0 1-.77 1.86l1.44 2.1-1.98 1.98-2.1-1.44a7.2 7.2 0 0 1-1.86.77L13.4 21.6h-2.8l-.42-2.52a7.2 7.2 0 0 1-1.86-.77l-2.1 1.44-1.98-1.98 1.44-2.1a7.2 7.2 0 0 1-.77-1.86L2.4 13.4v-2.8l2.52-.42a7.2 7.2 0 0 1 .77-1.86L4.25 6.22l1.98-1.98 2.1 1.44a7.2 7.2 0 0 1 1.86-.77L10.6 2Zm1.4 6.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/>
 </svg>

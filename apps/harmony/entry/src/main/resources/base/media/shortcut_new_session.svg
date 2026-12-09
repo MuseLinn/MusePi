@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000000" fill-rule="evenodd">
+  <!-- New session: a pen, kept inside the circle.
+       The launcher masks a shortcut icon to a CIRCLE, so a square frame
+       (lucide's `square-pen`) loses its corners and reads as a broken arc.
+       Fill only — ArkUI tints fill and leaves stroke black. -->
+  <path d="M17.05 3.05a2.3 2.3 0 0 1 3.25 3.25l-9.7 9.7a2.3 2.3 0 0 1-1 .59l-3.2.93a.6.6 0 0 1-.74-.74l.93-3.2a2.3 2.3 0 0 1 .59-1Z"/>
+</svg>

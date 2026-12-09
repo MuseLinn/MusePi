@@ -2856,7 +2856,7 @@ struct Index {
 						// every other primary control in the app.
 						Button() {
 							Row({ space: 8 }) {
-								Image($r('app.media.connect_scan'))
+								Image($r('app.media.shortcut_scan'))
 									.width(20)
 									.height(20)
 									.fillColor(this.sheetActionFg())

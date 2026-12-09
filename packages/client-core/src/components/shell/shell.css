@@ -964,6 +964,30 @@
 	transition: padding-bottom 220ms var(--spring);
 }
 
+/* The composer on a tab-bar phone.
+ *
+ * `.sh-app` no longer reserves a strip for the pill (the app now reaches the
+ * screen's bottom edge), so the composer is the surface that must clear it:
+ * without this the pill sat ON the input row — measured on device, the input
+ * box occupied 838–872 while the bar occupied 821–881, so the bar covered the
+ * field a thumb types into.
+ *
+ * The composer still PAINTS to the edge: its gradient background runs the full
+ * height and only its CONTENT moves up, which is what keeps the bottom of the
+ * screen looking continuous instead of leaving a strip of page under the pill.
+ *
+ * The full `--sh-tabbar-space` is reserved, not a discounted figure. An earlier
+ * cut subtracted the composer's own padding and the safe area to close the gap,
+ * which measured -24px in the probe (the input card ran UNDER the pill) on a
+ * short 844px viewport. The pill's height is fixed and the composer must clear
+ * all of it; if the gap looks wide on a tall phone that is the honest cost of a
+ * bar that floats over content. */
+.sh-has-tabbar .sh-composer {
+	padding-bottom: calc(
+		12px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space)
+	);
+}
+
 .sh-composer-inner {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
@@ -7538,30 +7562,153 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	display: none;
 }
 
-/* Mobile header tools: 48px circles with a translucent fill, no border.
+/* Mobile header tools: 40px liquid-glass circles, no border.
  * The shared `.sh-btn` is a bordered rounded rectangle sized for a desktop
  * toolbar; beside a floating pill tab bar that read as a second, squarer
  * system of controls in the same screen.
  *
- * 48, not 40: HarmonyOS's @cross-device-app-dev/touch-target-size recommends
- * 48vp (Android's Material floor is 48dp too). A 40px circle beside a 48px
- * tab bar also made the header read as the less important of the two rows,
- * when it holds the back and menu buttons a thumb reaches for first. */
+ * 40 is the PAINTED size, not the hit area: the coarse-pointer rule keeps a
+ * 44px invisible target around it (`::after`), because a 40px circle is under
+ * Android's 48dp Material floor and the header holds the buttons a thumb
+ * reaches for first. The earlier 48px circles were correct as targets but read
+ * as heavy discs floating on the page — beside the tab bar's own 6px-inset pill
+ * they made the header the loudest row on the screen.
+ *
+ * The fill is the liquid-glass material (`.gui-liquid-glass`), not a flat
+ * 8% tint: on a page with a gradient behind it, a flat disc reads as painted
+ * plastic, while the material bends the backdrop at its rim. lib/liquid-glass.ts
+ * attaches the warp automatically through its MutationObserver. */
+/* The painted disc is 40px; the hit area is the ::after below.
+ *
+ * `min-width` is re-declared because four other rules in this sheet give the
+ * header's icon buttons a 44px or 48px floor (the coarse-pointer touch floor,
+ * the compact-landscape block and two toolbar variants). Those floors are
+ * right for a full-size button and wrong for a disc whose TARGET is already
+ * enlarged by the ::after — leaving one of them in place made the disc 44 wide
+ * by 40 tall, an ellipse under `border-radius: 50%`. */
 .sh-has-tabbar .sh-header .sh-btn-icon {
-	width: 48px;
-	height: 48px;
-	min-height: 48px;
+	position: relative;
+	width: 40px;
+	height: 40px;
+	min-width: 40px;
+	min-height: 40px;
+	max-width: 40px;
 	justify-content: center;
 	padding: 0;
 	border: 0;
 	border-radius: 50%;
-	background: color-mix(in oklab, var(--fg) 8%, transparent);
 	color: var(--fg);
+	/* The glass tint, declared HERE rather than inherited from
+	 * `.gui-liquid-glass`. `.sh-btn` also declares `background: var(--bg-raised)`
+	 * at the same 0,1,0 specificity, and `shell.css` loads BEFORE
+	 * `liquid-glass.css` on the mobile entry — so the material's own fill lost
+	 * to the button skin and every disc painted as a flat opaque plate. */
+	background: var(--glass-pane-tint);
+	/* A hairline rim plus a top highlight: on a dark page the material's own
+	 * tint is nearly invisible, and the rim is what makes the disc read as an
+	 * object with an edge rather than a soft blob. */
+	box-shadow:
+		inset 0 1px 0 var(--glass-edge-hi),
+		0 0 0 0.5px color-mix(in oklab, var(--fg) 12%, transparent);
+}
+
+/* The hit area, kept at the platform floor while the paint shrinks. */
+.sh-has-tabbar .sh-header .sh-btn-icon::after {
+	content: "";
+	position: absolute;
+	inset: -2px;
+	border-radius: 50%;
 }
 
 .sh-has-tabbar .sh-header .sh-btn-icon:active {
-	background: color-mix(in oklab, var(--fg) 15%, transparent);
 	transform: scale(0.94);
+}
+
+/* A slightly smaller glyph to match the smaller disc: a 14px icon in a 40px
+ * circle leaves 13px of padding a side, which reads as an empty button. */
+.sh-has-tabbar .sh-header .sh-btn-icon > svg {
+	width: 18px;
+	height: 18px;
+}
+
+/* Space between the discs. `.sh-header-right` sets `gap: 0` on phones (the old
+ * 48px plates touched on purpose — a run of equal plates reads as one strip),
+ * but separate glass objects need air between them or they read as a single
+ * segmented pill. */
+.sh-has-tabbar .sh-header .sh-btn-icon + .sh-btn-icon {
+	margin-left: 6px;
+}
+
+/* ── Immersive header ─────────────────────────────────────────────────────
+ * The phone header is not a bar with a page below it; it is the top edge of
+ * one continuous surface. It used to be a 58%-tinted band with a hairline
+ * bottom border and its own blur, which on a page whose own background is a
+ * gradient read as a separate slab pasted on top — the "分区" the two shells
+ * were both asked to remove.
+ *
+ * The HarmonyOS shell solved this with the platform's IMMERSIVE_GRADIENT_BLUR
+ * (MuseSettings.titleBar): at rest the bar is the page — no plate, no line —
+ * and the material fades in only once content passes beneath it. That is
+ * exactly the "羽化优先，模糊只用在悬浮物上" rule: the bar feathers into the
+ * page, and the only blurs left on this screen are the floating pill and the
+ * 40px glass discs, which are objects rather than bands.
+ *
+ * A full-width band keeps `backdrop-filter: none`. Measured on a device with a
+ * long transcript, the header's own blur cost 33ms/frame against 17ms without
+ * it, and it is the one blur that buys nothing: it sits over the top of the
+ * transcript, not over an object that needs to read as floating.
+ *
+ * The feather is a SCRIM drawn in the page's own colour, fading to transparent
+ * over its lower edge. A `mask` would also bend the header's own controls
+ * (the 40px discs would lose their bottom rim), and a plate with a solid
+ * background would be the band itself. `--safe-top` is inside the header's
+ * box, so the fade lands below the status bar.
+ *
+ * `position: relative` + `isolation: isolate` are load-bearing: the scrim is a
+ * negative-z child, and without the stacking context it would paint behind the
+ * page's own backdrop and vanish. */
+.sh-has-tabbar .sh-header {
+	position: relative;
+	isolation: isolate;
+	padding-top: calc(10px + var(--safe-top, 0px));
+	padding-bottom: 10px;
+	border-bottom: 0;
+	background: transparent;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	box-shadow: none;
+}
+
+/* The scrim that makes the title legible over content scrolling beneath it:
+ * a short fade of the APP's own surface, not a plate with edges.
+ *
+ * The colour is the mobile ground from styles/mobile.css, NOT `--bg` or
+ * `--color-bg`: the shell deliberately paints the phone page one step DARKER
+ * than `--bg` (`color-mix(--bg 94%, black 6%)`) so the cards at `--bg-raised`
+ * pop off it. A scrim in either lighter token therefore drew a pale band
+ * between the status bar and the first card — the "分区" that was reported
+ * twice. A scrim has to be the same colour as the surface it fades out of, or
+ * the fade itself becomes a visible line.
+ *
+ * It covers the status-bar area too, because content passes under that as
+ * well. */
+.sh-has-tabbar .sh-header::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: calc(100% + 14px);
+	z-index: -1;
+	pointer-events: none;
+	/* The exact mobile ground (styles/mobile.css), as one opaque colour, then
+	 * faded by alpha — so the top of the scrim is indistinguishable from the
+	 * page it sits on. */
+	--header-ground: color-mix(in oklab, var(--bg) 94%, oklch(0 0 0));
+	background: linear-gradient(
+		to bottom,
+		var(--header-ground) 0%,
+		color-mix(in oklab, var(--header-ground) 60%, transparent) 58%,
+		transparent 100%
+	);
 }
 
 @media (max-width: 640px) {
@@ -7855,7 +8002,23 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 }
 
 .sh-has-tabbar .sh-app {
-	padding-bottom: var(--sh-tabbar-space);
+	/* The app fills the screen; the pill floats OVER it.
+	 *
+	 * A flat `padding-bottom: var(--sh-tabbar-space)` reserved a 76px strip that
+	 * the page never painted, so the surface ended 76px above the bottom edge
+	 * and the tab bar sat in a gap of bare background — the "避让区" the user
+	 * pointed at. HarmonyOS already works this way (its native bar overlaps the
+	 * web view), so the two shells disagreed on the one thing that is most
+	 * visible at the bottom of every screen.
+	 *
+	 * The reserve is not gone, it MOVED: each scrolling surface adds
+	 * `--sh-tabbar-space` to its own bottom padding, so the last row can still
+	 * be scrolled clear of the pill while the surface itself runs to the edge
+	 * and passes under it. Those surfaces are `.sh-tab-page`, `.sh-panel` and
+	 * `.sh-connect` — each already owns that rule (see their own comments); a
+	 * new full-height scroller must add it too, or its last row hides under the
+	 * pill. */
+	padding-bottom: 0;
 }
 
 /* HarmonyOS: the native Tabs bar FLOATS over the web view (barOverlap +
@@ -8444,17 +8607,11 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 		box-shadow: none;
 	}
 
-	.sh-header-right .sh-btn-icon {
-		width: 44px;
-		min-width: 44px;
-		height: 44px;
-		color: var(--fg-muted);
-	}
-
-	.sh-header-right .sh-btn-icon svg {
-		width: 19px;
-		height: 19px;
-	}
+	/* The icon discs are sized by `.sh-has-tabbar .sh-header .sh-btn-icon`
+	 * (40px painted, 44px hit area). This block used to re-declare 44x44 here,
+	 * which outranks that rule and left the discs 44 wide by 40 tall — an
+	 * ellipse with a `border-radius: 50%` silhouette, which is why they read as
+	 * soft blobs instead of circles. */
 
 	.sh-header-right .sh-btn-icon.sh-btn-on {
 		color: var(--accent);

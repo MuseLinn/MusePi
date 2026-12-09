@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000000" fill-rule="evenodd">
+  <!-- Scan: a code tile with a scan bar, inside the launcher's circular mask.
+       The four corner brackets of lucide's `scan-line` sit outside that mask
+       and get cut, leaving a dash; this keeps the same idea in the safe area. -->
+  <path d="M8.4 5.6h7.2A2.8 2.8 0 0 1 18.4 8.4v7.2a2.8 2.8 0 0 1-2.8 2.8H8.4a2.8 2.8 0 0 1-2.8-2.8V8.4a2.8 2.8 0 0 1 2.8-2.8Zm0 2.2a.6.6 0 0 0-.6.6v7.2a.6.6 0 0 0 .6.6h7.2a.6.6 0 0 0 .6-.6V8.4a.6.6 0 0 0-.6-.6H8.4Z"/>
+  <path d="M9.6 11.1h4.8a.9.9 0 0 1 0 1.8H9.6a.9.9 0 0 1 0-1.8Z"/>
+</svg>

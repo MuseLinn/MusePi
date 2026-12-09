@@ -3,7 +3,7 @@
 		{
 			"shortcutId": "id_new_session",
 			"label": "$string:shortcut_new_session",
-			"icon": "$media:tab_chat",
+			"icon": "$media:shortcut_new_session",
 			"wants": [
 				{
 					"bundleName": "com.musepi.mobile",
@@ -18,7 +18,7 @@
 		{
 			"shortcutId": "id_scan_connect",
 			"label": "$string:shortcut_scan_connect",
-			"icon": "$media:connect_scan",
+			"icon": "$media:shortcut_scan",
 			"wants": [
 				{
 					"bundleName": "com.musepi.mobile",
