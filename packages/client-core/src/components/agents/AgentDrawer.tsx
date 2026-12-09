@@ -11,6 +11,7 @@ import { usePeerSelector } from "../../lib/use-peer";
 import { SessionErrorDock } from "../transcript/session-error-dock";
 import type { TranscriptProps } from "../transcript/Transcript";
 import { Transcript } from "../transcript/Transcript";
+import { agentStatusKey } from "./status";
 
 const EMPTY_TOOLS: TranscriptProps["activeTools"] = new Map();
 const POLL_MS = 1200;
@@ -130,13 +131,23 @@ export function AgentDrawer(props: {
 		p?.contextTokens !== undefined && p.contextWindow
 			? Math.min(100, (p.contextTokens / p.contextWindow) * 100)
 			: null;
+	// The drawer must say what this agent was asked to do and where it sits in the
+	// fleet: the TUI hub has Task/Current/Lineage sections and the drawer had none, so
+	// a subagent's transcript opened with no statement of its assignment.
+	const task = p?.description ?? progress?.assignment ?? p?.task ?? agent.activity;
+	const current = p?.currentTool
+		? `${p.currentTool}${p.currentToolArgs ? ` ${p.currentToolArgs}` : ""}`
+		: p?.lastIntent;
 
 	return (
 		<aside ref={drawerRef} className="ag-drawer" role="dialog" aria-modal="true" aria-label={agent.displayName}>
 			<header className="ag-drawer-head">
 				<div className="ag-drawer-title">
 					<span className="ag-drawer-name">{agent.displayName}</span>
-					<span className={`ag-chip ag-chip--${agent.status}`}>{agent.status}</span>
+					<span className={`ag-chip ag-chip--${agent.status}`}>{t(agentStatusKey(agent.status))}</span>
+					{p?.awaitingApproval ? (
+						<span className="ag-chip ag-chip--waiting">{t("agents.awaitingApproval")}</span>
+					) : null}
 					{model ? <span className="ag-chip ag-chip--model">{model}</span> : null}
 				</div>
 				<div className="ag-drawer-actions">
@@ -192,6 +203,32 @@ export function AgentDrawer(props: {
 					<span className="ag-stat">
 						<span className="ag-stat-value">{fmtDuration(p.durationMs)}</span>
 					</span>
+				</div>
+			) : null}
+			{task || current || agent.parentId ? (
+				<div className="ag-brief">
+					{task ? (
+						<div className="ag-brief-row">
+							<span className="ag-brief-label">{t("agents.task")}</span>
+							<span className="ag-brief-value ag-brief-value--wrap" title={task}>
+								{task}
+							</span>
+						</div>
+					) : null}
+					{current ? (
+						<div className="ag-brief-row">
+							<span className="ag-brief-label">{t("agents.current")}</span>
+							<span className="ag-brief-value ag-brief-value--mono" title={current}>
+								{current}
+							</span>
+						</div>
+					) : null}
+					{agent.parentId ? (
+						<div className="ag-brief-row">
+							<span className="ag-brief-label">{t("agents.spawnedBy")}</span>
+							<span className="ag-brief-value ag-brief-value--mono">{agent.parentId}</span>
+						</div>
+					) : null}
 				</div>
 			) : null}
 			<div className="ag-drawer-body">

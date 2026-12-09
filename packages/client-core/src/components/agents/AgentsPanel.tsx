@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { fmtCost, fmtDuration, fmtTokens, relTime } from "../../lib/format";
+import { buildAgentRail } from "./rail-tree";
 import { agentStatusKey } from "./status";
 import "./agents.css";
 
@@ -29,6 +30,14 @@ function toolStartMs(p: AgentProgress): number | null {
 	return typeof lastEnd === "number" ? lastEnd : null;
 }
 
+/**
+ * The row's second line: what this agent is doing *right now*.
+ *
+ * The TUI hub shows the current tool with its args and elapsed time; the rail used to
+ * show only the tool name, so two agents running the same tool were indistinguishable.
+ * Order matters — a live tool beats a stated intent, which beats the lifecycle word,
+ * which beats the persisted summary.
+ */
 function activityLine(
 	agent: AgentSnapshot,
 	p: AgentProgress | undefined,
@@ -36,9 +45,10 @@ function activityLine(
 	now: number,
 ): string {
 	if (p?.currentTool) {
+		const args = p.currentToolArgs ? ` ${p.currentToolArgs}` : "";
 		const start = toolStartMs(p);
-		if (start !== null) return `${p.currentTool} · ${fmtDuration(Math.max(0, now - start))}`;
-		return p.currentTool;
+		if (start !== null) return `${p.currentTool}${args} · ${fmtDuration(Math.max(0, now - start))}`;
+		return `${p.currentTool}${args}`;
 	}
 	if (p?.lastIntent) return p.lastIntent;
 	if (lc) return lc.status;
@@ -48,32 +58,60 @@ function activityLine(
 	return agent.activity ?? t(agentStatusKey(agent.status));
 }
 
+/**
+ * The model's short name: everything after the provider slash.
+ *
+ * A row is ~340px wide and the rail already shows cost, tokens and age on the same
+ * line, so `deepseek/deepseek-chat` would push the numbers onto a second line while
+ * repeating the provider. The provider is still in the drawer's full chip.
+ */
+function shortModel(model: string): string {
+	const slash = model.indexOf("/");
+	return slash >= 0 ? model.slice(slash + 1) : model;
+}
+
 function AgentRow(props: {
 	agent: AgentSnapshot;
 	payload: SubagentProgressPayload | undefined;
 	lifecycle: SubagentLifecyclePayload | undefined;
 	selected: boolean;
 	now: number;
+	depth: number;
+	lastSibling: boolean;
+	continuations: readonly boolean[];
 	avatar?: ReactNode;
 	onSelect(id: string | null): void;
 }): ReactNode {
-	const { agent, payload, lifecycle, selected, now, avatar, onSelect } = props;
+	const { agent, payload, lifecycle, selected, now, depth, lastSibling, continuations, avatar, onSelect } = props;
 	const p = payload?.progress;
 	const activity = activityLine(agent, p, lifecycle, now);
 	// The type is a label, never the title: same-definition spawns share it.
 	const typeChip = agent.agentName ?? t(agent.kind === "main" ? "agents.main" : "agents.sub");
+	// A parked agent is blocked on the user, and that is the one thing the rail must
+	// never bury under a tool name: it is the only row state that needs the person.
+	const waiting = p?.awaitingApproval === true;
 	return (
 		<button
 			type="button"
 			className={selected ? "ag-row ag-row--selected" : "ag-row"}
+			style={depth > 0 ? { paddingLeft: 9 + depth * 14 } : undefined}
 			onClick={() => onSelect(selected ? null : agent.id)}
 		>
+			{depth > 0 ? (
+				<span className="ag-row-indent" aria-hidden>
+					{continuations.slice(1).map((continues, i) => (
+						<span key={i} className={continues ? "ag-branch ag-branch--through" : "ag-branch"} />
+					))}
+					<span className={lastSibling ? "ag-branch ag-branch--elbow" : "ag-branch ag-branch--tee"} />
+				</span>
+			) : null}
 			<span className="ag-row-head">
 				{avatar ? <span className="ag-row-avatar">{avatar}</span> : null}
-				<span className={`ag-dot ag-dot--${agent.status}`} />
+				<span className={`ag-dot ag-dot--${waiting ? "waiting" : agent.status}`} />
 				<span className="ag-row-name" title={agent.displayName}>
 					{agent.displayName}
 				</span>
+				{waiting ? <span className="ag-chip ag-chip--waiting">{t("agents.awaitingApproval")}</span> : null}
 				<span className="ag-chip">{typeChip}</span>
 			</span>
 			{activity && activity !== agent.displayName ? (
@@ -82,8 +120,13 @@ function AgentRow(props: {
 				</span>
 			) : null}
 			<span className="ag-row-meta">
-				{p ? <span>{t("agents.tokWithCount", { count: fmtTokens(p.tokens) })}</span> : null}
-				{p ? <span>{fmtCost(p.cost)}</span> : null}
+				{p?.resolvedModel ? (
+					<span className="ag-row-model" title={p.resolvedModel}>
+						{shortModel(p.resolvedModel)}
+					</span>
+				) : null}
+				{p ? <span className="ag-row-num">{t("agents.tokWithCount", { count: fmtTokens(p.tokens) })}</span> : null}
+				{p ? <span className="ag-row-num">{fmtCost(p.cost)}</span> : null}
 				<span className="ag-row-meta-when">{relTime(agent.lastActivity)}</span>
 			</span>
 		</button>
@@ -106,18 +149,10 @@ export function AgentsPanel(props: {
 	const panelRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(panelRef);
 
-	const sorted = useMemo(() => {
-		const mains: AgentSnapshot[] = [];
-		const subs: AgentSnapshot[] = [];
-		for (const agent of agents) (agent.kind === "main" ? mains : subs).push(agent);
-		subs.sort((a, b) => {
-			const ar = a.status === "running" ? 0 : 1;
-			const br = b.status === "running" ? 0 : 1;
-			if (ar !== br) return ar - br;
-			return b.lastActivity - a.lastActivity;
-		});
-		return { mains, subs };
-	}, [agents]);
+	// One tree, ordered parent-before-child: a sub-subagent must not sit at the same
+	// indent as its parent, and a subtree must stay together.
+	const rows = useMemo(() => buildAgentRail(agents), [agents]);
+	const subCount = useMemo(() => agents.filter(agent => agent.kind !== "main").length, [agents]);
 
 	return (
 		<div ref={panelRef} className="ag-panel">
@@ -125,7 +160,7 @@ export function AgentsPanel(props: {
 				<span>{t("general.agents")}</span>
 				<small>{agents.length}</small>
 			</div>
-			{sorted.mains.map(agent => (
+			{rows.map(({ agent, depth, lastSibling, continuations }) => (
 				<AgentRow
 					key={agent.id}
 					agent={agent}
@@ -133,23 +168,14 @@ export function AgentsPanel(props: {
 					lifecycle={lifecycle.get(agent.id)}
 					selected={selectedId === agent.id}
 					now={now}
+					depth={depth}
+					lastSibling={lastSibling}
+					continuations={continuations}
 					avatar={renderAvatar?.(agent, progress.get(agent.id), now)}
 					onSelect={onSelect}
 				/>
 			))}
-			{sorted.subs.map(agent => (
-				<AgentRow
-					key={agent.id}
-					agent={agent}
-					payload={progress.get(agent.id)}
-					lifecycle={lifecycle.get(agent.id)}
-					selected={selectedId === agent.id}
-					now={now}
-					avatar={renderAvatar?.(agent, progress.get(agent.id), now)}
-					onSelect={onSelect}
-				/>
-			))}
-			{sorted.subs.length === 0 ? <div className="ag-empty">{t("agents.noSubagents")}</div> : null}
+			{subCount === 0 ? <div className="ag-empty">{t("agents.noSubagents")}</div> : null}
 		</div>
 	);
 }

@@ -10,6 +10,10 @@ export const agents = {
 	"agents.noSubagents": "No subagents",
 	"agents.main": "Main",
 	"agents.sub": "Sub",
+	"agents.awaitingApproval": "Needs you",
+	"agents.task": "Task",
+	"agents.current": "Now",
+	"agents.spawnedBy": "Parent",
 
 	// ── Agents center (desktop full-page roster) ─────────────────────────────
 	"agents.agentsCenter": "Agents Center",

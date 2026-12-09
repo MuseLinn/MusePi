@@ -8,6 +8,10 @@ export const agents = {
 	"agents.noSubagents": "无子代理",
 	"agents.main": "主代理",
 	"agents.sub": "子代理",
+	"agents.awaitingApproval": "等你决定",
+	"agents.task": "任务",
+	"agents.current": "正在做",
+	"agents.spawnedBy": "上级",
 
 	// ── Agents center (desktop full-page roster) ─────────────────────────────
 	"agents.agentsCenter": "智能体中心",
