@@ -98,6 +98,7 @@ import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
+import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
 
@@ -330,6 +331,7 @@ function ensurePluginServices(bus: Context): void {
 	new PluginToolsService(bus);
 	new PluginCommandsService(bus);
 	new SystemPromptService(bus);
+	new SubagentsService(bus);
 	new MemoryService(bus);
 }
 
@@ -555,7 +557,8 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			register: this.registerRpc.bind(this),
 			webRoute: this.registerWebRoute.bind(this),
 		};
-		this.subagents = { register: this.registerSubagent.bind(this) };
+		// Same rule as `tools`/`commands`: the seam is already a service on this fiber context.
+		this.subagents = services?.subagents ?? { register: this.registerSubagent.bind(this) };
 		this.magicKeywords = { register: this.registerMagicKeyword.bind(this) };
 		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
 		this.skins = { register: this.registerScrollbarSkin.bind(this) };

@@ -17,6 +17,7 @@ import "../../src/extensibility/plugins/services/context-services";
 import type { Extension } from "../../src/extensibility/extensions/types";
 import { PluginCommandsService } from "../../src/extensibility/plugins/services/commands-service";
 import { PLUGIN_KEY } from "../../src/extensibility/plugins/services/plugin-carrier";
+import { SubagentsService } from "../../src/extensibility/plugins/services/subagents-service";
 import { PluginToolsService } from "../../src/extensibility/plugins/services/tools-service";
 
 /** A bare plugin record: the fields the services touch. */
@@ -29,6 +30,7 @@ function pluginRecord(path: string): Extension {
 		toolViews: [],
 		commands: new Map(),
 		settings: new Map(),
+		subagents: new Map(),
 	} as unknown as Extension;
 }
 
@@ -83,5 +85,24 @@ describe("the plugin services", () => {
 			ctx.tools.registerView("some-tool", { moduleUrl: "blob:abc", label: "Some" });
 		});
 		expect(plugin.toolViews).toEqual([{ tool: "some-tool", moduleUrl: "blob:abc", label: "Some" }]);
+	});
+
+	test("a subagent definition is registered against the plugin that contributed it", async () => {
+		const app = new Context();
+		new SubagentsService(app);
+		const first = pluginRecord("kimi-plugin");
+		const second = pluginRecord("codex-plugin");
+
+		await mountAs(app, first, ctx => {
+			ctx.subagents.register({ name: "kimi-code", description: "Kimi", systemPrompt: "s" } as never);
+		});
+		await mountAs(app, second, ctx => {
+			ctx.subagents.register({ name: "codex", description: "Codex", systemPrompt: "s" } as never);
+		});
+
+		// Unloading one plugin must not take the other's provider with it, so each record owns
+		// exactly its own definition.
+		expect([...first.subagents.keys()]).toEqual(["kimi-code"]);
+		expect([...second.subagents.keys()]).toEqual(["codex"]);
 	});
 });
