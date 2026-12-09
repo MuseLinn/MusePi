@@ -31,5 +31,5 @@ export const chatPersonaSections = [
 
 /** Cordis entry: register the persona section on the fiber that owns it. */
 export function apply(ctx: PluginAPI): void {
-	for (const section of chatPersonaSections) ctx.prompts.register(section);
+	for (const section of chatPersonaSections) ctx.systemPrompt.section(section);
 }

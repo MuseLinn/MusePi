@@ -66,11 +66,11 @@ export function renderAssetPolicyBrief(selection: unknown): string | undefined {
  * instead of adding a second one.
  */
 export function registerDesignGuidance(ctx: PluginAPI): void {
-	ctx.prompts.register({
+	ctx.systemPrompt.section({
 		...DESIGN_SYSTEM_SECTION,
 		text: context => renderDesignSystemBrief(context.designSystemId),
 	});
-	ctx.prompts.register({
+	ctx.systemPrompt.section({
 		...ASSET_POLICY_SECTION,
 		text: context => renderAssetPolicyBrief(context.assetPolicy),
 	});

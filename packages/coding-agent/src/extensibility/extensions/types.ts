@@ -1461,6 +1461,14 @@ export interface PluginContextNamespaces {
 		register: ExtensionAPI["registerPrompt"];
 		readonly host?: PromptHostSurface;
 	};
+	/**
+	 * Prompt contribution as a Cordis service, using dsh's name for this seam.
+	 *
+	 * `prompts` is the façade spelling and is on its way out; a plugin that has moved reads
+	 * `ctx.systemPrompt.section(...)` instead. Both append to the same record, so a plugin
+	 * may be migrated on its own without waiting for the rest.
+	 */
+	readonly systemPrompt: { section: ExtensionAPI["registerPrompt"] };
 	readonly slots: {
 		register: ExtensionAPI["registerComponent"];
 		registerWidget: ExtensionAPI["registerWidget"];
@@ -1548,6 +1556,18 @@ export interface PluginContextNamespaces {
 	 * some tests) — a plugin must handle that rather than assume a service bus.
 	 */
 	readonly cordis?: CordisContext;
+	/**
+	 * Resolve a service this plugin declared in `inject`.
+	 *
+	 * This is dsh's delivery half: the mount gate refuses a plugin whose `inject` names
+	 * something nothing provides, and this hands the object over — both read the same
+	 * registry, so a dependency that passed the gate is reachable at use time.
+	 *
+	 * Returns `undefined` for a name that was never declared rather than throwing: a
+	 * provider can unload mid-session, and a plugin that declared the dependency must be
+	 * able to notice and degrade instead of crashing.
+	 */
+	service?<T = unknown>(name: string): T | undefined;
 }
 
 /** The `ctx.hmr` service surface a plugin sees. */

@@ -499,6 +499,25 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		return this.ownContext as ExtensionAPI["cordis"];
 	}
 
+	/**
+	 * Prompt contribution through the `systemPrompt` Cordis service.
+	 *
+	 * The service is installed on the bus every plugin fiber hangs under
+	 * (`ensurePluginServices`), so this is the real thing rather than a second
+	 * implementation: a migrated plugin and a façade-era plugin append to the same
+	 * `promptSections` record. Reading it through `this.cordis` is what lets a plugin move
+	 * off `ctx.prompts` one at a time instead of in one flag day.
+	 */
+	get systemPrompt(): PluginContextNamespaces["systemPrompt"] {
+		const ctx = this.cordis as unknown as { systemPrompt?: PluginContextNamespaces["systemPrompt"] };
+		if (ctx?.systemPrompt === undefined) {
+			throw new Error(
+				"ctx.systemPrompt is unavailable: the plugin was mounted outside a Cordis fiber that carries the service.",
+			);
+		}
+		return ctx.systemPrompt;
+	}
+
 	constructor(
 		public readonly pi: typeof PiCodingAgent,
 		private readonly extension: Extension,

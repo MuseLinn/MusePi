@@ -21,5 +21,5 @@ export const creatorPersonaSections = [{ name: "mode:creator:role", order: 25, t
 
 /** Cordis entry: register the persona section on the fiber that owns it. */
 export function apply(ctx: PluginAPI): void {
-	for (const section of creatorPersonaSections) ctx.prompts.register(section);
+	for (const section of creatorPersonaSections) ctx.systemPrompt.section(section);
 }

@@ -86,8 +86,8 @@ describe("delegation plugin prompt", () => {
 	it("renders the scout and IRC gates only when enabled", () => {
 		expect(render({ scoutAvailable: true })).toContain("one read-only scout while working is allowed");
 		expect(render({ scoutAvailable: false })).not.toContain("read-only scout");
-		expect(render({ taskIrcEnabled: true })).toContain("B asks A via `hub`!");
-		expect(render({ taskIrcEnabled: false })).not.toContain("`hub`");
+		expect(render({ taskIrcEnabled: true })).toContain("B asks A via `send_message`!");
+		expect(render({ taskIrcEnabled: false })).not.toContain("`send_message`");
 	});
 
 	it("removes the section when the registration is disposed", () => {

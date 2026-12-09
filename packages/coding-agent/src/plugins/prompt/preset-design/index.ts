@@ -34,5 +34,5 @@ export const designPersonaSections = [
 
 /** Cordis entry: register the design sections on the fiber that owns them. */
 export function apply(ctx: PluginAPI): void {
-	for (const section of designPersonaSections) ctx.prompts.register(section);
+	for (const section of designPersonaSections) ctx.systemPrompt.section(section);
 }
