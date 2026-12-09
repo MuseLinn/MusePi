@@ -281,7 +281,7 @@ import {
 import { agnesVideoGenTool } from "./tools/agnes-video-gen";
 import { isMCPToolName, normalizeToolNames } from "./tools/builtin-names";
 import { ToolContextStore } from "./tools/context";
-import { isIrcEnabled } from "./tools/hub";
+import { isIrcEnabled } from "./tools/coordination";
 import { getImageGenTools } from "./tools/image-gen";
 import { registerExtensionMediaProvider } from "./tools/image-providers";
 import { isOfficeTool } from "./tools/office-activation";

@@ -9,8 +9,8 @@ import { type AsyncJob, AsyncJobManager } from "@musepi/pi-coding-agent/async";
 import type { CustomMessage } from "@musepi/pi-coding-agent/session/messages";
 import { YieldQueue } from "@musepi/pi-coding-agent/session/yield-queue";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { type CoordinationDetails } from "../src/tools/hub";
-import { JobOutputTool } from "../src/tools/hub/job-output";
+import { type CoordinationDetails } from "../src/tools/coordination";
+import { JobOutputTool } from "../src/tools/coordination/job-output";
 
 type AsyncEntry = {
 	jobId: string;

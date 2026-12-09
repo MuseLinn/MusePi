@@ -11,9 +11,9 @@ import { AsyncJobManager } from "@musepi/pi-coding-agent/async";
 import { AgentLifecycleManager } from "@musepi/pi-coding-agent/registry/agent-lifecycle";
 import { AgentRegistry } from "@musepi/pi-coding-agent/registry/agent-registry";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
-import { JobKillTool, JobListTool } from "../src/tools/hub/job-tools";
-import { JobOutputTool } from "../src/tools/hub/job-output";
-import { type CoordinationDetails } from "../src/tools/hub";
+import { JobKillTool, JobListTool } from "../src/tools/coordination/job-tools";
+import { JobOutputTool } from "../src/tools/coordination/job-output";
+import { type CoordinationDetails } from "../src/tools/coordination";
 
 const managers: AsyncJobManager[] = [];
 

@@ -3,8 +3,8 @@ import { AsyncJobManager } from "../src/async/job-manager";
 import { Settings, settings } from "../src/config/settings";
 import { getThemeByName, setThemeInstance, type Theme } from "../src/render/theme/theme";
 import type { ToolSession } from "../src/tools";
-import { jobsRenderResult, snapshotJobs } from "../src/tools/hub/jobs";
-import type { CoordinationDetails } from "../src/tools/hub/types";
+import { jobsRenderResult, snapshotJobs } from "../src/tools/coordination/jobs";
+import type { CoordinationDetails } from "../src/tools/coordination/types";
 
 const ansiPattern = /\x1b\[[0-9;]*m/g;
 const hyperlinkPattern = /\x1b\]8;[^\x1b\x07]*(?:\x07|\x1b\\)/g;

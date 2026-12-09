@@ -9,7 +9,7 @@ import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/s
 import { initTheme, theme } from "@musepi/pi-coding-agent/render/theme/theme";
 import { prompt } from "@musepi/pi-utils";
 import taskSummaryTemplate from "../src/prompts/tools/task-summary.md" with { type: "text" };
-import { jobKillToolRenderer, jobListToolRenderer, jobOutputToolRenderer } from "../src/tools/hub";
+import { jobKillToolRenderer, jobListToolRenderer, jobOutputToolRenderer } from "../src/tools/coordination";
 
 function renderLines(resultText: string): string {
 	const result = {

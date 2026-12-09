@@ -19,9 +19,9 @@ import { $which, removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";
 import { openArchive, readArchiveEntries } from "@musepi/pi-utils/ar";
 import { GlobTool } from "../src/tools/glob";
 import { DEFAULT_FILE_LIMIT, GrepTool, MULTI_FILE_PER_FILE_MATCHES } from "../src/tools/grep";
-import { ProcessTool } from "../src/tools/hub";
-import { JobListTool } from "../src/tools/hub/job-tools";
-import { JobOutputTool } from "../src/tools/hub/job-output";
+import { ProcessTool } from "../src/tools/coordination";
+import { JobListTool } from "../src/tools/coordination/job-tools";
+import { JobOutputTool } from "../src/tools/coordination/job-output";
 
 // Helper to extract text from content blocks
 function getTextOutput(result: any): string {
