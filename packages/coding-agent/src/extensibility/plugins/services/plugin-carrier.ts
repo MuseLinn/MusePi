@@ -80,4 +80,6 @@ export const PLUGIN_SERVICE_NAMES = [
 	"skins",
 	"destinations",
 	"magicKeywords",
+	"sessionActions",
+	"toolManagement",
 ] as const;

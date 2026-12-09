@@ -18,11 +18,13 @@ import type { DestinationsService } from "./destinations-service";
 import type { MagicKeywordsService } from "./magic-keywords-service";
 import type { MemoryService } from "./memory-service";
 import type { RpcService } from "./rpc-service";
+import type { SessionActionsService } from "./session-actions-service";
 import type { SettingsService } from "./settings-service";
 import type { SkinsService } from "./skins-service";
 import type { SlotsService } from "./slots-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
+import type { ToolManagementService } from "./tool-management-service";
 import type { PluginToolsService } from "./tools-service";
 import type { WorkingDirectoryService } from "./working-directory-service";
 
@@ -40,5 +42,7 @@ declare module "@deepseek-ai/cordis" {
 		readonly skins: SkinsService;
 		readonly destinations: DestinationsService;
 		readonly magicKeywords: MagicKeywordsService;
+		readonly sessionActions: SessionActionsService;
+		readonly toolManagement: ToolManagementService;
 	}
 }

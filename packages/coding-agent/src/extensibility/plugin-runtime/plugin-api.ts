@@ -96,6 +96,7 @@ import { MagicKeywordsService, registerMagicKeywordFor } from "../plugins/servic
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
 import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
+import { SessionActionsService } from "../plugins/services/session-actions-service";
 import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
 import { registerScrollbarSkinFor, SkinsService } from "../plugins/services/skins-service";
 import {
@@ -106,6 +107,7 @@ import {
 } from "../plugins/services/slots-service";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
+import { ToolManagementService } from "../plugins/services/tool-management-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
 import { WorkingDirectoryService } from "../plugins/services/working-directory-service";
 
@@ -335,6 +337,8 @@ const PLUGIN_SERVICES = [
 	SkinsService,
 	DestinationsService,
 	MagicKeywordsService,
+	SessionActionsService,
+	ToolManagementService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -574,12 +578,12 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
 		this.skins = services?.skins ?? { register: this.registerScrollbarSkin.bind(this) };
 		this.destinations = services?.destinations ?? { register: this.registerDestination.bind(this) };
-		this.sessionActions = {
+		this.sessionActions = services?.sessionActions ?? {
 			appendEntry: this.appendEntry.bind(this),
 			sendMessage: this.sendMessage.bind(this),
 			sendUserMessage: this.sendUserMessage.bind(this),
 		};
-		this.toolManagement = {
+		this.toolManagement = services?.toolManagement ?? {
 			getActiveTools: this.getActiveTools.bind(this),
 			setActiveTools: this.setActiveTools.bind(this),
 			getAllTools: this.getAllTools.bind(this),

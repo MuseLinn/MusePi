@@ -1630,6 +1630,12 @@ export interface ExtensionSessionScope {
 	 *  lets services resolve the session-oriented seams (`workingDirectory`) outside a handler,
 	 *  the way dsh passes the Session explicitly to `workingDirectory.get(session)`. */
 	readonly sessionManager?: ReadonlySessionManager;
+	/** The host's session actions (send, append, tool activation).
+	 *
+	 *  `runner.initialize` copies these into the shared runtime; keeping the same object on the
+	 *  scope is what lets the `sessionActions` / `toolManagement` services answer for the live
+	 *  session instead of a per-plugin wrapper. */
+	readonly actions?: ExtensionActions;
 	/** This session's prompt host; `ctx.promptHost` is only available inside a
 	 *  session, so contributions register per session instead of at apply. */
 	readonly promptHost?: PromptHostSurface;

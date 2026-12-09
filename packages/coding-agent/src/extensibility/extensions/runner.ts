@@ -2060,6 +2060,9 @@ export class ExtensionRunner {
 			// service can answer "which directory does this session work in" the way dsh's
 			// `workingDirectory.get(session)` does.
 			sessionManager: this.sessionManager,
+			// The host's session actions, so the `sessionActions` / `toolManagement` services
+			// answer for THIS session — the same relation `sessionManager` already has here.
+			actions: this.runtime as unknown as ExtensionActions,
 			// The session's prompt host is per session, even when plugin
 			// instances are shared: contributions register in `session_start`.
 			promptHost: this.#promptHost ?? this.runtime.promptHost,
