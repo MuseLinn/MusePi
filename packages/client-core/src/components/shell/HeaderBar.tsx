@@ -290,10 +290,18 @@ export function HeaderBar({
 		return () => window.removeEventListener("musepi:open-sessions", open);
 	}, [openSessionList]);
 
+	// Keep the native side's session mirror current.
+	//
+	// `nativeSheetOpen` used to gate this, because the only consumer was the
+	// switcher sheet and pushing while it was closed was wasted work. The
+	// desktop card reads the same mirror, and it is ALWAYS live — so gating on
+	// the sheet meant a card could sit on the desktop showing "0 sessions" for
+	// as long as the user never opened the switcher. The sheet's own refresh
+	// still happens (it re-reads on open); this is now the unconditional path.
 	useEffect(() => {
-		if (!nativeSessions || !nativeSheetOpen || sessions == null) return;
+		if (!nativeSessions || sessions == null) return;
 		window.harmonyNative?.setSessions?.(nativeSessionPayload(sessions, focusedSessionId));
-	}, [nativeSessions, nativeSheetOpen, sessions, focusedSessionId]);
+	}, [nativeSessions, sessions, focusedSessionId]);
 
 	useEffect(() => {
 		if (!nativeSessions) return;
