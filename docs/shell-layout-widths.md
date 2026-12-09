@@ -13,6 +13,8 @@ scope:
 
 # Shell layout widths — one source
 
+English | [中文](shell-layout-widths.zh-CN.md)
+
 Every width the shell both **styles** and **reasons about** is declared once, in
 `packages/client-core/src/lib/layout-metrics.ts`:
 

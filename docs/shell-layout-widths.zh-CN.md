@@ -13,6 +13,8 @@ scope:
 
 # 外壳布局宽度——唯一来源
 
+[English](shell-layout-widths.md) | 中文
+
 外壳既要**样式化**、又要**在计算中引用**的每个宽度，只在
 `packages/client-core/src/lib/layout-metrics.ts` 声明一次：
 

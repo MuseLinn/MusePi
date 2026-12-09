@@ -1,5 +1,5 @@
 # Consistency record for compaction.md / compaction.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/compaction
-compaction.md: d211d6f436f0ae7e320a32dfe5b4bd63e51bf061
-compaction.zh-CN.md: 9f70ae44ad4dd5050f867c04e41e5532e3bedf37
+compaction.md: f5945a1698280bfcb617fe40554e0250e2515d36
+compaction.zh-CN.md: 4456d1cda820ef21befd5e428fe38235406b79ab

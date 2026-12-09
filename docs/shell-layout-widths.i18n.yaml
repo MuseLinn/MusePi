@@ -1,0 +1,5 @@
+# Consistency record for shell-layout-widths.md / shell-layout-widths.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/shell-layout-widths
+shell-layout-widths.md: 46d2c29a762665605f9d294db998a8f2a19d5326
+shell-layout-widths.zh-CN.md: db295d0360785219c514b82ad5b6ccc352eb09df
