@@ -1,14 +1,16 @@
 /**
  * `compaction` as a Cordis service — the plugin-facing part of the compaction policy surface.
  *
- * Today that is one thing: a threshold strategy a plugin contributes, which the compactor
- * consults in priority order. The strategy is registered in a process-wide registry with a
- * disposer, so the service ties that disposer to the calling plugin's fiber — unloading the
- * plugin removes its strategy rather than leaving a stale threshold in the policy.
+ * It carries the two seams a plugin contributes: a threshold strategy and a method provider.
+ * Each is registered in a process-wide registry with a disposer, so the service ties that
+ * disposer to the calling plugin's fiber — unloading the plugin removes its contribution
+ * rather than leaving a stale entry in the policy.
  */
 
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
+import type { CompactionMethodProvider } from "../../../session/compaction-method-provider";
+import { registerCompactionMethodProvider as registerMethod } from "../../../session/compaction-method-provider";
 import type { CompactionThresholdStrategy } from "../../../session/compaction-threshold-strategy";
 import { registerCompactionThresholdStrategy as registerThresholdStrategy } from "../../../session/compaction-threshold-strategy";
 
@@ -29,5 +31,12 @@ export class CompactionService extends Service {
 		};
 		this.ctx.effect(() => release, `compaction threshold strategy ${strategy.id}`);
 		return release;
+	}
+
+	/** Contribute a method provider; it is removed when the plugin unloads. */
+	registerMethodProvider(provider: CompactionMethodProvider): () => void {
+		const dispose = registerMethod(provider);
+		this.ctx.effect(() => dispose, `compaction method ${provider.id}`);
+		return dispose;
 	}
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { mergeDestinations } from "./destinations";
-import type { ExtensionRuntime } from "./extensions/types";
-import { createPluginAPI, createPluginRecord } from "./plugin-runtime/plugin-api";
+import type { ExtensionAPI, ExtensionRuntime } from "./extensions/types";
+import { createPluginAPI, createPluginRecord, runPluginInFiber } from "./plugin-runtime/plugin-api";
 
 const builtin = [{ id: "home", label: "rail sessions", icon: "chat-1", order: 0 }];
 
@@ -37,7 +37,12 @@ describe("mergeDestinations", () => {
  *  plugin. The merge above is only useful if `ctx.destinations.register` puts a
  *  record where `collectDestinations` reads it. */
 describe("ctx.destinations.register", () => {
-	function api() {
+	/**
+	 * The adapter's namespaces ARE the Cordis services read from the plugin's own fiber, so the
+	 * probe mounts the way production does instead of constructing the adapter around a record
+	 * with no context: a service attributes `register` by the fiber that called it.
+	 */
+	async function api() {
 		const extension = createPluginRecord("probe-plugin", "probe-plugin/index.ts");
 		const runtime = {
 			flagValues: new Map<string, boolean | string>(),
@@ -45,11 +50,23 @@ describe("ctx.destinations.register", () => {
 			pendingMediaProviderRegistrations: [],
 			pendingDesignSystemRegistrations: [],
 		} as unknown as ExtensionRuntime;
-		return { extension, api: createPluginAPI(extension, runtime, process.cwd(), {} as never) };
+		const eventBus = {} as never;
+		let api!: ExtensionAPI;
+		await runPluginInFiber(
+			extension,
+			runtime,
+			process.cwd(),
+			eventBus,
+			entry => {
+				api = entry as unknown as ExtensionAPI;
+			},
+			ownContext => createPluginAPI(extension, runtime, process.cwd(), eventBus, ownContext),
+		);
+		return { extension, api };
 	}
 
-	it("records a destination with an identity the wire projection can attach to", () => {
-		const { extension, api: ctx } = api();
+	it("records a destination with an identity the wire projection can attach to", async () => {
+		const { extension, api: ctx } = await api();
 		ctx.destinations.register({
 			id: "bot",
 			label: "rail bot",
@@ -70,22 +87,22 @@ describe("ctx.destinations.register", () => {
 		]);
 	});
 
-	it("replaces instead of duplicating when the same id registers twice", () => {
-		const { extension, api: ctx } = api();
+	it("replaces instead of duplicating when the same id registers twice", async () => {
+		const { extension, api: ctx } = await api();
 		ctx.destinations.register({ id: "bot", label: "rail bot", icon: "robot-2" });
 		ctx.destinations.register({ id: "bot", label: "rail bot 2", icon: "robot-3" });
 		expect(extension.destinations).toHaveLength(1);
 		expect(extension.destinations[0]?.label).toBe("rail bot 2");
 	});
 
-	it("omits an absent optional field rather than writing it as undefined", () => {
-		const { extension, api: ctx } = api();
+	it("omits an absent optional field rather than writing it as undefined", async () => {
+		const { extension, api: ctx } = await api();
 		ctx.destinations.register({ id: "bot", label: "rail bot", icon: "robot-2" });
 		expect(Object.keys(extension.destinations[0] ?? {})).toEqual(["id", "label", "icon"]);
 	});
 
-	it("refuses a destination the rail could not draw", () => {
-		const { api: ctx } = api();
+	it("refuses a destination the rail could not draw", async () => {
+		const { api: ctx } = await api();
 		expect(() => ctx.destinations.register({ id: "", label: "x", icon: "y" })).toThrow(/id is required/);
 		expect(() => ctx.destinations.register({ id: "bot", label: "", icon: "y" })).toThrow(/label required/);
 		expect(() => ctx.destinations.register({ id: "bot", label: "x", icon: "" })).toThrow(/icon required/);

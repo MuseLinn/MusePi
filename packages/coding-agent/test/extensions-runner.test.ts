@@ -2742,7 +2742,9 @@ describe("ExtensionRunner", () => {
 				},
 			);
 
-			await runner.emit({ type: "session_start" });
+			// The documented entry point: it opens the session scope the services resolve
+			// (`appendEntry` answers for the live session), which a raw `emit` does not.
+			await emitSessionStartEvent(runner);
 
 			expect(serviceTiers).toEqual({ openai: "priority" });
 			expect(snapshots).toEqual([{ openai: "scale" }]);

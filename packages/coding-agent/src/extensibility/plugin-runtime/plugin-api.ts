@@ -12,38 +12,28 @@ import type {
 	TextContent,
 	TSchema,
 } from "@musepi/pi-ai";
-import { isBuiltinComposerStyle, type KeyId } from "@musepi/pi-tui";
+import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
 import { coerceConfigValues } from "@musepi/pi-wire";
-import { isServiceTierFamily, isServiceTierForFamily } from "../../config/service-tier";
 import { getExtensionNameFromPath } from "../../discovery/helpers";
 import type { ExecOptions } from "../../exec/exec";
 import { execCommand } from "../../exec/exec";
 // Runtime self-reference: dereference this namespace only inside loader functions to keep the index.ts cycle safe.
 import * as PiCodingAgent from "../../index";
-import { registerMemoryBackendProvider as registerMemoryProvider } from "../../memory-backend/providers";
+import type { registerMemoryBackendProvider as registerMemoryProvider } from "../../memory-backend/providers";
 import type { StoredPluginCredential } from "../../plugin-credentials";
 import { getPluginCredentialManager } from "../../plugin-credentials";
 import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/host";
 import type { CompactionMethodProvider } from "../../session/compaction-method-provider";
-import { registerCompactionMethodProvider as registerCompactionMethod } from "../../session/compaction-method-provider";
-import {
-	type CompactionThresholdStrategy,
-	registerCompactionThresholdStrategy as registerThresholdStrategy,
-} from "../../session/compaction-threshold-strategy";
+import type { CompactionThresholdStrategy } from "../../session/compaction-threshold-strategy";
 import type { CustomMessagePayload } from "../../session/messages";
-import { normalizeSubagentDefinition, type SubagentDefinition } from "../../task/types";
+import type { SubagentDefinition } from "../../task/types";
 import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../tools/file-write-fallback";
 import type { EventBus } from "../../utils/event-bus";
-import {
-	registerSearchProvider as registerWebSearchProvider,
-	type SearchProviderDescriptor,
-	unregisterSearchProvider as unregisterWebSearchProvider,
-} from "../../web/search/registry";
+import type { SearchProviderDescriptor } from "../../web/search/registry";
 import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
 import { readExtensionPluginMeta } from "../extensions/plugin-manifest";
-import { injectSeat } from "../extensions/seat-lifecycle";
 import { currentSessionScope, PRESET_SCOPE_TAG } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
@@ -88,43 +78,37 @@ import { readPluginConfigStore } from "../extensions-center/plugin-config-store"
 import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
-import { registerEffect } from "../plugins/runtime/cordis-primitives";
 import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
 import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
-import { PluginCommandsService } from "../plugins/services/commands-service";
 import { AgentService } from "../plugins/services/agent-service";
+import { PluginCommandsService } from "../plugins/services/commands-service";
 import { CompactionService } from "../plugins/services/compaction-service";
 import { DesignSystemsService } from "../plugins/services/design-systems-service";
-import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
+import { DestinationsService } from "../plugins/services/destinations-service";
 import { FilesService } from "../plugins/services/files-service";
 import { FlagsService } from "../plugins/services/flags-service";
 import { PluginHmrService } from "../plugins/services/hmr-service";
-import { MagicKeywordsService, registerMagicKeywordFor } from "../plugins/services/magic-keywords-service";
-import { MemoryService } from "../plugins/services/memory-service";
+import { MagicKeywordsService } from "../plugins/services/magic-keywords-service";
 import { MediaProvidersService } from "../plugins/services/media-providers-service";
+import { MemoryService } from "../plugins/services/memory-service";
 import { ModesService } from "../plugins/services/modes-service";
 import { PLUGIN_KEY, PLUGIN_RUNTIME_KEY } from "../plugins/services/plugin-carrier";
 import { ProvidersService } from "../plugins/services/providers-service";
-import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
+import { RpcService } from "../plugins/services/rpc-service";
 import { SearchService } from "../plugins/services/search-service";
+import { ServicesService } from "../plugins/services/services-service";
 import { SessionActionsService } from "../plugins/services/session-actions-service";
 import { SessionService } from "../plugins/services/session-service";
-import { registerExtensionSetting, SettingsService } from "../plugins/services/settings-service";
+import { SettingsService } from "../plugins/services/settings-service";
 import { SkillsService } from "../plugins/services/skills-service";
-import { ServicesService } from "../plugins/services/services-service";
-import { registerScrollbarSkinFor, SkinsService } from "../plugins/services/skins-service";
-import {
-	registerComponentFor,
-	registerMarkdownBlockFor,
-	registerWidgetFor,
-	SlotsService,
-} from "../plugins/services/slots-service";
+import { SkinsService } from "../plugins/services/skins-service";
+import { SlotsService } from "../plugins/services/slots-service";
 import { SubagentsService } from "../plugins/services/subagents-service";
 import { SystemPromptService } from "../plugins/services/system-prompt-service";
-import { UiService } from "../plugins/services/ui-service";
 import { ToolManagementService } from "../plugins/services/tool-management-service";
 import { PluginToolsService } from "../plugins/services/tools-service";
+import { UiService } from "../plugins/services/ui-service";
 import { WorkingDirectoryService } from "../plugins/services/working-directory-service";
 
 /** Cancelable pre-events: `cancel: true` stops the chain (serial bail); any
@@ -404,10 +388,9 @@ export function createPluginAPI(
 	runtime: IExtensionRuntime,
 	cwd: string,
 	eventBus: EventBus,
-	/** The extension's fiber context; listeners registered through it are owned
-	 *  by the fiber (a plugin is a fiber). Absent for loaders that run the
-	 *  factory outside one — the listener ledger still covers those. */
-	ownContext?: Context,
+	/** The extension's fiber context; the adapter's namespaces ARE the services read from
+	 *  this context, so every alias lands on the record its calling fiber owns. */
+	ownContext: Context,
 ): ExtensionAPI {
 	return new ConcretePluginAPI(PiCodingAgent, extension, runtime, cwd, eventBus, ownContext);
 }
@@ -496,11 +479,27 @@ function bindFiberEffect(context: Context, cleanup: () => void | Promise<void>, 
 	};
 }
 
-let settingOwnerSequence = 0;
+/**
+ * Read one plugin-facing service from a mounted plugin context.
+ *
+ * The mount installs every name in `PLUGIN_SERVICE_NAMES` before the entry runs, so a missing
+ * one is a mounting bug; naming the seam beats a later "undefined is not a function" inside a
+ * plugin's registration.
+ */
+function serviceOf<K extends keyof PluginContextNamespaces>(
+	services: PluginContextNamespaces,
+	name: K,
+): NonNullable<PluginContextNamespaces[K]> {
+	const service = services[name];
+	if (service === undefined) {
+		throw new Error(
+			`ctx.${String(name)} is unavailable: the plugin was mounted without the Cordis services this adapter delegates to.`,
+		);
+	}
+	return service as NonNullable<PluginContextNamespaces[K]>;
+}
 
 class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
-	/** Unique owner token: two sessions may mount the same extension path. */
-	readonly #settingOwner = `extension-instance:${settingOwnerSequence++}`;
 	readonly logger = logger;
 	readonly typebox = TypeBox;
 	readonly arktype = type;
@@ -619,102 +618,39 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		private readonly runtime: IExtensionRuntime,
 		public readonly cwd: string,
 		public readonly events: EventBus,
-		private readonly ownContext?: Context,
+		private readonly ownContext: Context,
 	) {
 		this.extension.eventBus = this.events;
-		// `tools` and `commands` are already Cordis services on this plugin's fiber context. Read
-		// them from there when the context has them, and keep the local objects only for the
-		// loaders that run a factory outside a fiber — one implementation of a seam, reached
-		// through whichever door the caller has.
-		const services = this.ownContext as unknown as Partial<PluginContextNamespaces> | undefined;
-		this.tools = services?.tools ?? {
-			register: this.registerTool.bind(this),
-			registerView: this.registerToolView.bind(this),
-		};
-		this.commands = services?.commands ?? {
-			register: this.registerCommand.bind(this),
-			registerShortcut: this.registerShortcut.bind(this),
-		};
-		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
-		this.settings = services?.settings ?? { register: this.registerSetting.bind(this) };
-		// Same rule as `tools`/`commands`: the seam is a Cordis service on this fiber context.
-		this.slots = services?.slots ?? {
-			register: this.registerComponent.bind(this),
-			registerWidget: this.registerWidget.bind(this),
-			registerMarkdownBlock: this.registerMarkdownBlock.bind(this),
-			inject: (slot: string, register: () => () => void) => injectSeat(slot, register),
-		};
-		// Same rule as `tools`/`commands`: the seam is already a service on this fiber context.
-		this.rpc = services?.rpc ?? {
-			register: this.registerRpc.bind(this),
-			webRoute: this.registerWebRoute.bind(this),
-		};
-		this.subagents = services?.subagents ?? { register: this.registerSubagent.bind(this) };
-		this.magicKeywords = services?.magicKeywords ?? { register: this.registerMagicKeyword.bind(this) };
-		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
-		this.skins = services?.skins ?? { register: this.registerScrollbarSkin.bind(this) };
-		this.destinations = services?.destinations ?? { register: this.registerDestination.bind(this) };
-		this.sessionActions = services?.sessionActions ?? {
-			appendEntry: this.appendEntry.bind(this),
-			sendMessage: this.sendMessage.bind(this),
-			sendUserMessage: this.sendUserMessage.bind(this),
-		};
-		this.toolManagement = services?.toolManagement ?? {
-			getActiveTools: this.getActiveTools.bind(this),
-			setActiveTools: this.setActiveTools.bind(this),
-			getAllTools: this.getAllTools.bind(this),
-			getCommands: this.getCommands.bind(this),
-		};
-		// The remaining seams are services too. Reading them from this fiber context keeps ONE
-		// implementation per seam: a Track B extension and a Track A plugin reach the same
-		// registry, so a flag or provider registered through either spelling is one entry.
-		this.flags = services?.flags ?? { register: this.registerFlag.bind(this) };
-		this.providers = services?.providers ?? {
-			register: this.registerProvider.bind(this),
-			unregister: this.unregisterProvider.bind(this),
-		};
-		this.search = services?.search ?? {
-			register: this.registerSearchProvider.bind(this),
-			unregister: this.unregisterSearchProvider.bind(this),
-		};
-		this.skills = services?.skills ?? { register: this.registerSkill.bind(this) };
-		this.compaction = services?.compaction ?? {
-			registerThresholdStrategy: this.registerCompactionThresholdStrategy.bind(this),
-			registerMethodProvider: this.registerCompactionMethodProvider.bind(this),
-		};
-		// The contribution seams that used to be flat-only. A Track B extension reads them as
-		// namespaces, and a Track A plugin reads the same service; both write one record.
-		this.ui = services?.ui ?? {
-			message: (customType, renderer) => this.registerMessageRenderer(customType, renderer),
-			assistantThinking: renderer => this.registerAssistantThinkingRenderer(renderer),
-			composerShape: definition => this.registerComposerShape(definition),
-			notificationChannel: (channel, options) => this.registerNotificationChannel(channel, options),
-			themeToken: (key, value) => this.registerThemeToken(key, value),
-			statusBarSegment: (id, options) => this.registerStatusBarSegment(id, options),
-		};
-		this.files = services?.files ?? {
-			onWrite: this.registerFileWriteFallback.bind(this),
-			onDelete: this.registerFileDeleteFallback.bind(this),
-		};
-		this.services = services?.services ?? { register: this.registerService.bind(this) };
-		this.modes = services?.modes ?? { register: this.registerMode.bind(this) };
-		this.designSystems = services?.designSystems ?? {
-			register: this.registerDesignSystem.bind(this),
-			unregister: this.unregisterDesignSystem.bind(this),
-		};
-		this.mediaProviders = services?.mediaProviders ?? {
-			register: this.registerMediaProvider.bind(this),
-			unregister: this.unregisterMediaProvider.bind(this),
-		};
-		this.agent = services?.agent ?? {
-			setModel: this.setModel.bind(this),
-			getThinkingLevel: this.getThinkingLevel.bind(this),
-			setThinkingLevel: this.setThinkingLevel.bind(this),
-			getServiceTiers: this.getServiceTiers.bind(this),
-			setServiceTier: this.setServiceTier.bind(this),
-			getSessionName: this.getSessionName.bind(this),
-			setSessionName: this.setSessionName.bind(this),
-		};
+		// dsh's rule, and Cordis's own: a service is read through the CALLER's context, so each
+		// seam below is the proxy bound to this plugin's fiber. A flat alias and a native
+		// `ctx.tools.register(...)` therefore reach one instance, one record and one attribution
+		// rule — the service reads the calling plugin from its own `this.ctx`. There is no second
+		// body here to keep in step with the service.
+		const services = this.ownContext as unknown as PluginContextNamespaces;
+		this.tools = serviceOf(services, "tools");
+		this.commands = serviceOf(services, "commands");
+		this.settings = serviceOf(services, "settings");
+		this.slots = serviceOf(services, "slots");
+		this.rpc = serviceOf(services, "rpc");
+		this.subagents = serviceOf(services, "subagents");
+		this.magicKeywords = serviceOf(services, "magicKeywords");
+		this.memory = serviceOf(services, "memory");
+		this.skins = serviceOf(services, "skins");
+		this.destinations = serviceOf(services, "destinations");
+		this.sessionActions = serviceOf(services, "sessionActions");
+		this.toolManagement = serviceOf(services, "toolManagement");
+		this.flags = serviceOf(services, "flags");
+		this.providers = serviceOf(services, "providers");
+		this.search = serviceOf(services, "search");
+		this.skills = serviceOf(services, "skills");
+		this.compaction = serviceOf(services, "compaction");
+		this.ui = serviceOf(services, "ui");
+		this.files = serviceOf(services, "files");
+		this.services = serviceOf(services, "services");
+		this.modes = serviceOf(services, "modes");
+		this.designSystems = serviceOf(services, "designSystems");
+		this.mediaProviders = serviceOf(services, "mediaProviders");
+		this.agent = serviceOf(services, "agent");
 		// `ctx.hmr` is process-level, not per-extension: the host starts one
 		// watcher and every plugin subscribes to the same batches. A plugin's
 		// disposer is its own; hosts that start no watcher report enabled=false
@@ -809,28 +745,24 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		// session handler belongs to the session's fiber. No third ledger.
 		const scope = currentSessionScope();
 		if (scope) return bindFiberEffect(scope.context as unknown as Context, cleanup, label);
-		if (this.ownContext) return bindFiberEffect(this.ownContext, cleanup, label);
-		return registerEffect(this.extension, cleanup, label);
+		return bindFiberEffect(this.ownContext, cleanup, label);
 	}
 
 	/** Register one listener; the return value removes it again (Cordis
 	 *  `ctx.on`). The extension unload still clears every listener it owns.
 	 *
-	 *  Registration goes through the extension's own fiber when it has one, so
-	 *  unloading is `fiber.dispose()`; the listener ledger stays as the exact
-	 *  count and as the path for factories loaded without a fiber. The runner
+	 *  Registration goes through the extension's own fiber, so unloading is
+	 *  `fiber.dispose()`; the listener ledger stays as the exact count. The runner
 	 *  picks `serial` / `parallel` per event; the timeout is wrapped inside the
 	 *  listener, leaving bail/serial results intact. */
 	on<F extends HandlerFn>(event: string, handler: F, options?: { prepend?: boolean }): () => void {
 		// One registry for every event: unknown names still work because the
 		// dispatcher only cares about the name at emit time.
-		const bus = this.ownContext
-			? (this.ownContext as unknown as NonNullable<IExtensionRuntime["eventBus"]>)
-			: ensurePluginEventBus(this.runtime);
+		const bus = this.ownContext as unknown as NonNullable<IExtensionRuntime["eventBus"]>;
 		const dispose = this.#registerListener(bus, event, handler, options);
 		// Fiber ownership: the disposer becomes an effect of this extension's
 		// fiber, so a reload/unload/rollback reclaims it with the instance.
-		if (this.ownContext) this.ownContext.effect(() => dispose);
+		this.ownContext.effect(() => dispose);
 		return dispose;
 	}
 
@@ -1066,20 +998,15 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerTool<TParams extends TSchema = TSchema, TDetails = unknown>(tool: ToolDefinition<TParams, TDetails>): void {
-		const registered = {
-			definition: tool,
-			extensionPath: this.extension.path,
-		};
-		this.extension.tools.set(tool.name, registered);
-		for (const listener of this.extension.toolRegistrationListeners ?? []) listener(tool.name);
+		this.tools.register(tool);
 	}
 
 	registerFileWriteFallback(handler: FileWriteFallbackHandler): void {
-		this.extension.fileWriteFallbackHandlers.push(handler);
+		this.files.onWrite(handler);
 	}
 
 	registerFileDeleteFallback(handler: FileDeleteFallbackHandler): void {
-		this.extension.fileDeleteFallbackHandlers.push(handler);
+		this.files.onDelete(handler);
 	}
 
 	registerCommand(
@@ -1090,19 +1017,15 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			handler: RegisteredCommand["handler"];
 		},
 	): void {
-		this.extension.commands.set(name, { name, ...options });
+		this.commands.register(name, options);
 	}
 
 	registerSetting(setting: ExtensionSetting): void {
-		// The service owns registration; this fallback exists for loaders that run a factory
-		// outside a fiber (no services). One function, so the two cannot drift.
-		registerExtensionSetting(this.extension, setting, this.#settingOwner);
+		this.settings.register(setting);
 	}
 
 	registerMemoryBackendProvider(provider: Parameters<typeof registerMemoryProvider>[0]): () => void {
-		const dispose = registerMemoryProvider(provider);
-		this.extension.memoryBackendProviders.push(dispose);
-		return dispose;
+		return this.memory.registerBackendProvider(provider);
 	}
 
 	/**
@@ -1179,29 +1102,23 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerComponent(component: ExtensionComponent): void {
-		// The service owns the seam; this fallback runs for loaders that mount outside a fiber.
-		registerComponentFor(this.extension, component);
+		this.slots.register(component);
 	}
 
 	registerRpc(method: string, handler: ExtensionRpcHandler): void {
-		registerRpcFor(this.extension, method, handler);
+		this.rpc.register(method, handler);
 	}
 
 	registerWebRoute(route: PluginWebRouteRequest): () => void {
-		return registerWebRouteFor(this.extension, route);
+		return this.rpc.webRoute(route);
 	}
 
 	registerSkill(skill: ExtensionSkillDeclaration): void {
-		if (!skill || typeof skill.name !== "string" || skill.name.length === 0) {
-			throw new TypeError("registerSkill: skill.name is required");
-		}
-		this.extension.skills.push(skill);
+		this.skills.register(skill);
 	}
 
 	registerSubagent(def: SubagentDefinition): { name: string } {
-		const agent = normalizeSubagentDefinition(def);
-		this.extension.subagents.set(agent.name, agent);
-		return { name: agent.name };
+		return this.subagents.register(def);
 	}
 
 	unregisterSubagent(name: string): boolean {
@@ -1209,69 +1126,50 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerSearchProvider(provider: SearchProviderDescriptor): { id: string } {
-		const registered = registerWebSearchProvider(provider, {
-			owner: this.extension.path,
-			generation: this.extension,
-		});
-		return { id: registered.id };
+		return this.search.register(provider);
 	}
 
 	unregisterSearchProvider(id: string): boolean {
-		return unregisterWebSearchProvider(id, { owner: this.extension.path });
+		return this.search.unregister(id);
 	}
 
 	registerCompactionMethodProvider(provider: CompactionMethodProvider): () => void {
-		// Ownership rides the extension's effect registry: unload, hot reload and
-		// session shutdown release the method through the same pass that releases
-		// every other registration this extension made.
-		const dispose = registerCompactionMethod(provider);
-		return registerEffect(this.extension, dispose, `compaction method ${provider.id}`);
+		return this.compaction.registerMethodProvider(provider);
 	}
 
 	registerCompactionThresholdStrategy(strategy: CompactionThresholdStrategy): () => void {
-		const dispose = registerThresholdStrategy(strategy);
-		return registerEffect(this.extension, dispose, `compaction threshold strategy ${strategy.id}`);
+		return this.compaction.registerThresholdStrategy(strategy);
 	}
 
 	registerMagicKeyword(keyword: ExtensionMagicKeyword): void {
-		registerMagicKeywordFor(this.extension, keyword);
+		this.magicKeywords.register(keyword);
 	}
 
 	registerToolView(tool: string, options: { moduleUrl: string; label?: string }): void {
-		if (typeof tool !== "string" || tool.length === 0) {
-			throw new TypeError("registerToolView: tool name is required");
-		}
-		if (!options?.moduleUrl || typeof options.moduleUrl !== "string") {
-			throw new TypeError(`registerToolView: moduleUrl required for tool "${tool}"`);
-		}
-		this.extension.toolViews.push({
-			tool,
-			moduleUrl: options.moduleUrl,
-			...(options.label ? { label: options.label } : {}),
-		});
+		this.tools.registerView(tool, options);
 	}
 
 	registerWidget(widget: ExtensionWidget): void {
-		registerWidgetFor(this.extension, widget);
+		this.slots.registerWidget(widget);
 	}
 
 	/** Contribute a markdown block renderer. Same validation shape as
 	 *  `registerWidget`: the module is compiled by the daemon and imported by
 	 *  the GUI, so the parts the host cannot infer are required up front. */
 	registerMarkdownBlock(block: ExtensionMarkdownBlock): void {
-		registerMarkdownBlockFor(this.extension, block);
+		this.slots.registerMarkdownBlock(block);
 	}
 
 	registerPrompt(section: ExtensionPromptSection): void {
-		this.extension.promptSections.push(section);
+		this.systemPrompt.section(section);
 	}
 
 	registerMode(mode: ExtensionModeDefinition): void {
-		this.extension.modes.push(mode);
+		this.modes.register(mode);
 	}
 
 	setLabel(label: string): void {
-		this.extension.label = label;
+		this.ownContext.setLabel(label);
 	}
 
 	registerShortcut(
@@ -1281,122 +1179,72 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			handler: (ctx: ExtensionContext) => Promise<void> | void;
 		},
 	): void {
-		this.extension.shortcuts.set(shortcut, { shortcut, extensionPath: this.extension.path, ...options });
+		this.commands.registerShortcut(shortcut, options);
 	}
 
 	registerFlag(
 		name: string,
 		options: { description?: string; type: "boolean" | "string"; default?: boolean | string },
 	): void {
-		this.extension.flags.set(name, { name, extensionPath: this.extension.path, ...options });
-		if (options.default !== undefined) {
-			this.runtime.flagValues.set(name, options.default);
-		}
+		this.flags.register(name, options);
 	}
 
 	registerMessageRenderer<T>(customType: string, renderer: MessageRenderer<T>): void {
-		this.extension.messageRenderers.set(customType, renderer as MessageRenderer);
+		this.ui.message(customType, renderer);
 	}
 
 	registerAssistantThinkingRenderer(renderer: AssistantThinkingRenderer): void {
-		this.extension.assistantThinkingRenderers.push(renderer);
+		this.ui.assistantThinking(renderer);
 	}
 	registerComposerShape(definition: ComposerShapeDefinition): void {
-		const id = definition.style.id;
-		if (id.length === 0 || id !== id.trim()) {
-			throw new TypeError("Composer shape id must be a non-empty trimmed string");
-		}
-		if (definition.label.trim().length === 0) {
-			throw new TypeError(`Composer shape "${id}" must have a label`);
-		}
-		if (isBuiltinComposerStyle(id)) {
-			throw new Error(`Cannot replace built-in composer shape "${id}"`);
-		}
-		this.extension.composerShapes.set(id, definition);
+		this.ui.composerShape(definition);
 	}
 	registerNotificationChannel(
 		channel: string,
 		options?: { label?: string },
 	): (message: ExtensionNotificationMessage) => void {
-		if (typeof channel !== "string" || channel.length === 0) {
-			throw new TypeError("registerNotificationChannel: channel must be a non-empty string");
-		}
-		const send = (message: ExtensionNotificationMessage) => {
-			this.runtime.emitNotification?.(channel, message);
-		};
-		this.extension.notificationChannels.push({
-			channel,
-			...(options?.label ? { label: options.label } : {}),
-			send,
-		});
-		return send;
+		return this.ui.notificationChannel(channel, options);
 	}
 
 	registerService(name: string, service: ExtensionService): void {
-		if (typeof name !== "string" || name.length === 0) {
-			throw new TypeError("registerService: name must be a non-empty string");
-		}
-		if (typeof service !== "object" || service === null) {
-			throw new TypeError(`registerService: service for "${name}" must be an object`);
-		}
-		const start = typeof service.start === "function" ? service.start : undefined;
-		const stop = typeof service.stop === "function" ? service.stop : undefined;
-		this.extension.services.push({ name, ...(start ? { start } : {}), ...(stop ? { stop } : {}) });
+		this.services.register(name, service);
 	}
 
 	registerThemeToken(key: string, value: string): void {
-		if (typeof key !== "string" || key.length === 0) {
-			throw new TypeError("registerThemeToken: key must be a non-empty string");
-		}
-		if (typeof value !== "string") {
-			throw new TypeError(`registerThemeToken: value for "${key}" must be a string`);
-		}
-		this.extension.themeTokens.push({ key, value });
+		this.ui.themeToken(key, value);
 	}
 	registerStatusBarSegment(id: string, options: { label: string; order?: number; renderKey?: string }): void {
-		if (typeof id !== "string" || id.length === 0) {
-			throw new TypeError("registerStatusBarSegment: id must be a non-empty string");
-		}
-		if (typeof options?.label !== "string" || options.label.length === 0) {
-			throw new TypeError(`registerStatusBarSegment: label for "${id}" must be a non-empty string`);
-		}
-		this.extension.statusBarSegments.push({
-			id,
-			label: options.label,
-			...(options.order !== undefined ? { order: options.order } : {}),
-			...(options.renderKey !== undefined ? { renderKey: options.renderKey } : {}),
-		});
+		this.ui.statusBarSegment(id, options);
 	}
 
 	registerScrollbarSkin(skin: ExtensionScrollbarSkin): void {
-		registerScrollbarSkinFor(this.extension, skin);
+		this.skins.register(skin);
 	}
 
 	registerDestination(destination: ExtensionDestination): void {
-		registerDestinationFor(this.extension, destination);
+		this.destinations.register(destination);
 	}
 
 	getFlag(name: string): boolean | string | undefined {
-		if (!this.extension.flags.has(name)) return undefined;
-		return this.runtime.flagValues.get(name);
+		return this.flags.get(name);
 	}
 
 	sendMessage<T = unknown>(
 		message: CustomMessagePayload<T>,
 		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
 	): void {
-		this.runtime.sendMessage(message, options);
+		this.sessionActions.sendMessage(message, options);
 	}
 
 	sendUserMessage(
 		content: string | (TextContent | ImageContent)[],
 		options?: { deliverAs?: "steer" | "followUp" },
 	): void {
-		this.runtime.sendUserMessage(content, options);
+		this.sessionActions.sendUserMessage(content, options);
 	}
 
 	appendEntry(customType: string, data?: unknown): void {
-		this.runtime.appendEntry(customType, data);
+		this.sessionActions.appendEntry(customType, data);
 	}
 
 	exec(command: string, args: string[], options?: ExecOptions) {
@@ -1404,78 +1252,71 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	getActiveTools(): string[] {
-		return this.runtime.getActiveTools();
+		return this.toolManagement.getActiveTools();
 	}
 
 	getAllTools(): ToolInfo[] {
-		return this.runtime.getAllTools();
+		return this.toolManagement.getAllTools();
 	}
 
 	setActiveTools(toolNames: string[]): Promise<void> {
-		return this.runtime.setActiveTools(toolNames);
+		return this.toolManagement.setActiveTools(toolNames);
 	}
 
 	getCommands() {
-		return this.runtime.getCommands();
+		return this.toolManagement.getCommands();
 	}
 
 	setModel(model: Model): Promise<boolean> {
-		return this.runtime.setModel(model);
+		return this.agent.setModel(model);
 	}
 
 	getThinkingLevel(): ThinkingLevel | undefined {
-		return this.runtime.getThinkingLevel();
+		return this.agent.getThinkingLevel();
 	}
 
 	setThinkingLevel(level: ThinkingLevel, persist?: boolean): void {
-		this.runtime.setThinkingLevel(level, persist);
+		this.agent.setThinkingLevel(level, persist);
 	}
 
 	getServiceTiers(): Readonly<ServiceTierByFamily> {
-		return { ...this.runtime.getServiceTiers() };
+		return this.agent.getServiceTiers();
 	}
 
 	setServiceTier(family: ServiceTierFamily, tier: ServiceTier | undefined): void {
-		if (!isServiceTierFamily(family) || (tier !== undefined && !isServiceTierForFamily(family, tier))) {
-			throw new TypeError(`Invalid service tier "${String(tier)}" for family "${String(family)}"`);
-		}
-		this.runtime.setServiceTier(family, tier);
+		this.agent.setServiceTier(family, tier);
 	}
 
 	getSessionName(): string | undefined {
-		return this.runtime.getSessionName();
+		return this.agent.getSessionName();
 	}
 
 	setSessionName(name: string): Promise<void> {
-		return this.runtime.setSessionName(name);
+		return this.agent.setSessionName(name);
 	}
 
 	registerProvider(name: string, config: ProviderConfig): void {
-		this.runtime.registerProvider(name, config, this.extension.path);
+		this.providers.register(name, config);
 	}
 
 	unregisterProvider(name: string): void {
-		this.runtime.unregisterProvider(name, this.extension.path);
+		this.providers.unregister(name);
 	}
 
 	registerMediaProvider(config: MediaProviderConfig): void {
-		this.extension.mediaProviders.push({ config, sourceId: this.extension.path });
-		this.runtime.registerMediaProvider(config, this.extension.path);
+		this.mediaProviders.register(config);
 	}
 
 	unregisterMediaProvider(id: string): void {
-		this.extension.mediaProviders = this.extension.mediaProviders.filter(entry => entry.config.id !== id);
-		this.runtime.unregisterMediaProvider(id, this.extension.path);
+		this.mediaProviders.unregister(id);
 	}
 
 	registerDesignSystem(config: DesignSystemConfig): void {
-		this.extension.designSystems.push({ config, sourceId: this.extension.path });
-		this.runtime.registerDesignSystem(config, this.extension.path);
+		this.designSystems.register(config);
 	}
 
 	unregisterDesignSystem(id: string): void {
-		this.extension.designSystems = this.extension.designSystems.filter(entry => entry.config.id !== id);
-		this.runtime.unregisterDesignSystem(id, this.extension.path);
+		this.designSystems.unregister(id);
 	}
 }
 

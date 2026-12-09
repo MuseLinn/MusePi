@@ -35,7 +35,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **与 dsh `standard` 的对照**：dsh 有而 MusePi 已对齐的——`tool-bash`、`tool-fs`、`tool-fs-search`、`tool-todo`、`tool-ask-user`、`tool-web`、`tool-skill`、`tool-goal`、`tool-jobs`、`tool-schedule`、`tool-subagent`、`tool-cordis`、`tool-present`、`tool-workflow`、`tool-plugin-manager`/`tool-plugin-market`（MusePi 的 `plugin_manager` / `plugin_market`）。dsh 没有而 MusePi 有的——`notify_user`（进展更新）、`knowledge`（项目知识库）、`checkpoint`/`rewind`（会话检查点）、`security_scan`、`connector_catalog`、`request_secret`/`list_secrets`（密钥）、`inspect_image`、`computer`（桌面控制）、`browser`（受管浏览器）、`memory_*`（记忆后端与工具）。部分对齐——`tool-office`：`office_render` 通过 Office kit 返回页面图片（表格选区写成工作簿打印区域，仅 `.xlsx`）、`office_convert` 增加二进制目标、`office_recalculate` 已补齐；三个工具都由 Office 技能激活后准入，没有转换/重算引擎时按 `unavailable` 失败而不是替换转换器。文本目标（txt/md/csv）仍由进程内 OOXML 读取实现，是 MusePi 的超集。
 
-**Track A 类型名是 `PluginAPI`，它就是 Cordis `Context`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是真 context——`ctx.*` 服务命名空间，以及 Cordis 自己的 `effect` / `on` / `logger`。配置是第二个参数，不是 `ctx.config`；没有 `ctx.state`（一个 fiber 一个实例，状态收敛到闭包）。别名只是因为本地多处占用了“Context”这个名字。`ExtensionAPI` 是 Track B 兼容面：适配器多出平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作与 `pi.config` 读取面——只有必须维持旧 `export default (pi)` 扩展工作的包才走它。
+**Track A 类型名是 `PluginAPI`，它就是 Cordis `Context`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是真 context——`ctx.*` 服务命名空间，以及 Cordis 自己的 `effect` / `on` / `logger`。配置是第二个参数，不是 `ctx.config`；没有 `ctx.state`（一个 fiber 一个实例，状态收敛到闭包）。别名只是因为本地多处占用了“Context”这个名字。`ExtensionAPI` 是 Track B 兼容面：适配器多出**转发到同一批服务**的平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作与 `pi.config` 读取面——只有必须维持旧 `export default (pi)` 扩展工作的包才走它。
 
 不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
 
@@ -233,8 +233,8 @@ Windows 下 `fs.watch` 的 recursive 形式对**嵌套较深的文件**不投递
 ### 原生 cordis 迁移状态（2026-12-10）
 
 - **Track A 已原生**：70 个内置包全部是命名入口（`name` / `inject` / `apply(ctx)` 或 `class extends Service`）；插件装载只发真 `Context`，foreign `export default (pi)` 直接 `entry-shape` 拒绝；一致性测试逐包禁止平铺别名与 `ctx.state`。
-- **façade 只在兼容底座**：`extension-module`（Pi / omp / Claude Code / Codex）由 `extensions/loader.ts` 在 fiber 内用 `pi` 适配器装载；插件管道不再构造它，适配器的命名空间也解析到同一批服务。
-- **兼容底座里仍未原生的**：适配器的平铺别名仍有自己的方法体——直接转发到共享服务会把登记记在服务自己的 fiber 上，合并需要给服务方法加显式 owner；`provide` 返回 map 的发布会把对象复制进宿主服务注册表供另一棵 Cordis 树的消费者解析（语法是 Cordis 原生的，跨树复制是额外机制）。foreign 入口的二次 import 已改为复用已导入模块。Track A 没有待办形态。
+- **façade 只在兼容底座**：`extension-module`（Pi / omp / Claude Code / Codex）由 `extensions/loader.ts` 在 fiber 内用 `pi` 适配器装载；插件管道不再构造它。适配器的命名空间就是该 fiber 上读出的服务：每个平铺别名都转发给服务，所以同一条缝没有第二份方法体。调用方归属由 Cordis 自己完成——服务实例是绑定到读取它的 fiber 的代理，服务里的 `this.ctx` 就是调用方插件的上下文（dsh 依赖的也是这条规则）。
+- **兼容底座里仍未原生的**：`provide` 返回 map 的发布会把对象复制进宿主服务注册表供另一棵 Cordis 树的消费者解析（语法是 Cordis 原生的，跨树复制是额外机制）；少数仅属于适配器的成员没有服务可转发（`effect`、`on`、`config`、`credentials`、`get`、`cordis`、`session`、`promptHost`、`exec`、`setLabel`、`unregisterSubagent`）。Track A 没有待办形态。
 
 ---
 

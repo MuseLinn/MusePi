@@ -1515,7 +1515,11 @@ export interface PluginContextNamespaces {
 	 * CLI flags a plugin declares. Same service the Context exposes as `ctx.flags`, so a
 	 * Track A plugin and a Track B extension reach one registry.
 	 */
-	readonly flags: { register: ExtensionAPI["registerFlag"] };
+	readonly flags: {
+		register: ExtensionAPI["registerFlag"];
+		/** The effective value of a flag this plugin declared; `undefined` for an undeclared name. */
+		get(name: string): boolean | string | undefined;
+	};
 	/** Model-provider contributions (the loader drains the queue after the factory). */
 	readonly providers: {
 		register: ExtensionAPI["registerProvider"];

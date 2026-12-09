@@ -99,10 +99,10 @@ declares `apply(ctx: PluginAPI, config)` and receives the real context — servi
 `ctx.*` namespaces, and Cordis's own `effect` / `on` / `logger`. Configuration is the second
 parameter, not `ctx.config`; there is no `ctx.state` (one fiber is one instance, so state lives in
 the plugin closure). The alias exists only because "Context" is taken by several local types.
-`ExtensionAPI` is the Track B compatibility surface: the adapter adds flat `pi.register*` aliases,
-session action methods such as `sendMessage` / `exec` / `getActiveTools`, and the `pi.config` read
-surface — only a package that must keep an old `export default (pi)` extension working is loaded
-through it.
+`ExtensionAPI` is the Track B compatibility surface: the adapter adds flat `pi.register*` aliases that
+delegate to the same services, session action methods such as `sendMessage` / `exec` / `getActiveTools`,
+and the `pi.config` read surface — only a package that must keep an old `export default (pi)` extension
+working is loaded through it.
 
 Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
 context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
@@ -341,15 +341,17 @@ package and forbids the flat aliases and `ctx.state`.
 
 **The façade exists only in the compatibility base.** `extension-module` entries (Pi / omp /
 Claude Code / Codex) are loaded by `extensions/loader.ts`, which runs them in a fiber with a `pi`
-adapter. The plugin pipeline never constructs that adapter, and its namespaces resolve to the same
-services, so a seam has one implementation.
+adapter. The plugin pipeline never constructs that adapter, and the adapter's namespaces ARE the
+services read from that fiber: every flat alias delegates to the service, so no seam has a second
+body to keep in step. Caller attribution is Cordis's own — the service instance is a proxy bound
+to the fiber that read it, so `this.ctx` inside the service is the calling plugin's context (the
+same rule dsh relies on).
 
-**Not native inside the compatibility base yet:** (1) the adapter's flat aliases still carry their
-own method bodies — a blind delegation to a shared service attributes the registration to the
-service's fiber, so consolidating them needs an explicit owner on the service methods; (2) the
-`provide`-map bridge copies published objects into the host service registry for consumers in
-another Cordis tree (Cordis-native syntax, extra cross-tree machinery). Track A has no pending
-shape work.
+**Not native inside the compatibility base yet:** the `provide`-map bridge copies published
+objects into the host service registry for consumers in another Cordis tree (Cordis-native
+syntax, extra cross-tree machinery), and a few adapter-only members have no service to delegate
+to (`effect`, `on`, `config`, `credentials`, `get`, `cordis`, `session`, `promptHost`, `exec`,
+`setLabel`, `unregisterSubagent`). Track A has no pending shape work.
 
 **Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps
