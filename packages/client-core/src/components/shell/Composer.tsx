@@ -55,12 +55,10 @@ import { isThinkingLadder, THINKING_KEY, THINKING_LADDER, type ThinkingLadder } 
 
 /** The shell's composer bridge, when this shell has one. */
 function harmonyComposerBridge(): {
-	setComposerNative?: (on: boolean) => void;
 	setComposerState?: (json: string) => void;
 } | null {
 	const w = window as unknown as {
 		harmonyNative?: {
-			setComposerNative?: (on: boolean) => void;
 			setComposerState?: (json: string) => void;
 		};
 	};
@@ -68,26 +66,21 @@ function harmonyComposerBridge(): {
 }
 
 /**
- * Whether the shell paints the composer and this component should stay silent.
+ * Whether this shell paints the composer itself.
  *
- * Read from the shell's stored preferences, not from a constant: a device that
- * has not opted in keeps the WebView composer, so the two never both render.
- * Changes apply on the next launch — the flag swaps which renderer owns the
- * input, which is not a state a live session should flip underneath itself.
+ * A CAPABILITY test, not a setting: if the bridge exposes the composer RPCs,
+ * the shell is one that has a native composer, and this component must stop
+ * painting so the two never both render. There is no user-facing switch —
+ * which renderer owns the input is a property of the shell, and a phone that
+ * ships a native composer should never be able to drift into the WebView one.
  */
 function nativeComposerEnabled(): boolean {
-	const bridge = harmonyComposerBridge() as { getPrefs?: () => string } | null;
-	try {
-		const raw = bridge?.getPrefs?.();
-		if (!raw) return false;
-		const prefs = JSON.parse(raw) as Record<string, string>;
-		return prefs["composerNative"] === "1";
-	} catch {
-		return false;
-	}
+	const bridge = harmonyComposerBridge();
+	return typeof bridge?.setComposerState === "function";
 }
 
-export interface ComposerProps {	client: SessionClient;
+export interface ComposerProps {
+	client: SessionClient;
 	/** Connection identity (the collab link or host address) — drafts are keyed
 	 *  by it so two computers never share a half-typed prompt. Absent on the
 	 *  compat shell, which has exactly one host. */
@@ -1126,14 +1119,15 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	 */
 	const nativeComposer = nativeComposerEnabled();
 	useEffect(() => {
-		const bridge = harmonyComposerBridge();
-		if (!bridge) return;
-		bridge.setComposerNative?.(nativeComposer);
-	}, [nativeComposer]);
-	useEffect(() => {
 		if (!nativeComposer) return;
 		harmonyComposerBridge()?.setComposerState?.(
 			JSON.stringify({
+				// `live` tells the bar whether there is anywhere to type into.
+				// A focused session, or the welcome surface that starts the
+				// first one — but NOT the disconnected chat tab, where the
+				// page's own empty state is the honest screen and an input
+				// that cannot send is a lie.
+				live: focusedSessionId !== null || draftSession,
 				draft: text,
 				// Same resolver the WebView input uses, so the bar's hint says
 				// the same thing at the same moment instead of a second copy
@@ -1151,7 +1145,18 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				attachCount: pending.length + files.length,
 			}),
 		);
-	}, [nativeComposer, text, canSend, busy, readOnly, canPrompt, draftSession, pending.length, files.length]);
+	}, [
+		nativeComposer,
+		text,
+		canSend,
+		busy,
+		readOnly,
+		canPrompt,
+		draftSession,
+		focusedSessionId,
+		pending.length,
+		files.length,
+	]);
 	useEffect(() => {
 		if (!nativeComposer) return;
 		const w = window as unknown as { __musepiComposer?: (payload: unknown) => void };

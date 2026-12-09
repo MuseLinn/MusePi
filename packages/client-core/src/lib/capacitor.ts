@@ -133,9 +133,6 @@ declare global {
 			 *   thinkingLabel, attachments:[{id,name,state}], voice:{state,level}}`
 			 */
 			setComposerState?: (json: string) => void;
-			/** Turn the native composer bar on/off (the page keeps the WebView
-			 *  one hidden while it is on, so the two never both render). */
-			setComposerNative?: (on: boolean) => void;
 			/** Native半模态 sheet for the pair-code form. */
 			openPairSheet?: () => void;
 			/** Native半模态 sheet for the remote-link form. */

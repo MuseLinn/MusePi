@@ -182,6 +182,7 @@ interface MuseWindowForm {
 
 /** What the page pushes to paint the native composer bar. */
 interface ComposerStatePayload {
+	live?: boolean;
 	draft?: string;
 	placeholder?: string;
 	canSend?: boolean;
@@ -217,7 +218,6 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	getCameraDiagnostics: () => string;
 	setTabBarMaterial: (style: number) => void;
 	setComposerState: (json: string) => void;
-	setComposerNative: (on: boolean) => void;
 	openPairSheet: () => void;
 	openLinkSheet: () => void;
 	closeConnectSheet: () => void;
@@ -355,11 +355,14 @@ struct Index {
 	@Local materialStyle: number = 0;
 
 	/* ---- native composer ---------------------------------------------------
-	 * The composer is moving out of the WebView so it can share a row with the
-	 * native tab bar. The session stays in JS (the collab client lives there);
-	 * this is the view. `setComposerState` fills these, `__musepiComposer`
-	 * carries intents back. */
-	@Local composerNative: boolean = false;
+	 * The composer lives here, not in the WebView: it shares a row with the
+	 * native tab bar, and two renderers cannot agree on one row's geometry.
+	 * The session stays in JS (the collab client lives there); this is the view.
+	 * `setComposerState` fills these, `__musepiComposer` carries intents back.
+	 *
+	 * There is no enable switch. The shell either has a native composer or it
+	 * does not, and this one does. */
+	@Local cLive: boolean = false;
 	@Local cDraft: string = '';
 	@Local cCanSend: boolean = false;
 	@Local cStreaming: boolean = false;
@@ -2036,6 +2039,7 @@ struct Index {
 	setComposerState(json: string): void {
 		try {
 			const s = JSON.parse(json) as ComposerStatePayload;
+			this.cLive = s.live === true;
 			this.cDraft = typeof s.draft === 'string' ? s.draft as string : this.cDraft;
 			this.cPlaceholder = typeof s.placeholder === 'string' ? s.placeholder as string : this.cPlaceholder;
 			this.cCanSend = s.canSend === true;
@@ -2045,11 +2049,6 @@ struct Index {
 		} catch (e) {
 			console.warn(`[musepi] bad composer state: ${JSON.stringify(e)}`);
 		}
-	}
-
-	/** Page → native: whether the native composer owns the input. */
-	setComposerNative(on: boolean): void {
-		this.composerNative = on;
 	}
 
 	/** Native → page: one composer intent. The page decides what it means;
@@ -3396,7 +3395,7 @@ struct Index {
 		// While the native composer owns the chat tab's bottom row, the bar and
 		// the input take turns in that one row: hidden here means "collapsed to
 		// the chip in the composer row", not "no navigation".
-		if (this.composerNative && this.activeTab === 1 && !this.tabRowOpen) {
+		if (this.cLive && this.activeTab === 1 && !this.tabRowOpen) {
 			return Visibility.None;
 		}
 		return this.tabBarVisible ? Visibility.Visible : Visibility.None;
@@ -3472,7 +3471,6 @@ struct Index {
 			getCameraDiagnostics: (): string => this.getCameraDiagnostics(),
 			setTabBarMaterial: (style: number): void => this.setTabBarMaterial(style),
 			setComposerState: (json: string): void => this.setComposerState(json),
-			setComposerNative: (on: boolean): void => this.setComposerNative(on),
 			openPairSheet: (): void => this.openPairSheet(),
 			openLinkSheet: (): void => this.openLinkSheet(),
 			closeConnectSheet: (): void => this.closeConnectSheet(),
@@ -3675,10 +3673,11 @@ struct Index {
 				this.connectRow()
 			}
 
-			// The native composer shares the bottom with the tab bar. Gated on
-			// `composerNative` so a shell that has not opted in keeps the
-			// WebView composer it already has, and the two never both render.
-			if (this.composerNative && this.activeTab === 1 && !this.settingsOpen) {
+			// The native composer shares the bottom with the tab bar. `cLive` is
+			// "the page has a session", not a switch: with nothing connected the
+			// page's own empty state is the honest screen and this row would be
+			// an input that cannot send.
+			if (this.cLive && this.activeTab === 1 && !this.settingsOpen) {
 				Column() {
 					this.composerBar()
 				}
