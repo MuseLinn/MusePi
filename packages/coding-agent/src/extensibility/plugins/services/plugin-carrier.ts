@@ -79,4 +79,5 @@ export const PLUGIN_SERVICE_NAMES = [
 	"rpc",
 	"skins",
 	"destinations",
+	"magicKeywords",
 ] as const;

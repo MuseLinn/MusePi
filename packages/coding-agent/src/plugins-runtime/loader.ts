@@ -118,7 +118,7 @@ export function createBundledPluginLoader(
 							await readDeclaredConfig(entry, settings),
 						);
 						mounted.push(extension);
-						for (const keyword of runtime.pendingMagicKeywordRegistrations) {
+						for (const keyword of extension.magicKeywords) {
 							registerMagicKeyword(keyword);
 						}
 					} catch (error) {

@@ -17,23 +17,23 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { SETTINGS_SCHEMA } from "../src/config/settings-schema";
 import { discoverBundledPluginPaths } from "../src/discovery/builtin";
 import { ExtensionRuntime, loadExtensionFromFactory } from "../src/extensibility/extensions/loader";
+import type { Extension } from "../src/extensibility/extensions/types";
 import { resolvePluginEntry, toFactory } from "../src/extensibility/plugins/runtime/cordis-entry";
 import { resetMagicKeywordRegistry } from "../src/modes/magic-keyword-registry";
 
 /** Load a bundled package through the same entry resolution the host uses. */
-async function loadEntry(entry: string): Promise<ExtensionRuntime> {
+async function loadEntry(entry: string): Promise<Extension> {
 	const mod = await import(entry);
 	const resolved = resolvePluginEntry(mod as never);
 	if (!resolved) throw new Error(`bundled plugin exports nothing loadable: ${entry}`);
 	const runtime = new ExtensionRuntime();
-	await loadExtensionFromFactory(
+	return await loadExtensionFromFactory(
 		toFactory(resolved) as never,
 		process.cwd(),
 		new (await import("../src/utils/event-bus")).EventBus(),
 		runtime,
 		entry,
 	);
-	return runtime;
 }
 
 beforeEach(() => {
@@ -55,9 +55,9 @@ describe("bundled magic-keywords package", () => {
 		const entry = paths.find(p => p.replaceAll("\\", "/").includes("magic-keywords"));
 		if (!entry) throw new Error("magic-keywords package should be discovered");
 
-		const runtime = await loadEntry(entry);
+		const extension = await loadEntry(entry);
 
-		const registered = runtime.pendingMagicKeywordRegistrations;
+		const registered = extension.magicKeywords;
 		// One keyword per schema key, by name. The third keyword's identity is
 		// `workflow` (settings key) whose trigger word is "workflowz" — the
 		// package must carry that separation too.
@@ -82,9 +82,9 @@ describe("bundled magic-keywords package", () => {
 		const entry = paths.find(p => p.replaceAll("\\", "/").includes("magic-keywords"));
 		if (!entry) throw new Error("magic-keywords package should be discovered");
 
-		const runtime = await loadEntry(entry);
+		const extension = await loadEntry(entry);
 
-		for (const keyword of runtime.pendingMagicKeywordRegistrations) {
+		for (const keyword of extension.magicKeywords) {
 			// A notice template rendered to nothing means the registration is a
 			// husk — the model would receive an empty nudge.
 			expect(keyword.notice.trim().length).toBeGreaterThan(40);

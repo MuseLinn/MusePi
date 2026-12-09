@@ -12,6 +12,7 @@
 
 import type { PluginCommandsService } from "./commands-service";
 import type { DestinationsService } from "./destinations-service";
+import type { MagicKeywordsService } from "./magic-keywords-service";
 import type { MemoryService } from "./memory-service";
 import type { RpcService } from "./rpc-service";
 import type { SettingsService } from "./settings-service";
@@ -35,5 +36,6 @@ declare module "@deepseek-ai/cordis" {
 		readonly rpc: RpcService;
 		readonly skins: SkinsService;
 		readonly destinations: DestinationsService;
+		readonly magicKeywords: MagicKeywordsService;
 	}
 }

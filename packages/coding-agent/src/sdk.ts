@@ -2850,11 +2850,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		await ensureHostHalfPluginsLoaded(cwd, settings);
 		// A caller-supplied `preloadedExtensions` runtime may be a minimal stub
 		// (tests do exactly that, and the SDK documents accepting one when no
-		// extension hooks fire), so this queue is optional rather than assumed.
-		const pendingKeywords = extensionsResult.runtime.pendingMagicKeywordRegistrations;
-		if (pendingKeywords !== undefined && pendingKeywords.length > 0) {
+		// extension hooks fire), so read the keywords off the records rather than
+		// assuming a runtime queue exists.
+		const pendingKeywords = extensionsResult.extensions.flatMap(extension => extension.magicKeywords);
+		if (pendingKeywords.length > 0) {
 			applyPendingMagicKeywords(pendingKeywords);
-			extensionsResult.runtime.pendingMagicKeywordRegistrations = [];
+			for (const extension of extensionsResult.extensions) extension.magicKeywords = [];
 		}
 		// Hydrate cached runtime (extension) provider catalogs before model
 		// resolution. Dynamic-only providers have no synchronous registration side

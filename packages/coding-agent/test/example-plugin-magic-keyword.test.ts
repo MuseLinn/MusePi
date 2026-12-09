@@ -53,10 +53,10 @@ describe("example plugin-magic-keyword", () => {
 	});
 
 	it("contributes one magic keyword with a real notice", async () => {
-		const { runtime } = await load();
+		const { extension } = await load();
 
-		expect(runtime.pendingMagicKeywordRegistrations).toHaveLength(1);
-		const registered = runtime.pendingMagicKeywordRegistrations[0];
+		expect(extension.magicKeywords).toHaveLength(1);
+		const registered = extension.magicKeywords[0];
 		expect(registered?.name).toBe("deepdive");
 		// The notice is read from the package's prompt file, not inlined.
 		expect(registered?.notice.length ?? 0).toBeGreaterThan(80);
@@ -67,8 +67,8 @@ describe("example plugin-magic-keyword", () => {
 	});
 
 	it("contributes a highlighter that paints the word, like the built-ins do", async () => {
-		const { runtime } = await load();
-		for (const keyword of runtime.pendingMagicKeywordRegistrations) {
+		const { extension } = await load();
+		for (const keyword of extension.magicKeywords) {
 			registerMagicKeyword(keyword);
 		}
 
@@ -86,10 +86,10 @@ describe("example plugin-magic-keyword", () => {
 	});
 
 	it("registers into the registry a session reads, and drops again", async () => {
-		const { runtime } = await load();
+		const { extension } = await load();
 
 		// Replay the queue the way session initialization does.
-		for (const keyword of runtime.pendingMagicKeywordRegistrations) {
+		for (const keyword of extension.magicKeywords) {
 			registerMagicKeyword(keyword);
 		}
 		expect(listMagicKeywords().map(k => k.name)).toEqual(["deepdive"]);
@@ -99,8 +99,8 @@ describe("example plugin-magic-keyword", () => {
 	});
 
 	it("matches its keyword in prose but never inside code or a longer word", async () => {
-		const { runtime } = await load();
-		const keyword = runtime.pendingMagicKeywordRegistrations[0];
+		const { extension } = await load();
+		const keyword = extension.magicKeywords[0];
 		if (!keyword) throw new Error("keyword should be registered");
 
 		expect(containsMagicKeyword(keyword, "please deepdive into this")).toBe(true);

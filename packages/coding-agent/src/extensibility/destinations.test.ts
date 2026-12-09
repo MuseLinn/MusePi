@@ -44,7 +44,6 @@ describe("ctx.destinations.register", () => {
 			pendingProviderRegistrations: [],
 			pendingMediaProviderRegistrations: [],
 			pendingDesignSystemRegistrations: [],
-			pendingMagicKeywordRegistrations: [],
 		} as unknown as ExtensionRuntime;
 		return { extension, api: createPluginAPI(extension, runtime, process.cwd(), {} as never) };
 	}

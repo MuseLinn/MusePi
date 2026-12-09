@@ -77,7 +77,6 @@ import type {
 	ProviderConfig,
 	RegisteredCommand,
 	RegisteredDesignSystem,
-	RegisteredMagicKeyword,
 	RegisteredMediaProvider,
 	ToolDefinition,
 	ToolInfo,
@@ -93,6 +92,7 @@ import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { PluginCommandsService } from "../plugins/services/commands-service";
 import { DestinationsService, registerDestinationFor } from "../plugins/services/destinations-service";
+import { MagicKeywordsService, registerMagicKeywordFor } from "../plugins/services/magic-keywords-service";
 import { MemoryService } from "../plugins/services/memory-service";
 import { PLUGIN_KEY } from "../plugins/services/plugin-carrier";
 import { RpcService, registerRpcFor, registerWebRouteFor } from "../plugins/services/rpc-service";
@@ -149,13 +149,6 @@ export class PluginRuntime implements IExtensionRuntime {
 	promptHost?: PromptHostSurface;
 	pendingMediaProviderRegistrations: RegisteredMediaProvider[] = [];
 	pendingDesignSystemRegistrations: RegisteredDesignSystem[] = [];
-	/**
-	 * Magic keywords registered by extensions, pending the host that consumes
-	 * them. A queue rather than a per-extension list because the consumer is a
-	 * session — several sessions may read the same registration, and an unload
-	 * must drop the keyword from all of them at once.
-	 */
-	pendingMagicKeywordRegistrations: RegisteredMagicKeyword[] = [];
 	/** The runner's error channel for migrated lifecycle listeners. */
 	eventErrorSink?: (error: { extensionPath: string; event: string; error: string }) => void;
 
@@ -230,17 +223,6 @@ export class PluginRuntime implements IExtensionRuntime {
 			registration => registration.config.id !== id || registration.sourceId !== sourceId,
 		);
 		this.pendingDesignSystemRegistrations.splice(0, this.pendingDesignSystemRegistrations.length, ...remaining);
-	}
-
-	registerMagicKeyword(keyword: ExtensionMagicKeyword, sourceId: string): void {
-		this.pendingMagicKeywordRegistrations.push({ ...keyword, sourceId });
-	}
-
-	unregisterMagicKeyword(name: string, sourceId: string): void {
-		const remaining = this.pendingMagicKeywordRegistrations.filter(
-			registration => registration.name !== name || registration.sourceId !== sourceId,
-		);
-		this.pendingMagicKeywordRegistrations.splice(0, this.pendingMagicKeywordRegistrations.length, ...remaining);
 	}
 
 	sendMessage(): void {
@@ -352,6 +334,7 @@ const PLUGIN_SERVICES = [
 	RpcService,
 	SkinsService,
 	DestinationsService,
+	MagicKeywordsService,
 ] as const;
 
 function ensurePluginServices(bus: Context): void {
@@ -484,13 +467,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}> = [];
 	readonly pendingMediaProviderRegistrations: RegisteredMediaProvider[] = [];
 	readonly pendingDesignSystemRegistrations: RegisteredDesignSystem[] = [];
-	/**
-	 * Mirrors the runtime's queue, as the other pending lists here do: the API
-	 * instance is per-extension, and the runtime queue is what a session drains.
-	 * Kept in step with `registerMagicKeyword` so `loadExtensions` can report a
-	 * factory's contributions without reaching into the runtime.
-	 */
-	readonly pendingMagicKeywordRegistrations: RegisteredMagicKeyword[] = [];
 
 	readonly tools: ExtensionAPI["tools"];
 	readonly commands: ExtensionAPI["commands"];
@@ -602,7 +578,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			webRoute: this.registerWebRoute.bind(this),
 		};
 		this.subagents = services?.subagents ?? { register: this.registerSubagent.bind(this) };
-		this.magicKeywords = { register: this.registerMagicKeyword.bind(this) };
+		this.magicKeywords = services?.magicKeywords ?? { register: this.registerMagicKeyword.bind(this) };
 		this.memory = { registerBackendProvider: this.registerMemoryBackendProvider.bind(this) };
 		this.skins = services?.skins ?? { register: this.registerScrollbarSkin.bind(this) };
 		this.destinations = services?.destinations ?? { register: this.registerDestination.bind(this) };
@@ -1136,17 +1112,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	registerMagicKeyword(keyword: ExtensionMagicKeyword): void {
-		if (!keyword || typeof keyword.name !== "string" || keyword.name.length === 0) {
-			throw new TypeError("registerMagicKeyword: keyword.name is required");
-		}
-		if (typeof keyword.notice !== "string" || keyword.notice.trim().length === 0) {
-			throw new TypeError(`registerMagicKeyword: notice required for "${keyword.name}"`);
-		}
-		this.runtime.registerMagicKeyword(keyword, this.extension.path);
-	}
-
-	unregisterMagicKeyword(name: string): void {
-		this.runtime.unregisterMagicKeyword(name, this.extension.path);
+		registerMagicKeywordFor(this.extension, keyword);
 	}
 
 	registerToolView(tool: string, options: { moduleUrl: string; label?: string }): void {
@@ -1430,6 +1396,7 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
 		statusBarSegments: [],
 		scrollbarSkins: [],
 		destinations: [],
+		magicKeywords: [],
 	};
 }
 

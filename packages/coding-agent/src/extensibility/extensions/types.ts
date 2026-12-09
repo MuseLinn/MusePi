@@ -2915,13 +2915,6 @@ export interface RegisteredMagicKeyword extends ExtensionMagicKeyword {
  * load: an extension enabled or reloaded mid-life must start (or stop)
  * contributing its keyword without a restart.
  */
-export interface ExtensionMagicKeywordRegistryState {
-	/** Queued registrations, in registration order. */
-	pendingMagicKeywordRegistrations: RegisteredMagicKeyword[];
-	registerMagicKeyword(keyword: ExtensionMagicKeyword, sourceId: string): void;
-	unregisterMagicKeyword(name: string, sourceId: string): void;
-}
-
 /** Action implementations for ExtensionAPI methods. */
 export interface ExtensionActions {
 	sendMessage: SendMessageHandler;
@@ -3002,7 +2995,6 @@ export interface ExtensionRuntime
 	extends ExtensionRuntimeState,
 		ExtensionMediaRegistryState,
 		ExtensionDesignRegistryState,
-		ExtensionMagicKeywordRegistryState,
 		ExtensionActions {
 	/** The plugin generation these registrations belong to (the agent scope).
 	 *  A session copies it onto its ToolSession so scoped tool providers shadow
@@ -3193,6 +3185,10 @@ export interface Extension {
 	 *  contribution riding one of its seats stops while the plugin code is still
 	 *  loaded. Run before the fiber disposes. */
 	seatDeclarations?: Array<() => void>;
+	/** Magic keywords this extension declared (`ctx.magicKeywords.register`).
+	 *  They live on the record, not in a loader queue, so unloading the plugin
+	 *  removes its words with it. */
+	magicKeywords: RegisteredMagicKeyword[];
 	/** Services were started for this instance. They belong to the instance
 	 *  (not the session), so a shared instance starts them once. */
 	servicesStarted?: boolean;
