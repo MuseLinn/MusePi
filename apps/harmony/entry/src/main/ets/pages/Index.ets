@@ -180,9 +180,24 @@ interface MuseWindowForm {
 	hasHardwareKeyboard: boolean;
 }
 
+/** What the page pushes to paint the native composer bar. */
+interface ComposerStatePayload {
+	draft?: string;
+	placeholder?: string;
+	canSend?: boolean;
+	streaming?: boolean;
+	attachCount?: number;
+	modelLabel?: string;
+}
+
+/** One composer intent the bar reports back to the page. */
+interface ComposerIntentPayload {
+	type: string;
+	text: string;
+}
+
 /** Shape of the javaScriptProxy bridge the page calls. */
-interface MuseBridgeObject {
-	getSystemBars: () => string;
+interface MuseBridgeObject {	getSystemBars: () => string;
 	getColorMode: () => string;
 	setThemeColor: (dark: boolean) => void;
 	setAccentColor: (hex: string) => void;
@@ -201,6 +216,8 @@ interface MuseBridgeObject {
 	openCameraSettings: () => void;
 	getCameraDiagnostics: () => string;
 	setTabBarMaterial: (style: number) => void;
+	setComposerState: (json: string) => void;
+	setComposerNative: (on: boolean) => void;
 	openPairSheet: () => void;
 	openLinkSheet: () => void;
 	closeConnectSheet: () => void;
@@ -336,6 +353,19 @@ struct Index {
 	 */
 		@Local freeformWindow: boolean = false;	/** Bar material thickness (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN). */
 	@Local materialStyle: number = 0;
+
+	/* ---- native composer ---------------------------------------------------
+	 * The composer is moving out of the WebView so it can share a row with the
+	 * native tab bar. The session stays in JS (the collab client lives there);
+	 * this is the view. `setComposerState` fills these, `__musepiComposer`
+	 * carries intents back. */
+	@Local composerNative: boolean = false;
+	@Local cDraft: string = '';
+	@Local cCanSend: boolean = false;
+	@Local cStreaming: boolean = false;
+	@Local cPlaceholder: string = '';
+	@Local cAttach: number = 0;
+	@Local cModel: string = '';
 	/**
 	 * Remembered session-column width in vp. 0 means "whatever the breakpoint
 	 * prescribes" — a drag is a deliberate act, so it sticks across launches,
@@ -1992,6 +2022,96 @@ struct Index {
 	}
 
 	/**
+	 * Page → native: the composer view's inputs.
+	 *
+	 * The page owns the session (draft, streaming, attachments — it is the
+	 * collab client); this only mirrors what the native bar paints. Parsed
+	 * defensively: a malformed payload leaves the previous state rather than
+	 * blanking a live composer.
+	 */
+	setComposerState(json: string): void {
+		try {
+			const s = JSON.parse(json) as ComposerStatePayload;
+			this.cDraft = typeof s.draft === 'string' ? s.draft as string : this.cDraft;
+			this.cPlaceholder = typeof s.placeholder === 'string' ? s.placeholder as string : this.cPlaceholder;
+			this.cCanSend = s.canSend === true;
+			this.cStreaming = s.streaming === true;
+			this.cAttach = typeof s.attachCount === 'number' ? s.attachCount as number : 0;
+			this.cModel = typeof s.modelLabel === 'string' ? s.modelLabel as string : '';
+		} catch (e) {
+			console.warn(`[musepi] bad composer state: ${JSON.stringify(e)}`);
+		}
+	}
+
+	/** Page → native: whether the native composer owns the input. */
+	setComposerNative(on: boolean): void {
+		this.composerNative = on;
+	}
+
+	/** Native → page: one composer intent. The page decides what it means;
+	 *  the bar only reports what the user did. */
+	private composerIntent(kind: string, text: string): void {
+		const payload: ComposerIntentPayload = { type: kind, text: text };
+		this.controller.runJavaScript(`window.__musepiComposer && window.__musepiComposer(${JSON.stringify(payload)})`);
+	}
+
+	/**
+	 * The native composer bar.
+	 *
+	 * A text field, a send/stop control and the attachment count. The point of
+	 * moving this out of the WebView is geometry: it sits in the SAME row as
+	 * the tab bar, so the two can be one capsule that collapses and expands
+	 * instead of a native bar stacked under a WebView-drawn composer.
+	 */
+	@Builder
+	composerBar() {
+		Row({ space: 8 }) {
+			if (this.cAttach > 0) {
+				Text(`+${this.cAttach}`)
+					.fontSize(12)
+					.fontColor(this.tabIdleColor())
+					.padding({ left: 8, right: 8, top: 4, bottom: 4 })
+					.borderRadius(10)
+					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+			}
+			TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
+				.layoutWeight(1)
+				.fontSize(15)
+				.fontColor(this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
+				.placeholderColor(this.window.themeDark ? '#8E8A93' : '#9C9AA1')
+				.placeholderFont({ size: 15 })
+				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.borderRadius(20)
+				.height(40)
+				.padding({ left: 14, right: 14 })
+				.onChange((value: string) => {
+					this.cDraft = value;
+					this.composerIntent('draft', value);
+				})
+			// Send / stop: the same affordance the web composer has, so the
+			// thumb never has to learn a second position.
+			Button() {
+				if (this.cStreaming) {
+					Text('■').fontSize(14).fontColor(this.inkOnAccent())
+				} else {
+					Text('↑').fontSize(18).fontColor(this.inkOnAccent())
+				}
+			}
+			.width(40)
+			.height(40)
+			.borderRadius(20)
+			.backgroundColor(this.accentHex)
+			.enabled(this.cStreaming ? true : this.cCanSend)
+			.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
+			.onClick(() => {
+				this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
+			})
+		}
+		.width('100%')
+		.padding({ left: 12, right: 12, top: 8, bottom: 8 })
+	}
+
+	/**
 	 * Immersive material for the floating bar. `interactive` gives the press
 	 * deformation, `lightEffect` is the light that follows the finger; both are
 	 * the reason this bar must stay a native TabBar.
@@ -3290,6 +3410,8 @@ struct Index {
 			openCameraSettings: (): void => this.openCameraSettings(),
 			getCameraDiagnostics: (): string => this.getCameraDiagnostics(),
 			setTabBarMaterial: (style: number): void => this.setTabBarMaterial(style),
+			setComposerState: (json: string): void => this.setComposerState(json),
+			setComposerNative: (on: boolean): void => this.setComposerNative(on),
 			openPairSheet: (): void => this.openPairSheet(),
 			openLinkSheet: (): void => this.openLinkSheet(),
 			closeConnectSheet: (): void => this.closeConnectSheet(),
@@ -3490,6 +3612,18 @@ struct Index {
 			// false in a condition.
 			if (this.activeTab === 0 && !this.settingsOpen && this.tabBarVisible) {
 				this.connectRow()
+			}
+
+			// The native composer shares the bottom with the tab bar. Gated on
+			// `composerNative` so a shell that has not opted in keeps the
+			// WebView composer it already has, and the two never both render.
+			if (this.composerNative && this.activeTab === 1 && !this.settingsOpen) {
+				Column() {
+					this.composerBar()
+				}
+				.width('100%')
+				.padding({ bottom: this.insets().bottom + BAR_HEIGHT })
+				.zIndex(6)
 			}
 
 			this.bottomChrome()
