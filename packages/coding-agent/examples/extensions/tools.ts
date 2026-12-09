@@ -8,7 +8,8 @@
  * 1. Copy this file to ~/.omp/agent/extensions/ (legacy: ~/.pi/agent/extensions/) or your project's .omp/extensions/
  * 2. Use /tools to open the tool selector
  */
-import type { ExtensionAPI, ExtensionContext } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
+import type { ExtensionContext } from "@musepi/pi-coding-agent";
 import { getSettingsListTheme } from "@musepi/pi-coding-agent";
 import { Container, type SettingItem, SettingsList } from "@musepi/pi-tui";
 
@@ -17,26 +18,29 @@ interface ToolsState {
 	enabledTools: string[];
 }
 
-export default function toolsExtension(pi: ExtensionAPI) {
+export const name = "tools";
+export const inject = [] as const;
+
+export function apply(plugin: PluginAPI): void {
 	// Track enabled tools
 	let enabledTools: Set<string> = new Set();
 	let allTools: string[] = [];
 
 	// Persist current state
 	function persistState() {
-		pi.appendEntry<ToolsState>("tools-config", {
+		plugin.sessionActions.appendEntry<ToolsState>("tools-config", {
 			enabledTools: Array.from(enabledTools),
 		});
 	}
 
 	// Apply current tool selection
 	async function applyTools() {
-		await pi.setActiveTools(Array.from(enabledTools));
+		await plugin.toolManagement.setActiveTools(Array.from(enabledTools));
 	}
 
 	// Find the last tools-config entry in the current branch
 	async function restoreFromBranch(ctx: ExtensionContext) {
-		allTools = pi.getAllTools().map(t => t.name);
+		allTools = plugin.toolManagement.getAllTools().map(t => t.name);
 
 		// Get entries in current branch only
 		const branchEntries = ctx.sessionManager.getBranch();
@@ -57,16 +61,16 @@ export default function toolsExtension(pi: ExtensionAPI) {
 			await applyTools();
 		} else {
 			// No saved state - sync with currently active tools
-			enabledTools = new Set(pi.getActiveTools());
+			enabledTools = new Set(plugin.toolManagement.getActiveTools());
 		}
 	}
 
 	// Register /tools command
-	pi.registerCommand("tools", {
+	plugin.commands.register("tools", {
 		description: "Enable/disable tools",
 		handler: async (_args, ctx) => {
 			// Refresh tool list
-			allTools = pi.getAllTools().map(t => t.name);
+			allTools = plugin.toolManagement.getAllTools().map(t => t.name);
 
 			await ctx.ui.custom((tui, theme, _keybindings, done) => {
 				// Build settings items for each tool
@@ -129,17 +133,17 @@ export default function toolsExtension(pi: ExtensionAPI) {
 	});
 
 	// Restore state on session start
-	pi.on("session_start", async (_event, ctx) => {
+	plugin.on("session_start", async (_event, ctx) => {
 		await restoreFromBranch(ctx);
 	});
 
 	// Restore state when navigating the session tree
-	pi.on("session_tree", async (_event, ctx) => {
+	plugin.on("session_tree", async (_event, ctx) => {
 		await restoreFromBranch(ctx);
 	});
 
 	// Restore state after branching
-	pi.on("session_branch", async (_event, ctx) => {
+	plugin.on("session_branch", async (_event, ctx) => {
 		await restoreFromBranch(ctx);
 	});
 }

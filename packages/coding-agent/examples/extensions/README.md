@@ -1,142 +1,98 @@
-# Extension Examples
+# Plugin Examples
 
-Example extensions for pi-coding-agent.
+Example MusePi plugins. Every file here is a **native Cordis plugin**: a named
+entry (`name` / `inject` / `apply(ctx)`) that receives the real `Context`, so
+capabilities come from services (`ctx.tools`, `ctx.commands`, `ctx.ui`, …).
 
 ## Usage
 
 ```bash
-# Load an extension with --extension flag
-pi --extension examples/extensions/permission-gate.ts
+# Load one file for a single run
+musepi --extension examples/extensions/hello.ts
 
-# Or copy to extensions directory for auto-discovery
-cp permission-gate.ts ~/.omp/agent/extensions/
+# Or copy it into the user (or project) extension directory for auto-discovery
+cp hello.ts ~/.musepi/agent/extensions/
+mkdir -p .musepi/extensions && cp hello.ts .musepi/extensions/
 ```
 
-## Examples
+A legacy `export default function (pi)` file still loads (Track B compatibility),
+but new plugins use the shape below; see `docs/plugin-tracks.md` for the split.
 
-### Lifecycle & Safety
-
-| Extension                | Description                                                                  |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| `permission-gate.ts`     | Prompts for confirmation before dangerous bash commands (rm -rf, sudo, etc.) |
-| `protected-paths.ts`     | Blocks writes to protected paths (.env, .git/, node_modules/)                |
-| `confirm-destructive.ts` | Confirms before destructive session actions (clear, switch, branch)          |
-| `dirty-repo-guard.ts`    | Prevents session changes with uncommitted git changes                        |
-
-### Custom Tools
-
-| Extension     | Description                                                                   |
-| ------------- | ----------------------------------------------------------------------------- |
-| `todo.ts`     | Todo list tool + `/todos` command with custom rendering and state persistence |
-| `hello.ts`    | Minimal custom tool example                                                   |
-| `question.ts` | Demonstrates `ctx.ui.select()` for asking the user questions                  |
-| `subagent/`   | Delegate tasks to specialized subagents with isolated context windows         |
-
-### Commands & UI
-
-| Extension        | Description                                                                    |
-| ---------------- | ------------------------------------------------------------------------------ |
-| `plan-mode.ts`   | Claude Code-style plan mode for read-only exploration with `/plan` command     |
-| `tools.ts`       | Interactive `/tools` command to enable/disable tools with session persistence  |
-| `handoff.ts`     | Transfer context to a new focused session via `/handoff <goal>`                |
-| `qna.ts`         | Extracts questions from last response into editor via `ctx.ui.setEditorText()` |
-| `status-line.ts` | Shows turn progress in footer via `ctx.ui.setStatus()` with themed colors      |
-| `thinking-note.ts` | Adds display-only supplemental UI below assistant thinking blocks              |
-| `snake.ts`       | Snake game with custom UI, keyboard handling, and session persistence          |
-
-### Git Integration
-
-| Extension                | Description                                                               |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `git-checkpoint.ts`      | Creates git stash checkpoints at each turn for code restoration on branch |
-| `auto-commit-on-exit.ts` | Auto-commits on exit using last assistant message for commit message      |
-
-### System Prompt & Compaction
-
-| Extension              | Description                                                           |
-| ---------------------- | --------------------------------------------------------------------- |
-| `pirate.ts`            | Demonstrates `systemPromptAppend` to dynamically modify system prompt |
-| `custom-compaction.ts` | Custom compaction that summarizes entire conversation                 |
-
-### External Dependencies
-
-| Extension         | Description                                                               |
-| ----------------- | ------------------------------------------------------------------------- |
-| `chalk-logger.ts` | Uses chalk from parent node_modules (demonstrates jiti module resolution) |
-| `with-deps/`      | Extension with its own package.json and dependencies                      |
-| `file-trigger.ts` | Watches a trigger file and injects contents into conversation             |
-
-## Writing Extensions
-
-See [docs/extensions.md](../../docs/extensions.md) for full documentation.
+## Writing a plugin
 
 ```typescript
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import { z } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
-export default function (pi: ExtensionAPI) {
-	const z = pi.zod;
+export const name = "safety-utils";
+export const inject = [] as const;
 
-	// Subscribe to lifecycle events
-	pi.on("tool_call", async (event, ctx) => {
+export function apply(ctx: PluginAPI): void {
+	// Subscribe to lifecycle events (Cordis bus)
+	ctx.on("tool_call", async (event, handler) => {
 		if (event.toolName === "bash" && event.input.command?.includes("rm -rf")) {
-			const ok = await ctx.ui.confirm("Dangerous!", "Allow rm -rf?");
+			const ok = await handler.ui.confirm("Dangerous!", "Allow rm -rf?");
 			if (!ok) return { block: true, reason: "Blocked by user" };
 		}
 	});
 
-	// Register custom tools
-	pi.registerTool({
+	// Register a tool through the tools service
+	ctx.tools.register({
 		name: "greet",
 		label: "Greeting",
-		description: "Generate a greeting",
-		parameters: z.object({
-			name: z.string().describe("Name to greet"),
-		}),
-		async execute(toolCallId, params, onUpdate, ctx, signal) {
+		description: "Return a greeting",
+		parameters: z.object({ name: z.string() }),
+		async execute(_toolCallId, params) {
 			return {
-				content: [{ type: "text", text: `Hello, ${params.name}!` }],
-				details: {},
+				content: [{ type: "text", text: `Hello, ${params.name}` }],
+				details: { greeted: params.name },
 			};
-		},
-	});
-
-	// Register commands
-	pi.registerCommand("hello", {
-		description: "Say hello",
-		handler: async (args, ctx) => {
-			ctx.ui.notify("Hello!", "info");
 		},
 	});
 }
 ```
-## Key Patterns
 
-**Use `z.enum` for discriminated string tool args:**
+The second argument a handler receives is the **handler context**
+(`ExtensionContext`) — session manager, UI, notifications, per-turn actions.
+The `ctx` in `apply` is the plugin context: it owns the registrations and lives
+until the plugin unloads.
 
-```typescript
-const z = pi.zod;
+## Examples
 
-parameters: z.object({
-	action: z.enum(["list", "add"]),
-});
-```
+### Custom tools
 
-**State persistence via details:**
+| File | Description |
+| --- | --- |
+| `hello.ts` | Minimal tool, the smallest complete plugin |
+| `api-demo.ts` | Logger, schema builder, handler context, bus events |
+| `tools.ts` | Interactive `/tools` command to enable/disable tools, persisted per branch |
+| `with-deps/` | A plugin package with its own `package.json` and npm dependency |
 
-```typescript
-// Store state in tool result details for proper branching support
-return {
-	content: [{ type: "text", text: "Done" }],
-	details: { todos: [...todos], nextId }, // Persisted in session
-};
+### Commands & UI
 
-// Reconstruct on session events
-pi.on("session_start", async (_event, ctx) => {
-	for (const entry of ctx.sessionManager.getBranch()) {
-		if (entry.type === "message" && entry.message.toolName === "my_tool") {
-			const details = entry.message.details;
-			// Reconstruct state from details
-		}
-	}
-});
-```
+| File | Description |
+| --- | --- |
+| `plan-mode.ts` | Claude Code-style plan mode (`/plan`) with a read-only tool set |
+| `pirate.ts` | `systemPromptAppend` from a command toggled at runtime |
+| `thinking-note.ts` | Display-only `ctx.ui.assistantThinking` renderer |
+| `reload-runtime.ts` | `/reload-runtime` plus an LLM tool that queues the command |
+| `extension-component/` | Renderer-side component in the `settings.extensions` slot |
+| `extension-transcript-node/` | Renderer-side node in the `conversation.chat.node` seat |
+
+### Diagnostics
+
+| File | Description |
+| --- | --- |
+| `chalk-logger.ts` | Prints lifecycle events with chalk (npm resolution from the entry's package) |
+
+## Plugin packages
+
+`plugin-magic-keyword/` (one level up) is a full **plugin package**: a
+`package.json` with a `musepi` block, a named entry, a magic keyword, a settings
+panel in `ctx.slots`, and an RPC method the panel calls back into. This is the
+shape a marketplace package ships.
+
+## Hooks example
+
+`docs/hooks.md` covers command hooks (`HookAPI`), which are a separate contract
+from plugins and still use the legacy `export default function (pi)` shape.

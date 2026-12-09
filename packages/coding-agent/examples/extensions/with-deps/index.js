@@ -1,8 +1,12 @@
+import { z } from "@musepi/pi-coding-agent";
 import ms from "ms";
-export default function (pi) {
-    const { z } = pi.zod;
+
+export const name = "with-deps";
+export const inject = [];
+
+export function apply(ctx) {
     // Register a tool that uses ms
-    pi.registerTool({
+    ctx.tools.register({
         name: "parse_duration",
         label: "Parse Duration",
         description: "Parse a human-readable duration string (e.g., '2 days', '1h', '5m') to milliseconds",

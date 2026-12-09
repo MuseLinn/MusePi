@@ -1,7 +1,10 @@
-export default function pirateExtension(pi) {
+export const name = "pirate-mode";
+export const inject = [];
+
+export function apply(plugin) {
     let pirateMode = false;
     // Register /pirate command to toggle pirate mode
-    pi.registerCommand("pirate", {
+    plugin.commands.register("pirate", {
         description: "Toggle pirate mode (agent speaks like a pirate)",
         handler: async (_args, ctx) => {
             pirateMode = !pirateMode;
@@ -9,7 +12,7 @@ export default function pirateExtension(pi) {
         },
     });
     // Append to system prompt when pirate mode is enabled
-    pi.on("before_agent_start", async () => {
+    plugin.on("before_agent_start", async () => {
         if (pirateMode) {
             return {
                 systemPromptAppend: `

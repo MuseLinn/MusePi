@@ -44,6 +44,8 @@ import type { WorkingDirectoryService } from "./working-directory-service";
 
 declare module "@deepseek-ai/cordis" {
 	interface Context {
+		/** Per-instance display label the mount records (`cordis_inspect` shows it). */
+		setLabel(label: string): void;
 		readonly tools: PluginToolsService;
 		readonly commands: PluginCommandsService;
 		readonly settings: SettingsService;

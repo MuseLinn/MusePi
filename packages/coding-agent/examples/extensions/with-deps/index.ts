@@ -1,17 +1,21 @@
 /**
- * Example extension with its own npm dependencies.
- * Tests that jiti resolves modules from the extension's own node_modules.
+ * Example plugin with its own npm dependencies.
+ *
+ * Tests that the loader resolves modules from the plugin package's own
+ * node_modules. A plugin is a named Cordis entry; tools come from `ctx.tools`.
  *
  * Requires: npm install in this directory
  */
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import { z } from "@musepi/pi-coding-agent";
 import ms from "ms";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
-export default function (pi: ExtensionAPI) {
-	const z = pi.zod;
+export const name = "with-deps";
+export const inject = [] as const;
 
+export function apply(ctx: PluginAPI): void {
 	// Register a tool that uses ms
-	pi.registerTool({
+	ctx.tools.register({
 		name: "parse_duration",
 		label: "Parse Duration",
 		description: "Parse a human-readable duration string (e.g., '2 days', '1h', '5m') to milliseconds",

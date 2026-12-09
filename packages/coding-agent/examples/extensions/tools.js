@@ -1,22 +1,25 @@
 import { getSettingsListTheme } from "@musepi/pi-coding-agent";
 import { Container, SettingsList } from "@musepi/pi-tui";
-export default function toolsExtension(pi) {
+export const name = "tools";
+export const inject = [];
+
+export function apply(plugin) {
     // Track enabled tools
     let enabledTools = new Set();
     let allTools = [];
     // Persist current state
     function persistState() {
-        pi.appendEntry("tools-config", {
+        plugin.sessionActions.appendEntry("tools-config", {
             enabledTools: Array.from(enabledTools),
         });
     }
     // Apply current tool selection
     async function applyTools() {
-        await pi.setActiveTools(Array.from(enabledTools));
+        await plugin.toolManagement.setActiveTools(Array.from(enabledTools));
     }
     // Find the last tools-config entry in the current branch
     async function restoreFromBranch(ctx) {
-        allTools = pi.getAllTools();
+        allTools = plugin.toolManagement.getAllTools();
         // Get entries in current branch only
         const branchEntries = ctx.sessionManager.getBranch();
         let savedTools;
@@ -35,15 +38,15 @@ export default function toolsExtension(pi) {
         }
         else {
             // No saved state - sync with currently active tools
-            enabledTools = new Set(pi.getActiveTools());
+            enabledTools = new Set(plugin.toolManagement.getActiveTools());
         }
     }
     // Register /tools command
-    pi.registerCommand("tools", {
+    plugin.commands.register("tools", {
         description: "Enable/disable tools",
         handler: async (_args, ctx) => {
             // Refresh tool list
-            allTools = pi.getAllTools();
+            allTools = plugin.toolManagement.getAllTools();
             await ctx.ui.custom((tui, theme, _keybindings, done) => {
                 // Build settings items for each tool
                 const items = allTools.map(tool => ({
@@ -92,15 +95,15 @@ export default function toolsExtension(pi) {
         },
     });
     // Restore state on session start
-    pi.on("session_start", async (_event, ctx) => {
+    plugin.on("session_start", async (_event, ctx) => {
         await restoreFromBranch(ctx);
     });
     // Restore state when navigating the session tree
-    pi.on("session_tree", async (_event, ctx) => {
+    plugin.on("session_tree", async (_event, ctx) => {
         await restoreFromBranch(ctx);
     });
     // Restore state after branching
-    pi.on("session_branch", async (_event, ctx) => {
+    plugin.on("session_branch", async (_event, ctx) => {
         await restoreFromBranch(ctx);
     });
 }

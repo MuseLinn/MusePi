@@ -28,7 +28,7 @@ export default function GreetingCard(): ReactNode {
 		>
 			<div style={{ fontSize: 13, fontWeight: 650, color: "var(--fg, #e6e9ef)" }}>扩展组件示例</div>
 			<div style={{ fontSize: 12, color: "var(--fg-muted, #9aa3b2)", marginTop: 4 }}>
-				这个卡片由扩展 <code>extension-component</code> 通过 <code>pi.registerComponent</code>
+				这个卡片由插件 <code>extension-component</code> 通过 <code>ctx.slots.register</code>
 				注册到 settings.extensions 插槽,由设置页动态挂载。启用/禁用扩展后 10 秒内即时生效,
 				无需重启。
 			</div>

@@ -1,14 +1,19 @@
 /**
- * Hello Tool - Minimal custom tool example
+ * Hello Tool - Minimal plugin example
  *
- * Demonstrates using ExtensionAPI's logger and injected schema builder.
+ * A MusePi plugin is a **named Cordis entry**: `export const name` / `inject` /
+ * `apply(ctx)`. The context it receives is the real Cordis `Context`, so tools
+ * come from the `tools` service and the schema builder is imported from the
+ * package the plugin already depends on.
  */
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import { z } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
-export default function (pi: ExtensionAPI) {
-	const z = pi.zod;
+export const name = "hello-tool";
+export const inject = [] as const;
 
-	pi.registerTool({
+export function apply(ctx: PluginAPI): void {
+	ctx.tools.register({
 		name: "hello",
 		label: "Hello",
 		description: "A simple greeting tool",
@@ -19,8 +24,8 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _onUpdate, _ctx, _signal) {
 			const { name } = params;
 
-			// Use logger for debugging
-			pi.logger.debug("Hello tool executed", { name });
+			// Use the host logger for debugging
+			ctx.logger.debug("Hello tool executed", { name });
 
 			return {
 				content: [{ type: "text", text: `Hello, ${name}!` }],

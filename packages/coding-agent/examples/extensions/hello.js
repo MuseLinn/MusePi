@@ -1,6 +1,10 @@
-export default function (pi) {
-    const { z } = pi.zod;
-    pi.registerTool({
+import { z } from "@musepi/pi-coding-agent";
+
+export const name = "hello-tool";
+export const inject = [];
+
+export function apply(ctx) {
+    ctx.tools.register({
         name: "hello",
         label: "Hello",
         description: "A simple greeting tool",
@@ -9,8 +13,8 @@ export default function (pi) {
         }),
         async execute(_toolCallId, params, _onUpdate, _ctx, _signal) {
             const { name } = params;
-            // Use logger for debugging
-            pi.logger.debug("Hello tool executed", { name });
+            // Use the host logger for debugging
+            ctx.logger.debug("Hello tool executed", { name });
             return {
                 content: [{ type: "text", text: `Hello, ${name}!` }],
                 details: { greeted: name },

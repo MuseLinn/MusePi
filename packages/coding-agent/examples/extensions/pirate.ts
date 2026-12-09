@@ -1,30 +1,34 @@
 /**
- * Pirate Extension
+ * Pirate Plugin
  *
- * Demonstrates using systemPromptAppend in before_agent_start to dynamically
- * modify the system prompt based on extension state.
+ * Demonstrates contributing a system-prompt append from `before_agent_start`
+ * based on plugin state.
  *
  * Usage:
- * 1. Copy this file to ~/.omp/agent/extensions/ (legacy: ~/.pi/agent/extensions/) or your project's .omp/extensions/
- * 2. Use /pirate to toggle pirate mode
+ * 1. Drop this file into `~/.musepi/agent/extensions/` (or a project's
+ *    `.musepi/extensions/`)
+ * 2. Use `/pirate` to toggle pirate mode
  * 3. When enabled, the agent will respond like a pirate
  */
-import type { ExtensionAPI } from "@musepi/pi-coding-agent";
+import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 
-export default function pirateExtension(pi: ExtensionAPI) {
+export const name = "pirate-mode";
+export const inject = [] as const;
+
+export function apply(ctx: PluginAPI): void {
 	let pirateMode = false;
 
 	// Register /pirate command to toggle pirate mode
-	pi.registerCommand("pirate", {
+	ctx.commands.register("pirate", {
 		description: "Toggle pirate mode (agent speaks like a pirate)",
-		handler: async (_args, ctx) => {
+		handler: async (_args, handler) => {
 			pirateMode = !pirateMode;
-			ctx.ui.notify(pirateMode ? "Arrr! Pirate mode enabled!" : "Pirate mode disabled", "info");
+			handler.ui.notify(pirateMode ? "Arrr! Pirate mode enabled!" : "Pirate mode disabled", "info");
 		},
 	});
 
 	// Append to system prompt when pirate mode is enabled
-	pi.on("before_agent_start", async () => {
+	ctx.on("before_agent_start", async () => {
 		if (pirateMode) {
 			return {
 				systemPromptAppend: `

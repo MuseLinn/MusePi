@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
-import type { ExtensionAPI } from "../../extensions/types";
+import type { PluginAPI } from "../../extensions/types";
 
 const MAX_OUTPUT_CHARS = 256 * 1024;
 const OUTPUT_MARKER = "\n[output truncated]";
@@ -43,13 +43,16 @@ const parameters = {
 	},
 };
 
-export default function apply(pi: ExtensionAPI): void {
-	pi.setLabel("Modern Web Guidance");
+export const name = "modern-web-guidance";
+export const inject = [] as const;
+
+export function apply(ctx: PluginAPI): void {
+	ctx.setLabel("Modern Web Guidance");
 	const pluginRoot = path.resolve(import.meta.dir, "..");
 	try {
 		const content = readFileSync(path.join(pluginRoot, "skills", "modern-web-guidance", "SKILL.md"), "utf8");
 		const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-		pi.skills.register({
+		ctx.skills.register({
 			name: "modern-web-guidance",
 			description: "Modern Web development best practices",
 			content: `${body}\n\n## Cordis tool mapping\nUse the registered modern_web_guidance tool for search, retrieve, and list operations. It runs the CLI version pinned by this installation.`,
@@ -58,7 +61,7 @@ export default function apply(pi: ExtensionAPI): void {
 		// A package without its skill resource keeps the tool but has no virtual skill.
 	}
 
-	pi.tools.register({
+	ctx.tools.register({
 		name: "modern_web_guidance",
 		label: "Modern Web Guidance",
 		description: "Search and retrieve modern Web development guidance",
