@@ -210,6 +210,9 @@ export async function loadSessionPlugins(
 					fresh: options.fresh === true,
 					promptHost: runtime.promptHost,
 					runtime: runtime as never,
+					// The entry was imported to read its shape; bind that same
+					// module so a `fresh` load does not run it twice.
+					preloaded: new Map([[entryPath, module]]),
 				});
 				if (legacy.extensions[0]) extensions.push(legacy.extensions[0]);
 				else errors.push(...legacy.errors);

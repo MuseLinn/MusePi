@@ -344,10 +344,12 @@ Claude Code / Codex) are loaded by `extensions/loader.ts`, which runs them in a 
 adapter. The plugin pipeline never constructs that adapter, and its namespaces resolve to the same
 services, so a seam has one implementation.
 
-**Not native inside the compatibility base yet:** (1) `provide` arrays returning a map are
-published through `host-runtime`'s host-service registry instead of `class extends Service`;
-(2) the adapter's flat aliases still carry their own method bodies; (3) a fresh load of a foreign
-entry imports the module twice. Track A has no pending shape work.
+**Not native inside the compatibility base yet:** (1) the adapter's flat aliases still carry their
+own method bodies — a blind delegation to a shared service attributes the registration to the
+service's fiber, so consolidating them needs an explicit owner on the service methods; (2) the
+`provide`-map bridge copies published objects into the host service registry for consumers in
+another Cordis tree (Cordis-native syntax, extra cross-tree machinery). Track A has no pending
+shape work.
 
 **Read this document as two separate things**: the naming and ownership rules (§2, §6) do not
 change with the migration; the runtime shape (§1's entry and type names, §4's progress) keeps

@@ -68,6 +68,15 @@ interface ImportedExtensionModule {
 	error: string | null;
 }
 
+/** Wrap a module the caller already imported (shape classification). */
+function preloadedExtensionModule(extPath: string, module: unknown, cwd: string): ImportedExtensionModule {
+	const resolvedPath = resolvePath(extPath, cwd);
+	const factory = getExtensionFactory(module as LoadedExtensionModule);
+	return typeof factory === "function"
+		? { factory, resolvedPath, error: null }
+		: { factory: null, resolvedPath, error: `Extension does not export a valid factory function: ${extPath}` };
+}
+
 /**
  * Import one extension entry.
  *
@@ -212,7 +221,17 @@ export async function loadExtensions(
 	paths: string[],
 	cwd: string,
 	eventBus?: EventBus,
-	options?: { fresh?: boolean; promptHost?: PromptHostSurface; runtime?: IExtensionRuntime },
+	options?: {
+		fresh?: boolean;
+		promptHost?: PromptHostSurface;
+		runtime?: IExtensionRuntime;
+		/**
+		 * Modules the caller already imported for classification. Using them keeps
+		 * one evaluation per entry: a `fresh` load would otherwise run module-level
+		 * side effects twice (once to read the entry shape, once to bind it).
+		 */
+		preloaded?: ReadonlyMap<string, unknown>;
+	},
 ): Promise<LoadExtensionsResult> {
 	const extensions: Extension[] = [];
 	const errors: Array<{ path: string; error: string }> = [];
@@ -250,7 +269,14 @@ export async function loadExtensions(
 		}
 	}
 
-	const imported = await Promise.all(admissible.map(extPath => importExtensionModule(extPath, cwd, options)));
+	const imported = await Promise.all(
+		admissible.map(extPath => {
+			const preloaded = options?.preloaded?.get(extPath);
+			return preloaded === undefined
+				? importExtensionModule(extPath, cwd, options)
+				: Promise.resolve(preloadedExtensionModule(extPath, preloaded, cwd));
+		}),
+	);
 
 	for (let i = 0; i < admissible.length; i++) {
 		const extPath = admissible[i]!;
