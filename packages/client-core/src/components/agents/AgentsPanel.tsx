@@ -1,14 +1,24 @@
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AgentProgress, AgentSnapshot, SubagentLifecyclePayload, SubagentProgressPayload } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { fmtCost, fmtDuration, fmtTokens, relTime } from "../../lib/format";
 import { buildAgentRail } from "./rail-tree";
 import { agentStatusKey } from "./status";
 import "./agents.css";
 
-/** Re-render tick so running-tool durations and relative times stay live. */
+/**
+ * Re-render tick for a value that ages while the row sits still.
+ *
+ * Two resolutions, because two different things age here. A running tool's elapsed time
+ * needs seconds; the "3m ago" label needs nothing finer than a minute. Ticking the whole
+ * panel at the faster rate made every row re-render once a second — measured at 24 rows and
+ * 24 avatar renders per tick with every agent idle — so the tick lives in the row and picks
+ * its own rate.
+ */
+const LIVE_TICK_MS = 1000;
+const IDLE_TICK_MS = 60_000;
+
 function useNow(intervalMs: number): number {
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
@@ -70,21 +80,25 @@ function shortModel(model: string): string {
 	return slash >= 0 ? model.slice(slash + 1) : model;
 }
 
-function AgentRow(props: {
+function AgentRowView(props: {
 	agent: AgentSnapshot;
 	payload: SubagentProgressPayload | undefined;
 	lifecycle: SubagentLifecyclePayload | undefined;
 	selected: boolean;
-	now: number;
 	depth: number;
 	lastSibling: boolean;
 	continuations: readonly boolean[];
-	avatar?: ReactNode;
+	renderAvatar?: (agent: AgentSnapshot, payload: SubagentProgressPayload | undefined, now: number) => ReactNode;
 	onSelect(id: string | null): void;
 }): ReactNode {
-	const { agent, payload, lifecycle, selected, now, depth, lastSibling, continuations, avatar, onSelect } = props;
+	const { agent, payload, lifecycle, selected, depth, lastSibling, continuations, renderAvatar, onSelect } = props;
 	const p = payload?.progress;
+	// A live tool is the only thing whose label changes within a second; everything else
+	// waits for the minute. A row that needs neither still ticks, but 60× less often.
+	const liveTool = p?.currentTool ? toolStartMs(p) : null;
+	const now = useNow(liveTool !== null ? LIVE_TICK_MS : IDLE_TICK_MS);
 	const activity = activityLine(agent, p, lifecycle, now);
+	const avatar = renderAvatar?.(agent, payload, now);
 	// The type is a label, never the title: same-definition spawns share it.
 	const typeChip = agent.agentName ?? t(agent.kind === "main" ? "agents.main" : "agents.sub");
 	// A parked agent is blocked on the user, and that is the one thing the rail must
@@ -133,6 +147,13 @@ function AgentRow(props: {
 	);
 }
 
+/**
+ * `memo` so a panel-level re-render (selection, a new agent in the roster) does not re-render
+ * every other row: each row's clock is its own, so a row whose inputs did not change has
+ * nothing to redraw.
+ */
+const AgentRow = memo(AgentRowView);
+
 export function AgentsPanel(props: {
 	agents: readonly AgentSnapshot[];
 	progress: ReadonlyMap<string, SubagentProgressPayload>;
@@ -144,7 +165,6 @@ export function AgentsPanel(props: {
 	onSelect(id: string | null): void;
 }): ReactNode {
 	const { agents, progress, lifecycle, selectedId, renderAvatar, onSelect } = props;
-	const now = useNow(1000);
 	// 纵向边缘羽化:agent 列表溢出时上下羽化。
 	const panelRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(panelRef);
@@ -167,11 +187,10 @@ export function AgentsPanel(props: {
 					payload={progress.get(agent.id)}
 					lifecycle={lifecycle.get(agent.id)}
 					selected={selectedId === agent.id}
-					now={now}
 					depth={depth}
 					lastSibling={lastSibling}
 					continuations={continuations}
-					avatar={renderAvatar?.(agent, progress.get(agent.id), now)}
+					renderAvatar={renderAvatar}
 					onSelect={onSelect}
 				/>
 			))}
