@@ -27,10 +27,10 @@
  * - 检视入口：docs/extensions-dev.md（开发规范，§13 = 插件清单配置）。
  */
 
+import type { Context as CordisContext } from "@deepseek-ai/cordis";
 import type { type as ArkType } from "@musepi/musepi-type";
 import type * as TypeBox from "@musepi/musepi-type/typebox";
 import type * as zod from "@musepi/musepi-type/zod";
-import type { Context as CordisContext } from "@deepseek-ai/cordis";
 import type {
 	AgentMessage,
 	AgentToolResult,
@@ -1468,7 +1468,16 @@ export interface PluginContextNamespaces {
 	 * `ctx.systemPrompt.section(...)` instead. Both append to the same record, so a plugin
 	 * may be migrated on its own without waiting for the rest.
 	 */
-	readonly systemPrompt: { section: ExtensionAPI["registerPrompt"] };
+	readonly systemPrompt: {
+		section: ExtensionAPI["registerPrompt"];
+		/**
+		 * The live session's prompt host, scoped to this plugin.
+		 *
+		 * Undefined outside a session, so a contribution belongs in a `session_start` handler —
+		 * the same rule `ctx.promptHost` has, reached through the service instead.
+		 */
+		readonly host?: PromptHostSurface;
+	};
 	readonly slots: {
 		register: ExtensionAPI["registerComponent"];
 		registerWidget: ExtensionAPI["registerWidget"];
@@ -2443,7 +2452,11 @@ export interface ProviderConfig {
 	/** API type identifier. Required when registering streamSimple or when models don't specify one. */
 	api?: Api;
 	/** Custom streaming function for non-built-in APIs. */
-	streamSimple?: (model: Model<Api>, context: GenerateContext, options?: SimpleStreamOptions) => AssistantMessageEventStream;
+	streamSimple?: (
+		model: Model<Api>,
+		context: GenerateContext,
+		options?: SimpleStreamOptions,
+	) => AssistantMessageEventStream;
 	/** Custom headers to include in requests. */
 	headers?: Record<string, string>;
 	/** If true, adds Authorization: Bearer header with the resolved API key. */

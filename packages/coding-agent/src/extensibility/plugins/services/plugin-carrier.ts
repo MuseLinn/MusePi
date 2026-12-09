@@ -12,6 +12,7 @@
  */
 
 import type { Context } from "@deepseek-ai/cordis";
+import { getExtensionNameFromPath } from "../../../discovery/helpers";
 import type { Extension } from "../../extensions/types";
 
 /** Key under which the mount puts the plugin record on its fiber's context. */
@@ -39,4 +40,16 @@ export function pluginOf(ctx: Context, seam: string): Extension {
 		);
 	}
 	return record;
+}
+
+/**
+ * The prompt-contribution owner id for a plugin.
+ *
+ * Prompt contributions are recorded per owner so a session can release and replay one plugin's
+ * words without re-running its factory. The id comes from the plugin's path rather than from the
+ * `Extension` object because replay happens in a later session, where that object no longer
+ * exists — the path is the only durable identity.
+ */
+export function pluginHostOwner(extensionPath: string): string {
+	return `ext:${getExtensionNameFromPath(extensionPath)}`;
 }

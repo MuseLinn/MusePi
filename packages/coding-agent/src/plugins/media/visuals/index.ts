@@ -29,6 +29,6 @@ export function apply(ctx: PluginAPI): void {
 	// The visual contract travels with the plugin that owns it, exactly like the
 	// browser plugin's verification section.
 	ctx.on("session_start", () => {
-		if (ctx.promptHost) registerVisualPrompts(ctx.promptHost);
+		if (ctx.systemPrompt.host) registerVisualPrompts(ctx.systemPrompt.host);
 	});
 }

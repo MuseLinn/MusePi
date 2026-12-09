@@ -9,6 +9,6 @@ export function apply(ctx: PluginAPI): void {
 	// Prompt contributions are session-scoped (dsh: register when the agent
 	// exists), so a shared instance can serve several sessions.
 	ctx.on("session_start", () => {
-		if (ctx.promptHost) registerDelegationPrompts(ctx.promptHost);
+		if (ctx.systemPrompt.host) registerDelegationPrompts(ctx.systemPrompt.host);
 	});
 }

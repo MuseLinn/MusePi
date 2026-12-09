@@ -47,10 +47,10 @@ import { entryNeedsGraphSnapshot, loadLegacyPiModule } from "../compat/legacy-pi
 import {
 	type CordisPluginEntry,
 	declaredInject,
-	providedServices,
 	hostOnlyRegistry,
 	isCordisPluginEntry,
 	type PluginEntryFactory,
+	providedServices,
 	resolvePluginEntry,
 	type ServiceRegistry,
 	toFactory,

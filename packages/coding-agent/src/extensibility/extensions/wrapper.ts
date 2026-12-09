@@ -14,17 +14,17 @@ import type { Settings } from "../../config/settings";
 import { t } from "../../i18n";
 import type { Theme } from "../../render/theme/theme";
 import { formatApprovalPrompt, resolveApproval, truncateForPrompt } from "../../tools/approval";
+import { defaultLoadModeForToolName } from "../../tools/essential-tools";
 import {
+	approvalArgs,
 	approvalSettingsOf,
 	computerSafetyChecks,
-	approvalArgs,
 	preApproval,
 } from "../../tools/execution/approval-gate";
-import { defaultLoadModeForToolName } from "../../tools/essential-tools";
-import { withFileMutationSession } from "../../tools/file-write-fallback";
-import { normalizeToolEventInput, resolveToolEventInput } from "../tool-event-input";
 import { applyToolProxy } from "../../tools/execution/tool-proxy";
 import { normalizeToolResult } from "../../tools/execution/tool-result";
+import { withFileMutationSession } from "../../tools/file-write-fallback";
+import { normalizeToolEventInput, resolveToolEventInput } from "../tool-event-input";
 import type { ExtensionRunner } from "./runner";
 import type { RegisteredTool, ToolCallEventResult } from "./types";
 
@@ -241,7 +241,12 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		// input that newly resolves to `deny` is caught here even though the original passed the
 		// short-circuit above.
 		const resolvedArgs = approvalArgs(effectiveParams, context);
-		const resolved = resolveApproval(this.tool, resolvedArgs, approvalMode, userPolicies as Record<string, "allow" | "deny" | "prompt">);
+		const resolved = resolveApproval(
+			this.tool,
+			resolvedArgs,
+			approvalMode,
+			userPolicies as Record<string, "allow" | "deny" | "prompt">,
+		);
 		context?.xdevTierResolved?.(resolved.tier);
 		if (resolved.policy === "deny") {
 			throw new Error(

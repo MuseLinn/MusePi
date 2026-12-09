@@ -408,14 +408,11 @@ function toExtensionCredential(stored: StoredPluginCredential): ExtensionCredent
 	};
 }
 
-/**
- * Owner id a session uses to release/replay one extension's prompt-host
- * contributions (`ext:<id>`), matching the composer source convention and
- * `extensionIdOf` in sdk.ts.
- */
-export function pluginHostOwner(extensionPath: string): string {
-	return `ext:${getExtensionNameFromPath(extensionPath)}`;
-}
+// Re-exported so the host-side callers (runner, sdk) keep one import path; the definition lives
+// beside the services that use it, because a service importing this module would close a cycle.
+import { pluginHostOwner } from "../plugins/services/plugin-carrier";
+
+export { pluginHostOwner };
 
 /**
  * Bind one cleanup to a Cordis fiber.
@@ -622,38 +619,15 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	}
 
 	/**
-	 * Session prompt host scoped to THIS extension: registrations without an
-	 * explicit owner record under `ext:<id>`, so a session can release and
-	 * replay the extension's contributions on disable/enable/reload without
-	 * re-running the factory. Undefined when no session wired a host.
+	 * Session prompt host scoped to THIS extension.
+	 *
+	 * The scoping itself now lives in `SystemPromptService.host` — one implementation, reached
+	 * from here so a façade-era plugin keeps calling `ctx.promptHost` and a migrated one calls
+	 * `ctx.systemPrompt.host`, both landing on the same ledger.
 	 */
 	get promptHost(): PromptHostSurface | undefined {
-		// Session-scoped by design (prompt contributions register when the
-		// agent exists). Reading it in `apply` returns undefined; register in
-		// `session_start` instead. This is what lets instances be shared.
-		const scope = currentSessionScope();
-		if (!scope) {
-			// The old contract let a plugin register at apply and capture the
-			// host. That silently stops working now, so name the plugin once.
-			if (!this.#warnedPromptHostOutsideSession) {
-				this.#warnedPromptHostOutsideSession = true;
-				logger.warn("promptHost read outside a session; register contributions in session_start", {
-					extensionPath: this.extension.path,
-				});
-			}
-			return undefined;
-		}
-		const host = scope.promptHost;
-		if (!host) return undefined;
-		const owner = pluginHostOwner(this.extension.path);
-		const ledgers = currentSessionScope()?.promptHostLedgers;
-		if (!ledgers) return undefined;
-		let ledger = ledgers.get(owner);
-		if (!ledger) {
-			ledger = { entries: [] };
-			ledgers.set(owner, ledger);
-		}
-		return scopePromptHostToOwner(host, owner, ledger);
+		const services = this.ownContext as unknown as { systemPrompt?: { host?: PromptHostSurface } } | undefined;
+		return services?.systemPrompt?.host;
 	}
 
 	/** The owning runtime's per-owner ledgers, shared so sessions replay this API's records. */

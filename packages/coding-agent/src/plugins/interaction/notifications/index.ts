@@ -34,7 +34,7 @@ export function apply(ctx: PluginAPI): void {
 	// The guidance travels with the tools: removing the plugin removes the
 	// sentence that tells the model when to reach for them.
 	ctx.on("session_start", () => {
-		if (ctx.promptHost) registerNotificationToolPrompts(ctx.promptHost);
+		if (ctx.systemPrompt.host) registerNotificationToolPrompts(ctx.systemPrompt.host);
 	});
 }
 
