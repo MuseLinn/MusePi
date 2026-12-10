@@ -1503,7 +1503,11 @@ export interface PluginContextNamespaces {
 		webRoute: ExtensionAPI["registerWebRoute"];
 	};
 	readonly subagents: {
-		register: ExtensionAPI["registerSubagent"];
+		/**
+		 * Contribute one agent definition. `dispose` removes exactly this registration
+		 * (dsh's `registerProvider` shape); `unregister` stays for the flat legacy verb.
+		 */
+		register(def: SubagentDefinition): { name: string; dispose: () => void };
 		/** Retire one definition this plugin contributed. */
 		unregister(name: string): boolean;
 	};
@@ -1986,9 +1990,20 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 
 	/** Register a tool that the LLM can call. */
 	registerTool<TParams extends TSchema = TSchema, TDetails = unknown>(tool: ToolDefinition<TParams, TDetails>): void;
-	/** Register a session-scoped local or external agent for the task tool. */
+	/**
+	 * Register a session-scoped local or external agent for the task tool.
+	 *
+	 * @deprecated MusePi's own verb, not an upstream Pi/omp API: foreign plugins never
+	 * call it. Write `ctx.subagents.register(def)` instead — that is the service, and it
+	 * returns the disposer for this exact registration.
+	 */
 	registerSubagent(def: SubagentDefinition): { name: string };
-	/** Remove an agent registered by this extension. */
+	/**
+	 * Remove an agent registered by this extension.
+	 *
+	 * @deprecated Use the disposer `ctx.subagents.register` returns, or
+	 * `ctx.subagents.unregister(name)`.
+	 */
 	unregisterSubagent(name: string): boolean;
 	/**
 	 * Register a web-search provider for this session's `web_search` tool.

@@ -37,6 +37,8 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **Track A 类型名是 `PluginAPI`，它就是 Cordis `Context`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是真 context——`ctx.*` 服务命名空间，以及 Cordis 自己的 `effect` / `on` / `logger`。配置是第二个参数，不是 `ctx.config`；没有 `ctx.state`（一个 fiber 一个实例，状态收敛到闭包）。别名只是因为本地多处占用了“Context”这个名字。`ExtensionAPI` 是 Track B 兼容面：适配器多出**转发到同一批服务**的平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作与 `pi.config` 读取面——只有必须维持旧 `export default (pi)` 扩展工作的包才走它。
 
+**外来动词和 MusePi 自己的旧动词是两种承诺。** Track B 保留的是上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec` 等）。MusePi 为自己更早的插件发明的动词不属于这个承诺：`pi.registerSubagent` / `pi.unregisterSubagent`（已标 deprecated）、`pi.session.on`、`pi.cordis` 都只是原生服务（`ctx.subagents`、`ctx.session`、真 Context）上的薄别名。面向模型的提示词只写 `ctx.subagents`，所以插件编写指引只有一种拼写。
+
 不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
 
 **拥有者必须声明式**：`TOOL_OWNERS` 是唯一事实源，不能靠运行时 `registerToolOwner` 认领——组件禁用时 disposer 会撤掉运行时注册，工具就退回「无拥有者即允许」而仍然出现。`registerToolOwner` 只用于运行时**改写**已声明的拥有者（如把某个工具临时归到另一个组件），不作为首次声明手段。

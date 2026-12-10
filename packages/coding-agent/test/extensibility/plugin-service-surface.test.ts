@@ -32,9 +32,10 @@ export function apply(ctx) {
 	ctx.flags.register("surface-flag", { type: "boolean", default: true });
 	globalThis.__surfaceFlag = ctx.flags.get("surface-flag");
 	if (!ctx.credentials || typeof ctx.credentials.get !== "function") throw new Error("ctx.credentials missing");
-	ctx.subagents.register({ name: "surface-agent", description: "Surface", systemPrompt: "surface" });
-	if (ctx.subagents.unregister("surface-agent") !== true) throw new Error("subagents.unregister missed");
-	if (ctx.subagents.unregister("surface-agent") !== false) throw new Error("subagents.unregister misreported");
+	const registration = ctx.subagents.register({ name: "surface-agent", description: "Surface", systemPrompt: "surface" });
+	if (typeof registration.dispose !== "function") throw new Error("subagents.register missed its disposer");
+	registration.dispose();
+	if (ctx.subagents.unregister("surface-agent") !== false) throw new Error("dispose did not remove the definition");
 	if (!ctx.agent || typeof ctx.agent.getThinkingLevel !== "function") throw new Error("ctx.agent missing");
 }
 `;

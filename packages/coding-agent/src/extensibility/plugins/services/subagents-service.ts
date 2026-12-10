@@ -22,11 +22,24 @@ export class SubagentsService extends Service {
 		super(ctx, "subagents");
 	}
 
-	/** Contribute one agent definition for the calling plugin. Returns its normalized name. */
-	register(def: SubagentDefinition): { name: string } {
+	/**
+	 * Contribute one agent definition for the calling plugin.
+	 *
+	 * Returns the normalized name and the exact disposer for this registration, the shape dsh's
+	 * `registerProvider` uses; `unregister` stays for the flat legacy verb.
+	 */
+	register(def: SubagentDefinition): { name: string; dispose: () => void } {
+		const plugin = pluginOf(this.ctx, "subagents");
 		const agent = normalizeSubagentDefinition(def);
-		pluginOf(this.ctx, "subagents").subagents.set(agent.name, agent);
-		return { name: agent.name };
+		plugin.subagents.set(agent.name, agent);
+		let disposed = false;
+		const dispose = () => {
+			if (disposed) return;
+			disposed = true;
+			// A later registration of the same name owns the entry now; leave it alone.
+			if (plugin.subagents.get(agent.name) === agent) plugin.subagents.delete(agent.name);
+		};
+		return { name: agent.name, dispose };
 	}
 
 	/** Retire one definition this plugin registered; false when it owned none by that name. */

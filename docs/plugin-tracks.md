@@ -104,6 +104,13 @@ delegate to the same services, session action methods such as `sendMessage` / `e
 and the `pi.config` read surface — only a package that must keep an old `export default (pi)` extension
 working is loaded through it.
 
+**Foreign verbs and MusePi's own legacy verbs are different promises.** Track B keeps what an
+upstream Pi/omp extension actually calls (`pi.on`, `pi.registerTool`, `pi.registerCommand`,
+`pi.exec`, …). Verbs MusePi invented for its own older plugins are not part of that promise:
+`pi.registerSubagent` / `pi.unregisterSubagent` (deprecated), `pi.session.on` and `pi.cordis` are
+thin aliases over the native service (`ctx.subagents`, `ctx.session`, the real Context). The
+model-facing prompt names only `ctx.subagents`, so authoring guidance has one spelling.
+
 Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
 context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
 LLM request), with several local types of the same name besides; a plugin alias could not use
