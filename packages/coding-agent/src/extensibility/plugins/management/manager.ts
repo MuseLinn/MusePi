@@ -12,6 +12,7 @@ import {
 	logger,
 } from "@musepi/pi-utils";
 import { EventBus } from "../../../utils/event-bus";
+import { loadExtensions } from "../../extensions/loader";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import { getInstalledPluginsRegistryPath, readInstalledPluginsRegistry } from "../marketplace/registry";
 import { parsePluginId } from "../marketplace/types";
@@ -19,9 +20,10 @@ import { readPluginBlock } from "../profile/manifest-block";
 import { resolveRegistryConfig } from "../profile/registry-config";
 import { attributeFailure, registryArgument, registryPlan } from "../profile/registry-fallback";
 import { normalizePluginRuntimeConfig } from "../profile/runtime-config";
+import { isConstructorPlugin, resolvePluginEntry } from "../runtime/cordis-entry";
 import { disposePluginPrimitives } from "../runtime/cordis-primitives";
 import { resolvePluginManifestEntries } from "../runtime/loader";
-import { mountPlugin } from "../runtime/mount";
+import { importPluginEntry, mountPlugin } from "../runtime/mount";
 import { defaultSessionConfigReader } from "../runtime/session-loader";
 import type {
 	DoctorCheck,
@@ -601,8 +603,37 @@ export class PluginManager {
 			const eventBus = new EventBus();
 			const readConfig = await defaultSessionConfigReader();
 			for (const entryPath of loadable) {
+				// Import once and let the entry's shape choose its track. A
+				// foreign `export default function (pi)` package is a valid
+				// install; validating it through the native mount would refuse
+				// every Pi/omp extension at install time.
+				let module: unknown;
+				try {
+					module = await importPluginEntry(entryPath, true);
+				} catch (err) {
+					errors.push(`${entryPath}: ${err instanceof Error ? err.message : String(err)}`);
+					continue;
+				}
+				const entry = resolvePluginEntry(module as never);
+				if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+					try {
+						const loaded = await loadExtensions([entryPath], this.#cwd, eventBus, {
+							fresh: true,
+							runtime,
+							preloaded: new Map([[entryPath, module]]),
+						});
+						if (loaded.errors.length > 0) {
+							for (const error of loaded.errors) errors.push(`${error.path}: ${error.error}`);
+						}
+						for (const extension of loaded.extensions) await disposePluginPrimitives(extension);
+					} catch (err) {
+						errors.push(`${entryPath}: ${err instanceof Error ? err.message : String(err)}`);
+					}
+					continue;
+				}
 				const mounted = await mountPlugin({
 					entryPath,
+					module,
 					cwd: this.#cwd,
 					eventBus,
 					runtime,
