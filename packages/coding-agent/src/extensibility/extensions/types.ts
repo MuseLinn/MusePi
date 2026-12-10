@@ -1459,15 +1459,6 @@ export interface PluginContextNamespaces {
 		 */
 		readonly host?: PromptHostSurface;
 	};
-	/**
-	 * The plugin's own secret slots, namespaced to it.
-	 *
-	 * dsh exposes this as `ctx.credentials`; the store is per plugin, so the namespace comes
-	 * from the calling fiber's record and a plugin never names itself. Slots are stored as the
-	 * id's `scope`, and filtering happens in the service, so an extension cannot enumerate
-	 * another one's secrets by naming them.
-	 */
-	readonly credentials: ExtensionCredentialStore;
 	readonly slots: {
 		register: ExtensionAPI["registerComponent"];
 		registerWidget: ExtensionAPI["registerWidget"];
@@ -1630,18 +1621,6 @@ export interface PluginContextNamespaces {
 		getSessionName(): string | undefined;
 		setSessionName(name: string): Promise<void>;
 	};
-	/**
-	 * Resolve a service this plugin declared in `inject`.
-	 *
-	 * This is dsh's delivery half: the mount gate refuses a plugin whose `inject` names
-	 * something nothing provides, and this hands the object over — both read the same
-	 * registry, so a dependency that passed the gate is reachable at use time.
-	 *
-	 * Returns `undefined` for a name that was never declared rather than throwing: a
-	 * provider can unload mid-session, and a plugin that declared the dependency must be
-	 * able to notice and degrade instead of crashing.
-	 */
-	service?<T = unknown>(name: string): T | undefined;
 }
 
 /** The `ctx.hmr` service surface a plugin sees. */
@@ -2073,27 +2052,6 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *  stored value lives under `key` like any static setting. */
 	registerSetting(setting: ExtensionSetting): void;
 
-	/**
-	 * Store and read the extension's own secrets, encrypted at rest.
-	 *
-	 * Separate from the provider keys a plugin registers through
-	 * `registerProvider`, and from `AuthStorage` in general: those belong to the
-	 * model gateway, are keyed by `provider/id`, and are managed by the settings
-	 * UI. This slot belongs to the extension, is namespaced by its own id, and
-	 * carries a free-form `name` so one extension can hold several — an account
-	 * per upstream service, a token per workspace.
-	 *
-	 * Nothing is written until the extension writes it, and reading an unset
-	 * slot returns `null` rather than an empty credential, so "has no account
-	 * here yet" stays distinguishable from "the account is blank".
-	 *
-	 * The store is encrypted (AES-256-GCM, key derived from a machine id) and
-	 * written 0600. An extension that needs to keep a secret out of the
-	 * filesystem entirely can set `MUSPI_PLUGIN_CRED_<PLUGIN_ID>_<NAME>` in the
-	 * environment instead, which takes precedence over the file.
-	 */
-	credentials: ExtensionCredentialStore;
-
 	/** Contribute a renderer-side component to a GUI slot (e.g.
 	 *  "settings.extensions"). The daemon compiles `moduleUrl` to ESM and
 	 *  serves the code via extensions.list; the GUI dynamically imports and
@@ -2171,17 +2129,6 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *  user sections. Dropped and re-added on extension reload (modes v2 §5.5). */
 	registerPrompt(section: ExtensionPromptSection): void;
 
-	/**
-	 * Session prompt host, when the running session wires one.
-	 *
-	 * Session-scoped: it is only present inside a session (`session_start` and
-	 * later), never in `apply`, so contributions register per session and a
-	 * shared instance cannot send one session's sections into another. Absent
-	 * in hosts that still assemble prompts through the legacy composer only,
-	 * so guard before use.
-	 */
-	readonly promptHost?: PromptHostSurface;
-
 	/** Declare a preset (mode) contributed by this extension (modes v2 §5.5).
 	 *  The mode appears in modes.list and can be selected like a file-based
 	 *  preset; the extension's own `registerPrompt` sections carry
@@ -2212,28 +2159,6 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 
 	/** Get the value of a registered CLI flag. */
 	getFlag(name: string): boolean | string | undefined;
-
-	// =========================================================================
-	// Plugin Config (manifest-declared, surfaced in the management page)
-	// =========================================================================
-
-	/** Manifest-declared plugin configuration. The extension's package.json
-	 *  `omp`/`pi` block declares a `config` field table (ConfigFieldDesc in
-	 *  @musepi/pi-wire); the extension center renders the management form and
-	 *  persists writes through `extensions.setConfig` into the plugin config
-	 *  store. Reads here merge stored values over declared defaults with
-	 *  per-field coercion — an undeclared key reads as undefined, a corrupt
-	 *  stored value falls back to the declared default. Restart semantics:
-	 *  `none` fields are read fresh on every call (latest write wins);
-	 *  `session` fields are snapshot at extension load (new sessions pick up
-	 *  changes); `daemon` fields are documented as requiring a daemon
-	 *  restart. */
-	readonly config: {
-		/** Coerced value of one declared field (default when never written). */
-		get<T = unknown>(key: string): Promise<T | undefined>;
-		/** The full coerced value table for this extension's declared fields. */
-		getAll(): Promise<Record<string, unknown>>;
-	};
 
 	// =========================================================================
 	// Message Rendering
@@ -2308,68 +2233,6 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *  appending to it. Dropped on unload so a re-added extension re-registers
 	 *  it. */
 	registerDestination(destination: ExtensionDestination): void;
-
-	// Effect ledger (every tracked plugin)
-	// =========================================================================
-
-	/**
-	 * Register a cleanup for ANY side effect, not just a registration.
-	 *
-	 * The `register*` verbs are already undone on unload, but a plugin that
-	 * opens something itself — a `setInterval`, a socket, a file watcher, an
-	 * `AbortController` — had no way to have it reclaimed. Those leaks survived
-	 * reload and accumulated: a plugin reloaded five times left four orphaned
-	 * timers.
-	 *
-	 * The cleanup belongs to the scope the call was made in:
-	 * called from `apply`, it lives with the extension's fiber and runs on
-	 * unload or reload; called inside a session handler (`session_start`), it
-	 * lives with the session fiber and runs when the session ends. A throw
-	 * inside it is isolated so one bad cleanup cannot strand the rest.
-	 *
-	 * Returns a disposer that removes this one cleanup without unloading. When
-	 * a plugin runs without a fiber (legacy mount), the per-instance ledger is
-	 * still used and the cleanup runs on unload and session shutdown.
-	 */
-	effect(cleanup: () => void | Promise<void>, label?: string): () => void;
-
-	/**
-	 * Fiber-scoped state for this plugin.
-	 *
-	 * Module-level variables are the wrong home for plugin state: the same
-	 * module can be instantiated more than once per process (the session loader,
-	 * the `ext.call` compiler and the cordis runtime each hold their own), so a
-	 * module variable is silently split into several values — a plugin that
-	 * captured the session context in one saw `null` through its own RPC.
-	 *
-	 * State here is per-plugin-instance (shared across every face of one plugin)
-	 * and cleared on unload (so a reload does not inherit the previous life).
-	 *
-	 * ⚠️ **Track A (cordis plugins) only**, for the same reason as
-	 * {@link effect}.
-	 */
-	readonly state?: {
-		get<T>(key: string): T | undefined;
-		set<T>(key: string, value: T): void;
-		has(key: string): boolean;
-		delete(key: string): boolean;
-		keys(): string[];
-	};
-
-	/**
-	 * Read a service another plugin `provide`s — the delivery half of `inject`.
-	 *
-	 * Declaring the name in `inject` is what makes a missing service a LOAD-time
-	 * error; this returns `undefined` at runtime when the provider has since
-	 * unloaded, so a plugin must handle that case anyway (a provider can go away
-	 * at any moment). Host service names (`credentials`, `llm`, …) resolve to
-	 * `undefined` here — those are capabilities you already hold as
-	 * `pi.credentials` etc.
-	 *
-	 * ⚠️ **Track A (cordis plugins) only**, for the same reason as
-	 * {@link effect}.
-	 */
-	service?<T = unknown>(name: string): T | undefined;
 
 	// Actions
 	// =========================================================================

@@ -1,5 +1,5 @@
 # Consistency record for plugin-lifecycle.md / plugin-lifecycle.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/plugin-lifecycle
-plugin-lifecycle.md: 43c664fe6c8762ab0e082fab2f3b1188866fb1ac
-plugin-lifecycle.zh-CN.md: f2fd245e436a3941f3c73182ed5c9563d7085651
+plugin-lifecycle.md: d29f3b7aa1c8d9ac18455f76871bb82666c7072c
+plugin-lifecycle.zh-CN.md: 7109430e847f338fd7fb53885d58366c1e3558f6

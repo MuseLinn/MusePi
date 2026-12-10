@@ -61,7 +61,7 @@ describe("CordisPresetRuntime", () => {
 			"consumer.js",
 			`
 			export const inject = ["dual"];
-			export function apply(pi) { pi.registerRpc("value", () => pi.service("dual")); }
+			export function apply(ctx) { ctx.rpc.register("value", () => ctx.get("dual")); }
 		`,
 		);
 		const owner = runtime({ provider: provider("default"), isolated: provider("isolated"), consumer });
@@ -98,9 +98,9 @@ describe("CordisPresetRuntime", () => {
 			"configured.js",
 			`
 			export const Config = { "~standard": { version: 1, vendor: "test", validate: value => ({ value }) } };
-			export function apply(pi, config) {
-				pi.registerRpc("config", () => config);
-				pi.effect(() => { globalThis.__presetCleanup = (globalThis.__presetCleanup ?? 0) + 1; });
+			export function apply(ctx, config) {
+				ctx.rpc.register("config", () => config);
+				ctx.effect(() => { globalThis.__presetCleanup = (globalThis.__presetCleanup ?? 0) + 1; });
 			}
 		`,
 		);
@@ -124,8 +124,8 @@ describe("CordisPresetRuntime", () => {
 		const entry = plugin(
 			"tool.js",
 			`
-			export function apply(pi) {
-				pi.tools.register({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) });
+			export function apply(ctx) {
+				ctx.tools.register({ name: "preset_tool", description: "preset", parameters: {}, execute: async () => ({ content: [] }) });
 			}
 		`,
 		);

@@ -55,7 +55,7 @@ export interface SessionPluginLoadOptions {
 	readConfig?: MountContext["readConfig"];
 	/**
 	 * The owning session's prompt host, carried on the runtime so factories
-	 * reach it through `pi.promptHost`. Absent when no session is wiring one.
+	 * reach it through `ctx.systemPrompt.host`. Absent when no session is wiring one.
 	 */
 	promptHost?: PromptHostSurface;
 	/** The session's Settings instance, so settings-backed config reaches `apply`. */
@@ -254,7 +254,7 @@ export async function loadSessionPlugins(
 /**
  * Service names one session's plugins publish to each other.
  *
- * Read by the `inject` gate before a mount and by `pi.service(name)` after it,
+ * Read by the `inject` gate before a mount and by the mount's delivered service map after it,
  * from the same map — so a dependency that passed the gate is reachable, and a
  * name never outlives the plugin that provided it. One ledger serves a whole
  * session: the initial load fills it, and `reloadSessionPlugin` remounts
@@ -292,7 +292,7 @@ export class SessionServiceLedger {
 			if (record.source === source && !declared.has(name)) this.#provided.delete(name);
 		}
 		for (const service of declared) {
-			// Each name takes its own field, so `pi.service("a")` never receives
+			// Each name takes its own field, so a service read never receives
 			// the whole publish object.
 			this.#provided.set(service, { owner, source, service: published?.[service] });
 		}

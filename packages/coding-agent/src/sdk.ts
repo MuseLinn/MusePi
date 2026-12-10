@@ -1684,7 +1684,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	/** Scope key of the preset generation this session joined (dispatch filter). */
 	let cordisPresetKey: object | undefined;
 	// Every session owns one PromptHost (core prompt pluginization): extension
-	// factories reach it through `pi.promptHost`, assembly merges its sections
+	// plugins reach it through `ctx.systemPrompt.host`, assembly merges its sections
 	// per baseSlots in `rebuildSystemPrompt`, and lifecycle switches release or
 	// replay contributions per owner. Main agents and subagents both get one.
 	const promptHost = new PromptHost({ owner: "session" });
@@ -2561,7 +2561,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		//   4. `restrictToolNames` (subagents): no caller extensions at all.
 		// Every branch mounts the six readonly core prompt packages on THIS
 		// session (see `discoverBundledSessionPromptPluginPaths`): they only
-		// contribute through `pi.promptHost`, so a preload pass that ran
+		// contribute through `ctx.systemPrompt.host`, so a preload pass that ran
 		// without a session host produced no live sections, and discovery
 		// never runs in branches 2 and 4. Core paths are deduped against
 		// caller/discovered paths so a core package already resolved elsewhere
@@ -2570,7 +2570,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// `disableExtensionDiscovery` is honored implicitly: a caller that set
 		// the flag and pre-resolved the result already reflects that choice.
 		// The session PromptHost (declared above) is created before extension
-		// loading so factories reach it through `pi.promptHost`; every load
+		// loading so plugins reach it through `ctx.systemPrompt.host`; every load
 		// path below carries it on the session runtime.
 		let extensionPaths: string[];
 		let extensionsResult: LoadExtensionsResult;

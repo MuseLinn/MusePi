@@ -691,7 +691,7 @@ export class CordisDynamicPluginRuntime {
 	 *  #forgetProvidedServices 反向摘除——名字和对象一起消失）。
 	 *
 	 *  `published` 是 `apply` 的返回值：一个以 `provide` 名为键的对象。每个名字
-	 *  取自己那一个字段，所以 `pi.service("a")` 得到的是 `published.a` 而不是整个
+	 *  取自己那一个字段，所以消费者按名取到的是 `published.a` 而不是整个
 	 *  返回值——否则一个只 provide 一个名字的插件也会让消费者拿到多余的东西。 */
 	#rememberProvidedServices(name: string, entry: CordisPluginEntry | null, published?: Record<string, unknown>): void {
 		for (const service of providedServices(entry)) {
@@ -1321,7 +1321,7 @@ export class CordisDynamicPluginRuntime {
 		await record.fiber.dispose();
 		// Services go first: nothing may inject a name whose provider is gone.
 		this.#forgetProvidedServices(record.key);
-		// The ledger undoes registrations; `pi.effect` cleanups and listeners are
+		// The ledger undoes registrations; `ctx.effect` cleanups and listeners are
 		// NOT registrations, so they need their own pass. Running them after the
 		// fiber is gone is deliberate: a cleanup that touches a registration
 		// must see the world as it was, not a half-torn-down one.

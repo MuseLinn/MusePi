@@ -1,17 +1,21 @@
 /**
- * pi.config 运行时消费契约(⑥ cordis 插件化第三刀):
- * 1. 扩展工厂内 pi.config.get/getAll 读到「清单声明默认值 ← 存储值」的
- *    钳制合并——与扩展中心表单、setConfig 写入共用同一条 coerce 链路。
- * 2. 未声明的键读到 undefined(get)/不进表(getAll);存储坏值回退默认。
- * 3. 清单无 config 声明的扩展读到空表,不抛错。
- * 失败模式:扩展作者改了表单值,运行时却拿到旧值/原始坏值。
+ * Manifest config reaches a native plugin as `apply(ctx, config)`.
+ *
+ * 1. The declared defaults ← stored values merge is the same coercion the
+ *    extension-center form and `setConfig` writes use.
+ * 2. Undeclared keys are absent; a corrupt stored value falls back to the
+ *    declared default.
+ * 3. A manifest without `config` yields an empty table.
+ * Failure mode: the author changes the form, but the plugin reads a stale or
+ * raw value.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { loadExtensions } from "../src/extensibility/extensions/loader";
 import { resetPluginConfigStoreCache } from "../src/extensibility/extensions-center/plugin-config-store";
+import { loadSessionPlugins } from "../src/extensibility/plugins/runtime/session-loader";
+import { EventBus } from "../src/utils/event-bus";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "./helpers/isolate-agent-dir";
 
 let probeOut = "";
@@ -21,15 +25,18 @@ async function writeFixture(agentDir: string, name: string, manifest: Record<str
 	await fs.mkdir(dir, { recursive: true });
 	await Bun.write(
 		path.join(dir, "index.ts"),
-		`export default async function (pi: any): Promise<void> {
-			const [threshold, model, ghost, all] = await Promise.all([
-				pi.config.get("threshold"),
-				pi.config.get("model"),
-				pi.config.get("ghost"),
-				pi.config.getAll(),
-			]);
-			await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ threshold, model, ghost, all }));
-		}\n`,
+		`export const name = ${JSON.stringify(name)};
+export const inject = [] as const;
+
+export function apply(_ctx, config) {
+	return Bun.write(process.env.PROBE_OUT!, JSON.stringify({
+		threshold: config.threshold,
+		model: config.model,
+		ghost: config.ghost,
+		all: config,
+	}));
+}
+`,
 	);
 	if (manifest) {
 		await Bun.write(path.join(dir, "package.json"), JSON.stringify({ name, musepi: manifest }));
@@ -38,13 +45,13 @@ async function writeFixture(agentDir: string, name: string, manifest: Record<str
 }
 
 async function loadAndRead(entry: string, cwd: string): Promise<Record<string, unknown>> {
-	const result = await loadExtensions([entry], cwd);
+	const result = await loadSessionPlugins([entry], cwd, new EventBus());
 	expect(result.errors).toEqual([]);
 	const raw = await Bun.file(probeOut).text();
 	return JSON.parse(raw) as Record<string, unknown>;
 }
 
-describe("pi.config 运行时读取", () => {
+describe("manifest config reaches apply", () => {
 	let agentDir: string;
 	let cwd: string;
 
@@ -62,7 +69,7 @@ describe("pi.config 运行时读取", () => {
 		cwd = await fs.mkdtemp(path.join(os.tmpdir(), "omp-config-runtime-cwd-"));
 		probeOut = path.join(cwd, "probe.json");
 		process.env.PROBE_OUT = probeOut;
-		// 每例清空存储与旧探针,隔离用例。
+		// Each case starts from an empty store and a fresh probe.
 		await fs.rm(path.join(agentDir, "extensions", "plugin-config.json"), { force: true });
 	});
 
@@ -75,7 +82,7 @@ describe("pi.config 运行时读取", () => {
 		],
 	};
 
-	test("未写存储时读到声明默认值,未声明键为 undefined", async () => {
+	test("declared defaults, no undeclared keys", async () => {
 		const entry = await writeFixture(agentDir, "voice-input", CONFIG_MANIFEST);
 		const probe = await loadAndRead(entry, cwd);
 		expect(probe.threshold).toBe(0.5);
@@ -84,7 +91,7 @@ describe("pi.config 运行时读取", () => {
 		expect(probe.all).toEqual({ enabled: true, threshold: 0.5, model: "base" });
 	});
 
-	test("存储值覆盖默认值;坏存储值回退默认而不透出", async () => {
+	test("stored values override defaults; corrupt values fall back", async () => {
 		const entry = await writeFixture(agentDir, "voice-input", CONFIG_MANIFEST);
 		const storePath = path.join(agentDir, "extensions", "plugin-config.json");
 		await Bun.write(
@@ -96,21 +103,21 @@ describe("pi.config 运行时读取", () => {
 		resetPluginConfigStoreCache();
 		const probe = await loadAndRead(entry, cwd);
 		expect(probe.threshold).toBe(0.8);
-		expect(probe.model).toBe("base"); // 未声明的 select 选项 → 回退默认
-		expect(probe.all).toEqual({ enabled: true, threshold: 0.8, model: "base" }); // rogue 键被清单过滤
+		expect(probe.model).toBe("base"); // undeclared select option → default
+		expect(probe.all).toEqual({ enabled: true, threshold: 0.8, model: "base" }); // rogue filtered
 	});
 
-	test("清单无 config 声明的扩展读到空表且不抛错", async () => {
+	test("a manifest without config yields an empty table", async () => {
 		const entry = await writeFixture(agentDir, "plain-ext", { extensions: ["index.ts"] });
 		const probe = await loadAndRead(entry, cwd);
 		expect(probe.ghost).toBeUndefined();
 		expect(probe.all).toEqual({});
 	});
 
-	test("restart=none 语义:写入后同进程再次读取拿到新值", async () => {
+	test("restart=none: a write is visible on the next load", async () => {
 		const entry = await writeFixture(agentDir, "voice-input", CONFIG_MANIFEST);
 		await loadAndRead(entry, cwd);
-		// 模拟 GUI 表单写入(setConfig 的落点)。
+		// Simulate the GUI form write (`setConfig`'s landing point).
 		const { writePluginConfigValue } = await import("../src/extensibility/extensions-center/plugin-config-store");
 		await writePluginConfigValue("voice-input", "threshold", 0.3);
 		const probe = await loadAndRead(entry, cwd);

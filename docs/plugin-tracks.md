@@ -118,8 +118,8 @@ parameter, not `ctx.config`; there is no `ctx.state` (one fiber is one instance,
 the plugin closure). The alias exists only because "Context" is taken by several local types.
 `ExtensionAPI` is the Track B compatibility surface: the adapter adds flat `pi.register*` aliases that
 delegate to the same services, session action methods such as `sendMessage` / `exec` / `getActiveTools`,
-and the `pi.config` read surface — only a package that must keep an old `export default (pi)` extension
-working is loaded through it.
+and the UI setters an upstream extension declares — only a package that keeps an old
+`export default (pi)` extension working is loaded through it.
 
 **Track B is foreign-only.** It carries what an upstream Pi/omp extension actually calls
 (`pi.on`, `pi.registerTool`, `pi.registerCommand`, `pi.exec`, the UI setters, …). MusePi has no
@@ -374,8 +374,10 @@ same rule dsh relies on).
 **Not native inside the compatibility base yet:** the `provide`-map bridge copies published
 objects into the host service registry for consumers in another Cordis tree (Cordis-native
 syntax, extra cross-tree machinery), and a few adapter-only members have no service to delegate
-to (`effect`, `on`, `config`, `get`, `promptHost`, `exec`, `setLabel`). Track A has no pending
-shape work.
+to (`on`, `get`, `exec`, `setLabel`). The MusePi-only extras (`config`, `credentials`,
+`promptHost`, `effect`, `service`, `state`) are removed: with no legacy MusePi extension they
+had no caller, and each duplicated a service or the Context itself. Track A has no pending shape
+work.
 
 **Why the host keeps a published-service registry:** dsh boots one Cordis application per
 composition (`packages/boot/app-boot/src/index.ts`) and isolates per Agent with scopes

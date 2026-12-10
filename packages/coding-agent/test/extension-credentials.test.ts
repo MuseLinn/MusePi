@@ -1,5 +1,5 @@
 /**
- * pi.credentials 运行时消费契约：
+ * ctx.credentials 运行时消费契约：
  * 1. 扩展能存/取/列/删自己的密文槽位，OAuth 字段原样往返。
  * 2. 未设置的槽位读到 `null` 而非空凭证——「还没登录」必须与「凭证是空的」可区分。
  * 3. **两个扩展互相看不见对方的槽位**：命名空间由宿主注入，扩展只传槽名。
@@ -12,8 +12,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { loadExtensions } from "../src/extensibility/extensions/loader";
+import { loadSessionPlugins } from "../src/extensibility/plugins/runtime/session-loader";
 import { resetPluginCredentialManager } from "../src/plugin-credentials";
+import { EventBus } from "../src/utils/event-bus";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
@@ -30,24 +31,27 @@ async function writeFixture(root: string, name: string, body: string): Promise<s
 	await Bun.write(path.join(dir, "package.json"), JSON.stringify({ name, musepi: { extensions: ["index.ts"] } }));
 	await Bun.write(
 		path.join(dir, "index.ts"),
-		`export default async function (pi: any): Promise<void> {
-			const record = async (fn: () => Promise<unknown>): Promise<void> => {
-				try { await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ ok: await fn() })); }
-				catch (err) { await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ error: String(err) })); }
-			};
-			${body}
-		}\n`,
+		`export const name = ${JSON.stringify(name)};
+export const inject = [] as const;
+
+export async function apply(ctx: any): Promise<void> {
+	const record = async (fn: () => Promise<unknown>): Promise<void> => {
+		try { await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ ok: await fn() })); }
+		catch (err) { await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ error: String(err) })); }
+	};
+	${body}
+}\n`,
 	);
 	return path.join(dir, "index.ts");
 }
 
 async function run(entry: string, cwd: string): Promise<Record<string, unknown>> {
-	const result = await loadExtensions([entry], cwd);
+	const result = await loadSessionPlugins([entry], cwd, new EventBus());
 	expect(result.errors).toEqual([]);
 	return JSON.parse(await Bun.file(probeOut).text()) as Record<string, unknown>;
 }
 
-describe("pi.credentials 扩展密文槽位", () => {
+describe("ctx.credentials 扩展密文槽位", () => {
 	let isolatedDir: string;
 	let isolatedConfigRoot: string;
 	let cwd: string;
@@ -78,11 +82,11 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const entry = await writeFixture(
 			cwd,
 			"cred-roundtrip",
-			`await pi.credentials.set("upstream", {
+			`await ctx.credentials.set("upstream", {
 				value: "access-1", refreshToken: "refresh-1", expiresAt: 1893456000000,
 				clientId: "cid", clientSecret: "csecret", metadata: { account: "a-1" },
 			});
-			await record(async () => pi.credentials.get("upstream"));`,
+			await record(async () => ctx.credentials.get("upstream"));`,
 		);
 		expect(await run(entry, cwd)).toEqual({
 			ok: {
@@ -103,7 +107,7 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const entry = await writeFixture(
 			cwd,
 			"cred-unset",
-			`await record(async () => await pi.credentials.get("never-written"));`,
+			`await record(async () => await ctx.credentials.get("never-written"));`,
 		);
 		expect(await run(entry, cwd)).toEqual({ ok: null });
 	});
@@ -112,12 +116,12 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const entry = await writeFixture(
 			cwd,
 			"cred-list",
-			`await pi.credentials.set("one", { value: "1" });
-			await pi.credentials.set("two", { value: "2" });
-			const before = (await pi.credentials.list()).sort();
-			const deleted = await pi.credentials.delete("one");
-			const after = (await pi.credentials.list()).sort();
-			await record(async () => ({ before, deleted, after, gone: await pi.credentials.get("one") }));`,
+			`await ctx.credentials.set("one", { value: "1" });
+			await ctx.credentials.set("two", { value: "2" });
+			const before = (await ctx.credentials.list()).sort();
+			const deleted = await ctx.credentials.delete("one");
+			const after = (await ctx.credentials.list()).sort();
+			await record(async () => ({ before, deleted, after, gone: await ctx.credentials.get("one") }));`,
 		);
 		expect(await run(entry, cwd)).toEqual({
 			ok: { before: ["one", "two"], deleted: true, after: ["two"], gone: null },
@@ -131,7 +135,7 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const entry = await writeFixture(
 			cwd,
 			"cred-delete-missing",
-			`await record(async () => await pi.credentials.delete("never-existed"));`,
+			`await record(async () => await ctx.credentials.delete("never-existed"));`,
 		);
 		expect(await run(entry, cwd)).toEqual({ ok: false });
 	});
@@ -143,7 +147,7 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const first = await writeFixture(
 			cwd,
 			"cred-alpha",
-			`await pi.credentials.set("shared-name", { value: "alpha-secret" });
+			`await ctx.credentials.set("shared-name", { value: "alpha-secret" });
 			await record(async () => "written");`,
 		);
 		expect(await run(first, cwd)).toEqual({ ok: "written" });
@@ -153,8 +157,8 @@ describe("pi.credentials 扩展密文槽位", () => {
 			cwd,
 			"cred-beta",
 			`await record(async () => ({
-				sameSlotName: await pi.credentials.get("shared-name"),
-				listed: await pi.credentials.list(),
+				sameSlotName: await ctx.credentials.get("shared-name"),
+				listed: await ctx.credentials.list(),
 			}));`,
 		);
 		expect(await run(second, cwd)).toEqual({ ok: { sameSlotName: null, listed: [] } });
@@ -167,7 +171,7 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const first = await writeFixture(
 			cwd,
 			"cred-portable",
-			`await pi.credentials.set("upstream", { value: "survives-move" });
+			`await ctx.credentials.set("upstream", { value: "survives-move" });
 			await record(async () => "written");`,
 		);
 		expect(await run(first, cwd)).toEqual({ ok: "written" });
@@ -185,9 +189,12 @@ describe("pi.credentials 扩展密文槽位", () => {
 		);
 		await Bun.write(
 			path.join(movedDir, "index.ts"),
-			`export default async function (pi: any): Promise<void> {
-				await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ ok: await pi.credentials.get("upstream") }));
-			}\n`,
+			`export const name = "cred-portable";
+export const inject = [] as const;
+
+export async function apply(ctx: any): Promise<void> {
+	await Bun.write(process.env.PROBE_OUT!, JSON.stringify({ ok: await ctx.credentials.get("upstream") }));
+}\n`,
 		);
 		expect(await run(path.join(movedDir, "index.ts"), cwd)).toEqual({ ok: { value: "survives-move" } });
 	});
@@ -198,7 +205,7 @@ describe("pi.credentials 扩展密文槽位", () => {
 		const entry = await writeFixture(
 			cwd,
 			"cred-health",
-			`await record(async () => ({ health: await pi.credentials.health(), unset: await pi.credentials.get("x") }));`,
+			`await record(async () => ({ health: await ctx.credentials.health(), unset: await ctx.credentials.get("x") }));`,
 		);
 		const result = await run(entry, cwd);
 		expect(result.ok).toMatchObject({ unset: null });

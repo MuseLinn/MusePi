@@ -13,7 +13,7 @@
  * |---|---|---|
  * | identity | derived from the file path | declared `name` |
  * | dependencies | none — the plugin guesses | `inject`, checked before mount |
- * | config | `pi.config.get()` round-trip | passed to `apply(ctx, config)` |
+ * | config | manifest `musepi.config` → `apply(ctx, config)` | n/a (no config argument) |
  * | on missing dep | half-loads, fails at first use | refuses to mount, says why |
  *
  * The triple is *optional* per capability so this can land incrementally: a
@@ -39,7 +39,7 @@ export interface CordisPluginEntry {
 	readonly Config?: unknown;
 	/**
 	 * The entry body. May RETURN the objects its `provide` names refer to,
-	 * keyed by name — that is what `pi.service(name)` hands to a consumer.
+	 * keyed by name — that is what the mount's delivered map hands to a consumer.
 	 *
 	 * Returning nothing is fine for a plugin that provides names only as a
 	 * declaration (or provides none); those names resolve to `undefined` for a

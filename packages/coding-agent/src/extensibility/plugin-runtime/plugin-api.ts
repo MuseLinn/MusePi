@@ -13,8 +13,6 @@ import type {
 } from "@musepi/pi-ai";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
-import type { ConfigFieldDesc } from "@musepi/pi-wire";
-import { coerceConfigValues } from "@musepi/pi-wire";
 import type { ExecOptions } from "../../exec/exec";
 import { execCommand } from "../../exec/exec";
 // Runtime self-reference: dereference this namespace only inside loader functions to keep the index.ts cycle safe.
@@ -28,7 +26,6 @@ import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
 import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
-import { readExtensionPluginMeta } from "../extensions/plugin-manifest";
 import { currentSessionScope, PRESET_SCOPE_TAG } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
@@ -67,12 +64,10 @@ import type {
 	ToolResultEventResult,
 } from "../extensions/types";
 import type { PluginWebRouteRequest } from "../extensions/web-route-scope";
-import { readPluginConfigStore } from "../extensions-center/plugin-config-store";
 import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
-import { pluginConfigStoreKey } from "../plugins/runtime/declared-config";
 import { getHostService } from "../plugins/runtime/host-services";
 import { AgentService } from "../plugins/services/agent-service";
 import { PluginCommandsService } from "../plugins/services/commands-service";
@@ -403,33 +398,6 @@ import { PLUGIN_SERVICE_NAMES, pluginHostOwner } from "../plugins/services/plugi
 export { pluginHostOwner };
 
 /**
- * Bind one cleanup to a Cordis fiber.
- *
- * Cordis settles a fiber teardown asynchronously, so a disposer that only calls
- * `fiber.effect`'s handle can still run the cleanup when a plugin unloads right
- * after `off()`. The wrapper marks the cleanup cancelled synchronously; the
- * fiber dispose then sees the flag and skips it.
- */
-function bindFiberEffect(context: Context, cleanup: () => void | Promise<void>, label?: string): () => void {
-	let active = true;
-	const dispose = context.effect(
-		() => () => {
-			if (!active) return;
-			return cleanup();
-		},
-		label,
-	);
-	return () => {
-		active = false;
-		try {
-			void Promise.resolve(dispose()).catch(() => {});
-		} catch {
-			// A failed teardown must not throw out of a plugin's own disposer.
-		}
-	};
-}
-
-/**
  * Read one plugin-facing service from a mounted plugin context.
  *
  * The mount installs every name in `PLUGIN_SERVICE_NAMES` before the entry runs, so a missing
@@ -471,7 +439,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly subagents: ExtensionAPI["subagents"];
 	readonly magicKeywords: ExtensionAPI["magicKeywords"];
 	readonly memory: ExtensionAPI["memory"];
-	readonly credentials: ExtensionAPI["credentials"];
 	readonly skins: ExtensionAPI["skins"];
 	readonly destinations: ExtensionAPI["destinations"];
 	readonly hmr: ExtensionAPI["hmr"];
@@ -569,7 +536,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.subagents = serviceOf(services, "subagents");
 		this.magicKeywords = serviceOf(services, "magicKeywords");
 		this.memory = serviceOf(services, "memory");
-		this.credentials = serviceOf(services, "credentials");
 		this.skins = serviceOf(services, "skins");
 		this.destinations = serviceOf(services, "destinations");
 		this.sessionActions = serviceOf(services, "sessionActions");
@@ -612,54 +578,9 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		};
 	}
 
-	/**
-	 * Session prompt host scoped to THIS extension.
-	 *
-	 * The scoping itself now lives in `SystemPromptService.host` — one implementation, reached
-	 * from here so a façade-era plugin keeps calling `ctx.promptHost` and a migrated one calls
-	 * `ctx.systemPrompt.host`, both landing on the same ledger.
-	 */
-	get promptHost(): PromptHostSurface | undefined {
-		const services = this.ownContext as unknown as { systemPrompt?: { host?: PromptHostSurface } } | undefined;
-		return services?.systemPrompt?.host;
-	}
-
-	/** The owning runtime's per-owner ledgers, shared so sessions replay this API's records. */
+	/** The owning runtime's per-owner prompt ledgers (runtime state, not a plugin surface). */
 	get promptHostLedgers(): Map<string, ScopedPromptHostLedger> {
 		return this.runtime.promptHostLedgers;
-	}
-
-	/**
-	 * Manifest-declared config 的运行时读取(pi.config)。清单 meta 按实例
-	 * 缓存(HMR 重载会新建 API 实例,天然刷新);存储值每次现读——写穿透
-	 * 更新进程内缓存,restart=none 的"最新写入立即可见"由此成立。
-	 */
-	readonly config: ExtensionAPI["config"] = {
-		get: async <T>(key: string): Promise<T | undefined> => (await this.#configValues())[key] as T | undefined,
-		getAll: async (): Promise<Record<string, unknown>> => ({ ...(await this.#configValues()) }),
-	};
-
-	#configFieldsPromise: Promise<ConfigFieldDesc[]> | null = null;
-
-	#configFields(): Promise<ConfigFieldDesc[]> {
-		this.#configFieldsPromise ??= readExtensionPluginMeta(this.extension.path).then(meta => meta?.fields ?? []);
-		return this.#configFieldsPromise;
-	}
-
-	async #configValues(): Promise<Record<string, unknown>> {
-		const [fields, store] = await Promise.all([this.#configFields(), readPluginConfigStore()]);
-		return coerceConfigValues(fields, store[pluginConfigStoreKey(this.extension.path)]);
-	}
-
-	/** Register a cleanup owned by this extension (the effect ledger); the
-	 *  disposer removes just this record. Unloading the plugin runs them all. */
-	effect(cleanup: () => void | Promise<void>, label?: string): () => void {
-		// Ownership follows the call site: an effect registered in
-		// `apply` belongs to the extension's fiber, one registered inside a
-		// session handler belongs to the session's fiber. No third ledger.
-		const scope = currentSessionScope();
-		if (scope) return bindFiberEffect(scope.context as unknown as Context, cleanup, label);
-		return bindFiberEffect(this.ownContext, cleanup, label);
 	}
 
 	/** Register one listener; the return value removes it again (Cordis
@@ -1251,8 +1172,8 @@ export async function runPluginInFiber(
 	 * The `inject`/`provide` ledger this mount's dependencies resolve through.
 	 *
 	 * Delivery needs it: a name a sibling plugin published is reachable through
-	 * `ctx.service(name)` on the SAME registry the gate consulted, so a dependency
-	 * that passed the gate cannot be unreachable at use time. Omitted for mounts with
+	 * `ctx.get(name)` once its `provide` is registered on the shared scope, so a
+	 * dependency that passed the gate cannot be unreachable at use time. Omitted for mounts with
 	 * no plugin-to-plugin services (inline factories, one-off loads).
 	 */
 	serviceRegistry?: ServiceRegistry,
@@ -1266,6 +1187,14 @@ export async function runPluginInFiber(
 	 * collides with the placeholder.
 	 */
 	provideNames?: readonly string[],
+	/**
+	 * The scope this plugin fiber is created in; the runtime's root bus by default.
+	 *
+	 * A preset passes its own scope, which is a child of the root bus, so services
+	 * installed on the bus and provisions made by sibling rows are visible to the
+	 * plugin's `ctx.get(...)` (Cordis visibility runs down the tree).
+	 */
+	mountContext?: Context,
 ): Promise<unknown> {
 	const bus = ensurePluginEventBus(runtime) as unknown as Context;
 	// Install the plugin-facing services once per bus, before any entry runs. `provide` on the
@@ -1281,7 +1210,7 @@ export async function runPluginInFiber(
 	// service a context has not declared, and the façade reads them on the plugin's behalf, so
 	// declaring them here is what keeps "a plugin may just use ctx.tools" true while still going
 	// through the framework's own dependency check.
-	const fiber = bus.inject(PLUGIN_SERVICE_NAMES as unknown as string[], async scope => {
+	const fiber = (mountContext ?? bus).inject(PLUGIN_SERVICE_NAMES as unknown as string[], async scope => {
 		// The plugin record rides on the fiber's own context, which is how a shared service
 		// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING
 		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its

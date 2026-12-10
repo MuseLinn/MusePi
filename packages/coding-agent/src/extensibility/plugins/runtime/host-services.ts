@@ -6,7 +6,7 @@
  * MusePi's session plugins have no shared process context, so the host keeps
  * this registry instead: the bundled loader publishes a host plugin's returned
  * object under the names its entry declares, and both host code and
- * `ctx.service(name)` read it back. Values are process-wide by construction —
+ * `ctx.get(name)` read it back. Values are process-wide by construction —
  * only `musepi.scope: "host"` packages publish here.
  */
 const services = new Map<string, unknown>();

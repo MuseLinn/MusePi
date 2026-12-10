@@ -44,7 +44,7 @@ Creator 快捷创建只发送用户的自然语言需求。预设 prompt 持有�
 
 暂存树只放运行时内容。维护者专用文件留在源码包（`DEV_ONLY_PLUGIN_FILES`，例如 `ui-ux-pro-max` 的数据校验脚本），暂存时丢弃；随后 `assertStagedPluginLayout` 在暂存插件里发现测试、source map、声明文件或嵌套 `node_modules` 时直接让发布失败。`musepi-contributing` 这类维护者规范不是随包技能：它放在仓库的 `.agents/skills`，只在本仓库 clone 内可见。
 
-行的 `config` 通过 `apply(ctx, config)` 的第二个参数送达插件，并由导出的 `Config` 校验与填默认；Track A 没有 `ctx.config` 读取面（`pi.config` 只保留在 Track B）。预设行同时也是「按会话提供 MCP 服务器与文件技能」的组合单位。`musepi-mcp-client` 是 `presetOnly` 行包：每行声明一台服务器（`serverName`、`transport`、stdio 的 `command`/`args`/`env`/`cwd` 或 `url`/`headers`、`timeout`、`enabled`），在会话的 `session_start` 里通过 `registerMcpServer` 连接，随同一 runner 释放。`musepi-skill-filesystem` 在挂载时把 `roots` 下的技能（`<name>/SKILL.md` 或扁平 `<name>.md`，必须有 frontmatter）经 `registerSkill` 注册；发现是挂载时的快照而非监听，因为 preset generation 本身是可回收的。两个包都不做 ambient 装载，也没有全局配置面。命令钩子同样是行包：`musepi-hooks-claude-code` 与 `musepi-hooks-codex` 挂载外部 `hooks.json`（`configPath`），通过 `extensibility/hooks/command` 的共享引擎把五个命令钩子点映射到会话事件；两者只差 matcher 模式与 `${…}` 替换。目录型约定由第三个行包 `musepi-hooks-scripts` 承担：`roots` 下 `pre/<tool>` / `post/<tool>` 的脚本扫描成同一份配置（`pre` → PreToolUse，`post` → PostToolUse，文件名为工具名，`*`/`all` 表示全部），因此它与其他两个方言共用匹配、退出码、上下文与合并语义，而不是第二套协议。
+行的 `config` 通过 `apply(ctx, config)` 的第二个参数送达插件，并由导出的 `Config` 校验与填默认；原生插件没有配置读取面，兼容面也没有。预设行同时也是「按会话提供 MCP 服务器与文件技能」的组合单位。`musepi-mcp-client` 是 `presetOnly` 行包：每行声明一台服务器（`serverName`、`transport`、stdio 的 `command`/`args`/`env`/`cwd` 或 `url`/`headers`、`timeout`、`enabled`），在会话的 `session_start` 里通过 `registerMcpServer` 连接，随同一 runner 释放。`musepi-skill-filesystem` 在挂载时把 `roots` 下的技能（`<name>/SKILL.md` 或扁平 `<name>.md`，必须有 frontmatter）经 `registerSkill` 注册；发现是挂载时的快照而非监听，因为 preset generation 本身是可回收的。两个包都不做 ambient 装载，也没有全局配置面。命令钩子同样是行包：`musepi-hooks-claude-code` 与 `musepi-hooks-codex` 挂载外部 `hooks.json`（`configPath`），通过 `extensibility/hooks/command` 的共享引擎把五个命令钩子点映射到会话事件；两者只差 matcher 模式与 `${…}` 替换。目录型约定由第三个行包 `musepi-hooks-scripts` 承担：`roots` 下 `pre/<tool>` / `post/<tool>` 的脚本扫描成同一份配置（`pre` → PreToolUse，`post` → PostToolUse，文件名为工具名，`*`/`all` 表示全部），因此它与其他两个方言共用匹配、退出码、上下文与合并语义，而不是第二套协议。
 
 发现的 JavaScript／TypeScript hooks 使用生产扩展链：`discoverExtensionPaths()` → `hookCapability` → `loadExtensions()` → `ExtensionRunner`。旧 `HookRunner` 导出仅为公开 API 兼容及其直接消费者保留，不是第二条生产执行链。TUI 的设置与插件入口读取和桌面客户端相同的 schema、发现结果及 Cordis 启停状态，不引入独立安装器或插件状态存储。
 
@@ -593,7 +593,7 @@ export function apply(ctx: PluginAPI, config: Config): void {
 - 字段可用 `volatile(z.string())` 标记为活引用（dsh `.volatile()`）：挂载时包成 ref，配置写入原地更新且管理页标为 `restart: none`；`compaction-tiers` 的 `capPercent` 已消费。普通字段在挂载时读取，写入触发重挂载。
 - `mountPlugin` 用 `Config["~standard"].validate` 校验有效值（存储值 + 组合行覆盖），返回 schema 输出；校验失败以 `config-invalid` 拒绝挂载，旧实例保留。导出一个不是 Standard Schema 的 `Config` 也会被拒绝，不会静默跳过。settings-backed 包的读取链路收到会话 Settings 时用其值，否则用声明默认。
 - 管理页表单由 `Config.toJsonSchema()` 生成到包内的 `config.json`（字段、默认值、边界、枚举、描述）；不要手改该文件。生成命令 `bun --cwd=packages/coding-agent run gen:plugin-config`，`verify-generated` 会拦截过期产物。
-- `musepi.config` 不再是 Track A 的配置声明；遗留清单字段仍可读，供 Track B / 未迁移包回退。`pi.config.get/getAll` 只保留在 `ExtensionAPI`（Track B），Track A 通过 `apply(ctx, config)` 拿到配置。
+- `musepi.config` 不再是 Track A 的配置声明；遗留清单字段仍可读，供未迁移包回退。Track A 通过 `apply(ctx, config)` 拿到配置；兼容面没有配置读取。
 - 配置写出后宿主重载运行实例：进程级宿主插件按有效配置批次重载；活动会话通过 Track A 挂载管线重挂载并重放 `session_start`；失败保留旧实例并返回错误。管理页把字段标为 `session`，因为值在挂载时读取。
 - 取值仍与 `extensions.setConfig` 写入共用 `@musepi/pi-wire` 的钳制链路（坏存储值回退 schema 默认）。
 - 存储落点：`<agentDir>/extensions/plugin-config.json` —— 这是 MusePi 的 **profile patch**：按 profile（`agentDir`）持久化，键是包名（`pluginEntryId`，与启停同一身份），预设行的 `config` 在其上覆盖。dsh 的 `cordis.yml` 是 Cordis 组合格式，MusePi 的组合单位是 mode 文件与 lockfile，因此不引入第二套 YAML 组合器；「配置写进 profile、挂载时应用」的语义与 dsh 一致。
@@ -619,7 +619,7 @@ my-plugin/
 - 随产品发布的 52 个内置插件（40 个会话插件包 + 12 个桌面 Cordis 插件）已全部双语；新插件漏写文案由 `test/bundled-plugin-locales.test.ts` 拦下。
 - `ctx.setLabel` 不是界面名：它填的 `Extension.label` 只喂给**模型**的扩展清单（order 25）和旧的 `plugins.list`，所以是单一语言的稳定名。装载器默认从 `musepi.label` 取它，第一方插件不要再自己声明（会漂移）；`test/extension-label.test.ts` 守着。
 
-契约与类型：`ConfigFieldDesc`/`PluginResources`/`coerceConfigValues` 见 `packages/wire/src/plugin-config.ts`；存储见 `packages/coding-agent/src/extensibility/extensions-center/plugin-config-store.ts`；运行时读取见 `ConcreteExtensionAPI.config`（loader.ts）。
+契约与类型：`ConfigFieldDesc`/`PluginResources`/`coerceConfigValues` 见 `packages/wire/src/plugin-config.ts`；存储见 `packages/coding-agent/src/extensibility/extensions-center/plugin-config-store.ts`；运行时读取见挂载管线（原生插件的 `apply(ctx, config)`）。
 
 ## 15. 插件安装（spec 安装与能力报告，2026-10-06）
 
@@ -831,8 +831,8 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 | 入口形状 | 拿到的对象 | 可用面 |
 |---|---|---|
-| cordis 入口（`apply(ctx)` 的三元组、`class extends Service`） | 真正的 Cordis `Context` | `ctx.get(name)`、`ctx.service(name)`、`ctx.effect(() => disposer)`、`ctx.on`、`ctx.session.on` |
-| legacy 工厂（`export default function (pi)`） | `ExtensionAPI` façade | 平铺 `pi.register*`、`pi.typebox`、`pi.config` 原样；façade 同时提供 `pi.commands.register` 等命名空间与 `pi.get(name)`（拿不到时为 `undefined`，不抛错） |
+| cordis 入口（`apply(ctx)` 的三元组、`class extends Service`） | 真正的 Cordis `Context` | `ctx.get(name)`、`ctx.effect(() => disposer)`、`ctx.on`、`ctx.session.on` |
+| legacy 工厂（`export default function (pi)`） | `ExtensionAPI` façade | 上游 Pi/omp 的平铺动词、`pi.typebox`；façade 同时提供 `pi.commands.register` 等命名空间与 `pi.get(name)`（拿不到时为 `undefined`，不抛错） |
 
 所以同一个 `apply(ctx)` 源文件在两条管道里的形状不同：插件管道（host、dynamic、bundled host）给 Context，会话扩展管道给 façade。插件在自己 `provide` 里声明的名字注册在它自己的隔离作用域里；消费方读总线上的占位服务，占位服务转调宿主服务表——提供 `hmr` 的宿主插件与注入 `hmr` 的其他插件因此能在同一棵树上共存而不撞名。
 
@@ -1034,7 +1034,7 @@ composer 注册表同样不拥有缓存策略或 diff 式运行时消息。
 
 ### 会话提示词宿主（PromptHost）
 
-每个会话——主代理与子代理一样——创建一个 `PromptHost`（`packages/coding-agent/src/prompts/host.ts`）；扩展工厂经可选的 `pi.promptHost` 注册四类贡献：`registerSection`、`registerContext`、`registerVariable` 与 `registerTool`。放置有三个维度：`scope`（子 scope 继承全部祖先贡献）、`lane`（同一 scope 内的来源优先级；默认顺序为 `core` < `extension` < `preset` < `session`，靠后的 lane 遮蔽靠前的）与 `owner`（经 `removeByOwner` 整组释放；预设启停、热重载与会话销毁按 owner 释放或重放）。区块、context 与工具区块还声明 `cacheScope`（`prefix` / `snapshot` / `turn` / `request`；区块与工具区块默认 `prefix`，context 默认 `turn`），说明渲染文本可复用多久。变量没有 cache scope。空宿主保持提示词逐字节不变。
+每个会话——主代理与子代理一样——创建一个 `PromptHost`（`packages/coding-agent/src/prompts/host.ts`）；原生插件经 `ctx.systemPrompt.host` 注册四类贡献：`registerSection`、`registerContext`、`registerVariable` 与 `registerTool`。放置有三个维度：`scope`（子 scope 继承全部祖先贡献）、`lane`（同一 scope 内的来源优先级；默认顺序为 `core` < `extension` < `preset` < `session`，靠后的 lane 遮蔽靠前的）与 `owner`（经 `removeByOwner` 整组释放；预设启停、热重载与会话销毁按 owner 释放或重放）。区块、context 与工具区块还声明 `cacheScope`（`prefix` / `snapshot` / `turn` / `request`；区块与工具区块默认 `prefix`，context 默认 `turn`），说明渲染文本可复用多久。变量没有 cache scope。空宿主保持提示词逐字节不变。
 
 区块声明 `interpolate: false` 只跳过文本渲染之后的最终 `{{name}}` 替换——函数文本照常求值，未带该标记的区块维持严格默认（未知或未解析变量即抛错）。承载发现内容或用户/服务器可控文本的区块（项目上下文、运行时附录）以 `interpolate: false` 注册，数据中的 `{{...}}` 序列按字面通过，不会触发严格解析失败。
 
@@ -1062,9 +1062,9 @@ plan/goal/vibe 运行时上下文刻意保持宿主持有的 custom 消息：`Ag
 | `clear()`、`enqueue()` | 对应 `/memory clear` 与 `/memory enqueue`。 |
 | `view()`、`stats()`、`diagnose()` | 对应 `/memory view/stats/diagnose` 的提示词载荷与后端报告。 |
 
-核心记忆系统与扩展代码为同一会话解析同一个后端。宿主半体的记忆插件（工具、命令、生命周期）应调用 `ctx.memory`，而不是导入 `memory-backend` 内部模块；桌面设置页是渲染侧组件，读取 daemon 的 `memory.*` RPC。`"memory"` 同时是 Cordis 插件 `inject` 可声明的宿主服务名；`pi.service("memory")` 有意返回 `undefined`，因为宿主能力通过 `ctx.memory` 暴露，而不是插件 `provide` 的对象。
+核心记忆系统与扩展代码为同一会话解析同一个后端。宿主半体的记忆插件（工具、命令、生命周期）应调用 `ctx.memory`，而不是导入 `memory-backend` 内部模块；桌面设置页是渲染侧组件，读取 daemon 的 `memory.*` RPC。`"memory"` 同时是 Cordis 插件 `inject` 可声明的宿主服务名；能力通过 `ctx.memory` 暴露，而不是插件 `provide` 的对象。
 
-Cordis 插件可以用 `pi.registerMemoryBackendProvider({ id, create(settings) })` 替换一个后端实现。provider 在内置后端之前解析；同一 id 的第二个 provider 会被拒绝；返回的 disposer 恢复内置实现。扩展卸载或重载时 runner 也会执行该 disposer，被替换的后端不会比插件活得更久。
+Cordis 插件可以用 `ctx.memory.registerBackendProvider({ id, create(settings) })` 替换一个后端实现。provider 在内置后端之前解析；同一 id 的第二个 provider 会被拒绝；返回的 disposer 恢复内置实现。扩展卸载或重载时 runner 也会执行该 disposer，被替换的后端不会比插件活得更久。
 
 provider 也可以贡献**新**后端 id，而不仅是替换：`registerMemoryBackendProvider({ id: "mybank", label, description, create })` 注册后 `memory.backend` 接受该 id（`getEnumValues` 合并 provider 注册表），设置选择器以 provider 自己的 label / description 追加该项。插件卸载后选项消失；仍指向该 id 的配置回退到 `off`，不会解析到别人的实现。
 

@@ -29,7 +29,7 @@
  * validation) living on the track that owns it, not about forking mechanisms.
  */
 
-import { Service } from "@deepseek-ai/cordis";
+import { type Context, Service } from "@deepseek-ai/cordis";
 
 import { runWithToolProviderOwner } from "../../../tools/tool-ownership";
 import type { EventBus } from "../../../utils/event-bus";
@@ -56,15 +56,7 @@ import {
 	type ServiceRegistry,
 	toFactory,
 } from "./cordis-entry";
-import {
-	disposePluginPrimitives,
-	registerEffect,
-	stateDelete,
-	stateGet,
-	stateHas,
-	stateKeys,
-	stateSet,
-} from "./cordis-primitives";
+import { disposePluginPrimitives } from "./cordis-primitives";
 import { validateDeclaredPluginConfig, wrapVolatileConfig } from "./declared-config";
 
 /** One runtime mount request. A composition row keeps its own identity and
@@ -147,6 +139,15 @@ export interface MountContext {
 	/** Tag this instance as part of one preset generation, so instance-level
 	 *  listeners are filtered to sessions that joined that preset. */
 	scopeTag?: object;
+	/**
+	 * The Cordis scope this plugin fiber is created in.
+	 *
+	 * Defaults to the runtime's root bus. A preset passes its own scope so a
+	 * sibling row's `provide` is visible to this plugin's `ctx.get(...)` (Cordis
+	 * visibility runs down the tree), which makes plugin-to-plugin delivery
+	 * native instead of a side registry.
+	 */
+	mountContext?: Context;
 	/** The plugin generation receiving this mount's tool-provider registrations
 	 *  (the agent scope). Omitted mounts register into the global layer. */
 	scope?: string;
@@ -329,9 +330,7 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 	// exported `Config` (object or class form), or a cordis object entry whose
 	// `apply` declares a second parameter. First-party packages keep their
 	// schema in the manifest (`musepi.config`), which only matters to an entry
-	// that reads the argument; an `apply(ctx)` uses `pi.config.get()` and must
-	// not pay for a manifest read it cannot use. A bare legacy factory always
-	// skips the read.
+	// that reads the argument. A bare legacy factory always skips the read.
 	let values: Record<string, unknown> = {};
 	if (pluginEntryAcceptsConfig(entry)) {
 		const read = await ctx.readConfig(ctx.entryPath).catch(() => ({ values: {} }));
@@ -355,9 +354,10 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 		// from not passing it, but the types are clearer this way).
 		//
 		// A cordis entry's RETURN value is what it publishes: an object keyed by
-		// the names in its `provide`, handed to consumers through
-		// `pi.service(name)`. A legacy factory's return is ignored — it predates
-		// the contract and returning something there is not a publish.
+		// the names in its `provide`, handed to consumers through the scope it
+		// was provided on (`ctx.get(name)` for its siblings). A legacy factory's
+		// return is ignored — it predates the contract and returning something
+		// there is not a publish.
 		const runFactory = () =>
 			runPluginInFiber(
 				extension,
@@ -376,6 +376,7 @@ export async function mountPlugin(ctx: MountContext): Promise<MountResult> {
 				ctx.scopeTag,
 				ctx.serviceRegistry,
 				providedServices(entry),
+				ctx.mountContext,
 			);
 		// Tool-provider registrations belong to the generation that mounted this
 		// entry, so a later generation shadows them instead of colliding.

@@ -8,7 +8,7 @@
  * - 冲突：persona 由原生 prompt 投影处理；同路径的 preset 注册取代普通会话注册，不重复导入。
  * - 检视入口：本文件、`preset-registry.ts`、profile preset 解析与 SDK 会话测试。
  */
-import { Context, type Fiber } from "@deepseek-ai/cordis";
+import type { Context, Fiber } from "@deepseek-ai/cordis";
 import type { PresetPluginRow } from "../../presets/resolve";
 import type { EventBus } from "../../utils/event-bus";
 import type { Extension } from "../extensions/types";
@@ -56,13 +56,19 @@ function services(scope: Context): ServiceRegistry {
 /** Session-owned Cordis composition; fibers, not registration records, own plugin lifetime. */
 export class CordisPresetRuntime {
 	readonly #options: CordisPresetRuntimeOptions;
-	readonly #root = new Context();
+	/**
+	 * The preset's own scope: a child of the runtime bus, so host services installed
+	 * there are visible and a row's `provide` reaches its siblings through Cordis
+	 * instead of a side registry.
+	 */
+	readonly #root: Context;
 	/** Identity of this preset generation; instance listeners carry it. */
 	readonly key = {};
 	readonly #mounted = new Set<MountedPresetPlugin>();
 
 	constructor(options: CordisPresetRuntimeOptions) {
 		this.#options = options;
+		this.#root = (options.runtime.eventBus as unknown as Context).extend();
 	}
 
 	async mount(rows: readonly PresetPluginRow[]): Promise<PresetMountResult> {
@@ -112,14 +118,21 @@ export class CordisPresetRuntime {
 						serviceRegistry: services(scope),
 						additionalInject: row.inject,
 						scopeTag: this.key,
+						mountContext: scope,
 						readConfig: async path => {
 							const base = await this.#options.readConfig(path);
 							return { ...base, values: { ...base.values, ...(ownConfig ?? {}) } };
 						},
 					});
 					if (!mounted.ok) throw new Error(`${mounted.code}: ${mounted.message}`);
-					for (const name of providedServices(mounted.entry)) ctx.provide(name, mounted.published?.[name]);
+					// Provide on the ROW'S PARENT SCOPE, not on the row's own fiber: a service provided by
+					// one row must resolve for its siblings in the same realm (`ctx.get(name)`), and
+					// Cordis visibility runs down the tree. The provision is released with the row.
+					const released = providedServices(mounted.entry).map(name =>
+						scope.provide(name, mounted.published?.[name]),
+					);
 					ctx.effect(() => async () => {
+						for (const release of released.splice(0)) release();
 						await disposePluginPrimitives(mounted.extension);
 					});
 					mountedRecord = { fiber, extension: mounted.extension, row };

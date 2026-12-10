@@ -133,7 +133,7 @@ function runtimeState(): HostPluginRuntime {
  *
  * Host services (`credentials`, `memory`, …) are capabilities the plugin
  * already holds; the objects a previous host plugin published are what
- * `pi.service(name)` hands over. Both live in the process-wide host service
+ * `ctx.get(name)` / the mount's delivered map hands it over. Both live in the process-wide host service
  * registry, so a package mounted after its provider sees it, and one mounted
  * before is refused with the dependency named.
  */

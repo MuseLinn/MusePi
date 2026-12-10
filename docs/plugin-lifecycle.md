@@ -20,7 +20,7 @@ MusePi plugins own both registration and consumption. A package is not fully mig
 | Form | Meaning and lifecycle |
 | --- | --- |
 | Cordis plugin package | A mounted fiber owns registrations, published services, state, and cleanup. `src/plugins` contains first-party examples. |
-| Legacy extension | Reaches the host through the compatibility adapter (`pi.*`). It keeps legacy loading semantics; the adapter provides `pi.effect`, but not `pi.state`. |
+| Legacy extension | Reaches the host through the compatibility adapter (`pi.*`). It keeps legacy loading semantics; the adapter exposes the upstream surface only, so there is no `pi.effect` or `pi.state` (a listener's disposer is the cleanup). |
 | Native configuration provider | Reads user/project configuration into a capability list. This is discovery, not a plugin fiber, and has no independent start/stop lifecycle. |
 | Core domain service | Owns session, model, persistence, protocol, or other invariants required for the host to work. Do not wrap it merely to make the plugin list look larger. |
 
@@ -43,11 +43,11 @@ Use `ctx.effect(() => disposer, label?)` for timers, watchers, sockets, abort co
 
 Track A has no `ctx.state`: one fiber is one instance, so keep mutable state in the plugin closure. Do not use module-level variables or `globalThis` as a substitute: re-evaluation creates a different module instance and splits ownership.
 
-`ctx.effect` is Cordis's own, owned by the plugin fiber the mount created. Only the compatibility adapter keeps the legacy `pi.effect(cleanup, label)` signature; `pi.state` does not exist.
+`ctx.effect` is Cordis's own, owned by the plugin fiber the mount created. The compatibility adapter adds nothing here: `pi.effect` and `pi.state` were removed with the other MusePi-only verbs.
 
 ## Dependencies
 
-Declare `inject` for required services and return published objects under their `provide` names. Mounting refuses a plugin when a required provider is absent. Consumers call `ctx.service(name)` (or `ctx.get(name)`) and handle a provider disappearing at runtime.
+Declare `inject` for required services and return published objects under their `provide` names. Mounting refuses a plugin when a required provider is absent. Consumers call `ctx.get(name)` (preset rows share one scope, so a sibling's provision resolves) and handle a provider disappearing at runtime.
 
 The registry publishes a service only after a successful mount and removes it on unload. This prevents consumers from capturing a service whose provider failed or has already gone away.
 

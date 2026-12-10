@@ -21,7 +21,7 @@ MusePi 插件同时负责注册与消费。一个包如果只出现在扩展中�
 | 形态 | 含义与生命周期 |
 | --- | --- |
 | Cordis 插件包 | fiber 拥有注册、服务发布、状态和清理。`src/plugins` 包含第一方示例。 |
-| Legacy 扩展 | 通过兼容适配器（`pi.*`）接入宿主，保留 legacy 加载语义；适配器提供 `pi.effect`，但没有 `pi.state`。 |
+| Legacy 扩展 | 通过兼容适配器（`pi.*`）接入宿主，保留 legacy 加载语义；适配器只暴露上游面，没有 `pi.effect`，也没有 `pi.state`（监听器返回的 disposer 就是清理）。 |
 | Native 配置 provider | 将用户/项目配置读取成能力列表，属于发现流程，不是插件 fiber，没有独立启停生命周期。 |
 | 核心领域服务 | 负责宿主运行必需的会话、模型、持久化、协议等不变量。不要只为扩大插件列表而机械包装。 |
 
@@ -44,11 +44,11 @@ MusePi 插件同时负责注册与消费。一个包如果只出现在扩展中�
 
 Track A 没有 `ctx.state`：一个 fiber 就是一个实例，可变状态收敛到插件闭包即可。不要用模块变量或 `globalThis` 代替：重新求值会创建新的模块实例并分裂所有权。
 
-`ctx.effect` 是 Cordis 自己的方法，归属 mount 创建的插件 fiber。只有兼容适配器保留 legacy 的 `pi.effect(cleanup, label)` 签名；`pi.state` 不存在。
+`ctx.effect` 是 Cordis 自己的方法，归属 mount 创建的插件 fiber。兼容适配器在这件事上不提供额外东西：`pi.effect` 与 `pi.state` 已随其他 MusePi 专属动词一起删除。
 
 ## 依赖
 
-通过 `inject` 声明所需服务，并以 `provide` 名称返回服务对象。缺少依赖时拒绝装载。消费者通过 `ctx.service(name)`（或 `ctx.get(name)`）获取服务，并处理 provider 运行中消失的情况。
+通过 `inject` 声明所需服务，并以 `provide` 名称返回服务对象。缺少依赖时拒绝装载。消费者通过 `ctx.get(name)` 获取服务（preset 行共享同一个作用域，所以兄弟行的 `provide` 能解析），并处理 provider 运行中消失的情况。
 
 注册表只在成功装载后发布服务，并在卸载时移除，避免消费者拿到装载失败或已经销毁的 provider。
 
