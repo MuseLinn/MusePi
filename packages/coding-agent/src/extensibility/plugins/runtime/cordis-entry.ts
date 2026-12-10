@@ -24,6 +24,7 @@
 import { Service } from "@deepseek-ai/cordis";
 
 import { logger } from "@musepi/pi-utils";
+import { PLUGIN_SERVICE_NAMES } from "../services/plugin-carrier";
 
 /** A plugin entry in cordis shape. */
 export interface CordisPluginEntry {
@@ -93,12 +94,12 @@ export interface ServiceRegistry {
 
 /** The host's own services. */
 export const HOST_SERVICES: ReadonlySet<string> = new Set([
-	"credentials",
+	// The process root's rows. `ensureRootServices` installs one instance of
+	// each before the first plugin fiber, so a plugin may declare any of them.
+	...PLUGIN_SERVICE_NAMES,
+	// Daemon-owned seams that are not plugin-facing rows of their own.
 	"llm",
-	"settings",
-	"commands",
 	"attachments",
-	"memory",
 ]);
 
 /**

@@ -14,7 +14,18 @@ import { EventBus } from "../../src/utils/event-bus";
 
 const SURFACE_PLUGIN = `
 export const name = "surface";
-export const inject = [] as const;
+export const inject = [
+	"ui",
+	"files",
+	"services",
+	"modes",
+	"designSystems",
+	"mediaProviders",
+	"flags",
+	"credentials",
+	"subagents",
+	"agent",
+] as const;
 
 export function apply(ctx) {
 	ctx.ui.message("surface-message", async () => ({ content: [] }));
