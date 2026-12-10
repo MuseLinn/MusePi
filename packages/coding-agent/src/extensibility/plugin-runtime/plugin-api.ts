@@ -13,10 +13,12 @@ import type {
 } from "@musepi/pi-ai";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
+import type { RawSettings } from "../../config/settings";
 import type { ExecOptions } from "../../exec/exec";
 import { execCommand } from "../../exec/exec";
 // Runtime self-reference: dereference this namespace only inside loader functions to keep the index.ts cycle safe.
 import * as PiCodingAgent from "../../index";
+import type { MCPServerConfig } from "../../mcp/types";
 import type { registerMemoryBackendProvider as registerMemoryProvider } from "../../memory-backend/providers";
 import type { PromptHostSurface, ScopedPromptHostLedger } from "../../prompts/host";
 import type { CompactionMethodProvider } from "../../session/compaction-method-provider";
@@ -57,6 +59,7 @@ import type {
 	ProviderConfig,
 	RegisteredCommand,
 	RegisteredDesignSystem,
+	RegisteredExtensionMcpServer,
 	RegisteredMediaProvider,
 	ToolDefinition,
 	ToolInfo,
@@ -1055,6 +1058,35 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 
 	unregisterProvider(name: string): void {
 		this.providers.unregister(name);
+	}
+
+	/** The effective settings the session was started with; see `pi.getSettings`. */
+	getSettings(): RawSettings {
+		const read = this.runtime.getSettings;
+		if (!read) {
+			throw new Error("getSettings is unavailable: this host mounted the compatibility base without settings.");
+		}
+		return read();
+	}
+
+	getMcpServers(): RegisteredExtensionMcpServer[] {
+		return this.runtime.mcpServers?.list() ?? [];
+	}
+
+	registerMcpServer(name: string, config: MCPServerConfig): Promise<{ name: string }> {
+		const servers = this.runtime.mcpServers;
+		if (!servers) {
+			return Promise.reject(
+				new Error("registerMcpServer is unavailable: this host mounted the compatibility base without a session."),
+			);
+		}
+		// The façade knows its own record, so the server is attributed to this
+		// extension even though the shared handler context cannot say who called.
+		return servers.register(name, config, this.extension.path);
+	}
+
+	unregisterMcpServer(name: string): Promise<boolean> {
+		return this.runtime.mcpServers?.unregister(name) ?? Promise.resolve(false);
 	}
 
 	registerMediaProvider(config: MediaProviderConfig): void {

@@ -29,6 +29,7 @@ import type { SourceMeta } from "../../capability/types";
 import { validateServerConfig } from "../../mcp/config";
 import type { MCPLoadResult } from "../../mcp/manager";
 import type { MCPServerConfig } from "../../mcp/types";
+import type { ExtensionMcpServerRegistry, RegisteredExtensionMcpServer } from "./types";
 
 /** Structural slice of `MCPManager` an extension host provides. */
 export interface ExtensionMcpHost {
@@ -44,9 +45,9 @@ function extensionSource(): SourceMeta {
 	return { provider: "extension", providerName: "Extensions", path: "", level: "project" };
 }
 
-/** Runner-scoped ownership record: server name → canonical config JSON. */
-export class ExtensionMcpRegistry {
-	readonly #servers = new Map<string, string>();
+/** Runner-scoped ownership record: server name → config and the extension that owns it. */
+export class ExtensionMcpRegistry implements ExtensionMcpServerRegistry {
+	readonly #servers = new Map<string, { config: MCPServerConfig; canonical: string; extensionPath?: string }>();
 
 	constructor(private readonly resolveHost: () => ExtensionMcpHost | undefined) {}
 
@@ -54,7 +55,21 @@ export class ExtensionMcpRegistry {
 		return [...this.#servers.keys()];
 	}
 
-	async register(name: string, config: MCPServerConfig): Promise<{ name: string }> {
+	/** The extension-owned servers, in registration order. */
+	list(): RegisteredExtensionMcpServer[] {
+		return [...this.#servers].map(([name, entry]) => ({
+			name,
+			config: entry.config,
+			...(entry.extensionPath === undefined ? {} : { extensionPath: entry.extensionPath }),
+		}));
+	}
+
+	async register(
+		name: string,
+		config: MCPServerConfig,
+		/** Path of the extension that asked; the shared handler context has no identity to give. */
+		extensionPath?: string,
+	): Promise<{ name: string }> {
 		const trimmed = typeof name === "string" ? name.trim() : "";
 		if (trimmed === "") throw new Error("registerMcpServer requires a non-empty server name");
 		if (typeof config !== "object" || config === null || Array.isArray(config)) {
@@ -74,7 +89,7 @@ export class ExtensionMcpRegistry {
 			throw new Error(`registerMcpServer "${trimmed}": connection already in progress, retry shortly`);
 		}
 		if (status === "connected") {
-			if (this.#servers.get(trimmed) === canonical) return { name: trimmed };
+			if (this.#servers.get(trimmed)?.canonical === canonical) return { name: trimmed };
 			throw new Error(
 				`registerMcpServer "${trimmed}": already connected with a different config (by config files or another party)`,
 			);
@@ -84,7 +99,7 @@ export class ExtensionMcpRegistry {
 		if (failure !== undefined) {
 			throw new Error(`registerMcpServer "${trimmed}" failed to connect: ${failure}`);
 		}
-		this.#servers.set(trimmed, canonical);
+		this.#servers.set(trimmed, { config, canonical, extensionPath });
 		return { name: trimmed };
 	}
 

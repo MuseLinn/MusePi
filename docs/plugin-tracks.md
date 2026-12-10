@@ -128,6 +128,13 @@ plugin, and the MusePi-only verbs an older façade offered (`pi.registerSubagent
 `pi.unregisterSubagent`, `pi.session`, `pi.cordis`) are removed rather than aliased. The
 model-facing prompt and this document name only the services, so authoring has one spelling.
 
+Two upstream reads are composed rather than stored on the façade: `pi.getSettings()` returns the
+runner's merged-settings snapshot — a copy, with stored values only, because schema defaults belong
+to the typed readers — and `pi.getMcpServers()` reports the extension-owned servers from the same
+runner registry `pi.registerMcpServer` / `ctx.registerMcpServer` write. Attribution is per call:
+the façade names its own extension, while the shared handler context omits `extensionPath` because
+one context object serves every extension in the session.
+
 Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
 context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
 LLM request), with several local types of the same name besides; a plugin alias could not use

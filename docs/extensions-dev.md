@@ -816,14 +816,14 @@ is a package the distribution ships, **not a separate kind of thing**」——�
 四条——两次独立装载只求值一次、`fresh` 重新求值、编辑后 `fresh` 拿到新字节而普通
 装载仍取旧字节、形似 bundled 目录的路径不再有第二类语义。
 
-## 18. `ctx.effect` 属于所有插件，`ctx.state` 仍只属于 cordis 插件
+## 18. `ctx.effect` 属于所有插件，`ctx.state` 已删除（2026-10-24，2026-12-10 更新）
 
 `effect` 与 `state` 的差别不在“进不进 cordis”，而在**有没有可挂的生命周期对象**：
 
 | 原语 | 依赖 | 现状 |
 |---|---|---|
 | `ctx.effect(factory)` | 归属调用点的 Cordis fiber | `factory` 返回 disposer（Cordis 形状）。`apply` 里注册归扩展 fiber（卸载/重载执行）；会话处理器里注册归会话 fiber（会话结束执行） |
-| `ctx.state` | 不需要 | Track A 没有它：一个 fiber 一个实例，状态收敛到闭包即可；Track B 的 `ExtensionAPI.state?` 保持不变 |
+| `ctx.state` | 不需要 | 谁都没有：Track A 一个 fiber 一个实例，状态收敛到闭包；Track B 的 `ExtensionAPI.state` 也随其余 MusePi 专有动词一起删除，legacy 扩展按模块级变量写 |
 
 账本按 `Extension` 实例存放，所以“谁来回收”不再是 cordis 独占的问题：bundled 宿主插件（如 `musepi-hmr` 的 watcher）在宿主装载器 reset 时被回收，会话扩展在 runner 收尾时被回收。`effect` 返回 disposer，可单独撤销一条登记而不卸载整个插件。
 插件卸载只走一个入口：effects、事件监听 disposer 与 state 一起清空，任何一条卸载路径都不会漏掉监听；会话停止只执行 effects，因为 runner 可能复用，监听要留到真正卸载。
@@ -846,7 +846,7 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 选择的 dsh 形状 API：`agentPresets.list` 合并三处声明——文件 preset、profile preset、扩展贡献的 mode（宿主级注册表：任何一次装载都会登记；daemon 启动时按 cwd 与工作区注册表中的所有根目录预加载，并复用会话插件缓存，所以无需活跃会话即可列出；同 id 时文件优先），每项带 `source: file | profile | extension`；`agentPresets.read` 对文件 preset 返回磁盘 YAML 原文，对 profile/extension 返回序列化文档（动态 prompt 文本显示为 `<dynamic>`）；`agentPresets.select` 切换并把选择写入会话头，历史会话直接持久化。选择成功后在会话的 Cordis 总线派发 `agent-preset/selected`（`{ sessionId, agentPreset }`，清除时为 `null`），preset scope 与会话级监听都能收到。会话头字段沿用 `modeId`（resume 已经读它）；`AgentSession.getAgentPreset()` / `selectAgentPreset()` 是 dsh 命名的访问器。解析同样走宿主注册表兜底：即使当前会话的发现没有装载声明该 preset 的扩展，创建会话或 `setMode` 也能解析到它——与 dsh 的全局注册表一致，列表里出现的 preset 不会因为换了工作区就选不了。
 
-`state` 没有同步放宽：它要求一个卸载即清空的作用域，而 legacy 扩展按模块级变量写，拿到一个“看起来能用”的 state 只会让两份实例各自持有一半状态。`ExtensionAPI` 上 `state` 仍是可选的（`state?`），代码里必须按可选处理。
+`state` 没有同步放宽，最终被删除：它要求一个卸载即清空的作用域，而 legacy 扩展按模块级变量写，拿到一个“看起来能用”的 state 只会让两份实例各自持有一半状态。`ExtensionAPI` 上不再有 `state`（`4ae10a9`）。
 
 ### 写插件时怎么选
 

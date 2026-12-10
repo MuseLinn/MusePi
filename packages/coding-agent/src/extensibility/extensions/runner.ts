@@ -841,6 +841,10 @@ export class ExtensionRunner {
 		this.#getAgentIdFn = getAgentId ?? (() => undefined);
 		this.#getMcpHostFn = getMcpHost ?? (() => undefined);
 		this.#getUrlRouterFn = getUrlRouter ?? (() => undefined);
+		// The façade's `pi.getMcpServers()`/`pi.registerMcpServer()` read this runner's
+		// registry, the same one the handler context writes: one ownership record, and
+		// a rebound runtime (a later session) points at that session's runner.
+		this.runtime.mcpServers = this.#mcpServers;
 		for (const extension of extensions) {
 			this.#recordExtensionEntryMtime(extension.resolvedPath);
 		}
@@ -941,6 +945,7 @@ export class ExtensionRunner {
 		this.runtime.unregisterProvider = name => {
 			this.modelRegistry.unregisterProvider(name);
 		};
+		this.runtime.getSettings = () => this.settings?.getRawSettings() ?? {};
 
 		// Context actions (required)
 		this.#getModel = contextActions.getModel;

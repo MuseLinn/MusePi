@@ -47,6 +47,8 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **Track B 只服务外来扩展。** 它保留上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec`、UI setter 等）。MusePi 没有自己的旧扩展：第一方与第三方插件一律是 Track A 的 Cordis 插件；旧 façade 里只属于 MusePi 的动词（`pi.registerSubagent`、`pi.unregisterSubagent`、`pi.session`、`pi.cordis`）是**删除**而不是别名。面向模型的提示词与本文档只写服务，所以插件编写只有一种拼写。
 
+两个上游读取是**组合**出来的，不在 façade 上另存一份：`pi.getSettings()` 返回 runner 的合并设置快照（副本，只含已写入的值，schema 默认值属于类型化读取面），`pi.getMcpServers()` 读出 `pi.registerMcpServer` / `ctx.registerMcpServer` 写入的同一份 runner 注册表里的扩展自有服务器。归属按调用点定：façade 能说出自己的扩展，共享的 handler 上下文为整个会话共用一个对象，因此省去 `extensionPath` 而不是猜一个。
+
 不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
 
 **拥有者必须声明式**：`TOOL_OWNERS` 是唯一事实源，不能靠运行时 `registerToolOwner` 认领——组件禁用时 disposer 会撤掉运行时注册，工具就退回「无拥有者即允许」而仍然出现。`registerToolOwner` 只用于运行时**改写**已声明的拥有者（如把某个工具临时归到另一个组件），不作为首次声明手段。

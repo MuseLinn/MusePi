@@ -558,6 +558,19 @@ export class Settings {
 	}
 
 	/**
+	 * A copy of the effective raw settings: global and project files merged with
+	 * the CLI overlay and runtime overrides.
+	 *
+	 * This is the whole-object read a foreign extension's `pi.getSettings()`
+	 * expects. Schema defaults are NOT materialised here — a reader that needs
+	 * them goes through {@link get} / {@link getSettingValue}, which own the
+	 * typed path table. Mutating the returned copy changes nothing.
+	 */
+	getRawSettings(): RawSettings {
+		return structuredClone(this.#merged);
+	}
+
+	/**
 	 * Read a dotted key that may or may not be in the schema.
 	 *
 	 * In-schema keys resolve through `get` (typed defaults apply — the caller

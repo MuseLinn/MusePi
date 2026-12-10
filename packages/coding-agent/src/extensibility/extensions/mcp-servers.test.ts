@@ -79,6 +79,20 @@ describe("ExtensionMcpRegistry", () => {
 		expect(registry.owned()).toEqual([]);
 	});
 
+	it("lists the servers it owns, attributed when the caller is known", async () => {
+		const host = fakeHost();
+		const registry = new ExtensionMcpRegistry(() => host);
+		await registry.register("docs", CONFIG, "/plugins/docs/index.ts");
+		// The shared handler context cannot name its caller, so an unattributed
+		// registration omits the field instead of guessing.
+		await registry.register("mail", CONFIG);
+
+		expect(registry.list()).toEqual([
+			{ name: "docs", config: CONFIG, extensionPath: "/plugins/docs/index.ts" },
+			{ name: "mail", config: CONFIG },
+		]);
+	});
+
 	it("re-registering the identical config is a no-op", async () => {
 		const host = fakeHost();
 		const registry = new ExtensionMcpRegistry(() => host);

@@ -73,6 +73,7 @@ import type { logger as PiLogger } from "@musepi/pi-utils";
 import type { AsyncJobManager } from "../../async/job-manager";
 import type { KeybindingsManager } from "../../config/keybindings";
 import type { ModelRegistry } from "../../config/model-registry";
+import type { RawSettings } from "../../config/settings";
 import type { SettingCondition } from "../../config/settings-registry";
 import type { EditToolDetails } from "../../edit";
 import type { PythonResult } from "../../eval/py/executor";
@@ -722,6 +723,31 @@ export interface ExtensionContext {
 		params: Record<string, unknown>,
 		options?: { signal?: AbortSignal; onUpdate?: AgentToolUpdateCallback<TDetails> },
 	): Promise<AgentToolResult<TDetails>>;
+}
+
+/**
+ * One MCP server an extension registered.
+ *
+ * `pi.getMcpServers()` reads this list; it is the extension-owned set, not the
+ * config-file servers the host also connected.
+ */
+export interface RegisteredExtensionMcpServer {
+	name: string;
+	config: MCPServerConfig;
+	/**
+	 * Path of the extension that registered the server.
+	 *
+	 * Absent when the call came through the shared handler context, which is one
+	 * object for every extension in the session and so carries no identity.
+	 */
+	extensionPath?: string;
+}
+
+/** The registry `pi.getMcpServers()` reads; the runner owns the one instance. */
+export interface ExtensionMcpServerRegistry {
+	list(): RegisteredExtensionMcpServer[];
+	register(name: string, config: MCPServerConfig, extensionPath?: string): Promise<{ name: string }>;
+	unregister(name: string): Promise<boolean>;
 }
 
 /**
@@ -2238,6 +2264,18 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	// =========================================================================
 
 	/**
+	 * The effective settings: global and project files merged with CLI overlays
+	 * and runtime overrides.
+	 *
+	 * This is a copy, and it carries only stored values: a key that was never
+	 * written is absent rather than defaulted. Built-in code that needs typed
+	 * defaults reads them through the settings service; an extension that owns
+	 * the key supplies its own fallback. A read performed during loading sees
+	 * the settings the session was started with.
+	 */
+	getSettings(): RawSettings;
+
+	/**
 	 * Send a custom message to the session.
 	 *
 	 * `deliverAs: "nextTurn"` keeps the message hidden from the editable pending-message UI.
@@ -2346,6 +2384,27 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 * Has no effect when the provider is not registered.
 	 */
 	unregisterProvider(name: string): void;
+
+	/**
+	 * The MCP servers this session's extensions registered.
+	 *
+	 * Reports only extension-owned servers, not config-file ones, and reflects
+	 * whatever is live at the moment of the call — so an extension that connects
+	 * servers on `session_start` asks then, rather than caching a load-time list.
+	 */
+	getMcpServers(): RegisteredExtensionMcpServer[];
+
+	/**
+	 * Register an MCP server for this session and connect it.
+	 *
+	 * The same seam `ctx.registerMcpServer` uses; the returned promise is the
+	 * connection, so a caller that ignores it still registers but cannot observe
+	 * a failure. Unload with {@link unregisterMcpServer}.
+	 */
+	registerMcpServer(name: string, config: MCPServerConfig): Promise<{ name: string }>;
+
+	/** Disconnect a server registered through {@link registerMcpServer}. */
+	unregisterMcpServer(name: string): Promise<boolean>;
 
 	/**
 	 * Register a media generation provider (image or video backend) contributed
@@ -2953,6 +3012,10 @@ export interface ExtensionRuntime
 	) => Promise<unknown>;
 	getServiceTiers: GetServiceTiersHandler;
 	setServiceTier: SetServiceTierHandler;
+	/** Effective settings snapshot for `pi.getSettings()`; the runner binds its own instance. */
+	getSettings?: () => RawSettings;
+	/** Extension-owned MCP servers for `pi.getMcpServers()`; the runner owns the registry. */
+	mcpServers?: ExtensionMcpServerRegistry;
 }
 
 /** One prompt section contributed by an extension (registerPrompt).
