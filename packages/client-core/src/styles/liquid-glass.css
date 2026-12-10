@@ -1,7 +1,7 @@
 /* Shared liquid-glass material. Host entries load this sheet after tokens.css;
  * hosts own layout and radius while the material owns fill, frost and edges. */
 :root {
-	--gui-glass-blur: calc(24px * (var(--gui-glass-alpha, 0.55) / 0.55));
+	--gui-glass-blur: 14px;
 	--gui-glass-saturate: 180%;
 }
 

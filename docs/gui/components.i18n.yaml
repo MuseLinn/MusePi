@@ -1,5 +1,5 @@
 # Consistency record for components.md / components.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/components
-components.md: c2049071f8e1441df34a7476840870607a3eae84
-components.zh-CN.md: c3e6a6a53cfcca4fa0b010ae30feb0fcc88fa7e8
+components.md: 3d5e9b23c750b155e1bc8b7af7f5b64752ca5ed5
+components.zh-CN.md: aeee2cf5cf289e6db6240979b274a77c6bf9310b

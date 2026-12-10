@@ -206,9 +206,12 @@ describe("floating-glass pane", () => {
 	});
 
 	test("paints the tint once", async () => {
-		const { fill, warpBackground } = await readPane();
+		const { fill, warpBackground, frostBlur } = await readPane();
 		expect(fill).toContain("/ 0.4)");
 		expect(warpBackground).toBe("none");
+		// The whole family shares one frost value; a pane that needs a thinner
+		// one sets --gui-liquid-glass-blur locally (the side panel uses 12px).
+		expect(frostBlur).toContain("blur(14px)");
 	});
 
 	test("draws lit bands and dark sides, never a closed ring", async () => {

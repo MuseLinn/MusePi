@@ -54,7 +54,7 @@ The floating pane is one primitive: `liquid-glass.css` paints it, `tokens.css` o
 - **Anatomy.** A real warp/frost child carries the blur and the displacement; `::after` paints the spill, lit bands, side lines and outer hairlines, all tapering through the arcs so nothing closes into a ring.
 - **States are tint swaps.** An interactive or hue-tinted pane mixes into `--glass-pane-tint` (hue variants also `--glass-pane-band`); the `-plain` values exist because a property cannot read itself. Focus changes nothing.
 - **One pane per stack.** A child of an opaque box bends only that box's fill, so the material belongs on the surface that floats over the page — the composer TRAY, not its inner card. Controls inside it take a fill and the two-edge rim.
-- **Thickness.** Tint alpha and blur move together; steps mix the shared neutral, and 外观 → 玻璃底色 clears it for every pane.
+- **Thickness.** The frost is one 14px value for the family; steps mix the shared neutral, and 外观 → 玻璃底色 clears it for every pane.
 - **Fallbacks.** Tint, edges and lift paint without `backdrop-filter`; win32/linux take the blur from the window material, and reduced transparency keeps a solid surface.
 - **Consumers.** The composer tray, welcome suggestion chips, the top bar's capsules and Android/PWA tabs. Capability toolbars zero the fill and `::after`.
 - **Contract.** `glass-pane.test.ts` reads the desktop cascade, `mobile-liquid-glass.test.ts` the mobile entry, and client-core's `liquid-glass.test.tsx` the direct mount.

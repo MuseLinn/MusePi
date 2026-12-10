@@ -194,12 +194,10 @@
 	padding: 4px;
 	border-radius: var(--radius-2xl);
 	/* One step up from the shared pane tint, not a wall: the transcript scrolls
-	 * under this surface, so the tint stays above the 40% default while the
-	 * frost matches the reference's thick step (14px, 60–65% tint). Tint and
-	 * blur move together — never raise one alone — and every tint is mixed
-	 * from the same neutral the rest of the glass family uses. */
+	 * under this surface, so the tint stays above the 40% default. The frost is
+	 * the family's 14px — set once in liquid-glass.css — and every tint here is
+	 * mixed from the same neutral the rest of the glass uses. */
 	--glass-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 68%, transparent);
-	--gui-liquid-glass-blur: 14px;
 }
 
 .gui-composer-shell-head {

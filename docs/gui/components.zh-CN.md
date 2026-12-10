@@ -53,7 +53,7 @@ scope:
 - **结构。** `packages/client-core/src/lib/liquid-glass.ts` 插入真实的 `.gui-liquid-glass-warp` 子元素，其 frost 层承载背景模糊与 SVG 位移；`::after` 绘制光溢（2px 亮带平台 + 渐隐）、上下亮带、左右暗线与外侧发丝。四角不画任何边，所有边在圆角弧上自然收口。
 - **状态。** 焦点不改变材质。可交互或带色相的 pane 只在宿主上把色/态混进 `--glass-pane-tint`（色相变体再混 `--glass-pane-band`）；`-plain` 值是为了让属性能读一个兄弟而不是自己。不另画填充；更厚的表面只覆盖 tint——会话 recap 行设为 84%，保证在滚动文字上仍可读。
 - **一个栈只挂一层 pane。** pane 的 frost 采样的是它背后的东西，所以不透明盒子里的子元素只能弯到那层平铺的填充。材质挂在真正浮在页面之上的那层——输入框的**外层托盘**（`.gui-composer-shell`），不是内层卡片；托盘里的控件用填充（`--glass-bg` + 双缘）而不是第二个 pane。
-- **厚度。** tint 透明度与模糊必须一起变；各档都混同一个中性色，“外观 → 玻璃底色”一次清掉所有 pane 的底色。
+- **厚度。** 磨砂全族统一 14px；各档都混同一个中性色，“外观 → 玻璃底色”一次清掉所有 pane 的底色。
 - **降级。** 没有 `backdrop-filter` 时，tint、边线与抬升仍然成立，pane 不会失去轮廓；win32/linux 的模糊由窗口材质提供。降低透明度时同理：实色表面，边线不变。
 - **消费者。** 输入框托盘及其移动端对应物、设置页“半透明面板”预览、会话 recap 行、欢迎页建议 chip、顶栏的项目胶囊与 open-in 胶囊，以及 Android／移动 PWA 的悬浮底栏；鸿蒙底栏仍由原生 ArkUI 绘制。只需要 warp 的表面（能力页工具条）保留类名，在自己的作用域里清零填充、阴影与 `::after`。
 - **契约。** `apps/desktop/test/glass-pane.test.ts` 读取真实桌面 Chromium 级联；`apps/desktop/test/mobile-liquid-glass.test.ts` 读取真实移动入口级联及减少透明效果回退，`packages/client-core/test/liquid-glass.test.tsx` 覆盖直接挂载的面板。`apps/desktop/scripts/gui-probe-scenarios/mobile-liquid-glass.tsx` 在亮暗两套主题下测量组合后的移动底栏。
