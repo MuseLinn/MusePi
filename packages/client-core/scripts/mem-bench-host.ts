@@ -21,13 +21,13 @@ import {
 	formatCollabLink,
 	generateRoomId,
 	generateRoomKey,
+	generateWriteToken,
 	importRoomKey,
 	open,
 	packEnvelope,
 	seal,
 	unpackEnvelope,
 } from "@musepi/collab-proto";
-import { generateWriteToken } from "@musepi/pi-coding-agent/collab/crypto";
 import type { AgentEvent, HostFrame, SessionEntry, SessionState, WireFrame } from "@musepi/pi-wire";
 import { fixtureHeader, fixtureModel, HOST_DISPLAY_NAME } from "./fixture";
 import { startLocalRelay } from "./local-relay";

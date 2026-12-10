@@ -15,13 +15,13 @@ import {
 	formatCollabLink,
 	generateRoomId,
 	generateRoomKey,
+	generateWriteToken,
 	importRoomKey,
 	open,
 	packEnvelope,
 	seal,
 	unpackEnvelope,
 } from "@musepi/collab-proto";
-import { generateWriteToken } from "@musepi/pi-coding-agent/collab/crypto";
 import type { AgentSnapshot, HostFrame, SessionEntry, SessionState, WireFrame, WorkspaceEntry } from "@musepi/pi-wire";
 import {
 	fixtureAgents,
