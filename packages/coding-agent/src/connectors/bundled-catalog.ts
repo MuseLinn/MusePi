@@ -78,6 +78,17 @@ const KEY = (title: string, label: string, docUrl: string): Record<string, unkno
 	fields: [{ key: "Key", label, type: "password", required: true }],
 });
 
+/**
+ * A local stdio server the vendor publishes on npm. The user approves the exact
+ * command fingerprint before it mounts, so the version is pinned here rather
+ * than left to `latest`: an approval names what it will run.
+ */
+const local = (command: string, args: readonly string[], extra: Record<string, unknown> = {}): Seed => ({
+	server: { type: "stdio", command, args: [...args] },
+	auth: { mode: "none" },
+	...extra,
+});
+
 export const BUNDLED_CONNECTORS: readonly Seed[] = [
 	// ── Development ────────────────────────────────────────────────────────
 	{
@@ -184,6 +195,24 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 			"Projects, deployments and their logs. A failed build can be read from the deployment rather than opened in a browser.",
 		detailsZh: "项目、部署与部署日志。构建失败可以直接从部署记录里读，不用再开浏览器。",
 		...oauth("https://mcp.vercel.com"),
+	},
+	{
+		id: "cloudbase",
+		name: "Tencent CloudBase",
+		category: "dev",
+		examples: ["Deploy this web app to a CloudBase environment and give me the URL"],
+		examplesZh: ["把这个 Web 应用部署到一个 CloudBase 环境，给我地址"],
+		docsUrl: "https://docs.cloudbase.net/ai/cloudbase-ai-toolkit/ai-agent-plugins",
+		description: "Environments, cloud functions, and hosted apps.",
+		descriptionZh: "环境、云函数与托管站点。",
+		details:
+			"CloudBase environments, cloud functions, databases and hosting. The local server signs in with its own device-code tool, so the catalog carries no key: ask it for auth status before the first operation.",
+		detailsZh:
+			"CloudBase 的环境、云函数、数据库与静态托管。本地服务用自己的设备码工具登录，所以目录里不带密钥：第一次操作前先问它的登录状态。",
+		// The vendor ships this as a local MCP process, and its own `auth` tool
+		// runs the device-code sign-in. The catalog therefore carries no token
+		// form; the first operation in a session has to check that tool.
+		...local("npx", ["-y", "@cloudbase/cloudbase-mcp@2.31.0"]),
 	},
 	{
 		id: "netlify",

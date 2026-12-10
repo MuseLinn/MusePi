@@ -1,5 +1,5 @@
 # Consistency record for connectors.md / connectors.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/connectors
-connectors.md: fc28162f27877ec7423720e0b1890e5a50b506e4
-connectors.zh-CN.md: 73bc1bb72a9d06b707f15b0a61382125edb68e95
+connectors.md: a0a705e010d6171c02fe5a7d66326afdb98f44b3
+connectors.zh-CN.md: 70bcd7c2607a176bfbf7119f954742363d87248b

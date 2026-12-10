@@ -14,7 +14,7 @@ scope:
 
 [English](connectors.md) | [中文](connectors.zh-CN.md)
 
-A connector is a discoverable remote MCP server plus the display and auth metadata a client needs to render it. The catalog owns discovery and enablement; the MCP manager still owns connection, health, and OAuth. Nothing in this layer stores a token.
+A connector is a discoverable MCP server — a remote endpoint or a pinned local command — plus the display and auth metadata a client needs to render it. The catalog owns discovery and enablement; the MCP manager still owns connection, health, and OAuth. Nothing in this layer stores a token.
 
 ## Sources
 
@@ -243,7 +243,7 @@ bun scripts/probe-connectors.ts --json
 
 ## Agent surface
 
-`connector_catalog` has four actions: `list`, `search`, `detail` and `request`. The first three are read-only discovery and never return endpoints' headers or credentials. Its model-facing prompt (`packages/coding-agent/src/prompts/tools/connector-catalog.md`) tells the model to recommend from real rows, never invent ids, and leave enabling and OAuth to the user.
+`connector_catalog` has four actions: `list`, `search`, `detail` and `request`. The first three are read-only discovery and never return endpoints' headers or credentials. `detail` also carries the entry's `details` text — the per-service working guidance the Connectors page shows — so a session gets the connector's own operating notes without a separate skill file. Its model-facing prompt (`packages/coding-agent/src/prompts/tools/connector-catalog.md`) tells the model to recommend from real rows, never invent ids, and leave enabling and OAuth to the user.
 
 `request` is how a session asks for a service mid-task. It names one id and a one-sentence purpose, and the daemon parks the call on a conversation card (`connector-request`, the same slot as approval/ask/secret). The card carries the id, name and the agent's reason; it never carries a URL or a credential. The user's answer settles the wait, and only then does the parked call run `connectors.connect` — the exact path the settings page uses, so a request can never reach a state the UI could not.
 

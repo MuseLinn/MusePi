@@ -14,7 +14,7 @@ scope:
 
 [English](connectors.md) | 中文
 
-连接器是一个可发现的远端 MCP 服务器，外加客户端渲染所需的展示与认证元数据。目录只负责发现与启用；连接、健康态与 OAuth 仍由 MCP manager 负责。这一层不保存任何 token。
+连接器是一个可发现的 MCP 服务器——远端端点，或一条固定版本的本地命令——外加客户端渲染所需的展示与认证元数据。目录只负责发现与启用；连接、健康态与 OAuth 仍由 MCP manager 负责。这一层不保存任何 token。
 
 ## 来源
 
@@ -219,7 +219,7 @@ bun scripts/probe-connectors.ts --json
 
 ## Agent 面
 
-`connector_catalog` 提供四个动作：`list`、`search`、`detail`、`request`。前三个是只读发现，绝不返回端点 header 或凭据。其模型侧提示词（`packages/coding-agent/src/prompts/tools/connector-catalog.md`）要求模型只从真实行推荐、不臆造 id，并把启用与 OAuth 留给用户。
+`connector_catalog` 提供四个动作：`list`、`search`、`detail`、`request`。前三个是只读发现，绝不返回端点 header 或凭据。`detail` 还会带上条目的 `details` 文本——连接器页面显示的那段按服务写的操作指引——所以会话能拿到该连接器自己的使用要点，不必再单独放一份 skill 文件。其模型侧提示词（`packages/coding-agent/src/prompts/tools/connector-catalog.md`）要求模型只从真实行推荐、不臆造 id，并把启用与 OAuth 留给用户。
 
 `request` 是会话在任务中途索要某个服务的方式。它只给一个 id 和一句用途，daemon 把这次调用停在会话卡片上（`connector-request`，与审批、提问、密钥同一槽位）。卡片只带 id、名称和 agent 的理由，从不带 URL 或凭据。用户的回答落定等待，之后这次调用才执行 `connectors.connect`——与设置页完全同一条路径，所以一次请求不可能到达 UI 到达不了的状态。
 
