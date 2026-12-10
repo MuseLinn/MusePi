@@ -692,6 +692,8 @@ my-plugin/
 
 判定只读插件自己的 `package.json` 依赖与入口源码,**不加载插件代码** —— 「能不能加载」正是要避免先加载再观察的东西。缺失的运行包与缺席的槽位分别影响 `incompatible` 与 `partial`,因为前者加载不了、后者只是那部分不显示。
 
+The probe also reads the **foreign formats** a package declares through `ctx.compat` (Agent Plugins, Claude Code, Codex, a pi/omp manifest): one provider per format, declaration only, no component loaded. That is how the report can say "this is a Claude Code plugin declaring skills, MCP servers and hooks" instead of describing a fully installed foreign package as an empty plugin. Format information does not change the three verdicts — it says what arrived, not whether it loads; the two are separate facts.
+
 报告随 `plugins.install.state` 的终态返回,渲染端据此提示,不必等到加载失败才发现装了个跑不起来的插件。
 
 ### 已打开会话的即时生效

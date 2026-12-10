@@ -22,6 +22,7 @@
  */
 
 import type { Context } from "@deepseek-ai/cordis";
+import { formatCompatProviders } from "../compat/format-providers";
 import { dshBundleCompatProvider } from "../dsh/dsh-bundle";
 import { AgentService } from "../services/agent-service";
 import { PluginCommandsService } from "../services/commands-service";
@@ -85,12 +86,11 @@ const ROOT_SERVICES = [
 	DesignSystemsService,
 	MediaProvidersService,
 	AgentService,
-	CompatService,
 ] as const;
 
 type RootMarkedContext = Context & {
 	[SERVICES_INSTALLED]?: Promise<void>;
-	compatService?: CompatService;
+	compatReady?: Promise<CompatService>;
 };
 
 /**
@@ -102,6 +102,11 @@ type RootMarkedContext = Context & {
  * ran. Awaiting all service fibers makes every injected name resolvable
  * before the first plugin fiber is created.
  *
+ * `compat` is not in this list: it has its own on-demand owner
+ * ({@link ensureCompatService}) because a host reader may need only a format
+ * answer, and mounting twenty-eight unrelated fibers for it would charge a
+ * profile listing or an install report for services it never reads.
+ *
  * The promise is keyed on the root itself, so a fresh root after
  * `resetHostRoot()` mounts a fresh set instead of resolving to the detached
  * tree's promise.
@@ -111,28 +116,36 @@ export function ensureRootServices(): Promise<void> {
 	marked[SERVICES_INSTALLED] ??= (async () => {
 		const fibers = ROOT_SERVICES.map(service => marked.plugin(service as never, undefined as never));
 		await Promise.all(fibers);
-		const compat = marked.compat as CompatService | undefined;
-		if (compat === undefined) {
-			throw new Error("compat service did not provide itself on the host root");
-		}
-		compat.register(dshBundleCompatProvider);
-		marked.compatService = compat;
+		// Compat is a root row too, just mounted by its own owner. Awaiting it
+		// here keeps the promise's meaning: every root service resolves.
+		await ensureCompatService();
 	})();
 	return marked[SERVICES_INSTALLED];
 }
 
 /**
- * The process's `compat` service after the root service rows have mounted.
+ * The process's `compat` service, mounted alone on first use.
  *
- * Host readers call this instead of mounting `compat` themselves: there is
- * one mounting owner, and a second one would either double-provide (Cordis
- * throws) or race the first.
+ * This is the single mounting owner for the row, and it also registers the
+ * built-in providers exactly once. A host reader (capability report, profile
+ * inventory) can therefore ask for a format without paying for the other
+ * service fibers; a plugin mount calls `ensureRootServices`, which awaits this
+ * promise so the name is resolvable before the first plugin fiber is created.
  */
-export async function ensureCompatService(): Promise<CompatService> {
-	await ensureRootServices();
-	const compat = (hostRoot() as RootMarkedContext).compatService;
-	if (compat === undefined) {
-		throw new Error("compat service did not provide itself on the host root");
-	}
-	return compat;
+export function ensureCompatService(): Promise<CompatService> {
+	const marked = hostRoot() as RootMarkedContext;
+	marked.compatReady ??= (async () => {
+		let compat = marked.get("compat", false) as CompatService | undefined;
+		if (compat === undefined) {
+			await marked.plugin(CompatService);
+			compat = marked.get("compat", false) as CompatService | undefined;
+		}
+		if (compat === undefined) {
+			throw new Error("compat service did not provide itself on the host root");
+		}
+		compat.register(dshBundleCompatProvider);
+		for (const provider of formatCompatProviders) compat.register(provider);
+		return compat;
+	})();
+	return marked.compatReady;
 }

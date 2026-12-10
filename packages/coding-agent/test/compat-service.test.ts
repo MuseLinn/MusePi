@@ -27,10 +27,16 @@ afterEach(() => {
 });
 
 describe("compat service", () => {
-	it("mounts the dsh-bundle provider on first use", async () => {
+	it("registers the bundle and every foreign packet format on first use", async () => {
 		const compat = await ensureCompatService();
 		expect(compat).toBeInstanceOf(CompatService);
-		expect(compat.providers()).toEqual(["dsh-bundle"]);
+		expect(compat.providers()).toEqual([
+			"dsh-bundle",
+			"agent-plugins",
+			"claude-plugin",
+			"codex-plugin",
+			"pi-manifest",
+		]);
 	});
 
 	it("describes a non-bundle directory as not a bundle", async () => {
@@ -51,6 +57,14 @@ describe("compat service", () => {
 		expect(await compat.describe("no-such-format", "")).toBeUndefined();
 	});
 
+	it("answers nothing for a directory that does not exist", async () => {
+		// No directory means no declaration. The report must not turn that into
+		// "every provider answered", and the read path must not pay one
+		// filesystem round trip per provider for a package that has no path yet.
+		const compat = await ensureCompatService();
+		expect(await compat.describeAll("")).toEqual([]);
+	});
+
 	it("refuses a duplicate provider id instead of replacing it", async () => {
 		const compat = await ensureCompatService();
 		expect(() =>
@@ -67,7 +81,14 @@ describe("compat service", () => {
 			id: "test-format",
 			describe: async dir => ({ dir, format: "test" }),
 		});
-		expect(compat.providers()).toEqual(["dsh-bundle", "test-format"]);
+		expect(compat.providers()).toEqual([
+			"dsh-bundle",
+			"agent-plugins",
+			"claude-plugin",
+			"codex-plugin",
+			"pi-manifest",
+			"test-format",
+		]);
 		expect(await compat.describe("test-format", "/somewhere")).toEqual({
 			dir: "/somewhere",
 			format: "test",
@@ -83,7 +104,14 @@ describe("compat service", () => {
 			id: "shared-format",
 			describe: async dir => ({ dir, format: "shared" }),
 		});
-		expect(second.providers()).toEqual(["dsh-bundle", "shared-format"]);
+		expect(second.providers()).toEqual([
+			"dsh-bundle",
+			"agent-plugins",
+			"claude-plugin",
+			"codex-plugin",
+			"pi-manifest",
+			"shared-format",
+		]);
 	});
 
 	it("stays out of the session plugin pool but is host-injectable", () => {

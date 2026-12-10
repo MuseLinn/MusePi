@@ -184,12 +184,13 @@ is the host-side registry of foreign-format detectors. Each format is one provid
 a read-only `describe(dir)` — and host readers (the install capability report, the profile bundle
 inventory) ask the registry, never import a detector directly. A format with no provider answers
 `undefined`, which callers already read as "not this format"; there is no fallback path and no
-second implementation. Today the only provider is the dsh bundle detector (`dshBundleCompatProvider`),
-registered by the single root-services owner when the process root mounts. `compat` is a root row
-like the other services, but it is absent from `PLUGIN_SERVICE_NAMES` and named only by the
-host-scope registry, so session and preset plugins cannot inject it while a host-scope plugin can
-register another format into the same registry — reading what another package declares stays a
-host question, and a format that grows its own host plugin needs no call-site change.
+second implementation. Today the providers are the dsh bundle detector and the four package
+declarations the install report reads (`agent-plugins`, `claude-plugin`, `codex-plugin`,
+`pi-manifest`), registered by the single root-services owner when the process root mounts. `compat`
+is a root row like the other services, but it is absent from `PLUGIN_SERVICE_NAMES` and named only
+by the host-scope registry, so session and preset plugins cannot inject it while a host-scope
+plugin can register another format into the same registry — reading what another package declares
+stays a host question, and a format that grows its own host plugin needs no call-site change.
 
 This entry shape is guarded by tests: `packages/coding-agent/test/first-party-plugin-conformance.test.ts`
 and `apps/desktop/test/plugin-conformance.test.ts` check that every plugin package has

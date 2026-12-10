@@ -87,4 +87,27 @@ export class CompatService extends Service {
 	providers(): string[] {
 		return [...this.providerMap.keys()];
 	}
+
+	/**
+	 * Describe the package in `dir` through every provider, keeping only the
+	 * formats that recognized it.
+	 *
+	 * The report does not name format ids: a new provider participates as soon
+	 * as it is registered. A provider that does not recognize the package
+	 * answers `undefined` and is dropped here, so "no formats" means exactly
+	 * that rather than a list of empty answers.
+	 */
+	async describeAll(dir: string): Promise<Array<{ id: string; inventory: unknown }>> {
+		// No directory means no declaration to read. Returning before the stats
+		// keeps an install with no resolved path (a refused or pending package)
+		// from paying one filesystem round trip per provider.
+		if (dir === "") return [];
+		const described = await Promise.all(
+			[...this.providerMap.values()].map(async provider => ({
+				id: provider.id,
+				inventory: await provider.describe(dir),
+			})),
+		);
+		return described.filter(entry => entry.inventory !== undefined);
+	}
 }

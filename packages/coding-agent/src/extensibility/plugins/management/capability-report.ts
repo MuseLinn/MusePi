@@ -29,6 +29,7 @@
 import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { logger } from "@musepi/pi-utils";
+import type { CompatFormatSummary } from "../compat/format-providers";
 import type { DshBundleInventory } from "../dsh/dsh-bundle";
 import { ensureCompatService } from "../runtime/root-services";
 import type { InstalledPlugin } from "../runtime/types";
@@ -59,6 +60,15 @@ export interface PluginCapabilityReport {
 	 * clean and contributes nothing, which reads as the host being broken.
 	 */
 	readonly bundle?: PluginCapabilityBundle;
+	/**
+	 * Foreign formats the package declares, in provider registration order.
+	 *
+	 * Present only when at least one `compat` provider recognized the package.
+	 * The verdict above still says whether it loads; this says what it brought
+	 * with it — a Claude package's skills, MCP servers and hooks otherwise
+	 * look like an empty install.
+	 */
+	readonly formats?: readonly CompatFormatSummary[];
 	/** One sentence in the person’s language, ready to render. */
 	readonly summary: string;
 }
@@ -238,6 +248,11 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 				unreadable: inventory.unreadable.map(file => file.path),
 			}
 		: undefined;
+	// Foreign-format declarations. The bundle answer comes from one provider;
+	// this asks every provider, so a package that ships an Agent Plugins,
+	// Claude, Codex or pi manifest is described as what it is instead of as an
+	// empty plugin that happens to be runnable.
+	const formats = (await compat.describeAll(plugin.path)).map(entry => entry.inventory).filter(isCompatFormatSummary);
 	const settled: PluginCapabilityVerdict =
 		missing.length > 0 ? "incompatible" : unhostedSlots.length > 0 ? "partial" : "runnable";
 
@@ -246,7 +261,8 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 		missing,
 		unhostedSlots: [...new Set(unhostedSlots)],
 		...(bundle ? { bundle } : {}),
-		summary: summarize(settled, missing, unhostedSlots, bundle),
+		...(formats.length > 0 ? { formats } : {}),
+		summary: summarize(settled, missing, unhostedSlots, bundle, formats),
 	};
 }
 
@@ -296,19 +312,63 @@ function summarize(
 	missing: readonly string[],
 	unhostedSlots: readonly string[],
 	bundle: PluginCapabilityBundle | undefined,
+	formats: readonly CompatFormatSummary[],
 ): string {
 	// A bundle's own counts are appended to whatever the verdict already said,
 	// never substituted for it: "installed, runs, and would have added twelve
-	// rows" is two facts and the person needs both.
+	// rows" is two facts and the person needs both. The same rule holds for a
+	// foreign format: it explains what arrived, not whether it loads.
 	const bundleNote = bundle === undefined ? "" : describeBundle(bundle);
+	const formatNote = describeFormats(formats);
 	switch (verdict) {
 		case "runnable":
-			return `安装完成，此插件可在当前底座运行。${bundleNote}`;
+			return `安装完成，此插件可在当前底座运行。${formatNote}${bundleNote}`;
 		case "partial":
-			return `安装完成，但 ${unhostedSlots.join("、")} 这些位置当前底座没有挂载点，对应界面不会出现。${bundleNote}`;
+			return `安装完成，但 ${unhostedSlots.join("、")} 这些位置当前底座没有挂载点，对应界面不会出现。${formatNote}${bundleNote}`;
 		case "incompatible":
-			return `安装完成，但缺少 ${missing.join("、")}，此插件无法在此底座加载。${bundleNote}`;
+			return `安装完成，但缺少 ${missing.join("、")}，此插件无法在此底座加载。${formatNote}${bundleNote}`;
 	}
+}
+
+/** Whether a provider's answer is one format summary this report can render. */
+function isCompatFormatSummary(value: unknown): value is CompatFormatSummary {
+	if (value === null || typeof value !== "object") return false;
+	const candidate = value as { format?: unknown; declared?: unknown };
+	return (
+		typeof candidate.format === "string" &&
+		Array.isArray(candidate.declared) &&
+		candidate.declared.every(entry => typeof entry === "string")
+	);
+}
+
+/** Format display names and the words a person reads for declared surfaces. */
+const FORMAT_LABELS: Readonly<Record<string, string>> = {
+	"agent-plugins": "Agent Plugins",
+	"claude-plugin": "Claude Code",
+	"codex-plugin": "Codex",
+	"pi-manifest": "pi/omp",
+};
+const SURFACE_LABELS: Readonly<Record<string, string>> = {
+	skills: "技能",
+	mcp: "MCP 服务器",
+	hooks: "hooks",
+	commands: "命令",
+	tools: "工具",
+	extensions: "扩展入口",
+	icon: "图标",
+};
+
+/** The foreign-format half of an install sentence. */
+function describeFormats(formats: readonly CompatFormatSummary[]): string {
+	if (formats.length === 0) return "";
+	const parts = formats.map(format => {
+		const label = FORMAT_LABELS[format.format] ?? format.format;
+		const surfaces = format.declared.map(surface => SURFACE_LABELS[surface] ?? surface);
+		const what = surfaces.length === 0 ? "未声明可加载的内容" : `声明了${surfaces.join("、")}`;
+		const problem = format.problem === undefined ? "" : `，但声明有问题：${format.problem}`;
+		return `${label} 格式，${what}${problem}`;
+	});
+	return ` 它同时是一个 ${parts.join("；")}。`;
 }
 
 /** The bundle half of an install sentence. */

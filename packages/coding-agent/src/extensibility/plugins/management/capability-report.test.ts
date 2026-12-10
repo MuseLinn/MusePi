@@ -77,7 +77,31 @@ describe("describePluginCapability", () => {
 
 		const report = await describePluginCapability(plugin);
 		expect(report.bundle).toBeUndefined();
+		expect(report.formats).toBeUndefined();
 		expect(report.summary).toBe("安装完成，此插件可在当前底座运行。");
+	});
+
+	it("says what a foreign-format package brought with it", async () => {
+		// A Claude package has no MusePi entry, so without the format providers
+		// the report would call it runnable and stop — leaving the skills, hooks
+		// and MCP servers the person just installed invisible.
+		const { plugin } = await writeFixture({
+			"package.json": JSON.stringify({ name: "acme-claude", version: "1.0.0" }),
+			".claude-plugin/plugin.json": JSON.stringify({
+				name: "acme-claude",
+				version: "1.0.0",
+				skills: "./skills",
+			}),
+			"skills/demo/SKILL.md": "---\nname: demo\ndescription: demo\n---\n",
+			"hooks/session-start/hook.sh": "#!/bin/sh\n",
+		});
+
+		const report = await describePluginCapability(plugin);
+		expect(report.verdict).toBe("runnable");
+		expect(report.formats?.map(entry => entry.format)).toEqual(["claude-plugin"]);
+		expect(report.summary).toContain("Claude Code");
+		expect(report.summary).toContain("技能");
+		expect(report.summary).toContain("hooks");
 	});
 
 	it("fails a bundle whose declared patch file is missing", async () => {
