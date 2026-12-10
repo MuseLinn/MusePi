@@ -23,18 +23,25 @@ describe("PluginManager rollback repair", () => {
 	let dir: string;
 	let nodeModules: string;
 	let calls: string[][];
+	/** Every spy this file installs, restored per test. */
+	const spies: Array<{ mockRestore(): void }> = [];
 
 	beforeEach(async () => {
 		dir = await mkdtemp(path.join(tmpdir(), "plugin-rollback-"));
 		nodeModules = path.join(dir, "node_modules");
 		calls = [];
-		spyOn(piUtils, "getPluginsDir").mockReturnValue(dir);
-		spyOn(piUtils, "getPluginsNodeModules").mockReturnValue(nodeModules);
-		spyOn(piUtils, "getPluginsPackageJson").mockReturnValue(path.join(dir, "package.json"));
-		spyOn(piUtils, "getPluginsLockfile").mockReturnValue(path.join(dir, "musepi-plugins.lock.json"));
+		spies.push(spyOn(piUtils, "getPluginsDir").mockReturnValue(dir));
+		spies.push(spyOn(piUtils, "getPluginsNodeModules").mockReturnValue(nodeModules));
+		spies.push(spyOn(piUtils, "getPluginsPackageJson").mockReturnValue(path.join(dir, "package.json")));
+		spies.push(spyOn(piUtils, "getPluginsLockfile").mockReturnValue(path.join(dir, "musepi-plugins.lock.json")));
 	});
 
 	afterEach(async () => {
+		// A `spyOn` here replaces the module's binding for every later file in
+		// this process: the next test reads `getPluginsDir(<its own home>)` and
+		// gets this test's deleted directory, so its inventory comes back empty.
+		// Restoring is what keeps one file's temp dir out of the next file.
+		for (const spy of spies.splice(0)) spy.mockRestore();
 		await rm(dir, { recursive: true, force: true });
 	});
 
@@ -110,24 +117,29 @@ describe("install registry fallback", () => {
 	it("asks once and leaves the registry to the package manager when none is configured", async () => {
 		const dir = await mkdtemp(path.join(tmpdir(), "plugin-fallback-"));
 		const calls: string[][] = [];
-		spyOn(piUtils, "getPluginsDir").mockReturnValue(dir);
-		spyOn(piUtils, "getPluginsNodeModules").mockReturnValue(path.join(dir, "node_modules"));
-		spyOn(piUtils, "getPluginsPackageJson").mockReturnValue(path.join(dir, "package.json"));
-		spyOn(piUtils, "getPluginsLockfile").mockReturnValue(path.join(dir, "musepi-plugins.lock.json"));
-		await Bun.write(path.join(dir, "package.json"), JSON.stringify({ dependencies: { "acme-plugin": "1.0.0" } }));
-		const manager = new PluginManager(dir, async argv => {
-			calls.push([...argv]);
-			return { exitCode: 1, stdoutTail: "", stderrTail: "ENOTFOUND registry.example" };
-		});
+		const spies = [
+			spyOn(piUtils, "getPluginsDir").mockReturnValue(dir),
+			spyOn(piUtils, "getPluginsNodeModules").mockReturnValue(path.join(dir, "node_modules")),
+			spyOn(piUtils, "getPluginsPackageJson").mockReturnValue(path.join(dir, "package.json")),
+			spyOn(piUtils, "getPluginsLockfile").mockReturnValue(path.join(dir, "musepi-plugins.lock.json")),
+		];
+		try {
+			await Bun.write(path.join(dir, "package.json"), JSON.stringify({ dependencies: { "acme-plugin": "1.0.0" } }));
+			const manager = new PluginManager(dir, async argv => {
+				calls.push([...argv]);
+				return { exitCode: 1, stdoutTail: "", stderrTail: "ENOTFOUND registry.example" };
+			});
 
-		await expect(manager.install("acme-plugin")).rejects.toThrow(/ENOTFOUND/);
+			await expect(manager.install("acme-plugin")).rejects.toThrow(/ENOTFOUND/);
 
-		// One attempt, and no `--registry` on it: the package manager was not
-		// told where to go, which is what leaving it alone means.
-		const installs = calls.filter(argv => argv[1] === "install" && !argv.includes("--no-save"));
-		expect(installs.length).toBe(1);
-		expect(installs[0]?.some(arg => arg.startsWith("--registry="))).toBe(false);
-
-		await rm(dir, { recursive: true, force: true });
+			// One attempt, and no `--registry` on it: the package manager was not
+			// told where to go, which is what leaving it alone means.
+			const installs = calls.filter(argv => argv[1] === "install" && !argv.includes("--no-save"));
+			expect(installs.length).toBe(1);
+			expect(installs[0]?.some(arg => arg.startsWith("--registry="))).toBe(false);
+		} finally {
+			for (const spy of spies) spy.mockRestore();
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });
