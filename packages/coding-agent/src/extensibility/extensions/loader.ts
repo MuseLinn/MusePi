@@ -300,9 +300,16 @@ export async function loadExtensions(
 }
 
 interface ExtensionManifest {
+	/**
+	 * Entry modules this package contributes, relative to the package root.
+	 *
+	 * The only manifest key the loader reads, and the only one omp reads: a
+	 * declared list is authoritative, and everything else a package ships
+	 * (skills, prompts, rules, MCP servers) is discovered by its directory
+	 * convention instead of being renamed here. A `themes`/`skills` key would be
+	 * a second, unchecked declaration of the same resources.
+	 */
 	extensions?: string[];
-	themes?: string[];
-	skills?: string[];
 }
 
 async function readExtensionManifest(packageJsonPath: string): Promise<ExtensionManifest | null> {
