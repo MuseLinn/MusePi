@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
+import { AGENT_PLUGIN_MANIFEST_SCHEMA } from "../../../discovery/agent-plugin-format";
 import type { InstalledPlugin } from "../runtime/types";
 import { describePluginCapability } from "./capability-report";
 
@@ -102,6 +103,21 @@ describe("describePluginCapability", () => {
 		expect(report.summary).toContain("Claude Code");
 		expect(report.summary).toContain("技能");
 		expect(report.summary).toContain("hooks");
+	});
+
+	it("fails a package whose declared foreign format is fatally invalid", async () => {
+		// The package targets Agent Plugins but its manifest cannot be used, so
+		// none of its portable components load. Calling that "runnable" would
+		// report a package that contributes nothing as healthy.
+		const { plugin } = await writeFixture({
+			"package.json": JSON.stringify({ name: "acme-agent", version: "1.0.0" }),
+			"plugin.json": JSON.stringify({ $schema: AGENT_PLUGIN_MANIFEST_SCHEMA, name: "Bad Name" }),
+		});
+
+		const report = await describePluginCapability(plugin);
+		expect(report.verdict).toBe("incompatible");
+		expect(report.missing.some(entry => entry.includes("agent-plugins"))).toBe(true);
+		expect(report.summary).toContain("Agent Plugins");
 	});
 
 	it("fails a bundle whose declared patch file is missing", async () => {

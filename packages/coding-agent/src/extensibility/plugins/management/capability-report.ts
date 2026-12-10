@@ -253,6 +253,13 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 	// Claude, Codex or pi manifest is described as what it is instead of as an
 	// empty plugin that happens to be runnable.
 	const formats = (await compat.describeAll(plugin.path)).map(entry => entry.inventory).filter(isCompatFormatSummary);
+	// A format the package itself declares but cannot be read as written is
+	// load-blocking for that format's surfaces. It belongs in `missing` for the
+	// same reason an unreadable bundle patch does: the package published
+	// something this host cannot honour, and "runnable" would hide it.
+	for (const format of formats) {
+		if (format.problem !== undefined) missing.push(`${format.format} declaration`);
+	}
 	const settled: PluginCapabilityVerdict =
 		missing.length > 0 ? "incompatible" : unhostedSlots.length > 0 ? "partial" : "runnable";
 
