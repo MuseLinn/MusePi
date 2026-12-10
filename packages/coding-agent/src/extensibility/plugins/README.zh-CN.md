@@ -11,8 +11,9 @@
 | `management/` | 安装、列出、启停、卸载与诊断插件：安装器、包管理器、市场自动更新、安装状态机、构建批准、doctor 与能力报告。 |
 | `profile/` | 用层组合出 profile：profile 组合、补丁编辑、运行时配置锁、清单区块、注册表配置与回退。 |
 | `dsh/` | **DSH 文件格式契约**：读 `cordis.patch.yml`、折叠其层栈、`!!js` 表达式处理、bundle 声明、名字解析。 |
-| `compat/` | 旧版 Pi 扩展兼容层：模块装载 shim、虚拟模块声明、插件兼容门与其豁免存储。 |
+| `compat/` | 与其它宿主的包格式兼容：旧版 Pi 扩展的装载 shim、虚拟模块声明、插件兼容门与豁免存储，以及向安装报告描述包声明的外来格式 provider（`agent-plugins`、`claude-plugin`、`codex-plugin`、`pi-manifest`）。 |
 | `shared/` | 没有插件特定含义的模块：特性括号说明符解析器、git URL 解析、git 包缓存、独占挂载声明。 |
+| `services/` | 面向插件的 Cordis 服务行（`ctx.tools`、`ctx.settings` 等）：无状态调度器，把注册归到调用插件的 fiber。`compat` 是其中唯一的宿主专用外来格式注册表。 |
 | `marketplace/` | 市场目录：抓取、缓存、注册表与条目列举。 |
 
 `index.ts` 是 barrel，重新导出公开面。

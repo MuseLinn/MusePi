@@ -13,8 +13,9 @@ responsibility changed.
 | `management/` | Installing, listing, enabling, removing and diagnosing plugins: the installer, the package manager, the marketplace auto-update, the install state machine, build approval, the doctor and capability report. |
 | `profile/` | Composing a profile out of layers: profile composition, patch editing, the runtime config lock, manifest blocks, registry config and fallback. |
 | `dsh/` | The **DSH file-format contract**: reading a `cordis.patch.yml`, folding its layer stack, `!!js` expression handling, bundle declarations, name resolution. |
-| `compat/` | The legacy Pi extension compatibility layer: the module loader shims, the virtual-module declarations, the plugin compatibility gate and its exemption store. |
+| `compat/` | Compatibility with other hosts' package formats: the legacy Pi extension loader shims, the virtual-module declarations, the plugin compatibility gate and its exemption store, and the foreign-format providers (`agent-plugins`, `claude-plugin`, `codex-plugin`, `pi-manifest`) that describe a package's declaration to the install report. |
 | `shared/` | Modules with no plugin-specific meaning: the feature-bracket specifier parser, git URL parsing, the git-backed package cache, the exclusive-mount declaration. |
+| `services/` | The plugin-facing Cordis service rows (`ctx.tools`, `ctx.settings`, …): stateless dispatchers that attribute a registration to the calling plugin's fiber. `compat` is the host-only foreign-format registry among them. |
 | `marketplace/` | The marketplace catalog: fetching, caching, registry and entry listing. |
 
 `index.ts` is the barrel and re-exports the public surface.
