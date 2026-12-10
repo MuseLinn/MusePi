@@ -26,7 +26,7 @@
 	flex-direction: column;
 	width: min(720px, 100%);
 	max-height: min(78vh, 760px);
-	border-radius: 16px;
+	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline);
 	background: var(--color-surface-raised);
 	box-shadow:
@@ -91,10 +91,12 @@
 }
 
 /* ── Body ──────────────────────────────────────────────────────────────── */
+
 .gui-mem-body {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: clip;
 	padding: 18px 20px;
 	/* Reading text: a comfortable measure, and the scroll thumb is styled by
 	 * the app's global rules. */
@@ -139,7 +141,7 @@
 .gui-mem-summary code {
 	font-size: 12.5px;
 	padding: 1px 5px;
-	border-radius: 4px;
+	border-radius: var(--radius-sm);
 	background: color-mix(in oklab, var(--color-text) 7%, transparent);
 }
 /* The last block must not add trailing space above the footer's hairline. */
@@ -201,7 +203,7 @@
 	align-items: flex-start;
 	gap: 8px;
 	padding: 7px 4px 7px 8px;
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	/* Hover is what reveals the remove button: the row's default state is
 	 * reading, and a delete affordance on every line of a quiet list is noise. */
 	transition: background-color 120ms ease-out;
@@ -222,7 +224,7 @@
 	width: 24px;
 	height: 24px;
 	border: none;
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-faint);
 	cursor: pointer;
@@ -236,7 +238,7 @@
 .gui-mem-entry-remove:focus-visible {
 	opacity: 1;
 }
-.gui-mem-entry-remove:hover {
+.gui-mem-entry-remove:hover:not(:disabled) {
 	color: var(--color-danger);
 	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
 }
@@ -257,7 +259,7 @@
 .gui-mem-answer {
 	position: relative;
 	padding: 10px 32px 10px 12px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 	font-size: 13px;
 	line-height: 1.5;
@@ -272,7 +274,7 @@
 	width: 20px;
 	height: 20px;
 	border: none;
-	border-radius: 5px;
+	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
@@ -282,7 +284,7 @@
 	align-items: center;
 	gap: 8px;
 	padding: 6px 6px 6px 14px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid var(--border);
 	background: var(--color-surface);
 	transition: border-color 140ms ease-out;
@@ -349,7 +351,7 @@
 }
 .gui-mem-skeleton > span {
 	height: 12px;
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 	animation: gui-mem-skel 1.4s ease-in-out infinite;
 }

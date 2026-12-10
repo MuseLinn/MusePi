@@ -6790,7 +6790,7 @@
 	 * on its list cards), and the two phones are the same product — a 16px list
 	 * beside a 22px one reads as two different apps. `--radius-2xl` stays the
 	 * generic card step elsewhere. */
-	border-radius: 22px;
+	border-radius: var(--radius-2xl);
 	background: var(--gui-card-surface, var(--bg-raised));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 7%, transparent);
 }
@@ -6856,7 +6856,7 @@
 	place-items: center;
 	width: 20px;
 	height: 20px;
-	border-radius: 20px;
+	border-radius: var(--radius-2xl);
 	background: var(--tile-color, var(--color-accent));
 	color: #fff;
 }
@@ -7095,7 +7095,7 @@
 	height: 44px;
 	padding: 0;
 	border: 0;
-	border-radius: 22px;
+	border-radius: var(--radius-2xl);
 	background: transparent;
 	color: var(--fg);
 	/* The chevron points left; it is authored pointing right (the row's own
@@ -9221,7 +9221,7 @@ html[data-harmony-window="xl"] .sh-composer-inner {
  * a coloured foreground over an accent tint would need its own contrast audit
  * on both themes. */
 .sh-find-mark {
-	border-radius: 3px;
+	border-radius: var(--radius-xs);
 	padding: 0 1px;
 	background: color-mix(in oklab, var(--color-accent) 26%, transparent);
 	color: inherit;
@@ -9454,7 +9454,7 @@ button.bm-row:focus-visible {
 	font-size: 13px;
 }
 
-.bm-routine-action:hover,
+.bm-routine-action:hover:not(:disabled),
 .bm-routine-action:focus-visible {
 	background: var(--glass-bg-strong);
 	color: var(--color-text);
@@ -9679,7 +9679,7 @@ button.bm-row:focus-visible {
 	cursor: pointer;
 }
 
-.bm-permission-row:hover,
+.bm-permission-row:hover:not(:disabled),
 .bm-permission-row:focus-visible {
 	background: var(--glass-bg-strong);
 }
@@ -9802,7 +9802,7 @@ button.bm-row:focus-visible {
 .bm-audit-risk {
 	flex: none;
 	padding: 0 5px;
-	border-radius: 4px;
+	border-radius: var(--radius-sm);
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 	font-variant-numeric: tabular-nums;
 }
@@ -10031,7 +10031,7 @@ button.bm-row:focus-visible {
 	gap: 5px;
 	height: 20px;
 	padding: 0 8px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in srgb, var(--color-surface) 78%, transparent);
 	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
