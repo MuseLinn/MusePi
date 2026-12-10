@@ -31,7 +31,7 @@ export function apply(ctx: PluginAPI) {
 }
 ```
 
-下文出现的平铺 `pi.register*` 是 legacy 接口（Track B）。既有的 `export default function (pi)` 扩展继续可用，但新代码按 `docs/plugin-tracks.md` 写，入口形状由插件一致性测试强制。
+下文出现的平铺 `pi.register*` 是兼容底座（Track B），只供 Pi/omp/Claude Code/Codex 的外来扩展使用。MusePi 没有自己的旧扩展形态：每个 MusePi 插件都是上面示例那种 Track A 的 Cordis 插件。既有的 `export default function (pi)` 外来扩展继续可用；入口形状由插件一致性测试强制。
 
 一个扩展模块可以组合以下能力：
 

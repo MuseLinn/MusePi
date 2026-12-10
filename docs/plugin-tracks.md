@@ -104,12 +104,12 @@ delegate to the same services, session action methods such as `sendMessage` / `e
 and the `pi.config` read surface — only a package that must keep an old `export default (pi)` extension
 working is loaded through it.
 
-**Foreign verbs and MusePi's own legacy verbs are different promises.** Track B keeps what an
-upstream Pi/omp extension actually calls (`pi.on`, `pi.registerTool`, `pi.registerCommand`,
-`pi.exec`, …). MusePi's own older verbs were removed rather than aliased: `pi.registerSubagent` /
-`pi.unregisterSubagent` are gone (write `ctx.subagents.register(def)`; it returns the disposer),
-and `pi.session.on` / `pi.cordis` stay only as the compatibility base's own plumbing. The
-model-facing prompt names only the services, so authoring guidance has one spelling.
+**Track B is foreign-only.** It carries what an upstream Pi/omp extension actually calls
+(`pi.on`, `pi.registerTool`, `pi.registerCommand`, `pi.exec`, the UI setters, …). MusePi has no
+legacy extension of its own: every first-party and third-party MusePi plugin is a Track A Cordis
+plugin, and the MusePi-only verbs an older façade offered (`pi.registerSubagent`,
+`pi.unregisterSubagent`, `pi.session`, `pi.cordis`) are removed rather than aliased. The
+model-facing prompt and this document name only the services, so authoring has one spelling.
 
 Why not `Context`: that name is taken by `@deepseek-ai/cordis`'s `Context` (the real Cordis
 context this host mounts fibers with) and by `@musepi/pi-ai`'s `Context` (the message list of an
@@ -356,8 +356,8 @@ same rule dsh relies on).
 **Not native inside the compatibility base yet:** the `provide`-map bridge copies published
 objects into the host service registry for consumers in another Cordis tree (Cordis-native
 syntax, extra cross-tree machinery), and a few adapter-only members have no service to delegate
-to (`effect`, `on`, `config`, `get`, `cordis`, `session`, `promptHost`, `exec`, `setLabel`).
-Track A has no pending shape work.
+to (`effect`, `on`, `config`, `get`, `promptHost`, `exec`, `setLabel`). Track A has no pending
+shape work.
 
 **Why the host keeps a published-service registry:** dsh boots one Cordis application per
 composition (`packages/boot/app-boot/src/index.ts`) and isolates per Agent with scopes

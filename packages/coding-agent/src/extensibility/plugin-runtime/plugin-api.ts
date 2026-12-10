@@ -490,21 +490,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly mediaProviders: ExtensionAPI["mediaProviders"];
 	readonly agent: ExtensionAPI["agent"];
 	/**
-	 * The plugin's own Cordis context — the real one its fiber was mounted under.
-	 *
-	 * Upstream plugins are written `class Foo extends Service` and publish with
-	 * `super(ctx, 'name')`, which needs a genuine Cordis `Context`. This host has always
-	 * mounted plugins in a fiber (so that context existed) but handed the entry a facade
-	 * instead, which is why no plugin here could publish that way.
-	 *
-	 * Exposing it changes nothing for an existing plugin: the facade and this context
-	 * coexist, and only a plugin that reaches for `ctx.cordis` sees it.
-	 */
-	get cordis(): ExtensionAPI["cordis"] {
-		return this.ownContext as ExtensionAPI["cordis"];
-	}
-
-	/**
 	 * Cordis's `ctx.get(name)` for a plugin mounted through the façade.
 	 *
 	 * Track B's façade has no `inject` ledger, so the name resolves through the
@@ -534,7 +519,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 * same `promptSections` record; there is no second implementation to keep in step.
 	 */
 	get systemPrompt(): PluginContextNamespaces["systemPrompt"] {
-		const ctx = this.cordis as unknown as { systemPrompt?: PluginContextNamespaces["systemPrompt"] };
+		const ctx = this.ownContext as unknown as { systemPrompt?: PluginContextNamespaces["systemPrompt"] };
 		if (ctx?.systemPrompt === undefined) {
 			throw new Error(
 				"ctx.systemPrompt is unavailable: the plugin was mounted outside a Cordis fiber that carries the service.",
@@ -552,7 +537,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	 * configs and artifact paths anchored to the session instead of the daemon.
 	 */
 	get workingDirectory(): PluginContextNamespaces["workingDirectory"] {
-		const ctx = this.cordis as unknown as { workingDirectory?: PluginContextNamespaces["workingDirectory"] };
+		const ctx = this.ownContext as unknown as { workingDirectory?: PluginContextNamespaces["workingDirectory"] };
 		if (ctx?.workingDirectory === undefined) {
 			throw new Error(
 				"ctx.workingDirectory is unavailable: the plugin was mounted outside a Cordis fiber that carries the service.",
@@ -625,27 +610,6 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 			getLinked: file => getHostService<HmrService>("hmr")?.getLinked(file) ?? [],
 			getOuterStack: file => getHostService<HmrService>("hmr")?.getOuterStack(file) ?? [],
 		};
-	}
-
-	/**
-	 * The live session's registration scope (the agent-scoped context).
-	 * Undefined outside a session, so a listener wired in `session_start` cannot
-	 * silently outlive it. Registration goes through the session fiber's
-	 * `effect`, so Cordis — not a hand-kept ledger — owns disposal.
-	 */
-	get session(): PluginContextNamespaces["session"] {
-		const scope = currentSessionScope();
-		if (!scope) return undefined;
-		const on = ((event: string, handler: HandlerFn, options?: { prepend?: boolean }) =>
-			scope.context.effect(() =>
-				this.#registerListener(
-					scope.context as NonNullable<IExtensionRuntime["eventBus"]>,
-					event,
-					handler,
-					options,
-				),
-			)) as ExtensionAPI["on"];
-		return { on };
 	}
 
 	/**

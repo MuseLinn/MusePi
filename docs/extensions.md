@@ -31,7 +31,7 @@ export function apply(ctx: PluginAPI) {
 }
 ```
 
-The flat `pi.register*` surface below is the legacy API (Track B). Existing extensions that use `export default function (pi)` keep working, but new code follows `docs/plugin-tracks.md`, and the entry shape is enforced by the plugin conformance tests.
+The flat `pi.register*` surface below is the compatibility base (Track B), kept for foreign Pi/omp/Claude Code/Codex extensions. MusePi has no legacy extension form of its own: every MusePi plugin is a Track A Cordis plugin written the way the example above shows. Foreign extensions that use `export default function (pi)` keep working; the entry shape is enforced by the plugin conformance tests.
 
 Extensions can combine all of the following in one module:
 

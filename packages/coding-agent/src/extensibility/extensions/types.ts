@@ -27,7 +27,6 @@
  * - 检视入口：docs/extensions-dev.md（开发规范，§13 = 插件清单配置）。
  */
 
-import type { Context as CordisContext } from "@deepseek-ai/cordis";
 import type { type as ArkType } from "@musepi/musepi-type";
 import type * as TypeBox from "@musepi/musepi-type/typebox";
 import type * as zod from "@musepi/musepi-type/zod";
@@ -1547,17 +1546,6 @@ export interface PluginContextNamespaces {
 	 *  data, the host's rail renders it. */
 	readonly destinations: { register: ExtensionAPI["registerDestination"] };
 	/**
-	 * The live session's registration scope (the agent-scoped context).
-	 *
-	 * Undefined outside a session: a plugin wires per-session listeners in
-	 * `session_start`, and they are disposed when the session ends, so they
-	 * never reach the next one. `ctx.on` stays instance-scoped — it lives until
-	 * the plugin unloads.
-	 */
-	readonly session?: {
-		on: ExtensionAPI["on"];
-	};
-	/**
 	 * Host-level hot reload (`ctx.hmr`). False when the host started no
 	 * watcher (print mode, tests): subscriptions still return a disposer so a
 	 * plugin does not branch at registration time.
@@ -1642,20 +1630,6 @@ export interface PluginContextNamespaces {
 		getSessionName(): string | undefined;
 		setSessionName(name: string): Promise<void>;
 	};
-	/**
-	 * The plugin's own Cordis context — the real one its fiber was mounted under.
-	 *
-	 * dsh plugins are written `class Foo extends Service` and publish with
-	 * `super(ctx, 'name')`, which needs a genuine Cordis `GenerateContext`. This host has
-	 * always mounted plugins in a fiber (so that context existed), but handed the
-	 * entry a facade instead, which is why no MusePi plugin could publish that way.
-	 *
-	 * Exposing it does not change any existing plugin: the facade and this
-	 * context coexist, and a plugin that wants native services reaches for this.
-	 * `undefined` in hosts that mount without a Cordis application (print mode,
-	 * some tests) — a plugin must handle that rather than assume a service bus.
-	 */
-	readonly cordis?: CordisContext;
 	/**
 	 * Resolve a service this plugin declared in `inject`.
 	 *

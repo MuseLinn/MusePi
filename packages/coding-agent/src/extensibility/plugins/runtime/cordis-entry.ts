@@ -21,7 +21,7 @@
  * gets the dependency gate.
  */
 
-import { Context, Service } from "@deepseek-ai/cordis";
+import { Service } from "@deepseek-ai/cordis";
 
 import { logger } from "@musepi/pi-utils";
 
@@ -244,14 +244,12 @@ export function toFactory(entry: CordisPluginEntry | PluginEntryFactory): Plugin
 		//
 		// A class plugin's constructor is a CORDIS constructor: it calls
 		// `super(ctx, 'name')`, so the first argument must be the Cordis context.
-		// Track A already hands one over; Track B's facade carries it on `.cordis`.
-		// Testing `Context.is` first matters: reading an unknown property off a real
-		// context goes through its proxy and throws, so `ctx.cordis ?? ctx` cannot be
-		// probed on a context that never had a facade.
+		// Every entry that reaches the loader already receives one — the plugin
+		// pipeline passes a real `Context`, and the compatibility base exists only
+		// for foreign extensions, which are plain factories, never Cordis classes.
 		const Ctor = entry as unknown as new (ctx: unknown, config?: unknown) => unknown;
 		const constructed: PluginEntryFactory = async (ctx, config) => {
-			const target = Context.is(ctx) ? ctx : ((ctx as { cordis?: unknown } | undefined)?.cordis ?? ctx);
-			const instance = new Ctor(target, config);
+			const instance = new Ctor(ctx, config);
 			// Cordis runs `[Service.init]` after construction when a plugin is mounted with
 			// `ctx.plugin()`; this host mounts through `bus.inject`, which does not. Without
 			// this call a service that starts work in `init` never starts, and its inner

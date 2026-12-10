@@ -37,7 +37,7 @@ musePi 同时服务两类插件作者，两类的诉求不同：
 
 **Track A 类型名是 `PluginAPI`，它就是 Cordis `Context`**：第一方插件声明 `apply(ctx: PluginAPI, config)`，拿到的是真 context——`ctx.*` 服务命名空间，以及 Cordis 自己的 `effect` / `on` / `logger`。配置是第二个参数，不是 `ctx.config`；没有 `ctx.state`（一个 fiber 一个实例，状态收敛到闭包）。别名只是因为本地多处占用了“Context”这个名字。`ExtensionAPI` 是 Track B 兼容面：适配器多出**转发到同一批服务**的平铺 `pi.register*` 别名、`sendMessage`/`exec`/`getActiveTools` 这类会话动作与 `pi.config` 读取面——只有必须维持旧 `export default (pi)` 扩展工作的包才走它。
 
-**外来动词和 MusePi 自己的旧动词是两种承诺。** Track B 保留的是上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec` 等）。MusePi 为自己更早的插件发明的动词是**移除**而不是别名：`pi.registerSubagent` / `pi.unregisterSubagent` 已删（写 `ctx.subagents.register(def)`，它返回 disposer）；`pi.session.on`、`pi.cordis` 只作为兼容底座自己的管道保留。面向模型的提示词只写服务，所以插件编写指引只有一种拼写。
+**Track B 只服务外来扩展。** 它保留上游 Pi/omp 扩展真正会调用的面（`pi.on`、`pi.registerTool`、`pi.registerCommand`、`pi.exec`、UI setter 等）。MusePi 没有自己的旧扩展：第一方与第三方插件一律是 Track A 的 Cordis 插件；旧 façade 里只属于 MusePi 的动词（`pi.registerSubagent`、`pi.unregisterSubagent`、`pi.session`、`pi.cordis`）是**删除**而不是别名。面向模型的提示词与本文档只写服务，所以插件编写只有一种拼写。
 
 不叫 `Context` 的原因：该名字已被 `@deepseek-ai/cordis` 的 `Context`（本宿主挂载 fiber 用的真实 Cordis 上下文）与 `@musepi/pi-ai` 的 `Context`（LLM 请求的消息列表）占用，另有多处本地类型同名，插件别名无法在不遮蔽它们的前提下使用。
 
@@ -236,7 +236,7 @@ Windows 下 `fs.watch` 的 recursive 形式对**嵌套较深的文件**不投递
 
 - **Track A 已原生**：70 个内置包全部是命名入口（`name` / `inject` / `apply(ctx)` 或 `class extends Service`）；插件装载只发真 `Context`，foreign `export default (pi)` 直接 `entry-shape` 拒绝；一致性测试逐包禁止平铺别名与 `ctx.state`。
 - **façade 只在兼容底座**：`extension-module`（Pi / omp / Claude Code / Codex）由 `extensions/loader.ts` 在 fiber 内用 `pi` 适配器装载；插件管道不再构造它。适配器的命名空间就是该 fiber 上读出的服务：每个平铺别名都转发给服务，所以同一条缝没有第二份方法体。调用方归属由 Cordis 自己完成——服务实例是绑定到读取它的 fiber 的代理，服务里的 `this.ctx` 就是调用方插件的上下文（dsh 依赖的也是这条规则）。
-- **兼容底座里仍未原生的**：`provide` 返回 map 的发布会把对象复制进宿主服务注册表供另一棵 Cordis 树的消费者解析（语法是 Cordis 原生的，跨树复制是额外机制）；少数仅属于适配器的成员没有服务可转发（`effect`、`on`、`config`、`get`、`cordis`、`session`、`promptHost`、`exec`、`setLabel`）。Track A 没有待办形态。
+- **兼容底座里仍未原生的**：`provide` 返回 map 的发布会把对象复制进宿主服务注册表供另一棵 Cordis 树的消费者解析（语法是 Cordis 原生的，跨树复制是额外机制）；少数仅属于适配器的成员没有服务可转发（`effect`、`on`、`config`、`get`、`promptHost`、`exec`、`setLabel`）。Track A 没有待办形态。
 - **为什么宿主保留一张发布表**：dsh 每个组合只启一个 Cordis 应用（`packages/boot/app-boot/src/index.ts`），按 Agent 用 scope 隔离（`createScope` / `bindScopeParent`），所以 `provide` 与 `inject` 在同一棵树相遇。MusePi 把每个会话的 preset 插件挂在自己的根 Context（`PluginRuntime.eventBus`）下，host 作用域插件发布的对象只能经 `host-services.ts` 到达会话。改成“宿主一棵树 + 每会话 isolate”就是 dsh 的拓扑，也能把每会话 29 个服务实例（及其 fiber）降为每进程一套——但那是树结构改造，不是缝清理，且必须先补上今天分离根天然给出的会话隔离。
 
 ---
