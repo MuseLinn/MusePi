@@ -9,7 +9,7 @@ import { ptree } from "@musepi/pi-utils";
 import { Settings } from "../config/settings";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, sandboxModeFor } from "../tools/execution/confine";
-import { confineArgv } from "../tools/execution/sandbox-provider";
+import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
 
 /**
  * Options for executing shell commands.
@@ -29,6 +29,14 @@ export interface ExecOptions {
 	 * the effective boundary depend on which one happened to be wider.
 	 */
 	noSandbox?: boolean;
+	/**
+	 * The `sandbox` service for this call, taken from the tool context.
+	 *
+	 * Passed in rather than resolved from a module-level registry: the service belongs to
+	 * the host that mounted the plugin, and a capability a tool never received is a
+	 * capability that host does not have.
+	 */
+	sandbox?: ConfinementHost["sandbox"];
 }
 
 /**
@@ -101,6 +109,7 @@ async function sandboxedArgv(
 	let confined;
 	try {
 		confined = await confineArgv(
+			{ sandbox: options?.sandbox },
 			argv,
 			// Narrowed by the `needsConfinement` check above: everything it rejects is
 			// exactly `danger-full-access`, which is not a confined mode.
