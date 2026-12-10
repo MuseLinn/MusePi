@@ -174,7 +174,7 @@ scope:
 
 **命中区是诚实的。** 只有真的会响应的行才带 `.gui-hover-card-row--action`，而且铺底色的元素就是执行动作的元素。项目卡的目录行**本身就是**一个填满行盒的 `<button>`，所以底色覆盖的正是会导航的那 212px。会话卡的事实行是只读的、不带底色，但**卡片本身自 2026-11-29 起接收指针**（它的「需要你」区块里有批准/拒绝与快捷回复）：放开指针并没有给事实行加动作，`test/hover-card-geometry.test.ts` 两半都钉住。`.gui-hover-card-chip` 两张卡共用，chip 的文案来源各自保留。
 
-**入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui/design.md`（两阶段入场）与 `docs/gui/implementation.md` §6.5，以及两个在用样例（`.gui-menu-popup`、`.gui-board-focus`）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
+**入场为什么不做淡入。** 配方的隐藏态是基础 `opacity: 0`，`--entered` 一步翻到 1，关键帧只动 transform。这是仓库里每张磨砂浮层共同的实测规则：在 `backdrop-filter` 元素上动画 opacity，会让 Chromium 的真实屏幕合成器跳过 backdrop 采样，卡片整段淡入期间读起来就是普通半透明，动画结束才"突然变毛玻璃"。CDP 截图走离屏合成，仍然显示模糊，所以这件事用样式探针测不出来——见 `docs/gui/design.md`（两阶段入场）与 `docs/gui/implementation.md` §6.5，以及三个在用样例（`.gui-menu-popup`、`.gui-board-focus`、`.gui-suggest-chip--expand`——后者的模糊入场落在 chip 自己的标签上，pane 只做位移）。配方是之后每个浮层要照抄的东西，所以它承载这条规则，而不是重新推导。
 
 **不透明回落也是配方的一部分。** `packages/client-core/src/styles/overlay-fallback.css` 在所有组件样式表之后加载，在三种情况下把半透明填充换成 `--color-surface-raised` 加 sheen 并去掉 `backdrop-filter`：`[data-platform="win32"]`、`prefers-reduced-transparency: reduce` 与 `@supports not (backdrop-filter: …)`。它写的是 **`.gui-hover-card`** 而不是某一张卡，所以第三张用配方的卡不需要改这个文件。win32 与减弱透明度两个分支由 `hover-card-geometry.test.ts` 按计算样式对两张卡逐一验证（同一条测试还验证离开这些分支时玻璃态保持不变）；`@supports` 分支在支持该特性的浏览器里无法强制触发，但它与其他两个分支共用同一份选择器列表。
 

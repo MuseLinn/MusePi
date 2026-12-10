@@ -707,38 +707,29 @@ export function HeroComposer({
 		};
 	}, []);
 	const [showMore, setShowMore] = useState(false);
-	// One commit per expand/collapse, not a staged re-reveal. Each prior
-	// stage (one chip per 90ms) retargeted the height tween mid-flight, so the
+	// One commit per expand/collapse, not a staged re-reveal. Each prior stage
+	// (one chip per 90ms) retargeted the height tween mid-flight, so the
 	// container stopped, restarted and settled repeatedly — read as jitter.
-	// Extras now mount together and keep their per-chip CSS stagger; the
-	// container morph runs once through HeightMorph.
-	const [collapsing, setCollapsing] = useState(false);
-	const collapseTimerRef = useRef<number | null>(null);
-	useEffect(
-		() => () => {
-			if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
-		},
-		[],
-	);
+	// Extras mount together and keep their per-chip CSS stagger; the container
+	// morph runs once through HeightMorph. Collapse is one commit too: an exit
+	// fade would hold the expanded row's height for its duration and paint
+	// half-transparent chips over the row, and fading a glass pane stops its
+	// backdrop sampling (see gui-chat.css `.gui-suggest-chip--expand`).
 	const expandSuggestions = (): void => {
-		if (showMore || collapsing) return;
 		setShowMore(true);
 	};
 	const collapseSuggestions = (): void => {
-		if (!showMore || collapsing) return;
-		setCollapsing(true);
-		// Let the extra chips fade out, then unmount them in one commit;
-		// HeightMorph eases the container from the expanded height to the
-		// collapsed height in that same commit.
-		collapseTimerRef.current = window.setTimeout(() => {
-			collapseTimerRef.current = null;
-			setCollapsing(false);
-			setShowMore(false);
-		}, 150);
+		setShowMore(false);
 	};
-	// Chips shown: base 8 always; extras stay mounted during the collapse
-	// fade-out so the container only morphs once they are gone.
-	const visibleSuggestions = showMore || collapsing ? suggestions : suggestions.slice(0, SUGGESTIONS_COLLAPSED_COUNT);
+	// Chips shown: base 8 always, extras only while expanded.
+	const visibleSuggestions = showMore ? suggestions : suggestions.slice(0, SUGGESTIONS_COLLAPSED_COUNT);
+	/** Stagger for a chip's rise, in row order. Carried as a custom property,
+	 *  not `animationDelay`: the label's own animation must land on the same
+	 *  beat as the pane's, and `animation-delay` does not inherit — a var does. */
+	const chipDelay = (index: number): CSSProperties =>
+		({
+			"--gui-suggest-delay": `${Math.max(0, index - SUGGESTIONS_COLLAPSED_COUNT) * 40}ms`,
+		}) as CSSProperties;
 	const applySuggestion = (prompt: string): void => {
 		setText(prompt);
 		requestAnimationFrame(() => autosize(taRef.current));
@@ -1991,23 +1982,21 @@ export function HeroComposer({
 							const r = resolveSuggestion(s);
 							const extra = i >= SUGGESTIONS_COLLAPSED_COUNT;
 							const chipCls = extra
-								? `gui-suggest-chip gui-liquid-glass${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`
+								? "gui-suggest-chip gui-liquid-glass gui-suggest-chip--expand"
 								: "gui-suggest-chip gui-liquid-glass";
 							return (
 								<button
 									key={`${i}-${r.label}`}
 									type="button"
 									className={chipCls}
-									style={
-										extra && !collapsing
-											? ({
-													animationDelay: `${(i - SUGGESTIONS_COLLAPSED_COUNT) * 40}ms`,
-												} as CSSProperties)
-											: undefined
-									}
+									style={extra ? chipDelay(i) : undefined}
 									onClick={() => applySuggestion(r.prompt)}
 								>
-									<span>{r.label}</span>
+									{/* The blur-in rides the label: the pane must keep its
+									 * backdrop sampling for the whole reveal. The label is
+									 * named, never `> span`: the liquid-glass runtime
+									 * inserts its warp layer as a <span> first child. */}
+									<span className="gui-suggest-chip-label">{r.label}</span>
 								</button>
 							);
 						})}
@@ -2016,15 +2005,15 @@ export function HeroComposer({
 						{showMore && (
 							<button
 								type="button"
-								className={`gui-suggest-chip gui-liquid-glass gui-suggest-chip--manage${collapsing ? " gui-suggest-chip--leaving" : " gui-suggest-chip--expand"}`}
-								style={{ animationDelay: "60ms" }}
+								className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--manage gui-suggest-chip--expand"
+								style={chipDelay(visibleSuggestions.length)}
 								onClick={() =>
 									window.dispatchEvent(
 										new CustomEvent("musepi-gui-open-settings-section", { detail: "suggestions" }),
 									)
 								}
 							>
-								<span>{t("general.customSupplement")}</span>
+								<span className="gui-suggest-chip-label">{t("general.customSupplement")}</span>
 							</button>
 						)}
 						<button

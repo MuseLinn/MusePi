@@ -5791,8 +5791,8 @@ body.gui-resizing .gui-pane-right {
 /* Interaction on a pane is a TINT swap, never a second fill: the material's
  * own frost box reads `--glass-pane-tint` off the host, so the pane repaints
  * without a rule of its own (the same contract as KiroCrew's `glass-hover`).
- * `filter` is already owned by the expand/collapse reveal, so hover never
- * touches it. */
+ * `filter`/`opacity` must never land on this pane (see the expand rule
+ * below), so hover never touches either. */
 .gui-suggest-chip:hover {
 	--glass-pane-tint: color-mix(in oklab, var(--color-text) 8%, var(--glass-pane-tint-plain));
 	color: var(--color-text);
@@ -5802,22 +5802,67 @@ body.gui-resizing .gui-pane-right {
 	transform: scale(0.97);
 }
 
-/* Expanded suggestions blur-reveal: staggered per-chip delay set inline
- * (style animationDelay); collapse removes the class so chips vanish. */
+/* Expanded suggestions: the CAPSULE rises, the LABEL fades and blurs.
+ *
+ * The pane itself declares no `opacity` and no `filter` here, and that is the
+ * whole point of the split. Chromium skips backdrop sampling for an element
+ * that carries either, so an animated pane reads as flat translucency for the
+ * whole reveal — the frost and the rim bend vanish, the page's own contrast
+ * shows through, and with `both` fill the last keyframe (`blur(0)`) keeps the
+ * material dead long after the animation ends. Measured on this row against a
+ * hard-striped page (luma SD inside a chip): plain 1.7 (frosted), `blur(0)`
+ * 33.2, `opacity: .999` 33.2, `translateY(4px)` 1.5 — only `transform` keeps
+ * the material live. So only the box moves, and the blur-in rides the label,
+ * which owns no backdrop. Contract: docs/gui/components.md, "Why the entrance
+ * does not fade". Delay per chip stays inline (style animationDelay). */
 .gui-suggest-chip--expand {
-	animation: gui-suggest-blur-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: gui-suggest-rise-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	animation-delay: var(--gui-suggest-delay, 0ms);
 }
 
-@keyframes gui-suggest-blur-in {
+@keyframes gui-suggest-rise-in {
+	from {
+		transform: translateY(6px);
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+/* The label may fade and blur freely: nothing inside it samples the backdrop.
+ * Named class, never `> span`: the liquid-glass runtime inserts its warp
+ * layer as a <span> first child of every pane, and fading THAT span would
+ * fade the frost layer itself — the pane stops sampling again, this time
+ * one level down. The delay rides the same custom property as the pane:
+ * `animation-delay` does not inherit, so an inline delay on the button
+ * alone would leave every label fading at t=0 while the panes stagger. */
+.gui-suggest-chip--expand > .gui-suggest-chip-label {
+	animation: gui-suggest-label-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	animation-delay: var(--gui-suggest-delay, 0ms);
+}
+
+@keyframes gui-suggest-label-in {
 	from {
 		opacity: 0;
 		filter: blur(6px);
-		transform: translateY(4px);
 	}
 	to {
 		opacity: 1;
 		filter: blur(0);
-		transform: translateY(0);
+	}
+}
+
+/* Material is not motion: reduced motion / 动效关闭 land the chip immediately,
+ * the glass stays. */
+.gui-motion-off .gui-suggest-chip--expand,
+.gui-motion-off .gui-suggest-chip--expand > .gui-suggest-chip-label {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-suggest-chip--expand,
+	.gui-suggest-chip--expand > .gui-suggest-chip-label {
+		animation: none;
 	}
 }
 
@@ -5836,18 +5881,13 @@ body.gui-resizing .gui-pane-right {
 	--glass-pane-tint: color-mix(in oklab, currentColor 24%, var(--glass-pane-tint-plain));
 }
 
-/* Collapse: extra chips fade/blur out before unmounting. */
-.gui-suggest-chip--leaving {
-	animation: gui-suggest-fade-out 150ms ease both;
-}
-
-@keyframes gui-suggest-fade-out {
-	to {
-		opacity: 0;
-		filter: blur(4px);
-		transform: translateY(-3px);
-	}
-}
+/* Collapse is ONE commit: the extras unmount and HeightMorph springs the row
+ * from the expanded height to the collapsed one, clipping as it goes (see
+ * HeroComposer). There is deliberately no exit animation on the chips: a
+ * fading copy holds the expanded row's space for 150ms after the click and
+ * paints blurred ghosts over the row while the box no longer moves, which is
+ * the "the fold covers the content" report — and a pane-level fade also kills
+ * the glass for its duration (see `.gui-suggest-chip--expand`). */
 
 /* Settings 快捷提示词: prompt rows with a drag handle (dnd-kit — the same
  * gesture as the right-panel tabs) and actions that appear on hover/focus so
