@@ -245,7 +245,7 @@ export function App(): ReactNode {
 	// desktop rules apply without a second breakpoint. The shell reports the
 	// capability; this page only records the label.
 	const desktopSurface = useDesktopSurface();
-	const tabSurfaceLabel = desktopSurface ? "desktop" : mobileSurface ? "mobile" : undefined;
+	const tabSurface = desktopSurface ? "desktop" : mobileSurface ? "mobile" : undefined;
 	const [mobileTab, setMobileTab] = useState<MobileTab>("connect");
 	const showTabBar = mobileSurface && !desktopSurface;
 
@@ -395,7 +395,7 @@ export function App(): ReactNode {
 		 * `.sh-app[data-surface="mobile"]` — the whole mobile surface ladder —
 		 * silently skipped the connect screen. Measured on a HarmonyOS device:
 		 * `.sh-app` count was 0 while the connect card was on screen. */
-		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurfaceLabel}>
+		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurface}>
 			{mobileTab === "settings" ? (
 				<div className="sh-tab-page">
 					{/* Saved computers work offline: `connect` is the same path the
@@ -1331,7 +1331,7 @@ function Session({
 			alive = false;
 		};
 	}, [client]);
-	const surfaceLabel = desktop ? "desktop" : mobile ? "mobile" : undefined;
+	const surface = desktop ? "desktop" : mobile ? "mobile" : undefined;
 	// Find-in-conversation. The sheet produces a message TIMESTAMP and the
 	// transcript addresses rows by entry id, so the translation has to happen
 	// where `entries` is in scope — that is TranscriptPane, not here. This level
@@ -1351,7 +1351,7 @@ function Session({
 				.filter(Boolean)
 				.join(" ")}
 			data-layout={layout}
-			data-surface={surfaceLabel}
+			data-surface={surface}
 		>
 			{isCompatShell() && <div className="compat-titlebar" aria-hidden="true" />}
 			<HeaderBar

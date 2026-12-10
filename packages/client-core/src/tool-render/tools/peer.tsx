@@ -14,14 +14,14 @@ import type { ToolRenderer, ToolRenderProps } from "../types";
 import { ircRenderer } from "./irc";
 
 /** Wire tool name → the `op` the legacy messaging card expects. */
-const PEER_OPS: Readonly<Record<string, string>> = {
-	send_message: "send",
-	list_agents: "list",
-	check_inbox: "inbox",
-};
+const PEER_OPS: ReadonlyMap<string, string> = new Map([
+	["send_message", "send"],
+	["list_agents", "list"],
+	["check_inbox", "inbox"],
+]);
 
 function withPeerOp(props: ToolRenderProps): ToolRenderProps {
-	const op = PEER_OPS[props.name];
+	const op = PEER_OPS.get(props.name);
 	return op === undefined ? props : { ...props, args: { ...props.args, op } };
 }
 
