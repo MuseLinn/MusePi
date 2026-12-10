@@ -12,8 +12,7 @@
 		"./src/*": "./*"
 	},
 	"dependencies": {
-		"@musepi/client-core": "workspace:*",
-		"@musepi/client-ui-slots": "workspace:*"
+		"@musepi/client-core": "workspace:*"
 	},
 	"musepi": {
 		"icon": "◍",

@@ -12,7 +12,8 @@
 	},
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
-		"@musepi/client-ui-primitives": "workspace:*"
+		"@musepi/client-ui-primitives": "workspace:*",
+		"lucide-react": "^1.24.0"
 	},
 	"musepi": {
 		"icon": "⌨",

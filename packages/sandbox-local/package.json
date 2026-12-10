@@ -17,6 +17,7 @@
     "@musepi/sandbox": "workspace:*",
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/node-addon-system": "^0.1.2",
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "tsx": "^4.20.0"
   }
 }

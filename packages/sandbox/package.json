@@ -11,5 +11,8 @@
 			"import": "./src/index.ts"
 		},
 		"./src/*": "./src/*"
+	},
+	"dependencies": {
+		"@deepseek-ai/cordis": "catalog:"
 	}
 }

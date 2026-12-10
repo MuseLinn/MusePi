@@ -15,6 +15,7 @@
 	},
 	"dependencies": {
 		"@musepi/sandbox": "workspace:*",
-		"@musepi/win32-process": "workspace:*"
+		"@musepi/win32-process": "workspace:*",
+		"koffi": "^3.3.1"
 	}
 }

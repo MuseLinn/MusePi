@@ -15,5 +15,8 @@
 		"lucide-react": "^1.24.0",
 		"@musepi/client-locale": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*"
+	},
+	"devDependencies": {
+		"@happy-dom/global-registrator": "^20.12.0"
 	}
 }

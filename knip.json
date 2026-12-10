@@ -8,11 +8,17 @@
   ],
   "project": ["scripts/**", "packages/**", "apps/**", "tools/**", "*.{ts,js,mjs,cjs}"],
   "workspaces": {
+    "packages/client/*": {
+      "entry": ["index.ts", "*.tsx", "**/*.tsx"],
+      "project": ["*.ts", "*.tsx", "**/*.ts", "**/*.tsx"]
+    },
     "apps/desktop": {
       "entry": [
         "src/main.tsx",
         "electron/main.cjs",
         "electron/**/*.{ts,cjs}",
+        "src/plugins/**/index.ts",
+        "src/plugins/**/*.tsx",
         "vite.config.ts",
         "test/**/*.{ts,tsx}",
         "src/**/*.{test,spec}.{ts,tsx}"
@@ -56,6 +62,17 @@
     "@bufbuild/protoc-gen-es",
     "react-refresh",
     "@types/react",
-    "@types/react-dom"
+    "@types/react-dom",
+    "@musepi/client-session-info",
+    "@musepi/client-ui-commands",
+    "@musepi/client-ui-seasonal-touches",
+    "@musepi/client-ui-settings-migration",
+    "@musepi/client-ui-settings-shortcuts",
+    "@deepseek-ai/node-addon-system",
+    "@deepseek-ai/schemastery",
+    "@musepi/sandbox-local",
+    "@musepi/sandbox-policy",
+    "@musepi/sandbox-windows-acl",
+    "@musepi/win32-process"
   ]
 }

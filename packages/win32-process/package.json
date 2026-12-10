@@ -13,6 +13,7 @@
     "./src/*": "./src/*"
   },
   "dependencies": {
-    "@musepi/sandbox": "workspace:*"
+    "@musepi/sandbox": "workspace:*",
+    "koffi": "^3.3.1"
   }
 }
