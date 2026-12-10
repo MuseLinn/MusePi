@@ -4364,6 +4364,36 @@ export const settings = {
 	medium: "中",
 	high: "高",
 	"Public Web": "公网网页",
+	"Fullscreen Session": "全屏会话",
+	"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.":
+		"在终端的备用屏幕上渲染会话并在应用内滚动（vim/less 的做法），不使用终端原生回滚。PgUp/PgDn 与鼠标滚轮浏览记录，输入框始终固定在底部。",
+	"Seasonal Themes": "节日主题",
+	"Swap in seasonal colors, spinner and startup banner while a holiday window is in season. The row only appears while one is.":
+		"节日时段内换上节日配色、加载动画与启动横幅。只有节日时段内才显示这一行。",
+	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel. Save that tunnel's token with `musepi cloudflared save <token>`.":
+		"指向命名 Cloudflare 隧道的主机名，例如 collab.example.com；留空则使用临时隧道。用 `musepi cloudflared save <token>` 保存该隧道的令牌。",
+	"Mask personal data in prompts": "在提示中遮蔽个人数据",
+	"Replace identity-card numbers, bank cards, phone numbers and email addresses in what you send with labelled placeholders before it reaches the model. Values are checked against their own rules (GB 11643 checksum, Luhn), so an ordinary order number is not touched, and code blocks are never scanned.":
+		"在内容送达模型前，把身份证号、银行卡号、电话号码和邮箱替换为带标签的占位符。数值会按各自规则校验（GB 11643 校验码、Luhn），普通订单号不会被误伤，代码块永不扫描。",
+	"Which personal data to mask": "要遮蔽哪些个人数据",
+	"Which kinds to detect. IP addresses are off by default because a version number looks exactly like an intranet address and version numbers are far more common.":
+		"选择检测哪些类型。IP 地址默认关闭，因为版本号看起来和内网地址一模一样，而版本号常见得多。",
+	"Let the agent save what it learns to memory, and nudge it to capture lessons after a turn. The bot lane turns this on already; a workbench session now starts with it too.":
+		"让 agent 把学到的东西写入记忆，并在每轮后提醒它记下经验。bot 通道已经默认开启；工作台会话现在也以开启状态启动。",
+	"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Review' lets the approval model decide exec calls it can grade, and asks you about the rest. 'Yolo' auto-approves all tiers; user policy may still prompt or block.":
+		"工具调用的默认审批行为。'始终询问'只自动批准只读工具。'写入'自动批准读取与工作区写入工具。'审查'让审批模型判断它能评估的执行调用，其余仍询问你。'Yolo'自动批准所有层级；用户策略仍可能提示或阻止。",
+	"Review for me": "替我审查",
+	"Auto-approve read and write tools. For exec tools, the approval model grades the action first: low and medium risk run without asking, and anything it cannot grade or that needs your authorization still opens the card.":
+		"自动批准读取与写入工具。对于执行工具，审批模型先评估动作：低、中风险的直接运行，无法评估或需要你授权的仍会弹出卡片。",
+	"Approval model": "审批模型",
+	"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.":
+		"在'替我审查'下审查执行调用的模型。可填模型或模型角色（'@smol'）；留空则用会话自己的模型审查，填 'none' 则始终询问。审查是一次只读调用：它评估风险与你的授权，最终由宿主决定。",
+	"Approval review timeout": "审批审查超时",
+	"Seconds an automatic review may take before the request goes to you instead. A review that runs out of time is not a verdict on the action.":
+		"自动审查最多可用的秒数；超时后请求转给你。审查超时不代表对动作的判定。",
+	"20 seconds": "20 秒",
+	"How long `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
+		"`job_output` 在返回当前状态前观察后台任务多久。固定值每次都等待该时长。`smart` 会自适应：从 5 秒开始，连续等待时逐步延长（最长 5 分钟），约一分钟不等待后重置为 5 秒。",
 } as const;
 
 /** Key union for the settings domain (mirrors the peer-client locale split). */

@@ -7828,4 +7828,34 @@ export const settings = {
 	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":
 		"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address",
 	ngrok: "ngrok",
+	"Fullscreen Session": "Fullscreen Session",
+	"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.":
+		"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.",
+	"Seasonal Themes": "Seasonal Themes",
+	"Swap in seasonal colors, spinner and startup banner while a holiday window is in season. The row only appears while one is.":
+		"Swap in seasonal colors, spinner and startup banner while a holiday window is in season. The row only appears while one is.",
+	"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel. Save that tunnel's token with `musepi cloudflared save <token>`.":
+		"Hostname routed to a named Cloudflare tunnel, e.g. collab.example.com; empty uses a quick tunnel. Save that tunnel's token with `musepi cloudflared save <token>`.",
+	"Mask personal data in prompts": "Mask personal data in prompts",
+	"Replace identity-card numbers, bank cards, phone numbers and email addresses in what you send with labelled placeholders before it reaches the model. Values are checked against their own rules (GB 11643 checksum, Luhn), so an ordinary order number is not touched, and code blocks are never scanned.":
+		"Replace identity-card numbers, bank cards, phone numbers and email addresses in what you send with labelled placeholders before it reaches the model. Values are checked against their own rules (GB 11643 checksum, Luhn), so an ordinary order number is not touched, and code blocks are never scanned.",
+	"Which personal data to mask": "Which personal data to mask",
+	"Which kinds to detect. IP addresses are off by default because a version number looks exactly like an intranet address and version numbers are far more common.":
+		"Which kinds to detect. IP addresses are off by default because a version number looks exactly like an intranet address and version numbers are far more common.",
+	"Let the agent save what it learns to memory, and nudge it to capture lessons after a turn. The bot lane turns this on already; a workbench session now starts with it too.":
+		"Let the agent save what it learns to memory, and nudge it to capture lessons after a turn. The bot lane turns this on already; a workbench session now starts with it too.",
+	"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Review' lets the approval model decide exec calls it can grade, and asks you about the rest. 'Yolo' auto-approves all tiers; user policy may still prompt or block.":
+		"Default approval behavior for tool calls. 'Always ask' auto-approves read-only tools only. 'Write' auto-approves read and workspace-write tools. 'Review' lets the approval model decide exec calls it can grade, and asks you about the rest. 'Yolo' auto-approves all tiers; user policy may still prompt or block.",
+	"Review for me": "Review for me",
+	"Auto-approve read and write tools. For exec tools, the approval model grades the action first: low and medium risk run without asking, and anything it cannot grade or that needs your authorization still opens the card.":
+		"Auto-approve read and write tools. For exec tools, the approval model grades the action first: low and medium risk run without asking, and anything it cannot grade or that needs your authorization still opens the card.",
+	"Approval model": "Approval model",
+	"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.":
+		"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.",
+	"Approval review timeout": "Approval review timeout",
+	"Seconds an automatic review may take before the request goes to you instead. A review that runs out of time is not a verdict on the action.":
+		"Seconds an automatic review may take before the request goes to you instead. A review that runs out of time is not a verdict on the action.",
+	"20 seconds": "20 seconds",
+	"How long `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.":
+		"How long `job_output` watches background jobs before returning the current state. A fixed value waits that exact duration every time. `smart` adapts: it starts at 5s and lengthens with each back-to-back wait (up to 5m), then resets to 5s after about a minute without waiting.",
 } as const satisfies Record<SettingsKey, string>;
