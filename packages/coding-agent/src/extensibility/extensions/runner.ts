@@ -1705,7 +1705,7 @@ export class ExtensionRunner {
 	 */
 	#hasListeners(name: string): boolean {
 		if ((this.runtime.eventHandlerCounts?.get(name) ?? 0) > 0) return true;
-		return hasCordisListeners(this.runtime.eventBus, name);
+		return hasCordisListeners(this.runtime.eventBus, name, this.runtime.scopeKey ?? this.runtime);
 	}
 
 	hasHandlers(eventType: string): boolean {
@@ -2316,9 +2316,13 @@ export class ExtensionRunner {
 			| undefined;
 		if (!bus?.events) return undefined;
 		const key = this.#sessionKey;
-		const dispatchArgs: unknown[] = key
-			? [sessionCarrier(key, this.#presetKey, this.runtime.scopeKey ?? this.runtime), name, ...args]
-			: [name, ...args];
+		// Always carry the filter: with one tree the event registry is shared, so a dispatch
+		// that named nothing would reach every runtime's listeners.
+		const dispatchArgs: unknown[] = [
+			sessionCarrier(key, this.#presetKey, this.runtime.scopeKey ?? this.runtime),
+			name,
+			...args,
+		];
 		// `dispatch` consumes the receiver and the name, leaving the payload arguments; the
 		// returned callbacks are already bound to the dispatch receiver.
 		const callbacks = bus.events.dispatch(mode, dispatchArgs);

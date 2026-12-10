@@ -64,7 +64,7 @@ export function runInSessionScope<T>(scope: ExtensionSessionScope | undefined, f
  * bus per runtime — keeps its current semantics; a dispatch that passes no key
  * accepts runtime-tagged listeners as it always has.
  */
-export function sessionCarrier(key: object, presetKey?: object, runtimeKey?: object): object {
+export function sessionCarrier(key: object | undefined, presetKey?: object, runtimeKey?: object): object {
 	return {
 		[Context.filter](listenerContext: unknown): boolean {
 			const tags = listenerContext as Record<symbol, unknown> | undefined;
@@ -72,6 +72,9 @@ export function sessionCarrier(key: object, presetKey?: object, runtimeKey?: obj
 			if (runtimeTag !== undefined && runtimeKey !== undefined && runtimeTag !== runtimeKey) return false;
 			const sessionTag = tags?.[SESSION_SCOPE_TAG];
 			const presetTag = tags?.[PRESET_SCOPE_TAG];
+			// No session on this dispatch: it addresses instance-level listeners, so a
+			// session-tagged one is another session's and stays out.
+			if (key === undefined) return sessionTag === undefined && (presetKey === undefined || presetTag === presetKey);
 			if (sessionTag === undefined && presetTag === undefined) return true;
 			return sessionTag === key || (presetKey !== undefined && presetTag === presetKey);
 		},

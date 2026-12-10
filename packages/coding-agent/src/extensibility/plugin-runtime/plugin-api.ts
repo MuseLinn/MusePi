@@ -1,4 +1,4 @@
-import { Context } from "@deepseek-ai/cordis";
+import type { Context } from "@deepseek-ai/cordis";
 import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
 import type { ThinkingLevel } from "@musepi/pi-agent-core";
@@ -71,6 +71,7 @@ import * as TypeBox from "../legacy-typebox";
 import type { PluginAPI } from "../plugins/api";
 import type { HmrService } from "../plugins/hmr/service";
 import type { ServiceRegistry } from "../plugins/runtime/cordis-entry";
+import { hostRoot, hostScope } from "../plugins/runtime/host-root";
 import { getHostService } from "../plugins/runtime/host-services";
 import { AgentService } from "../plugins/services/agent-service";
 import { PluginCommandsService } from "../plugins/services/commands-service";
@@ -139,7 +140,7 @@ export class PluginRuntime implements IExtensionRuntime {
 	flagValues = new Map<string, boolean | string>();
 	/** Cordis event context for lifecycle events already migrated off the
 	 *  hand-written loops (`session_start`, `session_shutdown`). */
-	readonly eventBus: IExtensionRuntime["eventBus"] = new Context() as unknown as IExtensionRuntime["eventBus"];
+	readonly eventBus: IExtensionRuntime["eventBus"] = hostScope() as unknown as IExtensionRuntime["eventBus"];
 	/** The host EventBus this runtime's session plugins were created with. */
 	sessionEventBus?: EventBus;
 	readonly eventHandlerCounts = new Map<string, number>();
@@ -350,15 +351,19 @@ const PLUGIN_SERVICES = [
 	AgentService,
 ] as const;
 
-function ensurePluginServices(bus: Context): Promise<void> {
-	const marked = bus as Context & { [SERVICES_INSTALLED]?: Promise<void> };
+function ensurePluginServices(): Promise<void> {
+	// One instance per process, on the root: a service attributes a registration to the
+	// calling plugin from the fiber (`pluginOf`), and session-varying reads go through the
+	// active scope, so no per-bus state is needed. Installing them per bus is what made a
+	// second bus impossible to place under one root.
+	const marked = hostRoot() as Context & { [SERVICES_INSTALLED]?: Promise<void> };
 	// Await the service fibers, not only their creation. Cordis starts a fiber pending and
 	// activates it a microtask later; a plugin fiber created in the same tick finds no
 	// implementation to commit, stays PENDING, and `fiber.await()` still resolves — so the
 	// factory silently never ran and the mount looked successful. Awaiting the services is what
 	// makes every injected name resolvable before the first plugin fiber is created.
 	marked[SERVICES_INSTALLED] ??= (async () => {
-		const fibers = PLUGIN_SERVICES.map(service => bus.plugin(service as never, undefined as never));
+		const fibers = PLUGIN_SERVICES.map(service => marked.plugin(service as never, undefined as never));
 		await Promise.all(fibers);
 	})();
 	return marked[SERVICES_INSTALLED];
@@ -367,7 +372,7 @@ function ensurePluginServices(bus: Context): Promise<void> {
 function ensurePluginEventBus(runtime: IExtensionRuntime): NonNullable<IExtensionRuntime["eventBus"]> {
 	let bus = runtime.eventBus;
 	if (!bus) {
-		bus = new Context() as unknown as NonNullable<IExtensionRuntime["eventBus"]>;
+		bus = hostScope() as unknown as NonNullable<IExtensionRuntime["eventBus"]>;
 		runtime.eventBus = bus;
 	}
 	return bus;
@@ -1241,7 +1246,7 @@ export async function runPluginInFiber(
 	// plugin's `inject: ["tools"]` is satisfied by the SAME instance every other plugin sees.
 	// Awaiting the installation matters: a fiber created before its services activate commits
 	// nothing, and Cordis settles `await fiber` anyway, so the entry would never run.
-	await ensurePluginServices(bus);
+	await ensurePluginServices();
 	extension.config = config;
 	let published: unknown;
 	let ran = false;
