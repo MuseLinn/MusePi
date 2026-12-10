@@ -54,6 +54,7 @@ import { type PluginCompatibility, type PluginComponentDecl, parsePluginComponen
 import { getExtensionNameFromPath } from "../discovery/helpers";
 import { hasCordisListeners } from "../extensibility/extensions/bus-listeners";
 import { DynamicExtensionLoadError } from "../extensibility/extensions/dynamic-extension-error";
+import { recordHostExtensionModes } from "../extensibility/extensions/host-modes";
 import type {
 	Extension,
 	ExtensionAPI,
@@ -77,7 +78,9 @@ import {
 import {
 	type CordisPluginEntry,
 	HOST_SCOPE_SERVICES,
+	isConstructorPlugin,
 	providedServices,
+	resolvePluginEntry,
 	type ServiceRegistry,
 } from "../extensibility/plugins/runtime/cordis-entry";
 import { FIBER_STATE_FAILED, fiberStateName } from "../extensibility/plugins/runtime/fiber-state";
@@ -923,8 +926,42 @@ export class CordisDynamicPluginRuntime {
 		const fiber = group.ctx.plugin({
 			name: `dynamic-extension:${record.key}`,
 			apply: async ctx => {
-				const { mountPlugin } = await import("../extensibility/plugins/runtime/mount");
+				const { importPluginEntry, mountPlugin } = await import("../extensibility/plugins/runtime/mount");
 				const { readDeclaredPluginConfig } = await import("../extensibility/plugins/runtime/declared-config");
+				// Import once so the entry's shape decides which track binds it:
+				// a native triple/class goes through Track A's mount, a foreign
+				// `export default function (pi)` through Track B's adapter. Both
+				// receive the same module object, so `fresh` evaluates it once.
+				const module = modules ? modules.entry : await importPluginEntry(target.entry, fresh);
+				const entry = resolvePluginEntry(module as never);
+				if (typeof entry === "function" && !isConstructorPlugin(entry)) {
+					// Track B owns the pi facade. Binding inside this fiber makes the
+					// adapter's listeners effects of the plugin instance, so unload
+					// disposes them with the same fiber Track A uses.
+					const { bindExtensionEntry } = await import("../extensibility/extensions/loader");
+					const bound = await bindExtensionEntry(
+						target.entry,
+						module,
+						record.cwd,
+						this.#eventBus,
+						await this.#sharedRuntime(),
+						{
+							wrapApi: (api, extension) => this.#ledgerApi(record.key, api, extension, ctx),
+						},
+					);
+					if (!bound.extension) {
+						throw new DynamicExtensionLoadError(
+							bound.code ?? "factory-threw",
+							bound.error ?? `extension failed to bind: ${target.entry}`,
+						);
+					}
+					record.extension = bound.extension;
+					record.module = module;
+					record.ctx = ctx;
+					record.declaredConfig = {};
+					recordHostExtensionModes([bound.extension]);
+					return;
+				}
 				// Track A owns its own import + bind, so the entry's declared shape
 				// (`inject` / `Config`) is honoured here instead of in the legacy
 				// loader that Track B keeps byte-identical to upstream.
@@ -934,7 +971,7 @@ export class CordisDynamicPluginRuntime {
 					eventBus: this.#eventBus,
 					runtime: await this.#sharedRuntime(),
 					fresh,
-					...(modules ? { module: modules.entry } : {}),
+					module,
 					serviceRegistry: this.#serviceRegistry(),
 					additionalInject: target.additionalInject,
 					wrapApi: (api, extension) => this.#ledgerApi(record.key, api, extension, ctx),

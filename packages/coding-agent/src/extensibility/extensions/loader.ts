@@ -4,6 +4,7 @@
 import type * as fs1 from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import type { Context } from "@deepseek-ai/cordis";
 import { hasFsCode, isEacces, isEnoent, logger } from "@musepi/pi-utils";
 import { type ExtensionModule, extensionModuleCapability } from "../../capability/extension-module";
 import { type Hook, hookCapability } from "../../capability/hook";
@@ -159,6 +160,9 @@ async function bindExtension(
 	/** 收编第二刀：cordis 宿主级动态装载给 API 套效果账本壳的挂点——
 	 *  默认恒等，会话装载路径不传，语义不变。 */
 	wrapApi: (api: ExtensionAPI, extension: Extension) => ExtensionAPI = (api): ExtensionAPI => api,
+	/** 宿主级动态装载传入每插件 fiber 的 Context；省略时会话装载在 runtime
+	 *  根 scope 下自建 fiber，语义不变。 */
+	mountContext?: Context,
 ): Promise<{ extension: Extension | null; error: string | null; code?: DynamicExtensionLoadErrorCode }> {
 	const factory = imported.factory;
 	if (imported.error !== null || factory === null) {
@@ -172,8 +176,18 @@ async function bindExtension(
 		// for a plugin that decides its name while loading.
 		extension.label = await readExtensionPluginLabel(imported.resolvedPath);
 		await withHostGuard(() =>
-			runPluginInFiber(extension, runtime, cwd, eventBus, factory, ownContext =>
-				wrapApi(createPluginAPI(extension, runtime, cwd, eventBus, ownContext), extension),
+			runPluginInFiber(
+				extension,
+				runtime,
+				cwd,
+				eventBus,
+				factory,
+				ownContext => wrapApi(createPluginAPI(extension, runtime, cwd, eventBus, ownContext), extension),
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				mountContext,
 			),
 		);
 
@@ -204,6 +218,30 @@ export async function importAndBindExtension(
 ): Promise<{ extension: Extension | null; error: string | null; code?: DynamicExtensionLoadErrorCode }> {
 	const imported = await importExtensionModule(extensionPath, cwd, options);
 	return bindExtension(extensionPath, imported, cwd, eventBus, runtime, wrapApi);
+}
+
+/**
+ * Bind a module the caller already imported, inside the caller's Cordis scope.
+ *
+ * The host-level fiber runtime imports an entry once to read its shape; a
+ * foreign `export default function (pi)` entry is then bound here instead of
+ * being imported a second time. `mountContext` is the per-plugin fiber, so the
+ * adapter's listeners are effects of that fiber and unload disposes them with
+ * it — the same lifecycle Track A's `mountPlugin` gives native entries.
+ */
+export async function bindExtensionEntry(
+	extensionPath: string,
+	module: unknown,
+	cwd: string,
+	eventBus: EventBus,
+	runtime: IExtensionRuntime,
+	options: {
+		wrapApi?: (api: ExtensionAPI, extension: Extension) => ExtensionAPI;
+		mountContext?: Context;
+	} = {},
+): Promise<{ extension: Extension | null; error: string | null; code?: DynamicExtensionLoadErrorCode }> {
+	const imported = preloadedExtensionModule(extensionPath, module, cwd);
+	return bindExtension(extensionPath, imported, cwd, eventBus, runtime, options.wrapApi, options.mountContext);
 }
 
 /**

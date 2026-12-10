@@ -38,6 +38,7 @@ import { DynamicExtensionLoadError } from "../../extensions/dynamic-extension-er
 import { recordHostExtensionModes } from "../../extensions/host-modes";
 import type { Extension, ExtensionAPI, ExtensionFactory } from "../../extensions/types";
 import { runPluginInFiber } from "../../plugin-runtime/plugin-api";
+import { withHostGuard } from "../../utils";
 // STATIC, not `await import()`: this module holds process-wide state (the source
 // graph snapshot the loader records, and the module cache it keys imports on). A
 // dynamic import resolved to a second instance in practice — the loader wrote
@@ -222,10 +223,15 @@ export async function importPluginEntry(entryPath: string, fresh: boolean): Prom
 	// source. An entry compiled as part of the host already resolves those,
 	// and snapshotting it reads the host's whole graph (~55s measured for the
 	// bundled keyword package), so it is skipped when it cannot help.
-	return loadLegacyPiModule(entryPath, {
-		fresh,
-		snapshot: await entryNeedsGraphSnapshot(entryPath),
-	});
+	// The host guard fences process.exit/stdin hijacks during evaluation: the
+	// same import serves a foreign extension when the host-level fiber runtime
+	// reads the entry shape before choosing a track.
+	return withHostGuard(async () =>
+		loadLegacyPiModule(entryPath, {
+			fresh,
+			snapshot: await entryNeedsGraphSnapshot(entryPath),
+		}),
+	);
 }
 
 export function pluginEntryAcceptsConfig(entry: unknown): boolean {
