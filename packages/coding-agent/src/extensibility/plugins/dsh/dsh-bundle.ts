@@ -1,5 +1,10 @@
 /**
- * What a package declares when it ships a bundle, read without applying it.
+ * dsh 兼容检测：一个包声明了什么 bundle，只读不施加。
+ *
+ * **这不是 MusePi 的插件检测。** MusePi 的插件是 Cordis 插件，由插件管道从包里读入口、
+ * 在 fiber 里装配；本文件属于 Track B 里特殊的一类——dsh 的插件形态与 MusePi 不同，
+ * 所以这里只回答「一个 dsh 包声明了什么、其中哪些本机跑不了」，供安装报告先说清楚。
+ * 验证不通过不代表要自动转换：怎么写，是用户侧与模型交互做的移植适配。
  *
  * A bundle package is one npm package that contributes rows to a Loader tree: its
  * `package.json` points at a `cordis.patch.yml` (or an ordered list of them) and
@@ -19,11 +24,11 @@
  * before that verdict is known.
  *
  * 能力缝声明（M2.4）：
- * - 名称+ns：`dsh-bundle`（插件安装面，被 `capability-report` 读路径调用，
+ * - 名称+ns：`dsh-bundle`（Track B 兼容检测，被 `capability-report` 读路径调用，
  *   无独立 RPC ns）。
  * - 输入：`describeDshBundle(pluginDir)` — 一个已安装包的目录；读该目录的
- *   `package.json` 与其 `dsh.bundle.patch` 指向的 patch 文件，逐个交给
- *   `parseDshPatch`。
+ *   `package.json` 与其 `dsh.bundle.patch`（或 MusePi 组合包自用的
+ *   `musepi.bundle.patch`）指向的 patch 文件，逐个交给 `parseDshPatch`。
  * - 输出：`DshBundleInventory` — 声明的行数、逐行 plugin 名与其在本机的
  *   解析状态（resolved / not-installed / disabled）、未能读取的 patch 文件与
  *   被丢弃的 `!!js` 表达式计数。**不施加、不挂载、不执行**。
@@ -320,10 +325,13 @@ function isJsExpr(value: unknown): boolean {
  * empty list", which would be a package that contributes nothing.
  *
  * Two spellings are accepted, and `musepi` wins when a manifest carries both:
- * `musepi.bundle.patch` is how a MusePi package names its own composition, and
- * `dsh.bundle.patch` is the same field a package built for the DSH ecosystem
- * carries. Accepting both is what lets one package be installed either way
- * without a second reader.
+ * `musepi.bundle.patch` is how a MusePi combination package declares the patch
+ * layers its profile composes, and `dsh.bundle.patch` is the same field on a
+ * package built for the DSH ecosystem. Both name the same thing — a patch file
+ * this host reads statically — so one reader serves them and the report does not
+ * depend on which ecosystem the package was published for. This is still
+ * compatibility detection: a `musepi.bundle` here describes a composition, not
+ * a MusePi plugin, whose form is a Cordis plugin entry.
  */
 async function readDeclaredPatchFiles(pluginDir: string): Promise<string[] | null> {
 	let manifest: {

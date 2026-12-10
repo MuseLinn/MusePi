@@ -47,7 +47,7 @@ describe("describePluginCapability", () => {
 				name: "acme-bundle",
 				version: "1.0.0",
 				musepi: { extensions: ["index.ts"] },
-				dsh: { bundle: { patch: "../rows.yml" } },
+				dsh: { bundle: { patch: "./rows.yml" } },
 			}),
 			"index.ts": "export default () => {}",
 			"rows.yml":
@@ -89,7 +89,7 @@ describe("describePluginCapability", () => {
 				name: "acme-bundle",
 				version: "1.0.0",
 				musepi: { extensions: ["index.ts"] },
-				dsh: { bundle: { patch: "../absent.yml" } },
+				dsh: { bundle: { patch: "./absent.yml" } },
 			}),
 			"index.ts": "export default () => {}",
 		});
