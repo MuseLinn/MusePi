@@ -2,7 +2,7 @@ import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DeviceCode } from "../../components/DeviceCode";
-import { DialogFrame } from "../../components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { openExternalUrl } from "../../lib/electron";
 import { tapFeedback } from "../../lib/haptic";
 import type { RpcClient } from "@musepi/client-core";

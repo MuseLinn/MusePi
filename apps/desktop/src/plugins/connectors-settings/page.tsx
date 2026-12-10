@@ -15,7 +15,7 @@ import { Copy, CornerDownLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceCode } from "../../components/DeviceCode";
-import { DialogFrame } from "../../components/DialogFrame";
+import { DialogFrame } from "@musepi/client-ui-primitives";
 import { McpServersSection } from "../../components/settings-rows/mcp-servers";
 import { useMcpOAuth } from "../../components/settings-sections/use-mcp-oauth";
 import { copyToClipboard, openExternalUrl } from "../../lib/electron";
