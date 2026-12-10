@@ -39,6 +39,9 @@ export interface CompatFormatSummary {
 	readonly declared: readonly string[];
 	/**
 	 * Why the declaration cannot be used as written (fatal for this format).
+	 * Non-fatal spec warnings are not reported here: they belong to the
+	 * discovery surface that loads the components, and showing them as "the
+	 * declaration has a problem" would make a working package look broken.
 	 * Presence does not change the install verdict by itself: the package may
 	 * still load through another route, and the report says both facts.
 	 */
@@ -105,14 +108,12 @@ export const agentPluginsFormatProvider: CompatProvider<CompatFormatSummary | un
 		const declared: string[] = [];
 		if (await hasDirectory(status.realRoot, "skills")) declared.push("skills");
 		if (await hasFile(status.realRoot, "mcp.json")) declared.push("mcp");
-		const problem = status.warnings.length > 0 ? status.warnings.join("; ") : undefined;
 		return {
 			format: "agent-plugins",
 			name: status.manifest.name,
 			...(status.manifest.version === undefined ? {} : { version: status.manifest.version }),
 			...(status.manifest.description === undefined ? {} : { description: status.manifest.description }),
 			declared,
-			...(problem === undefined ? {} : { problem }),
 		};
 	},
 };

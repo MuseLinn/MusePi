@@ -60,6 +60,24 @@ describe("agent-plugins format provider", () => {
 		expect(summary?.problem).toBeString();
 	});
 
+	it("keeps a non-fatal spec warning out of the problem field", async () => {
+		// An unknown top-level field is a warning the spec asks the loader to
+		// report, not a reason the package cannot be used. The install sentence
+		// says "declaration has a problem" only for the fatal case, or a working
+		// package would read as broken.
+		const dir = await fixture({
+			"plugin.json": JSON.stringify({
+				$schema: AGENT_PLUGIN_MANIFEST_SCHEMA,
+				name: "acme-agent",
+				unexpected: "ignored",
+			}),
+		});
+
+		const summary = await agentPluginsFormatProvider.describe(dir);
+		expect(summary?.format).toBe("agent-plugins");
+		expect(summary?.problem).toBeUndefined();
+	});
+
 	it("leaves a directory that does not target the standard to legacy conventions", async () => {
 		const dir = await fixture({ "package.json": JSON.stringify({ name: "legacy" }) });
 		expect(await agentPluginsFormatProvider.describe(dir)).toBeUndefined();
