@@ -88,7 +88,7 @@ describe("legacy path-borne secrets", () => {
 		const legacy = formatCollabLink("wss://relay.example.com", ROOM, KEY, TOKEN, { keyInPath: true });
 		expect(legacy).toBe(`relay.example.com/r/${ROOM}.${SECRET_TEXT}`);
 		// The secret carries both halves now; a bare key is not a link this code mints.
-		const secret = decodeBase64Url(legacy.slice(legacy.lastIndexOf(".") + 1));
+		const secret = decodeBase64Url(legacy.slice(legacy.lastIndexOf(".") + 1))!;
 		expect(secret.subarray(0, 32)).toEqual(KEY);
 		expect(secret.subarray(32)).toEqual(TOKEN);
 	});
