@@ -2980,6 +2980,16 @@ export interface ExtensionRuntime
 	 *  A session copies it onto its ToolSession so scoped tool providers shadow
 	 *  the process-global default. */
 	pluginScope?: string;
+	/**
+	 * Identity of the runtime that registered a fiber's listeners.
+	 *
+	 * Used to filter a shared event registry: once two runtimes hang under one
+	 * root, Cordis delivers one runtime's dispatch to the other's listeners unless
+	 * the carrier can tell them apart. Optional so a host-supplied runtime (a test
+	 * stub, an embedded caller) need not know about it; the runtime object itself
+	 * is the fallback identity.
+	 */
+	readonly scopeKey?: object;
 	/** Service names this session's plugins publish to each other. First load
 	 *  and hot reload both mount through it, so a dependency that resolved at
 	 *  load time still resolves after a reload. */

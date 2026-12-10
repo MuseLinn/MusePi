@@ -28,7 +28,7 @@ import type { FileDeleteFallbackHandler, FileWriteFallbackHandler } from "../../
 import type { EventBus } from "../../utils/event-bus";
 import type { SearchProviderDescriptor } from "../../web/search/registry";
 import { handlerTimeoutForEvent } from "../extensions/handler-timeout";
-import { currentSessionScope, PRESET_SCOPE_TAG } from "../extensions/session-dispatch";
+import { currentSessionScope, PRESET_SCOPE_TAG, tagRuntimeScope } from "../extensions/session-dispatch";
 import { sessionStopContinues } from "../extensions/session-stop-result";
 import { applyToolResultPatch } from "../extensions/tool-result-patch";
 import type {
@@ -125,6 +125,13 @@ export class PluginRuntimeNotInitializedError extends Error {
  * These are replaced with real implementations during initialization.
  */
 export class PluginRuntime implements IExtensionRuntime {
+	/** Identity of this runtime, for filtering a shared event registry.
+	 *
+	 * While a runtime owns its bus this is dormant; it becomes load-bearing the
+	 * moment two runtimes hang under one root, where a dispatch from one would
+	 * otherwise reach the other's listeners (Cordis keeps one event registry per
+	 * root, not per child). */
+	readonly scopeKey = {};
 	/** The generation this runtime's tool-provider registrations belong to. */
 	pluginScope?: string;
 	/** Service names this session's plugins publish to each other. */
@@ -1251,7 +1258,7 @@ export async function runPluginInFiber(
 		//
 		// `setLabel` rides here for the same reason: it names ONE plugin instance, so it is
 		// per-fiber metadata like the record itself, not a capability a service provides.
-		const tagged = (scope as Context).extend({
+		const tagged = tagRuntimeScope(scope as Context, runtime.scopeKey ?? runtime).extend({
 			[PLUGIN_KEY]: extension,
 			[PLUGIN_RUNTIME_KEY]: runtime,
 			setLabel: (label: string) => {

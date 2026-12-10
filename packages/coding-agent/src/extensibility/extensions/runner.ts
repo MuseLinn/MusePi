@@ -2316,7 +2316,9 @@ export class ExtensionRunner {
 			| undefined;
 		if (!bus?.events) return undefined;
 		const key = this.#sessionKey;
-		const dispatchArgs: unknown[] = key ? [sessionCarrier(key, this.#presetKey), name, ...args] : [name, ...args];
+		const dispatchArgs: unknown[] = key
+			? [sessionCarrier(key, this.#presetKey, this.runtime.scopeKey ?? this.runtime), name, ...args]
+			: [name, ...args];
 		// `dispatch` consumes the receiver and the name, leaving the payload arguments; the
 		// returned callbacks are already bound to the dispatch receiver.
 		const callbacks = bus.events.dispatch(mode, dispatchArgs);
@@ -2406,7 +2408,9 @@ export class ExtensionRunner {
 			| undefined;
 		// A `ctx.on` listener returns its patch; the facade's wrapper applied it to `state`. Both
 		// paths must produce the same rewritten result.
-		if (!state.modified && patch) applyToolResultPatch(state.event, patch) && (state.modified = true);
+		if (!state.modified && patch) {
+			if (applyToolResultPatch(state.event, patch)) state.modified = true;
+		}
 		if (!state.modified) return undefined;
 		return { content: state.event.content, details: state.event.details, isError: state.event.isError };
 	}

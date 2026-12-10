@@ -23,6 +23,23 @@ export const SESSION_SCOPE_TAG: unique symbol = Symbol("musepi.sessionScope");
 /** Tag that marks a listener context as owned by one preset generation. */
 export const PRESET_SCOPE_TAG: unique symbol = Symbol("musepi.presetScope");
 
+/**
+ * Tag that marks a listener context as owned by one plugin runtime.
+ *
+ * A session tag answers "which session is this listener for". This one answers
+ * the coarser question a shared bus needs: "which runtime registered it". While
+ * every runtime owns its own bus the two are the same tree and the tag is
+ * dormant; as soon as two runtimes hang under one root, Cordis's event registry
+ * is shared, so a dispatch from one runtime reaches the other's listeners unless
+ * the carrier can tell them apart.
+ */
+export const RUNTIME_SCOPE_TAG: unique symbol = Symbol("musepi.runtimeScope");
+
+/** Tag `context` as belonging to `key`'s runtime. */
+export function tagRuntimeScope(context: Context, key: object): Context {
+	return context.extend({ [RUNTIME_SCOPE_TAG]: key }) as Context;
+}
+
 const activeScope = new AsyncLocalStorage<ExtensionSessionScope>();
 
 /** The session scope of the dispatch currently running, if any. */
@@ -41,11 +58,18 @@ export function runInSessionScope<T>(scope: ExtensionSessionScope | undefined, f
  * Cordis reads `thisArg?.[Context.filter]` on every dispatch and drops listeners
  * whose context was tagged with a different session. Untagged listeners stay
  * global, which is what instance- and host-scope plugins rely on.
+ *
+ * `runtimeKey` is the coarser filter: a listener tagged with a runtime receives
+ * only that runtime's dispatches. It is optional so every existing dispatch — one
+ * bus per runtime — keeps its current semantics; a dispatch that passes no key
+ * accepts runtime-tagged listeners as it always has.
  */
-export function sessionCarrier(key: object, presetKey?: object): object {
+export function sessionCarrier(key: object, presetKey?: object, runtimeKey?: object): object {
 	return {
 		[Context.filter](listenerContext: unknown): boolean {
 			const tags = listenerContext as Record<symbol, unknown> | undefined;
+			const runtimeTag = tags?.[RUNTIME_SCOPE_TAG];
+			if (runtimeTag !== undefined && runtimeKey !== undefined && runtimeTag !== runtimeKey) return false;
 			const sessionTag = tags?.[SESSION_SCOPE_TAG];
 			const presetTag = tags?.[PRESET_SCOPE_TAG];
 			if (sessionTag === undefined && presetTag === undefined) return true;
