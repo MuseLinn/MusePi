@@ -15,17 +15,14 @@ import { getCapability, invalidateCapabilityCache, listCapabilities } from "../s
 import { discoverExtensionPaths } from "../src/extensibility/extensions/loader";
 import { loadAllExtensions } from "../src/extensibility/extensions-center/state-manager";
 import { createHmrService } from "../src/extensibility/plugins/hmr/service";
+import { resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
 import {
 	ensureHostPlugins,
 	inspectHostPlugins,
 	reloadHostPlugins,
 	resetHostPlugins,
 } from "../src/extensibility/plugins/runtime/host-runtime";
-import {
-	clearHostServices,
-	getHostService,
-	provideHostService,
-} from "../src/extensibility/plugins/runtime/host-services";
+import { getHostService, provideHostService } from "../src/extensibility/plugins/runtime/host-services";
 import { findMemoryBackendProvider } from "../src/memory-backend/providers";
 
 const APPLY_COUNT = "__musepiHostPluginApplyCount";
@@ -101,7 +98,7 @@ describe("host plugin mount contract", () => {
 
 	afterEach(async () => {
 		await resetHostPlugins();
-		clearHostServices();
+		resetHostRoot();
 		if (previousRoots === undefined) delete process.env.MUSEPI_BUNDLED_PLUGIN_ROOTS;
 		else process.env.MUSEPI_BUNDLED_PLUGIN_ROOTS = previousRoots;
 		delete (globalThis as Record<string, unknown>)[APPLY_COUNT];

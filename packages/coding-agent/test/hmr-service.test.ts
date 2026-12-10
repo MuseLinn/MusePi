@@ -4,14 +4,11 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import { createHmrService, type HmrRestartRequirement } from "../src/extensibility/plugins/hmr/service";
-import {
-	clearHostServices,
-	getHostService,
-	provideHostService,
-} from "../src/extensibility/plugins/runtime/host-services";
+import { resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
+import { getHostService, hasHostService, provideHostService } from "../src/extensibility/plugins/runtime/host-services";
 
 afterEach(() => {
-	clearHostServices();
+	resetHostRoot();
 });
 
 describe("hmr service", () => {
@@ -212,23 +209,12 @@ describe("ctx.hmr", () => {
 		await service.dispose();
 	});
 
-	it("hands back a no-op surface when no host provided the service", async () => {
-		const { ExtensionRuntime, loadExtensionFromFactory } = await import("../src/extensibility/extensions/loader");
-		const { EventBus } = await import("../src/utils/event-bus");
-		let enabled: boolean | undefined;
-		let off: (() => void) | undefined;
-		await loadExtensionFromFactory(
-			ctx => {
-				enabled = ctx.hmr.enabled;
-				off = ctx.hmr.onChange(() => {});
-			},
-			process.cwd(),
-			new EventBus(),
-			new ExtensionRuntime(),
-			"<hmr-test>",
-		);
-		expect(enabled).toBe(false);
-		expect(typeof off).toBe("function");
+	it("is absent until a host plugin provides it", async () => {
+		// `hmr` is a row, not a built-in: the host plugin that owns the watcher
+		// provides it, so without that plugin the name does not exist. A plugin that
+		// needs it declares `inject: ["hmr"]` and is refused with a reason — rather
+		// than being handed a no-op surface that silently does nothing.
+		expect(hasHostService("hmr")).toBe(false);
 	});
 });
 

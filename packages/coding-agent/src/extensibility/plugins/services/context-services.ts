@@ -13,33 +13,33 @@
 // Side-effect import: declares MusePi's domain events on the Cordis `Events` interface, so a
 // plugin holding the real `Context` can subscribe with `ctx.on('session_start', …)`.
 import "../domain-events";
+import type { HmrService } from "../hmr/service";
+import type { AgentService } from "./agent-service";
 import type { PluginCommandsService } from "./commands-service";
 import type { CompactionService } from "./compaction-service";
-import type { DestinationsService } from "./destinations-service";
-import type { FlagsService } from "./flags-service";
-import type { PluginHmrService } from "./hmr-service";
-import type { AgentService } from "./agent-service";
 import type { DesignSystemsService } from "./design-systems-service";
+import type { DestinationsService } from "./destinations-service";
 import type { FilesService } from "./files-service";
+import type { FlagsService } from "./flags-service";
 import type { MagicKeywordsService } from "./magic-keywords-service";
-import type { MemoryService } from "./memory-service";
 import type { MediaProvidersService } from "./media-providers-service";
+import type { MemoryService } from "./memory-service";
 import type { ModesService } from "./modes-service";
 import type { ProvidersService } from "./providers-service";
 import type { RpcService } from "./rpc-service";
 import type { SearchService } from "./search-service";
+import type { ServicesService } from "./services-service";
 import type { SessionActionsService } from "./session-actions-service";
 import type { SessionService } from "./session-service";
 import type { SettingsService } from "./settings-service";
 import type { SkillsService } from "./skills-service";
-import type { ServicesService } from "./services-service";
 import type { SkinsService } from "./skins-service";
 import type { SlotsService } from "./slots-service";
 import type { SubagentsService } from "./subagents-service";
 import type { SystemPromptService } from "./system-prompt-service";
-import type { UiService } from "./ui-service";
 import type { ToolManagementService } from "./tool-management-service";
 import type { PluginToolsService } from "./tools-service";
+import type { UiService } from "./ui-service";
 import type { WorkingDirectoryService } from "./working-directory-service";
 
 declare module "@deepseek-ai/cordis" {
@@ -66,7 +66,7 @@ declare module "@deepseek-ai/cordis" {
 		readonly flags: FlagsService;
 		readonly search: SearchService;
 		readonly session: SessionService;
-		readonly hmr: PluginHmrService;
+		readonly hmr: HmrService;
 		readonly ui: UiService;
 		readonly files: FilesService;
 		readonly services: ServicesService;

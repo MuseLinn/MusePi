@@ -81,7 +81,6 @@ import { DesignSystemsService } from "../plugins/services/design-systems-service
 import { DestinationsService } from "../plugins/services/destinations-service";
 import { FilesService } from "../plugins/services/files-service";
 import { FlagsService } from "../plugins/services/flags-service";
-import { PluginHmrService } from "../plugins/services/hmr-service";
 import { MagicKeywordsService } from "../plugins/services/magic-keywords-service";
 import { MediaProvidersService } from "../plugins/services/media-providers-service";
 import { MemoryService } from "../plugins/services/memory-service";
@@ -347,9 +346,22 @@ const PLUGIN_SERVICES = [
 	ModesService,
 	DesignSystemsService,
 	MediaProvidersService,
-	PluginHmrService,
 	AgentService,
 ] as const;
+
+/**
+ * The names a fiber can inject right now.
+ *
+ * A service is a row: `hmr` exists only while the host plugin that owns the
+ * watcher is mounted, so injecting it unconditionally would leave the fiber
+ * waiting forever (Cordis settles `await fiber`, and the factory silently never
+ * runs). Filtering by what resolves makes "not mounted" mean "absent", and a
+ * plugin that declares the name in `inject` is then refused by the mount gate
+ * with a reason instead of hanging.
+ */
+function injectableServices(scope: Context): readonly string[] {
+	return PLUGIN_SERVICE_NAMES.filter(name => scope.get(name, false) !== undefined);
+}
 
 function ensurePluginServices(): Promise<void> {
 	// One instance per process, on the root: a service attributes a registration to the
@@ -1254,58 +1266,61 @@ export async function runPluginInFiber(
 	// service a context has not declared, and the façade reads them on the plugin's behalf, so
 	// declaring them here is what keeps "a plugin may just use ctx.tools" true while still going
 	// through the framework's own dependency check.
-	const fiber = (mountContext ?? bus).inject(PLUGIN_SERVICE_NAMES as unknown as string[], async scope => {
-		// The plugin record rides on the fiber's own context, which is how a shared service
-		// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING
-		// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its
-		// own record from it. One service instance then serves every plugin without a wrapper
-		// object per plugin — which is what the facade's `bind(this)` was imitating.
-		//
-		// `setLabel` rides here for the same reason: it names ONE plugin instance, so it is
-		// per-fiber metadata like the record itself, not a capability a service provides.
-		const tagged = tagRuntimeScope(scope as Context, runtime.scopeKey ?? runtime).extend({
-			[PLUGIN_KEY]: extension,
-			[PLUGIN_RUNTIME_KEY]: runtime,
-			setLabel: (label: string) => {
-				extension.label = label;
-			},
-		});
-		// Ownership follows the call site, which is the rule the facade implemented for
-		// `pi.effect`: an effect registered in `apply` belongs to the plugin's fiber, one
-		// registered inside a session handler belongs to the session's fiber. Cordis's own
-		// `ctx.effect` has no ambient scope, so the plugin context carries this one method
-		// that resolves the live session first.
-		Object.defineProperty(tagged, "effect", {
-			value: (execute: () => unknown, label?: string) => {
-				const session = currentSessionScope();
-				// `scope` is the fiber's own context: its `effect` is Cordis's, not this
-				// override (which lives on the derived `tagged` object).
-				return (session?.context ?? scope).effect(execute as never, label);
-			},
-			configurable: true,
-			enumerable: true,
-		});
-		if (serviceRegistry) {
-			// The delivery half of `inject`, on the same ledger the mount gate reads. A host
-			// service is a capability the plugin already holds, so asking for one by name
-			// stays a declaration error; an unknown plugin name is `undefined` so a
-			// provider that unloads can be noticed rather than crash the consumer.
-			Object.defineProperty(tagged, "service", {
-				value: <T = unknown>(name: string): T | undefined =>
-					serviceRegistry.host.has(name) ? undefined : serviceRegistry.resolve<T>(name),
+	const fiber = (mountContext ?? bus).inject(
+		injectableServices(mountContext ?? bus) as unknown as string[],
+		async scope => {
+			// The plugin record rides on the fiber's own context, which is how a shared service
+			// learns whose registration it is handling: Cordis binds `this.ctx` to the RESOLVING
+			// fiber, so `ctx.tools.register()` inside a plugin sees this context and can read its
+			// own record from it. One service instance then serves every plugin without a wrapper
+			// object per plugin — which is what the facade's `bind(this)` was imitating.
+			//
+			// `setLabel` rides here for the same reason: it names ONE plugin instance, so it is
+			// per-fiber metadata like the record itself, not a capability a service provides.
+			const tagged = tagRuntimeScope(scope as Context, runtime.scopeKey ?? runtime).extend({
+				[PLUGIN_KEY]: extension,
+				[PLUGIN_RUNTIME_KEY]: runtime,
+				setLabel: (label: string) => {
+					extension.label = label;
+				},
+			});
+			// Ownership follows the call site, which is the rule the facade implemented for
+			// `pi.effect`: an effect registered in `apply` belongs to the plugin's fiber, one
+			// registered inside a session handler belongs to the session's fiber. Cordis's own
+			// `ctx.effect` has no ambient scope, so the plugin context carries this one method
+			// that resolves the live session first.
+			Object.defineProperty(tagged, "effect", {
+				value: (execute: () => unknown, label?: string) => {
+					const session = currentSessionScope();
+					// `scope` is the fiber's own context: its `effect` is Cordis's, not this
+					// override (which lives on the derived `tagged` object).
+					return (session?.context ?? scope).effect(execute as never, label);
+				},
 				configurable: true,
 				enumerable: true,
 			});
-		}
-		const ownContext = (() => {
-			let scoped = tagged;
-			for (const name of provideNames ?? []) scoped = scoped.isolate(name);
-			return scopeTag ? (scoped as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : scoped;
-		})();
-		const api = createApi(ownContext);
-		ran = true;
-		published = await runExtensionFactory(factory, api, runtime, config);
-	});
+			if (serviceRegistry) {
+				// The delivery half of `inject`, on the same ledger the mount gate reads. A host
+				// service is a capability the plugin already holds, so asking for one by name
+				// stays a declaration error; an unknown plugin name is `undefined` so a
+				// provider that unloads can be noticed rather than crash the consumer.
+				Object.defineProperty(tagged, "service", {
+					value: <T = unknown>(name: string): T | undefined =>
+						serviceRegistry.host.has(name) ? undefined : serviceRegistry.resolve<T>(name),
+					configurable: true,
+					enumerable: true,
+				});
+			}
+			const ownContext = (() => {
+				let scoped = tagged;
+				for (const name of provideNames ?? []) scoped = scoped.isolate(name);
+				return scopeTag ? (scoped as Context).extend({ [PRESET_SCOPE_TAG]: scopeTag }) : scoped;
+			})();
+			const api = createApi(ownContext);
+			ran = true;
+			published = await runExtensionFactory(factory, api, runtime, config);
+		},
+	);
 	// Errors from the factory reject the fiber; awaiting it keeps the load-time
 	// error contract (`Failed to load extension: …`) unchanged. A failed load
 	// still disposes the half-started fiber so it cannot linger in the registry.
