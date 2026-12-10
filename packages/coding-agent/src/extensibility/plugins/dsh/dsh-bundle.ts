@@ -24,8 +24,8 @@
  * before that verdict is known.
  *
  * 能力缝声明（M2.4）：
- * - 名称+ns：`dsh-bundle`（Track B 兼容检测，被 `capability-report` 读路径调用，
- *   无独立 RPC ns）。
+ * - 名称+ns：`dsh-bundle`（Track B 兼容检测，经 `compat` 注册表被
+ *   `capability-report` 与 `profile-composition` 的读路径调用，无独立 RPC ns）。
  * - 输入：`describeDshBundle(pluginDir)` — 一个已安装包的目录；读该目录的
  *   `package.json` 与其 `dsh.bundle.patch`（或 MusePi 组合包自用的
  *   `musepi.bundle.patch`）指向的 patch 文件，逐个交给 `parseDshPatch`。
@@ -35,8 +35,9 @@
  * - 生命周期：无进程内状态；每次调用直读盘，函数返回即结束。
  * - 启停：always-on —— 它是安装结果的一部分，没有独立启停语义（声明理由：
  *   「这个包带了什么」不是一个可被关掉的能力）。
- * - 冲突：无 —— 只读文件，不写盘、不注册、不改插件启用态；与
- *   `capability-report`（唯一调用方）单向依赖。
+ * - 冲突：无 —— 只读文件，不写盘、不注册、不改插件启用态；它以
+ *   `dshBundleCompatProvider` 注册进 `compat` 注册表，调用方经注册表读，
+ *   不直接 import 本文件（自身测试除外）。
  *   检视入口：本文件 + `dsh-patch.ts`（行语法）+ `dsh-name-resolution.ts`
  *   （名字解析）。
  *
@@ -151,6 +152,22 @@ export async function describeDshBundle(pluginDir: string): Promise<DshBundleInv
 
 	return { isBundle: true, patchFiles, rows, unreadable, unevaluatedExpressions };
 }
+
+/**
+ * This detector as a {@link CompatProvider} on the host's `compat` registry.
+ *
+ * The shape is deliberately just `{ id, describe }`: the registry owns the
+ * lookup, this file owns the read. Host call sites ask the registry for
+ * `"dsh-bundle"` and never import this module, so the detector can move
+ * behind a host plugin registration without every caller changing.
+ *
+ * `describeDshBundle` stays the public function — its own tests call it
+ * directly, and the provider adds nothing to its contract.
+ */
+export const dshBundleCompatProvider = {
+	id: "dsh-bundle",
+	describe: describeDshBundle,
+} as const;
 
 /**
  * Every row a patch file would mount, with the groups that contain them.

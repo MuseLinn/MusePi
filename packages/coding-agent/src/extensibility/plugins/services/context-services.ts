@@ -17,6 +17,7 @@ import type { HmrService } from "../hmr/service";
 import type { AgentService } from "./agent-service";
 import type { PluginCommandsService } from "./commands-service";
 import type { CompactionService } from "./compaction-service";
+import type { CompatService } from "./compat-service";
 import type { DesignSystemsService } from "./design-systems-service";
 import type { DestinationsService } from "./destinations-service";
 import type { FilesService } from "./files-service";
@@ -74,5 +75,14 @@ declare module "@deepseek-ai/cordis" {
 		readonly designSystems: DesignSystemsService;
 		readonly mediaProviders: MediaProvidersService;
 		readonly agent: AgentService;
+		/**
+		 * The host-side foreign-format registry (`services/compat-service.ts`).
+		 *
+		 * Host-only by construction: absent from `PLUGIN_SERVICE_NAMES` and
+		 * `HOST_SERVICES`, so no plugin fiber can inject it and the mount gate
+		 * refuses a declaration. Host code reaches it through
+		 * `ensureCompatService()`, not through a fiber `ctx`.
+		 */
+		readonly compat: CompatService;
 	}
 }

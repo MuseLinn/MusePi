@@ -27,7 +27,8 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getConfigDirName, getPluginsDir, logger } from "@musepi/pi-utils";
 import { parsePluginExperimental } from "@musepi/pi-wire";
-import { describeDshBundle } from "../dsh/dsh-bundle";
+import type { DshBundleInventory } from "../dsh/dsh-bundle";
+import { ensureCompatService } from "../services/compat-service";
 import { readPluginBlock } from "./manifest-block";
 
 /** One profile's composition inputs, as declared. */
@@ -223,13 +224,17 @@ export async function listInstalledBundles(profileDir: string, home: string): Pr
 					const declaredPatch = pkg.musepi?.bundle?.patch ?? pkg.dsh?.bundle?.patch;
 					if (!pkg.name || declaredPatch === undefined || bundles.has(pkg.name)) continue;
 					const dir = path.dirname(manifestPath);
-					const inventory = await describeDshBundle(dir);
+					// dsh bundle read goes through the host's compat registry, so a
+					// bundle whose format has no provider here reads as unreadable
+					// rather than being silently treated as a readable empty bundle.
+					const compat = await ensureCompatService();
+					const inventory = await compat.describe<DshBundleInventory>("dsh-bundle", dir);
 					bundles.set(pkg.name, {
 						name: pkg.name,
 						version: typeof pkg.version === "string" ? pkg.version : "",
 						path: dir,
 						selected: selected.has(pkg.name),
-						readable: inventory.isBundle && inventory.unreadable.length === 0,
+						readable: inventory?.isBundle === true && inventory.unreadable.length === 0,
 						...(typeof pkg.description === "string" ? { description: pkg.description } : {}),
 						...(parsePluginExperimental(readPluginBlock(pkg)?.experimental) ? { experimental: true } : {}),
 					});

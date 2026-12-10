@@ -29,8 +29,9 @@
 import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { logger } from "@musepi/pi-utils";
-import { describeDshBundle } from "../dsh/dsh-bundle";
+import type { DshBundleInventory } from "../dsh/dsh-bundle";
 import type { InstalledPlugin } from "../runtime/types";
+import { ensureCompatService } from "../services/compat-service";
 
 /** How a plugin fared against this host's runtime. */
 export type PluginCapabilityVerdict = "runnable" | "partial" | "incompatible";
@@ -216,11 +217,18 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 	// whether it runs. A patch file that could not be read is the exception —
 	// that is the package shipping something unreadable, which belongs in
 	// `missing` and does make it incompatible.
-	const inventory = await describeDshBundle(plugin.path);
-	if (inventory.isBundle) {
+	// The bundle answer comes from the host's compat registry, not a direct
+	// import: `dsh-bundle` is one provider among the foreign formats, and a
+	// format with no provider registered answers `undefined` — which is
+	// exactly "not a bundle", because that is what a package with no bundle
+	// declaration already reports. No provider, no bundle rows, no verdict
+	// change: evidence about a format must never be invented by a fallback.
+	const compat = await ensureCompatService();
+	const inventory = await compat.describe<DshBundleInventory>("dsh-bundle", plugin.path);
+	if (inventory?.isBundle) {
 		for (const file of inventory.unreadable) missing.push(`bundle patch ${file.path}`);
 	}
-	const bundle: PluginCapabilityBundle | undefined = inventory.isBundle
+	const bundle: PluginCapabilityBundle | undefined = inventory?.isBundle
 		? {
 				rows: inventory.rows.length,
 				unresolvedNames: [
