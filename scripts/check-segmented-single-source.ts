@@ -144,6 +144,9 @@ async function main(): Promise<void> {
 
 	const sources: Array<{ file: string; source: string }> = [];
 	for (const file of files) {
+		// The guard's own fixture spells the violating literal on purpose; it
+		// tests the scanner, it does not declare a second control.
+		if (file === "scripts/check-segmented-single-source.test.ts") continue;
 		// Source only: a build artifact under dist/ is not a declaration anyone
 		// can act on, and including it would fail on generated output.
 		if (/(?:^|\/)(?:dist|release|\.tmp)\//.test(file)) continue;

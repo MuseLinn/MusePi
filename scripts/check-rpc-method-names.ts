@@ -194,6 +194,23 @@ export function dispatchedRoutes(root: string): Set<string> {
 		}
 		for (const match of topLevel.matchAll(/case\s+"([^"]+)"/g)) routes.add(match[1]);
 	}
+	// Services declare their routes as data (the registry builds one route
+	// table from them); those names are dispatched too, and a switch-only scan
+	// reported every service route as unrouted.
+	const servicesDir = join(root, "packages/coding-agent/src/daemon/services");
+	if (!existsSync(servicesDir)) return routes;
+	for (const file of readdirSync(servicesDir)) {
+		if (!file.endsWith("-service.ts")) continue;
+		const text = readFileSync(join(servicesDir, file), "utf8");
+		const at = text.indexOf("readonly routes = {");
+		if (at < 0) continue;
+		const open = text.indexOf("{", at);
+		const close = closingIndex(text, open);
+		if (close < 0) throw new Error(`${file}: unclosed routes table`);
+		for (const match of text.slice(open + 1, close).matchAll(/^\s*"([^"]+)"\s*:/gm)) {
+			routes.add(match[1]);
+		}
+	}
 	return routes;
 }
 

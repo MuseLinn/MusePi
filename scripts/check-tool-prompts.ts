@@ -54,6 +54,12 @@ const SHARED_PROMPT: Readonly<Record<string, string>> = {
 	request_login: "request-login",
 	list_secrets: "list-secrets",
 	web_search: "web-search",
+	send_message: "send-message",
+	list_agents: "send-message",
+	check_inbox: "send-message",
+	job_list: "process",
+	job_kill: "process",
+	job_output: "process",
 };
 
 /**
